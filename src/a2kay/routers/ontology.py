@@ -17,6 +17,7 @@ import a2kit
 
 from a2kay.core.audit_middleware import audited
 from a2kay.core.schema import KindSchema
+from a2kay.core.typed_errors import ValidationError
 from a2kay.routers.responses import (
     CheckEntry,
     DeletedKind,
@@ -26,7 +27,7 @@ from a2kay.routers.responses import (
     RelationDescription,
 )
 from a2kay.services.ontology_store import OntologyStore
-from a2kay.services.validation import ValidationService
+from a2kay.services.validation import ValidationService, schema_findings
 
 
 def _describe(schema: KindSchema) -> KindDescription:
@@ -44,7 +45,6 @@ def _describe(schema: KindSchema) -> KindDescription:
         on_create_emit=list(schema.on_create_emit),
         allowed_conversions=list(schema.allowed_conversions),
         cardinality_per_instance=schema.cardinality_per_instance,
-        cardinality_per_instance_per_parent=schema.cardinality_per_instance_per_parent,
         validation_overrides={str(k): str(v) for k, v in schema.validation_overrides.items()},
         display_priority=list(schema.display_priority),
     )
@@ -92,6 +92,7 @@ class OntologyRouter(a2kit.Router):
         fields are passed through unchanged.
         """
         new_schema = _dict_to_schema(definition)
+        self._guard_schema_consistency(new_schema)
         self._store.upsert(new_schema)
         self._validation.register(new_schema)
         return _describe(new_schema)
@@ -103,6 +104,7 @@ class OntologyRouter(a2kit.Router):
         existing = self._store.get(kind)
         merged: dict[str, Any] = {**_schema_to_dict(existing), **patch, "name": kind}
         new_schema = _dict_to_schema(merged)
+        self._guard_schema_consistency(new_schema)
         self._store.upsert(new_schema)
         self._validation.register(new_schema)
         return _describe(new_schema)
@@ -113,6 +115,27 @@ class OntologyRouter(a2kit.Router):
         self._store.delete(kind)
         self._validation.deregister(kind)
         return DeletedKind(deleted=kind)
+
+    def _guard_schema_consistency(self, new_schema: KindSchema) -> None:
+        """Block a register/update whose *own* kind has a ``file_pattern`` that
+        contradicts its cardinality/shape (ADR 0027 D-5). This is the only
+        hard-block on the ontology write path: it is self-contained and has an
+        explicit spec scenario.
+
+        A *composition* entry naming a not-yet-registered child kind is NOT
+        blocked here — that would forbid registering a parent before its children
+        (a supported incremental-authoring flow). Such references surface as
+        warnings via ``graph.validate_vault`` (design D-6, resolving the spec's
+        block-vs-warn clause in favor of its concrete validate_vault scenario).
+        """
+        candidate = {**self._store.schemas, new_schema.name: new_schema}
+        offending = [f for f in schema_findings(candidate) if f.kind == new_schema.name and f.check == "pattern_cardinality_mismatch"]
+        if offending:
+            first = offending[0]
+            raise ValidationError(
+                f"{first.check}: {first.reason}",
+                details={"reason": "pattern_cardinality_mismatch", "check": first.check},
+            )
 
     # --- validation helper -----------------------------------------------
 

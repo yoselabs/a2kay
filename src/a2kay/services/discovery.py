@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 
 from a2kay.core import frontmatter_io
 from a2kay.core import uri as kay_uri
+from a2kay.core.schema import format_cardinality
 from a2kay.routers.responses import (
     CopilotSection,
     KindCount,
@@ -141,7 +142,13 @@ def skills_section(layout: VaultLayout, *, max_entities: int = 5) -> SkillsSecti
 
 def ontology_section(ontology: OntologyStore) -> list[KindLine]:
     return [
-        KindLine(name=s.name, file_pattern=s.file_pattern, required_relations=len(s.required_relations)) for s in ontology.schemas.values()
+        KindLine(
+            name=s.name,
+            file_pattern=s.file_pattern,
+            required_relations=len(s.required_relations),
+            composition={child: format_cardinality(mn, mx) for child, (mn, mx, _rel) in s.composition().items()},
+        )
+        for s in ontology.schemas.values()
     ]
 
 

@@ -108,6 +108,82 @@ class VaultReport:
     summary: dict[str, int] = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class SchemaFinding:
+    """A structural problem with a *schema* (not an entity), surfaced by the
+    ontology consistency checks (ADR 0027 D-5/D-6). ``check`` is one of
+    ``"composition_unknown_kind"`` | ``"pattern_cardinality_mismatch"``.
+    """
+
+    kind: str
+    check: str
+    reason: str
+
+
+# --- schema (ontology) consistency checks -------------------------------------
+
+
+def _child_cardinality_class(child_kind: str, schemas: Iterable[KindSchema]) -> str | None:
+    """Return ``"1"`` | ``"n"`` for a child kind's max cardinality across all
+    parents whose composition includes it, or ``None`` when no kind composes it
+    (a top-level kind has no child-cardinality rule)."""
+    found = False
+    is_many = False
+    for schema in schemas:
+        comp = schema.composition()
+        if child_kind in comp:
+            found = True
+            _mn, mx, _rel = comp[child_kind]
+            if mx is None or mx > 1:
+                is_many = True
+    if not found:
+        return None
+    return "n" if is_many else "1"
+
+
+def check_composition_targets(schema: KindSchema, known_kinds: frozenset[str]) -> list[str]:
+    """Reasons for composition entries naming a kind that is not registered."""
+    return [
+        f"composition_unknown_kind:{rel}->{child}" for child, (_mn, _mx, rel) in schema.composition().items() if child not in known_kinds
+    ]
+
+
+def check_pattern_shape(schema: KindSchema, all_schemas: list[KindSchema]) -> list[str]:
+    """Reasons for a ``file_pattern`` inconsistent with the kind's child cardinality.
+
+    A card-``n`` child MUST have a grouping folder segment under ``{parent_path}``;
+    a card-``1`` child MUST sit flat (no per-kind folder). Kinds that are not a
+    child of anything (top-level) are exempt. Design D-5.
+    """
+    klass = _child_cardinality_class(schema.name, all_schemas)
+    if klass is None:
+        return []
+    marker = "{parent_path}/"
+    if marker not in schema.file_pattern:
+        return []  # cannot assess (child pattern is expected to be parent-rooted)
+    suffix = schema.file_pattern.split(marker, 1)[1]
+    has_grouping_folder = "/" in suffix
+    reasons: list[str] = []
+    if klass == "n" and not has_grouping_folder:
+        reasons.append("pattern_cardinality_mismatch:missing_grouping_folder")
+    if klass == "1" and has_grouping_folder:
+        reasons.append("pattern_cardinality_mismatch:unexpected_folder")
+    return reasons
+
+
+def schema_findings(schemas: dict[str, KindSchema]) -> list[SchemaFinding]:
+    """Whole-set ontology consistency findings (composition targets + pattern shape)."""
+    known = frozenset(schemas)
+    all_list = list(schemas.values())
+    findings: list[SchemaFinding] = []
+    for name, schema in schemas.items():
+        for reason in check_composition_targets(schema, known):
+            findings.append(SchemaFinding(kind=name, check="composition_unknown_kind", reason=reason))  # noqa: PERF401
+        for reason in check_pattern_shape(schema, all_list):
+            findings.append(SchemaFinding(kind=name, check="pattern_cardinality_mismatch", reason=reason))  # noqa: PERF401
+    return findings
+
+
 # --- check engines ------------------------------------------------------------
 
 
@@ -169,6 +245,11 @@ class ValidationService:
     def set_ref_resolver(self, resolver: RefResolver) -> None:
         """Group 4 wires the graph-backed resolver via this hook."""
         self._ref_resolver = resolver
+
+    def schema_consistency_findings(self) -> list[SchemaFinding]:
+        """Whole-ontology composition/pattern findings over the registered schemas
+        (ADR 0027 D-5/D-6). Reported as warnings by ``graph.validate_vault``."""
+        return schema_findings(self._schemas)
 
     # --- validate_entity ---------------------------------------------------
 
@@ -306,8 +387,12 @@ __all__ = [
     "EntityRef",
     "Error",
     "RefResolver",
+    "SchemaFinding",
     "ValidationResult",
     "ValidationService",
     "VaultReport",
     "Warning",
+    "check_composition_targets",
+    "check_pattern_shape",
+    "schema_findings",
 ]

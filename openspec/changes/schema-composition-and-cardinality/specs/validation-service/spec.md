@@ -2,13 +2,19 @@
 
 ### Requirement: Composition references a known kind
 
-The system SHALL, at schema load and via `validate_vault`, verify that every child kind named in a parent's composition resolves to a registered kind. A composition entry naming an unknown kind MUST be reported as a validation finding (block for a newly registered or updated kind; warn-and-baseline for an existing bootstrapped kind).
+The system SHALL, via `validate_vault`, verify that every child kind named in a parent's composition resolves to a registered kind, and SHALL report a composition entry naming an unknown kind as a **warning**. This check MUST NOT block `ontology.register`/`ontology.update`: a parent may be registered before the child kinds it composes (incremental authoring), so an unresolved composition target is a warning surfaced by `validate_vault`, never a write-time block. (The write-time block on the ontology path is reserved for the self-contained `file_pattern`↔cardinality mismatch below.)
 
 #### Scenario: Composition referencing an unknown kind is flagged
 
 - **GIVEN** a parent kind whose composition includes a child kind that is not registered
 - **WHEN** `graph.validate_vault()` runs
-- **THEN** the report includes a finding that names the parent, the unknown child kind, and the relation name
+- **THEN** the report includes a warning that names the parent, the unknown child kind, and the relation name
+
+#### Scenario: Parent may be registered before its child kinds
+
+- **WHEN** `ontology.register` is called for a parent whose composition names a child kind not yet registered
+- **THEN** the registration succeeds (no block)
+- **AND** the unresolved target later surfaces as a `validate_vault` warning until the child kind is registered
 
 ### Requirement: Child creation is permitted by parent composition
 

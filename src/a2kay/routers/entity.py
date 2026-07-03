@@ -209,6 +209,8 @@ class EntityRouter(EntityHelpers, a2kit.Router):
         entity_id = id or slug
         if not entity_id:
             raise ValidationError("create requires id or slug")
+        effective_parent = parent or (args or {}).get("parent") or (frontmatter or {}).get("parent")
+        self._check_composition_or_raise(child_kind=kind, parent_ref=effective_parent)
         resolve_args = self._build_args(schema, id=id, slug=slug, parent=parent, extra=args)
         path = self._path_for(schema, resolve_args)
         # An id collision is by (kind, id) — independent of slug, which may differ.
