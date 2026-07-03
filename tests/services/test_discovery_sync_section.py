@@ -1,0 +1,62 @@
+"""discovery.sync_section + intro/health sync surfacing (a2kay-sync)."""
+
+from __future__ import annotations
+
+import asyncio
+import subprocess
+from pathlib import Path
+
+from a2kay.bootstrap.install import install_bootstrap
+from a2kay.core.layout import VaultLayout
+from a2kay.core.write_guard import WriteGuard
+from a2kay.routers.meta import MetaRouter
+from a2kay.services import discovery
+from a2kay.services.graph_store import GraphStore
+from a2kay.services.ontology_store import OntologyStore
+
+
+def _git(cwd: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True).stdout
+
+
+def _layout(tmp_path: Path) -> tuple[VaultLayout, OntologyStore, GraphStore]:
+    layout = VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
+    layout.scaffold_config()
+    layout.ensure_derived()
+    layout.ensure_git_files()
+    install_bootstrap(layout)
+    ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
+    ontology.load()
+    graph = GraphStore.open(layout.graph_db)
+    return layout, ontology, graph
+
+
+def test_non_repo_vault_is_not_tracked(tmp_path: Path) -> None:
+    layout, *_ = _layout(tmp_path)
+    section = discovery.sync_section(layout)
+    assert section.tracked is False
+
+
+def test_dirty_repo_nudges(tmp_path: Path) -> None:
+    layout, *_ = _layout(tmp_path)
+    vault = layout.vault_root
+    _git(vault, "init", "-q", "-b", "main")
+    _git(vault, "config", "user.email", "t@e.com")
+    _git(vault, "config", "user.name", "T")
+    _git(vault, "add", "-A")
+    _git(vault, "commit", "-qm", "seed")
+    for i in range(6):
+        (vault / f"loose{i}.md").write_text("x\n", encoding="utf-8")
+    section = discovery.sync_section(layout)
+    assert section.tracked is True
+    assert section.clean is False
+    assert section.nudge is not None and "synchronize" in section.nudge
+
+
+def test_intro_includes_sync_section(tmp_path: Path) -> None:
+    layout, ontology, graph = _layout(tmp_path)
+    meta = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_guard=WriteGuard())
+    out = asyncio.run(meta.intro())
+    assert out.sync is not None
+    # A fresh non-repo vault is reported as not tracked, without error.
+    assert out.sync.tracked is False

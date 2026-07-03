@@ -1,0 +1,3 @@
+# a2kay — attachment binaries are opaque; stubs (`*-md/`) diff as text
+raw/** binary
+artifacts/** binary

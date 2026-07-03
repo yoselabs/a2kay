@@ -1,0 +1,144 @@
+"""Embedding + index + hybrid query (loads the bge model once for the module)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from a2kay.core.schema import KindSchema
+from a2kay.services.search import embed
+from a2kay.services.search.index import SearchStore
+from a2kay.services.search.query import _rrf, search
+
+
+def _schemas() -> dict[str, KindSchema]:
+    return {"project": KindSchema(name="project", file_pattern="Projects/{id}-{slug}/README.md")}
+
+
+def _vault(tmp_path: Path) -> Path:
+    v = tmp_path / "vault"
+    (v / "Projects" / "7-rate-limiter").mkdir(parents=True)
+    (v / "Projects" / "7-rate-limiter" / "README.md").write_text(
+        "---\nkind: project\nid: 7\ntitle: Rate Limiter\n---\n# Rate Limiter\n"
+        "The token bucket algorithm handles burst traffic by refilling tokens at a fixed rate.\n",
+        encoding="utf-8",
+    )
+    (v / "note.md").write_text("# Misc\nDuckDB ships a VSS extension for HNSW cosine vector search.\n", encoding="utf-8")
+    return v
+
+
+def test_embed_shape_and_query_prefix() -> None:
+    docs = embed.embed_documents(["hello world", "another passage"])
+    assert len(docs) == 2
+    assert all(len(v) == embed.EMBED_DIM for v in docs)
+    # query embedding differs from the raw-passage embedding of the same text
+    raw = embed.embed_documents(["token bucket"])[0]
+    q = embed.embed_query("token bucket")
+    assert q != raw
+
+
+def test_rrf_fuses_and_orders() -> None:
+    fused = dict(_rrf([(1, 9.0), (2, 8.0)], [(2, 0.9), (3, 0.8)]))
+    # cid 2 appears in both rankings → highest fused score
+    assert max(fused, key=fused.get) == 2  # type: ignore[arg-type]
+
+
+def test_build_then_search_returns_canonical_top_hit(tmp_path: Path) -> None:
+    store = SearchStore.open(tmp_path / "search.duckdb")
+    assert store.is_empty() is True
+    stats = store.build(_vault(tmp_path), _schemas())
+    assert stats.files == 2
+    assert store.is_empty() is False
+
+    hits = search(store, "token bucket burst traffic rate limiting", limit=5)
+    assert hits, "expected at least one hit"
+    top = hits[0]
+    assert top.file.endswith("README.md")
+    assert top.node_uri == "kay://entity/project/7"
+    assert top.kind == "project"
+    store.close()
+
+
+def test_lex_leg_finds_exact_term(tmp_path: Path) -> None:
+    store = SearchStore.open(tmp_path / "search.duckdb")
+    store.build(_vault(tmp_path), _schemas())
+    # 'HNSW' is a rare exact token only in note.md — BM25 leg must surface it.
+    lex = store.lex("HNSW", 10)
+    files = {store.chunk(cid)["file"] for cid, _ in lex}
+    assert "note.md" in files
+    store.close()
+
+
+def test_index_round_trips_across_reopen(tmp_path: Path) -> None:
+    path = tmp_path / "search.duckdb"
+    store = SearchStore.open(path)
+    store.build(_vault(tmp_path), _schemas())
+    store.close()
+
+    reopened = SearchStore.open(path)
+    assert reopened.is_empty() is False
+    hits = search(reopened, "rate limiter token bucket", limit=3)
+    assert any(h.file.endswith("README.md") for h in hits)
+    reopened.close()
+
+
+def test_update_file_makes_new_content_searchable_without_touching_others(tmp_path: Path) -> None:
+    v = _vault(tmp_path)
+    store = SearchStore.open(tmp_path / "search.duckdb")
+    store.build(v, _schemas())
+    note_chunks_before = store._conn.execute("SELECT count(*) FROM search_chunks WHERE file='note.md'").fetchone()[0]
+
+    # edit the project README with a distinctive new term, then incrementally update
+    (v / "Projects" / "7-rate-limiter" / "README.md").write_text(
+        "---\nkind: project\nid: 7\ntitle: Rate Limiter\n---\n# Rate Limiter\nNow mentions zorptastic leaky bucket.\n",
+        encoding="utf-8",
+    )
+    store.update_file(v, "Projects/7-rate-limiter/README.md", _schemas())
+
+    hits = search(store, "zorptastic leaky bucket", limit=3)
+    assert any(h.file.endswith("README.md") for h in hits)
+    # unrelated file untouched
+    note_chunks_after = store._conn.execute("SELECT count(*) FROM search_chunks WHERE file='note.md'").fetchone()[0]
+    assert note_chunks_after == note_chunks_before
+    store.close()
+
+
+def test_update_file_keeps_lex_leg_fresh(tmp_path: Path) -> None:
+    v = _vault(tmp_path)
+    store = SearchStore.open(tmp_path / "search.duckdb")
+    store.build(v, _schemas())
+    (v / "note.md").write_text("# Misc\nA brand new rare token wibblewob appears here.\n", encoding="utf-8")
+    store.update_file(v, "note.md", _schemas())
+    lex = store.lex("wibblewob", 10)
+    assert {store.chunk(cid)["file"] for cid, _ in lex} == {"note.md"}
+    store.close()
+
+
+def test_remove_file_drops_only_that_file(tmp_path: Path) -> None:
+    v = _vault(tmp_path)
+    store = SearchStore.open(tmp_path / "search.duckdb")
+    store.build(v, _schemas())
+    store.remove_file("note.md")
+    assert store.lex("HNSW", 10) == []  # note.md's content is gone
+    # the project file still searchable (HNSW still queryable after the delete)
+    hits = search(store, "token bucket rate limiter", limit=3)
+    assert any(h.file.endswith("README.md") for h in hits)
+    store.close()
+
+
+def test_incremental_update_is_noop_before_build(tmp_path: Path) -> None:
+    # Before any build the table does not exist: update_file must not create a
+    # one-file index (that would suppress the lazy full build).
+    store = SearchStore.open(tmp_path / "search.duckdb")
+    store.update_file(_vault(tmp_path), "note.md", _schemas())
+    assert store.is_empty() is True
+    store.close()
+
+
+def test_distilled_overlays_not_indexed(tmp_path: Path) -> None:
+    v = _vault(tmp_path)
+    (v / "me.distilled.md").write_text("# Distilled\nthis overlay must not be searchable zzqq\n", encoding="utf-8")
+    store = SearchStore.open(tmp_path / "search.duckdb")
+    store.build(v, _schemas())
+    lex = store.lex("zzqq", 10)
+    assert lex == []
+    store.close()

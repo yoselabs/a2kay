@@ -1,0 +1,11 @@
+name: scoping_doc
+file_pattern: "{parent_path}/scoping/{slug}.md"
+template: scoping_doc.md
+fields:
+  - name: title
+    type: string
+    required: true
+required_relations:
+  - name: parent
+    kind: project
+    cardinality: "1"

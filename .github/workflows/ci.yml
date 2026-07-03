@@ -1,0 +1,47 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # a2kay depends on the sibling a2kit package via editable path.
+          # Workflow checks out the consumer; a2kit is a private dep so the
+          # PR-time matrix only runs lint + typecheck + tests that don't
+          # exercise the a2kit-backed routers. Full integration runs locally.
+          fetch-depth: 1
+
+      - uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Sync (without a2kit path source)
+        run: |
+          # Strip the local-path a2kit source for CI; install from PyPI mirror.
+          sed -i '/\[tool.uv.sources\]/,/^\[/{/^\[tool.uv.sources\]/d;/^a2kit = /d}' pyproject.toml
+          uv sync --all-extras
+
+      - name: Lint
+        run: uv run ruff check src tests
+
+      - name: Format check
+        run: uv run ruff format --check src tests
+
+      - name: Typecheck
+        run: uv run ty check src
+
+      - name: Tests + coverage
+        # `coverage run -m pytest` (not pytest-cov): pytest-cov's early
+        # instrumentation breaks duckdb's lazy C-extension import.
+        run: |
+          uv run coverage run --source=src/a2kay/routers,src/a2kay/services -m pytest -q -p no:cov
+          uv run coverage report

@@ -1,0 +1,88 @@
+# Deploying a2kay as a container
+
+a2kay ships as a self-contained image that serves its surfaces over HTTP, with
+every ML/extension asset baked at build (ADR 0023). The container needs no
+network at runtime.
+
+Over `--transport http` the server runs a2kit 0.44's reconciled multiplex: the
+**MCP surface under `/mcp`** and the **REST API surface under `/api`**. Narrow to
+one with `--select 'surface=mcp'` (or `surface=api`). `stdio` transport is MCP
+only and unchanged.
+
+> Scope: this is the **image + offline serve** story. Remote exposure for
+> claude.ai (auth / OAuth-DCR vs token, public ingress, multi-tenant) is a
+> separate change with its own open ADRs.
+
+## Build
+
+```bash
+docker build -t a2kay .
+```
+
+The build installs deps with a **CPU-only torch** wheel (a2kay forces CPU
+accelerators; the GPU wheel is multi-GB) and runs `scripts/prefetch_assets.py`
+to bake:
+
+- the `bge-small-en-v1.5` embedding model,
+- docling's document-conversion models,
+- the DuckDB `vss` + `fts` extensions.
+
+A build-time `offline_smoke.py` step fails the build if any asset did not bake.
+
+## Run
+
+```bash
+docker run --rm -p 8000:8000 \
+  -v /path/to/your/vault:/vault \
+  -v a2kay-derived:/derived \
+  -e A2KIT_CONFIG_HOME=/derived \
+  a2kay
+```
+
+- **`/vault`** (mounted): your knowledge base. `build_app()` uses the working
+  directory as the vault, and the image's `WORKDIR` is `/vault`.
+- **`/derived`** (named volume): the graph/search/audit DuckDBs. Persisting it
+  means the index survives restarts (no forced full rebuild).
+
+The MCP endpoint is at `http://<host>:8000/mcp` and the REST API at
+`http://<host>:8000/api`.
+
+## Internal spoke (first-party jobs)
+
+a2kit 0.44's internal spoke lets first-party, co-resident jobs call a2kay verbs
+back into the single-writer core over a private Unix domain socket, without
+traversing the public edge auth:
+
+```bash
+a2kay serve --transport http --internal-uds /run/a2kay/spoke.sock ...
+```
+
+The socket is created `0600` and is off-host-unreachable. Jobs authenticate with
+a per-job **lease** (a2kay owns the lease table; the spoke validates each request
+via `TokenAuth`), and the runtime serializes all writes at the one shared DuckDB
+handle. The default image does **not** enable the spoke — there is no in-container
+job runner yet; it is opt-in via the flag.
+
+## Index freshness
+
+- **First run** lazily builds the search index on the first `search` call. Warm
+  it explicitly with:
+  ```bash
+  docker exec <container> a2kay admin reindex
+  ```
+- **Agent edits** (via a2kay's `entity.*` verbs) keep the search index fresh
+  incrementally — no full re-embed, no drift.
+- **Out-of-band edits** (Obsidian, `git pull`) are not auto-detected yet; run
+  `a2kay admin reconcile` / `a2kay admin reindex` to pick them up. The content-hash
+  reconciler makes such drift detectable, not silent. A filesystem watcher is a
+  planned follow-up.
+
+## Offline verification (without Docker)
+
+```bash
+HF_HUB_OFFLINE=1 uv run python scripts/offline_smoke.py
+```
+
+Loads the embedding model from the local HF cache and the DuckDB extensions from
+the local extension dir, exactly as the runtime image does. A missing asset
+raises `SearchAssetMissingError`.

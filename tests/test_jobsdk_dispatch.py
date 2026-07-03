@@ -1,0 +1,85 @@
+"""jobsdk dual-mode dispatch: Direct in-process vs Loopback over the spoke.
+
+The subprocess harness picks its ``ctx`` from the environment. Under a live
+serve the spawner sets ``A2KAY_SPOKE_UDS`` / ``A2KAY_SPOKE_TOKEN`` and the
+harness MUST build a ``LoopbackCtx`` WITHOUT opening the stores (no
+``build_components``) — otherwise a second read-write DuckDB open lock-conflicts
+with the core. With those vars absent (standalone ``admin run_job``) it keeps the
+existing in-process ``DirectCtx``.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import a2kit.spoke as spoke_mod
+
+import a2kay.app as app_mod
+from a2kay import jobsdk
+from a2kay.services.jobs.ctx import JobContext, LoopbackCtx
+
+_JOB_SRC = "__a2kay_job__ = {'name': 'probe'}\ndef run(ctx):\n    return type(ctx).__name__\n"
+
+
+def _write_job(tmp_path: Path) -> Path:
+    job = tmp_path / "probe.py"
+    job.write_text(_JOB_SRC, encoding="utf-8")
+    return job
+
+
+def test_loopback_mode_builds_loopbackctx_without_opening_stores(tmp_path: Path, monkeypatch: Any) -> None:
+    job = _write_job(tmp_path)
+
+    # Fail loudly if the harness ever opens the stores in loopback mode.
+    def _boom(*_a: Any, **_k: Any) -> Any:
+        raise AssertionError("build_components must NOT be called in loopback mode")
+
+    monkeypatch.setattr(app_mod, "build_components", _boom)
+
+    captured: dict[str, Any] = {}
+
+    class _FakeSpokeClient:
+        def __init__(self, sock: str, token: str) -> None:
+            captured["sock"] = sock
+            captured["token"] = token
+
+        def invoke(self, name: str, **kwargs: Any) -> Any:  # pragma: no cover - not exercised here
+            return {}
+
+        def close(self) -> None: ...
+
+    def _fake_client(sock: str, token: str) -> _FakeSpokeClient:
+        return _FakeSpokeClient(sock, token)
+
+    monkeypatch.setattr(spoke_mod, "client", _fake_client)
+
+    monkeypatch.setenv("A2KAY_VAULT", str(tmp_path / "vault"))
+    monkeypatch.setenv("A2KAY_SPOKE_UDS", "spoke.sock")
+    monkeypatch.setenv("A2KAY_SPOKE_TOKEN", "lease-xyz")
+
+    payload = jobsdk.run_job_file(job, instance="t", vault_root=tmp_path / "vault", config_root=None)
+
+    assert payload["status"] == "success", payload
+    assert payload["result"] == "LoopbackCtx"  # the ctx was LoopbackCtx, not DirectCtx
+    assert captured == {"sock": "spoke.sock", "token": "lease-xyz"}
+
+
+def test_standalone_mode_builds_directctx_in_process(tmp_path: Path, monkeypatch: Any) -> None:
+    job = _write_job(tmp_path)
+    monkeypatch.delenv("A2KAY_SPOKE_UDS", raising=False)
+    monkeypatch.delenv("A2KAY_SPOKE_TOKEN", raising=False)
+
+    payload = jobsdk.run_job_file(job, instance="t", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+
+    assert payload["status"] == "success", payload
+    assert payload["result"] == "DirectCtx" or payload["result"] == JobContext.__name__
+    assert payload["result"] in {"JobContext", "DirectCtx"}
+
+
+def test_loopbackctx_and_jobcontext_share_the_entity_surface() -> None:
+    # Cheap guard: both ctx types expose the same class-level job-facing methods
+    # (``graph`` is an instance attr, set in __init__, so it is checked separately).
+    methods = {"read", "exists", "list", "create", "update", "delete", "move", "llm"}
+    assert methods <= set(dir(LoopbackCtx))
+    assert methods <= set(dir(JobContext))

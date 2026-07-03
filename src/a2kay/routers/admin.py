@@ -1,0 +1,344 @@
+"""AdminRouter — operational verbs, CLI-only (ADR 0011/0022).
+
+These are not part of the agent-facing MCP surface; they are the operator's
+maintenance kit. a2kit 0.43 has a real operator surface: ``surfaces=("cli",)``
+mounts a verb on the CLI only — off the MCP agent surface AND off the HTTP API.
+Covers health, reindex, reconcile, audit-log readback, profile kernel get/set,
+instance info, and a plain-folder vault export (the S5 "exit cost = stop the
+daemon" defense).
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+import a2kit
+
+from a2kay.core import frontmatter_io
+from a2kay.core.audit_middleware import audited
+from a2kay.core.events import ChangeEvent, ChangeEventBus, ChangeOp
+from a2kay.core.frontmatter_io import Document
+from a2kay.core.typed_errors import NotFoundError
+from a2kay.core.write_guard import WriteGuard
+from a2kay.routers.responses import (
+    ExportResult,
+    HealthResult,
+    InstanceInfo,
+    JobRunReport,
+    JobStatusReport,
+    JobSummary,
+    ProfileResult,
+    ProfileSetResult,
+    ReconcileResult,
+    ReindexResult,
+    SyncNodeRef,
+    SyncResult,
+    TrustResult,
+)
+from a2kay.services import sync as sync_svc
+from a2kay.services.graph_indexer import index_vault
+from a2kay.services.jobs import discover as discover_jobs
+from a2kay.services.jobs import run_job as run_job_svc
+from a2kay.services.jobs.history import RunHistoryStore
+from a2kay.services.jobs.trust import TrustStore
+from a2kay.services.reconciler import reconcile as run_reconcile
+
+if TYPE_CHECKING:
+    from a2kay.core.layout import VaultLayout
+    from a2kay.services.audit_store import AuditStore
+    from a2kay.services.graph_store import GraphStore
+    from a2kay.services.ontology_store import OntologyStore
+    from a2kay.services.search.index import SearchStore
+
+# Operator verbs: CLI-only. a2kit 0.43's `surfaces=("cli",)` is the real
+# operator surface — off the MCP (claude.ai agent) surface AND off the HTTP API.
+_CLI: tuple[str, ...] = ("cli",)
+
+
+class AdminRouter(a2kit.Router):
+    slug = "admin"
+
+    def __init__(
+        self,
+        *,
+        layout: VaultLayout,
+        ontology: OntologyStore,
+        graph: GraphStore,
+        audit: AuditStore | None = None,
+        search: SearchStore | None = None,
+        events: ChangeEventBus | None = None,
+        write_guard: WriteGuard | None = None,
+    ) -> None:
+        super().__init__()
+        self._layout = layout
+        self._ontology = ontology
+        self._graph = graph
+        self._audit_store = audit
+        self._search = search
+        # The shared single-writer guard (a2kay-sync): the synchronize commit
+        # snapshot holds it so it never captures a torn write. Default-construct a
+        # private one when unwired (unit tests) — still serializes within the call.
+        self._write_guard = write_guard or WriteGuard()
+        # Shared post-commit change bus (change-events): reconcile publishes a
+        # ChangeEvent per out-of-band divergence so the in-serve dispatcher fires
+        # triggers (a2kay-reactive-reconcile). No bus (CLI / unit) → publish is a
+        # no-op, so a standalone CLI reconcile fires nothing.
+        self._events = events
+        self.audit = None  # the @audited emitter; set by app wiring
+
+    @a2kit.read(surfaces=_CLI)
+    @audited("admin.health")
+    async def health(self) -> HealthResult:
+        vault = self._layout.vault_root
+        git = sync_svc.readiness(vault)  # operator command — full probe incl. push access
+        return HealthResult(
+            vault_writable=vault.exists() and _writable(vault),
+            dot_a2kay_present=self._layout.dot_a2kay.exists(),
+            graph_db_present=self._layout.graph_db.exists(),
+            config_readable=self._layout.derived_root.exists(),
+            kinds_registered=len(self._ontology.schemas),
+            git_repo=git["is_repo"],
+            git_identity=git["identity"],
+            git_remote=git["remote"],
+            git_push_access=git["push_access"],
+        )
+
+    @a2kit.read(surfaces=_CLI)
+    @audited("admin.instance_info")
+    async def instance_info(self) -> InstanceInfo:
+        return InstanceInfo(
+            instance=self._layout.instance,
+            vault_root=str(self._layout.vault_root),
+            derived_root=str(self._layout.derived_root),
+            node_count=len(self._graph.all_nodes()),
+            kinds=self._ontology.names(),
+        )
+
+    @a2kit.write(surfaces=_CLI)
+    @audited("admin.reindex")
+    async def reindex(self) -> ReindexResult:
+        before = len(self._graph.all_nodes())
+        stats = index_vault(self._layout.vault_root, self._ontology.schemas, self._graph)
+        # Co-build the search index in the same pass (ADR 0023): graph + search
+        # stay consistent from one reindex.
+        if self._search is not None:
+            self._search.build(self._layout.vault_root, self._ontology.schemas)
+        return ReindexResult(
+            nodes_before=before,
+            nodes_after=len(self._graph.all_nodes()),
+            nodes_upserted=stats.nodes_upserted,
+            edges_upserted=stats.edges_upserted,
+            pending_edges=stats.pending_edges,
+        )
+
+    @a2kit.write()
+    @audited("admin.reconcile")
+    async def reconcile(self) -> ReconcileResult:
+        # All-surfaces (not CLI-only): a running server can reconcile in-process
+        # so divergence events reach the in-serve trigger dispatcher
+        # (a2kay-reactive-reconcile). A standalone CLI reconcile has no
+        # dispatcher, so its events fire nothing.
+        def emit(kind: str, entity_id: str, uri: str, op: ChangeOp) -> None:
+            if self._events is not None:
+                self._events.publish(
+                    ChangeEvent(kind=kind, id=entity_id, uri=uri, op=op, instance=self._layout.instance, at=datetime.now(UTC))
+                )
+
+        report = run_reconcile(self._layout.vault_root, self._ontology.schemas, self._graph, on_change=emit)
+        return ReconcileResult(
+            created=report.created,
+            modified=report.modified,
+            deleted=report.deleted,
+            orphan=report.orphan,
+            summary=report.summary,
+        )
+
+    @a2kit.write()
+    @audited("admin.synchronize")
+    async def synchronize(self, *, message: str | None = None, dry_run: bool = False) -> SyncResult:
+        """Synchronize the vault with its git remote: commit, pull, reconcile, push.
+
+        The one deliberate sync action (a2kay-sync). On a merge conflict it raises
+        a typed error carrying each conflicted node's clean ours/theirs versions;
+        resolve those with ``entity.update`` and call again to resume. Pass
+        ``dry_run=True`` to preview what would be committed without mutating, and
+        an optional ``message`` for the commit. Gated by ``A2KAY_SYNC_MODE``
+        (off / pull-only / full).
+        """
+        out = await sync_svc.synchronize(
+            self._layout.vault_root,
+            mode=sync_svc.current_mode(),
+            schemas=self._ontology.schemas,
+            graph=self._graph,
+            reconcile=self.reconcile,
+            write_guard=self._write_guard,
+            message=message,
+            dry_run=dry_run,
+        )
+        return SyncResult(
+            mode=out["mode"],
+            dry_run=out["dry_run"],
+            disabled=out.get("disabled", False),
+            committed=out["committed"],
+            pulled=out["pulled"],
+            pushed=out["pushed"],
+            reconciled=out["reconcile"] is not None,
+            would_commit=[SyncNodeRef(**n) for n in out["would_commit"]],
+            ahead=out.get("ahead", 0),
+            behind=out.get("behind", 0),
+        )
+
+    @a2kit.list_("ts", "verb", "principal", "result", "latency_ms", surfaces=_CLI)
+    @audited("admin.audit_log")
+    async def audit_log(
+        self,
+        *,
+        verb: str | None = None,
+        principal: str | None = None,
+        result_prefix: str | None = None,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        if self._audit_store is None:
+            return []
+        entries = self._audit_store.query(verb=verb, principal=principal, result_prefix=result_prefix, limit=limit)
+        return [
+            {
+                "ts": e.ts.isoformat(),
+                "verb": e.verb,
+                "principal": e.principal,
+                "result": e.result,
+                "latency_ms": e.latency_ms,
+            }
+            for e in entries
+        ]
+
+    @a2kit.read(surfaces=_CLI)
+    @audited("admin.profile_get")
+    async def profile_get(self) -> ProfileResult:
+        path = self._layout.vault_root / "Profile" / "me.md"
+        if not path.exists():
+            raise NotFoundError("profile kernel not found: Profile/me.md")
+        doc = frontmatter_io.read(path)
+        return ProfileResult(frontmatter=doc.frontmatter, body=doc.body)
+
+    @a2kit.write(surfaces=_CLI)
+    @audited("admin.profile_set", redact=("body",))
+    async def profile_set(self, *, body: str, frontmatter: dict[str, Any] | None = None) -> ProfileSetResult:
+        path = self._layout.vault_root / "Profile" / "me.md"
+        existing = frontmatter_io.read(path) if path.exists() else Document(frontmatter={"kind": "profile"}, body="")
+        new_fm = {**existing.frontmatter, **(frontmatter or {})}
+        new_fm.setdefault("kind", "profile")
+        frontmatter_io.write(path, Document(frontmatter=new_fm, body=body))
+        return ProfileSetResult(path="Profile/me.md", written=True)
+
+    @a2kit.write(surfaces=_CLI)
+    @audited("admin.export_vault")
+    async def export_vault(self, *, dest: str) -> ExportResult:
+        """Copy the vault to a plain-folder snapshot (exit-cost defense, S5)."""
+        target = Path(dest) if "/" in dest else self._layout.vault_root.parent / dest
+        count = _copy_vault(self._layout.vault_root, target)
+        return ExportResult(dest=str(target), files_copied=count)
+
+    # --- jobs (ADR 0018, CLI-only) ---------------------------------------
+
+    @a2kit.list_("name", "valid", "schedule", "needs", surfaces=_CLI)
+    @audited("admin.list_jobs")
+    async def list_jobs(self) -> list[JobSummary]:
+        """List jobs in `.a2kay/jobs/` (metadata via AST — never executes them)."""
+        out: list[JobSummary] = []
+        for rec in discover_jobs(self._layout.jobs_dir):
+            m = rec.meta
+            out.append(
+                JobSummary(
+                    name=m.name if m else rec.path.stem,
+                    valid=rec.valid,
+                    reason=rec.reason,
+                    schedule=m.schedule if m else None,
+                    triggers=list(m.triggers) if m else [],
+                    needs=list(m.needs) if m else [],
+                    llm_model=m.llm_model if m else None,
+                    timeout_seconds=m.timeout_seconds if m else 300,
+                )
+            )
+        return out
+
+    @a2kit.write(surfaces=_CLI)
+    @audited("admin.run_job")
+    async def run_job(self, *, name: str) -> JobRunReport:
+        """Run a trusted job by name (refused if the vault is untrusted)."""
+        r = run_job_svc(self._layout, name)
+        return JobRunReport(name=r.name, status=r.status, duration_ms=r.duration_ms, result=r.result, error=r.error)
+
+    @a2kit.read(surfaces=_CLI)
+    @audited("admin.job_status")
+    async def job_status(self, *, name: str) -> JobStatusReport:
+        # Run history is its own single-writer sidecar, never a build_components
+        # store (the DirectCtx job subprocess re-opens those, and runs.duckdb must
+        # not be in that set). Open it transiently to read the last outcome.
+        with RunHistoryStore.open(self._layout.runs_db) as history:
+            row = history.last(name)
+        if row is None:
+            return JobStatusReport(name=name, found=False)
+        return JobStatusReport(
+            name=row.name, found=True, status=row.status, duration_ms=row.duration_ms, result=row.result, error=row.error
+        )
+
+    @a2kit.write(surfaces=_CLI)
+    @audited("admin.trust_vault")
+    async def trust_vault(self) -> TrustResult:
+        """Trust this vault's jobs on this machine (recorded outside the vault)."""
+        store = TrustStore(self._layout.trust_path)
+        store.grant(self._layout.vault_root, self._layout.jobs_dir)
+        return TrustResult(vault=str(self._layout.vault_root), trusted=True)
+
+    @a2kit.write(surfaces=_CLI)
+    @audited("admin.untrust_vault")
+    async def untrust_vault(self) -> TrustResult:
+        store = TrustStore(self._layout.trust_path)
+        store.revoke(self._layout.vault_root)
+        return TrustResult(vault=str(self._layout.vault_root), trusted=False)
+
+    tools = (
+        health,
+        instance_info,
+        reindex,
+        reconcile,
+        synchronize,
+        audit_log,
+        profile_get,
+        profile_set,
+        export_vault,
+        list_jobs,
+        run_job,
+        job_status,
+        trust_vault,
+        untrust_vault,
+    )
+
+
+def _writable(path: Path) -> bool:
+    return os.access(path, os.W_OK)
+
+
+def _copy_vault(vault: Path, dest: Path) -> int:
+    """Copy the vault markdown + attachments to ``dest``, skipping `.a2kay/`."""
+    count = 0
+    for src in vault.rglob("*"):
+        rel = src.relative_to(vault)
+        if rel.parts and rel.parts[0] == ".a2kay":
+            continue
+        out = dest / rel
+        if src.is_dir():
+            out.mkdir(parents=True, exist_ok=True)
+        else:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, out)
+            count += 1
+    return count
+
+
+__all__ = ["AdminRouter"]

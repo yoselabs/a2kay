@@ -1,0 +1,20 @@
+name: raw_signal
+file_pattern: "{parent_path}/raw-md/{slug}.md"
+template: raw_signal.md
+fields:
+  - name: title
+    type: string
+    required: false
+  - name: attachment
+    type: string
+    required: true
+  - name: attachment_role
+    type: string
+    required: true
+  - name: conversion
+    type: string
+    required: true
+required_relations:
+  - name: parent
+    kind: project
+    cardinality: "1"

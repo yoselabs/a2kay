@@ -1,0 +1,32 @@
+name: project
+file_pattern: Projects/{id}-{slug}/README.md
+template: project.md
+fields:
+  - name: id
+    type: string
+    required: true
+  - name: title
+    type: string
+    required: true
+  - name: status
+    type: string
+    required: false
+required_relations:
+  - name: timeline
+    kind: timeline
+    cardinality: "1"
+allowed_relations:
+  - name: adr
+    kind: adr
+    cardinality: 0..n
+  - name: raw_signal
+    kind: raw_signal
+    cardinality: 0..n
+  - name: artifact
+    kind: artifact
+    cardinality: 0..n
+  - name: scoping_doc
+    kind: scoping_doc
+    cardinality: 0..n
+on_create_emit:
+  - timeline

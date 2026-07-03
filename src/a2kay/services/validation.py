@@ -1,0 +1,313 @@
+"""ValidationService — single source of validation truth.
+
+Per ADR 0006/0008, every router that writes goes through the same validator
+instance. The service exposes:
+
+- ``validate_entity(kind, frontmatter, body)`` — schema-level checks.
+- ``validate_refs(entity)`` — link-level checks; requires a ``RefResolver``.
+- ``resolve_pending(target)`` — promote pending edges when a target appears.
+- ``validate_vault(filter?)`` — fan out over the whole vault.
+
+The service holds an in-memory ``dict[str, KindSchema]`` and a ``RefResolver``
+protocol; the graph index (Group 4) implements the resolver. Routers only see
+the methods above — never instantiate validators directly.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+from a2kay.core.schema import CheckName, KindSchema, Severity
+
+DEFAULT_SEVERITY: dict[CheckName, Severity] = {
+    "required_field": "warn",
+    "type_coerce": "warn",
+    "broken_ref": "warn",
+    "required_relation": "warn",
+    "schema_drift": "warn",
+    "frontmatter_parse": "block",  # always block, per spec
+}
+ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
+
+
+@dataclass(frozen=True)
+class Warning:
+    check: CheckName
+    reason: str
+
+
+@dataclass(frozen=True)
+class Error:
+    check: CheckName
+    reason: str
+
+
+@dataclass(frozen=True)
+class ValidationResult:
+    severity: Severity | None  # None means "ok"
+    warnings: tuple[Warning, ...] = ()
+    errors: tuple[Error, ...] = ()
+
+    @property
+    def is_ok(self) -> bool:
+        return self.severity is None
+
+    @property
+    def is_block(self) -> bool:
+        return self.severity == "block"
+
+
+BrokenRefReason = str  # "not_found" | "scope_denied" | "wrong_kind"
+
+
+@dataclass(frozen=True)
+class BrokenRef:
+    source_uri: str
+    link_text: str
+    position: int
+    reason: BrokenRefReason
+    suggested_targets: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class EntityRef:
+    """Minimal entity shape consumed by validate_refs / resolve_pending."""
+
+    uri: str
+    kind: str
+    id: str
+    body: str = ""
+
+
+class RefResolver(Protocol):
+    """Implemented by GraphStore in Group 4.
+
+    ``resolve(link_text, source_kind)`` returns ``(uri, candidates)``:
+    - ``uri``: exact-id match's URI if unambiguous, else ``None``.
+    - ``candidates``: list of (uri, score) for ambiguous / fuzzy matches.
+    """
+
+    def resolve(self, link_text: str, source_kind: str) -> tuple[str | None, list[tuple[str, float]]]: ...
+
+    def list_pending_for(self, target_name_text: str) -> list[str]:
+        """Return source URIs of edges currently pending resolution to this name."""
+        ...
+
+    def promote_pending(self, source_uri: str, link_text: str, target_uri: str) -> None:
+        """Mark a pending edge as resolved; group 4 updates row in transaction."""
+        ...
+
+
+@dataclass
+class VaultReport:
+    by_entity: dict[str, list[Warning]] = field(default_factory=dict)
+    broken_refs: list[BrokenRef] = field(default_factory=list)
+    summary: dict[str, int] = field(default_factory=dict)
+
+
+# --- check engines ------------------------------------------------------------
+
+
+def _severity_for(check: CheckName, schema: KindSchema | None) -> Severity:
+    if check in ALWAYS_BLOCK:
+        return "block"
+    if schema and check in schema.validation_overrides:
+        return schema.validation_overrides[check]
+    return DEFAULT_SEVERITY[check]
+
+
+def _check_required_fields(schema: KindSchema, frontmatter: dict[str, Any]) -> list[tuple[CheckName, str]]:
+    return [("required_field", f"missing:{f.name}") for f in schema.fields if f.required and f.name not in frontmatter]
+
+
+def _check_required_relations(schema: KindSchema, frontmatter: dict[str, Any]) -> list[tuple[CheckName, str]]:
+    return [
+        ("required_relation", f"missing:{rel.name}")
+        for rel in schema.required_relations
+        if rel.name not in frontmatter or frontmatter[rel.name] in (None, "", [], {})
+    ]
+
+
+def _aggregate_severity(*severities: Severity | None) -> Severity | None:
+    """`block` wins; then `warn`; else None."""
+    if any(s == "block" for s in severities):
+        return "block"
+    if any(s == "warn" for s in severities):
+        return "warn"
+    return None
+
+
+# --- service ------------------------------------------------------------------
+
+
+class ValidationService:
+    """Single-instance validator. Wire via ``app.provide(ValidationService)``."""
+
+    def __init__(
+        self,
+        schemas: dict[str, KindSchema] | None = None,
+        ref_resolver: RefResolver | None = None,
+    ) -> None:
+        self._schemas: dict[str, KindSchema] = dict(schemas or {})
+        self._ref_resolver: RefResolver | None = ref_resolver
+
+    # --- registration & DI -------------------------------------------------
+
+    def register(self, schema: KindSchema) -> None:
+        """Register or replace a kind schema."""
+        self._schemas[schema.name] = schema
+
+    def deregister(self, kind: str) -> None:
+        self._schemas.pop(kind, None)
+
+    def schema_for(self, kind: str) -> KindSchema | None:
+        return self._schemas.get(kind)
+
+    def set_ref_resolver(self, resolver: RefResolver) -> None:
+        """Group 4 wires the graph-backed resolver via this hook."""
+        self._ref_resolver = resolver
+
+    # --- validate_entity ---------------------------------------------------
+
+    def validate_entity(
+        self,
+        kind: str,
+        frontmatter: dict[str, Any],
+        body: str,
+    ) -> ValidationResult:
+        del body  # reserved for body-level checks (Group 9 conversion fidelity, etc.)
+        schema = self._schemas.get(kind)
+        warnings: list[Warning] = []
+        errors: list[Error] = []
+
+        if schema is None:
+            # Unknown kind: accept-and-flag (spec: validation-service requirement #8).
+            sev = _severity_for("schema_drift", None)
+            reason = f"unknown_kind:{kind}"
+            if sev == "block":
+                errors.append(Error(check="schema_drift", reason=reason))
+            else:
+                warnings.append(Warning(check="schema_drift", reason=reason))
+            return ValidationResult(severity=sev, warnings=tuple(warnings), errors=tuple(errors))
+
+        for check, reason in _check_required_fields(schema, frontmatter):
+            sev = _severity_for(check, schema)
+            if sev == "block":
+                errors.append(Error(check=check, reason=reason))
+            else:
+                warnings.append(Warning(check=check, reason=reason))
+
+        for check, reason in _check_required_relations(schema, frontmatter):
+            sev = _severity_for(check, schema)
+            if sev == "block":
+                errors.append(Error(check=check, reason=reason))
+            else:
+                warnings.append(Warning(check=check, reason=reason))
+
+        severity: Severity | None
+        if errors:
+            severity = "block"
+        elif warnings:
+            severity = "warn"
+        else:
+            severity = None
+        return ValidationResult(severity=severity, warnings=tuple(warnings), errors=tuple(errors))
+
+    # --- validate_refs -----------------------------------------------------
+
+    def validate_refs(self, entity: EntityRef) -> list[BrokenRef]:
+        if self._ref_resolver is None:
+            return []
+        broken: list[BrokenRef] = []
+        for position, link_text in _iter_wikilinks(entity.body):
+            uri, candidates = self._ref_resolver.resolve(link_text, entity.kind)
+            if uri is not None:
+                continue
+            reason: BrokenRefReason = "not_found"
+            broken.append(
+                BrokenRef(
+                    source_uri=entity.uri,
+                    link_text=link_text,
+                    position=position,
+                    reason=reason,
+                    suggested_targets=tuple(c for c, _ in candidates),
+                ),
+            )
+        return broken
+
+    # --- resolve_pending ---------------------------------------------------
+
+    def resolve_pending(self, target: EntityRef) -> int:
+        """Promote pending edges that match ``target``'s id or slug.
+
+        Returns the number of promoted edges. Group 4's resolver implementation
+        decides what counts as a "match" (id, slug, display_name, etc.).
+        """
+        if self._ref_resolver is None:
+            return 0
+        match_keys = {target.id}
+        promoted = 0
+        for key in match_keys:
+            for source_uri in self._ref_resolver.list_pending_for(key):
+                self._ref_resolver.promote_pending(source_uri, key, target.uri)
+                promoted += 1
+        return promoted
+
+    # --- validate_vault ----------------------------------------------------
+
+    def validate_vault(
+        self,
+        entities: Iterable[tuple[str, dict[str, Any], str]],
+        refs: Iterable[EntityRef] = (),
+    ) -> VaultReport:
+        """Aggregate over ``entities`` (kind, frontmatter, body triples).
+
+        ``refs`` is a separate iterable because ref-checks need the body +
+        URI; callers pass both views to amortize the vault scan.
+        """
+        report = VaultReport()
+        for kind, fm, body in entities:
+            result = self.validate_entity(kind, fm, body)
+            entity_id = str(fm.get("id", "?"))
+            uri_key = f"kay://entity/{kind}/{entity_id}"
+            if result.warnings or result.errors:
+                report.by_entity[uri_key] = list(result.warnings) + [Warning(check=e.check, reason=e.reason) for e in result.errors]
+            for w in result.warnings:
+                report.summary[w.check] = report.summary.get(w.check, 0) + 1
+            for e in result.errors:
+                report.summary[e.check] = report.summary.get(e.check, 0) + 1
+
+        for entity in refs:
+            broken = self.validate_refs(entity)
+            report.broken_refs.extend(broken)
+            if broken:
+                report.summary["broken_ref"] = report.summary.get("broken_ref", 0) + len(broken)
+        return report
+
+
+# --- helpers ------------------------------------------------------------------
+
+_WIKILINK_RE = re.compile(r"\[\[([^\]|]+)(?:\|[^\]]*)?\]\]")
+
+
+def _iter_wikilinks(body: str) -> Iterable[tuple[int, str]]:
+    """Yield ``(position, link_text)`` for each wikilink in ``body``."""
+    for match in _WIKILINK_RE.finditer(body):
+        yield match.start(), match.group(1).strip()
+
+
+__all__ = [
+    "ALWAYS_BLOCK",
+    "DEFAULT_SEVERITY",
+    "BrokenRef",
+    "EntityRef",
+    "Error",
+    "RefResolver",
+    "ValidationResult",
+    "ValidationService",
+    "VaultReport",
+    "Warning",
+]

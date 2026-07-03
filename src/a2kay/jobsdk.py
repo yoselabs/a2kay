@@ -1,0 +1,137 @@
+"""Job subprocess entry point — `python -m a2kay.jobsdk <job.py>` (ADR 0018).
+
+Runs inside the trusted subprocess the runner spawns under a2kay's own
+interpreter. It builds the app in-process, constructs the job's ``ctx``, calls
+the job's ``run(ctx)``, and emits a single marker-prefixed JSON result line on
+stdout that the runner parses. The runner has already verified trust before
+spawning — loading the job module here executes its top-level code by design.
+
+v0.1 jobs are synchronous: ``ctx`` methods drive the async routers via
+``asyncio.run`` per call, so an ``async def run`` would nest event loops. An
+async ``run`` is rejected with a clear error.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import inspect
+import json
+import os
+import sys
+import traceback
+from pathlib import Path
+from typing import Any
+
+from a2kay.services.jobs.ctx import JobContext, LoopbackCtx
+
+RESULT_MARKER = "__A2KAY_JOB_RESULT__"
+
+# Env vars the in-serve spawner sets to route a job back over the spoke. Their
+# presence selects LoopbackCtx (no store open) over the in-process DirectCtx.
+_SPOKE_UDS_ENV = "A2KAY_SPOKE_UDS"
+_SPOKE_TOKEN_ENV = "A2KAY_SPOKE_TOKEN"
+
+
+def _load_job_module(path: Path) -> Any:
+    spec = importlib.util.spec_from_file_location(f"a2kay_job_{path.stem}", path)
+    if spec is None or spec.loader is None:  # pragma: no cover - defensive
+        raise ImportError(f"cannot load job module: {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _emit(payload: dict) -> None:
+    """Print the result on its own marker-prefixed line (runner parses this)."""
+    print(f"{RESULT_MARKER} {json.dumps(payload)}")
+
+
+def _resolve_llm(registry_path: Path, needs: list[str]) -> Any:
+    """Resolve the LLM adapter locally when the job declared ``needs: ['llm']``."""
+    if "llm" not in needs:
+        return None
+    from a2kay.services.llm import select_provider  # noqa: PLC0415
+
+    return select_provider(registry_path)
+
+
+def _build_direct_ctx(meta: dict, *, instance: str, vault_root: Path, config_root: Path | None) -> JobContext:
+    """In-process ctx — opens the stores read-write (standalone ``admin run_job``)."""
+    from a2kay.app import build_components  # noqa: PLC0415 — lazy: avoids the app→jobs→jobsdk import cycle
+
+    components = build_components(instance, vault_root, config_root)
+    llm = _resolve_llm(components.layout.registry_path, meta.get("needs") or [])
+    return JobContext(
+        entity_router=components.entity_router,
+        graph_router=components.graph_router,
+        meta_router=components.meta_router,
+        llm=llm,
+    )
+
+
+def _build_loopback_ctx(meta: dict, *, instance: str, vault_root: Path, config_root: Path | None) -> tuple[Any, Any]:
+    """Spoke-backed ctx — opens NO stores; funnels writes back through the core.
+
+    Returns ``(ctx, spoke)`` so the caller can close the connection after the run.
+    """
+    import a2kit.spoke  # noqa: PLC0415
+
+    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
+
+    # ``ctx.llm`` stays local to the subprocess; resolving its provider needs only
+    # the registry path from a cheap layout — NOT build_components, so no DB opens.
+    layout = VaultLayout.resolve(instance, vault_root, config_root)
+    llm = _resolve_llm(layout.registry_path, meta.get("needs") or [])
+    spoke = a2kit.spoke.client(os.environ[_SPOKE_UDS_ENV], os.environ[_SPOKE_TOKEN_ENV])
+    return LoopbackCtx(spoke=spoke, llm=llm), spoke
+
+
+def run_job_file(job_path: Path, *, instance: str, vault_root: Path, config_root: Path | None) -> dict:
+    """Run the job's ``run(ctx)`` and return a result payload.
+
+    Dual-mode: with the spoke env vars present (spawned under a live serve) the
+    ctx loops back over the internal spoke and no store is opened here; otherwise
+    the ctx drives the routers in-process (standalone ``admin run_job``).
+    """
+    module = _load_job_module(job_path)
+    meta = getattr(module, "__a2kay_job__", {}) or {}
+    run_fn = getattr(module, "run", None)
+    if not callable(run_fn):
+        return {"status": "failed", "error": "job has no callable run(ctx)"}
+    if inspect.iscoroutinefunction(run_fn):
+        return {"status": "failed", "error": "async run(ctx) is not supported in v0.1; use a synchronous run"}
+
+    loopback = _SPOKE_UDS_ENV in os.environ and _SPOKE_TOKEN_ENV in os.environ
+    if loopback:
+        ctx, spoke = _build_loopback_ctx(meta, instance=instance, vault_root=vault_root, config_root=config_root)
+        try:
+            result = run_fn(ctx)
+        finally:
+            spoke.close()
+    else:
+        ctx = _build_direct_ctx(meta, instance=instance, vault_root=vault_root, config_root=config_root)
+        result = run_fn(ctx)
+    return {"status": "success", "result": result}
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if not argv:
+        _emit({"status": "failed", "error": "usage: python -m a2kay.jobsdk <job.py>"})
+        return 2
+    job_path = Path(argv[0])
+    instance = os.environ.get("A2KAY_INSTANCE", "default")
+    vault_root = Path(os.environ["A2KAY_VAULT"]) if "A2KAY_VAULT" in os.environ else Path.cwd()
+    config_root = Path(os.environ["A2KAY_CONFIG"]) if os.environ.get("A2KAY_CONFIG") else None
+
+    try:
+        payload = run_job_file(job_path, instance=instance, vault_root=vault_root, config_root=config_root)
+    except Exception as exc:  # any job failure is reported as a payload, never raised
+        payload = {"status": "failed", "error": f"{type(exc).__name__}: {exc}", "traceback": traceback.format_exc()}
+
+    _emit(payload)
+    return 0 if payload.get("status") == "success" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

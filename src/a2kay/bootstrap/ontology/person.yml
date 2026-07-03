@@ -1,0 +1,24 @@
+name: person
+file_pattern: People/{id}-{slug}/README.md
+template: person.md
+fields:
+  - name: id
+    type: string
+    required: true
+  - name: display_name
+    type: string
+    required: true
+  - name: tags
+    type: list[string]
+    required: false
+allowed_relations:
+  - name: profile
+    kind: profile
+    cardinality: 0..1
+  - name: timeline
+    kind: timeline
+    cardinality: 0..1
+  - name: artifact
+    kind: artifact
+    cardinality: 0..n
+ignore_as_extraction_target: false

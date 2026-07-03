@@ -1,0 +1,139 @@
+"""Tests for MetaRouter.intro — the discovery handshake (ADR 0015)."""
+
+from __future__ import annotations
+
+import asyncio
+import inspect
+from pathlib import Path
+
+from a2kay.app import build_app
+from a2kay.bootstrap.install import install_bootstrap
+from a2kay.core.audit_middleware import AuditEmitter
+from a2kay.core.layout import VaultLayout
+from a2kay.core.write_guard import WriteGuard
+from a2kay.routers.entity import EntityRouter
+from a2kay.routers.meta import MetaRouter
+from a2kay.services.audit_store import AuditStore
+from a2kay.services.graph_store import GraphStore
+from a2kay.services.ontology_store import OntologyStore
+from a2kay.services.validation import ValidationService
+
+
+def _setup(tmp_path: Path) -> tuple[MetaRouter, EntityRouter, VaultLayout, OntologyStore, GraphStore]:
+    layout = VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
+    layout.scaffold_config()
+    layout.ensure_derived()
+    install_bootstrap(layout)
+    ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
+    ontology.load()
+    graph = GraphStore.open(layout.graph_db)
+    audit = AuditStore.open(layout.audit_db)
+    validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
+    emitter = AuditEmitter(store=audit, instance="kay-test")
+    entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
+    meta = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_guard=WriteGuard())
+    entity.audit = emitter
+    meta.audit = emitter
+    return meta, entity, layout, ontology, graph
+
+
+def _run(coro):
+    return asyncio.run(coro)
+
+
+def test_default_intro_returns_all_sections(tmp_path: Path) -> None:
+    meta, *_ = _setup(tmp_path)
+    out = _run(meta.intro())
+    assert out.copilot is not None
+    assert out.memory is not None
+    assert out.skills is not None
+    assert out.ontology is not None
+    assert out.where_to_look is not None
+    assert out.stats is not None
+
+
+def test_section_filter_narrows_manifest(tmp_path: Path) -> None:
+    meta, *_ = _setup(tmp_path)
+    out = _run(meta.intro(sections=["ontology", "stats"]))
+    assert out.ontology is not None
+    assert out.stats is not None
+    assert out.copilot is None
+    assert out.memory is None
+    assert out.skills is None
+
+
+def test_ontology_section_lists_each_kind_once(tmp_path: Path) -> None:
+    meta, _e, _l, ontology, _g = _setup(tmp_path)
+    out = _run(meta.intro(sections=["ontology"]))
+    assert out.ontology is not None
+    names = [k.name for k in out.ontology]
+    assert sorted(names) == sorted(ontology.names())
+
+
+def test_stats_sum_to_node_total_and_broken_refs(tmp_path: Path) -> None:
+    meta, entity, _l, _o, graph = _setup(tmp_path)
+    _run(entity.create(kind="project", id="1", slug="p", frontmatter={"title": "P"}))
+    out = _run(meta.intro(sections=["stats"]))
+    assert out.stats is not None
+    assert out.stats.nodes_total == len(graph.all_nodes())
+    assert sum(kc.count for kc in out.stats.per_kind) == out.stats.nodes_total
+    assert out.stats.broken_refs == len(graph.broken_refs())
+
+
+def test_l0_caps_memory_and_signals_more(tmp_path: Path) -> None:
+    meta, entity, *_ = _setup(tmp_path)
+    for i in range(4):
+        _run(entity.create(kind="project", id=str(i + 1), slug=f"p{i}", frontmatter={"title": f"P{i}"}))
+    out = _run(meta.intro(sections=["memory"], max_entities_per_section=2))
+    assert out.memory is not None
+    assert out.memory.recent_shown == 2
+    assert out.memory.recent_total > out.memory.recent_shown
+
+
+def test_detail_expands_prose(tmp_path: Path) -> None:
+    meta, _e, layout, *_ = _setup(tmp_path)
+    layout.prompt_path.write_text("# prompt\n\n" + ("word " * 400), encoding="utf-8")
+    l0 = _run(meta.intro(sections=["copilot"], detail=False))
+    l1 = _run(meta.intro(sections=["copilot"], detail=True))
+    assert l0.copilot is not None and l1.copilot is not None
+    assert len(l1.copilot.text or "") > len(l0.copilot.text or "")
+
+
+def test_missing_profile_does_not_error(tmp_path: Path) -> None:
+    meta, *_ = _setup(tmp_path)
+    out = _run(meta.intro(sections=["user"]))
+    assert out.user is not None
+    assert out.user.text is None
+
+
+def test_empty_vault_still_introduces_itself(tmp_path: Path) -> None:
+    meta, *_ = _setup(tmp_path)
+    out = _run(meta.intro())
+    assert out.ontology  # bootstrap kinds present
+    assert out.stats is not None
+    assert out.copilot is not None and out.copilot.text is not None
+
+
+def test_l0_serialized_size_is_bounded(tmp_path: Path) -> None:
+    """L0 default manifest stays compact (≈400-token target → char ceiling)."""
+    meta, entity, *_ = _setup(tmp_path)
+    for i in range(20):
+        _run(entity.create(kind="project", id=str(i + 1), slug=f"p{i}", frontmatter={"title": f"Project number {i}"}))
+    out = _run(meta.intro())
+    size = len(out.model_dump_json())
+    assert size < 4000, f"L0 manifest too large: {size} chars"
+
+
+def test_intro_description_is_self_orienting(tmp_path: Path) -> None:
+    doc = inspect.getdoc(MetaRouter.intro) or ""
+    assert "first" in doc.lower()
+    assert "ontology" in doc.lower()
+
+
+def test_intro_discoverable_without_server_instructions(tmp_path: Path) -> None:
+    """intro is a normally-exposed MCP verb — no server.instructions dependency."""
+    app = build_app("kay-test", tmp_path / "vault", tmp_path / "config")
+    meta_tools = {t.name: t for t in app.tools() if t.router.slug == "meta"}
+    # a2kit 0.43 names tools by their slug-qualified canonical name.
+    assert "meta_intro" in meta_tools
+    assert "mcp" in meta_tools["meta_intro"].expose  # on the flat catalog, not CLI-only

@@ -1,0 +1,482 @@
+"""Pydantic response models for router verbs (a2kit A2K011).
+
+Typed returns give MCP clients richer tool-output schemas than raw dicts. Models
+live here, shared across routers, so each router module stays focused on verbs.
+
+The two ``frontmatter`` fields carry arbitrary vault YAML — their ``dict[str, Any]``
+looseness is the contract (same justification as ``frontmatter_io.Document``);
+a2kit's A2K-NO-DICT-STR-ANY is disabled in the lint target for this reason.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel
+
+# --- ontology ---------------------------------------------------------------
+
+
+class FieldDescription(BaseModel):
+    name: str
+    type: str = "string"
+    required: bool = False
+    description: str | None = None
+    widget_hint: str | None = None
+
+
+class RelationDescription(BaseModel):
+    name: str
+    kind: str | None = None
+    cardinality: str = "0..n"
+
+
+class KindDescription(BaseModel):
+    """Schema-derived description of a registered kind (ontology.describe)."""
+
+    name: str
+    file_pattern: str
+    template: str | None = None
+    fields: list[FieldDescription] = []
+    required_relations: list[RelationDescription] = []
+    allowed_relations: list[RelationDescription] = []
+    on_create_emit: list[str] = []
+    allowed_conversions: list[str] = []
+    cardinality_per_instance: int | None = None
+    cardinality_per_instance_per_parent: int | None = None
+    validation_overrides: dict[str, str] = {}
+    display_priority: list[str] = []
+
+
+class DeletedKind(BaseModel):
+    deleted: str
+
+
+class CheckEntry(BaseModel):
+    check: str
+    reason: str
+
+
+class KindValidation(BaseModel):
+    severity: str | None
+    warnings: list[CheckEntry] = []
+    errors: list[CheckEntry] = []
+
+
+# --- entity -----------------------------------------------------------------
+
+
+class EntityRead(BaseModel):
+    uri: str
+    kind: str
+    id: str
+    path: str
+    frontmatter: dict[str, Any]  # arbitrary vault YAML — A2K-NO-DICT-STR-ANY disabled by design
+    body: str
+    version: str
+    backlinks: list[str] = []
+    outgoing: list[str] = []
+
+
+class ExistsResult(BaseModel):
+    exists: bool
+
+
+class NextIdResult(BaseModel):
+    next_id: str
+
+
+class CreateResult(BaseModel):
+    uri: str
+    path: str
+    version: str
+    emitted: list[str] = []
+
+
+class WriteResult(BaseModel):
+    uri: str
+    path: str
+    version: str
+    warnings: list[str] = []
+
+
+class ContextOverlayResult(BaseModel):
+    """Result of a fixed-path context-overlay write (no entity uri — the context
+    overlay is anchored on no entity; see distilled-overlay)."""
+
+    path: str
+    version: str
+
+
+class SyncNodeRef(BaseModel):
+    """A node identity referenced by a sync result (would-commit / conflicted)."""
+
+    kind: str
+    id: str
+    uri: str = ""
+
+
+class SyncResult(BaseModel):
+    """Outcome of `admin.synchronize` (a2kay-sync). On a merge conflict the verb
+    raises `SyncConflictError` (carrying ours/theirs per node) instead."""
+
+    mode: str
+    dry_run: bool = False
+    disabled: bool = False
+    committed: bool = False
+    pulled: bool = False
+    pushed: bool = False
+    reconciled: bool = False
+    would_commit: list[SyncNodeRef] = []
+    ahead: int = 0
+    behind: int = 0
+
+
+class DeleteResult(BaseModel):
+    deleted: str
+    dangling_referrers: list[str] = []
+
+
+class MoveResult(BaseModel):
+    uri: str
+    old_path: str
+    new_path: str
+    referrers_updated: list[str] = []
+
+
+class ConvertResult(BaseModel):
+    uri: str
+    path: str
+    version: str
+
+
+class UploadResult(BaseModel):
+    attachment: str
+    stub: str
+    kind: str
+    fidelity: str
+    engine: str
+
+
+class DownloadResult(BaseModel):
+    filename: str
+    bytes: bytes
+
+
+# --- graph ------------------------------------------------------------------
+
+
+class WalkEdge(BaseModel):
+    source_uri: str
+    target_uri: str | None = None
+    edge_kind: str
+
+
+class WalkResult(BaseModel):
+    nodes: list[str] = []
+    edges: list[WalkEdge] = []
+
+
+class BrokenRefRow(BaseModel):
+    source_uri: str
+    link_text: str | None = None
+    reason: str = "not_found"
+
+
+class ValidateVaultReport(BaseModel):
+    broken_refs: list[BrokenRefRow] = []
+    summary: dict[str, int] = {}
+
+
+# --- admin ------------------------------------------------------------------
+
+
+class HealthResult(BaseModel):
+    vault_writable: bool
+    dot_a2kay_present: bool
+    graph_db_present: bool
+    config_readable: bool
+    kinds_registered: int
+    # git sync readiness (a2kay-sync) — full probe incl. push access.
+    git_repo: bool = False
+    git_identity: bool = False
+    git_remote: bool = False
+    git_push_access: bool | None = None
+
+
+class InstanceInfo(BaseModel):
+    instance: str
+    vault_root: str
+    derived_root: str
+    node_count: int
+    kinds: list[str] = []
+
+
+class ReindexResult(BaseModel):
+    nodes_before: int
+    nodes_after: int
+    nodes_upserted: int
+    edges_upserted: int
+    pending_edges: int
+
+
+class ReconcileResult(BaseModel):
+    created: list[str] = []
+    modified: list[str] = []
+    deleted: list[str] = []
+    orphan: list[str] = []
+    summary: dict[str, int] = {}
+
+
+class ProfileResult(BaseModel):
+    frontmatter: dict[str, Any]  # arbitrary profile YAML — A2K-NO-DICT-STR-ANY disabled by design
+    body: str
+
+
+class ProfileSetResult(BaseModel):
+    path: str
+    written: bool
+
+
+class ExportResult(BaseModel):
+    dest: str
+    files_copied: int
+
+
+# --- jobs (admin.* job verbs) -----------------------------------------------
+
+
+class JobSummary(BaseModel):
+    name: str
+    valid: bool
+    reason: str | None = None
+    schedule: str | None = None
+    triggers: list[str] = []
+    needs: list[str] = []
+    llm_model: str | None = None
+    timeout_seconds: int = 300
+
+
+class JobRunReport(BaseModel):
+    name: str
+    status: str  # success | failed | timed-out
+    duration_ms: int
+    result: Any = None
+    error: str | None = None
+
+
+class JobStatusReport(BaseModel):
+    name: str
+    found: bool
+    status: str | None = None
+    duration_ms: int | None = None
+    result: Any = None
+    error: str | None = None
+
+
+class TrustResult(BaseModel):
+    vault: str
+    trusted: bool
+
+
+# --- search (search.search) -------------------------------------------------
+
+
+class SearchHit(BaseModel):
+    """One hybrid-search result chunk (ADR 0023). ``node_uri``/``kind`` are null
+    for non-entity content (journals, calls). ``file``/``line`` locate the hit;
+    ``node_uri`` joins it to the graph."""
+
+    node_uri: str | None = None
+    kind: str | None = None
+    file: str
+    line: int
+    snippet: str
+    score: float
+
+
+# --- discovery (meta.intro) -------------------------------------------------
+
+
+class CopilotSection(BaseModel):
+    """Hand-authored KB conventions from `.a2kay/prompt.md`."""
+
+    text: str | None = None
+
+
+class UserSection(BaseModel):
+    """Who the user is, from the profile kernel (+ distilled overlay when real)."""
+
+    text: str | None = None
+    source: str | None = None  # "me.distilled.md" | "me.md" | None
+
+
+class RecentEntity(BaseModel):
+    kind: str
+    id: str
+    title: str | None = None
+    path: str | None = None
+
+
+class MemorySection(BaseModel):
+    """Recently-touched entities + optional distilled context overlay."""
+
+    recent: list[RecentEntity] = []
+    recent_shown: int = 0
+    recent_total: int = 0
+    context: str | None = None
+
+
+class SkillLine(BaseModel):
+    name: str
+    description: str | None = None
+
+
+class SkillsSection(BaseModel):
+    skills: list[SkillLine] = []
+
+
+class KindLine(BaseModel):
+    """One-line ontology summary per registered kind."""
+
+    name: str
+    file_pattern: str
+    required_relations: int = 0
+
+
+class WhereLine(BaseModel):
+    """Where a kind's files live, derived from its file_pattern."""
+
+    kind: str
+    location: str
+
+
+class KindCount(BaseModel):
+    kind: str
+    count: int
+
+
+class StatsSection(BaseModel):
+    nodes_total: int = 0
+    per_kind: list[KindCount] = []
+    broken_refs: int = 0
+
+
+class SyncSection(BaseModel):
+    """Vault git sync health for `intro` (a2kay-sync), local/fast (no network)."""
+
+    tracked: bool = False  # is this vault a git repo?
+    branch: str | None = None
+    clean: bool = True
+    changed: int = 0
+    ahead: int = 0
+    behind: int = 0
+    conflict_paused: bool = False
+    identity_configured: bool = False
+    remote_configured: bool = False
+    nudge: str | None = None  # set when the agent should prompt the user to synchronize
+
+
+class ProfileBacklink(BaseModel):
+    """An entity that links to the profile kernel — identity projection (ADR 0016)."""
+
+    kind: str
+    id: str
+    title: str | None = None
+
+
+class ProfileStaleness(BaseModel):
+    """Whether activity has outrun the hand-edited kernel."""
+
+    entities_touched_since_kernel: int = 0
+    kernel_is_stale: bool = False
+
+
+class ProfileSuggestResult(BaseModel):
+    """The non-mutating proposal packet returned by `meta.suggest_profile` (ADR 0016).
+
+    Deterministic assembly: the current kernel body (full, untruncated) plus the
+    identity signals an agent needs to draft a kernel edit. The agent drafts the
+    prose, shows the user, and applies via `entity.update`; this verb mutates
+    nothing.
+    """
+
+    has_kernel: bool
+    current_kernel: str | None = None
+    identity_backlinks: list[ProfileBacklink] = []
+    backlinks_total: int = 0
+    recent: list[RecentEntity] = []
+    kind_counts: list[KindCount] = []
+    staleness: ProfileStaleness = ProfileStaleness()
+    guidance: str = ""
+
+
+class IntroResult(BaseModel):
+    """The discovery manifest returned by `meta.intro` (ADR 0015).
+
+    Every section is optional so the `sections=` filter and graceful
+    degradation can omit what is absent or unrequested.
+    """
+
+    copilot: CopilotSection | None = None
+    user: UserSection | None = None
+    memory: MemorySection | None = None
+    skills: SkillsSection | None = None
+    ontology: list[KindLine] | None = None
+    where_to_look: list[WhereLine] | None = None
+    stats: StatsSection | None = None
+    sync: SyncSection | None = None
+
+
+__all__ = [
+    "BrokenRefRow",
+    "CheckEntry",
+    "ContextOverlayResult",
+    "ConvertResult",
+    "CopilotSection",
+    "CreateResult",
+    "DeleteResult",
+    "DeletedKind",
+    "DownloadResult",
+    "EntityRead",
+    "ExistsResult",
+    "ExportResult",
+    "FieldDescription",
+    "HealthResult",
+    "InstanceInfo",
+    "IntroResult",
+    "JobRunReport",
+    "JobStatusReport",
+    "JobSummary",
+    "KindCount",
+    "KindDescription",
+    "KindLine",
+    "KindValidation",
+    "MemorySection",
+    "MoveResult",
+    "NextIdResult",
+    "ProfileBacklink",
+    "ProfileResult",
+    "ProfileSetResult",
+    "ProfileStaleness",
+    "ProfileSuggestResult",
+    "RecentEntity",
+    "ReconcileResult",
+    "ReindexResult",
+    "RelationDescription",
+    "SearchHit",
+    "SkillLine",
+    "SkillsSection",
+    "StatsSection",
+    "SyncNodeRef",
+    "SyncResult",
+    "SyncSection",
+    "TrustResult",
+    "UploadResult",
+    "UserSection",
+    "ValidateVaultReport",
+    "WalkEdge",
+    "WalkResult",
+    "WhereLine",
+    "WriteResult",
+]

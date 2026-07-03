@@ -1,0 +1,86 @@
+# audit-log Specification
+
+## Purpose
+TBD - created by archiving change a2kay-foundation. Update Purpose after archive.
+## Requirements
+### Requirement: Audit log persists as DuckDB sidecar per instance
+
+The system SHALL maintain an append-only audit log at `$A2KIT_CONFIG_HOME/a2kay/<instance>/audit/audit.duckdb`. One database per a2kay instance; never shared across instances. The database is not derived — it has no rebuild operation; its loss is logging loss, not data loss.
+
+#### Scenario: Two instances have separate audit logs
+
+- **GIVEN** `kay-demo` and `kay-alt` instances both run
+- **WHEN** Robin writes an entity to `kay-demo`
+- **THEN** the entry appears in `kay-demo`'s audit.duckdb only, not `kay-alt`'s
+
+### Requirement: Every router invocation emits one entry
+
+The system SHALL, via `AuditMiddleware` wrapping the a2kit dispatcher, emit exactly one audit log entry per verb invocation (MCP or CLI). The entry MUST include: `ts` (UTC ISO 8601 with ms), `instance`, `principal`, `verb`, `args_redacted`, `result` (`ok` | `warn:<reason>` | `error:<reason>`), `latency_ms`, `trace_id` (uuid v4).
+
+#### Scenario: Single entry per call
+
+- **WHEN** `entity.read(kind="project", id="P136")` is called once via CLI
+- **THEN** exactly one row is appended to audit.duckdb with the call details
+
+#### Scenario: Failed call still logs
+
+- **WHEN** `entity.read(kind="project", id="nonexistent")` fails with `not_found`
+- **THEN** an audit entry is written with `result="error:not_found"`
+
+### Requirement: Bodies excluded by default
+
+The system SHALL NOT include entity bodies or file contents in audit log entries by default. The `args_redacted` field MUST omit `body` and `frontmatter` payloads, retaining only ids, kinds, and slug-like identifiers.
+
+#### Scenario: Update entity does not log body
+
+- **WHEN** `entity.update(kind="project", id="P136", body="<5000 chars of detail>")` is called
+- **THEN** the audit entry's `args_redacted` field has no `body` key
+- **AND** retains `kind`, `id`, and metadata only
+
+### Requirement: Sensitive verbs redact args further
+
+The system SHALL redact arguments on verbs that carry sensitive payloads. `entity.upload` MUST NOT log the binary content (only filename + kind + attachment_role). `admin.profile_set` MUST NOT log the full profile body (only that an update occurred).
+
+#### Scenario: Upload args excludes binary
+
+- **WHEN** `entity.upload(parent_kind="project", parent_id="P136", file=<bytes>, filename="estimate.xlsx", attachment_role="source")` is called
+- **THEN** the audit entry's `args_redacted` includes `{parent_kind: "project", parent_id: "P136", filename: "estimate.xlsx", attachment_role: "source"}`
+- **AND** does NOT include the `file` bytes
+
+### Requirement: Audit log is append-only at application level
+
+The system SHALL only ever INSERT into the audit table from application code. No application code path SHALL execute UPDATE or DELETE on audit rows. The database file remains writable by the operator at the filesystem level (tamper-resistance is not promised in v0.1).
+
+#### Scenario: No application UPDATE path exists
+
+- **WHEN** the codebase is searched for `UPDATE audit_log` or `DELETE FROM audit_log`
+- **THEN** no production code path executes these statements
+
+### Requirement: Read surface defaults to CLI-only
+
+The system SHALL expose `admin.audit_log(filter?, limit?, cursor?)` with `surfaces=("cli",)` per a2kit verb metadata (a2kit 0.43 — the `visibility="cli"` kwarg no longer exists). The audit-read verb is reachable only via the CLI: it MUST NOT appear on the MCP agent surface, and MUST NOT appear on the HTTP API surface. This protects against accidental claude.ai exposure of audit trails and keeps the audit read path an operator-local concern. An operator MAY widen the surface explicitly by editing the verb's `surfaces=` tuple.
+
+#### Scenario: MCP cannot read audit log by default
+
+- **WHEN** a claude.ai client lists available MCP tools
+- **THEN** `admin.audit_log` does NOT appear in the listing
+
+#### Scenario: HTTP API does not expose the audit read
+
+- **WHEN** the composed HTTP API surface is enumerated
+- **THEN** `admin.audit_log` does NOT appear (it is CLI-only)
+
+#### Scenario: CLI lists audit entries
+
+- **WHEN** `a2kay admin audit-log --verb=entity.create --limit=10` is executed
+- **THEN** the most recent 10 `entity.create` audit entries are returned as page-tsv
+
+### Requirement: Audit entry includes schema_version
+
+The system SHALL include a `schema_version` field on every audit entry, starting at `1` in v0.1. The schema MAY add fields in future versions but MUST NOT remove fields without a documented migration.
+
+#### Scenario: Version field present
+
+- **WHEN** any audit entry is written
+- **THEN** the `schema_version` column equals 1
+

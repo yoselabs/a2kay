@@ -1,0 +1,152 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from a2kay.core.schema import FieldSpec, KindSchema, RelationSpec
+from a2kay.services.graph_indexer import _identify_kind, index_vault
+from a2kay.services.graph_store import GraphStore
+
+
+def _schemas() -> dict[str, KindSchema]:
+    return {
+        "project": KindSchema(
+            name="project",
+            file_pattern="Projects/{id}-{slug}/README.md",
+            fields=(FieldSpec(name="id", required=True), FieldSpec(name="title")),
+            required_relations=(RelationSpec(name="timeline", kind="timeline", cardinality="1"),),
+        ),
+        "timeline": KindSchema(
+            name="timeline",
+            file_pattern="{parent_path}/timeline.md",
+        ),
+        "adr": KindSchema(
+            name="adr",
+            file_pattern="{parent_path}/decisions/{n:04}-{slug}.md",
+        ),
+        "note": KindSchema(
+            name="note",
+            file_pattern="Notes/{slug}.md",
+        ),
+    }
+
+
+def _write(path: Path, frontmatter: str, body: str = "") -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"---\n{frontmatter}\n---\n{body}", encoding="utf-8")
+
+
+def test_index_simple_vault_creates_nodes_and_edges(tmp_path: Path) -> None:
+    _write(
+        tmp_path / "Projects" / "136-a2kay" / "README.md",
+        "id: '136'\nkind: project\ntitle: a2kay\ntimeline: '136'\n",
+        body="See [[globex]] for context.\n",
+    )
+    _write(
+        tmp_path / "Projects" / "136-a2kay" / "timeline.md",
+        "id: '136'\nkind: timeline\n",
+    )
+    _write(
+        tmp_path / "Projects" / "136-a2kay" / "decisions" / "0001-foundation.md",
+        "id: '0001'\nkind: adr\n",
+    )
+
+    with GraphStore.open(":memory:") as store:
+        stats = index_vault(tmp_path, _schemas(), store)
+        assert stats.nodes_upserted == 3
+        # project resolves to itself as timeline target (we set timeline: '136')
+        proj = store.get_node("kay://entity/project/136")
+        assert proj is not None
+        assert proj.title == "a2kay"
+        # ADR captured under decisions/
+        adr = store.get_node("kay://entity/adr/0001")
+        assert adr is not None
+        # Wikilink [[globex]] is unresolved → pending
+        pending = store.broken_refs()
+        assert any(e.target_name_text == "globex" for e in pending)
+
+
+def test_indexing_is_idempotent(tmp_path: Path) -> None:
+    _write(
+        tmp_path / "Notes" / "hello.md",
+        "id: hello\nkind: note\n",
+        body="link to [[world]]\n",
+    )
+    with GraphStore.open(":memory:") as store:
+        first = index_vault(tmp_path, _schemas(), store)
+        second = index_vault(tmp_path, _schemas(), store)
+        # Nodes are upserted both times (count reflects pass-1 scans); the
+        # invariant is the resulting state, not the count.
+        assert first.nodes_upserted == second.nodes_upserted
+        assert store.get_node("kay://entity/note/hello") is not None
+        broken = store.broken_refs()
+        assert len(broken) == 1  # only one pending edge survives
+
+
+def test_resolve_pending_after_new_target_added(tmp_path: Path) -> None:
+    _write(
+        tmp_path / "Notes" / "a.md",
+        "id: a\nkind: note\n",
+        body="see [[world]]\n",
+    )
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _schemas(), store)
+        assert len(store.broken_refs()) == 1
+
+        # Add the missing target then re-index.
+        _write(tmp_path / "Notes" / "world.md", "id: world\nkind: note\n")
+        index_vault(tmp_path, _schemas(), store)
+        assert store.get_node("kay://entity/note/world") is not None
+        # After re-index, the body's [[world]] resolves directly — no longer pending.
+        assert len(store.broken_refs()) == 0
+
+
+def test_files_outside_known_patterns_are_skipped(tmp_path: Path) -> None:
+    _write(tmp_path / "Untitled.md", "id: u\n")  # no matching kind
+    with GraphStore.open(":memory:") as store:
+        stats = index_vault(tmp_path, _schemas(), store)
+        assert stats.nodes_upserted == 0
+
+
+def test_unparseable_frontmatter_is_skipped(tmp_path: Path) -> None:
+    (tmp_path / "Notes").mkdir()
+    (tmp_path / "Notes" / "bad.md").write_text("---\nnot closed\n", encoding="utf-8")
+    with GraphStore.open(":memory:") as store:
+        stats = index_vault(tmp_path, _schemas(), store)
+        assert stats.nodes_upserted == 0
+
+
+def test_distilled_overlays_are_skipped(tmp_path: Path) -> None:
+    # The kernel profile-style note is indexed; its distilled overlay is not (ADR 0016).
+    _write(
+        tmp_path / "Notes" / "me.md",
+        "id: me\nkind: note\n",
+        body="kernel content\n",
+    )
+    _write(
+        tmp_path / "Notes" / "me.distilled.md",
+        "id: me-distilled\nkind: note\n",
+        body="distilled overlay linking [[somewhere]]\n",
+    )
+    with GraphStore.open(":memory:") as store:
+        stats = index_vault(tmp_path, _schemas(), store)
+        assert stats.nodes_upserted == 1
+        assert store.get_node("kay://entity/note/me") is not None
+        assert store.get_node("kay://entity/note/me-distilled") is None
+        # The overlay's wikilink never becomes a (pending) edge.
+        assert not any(e.target_name_text == "somewhere" for e in store.broken_refs())
+
+
+def test_identify_kind_is_deterministic_most_specific(tmp_path: Path) -> None:
+    # Bug E: two patterns both match `Items/7-thing.md` and there is no deciding
+    # frontmatter `kind`. The more specific pattern (more literal chars) must win
+    # regardless of schema registration (dict) order.
+    loose = KindSchema(name="loose", file_pattern="Items/{slug}.md")  # 'Items/.md' = 9 literal chars
+    tight = KindSchema(name="tight", file_pattern="Items/{id}-{slug}.md")  # 'Items/-.md' = 10 literal chars
+    path = "Items/7-thing.md"
+
+    for schemas in ({"loose": loose, "tight": tight}, {"tight": tight, "loose": loose}):
+        result = _identify_kind(path, {}, schemas)
+        assert result is not None
+        kind, captures = result
+        assert kind == "tight"
+        assert captures == {"id": "7", "slug": "thing"}

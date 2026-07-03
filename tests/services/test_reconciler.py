@@ -1,0 +1,165 @@
+"""Tests for the reconciler divergence scan + surface detection (ADR 0022)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from a2kay.core.schema import KindSchema
+from a2kay.core.surface import UNKNOWN, detect_surface
+from a2kay.services.graph_indexer import index_vault
+from a2kay.services.graph_store import GraphStore
+from a2kay.services.reconciler import reconcile, scan
+
+
+def _schemas() -> dict[str, KindSchema]:
+    return {"note": KindSchema(name="note", file_pattern="Notes/{slug}.md")}
+
+
+def _write(path: Path, body: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"---\nid: {path.stem}\nkind: note\n---\n{body}", encoding="utf-8")
+
+
+def test_created_file_is_reported_and_indexed(tmp_path: Path) -> None:
+    schemas = _schemas()
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, schemas, store)  # empty
+        _write(tmp_path / "Notes" / "idea.md", "obsidian created me\n")
+        report = scan(tmp_path, schemas, store)
+        assert "Notes/idea.md" in report.created
+
+        reconcile(tmp_path, schemas, store)
+        assert store.get_node("kay://entity/note/idea") is not None
+
+
+def test_orphan_reported_not_moved(tmp_path: Path) -> None:
+    schemas = _schemas()
+    orphan = tmp_path / "loose" / "thing.md"
+    orphan.parent.mkdir(parents=True)
+    orphan.write_text("---\nid: x\n---\nbody\n", encoding="utf-8")
+    with GraphStore.open(":memory:") as store:
+        report = scan(tmp_path, schemas, store)
+        assert "loose/thing.md" in report.orphan
+        # File is left exactly where it was.
+        assert orphan.exists()
+
+
+def test_modified_file_detected(tmp_path: Path) -> None:
+    schemas = _schemas()
+    note = tmp_path / "Notes" / "a.md"
+    _write(note, "v1\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, schemas, store)
+        _write(note, "v2 changed\n")
+        report = scan(tmp_path, schemas, store)
+        assert "Notes/a.md" in report.modified
+
+
+def test_deleted_file_detected_and_pruned(tmp_path: Path) -> None:
+    schemas = _schemas()
+    note = tmp_path / "Notes" / "gone.md"
+    _write(note, "here\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, schemas, store)
+        assert store.get_node("kay://entity/note/gone") is not None
+        note.unlink()
+        report = reconcile(tmp_path, schemas, store)
+        assert "Notes/gone.md" in report.deleted
+        assert store.get_node("kay://entity/note/gone") is None
+
+
+def test_a2kay_config_tree_is_skipped(tmp_path: Path) -> None:
+    schemas = _schemas()
+    cfg = tmp_path / ".a2kay" / "templates" / "note.md"
+    cfg.parent.mkdir(parents=True)
+    cfg.write_text("---\nkind: note\n---\ntemplate\n", encoding="utf-8")
+    with GraphStore.open(":memory:") as store:
+        report = scan(tmp_path, schemas, store)
+        assert not any(p.startswith(".a2kay/") for p in report.orphan)
+
+
+def test_detect_surface_unknown_when_absent() -> None:
+    assert detect_surface(None) == UNKNOWN
+    assert detect_surface("") == UNKNOWN
+
+
+def test_detect_surface_maps_known_hints() -> None:
+    assert detect_surface("claude.ai") == "claude.ai"
+    assert detect_surface("stdio") == "claude-code"
+    # Unrecognized hint passes through (never collapsed to unknown).
+    assert detect_surface("my-custom-client") == "my-custom-client"
+
+
+def _emit_collector() -> tuple[list, object]:
+    """Returns (collected, callback) where callback(kind, id, uri, op) appends a tuple."""
+    collected: list[tuple[str, str, str, str]] = []
+
+    def on_change(kind: str, id: str, uri: str, op: str) -> None:
+        collected.append((kind, id, uri, op))
+
+    return collected, on_change
+
+
+def test_reconcile_emits_created_event(tmp_path: Path) -> None:
+    schemas = _schemas()
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, schemas, store)  # empty
+        _write(tmp_path / "Notes" / "idea.md", "obsidian created me\n")
+        collected, on_change = _emit_collector()
+
+        reconcile(tmp_path, schemas, store, on_change=on_change)
+
+        assert ("note", "idea", "kay://entity/note/idea", "created") in collected
+
+
+def test_reconcile_emits_modified_as_updated_event(tmp_path: Path) -> None:
+    schemas = _schemas()
+    note = tmp_path / "Notes" / "a.md"
+    _write(note, "v1\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, schemas, store)
+        _write(note, "v2 changed\n")
+        collected, on_change = _emit_collector()
+
+        reconcile(tmp_path, schemas, store, on_change=on_change)
+
+        assert ("note", "a", "kay://entity/note/a", "updated") in collected
+
+
+def test_reconcile_emits_deleted_event_with_identity_before_prune(tmp_path: Path) -> None:
+    schemas = _schemas()
+    note = tmp_path / "Notes" / "gone.md"
+    _write(note, "here\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, schemas, store)
+        note.unlink()
+        collected, on_change = _emit_collector()
+
+        reconcile(tmp_path, schemas, store, on_change=on_change)
+
+        # The deleted event carries the vanished entity's identity (captured pre-prune)...
+        assert ("note", "gone", "kay://entity/note/gone", "deleted") in collected
+        # ...and the node is gone afterwards.
+        assert store.get_node("kay://entity/note/gone") is None
+
+
+def test_reconcile_emits_nothing_for_orphans(tmp_path: Path) -> None:
+    schemas = _schemas()
+    orphan = tmp_path / "loose" / "thing.md"
+    orphan.parent.mkdir(parents=True)
+    orphan.write_text("---\nid: x\n---\nbody\n", encoding="utf-8")
+    with GraphStore.open(":memory:") as store:
+        collected, on_change = _emit_collector()
+
+        reconcile(tmp_path, schemas, store, on_change=on_change)
+
+        assert collected == []
+
+
+def test_reconcile_without_callback_is_unchanged(tmp_path: Path) -> None:
+    schemas = _schemas()
+    _write(tmp_path / "Notes" / "idea.md", "x\n")
+    with GraphStore.open(":memory:") as store:
+        # Back-compat: no on_change kwarg still reconciles + indexes.
+        reconcile(tmp_path, schemas, store)
+        assert store.get_node("kay://entity/note/idea") is not None

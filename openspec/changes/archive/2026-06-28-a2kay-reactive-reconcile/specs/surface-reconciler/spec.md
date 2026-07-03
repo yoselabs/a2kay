@@ -1,0 +1,54 @@
+## MODIFIED Requirements
+
+### Requirement: Reconciler detects and surfaces outside edits
+
+The system SHALL provide `admin.reconcile` that scans the vault for divergence between on-disk files and the graph index: new files (created outside a2kay, e.g. in Obsidian), modified files (frontmatter/body changed since last index), deleted files, and `file_pattern` violations (orphans). It SHALL report these grouped by category and re-index the changed entities. It SHALL NEVER silently move or rename a file; pattern violations are reported as `orphan` for the user to resolve. For each created/modified/deleted divergence (NOT orphans), reconcile SHALL publish one `ChangeEvent` carrying the resolved `kind`/`id`/`uri` and the mapped op (`created`→`created`, `modified`→`updated`, `deleted`→`deleted`); a `deleted` event SHALL carry the vanished entity's identity (captured before the node is pruned). Publishing is a no-op when no change bus is wired.
+
+#### Scenario: Obsidian-created file is reconciled in
+
+- **GIVEN** a user created `Notes/idea.md` directly in Obsidian
+- **WHEN** `admin.reconcile` runs
+- **THEN** the file is reported under `created`
+- **AND** it is indexed into the graph
+- **AND** its outgoing wikilinks become edges (pending if unresolved)
+
+#### Scenario: Pattern violation reported as orphan, never auto-moved
+
+- **GIVEN** a project README was dragged to a wrong folder in Obsidian, violating its `file_pattern`
+- **WHEN** `admin.reconcile` runs
+- **THEN** the file is reported under `orphan` with its expected pattern
+- **AND** the file is NOT moved automatically
+
+#### Scenario: A modified file publishes an updated event
+
+- **GIVEN** a tracked entity's file was changed on disk outside a2kay's write path
+- **WHEN** `admin.reconcile` runs with a change bus wired
+- **THEN** a `ChangeEvent` with `op = "updated"` and that entity's `kind`/`id`/`uri` is published
+
+#### Scenario: A deleted file publishes a deleted event with its identity
+
+- **WHEN** `admin.reconcile` finds a tracked file removed on disk
+- **THEN** a `ChangeEvent` with `op = "deleted"` and the vanished entity's `uri` is published before its node is pruned
+
+#### Scenario: An orphan publishes nothing
+
+- **WHEN** `admin.reconcile` finds a `.md` that matches no `file_pattern`
+- **THEN** it is reported under `orphan`
+- **AND** no `ChangeEvent` is published for it
+
+## ADDED Requirements
+
+### Requirement: Reconcile fires triggers when run in-process under serve
+
+The system SHALL make `reconcile` invocable on the serve surface (not CLI-only) so a running server can reconcile on demand in the serve process, where the trigger dispatcher is subscribed to the change bus. Divergence events from an in-process reconcile SHALL reach the dispatcher and fire trigger-matching jobs through the loopback spawner. A standalone one-shot CLI reconcile (no serve process, no dispatcher) SHALL publish to a bus with no firing subscriber and therefore fire no jobs.
+
+#### Scenario: an out-of-band edit reconciled under serve fires its triggered job
+
+- **WHEN** a tracked file is changed out-of-band and `reconcile` runs in-process while serve has the dispatcher subscribed
+- **THEN** the matching `ChangeEvent` is published
+- **AND** a job whose trigger matches it is fired through the loopback spawner
+
+#### Scenario: a standalone CLI reconcile fires no jobs
+
+- **WHEN** `admin reconcile` is run as a one-shot CLI with no serve process
+- **THEN** divergences are re-indexed and reported but no job is dispatched

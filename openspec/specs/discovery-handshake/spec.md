@@ -1,0 +1,189 @@
+# discovery-handshake Specification
+
+## Purpose
+TBD - created by archiving change a2kay-discovery. Update Purpose after archive.
+## Requirements
+### Requirement: MetaRouter exposes a discovery `intro` verb
+
+The system SHALL expose a top-level `MetaRouter` (slug `meta`) registered on the
+a2kit App alongside the foundation routers. It SHALL provide one read verb in
+v0.1, `intro`, with the signature
+`intro(sections: list[str] | None = None, detail: bool = False, max_entities_per_section: int = 5)`,
+exposed on MCP, API, and CLI. The MetaRouter MUST NOT exceed the ≤6 top-level
+router cap (it is the 5th).
+
+#### Scenario: intro is registered and callable on all surfaces
+
+- **WHEN** the app is built and the `meta` router's verbs are enumerated
+- **THEN** an `intro` verb is present
+- **AND** it is exposed to MCP, API, and CLI (`a2kay meta intro` resolves)
+
+#### Scenario: intro returns a typed manifest, not a loose dict
+
+- **WHEN** `intro` is called with default arguments
+- **THEN** it returns a Pydantic response model (an `IntroResult`) whose fields
+  are the requested sections
+- **AND** the result validates against the declared response schema
+
+### Requirement: intro assembles an IMA-style multi-module manifest
+
+`intro` SHALL assemble its result from existing sources only — it MUST NOT
+introduce new persisted state. The default section taxonomy SHALL be: `copilot`
+(from `.a2kay/prompt.md`), `user` (from `Profile/me.md` plus
+`Profile/me.distilled.md` when present), `memory` (recently-touched entities /
+active focus), `skills` (the `.a2kay/skills/` index), `ontology` (each
+registered kind with its `file_pattern`, summarized to one line), `where_to_look`
+(derived from kind `file_pattern`s), and `stats` (node count per kind and total
+broken_refs). When `sections` is provided, only the named sections SHALL be
+assembled.
+
+#### Scenario: default call returns all sections
+
+- **WHEN** `intro` is called with `sections=None`
+- **THEN** the result contains `copilot`, `user`, `memory`, `skills`,
+  `ontology`, `where_to_look`, and `stats`
+
+#### Scenario: section filter narrows the manifest
+
+- **WHEN** `intro` is called with `sections=["ontology", "stats"]`
+- **THEN** only `ontology` and `stats` are populated
+- **AND** unrequested sections are absent or null
+
+#### Scenario: ontology section lists each registered kind once
+
+- **WHEN** the vault has kinds registered in the ontology store
+- **THEN** the `ontology` section contains one entry per kind
+- **AND** each entry carries the kind name and its `file_pattern`
+
+#### Scenario: stats reflect the live graph
+
+- **WHEN** the graph holds N nodes and B broken references
+- **THEN** `stats` reports per-kind node counts summing to N
+- **AND** `stats` reports a broken_refs total of B
+
+### Requirement: intro enforces progressive-disclosure token tiers
+
+`intro` SHALL bound its output by tier. At L0 (`detail=False`, the default) the
+manifest SHALL target ≈400 tokens: per-section entity lists MUST be truncated to
+at most `max_entities_per_section`, and prose sources MUST be summarized or
+head-truncated rather than dumped whole. At L1 (`detail=True`) the manifest MAY
+expand to ≈1.5K tokens with fuller section bodies. Deeper detail (L2+) SHALL be
+obtained through follow-up CRUD/graph verbs, not through `intro`.
+
+#### Scenario: L0 truncates entity lists
+
+- **WHEN** a section has more candidate entities than `max_entities_per_section`
+- **AND** `intro` is called with `detail=False`
+- **THEN** that section lists at most `max_entities_per_section` entities
+- **AND** indicates that more exist (e.g. a truncated/total count)
+
+#### Scenario: detail flag expands bodies
+
+- **WHEN** `intro` is called with `detail=True`
+- **THEN** prose sections (`copilot`, `user`) carry fuller content than the L0
+  head-truncated form
+
+### Requirement: intro degrades gracefully when sources are missing or stubs
+
+`intro` SHALL NOT fail when optional sources are absent or are unregenerated
+stubs. When `Profile/me.distilled.md` or a `context` overlay does not exist or is
+a placeholder stub, `intro` SHALL fall back to the hand-authored kernel
+(`Profile/me.md`, `.a2kay/prompt.md`) or omit the affected sub-content. A vault
+with no profile, no skills, and no custom prompt SHALL still produce a valid
+manifest (ontology + stats + the prompt stub).
+
+#### Scenario: missing profile does not error
+
+- **WHEN** `Profile/me.md` does not exist
+- **THEN** `intro` returns a valid manifest with the `user` section empty or null
+- **AND** no exception is raised
+
+#### Scenario: stub distilled overlay falls back to kernel
+
+- **WHEN** `Profile/me.distilled.md` is absent or a placeholder stub
+- **AND** `Profile/me.md` exists
+- **THEN** the `user` section is sourced from the kernel `me.md`
+
+#### Scenario: empty vault still introduces itself
+
+- **WHEN** the vault has only the bootstrap ontology and the prompt stub
+- **THEN** `intro` returns a manifest with populated `ontology`, `stats`, and
+  `copilot` sections
+
+### Requirement: intro is self-orienting via its own tool description
+
+Discovery MUST NOT depend on any client honoring the advisory MCP
+`server.instructions` field. The `intro` verb SHALL carry a concise,
+self-orienting tool description (the docstring surfaced to the agent) that tells
+a cold agent this is the call to make first to learn the knowledge base's
+ontology, ID/path conventions, and active context. Because a2kay serves with the
+flat tool catalog (`code_mode=False`), this description is always visible to the
+agent without relying on the connect-time instructions nudge.
+
+#### Scenario: intro advertises itself as the orientation entry point
+
+- **WHEN** the `intro` verb's description/docstring is inspected
+- **THEN** it states that calling `intro` first orients the agent
+- **AND** it names what it returns (ontology, conventions, where to look)
+
+#### Scenario: discovery does not require server.instructions
+
+- **WHEN** the MCP server is built without any `server.instructions` value
+- **THEN** `intro` is still listed in the flat tool catalog and callable
+- **AND** orientation is fully available through calling `intro`
+
+### Requirement: a2kay populates the MCP server-instructions connect-time pitch
+
+a2kay SHALL populate the MCP server's advisory `instructions` field (a2kit's `mcp.instructions`, threaded into FastMCP) with a concise connect-time pitch that advises an agent to call `intro` first to learn the knowledge base's ontology, conventions, skills, and active context. The pitch SHALL be a fixed, deterministic value assembled at App-build time with no file I/O and no LLM call.
+
+This nudge SHALL be best-effort and additive: it MUST NOT weaken the existing guarantee that discovery does not depend on `server.instructions` (an agent reaching `intro` through the flat tool catalog and its self-orienting description remains fully sufficient). The pitch SHALL be sourced from a fixed value internal to a2kay, NOT from `.a2kay/prompt.md` (which feeds the long-form `copilot` section of `intro`).
+
+The environment SHALL win over a2kay's default: when `A2KIT_MCP__INSTRUCTIONS` is set, that value SHALL be used and a2kay SHALL NOT overwrite it; a2kay SHALL supply its default pitch only when the loaded configuration left `instructions` unset.
+
+#### Scenario: the built app advertises the connect-time pitch by default
+
+- **WHEN** the a2kay App is built without any `A2KIT_MCP__INSTRUCTIONS` environment override
+- **THEN** the App's MCP configuration carries a non-empty `instructions` value
+- **AND** that value advises the agent to call `intro` first
+
+#### Scenario: an environment override wins over the default
+
+- **GIVEN** `A2KIT_MCP__INSTRUCTIONS` is set in the environment to a custom value
+- **WHEN** the a2kay App is built
+- **THEN** the App's MCP `instructions` equals the environment value
+- **AND** a2kay does not overwrite it with its default pitch
+
+#### Scenario: the pitch is decoupled from prompt.md and from intro behavior
+
+- **WHEN** the connect-time pitch is assembled
+- **THEN** it does not read `.a2kay/prompt.md`
+- **AND** the `intro` verb, the `copilot` section it serves, and `services/discovery.py` behave identically with or without the pitch populated
+
+#### Scenario: discovery still works when a client ignores server.instructions
+
+- **WHEN** an MCP client that does not surface `server.instructions` connects
+- **THEN** `intro` is still listed in the flat tool catalog and callable
+- **AND** orientation remains fully available through calling `intro`
+
+### Requirement: intro surfaces vault sync health and a dirty nudge
+
+The `intro` manifest SHALL include a sync-health element reporting the vault's git state: branch, clean/dirty, ahead/behind (zero when no upstream), whether a merge is conflict-paused, git readiness (repo / identity / remote / push access), and the last sync error if any. When the number of uncommitted changed objects reaches a threshold it SHALL include a nudge to run `synchronize`. The element SHALL be deterministic and read-only (it runs `git status`-class reads, never a write or network mutation). A non-repo vault SHALL be marked as not git-tracked rather than raising.
+
+#### Scenario: intro nudges when changes accumulate
+
+- **GIVEN** a git-tracked vault with many uncommitted changed objects
+- **WHEN** `intro` is called
+- **THEN** its sync element reports the dirty state and a nudge to run `synchronize`
+
+#### Scenario: intro reports a conflict-paused merge
+
+- **GIVEN** a vault with an unresolved conflict from a prior sync
+- **WHEN** `intro` is called
+- **THEN** the sync element reports the merge as conflict-paused
+
+#### Scenario: intro reports a non-repo vault without erroring
+
+- **WHEN** `intro` is called in a vault that is not a git repository
+- **THEN** the sync element marks the vault as not git-tracked
+- **AND** the call does not raise
+

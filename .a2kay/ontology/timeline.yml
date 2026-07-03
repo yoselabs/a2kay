@@ -1,0 +1,12 @@
+name: timeline
+file_pattern: "{parent_path}/timeline.md"
+template: timeline.md
+fields:
+  - name: title
+    type: string
+    required: false
+required_relations:
+  - name: of
+    kind: project
+    cardinality: "1"
+cardinality_per_instance_per_parent: 1

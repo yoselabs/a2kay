@@ -1,0 +1,1 @@
+"""CLI plumbing on top of a2kit verb-derived subcommands."""

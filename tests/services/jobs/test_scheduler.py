@@ -1,0 +1,213 @@
+"""JobScheduler — one tick drives due jobs off-loop, overlap-suppressed (job-scheduler).
+
+These tests drive a single ``tick`` with a fake clock and a stub spawner (no real
+spoke, no subprocess). They assert dispatch routing, overlap suppression, the
+no-spoke inert path, off-loop execution, and durable recording.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import threading
+from datetime import UTC, datetime
+from pathlib import Path
+from types import SimpleNamespace
+
+from a2kay.core.events import ChangeEvent, ChangeEventBus
+from a2kay.core.layout import VaultLayout
+from a2kay.core.leases import LeaseRegistry
+from a2kay.services.jobs.history import RunHistoryStore
+from a2kay.services.jobs.runner import JobRunResult
+from a2kay.services.jobs.scheduler import JobScheduler, make_job_trigger_service
+
+_T0 = datetime(2026, 6, 28, 9, 0, tzinfo=UTC)
+
+
+def _change(kind: str = "project", op: str = "created") -> ChangeEvent:
+    return ChangeEvent(
+        kind=kind,
+        id="1",
+        uri=f"kay://entity/{kind}/1",
+        op=op,  # type: ignore[arg-type]
+        instance="kay-test",
+        at=_T0,
+    )
+
+
+def _layout(tmp_path: Path) -> VaultLayout:
+    return VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
+
+
+def _write_job(layout: VaultLayout, name: str, *, schedule: str | None) -> None:
+    layout.jobs_dir.mkdir(parents=True, exist_ok=True)
+    meta = f"{{'name': {name!r}, 'schedule': {schedule!r}}}" if schedule else f"{{'name': {name!r}}}"
+    (layout.jobs_dir / f"{name}.py").write_text(f"__a2kay_job__ = {meta}\ndef run(ctx):\n    return 1\n", encoding="utf-8")
+
+
+class _StubSpawner:
+    """Records each run (name, spoke_uds, thread) and returns a canned result."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str]] = []
+        self.threads: list[threading.Thread] = []
+
+    def run(self, name: str, *, spoke_uds: str) -> JobRunResult:
+        self.calls.append((name, spoke_uds))
+        self.threads.append(threading.current_thread())
+        return JobRunResult(name=name, status="success", duration_ms=1, result={"ran": name})
+
+
+def test_due_job_is_dispatched_once_off_loop_and_recorded(tmp_path: Path) -> None:
+    layout = _layout(tmp_path)
+    _write_job(layout, "digest", schedule="30s")
+    history = RunHistoryStore.open(layout.runs_db)
+    spawner = _StubSpawner()
+
+    async def go() -> None:
+        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds="kay.sock", now=lambda: _T0)
+        await sched.tick()
+        await sched.drain()
+
+    asyncio.run(go())
+
+    assert [c[0] for c in spawner.calls] == ["digest"]  # dispatched exactly once
+    assert spawner.calls[0][1] == "kay.sock"  # spoke path injected
+    assert spawner.threads[0] is not threading.main_thread()  # ran off the event loop
+    row = history.last("digest")
+    assert row is not None
+    assert row.status == "success"  # outcome recorded durably
+    history.close()
+
+
+def test_job_without_a_schedule_is_never_dispatched(tmp_path: Path) -> None:
+    layout = _layout(tmp_path)
+    _write_job(layout, "manual", schedule=None)
+    history = RunHistoryStore.open(layout.runs_db)
+    spawner = _StubSpawner()
+
+    async def go() -> None:
+        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds="kay.sock", now=lambda: _T0)
+        await sched.tick()
+        await sched.drain()
+
+    asyncio.run(go())
+    assert spawner.calls == []
+    history.close()
+
+
+def test_already_running_job_is_not_double_fired(tmp_path: Path) -> None:
+    layout = _layout(tmp_path)
+    _write_job(layout, "digest", schedule="30s")
+    history = RunHistoryStore.open(layout.runs_db)
+    release = threading.Event()
+
+    class _Blocking:
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+
+        def run(self, name: str, *, spoke_uds: str) -> JobRunResult:
+            self.calls.append(name)
+            release.wait(timeout=2)
+            return JobRunResult(name=name, status="success", duration_ms=1)
+
+    spawner = _Blocking()
+
+    async def go() -> None:
+        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds="kay.sock", now=lambda: _T0)
+        await sched.tick()  # dispatches digest; it blocks in the executor
+        await asyncio.sleep(0.05)
+        await sched.tick()  # digest still in-flight → skipped, not stacked
+        release.set()
+        await sched.drain()
+
+    asyncio.run(go())
+    assert spawner.calls == ["digest"]  # fired once despite two due ticks
+    history.close()
+
+
+def test_service_is_inert_without_an_internal_spoke(tmp_path: Path) -> None:
+    layout = _layout(tmp_path)
+    _write_job(layout, "digest", schedule="30s")
+    components = SimpleNamespace(layout=layout, leases=LeaseRegistry(), events=ChangeEventBus())
+    service = make_job_trigger_service(components)
+
+    # internal_uds is None → the service returns at once (no loop, no dispatch).
+    asyncio.run(service(SimpleNamespace(internal_uds=None)))
+
+    history = RunHistoryStore.open(layout.runs_db)
+    assert history.last("digest") is None  # nothing fired, nothing recorded
+    history.close()
+
+
+def _write_triggered_job(layout: VaultLayout, name: str, *, triggers: str) -> None:
+    layout.jobs_dir.mkdir(parents=True, exist_ok=True)
+    meta = f"{{'name': {name!r}, 'triggers': [{triggers!r}]}}"
+    (layout.jobs_dir / f"{name}.py").write_text(f"__a2kay_job__ = {meta}\ndef run(ctx):\n    return 1\n", encoding="utf-8")
+
+
+def test_matching_event_fires_job_once_off_loop_and_records(tmp_path: Path) -> None:
+    layout = _layout(tmp_path)
+    _write_triggered_job(layout, "on-project", triggers="project.created")
+    history = RunHistoryStore.open(layout.runs_db)
+    spawner = _StubSpawner()
+
+    async def go() -> None:
+        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds="kay.sock", now=lambda: _T0)
+        sched.on_change(_change("project", "created"))
+        await asyncio.sleep(0.05)  # let on_change's scheduled handler run
+        await sched.drain()
+
+    asyncio.run(go())
+    assert [c[0] for c in spawner.calls] == ["on-project"]
+    assert spawner.threads[0] is not threading.main_thread()  # ran off the loop
+    row = history.last("on-project")
+    assert row is not None and row.status == "success"
+    history.close()
+
+
+def test_non_matching_event_fires_nothing(tmp_path: Path) -> None:
+    layout = _layout(tmp_path)
+    _write_triggered_job(layout, "on-task", triggers="task.created")
+    history = RunHistoryStore.open(layout.runs_db)
+    spawner = _StubSpawner()
+
+    async def go() -> None:
+        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds="kay.sock", now=lambda: _T0)
+        sched.on_change(_change("project", "created"))
+        await asyncio.sleep(0.05)
+        await sched.drain()
+
+    asyncio.run(go())
+    assert spawner.calls == []
+    history.close()
+
+
+def test_event_does_not_double_fire_in_flight_job(tmp_path: Path) -> None:
+    layout = _layout(tmp_path)
+    _write_triggered_job(layout, "on-project", triggers="project.*")
+    history = RunHistoryStore.open(layout.runs_db)
+    release = threading.Event()
+
+    class _Blocking:
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+
+        def run(self, name: str, *, spoke_uds: str) -> JobRunResult:
+            self.calls.append(name)
+            release.wait(timeout=2)
+            return JobRunResult(name=name, status="success", duration_ms=1)
+
+    spawner = _Blocking()
+
+    async def go() -> None:
+        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds="kay.sock", now=lambda: _T0)
+        sched.on_change(_change("project", "created"))
+        await asyncio.sleep(0.05)  # first dispatch is now blocked in the executor
+        sched.on_change(_change("project", "updated"))  # shares the in-flight set → skipped
+        await asyncio.sleep(0.05)
+        release.set()
+        await sched.drain()
+
+    asyncio.run(go())
+    assert spawner.calls == ["on-project"]  # fired once despite two matching events
+    history.close()

@@ -1,0 +1,138 @@
+"""EntityRouter.write_distilled — the overlay-write primitive (distilled-overlay).
+
+Writes an entity's ``*.distilled.md`` sibling through the core: anchored on an
+existing entity, audited, but un-indexed (no graph node, no search update) and
+event-free (never reaches the trigger bus, so a regen can't self-loop).
+"""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+
+import pytest
+
+from a2kay.bootstrap.install import install_bootstrap
+from a2kay.core.audit_middleware import AuditEmitter
+from a2kay.core.events import ChangeEvent, ChangeEventBus
+from a2kay.core.layout import VaultLayout
+from a2kay.core.typed_errors import NotFoundError
+from a2kay.routers.entity import EntityRouter
+from a2kay.services.audit_store import AuditStore
+from a2kay.services.graph_store import GraphStore
+from a2kay.services.ontology_store import OntologyStore
+from a2kay.services.validation import ValidationService
+
+
+class _SearchSpy:
+    """Records update_file / remove_file so we can assert overlays are un-indexed."""
+
+    def __init__(self) -> None:
+        self.updated: list[str] = []
+        self.removed: list[str] = []
+
+    def build(self, *_a, **_k) -> None:  # pragma: no cover - unused here
+        pass
+
+    def update_file(self, _vault, rel, _schemas) -> None:
+        self.updated.append(rel)
+
+    def remove_file(self, rel) -> None:  # pragma: no cover - unused here
+        self.removed.append(rel)
+
+
+def _router(tmp_path: Path) -> tuple[EntityRouter, VaultLayout, GraphStore, list[ChangeEvent], _SearchSpy]:
+    layout = VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
+    layout.scaffold_config()
+    layout.ensure_derived()
+    install_bootstrap(layout)
+    ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
+    ontology.load()
+    graph = GraphStore.open(layout.graph_db)
+    validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
+    seen: list[ChangeEvent] = []
+    bus = ChangeEventBus()
+    bus.subscribe(seen.append)
+    search = _SearchSpy()
+    router = EntityRouter(
+        vault_root=layout.vault_root,
+        ontology=ontology,
+        validation=validation,
+        graph=graph,
+        instance="kay-test",
+        search=search,
+        events=bus,
+    )
+    return router, layout, graph, seen, search
+
+
+def _run(coro):
+    return asyncio.run(coro)
+
+
+def test_write_distilled_creates_the_sibling_and_leaves_the_kernel_untouched(tmp_path: Path) -> None:
+    router, layout, _graph, _seen, _search = _router(tmp_path)
+    _run(router.create(kind="profile", id="me", frontmatter={"display_name": "Robin"}))
+    kernel = layout.vault_root / "Profile" / "me.md"
+    before = kernel.read_bytes()
+
+    _run(router.write_distilled(kind="profile", id="me", body="Robin is a pragmatic navigator."))
+
+    overlay = layout.vault_root / "Profile" / "me.distilled.md"
+    assert overlay.exists()
+    assert "pragmatic navigator" in overlay.read_text(encoding="utf-8")
+    # The kernel is byte-for-byte unchanged — only the sibling was written.
+    assert kernel.read_bytes() == before
+
+
+def test_write_distilled_derives_sibling_from_the_entity_file_stem(tmp_path: Path) -> None:
+    router, layout, _graph, _seen, _search = _router(tmp_path)
+    _run(router.create(kind="project", id="9", slug="proj", frontmatter={"title": "Proj"}))
+
+    _run(router.write_distilled(kind="project", id="9", body="distilled project view"))
+
+    # project file is Projects/9-proj/README.md → overlay is README.distilled.md beside it.
+    overlay = layout.vault_root / "Projects" / "9-proj" / "README.distilled.md"
+    assert overlay.exists()
+    assert "distilled project view" in overlay.read_text(encoding="utf-8")
+
+
+def test_write_distilled_on_a_missing_anchor_is_not_found(tmp_path: Path) -> None:
+    router, layout, _graph, _seen, _search = _router(tmp_path)
+    with pytest.raises(NotFoundError):
+        _run(router.write_distilled(kind="project", id="ghost", body="x"))
+    assert not (layout.vault_root / "Projects").exists()
+
+
+def test_write_distilled_creates_no_graph_node_and_no_search_update(tmp_path: Path) -> None:
+    router, _layout, graph, _seen, search = _router(tmp_path)
+    _run(router.create(kind="profile", id="me", frontmatter={"display_name": "Robin"}))
+    nodes_before = len(graph.all_nodes())
+    search.updated.clear()
+
+    _run(router.write_distilled(kind="profile", id="me", body="overlay body"))
+
+    assert len(graph.all_nodes()) == nodes_before
+    assert search.updated == [], "overlay write must not touch the search index"
+
+
+def test_write_distilled_publishes_no_change_event(tmp_path: Path) -> None:
+    router, _layout, _graph, seen, _search = _router(tmp_path)
+    _run(router.create(kind="profile", id="me", frontmatter={"display_name": "Robin"}))
+    seen.clear()  # drop the create event; we only care about the overlay write
+
+    _run(router.write_distilled(kind="profile", id="me", body="overlay body"))
+
+    assert seen == [], "overlay write must not reach the trigger bus"
+
+
+def test_write_distilled_is_audited(tmp_path: Path) -> None:
+    router, layout, _graph, _seen, _search = _router(tmp_path)
+    audit = AuditStore.open(layout.audit_db)
+    router.audit = AuditEmitter(store=audit, instance="kay-test")
+    _run(router.create(kind="profile", id="me", frontmatter={"display_name": "Robin"}))
+
+    _run(router.write_distilled(kind="profile", id="me", body="overlay body"))
+
+    rows = audit.query(verb="entity.write_distilled")
+    assert any(r.verb == "entity.write_distilled" for r in rows)

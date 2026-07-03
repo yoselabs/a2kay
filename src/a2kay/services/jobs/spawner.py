@@ -1,0 +1,59 @@
+"""In-serve job spawner — runs a loopback job under a minted lease (a2kay-job-loopback).
+
+Where ``run_job`` (the CLI / standalone path) spawns a job that opens its own
+stores in-process, the ``JobSpawner`` runs *inside* the live ``serve`` process:
+it mints a lease on the serve-process ``LeaseRegistry``, hands the spoke socket
+path + lease token to the subprocess via the environment, and the job loops its
+reads/writes back through the one single-writer core (no second DB open, no lock
+conflict). The lease is **revoked on exit** — success, failure, or timeout — so
+no live token outlives the run.
+
+This is the kernel a future scheduler drives; it adds no autonomous trigger. The
+socket path is a ``run(...)`` parameter rather than baked into ``build_app``,
+because ``--internal-uds`` is a serve-time flag the scheduler owns and passes
+through.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from a2kay.services.jobs.runner import _child_env, execute_job_subprocess, resolve_trusted_record
+
+if TYPE_CHECKING:
+    from a2kay.core.layout import VaultLayout
+    from a2kay.core.leases import LeaseRegistry
+    from a2kay.services.jobs.runner import JobRunResult
+
+# Least-privilege scope for a job's lease (jobs reach entity/graph verbs, never
+# operator/admin ones — those are CLI-only and not on the spoke).
+_JOB_SCOPES = frozenset({"jobs"})
+
+
+class JobSpawner:
+    """Spawns trusted jobs as loopback subprocesses under a per-run lease."""
+
+    def __init__(self, layout: VaultLayout, leases: LeaseRegistry) -> None:
+        self._layout = layout
+        self._leases = leases
+
+    def run(self, name: str, *, spoke_uds: str) -> JobRunResult:
+        """Run job ``name`` looped back over the spoke at ``spoke_uds``.
+
+        Refuses untrusted vaults before minting or spawning. The lease is minted
+        before the subprocess starts and revoked in ``finally``, so it never
+        outlives the run regardless of outcome.
+        """
+        record = resolve_trusted_record(self._layout, name)
+        token = self._leases.mint(scopes=_JOB_SCOPES, subject=f"job:{name}")
+        try:
+            env = _child_env(
+                self._layout,
+                {"A2KAY_SPOKE_UDS": spoke_uds, "A2KAY_SPOKE_TOKEN": token},
+            )
+            return execute_job_subprocess(record, name, env)
+        finally:
+            self._leases.revoke(token)
+
+
+__all__ = ["JobSpawner"]

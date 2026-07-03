@@ -1,0 +1,157 @@
+"""Tests for the bootstrap ontology pack and first-run installer."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from a2kay.bootstrap.install import BOOTSTRAP_JOB_NAMES, BOOTSTRAP_KIND_NAMES, install_bootstrap
+from a2kay.core.layout import VaultLayout
+from a2kay.services.jobs.manifest import discover
+from a2kay.services.jobs.trust import TrustStore
+from a2kay.services.ontology_store import OntologyStore
+
+
+def _layout(tmp_path: Path, instance: str = "kay-test") -> VaultLayout:
+    return VaultLayout.resolve(instance, tmp_path / "vault", tmp_path / "config")
+
+
+def _install(tmp_path: Path, instance: str = "kay-test") -> Path:
+    layout = _layout(tmp_path, instance)
+    install_bootstrap(layout)
+    return layout.ontology_dir
+
+
+def test_install_creates_all_ten_kind_yaml_files(tmp_path: Path) -> None:
+    target = _install(tmp_path)
+    for kind in BOOTSTRAP_KIND_NAMES:
+        assert (target / f"{kind}.yml").exists(), f"missing: {kind}.yml"
+
+
+def test_install_creates_all_ten_templates(tmp_path: Path) -> None:
+    _install(tmp_path)
+    templates = _layout(tmp_path).templates_dir
+    for kind in BOOTSTRAP_KIND_NAMES:
+        assert (templates / f"{kind}.md").exists(), f"missing: templates/{kind}.md"
+
+
+def test_bootstrap_installs_into_vault_dot_a2kay(tmp_path: Path) -> None:
+    """ADR 0014: bootstrap lands in the vault's `.a2kay/`, not the config home."""
+    layout = _layout(tmp_path)
+    install_bootstrap(layout)
+    assert (layout.vault_root / ".a2kay" / "ontology" / "project.yml").exists()
+    # The config home is NOT used for the portable ontology.
+    assert not (layout.config_root / "a2kay").exists()
+
+
+def test_fresh_install_loads_into_ontology_store(tmp_path: Path) -> None:
+    target = _install(tmp_path)
+    store = OntologyStore(dir_=target)
+    store.load()
+    assert sorted(store.names()) == sorted(BOOTSTRAP_KIND_NAMES)
+
+
+def test_bootstrap_kind_count_is_ten() -> None:
+    assert len(BOOTSTRAP_KIND_NAMES) == 10
+
+
+def test_project_has_timeline_on_create_emit(tmp_path: Path) -> None:
+    """Spec: project's `on_create_emit` MUST include `timeline`."""
+    target = _install(tmp_path)
+    store = OntologyStore(dir_=target)
+    store.load()
+    assert "timeline" in store.get("project").on_create_emit
+
+
+def test_profile_is_singleton(tmp_path: Path) -> None:
+    target = _install(tmp_path)
+    store = OntologyStore(dir_=target)
+    store.load()
+    assert store.get("profile").cardinality_per_instance == 1
+
+
+def test_timeline_is_one_per_parent(tmp_path: Path) -> None:
+    target = _install(tmp_path)
+    store = OntologyStore(dir_=target)
+    store.load()
+    assert store.get("timeline").cardinality_per_instance_per_parent == 1
+
+
+def test_adr_uses_padded_n_pattern(tmp_path: Path) -> None:
+    """ADR file_pattern MUST use 4-digit n padding."""
+    target = _install(tmp_path)
+    store = OntologyStore(dir_=target)
+    store.load()
+    assert "{n:04}" in store.get("adr").file_pattern
+
+
+def test_research_uses_lowercase_readme(tmp_path: Path) -> None:
+    """Per spec: research's filename is lower-case `readme.md`."""
+    target = _install(tmp_path)
+    store = OntologyStore(dir_=target)
+    store.load()
+    assert store.get("research").file_pattern.endswith("readme.md")
+    assert not store.get("research").file_pattern.endswith("README.md")
+
+
+def test_idempotent_install_skips_existing(tmp_path: Path) -> None:
+    layout = _layout(tmp_path)
+    first = install_bootstrap(layout)
+    # 10 ontology + 10 templates + 2 bundled jobs.
+    assert len(first["copied"]) == 22
+    assert first["skipped"] == []
+    second = install_bootstrap(layout)
+    assert second["copied"] == []
+    assert len(second["skipped"]) == 22
+
+
+def test_user_override_persists_across_reinstall(tmp_path: Path) -> None:
+    """A user-edited kind YAML must survive a non-force install."""
+    layout = _layout(tmp_path)
+    install_bootstrap(layout)
+    yml = layout.ontology_dir / "project.yml"
+    yml.write_text("name: project\nfile_pattern: Initiatives/{id}-{slug}/README.md\n", encoding="utf-8")
+    install_bootstrap(layout)
+    assert "Initiatives" in yml.read_text(encoding="utf-8")
+
+
+def test_force_install_overwrites(tmp_path: Path) -> None:
+    layout = _layout(tmp_path)
+    install_bootstrap(layout)
+    yml = layout.ontology_dir / "project.yml"
+    yml.write_text("name: project\nfile_pattern: BAD\n", encoding="utf-8")
+    install_bootstrap(layout, force=True)
+    assert "Projects/{id}-{slug}/README.md" in yml.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("kind", BOOTSTRAP_KIND_NAMES)
+def test_every_kind_has_matching_template(tmp_path: Path, kind: str) -> None:
+    """Bootstrap upserts MUST satisfy template-existence check."""
+    target = _install(tmp_path)
+    store = OntologyStore(dir_=target)
+    store.load()
+    # The store re-validates on upsert; we simulate that here.
+    store.upsert(store.get(kind))  # should not raise TemplateMissingError
+
+
+def test_install_bundles_profile_regen_job_present_but_untrusted(tmp_path: Path) -> None:
+    """The regen job ships into the vault jobs dir but does not run until trusted."""
+    layout = _layout(tmp_path)
+    install_bootstrap(layout)
+
+    for job in BOOTSTRAP_JOB_NAMES:
+        assert (layout.jobs_dir / f"{job}.py").exists(), f"missing bundled job: {job}.py"
+    # The bundled job is discoverable as a valid job declaring its trigger + schedule.
+    records = {r.meta.name: r for r in discover(layout.jobs_dir) if r.valid and r.meta is not None}
+    assert "profile-regen" in records
+    pr = records["profile-regen"].meta
+    assert pr.schedule == "1d"
+    assert pr.triggers == ("profile.updated",)
+    # intro-regen also ships: a periodic digest — schedule, but NO triggers.
+    assert "intro-regen" in records
+    ir = records["intro-regen"].meta
+    assert ir.schedule == "1d"
+    assert not ir.triggers
+    # A fresh vault is NOT trusted, so the bundled jobs will not run.
+    assert TrustStore(layout.trust_path).is_trusted(layout.vault_root, layout.jobs_dir) is False

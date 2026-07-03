@@ -1,0 +1,32 @@
+{
+  "a2kit": {
+    "allowlist": {
+      "pyproject_upper_bound": [
+        { "name": "a2kit", "reason": "Sole-author substrate pinned as an editable local path; versions move together, no upper bound is meaningful." },
+        { "name": "docling", "reason": "PDF engine (2.x); typer cap overridden via uv override-dependencies so it coexists with a2kit. Tracks the latest opinionated pick (ADR 0021)." },
+        { "name": "torch", "reason": "Required by docling 2.x's ML layout models (transformers needs >=2.4); pulled in lockstep with docling, no semantic upper bound for v0.1." },
+        { "name": "markitdown", "reason": "Office/generic conversion engine; pre-1.0, tracked against the latest opinionated pick (ADR 0021)." },
+        { "name": "pypandoc-binary", "reason": "Bundles the pandoc binary; upgrade in lockstep with the docx pipeline." },
+        { "name": "python-pptx", "reason": "pptx speaker-notes pass; stable API, no upper bound needed for v0.1." },
+        { "name": "trafilatura", "reason": "HTML primary engine; opinionated default per ADR 0021/R142." },
+        { "name": "readability-lxml", "reason": "HTML fallback engine; stable, low-churn." },
+        { "name": "html2text", "reason": "HTML last-resort fallback; calendar-versioned, no semantic upper bound." },
+        { "name": "openpyxl", "reason": "xlsx fallback engine; stable API." }
+      ],
+      "name_collision": [
+        { "names": ["_migrate"], "reason": "Each DuckDB sidecar store (graph, audit) owns a distinct schema + migration; the parallel `_migrate` methods are intentional, not a missed shared helper." }
+      ],
+      "body_dup": [
+        { "names": ["open"], "reason": "GraphStore.open and AuditStore.open share DuckDB connect+migrate boilerplate but build different schemas; convergence is incidental and not worth a shared base." }
+      ],
+      "github_actions_vendor": [
+        { "vendor": "actions", "reason": "First-party GitHub-maintained actions (checkout)." },
+        { "vendor": "astral-sh", "reason": "Official uv maintainer (Astral) setup action." }
+      ],
+      "github_actions_vendor_unpinned": [
+        { "vendor": "actions", "reason": "Tag-pinned first-party action acceptable for a personal-repo v0.1 CI; SHA-pinning is a later hardening pass." },
+        { "vendor": "astral-sh", "reason": "Tag-pinned uv setup action acceptable for v0.1 CI; SHA-pinning deferred." }
+      ]
+    }
+  }
+}

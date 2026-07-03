@@ -1,0 +1,8 @@
+name: profile
+file_pattern: Profile/me.md
+template: profile.md
+fields:
+  - name: display_name
+    type: string
+    required: true
+cardinality_per_instance: 1

@@ -1,0 +1,135 @@
+"""Typed errors for a2kay, layered on top of a2kit's a2effect substrate.
+
+a2effect requires every ``AppError`` subclass to declare a class-level
+``kind`` literal (one of ``input | auth | policy | infra | bug``). The
+dispatcher uses ``kind`` to map errors to MCP/CLI exit codes per ADR 0004.
+
+Convention:
+- ``input``  — user supplied something malformed or missing (validation, URI).
+- ``policy`` — a rule (cardinality, scope, retention) said no.
+- ``infra``  — IO / engine / external service failure.
+- ``bug``    — invariant violation; should not reach the user under normal use.
+"""
+
+from __future__ import annotations
+
+from typing import ClassVar
+
+from a2effect import AppError
+
+
+class A2KayError(AppError):
+    """Root of every a2kay-raised typed error."""
+
+    kind: ClassVar[str] = "bug"
+
+
+class NotFoundError(A2KayError):
+    """Entity, kind, or attachment was not found."""
+
+    kind: ClassVar[str] = "input"
+
+
+class ValidationError(A2KayError):
+    """validate_entity returned severity=block."""
+
+    kind: ClassVar[str] = "input"
+
+
+class CardinalityError(A2KayError):
+    """A cardinality rule (per_instance / per_parent) was violated."""
+
+    kind: ClassVar[str] = "policy"
+
+
+class FilePatternCollisionError(A2KayError):
+    """Two kinds resolved to the same file_pattern."""
+
+    kind: ClassVar[str] = "policy"
+
+
+class TemplateMissingError(A2KayError):
+    """Bootstrap template referenced by a kind does not exist."""
+
+    kind: ClassVar[str] = "infra"
+
+
+class NoAttachmentError(A2KayError):
+    """Stub entity has no `attachment` field — download impossible."""
+
+    kind: ClassVar[str] = "input"
+
+
+class ConversionFailedError(A2KayError):
+    """ConversionEngine returned fidelity=failed and caller asked to fail hard."""
+
+    kind: ClassVar[str] = "infra"
+
+
+class UnknownKindError(A2KayError):
+    """A frontmatter `kind` field references an unregistered kind (in a fatal context)."""
+
+    kind: ClassVar[str] = "input"
+
+
+class UploadModeError(A2KayError):
+    """`entity.upload` got both `file` and `path`, or neither (ADR 0022)."""
+
+    kind: ClassVar[str] = "input"
+
+
+class VersionConflictError(A2KayError):
+    """An ``if_version`` precondition failed and retries were exhausted.
+
+    Carries the conflict-file path plus expected/actual versions in ``details``
+    so the caller can resolve the divergence. Retryable: the caller may re-read
+    and reissue with the fresh version (or ``force=True``).
+    """
+
+    kind: ClassVar[str] = "policy"
+
+
+class TrustRequiredError(A2KayError):
+    """A job was asked to run from a vault that is not trusted on this machine."""
+
+    kind: ClassVar[str] = "policy"
+
+
+class JobError(A2KayError):
+    """A job failed to run, timed out, or its file/metadata is invalid."""
+
+    kind: ClassVar[str] = "infra"
+
+
+class LLMError(A2KayError):
+    """An LLM provider failed (auth/credit exhaustion, bad output, or missing)."""
+
+    kind: ClassVar[str] = "infra"
+
+
+class GitError(A2KayError):
+    """A git operation failed: binary missing, not a repository, not configured,
+    or a nonzero git exit (the message carries git's trimmed stderr)."""
+
+    kind: ClassVar[str] = "infra"
+
+
+class SyncConflictError(A2KayError):
+    """A pull left an unresolved merge. ``details`` carries ``conflicted_nodes``
+    (each {kind, id, uri, ours, theirs}) and ``conflicted_files`` (non-entity
+    paths) so the agent can judge both sides and resolve via ``entity.update``."""
+
+    kind: ClassVar[str] = "policy"
+
+
+class NoProviderError(A2KayError):
+    """A job needs an LLM but no provider is configured."""
+
+    kind: ClassVar[str] = "input"
+
+
+class SearchAssetMissingError(A2KayError):
+    """A bundled search asset (embedding model or DuckDB vss/fts extension) could
+    not be loaded offline. We fail loud rather than attempt a network fetch."""
+
+    kind: ClassVar[str] = "infra"

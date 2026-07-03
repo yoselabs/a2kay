@@ -1,0 +1,141 @@
+"""MetaRouter — the discovery handshake (ADR 0015).
+
+A cold agent calls ``intro`` first to learn the knowledge base's shape:
+its ontology, ID/path conventions, who the user is, what is active, and what
+skills exist. ``intro`` assembles an IMA-style manifest from existing sources
+only (no mutation) under progressive-disclosure token tiers — L0 (~400 tok,
+default) head-truncates prose and caps entity lists; L1 (``detail=True``)
+expands. Deeper detail comes from follow-up CRUD/graph verbs, not ``intro``.
+
+This is the 5th top-level router (≤6 cap from spike S5).
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import a2kit
+
+from a2kay.core import frontmatter_io, version
+from a2kay.core.audit_middleware import audited
+from a2kay.core.frontmatter_io import Document
+from a2kay.core.write_guard import serialized_write
+from a2kay.routers.responses import ContextOverlayResult, IntroResult, ProfileSuggestResult
+from a2kay.services import discovery
+
+if TYPE_CHECKING:
+    from a2kay.core.layout import VaultLayout
+    from a2kay.core.write_guard import WriteGuard
+    from a2kay.services.graph_store import GraphStore
+    from a2kay.services.ontology_store import OntologyStore
+
+_ALL_SECTIONS = ("copilot", "user", "memory", "skills", "ontology", "where_to_look", "stats", "sync")
+
+
+class MetaRouter(a2kit.Router):
+    slug = "meta"
+
+    def __init__(
+        self,
+        *,
+        layout: VaultLayout,
+        ontology: OntologyStore,
+        graph: GraphStore,
+        write_guard: WriteGuard,
+    ) -> None:
+        super().__init__()
+        self._layout = layout
+        self._ontology = ontology
+        self._graph = graph
+        # Shared single-writer guard (one instance per serve process, also held by
+        # EntityRouter) so the context-overlay write serializes with entity writes.
+        self._write_guard = write_guard
+        self.audit = None  # set by app wiring if audit is enabled
+
+    @a2kit.read()
+    @audited("meta.intro")
+    async def intro(
+        self,
+        *,
+        sections: list[str] | None = None,
+        detail: bool = False,
+        max_entities_per_section: int = 5,
+    ) -> IntroResult:
+        """Call this FIRST to orient in this knowledge base.
+
+        Returns a compact manifest: the ontology (registered kinds + where their
+        files live), KB conventions, who the user is, recently-touched entities,
+        available skills, and graph stats. Pass ``sections=[...]`` to fetch only
+        what you need, ``detail=True`` for fuller prose, and follow up with the
+        ``entity``/``graph`` verbs for anything deeper.
+        """
+        wanted = set(sections) if sections is not None else set(_ALL_SECTIONS)
+        cap = max_entities_per_section
+
+        result = IntroResult()
+        if "copilot" in wanted:
+            result.copilot = discovery.copilot_section(self._layout, detail=detail)
+        if "user" in wanted:
+            result.user = discovery.user_section(self._layout, detail=detail)
+        if "memory" in wanted:
+            result.memory = discovery.memory_section(self._layout, self._graph, max_entities=cap, detail=detail)
+        if "skills" in wanted:
+            result.skills = discovery.skills_section(self._layout, max_entities=cap)
+        if "ontology" in wanted:
+            result.ontology = discovery.ontology_section(self._ontology)
+        if "where_to_look" in wanted:
+            result.where_to_look = discovery.where_to_look_section(self._ontology)
+        if "stats" in wanted:
+            result.stats = discovery.stats_section(self._ontology, self._graph)
+        if "sync" in wanted:
+            result.sync = discovery.sync_section(self._layout)
+        return result
+
+    @a2kit.read()
+    @audited("meta.suggest_profile")
+    async def suggest_profile(self) -> ProfileSuggestResult:
+        """Propose an update to your profile kernel (`Profile/me.md`) from observed activity.
+
+        Returns a NON-MUTATING proposal packet: your current full kernel, the
+        entities projecting your identity (backlinks), recent activity, and a
+        staleness read. Draft prose enriching the kernel from these signals, show
+        it to the user, and apply the approved edit with
+        ``entity.update(kind="profile", id="me", body=...)``. This verb never
+        mutates the kernel — the overlay (`me.distilled.md`) is auto-regenerated;
+        the kernel stays human-gated (ADR 0016).
+        """
+        return discovery.profile_suggestion(self._layout, self._graph)
+
+    @a2kit.write()
+    @audited("meta.write_context_overlay")
+    @serialized_write
+    async def write_context_overlay(
+        self,
+        *,
+        body: str,
+        frontmatter: dict[str, object] | None = None,
+    ) -> ContextOverlayResult:
+        """Write the discovery memory overlay at `.a2kay/context.distilled.md`.
+
+        The context overlay (distilled-overlay) is a regen target, not an entity:
+        it is anchored on NO entity, so — unlike ``entity.write_distilled`` — it
+        needs no kind/id and writes a fixed path. Like every overlay it is
+        indexer-skipped (``*.distilled.md``), so this does NOT re-index, does NOT
+        touch search, and does NOT publish a ``ChangeEvent`` (an overlay write must
+        never reach the trigger bus, or the regen job could self-fire). Still
+        ``@audited`` (accountability) and ``@serialized_write`` (single-writer).
+        """
+        overlay = self._layout.context_distilled_path
+        overlay.parent.mkdir(parents=True, exist_ok=True)
+        doc = Document(frontmatter=frontmatter or {}, body=body)
+        frontmatter_io.write(overlay, doc)
+        # `.a2kay/` lives under the vault root, so the overlay path is vault-relative.
+        return ContextOverlayResult(
+            path=str(overlay.relative_to(self._layout.vault_root)),
+            version=version.compute_version(doc),
+        )
+
+    tools = (intro, suggest_profile, write_context_overlay)
+
+
+__all__ = ["MetaRouter"]

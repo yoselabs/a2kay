@@ -1,0 +1,96 @@
+## ADDED Requirements
+
+### Requirement: ValidationService is DI-provided as singleton
+
+The system SHALL provide exactly one instance of `ValidationService` per `a2kit.App` via `app.provide(ValidationService)`. `EntityRouter` and `GraphRouter` MUST receive the same instance through their constructors. No router may instantiate a private validator.
+
+#### Scenario: Both routers share validator
+
+- **WHEN** the a2kit App is constructed
+- **THEN** `EntityRouter.validation_service` is the same Python object as `GraphRouter.validation_service`
+
+### Requirement: validate_entity returns ValidationResult
+
+The system SHALL expose `ValidationService.validate_entity(kind, frontmatter, body) -> ValidationResult`. The result contains: `severity` (`ok` | `warn` | `block`), `warnings: list[Warning]`, and `errors: list[Error]`. Only `block` severity prevents writes.
+
+#### Scenario: Missing required field warns by default
+
+- **GIVEN** kind `project` declares required field `title` and validation_overrides do NOT override `required_field` to `block`
+- **WHEN** `validate_entity(kind="project", frontmatter={"id": "137"}, body="")` is called
+- **THEN** the result has `severity=warn`, `warnings=[{check: required_field, reason: "missing:title"}]`
+- **AND** no `errors` entries
+
+#### Scenario: Frontmatter parse error always blocks
+
+- **WHEN** `validate_entity(kind="project", frontmatter=<malformed>, body="")` is called with unparseable YAML in the source file
+- **THEN** the result has `severity=block`, `errors=[{check: frontmatter_parse, …}]`
+- **AND** this severity cannot be overridden to warn (frontmatter_parse is the only always-block check)
+
+### Requirement: Per-kind overrides escalate checks to block
+
+The system SHALL respect `validation_overrides` per kind. When a kind declares `validation_overrides={"required_field": "block"}`, missing required fields on entities of that kind MUST produce `severity=block`. Defaults are warn for all checks (except frontmatter_parse, which is always block).
+
+#### Scenario: Estimate kind escalates required field to block
+
+- **GIVEN** `estimate` kind has `validation_overrides={"required_field": "block"}`
+- **WHEN** `validate_entity(kind="estimate", frontmatter={"id": "e1"}, body="")` is called and `client` is required
+- **THEN** the result has `severity=block`, `errors` contains `required_field:client`
+
+### Requirement: validate_refs returns broken ref list
+
+The system SHALL expose `ValidationService.validate_refs(entity) -> list[BrokenRef]`. Each `BrokenRef` has `source_uri`, `link_text`, `position`, `reason` (`not_found` | `scope_denied` | `wrong_kind`), and `suggested_targets`. Calling against an entity with all resolved refs returns `[]`.
+
+#### Scenario: validate_refs finds unresolved wikilink
+
+- **GIVEN** entity body contains `[[Globex]]` and no entity `globex` exists
+- **WHEN** `validate_refs(entity)` is called
+- **THEN** the response contains one BrokenRef with `link_text="Globex"`, `reason="not_found"`
+
+#### Scenario: not_found vs scope_denied distinct
+
+- **GIVEN** entity body contains `[[private/foo]]` and entity `private/foo` exists in a different instance
+- **WHEN** `validate_refs(entity)` is called
+- **THEN** the response contains one BrokenRef with `reason="scope_denied"` (not `not_found`)
+
+### Requirement: resolve_pending fires on target creation
+
+The system SHALL invoke `ValidationService.resolve_pending(target_id)` when any entity is created. Pending edges whose `target_name_text` matches the new entity (per resolver rules) MUST be promoted: `target_node` set, `origin` changed from `pending` to `wikilink` (or `frontmatter_ref`), and an audit log entry emitted per resolved edge.
+
+#### Scenario: Pending ref resolves on target create
+
+- **GIVEN** ADR-0001 has a pending edge with `target_name_text="Globex"`
+- **WHEN** `entity.create(kind="company", id="globex", …)` is called
+- **THEN** the pending edge is updated to `target_node="company:globex"`, `origin="wikilink"`
+- **AND** the audit log records one `pending_resolved` entry
+
+### Requirement: validate_vault aggregates over all entities
+
+The system SHALL expose `ValidationService.validate_vault(filter?) -> VaultReport` that runs `validate_entity` + `validate_refs` over every entity (or those matching the filter). The report groups warnings by entity and includes a summary count by check type.
+
+#### Scenario: Vault report includes summary counts
+
+- **GIVEN** the vault has 3 missing required fields and 2 broken refs across 5 entities
+- **WHEN** `validate_vault()` is called
+- **THEN** the report's summary shows `{required_field: 3, broken_ref: 2}`
+
+### Requirement: Ambiguous refs do not auto-resolve in v0.1
+
+The system SHALL NOT auto-resolve a wikilink to multiple candidate targets. Ambiguous matches MUST be surfaced in `suggested_targets` with their scores; only an exact-id match resolves automatically. Roam-style semantics, not Obsidian shortest-path.
+
+#### Scenario: Ambiguous ref left pending
+
+- **GIVEN** body contains `[[globex]]` and both `companies/globex` and `tools/globex-cli` exist
+- **WHEN** the vault is indexed
+- **THEN** the edge remains `origin=pending`, `target_node=null`
+- **AND** `suggested_targets` contains both candidates with relevance scores
+
+### Requirement: Unknown kinds accept and flag
+
+The system SHALL accept entities whose `kind` field references an unregistered ontology kind. Such entities MUST be readable, listable via `entity.list(kind="<unknown>")`, and surfaced by `validate_vault` as a `schema_drift:unknown_kind` warning.
+
+#### Scenario: File with unknown kind is not rejected
+
+- **GIVEN** a file exists with frontmatter `kind: super_secret` and `super_secret` is not registered
+- **WHEN** `entity.read(kind="super_secret", id="x")` is called
+- **THEN** the response succeeds with the file's frontmatter + body
+- **AND** `validate_vault` reports a `schema_drift:unknown_kind` warning for this entity

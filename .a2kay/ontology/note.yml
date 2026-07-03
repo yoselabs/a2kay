@@ -1,0 +1,10 @@
+name: note
+file_pattern: Notes/{slug}.md
+template: note.md
+fields:
+  - name: id
+    type: string
+    required: false
+  - name: title
+    type: string
+    required: true

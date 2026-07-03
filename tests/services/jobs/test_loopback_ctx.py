@@ -1,0 +1,177 @@
+"""LoopbackCtx: same job-facing surface as DirectCtx, backed by the spoke.
+
+A job's ``run(ctx)`` must behave identically whether ``ctx`` drives the routers
+in-process (DirectCtx) or funnels every call back over a2kit's internal spoke
+(LoopbackCtx). These tests pin the contract with a fake spoke client (anything
+with ``invoke(name, **kwargs)``): each ``ctx`` method maps to the right canonical
+verb, and mapped results are re-hydrated into the same response models DirectCtx
+returns, so ``.frontmatter["title"]`` and attribute access both keep working.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from a2kay.core.typed_errors import NoProviderError
+from a2kay.routers.responses import CreateResult, EntityRead
+from a2kay.services.jobs.ctx import JobContext, LoopbackCtx
+
+
+class FakeSpoke:
+    """Records invocations and returns canned decoded-JSON payloads."""
+
+    def __init__(self, responses: dict[str, Any] | None = None) -> None:
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+        self._responses = responses or {}
+
+    def invoke(self, name: str, **kwargs: Any) -> Any:
+        self.calls.append((name, kwargs))
+        return self._responses.get(name, {})
+
+
+def test_read_maps_to_entity_read_and_rehydrates_model() -> None:
+    payload = {
+        "uri": "kay://entity/project/7",
+        "kind": "project",
+        "id": "7",
+        "path": "Projects/7-x/README.md",
+        "frontmatter": {"title": "Seven", "status": "active"},
+        "body": "hello",
+        "version": "v1",
+        "backlinks": [],
+        "outgoing": [],
+    }
+    spoke = FakeSpoke({"entity_read": payload})
+    ctx = LoopbackCtx(spoke=spoke)
+
+    result = ctx.read(kind="project", id="7")
+
+    assert spoke.calls == [("entity_read", {"kind": "project", "id": "7"})]
+    # Re-hydrated to the same model DirectCtx returns: attribute access works...
+    assert isinstance(result, EntityRead)
+    assert result.body == "hello"
+    # ...and frontmatter stays a dict (key access, not a namespace).
+    assert result.frontmatter["title"] == "Seven"
+
+
+def test_create_maps_to_entity_create_and_rehydrates() -> None:
+    payload = {"uri": "kay://entity/project/9", "path": "Projects/9-n/README.md", "version": "v1", "emitted": []}
+    spoke = FakeSpoke({"entity_create": payload})
+    ctx = LoopbackCtx(spoke=spoke)
+
+    result = ctx.create(kind="project", id="9", slug="n", frontmatter={"title": "Nine"})
+
+    name, kwargs = spoke.calls[0]
+    assert name == "entity_create"
+    assert kwargs == {"kind": "project", "id": "9", "slug": "n", "frontmatter": {"title": "Nine"}}
+    assert isinstance(result, CreateResult)
+    assert result.uri.endswith("project/9")
+
+
+def test_write_verbs_route_to_canonical_names() -> None:
+    spoke = FakeSpoke(
+        {
+            "entity_exists": {"exists": True},
+            "entity_update": {"uri": "kay://entity/project/1", "path": "p", "version": "v1"},
+            "entity_delete": {"deleted": "kay://entity/project/1"},
+            "entity_move": {"uri": "kay://entity/project/2", "old_path": "a", "new_path": "b"},
+        },
+    )
+    ctx = LoopbackCtx(spoke=spoke)
+
+    ctx.exists(kind="project", id="1")
+    ctx.update(kind="project", id="1", frontmatter={"x": 1})
+    ctx.delete(kind="project", id="1")
+    ctx.move(kind="project", id="1", new_id="2")
+
+    routed = [name for name, _ in spoke.calls]
+    assert routed == ["entity_exists", "entity_update", "entity_delete", "entity_move"]
+
+
+def test_write_distilled_routes_to_canonical_verb() -> None:
+    spoke = FakeSpoke({"entity_write_distilled": {"uri": "kay://entity/profile/me", "path": "Profile/me.distilled.md", "version": "v1"}})
+    ctx = LoopbackCtx(spoke=spoke)
+
+    ctx.write_distilled(kind="profile", id="me", body="distilled")
+
+    name, kwargs = spoke.calls[0]
+    assert name == "entity_write_distilled"
+    assert kwargs == {"kind": "profile", "id": "me", "body": "distilled"}
+
+
+def test_jobcontext_write_distilled_delegates_to_entity_router() -> None:
+    class FakeEntity:
+        def __init__(self) -> None:
+            self.calls: list[dict[str, Any]] = []
+
+        async def write_distilled(self, **kwargs: Any) -> dict[str, Any]:
+            self.calls.append(kwargs)
+            return {"path": "Profile/me.distilled.md"}
+
+    entity = FakeEntity()
+    ctx = JobContext(entity_router=entity, graph_router=object(), meta_router=object())  # type: ignore[arg-type]
+
+    ctx.write_distilled(kind="profile", id="me", body="distilled")
+
+    assert entity.calls == [{"kind": "profile", "id": "me", "body": "distilled"}]
+
+
+def test_write_context_overlay_routes_to_canonical_verb() -> None:
+    spoke = FakeSpoke({"meta_write_context_overlay": {"path": ".a2kay/context.distilled.md", "version": "v1"}})
+    ctx = LoopbackCtx(spoke=spoke)
+
+    ctx.write_context_overlay(body="active context")
+
+    name, kwargs = spoke.calls[0]
+    assert name == "meta_write_context_overlay"
+    assert kwargs == {"body": "active context"}
+
+
+def test_jobcontext_write_context_overlay_delegates_to_meta_router() -> None:
+    class FakeMeta:
+        def __init__(self) -> None:
+            self.calls: list[dict[str, Any]] = []
+
+        async def write_context_overlay(self, **kwargs: Any) -> dict[str, Any]:
+            self.calls.append(kwargs)
+            return {"path": ".a2kay/context.distilled.md"}
+
+    meta = FakeMeta()
+    ctx = JobContext(entity_router=object(), graph_router=object(), meta_router=meta)  # type: ignore[arg-type]
+
+    ctx.write_context_overlay(body="active context")
+
+    assert meta.calls == [{"body": "active context"}]
+
+
+def test_graph_facade_routes_to_graph_verbs() -> None:
+    spoke = FakeSpoke({"graph_backlinks": [], "graph_walk": {"nodes": [], "edges": []}})
+    ctx = LoopbackCtx(spoke=spoke)
+
+    ctx.graph.backlinks(kind="project", id="1")
+    ctx.graph.walk(kind="project", id="1", steps=2)
+    ctx.graph.broken_refs()
+
+    routed = [name for name, _ in spoke.calls]
+    assert routed == ["graph_backlinks", "graph_walk", "graph_broken_refs"]
+    # kwargs are forwarded verbatim.
+    assert spoke.calls[0][1] == {"kind": "project", "id": "1", "origin": None}
+    assert spoke.calls[1][1] == {"kind": "project", "id": "1", "steps": 2}
+
+
+def test_llm_is_local_and_unaffected_by_the_spoke() -> None:
+    sentinel = object()
+    spoke = FakeSpoke()
+    ctx = LoopbackCtx(spoke=spoke, llm=sentinel)
+
+    assert ctx.llm is sentinel
+    assert spoke.calls == []  # resolving llm never touches the spoke
+
+
+def test_llm_absent_raises_no_provider() -> None:
+    ctx = LoopbackCtx(spoke=FakeSpoke())
+    try:
+        _ = ctx.llm
+    except NoProviderError:
+        return
+    raise AssertionError("expected NoProviderError when no llm was wired")

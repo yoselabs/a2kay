@@ -1,0 +1,102 @@
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+
+import pytest
+
+from a2kay.core.typed_errors import FilePatternCollisionError, NotFoundError
+from a2kay.routers.ontology import OntologyRouter
+from a2kay.services.ontology_store import OntologyStore
+from a2kay.services.validation import ValidationService
+
+
+def _build(tmp_path: Path) -> tuple[OntologyRouter, OntologyStore, ValidationService]:
+    store = OntologyStore(dir_=tmp_path)
+    validation = ValidationService()
+    return OntologyRouter(store=store, validation=validation), store, validation
+
+
+def _project_schema_dict() -> dict:
+    return {
+        "name": "project",
+        "file_pattern": "Projects/{id}-{slug}/README.md",
+        "fields": [{"name": "id", "type": "string", "required": True}],
+        "required_relations": [{"name": "timeline", "kind": "timeline", "cardinality": "1"}],
+        "on_create_emit": ["timeline"],
+    }
+
+
+def test_register_and_describe_roundtrip(tmp_path: Path) -> None:
+    router, _store, _v = _build(tmp_path)
+    asyncio.run(router.register(definition=_project_schema_dict()))
+    described = asyncio.run(router.describe(kind="project"))
+    assert described.name == "project"
+    assert described.file_pattern == "Projects/{id}-{slug}/README.md"
+    assert described.on_create_emit == ["timeline"]
+
+
+def test_describe_is_schema_derived_only(tmp_path: Path) -> None:
+    """Spec: describe MUST be the schema; no separate description field exists."""
+    router, _store, _v = _build(tmp_path)
+    asyncio.run(router.register(definition=_project_schema_dict()))
+    described = asyncio.run(router.describe(kind="project"))
+    # describe IS the schema — the model has no free-text kind-level description field.
+    assert not hasattr(described, "description")
+
+
+def test_register_syncs_with_validation_service(tmp_path: Path) -> None:
+    router, _store, validation = _build(tmp_path)
+    asyncio.run(router.register(definition=_project_schema_dict()))
+    # validate against the kind we just registered
+    result = validation.validate_entity("project", {"id": "p1", "timeline": "kay://entity/timeline/t1"}, body="")
+    assert result.is_ok or result.severity == "warn"
+    assert validation.schema_for("project") is not None
+
+
+def test_list_kinds_returns_registered(tmp_path: Path) -> None:
+    router, _store, _v = _build(tmp_path)
+    asyncio.run(router.register(definition=_project_schema_dict()))
+    listed = asyncio.run(router.list_kinds())
+    assert len(listed) == 1
+    assert listed[0]["name"] == "project"
+
+
+def test_register_collision_raises(tmp_path: Path) -> None:
+    router, _store, _v = _build(tmp_path)
+    asyncio.run(router.register(definition=_project_schema_dict()))
+    clone = {"name": "initiative", "file_pattern": "Projects/{id}-{slug}/README.md"}
+    with pytest.raises(FilePatternCollisionError):
+        asyncio.run(router.register(definition=clone))
+
+
+def test_update_patches_existing(tmp_path: Path) -> None:
+    router, _store, _v = _build(tmp_path)
+    asyncio.run(router.register(definition=_project_schema_dict()))
+    asyncio.run(router.update(kind="project", patch={"file_pattern": "Initiatives/{id}-{slug}/README.md"}))
+    described = asyncio.run(router.describe(kind="project"))
+    assert described.file_pattern == "Initiatives/{id}-{slug}/README.md"
+
+
+def test_delete_kind_drops_from_store_and_validation(tmp_path: Path) -> None:
+    router, store, validation = _build(tmp_path)
+    asyncio.run(router.register(definition=_project_schema_dict()))
+    asyncio.run(router.delete_kind(kind="project"))
+    assert "project" not in store.names()
+    assert validation.schema_for("project") is None
+
+
+def test_validate_kind_returns_severity(tmp_path: Path) -> None:
+    router, _store, _v = _build(tmp_path)
+    asyncio.run(router.register(definition=_project_schema_dict()))
+    out = asyncio.run(
+        router.validate_kind(kind="project", frontmatter={"id": "p1"}, body=""),
+    )
+    assert out.severity == "warn"
+    assert any(w.check == "required_relation" for w in out.warnings)
+
+
+def test_describe_unknown_raises(tmp_path: Path) -> None:
+    router, _store, _v = _build(tmp_path)
+    with pytest.raises(NotFoundError):
+        asyncio.run(router.describe(kind="nope"))

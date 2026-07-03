@@ -1,0 +1,71 @@
+# a2kay — self-contained offline image (ADR 0023 / a2kay-container).
+#
+# Serves the a2kay surfaces over HTTP. With a2kit 0.44 `serve --transport http`
+# multiplexes the MCP surface under /mcp and the REST API under /api (narrow with
+# --select 'surface=mcp'). Every ML/extension asset (embedding model, docling
+# models, DuckDB vss/fts) is BAKED at build so the runtime container needs no
+# network. Multi-stage: a heavy builder bakes deps + assets, a lean runtime
+# copies the venv and the asset caches.
+#
+# The internal spoke (first-party jobs over a 0600 UDS, ADR-0029) is NOT enabled
+# here — there is no in-container job runner yet. Add `--internal-uds PATH` to the
+# CMD to opt in once a runner exists.
+#
+#   docker build -t a2kay .
+#   docker run --rm -p 8000:8000 \
+#       -v /path/to/vault:/vault \
+#       -v a2kay-derived:/derived \
+#       -e A2KIT_CONFIG_HOME=/derived a2kay
+#
+# Then warm the index once:  docker exec <id> a2kay admin reindex
+
+ARG PYTHON_VERSION=3.12
+# CPU-only torch: a2kay forces CPU accelerators and the GPU wheel is multi-GB.
+ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
+
+# Cache locations (HF_HOME / HOME) are set per-stage below and kept identical so
+# the baked caches copy cleanly from builder to runtime.
+
+# ---- builder: install deps + bake assets -----------------------------------
+FROM python:${PYTHON_VERSION}-slim AS builder
+ARG TORCH_INDEX_URL
+ENV HF_HOME=/opt/cache/hf \
+    HOME=/opt/cache/home \
+    UV_PROJECT_ENVIRONMENT=/opt/venv \
+    UV_TORCH_BACKEND=cpu \
+    PIP_INDEX_URL=https://pypi.org/simple
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+
+WORKDIR /app
+COPY pyproject.toml uv.lock README.md ./
+COPY src ./src
+# Install the project + deps into /opt/venv (CPU torch via the extra index).
+RUN uv sync --frozen --no-dev --extra-index-url "${TORCH_INDEX_URL}"
+
+COPY scripts ./scripts
+# Bake the embedding model, docling models, and DuckDB vss/fts extensions.
+RUN mkdir -p "${HF_HOME}" "${HOME}" && /opt/venv/bin/python scripts/prefetch_assets.py
+
+# ---- runtime: lean, offline -------------------------------------------------
+FROM python:${PYTHON_VERSION}-slim AS runtime
+ENV HF_HOME=/opt/cache/hf \
+    HOME=/opt/cache/home \
+    HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1 \
+    PATH=/opt/venv/bin:$PATH \
+    A2KIT_CONFIG_HOME=/derived
+
+COPY --from=builder /opt/venv /opt/venv
+COPY --from=builder /opt/cache /opt/cache
+COPY --from=builder /app/src /app/src
+
+# Optional build-time guard: assets must load offline or the build fails.
+COPY scripts /app/scripts
+RUN HF_HUB_OFFLINE=1 /opt/venv/bin/python /app/scripts/offline_smoke.py
+
+# The vault is mounted here; build_app() uses the working directory as the vault.
+WORKDIR /vault
+VOLUME ["/vault", "/derived"]
+EXPOSE 8000
+CMD ["a2kay", "serve", "--transport", "http", "--host", "0.0.0.0", "--port", "8000"]
