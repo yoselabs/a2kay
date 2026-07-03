@@ -5,11 +5,11 @@ TBD - created by archiving change a2kay-foundation. Update Purpose after archive
 ## Requirements
 ### Requirement: Register entity kind with full schema
 
-The system SHALL allow registering an entity kind via `ontology.register(...)` with a schema containing: `kind` (kebab-case identifier), `file_pattern` (path template with `{id}`, `{slug}`, `{parent}` placeholders), `template` (path to a .md skeleton file), `required_relations`, `allowed_relations`, `on_create_emit`, `validation_overrides`, and `cardinality_per_instance` (default: unbounded).
+The system SHALL allow registering an entity kind via `ontology.register(...)` with a schema containing: `kind` (kebab-case identifier), `file_pattern` (path template with `{id}`, `{slug}`, `{parent}` placeholders), `template` (path to a .md skeleton file), `required_relations`, `allowed_relations`, `on_create_emit`, `validation_overrides`, and `cardinality_per_instance` (default: unbounded). The schema SHALL NOT include `cardinality_per_instance_per_parent`; per-parent child counts are expressed by the parent's composition (a required card-1 relation) and enforced by the child-create referential check.
 
 #### Scenario: Successful kind registration
 
-- **WHEN** `ontology.register(kind="project", file_pattern="Projects/{id}-{slug}/README.md", template="templates/project.md", required_relations=[{name:"timeline", kind:"timeline", cardinality:1}], on_create_emit=["timeline"])` is called
+- **WHEN** `ontology.register(kind="project", file_pattern="Projects/{id}-{slug}/README.md", template="templates/project.md", required_relations=[{name:"timeline", kind:"timeline", cardinality:"1"}])` is called
 - **THEN** the ontology config persists to `.a2kay/ontology/project.yml` at the vault root (portable; per the vault-layout capability)
 - **AND** `ontology.list()` returns `project` among registered kinds
 
@@ -105,4 +105,38 @@ The system SHALL accept `validation_overrides` per kind mapping check names (`re
 - **WHEN** `entity.create(kind="estimate", id="e1", frontmatter={"title": "Q1"})` is called with the `client` required field missing
 - **THEN** the call fails (write does not happen)
 - **AND** the error reason is `required_field:client`
+
+### Requirement: Parent composition is the canonical child structure
+
+The system SHALL treat a parent kind's `required_relations` and `allowed_relations` (each a `RelationSpec` with `name`, `kind`, `cardinality`) as the single canonical declaration of which child kinds the parent contains and how many of each. A `KindSchema` SHALL expose its composition as a mapping from child kind to `(min, max, relation_name)` derived from these relation tuples, where cardinality tokens map as `"1"`→(1,1), `"0..1"`→(0,1), `"0..n"`→(0,unbounded), `"1..n"`→(1,unbounded). Composition is the shared source read by foldering, referential validation, auto-emit, and `intro`.
+
+#### Scenario: Composition derived from parent relations
+
+- **WHEN** the `project` kind declares `required_relations=[{name:"timeline", kind:"timeline", cardinality:"1"}]` and `allowed_relations=[{name:"adr", kind:"adr", cardinality:"0..n"}]`
+- **THEN** the schema's composition reports `timeline → (1, 1)` and `adr → (0, unbounded)`
+
+### Requirement: Child allowed-parents are derived from composition
+
+The system SHALL determine a child kind's valid parents by inspecting every registered kind whose composition includes that child, rather than from a child-side parent relation. A child kind SHALL NOT be required to declare its own parent; where a bootstrap kind previously declared a child-side parent relation solely to name its parent, that declaration is removed and the relationship is read from the parent's composition.
+
+#### Scenario: adr's valid parents come from parent composition
+
+- **GIVEN** `project` and `research` both include `adr` in their composition, and `adr` declares no child-side parent relation
+- **WHEN** the system resolves the valid parents of `adr`
+- **THEN** it returns `project` and `research`
+
+### Requirement: Schema load checks file_pattern against cardinality and shape
+
+The system SHALL, when a kind schema is loaded or registered, verify that its `file_pattern` is consistent with the cardinality of the child under its parent's composition: a child with composition max greater than 1 MUST have a `file_pattern` containing a grouping segment for that child; a child with max equal to 1 MUST NOT introduce a per-kind folder; a container kind's `file_pattern` MUST end with `/README.md`. A mismatch on a newly registered or updated kind MUST fail with `ValidationError`; a mismatch on a bootstrapped kind is baselined and reported as a warning (ratchet).
+
+#### Scenario: card-n child without grouping segment rejected on register
+
+- **WHEN** `ontology.register` is called for a kind whose parent composition gives it max greater than 1 but whose `file_pattern` has no grouping folder segment
+- **THEN** the call fails with `ValidationError` reason `pattern_cardinality_mismatch`
+
+#### Scenario: card-1 child stays flat
+
+- **GIVEN** a child kind with composition max equal to 1 and a flat `file_pattern` such as `{parent_path}/timeline.md`
+- **WHEN** the schema is loaded
+- **THEN** no `pattern_cardinality_mismatch` is raised
 

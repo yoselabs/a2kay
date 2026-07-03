@@ -60,16 +60,30 @@ The system SHALL, when creating an entity whose parent composition includes a re
 - **WHEN** a `project` is created (which emits a `timeline`)
 - **THEN** the auto-created `timeline` does NOT trigger creation of its companion
 
-## REMOVED Requirements
+<!-- The `cardinality_per_instance_per_parent` field removal is intentionally NOT
+     a REMOVED delta in this capability: it was never a named ontology-engine
+     requirement — it existed only as a scenario under bootstrap-ontology's
+     "Timeline, RawSignal, Artifact, ScopingDoc patterns" requirement, which this
+     change's bootstrap-ontology delta MODIFIES (dropping the field, re-sourcing
+     the per-parent count from composition). The positive enforcement is captured
+     by validation-service's "Child creation is permitted by parent composition"
+     (second card-1 child → cardinality_per_parent_exceeded). Migration for any
+     hand-authored YAML is documented in proposal.md as BREAKING. -->
 
-### Requirement: Cardinality per instance per parent
+## MODIFIED Requirements
 
-**Reason**: `cardinality_per_instance_per_parent` is a second cardinality mechanism that duplicates parent-declared composition. "One timeline per project" is expressed by the parent's composition (`project` requires exactly one `timeline`, max 1), enforced by the child-create referential check against the parent's existing children.
+### Requirement: Register entity kind with full schema
 
-**Migration**: Remove `cardinality_per_instance_per_parent` from any hand-authored kind YAML; express the constraint as a required card-1 entry in the parent's composition. The `cardinality_per_instance` singleton field (vault-global, e.g. `profile`) is unchanged. The `cardinality_per_parent_exceeded` error reason is preserved, now sourced from composition.
+The system SHALL allow registering an entity kind via `ontology.register(...)` with a schema containing: `kind` (kebab-case identifier), `file_pattern` (path template with `{id}`, `{slug}`, `{parent}` placeholders), `template` (path to a .md skeleton file), `required_relations`, `allowed_relations`, `on_create_emit`, `validation_overrides`, and `cardinality_per_instance` (default: unbounded). The schema SHALL NOT include `cardinality_per_instance_per_parent`; per-parent child counts are expressed by the parent's composition (a required card-1 relation) and enforced by the child-create referential check.
 
-#### Scenario: Per-parent cardinality now enforced by composition
+#### Scenario: Successful kind registration
 
-- **GIVEN** project P136 already has a `timeline`, and `project` composition requires exactly one `timeline`
-- **WHEN** a second `entity.create(kind="timeline", parent="P136")` is attempted
-- **THEN** the call fails with reason `cardinality_per_parent_exceeded`
+- **WHEN** `ontology.register(kind="project", file_pattern="Projects/{id}-{slug}/README.md", template="templates/project.md", required_relations=[{name:"timeline", kind:"timeline", cardinality:"1"}])` is called
+- **THEN** the ontology config persists to `.a2kay/ontology/project.yml` at the vault root (portable; per the vault-layout capability)
+- **AND** `ontology.list()` returns `project` among registered kinds
+
+#### Scenario: Reject kind without template
+
+- **WHEN** `ontology.register(kind="foo", file_pattern="Foo/{id}.md")` is called without a `template` field
+- **THEN** the call fails with `ValidationError` reason `template_required`
+- **AND** no config file is written
