@@ -33,7 +33,7 @@ No new schema field. "Composition" is the interpretation of the parent's existin
 - *Alternative rejected:* a brand-new `composition:` block. More churn, a third way to say what the relation tuples already say, and a migration of all 10 bootstrap kinds for no semantic gain.
 
 ### D-2: Child allowed-parents are derived, not declared
-A child kind's valid parents = every kind whose composition includes that child. The child-side `required_relations` entry naming its parent (`adr.parent`, `timeline.of`, `scoping_doc.parent`) is removed **unless** code inspection shows it produces a distinct frontmatter-ref edge the graph relies on. Decision at implementation time, per kind: if the only role of the child-side entry was "declare I have a parent," it goes; if `graph_indexer` emits a named edge from it that backlinks depend on, the edge derivation is re-sourced from composition instead. Either way the *declaration* becomes single-sided.
+A child kind's valid parents = every kind whose composition includes that child. The child-side `required_relations` entry naming its parent (`adr.parent`, `timeline.of`, `scoping_doc.parent`) is removed. **Decided (2026-07-04): for the three bootstrap kinds the child-side parent relation is redundant** — `adr`, `timeline`, and `scoping_doc` all physically nest inside their parent's folder, so the parent↔child bond is already carried by the `contained_in` edge (derived from the path, independent of any declaration). The removed declaration therefore drops no edge backlinks rely on. The reindex backlink-count check (task 2.3 → 9.1) is a **confirmation of that expectation**, not a decision point. Contingency only: if the count *does* move for some kind, re-source that edge from composition before finalizing — but this is not the expected path.
 - *Alternative rejected:* keep both ends "for clarity." That is exactly the duplication D6 forbids and the `cardinality_per_instance_per_parent` mistake repeated.
 
 ### D-3: `on_create_emit` for required card-1 companions is derived
@@ -68,5 +68,5 @@ max=1 → flat file; max=n → grouping folder. In v1 `file_pattern` is still au
 
 ## Open Questions
 
-- Per-kind, does the child-side back-relation carry a graph edge backlinks rely on, or is it purely declarative? Resolved by code inspection during task 2 (D-2); the answer may differ for `adr` (decisions/) vs `timeline` (companion) vs `scoping_doc`.
+- ~~Per-kind, does the child-side back-relation carry a graph edge backlinks rely on?~~ **Resolved 2026-07-04 (D-2): redundant** — the three bootstrap children all nest in their parent's folder, so `contained_in` already carries the bond; removal is a clean delete, the reindex count is a confirmation. Contingency path documented in D-2 if a count moves unexpectedly.
 - Should the `file_pattern`↔cardinality consistency check ship as `block` for newly-registered kinds immediately, or `warn` for one release then `block`? Leaning `block` for new/updated kinds (nothing legacy hits that path) + `warn`+baseline for the bootstrap set.

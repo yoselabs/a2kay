@@ -5,12 +5,12 @@
 - [ ] 1.3 Write tests for `valid_parents(child_kind)` derivation (every kind whose composition includes the child)
 - [ ] 1.4 Implement valid-parents derivation (a schema-set query helper; place next to the ontology store or schema module per DI shape)
 
-## 2. Single-sided relation migration (§7 item 5)
+## 2. Single-sided relation migration (§7 item 5 — decided redundant, D-2)
 
-- [ ] 2.1 Inspect `graph_indexer` to determine, per child kind (`adr`, `timeline`, `scoping_doc`), whether its child-side parent/of relation currently produces a graph edge backlinks depend on (design D-2 open question)
-- [ ] 2.2 For each edge-bearing case, re-source the edge derivation from the parent's composition so removing the child-side declaration does not drop the edge
-- [ ] 2.3 Write a real-vault read-only reindex assertion (`KAY_VAULT` opt-in) capturing pre-change backlink counts for `adr`/`timeline`/`scoping_doc`/`project`/`research` as the baseline to preserve
-- [ ] 2.4 Remove child-side parent/of relation declarations from `adr.yml`, `timeline.yml`, `scoping_doc.yml`; update `ontology_store` load/dump if the shape changes
+- [ ] 2.1 Capture pre-change backlink counts for `adr`/`timeline`/`scoping_doc`/`project`/`research` via the real-vault read-only reindex (`KAY_VAULT` opt-in) as the baseline
+- [ ] 2.2 Remove child-side parent/of relation declarations from `adr.yml`, `timeline.yml`, `scoping_doc.yml`; update `ontology_store` load/dump if the shape changes
+- [ ] 2.3 Confirm the bond survives via `contained_in`: re-run the reindex, counts must match task 2.1 (expected no-op per D-2 — the children nest in their parent folders)
+- [ ] 2.4 CONTINGENCY (only if a count moved in 2.3): re-source that specific edge from the parent's composition before finalizing; otherwise skip
 
 ## 3. Remove cardinality_per_instance_per_parent (§7, D-4)
 
