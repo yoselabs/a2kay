@@ -56,12 +56,15 @@ def test_bootstrap_kind_count_is_ten() -> None:
     assert len(BOOTSTRAP_KIND_NAMES) == 10
 
 
-def test_project_has_timeline_on_create_emit(tmp_path: Path) -> None:
-    """Spec: project's `on_create_emit` MUST include `timeline`."""
+def test_project_requires_card1_timeline_via_composition(tmp_path: Path) -> None:
+    """Change 1: project no longer declares `on_create_emit`; the required card-1
+    `timeline` companion is derived from composition (auto-emit derivation)."""
     target = _install(tmp_path)
     store = OntologyStore(dir_=target)
     store.load()
-    assert "timeline" in store.get("project").on_create_emit
+    project = store.get("project")
+    assert project.on_create_emit == ()  # no longer hand-declared
+    assert project.composition()["timeline"] == (1, 1, "timeline")  # required card-1
 
 
 def test_profile_is_singleton(tmp_path: Path) -> None:
@@ -72,10 +75,14 @@ def test_profile_is_singleton(tmp_path: Path) -> None:
 
 
 def test_timeline_is_one_per_parent(tmp_path: Path) -> None:
+    """Change 1: 'one timeline per parent' is now expressed by each parent's
+    required card-1 `timeline` composition (not a child-side field)."""
     target = _install(tmp_path)
     store = OntologyStore(dir_=target)
     store.load()
-    assert store.get("timeline").cardinality_per_instance_per_parent == 1
+    assert not hasattr(store.get("timeline"), "cardinality_per_instance_per_parent")
+    assert store.get("project").composition()["timeline"] == (1, 1, "timeline")
+    assert store.get("research").composition()["timeline"] == (1, 1, "timeline")
 
 
 def test_adr_uses_padded_n_pattern(tmp_path: Path) -> None:

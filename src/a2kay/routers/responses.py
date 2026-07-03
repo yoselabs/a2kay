@@ -43,7 +43,6 @@ class KindDescription(BaseModel):
     on_create_emit: list[str] = []
     allowed_conversions: list[str] = []
     cardinality_per_instance: int | None = None
-    cardinality_per_instance_per_parent: int | None = None
     validation_overrides: dict[str, str] = {}
     display_priority: list[str] = []
 
@@ -183,8 +182,16 @@ class BrokenRefRow(BaseModel):
     reason: str = "not_found"
 
 
+class SchemaFindingRow(BaseModel):
+    kind: str
+    check: str
+    reason: str
+    severity: str = "warn"
+
+
 class ValidateVaultReport(BaseModel):
     broken_refs: list[BrokenRefRow] = []
+    schema_findings: list[SchemaFindingRow] = []
     summary: dict[str, int] = {}
 
 
@@ -342,6 +349,9 @@ class KindLine(BaseModel):
     name: str
     file_pattern: str
     required_relations: int = 0
+    # Parent→child composition: child kind → cardinality token ("1", "0..n", ...).
+    # Empty for leaf kinds. Lets a cold agent read a kind's child structure (ADR 0027).
+    composition: dict[str, str] = {}
 
 
 class WhereLine(BaseModel):

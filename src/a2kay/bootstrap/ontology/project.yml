@@ -28,5 +28,3 @@ allowed_relations:
   - name: scoping_doc
     kind: scoping_doc
     cardinality: 0..n
-on_create_emit:
-  - timeline

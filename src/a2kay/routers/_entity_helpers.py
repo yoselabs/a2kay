@@ -87,6 +87,40 @@ class EntityHelpers:
             args["parent_path"] = self._resolve_parent_path(parent or (extra or {}).get("parent"))
         return args
 
+    def _check_composition_or_raise(self, *, child_kind: str, parent_ref: str | None) -> None:
+        """Block a child create the parent's composition does not permit (ADR 0027 D-6).
+
+        No-op when there is no parent (top-level kinds). When the parent resolves,
+        the child kind MUST appear in the parent's composition
+        (``child_kind_not_permitted``) and, for a card-1 child, the parent MUST NOT
+        already contain one (``cardinality_per_parent_exceeded``). Runs before the
+        path/id-collision check so a second card-1 child reports the cardinality
+        reason rather than a generic path clash.
+        """
+        if not parent_ref:
+            return
+        uri, _candidates = self._graph.resolve(parent_ref, source_kind="unknown")
+        if uri is None:
+            return  # parent resolution / ambiguity is reported later by _resolve_parent_path
+        parent_node = self._graph.get_node(uri)
+        if parent_node is None:
+            return
+        parent_schema = self._ontology.schemas.get(parent_node.kind)
+        if parent_schema is None:
+            return
+        comp = parent_schema.composition()
+        if child_kind not in comp:
+            raise ValidationError(
+                f"child_kind_not_permitted: {child_kind} under {parent_node.kind}",
+                details={"reason": "child_kind_not_permitted", "parent_kind": parent_node.kind},
+            )
+        _mn, mx, _rel = comp[child_kind]
+        if mx == 1 and any(n.kind == child_kind for n in self._graph.contains(uri)):
+            raise ValidationError(
+                f"cardinality_per_parent_exceeded: {child_kind} under {parent_node.kind}",
+                details={"reason": "cardinality_per_parent_exceeded", "parent_kind": parent_node.kind},
+            )
+
     def _resolve_parent_path(self, parent: str | None) -> str:
         if not parent:
             raise ValidationError("this kind requires a parent (file_pattern uses {parent_path})")
@@ -137,11 +171,28 @@ class EntityHelpers:
             return None
         return frontmatter_io.read(tpl_path)
 
+    def _companion_kinds(self, schema: KindSchema) -> list[str]:
+        """Kinds to auto-emit on create (depth-1 cap, ADR 0012 / ADR 0027 D-3).
+
+        Derived from composition: every required (min>=1) card-1 child kind that
+        ships a template is auto-emitted. An explicit ``on_create_emit`` list is
+        honored first (override) and the derivation only appends companions not
+        already listed — so a kind naming a companion explicitly never emits it
+        twice.
+        """
+        kinds = list(schema.on_create_emit)
+        for child_kind, (mn, mx, _rel) in schema.composition().items():
+            if mn >= 1 and mx == 1 and child_kind not in kinds:
+                comp_schema = self._ontology.schemas.get(child_kind)
+                if comp_schema is not None and comp_schema.template:
+                    kinds.append(child_kind)
+        return kinds
+
     def _emit_companions(self, schema: KindSchema, *, parent_dir: Path) -> list[str]:
-        """Create ``on_create_emit`` companions (depth-1 cap, ADR 0012)."""
+        """Create derived + declared companions (depth-1 cap, ADR 0012 / 0027)."""
         emitted: list[str] = []
         parent_path_rel = str(parent_dir.relative_to(self._vault))
-        for companion_kind in schema.on_create_emit:
+        for companion_kind in self._companion_kinds(schema):
             comp_schema = self._ontology.schemas.get(companion_kind)
             if comp_schema is None:
                 continue
@@ -205,14 +256,25 @@ class EntityHelpers:
         return rewritten
 
     def _required_referrers(self, uri: str) -> list[str]:
-        """Source URIs whose schema marks the relation to ``uri`` as required."""
+        """Source URIs that are structural children of ``uri`` per composition.
+
+        Deleting a node that still contains structural children would orphan
+        them, so delete is blocked (unless forced). Since child→parent relations
+        are no longer declared child-side (ADR 0027 D-2), "is a structural child"
+        is read from the *parent's* composition: a backlink source counts when
+        the target kind's composition includes the source's kind.
+        """
+        target = self._graph.get_node(uri)
+        if target is None:
+            return []
+        target_schema = self._ontology.schemas.get(target.kind)
+        composition = target_schema.composition() if target_schema else {}
         referrers: list[str] = []
         for edge in self._graph.backlinks(uri):
+            if edge.source_uri in referrers:
+                continue  # a child can link via both contained_in and frontmatter_ref
             src = self._graph.get_node(edge.source_uri)
-            if src is None:
-                continue
-            src_schema = self._ontology.schemas.get(src.kind)
-            if src_schema and src_schema.required_relations:
+            if src is not None and src.kind in composition:
                 referrers.append(edge.source_uri)
         return referrers
 

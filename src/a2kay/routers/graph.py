@@ -14,7 +14,7 @@ import a2kit
 from rapidfuzz import fuzz, process
 
 from a2kay.core.audit_middleware import audited
-from a2kay.routers.responses import BrokenRefRow, ValidateVaultReport, WalkEdge, WalkResult
+from a2kay.routers.responses import BrokenRefRow, SchemaFindingRow, ValidateVaultReport, WalkEdge, WalkResult
 
 if TYPE_CHECKING:
     from a2kay.services.graph_store import GraphStore
@@ -105,7 +105,12 @@ class GraphRouter(a2kit.Router):
     async def validate_vault(self) -> ValidateVaultReport:
         broken = self._graph.broken_refs()
         rows = [BrokenRefRow(source_uri=e.source_uri, link_text=e.target_name_text, reason="not_found") for e in broken]
-        return ValidateVaultReport(broken_refs=rows, summary={"broken_ref": len(broken)})
+        findings = self._validation.schema_consistency_findings()
+        finding_rows = [SchemaFindingRow(kind=f.kind, check=f.check, reason=f.reason, severity="warn") for f in findings]
+        summary = {"broken_ref": len(broken)}
+        for f in findings:
+            summary[f.check] = summary.get(f.check, 0) + 1
+        return ValidateVaultReport(broken_refs=rows, schema_findings=finding_rows, summary=summary)
 
     @a2kit.list_("source_uri", "target_uri", "edge_kind")
     @audited("graph.proposed_edges")

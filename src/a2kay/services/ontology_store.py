@@ -164,8 +164,6 @@ def _to_yaml(schema: KindSchema) -> dict[str, Any]:
         out["allowed_conversions"] = list(schema.allowed_conversions)
     if schema.cardinality_per_instance is not None:
         out["cardinality_per_instance"] = schema.cardinality_per_instance
-    if schema.cardinality_per_instance_per_parent is not None:
-        out["cardinality_per_instance_per_parent"] = schema.cardinality_per_instance_per_parent
     if schema.validation_overrides:
         out["validation_overrides"] = dict(schema.validation_overrides)
     if schema.ignore_as_extraction_target:
@@ -196,7 +194,6 @@ def _from_yaml(raw: dict[str, Any]) -> KindSchema:
         on_create_emit=tuple(raw.get("on_create_emit") or ()),
         allowed_conversions=tuple(raw.get("allowed_conversions") or ()),
         cardinality_per_instance=raw.get("cardinality_per_instance"),
-        cardinality_per_instance_per_parent=raw.get("cardinality_per_instance_per_parent"),
         validation_overrides=dict(raw.get("validation_overrides") or {}),
         ignore_as_extraction_target=bool(raw.get("ignore_as_extraction_target") or False),
         display_priority=tuple(raw.get("display_priority") or ()),

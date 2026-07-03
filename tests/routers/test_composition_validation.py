@@ -1,0 +1,157 @@
+"""Referential + pattern-shape validation (ADR 0027 D-5/D-6, change 1 groups 5-6)."""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+
+import pytest
+
+from a2kay.bootstrap.install import install_bootstrap
+from a2kay.core.layout import VaultLayout
+from a2kay.core.schema import KindSchema, RelationSpec
+from a2kay.core.typed_errors import ValidationError
+from a2kay.routers.entity import EntityRouter
+from a2kay.routers.graph import GraphRouter
+from a2kay.routers.ontology import OntologyRouter
+from a2kay.services.graph_store import GraphStore
+from a2kay.services.ontology_store import OntologyStore
+from a2kay.services.validation import ValidationService, check_pattern_shape, schema_findings
+
+
+def _setup(tmp_path: Path):
+    layout = VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
+    layout.scaffold_config()
+    layout.ensure_derived()
+    install_bootstrap(layout)
+    ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
+    ontology.load()
+    graph = GraphStore.open(layout.graph_db)
+    validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
+    entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
+    ontology_router = OntologyRouter(store=ontology, validation=validation)
+    graph_router = GraphRouter(graph=graph, validation=validation)
+    return entity, ontology_router, graph_router, layout
+
+
+# --- group 6: pattern↔cardinality consistency --------------------------------
+
+
+def test_bootstrap_schemas_have_no_pattern_findings(tmp_path: Path) -> None:
+    _, _, graph_router, _ = _setup(tmp_path)
+    report = asyncio.run(graph_router.validate_vault())
+    pattern = [f for f in report.schema_findings if f.check == "pattern_cardinality_mismatch"]
+    assert pattern == []
+
+
+def test_card_n_pattern_without_grouping_folder_flagged() -> None:
+    parent = KindSchema(
+        name="album",
+        file_pattern="Albums/{id}/README.md",
+        allowed_relations=(RelationSpec(name="photo", kind="photo", cardinality="0..n"),),
+    )
+    # card-n child but a FLAT pattern (no grouping folder under {parent_path}).
+    photo_flat = KindSchema(name="photo", file_pattern="{parent_path}/{slug}.md")
+    assert check_pattern_shape(photo_flat, [parent, photo_flat]) == ["pattern_cardinality_mismatch:missing_grouping_folder"]
+    # add a grouping folder → clean
+    photo_grouped = KindSchema(name="photo", file_pattern="{parent_path}/photos/{slug}.md")
+    assert check_pattern_shape(photo_grouped, [parent, photo_grouped]) == []
+
+
+def test_card_1_flat_pattern_passes() -> None:
+    parent = KindSchema(
+        name="p",
+        file_pattern="P/{id}/README.md",
+        required_relations=(RelationSpec(name="tl", kind="tl", cardinality="1"),),
+    )
+    tl = KindSchema(name="tl", file_pattern="{parent_path}/tl.md")
+    assert check_pattern_shape(tl, [parent, tl]) == []
+
+
+def test_update_child_to_flat_pattern_blocks_when_card_n(tmp_path: Path) -> None:
+    _, ontology_router, _, _ = _setup(tmp_path)
+    # register photo (grouped, valid) then album referencing it card-n
+    asyncio.run(ontology_router.register(definition={"name": "photo", "file_pattern": "{parent_path}/photos/{slug}.md"}))
+    asyncio.run(
+        ontology_router.register(
+            definition={
+                "name": "album",
+                "file_pattern": "Albums/{id}/README.md",
+                "allowed_relations": [{"name": "photo", "kind": "photo", "cardinality": "0..n"}],
+            }
+        )
+    )
+    # photo is now card-n; updating it to a FLAT pattern must block (D-5)
+    with pytest.raises(ValidationError) as exc:
+        asyncio.run(ontology_router.update(kind="photo", patch={"file_pattern": "{parent_path}/{slug}.md"}))
+    assert exc.value.details["reason"] == "pattern_cardinality_mismatch"
+
+
+def test_register_parent_before_child_is_allowed_and_warns(tmp_path: Path) -> None:
+    _, ontology_router, graph_router, _ = _setup(tmp_path)
+    # Registering a parent whose composition names a not-yet-registered child is
+    # allowed (incremental authoring); the dangling reference surfaces as a warn.
+    asyncio.run(
+        ontology_router.register(
+            definition={
+                "name": "box",
+                "file_pattern": "Boxes/{id}/README.md",
+                "allowed_relations": [{"name": "ghost", "kind": "ghost", "cardinality": "0..n"}],
+            }
+        )
+    )
+    report = asyncio.run(graph_router.validate_vault())
+    unknown = [f for f in report.schema_findings if f.check == "composition_unknown_kind"]
+    assert any(f.kind == "box" and "ghost" in f.reason and f.severity == "warn" for f in unknown)
+
+
+# --- group 5: referential validation -----------------------------------------
+
+
+def test_composition_unknown_kind_warns_in_validate_vault_for_loaded_drift(tmp_path: Path) -> None:
+    # Loaded (bootstrapped-style) drift is baselined to a warning, not a block.
+    schemas = {
+        "box": KindSchema(
+            name="box",
+            file_pattern="Boxes/{id}/README.md",
+            allowed_relations=(RelationSpec(name="ghost", kind="ghost", cardinality="0..n"),),
+        ),
+    }
+    graph = GraphStore.open(tmp_path / "g.duckdb")
+    validation = ValidationService(schemas=schemas, ref_resolver=graph)
+    graph_router = GraphRouter(graph=graph, validation=validation)
+    report = asyncio.run(graph_router.validate_vault())
+    unknown = [f for f in report.schema_findings if f.check == "composition_unknown_kind"]
+    assert any(f.kind == "box" and "ghost" in f.reason and f.severity == "warn" for f in unknown)
+
+
+def test_schema_findings_pure_unknown_kind() -> None:
+    schemas = {
+        "box": KindSchema(
+            name="box",
+            file_pattern="Boxes/{id}/README.md",
+            allowed_relations=(RelationSpec(name="ghost", kind="ghost", cardinality="0..n"),),
+        ),
+    }
+    findings = schema_findings(schemas)
+    assert any(f.kind == "box" and f.check == "composition_unknown_kind" for f in findings)
+
+
+def test_child_kind_not_permitted_rejected(tmp_path: Path) -> None:
+    entity, ontology_router, _, _layout = _setup(tmp_path)
+    # a container kind with an EMPTY composition
+    asyncio.run(ontology_router.register(definition={"name": "box", "file_pattern": "Boxes/{id}/README.md"}))
+    asyncio.run(entity.create(kind="box", id="b1", frontmatter={"title": "B"}))
+    with pytest.raises(ValidationError) as exc:
+        asyncio.run(entity.create(kind="adr", parent="b1", slug="x", frontmatter={"title": "X"}, args={"n": 1}))
+    assert exc.value.details["reason"] == "child_kind_not_permitted"
+
+
+def test_second_card1_child_rejected(tmp_path: Path) -> None:
+    entity, _, _, _layout = _setup(tmp_path)
+    # project auto-emits its required card-1 timeline
+    asyncio.run(entity.create(kind="project", id="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    # a second timeline under the same project must be rejected on cardinality
+    with pytest.raises(ValidationError) as exc:
+        asyncio.run(entity.create(kind="timeline", parent="136", slug="extra", frontmatter={"title": "Extra"}))
+    assert exc.value.details["reason"] == "cardinality_per_parent_exceeded"

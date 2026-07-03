@@ -14,7 +14,3 @@ fields:
   - name: conversion
     type: string
     required: true
-required_relations:
-  - name: parent
-    kind: project
-    cardinality: "1"

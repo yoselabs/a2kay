@@ -11,7 +11,3 @@ fields:
   - name: date
     type: datetime
     required: false
-required_relations:
-  - name: parent
-    kind: project
-    cardinality: "1"
