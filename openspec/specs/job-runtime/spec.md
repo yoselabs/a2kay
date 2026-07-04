@@ -48,8 +48,19 @@ trust.
 `run_job` SHALL execute a trusted job by spawning a subprocess under a2kay's own
 interpreter (`sys.executable -m a2kay.jobsdk <job>`), so a2kay is importable
 without a separate dependency-resolution step. Inside the subprocess an
-in-process harness invokes the job's `run(ctx)` with a `ctx` exposing the
-validated read/write surface and, when `needs` includes `llm`, `ctx.llm`.
+in-process harness invokes the job's `run(ctx)` — or `run(ctx, args)` when the
+job's `run` declares a second parameter — with a `ctx` exposing the validated
+read/write surface and, when `needs` includes `llm`, `ctx.llm`.
+
+`run_job(name, args=None)` SHALL accept an optional arguments value. When
+provided, `args` MUST be a JSON object and its serialized form MUST NOT exceed
+the argument size cap; a non-object or oversized payload SHALL be refused with a
+typed error **before** the subprocess is spawned. The runner SHALL pass the
+arguments to the child over the child's **stdin** as JSON (never the environment
+or argv), and the harness SHALL read them once before building `ctx`. A job
+whose `run` takes only `ctx` SHALL be called `run(ctx)` unchanged; a job whose
+`run` accepts a second parameter SHALL be called `run(ctx, args)` with the parsed
+object (or `{}` when none was sent).
 
 The `ctx` SHALL be **dual-mode**, selected by the subprocess environment:
 
@@ -68,14 +79,32 @@ The `ctx` SHALL be **dual-mode**, selected by the subprocess environment:
 
 In both modes all reads/writes performed via `ctx` go through the same validation
 and activity logging as interactive verbs. The runner SHALL enforce
-`timeout_seconds` (killing the subprocess on overrun) and capture the job's JSON
-result from stdout.
+`timeout_seconds` (killing the subprocess on overrun), apply the job's resource
+limits to the subprocess, and capture the job's JSON result from stdout.
 
 #### Scenario: a trusted job runs and its writes are validated
 
 - **WHEN** a trusted job calls `ctx.create(...)` to create an entity
 - **THEN** the entity is created through the normal validation path
 - **AND** the run records an activity/audit entry
+
+#### Scenario: a job receives arguments over stdin
+
+- **GIVEN** a job whose `run` is declared as `run(ctx, args)`
+- **WHEN** it is dispatched with `args={"path": "raw/x.pdf"}`
+- **THEN** the harness passes `{"path": "raw/x.pdf"}` as the job's `args`
+- **AND** the arguments were sent over the child's stdin, not the environment
+
+#### Scenario: an argless job is unaffected by the args path
+
+- **GIVEN** a job whose `run` is declared as `run(ctx)`
+- **WHEN** it is dispatched (with or without args)
+- **THEN** it is called `run(ctx)` exactly as before
+
+#### Scenario: oversized or non-object args are refused before spawning
+
+- **WHEN** `run_job` is called with args that are not a JSON object, or whose serialized size exceeds the cap
+- **THEN** it fails with a typed error and no subprocess is spawned
 
 #### Scenario: a loopback job writes while the core holds the store
 
@@ -108,11 +137,14 @@ result from stdout.
 a2kay SHALL provide an in-serve `JobSpawner` that runs a job as a loopback
 subprocess: it mints a lease on the serve process's shared `LeaseRegistry`,
 spawns `python -m a2kay.jobsdk <job>` passing the spoke socket path and the lease
-token in the child environment (`A2KAY_SPOKE_UDS` / `A2KAY_SPOKE_TOKEN`), enforces
-the job's `timeout_seconds`, and **revokes the lease on exit** (success, failure,
-or timeout). The lease's scopes SHALL be least-privilege for jobs. The spawner is
-the mechanism a future scheduler drives; this requirement does not add an
-autonomous trigger.
+token in the child environment (`A2KAY_SPOKE_UDS` / `A2KAY_SPOKE_TOKEN`), passes
+optional job arguments to the child over stdin, enforces the job's
+`timeout_seconds`, applies the job's resource limits to the subprocess, and
+**revokes the lease on exit** (success, failure, or timeout). `JobSpawner.run`
+SHALL accept an optional `args` value threaded identically to `run_job`. The
+lease's scopes SHALL be least-privilege for jobs. The spawner is the mechanism a
+scheduler and on-demand dispatch (e.g. attachment conversion) drive; this
+requirement does not add an autonomous trigger.
 
 #### Scenario: the lease is minted for the run and revoked after
 
@@ -121,6 +153,11 @@ autonomous trigger.
   to the spoke with it
 - **AND** the lease is revoked once the subprocess exits, so the token no longer
   resolves
+
+#### Scenario: the spawner threads arguments to the job
+
+- **WHEN** `JobSpawner.run(name, args={"path": "raw/x.pdf"})` is called
+- **THEN** the job receives `{"path": "raw/x.pdf"}` over stdin as its `args`
 
 #### Scenario: the lease is revoked even when the job fails or times out
 
@@ -153,4 +190,32 @@ store is the single source of truth read by both `job_status` and the scheduler'
 
 - **WHEN** a job runs (via the scheduler or `admin run_job`)
 - **THEN** a new row is appended to the run-history store with its status, duration, and timestamps
+
+### Requirement: The job subprocess runs under resource limits
+
+The system SHALL apply operating-system resource limits to every job subprocess,
+in addition to the wall-clock `timeout_seconds`, via a `preexec_fn` that calls
+`setrlimit` before `exec`: an address-space (memory) cap, a maximum file-size
+cap, and a process-count cap. Sensible defaults SHALL be defined by a2kay and a
+job MAY override them through a `resource_limits` block in its metadata. A job
+that exceeds a limit SHALL fail cleanly — reported as a job failure like any
+other — and SHALL NOT take down the serve process or corrupt the vault.
+
+#### Scenario: limits are applied to the subprocess
+
+- **WHEN** a job runs
+- **THEN** its subprocess has the configured address-space, file-size, and process-count rlimits set
+
+#### Scenario: a job exceeding the file-size limit fails cleanly
+
+- **GIVEN** a job configured with a small file-size limit
+- **WHEN** it attempts to write a file larger than the limit
+- **THEN** the job fails and is reported as a failed run
+- **AND** the serve process is unaffected
+
+#### Scenario: a job may tune its own limits
+
+- **GIVEN** a job declaring a `resource_limits` override in its metadata
+- **WHEN** it is dispatched
+- **THEN** the subprocess is spawned with the job's overridden limits rather than the defaults
 
