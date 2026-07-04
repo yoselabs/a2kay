@@ -1,0 +1,91 @@
+"""Field-value validation wired into validate_entity (Change 2, group 4)."""
+
+from __future__ import annotations
+
+import datetime
+
+from a2kay.core.schema import FieldSpec, KindSchema
+from a2kay.services.validation import ValidationService
+
+
+def _svc() -> ValidationService:
+    schema = KindSchema(
+        name="project",
+        file_pattern="Projects/{id}-{slug}/README.md",
+        fields=(
+            FieldSpec(name="title", type="string", required=True),
+            FieldSpec(name="created", type="datetime"),
+            FieldSpec(name="tags", type="list[string]"),
+            FieldSpec(name="status", type="string", enum=("active", "parked", "done")),
+        ),
+    )
+    return ValidationService(schemas={"project": schema})
+
+
+def _checks(result) -> list[str]:
+    return [w.check for w in result.warnings] + [e.check for e in result.errors]
+
+
+def _reasons(result, check: str) -> list[str]:
+    return [w.reason for w in result.warnings if w.check == check] + [e.reason for e in result.errors if e.check == check]
+
+
+def test_wrong_datetime_warns_type_coerce() -> None:
+    r = _svc().validate_entity("project", {"title": "X", "created": "banana"}, "")
+    assert r.severity == "warn"
+    assert "type_coerce" in _checks(r)
+    assert any("created" in reason for reason in _reasons(r, "type_coerce"))
+
+
+def test_scalar_for_list_field_warns() -> None:
+    r = _svc().validate_entity("project", {"title": "X", "tags": "notalist"}, "")
+    assert "type_coerce" in _checks(r)
+    assert any("tags" in reason for reason in _reasons(r, "type_coerce"))
+
+
+def test_enum_violation_warns() -> None:
+    r = _svc().validate_entity("project", {"title": "X", "status": "bogus"}, "")
+    assert "type_coerce" in _checks(r)
+    assert any("status" in reason for reason in _reasons(r, "type_coerce"))
+
+
+def test_valid_frontmatter_passes() -> None:
+    r = _svc().validate_entity(
+        "project",
+        {"title": "X", "created": "2026-04-27T10:00:00Z", "tags": ["a", "b"], "status": "active"},
+        "",
+    )
+    assert r.severity is None
+    assert "type_coerce" not in _checks(r)
+
+
+def test_bare_date_object_is_normalized_not_flagged() -> None:
+    # ruamel parses `created: 2026-04-27` into a datetime.date; on disk it is a
+    # string, so it must not be flagged as a type error (Change 2 task 6.1/6.2).
+    r = _svc().validate_entity("project", {"title": "X", "created": datetime.date(2026, 4, 27)}, "")
+    assert "type_coerce" not in _checks(r)
+
+
+def test_numeric_id_is_not_flagged() -> None:
+    # Real KB writes `id: 136` as a bare YAML int; id is a string identity
+    # everywhere in the system, so it must not warn (Change 2 task 6.2 finding).
+    svc = ValidationService(
+        schemas={
+            "project": KindSchema(
+                name="project",
+                file_pattern="Projects/{id}-{slug}/README.md",
+                fields=(FieldSpec(name="id", type="string", required=True), FieldSpec(name="title", type="string", required=True)),
+            ),
+        },
+    )
+    r = svc.validate_entity("project", {"id": 136, "title": "a2kay"}, "")
+    assert "type_coerce" not in _checks(r)
+
+
+def test_missing_required_field_still_warns_required_field_only() -> None:
+    # Presence stays owned by required_field; the type pass must not double-report.
+    r = _svc().validate_entity("project", {"created": "2026-04-27"}, "")
+    assert "required_field" in _checks(r)
+    assert _reasons(r, "required_field") == ["missing:title"]
+    # No spurious type_coerce for the absent field.
+    assert "type_coerce" not in _checks(r)

@@ -15,11 +15,16 @@ the methods above — never instantiate validators directly.
 
 from __future__ import annotations
 
+import datetime as _dt
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from jsonschema import Draft202012Validator
+from jsonschema.protocols import Validator
+
+from a2kay.core.field_schema import field_schema, format_checker
 from a2kay.core.schema import CheckName, KindSchema, Severity
 
 DEFAULT_SEVERITY: dict[CheckName, Severity] = {
@@ -207,6 +212,41 @@ def _check_required_relations(schema: KindSchema, frontmatter: dict[str, Any]) -
     ]
 
 
+def _normalize_for_jsonschema(value: Any) -> Any:
+    """Coerce YAML-typed scalars to their on-disk JSON shape before field validation.
+
+    ruamel parses ``date: 2026-04-27`` into a Python ``date``/``datetime``; on disk the
+    value is an ISO string, so it must be validated as one (else every real ADR date
+    false-fails a ``datetime``→string check). Lists are normalized element-wise.
+    """
+    if isinstance(value, _dt.datetime | _dt.date):
+        return value.isoformat()
+    if isinstance(value, list):
+        return [_normalize_for_jsonschema(v) for v in value]
+    return value
+
+
+def _check_field_types(validator: Validator, frontmatter: dict[str, Any]) -> list[tuple[CheckName, str]]:
+    """Field-value violations as ``type_coerce`` findings (field name + cause).
+
+    Presence (``required``) stays owned by ``_check_required_fields``; those errors are
+    filtered out here so a missing field is never double-reported.
+    """
+    normalized = {k: _normalize_for_jsonschema(v) for k, v in frontmatter.items()}
+    # ``id`` is a reserved string identity across the system (uri.py, graph indexing);
+    # a bare-numeric id in YAML (``id: 136``) is the same identity as ``"136"``, not a
+    # type error — coerce it, matching how the id is stringified everywhere else.
+    if isinstance(normalized.get("id"), int | float):
+        normalized["id"] = str(normalized["id"])
+    out: list[tuple[CheckName, str]] = []
+    for err in validator.iter_errors(normalized):
+        if err.validator == "required":
+            continue  # presence is _check_required_fields' job
+        field_name = str(err.path[0]) if err.path else "<frontmatter>"
+        out.append(("type_coerce", f"{field_name}:{err.message}"))
+    return out
+
+
 def _aggregate_severity(*severities: Severity | None) -> Severity | None:
     """`block` wins; then `warn`; else None."""
     if any(s == "block" for s in severities):
@@ -229,15 +269,27 @@ class ValidationService:
     ) -> None:
         self._schemas: dict[str, KindSchema] = dict(schemas or {})
         self._ref_resolver: RefResolver | None = ref_resolver
+        # Per-kind compiled field validators (built lazily, invalidated on (de)register).
+        self._validator_cache: dict[str, Validator] = {}
 
     # --- registration & DI -------------------------------------------------
 
     def register(self, schema: KindSchema) -> None:
         """Register or replace a kind schema."""
         self._schemas[schema.name] = schema
+        self._validator_cache.pop(schema.name, None)
 
     def deregister(self, kind: str) -> None:
         self._schemas.pop(kind, None)
+        self._validator_cache.pop(kind, None)
+
+    def _field_validator(self, schema: KindSchema) -> Validator:
+        """Cached JSON Schema validator compiled from ``schema.fields`` (with format checker)."""
+        cached = self._validator_cache.get(schema.name)
+        if cached is None:
+            cached = Draft202012Validator(field_schema(schema.fields), format_checker=format_checker())
+            self._validator_cache[schema.name] = cached
+        return cached
 
     def schema_for(self, kind: str) -> KindSchema | None:
         return self._schemas.get(kind)
@@ -274,16 +326,13 @@ class ValidationService:
                 warnings.append(Warning(check="schema_drift", reason=reason))
             return ValidationResult(severity=sev, warnings=tuple(warnings), errors=tuple(errors))
 
-        for check, reason in _check_required_fields(schema, frontmatter):
-            sev = _severity_for(check, schema)
-            if sev == "block":
-                errors.append(Error(check=check, reason=reason))
-            else:
-                warnings.append(Warning(check=check, reason=reason))
-
-        for check, reason in _check_required_relations(schema, frontmatter):
-            sev = _severity_for(check, schema)
-            if sev == "block":
+        findings = [
+            *_check_required_fields(schema, frontmatter),
+            *_check_required_relations(schema, frontmatter),
+            *_check_field_types(self._field_validator(schema), frontmatter),
+        ]
+        for check, reason in findings:
+            if _severity_for(check, schema) == "block":
                 errors.append(Error(check=check, reason=reason))
             else:
                 warnings.append(Warning(check=check, reason=reason))

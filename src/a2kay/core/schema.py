@@ -42,6 +42,10 @@ class FieldSpec:
     required: bool = False
     description: str | None = None
     widget_hint: WidgetHint | None = None
+    # Optional value constraint (Change 2): allowed values, compiled to a JSON
+    # Schema ``enum``. Absent (``None``) means unconstrained by value. Independent
+    # of the ADR 0022 form metadata above.
+    enum: tuple[str, ...] | None = None
 
 
 # Composition value: (min, max, relation_name). ``max`` is ``None`` when unbounded.
@@ -53,6 +57,9 @@ _CARDINALITY: dict[str, tuple[int, int | None]] = {
     "0..n": (0, None),
     "1..n": (1, None),
 }
+
+# The cardinality vocabulary (the meta-schema validates relation tokens against this).
+CARDINALITY_TOKENS: frozenset[str] = frozenset(_CARDINALITY)
 
 
 def parse_cardinality(token: str) -> tuple[int, int | None]:
