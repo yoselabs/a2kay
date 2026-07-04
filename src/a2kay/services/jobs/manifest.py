@@ -11,6 +11,11 @@ from __future__ import annotations
 import ast
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import cast
+
+# Recognized keys inside a job's ``resource_limits`` override block (all optional,
+# each an int byte/count cap). Unknown keys are ignored (forward-compatible).
+_RESOURCE_LIMIT_KEYS = frozenset({"memory_bytes", "file_size_bytes", "nproc"})
 
 
 @dataclass(frozen=True)
@@ -23,6 +28,9 @@ class JobMeta:
     timeout_seconds: int = 300
     writes: tuple[str, ...] = ()
     requires: tuple[str, ...] = ()  # documentation only in v0.1 (no per-job deps)
+    # Per-job OS resource-limit override (jobs-on-demand-args). A subset of
+    # {memory_bytes, file_size_bytes, nproc}; empty means "use a2kay defaults".
+    resource_limits: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -65,8 +73,29 @@ def _parse_job(path: Path) -> JobRecord:
         timeout_seconds=int(raw.get("timeout_seconds") or 300),
         writes=_str_tuple(raw.get("writes")),
         requires=_str_tuple(raw.get("requires")),
+        resource_limits=_resource_limits(raw.get("resource_limits")),
     )
     return JobRecord(path=path, meta=meta, valid=True, fields=raw)
+
+
+def _resource_limits(value: object) -> dict[str, int]:
+    """Validate a ``resource_limits`` block: recognized keys → positive ints.
+
+    Read statically (metadata-only discovery, no exec). A malformed value or an
+    out-of-range entry is dropped rather than raised, keeping the job listable;
+    the spawn falls back to a2kay's defaults for anything not supplied.
+    """
+    if not isinstance(value, dict):
+        return {}
+    block = cast("dict[object, object]", value)
+    out: dict[str, int] = {}
+    for key in _RESOURCE_LIMIT_KEYS:
+        raw = block.get(key)
+        if isinstance(raw, bool) or not isinstance(raw, int):
+            continue
+        if raw > 0:
+            out[key] = raw
+    return out
 
 
 def _find_metadata_literal(tree: ast.Module) -> dict | None:

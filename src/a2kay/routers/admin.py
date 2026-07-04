@@ -409,9 +409,14 @@ class AdminRouter(a2kit.Router):
 
     @a2kit.write(surfaces=_CLI)
     @audited("admin.run_job")
-    async def run_job(self, *, name: str) -> JobRunReport:
-        """Run a trusted job by name (refused if the vault is untrusted)."""
-        r = run_job_svc(self._layout, name)
+    async def run_job(self, *, name: str, args: dict | None = None) -> JobRunReport:
+        """Run a trusted job by name (refused if the vault is untrusted).
+
+        ``args`` is an optional JSON object handed to the job over stdin (a job
+        must declare ``run(ctx, args)`` to receive it); it is validated + size-
+        capped by the service before the subprocess is spawned. CLI-only (D-4).
+        """
+        r = run_job_svc(self._layout, name, args=args)
         return JobRunReport(name=r.name, status=r.status, duration_ms=r.duration_ms, result=r.result, error=r.error)
 
     @a2kit.read(surfaces=_CLI)

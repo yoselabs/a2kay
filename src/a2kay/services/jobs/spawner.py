@@ -37,12 +37,14 @@ class JobSpawner:
         self._layout = layout
         self._leases = leases
 
-    def run(self, name: str, *, spoke_uds: str) -> JobRunResult:
+    def run(self, name: str, *, spoke_uds: str, args: dict | None = None) -> JobRunResult:
         """Run job ``name`` looped back over the spoke at ``spoke_uds``.
 
-        Refuses untrusted vaults before minting or spawning. The lease is minted
-        before the subprocess starts and revoked in ``finally``, so it never
-        outlives the run regardless of outcome.
+        Refuses untrusted vaults before minting or spawning. Optional ``args`` are
+        threaded to the child identically to ``run_job`` (validated + piped over
+        stdin by ``execute_job_subprocess``). The lease is minted before the
+        subprocess starts and revoked in ``finally``, so it never outlives the run
+        regardless of outcome.
         """
         record = resolve_trusted_record(self._layout, name)
         token = self._leases.mint(scopes=_JOB_SCOPES, subject=f"job:{name}")
@@ -51,7 +53,7 @@ class JobSpawner:
                 self._layout,
                 {"A2KAY_SPOKE_UDS": spoke_uds, "A2KAY_SPOKE_TOKEN": token},
             )
-            return execute_job_subprocess(record, name, env)
+            return execute_job_subprocess(record, name, env, args=args)
         finally:
             self._leases.revoke(token)
 

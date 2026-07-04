@@ -46,6 +46,34 @@ def _emit(payload: dict) -> None:
     print(f"{RESULT_MARKER} {json.dumps(payload)}")
 
 
+def _read_args() -> dict | None:
+    """Read the child's stdin once and parse it as the job's arguments (D-1).
+
+    Arguments arrive over stdin as a single JSON object; empty/absent stdin means
+    no args (``None``). The runner has already validated shape + size before the
+    spawn, so a non-object here is a bug and is surfaced as a failure.
+    """
+    try:
+        raw = sys.stdin.read()
+    except (OSError, ValueError):
+        # No readable stdin (e.g. a closed/detached fd, or an in-process test
+        # harness that captured it) → no args.
+        return None
+    if not raw.strip():
+        return None
+    parsed = json.loads(raw)
+    if not isinstance(parsed, dict):  # pragma: no cover - runner validates upstream
+        raise ValueError("job arguments must be a JSON object")
+    return parsed
+
+
+def _accepts_args(run_fn: Any) -> bool:
+    """True when ``run`` declares a second positional parameter (opt-in, D-2)."""
+    params = list(inspect.signature(run_fn).parameters.values())
+    positional = [p for p in params if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)]
+    return len(positional) >= 2
+
+
 def _resolve_llm(registry_path: Path, needs: list[str]) -> Any:
     """Resolve the LLM adapter locally when the job declared ``needs: ['llm']``."""
     if "llm" not in needs:
@@ -101,16 +129,24 @@ def run_job_file(job_path: Path, *, instance: str, vault_root: Path, config_root
     if inspect.iscoroutinefunction(run_fn):
         return {"status": "failed", "error": "async run(ctx) is not supported in v0.1; use a synchronous run"}
 
+    # Read stdin ONCE at startup, before building ctx (D-1). A two-arg job gets
+    # the parsed object (or {} when none was sent); a one-arg job is untouched.
+    args = _read_args()
+    wants_args = _accepts_args(run_fn)
+
+    def _invoke_run(ctx: Any) -> Any:
+        return run_fn(ctx, args if args is not None else {}) if wants_args else run_fn(ctx)
+
     loopback = _SPOKE_UDS_ENV in os.environ and _SPOKE_TOKEN_ENV in os.environ
     if loopback:
         ctx, spoke = _build_loopback_ctx(meta, instance=instance, vault_root=vault_root, config_root=config_root)
         try:
-            result = run_fn(ctx)
+            result = _invoke_run(ctx)
         finally:
             spoke.close()
     else:
         ctx = _build_direct_ctx(meta, instance=instance, vault_root=vault_root, config_root=config_root)
-        result = run_fn(ctx)
+        result = _invoke_run(ctx)
     return {"status": "success", "result": result}
 
 
