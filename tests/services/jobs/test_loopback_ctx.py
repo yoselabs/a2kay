@@ -82,7 +82,7 @@ def test_write_verbs_route_to_canonical_names() -> None:
     ctx.exists(kind="project", id="1")
     ctx.update(kind="project", id="1", frontmatter={"x": 1})
     ctx.delete(kind="project", id="1")
-    ctx.move(kind="project", id="1", new_id="2")
+    ctx.move(kind="project", id="1", new_parent="2")
 
     routed = [name for name, _ in spoke.calls]
     assert routed == ["entity_exists", "entity_update", "entity_delete", "entity_move"]

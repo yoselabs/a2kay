@@ -72,10 +72,12 @@ def test_delete_publishes_deleted(tmp_path: Path) -> None:
 def test_move_publishes_moved_with_old_uri(tmp_path: Path) -> None:
     router, seen = _router(tmp_path)
     _run(router.create(kind="project", id="1", slug="p1", frontmatter={"title": "P1"}))
-    _run(router.move(kind="project", id="1", new_id="2"))
+    seen.clear()
+    # Move is id-preserving (ADR 0026/0030): identity is unchanged, so uri == old_uri.
+    _run(router.move(kind="project", id="1"))
     moved = seen[-1]
     assert moved.op == "moved"
-    assert moved.uri == "kay://entity/project/2"
+    assert moved.uri == "kay://entity/project/1"
     assert moved.old_uri == "kay://entity/project/1"
 
 

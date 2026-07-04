@@ -31,8 +31,31 @@ from typing import TYPE_CHECKING
 
 import duckdb
 
+from a2kay.core import uri as kay_uri
+from a2kay.core.links import canonical_id
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
+
+def _kind_id_anchor_uri(link_text: str) -> str | None:
+    """Return the ``kay://`` URI for a ``kind/id`` anchor, or ``None``.
+
+    ``"research/152"`` → ``"kay://entity/research/152"``. Returns ``None`` when
+    ``link_text`` is not a valid ``kind/id`` shape (no slash, an uppercase/invalid
+    kind, or an id containing a slash), so bare ids and slash-bearing titles never
+    get misread as anchors — the ``kay://`` grammar (lowercase kind, slash-free id)
+    does the validating. The id part is canonicalized, so ``research/0152`` and
+    ``research/152`` both bind to the same node (numeric ids are padding-insensitive).
+    """
+    if "/" not in link_text:
+        return None
+    kind, _, id_ = link_text.partition("/")
+    try:
+        return str(kay_uri.build(kind, canonical_id(id_)))
+    except kay_uri.URIError:
+        return None
+
 
 SCHEMA_VERSION = 2
 
@@ -265,17 +288,35 @@ class GraphStore:
     # --- RefResolver protocol (consumed by ValidationService) -------------
 
     def resolve(self, link_text: str, source_kind: str) -> tuple[str | None, list[tuple[str, float]]]:
-        """Resolve ``link_text`` against node ids (exact-id only, per ADR 0006).
+        """Resolve ``link_text`` to a node URI.
 
-        Returns ``(uri, candidates)``. ``candidates`` is non-empty only when
-        ambiguity exists — caller MUST NOT auto-resolve in that case (spec).
-        Fuzzy `suggested_targets` enrichment lives in graph router
-        (Group 11.2 via RapidFuzz); this layer keeps the protocol pure.
+        Two forms (ADR 0030):
+
+        1. **Canonical ``kind/id`` anchor** — when ``link_text`` parses as a valid
+           ``kind/id`` (the tail of a ``kay://entity/{kind}/{id}`` URI), bind
+           directly to that node when it exists. This is unambiguous by
+           construction even when a bare id collides across kinds (project 152 vs
+           research 152). A ``kind/id``-shaped ref whose node does not exist falls
+           through to the bare match (so an unregistered-kind prefix behaves like a
+           plain ref).
+        2. **Bare ``id``/``title``** — the id match is on the canonical numeric
+           form (so ``[[085]]`` binds a node whose id is ``85``); the title match
+           stays literal. Resolves only when exactly one node matches. More than
+           one → ambiguous → caller leaves it pending (never auto-bound, per ADR 0006).
+
+        Returns ``(uri, candidates)``; ``candidates`` is non-empty only on ambiguity.
         """
         del source_kind  # reserved for kind-scoped resolution in v0.2+
+        anchor_uri = _kind_id_anchor_uri(link_text)
+        if anchor_uri is not None:
+            row = self._conn.execute("SELECT uri FROM node WHERE uri = ?", [anchor_uri]).fetchone()
+            if row is not None:
+                return row[0], []
+            # Valid-shaped anchor with no such node: fall through to the bare match
+            # (covers an unregistered-kind prefix that is really a plain ref/title).
         rows = self._conn.execute(
             "SELECT uri FROM node WHERE id = ? OR title = ?",
-            [link_text, link_text],
+            [canonical_id(link_text), link_text],
         ).fetchall()
         uris = [r[0] for r in rows]
         if len(uris) == 1:

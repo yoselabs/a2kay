@@ -22,22 +22,20 @@ state beyond the schemas dict and the GraphStore it writes to.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core import file_pattern as fp
 from a2kay.core import frontmatter_io, version
+from a2kay.core.links import WIKILINK_RE, canonical_id
 from a2kay.core.uri import EntityURI
 from a2kay.services.graph_store import Edge, GraphStore, Node
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
 
     from a2kay.core.schema import KindSchema
-
-_WIKILINK_RE = re.compile(r"\[\[([^\]|]+)(?:\|([^\]]*))?\]\]")
 
 
 @dataclass(frozen=True)
@@ -116,16 +114,69 @@ def iter_indexable(vault: Path) -> Iterable[Path]:
 def _id_for(captures: dict[str, str], fm: dict[str, Any], path: Path) -> str:
     """Derive the entity id for graph indexing.
 
-    Preference order:
-    1. ``id`` capture from the file_pattern
+    Preference order (ADR 0032 — the **folder/path id is authoritative**):
+    1. ``id`` capture from the file_pattern (the folder/name)
     2. ``id`` frontmatter field
     3. ``slug`` capture
     4. file stem
+
+    Path-first: the folder name (``074-Gekko Capital``) is the clean, human-navigated
+    source of truth in practice; the frontmatter ``id`` is a secondary, re-syncable
+    field that can drift. A slug rename keeps the ``{id}`` prefix, so identity (and
+    id-anchored links) survive the common edit; only a deliberate renumber changes
+    identity (which it should). When the file_pattern captures no ``{id}`` (a kind
+    keyed by slug/path only), identity falls through to the frontmatter id, then the
+    slug. A folder-vs-frontmatter disagreement is surfaced by :func:`id_mismatches`
+    (validate_vault) — the folder wins, the frontmatter is flagged for cleanup.
+
+    The chosen source is canonicalized (:func:`canonical_id`): a numeric id keys on
+    its unpadded integer form, so a folder ``085-x`` and ``id: 85`` are one identity.
     """
     for source in (captures.get("id"), fm.get("id"), captures.get("slug")):
         if source not in (None, ""):
-            return str(source)
-    return path.stem
+            return canonical_id(source)
+    return canonical_id(path.stem)
+
+
+def id_mismatches(
+    nodes: Iterable[Node],
+    schema_for: Callable[[str], KindSchema | None],
+    vault_root: Path,
+) -> list[tuple[Node, str, str]]:
+    """Nodes whose raw frontmatter ``id`` disagrees with their folder/path id.
+
+    Returns ``(node, frontmatter_id, path_id)`` triples. Identity is now the
+    **folder/path** id (ADR 0032), so ``node.id`` already equals the path id — the
+    check therefore re-reads each node's frontmatter to recover the raw ``id`` field
+    and compares it against the path-captured id. ``schema_for`` maps a kind name to
+    its schema (``None`` → skip). ``vault_root`` roots the frontmatter re-read.
+
+    Comparison is on the canonical id form, so a padding-only difference
+    (``85`` vs ``085``) is **not** a mismatch — only a genuine number drift
+    (``42`` in folder ``052``) or a non-standard format (``P095`` vs ``095``) is.
+    The folder wins; the frontmatter id is flagged for cleanup.
+    """
+    out: list[tuple[Node, str, str]] = []
+    for node in nodes:
+        schema = schema_for(node.kind)
+        if schema is None or not node.path:
+            continue
+        captures = fp.reverse_match(schema.file_pattern, node.path)
+        if captures is None:
+            continue
+        path_id = captures.get("id")
+        if not path_id:
+            continue
+        try:
+            fm = frontmatter_io.read(vault_root / node.path).frontmatter
+        except (OSError, ValueError):
+            continue
+        raw_fm_id = fm.get("id")
+        if raw_fm_id in (None, ""):
+            continue
+        if canonical_id(raw_fm_id) != canonical_id(path_id):
+            out.append((node, str(raw_fm_id), str(path_id)))
+    return out
 
 
 def index_vault(
@@ -213,7 +264,7 @@ def _index_edges_for(
                 )
                 pending += 1
 
-    for match in _WIKILINK_RE.finditer(body):
+    for match in WIKILINK_RE.finditer(body):
         link_text = match.group(1).strip()
         target_uri, _candidates = store.resolve(link_text, source_kind="unknown")
         if target_uri:
@@ -269,4 +320,4 @@ def _find_uri_for_path(store: GraphStore, rel_path_prefix: str) -> str | None:
     return store.find_node_under_path(rel_path_prefix)
 
 
-__all__ = ["IndexStats", "index_vault"]
+__all__ = ["IndexStats", "id_mismatches", "index_vault"]

@@ -15,7 +15,7 @@ Constraints: whole-tree `make check` (AGENTS.md §1); tests-first; verbs `async 
 **Goals:**
 - Resolve `[[kind/id|name]]` to exactly one node by its `kay://` tail.
 - Keep bare `[[id|name]]` working but only when globally unambiguous; ambiguity → pending, never auto-bound.
-- Make the frontmatter `id` authoritative over the path-captured id in `_id_for`.
+- Make the folder/path `id` authoritative over the frontmatter id in `_id_for`, numeric-canonical (`085` == `85`).
 - Surface a path↔frontmatter id mismatch as a validation finding.
 - Provide a display-name resync scan (anchor untouched).
 - Make `entity.move` id-preserving relocation (drop `new_id` + `_rewrite_referrers`).
@@ -33,13 +33,13 @@ Constraints: whole-tree `make check` (AGENTS.md §1); tests-first; verbs `async 
 `resolve(link_text)` first tests whether `link_text` is a `kind/id` anchor (matches `^[a-z][a-z0-9_]*/.+$` and the kind is registered); if so it binds directly to `kay://entity/{kind}/{id}` when that node exists (exactly one, by construction). Otherwise it falls back to the existing `id OR title` match, which already returns "ambiguous → pending" for >1 row. So bare ids are unchanged in behavior; the `kind/id` form is the new unambiguous anchor.
 - *Alternative rejected:* make bare id canonical. Ambiguous by construction in the real KB (152, 136 collide across kinds); the whole reason §7 chose `kind/id`.
 
-### D-2: `_id_for` precedence flips to frontmatter-first
-New order: `fm.get("id")` → `captures.get("id")` → `captures.get("slug")` → `path.stem`. A node with a frontmatter id keeps that identity regardless of its folder name, so an out-of-band folder rename re-indexes to the same node. When frontmatter has no id (light kinds keyed purely by path), behavior is unchanged (falls through to the path capture).
-- *Risk:* on a genuine disagreement (frontmatter says 152, folder says 153) the node now keys on 152 where it used to key on 153. This is the intended fix, but it could shift the real-vault node set if such disagreements exist. → Verified read-only on the real vault (like Change 1's D-2 check) before merge; a shift means a real mismatch that D-3 will now surface.
+### D-2: `_id_for` is folder/path-first, numeric-canonical (ADR 0032)
+**Reversed from an earlier frontmatter-first draft, on real-KB data (see ADR 0032).** Order: `canonical_id(captures.get("id"))` → `canonical_id(fm.get("id"))` → `canonical_id(captures.get("slug"))` → `canonical_id(path.stem)`, where `canonical_id(x)` = `str(int(x))` for an all-digit id (padding-insensitive: `085` == `85`) and exact otherwise (slugs, `P095`). The folder is the clean, human-navigated source of truth; the frontmatter `id` is secondary. A slug rename does not touch the `{id}` capture, so identity (and id-anchored links) survive the common edit; only a deliberate renumber changes identity. A kind whose pattern captures no `{id}` falls through to the frontmatter id, then the slug.
+- *Why not frontmatter-first:* it makes identity depend on the messiest field in the real KB (~70 folder/frontmatter disagreements), keying nodes on wrong ids (`42` instead of folder `52`). The folder is empirically reliable.
 
-### D-3: path↔frontmatter id mismatch is a validation finding
-When a file's frontmatter id and its path-captured id disagree, emit a finding (a new check name or reuse `schema_drift`-style severity) so the (rare) disagreement is visible and fixable, not silent. Warn by default (ratchet posture; existing data may have historical drift), escalatable per kind.
-- *Alternative rejected:* silently prefer frontmatter and move on. Hides real corruption; the design wants "should never happen, but caught when it does."
+### D-3: folder↔frontmatter id mismatch is a validation finding
+When a file's frontmatter id and its path-captured id disagree (on canonical form — padding-only is not a disagreement), emit an `id_mismatch` finding so the drift is visible and fixable. Because identity is now the **path** id, `node.id` already equals the path id — so the check compares the path id against the **raw frontmatter id** (re-read from the file / threaded through), not against `node.id`. Folder wins; the frontmatter id is flagged for cleanup. Warn by default (ratchet), escalatable per kind.
+- *Alternative rejected:* silently ignore the stale frontmatter id. Import wants these surfaced (persons gain ids, `P`/`R` prefixes and genuine drifts like `42`@`052` cleaned).
 
 ### D-4: `move` becomes id-preserving; `_rewrite_referrers` deleted
 `entity.move(kind, id, new_parent?, if_version?, force?)` — no `new_id`. It re-resolves the file_pattern with a new `parent_path` (or is a no-op relocation), relocates the file/folder, and reindexes. Because links are id-anchored and the id does not change, zero links or referrers need rewriting; `_rewrite_referrers` and `MoveResult.referrers_updated` are removed. `convert` (already id-preserving) is the model. Re-identifying an entity is a separate future operation (would rewrite frontmatter refs **and** wikilinks — the old rewrite did neither correctly).
@@ -58,7 +58,7 @@ A verb (sibling to `admin.reconcile`, CLI-only) scans wikilinks, and for each `[
 
 ## Migration Plan
 
-1. Tests-first: `kind/id` resolution + bare-id-ambiguity; `_id_for` frontmatter-first + mismatch finding; move id-preserving; name-resync.
+1. Tests-first: `kind/id` resolution + bare-id-ambiguity; `_id_for` path-first + canonical + mismatch finding (path vs raw frontmatter id); move id-preserving; name-resync.
 2. Implement resolver anchor branch, `_id_for` flip, mismatch finding, move simplification, name-resync verb; consolidate `_WIKILINK_RE`.
 3. Real-vault read-only reindex: confirm node/id set stable under the `_id_for` flip; record any mismatch findings (should be ~0; investigate any that appear).
 4. `make check` green whole-tree.

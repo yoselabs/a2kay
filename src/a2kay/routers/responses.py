@@ -141,7 +141,6 @@ class MoveResult(BaseModel):
     uri: str
     old_path: str
     new_path: str
-    referrers_updated: list[str] = []
 
 
 class ConvertResult(BaseModel):
@@ -249,6 +248,11 @@ class ProfileSetResult(BaseModel):
 class ExportResult(BaseModel):
     dest: str
     files_copied: int
+
+
+class ResyncNamesResult(BaseModel):
+    links_updated: int
+    files_changed: int
 
 
 # --- jobs (admin.* job verbs) -----------------------------------------------

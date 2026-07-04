@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 
 from a2kay.bootstrap.install import install_bootstrap
-from a2kay.core.frontmatter_io import read as frontmatter_io_read
 from a2kay.core.layout import VaultLayout
 from a2kay.core.schema import KindSchema
 from a2kay.core.typed_errors import NotFoundError, ValidationError, VersionConflictError
@@ -118,23 +117,31 @@ def test_force_delete_proceeds(tmp_path: Path) -> None:
     assert not (layout.vault_root / "Projects" / "136-a2kay" / "README.md").exists()
 
 
-def test_move_renames_folder_and_updates_referrers(tmp_path: Path) -> None:
+def test_move_is_id_preserving(tmp_path: Path) -> None:
+    # ADR 0026/0030: move relocates but never re-identifies. There is no `new_id`
+    # parameter, and a move rewrites zero referrers (links are id-anchored, and the
+    # id does not change). This replaces the old id-changing move + referrer rewrite.
     router, layout, _ = _setup(tmp_path)
     _run(router.create(kind="project", id="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    _run(router.create(kind="adr", id="0001", slug="foundation", parent="136", frontmatter={"title": "F", "parent": "136"}))
-    out = _run(router.move(kind="project", id="136", new_id="200"))
+    _run(router.create(kind="adr", id="0001", slug="foundation", parent="136", frontmatter={"title": "F"}))
+
+    out = _run(router.move(kind="project", id="136"))
 
     vault = layout.vault_root
-    # The whole folder (README + nested decisions/) moves.
-    assert (vault / "Projects" / "200-a2kay" / "README.md").exists()
-    assert (vault / "Projects" / "200-a2kay" / "decisions" / "0001-foundation.md").exists()
-    assert not (vault / "Projects" / "136-a2kay").exists()
-    # The moved entity's own id is updated.
-    assert _run(router.read(kind="project", id="200")).frontmatter["id"] == "200"
-    # The nested ADR's `parent` reference is rewritten 136 → 200.
-    adr_doc = frontmatter_io_read(vault / "Projects" / "200-a2kay" / "decisions" / "0001-foundation.md")
-    assert adr_doc.frontmatter["parent"] == "200"
-    assert out.new_path.startswith("Projects/200-a2kay")
+    # Identity + location preserved; the entity is still addressable by the same id.
+    assert (vault / "Projects" / "136-a2kay" / "README.md").exists()
+    assert out.uri == "kay://entity/project/136"
+    assert _run(router.read(kind="project", id="136")).frontmatter["id"] == "136"
+    # MoveResult no longer carries referrer rewrites (the field is removed).
+    assert not hasattr(out, "referrers_updated")
+
+
+def test_move_rejects_id_change(tmp_path: Path) -> None:
+    router, _, _ = _setup(tmp_path)
+    _run(router.create(kind="project", id="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    # The `new_id` parameter is gone: re-identifying an entity is not a move.
+    with pytest.raises(TypeError):
+        _run(router.move(kind="project", id="136", new_id="200"))
 
 
 def test_list_paginates(tmp_path: Path) -> None:

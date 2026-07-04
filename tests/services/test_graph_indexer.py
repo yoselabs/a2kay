@@ -57,8 +57,8 @@ def test_index_simple_vault_creates_nodes_and_edges(tmp_path: Path) -> None:
         proj = store.get_node("kay://entity/project/136")
         assert proj is not None
         assert proj.title == "a2kay"
-        # ADR captured under decisions/
-        adr = store.get_node("kay://entity/adr/0001")
+        # ADR captured under decisions/ — numeric id canonicalized to unpadded (ADR 0032)
+        adr = store.get_node("kay://entity/adr/1")
         assert adr is not None
         # Wikilink [[globex]] is unresolved → pending
         pending = store.broken_refs()
