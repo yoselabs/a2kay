@@ -345,11 +345,16 @@ class EntityRouter(EntityHelpers, a2kit.Router):
         *,
         kind: str,
         id: str,
-        new_id: str | None = None,
         new_parent: str | None = None,
         if_version: str | None = None,
         force: bool = False,
     ) -> MoveResult:
+        # ``move`` is id-PRESERVING relocation (ADR 0026/0030): it changes an
+        # entity's location (``new_parent``) but never its id. Because links are
+        # id-anchored (`[[kind/id|name]]`) and the id does not change, a move
+        # rewrites zero referrers. Re-identifying an entity (changing its id) is a
+        # separate future operation — it would have to rewrite both frontmatter
+        # refs AND wikilinks, which the removed referrer-rewrite never did.
         schema = self._schema(kind)
         old_path = self._existing_path(kind, id)
         if if_version is not None and not force:
@@ -359,35 +364,22 @@ class EntityRouter(EntityHelpers, a2kit.Router):
                     f"version_mismatch on move {kind}/{id}",
                     details={"reason": "version_conflict", "expected": if_version, "actual": current},
                 )
-        target_id = new_id or id
         old_rel = str(old_path.relative_to(self._vault))
         old_captures = fp.reverse_match(schema.file_pattern, old_rel) or {}
-        # Preserve the original slug/extra captures; only the id (and optionally
-        # the parent) change.
-        new_args = {**old_captures, "id": target_id, "n": target_id}
+        new_args = {**old_captures, "id": id, "n": id}  # id preserved; only the location may change
         if new_parent is not None:
             new_args["parent_path"] = self._resolve_parent_path(new_parent)
         new_path = self._path_for(schema, new_args)
 
-        old_uri = self._uri(kind, id)
-        # Rewrite referrers while the graph's paths are still valid, then move.
-        rewritten = self._rewrite_referrers(old_uri, old_id=id, new_id=target_id) if target_id != id else []
+        uri = self._uri(kind, id)
         self._relocate(old_path, new_path)
-        # Update the moved entity's own id to match.
-        if target_id != id:
-            moved = frontmatter_io.read(new_path)
-            if str(moved.frontmatter.get("id")) == id:
-                moved.frontmatter["id"] = target_id
-                frontmatter_io.write(new_path, moved)
         self._reindex()
         self._search_update(removed=[old_rel], changed=[str(new_path.relative_to(self._vault))])
-        new_uri = self._uri(kind, target_id)
-        self._publish_change(kind=kind, entity_id=target_id, uri=new_uri, op="moved", old_uri=old_uri)
+        self._publish_change(kind=kind, entity_id=id, uri=uri, op="moved", old_uri=uri)
         return MoveResult(
-            uri=new_uri,
+            uri=uri,
             old_path=old_rel,
             new_path=str(new_path.relative_to(self._vault)),
-            referrers_updated=rewritten,
         )
 
     @a2kit.write()

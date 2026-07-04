@@ -16,7 +16,6 @@ the methods above — never instantiate validators directly.
 from __future__ import annotations
 
 import datetime as _dt
-import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -25,6 +24,7 @@ from jsonschema import Draft202012Validator
 from jsonschema.protocols import Validator
 
 from a2kay.core.field_schema import field_schema, format_checker
+from a2kay.core.links import WIKILINK_RE
 from a2kay.core.schema import CheckName, KindSchema, Severity
 
 DEFAULT_SEVERITY: dict[CheckName, Severity] = {
@@ -34,6 +34,7 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "required_relation": "warn",
     "schema_drift": "warn",
     "frontmatter_parse": "block",  # always block, per spec
+    "id_mismatch": "warn",  # path vs frontmatter id disagreement (ADR 0026); ratchet posture
 }
 ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
 
@@ -298,6 +299,15 @@ class ValidationService:
         """Group 4 wires the graph-backed resolver via this hook."""
         self._ref_resolver = resolver
 
+    def severity_for(self, check: CheckName, kind: str) -> Severity:
+        """Resolved severity for ``check`` on ``kind`` (per-kind override else default).
+
+        Public wrapper over the internal policy so vault-level findings (e.g. the
+        id-mismatch surfaced by ``validate_vault``, which is computed from graph
+        nodes, not ``validate_entity``) still honor a kind's ``validation_overrides``.
+        """
+        return _severity_for(check, self._schemas.get(kind))
+
     def schema_consistency_findings(self) -> list[SchemaFinding]:
         """Whole-ontology composition/pattern findings over the registered schemas
         (ADR 0027 D-5/D-6). Reported as warnings by ``graph.validate_vault``."""
@@ -420,12 +430,10 @@ class ValidationService:
 
 # --- helpers ------------------------------------------------------------------
 
-_WIKILINK_RE = re.compile(r"\[\[([^\]|]+)(?:\|[^\]]*)?\]\]")
-
 
 def _iter_wikilinks(body: str) -> Iterable[tuple[int, str]]:
-    """Yield ``(position, link_text)`` for each wikilink in ``body``."""
-    for match in _WIKILINK_RE.finditer(body):
+    """Yield ``(position, link_text)`` for each wikilink in ``body`` (shared grammar)."""
+    for match in WIKILINK_RE.finditer(body):
         yield match.start(), match.group(1).strip()
 
 

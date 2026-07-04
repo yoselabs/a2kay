@@ -231,30 +231,6 @@ class EntityHelpers:
                 shutil.copy2(src, dst)
                 src.unlink()
 
-    def _rewrite_referrers(self, old_uri: str, *, old_id: str, new_id: str) -> list[str]:
-        """Rewrite referrer frontmatter values pointing at the old id → new id."""
-        rewritten: list[str] = []
-        for edge in self._graph.backlinks(old_uri):
-            src_node = self._graph.get_node(edge.source_uri)
-            if src_node is None or src_node.path is None:
-                continue
-            src_path = self._vault / src_node.path
-            if not src_path.exists():
-                continue
-            doc = frontmatter_io.read(src_path)
-            changed = False
-            for key, val in list(doc.frontmatter.items()):
-                if val == old_id:
-                    doc.frontmatter[key] = new_id
-                    changed = True
-                elif isinstance(val, list) and old_id in val:
-                    doc.frontmatter[key] = [new_id if v == old_id else v for v in val]
-                    changed = True
-            if changed:
-                frontmatter_io.write(src_path, doc)
-                rewritten.append(src_node.path)
-        return rewritten
-
     def _required_referrers(self, uri: str) -> list[str]:
         """Source URIs that are structural children of ``uri`` per composition.
 

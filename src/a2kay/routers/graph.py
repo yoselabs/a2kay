@@ -15,8 +15,11 @@ from rapidfuzz import fuzz, process
 
 from a2kay.core.audit_middleware import audited
 from a2kay.routers.responses import BrokenRefRow, SchemaFindingRow, ValidateVaultReport, WalkEdge, WalkResult
+from a2kay.services.graph_indexer import id_mismatches
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.validation import ValidationService
 
@@ -27,10 +30,11 @@ _SUGGEST_CUTOFF = 60.0  # 0..100 RapidFuzz score
 class GraphRouter(a2kit.Router):
     slug = "graph"
 
-    def __init__(self, *, graph: GraphStore, validation: ValidationService) -> None:
+    def __init__(self, *, graph: GraphStore, validation: ValidationService, vault: Path) -> None:
         super().__init__()
         self._graph = graph
         self._validation = validation
+        self._vault = vault
         self.audit = None
 
     @a2kit.list_("source_uri", "edge_kind", "origin")
@@ -107,9 +111,21 @@ class GraphRouter(a2kit.Router):
         rows = [BrokenRefRow(source_uri=e.source_uri, link_text=e.target_name_text, reason="not_found") for e in broken]
         findings = self._validation.schema_consistency_findings()
         finding_rows = [SchemaFindingRow(kind=f.kind, check=f.check, reason=f.reason, severity="warn") for f in findings]
+        # Folder↔frontmatter id mismatches (ADR 0032): the folder/path id is
+        # authoritative, so a disagreeing frontmatter id is flagged for cleanup.
+        # Severity honors per-kind overrides.
+        for node, fm_id, path_id in id_mismatches(self._graph.all_nodes(), self._validation.schema_for, self._vault):
+            finding_rows.append(
+                SchemaFindingRow(
+                    kind=node.kind,
+                    check="id_mismatch",
+                    reason=f"{node.uri}: frontmatter_id={fm_id} folder_id={path_id} (folder wins)",
+                    severity=self._validation.severity_for("id_mismatch", node.kind),
+                ),
+            )
         summary = {"broken_ref": len(broken)}
-        for f in findings:
-            summary[f.check] = summary.get(f.check, 0) + 1
+        for row in finding_rows:
+            summary[row.check] = summary.get(row.check, 0) + 1
         return ValidateVaultReport(broken_refs=rows, schema_findings=finding_rows, summary=summary)
 
     @a2kit.list_("source_uri", "target_uri", "edge_kind")

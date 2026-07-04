@@ -30,7 +30,7 @@ def _setup(tmp_path: Path):
     validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
     entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
     ontology_router = OntologyRouter(store=ontology, validation=validation)
-    graph_router = GraphRouter(graph=graph, validation=validation)
+    graph_router = GraphRouter(graph=graph, validation=validation, vault=layout.vault_root)
     return entity, ontology_router, graph_router, layout
 
 
@@ -119,7 +119,7 @@ def test_composition_unknown_kind_warns_in_validate_vault_for_loaded_drift(tmp_p
     }
     graph = GraphStore.open(tmp_path / "g.duckdb")
     validation = ValidationService(schemas=schemas, ref_resolver=graph)
-    graph_router = GraphRouter(graph=graph, validation=validation)
+    graph_router = GraphRouter(graph=graph, validation=validation, vault=tmp_path)
     report = asyncio.run(graph_router.validate_vault())
     unknown = [f for f in report.schema_findings if f.check == "composition_unknown_kind"]
     assert any(f.kind == "box" and "ghost" in f.reason and f.severity == "warn" for f in unknown)

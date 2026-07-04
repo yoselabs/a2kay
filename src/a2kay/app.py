@@ -125,7 +125,7 @@ def build_components(
         write_guard=write_guard,
         events=events,
     )
-    graph_router = GraphRouter(graph=graph, validation=validation)
+    graph_router = GraphRouter(graph=graph, validation=validation, vault=layout.vault_root)
     admin_router = AdminRouter(
         layout=layout, ontology=ontology_store, graph=graph, audit=audit, search=search, events=events, write_guard=write_guard
     )

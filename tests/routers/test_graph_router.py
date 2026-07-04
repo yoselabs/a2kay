@@ -24,7 +24,7 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphRouter]:
     graph = GraphStore.open(layout.graph_db)
     validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
     entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
-    graph_router = GraphRouter(graph=graph, validation=validation)
+    graph_router = GraphRouter(graph=graph, validation=validation, vault=layout.vault_root)
     return entity, graph_router
 
 
@@ -39,7 +39,9 @@ def test_contains_lists_nested_adrs(tmp_path: Path) -> None:
     _run(entity.create(kind="adr", id="0002", slug="two", parent="136", frontmatter={"title": "Two", "parent": "136"}))
     children = _run(graph.contains(kind="project", id="136"))
     adr_ids = {c["id"] for c in children if c["kind"] == "adr"}
-    assert {"0001", "0002"} <= adr_ids
+    # ADR ids are numeric → canonicalized padding-insensitive (ADR 0032): the
+    # files stay 0001-one.md / 0002-two.md, but identity is the unpadded 1 / 2.
+    assert {"1", "2"} <= adr_ids
 
 
 def test_backlinks_filter_by_origin(tmp_path: Path) -> None:

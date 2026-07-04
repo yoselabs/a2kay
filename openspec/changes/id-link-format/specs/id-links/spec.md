@@ -16,9 +16,25 @@ The system SHALL treat a wikilink of the form `[[kind/id|name]]` as the canonica
 - **WHEN** a link `[[research/152|Stale Name]]` is resolved
 - **THEN** it still binds to `kay://entity/research/152` (the anchor decides, not the name)
 
+### Requirement: Numeric ids are padding-insensitive; non-numeric ids are exact
+
+The system SHALL treat an all-digit id as a padding-insensitive integer: an id and a link anchor are canonicalized to the unpadded integer form (`085` and `85` are the **same** identity), so both `[[85]]` and `[[085]]`, and both `[[project/85]]` and `[[project/085]]`, resolve to the one node. A non-numeric id (a slug such as `morgan`, or a letter-prefixed id such as `P095`) is matched **exactly** — it is a distinct identity, not equated to any bare number. This canonicalization applies uniformly to node identity, anchor resolution, bare-id resolution, and the id-mismatch check.
+
+#### Scenario: Zero-padded link resolves to unpadded node
+
+- **GIVEN** exactly one node whose canonical id is `85` (folder `Projects/085-x`, frontmatter `id: 85`)
+- **WHEN** a body contains `[[085]]` (or `[[project/085]]`)
+- **THEN** the link resolves to that node
+
+#### Scenario: Slug id is matched exactly
+
+- **GIVEN** a person node with id `morgan`
+- **WHEN** a body contains `[[morgan]]`
+- **THEN** it resolves to that node, and no numeric canonicalization is applied
+
 ### Requirement: Bare id resolves only while globally unambiguous
 
-The system SHALL continue to accept a bare `[[id|name]]` (or `[[title|name]]`) link, resolving it only when exactly one node matches. When more than one node matches (an id that collides across kinds, e.g. `152`), the link MUST remain a **pending** edge and MUST NOT be auto-bound to any candidate. Bare-id links are never silently mis-resolved.
+The system SHALL continue to accept a bare `[[id|name]]` (or `[[title|name]]`) link, resolving it only when exactly one node matches (the id match on the canonical numeric form). When more than one node matches (an id that collides across kinds, e.g. `152`), the link MUST remain a **pending** edge and MUST NOT be auto-bound to any candidate. Bare-id links are never silently mis-resolved.
 
 #### Scenario: Ambiguous bare id stays pending
 

@@ -11,6 +11,7 @@ daemon" defense).
 from __future__ import annotations
 
 import os
+import re
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
@@ -22,6 +23,7 @@ from a2kay.core import frontmatter_io
 from a2kay.core.audit_middleware import audited
 from a2kay.core.events import ChangeEvent, ChangeEventBus, ChangeOp
 from a2kay.core.frontmatter_io import Document
+from a2kay.core.links import WIKILINK_RE
 from a2kay.core.typed_errors import NotFoundError
 from a2kay.core.write_guard import WriteGuard
 from a2kay.routers.responses import (
@@ -35,12 +37,13 @@ from a2kay.routers.responses import (
     ProfileSetResult,
     ReconcileResult,
     ReindexResult,
+    ResyncNamesResult,
     SyncNodeRef,
     SyncResult,
     TrustResult,
 )
 from a2kay.services import sync as sync_svc
-from a2kay.services.graph_indexer import index_vault
+from a2kay.services.graph_indexer import index_vault, iter_indexable
 from a2kay.services.jobs import discover as discover_jobs
 from a2kay.services.jobs import run_job as run_job_svc
 from a2kay.services.jobs.history import RunHistoryStore
@@ -238,10 +241,60 @@ class AdminRouter(a2kit.Router):
     @a2kit.write(surfaces=_CLI)
     @audited("admin.export_vault")
     async def export_vault(self, *, dest: str) -> ExportResult:
-        """Copy the vault to a plain-folder snapshot (exit-cost defense, S5)."""
+        """Copy the vault to a plain-folder snapshot (exit-cost defense, S5).
+
+        NOTE: this is a plain filesystem snapshot, NOT the rejected OKF path-link
+        "export" (ADR 0030 dropped that entirely). Links stay id-anchored in the
+        copy; nothing is projected or rewritten. This verb stays.
+        """
         target = Path(dest) if "/" in dest else self._layout.vault_root.parent / dest
         count = _copy_vault(self._layout.vault_root, target)
         return ExportResult(dest=str(target), files_copied=count)
+
+    @a2kit.write(surfaces=_CLI)
+    @audited("admin.resync_link_names")
+    async def resync_link_names(self) -> ResyncNamesResult:
+        """Re-sync stale display names in ``[[anchor|name]]`` wikilinks (ADR 0030 D-4).
+
+        For each link that carries a display name, if the resolved target's current
+        title differs from that name, rewrite the display text to the title — the
+        ``anchor`` and link integrity are never touched. A stale display name is not
+        a broken link, so this is maintenance (CLI-only), never on the write path.
+        Idempotent: a second run over already-synced names updates nothing.
+        """
+        links_updated = 0
+        files_changed = 0
+        for path in iter_indexable(self._layout.vault_root):
+            try:
+                doc = frontmatter_io.read(path)
+            except (frontmatter_io.FrontmatterError, Exception):  # skip unreadable files
+                continue
+            new_body, n = self._resync_body(doc.body)
+            if n:
+                frontmatter_io.write(path, Document(frontmatter=doc.frontmatter, body=new_body))
+                links_updated += n
+                files_changed += 1
+        return ResyncNamesResult(links_updated=links_updated, files_changed=files_changed)
+
+    def _resync_body(self, body: str) -> tuple[str, int]:
+        """Rewrite stale ``[[anchor|name]]`` display names in ``body``; return (new_body, count)."""
+        count = 0
+
+        def repl(match: re.Match[str]) -> str:
+            nonlocal count
+            anchor, name = match.group(1).strip(), match.group(2)
+            if name is None:  # no display name → nothing to resync
+                return match.group(0)
+            uri, _candidates = self._graph.resolve(anchor, source_kind="unknown")
+            if uri is None:
+                return match.group(0)
+            node = self._graph.get_node(uri)
+            if node is None or not node.title or node.title == name:
+                return match.group(0)
+            count += 1
+            return f"[[{match.group(1)}|{node.title}]]"
+
+        return WIKILINK_RE.sub(repl, body), count
 
     # --- jobs (ADR 0018, CLI-only) ---------------------------------------
 
@@ -312,6 +365,7 @@ class AdminRouter(a2kit.Router):
         profile_get,
         profile_set,
         export_vault,
+        resync_link_names,
         list_jobs,
         run_job,
         job_status,

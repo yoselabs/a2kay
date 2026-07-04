@@ -22,6 +22,7 @@ CheckName = Literal[
     "required_relation",
     "schema_drift",
     "frontmatter_parse",
+    "id_mismatch",
 ]
 
 
