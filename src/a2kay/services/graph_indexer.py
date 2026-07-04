@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 from a2kay.core import file_pattern as fp
 from a2kay.core import frontmatter_io, version
 from a2kay.core.links import WIKILINK_RE, canonical_id
+from a2kay.core.schema import field_value, label_field
 from a2kay.core.uri import EntityURI
 from a2kay.services.graph_store import Edge, GraphStore, Node
 
@@ -172,7 +173,8 @@ def index_vault(
         kind, captures = ident
         entity_id = _id_for(captures, doc.frontmatter, path)
         uri = _entity_uri(kind, entity_id)
-        title = doc.frontmatter.get("title")
+        lf = label_field(schemas[kind])
+        title = field_value(doc.frontmatter, lf) if lf is not None else doc.frontmatter.get("title")
         store.upsert_node(
             Node(
                 uri=uri,

@@ -6,6 +6,7 @@ fields:
   - name: title
     type: string
     required: false
+    aliases: [name]
   - name: attachment
     type: string
     required: true

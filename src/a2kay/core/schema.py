@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal
 
 Severity = Literal["warn", "block"]
 CheckName = Literal[
@@ -76,6 +76,35 @@ class FieldSpec:
     # Schema ``enum``. Absent (``None``) means unconstrained by value. Independent
     # of the ADR 0022 form metadata above.
     enum: tuple[str, ...] | None = None
+    # Read-side name aliases (frontmatter field aliases): alternative frontmatter
+    # keys that stand in for ``name`` when *reading* an entity. A parse-side
+    # compatibility bridge for vaults authored with a foreign vocabulary (e.g.
+    # ``name:`` for a label). Empty ``()`` means canonical-key-only. Round-trips
+    # through the ontology YAML exactly like ``enum``; no write-path effect.
+    aliases: tuple[str, ...] = ()
+
+
+def field_value(frontmatter: dict[str, Any], fieldspec: FieldSpec) -> Any:
+    """Value at ``fieldspec``'s canonical key, else the first present alias, else ``None``.
+
+    Aliases are tried in declared order (frontmatter field aliases, design D-3); the
+    canonical key always wins over any alias. Read-side only — the write path stores
+    the canonical key.
+    """
+    for key in (fieldspec.name, *fieldspec.aliases):
+        if key in frontmatter:
+            return frontmatter[key]
+    return None
+
+
+def field_present(frontmatter: dict[str, Any], fieldspec: FieldSpec) -> bool:
+    """True iff the canonical key OR any declared alias key exists in ``frontmatter``.
+
+    Key-existence based (design D-3): a key present with a ``null`` value still counts
+    as present, preserving today's required-field semantics for canonical-null fields.
+    Deliberately NOT ``field_value(...) is not None``.
+    """
+    return any(key in frontmatter for key in (fieldspec.name, *fieldspec.aliases))
 
 
 # Composition value: (min, max, relation_name). ``max`` is ``None`` when unbounded.
@@ -163,6 +192,17 @@ class KindSchema:
             mn, mx = parse_cardinality(rel.cardinality)
             out[rel.kind] = (mn, mx, rel.name)
         return out
+
+
+def label_field(schema: KindSchema) -> FieldSpec | None:
+    """The kind's human-label ``FieldSpec``: ``title`` if declared, else ``display_name``, else ``None``.
+
+    Encodes the same title-else-display_name precedence the bootstrap kinds use when
+    declaring their label alias (design D-5), so declaration and read-side resolution
+    agree without hardcoding ``"title"`` at the call sites.
+    """
+    by_name = {f.name: f for f in schema.fields}
+    return by_name.get("title") or by_name.get("display_name")
 
 
 def valid_parents(child_kind: str, schemas: Iterable[KindSchema]) -> list[str]:

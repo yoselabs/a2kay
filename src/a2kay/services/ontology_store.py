@@ -197,14 +197,18 @@ def _field_to_yaml(f: FieldSpec) -> dict[str, Any]:
         out["widget_hint"] = f.widget_hint
     if f.enum is not None:
         out["enum"] = list(f.enum)
+    if f.aliases:
+        out["aliases"] = list(f.aliases)
     return out
 
 
 def _field_from_yaml(raw: dict[str, Any]) -> FieldSpec:
-    """Deserialize a field dict, coercing an ``enum`` list to a tuple."""
+    """Deserialize a field dict, coercing an ``enum``/``aliases`` list to a tuple."""
     data = dict(raw)
     if data.get("enum") is not None:
         data["enum"] = tuple(data["enum"])
+    if data.get("aliases") is not None:
+        data["aliases"] = tuple(data["aliases"])
     return FieldSpec(**data)
 
 

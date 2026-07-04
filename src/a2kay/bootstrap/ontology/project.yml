@@ -9,6 +9,7 @@ fields:
   - name: title
     type: string
     required: true
+    aliases: [name]
   - name: status
     type: string
     required: false

@@ -31,6 +31,7 @@ from a2kay.core import frontmatter_io, version
 from a2kay.core.audit_middleware import audited
 from a2kay.core.events import ChangeEvent, ChangeEventBus, ChangeOp
 from a2kay.core.frontmatter_io import Document
+from a2kay.core.schema import field_value, label_field
 from a2kay.core.typed_errors import NotFoundError, UploadModeError, ValidationError
 from a2kay.core.write_guard import WriteGuard, serialized_write
 from a2kay.routers._entity_attachments import AttachmentHelpers
@@ -160,11 +161,12 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
         )
         start = int(cursor) if cursor else 0
         window = matches[start : start + limit]
+        lf = label_field(schema)
         items: list[EntitySummary] = []
         for p in window:
             doc = frontmatter_io.read(p)
             entity_id = str(doc.frontmatter.get("id") or p.stem)
-            title = doc.frontmatter.get("title")
+            title = field_value(doc.frontmatter, lf) if lf is not None else doc.frontmatter.get("title")
             items.append(
                 EntitySummary(
                     uri=self._uri(kind, entity_id),

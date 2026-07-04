@@ -6,4 +6,5 @@ fields:
   - name: display_name
     type: string
     required: true
+    aliases: [name]
 cardinality_per_instance: 1

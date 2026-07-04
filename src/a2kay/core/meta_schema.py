@@ -4,7 +4,8 @@ Change 2 (`jsonschema-field-validation`, design D-3, §7 item 9). This is a2kay'
 fixed bootstrap axiom — it ships in the package, never in a vault, so a vault cannot
 weaken its own invariants. It validates the structure of a kind YAML: the ``fields``
 list (each item has a ``name``; an optional ``type`` from the allowed token set; an
-optional non-empty ``enum``) and relation ``cardinality`` tokens where present. Other
+optional non-empty ``enum``; an optional non-empty ``aliases`` list) and relation
+``cardinality`` tokens where present. Other
 keys pass through (the meta-schema is deliberately not exhaustive over the whole schema).
 
 The 10 bootstrap kinds are the conformance fixture: they MUST all pass.
@@ -50,6 +51,9 @@ META_SCHEMA: dict[str, Any] = {
                     "type": {"enum": sorted(ALLOWED_TYPE_TOKENS)},
                     "required": {"type": "boolean"},
                     "enum": {"type": "array", "minItems": 1},
+                    # Read-side name aliases (frontmatter field aliases): an
+                    # optional non-empty list of alternative frontmatter keys.
+                    "aliases": {"type": "array", "minItems": 1, "items": {"type": "string"}},
                 },
             },
         },
