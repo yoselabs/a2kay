@@ -80,6 +80,6 @@ def test_standalone_mode_builds_directctx_in_process(tmp_path: Path, monkeypatch
 def test_loopbackctx_and_jobcontext_share_the_entity_surface() -> None:
     # Cheap guard: both ctx types expose the same class-level job-facing methods
     # (``graph`` is an instance attr, set in __init__, so it is checked separately).
-    methods = {"read", "exists", "list", "create", "update", "delete", "move", "llm"}
+    methods = {"read", "list", "create", "update", "delete", "move", "llm"}
     assert methods <= set(dir(LoopbackCtx))
     assert methods <= set(dir(JobContext))

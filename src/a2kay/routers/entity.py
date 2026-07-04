@@ -39,14 +39,13 @@ from a2kay.routers.responses import (
     DeleteResult,
     DownloadResult,
     EntityRead,
-    ExistsResult,
     MoveResult,
-    NextIdResult,
     UploadResult,
     WriteResult,
 )
 
 if TYPE_CHECKING:
+    from a2kay.core.schema import KindSchema
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.services.search.index import SearchStore
@@ -61,6 +60,20 @@ class EntitySummary(BaseModel):
     id: str
     title: str | None = None
     path: str
+
+
+# CLI-only surface (lean-mcp-surface D-4). ``surfaces=("cli",)`` mounts a verb on
+# the CLI ONLY — off the MCP agent surface AND off the HTTP API. The verb + its
+# behavior stay; only its MCP visibility is removed (internal callers unaffected).
+_CLI: tuple[str, ...] = ("cli",)
+
+# CLI + internal-spoke surface. Demoted off the agent MCP surface (the lean-surface
+# freeze pins MCP only), but kept on the HTTP ``api`` surface so in-process loopback
+# jobs (a2kay-job-loopback / ADR-0029) can invoke it over the internal UDS spoke —
+# the loopback ctx calls the canonical verb, not the Python method, and a2kit only
+# mounts LISTED-on-api verbs on that spoke (no hidden-route mode yet). This keeps the
+# job transport working without re-exposing the verb to agents.
+_SPOKE: tuple[str, ...] = ("cli", "api")
 
 
 class EntityRouter(EntityHelpers, a2kit.Router):
@@ -135,16 +148,7 @@ class EntityRouter(EntityHelpers, a2kit.Router):
             outgoing=[e.target_uri for e in self._graph.outgoing(uri) if e.target_uri],
         )
 
-    @a2kit.read()
-    @audited("entity.exists")
-    async def exists(self, *, kind: str, id: str) -> ExistsResult:
-        try:
-            path = self._path_for(self._schema(kind), {"id": id})
-        except (fp.PatternError, NotFoundError):
-            return ExistsResult(exists=False)
-        return ExistsResult(exists=path.exists())
-
-    @a2kit.read()
+    @a2kit.read(surfaces=_SPOKE)
     @audited("entity.list")
     async def list_(self, *, kind: str, limit: int = 50, cursor: str | None = None) -> Page[EntitySummary]:
         schema = self._schema(kind)
@@ -171,10 +175,24 @@ class EntityRouter(EntityHelpers, a2kit.Router):
         next_cursor = str(start + limit) if start + limit < len(matches) else None
         return Page(items=items, next_cursor=next_cursor)
 
-    @a2kit.read()
-    @audited("entity.next_id")
-    async def next_id(self, *, kind: str, parent: str | None = None) -> NextIdResult:
-        schema = self._schema(kind)
+    def _has_numeric_id_placeholder(self, schema: KindSchema) -> bool:
+        """True when the kind's file_pattern carries an ``{id}`` or ``{n}`` slot.
+
+        Only such kinds auto-mint (lean-mcp-surface D-2); the minted value is a
+        vault-global numeric ordinal. A slug-only kind (e.g. ``Notes/{slug}.md``)
+        has no ``{id}``/``{n}`` placeholder and keeps requiring a slug. Width is
+        independent: ``{id}`` mints ``str(n)``, ``{id:04}`` mints a zero-padded id.
+        """
+        return bool({"id", "n"} & set(fp.placeholders(schema.file_pattern)))
+
+    def _mint_id(self, schema: KindSchema) -> str:
+        """Mint the next vault-global id for a numeric kind (folds the old ``next_id``).
+
+        ``max(existing numeric id/n for this kind across the whole vault) + 1``,
+        formatted to the placeholder width. Ids are vault-global, never per-parent
+        (§7 item 8). Called only inside the ``@serialized_write`` guard, so no
+        reservation is needed and concurrent creates cannot collide.
+        """
         width = self._numeric_width(schema)
         highest = 0
         for p in self._vault.rglob("*.md"):
@@ -186,8 +204,7 @@ class EntityRouter(EntityHelpers, a2kit.Router):
             if raw and raw.isdigit():
                 highest = max(highest, int(raw))
         nxt = highest + 1
-        del parent  # reserved for per-parent id spaces in v0.2+
-        return NextIdResult(next_id=format(nxt, f"0{width}d") if width else str(nxt))
+        return format(nxt, f"0{width}d") if width else str(nxt)
 
     # --- writes -----------------------------------------------------------
 
@@ -206,12 +223,21 @@ class EntityRouter(EntityHelpers, a2kit.Router):
         args: dict[str, Any] | None = None,
     ) -> CreateResult:
         schema = self._schema(kind)
-        entity_id = id or slug
+        # Auto-mint (lean-mcp-surface D-2): when no id is supplied and the kind's
+        # file_pattern has an {id}/{n} placeholder, mint the next vault-global id
+        # here — inside @serialized_write, so no reservation is needed and concurrent
+        # creates cannot collide. A slug may still accompany it (it fills {slug}).
+        # Slug-only kinds (no {id}/{n}) are never minted and still require a slug
+        # (the error below).
+        minted_id = id
+        if minted_id is None and self._has_numeric_id_placeholder(schema):
+            minted_id = self._mint_id(schema)
+        entity_id = minted_id or slug
         if not entity_id:
             raise ValidationError("create requires id or slug")
         effective_parent = parent or (args or {}).get("parent") or (frontmatter or {}).get("parent")
         self._check_composition_or_raise(child_kind=kind, parent_ref=effective_parent)
-        resolve_args = self._build_args(schema, id=id, slug=slug, parent=parent, extra=args)
+        resolve_args = self._build_args(schema, id=minted_id, slug=slug, parent=parent, extra=args)
         path = self._path_for(schema, resolve_args)
         # An id collision is by (kind, id) — independent of slug, which may differ.
         if path.exists() or self._graph.get_node(self._uri(kind, entity_id)) is not None:
@@ -228,6 +254,7 @@ class EntityRouter(EntityHelpers, a2kit.Router):
         self._publish_change(kind=kind, entity_id=entity_id, uri=uri, op="created")
         return CreateResult(
             uri=uri,
+            id=entity_id,
             path=str(path.relative_to(self._vault)),
             version=version.compute_version(doc),
             emitted=emitted,
@@ -275,7 +302,7 @@ class EntityRouter(EntityHelpers, a2kit.Router):
         self._publish_change(kind=kind, entity_id=id, uri=uri, op="updated")
         return WriteResult(uri=uri, path=str(path.relative_to(self._vault)), version=outcome.version, warnings=warnings)
 
-    @a2kit.write()
+    @a2kit.write(surfaces=_SPOKE)
     @audited("entity.write_distilled")
     @serialized_write
     async def write_distilled(
@@ -382,7 +409,7 @@ class EntityRouter(EntityHelpers, a2kit.Router):
             new_path=str(new_path.relative_to(self._vault)),
         )
 
-    @a2kit.write()
+    @a2kit.write(surfaces=_CLI)
     @audited("entity.convert")
     @serialized_write
     async def convert(self, *, kind: str, id: str, new_kind: str, if_version: str | None = None, force: bool = False) -> ConvertResult:
@@ -436,7 +463,7 @@ class EntityRouter(EntityHelpers, a2kit.Router):
 
     # --- attachments (ADR 0022 / attachment-pipeline) ---------------------
 
-    @a2kit.write()
+    @a2kit.write(surfaces=_CLI)
     @audited("entity.upload", redact=("file",))
     @serialized_write
     async def upload(
@@ -508,7 +535,7 @@ class EntityRouter(EntityHelpers, a2kit.Router):
             engine=result.engine,
         )
 
-    @a2kit.read()
+    @a2kit.read(surfaces=_CLI)
     @audited("entity.download")
     async def download(self, *, kind: str, id: str) -> DownloadResult:
         path = self._existing_path(kind, id)
@@ -521,7 +548,7 @@ class EntityRouter(EntityHelpers, a2kit.Router):
             raise NotFoundError(f"attachment binary missing: {attachment}")
         return DownloadResult(filename=bin_path.name, bytes=bin_path.read_bytes())
 
-    tools = (read, exists, list_, next_id, create, update, delete, move, convert, upload, download)
+    tools = (read, create, update, delete, move, list_, write_distilled, convert, upload, download)
 
 
 __all__ = ["EntityRouter"]

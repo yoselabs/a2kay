@@ -37,9 +37,14 @@ Rejected: id reservation / a separate mint step — unnecessary under the single
 
 The `synchronize` method is exposed on MCP as `sync` via `@a2kit.write(canonical_name_override="sync")`. No behavior change; git stays hidden. The separate status surface (ahead/behind/clean/mode from `sync.sync_status`/`readiness`) is folded into `intro`'s output so a cold agent sees sync state without a status verb. `dry_run` on `sync` still previews.
 
-### D-4 — Demote, don't delete; the disposition is enforced and tested
+### D-4 — Demote, don't delete; two off-MCP surfaces; enforced and tested
 
-Every non-MCP verb gets `surfaces=_CLI`; its method and its capability spec stay. The four read verbs `query` folds (`list_`, `backlinks`, `contains`/`contained_in`, `outgoing`) become CLI-only rather than hard-deleted (a lighter reading of section 3's "dropped": working, tested code is retained for operators; `query` is the sole MCP read path). `exists` and `next_id` are the only true deletions (redundant / folded). `reconcile` becomes CLI-only but the reactive-reconcile spoke calls the method directly (not via MCP), so nothing breaks. `upload`/`download` become CLI-only; their MCP re-exposure is the security-reviewed `binary-artifacts` change's job.
+Every non-MCP verb leaves the MCP surface but keeps its method and its capability spec. There are **two** off-MCP surfaces:
+
+- `_CLI = ("cli",)` — off MCP **and** off the HTTP API. Pure operator verbs: `convert`, `contains`, `contained_in`, `proposed_edges`, `suggest_profile`, `reconcile`, all ontology CRUD, `upload`/`download`, and the existing admin ops.
+- `_SPOKE = ("api", "cli")` — off MCP but **on the HTTP API**, because the in-serve **loopback jobs** invoke these by canonical name over the internal UDS spoke (a2kit routes only api-listed verbs on that spoke; there is no hidden-route mode). These are `list_`, `write_distilled`, `write_context_overlay`, `backlinks` (and `broken_refs`/`walk`, which share the graph read path). Marking them CLI-only would break `intro-regen`/`profile-regen`, which is exactly the trap the first implementation pass hit.
+
+`exists` and `next_id` are the only true deletions (redundant / folded). `reconcile` is `_CLI`: the reactive-reconcile dispatcher calls the method **in-process** (not over the spoke), so demoting it off the API is safe. `upload`/`download` are `_CLI`; their MCP re-exposure is the security-reviewed `binary-artifacts` change's job. The lean-surface freeze pins **MCP only** — an api-listed-but-mcp-absent verb still satisfies the invariant.
 
 A new `mcp-surface` capability pins the invariant: the MCP-visible tool set is exactly the ten. A test asserts the router `tools` tuples' MCP-visible members equal that set, so a future accidental re-exposure fails CI.
 

@@ -11,11 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from a2kay.bootstrap.jobs import profile_regen
-
-
-class _Exists:
-    def __init__(self, exists: bool) -> None:
-        self.exists = exists
+from a2kay.core.typed_errors import NotFoundError
 
 
 class _Read:
@@ -65,11 +61,9 @@ class _FakeCtx:
         self.written: list[dict[str, Any]] = []
         self.updated: list[dict[str, Any]] = []
 
-    def exists(self, *, kind: str, id: str) -> _Exists:
-        return _Exists(self._kernel is not None)
-
     def read(self, *, kind: str, id: str) -> _Read:
-        assert self._kernel is not None
+        if self._kernel is None:
+            raise NotFoundError("profile kernel not found")
         return _Read(self._kernel)
 
     def list(self, *, kind: str, limit: int = 50, cursor: str | None = None) -> _Page:

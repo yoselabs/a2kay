@@ -21,7 +21,7 @@ The lean surface is not cosmetic: a tool earns its place only if it does somethi
 - **`create` auto-mints ids** — `id` becomes optional. For a kind whose `file_pattern` carries a numeric `{id}`/`{n}` placeholder, `create` mints the next vault-global-per-kind number (the exact logic `next_id` used today, ids stay vault-global — §7 item 8, no per-parent id spaces, no reservation) inside the write guard and returns it. Slug-only kinds still take a `slug` (or derive it). `next_id` is removed.
 - **`sync`** — the existing `synchronize` is exposed under the canonical MCP name `sync` (via `canonical_name_override`, as `search` already does); git stays fully hidden. Sync **status** (ahead/behind/clean/mode) moves into `intro` so there is no separate status verb.
 - **`exists` removed** — redundant (`read`/`query` answer it).
-- **Everything else moves CLI-only** (`surfaces=("cli",)`) — see the disposition table. The methods and their specs stay; they simply leave the agent-facing MCP surface.
+- **Everything else leaves the MCP surface.** Pure operator verbs go CLI-only (`surfaces=("cli",)` — off MCP and off the HTTP API). Verbs the in-serve **loopback jobs** invoke over the internal spoke (`list_`, `write_distilled`, `write_context_overlay`, `backlinks`) stay on the **API** surface too (`surfaces=("api","cli")`, `_SPOKE`) so the job transport keeps working; they are still absent from MCP. Either way the methods and their specs stay; only MCP visibility is removed.
 
 **Per-verb disposition (every current verb):**
 
@@ -35,10 +35,13 @@ The lean surface is not cosmetic: a tool earns its place only if it does somethi
 | query (graph, new) | **MCP** | folds the four reads below |
 | next_id (entity) | **removed** | folded into create |
 | exists (entity) | **removed** | redundant |
-| list_, backlinks, contains, contained_in, outgoing, walk, broken_refs, proposed_edges (entity/graph) | **CLI-only** | query is the MCP read path; kept for operators |
-| convert, write_distilled (entity) | **CLI-only** | bulk/specialized; D7 |
+| list_, backlinks, broken_refs, walk (entity/graph) | **API+CLI (off MCP)** | `query` is the MCP read path; kept on `api` for the loopback-job spoke (`_SPOKE`) |
+| contains, contained_in, proposed_edges (graph) | **CLI-only** | query is the MCP read path; operators only |
+| convert (entity) | **CLI-only** | bulk migration; D7 |
+| write_distilled (entity) | **API+CLI (off MCP)** | job-invoked over the spoke (`_SPOKE`) |
 | upload, download (entity) | **CLI-only** | MCP exposure waits for the `binary-artifacts` security change |
-| suggest_profile, write_context_overlay (meta) | **CLI-only** | specialized |
+| suggest_profile (meta) | **CLI-only** | specialized |
+| write_context_overlay (meta) | **API+CLI (off MCP)** | job-invoked over the spoke (`_SPOKE`) |
 | list_kinds, describe, register, update, delete_kind, validate_kind (ontology) | **CLI-only** | ontology CRUD off MCP (intro exposes the ontology); redesigned `create_kind`/`update_kind` deferred |
 | reconcile (admin) | **CLI-only** | agents call `sync`; internal callers unaffected |
 | all other admin verbs | **CLI-only** | already CLI-only |

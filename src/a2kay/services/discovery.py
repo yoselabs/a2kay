@@ -245,8 +245,9 @@ def sync_section(layout: VaultLayout) -> SyncSection:
     or a merge is conflict-paused, so the agent can prompt the user to synchronize.
     """
     vault = layout.vault_root
+    mode = sync_svc.current_mode()
     if not sync_svc.is_repo(vault):
-        return SyncSection(tracked=False)
+        return SyncSection(tracked=False, mode=mode)
     st = sync_svc.sync_status(vault)
     ready = sync_svc.readiness(vault, check_push=False)
     nudge = None
@@ -263,6 +264,7 @@ def sync_section(layout: VaultLayout) -> SyncSection:
         changed=st["changed_files"],
         ahead=st["ahead"],
         behind=st["behind"],
+        mode=mode,
         conflict_paused=st["conflict_paused"],
         identity_configured=bool(ready["identity"]),
         remote_configured=bool(ready["remote"]),

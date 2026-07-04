@@ -59,6 +59,12 @@ def _describe(schema: KindSchema) -> KindDescription:
     )
 
 
+# Ontology CRUD is CLI-only on the MCP surface (lean-mcp-surface D-4): `intro`
+# exposes the ontology to agents; register/update-kind redesign is deferred. The
+# methods + behavior stay for operators.
+_CLI: tuple[str, ...] = ("cli",)
+
+
 class OntologyRouter(a2kit.Router):
     slug = "ontology"
 
@@ -70,7 +76,7 @@ class OntologyRouter(a2kit.Router):
 
     # --- list/describe (read) --------------------------------------------
 
-    @a2kit.list_("name", "file_pattern", "has_template")
+    @a2kit.list_("name", "file_pattern", "has_template", surfaces=_CLI)
     @audited("ontology.list")
     async def list_kinds(self) -> list[dict[str, Any]]:
         return [
@@ -82,7 +88,7 @@ class OntologyRouter(a2kit.Router):
             for s in self._store.schemas.values()
         ]
 
-    @a2kit.read()
+    @a2kit.read(surfaces=_CLI)
     @audited("ontology.describe")
     async def describe(self, *, kind: str) -> KindDescription:
         """Return the schema as a model. Spec: schema IS the description."""
@@ -90,7 +96,7 @@ class OntologyRouter(a2kit.Router):
 
     # --- register/update/delete (write) ----------------------------------
 
-    @a2kit.write()
+    @a2kit.write(surfaces=_CLI)
     @audited("ontology.register")
     async def register(self, *, definition: dict[str, Any]) -> KindDescription:
         """Create or replace a kind.
@@ -107,7 +113,7 @@ class OntologyRouter(a2kit.Router):
         self._validation.register(new_schema)
         return _describe(new_schema)
 
-    @a2kit.write()
+    @a2kit.write(surfaces=_CLI)
     @audited("ontology.update")
     async def update(self, *, kind: str, patch: dict[str, Any]) -> KindDescription:
         """Patch fields on an existing kind. Full body replaces; missing keys preserved."""
@@ -120,7 +126,7 @@ class OntologyRouter(a2kit.Router):
         self._validation.register(new_schema)
         return _describe(new_schema)
 
-    @a2kit.write()
+    @a2kit.write(surfaces=_CLI)
     @audited("ontology.delete")
     async def delete_kind(self, *, kind: str) -> DeletedKind:
         self._store.delete(kind)
@@ -162,7 +168,7 @@ class OntologyRouter(a2kit.Router):
 
     # --- validation helper -----------------------------------------------
 
-    @a2kit.read()
+    @a2kit.read(surfaces=_CLI)
     @audited("ontology.validate_kind")
     async def validate_kind(self, *, kind: str, frontmatter: dict[str, Any], body: str = "") -> KindValidation:
         """Validate a frontmatter+body pair against the kind's schema (no write)."""

@@ -82,16 +82,12 @@ class EntityRead(BaseModel):
     outgoing: list[str] = []
 
 
-class ExistsResult(BaseModel):
-    exists: bool
-
-
-class NextIdResult(BaseModel):
-    next_id: str
-
-
 class CreateResult(BaseModel):
     uri: str
+    # The entity's id — either the one supplied or the value auto-minted for a
+    # numeric-{id}/{n} kind (lean-mcp-surface D-2). Explicit so a caller reads the
+    # minted id without parsing the uri.
+    id: str = ""
     path: str
     version: str
     emitted: list[str] = []
@@ -409,6 +405,9 @@ class SyncSection(BaseModel):
     changed: int = 0
     ahead: int = 0
     behind: int = 0
+    # Configured sync mode (A2KAY_SYNC_MODE): off | pull-only | full. Surfaced so a
+    # cold agent sees whether `sync` will do anything (lean-mcp-surface D-3).
+    mode: str = "off"
     conflict_paused: bool = False
     identity_configured: bool = False
     remote_configured: bool = False
@@ -477,7 +476,6 @@ __all__ = [
     "DeletedKind",
     "DownloadResult",
     "EntityRead",
-    "ExistsResult",
     "ExportResult",
     "FieldDescription",
     "HealthResult",
@@ -492,7 +490,6 @@ __all__ = [
     "KindValidation",
     "MemorySection",
     "MoveResult",
-    "NextIdResult",
     "ProfileBacklink",
     "ProfileResult",
     "ProfileSetResult",

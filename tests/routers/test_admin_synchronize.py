@@ -108,11 +108,14 @@ def test_synchronize_not_a_repo_raises(tmp_path: Path, monkeypatch: Any) -> None
         pass
 
 
-def test_synchronize_is_on_the_mcp_surface(tmp_path: Path) -> None:
+def test_synchronize_is_on_the_mcp_surface_as_sync(tmp_path: Path) -> None:
+    # lean-mcp-surface D-3: the synchronize verb is exposed on MCP under the
+    # canonical name `sync` (canonical_name_override), mirroring how search does it.
     app = build_app("kay-test", tmp_path / "vault", tmp_path / "config")
     tools = {t.name: t for t in app.tools() if t.router.slug == "admin"}
-    assert "admin_synchronize" in tools
-    assert "mcp" in tools["admin_synchronize"].expose
+    assert "sync" in tools, "the git composite must be MCP-visible as `sync`"
+    assert "admin_synchronize" not in tools, "the slug-prefixed name must not also be registered"
+    assert "mcp" in tools["sync"].expose
 
 
 def _break_frontmatter(vault: Path, rel: str) -> None:

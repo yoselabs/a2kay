@@ -63,8 +63,11 @@ def test_suggest_profile_degrades_without_a_kernel(tmp_path: Path) -> None:
     assert "entity.create" in out.guidance
 
 
-def test_suggest_profile_is_registered_on_the_mcp_surface(tmp_path: Path) -> None:
+def test_suggest_profile_is_cli_only(tmp_path: Path) -> None:
+    # lean-mcp-surface D-4: suggest_profile is a specialized operator verb, demoted
+    # to CLI-only. It still EXISTS (method + behavior intact); it just leaves MCP.
     app = build_app("kay-test", tmp_path / "vault", tmp_path / "config")
     meta_tools = {t.name: t for t in app.tools() if t.router.slug == "meta"}
     assert "meta_suggest_profile" in meta_tools
-    assert "mcp" in meta_tools["meta_suggest_profile"].expose
+    assert "mcp" not in meta_tools["meta_suggest_profile"].expose
+    assert meta_tools["meta_suggest_profile"].expose == ()

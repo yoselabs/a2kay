@@ -71,7 +71,6 @@ def test_create_maps_to_entity_create_and_rehydrates() -> None:
 def test_write_verbs_route_to_canonical_names() -> None:
     spoke = FakeSpoke(
         {
-            "entity_exists": {"exists": True},
             "entity_update": {"uri": "kay://entity/project/1", "path": "p", "version": "v1"},
             "entity_delete": {"deleted": "kay://entity/project/1"},
             "entity_move": {"uri": "kay://entity/project/2", "old_path": "a", "new_path": "b"},
@@ -79,13 +78,12 @@ def test_write_verbs_route_to_canonical_names() -> None:
     )
     ctx = LoopbackCtx(spoke=spoke)
 
-    ctx.exists(kind="project", id="1")
     ctx.update(kind="project", id="1", frontmatter={"x": 1})
     ctx.delete(kind="project", id="1")
     ctx.move(kind="project", id="1", new_parent="2")
 
     routed = [name for name, _ in spoke.calls]
-    assert routed == ["entity_exists", "entity_update", "entity_delete", "entity_move"]
+    assert routed == ["entity_update", "entity_delete", "entity_move"]
 
 
 def test_write_distilled_routes_to_canonical_verb() -> None:

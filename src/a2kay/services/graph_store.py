@@ -33,6 +33,7 @@ import duckdb
 
 from a2kay.core import uri as kay_uri
 from a2kay.core.links import canonical_id
+from a2kay.core.typed_errors import ValidationError
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -58,6 +59,11 @@ def _kind_id_anchor_uri(link_text: str) -> str | None:
 
 
 SCHEMA_VERSION = 2
+
+#: Whitelisted node columns a ``query`` ``where`` filter may target (lean-mcp-surface
+#: D-1). ``content_hash``/``uri`` are deliberately excluded — ``uri`` is served by
+#: ``read`` and ``content_hash`` is not a useful filter.
+_QUERY_WHERE_FIELDS: frozenset[str] = frozenset({"kind", "id", "title", "path"})
 
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -219,6 +225,74 @@ class GraphStore:
             """,
             [parent_uri],
         ).fetchall()
+        return [_row_to_node(r) for r in rows]
+
+    def query_nodes(
+        self,
+        *,
+        kind: str | None = None,
+        parent_uri: str | None = None,
+        backlinks_of: str | None = None,
+        outgoing_of: str | None = None,
+        where: dict[str, str] | None = None,
+        limit: int,
+        offset: int,
+    ) -> list[Node]:
+        """Structured node query folding ``list_``/``contains``/``backlinks``/``outgoing``.
+
+        Compiles to PARAMETERIZED DuckDB — every value binds as a ``?`` placeholder;
+        no value or column name is ever string-interpolated into the SQL. ``where``
+        keys are whitelisted to node columns (:data:`_QUERY_WHERE_FIELDS`); an unknown
+        key raises :class:`ValidationError` with reason ``unknown_filter_field`` before
+        any SQL runs. All filters combine with logical ``AND``. The join shapes mirror
+        :meth:`contains` (parent), :meth:`backlinks` (backlinks_of), and
+        :meth:`outgoing` (outgoing_of).
+        """
+        if where:
+            for field_name in where:
+                if field_name not in _QUERY_WHERE_FIELDS:
+                    raise ValidationError(
+                        f"unknown_filter_field: {field_name}",
+                        details={"reason": "unknown_filter_field", "field": field_name, "allowed": sorted(_QUERY_WHERE_FIELDS)},
+                    )
+
+        select = "SELECT n.uri, n.kind, n.id, n.title, n.path, n.content_hash FROM node n"
+        joins: list[str] = []
+        clauses: list[str] = []
+        params: list[str] = []
+
+        # Exactly one of parent/backlinks_of/outgoing_of drives an edge JOIN. They
+        # are mutually exclusive edge shapes; combining them is neither needed nor
+        # meaningful, so the first-set wins deterministically (kind + where still AND).
+        if parent_uri is not None:
+            joins.append("JOIN edge e ON n.uri = e.source_uri")
+            clauses.append("e.target_uri = ? AND e.edge_kind = 'contained_in'")
+            params.append(parent_uri)
+        elif backlinks_of is not None:
+            joins.append("JOIN edge e ON n.uri = e.source_uri")
+            clauses.append("e.target_uri = ?")
+            params.append(backlinks_of)
+        elif outgoing_of is not None:
+            joins.append("JOIN edge e ON n.uri = e.target_uri")
+            clauses.append("e.source_uri = ?")
+            params.append(outgoing_of)
+
+        if kind is not None:
+            clauses.append("n.kind = ?")
+            params.append(kind)
+        for field_name, value in (where or {}).items():
+            # field_name is whitelist-checked above, so this identifier is safe to
+            # inline; the value still binds as a parameter.
+            clauses.append(f"n.{field_name} = ?")
+            params.append(value)
+
+        sql = select
+        if joins:
+            sql += " " + " ".join(joins)
+        if clauses:
+            sql += " WHERE " + " AND ".join(clauses)
+        sql += " ORDER BY n.uri LIMIT ? OFFSET ?"
+        rows = self._conn.execute(sql, [*params, limit, offset]).fetchall()
         return [_row_to_node(r) for r in rows]
 
     # --- edges -------------------------------------------------------------

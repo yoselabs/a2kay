@@ -166,13 +166,15 @@ class AdminRouter(a2kit.Router):
             pending_edges=stats.pending_edges,
         )
 
-    @a2kit.write()
+    @a2kit.write(surfaces=_CLI)
     @audited("admin.reconcile")
     async def reconcile(self) -> ReconcileResult:
-        # All-surfaces (not CLI-only): a running server can reconcile in-process
-        # so divergence events reach the in-serve trigger dispatcher
-        # (a2kay-reactive-reconcile). A standalone CLI reconcile has no
-        # dispatcher, so its events fire nothing.
+        # CLI-only on the MCP surface (lean-mcp-surface): agents call `sync`, which
+        # reconciles internally. `surfaces=_CLI` gates only MCP-client exposure, not
+        # in-process/spoke calls, so a running server still reconciles in-process and
+        # divergence events reach the in-serve trigger dispatcher
+        # (a2kay-reactive-reconcile). A standalone CLI reconcile has no dispatcher, so
+        # its events fire nothing.
         def emit(kind: str, entity_id: str, uri: str, op: ChangeOp) -> None:
             if self._events is not None:
                 self._events.publish(
@@ -188,7 +190,7 @@ class AdminRouter(a2kit.Router):
             summary=report.summary,
         )
 
-    @a2kit.write()
+    @a2kit.write(canonical_name_override="sync")
     @audited("admin.synchronize")
     async def synchronize(self, *, message: str | None = None, dry_run: bool = False) -> SyncResult:
         """Synchronize the vault with its git remote: commit, pull, reconcile, push.

@@ -60,3 +60,25 @@ def test_intro_includes_sync_section(tmp_path: Path) -> None:
     assert out.sync is not None
     # A fresh non-repo vault is reported as not tracked, without error.
     assert out.sync.tracked is False
+    # Sync mode is surfaced through intro (lean-mcp-surface D-3) — default off.
+    assert out.sync.mode in ("off", "pull-only", "full")
+
+
+def test_intro_reports_ahead_behind_clean_and_mode(tmp_path: Path, monkeypatch) -> None:
+    layout, ontology, graph = _layout(tmp_path)
+    vault = layout.vault_root
+    _git(vault, "init", "-q", "-b", "main")
+    _git(vault, "config", "user.email", "t@e.com")
+    _git(vault, "config", "user.name", "T")
+    _git(vault, "add", "-A")
+    _git(vault, "commit", "-qm", "seed")
+    monkeypatch.setenv("A2KAY_SYNC_MODE", "full")
+    meta = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_guard=WriteGuard())
+    out = asyncio.run(meta.intro())
+    assert out.sync is not None
+    assert out.sync.tracked is True
+    # ahead/behind, clean, and mode are all present (lean-mcp-surface D-3).
+    assert out.sync.clean is True
+    assert out.sync.ahead == 0
+    assert out.sync.behind == 0
+    assert out.sync.mode == "full"

@@ -18,9 +18,7 @@ from a2kay.routers.responses import (
     CreateResult,
     DeleteResult,
     EntityRead,
-    ExistsResult,
     MoveResult,
-    NextIdResult,
     WriteResult,
 )
 
@@ -71,9 +69,6 @@ class JobContext:
     def read(self, *, kind: str, id: str) -> Any:
         return _run(self._entity.read(kind=kind, id=id))
 
-    def exists(self, *, kind: str, id: str) -> Any:
-        return _run(self._entity.exists(kind=kind, id=id))
-
     def list(self, *, kind: str, limit: int = 50, cursor: str | None = None) -> Any:
         return _run(self._entity.list_(kind=kind, limit=limit, cursor=cursor))
 
@@ -122,8 +117,6 @@ class SpokeClient(Protocol):
 # as-is — their list/Page shapes carry no attribute contract a job relies on.
 _RESPONSE_MODELS: dict[str, Any] = {
     "entity_read": EntityRead,
-    "entity_exists": ExistsResult,
-    "entity_next_id": NextIdResult,
     "entity_create": CreateResult,
     "entity_update": WriteResult,
     "entity_delete": DeleteResult,
@@ -177,9 +170,6 @@ class LoopbackCtx:
 
     def read(self, *, kind: str, id: str) -> Any:
         return self._call("entity_read", kind=kind, id=id)
-
-    def exists(self, *, kind: str, id: str) -> Any:
-        return self._call("entity_exists", kind=kind, id=id)
 
     def list(self, *, kind: str, limit: int = 50, cursor: str | None = None) -> Any:
         return self._call("entity_list_", kind=kind, limit=limit, cursor=cursor)

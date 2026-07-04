@@ -29,11 +29,14 @@ _PROFILE_ID = "me"
 
 def run(ctx):
     # No kernel → nothing to distill. A vault may not have a profile yet; that is
-    # a clean no-op, not an error.
-    if not ctx.exists(kind=_PROFILE_KIND, id=_PROFILE_ID).exists:
-        return {"distilled": False, "reason": "no_kernel"}
+    # a clean no-op, not an error. Presence is answered by ``read`` (the lean
+    # surface folded ``exists`` away): a missing kernel raises NotFoundError.
+    from a2kay.core.typed_errors import NotFoundError  # noqa: PLC0415 — kept local to the job
 
-    kernel = ctx.read(kind=_PROFILE_KIND, id=_PROFILE_ID)
+    try:
+        kernel = ctx.read(kind=_PROFILE_KIND, id=_PROFILE_ID)
+    except NotFoundError:
+        return {"distilled": False, "reason": "no_kernel"}
     kernel_body = kernel.body or ""
 
     # Backlinks project identity (Masui's user-page intent): the entities that

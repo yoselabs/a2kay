@@ -1,0 +1,122 @@
+"""The MCP surface freeze (mcp-surface capability, lean-mcp-surface).
+
+The agent-facing MCP surface is exactly ten tools. This test enumerates every
+router's MCP-visible tool (``"mcp" in tool.expose``) via the composed app and
+asserts the set equals the frozen ten, so an accidental re-exposure fails CI. It
+also asserts the folded/demoted operator verbs are off MCP and that the removed
+verbs ``exists``/``next_id`` no longer exist on any surface.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from a2kay.app import build_app
+
+# The frozen surface (design "Surface invariant"). Canonical tool names: router
+# verbs carry a ``<slug>_`` prefix; ``search`` and ``sync`` pin a bare name via
+# ``canonical_name_override``.
+_FROZEN_MCP_TOOLS = {
+    "entity_create",
+    "entity_update",
+    "entity_delete",
+    "entity_move",
+    "entity_read",
+    "search",
+    "graph_query",
+    "graph_validate_vault",
+    "sync",
+    "meta_intro",
+}
+
+# The human-facing verb leaves the frozen set maps to (create/update/.../intro).
+_FROZEN_LEAVES = {"create", "update", "delete", "move", "read", "search", "query", "validate_vault", "sync", "intro"}
+
+
+def _tools(tmp_path: Path) -> list:
+    app = build_app("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    return list(app.tools())
+
+
+def test_mcp_surface_is_exactly_the_lean_ten(tmp_path: Path) -> None:
+    mcp_visible = {t.name for t in _tools(tmp_path) if "mcp" in t.expose}
+    assert mcp_visible == _FROZEN_MCP_TOOLS, f"MCP surface drift: {mcp_visible ^ _FROZEN_MCP_TOOLS}"
+
+
+def test_mcp_surface_maps_to_exactly_the_ten_leaves(tmp_path: Path) -> None:
+    # Strip the slug prefix (search/sync are already bare) to compare leaves.
+    leaves = set()
+    for t in _tools(tmp_path):
+        if "mcp" not in t.expose:
+            continue
+        leaves.add(t.name.removeprefix(f"{t.router.slug}_"))
+    assert leaves == _FROZEN_LEAVES, f"leaf drift: {leaves ^ _FROZEN_LEAVES}"
+
+
+# Every demoted operator verb is absent from the agent MCP surface.
+_DEMOTED = {
+    "entity_list_",
+    "entity_write_distilled",
+    "entity_convert",
+    "entity_upload",
+    "entity_download",
+    "graph_backlinks",
+    "graph_broken_refs",
+    "graph_contains",
+    "graph_contained_in",
+    "graph_walk",
+    "graph_proposed_edges",
+    "meta_suggest_profile",
+    "meta_write_context_overlay",
+    "ontology_list_kinds",
+    "ontology_describe",
+    "ontology_register",
+    "ontology_update",
+    "ontology_delete_kind",
+    "ontology_validate_kind",
+    "admin_reconcile",
+}
+
+# The subset that in-process loopback jobs (ADR-0029) invoke over the internal UDS
+# spoke. These stay UNLISTED (callable, hidden) on the ``api`` surface so the job
+# transport keeps working; they are STILL absent from the agent MCP surface. Every
+# other demoted verb is fully CLI-only (off both remote surfaces).
+_SPOKE_CALLABLE = {
+    "entity_list_",
+    "entity_write_distilled",
+    "graph_backlinks",
+    "graph_broken_refs",
+    "graph_walk",
+    "meta_write_context_overlay",
+}
+
+
+def test_operator_verbs_are_off_mcp(tmp_path: Path) -> None:
+    by_name = {t.name: t for t in _tools(tmp_path)}
+    for name in _DEMOTED:
+        tool = by_name.get(name)
+        assert tool is not None, f"{name} should still exist (demoted, not deleted)"
+        assert "mcp" not in tool.expose, f"{name} must be off the MCP surface"
+
+
+def test_fully_cli_only_verbs_are_off_every_remote_surface(tmp_path: Path) -> None:
+    by_name = {t.name: t for t in _tools(tmp_path)}
+    for name in _DEMOTED - _SPOKE_CALLABLE:
+        tool = by_name[name]
+        assert tool.expose == (), f"{name} should be fully CLI-only (no remote surface), got {tool.expose}"
+
+
+def test_loopback_spoke_verbs_stay_callable_on_api_but_off_mcp(tmp_path: Path) -> None:
+    # The loopback job transport is the internal HTTP/spoke surface (``api``): these
+    # verbs must remain callable there (UNLISTED), while never re-entering MCP.
+    by_name = {t.name: t for t in _tools(tmp_path)}
+    for name in _SPOKE_CALLABLE:
+        tool = by_name[name]
+        assert "api" in tool.expose, f"{name} must stay callable on the internal spoke (api), got {tool.expose}"
+        assert "mcp" not in tool.expose, f"{name} must stay off the MCP surface"
+
+
+def test_removed_verbs_are_gone(tmp_path: Path) -> None:
+    names = {t.name for t in _tools(tmp_path)}
+    assert not any(n.endswith("exists") for n in names), "exists must be removed from every surface"
+    assert not any(n.endswith("next_id") for n in names), "next_id must be removed from every surface"

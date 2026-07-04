@@ -31,6 +31,16 @@ if TYPE_CHECKING:
 
 _ALL_SECTIONS = ("copilot", "user", "memory", "skills", "ontology", "where_to_look", "stats", "sync")
 
+# CLI-only operator surface (lean-mcp-surface): specialized profile tooling stays
+# off the agent MCP surface.
+_CLI: tuple[str, ...] = ("cli",)
+
+# CLI + internal-spoke surface: off the agent MCP surface (the freeze pins MCP only),
+# but kept on the HTTP ``api`` surface so loopback jobs (ADR-0029) can write the
+# context overlay over the internal spoke (a2kit mounts only LISTED-on-api verbs
+# there — no hidden-route mode yet).
+_SPOKE: tuple[str, ...] = ("cli", "api")
+
 
 class MetaRouter(a2kit.Router):
     slug = "meta"
@@ -91,7 +101,7 @@ class MetaRouter(a2kit.Router):
             result.sync = discovery.sync_section(self._layout)
         return result
 
-    @a2kit.read()
+    @a2kit.read(surfaces=_CLI)
     @audited("meta.suggest_profile")
     async def suggest_profile(self) -> ProfileSuggestResult:
         """Propose an update to your profile kernel (`Profile/me.md`) from observed activity.
@@ -106,7 +116,7 @@ class MetaRouter(a2kit.Router):
         """
         return discovery.profile_suggestion(self._layout, self._graph)
 
-    @a2kit.write()
+    @a2kit.write(surfaces=_SPOKE)
     @audited("meta.write_context_overlay")
     @serialized_write
     async def write_context_overlay(

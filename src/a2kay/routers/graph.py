@@ -11,9 +11,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 import a2kit
+from a2kit.packages.formatter.response import Page
 from rapidfuzz import fuzz, process
 
 from a2kay.core.audit_middleware import audited
+from a2kay.core.uri import EntityURI
+from a2kay.routers.entity import EntitySummary
 from a2kay.routers.responses import BrokenRefRow, SchemaFindingRow, ValidateVaultReport, WalkEdge, WalkResult
 from a2kay.services.graph_indexer import id_mismatches
 
@@ -26,6 +29,16 @@ if TYPE_CHECKING:
 _SUGGEST_LIMIT = 3
 _SUGGEST_CUTOFF = 60.0  # 0..100 RapidFuzz score
 
+# CLI-only operator surface (lean-mcp-surface): `query` is the MCP read-path that
+# folds these; they stay available to operators but leave the agent MCP surface.
+_CLI: tuple[str, ...] = ("cli",)
+
+# CLI + internal-spoke surface: off the agent MCP surface (the freeze pins MCP only),
+# but kept on the HTTP ``api`` surface so in-process loopback jobs (ADR-0029) can
+# invoke these graph reads over the internal spoke (a2kit mounts only LISTED-on-api
+# verbs there — no hidden-route mode yet).
+_SPOKE: tuple[str, ...] = ("cli", "api")
+
 
 class GraphRouter(a2kit.Router):
     slug = "graph"
@@ -37,7 +50,7 @@ class GraphRouter(a2kit.Router):
         self._vault = vault
         self.audit = None
 
-    @a2kit.list_("source_uri", "edge_kind", "origin")
+    @a2kit.list_("source_uri", "edge_kind", "origin", surfaces=_SPOKE)
     @audited("graph.backlinks")
     async def backlinks(self, *, kind: str, id: str, origin: str | None = None) -> list[dict[str, Any]]:
         uri = f"kay://entity/{kind}/{id}"
@@ -46,7 +59,7 @@ class GraphRouter(a2kit.Router):
             edges = [e for e in edges if e.origin == origin]
         return [{"source_uri": e.source_uri, "edge_kind": e.edge_kind, "origin": e.origin} for e in edges]
 
-    @a2kit.list_("source_uri", "link_text", "reason", "suggested_targets")
+    @a2kit.list_("source_uri", "link_text", "reason", "suggested_targets", surfaces=_SPOKE)
     @audited("graph.broken_refs")
     async def broken_refs(self) -> list[dict[str, Any]]:
         nodes = self._graph.all_nodes()
@@ -65,13 +78,13 @@ class GraphRouter(a2kit.Router):
             )
         return out
 
-    @a2kit.list_("source_uri", "kind", "id", "title", "path")
+    @a2kit.list_("source_uri", "kind", "id", "title", "path", surfaces=_CLI)
     @audited("graph.contains")
     async def contains(self, *, kind: str, id: str) -> list[dict[str, Any]]:
         uri = f"kay://entity/{kind}/{id}"
         return [{"source_uri": n.uri, "kind": n.kind, "id": n.id, "title": n.title, "path": n.path} for n in self._graph.contains(uri)]
 
-    @a2kit.list_("target_uri", "edge_kind", "origin")
+    @a2kit.list_("target_uri", "edge_kind", "origin", surfaces=_CLI)
     @audited("graph.contained_in")
     async def contained_in(self, *, kind: str, id: str) -> list[dict[str, Any]]:
         uri = f"kay://entity/{kind}/{id}"
@@ -81,7 +94,7 @@ class GraphRouter(a2kit.Router):
             if e.edge_kind == "contained_in"
         ]
 
-    @a2kit.read()
+    @a2kit.read(surfaces=_SPOKE)
     @audited("graph.walk")
     async def walk(self, *, kind: str, id: str, steps: int = 1, edge_filter: list[str] | None = None) -> WalkResult:
         start = f"kay://entity/{kind}/{id}"
@@ -103,6 +116,50 @@ class GraphRouter(a2kit.Router):
                         next_frontier.append(neighbor)
             frontier = next_frontier
         return WalkResult(nodes=sorted(visited), edges=edges_seen)
+
+    @a2kit.read()
+    @audited("graph.query")
+    async def query(
+        self,
+        *,
+        kind: str | None = None,
+        parent: str | None = None,
+        backlinks_of: str | None = None,
+        outgoing_of: str | None = None,
+        where: dict[str, str] | None = None,
+        limit: int = 50,
+        cursor: str | None = None,
+    ) -> Page[EntitySummary]:
+        """Structured read over the graph — the MCP read-path (lean-mcp-surface D-1).
+
+        Folds the operator read verbs into one safe, parameterized filter: ``kind``
+        (as ``list_``), ``parent`` (children, as ``contains``), ``backlinks_of``
+        (edge sources, as ``backlinks``), and ``outgoing_of`` (edge targets, as
+        ``contained_in``/``outgoing``). ``where`` filters on whitelisted node columns
+        only (``kind``/``id``/``title``/``path``); an unknown key fails with
+        ``unknown_filter_field``. Entity refs (``kind/id``) in ``parent``/
+        ``backlinks_of``/``outgoing_of`` resolve to node URIs. Returns a paginated
+        ``Page[EntitySummary]``.
+        """
+        parent_uri = _ref_to_uri(parent)
+        backlinks_uri = _ref_to_uri(backlinks_of)
+        outgoing_uri = _ref_to_uri(outgoing_of)
+        start = int(cursor) if cursor else 0
+        # Fetch one extra row to decide whether a next page exists.
+        nodes = self._graph.query_nodes(
+            kind=kind,
+            parent_uri=parent_uri,
+            backlinks_of=backlinks_uri,
+            outgoing_of=outgoing_uri,
+            where=where,
+            limit=limit + 1,
+            offset=start,
+        )
+        has_more = len(nodes) > limit
+        window = nodes[:limit]
+        items = [EntitySummary(uri=n.uri, kind=n.kind, id=n.id, title=n.title, path=n.path or "") for n in window]
+        next_cursor = str(start + limit) if has_more else None
+        return Page(items=items, next_cursor=next_cursor)
 
     @a2kit.read()
     @audited("graph.validate_vault")
@@ -128,12 +185,28 @@ class GraphRouter(a2kit.Router):
             summary[row.check] = summary.get(row.check, 0) + 1
         return ValidateVaultReport(broken_refs=rows, schema_findings=finding_rows, summary=summary)
 
-    @a2kit.list_("source_uri", "target_uri", "edge_kind")
+    @a2kit.list_("source_uri", "target_uri", "edge_kind", surfaces=_CLI)
     @audited("graph.proposed_edges")
     async def proposed_edges(self) -> list[dict[str, Any]]:
         return []  # reserved for v0.2+ NER
 
-    tools = (backlinks, broken_refs, contains, contained_in, walk, validate_vault, proposed_edges)
+    tools = (query, validate_vault, backlinks, broken_refs, contains, contained_in, walk, proposed_edges)
+
+
+def _ref_to_uri(ref: str | None) -> str | None:
+    """Resolve a ``kind/id`` entity ref to its canonical node URI, or ``None``.
+
+    Mirrors how the graph verbs build ``kay://entity/{kind}/{id}`` URIs, but the id
+    is canonicalized (padding-insensitive) so ``project/0136`` and ``project/136``
+    both bind the same node. A ref lacking a ``kind/id`` shape raises ``URIError``
+    from :func:`EntityURI`, surfacing as an input error.
+    """
+    if ref is None:
+        return None
+    from a2kay.core.links import canonical_id  # noqa: PLC0415 — avoid a module-level cycle
+
+    kind, _, id_ = ref.partition("/")
+    return str(EntityURI(kind=kind, id=canonical_id(id_)))
 
 
 def _fuzzy_suggest(link_text: str, choices: dict[str, str]) -> list[dict[str, Any]]:

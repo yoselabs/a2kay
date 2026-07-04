@@ -15,12 +15,16 @@ from a2kay.core.typed_errors import (
     VersionConflictError,
 )
 
+# Every verb still EXISTS after the lean-surface freeze (it demotes, it does not
+# delete, except exists/next_id). The CLI mounts every runtime verb regardless of
+# surfaces=, so this is a whole-registration existence check; per-surface MCP
+# visibility is asserted in test_mcp_surface_invariant.py.
 _EXPECTED = {
     "ontology": {"list_kinds", "describe", "register", "update", "delete_kind", "validate_kind"},
-    "entity": {"read", "exists", "list_", "next_id", "create", "update", "delete", "move", "convert"},
-    "graph": {"backlinks", "broken_refs", "contains", "contained_in", "walk", "validate_vault", "proposed_edges"},
+    "entity": {"read", "list_", "create", "update", "delete", "move", "write_distilled", "convert", "upload", "download"},
+    "graph": {"query", "backlinks", "broken_refs", "contains", "contained_in", "walk", "validate_vault", "proposed_edges"},
     "admin": {"health", "instance_info", "reindex", "reconcile", "audit_log", "profile_get", "profile_set", "export_vault"},
-    "meta": {"intro"},
+    "meta": {"intro", "suggest_profile", "write_context_overlay"},
 }
 
 
@@ -40,39 +44,52 @@ def test_every_expected_verb_is_registered(tmp_path: Path) -> None:
         assert names <= by_router.get(slug, set()), f"{slug} missing {names - by_router.get(slug, set())}"
 
 
+def test_removed_verbs_are_gone(tmp_path: Path) -> None:
+    # exists + next_id are the only true deletions (lean-mcp-surface D-2/D-4).
+    names = {t.name for t in _tools(tmp_path)}
+    assert not any(n.endswith("exists") for n in names)
+    assert not any(n.endswith("next_id") for n in names)
+
+
 def test_admin_verbs_are_cli_only(tmp_path: Path) -> None:
-    # a2kit 0.43 has a real operator surface: surfaces=("cli",) mounts a verb on
-    # the CLI ONLY — off the MCP (claude.ai agent) surface AND off the HTTP API.
-    # Operator verbs must never reach an agent or a remote API caller.
-    # `t.expose` is the derived mounted-surfaces tuple over the *remote* surfaces
-    # (mcp/api); the CLI is a separate projection that mounts every runtime verb
-    # regardless. So surfaces=("cli",) reads as expose==() here — off every remote
-    # surface, which IS the CLI-only signal.
+    # surfaces=("cli",) mounts a verb on the CLI ONLY — off the MCP agent surface
+    # AND off the HTTP API. `t.expose` is the derived mounted-surfaces tuple over
+    # the *remote* surfaces (mcp/api); the CLI is a separate projection that mounts
+    # every runtime verb regardless, so surfaces=("cli",) reads as expose==() here.
+    # sync (the synchronize verb under canonical_name_override="sync") is the one
+    # agent-callable admin verb — the single safe composite git action.
     for t in _tools(tmp_path):
         if t.router.slug == "admin":
-            # reconcile is deliberately all-surfaces (a2kay-reactive-reconcile): a
-            # running server must be reconcilable in-process so out-of-band
-            # divergence events reach the in-serve trigger dispatcher. synchronize is
-            # likewise agent-callable (a2kay-sync): the one safe composite git action
-            # the agent can run on the sync-health hint.
-            if t.name.removeprefix("admin_") in ("reconcile", "synchronize"):
-                continue
+            if t.name == "sync":
+                continue  # the frozen git surface — agent-callable
             assert "mcp" not in t.expose, f"{t.name} must not be on the MCP agent surface"
             assert "api" not in t.expose, f"{t.name} must not be on the HTTP API surface"
             assert t.expose == (), f"{t.name} should be CLI-only (no remote surface), got {t.expose}"
 
 
-def test_reconcile_is_on_the_remote_surface(tmp_path: Path) -> None:
-    # a2kay-reactive-reconcile widens reconcile from CLI-only so a running server
-    # can reconcile in-process and fire triggers on out-of-band (git-pulled) edits.
-    reconcile = next(t for t in _tools(tmp_path) if t.name.removeprefix("admin_") == "reconcile")
-    assert "mcp" in reconcile.expose, f"reconcile should be on the MCP surface, got {reconcile.expose}"
+def test_reconcile_is_cli_only(tmp_path: Path) -> None:
+    # Lean surface: agents call `sync` (which reconciles internally); `reconcile` is
+    # demoted to CLI-only. The reactive-reconcile spoke calls the method DIRECTLY
+    # (not via MCP), so demotion is surface-only and does not break it.
+    reconcile = next(t for t in _tools(tmp_path) if t.name == "admin_reconcile")
+    assert "mcp" not in reconcile.expose, f"reconcile should be CLI-only, got {reconcile.expose}"
+    assert reconcile.expose == ()
 
 
-def test_data_verbs_are_on_mcp(tmp_path: Path) -> None:
-    for t in _tools(tmp_path):
-        if t.router.slug in {"ontology", "entity", "graph", "meta"}:
-            assert "mcp" in t.expose, f"{t.name} should be on MCP"
+def test_frozen_data_verbs_are_on_mcp(tmp_path: Path) -> None:
+    # The frozen MCP data/read verbs stay agent-facing.
+    frozen = {
+        "entity_read",
+        "entity_create",
+        "entity_update",
+        "entity_delete",
+        "entity_move",
+        "graph_query",
+        "graph_validate_vault",
+        "meta_intro",
+    }
+    on_mcp = {t.name for t in _tools(tmp_path) if "mcp" in t.expose}
+    assert frozen <= on_mcp, f"frozen data verbs missing from MCP: {frozen - on_mcp}"
 
 
 def test_runtime_builds_against_composed_surfaces(tmp_path: Path) -> None:

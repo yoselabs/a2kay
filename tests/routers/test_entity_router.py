@@ -153,11 +153,39 @@ def test_list_paginates(tmp_path: Path) -> None:
     assert page.next_cursor is not None
 
 
-def test_next_id_for_numeric_kind(tmp_path: Path) -> None:
+def test_create_without_id_auto_mints_and_returns_it(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
-    for pid in ("134", "135", "136"):
+    for pid in ("139", "140", "141"):
         _run(router.create(kind="project", id=pid, slug="p", frontmatter={"title": "P"}))
-    assert _run(router.next_id(kind="project")).next_id == "137"
+    out = _run(router.create(kind="project", slug="new-thing", frontmatter={"title": "New"}))
+    assert out.id == "142"
+    assert out.uri == "kay://entity/project/142"
+
+
+def test_create_auto_mint_increments_on_second_call(tmp_path: Path) -> None:
+    router, _, _ = _setup(tmp_path)
+    first = _run(router.create(kind="project", slug="a", frontmatter={"title": "A"}))
+    second = _run(router.create(kind="project", slug="b", frontmatter={"title": "B"}))
+    assert int(second.id) == int(first.id) + 1
+
+
+def test_create_slug_only_kind_is_not_auto_minted(tmp_path: Path) -> None:
+    router, layout, _ = _setup(tmp_path)
+    out = _run(router.create(kind="note", slug="idea", frontmatter={"title": "Idea"}))
+    assert (layout.vault_root / "Notes" / "idea.md").exists()
+    assert out.id == "idea"
+
+
+def test_create_slug_only_kind_without_slug_still_errors(tmp_path: Path) -> None:
+    router, _, _ = _setup(tmp_path)
+    with pytest.raises(ValidationError):
+        _run(router.create(kind="note", frontmatter={"title": "No slug"}))
+
+
+def test_removed_verbs_are_gone(tmp_path: Path) -> None:
+    router, _, _ = _setup(tmp_path)
+    assert not hasattr(router, "next_id")
+    assert not hasattr(router, "exists")
 
 
 def test_convert_disallowed_rejected(tmp_path: Path) -> None:
