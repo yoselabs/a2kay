@@ -165,6 +165,8 @@ def _to_yaml(schema: KindSchema) -> dict[str, Any]:
     }
     if schema.template is not None:
         out["template"] = schema.template
+    if schema.shape is not None:
+        out["shape"] = schema.shape
     if schema.fields:
         out["fields"] = [_field_to_yaml(f) for f in schema.fields]
     if schema.required_relations:
@@ -211,6 +213,7 @@ def _from_yaml(raw: dict[str, Any]) -> KindSchema:
         name=raw["name"],
         file_pattern=raw["file_pattern"],
         template=raw.get("template"),
+        shape=raw.get("shape"),
         fields=tuple(_field_from_yaml(f) for f in raw.get("fields") or ()),
         required_relations=tuple(RelationSpec(**r) for r in raw.get("required_relations") or ()),
         allowed_relations=tuple(RelationSpec(**r) for r in raw.get("allowed_relations") or ()),

@@ -1,6 +1,7 @@
 name: note
 file_pattern: Notes/{slug}.md
 template: note.md
+shape: leaf
 fields:
   - name: id
     type: string

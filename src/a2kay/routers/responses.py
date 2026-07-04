@@ -37,6 +37,10 @@ class KindDescription(BaseModel):
 
     name: str
     file_pattern: str
+    # Effective file shape (shape-and-convert): "leaf" | "container". Always
+    # populated (declared value, else inferred from file_pattern) so a cold agent
+    # reads a kind's shape without re-deriving it.
+    shape: str
     template: str | None = None
     fields: list[FieldDescription] = []
     required_relations: list[RelationDescription] = []
@@ -353,6 +357,9 @@ class KindLine(BaseModel):
 
     name: str
     file_pattern: str
+    # Effective file shape ("leaf" | "container"), so a cold agent learns which
+    # kinds are per-node folders straight from the intro manifest.
+    shape: str = "container"
     required_relations: int = 0
     # Parent→child composition: child kind → cardinality token ("1", "0..n", ...).
     # Empty for leaf kinds. Lets a cold agent read a kind's child structure (ADR 0027).

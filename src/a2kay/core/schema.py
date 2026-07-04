@@ -10,6 +10,7 @@ write paths is impossible. Per ADR 0012 D8.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Literal
@@ -23,7 +24,35 @@ CheckName = Literal[
     "schema_drift",
     "frontmatter_parse",
     "id_mismatch",
+    "schema_shape_mismatch",
 ]
+
+# A kind's file shape (D7 / shape-and-convert): a ``leaf`` is a flat file whose
+# basename carries the node id/slug; a ``container`` is a per-node folder holding
+# a ``README.md`` plus any children.
+Shape = Literal["leaf", "container"]
+
+# This node's OWN identity placeholders: ``{id}`` or ``{slug}``. ``{parent_path}``
+# is the *parent's* path (never this node's identity) and ``{n}`` is an ordinal
+# counter, so neither marks a node's own folder.
+_OWN_ID_RE = re.compile(r"\{(?:id|slug)(?:[:!][^}]*)?\}")
+
+
+def infer_shape(file_pattern: str) -> Shape:
+    """Infer a kind's shape from its ``file_pattern`` (D-1).
+
+    A node is a ``container`` iff it **owns its own folder** — i.e. one of its own
+    identity placeholders (``{id}`` or ``{slug}``) appears in a *directory* segment
+    of the pattern (``Projects/{id}-{slug}/README.md``, ``People/{id}-{slug}/README.md``).
+    Otherwise it is a ``leaf`` — a flat file, whether its id/slug lives in the
+    basename (``Notes/{slug}.md``, ``…/decisions/{n:04}-{slug}.md``) or it is a
+    parent-nested singleton with no own placeholder at all (``{parent_path}/timeline.md``,
+    ``Profile/me.md``). ``{parent_path}`` never makes a container: it is the
+    parent's path, not this node's identity.
+    """
+    directory_segments = file_pattern.split("/")[:-1]
+    owns_folder = any(_OWN_ID_RE.search(seg) for seg in directory_segments)
+    return "container" if owns_folder else "leaf"
 
 
 WidgetHint = Literal["text", "textarea", "date", "select", "entity_ref", "bool", "number"]
@@ -95,6 +124,9 @@ class KindSchema:
     name: str
     file_pattern: str
     template: str | None = None
+    # Declared file shape (shape-and-convert, D-1). ``None`` means "infer from
+    # ``file_pattern``" — legacy ontologies predating this property still load.
+    shape: Shape | None = None
     fields: tuple[FieldSpec, ...] = ()
     required_relations: tuple[RelationSpec, ...] = ()
     allowed_relations: tuple[RelationSpec, ...] = ()
@@ -106,6 +138,13 @@ class KindSchema:
     # Descriptive form metadata (ADR 0022): ordered field names the deferred UI
     # uses to lay out an entity-edit form. No v0.1 validation/storage effect.
     display_priority: tuple[str, ...] = ()
+
+    def effective_shape(self) -> Shape:
+        """The kind's shape: the declared ``shape`` if set, else inferred from
+        ``file_pattern`` (D-1). ``convert`` and the shape-consistency check both
+        read shape through this accessor so declaration and inference never diverge.
+        """
+        return self.shape if self.shape is not None else infer_shape(self.file_pattern)
 
     def composition(self) -> dict[str, ChildCardinality]:
         """Canonical parent→child structure: ``{child_kind: (min, max, relation_name)}``.

@@ -35,6 +35,9 @@ META_SCHEMA: dict[str, Any] = {
     "properties": {
         "name": {"type": "string"},
         "file_pattern": {"type": "string"},
+        # Optional declared file shape (shape-and-convert). When present it MUST be
+        # a known token; absence means "infer from file_pattern".
+        "shape": {"enum": ["leaf", "container"]},
         "fields": {
             "type": "array",
             "items": {

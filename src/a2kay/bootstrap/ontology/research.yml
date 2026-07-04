@@ -1,6 +1,7 @@
 name: research
 file_pattern: Researches/{id}-{slug}/readme.md
 template: research.md
+shape: container
 fields:
   - name: id
     type: string

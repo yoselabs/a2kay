@@ -36,6 +36,21 @@ def test_register_and_describe_roundtrip(tmp_path: Path) -> None:
     assert described.on_create_emit == ["timeline"]
 
 
+def test_describe_surfaces_effective_shape(tmp_path: Path) -> None:
+    router, _store, _v = _build(tmp_path)
+    asyncio.run(router.register(definition=_project_schema_dict()))
+    described = asyncio.run(router.describe(kind="project"))
+    # No shape declared → container is inferred from the README.md pattern.
+    assert described.shape == "container"
+
+
+def test_describe_surfaces_declared_shape(tmp_path: Path) -> None:
+    router, _store, _v = _build(tmp_path)
+    asyncio.run(router.register(definition={"name": "note", "file_pattern": "Notes/{slug}.md", "shape": "leaf"}))
+    described = asyncio.run(router.describe(kind="note"))
+    assert described.shape == "leaf"
+
+
 def test_describe_is_schema_derived_only(tmp_path: Path) -> None:
     """Spec: describe MUST be the schema; no separate description field exists."""
     router, _store, _v = _build(tmp_path)

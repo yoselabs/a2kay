@@ -16,7 +16,7 @@ from a2kay.routers.graph import GraphRouter
 from a2kay.routers.ontology import OntologyRouter
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
-from a2kay.services.validation import ValidationService, check_pattern_shape, schema_findings
+from a2kay.services.validation import ValidationService, check_pattern_shape, check_shape_mismatch, schema_findings
 
 
 def _setup(tmp_path: Path):
@@ -103,6 +103,42 @@ def test_register_parent_before_child_is_allowed_and_warns(tmp_path: Path) -> No
     report = asyncio.run(graph_router.validate_vault())
     unknown = [f for f in report.schema_findings if f.check == "composition_unknown_kind"]
     assert any(f.kind == "box" and "ghost" in f.reason and f.severity == "warn" for f in unknown)
+
+
+# --- shape↔pattern consistency (shape-and-convert, D-2) ----------------------
+
+
+def test_declared_shape_agreeing_with_pattern_is_clean() -> None:
+    container = KindSchema(name="area", file_pattern="Areas/{id}-{slug}/README.md", shape="container")
+    leaf = KindSchema(name="note", file_pattern="Notes/{slug}.md", shape="leaf")
+    assert check_shape_mismatch(container) == []
+    assert check_shape_mismatch(leaf) == []
+
+
+def test_absent_shape_never_mismatches() -> None:
+    assert check_shape_mismatch(KindSchema(name="note", file_pattern="Notes/{slug}.md")) == []
+
+
+def test_declared_shape_disagreeing_with_pattern_flagged() -> None:
+    # shape: leaf on a container pattern (…/README.md).
+    bad = KindSchema(name="area", file_pattern="Areas/{id}-{slug}/README.md", shape="leaf")
+    assert check_shape_mismatch(bad) == ["schema_shape_mismatch:declared=leaf inferred=container"]
+
+
+def test_shape_mismatch_surfaces_in_validate_vault(tmp_path: Path) -> None:
+    schemas = {"area": KindSchema(name="area", file_pattern="Areas/{id}-{slug}/README.md", shape="leaf")}
+    graph = GraphStore.open(tmp_path / "g.duckdb")
+    validation = ValidationService(schemas=schemas, ref_resolver=graph)
+    graph_router = GraphRouter(graph=graph, validation=validation, vault=tmp_path)
+    report = asyncio.run(graph_router.validate_vault())
+    mismatch = [f for f in report.schema_findings if f.check == "schema_shape_mismatch"]
+    assert any(f.kind == "area" and f.severity == "warn" for f in mismatch)
+
+
+def test_bootstrap_schemas_have_no_shape_mismatch(tmp_path: Path) -> None:
+    _, _, graph_router, _ = _setup(tmp_path)
+    report = asyncio.run(graph_router.validate_vault())
+    assert [f for f in report.schema_findings if f.check == "schema_shape_mismatch"] == []
 
 
 # --- group 5: referential validation -----------------------------------------

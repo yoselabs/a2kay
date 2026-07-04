@@ -102,6 +102,41 @@ def test_research_uses_lowercase_readme(tmp_path: Path) -> None:
     assert not store.get("research").file_pattern.endswith("README.md")
 
 
+_EXPECTED_SHAPES = {
+    "adr": "leaf",
+    "artifact": "leaf",
+    "note": "leaf",
+    "person": "container",
+    "profile": "leaf",
+    "project": "container",
+    "raw_signal": "leaf",
+    "research": "container",
+    "scoping_doc": "leaf",
+    "timeline": "leaf",
+}
+
+
+def test_every_bootstrap_kind_declares_expected_shape(tmp_path: Path) -> None:
+    target = _install(tmp_path)
+    store = OntologyStore(dir_=target)
+    store.load()
+    for kind, expected in _EXPECTED_SHAPES.items():
+        schema = store.get(kind)
+        assert schema.shape == expected, f"{kind}: shape={schema.shape!r}, expected {expected!r}"
+        # Declared shape agrees with the pattern's inferred shape (no mismatch).
+        assert schema.effective_shape() == expected
+
+
+def test_bootstrap_ontology_raises_no_shape_mismatch(tmp_path: Path) -> None:
+    from a2kay.services.validation import check_shape_mismatch  # noqa: PLC0415
+
+    target = _install(tmp_path)
+    store = OntologyStore(dir_=target)
+    store.load()
+    for schema in store.schemas.values():
+        assert check_shape_mismatch(schema) == [], f"{schema.name} mismatch"
+
+
 def test_idempotent_install_skips_existing(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     first = install_bootstrap(layout)

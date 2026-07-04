@@ -1,6 +1,7 @@
 name: artifact
 file_pattern: "{parent_path}/artifacts-md/{slug}.md"
 template: artifact.md
+shape: leaf
 fields:
   - name: title
     type: string

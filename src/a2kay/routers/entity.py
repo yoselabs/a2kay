@@ -402,7 +402,23 @@ class EntityRouter(EntityHelpers, a2kit.Router):
                     details={"reason": "version_conflict", "expected": if_version, "actual": current},
                 )
         target_schema = self._schema(new_kind)
-        new_args = self._build_args(target_schema, id=id, slug=id)
+        # Childless guard (shape-and-convert, D-3): a container→leaf downgrade must
+        # not orphan children. Reindex synchronously (source still in place) and
+        # query the graph for this node's children BEFORE any write/relocate. No
+        # `force` bypass — orphaning children is a data-integrity break.
+        if schema.effective_shape() == "container" and target_schema.effective_shape() == "leaf":
+            self._reindex()
+            children = [n.uri for n in self._graph.contains(self._uri(kind, id))]
+            if children:
+                raise ValidationError(
+                    f"downgrade_not_childless: {kind}/{id} still has {len(children)} child(ren)",
+                    details={"reason": "downgrade_not_childless", "children": children},
+                )
+        # Preserve the source's slug across the crossing (fall back to id), so a
+        # container ``1-b/README.md`` downgrades to a leaf ``1-b.md``, not ``1-1.md``.
+        old_captures = fp.reverse_match(schema.file_pattern, str(old_path.relative_to(self._vault))) or {}
+        preserved_slug = old_captures.get("slug") or id
+        new_args = self._build_args(target_schema, id=id, slug=preserved_slug)
         new_path = self._path_for(target_schema, new_args)
         new_doc = Document(frontmatter={**doc.frontmatter, "kind": new_kind}, body=doc.body)
         new_path.parent.mkdir(parents=True, exist_ok=True)

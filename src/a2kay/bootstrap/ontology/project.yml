@@ -1,6 +1,7 @@
 name: project
 file_pattern: Projects/{id}-{slug}/README.md
 template: project.md
+shape: container
 fields:
   - name: id
     type: string

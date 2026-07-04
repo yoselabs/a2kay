@@ -1,6 +1,7 @@
 name: person
 file_pattern: People/{id}-{slug}/README.md
 template: person.md
+shape: container
 fields:
   - name: id
     type: string

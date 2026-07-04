@@ -1,6 +1,7 @@
 name: raw_signal
 file_pattern: "{parent_path}/raw-md/{slug}.md"
 template: raw_signal.md
+shape: leaf
 fields:
   - name: title
     type: string

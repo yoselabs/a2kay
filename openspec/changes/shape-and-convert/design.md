@@ -18,7 +18,7 @@ Design record D7 (docs/design/node-model-architecture.md) makes file **shape** a
 `KindSchema` gains `shape: Shape | None = None` where `Shape = Literal["leaf", "container"]`.
 
 - **Declared** (bootstrap ontology and any authored kind): the value is authoritative.
-- **Absent** (legacy YAML): `effective_shape()` infers from `file_pattern` — **leaf** iff the pattern's final path segment (the basename) contains a node placeholder (`{id}`, `{slug}`, or an `{n...}` counter), else **container**. This exactly classifies the shipped patterns: `…/decisions/{n:04}-{slug}.md` → leaf; `Projects/{id}-{slug}/README.md` → container.
+- **Absent** (legacy YAML): `effective_shape()` infers from `file_pattern` — a node is a **container** iff it *owns its own folder*, i.e. one of its own identity placeholders (`{id}` or `{slug}`) appears in a **directory** segment of the pattern; otherwise it is a **leaf**. `{parent_path}` never makes a container (it is the *parent's* path, not this node's identity), and an `{n}` counter is an ordinal, not an identity. This classifies the shipped patterns: `Projects/{id}-{slug}/README.md` and `People/{id}-{slug}/README.md` → container; `…/decisions/{n:04}-{slug}.md`, `Notes/{slug}.md`, and the parent-nested singletons `{parent_path}/timeline.md` and `Profile/me.md` → leaf (flat files that own no folder and hold no children).
 
 Rejected: making `shape` mandatory immediately (breaks existing vault ontologies on load). Rejected: inferring only, never declaring (D7 wants determinism; inference is a compat fallback, not the model).
 

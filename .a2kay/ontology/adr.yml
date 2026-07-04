@@ -1,6 +1,7 @@
 name: adr
 file_pattern: "{parent_path}/decisions/{n:04}-{slug}.md"
 template: adr.md
+shape: leaf
 fields:
   - name: title
     type: string

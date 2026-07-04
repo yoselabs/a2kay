@@ -1,6 +1,7 @@
 name: scoping_doc
 file_pattern: "{parent_path}/scoping/{slug}.md"
 template: scoping_doc.md
+shape: leaf
 fields:
   - name: title
     type: string

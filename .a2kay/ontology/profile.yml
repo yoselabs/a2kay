@@ -1,6 +1,7 @@
 name: profile
 file_pattern: Profile/me.md
 template: profile.md
+shape: leaf
 fields:
   - name: display_name
     type: string

@@ -36,6 +36,7 @@ def _describe(schema: KindSchema) -> KindDescription:
     return KindDescription(
         name=schema.name,
         file_pattern=schema.file_pattern,
+        shape=schema.effective_shape(),
         template=schema.template,
         fields=[
             FieldDescription(

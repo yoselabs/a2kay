@@ -9,7 +9,7 @@ import pytest
 
 from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core.layout import VaultLayout
-from a2kay.core.schema import KindSchema
+from a2kay.core.schema import KindSchema, RelationSpec
 from a2kay.core.typed_errors import NotFoundError, ValidationError, VersionConflictError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.graph_store import GraphStore
@@ -177,3 +177,66 @@ def test_convert_allowed_changes_kind(tmp_path: Path) -> None:
     assert out.uri == "kay://entity/note/d1"
     assert (layout.vault_root / "Notes" / "d1.md").exists()
     assert not (layout.vault_root / "Drafts" / "d1.md").exists()
+
+
+def _register_container_and_leaf(router: EntityRouter, ontology: OntologyStore) -> None:
+    """A container kind that composes a child + can downgrade to a flat leaf kind."""
+    ontology.upsert(
+        KindSchema(
+            name="box",
+            file_pattern="Boxes/{id}-{slug}/README.md",
+            shape="container",
+            allowed_conversions=("flatbox",),
+            allowed_relations=(RelationSpec(name="item", kind="item", cardinality="0..n"),),
+        )
+    )
+    ontology.upsert(KindSchema(name="flatbox", file_pattern="FlatBoxes/{id}-{slug}.md", shape="leaf"))
+    # A child whose pattern nests under the parent folder → contained_in edge.
+    ontology.upsert(KindSchema(name="item", file_pattern="{parent_path}/items/{slug}.md", shape="leaf"))
+    router._validation.register(ontology.get("box"))
+    router._validation.register(ontology.get("flatbox"))
+    router._validation.register(ontology.get("item"))
+
+
+def test_container_to_leaf_blocked_while_children_exist(tmp_path: Path) -> None:
+    router, layout, ontology = _setup(tmp_path)
+    _register_container_and_leaf(router, ontology)
+    _run(router.create(kind="box", id="1", slug="b", frontmatter={"title": "B"}))
+    # A note contained in the box (child in the graph).
+    _run(router.create(kind="item", parent="1", slug="child", frontmatter={"title": "C"}))
+    with pytest.raises(ValidationError) as exc:
+        _run(router.convert(kind="box", id="1", new_kind="flatbox"))
+    assert exc.value.details["reason"] == "downgrade_not_childless"
+    # The source file is NOT relocated.
+    assert (layout.vault_root / "Boxes" / "1-b" / "README.md").exists()
+    assert not (layout.vault_root / "FlatBoxes" / "1-b.md").exists()
+
+
+def test_container_to_leaf_force_does_not_bypass_childless_guard(tmp_path: Path) -> None:
+    router, _, ontology = _setup(tmp_path)
+    _register_container_and_leaf(router, ontology)
+    _run(router.create(kind="box", id="1", slug="b", frontmatter={"title": "B"}))
+    _run(router.create(kind="item", parent="1", slug="child", frontmatter={"title": "C"}))
+    with pytest.raises(ValidationError) as exc:
+        _run(router.convert(kind="box", id="1", new_kind="flatbox", force=True))
+    assert exc.value.details["reason"] == "downgrade_not_childless"
+
+
+def test_container_to_leaf_allowed_when_childless(tmp_path: Path) -> None:
+    router, layout, ontology = _setup(tmp_path)
+    _register_container_and_leaf(router, ontology)
+    _run(router.create(kind="box", id="1", slug="b", frontmatter={"title": "B"}))
+    out = _run(router.convert(kind="box", id="1", new_kind="flatbox"))
+    assert out.uri == "kay://entity/flatbox/1"
+    assert (layout.vault_root / "FlatBoxes" / "1-b.md").exists()
+    assert not (layout.vault_root / "Boxes" / "1-b" / "README.md").exists()
+
+
+def test_leaf_to_container_convert_unaffected(tmp_path: Path) -> None:
+    router, layout, ontology = _setup(tmp_path)
+    ontology.upsert(KindSchema(name="flat", file_pattern="Flats/{id}-{slug}.md", shape="leaf", allowed_conversions=("cont",)))
+    ontology.upsert(KindSchema(name="cont", file_pattern="Conts/{id}-{slug}/README.md", shape="container"))
+    _run(router.create(kind="flat", id="1", slug="x", frontmatter={"title": "X"}))
+    out = _run(router.convert(kind="flat", id="1", new_kind="cont"))
+    assert out.uri == "kay://entity/cont/1"
+    assert (layout.vault_root / "Conts" / "1-x" / "README.md").exists()

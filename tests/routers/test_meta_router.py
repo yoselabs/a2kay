@@ -70,6 +70,15 @@ def test_ontology_section_lists_each_kind_once(tmp_path: Path) -> None:
     assert sorted(names) == sorted(ontology.names())
 
 
+def test_ontology_section_surfaces_shape(tmp_path: Path) -> None:
+    meta, *_ = _setup(tmp_path)
+    out = _run(meta.intro(sections=["ontology"]))
+    assert out.ontology is not None
+    by_name = {k.name: k for k in out.ontology}
+    assert by_name["project"].shape == "container"
+    assert by_name["adr"].shape == "leaf"
+
+
 def test_stats_sum_to_node_total_and_broken_refs(tmp_path: Path) -> None:
     meta, entity, _l, _o, graph = _setup(tmp_path)
     _run(entity.create(kind="project", id="1", slug="p", frontmatter={"title": "P"}))

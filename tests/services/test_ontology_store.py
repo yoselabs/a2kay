@@ -150,3 +150,28 @@ def test_field_without_form_metadata_is_tolerated(tmp_path: Path) -> None:
     field = fresh.get("note").fields[0]
     assert field.description is None
     assert field.widget_hint is None
+
+
+def test_declared_shape_round_trips(tmp_path: Path) -> None:
+    schema = KindSchema(name="area", file_pattern="Areas/{id}-{slug}/README.md", shape="container")
+    store = OntologyStore(dir_=tmp_path)
+    store.upsert(schema)
+    assert "shape: container" in (tmp_path / "area.yml").read_text(encoding="utf-8")
+
+    fresh = OntologyStore(dir_=tmp_path)
+    fresh.load()
+    assert fresh.get("area").shape == "container"
+
+
+def test_absent_shape_loads_as_none_and_infers(tmp_path: Path) -> None:
+    schema = KindSchema(name="note", file_pattern="Notes/{slug}.md")
+    store = OntologyStore(dir_=tmp_path)
+    store.upsert(schema)
+    # No shape declared → not emitted.
+    assert "shape:" not in (tmp_path / "note.yml").read_text(encoding="utf-8")
+
+    fresh = OntologyStore(dir_=tmp_path)
+    fresh.load()
+    loaded = fresh.get("note")
+    assert loaded.shape is None
+    assert loaded.effective_shape() == "leaf"

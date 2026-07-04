@@ -1,6 +1,7 @@
 name: timeline
 file_pattern: "{parent_path}/timeline.md"
 template: timeline.md
+shape: leaf
 fields:
   - name: title
     type: string

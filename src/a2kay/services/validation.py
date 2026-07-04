@@ -25,7 +25,7 @@ from jsonschema.protocols import Validator
 
 from a2kay.core.field_schema import field_schema, format_checker
 from a2kay.core.links import WIKILINK_RE
-from a2kay.core.schema import CheckName, KindSchema, Severity
+from a2kay.core.schema import CheckName, KindSchema, Severity, infer_shape
 
 DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "required_field": "warn",
@@ -35,6 +35,7 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "schema_drift": "warn",
     "frontmatter_parse": "block",  # always block, per spec
     "id_mismatch": "warn",  # path vs frontmatter id disagreement (ADR 0026); ratchet posture
+    "schema_shape_mismatch": "warn",  # declared shape ≠ file_pattern's implied shape (D-2); authoring error
 }
 ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
 
@@ -177,8 +178,25 @@ def check_pattern_shape(schema: KindSchema, all_schemas: list[KindSchema]) -> li
     return reasons
 
 
+def check_shape_mismatch(schema: KindSchema) -> list[str]:
+    """Reasons for a declared ``shape`` disagreeing with its ``file_pattern`` (D-2).
+
+    Only fires when ``shape`` is DECLARED (not ``None``). A declared shape MUST
+    equal the shape inferred from the pattern; a disagreement (e.g. ``shape: leaf``
+    on a ``…/README.md`` container pattern) is a ``schema_shape_mismatch`` finding
+    (warn-class: an authoring error, not a data-safety threat — effective behavior
+    still follows the pattern). An absent shape is inferred and never mismatches.
+    """
+    if schema.shape is None:
+        return []
+    inferred = infer_shape(schema.file_pattern)
+    if schema.shape == inferred:
+        return []
+    return [f"schema_shape_mismatch:declared={schema.shape} inferred={inferred}"]
+
+
 def schema_findings(schemas: dict[str, KindSchema]) -> list[SchemaFinding]:
-    """Whole-set ontology consistency findings (composition targets + pattern shape)."""
+    """Whole-set ontology consistency findings (composition targets + pattern shape + shape↔pattern)."""
     known = frozenset(schemas)
     all_list = list(schemas.values())
     findings: list[SchemaFinding] = []
@@ -187,6 +205,8 @@ def schema_findings(schemas: dict[str, KindSchema]) -> list[SchemaFinding]:
             findings.append(SchemaFinding(kind=name, check="composition_unknown_kind", reason=reason))  # noqa: PERF401
         for reason in check_pattern_shape(schema, all_list):
             findings.append(SchemaFinding(kind=name, check="pattern_cardinality_mismatch", reason=reason))  # noqa: PERF401
+        for reason in check_shape_mismatch(schema):
+            findings.append(SchemaFinding(kind=name, check="schema_shape_mismatch", reason=reason))  # noqa: PERF401
     return findings
 
 
@@ -451,5 +471,6 @@ __all__ = [
     "Warning",
     "check_composition_targets",
     "check_pattern_shape",
+    "check_shape_mismatch",
     "schema_findings",
 ]
