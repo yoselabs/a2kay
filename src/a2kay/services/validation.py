@@ -18,11 +18,15 @@ from __future__ import annotations
 import datetime as _dt
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Protocol
 
 from jsonschema import Draft202012Validator
 from jsonschema.protocols import Validator
+from ruamel.yaml import YAML
 
+from a2kay.core import file_pattern as fp
+from a2kay.core import frontmatter_io
 from a2kay.core.field_schema import field_schema, format_checker
 from a2kay.core.links import WIKILINK_RE
 from a2kay.core.schema import CheckName, KindSchema, Severity, infer_shape
@@ -38,6 +42,60 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "schema_shape_mismatch": "warn",  # declared shape ≠ file_pattern's implied shape (D-2); authoring error
 }
 ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
+
+_YAML = YAML(typ="rt")
+_YAML.preserve_quotes = True
+_YAML.indent(mapping=2, sequence=4, offset=2)
+
+# The ratchet baseline lives inside the vault's portable config dir (D-2), so it
+# git-versions and travels with the vault.
+BASELINE_RELPATH = ".a2kay/validation-baseline.yml"
+
+# The ratchet baseline maps a vault-relative path to the tuple of accepted,
+# pre-existing block-severity check names on that node (D-2).
+Baseline = dict[str, tuple[str, ...]]
+
+
+@dataclass(frozen=True)
+class GateViolation:
+    """A NEW block-severity violation surfaced by the sync-gate (D-1/D-2).
+
+    Identity is the pair ``(path, check)`` — message text may vary run to run, so
+    the baseline (and every equality here) keys on the stable pair only.
+    """
+
+    path: str
+    check: str
+
+
+def load_baseline(path: Path) -> Baseline:
+    """Load the ratchet baseline read-only; a missing file yields an empty map.
+
+    Never mutates ``path``. A malformed/empty file loads as empty (fail-open on
+    the ratchet: a broken baseline grandfathers nothing, so the gate stays strict).
+    """
+    if not path.exists():
+        return {}
+    with path.open("r", encoding="utf-8") as fh:
+        raw = _YAML.load(fh)
+    if not isinstance(raw, dict):
+        return {}
+    out: Baseline = {}
+    for rel, checks in raw.items():
+        if isinstance(checks, list):
+            out[str(rel)] = tuple(str(c) for c in checks)
+    return out
+
+
+def write_baseline(path: Path, mapping: dict[str, list[str]]) -> None:
+    """Overwrite the baseline file with ``mapping`` (D-3 seed/re-tighten).
+
+    Only the seed verb calls this; gate evaluation is strictly read-only.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    ordered = {rel: list(mapping[rel]) for rel in sorted(mapping)}
+    with path.open("w", encoding="utf-8") as fh:
+        _YAML.dump(ordered, fh)
 
 
 @dataclass(frozen=True)
@@ -287,11 +345,15 @@ class ValidationService:
         self,
         schemas: dict[str, KindSchema] | None = None,
         ref_resolver: RefResolver | None = None,
+        baseline_path: Path | None = None,
     ) -> None:
         self._schemas: dict[str, KindSchema] = dict(schemas or {})
         self._ref_resolver: RefResolver | None = ref_resolver
         # Per-kind compiled field validators (built lazily, invalidated on (de)register).
         self._validator_cache: dict[str, Validator] = {}
+        # Ratchet baseline path (D-2): read-only during gating; the seed verb (D-3)
+        # is the only writer. ``None`` disables grandfathering (everything is new).
+        self._baseline_path = baseline_path
 
     # --- registration & DI -------------------------------------------------
 
@@ -332,6 +394,80 @@ class ValidationService:
         """Whole-ontology composition/pattern findings over the registered schemas
         (ADR 0027 D-5/D-6). Reported as warnings by ``graph.validate_vault``."""
         return schema_findings(self._schemas)
+
+    # --- ratchet baseline + sync-gate (two-gate-validation) ----------------
+
+    def _baseline(self) -> Baseline:
+        """The current on-disk baseline, loaded read-only (empty when unwired)."""
+        if self._baseline_path is None:
+            return {}
+        return load_baseline(self._baseline_path)
+
+    def is_grandfathered(self, path: str, check: str) -> bool:
+        """True iff ``(path, check)`` is in the ratchet baseline (D-2).
+
+        Read-only: never mutates the baseline file.
+        """
+        return check in self._baseline().get(path, ())
+
+    def _resolve_kind(self, rel_path: str, frontmatter: dict[str, Any]) -> str | None:
+        """Resolve a vault-relative path + frontmatter to a kind name.
+
+        Uses the shared ``file_pattern.identify_kind`` rule (the single source of
+        truth the indexer and search index also use, so the gate can never drift
+        from them). When no pattern matches, fall back to a declared frontmatter
+        ``kind`` so the gate can still validate an off-pattern file that names a
+        known kind.
+        """
+        identified = fp.identify_kind(rel_path, frontmatter, self._schemas)
+        if identified is not None:
+            return identified[0]
+        declared = frontmatter.get("kind")
+        return declared if isinstance(declared, str) else None
+
+    def block_checks(self, rel_path: str, vault_root: Path) -> list[str]:
+        """Block-severity check names for a single on-disk node, NO baseline filter.
+
+        Public seed primitive (D-3): ``baseline_validation`` maps every vault path
+        to this, recording the *current* block violations. The gate (D-2) subtracts
+        the baseline on top; this returns the raw set.
+        """
+        return self._block_checks_for_path(rel_path, vault_root)
+
+    def _block_checks_for_path(self, rel_path: str, vault_root: Path) -> list[str]:
+        """Block-severity check names for a single on-disk node (no baseline filter).
+
+        Reads the file FROM DISK so an out-of-band edit is seen. An unparseable
+        frontmatter is a ``frontmatter_parse`` block (ALWAYS_BLOCK). A kind that
+        cannot be resolved falls through to ``validate_entity``'s unknown-kind path.
+        """
+        try:
+            doc = frontmatter_io.read(vault_root / rel_path)
+        except frontmatter_io.FrontmatterError:
+            return ["frontmatter_parse"]
+        except OSError:
+            return []
+        kind = self._resolve_kind(rel_path, doc.frontmatter)
+        if kind is None:
+            return []
+        result = self.validate_entity(kind, doc.frontmatter, doc.body)
+        return [e.check for e in result.errors]
+
+    def gate(self, paths: list[str], *, vault_root: Path) -> list[GateViolation]:
+        """Evaluate ``paths`` for NEW block-severity violations (D-1/D-2).
+
+        For each vault-relative path: read from disk, resolve kind, run
+        ``validate_entity``, keep only block-severity results, and drop any pair
+        already grandfathered by the baseline. Warn-severity is never returned.
+        """
+        baseline = self._baseline()
+        out: list[GateViolation] = []
+        for rel in paths:
+            grandfathered = baseline.get(rel, ())
+            out.extend(
+                GateViolation(path=rel, check=check) for check in self._block_checks_for_path(rel, vault_root) if check not in grandfathered
+            )
+        return out
 
     # --- validate_entity ---------------------------------------------------
 
@@ -459,10 +595,13 @@ def _iter_wikilinks(body: str) -> Iterable[tuple[int, str]]:
 
 __all__ = [
     "ALWAYS_BLOCK",
+    "BASELINE_RELPATH",
     "DEFAULT_SEVERITY",
+    "Baseline",
     "BrokenRef",
     "EntityRef",
     "Error",
+    "GateViolation",
     "RefResolver",
     "SchemaFinding",
     "ValidationResult",
@@ -472,5 +611,7 @@ __all__ = [
     "check_composition_targets",
     "check_pattern_shape",
     "check_shape_mismatch",
+    "load_baseline",
     "schema_findings",
+    "write_baseline",
 ]

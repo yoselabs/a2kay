@@ -18,7 +18,12 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from a2kay.core.schema import KindSchema
 
 PLACEHOLDER_RE = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_]*)(?::(\d+))?\}")
 
@@ -116,3 +121,45 @@ def reverse_match(pattern: str, path: str) -> dict[str, str] | None:
     if not match:
         return None
     return match.groupdict()
+
+
+def pattern_specificity(pattern: str) -> int:
+    """Count of literal (non-placeholder) characters in ``pattern``.
+
+    A pattern with more fixed structure constrains a path more tightly, so a path
+    that satisfies it is a stronger kind signal. Used to break multi-match ties
+    deterministically.
+    """
+    return len(PLACEHOLDER_RE.sub("", pattern))
+
+
+def identify_kind(
+    rel_path: str,
+    frontmatter: Mapping[str, Any],
+    schemas: Mapping[str, KindSchema],
+) -> tuple[str, dict[str, str]] | None:
+    """Return ``(kind_name, captures)`` for a vault-relative path, or ``None``.
+
+    The single deterministic path→kind rule shared by the indexer, the search
+    index, and the validation sync-gate (kept here so it cannot drift between
+    copies). Trust frontmatter ``kind`` first when its ``file_pattern`` matches
+    (lets users move files between kinds by editing frontmatter without renaming).
+    When frontmatter does not decide, pick among ALL matching patterns: most
+    specific (greatest literal-char count) wins, ties broken by kind name. Never
+    depends on schema registration (dict) order.
+    """
+    declared = frontmatter.get("kind")
+    if isinstance(declared, str) and declared in schemas:
+        match = reverse_match(schemas[declared].file_pattern, rel_path)
+        if match is not None:
+            return declared, match
+
+    candidates: list[tuple[int, str, dict[str, str]]] = []
+    for name, schema in schemas.items():
+        match = reverse_match(schema.file_pattern, rel_path)
+        if match is not None:
+            candidates.append((pattern_specificity(schema.file_pattern), name, match))
+    if not candidates:
+        return None
+    _, name, match = min(candidates, key=lambda c: (-c[0], c[1]))
+    return name, match

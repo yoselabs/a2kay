@@ -13,8 +13,9 @@ from typing import Any
 
 import pytest
 
-from a2kay.core.typed_errors import GitError
+from a2kay.core.typed_errors import GitError, SyncValidationError
 from a2kay.services import sync
+from a2kay.services.validation import GateViolation
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -158,6 +159,148 @@ def test_pull_only_never_pushes(tmp_path: Path) -> None:
 class _StubGraph:
     def all_nodes(self) -> list[Any]:
         return []
+
+
+class _NodeStub:
+    """A minimal graph node whose ``path`` lets ``path_to_node`` resolve it as an entity."""
+
+    def __init__(self, path: str) -> None:
+        self.path = path
+        self.kind = "note"
+        self.id = Path(path).stem
+        self.uri = f"kay://entity/note/{self.id}"
+
+
+class _GraphWithNode:
+    def __init__(self, *paths: str) -> None:
+        self._nodes = [_NodeStub(p) for p in paths]
+
+    def all_nodes(self) -> list[Any]:
+        return list(self._nodes)
+
+
+# --- sync-gate (two-gate-validation) ------------------------------------------
+
+
+def test_full_sync_with_new_violation_raises_and_commits_nothing(tmp_path: Path) -> None:
+    work, origin = _clone_with_remote(tmp_path)
+    (work / "Notes").mkdir()
+    (work / "Notes" / "bad.md").write_text("bad\n", encoding="utf-8")
+    head_before = _git(work, "rev-parse", "HEAD")
+    origin_before = _git(origin, "rev-parse", "HEAD")
+
+    def gate(paths: list[str]) -> list[GateViolation]:
+        return [GateViolation(path=paths[0], check="required_field")] if paths else []
+
+    try:
+        asyncio.run(
+            sync.synchronize(
+                work,
+                mode="full",
+                schemas={},
+                graph=_GraphWithNode("Notes/bad.md"),
+                reconcile=_noop_reconcile,
+                write_guard=_FakeGuard(),
+                gate=gate,
+            )
+        )
+        raise AssertionError("expected SyncValidationError")
+    except SyncValidationError as exc:
+        assert exc.details["violations"] == [{"path": "Notes/bad.md", "check": "required_field"}]
+
+    # NO commit: HEAD unchanged, tree still dirty, origin untouched.
+    assert _git(work, "rev-parse", "HEAD") == head_before
+    assert sync.sync_status(work)["clean"] is False
+    assert _git(origin, "rev-parse", "HEAD") == origin_before
+
+
+def test_full_sync_with_empty_gate_commits_as_before(tmp_path: Path) -> None:
+    work, origin = _clone_with_remote(tmp_path)
+    (work / "Notes").mkdir()
+    (work / "Notes" / "good.md").write_text("good\n", encoding="utf-8")
+    called: list[list[str]] = []
+
+    def gate(paths: list[str]) -> list[GateViolation]:
+        called.append(paths)
+        return []
+
+    out = asyncio.run(
+        sync.synchronize(
+            work,
+            mode="full",
+            schemas={},
+            graph=_GraphWithNode("Notes/good.md"),
+            reconcile=_noop_reconcile,
+            write_guard=_FakeGuard(),
+            gate=gate,
+            message="add good",
+        )
+    )
+    assert out["committed"] is True
+    assert out["pushed"] is True
+    assert called == [["Notes/good.md"]]  # the gate ran over the dirty entity paths
+    assert "add good" in _git(origin, "log", "--oneline")
+
+
+def test_gate_not_called_in_pull_only_mode(tmp_path: Path) -> None:
+    work, _ = _clone_with_remote(tmp_path)
+    (work / "local.md").write_text("local\n", encoding="utf-8")
+    called = False
+
+    def gate(paths: list[str]) -> list[GateViolation]:
+        nonlocal called
+        called = True
+        return []
+
+    asyncio.run(
+        sync.synchronize(
+            work, mode="pull-only", schemas={}, graph=_StubGraph(), reconcile=_noop_reconcile, write_guard=_FakeGuard(), gate=gate
+        )
+    )
+    assert called is False
+
+
+def test_gate_not_called_in_off_mode(tmp_path: Path) -> None:
+    work, _ = _clone_with_remote(tmp_path)
+    (work / "dirty.md").write_text("y\n", encoding="utf-8")
+    called = False
+
+    def gate(paths: list[str]) -> list[GateViolation]:
+        nonlocal called
+        called = True
+        return []
+
+    asyncio.run(
+        sync.synchronize(work, mode="off", schemas={}, graph=_StubGraph(), reconcile=_noop_reconcile, write_guard=_FakeGuard(), gate=gate)
+    )
+    assert called is False
+
+
+def test_gate_not_called_in_dry_run(tmp_path: Path) -> None:
+    work, _ = _clone_with_remote(tmp_path)
+    (work / "Notes").mkdir()
+    (work / "Notes" / "x.md").write_text("x\n", encoding="utf-8")
+    called = False
+
+    def gate(paths: list[str]) -> list[GateViolation]:
+        nonlocal called
+        called = True
+        return []
+
+    out = asyncio.run(
+        sync.synchronize(
+            work,
+            mode="full",
+            schemas={},
+            graph=_StubGraph(),
+            reconcile=_noop_reconcile,
+            write_guard=_FakeGuard(),
+            gate=gate,
+            dry_run=True,
+        )
+    )
+    assert called is False
+    assert out["committed"] is False
 
 
 def test_push_retry_absorbs_a_diverged_remote(tmp_path: Path) -> None:

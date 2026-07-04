@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any
 
 from a2kay.core import file_pattern as fp
 from a2kay.core import uri as kay_uri
-from a2kay.core.typed_errors import GitError, SyncConflictError
+from a2kay.core.typed_errors import GitError, SyncConflictError, SyncValidationError
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -31,6 +31,14 @@ if TYPE_CHECKING:
     from a2kay.core.schema import KindSchema
     from a2kay.core.write_guard import WriteGuard
     from a2kay.services.graph_store import GraphStore
+    from a2kay.services.validation import GateViolation
+
+    # The sync-gate (two-gate-validation D-1): an injected callback that, given the
+    # relative paths about to be committed, returns the NEW block-severity
+    # violations. ``sync.py`` never imports ``ValidationService`` — the AdminRouter
+    # builds the callback from its injected services, keeping this module pure git
+    # mechanics.
+    SyncGate = Callable[[list[str]], list[GateViolation]]
 
 _GIT = "git"
 _VALID_MODES = ("off", "pull-only", "full")
@@ -178,11 +186,23 @@ def _classify_conflicts(vault: Path, paths: list[str], schemas: dict[str, KindSc
     )
 
 
-def _dirty_nodes(vault: Path, schemas: dict[str, KindSchema], graph: GraphStore) -> list[dict[str, str]]:
+def _dirty_rels(vault: Path) -> list[str]:
     # -uall lists each untracked FILE (git otherwise collapses an untracked dir).
     out = run_git(vault, "status", "--porcelain", "-uall", check=False)
-    rels = [ln[3:].strip() for ln in out.splitlines() if ln.strip()]
-    return [n for n in (path_to_node(r, schemas, graph) for r in rels) if n is not None]
+    return [ln[3:].strip() for ln in out.splitlines() if ln.strip()]
+
+
+def _dirty_nodes(vault: Path, schemas: dict[str, KindSchema], graph: GraphStore) -> list[dict[str, str]]:
+    return [n for n in (path_to_node(r, schemas, graph) for r in _dirty_rels(vault)) if n is not None]
+
+
+def _dirty_entity_paths(vault: Path, schemas: dict[str, KindSchema], graph: GraphStore) -> list[str]:
+    """Vault-relative paths of dirty files that resolve to an entity node.
+
+    The sync-gate evaluates exactly these (non-entity dirt — attachments, config —
+    is never gated). Path identity is what the gate needs; node identity is not.
+    """
+    return [r for r in _dirty_rels(vault) if path_to_node(r, schemas, graph) is not None]
 
 
 def _default_message() -> str:
@@ -197,6 +217,7 @@ async def synchronize(
     graph: GraphStore,
     reconcile: Callable[[], Awaitable[Any]],
     write_guard: WriteGuard,
+    gate: SyncGate | None = None,
     message: str | None = None,
     dry_run: bool = False,
 ) -> dict[str, Any]:
@@ -240,6 +261,10 @@ async def synchronize(
         return result
 
     if mode == "full" and not sync_status(vault)["clean"]:
+        # Sync-gate (D-1): validate the dirty entity nodes we are about to commit
+        # BEFORE committing. A new block-severity violation aborts the sync with a
+        # typed error and commits nothing — there is no force path (D-5).
+        _run_gate(vault, schemas, graph, gate)
         async with write_guard:
             run_git(vault, "add", "-A")
             run_git(vault, "commit", "-m", message or _default_message())
@@ -263,6 +288,26 @@ async def synchronize(
         result["pushed"] = True
 
     return result
+
+
+def _run_gate(vault: Path, schemas: dict[str, KindSchema], graph: GraphStore, gate: SyncGate | None) -> None:
+    """Run the sync-gate over the dirty entity paths; raise on any new violation (D-1).
+
+    No gate injected or no dirty entity nodes → nothing to gate. A non-empty result
+    aborts with a typed ``SyncValidationError`` (no commit, no force path).
+    """
+    if gate is None:
+        return
+    dirty_paths = _dirty_entity_paths(vault, schemas, graph)
+    if not dirty_paths:
+        return
+    violations = gate(dirty_paths)
+    if violations:
+        raise SyncValidationError(
+            "sync blocked: new block-severity validation violations; fix the node(s) or edit the baseline",
+            retryable=False,
+            details={"violations": [{"path": v.path, "check": v.check} for v in violations]},
+        )
 
 
 def _push_with_retry(vault: Path, schemas: dict[str, KindSchema], graph: GraphStore) -> None:

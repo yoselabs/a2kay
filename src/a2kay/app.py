@@ -99,7 +99,11 @@ def build_components(
     graph = GraphStore.open(layout.graph_db)
     audit = AuditStore.open(layout.audit_db)
     search = SearchStore.open(layout.search_db)
-    validation = ValidationService(schemas=ontology_store.schemas, ref_resolver=graph)
+    validation = ValidationService(
+        schemas=ontology_store.schemas,
+        ref_resolver=graph,
+        baseline_path=layout.dot_a2kay / "validation-baseline.yml",
+    )
     # First-light index so reads have backlinks and child-creates can resolve parents.
     # The search index is NOT built here — it lazily builds on first `search` to
     # keep cold start fast (ADR 0023 / a2kay-search design D6).
@@ -127,7 +131,14 @@ def build_components(
     )
     graph_router = GraphRouter(graph=graph, validation=validation, vault=layout.vault_root)
     admin_router = AdminRouter(
-        layout=layout, ontology=ontology_store, graph=graph, audit=audit, search=search, events=events, write_guard=write_guard
+        layout=layout,
+        ontology=ontology_store,
+        graph=graph,
+        audit=audit,
+        search=search,
+        events=events,
+        write_guard=write_guard,
+        validation=validation,
     )
     meta_router = MetaRouter(layout=layout, ontology=ontology_store, graph=graph, write_guard=write_guard)  # 5th of ≤6 (ADR 0015)
     search_router = SearchRouter(layout=layout, ontology=ontology_store, store=search)  # 6th of ≤6 (ADR 0023)

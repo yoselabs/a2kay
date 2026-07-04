@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import stat
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -27,12 +28,14 @@ from a2kay.core.links import WIKILINK_RE
 from a2kay.core.typed_errors import NotFoundError
 from a2kay.core.write_guard import WriteGuard
 from a2kay.routers.responses import (
+    BaselineResult,
     ExportResult,
     HealthResult,
     InstanceInfo,
     JobRunReport,
     JobStatusReport,
     JobSummary,
+    PrecommitHookResult,
     ProfileResult,
     ProfileSetResult,
     ReconcileResult,
@@ -49,6 +52,7 @@ from a2kay.services.jobs import run_job as run_job_svc
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.trust import TrustStore
 from a2kay.services.reconciler import reconcile as run_reconcile
+from a2kay.services.validation import GateViolation, write_baseline
 
 if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
@@ -56,10 +60,26 @@ if TYPE_CHECKING:
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.services.search.index import SearchStore
+    from a2kay.services.validation import ValidationService
 
 # Operator verbs: CLI-only. a2kit 0.43's `surfaces=("cli",)` is the real
 # operator surface — off the MCP (claude.ai agent) surface AND off the HTTP API.
 _CLI: tuple[str, ...] = ("cli",)
+
+# POSIX-sh pre-commit hook (two-gate-validation D-4). It sets A2KAY_VAULT to the
+# repo root (unless the operator overrode it) and shells to the a2kay gate
+# entrypoint, which validates the staged files and exits non-zero on a new
+# block-severity violation. Kept minimal + portable; a platform without sh simply
+# relies on `synchronize` as the gate.
+_PRECOMMIT_HOOK = """\
+#!/bin/sh
+# a2kay pre-commit gate (two-gate-validation). Installed by
+# `a2kay admin install-precommit-hook`. Blocks a commit that introduces a NEW
+# block-severity validation violation (one not in .a2kay/validation-baseline.yml).
+: "${A2KAY_VAULT:=$(git rev-parse --show-toplevel)}"
+export A2KAY_VAULT
+exec python3 -m a2kay.cli.precommit
+"""
 
 
 class AdminRouter(a2kit.Router):
@@ -75,6 +95,7 @@ class AdminRouter(a2kit.Router):
         search: SearchStore | None = None,
         events: ChangeEventBus | None = None,
         write_guard: WriteGuard | None = None,
+        validation: ValidationService | None = None,
     ) -> None:
         super().__init__()
         self._layout = layout
@@ -82,6 +103,13 @@ class AdminRouter(a2kit.Router):
         self._graph = graph
         self._audit_store = audit
         self._search = search
+        # The single ValidationService instance (ADR 0006/0008). The sync-gate
+        # (two-gate-validation D-1) is built from it in ``synchronize``; the
+        # baseline-seed verb (D-3) reuses it to compute current block violations.
+        # Optional so unit tests that don't exercise the gate can omit it (the gate
+        # is simply not injected, and sync proceeds ungated — save-time validation
+        # still guards the mediated path).
+        self._validation = validation
         # The shared single-writer guard (a2kay-sync): the synchronize commit
         # snapshot holds it so it never captures a torn write. Default-construct a
         # private one when unwired (unit tests) — still serializes within the call.
@@ -172,6 +200,17 @@ class AdminRouter(a2kit.Router):
         an optional ``message`` for the commit. Gated by ``A2KAY_SYNC_MODE``
         (off / pull-only / full).
         """
+        # Sync-gate (two-gate-validation D-1): a callback over the injected
+        # ValidationService. sync.py never imports it — the router closes over the
+        # service + vault root here. Unwired (no validation) → no gate.
+        gate = None
+        if self._validation is not None:
+            validation = self._validation
+            vault_root = self._layout.vault_root
+
+            def gate(paths: list[str]) -> list[GateViolation]:
+                return validation.gate(paths, vault_root=vault_root)
+
         out = await sync_svc.synchronize(
             self._layout.vault_root,
             mode=sync_svc.current_mode(),
@@ -179,6 +218,7 @@ class AdminRouter(a2kit.Router):
             graph=self._graph,
             reconcile=self.reconcile,
             write_guard=self._write_guard,
+            gate=gate,
             message=message,
             dry_run=dry_run,
         )
@@ -194,6 +234,52 @@ class AdminRouter(a2kit.Router):
             ahead=out.get("ahead", 0),
             behind=out.get("behind", 0),
         )
+
+    @a2kit.write(surfaces=_CLI)
+    @audited("admin.baseline_validation")
+    async def baseline_validation(self) -> BaselineResult:
+        """Seed / re-tighten the ratchet baseline (two-gate-validation D-3, CLI-only).
+
+        Scans the whole vault, computes every current block-severity violation, and
+        OVERWRITES ``.a2kay/validation-baseline.yml`` with the full ``path -> checks``
+        map. Run once to accept a messy vault, and again after a cleanup to drop
+        entries that no longer apply. An operator act, never an agent act.
+        """
+        vault = self._layout.vault_root
+        mapping: dict[str, list[str]] = {}
+        if self._validation is not None:
+            for path in iter_indexable(vault):
+                rel = str(path.relative_to(vault))
+                checks = self._validation.block_checks(rel, vault)
+                if checks:
+                    mapping[rel] = checks
+        baseline_path = self._layout.dot_a2kay / "validation-baseline.yml"
+        write_baseline(baseline_path, mapping)
+        return BaselineResult(
+            path=str(baseline_path.relative_to(vault)) if baseline_path.is_relative_to(vault) else str(baseline_path),
+            nodes=len(mapping),
+            checks=sum(len(v) for v in mapping.values()),
+        )
+
+    @a2kit.write(surfaces=_CLI)
+    @audited("admin.install_precommit_hook")
+    async def install_precommit_hook(self) -> PrecommitHookResult:
+        """Install a ``.git/hooks/pre-commit`` gate (two-gate-validation D-4, CLI-only).
+
+        Writes an executable POSIX-sh hook that runs the a2kay gate over the staged
+        files and exits non-zero on a new block-severity violation, so a ``git commit``
+        outside ``synchronize`` is also caught locally. This is the ONLY verb that
+        writes into ``.git/``; a2kay never touches it implicitly.
+        """
+        vault = self._layout.vault_root
+        git_dir = sync_svc.run_git(vault, "rev-parse", "--git-dir", check=False).strip()
+        base = Path(git_dir)
+        hooks_dir = (base if base.is_absolute() else vault / base) / "hooks"
+        hooks_dir.mkdir(parents=True, exist_ok=True)
+        hook = hooks_dir / "pre-commit"
+        hook.write_text(_PRECOMMIT_HOOK, encoding="utf-8")
+        hook.chmod(hook.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        return PrecommitHookResult(path=".git/hooks/pre-commit", installed=True)
 
     @a2kit.list_("ts", "verb", "principal", "result", "latency_ms", surfaces=_CLI)
     @audited("admin.audit_log")
@@ -361,6 +447,8 @@ class AdminRouter(a2kit.Router):
         reindex,
         reconcile,
         synchronize,
+        baseline_validation,
+        install_precommit_hook,
         audit_log,
         profile_get,
         profile_set,

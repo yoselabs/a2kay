@@ -13,7 +13,7 @@ from typing import Any
 from a2kay.app import build_app
 from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core.layout import VaultLayout
-from a2kay.core.typed_errors import GitError
+from a2kay.core.typed_errors import GitError, SyncValidationError
 from a2kay.routers.admin import AdminRouter
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.graph_store import GraphStore
@@ -35,9 +35,9 @@ def _setup(tmp_path: Path) -> tuple[AdminRouter, EntityRouter, VaultLayout, Path
     ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
     ontology.load()
     graph = GraphStore.open(layout.graph_db)
-    validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
+    validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph, baseline_path=layout.dot_a2kay / "validation-baseline.yml")
     entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
-    admin = AdminRouter(layout=layout, ontology=ontology, graph=graph)
+    admin = AdminRouter(layout=layout, ontology=ontology, graph=graph, validation=validation)
     # Make the vault a git repo wired to a bare remote.
     origin = tmp_path / "origin.git"
     origin.mkdir()
@@ -113,6 +113,56 @@ def test_synchronize_is_on_the_mcp_surface(tmp_path: Path) -> None:
     tools = {t.name: t for t in app.tools() if t.router.slug == "admin"}
     assert "admin_synchronize" in tools
     assert "mcp" in tools["admin_synchronize"].expose
+
+
+def _break_frontmatter(vault: Path, rel: str) -> None:
+    """Out-of-band edit that corrupts a node's YAML frontmatter (frontmatter_parse block)."""
+    (vault / rel).parent.mkdir(parents=True, exist_ok=True)
+    (vault / rel).write_text("---\nkind: note\ntitle: [broken\n", encoding="utf-8")  # unclosed fence
+
+
+def test_synchronize_blocks_on_out_of_band_new_violation(tmp_path: Path, monkeypatch: Any) -> None:
+    monkeypatch.setenv("A2KAY_SYNC_MODE", "full")
+    admin, _entity, layout, origin = _setup(tmp_path)
+    _break_frontmatter(layout.vault_root, "Notes/rotten.md")
+    head_before = _git(layout.vault_root, "rev-parse", "HEAD")
+    origin_before = _git(origin, "rev-parse", "HEAD")
+
+    try:
+        _run(admin.synchronize())
+        raise AssertionError("expected SyncValidationError")
+    except SyncValidationError as exc:
+        pairs = {(v["path"], v["check"]) for v in exc.details["violations"]}
+        assert ("Notes/rotten.md", "frontmatter_parse") in pairs
+
+    # Nothing committed or pushed; the working tree is left dirty.
+    assert _git(layout.vault_root, "rev-parse", "HEAD") == head_before
+    assert _git(origin, "rev-parse", "HEAD") == origin_before
+    assert sync_status_dirty(layout.vault_root)
+
+
+def sync_status_dirty(vault: Path) -> bool:
+    return bool(_git(vault, "status", "--porcelain").strip())
+
+
+def test_baseline_validation_grandfathers_and_unblocks_sync(tmp_path: Path, monkeypatch: Any) -> None:
+    monkeypatch.setenv("A2KAY_SYNC_MODE", "full")
+    admin, _entity, layout, origin = _setup(tmp_path)
+    _break_frontmatter(layout.vault_root, "Notes/rotten.md")
+
+    # Seed the baseline: accept the current messy state.
+    res = _run(admin.baseline_validation())
+    assert res.nodes == 1
+    assert res.checks >= 1
+    baseline_file = layout.dot_a2kay / "validation-baseline.yml"
+    assert baseline_file.exists()
+    assert "Notes/rotten.md" in baseline_file.read_text(encoding="utf-8")
+
+    # A sync of that same (still-broken) node is no longer blocked.
+    out = _run(admin.synchronize(message="commit grandfathered"))
+    assert out.committed is True
+    assert out.pushed is True
+    assert "commit grandfathered" in _git(origin, "log", "--oneline")
 
 
 def test_gitignore_excludes_distilled_overlays(tmp_path: Path) -> None:

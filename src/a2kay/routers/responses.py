@@ -136,6 +136,22 @@ class SyncResult(BaseModel):
     behind: int = 0
 
 
+class BaselineResult(BaseModel):
+    """Outcome of `admin.baseline_validation` (two-gate-validation D-3): the
+    ratchet baseline was (re)written with the vault's current block violations."""
+
+    path: str
+    nodes: int = 0
+    checks: int = 0
+
+
+class PrecommitHookResult(BaseModel):
+    """Outcome of `admin.install_precommit_hook` (two-gate-validation D-4)."""
+
+    path: str
+    installed: bool = False
+
+
 class DeleteResult(BaseModel):
     deleted: str
     dangling_referrers: list[str] = []

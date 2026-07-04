@@ -122,6 +122,15 @@ class SyncConflictError(A2KayError):
     kind: ClassVar[str] = "policy"
 
 
+class SyncValidationError(A2KayError):
+    """The sync-gate found a NEW block-severity violation in a node about to be
+    committed (two-gate-validation D-1). ``details`` carries ``violations`` (each
+    ``{path, check}``) so the caller can name the offending node/check. Nothing is
+    committed; there is no force path — fix the node or edit the baseline."""
+
+    kind: ClassVar[str] = "policy"
+
+
 class NoProviderError(A2KayError):
     """A job needs an LLM but no provider is configured."""
 

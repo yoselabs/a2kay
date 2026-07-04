@@ -45,45 +45,10 @@ class IndexStats:
     pending_edges: int
 
 
-def _pattern_specificity(pattern: str) -> int:
-    """Literal-character count of a file_pattern (placeholders stripped).
-
-    A pattern with more fixed structure constrains a path more tightly, so a
-    path that satisfies it is a stronger kind signal. Used to break multi-match
-    ties deterministically.
-    """
-    return len(fp.PLACEHOLDER_RE.sub("", pattern))
-
-
-def _identify_kind(
-    rel_path: str,
-    frontmatter: dict[str, Any],
-    schemas: dict[str, KindSchema],
-) -> tuple[str, dict[str, str]] | None:
-    """Return ``(kind_name, captures)`` for a path, or ``None``.
-
-    Trust frontmatter ``kind`` first when its file_pattern matches (lets users
-    move files between kinds by editing frontmatter without renaming). When
-    frontmatter does not decide, pick deterministically among ALL matching
-    patterns: most specific (greatest literal-char count) wins, ties broken by
-    kind name. This never depends on schema registration (dict) order.
-    """
-    declared = frontmatter.get("kind")
-    if isinstance(declared, str) and declared in schemas:
-        match = fp.reverse_match(schemas[declared].file_pattern, rel_path)
-        if match is not None:
-            return declared, match
-
-    candidates: list[tuple[int, str, dict[str, str]]] = []
-    for name, schema in schemas.items():
-        match = fp.reverse_match(schema.file_pattern, rel_path)
-        if match is not None:
-            candidates.append((_pattern_specificity(schema.file_pattern), name, match))
-    if not candidates:
-        return None
-    # Most specific first (-specificity ascending), then lexicographic kind name.
-    _, name, match = min(candidates, key=lambda c: (-c[0], c[1]))
-    return name, match
+# Path→kind identification lives in ``core/file_pattern`` (the single source of
+# truth for entity paths) so the indexer, the search index, and the validation
+# sync-gate cannot drift. Re-exported here under its historical name.
+_identify_kind = fp.identify_kind
 
 
 def _entity_uri(kind: str, id_: str) -> str:
