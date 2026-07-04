@@ -14,6 +14,10 @@ from typing import Any
 
 from pydantic import BaseModel
 
+# Alias so ``DownloadResult.bytes`` (a field named ``bytes``, which shadows the
+# builtin once it has a default) keeps a resolvable type annotation.
+_Bytes = bytes
+
 # --- ontology ---------------------------------------------------------------
 
 
@@ -174,8 +178,18 @@ class UploadResult(BaseModel):
 
 
 class DownloadResult(BaseModel):
+    # ``filename`` is the legacy field (kept for back-compat with existing
+    # callers); ``name`` is the attachment's recorded name (entity-attachments).
+    # For ``format="bytes"`` (B1) ``bytes`` carries the raw payload. ``format="link"``
+    # is reserved for a later served-retrieval change: it returns an empty payload
+    # with ``not_implemented=True`` (no bytes ever base64'd through the model).
     filename: str
-    bytes: bytes
+    name: str = ""
+    media_type: str | None = None
+    not_implemented: bool = False
+    # ``bytes`` shadows the builtin in the class namespace once it carries a
+    # default, so annotate it through an alias to keep the type resolvable.
+    bytes: _Bytes = b""
 
 
 # --- graph ------------------------------------------------------------------

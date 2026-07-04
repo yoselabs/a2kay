@@ -25,13 +25,15 @@ from a2kit.packages.formatter.response import Page
 from pydantic import BaseModel
 
 from a2kay import conversion
+from a2kay.core import attachments as att
 from a2kay.core import file_pattern as fp
 from a2kay.core import frontmatter_io, version
 from a2kay.core.audit_middleware import audited
 from a2kay.core.events import ChangeEvent, ChangeEventBus, ChangeOp
 from a2kay.core.frontmatter_io import Document
-from a2kay.core.typed_errors import NoAttachmentError, NotFoundError, UploadModeError, ValidationError
+from a2kay.core.typed_errors import NotFoundError, UploadModeError, ValidationError
 from a2kay.core.write_guard import WriteGuard, serialized_write
+from a2kay.routers._entity_attachments import AttachmentHelpers
 from a2kay.routers._entity_helpers import EntityHelpers, now_iso
 from a2kay.routers.responses import (
     ConvertResult,
@@ -76,7 +78,7 @@ _CLI: tuple[str, ...] = ("cli",)
 _SPOKE: tuple[str, ...] = ("cli", "api")
 
 
-class EntityRouter(EntityHelpers, a2kit.Router):
+class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
     slug = "entity"
 
     def __init__(
@@ -221,6 +223,10 @@ class EntityRouter(EntityHelpers, a2kit.Router):
         frontmatter: dict[str, Any] | None = None,
         body: str | None = None,
         args: dict[str, Any] | None = None,
+        file: bytes | None = None,
+        attachment_name: str | None = None,
+        attachment_media_type: str | None = None,
+        attachment_role: str = "supporting",
     ) -> CreateResult:
         schema = self._schema(kind)
         # Auto-mint (lean-mcp-surface D-2): when no id is supplied and the kind's
@@ -243,9 +249,12 @@ class EntityRouter(EntityHelpers, a2kit.Router):
         if path.exists() or self._graph.get_node(self._uri(kind, entity_id)) is not None:
             raise ValidationError(f"id_exists: {kind}/{entity_id}", details={"reason": "id_exists"})
 
+        self._require_attachment_name(file=file, attachment_name=attachment_name)
         doc = self._compose_document(schema, kind=kind, entity_id=entity_id, frontmatter=frontmatter, body=body)
         self._validate_or_raise(kind, doc)
         frontmatter_io.write(path, doc)
+        if file is not None and attachment_name is not None:
+            self._attach(path, file=file, attachment_name=attachment_name, media_type=attachment_media_type, role=attachment_role)
 
         emitted = self._emit_companions(schema, parent_dir=path.parent)
         self._reindex()
@@ -255,8 +264,10 @@ class EntityRouter(EntityHelpers, a2kit.Router):
         return CreateResult(
             uri=uri,
             id=entity_id,
+            # Recompute from disk so the returned version reflects any attachment
+            # frontmatter appended after the initial write.
             path=str(path.relative_to(self._vault)),
-            version=version.compute_version(doc),
+            version=version.version_of_file(path),
             emitted=emitted,
         )
 
@@ -272,7 +283,12 @@ class EntityRouter(EntityHelpers, a2kit.Router):
         body: str | None = None,
         if_version: str | None = None,
         force: bool = False,
+        file: bytes | None = None,
+        attachment_name: str | None = None,
+        attachment_media_type: str | None = None,
+        attachment_role: str = "supporting",
     ) -> WriteResult:
+        self._require_attachment_name(file=file, attachment_name=attachment_name)
         path = self._existing_path(kind, id)
 
         # Editing a source stub's body is warn-class: the binary remains truth.
@@ -296,11 +312,15 @@ class EntityRouter(EntityHelpers, a2kit.Router):
             who=self._instance,
             when_iso=now_iso(),
         )
+        result_version = outcome.version
+        if file is not None and attachment_name is not None:
+            self._attach(path, file=file, attachment_name=attachment_name, media_type=attachment_media_type, role=attachment_role)
+            result_version = version.version_of_file(path)
         self._reindex()
         self._search_update(changed=[str(path.relative_to(self._vault))])
         uri = self._uri(kind, id)
         self._publish_change(kind=kind, entity_id=id, uri=uri, op="updated")
-        return WriteResult(uri=uri, path=str(path.relative_to(self._vault)), version=outcome.version, warnings=warnings)
+        return WriteResult(uri=uri, path=str(path.relative_to(self._vault)), version=result_version, warnings=warnings)
 
     @a2kit.write(surfaces=_SPOKE)
     @audited("entity.write_distilled")
@@ -535,18 +555,31 @@ class EntityRouter(EntityHelpers, a2kit.Router):
             engine=result.engine,
         )
 
-    @a2kit.read(surfaces=_CLI)
+    @a2kit.read()
     @audited("entity.download")
-    async def download(self, *, kind: str, id: str) -> DownloadResult:
+    async def download(self, *, kind: str, id: str, name: str | None = None, format: str = "bytes") -> DownloadResult:
+        """Return an attachment of ``(kind, id)``, node-scoped and vault-confined.
+
+        With ``name`` returns that attachment; without, the sole attachment, else
+        ``ambiguous_attachment``. Resolves through the new ``attachments`` list and
+        falls back to the legacy single ``attachment`` field for old upload stubs.
+        The resolved path is ``resolve_within``-checked against the vault root
+        BEFORE any read, so a ``..``-bearing or absolute reference is refused with
+        ``attachment_out_of_bounds`` (closing the traversal). ``format="bytes"``
+        returns the bytes; ``format="link"`` is reserved (``not_implemented``).
+        """
+        if format == "link":
+            return DownloadResult(filename=name or "", name=name or "", not_implemented=True)
+        if format != "bytes":
+            raise ValidationError(f"unknown download format: {format!r}", details={"reason": "invalid_format"})
+
         path = self._existing_path(kind, id)
         doc = frontmatter_io.read(path)
-        attachment = doc.frontmatter.get("attachment")
-        if not attachment:
-            raise NoAttachmentError(f"no_attachment: {kind}/{id}", details={"reason": "no_attachment"})
-        bin_path = (path.parent / str(attachment)).resolve()
+        chosen_name, ref, media_type = self._select_attachment(kind, id, doc, path, name)
+        bin_path = att.resolve_within(self._vault, ref)
         if not bin_path.is_file():
-            raise NotFoundError(f"attachment binary missing: {attachment}")
-        return DownloadResult(filename=bin_path.name, bytes=bin_path.read_bytes())
+            raise NotFoundError(f"attachment binary missing: {ref}")
+        return DownloadResult(filename=bin_path.name, name=chosen_name, bytes=bin_path.read_bytes(), media_type=media_type)
 
     tools = (read, create, update, delete, move, list_, write_distilled, convert, upload, download)
 

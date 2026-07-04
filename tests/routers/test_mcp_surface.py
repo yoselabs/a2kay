@@ -1,8 +1,10 @@
 """The lean MCP surface invariant (lean-mcp-surface, mcp-surface capability).
 
-Pins the agent-facing MCP tool set to exactly ten so an accidental re-exposure
-(or a dropped demotion) fails CI. Reads a2kit's surface metadata off each
-router's ``tools`` tuple.
+Pins the agent-facing MCP tool set to exactly eleven so an accidental
+re-exposure (or a dropped demotion) fails CI. ``download`` rejoins the surface
+(entity-attachments): it is node-scoped and vault-boundary-checked, so it is safe
+on the agent surface. Reads a2kit's surface metadata off each router's ``tools``
+tuple.
 """
 
 from __future__ import annotations
@@ -17,7 +19,7 @@ from a2kay.routers.search import SearchRouter
 _ROUTERS = (EntityRouter, GraphRouter, MetaRouter, OntologyRouter, SearchRouter, AdminRouter)
 
 _EXPECTED_MCP = frozenset(
-    {"create", "update", "delete", "move", "read", "search", "query", "validate_vault", "sync", "intro"},
+    {"create", "update", "delete", "move", "read", "search", "query", "validate_vault", "sync", "intro", "download"},
 )
 
 
@@ -32,14 +34,14 @@ def _surface_split() -> tuple[set[str], set[str]]:
     return mcp, cli
 
 
-def test_mcp_surface_is_exactly_the_lean_ten() -> None:
+def test_mcp_surface_is_exactly_the_lean_eleven() -> None:
     mcp, _ = _surface_split()
     assert mcp == set(_EXPECTED_MCP), f"MCP surface drifted: extra={sorted(mcp - _EXPECTED_MCP)} missing={sorted(_EXPECTED_MCP - mcp)}"
 
 
 def test_operator_verbs_are_cli_only() -> None:
     mcp, cli = _surface_split()
-    for verb in ("convert", "reconcile", "list_kinds", "backlinks", "contains", "upload", "download"):
+    for verb in ("convert", "reconcile", "list_kinds", "backlinks", "contains", "upload"):
         assert verb in cli, f"{verb} should be CLI-only"
         assert verb not in mcp, f"{verb} must not be MCP-visible"
 
