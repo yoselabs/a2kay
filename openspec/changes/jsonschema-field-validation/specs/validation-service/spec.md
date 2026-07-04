@@ -39,13 +39,14 @@ The system SHALL expose `ValidationService.validate_entity(kind, frontmatter, bo
 
 ### Requirement: Kind fields compile to a JSON Schema
 
-The system SHALL compile a kind's `FieldSpec` list to a JSON Schema object (`{type: object, properties, required}`) using a fixed type mapping: `string`→`{type:string}`, `int`→`{type:integer}`, `bool`→`{type:boolean}`, `datetime`→`{type:string, format:date-time}`, `list[string]`→`{type:array, items:{type:string}}`. A field with `required=True` is added to the schema's `required` array. A field declaring `enum` compiles that to the JSON Schema `enum` constraint. Validation uses the `jsonschema` library with a format checker enabled so `date-time` is enforced.
+The system SHALL compile a kind's `FieldSpec` list to a JSON Schema object (`{type: object, properties, required}`) using a fixed type mapping: `string`→`{type:string}`, `int`→`{type:integer}`, `bool`→`{type:boolean}`, `datetime`→`{type:string, anyOf:[{format:date},{format:date-time}]}`, `list[string]`→`{type:array, items:{type:string}}`. A field with `required=True` is added to the schema's `required` array. A field declaring `enum` compiles that to the JSON Schema `enum` constraint. Validation uses the `jsonschema` library with a shared `FormatChecker`. The `datetime` type accepts **either** a bare ISO date (`2026-04-27`) **or** a full ISO date-time (`2026-04-27T10:00:00Z`) — the real KB stores bare dates (e.g. adr `date:`), so a strict date-time-only mapping would false-warn on every ADR. Because `jsonschema`'s built-in `date-time` format check requires an optional dependency and is otherwise a silent no-op, the system registers its **own** `date-time` checker (via `datetime.fromisoformat`) so the format is actually enforced and never silently absent.
 
 #### Scenario: Required and typed properties compile
 
 - **GIVEN** kind `project` declares required `title: string` and optional `created: datetime`
 - **WHEN** its field JSON Schema is compiled
-- **THEN** the schema has `properties.title.type = "string"`, `properties.created.format = "date-time"`, and `required` includes `title` but not `created`
+- **THEN** the schema has `properties.title.type = "string"`, `required` includes `title` but not `created`
+- **AND** `properties.created` accepts both a bare ISO date and a full ISO date-time (via `anyOf` of the `date` and `date-time` formats), while rejecting a non-date string
 
 #### Scenario: Enum compiles to a value constraint
 

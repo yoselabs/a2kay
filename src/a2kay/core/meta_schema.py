@@ -1,0 +1,74 @@
+"""The meta-schema: a packaged JSON Schema that validates a *kind definition*.
+
+Change 2 (`jsonschema-field-validation`, design D-3, §7 item 9). This is a2kay's
+fixed bootstrap axiom — it ships in the package, never in a vault, so a vault cannot
+weaken its own invariants. It validates the structure of a kind YAML: the ``fields``
+list (each item has a ``name``; an optional ``type`` from the allowed token set; an
+optional non-empty ``enum``) and relation ``cardinality`` tokens where present. Other
+keys pass through (the meta-schema is deliberately not exhaustive over the whole schema).
+
+The 10 bootstrap kinds are the conformance fixture: they MUST all pass.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from jsonschema import Draft202012Validator
+
+from a2kay.core.field_schema import ALLOWED_TYPE_TOKENS
+from a2kay.core.schema import CARDINALITY_TOKENS
+
+_relation_item: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "name": {"type": "string"},
+        "kind": {"type": ["string", "null"]},
+        "cardinality": {"enum": sorted(CARDINALITY_TOKENS)},
+    },
+}
+
+META_SCHEMA: dict[str, Any] = {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "required": ["name", "file_pattern"],
+    "properties": {
+        "name": {"type": "string"},
+        "file_pattern": {"type": "string"},
+        "fields": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                    "name": {"type": "string"},
+                    # ``type`` is optional (FieldSpec defaults to "string"); when
+                    # present it MUST be an allowed token.
+                    "type": {"enum": sorted(ALLOWED_TYPE_TOKENS)},
+                    "required": {"type": "boolean"},
+                    "enum": {"type": "array", "minItems": 1},
+                },
+            },
+        },
+        "required_relations": {"type": "array", "items": _relation_item},
+        "allowed_relations": {"type": "array", "items": _relation_item},
+    },
+}
+
+_META_VALIDATOR = Draft202012Validator(META_SCHEMA)
+
+
+def validate_kind_definition(raw: dict[str, Any]) -> list[str]:
+    """Return meta-schema violation reasons for a kind-definition dict (empty = valid).
+
+    Each reason is a terse ``<json-path>:<message>`` string naming the offending
+    location (e.g. the field with a bad ``type``), suitable for a validation finding.
+    """
+    reasons: list[str] = []
+    for err in sorted(_META_VALIDATOR.iter_errors(raw), key=lambda e: list(e.path)):
+        loc = ".".join(str(p) for p in err.path) or "<root>"
+        reasons.append(f"{loc}:{err.message}")
+    return reasons
+
+
+__all__ = ["META_SCHEMA", "validate_kind_definition"]

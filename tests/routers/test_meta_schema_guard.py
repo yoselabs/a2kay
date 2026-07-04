@@ -1,0 +1,56 @@
+"""Meta-schema enforced on register/update (block) and load (finding) — Change 2, group 5."""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+
+import pytest
+
+from a2kay.core.typed_errors import ValidationError
+from a2kay.routers.ontology import OntologyRouter
+from a2kay.services.ontology_store import OntologyStore
+from a2kay.services.validation import ValidationService
+
+
+def _router(tmp_path: Path) -> tuple[OntologyRouter, OntologyStore]:
+    store = OntologyStore(dir_=tmp_path / "ontology", vault=tmp_path)
+    store.load()
+    return OntologyRouter(store=store, validation=ValidationService()), store
+
+
+def test_register_rejects_malformed_kind(tmp_path: Path) -> None:
+    router, _store = _router(tmp_path)
+    bad = {"name": "widget", "file_pattern": "Widgets/{slug}.md", "fields": [{"name": "x", "type": "flurb"}]}
+    with pytest.raises(ValidationError) as exc:
+        asyncio.run(router.register(definition=bad))
+    assert "malformed_schema" in str(exc.value)
+    # No config file written.
+    assert not (tmp_path / "ontology" / "widget.yml").exists()
+
+
+def test_register_accepts_wellformed_kind(tmp_path: Path) -> None:
+    router, _store = _router(tmp_path)
+    good = {
+        "name": "widget",
+        "file_pattern": "Widgets/{slug}.md",
+        "fields": [{"name": "status", "type": "string", "enum": ["a", "b"]}],
+    }
+    result = asyncio.run(router.register(definition=good))
+    assert result.name == "widget"
+
+
+def test_load_surfaces_malformed_vault_kind_as_finding(tmp_path: Path) -> None:
+    ont = tmp_path / "ontology"
+    ont.mkdir(parents=True)
+    (ont / "widget.yml").write_text(
+        "name: widget\nfile_pattern: Widgets/{slug}.md\nfields:\n  - name: x\n    type: flurb\n",
+        encoding="utf-8",
+    )
+    store = OntologyStore(dir_=ont, vault=tmp_path)
+    store.load()
+    findings = store.load_findings()
+    assert findings
+    assert any("widget" in f for f in findings)
+    # Still loaded best-effort (not silently dropped, not crashed).
+    assert "widget" in store.names()

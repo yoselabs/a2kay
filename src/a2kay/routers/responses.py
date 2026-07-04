@@ -23,6 +23,7 @@ class FieldDescription(BaseModel):
     required: bool = False
     description: str | None = None
     widget_hint: str | None = None
+    enum: list[str] | None = None
 
 
 class RelationDescription(BaseModel):

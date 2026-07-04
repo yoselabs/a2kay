@@ -22,6 +22,7 @@ from typing import Any
 
 from ruamel.yaml import YAML
 
+from a2kay.core.meta_schema import validate_kind_definition
 from a2kay.core.schema import FieldSpec, KindSchema, RelationSpec
 from a2kay.core.typed_errors import (
     FilePatternCollisionError,
@@ -61,6 +62,7 @@ class OntologyStore:
         self._dir = dir_
         self._vault = vault
         self._schemas: dict[str, KindSchema] = {}
+        self._load_findings: list[str] = []
 
     @classmethod
     def for_instance(cls, instance: str, vault: Path, root: Path | None = None) -> OntologyStore:
@@ -81,8 +83,13 @@ class OntologyStore:
     # --- IO ---------------------------------------------------------------
 
     def load(self) -> None:
-        """Populate from `<dir>/*.yml`. Missing dir → empty registry."""
+        """Populate from `<dir>/*.yml`. Missing dir → empty registry.
+
+        A vault kind that violates the meta-schema is still loaded (best-effort) but
+        recorded in :meth:`load_findings` rather than silently accepted (Change 2 D-3).
+        """
         self._schemas.clear()
+        self._load_findings.clear()
         if not self._dir.exists():
             return
         for path in sorted(self._dir.glob("*.yml")):
@@ -90,8 +97,14 @@ class OntologyStore:
                 raw = _YAML.load(fh)
             if not isinstance(raw, dict):
                 continue
+            for reason in validate_kind_definition(raw):
+                self._load_findings.append(f"{raw.get('name', path.stem)}:{reason}")
             schema = _from_yaml(raw)
             self._schemas[schema.name] = schema
+
+    def load_findings(self) -> list[str]:
+        """Meta-schema violations found during the last :meth:`load` (empty when clean)."""
+        return list(self._load_findings)
 
     def _persist(self, schema: KindSchema) -> None:
         self._dir.mkdir(parents=True, exist_ok=True)
@@ -180,7 +193,17 @@ def _field_to_yaml(f: FieldSpec) -> dict[str, Any]:
         out["description"] = f.description
     if f.widget_hint is not None:
         out["widget_hint"] = f.widget_hint
+    if f.enum is not None:
+        out["enum"] = list(f.enum)
     return out
+
+
+def _field_from_yaml(raw: dict[str, Any]) -> FieldSpec:
+    """Deserialize a field dict, coercing an ``enum`` list to a tuple."""
+    data = dict(raw)
+    if data.get("enum") is not None:
+        data["enum"] = tuple(data["enum"])
+    return FieldSpec(**data)
 
 
 def _from_yaml(raw: dict[str, Any]) -> KindSchema:
@@ -188,7 +211,7 @@ def _from_yaml(raw: dict[str, Any]) -> KindSchema:
         name=raw["name"],
         file_pattern=raw["file_pattern"],
         template=raw.get("template"),
-        fields=tuple(FieldSpec(**f) for f in raw.get("fields") or ()),
+        fields=tuple(_field_from_yaml(f) for f in raw.get("fields") or ()),
         required_relations=tuple(RelationSpec(**r) for r in raw.get("required_relations") or ()),
         allowed_relations=tuple(RelationSpec(**r) for r in raw.get("allowed_relations") or ()),
         on_create_emit=tuple(raw.get("on_create_emit") or ()),

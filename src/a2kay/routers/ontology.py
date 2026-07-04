@@ -16,6 +16,7 @@ from typing import Any
 import a2kit
 
 from a2kay.core.audit_middleware import audited
+from a2kay.core.meta_schema import validate_kind_definition
 from a2kay.core.schema import KindSchema
 from a2kay.core.typed_errors import ValidationError
 from a2kay.routers.responses import (
@@ -37,7 +38,14 @@ def _describe(schema: KindSchema) -> KindDescription:
         file_pattern=schema.file_pattern,
         template=schema.template,
         fields=[
-            FieldDescription(name=f.name, type=f.type, required=f.required, description=f.description, widget_hint=f.widget_hint)
+            FieldDescription(
+                name=f.name,
+                type=f.type,
+                required=f.required,
+                description=f.description,
+                widget_hint=f.widget_hint,
+                enum=list(f.enum) if f.enum is not None else None,
+            )
             for f in schema.fields
         ],
         required_relations=[RelationDescription(name=r.name, kind=r.kind, cardinality=r.cardinality) for r in schema.required_relations],
@@ -91,6 +99,7 @@ class OntologyRouter(a2kit.Router):
         file_pattern collisions raise; template-not-found raises; cardinality
         fields are passed through unchanged.
         """
+        self._guard_meta_schema(definition)
         new_schema = _dict_to_schema(definition)
         self._guard_schema_consistency(new_schema)
         self._store.upsert(new_schema)
@@ -103,6 +112,7 @@ class OntologyRouter(a2kit.Router):
         """Patch fields on an existing kind. Full body replaces; missing keys preserved."""
         existing = self._store.get(kind)
         merged: dict[str, Any] = {**_schema_to_dict(existing), **patch, "name": kind}
+        self._guard_meta_schema(merged)
         new_schema = _dict_to_schema(merged)
         self._guard_schema_consistency(new_schema)
         self._store.upsert(new_schema)
@@ -115,6 +125,18 @@ class OntologyRouter(a2kit.Router):
         self._store.delete(kind)
         self._validation.deregister(kind)
         return DeletedKind(deleted=kind)
+
+    def _guard_meta_schema(self, definition: dict[str, Any]) -> None:
+        """Block a register/update whose kind definition violates the meta-schema
+        (unknown ``type`` token, malformed ``fields`` entry, non-array/empty ``enum``,
+        bad cardinality token). Change 2 (design D-3). The meta-schema is packaged, so
+        this invariant cannot be weakened by a vault."""
+        reasons = validate_kind_definition(definition)
+        if reasons:
+            raise ValidationError(
+                f"malformed_schema: {reasons[0]}",
+                details={"reason": "malformed_schema", "violations": reasons},
+            )
 
     def _guard_schema_consistency(self, new_schema: KindSchema) -> None:
         """Block a register/update whose *own* kind has a ``file_pattern`` that
