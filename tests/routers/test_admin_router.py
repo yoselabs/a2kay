@@ -121,9 +121,9 @@ def test_profile_get_set(tmp_path: Path) -> None:
     admin, _, layout = _setup(tmp_path)
     with pytest.raises(NotFoundError):
         _run(admin.profile_get())
-    _run(admin.profile_set(body="# Me\n\nI build things.\n", frontmatter={"display_name": "Robin"}))
+    _run(admin.profile_set(body="# Me\n\nI build things.\n", frontmatter={"title": "Robin"}))
     got = _run(admin.profile_get())
-    assert got.frontmatter["display_name"] == "Robin"
+    assert got.frontmatter["title"] == "Robin"
     assert "I build things" in got.body
     assert (layout.vault_root / "Profile" / "me.md").exists()
 

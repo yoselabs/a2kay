@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Literal
 
 Severity = Literal["warn", "block"]
 CheckName = Literal[
@@ -55,56 +55,16 @@ def infer_shape(file_pattern: str) -> Shape:
     return "container" if owns_folder else "leaf"
 
 
-WidgetHint = Literal["text", "textarea", "date", "select", "entity_ref", "bool", "number"]
-
-
 @dataclass(frozen=True)
 class FieldSpec:
-    """Declared frontmatter field on a kind.
-
-    ``description`` and ``widget_hint`` are descriptive form metadata (ADR 0022)
-    consumed by the deferred UI to render entity-edit forms. They have no v0.1
-    validation or storage effect; they only round-trip through ``ontology.describe``.
-    """
+    """Declared frontmatter field on a kind."""
 
     name: str
     type: str = "string"  # "string" | "int" | "list[string]" | "bool" | "datetime"
     required: bool = False
-    description: str | None = None
-    widget_hint: WidgetHint | None = None
     # Optional value constraint (Change 2): allowed values, compiled to a JSON
-    # Schema ``enum``. Absent (``None``) means unconstrained by value. Independent
-    # of the ADR 0022 form metadata above.
+    # Schema ``enum``. Absent (``None``) means unconstrained by value.
     enum: tuple[str, ...] | None = None
-    # Read-side name aliases (frontmatter field aliases): alternative frontmatter
-    # keys that stand in for ``name`` when *reading* an entity. A parse-side
-    # compatibility bridge for vaults authored with a foreign vocabulary (e.g.
-    # ``name:`` for a label). Empty ``()`` means canonical-key-only. Round-trips
-    # through the ontology YAML exactly like ``enum``; no write-path effect.
-    aliases: tuple[str, ...] = ()
-
-
-def field_value(frontmatter: dict[str, Any], fieldspec: FieldSpec) -> Any:
-    """Value at ``fieldspec``'s canonical key, else the first present alias, else ``None``.
-
-    Aliases are tried in declared order (frontmatter field aliases, design D-3); the
-    canonical key always wins over any alias. Read-side only — the write path stores
-    the canonical key.
-    """
-    for key in (fieldspec.name, *fieldspec.aliases):
-        if key in frontmatter:
-            return frontmatter[key]
-    return None
-
-
-def field_present(frontmatter: dict[str, Any], fieldspec: FieldSpec) -> bool:
-    """True iff the canonical key OR any declared alias key exists in ``frontmatter``.
-
-    Key-existence based (design D-3): a key present with a ``null`` value still counts
-    as present, preserving today's required-field semantics for canonical-null fields.
-    Deliberately NOT ``field_value(...) is not None``.
-    """
-    return any(key in frontmatter for key in (fieldspec.name, *fieldspec.aliases))
 
 
 # Composition value: (min, max, relation_name). ``max`` is ``None`` when unbounded.
@@ -160,18 +120,19 @@ class KindSchema:
     required_relations: tuple[RelationSpec, ...] = ()
     allowed_relations: tuple[RelationSpec, ...] = ()
     on_create_emit: tuple[str, ...] = ()
-    allowed_conversions: tuple[str, ...] = ()
     cardinality_per_instance: int | None = None
     validation_overrides: dict[CheckName, Severity] = field(default_factory=dict)
-    ignore_as_extraction_target: bool = False
-    # Descriptive form metadata (ADR 0022): ordered field names the deferred UI
-    # uses to lay out an entity-edit form. No v0.1 validation/storage effect.
-    display_priority: tuple[str, ...] = ()
+    # One-line trigger describing when an agent should reach for this kind
+    # (lean-ontology D-4). The meta-schema requires it non-empty on every kind;
+    # its sole consumer is the discovery ``intro`` verb (kind menu). Defaults to
+    # ``""`` so programmatic construction does not break; a registered/loaded kind
+    # must declare it.
+    when_to_use: str = ""
 
     def effective_shape(self) -> Shape:
         """The kind's shape: the declared ``shape`` if set, else inferred from
-        ``file_pattern`` (D-1). ``convert`` and the shape-consistency check both
-        read shape through this accessor so declaration and inference never diverge.
+        ``file_pattern`` (D-1). The shape-consistency check reads shape through this
+        accessor so declaration and inference never diverge.
         """
         return self.shape if self.shape is not None else infer_shape(self.file_pattern)
 
@@ -192,17 +153,6 @@ class KindSchema:
             mn, mx = parse_cardinality(rel.cardinality)
             out[rel.kind] = (mn, mx, rel.name)
         return out
-
-
-def label_field(schema: KindSchema) -> FieldSpec | None:
-    """The kind's human-label ``FieldSpec``: ``title`` if declared, else ``display_name``, else ``None``.
-
-    Encodes the same title-else-display_name precedence the bootstrap kinds use when
-    declaring their label alias (design D-5), so declaration and read-side resolution
-    agree without hardcoding ``"title"`` at the call sites.
-    """
-    by_name = {f.name: f for f in schema.fields}
-    return by_name.get("title") or by_name.get("display_name")
 
 
 def valid_parents(child_kind: str, schemas: Iterable[KindSchema]) -> list[str]:

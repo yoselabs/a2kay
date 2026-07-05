@@ -60,7 +60,6 @@ def test_mcp_surface_maps_to_exactly_the_eleven_leaves(tmp_path: Path) -> None:
 _DEMOTED = {
     "entity_list_",
     "entity_write_distilled",
-    "entity_convert",
     "entity_upload",
     "graph_backlinks",
     "graph_broken_refs",
@@ -122,3 +121,4 @@ def test_removed_verbs_are_gone(tmp_path: Path) -> None:
     names = {t.name for t in _tools(tmp_path)}
     assert not any(n.endswith("exists") for n in names), "exists must be removed from every surface"
     assert not any(n.endswith("next_id") for n in names), "next_id must be removed from every surface"
+    assert not any(n.endswith("convert") for n in names), "convert must be removed from every surface"

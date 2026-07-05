@@ -73,10 +73,12 @@ class MetaRouter(a2kit.Router):
     ) -> IntroResult:
         """Call this FIRST to orient in this knowledge base.
 
-        Returns a compact manifest: the ontology (registered kinds + where their
-        files live), KB conventions, who the user is, recently-touched entities,
-        available skills, and graph stats. Pass ``sections=[...]`` to fetch only
-        what you need, ``detail=True`` for fuller prose, and follow up with the
+        Returns a compact manifest: the ontology kind menu (each registered kind
+        paired with its ``when_to_use`` trigger, so you route to the right kind on
+        the first try), where their files live, KB conventions, who the user is,
+        recently-touched entities, available skills, and graph stats. Pass
+        ``sections=[...]`` to fetch only what you need, ``detail=True`` for fuller
+        prose, and follow up with ``ontology.describe`` for a kind's fields and the
         ``entity``/``graph`` verbs for anything deeper.
         """
         wanted = set(sections) if sections is not None else set(_ALL_SECTIONS)

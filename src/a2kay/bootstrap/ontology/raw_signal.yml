@@ -1,12 +1,12 @@
 name: raw_signal
 file_pattern: "{parent_path}/raw-md/{slug}.md"
 template: raw_signal.md
+when_to_use: An uploaded source file plus its stub.
 shape: leaf
 fields:
   - name: title
     type: string
     required: false
-    aliases: [name]
   - name: attachment
     type: string
     required: true

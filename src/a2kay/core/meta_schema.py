@@ -2,9 +2,10 @@
 
 Change 2 (`jsonschema-field-validation`, design D-3, §7 item 9). This is a2kay's
 fixed bootstrap axiom — it ships in the package, never in a vault, so a vault cannot
-weaken its own invariants. It validates the structure of a kind YAML: the ``fields``
+weaken its own invariants. It validates the structure of a kind YAML: a required non-empty ``when_to_use``
+trigger (lean-ontology D-4); the ``fields``
 list (each item has a ``name``; an optional ``type`` from the allowed token set; an
-optional non-empty ``enum``; an optional non-empty ``aliases`` list) and relation
+optional non-empty ``enum``) and relation
 ``cardinality`` tokens where present. Other
 keys pass through (the meta-schema is deliberately not exhaustive over the whole schema).
 
@@ -32,10 +33,13 @@ _relation_item: dict[str, Any] = {
 META_SCHEMA: dict[str, Any] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
-    "required": ["name", "file_pattern"],
+    "required": ["name", "file_pattern", "when_to_use"],
     "properties": {
         "name": {"type": "string"},
         "file_pattern": {"type": "string"},
+        # A one-line trigger describing when an agent should reach for this kind
+        # (lean-ontology D-4). Required and non-empty; its sole consumer is `intro`.
+        "when_to_use": {"type": "string", "minLength": 1},
         # Optional declared file shape (shape-and-convert). When present it MUST be
         # a known token; absence means "infer from file_pattern".
         "shape": {"enum": ["leaf", "container"]},
@@ -51,9 +55,6 @@ META_SCHEMA: dict[str, Any] = {
                     "type": {"enum": sorted(ALLOWED_TYPE_TOKENS)},
                     "required": {"type": "boolean"},
                     "enum": {"type": "array", "minItems": 1},
-                    # Read-side name aliases (frontmatter field aliases): an
-                    # optional non-empty list of alternative frontmatter keys.
-                    "aliases": {"type": "array", "minItems": 1, "items": {"type": "string"}},
                 },
             },
         },

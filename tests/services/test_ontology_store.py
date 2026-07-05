@@ -109,29 +109,25 @@ def test_load_empty_dir_is_noop(tmp_path: Path) -> None:
     assert store.names() == []
 
 
-def test_form_metadata_round_trips(tmp_path: Path) -> None:
+def test_when_to_use_round_trips(tmp_path: Path) -> None:
+    """lean-ontology D-4: a kind's ``when_to_use`` trigger survives dump→load."""
     schema = KindSchema(
         name="project",
         file_pattern="Projects/{id}-{slug}/README.md",
-        fields=(
-            FieldSpec(name="title", required=True),
-            FieldSpec(name="status", description="Lifecycle state", widget_hint="select"),
-        ),
-        display_priority=("title", "status"),
+        fields=(FieldSpec(name="title", required=True),),
+        when_to_use="Track a delivery with a lifecycle and decisions.",
     )
     store = OntologyStore(dir_=tmp_path)
     store.upsert(schema)
+    assert "when_to_use" in (tmp_path / "project.yml").read_text(encoding="utf-8")
 
     fresh = OntologyStore(dir_=tmp_path)
     fresh.load()
-    loaded = fresh.get("project")
-    assert loaded.display_priority == ("title", "status")
-    status = next(f for f in loaded.fields if f.name == "status")
-    assert status.description == "Lifecycle state"
-    assert status.widget_hint == "select"
+    assert fresh.get("project").when_to_use == "Track a delivery with a lifecycle and decisions."
 
 
-def test_field_without_form_metadata_is_tolerated(tmp_path: Path) -> None:
+def test_field_serializes_leanly(tmp_path: Path) -> None:
+    """A plain field serializes without the removed form-metadata keys (S4)."""
     schema = KindSchema(
         name="note",
         file_pattern="Notes/{slug}.md",
@@ -139,7 +135,6 @@ def test_field_without_form_metadata_is_tolerated(tmp_path: Path) -> None:
     )
     store = OntologyStore(dir_=tmp_path)
     store.upsert(schema)
-    # Plain fields serialize without null description/widget_hint keys.
     yaml_text = (tmp_path / "note.yml").read_text(encoding="utf-8")
     assert "description" not in yaml_text
     assert "widget_hint" not in yaml_text
@@ -148,8 +143,8 @@ def test_field_without_form_metadata_is_tolerated(tmp_path: Path) -> None:
     fresh = OntologyStore(dir_=tmp_path)
     fresh.load()
     field = fresh.get("note").fields[0]
-    assert field.description is None
-    assert field.widget_hint is None
+    assert not hasattr(field, "description")
+    assert not hasattr(field, "widget_hint")
 
 
 def test_declared_shape_round_trips(tmp_path: Path) -> None:

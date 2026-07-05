@@ -34,6 +34,7 @@ def test_register_accepts_wellformed_kind(tmp_path: Path) -> None:
     good = {
         "name": "widget",
         "file_pattern": "Widgets/{slug}.md",
+        "when_to_use": "Reach for a widget when you need a widget.",
         "fields": [{"name": "status", "type": "string", "enum": ["a", "b"]}],
     }
     result = asyncio.run(router.register(definition=good))

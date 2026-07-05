@@ -72,7 +72,7 @@ def _run(coro):
 
 def test_write_distilled_creates_the_sibling_and_leaves_the_kernel_untouched(tmp_path: Path) -> None:
     router, layout, _graph, _seen, _search = _router(tmp_path)
-    _run(router.create(kind="profile", id="me", frontmatter={"display_name": "Robin"}))
+    _run(router.create(kind="profile", id="me", frontmatter={"title": "Robin"}))
     kernel = layout.vault_root / "Profile" / "me.md"
     before = kernel.read_bytes()
 
@@ -106,7 +106,7 @@ def test_write_distilled_on_a_missing_anchor_is_not_found(tmp_path: Path) -> Non
 
 def test_write_distilled_creates_no_graph_node_and_no_search_update(tmp_path: Path) -> None:
     router, _layout, graph, _seen, search = _router(tmp_path)
-    _run(router.create(kind="profile", id="me", frontmatter={"display_name": "Robin"}))
+    _run(router.create(kind="profile", id="me", frontmatter={"title": "Robin"}))
     nodes_before = len(graph.all_nodes())
     search.updated.clear()
 
@@ -118,7 +118,7 @@ def test_write_distilled_creates_no_graph_node_and_no_search_update(tmp_path: Pa
 
 def test_write_distilled_publishes_no_change_event(tmp_path: Path) -> None:
     router, _layout, _graph, seen, _search = _router(tmp_path)
-    _run(router.create(kind="profile", id="me", frontmatter={"display_name": "Robin"}))
+    _run(router.create(kind="profile", id="me", frontmatter={"title": "Robin"}))
     seen.clear()  # drop the create event; we only care about the overlay write
 
     _run(router.write_distilled(kind="profile", id="me", body="overlay body"))
@@ -130,7 +130,7 @@ def test_write_distilled_is_audited(tmp_path: Path) -> None:
     router, layout, _graph, _seen, _search = _router(tmp_path)
     audit = AuditStore.open(layout.audit_db)
     router.audit = AuditEmitter(store=audit, instance="kay-test")
-    _run(router.create(kind="profile", id="me", frontmatter={"display_name": "Robin"}))
+    _run(router.create(kind="profile", id="me", frontmatter={"title": "Robin"}))
 
     _run(router.write_distilled(kind="profile", id="me", body="overlay body"))
 

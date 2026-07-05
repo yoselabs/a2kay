@@ -1,12 +1,12 @@
 name: artifact
 file_pattern: "{parent_path}/artifacts-md/{slug}.md"
 template: artifact.md
+when_to_use: A produced deliverable plus its stub.
 shape: leaf
 fields:
   - name: title
     type: string
     required: false
-    aliases: [name]
   - name: attachment
     type: string
     required: true

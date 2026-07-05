@@ -1,10 +1,10 @@
 ---
 kind: person
 id: "{{ id }}"
-display_name: "{{ display_name }}"
+title: "{{ title }}"
 tags: []
 ---
-# {{ display_name }}
+# {{ title }}
 
 ## Notes
 

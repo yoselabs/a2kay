@@ -76,7 +76,7 @@ def test_profile_regen_fires_via_schedule_and_trigger_and_writes_the_overlay(tmp
 
     async def scenario() -> None:
         # The kernel must exist for the job to read and for `profile.updated` to fire.
-        await components.entity_router.create(kind="profile", id="me", frontmatter={"display_name": "Robin"})
+        await components.entity_router.create(kind="profile", id="me", frontmatter={"title": "Robin"})
 
         spoke = build_http_app(runtime, auth_target="internal")
         sock = _make_uds_socket(uds)
@@ -110,7 +110,7 @@ def test_profile_regen_fires_via_schedule_and_trigger_and_writes_the_overlay(tmp
 
                     # --- trigger arm: a kernel update fires the same job -------------
                     minted.clear()
-                    await components.entity_router.update(kind="profile", id="me", frontmatter={"display_name": "Robin II"})
+                    await components.entity_router.update(kind="profile", id="me", frontmatter={"title": "Robin II"})
                     await asyncio.sleep(0.1)  # let on_change discover + schedule
                     await scheduler.drain()
                     assert minted, "the trigger arm never fired the job on profile.updated"

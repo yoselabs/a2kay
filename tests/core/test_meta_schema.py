@@ -50,10 +50,24 @@ def test_well_formed_kind_passes() -> None:
         {
             "name": "widget",
             "file_pattern": "Widgets/{slug}.md",
+            "when_to_use": "Reach for a widget when you need a widget.",
             "fields": [{"name": "status", "type": "string", "enum": ["a", "b"]}],
         },
     )
     assert reasons == []
+
+
+def test_missing_when_to_use_rejected() -> None:
+    """lean-ontology D-4: every kind MUST declare a non-empty `when_to_use`."""
+    reasons = validate_kind_definition({"name": "bad", "file_pattern": "Bad/{slug}.md"})
+    assert reasons
+    assert any("when_to_use" in r for r in reasons)
+
+
+def test_empty_when_to_use_rejected() -> None:
+    reasons = validate_kind_definition({"name": "bad", "file_pattern": "Bad/{slug}.md", "when_to_use": ""})
+    assert reasons
+    assert any("when_to_use" in r for r in reasons)
 
 
 def test_all_bootstrap_kinds_pass_the_meta_schema() -> None:

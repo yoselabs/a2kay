@@ -31,13 +31,11 @@ from a2kay.core import frontmatter_io, version
 from a2kay.core.audit_middleware import audited
 from a2kay.core.events import ChangeEvent, ChangeEventBus, ChangeOp
 from a2kay.core.frontmatter_io import Document
-from a2kay.core.schema import field_value, label_field
 from a2kay.core.typed_errors import NotFoundError, UploadModeError, ValidationError
 from a2kay.core.write_guard import WriteGuard, serialized_write
 from a2kay.routers._entity_attachments import AttachmentHelpers
 from a2kay.routers._entity_helpers import EntityHelpers, now_iso
 from a2kay.routers.responses import (
-    ConvertResult,
     CreateResult,
     DeleteResult,
     DownloadResult,
@@ -161,12 +159,11 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
         )
         start = int(cursor) if cursor else 0
         window = matches[start : start + limit]
-        lf = label_field(schema)
         items: list[EntitySummary] = []
         for p in window:
             doc = frontmatter_io.read(p)
             entity_id = str(doc.frontmatter.get("id") or p.stem)
-            title = field_value(doc.frontmatter, lf) if lf is not None else doc.frontmatter.get("title")
+            title = doc.frontmatter.get("title")
             items.append(
                 EntitySummary(
                     uri=self._uri(kind, entity_id),
@@ -431,58 +428,6 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
             new_path=str(new_path.relative_to(self._vault)),
         )
 
-    @a2kit.write(surfaces=_CLI)
-    @audited("entity.convert")
-    @serialized_write
-    async def convert(self, *, kind: str, id: str, new_kind: str, if_version: str | None = None, force: bool = False) -> ConvertResult:
-        schema = self._schema(kind)
-        if new_kind not in schema.allowed_conversions:
-            raise ValidationError(
-                f"conversion_not_allowed: {kind} -> {new_kind}",
-                details={"reason": "conversion_not_allowed"},
-            )
-        old_path = self._existing_path(kind, id)
-        doc = frontmatter_io.read(old_path)
-        if if_version is not None and not force:
-            current = version.compute_version(doc)
-            if current != if_version:
-                raise ValidationError(
-                    f"version_mismatch on convert {kind}/{id}",
-                    details={"reason": "version_conflict", "expected": if_version, "actual": current},
-                )
-        target_schema = self._schema(new_kind)
-        # Childless guard (shape-and-convert, D-3): a container→leaf downgrade must
-        # not orphan children. Reindex synchronously (source still in place) and
-        # query the graph for this node's children BEFORE any write/relocate. No
-        # `force` bypass — orphaning children is a data-integrity break.
-        if schema.effective_shape() == "container" and target_schema.effective_shape() == "leaf":
-            self._reindex()
-            children = [n.uri for n in self._graph.contains(self._uri(kind, id))]
-            if children:
-                raise ValidationError(
-                    f"downgrade_not_childless: {kind}/{id} still has {len(children)} child(ren)",
-                    details={"reason": "downgrade_not_childless", "children": children},
-                )
-        # Preserve the source's slug across the crossing (fall back to id), so a
-        # container ``1-b/README.md`` downgrades to a leaf ``1-b.md``, not ``1-1.md``.
-        old_captures = fp.reverse_match(schema.file_pattern, str(old_path.relative_to(self._vault))) or {}
-        preserved_slug = old_captures.get("slug") or id
-        new_args = self._build_args(target_schema, id=id, slug=preserved_slug)
-        new_path = self._path_for(target_schema, new_args)
-        new_doc = Document(frontmatter={**doc.frontmatter, "kind": new_kind}, body=doc.body)
-        new_path.parent.mkdir(parents=True, exist_ok=True)
-        frontmatter_io.write(new_path, new_doc)
-        old_rel = str(old_path.relative_to(self._vault))
-        if new_path != old_path:
-            old_path.unlink()
-        self._reindex()
-        self._search_update(removed=[old_rel], changed=[str(new_path.relative_to(self._vault))])
-        return ConvertResult(
-            uri=self._uri(new_kind, id),
-            path=str(new_path.relative_to(self._vault)),
-            version=version.compute_version(new_doc),
-        )
-
     # --- attachments (ADR 0022 / attachment-pipeline) ---------------------
 
     @a2kit.write(surfaces=_CLI)
@@ -583,7 +528,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
             raise NotFoundError(f"attachment binary missing: {ref}")
         return DownloadResult(filename=bin_path.name, name=chosen_name, bytes=bin_path.read_bytes(), media_type=media_type)
 
-    tools = (read, create, update, delete, move, list_, write_distilled, convert, upload, download)
+    tools = (read, create, update, delete, move, list_, write_distilled, upload, download)
 
 
 __all__ = ["EntityRouter"]

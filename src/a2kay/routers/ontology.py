@@ -43,8 +43,6 @@ def _describe(schema: KindSchema) -> KindDescription:
                 name=f.name,
                 type=f.type,
                 required=f.required,
-                description=f.description,
-                widget_hint=f.widget_hint,
                 enum=list(f.enum) if f.enum is not None else None,
             )
             for f in schema.fields
@@ -52,10 +50,9 @@ def _describe(schema: KindSchema) -> KindDescription:
         required_relations=[RelationDescription(name=r.name, kind=r.kind, cardinality=r.cardinality) for r in schema.required_relations],
         allowed_relations=[RelationDescription(name=r.name, kind=r.kind, cardinality=r.cardinality) for r in schema.allowed_relations],
         on_create_emit=list(schema.on_create_emit),
-        allowed_conversions=list(schema.allowed_conversions),
         cardinality_per_instance=schema.cardinality_per_instance,
         validation_overrides={str(k): str(v) for k, v in schema.validation_overrides.items()},
-        display_priority=list(schema.display_priority),
+        when_to_use=schema.when_to_use,
     )
 
 

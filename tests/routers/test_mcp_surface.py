@@ -41,7 +41,7 @@ def test_mcp_surface_is_exactly_the_lean_eleven() -> None:
 
 def test_operator_verbs_are_cli_only() -> None:
     mcp, cli = _surface_split()
-    for verb in ("convert", "reconcile", "list_kinds", "backlinks", "contains", "upload"):
+    for verb in ("reconcile", "list_kinds", "backlinks", "contains", "upload"):
         assert verb in cli, f"{verb} should be CLI-only"
         assert verb not in mcp, f"{verb} must not be MCP-visible"
 
@@ -51,3 +51,4 @@ def test_removed_verbs_do_not_exist() -> None:
         names = {fn._a2kit.tool_name for fn in router.tools}
         assert "next_id" not in names
         assert "exists" not in names
+        assert "convert" not in names

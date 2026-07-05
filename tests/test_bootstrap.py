@@ -67,6 +67,18 @@ def test_project_requires_card1_timeline_via_composition(tmp_path: Path) -> None
     assert project.composition()["timeline"] == (1, 1, "timeline")  # required card-1
 
 
+def test_person_and_profile_label_field_is_title(tmp_path: Path) -> None:
+    """lean-ontology D-2: every kind's single label field is `title`; `person`
+    and `profile` no longer use `display_name`."""
+    target = _install(tmp_path)
+    store = OntologyStore(dir_=target)
+    store.load()
+    for kind in ("person", "profile"):
+        names = {f.name for f in store.get(kind).fields}
+        assert "title" in names, f"{kind} must declare a `title` field"
+        assert "display_name" not in names, f"{kind} must not declare `display_name`"
+
+
 def test_profile_is_singleton(tmp_path: Path) -> None:
     target = _install(tmp_path)
     store = OntologyStore(dir_=target)

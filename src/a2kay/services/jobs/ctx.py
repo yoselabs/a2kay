@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from a2kay.core.typed_errors import NoProviderError
 from a2kay.routers.responses import (
-    ConvertResult,
     CreateResult,
     DeleteResult,
     EntityRead,
@@ -121,7 +120,6 @@ _RESPONSE_MODELS: dict[str, Any] = {
     "entity_update": WriteResult,
     "entity_delete": DeleteResult,
     "entity_move": MoveResult,
-    "entity_convert": ConvertResult,
 }
 
 

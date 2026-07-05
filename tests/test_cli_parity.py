@@ -21,7 +21,7 @@ from a2kay.core.typed_errors import (
 # visibility is asserted in test_mcp_surface_invariant.py.
 _EXPECTED = {
     "ontology": {"list_kinds", "describe", "register", "update", "delete_kind", "validate_kind"},
-    "entity": {"read", "list_", "create", "update", "delete", "move", "write_distilled", "convert", "upload", "download"},
+    "entity": {"read", "list_", "create", "update", "delete", "move", "write_distilled", "upload", "download"},
     "graph": {"query", "backlinks", "broken_refs", "contains", "contained_in", "walk", "validate_vault", "proposed_edges"},
     "admin": {"health", "instance_info", "reindex", "reconcile", "audit_log", "profile_get", "profile_set", "export_vault"},
     "meta": {"intro", "suggest_profile", "write_context_overlay"},

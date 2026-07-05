@@ -1,8 +1,8 @@
 ---
 kind: profile
-display_name: "{{ display_name }}"
+title: "{{ title }}"
 ---
-# {{ display_name }}
+# {{ title }}
 
 > **This file (`Profile/me.md`) is the identity KERNEL** — human-authored,
 > canonical, never silently rewritten by an agent (ADR 0016). It is the

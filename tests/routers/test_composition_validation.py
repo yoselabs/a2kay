@@ -71,12 +71,15 @@ def test_card_1_flat_pattern_passes() -> None:
 def test_update_child_to_flat_pattern_blocks_when_card_n(tmp_path: Path) -> None:
     _, ontology_router, _, _ = _setup(tmp_path)
     # register photo (grouped, valid) then album referencing it card-n
-    asyncio.run(ontology_router.register(definition={"name": "photo", "file_pattern": "{parent_path}/photos/{slug}.md"}))
+    asyncio.run(
+        ontology_router.register(definition={"name": "photo", "file_pattern": "{parent_path}/photos/{slug}.md", "when_to_use": "x"})
+    )
     asyncio.run(
         ontology_router.register(
             definition={
                 "name": "album",
                 "file_pattern": "Albums/{id}/README.md",
+                "when_to_use": "x",
                 "allowed_relations": [{"name": "photo", "kind": "photo", "cardinality": "0..n"}],
             }
         )
@@ -96,6 +99,7 @@ def test_register_parent_before_child_is_allowed_and_warns(tmp_path: Path) -> No
             definition={
                 "name": "box",
                 "file_pattern": "Boxes/{id}/README.md",
+                "when_to_use": "x",
                 "allowed_relations": [{"name": "ghost", "kind": "ghost", "cardinality": "0..n"}],
             }
         )
@@ -176,7 +180,7 @@ def test_schema_findings_pure_unknown_kind() -> None:
 def test_child_kind_not_permitted_rejected(tmp_path: Path) -> None:
     entity, ontology_router, _, _layout = _setup(tmp_path)
     # a container kind with an EMPTY composition
-    asyncio.run(ontology_router.register(definition={"name": "box", "file_pattern": "Boxes/{id}/README.md"}))
+    asyncio.run(ontology_router.register(definition={"name": "box", "file_pattern": "Boxes/{id}/README.md", "when_to_use": "x"}))
     asyncio.run(entity.create(kind="box", id="b1", frontmatter={"title": "B"}))
     with pytest.raises(ValidationError) as exc:
         asyncio.run(entity.create(kind="adr", parent="b1", slug="x", frontmatter={"title": "X"}, args={"n": 1}))

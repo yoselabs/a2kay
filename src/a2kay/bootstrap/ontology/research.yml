@@ -1,6 +1,7 @@
 name: research
 file_pattern: Researches/{id}-{slug}/readme.md
 template: research.md
+when_to_use: Investigating a question or comparing options.
 shape: container
 fields:
   - name: id
@@ -9,7 +10,6 @@ fields:
   - name: title
     type: string
     required: true
-    aliases: [name]
   - name: status
     type: string
     required: false

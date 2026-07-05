@@ -25,8 +25,6 @@ class FieldDescription(BaseModel):
     name: str
     type: str = "string"
     required: bool = False
-    description: str | None = None
-    widget_hint: str | None = None
     enum: list[str] | None = None
 
 
@@ -50,10 +48,10 @@ class KindDescription(BaseModel):
     required_relations: list[RelationDescription] = []
     allowed_relations: list[RelationDescription] = []
     on_create_emit: list[str] = []
-    allowed_conversions: list[str] = []
     cardinality_per_instance: int | None = None
     validation_overrides: dict[str, str] = {}
-    display_priority: list[str] = []
+    # One-line trigger describing when to reach for this kind (lean-ontology D-4).
+    when_to_use: str = ""
 
 
 class DeletedKind(BaseModel):
@@ -161,12 +159,6 @@ class MoveResult(BaseModel):
     uri: str
     old_path: str
     new_path: str
-
-
-class ConvertResult(BaseModel):
-    uri: str
-    path: str
-    version: str
 
 
 class UploadResult(BaseModel):
@@ -379,10 +371,16 @@ class SkillsSection(BaseModel):
 
 
 class KindLine(BaseModel):
-    """One-line ontology summary per registered kind."""
+    """One-line ontology summary per registered kind — the intro kind menu.
+
+    Pairs each kind with its ``when_to_use`` trigger (lean-ontology D-4) so a cold
+    agent routes to the right kind on the first try. Carries no per-kind field
+    schema, and no ``file_pattern`` (the ``where_to_look`` section covers locations).
+    """
 
     name: str
-    file_pattern: str
+    # One-line trigger describing when to reach for this kind (lean-ontology D-4).
+    when_to_use: str = ""
     # Effective file shape ("leaf" | "container"), so a cold agent learns which
     # kinds are per-node folders straight from the intro manifest.
     shape: str = "container"
@@ -483,7 +481,6 @@ __all__ = [
     "BrokenRefRow",
     "CheckEntry",
     "ContextOverlayResult",
-    "ConvertResult",
     "CopilotSection",
     "CreateResult",
     "DeleteResult",

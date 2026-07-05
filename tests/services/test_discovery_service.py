@@ -163,7 +163,8 @@ def test_ontology_lists_each_kind_once(tmp_path: Path) -> None:
     lines = discovery.ontology_section(ontology)
     names = [line.name for line in lines]
     assert len(names) == len(set(names)) == len(ontology.names())
-    assert all(line.file_pattern for line in lines)
+    # Each intro kind line carries its when_to_use trigger (lean-ontology D-4).
+    assert all(line.when_to_use for line in lines)
 
 
 def test_where_to_look_derives_location(tmp_path: Path) -> None:

@@ -21,6 +21,7 @@ def _project_schema_dict() -> dict:
     return {
         "name": "project",
         "file_pattern": "Projects/{id}-{slug}/README.md",
+        "when_to_use": "Track a delivery with a lifecycle and decisions.",
         "fields": [{"name": "id", "type": "string", "required": True}],
         "required_relations": [{"name": "timeline", "kind": "timeline", "cardinality": "1"}],
         "on_create_emit": ["timeline"],
@@ -46,7 +47,16 @@ def test_describe_surfaces_effective_shape(tmp_path: Path) -> None:
 
 def test_describe_surfaces_declared_shape(tmp_path: Path) -> None:
     router, _store, _v = _build(tmp_path)
-    asyncio.run(router.register(definition={"name": "note", "file_pattern": "Notes/{slug}.md", "shape": "leaf"}))
+    asyncio.run(
+        router.register(
+            definition={
+                "name": "note",
+                "file_pattern": "Notes/{slug}.md",
+                "shape": "leaf",
+                "when_to_use": "Jot a standalone note.",
+            }
+        )
+    )
     described = asyncio.run(router.describe(kind="note"))
     assert described.shape == "leaf"
 
@@ -80,9 +90,21 @@ def test_list_kinds_returns_registered(tmp_path: Path) -> None:
 def test_register_collision_raises(tmp_path: Path) -> None:
     router, _store, _v = _build(tmp_path)
     asyncio.run(router.register(definition=_project_schema_dict()))
-    clone = {"name": "initiative", "file_pattern": "Projects/{id}-{slug}/README.md"}
+    clone = {"name": "initiative", "file_pattern": "Projects/{id}-{slug}/README.md", "when_to_use": "x"}
     with pytest.raises(FilePatternCollisionError):
         asyncio.run(router.register(definition=clone))
+
+
+def test_register_without_when_to_use_rejected(tmp_path: Path) -> None:
+    """ontology-engine (lean-ontology): a kind missing `when_to_use` fails register."""
+    from a2kay.core.typed_errors import ValidationError  # noqa: PLC0415
+
+    router, store, _v = _build(tmp_path)
+    with pytest.raises(ValidationError) as exc:
+        asyncio.run(router.register(definition={"name": "bad", "file_pattern": "Bad/{slug}.md"}))
+    assert "when_to_use" in str(exc.value)
+    # No config file was written.
+    assert "bad" not in store.names()
 
 
 def test_update_patches_existing(tmp_path: Path) -> None:

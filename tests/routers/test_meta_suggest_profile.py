@@ -40,7 +40,7 @@ def _run(coro):
 
 def test_suggest_profile_returns_packet_and_mutates_nothing(tmp_path: Path) -> None:
     meta, entity, layout, graph = _setup(tmp_path)
-    _run(entity.create(kind="profile", id="me", frontmatter={"display_name": "Robin"}, body="I am Robin."))
+    _run(entity.create(kind="profile", id="me", frontmatter={"title": "Robin"}, body="I am Robin."))
     kernel = layout.vault_root / "Profile" / "me.md"
     before = kernel.read_text(encoding="utf-8")
     nodes_before = len(graph.all_nodes())

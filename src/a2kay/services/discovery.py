@@ -144,7 +144,7 @@ def ontology_section(ontology: OntologyStore) -> list[KindLine]:
     return [
         KindLine(
             name=s.name,
-            file_pattern=s.file_pattern,
+            when_to_use=s.when_to_use,
             shape=s.effective_shape(),
             required_relations=len(s.required_relations),
             composition={child: format_cardinality(mn, mx) for child, (mn, mx, _rel) in s.composition().items()},

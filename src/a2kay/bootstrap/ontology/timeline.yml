@@ -1,9 +1,9 @@
 name: timeline
 file_pattern: "{parent_path}/timeline.md"
 template: timeline.md
+when_to_use: Activity log of a project/research.
 shape: leaf
 fields:
   - name: title
     type: string
     required: false
-    aliases: [name]

@@ -175,40 +175,28 @@ def _to_yaml(schema: KindSchema) -> dict[str, Any]:
         out["allowed_relations"] = [asdict(r) for r in schema.allowed_relations]
     if schema.on_create_emit:
         out["on_create_emit"] = list(schema.on_create_emit)
-    if schema.allowed_conversions:
-        out["allowed_conversions"] = list(schema.allowed_conversions)
     if schema.cardinality_per_instance is not None:
         out["cardinality_per_instance"] = schema.cardinality_per_instance
     if schema.validation_overrides:
         out["validation_overrides"] = dict(schema.validation_overrides)
-    if schema.ignore_as_extraction_target:
-        out["ignore_as_extraction_target"] = True
-    if schema.display_priority:
-        out["display_priority"] = list(schema.display_priority)
+    if schema.when_to_use:
+        out["when_to_use"] = schema.when_to_use
     return out
 
 
 def _field_to_yaml(f: FieldSpec) -> dict[str, Any]:
-    """Serialize a FieldSpec, omitting optional form metadata when absent."""
+    """Serialize a FieldSpec, omitting the optional ``enum`` when absent."""
     out: dict[str, Any] = {"name": f.name, "type": f.type, "required": f.required}
-    if f.description is not None:
-        out["description"] = f.description
-    if f.widget_hint is not None:
-        out["widget_hint"] = f.widget_hint
     if f.enum is not None:
         out["enum"] = list(f.enum)
-    if f.aliases:
-        out["aliases"] = list(f.aliases)
     return out
 
 
 def _field_from_yaml(raw: dict[str, Any]) -> FieldSpec:
-    """Deserialize a field dict, coercing an ``enum``/``aliases`` list to a tuple."""
+    """Deserialize a field dict, coercing an ``enum`` list to a tuple."""
     data = dict(raw)
     if data.get("enum") is not None:
         data["enum"] = tuple(data["enum"])
-    if data.get("aliases") is not None:
-        data["aliases"] = tuple(data["aliases"])
     return FieldSpec(**data)
 
 
@@ -222,11 +210,9 @@ def _from_yaml(raw: dict[str, Any]) -> KindSchema:
         required_relations=tuple(RelationSpec(**r) for r in raw.get("required_relations") or ()),
         allowed_relations=tuple(RelationSpec(**r) for r in raw.get("allowed_relations") or ()),
         on_create_emit=tuple(raw.get("on_create_emit") or ()),
-        allowed_conversions=tuple(raw.get("allowed_conversions") or ()),
         cardinality_per_instance=raw.get("cardinality_per_instance"),
         validation_overrides=dict(raw.get("validation_overrides") or {}),
-        ignore_as_extraction_target=bool(raw.get("ignore_as_extraction_target") or False),
-        display_priority=tuple(raw.get("display_priority") or ()),
+        when_to_use=str(raw.get("when_to_use") or ""),
     )
 
 

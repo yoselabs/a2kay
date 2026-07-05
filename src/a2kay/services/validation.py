@@ -29,7 +29,7 @@ from a2kay.core import file_pattern as fp
 from a2kay.core import frontmatter_io
 from a2kay.core.field_schema import field_schema, format_checker
 from a2kay.core.links import WIKILINK_RE
-from a2kay.core.schema import CheckName, KindSchema, Severity, field_present, infer_shape
+from a2kay.core.schema import CheckName, KindSchema, Severity, infer_shape
 
 DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "required_field": "warn",
@@ -280,7 +280,7 @@ def _severity_for(check: CheckName, schema: KindSchema | None) -> Severity:
 
 
 def _check_required_fields(schema: KindSchema, frontmatter: dict[str, Any]) -> list[tuple[CheckName, str]]:
-    return [("required_field", f"missing:{f.name}") for f in schema.fields if f.required and not field_present(frontmatter, f)]
+    return [("required_field", f"missing:{f.name}") for f in schema.fields if f.required and f.name not in frontmatter]
 
 
 def _check_required_relations(schema: KindSchema, frontmatter: dict[str, Any]) -> list[tuple[CheckName, str]]:
