@@ -45,7 +45,7 @@ def _xlsx_bytes(tmp_path: Path) -> bytes:
 
 
 def _project(router: EntityRouter) -> None:
-    _run(router.create(type_="project", id="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    _run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
 
 
 def test_upload_inline_bytes_creates_binary_and_stub(tmp_path: Path) -> None:
@@ -106,7 +106,7 @@ def test_download_returns_bytes(tmp_path: Path) -> None:
     _project(router)
     data = _xlsx_bytes(tmp_path)
     _run(router.upload(parent_type="project", parent_id="136", filename="estimate.xlsx", attachment_role="source", file=data))
-    out = _run(router.download(type_="raw_signal", id="estimate"))
+    out = _run(router.download(type_="raw_signal", id_="estimate"))
     assert out.filename == "estimate.xlsx"
     assert out.bytes == data
 
@@ -115,7 +115,7 @@ def test_download_without_attachment_errors(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
     _project(router)
     with pytest.raises(NoAttachmentError):
-        _run(router.download(type_="project", id="136"))
+        _run(router.download(type_="project", id_="136"))
 
 
 def test_source_stub_body_edit_warns(tmp_path: Path) -> None:
@@ -130,5 +130,5 @@ def test_source_stub_body_edit_warns(tmp_path: Path) -> None:
             file=_xlsx_bytes(tmp_path),
         ),
     )
-    out = _run(router.update(type_="raw_signal", id="estimate", body="hand-edited\n"))
+    out = _run(router.update(type_="raw_signal", id_="estimate", body="hand-edited\n"))
     assert "source_stub_body_edited" in out.warnings

@@ -44,12 +44,12 @@ def test_read_maps_to_entity_read_and_rehydrates_model() -> None:
     spoke = FakeSpoke({"entity_read": payload})
     ctx = LoopbackCtx(spoke=spoke)
 
-    result = ctx.read(type="project", id="7")
+    result = ctx.read(type_="project", id_="7")
 
-    # The spoke posts to a2kit's api (HTTP) surface, which binds each wire param by
-    # its Python name — the OKF ``type`` alias is honored only on MCP. So the job's
-    # ``type=`` is remapped to ``type_`` at the spoke boundary.
-    assert spoke.calls == [("entity_read", {"type_": "project", "id": "7"})]
+    # The spoke posts to a2kit's api (HTTP) surface, which binds each verb param by
+    # its Python name — the wire ``type``/``id`` aliases are honored only on MCP. So
+    # the job's Python ``type_``/``id_`` are forwarded by Python name to the spoke.
+    assert spoke.calls == [("entity_read", {"type_": "project", "id_": "7"})]
     # Re-hydrated to the same model DirectCtx returns: attribute access works...
     assert isinstance(result, EntityRead)
     assert result.body == "hello"
@@ -62,11 +62,11 @@ def test_create_maps_to_entity_create_and_rehydrates() -> None:
     spoke = FakeSpoke({"entity_create": payload})
     ctx = LoopbackCtx(spoke=spoke)
 
-    result = ctx.create(type="project", id="9", slug="n", frontmatter={"title": "Nine"})
+    result = ctx.create(type_="project", id_="9", slug="n", frontmatter={"title": "Nine"})
 
     name, kwargs = spoke.calls[0]
     assert name == "entity_create"
-    assert kwargs == {"type_": "project", "id": "9", "slug": "n", "frontmatter": {"title": "Nine"}}
+    assert kwargs == {"type_": "project", "id_": "9", "slug": "n", "frontmatter": {"title": "Nine"}}
     assert isinstance(result, CreateResult)
     assert result.uri.endswith("project/9")
 
@@ -81,9 +81,9 @@ def test_write_verbs_route_to_canonical_names() -> None:
     )
     ctx = LoopbackCtx(spoke=spoke)
 
-    ctx.update(type="project", id="1", frontmatter={"x": 1})
-    ctx.delete(type="project", id="1")
-    ctx.move(type="project", id="1", new_parent="2")
+    ctx.update(type_="project", id_="1", frontmatter={"x": 1})
+    ctx.delete(type_="project", id_="1")
+    ctx.move(type_="project", id_="1", new_parent="2")
 
     routed = [name for name, _ in spoke.calls]
     assert routed == ["entity_update", "entity_delete", "entity_move"]
@@ -93,11 +93,11 @@ def test_write_distilled_routes_to_canonical_verb() -> None:
     spoke = FakeSpoke({"entity_write_distilled": {"uri": "kay://entity/profile/me", "path": "Profile/me.distilled.md", "version": "v1"}})
     ctx = LoopbackCtx(spoke=spoke)
 
-    ctx.write_distilled(type="profile", id="me", body="distilled")
+    ctx.write_distilled(type_="profile", id_="me", body="distilled")
 
     name, kwargs = spoke.calls[0]
     assert name == "entity_write_distilled"
-    assert kwargs == {"type_": "profile", "id": "me", "body": "distilled"}
+    assert kwargs == {"type_": "profile", "id_": "me", "body": "distilled"}
 
 
 def test_jobcontext_write_distilled_delegates_to_entity_router() -> None:
@@ -112,9 +112,9 @@ def test_jobcontext_write_distilled_delegates_to_entity_router() -> None:
     entity = FakeEntity()
     ctx = JobContext(entity_router=entity, graph_router=object(), meta_router=object())  # type: ignore[arg-type]
 
-    ctx.write_distilled(type="profile", id="me", body="distilled")
+    ctx.write_distilled(type_="profile", id_="me", body="distilled")
 
-    assert entity.calls == [{"type_": "profile", "id": "me", "body": "distilled"}]
+    assert entity.calls == [{"type_": "profile", "id_": "me", "body": "distilled"}]
 
 
 def test_write_context_overlay_routes_to_canonical_verb() -> None:
@@ -149,15 +149,15 @@ def test_graph_facade_routes_to_graph_verbs() -> None:
     spoke = FakeSpoke({"graph_backlinks": [], "graph_walk": {"nodes": [], "edges": []}})
     ctx = LoopbackCtx(spoke=spoke)
 
-    ctx.graph.backlinks(type="project", id="1")
-    ctx.graph.walk(type="project", id="1", steps=2)
+    ctx.graph.backlinks(type_="project", id_="1")
+    ctx.graph.walk(type_="project", id_="1", steps=2)
     ctx.graph.broken_refs()
 
     routed = [name for name, _ in spoke.calls]
     assert routed == ["graph_backlinks", "graph_walk", "graph_broken_refs"]
     # kwargs are forwarded verbatim.
-    assert spoke.calls[0][1] == {"type_": "project", "id": "1", "origin": None}
-    assert spoke.calls[1][1] == {"type_": "project", "id": "1", "steps": 2}
+    assert spoke.calls[0][1] == {"type_": "project", "id_": "1", "origin": None}
+    assert spoke.calls[1][1] == {"type_": "project", "id_": "1", "steps": 2}
 
 
 def test_llm_is_local_and_unaffected_by_the_spoke() -> None:

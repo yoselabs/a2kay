@@ -175,11 +175,9 @@ class AdminRouter(a2kit.Router):
         # divergence events reach the in-serve trigger dispatcher
         # (a2kay-reactive-reconcile). A standalone CLI reconcile has no dispatcher, so
         # its events fire nothing.
-        def emit(type_: str, entity_id: str, uri: str, op: ChangeOp) -> None:
+        def emit(type_: str, id_: str, uri: str, op: ChangeOp) -> None:
             if self._events is not None:
-                self._events.publish(
-                    ChangeEvent(type_=type_, id=entity_id, uri=uri, op=op, instance=self._layout.instance, at=datetime.now(UTC))
-                )
+                self._events.publish(ChangeEvent(type_=type_, id=id_, uri=uri, op=op, instance=self._layout.instance, at=datetime.now(UTC)))
 
         report = run_reconcile(self._layout.vault_root, self._ontology.schemas, self._graph, on_change=emit)
         return ReconcileResult(

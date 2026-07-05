@@ -21,11 +21,11 @@ class URIError(ValueError):
 
 @dataclass(frozen=True)
 class EntityURI:
-    type_: str
+    type: str
     id: str
 
     def __str__(self) -> str:
-        return f"{SCHEME}://entity/{self.type_}/{self.id}"
+        return f"{SCHEME}://entity/{self.type}/{self.id}"
 
 
 def build(type_: str, id_: str) -> EntityURI:
@@ -40,4 +40,4 @@ def parse(s: str) -> EntityURI:
     if not match:
         msg = f"not a kay entity URI: {s!r}"
         raise URIError(msg)
-    return EntityURI(type_=match["type_"], id=match["id"])
+    return EntityURI(type=match["type_"], id=match["id"])

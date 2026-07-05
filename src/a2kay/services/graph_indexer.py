@@ -52,7 +52,7 @@ _identify_type = fp.identify_type
 
 
 def _entity_uri(type_: str, id_: str) -> str:
-    return str(EntityURI(type_=type_, id=id_))
+    return str(EntityURI(type=type_, id=id_))
 
 
 def _iter_md_files(vault: Path) -> Iterable[Path]:
@@ -123,7 +123,7 @@ def id_mismatches(
     """
     out: list[tuple[Node, str, str]] = []
     for node in nodes:
-        schema = schema_for(node.type_)
+        schema = schema_for(node.type)
         if schema is None or not node.path:
             continue
         captures = fp.reverse_match(schema.file_pattern, node.path)
@@ -208,14 +208,14 @@ def index_vault(
         if ident is None:
             continue
         type_, captures = ident
-        entity_id = _id_for(captures, doc.frontmatter, path)
-        uri = _entity_uri(type_, entity_id)
+        id_ = _id_for(captures, doc.frontmatter, path)
+        uri = _entity_uri(type_, id_)
         title = doc.frontmatter.get("title")
         store.upsert_node(
             Node(
                 uri=uri,
-                type_=type_,
-                id=entity_id,
+                type=type_,
+                id=id_,
                 title=str(title) if title else None,
                 path=rel,
                 content_hash=version.compute_version(doc),

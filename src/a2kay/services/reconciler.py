@@ -121,7 +121,7 @@ def reconcile(
     for node in store.all_nodes():
         if node.path in deleted_set:
             if on_change is not None:
-                on_change(node.type_, node.id, node.uri, "deleted")
+                on_change(node.type, node.id, node.uri, "deleted")
             store.delete_edges_from(node.uri)
             store.delete_node(node.uri)
     index_vault(vault, schemas, store)
@@ -131,11 +131,11 @@ def reconcile(
         for rel in report.created:
             node = by_path.get(rel)
             if node is not None:
-                on_change(node.type_, node.id, node.uri, "created")
+                on_change(node.type, node.id, node.uri, "created")
         for rel in report.modified:
             node = by_path.get(rel)
             if node is not None:
-                on_change(node.type_, node.id, node.uri, "updated")
+                on_change(node.type, node.id, node.uri, "updated")
 
     return report
 

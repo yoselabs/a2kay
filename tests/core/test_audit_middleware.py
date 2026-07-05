@@ -15,11 +15,11 @@ class _Stub:
         self.audit = audit
 
     @audited("entity.read")
-    def read(self, *, type_: str, id: str) -> dict[str, Any]:
-        return {"type_": type_, "id": id, "body": "secret body that must not leak"}
+    def read(self, *, type_: str, id_: str) -> dict[str, Any]:
+        return {"type_": type_, "id": id_, "body": "secret body that must not leak"}
 
     @audited("entity.update")
-    def update(self, *, type_: str, id: str, body: str, frontmatter: dict[str, Any]) -> str:
+    def update(self, *, type_: str, id_: str, body: str, frontmatter: dict[str, Any]) -> str:
         return "ok"
 
     @audited("entity.upload", redact=("filename",))
@@ -28,9 +28,9 @@ class _Stub:
         return "uploaded"
 
     @audited("entity.read")
-    def read_missing(self, *, type_: str, id: str) -> dict[str, Any]:
+    def read_missing(self, *, type_: str, id_: str) -> dict[str, Any]:
         del type_
-        raise NotFoundError(f"missing {id}")
+        raise NotFoundError(f"missing {id_}")
 
 
 def _emitter() -> tuple[AuditEmitter, AuditStore]:
@@ -41,12 +41,12 @@ def _emitter() -> tuple[AuditEmitter, AuditStore]:
 def test_single_entry_per_successful_call() -> None:
     em, store = _emitter()
     stub = _Stub(em)
-    stub.read(type_="project", id="P136")
+    stub.read(type_="project", id_="P136")
     rows = store.query()
     assert len(rows) == 1
     assert rows[0].verb == "entity.read"
     assert rows[0].result == "ok"
-    assert rows[0].args_redacted == {"type_": "project", "id": "P136"}
+    assert rows[0].args_redacted == {"type_": "project", "id_": "P136"}
     assert rows[0].latency_ms >= 0
 
 
@@ -54,7 +54,7 @@ def test_failed_call_still_logs_with_error_label() -> None:
     em, store = _emitter()
     stub = _Stub(em)
     with pytest.raises(NotFoundError):
-        stub.read_missing(type_="project", id="nope")
+        stub.read_missing(type_="project", id_="nope")
     rows = store.query()
     assert len(rows) == 1
     assert rows[0].verb == "entity.read"
@@ -65,11 +65,11 @@ def test_failed_call_still_logs_with_error_label() -> None:
 def test_body_and_frontmatter_redacted_by_default() -> None:
     em, store = _emitter()
     stub = _Stub(em)
-    stub.update(type_="project", id="P136", body="<5000 chars>", frontmatter={"tags": ["x"]})
+    stub.update(type_="project", id_="P136", body="<5000 chars>", frontmatter={"tags": ["x"]})
     rows = store.query()
     assert "body" not in rows[0].args_redacted
     assert "frontmatter" not in rows[0].args_redacted
-    assert rows[0].args_redacted == {"type_": "project", "id": "P136"}
+    assert rows[0].args_redacted == {"type_": "project", "id_": "P136"}
 
 
 def test_upload_redacts_binary_and_extra_keys() -> None:
@@ -91,12 +91,12 @@ def test_async_verb_records_one_entry() -> None:
             self.audit = audit
 
         @audited("entity.read")
-        async def read(self, *, type_: str, id: str) -> dict[str, Any]:
+        async def read(self, *, type_: str, id_: str) -> dict[str, Any]:
             await asyncio.sleep(0)
-            return {"type_": type_, "id": id}
+            return {"type_": type_, "id": id_}
 
     stub = _AsyncStub(em)
-    asyncio.run(stub.read(type_="project", id="P136"))
+    asyncio.run(stub.read(type_="project", id_="P136"))
     assert store.count() == 1
     assert store.query()[0].verb == "entity.read"
 

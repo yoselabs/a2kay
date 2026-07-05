@@ -47,14 +47,30 @@ def test_read_exposes_classifier_as_type(tmp_path: Path) -> None:
     assert "type_" not in props
 
 
+def test_read_exposes_id_bare(tmp_path: Path) -> None:
+    """``id`` surfaces bare on the wire; the Python ``id_`` must not leak (builtins-shadowing)."""
+    props = _wire_props(tmp_path, "entity_read")
+    assert "id" in props, f"entity_read must expose the identity as `id`; got {sorted(props)}"
+    assert "id_" not in props, "the Python identifier `id_` must not leak onto the wire"
+
+
+def test_download_exposes_id_and_format_bare(tmp_path: Path) -> None:
+    """``download`` exposes ``id``/``format`` bare; ``id_``/``format_`` must not leak."""
+    props = _wire_props(tmp_path, "entity_download")
+    assert {"type", "id", "format"} <= props, f"entity_download must expose type/id/format; got {sorted(props)}"
+    assert "id_" not in props
+    assert "format_" not in props
+
+
 def test_type_keyed_create_binds_and_persists(tmp_path: Path) -> None:
-    """A ``type``-keyed wire call binds to ``type_`` and persists ``type:``."""
+    """A ``type``/``id``-keyed wire call binds to ``type_``/``id_`` and persists ``type:``/``id:``."""
     app = build_app(instance="wire-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
 
     async def _run() -> None:
         async with tc.TestClient(app) as c:
-            await c._client.call_tool("entity_create", {"type": "note", "slug": "hello", "body": "hi"})
+            await c._client.call_tool("entity_create", {"type": "note", "id": "hello", "slug": "hello", "body": "hi"})
 
     asyncio.run(_run())
     persisted = (tmp_path / "vault" / "Notes" / "hello.md").read_text()
     assert "type: note" in persisted
+    assert "id: hello" in persisted

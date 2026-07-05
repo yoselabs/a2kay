@@ -13,17 +13,17 @@ __a2kay_job__ = {"name": "loopback-proof", "timeout_seconds": 60}
 
 
 def run(ctx):
-    type_, entity_id = "project", "777"
+    type_, id_ = "project", "777"
 
     # Write: create an entity. In loopback mode this round-trips over the spoke
     # and lands through the core while serve still holds the DuckDB.
-    created = ctx.create(type=type_, id=entity_id, slug="loopback-proof", frontmatter={"title": "Loopback Proof"})
+    created = ctx.create(type_=type_, id_=id_, slug="loopback-proof", frontmatter={"title": "Loopback Proof"})
 
     # Read: fetch it back; frontmatter stays a dict (re-hydrated to the same model).
-    fetched = ctx.read(type=type_, id=entity_id)
+    fetched = ctx.read(type_=type_, id_=id_)
 
     # Write again: stamp a field, proving repeated writes serialize through the core.
-    updated = ctx.update(type=type_, id=entity_id, frontmatter={"proven": True})
+    updated = ctx.update(type_=type_, id_=id_, frontmatter={"proven": True})
 
     return {
         "uri": created.uri,

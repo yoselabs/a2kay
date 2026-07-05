@@ -50,21 +50,30 @@ layer; do not use "node" on the public/entity surface or "entity" inside the gra
 
 ### Type
 An entity's **OKF classifier** — what kind of thing it is (`project`, `research`, `person`, …).
-This is A2K's single required classifier and follows OKF's canonical spelling. Canonical: **type**
-everywhere a human or agent reads — on the wire, in frontmatter, and as the DB `node` column. In
-Python it is written **`type_`** (trailing-underscore, PEP 8, exactly as the `list_` verb) because
-`type` is a builtin: same concept, minimally quirked only where the language forces it, never a
-distinct name. **No other spelling of the entity classifier exists** — not `entity_type`, not `kind`,
-not `schema`. (The sole exception is the upstream a2kit a2effect `kind` on error classes, which is a
-different vocabulary A2K does not own; see [effect category](#effect-category).)
+This is A2K's single required classifier and follows OKF's canonical spelling. Canonical: **type** in
+every *data* context — frontmatter, wire, DB `node` column, and model fields. As a **function
+parameter or local** it takes the trailing-underscore quirk **`type_`** (PEP 8, exactly as the `list_`
+verb) because there `type` would shadow the builtin — see [Contexts](#contexts). Same concept, quirked
+only where the language forces it, never a distinct name. **No other spelling of the entity classifier
+exists** — not `entity_type`, not `kind`, not `schema`. (The sole exception is the upstream a2kit
+a2effect `kind` on error classes, which is a different vocabulary A2K does not own; see
+[effect category](#effect-category).)
+
+### id
+An entity's **identity value** within its type — the numeric or slug fragment that, with the [path](#entity),
+addresses it (`85`, `P136`). Canonical: **id** in every data context (frontmatter, wire, DB column,
+model field); **`id_`** as a Python parameter or local (builtin quirk, per [Contexts](#contexts)).
+Never `entity_id`. A *qualified* id (another node's) keeps its prefix: `parent_id`, `source`/`target`
+URIs. Distinct from [name](#naming-conventions-identity-vs-display-vs-surface) (a type/field's machine
+identity) and [title](#naming-conventions-identity-vs-display-vs-surface) (an entity's display string).
 
 ### EntityType
 The **ontology definition of a Type**: its file pattern, fields, relations, shape, and trigger. One
 `EntityType` *is* one Type's schema. Canonical class: **`EntityType`**. When code holds such an object
-in a local it may be called `schema` (an `EntityType` object) — distinct from `type_` (the `str`
-classifier value in Python, wire/DB `type`) and from the [meta-schema](#meta-schema) (the JSON Schema
-that validates a type *definition*). These three — `EntityType` / `type_` / `meta_schema` — are a
-deliberate three-way distinction, never a synonym set.
+in a local it may be called `schema` (an `EntityType` object) — distinct from `type` (the classifier
+value; `type_` as a Python param) and from the [meta-schema](#meta-schema) (the JSON Schema that
+validates a type *definition*). These three — `EntityType` / `type` / `meta_schema` — are a deliberate
+three-way distinction, never a synonym set.
 
 ### Field
 A typed frontmatter slot declared on an [EntityType](#entitytype). Canonical: **field** (never
@@ -172,6 +181,37 @@ that an EntityType is itself well-formed.
 
 ---
 
+## Contexts
+
+A2K's concepts appear across several **contexts** (layers). A concept's *meaning* is constant; its
+*spelling* is determined by the context. This matters most for the entity's identity fields, whose
+canonical names (`type`, `id`) — and one verb param (`format`) — collide with Python builtins.
+
+The contexts, from source-of-truth outward:
+
+| Context | What it is | Identity spelling |
+|---|---|---|
+| **Storage** | the entity's frontmatter (source of truth) | `type`, `id` |
+| **Wire** | MCP tool params + JSON response fields an agent sends/reads | `type`, `id` |
+| **Index column** | a column in a derived `*Store` (DuckDB) | `type`, `id` |
+| **Model field** | an attribute on an in-memory model/dataclass (`Node`, `EntityURI`, response models) | `type`, `id` |
+| **Python parameter / local** | a function argument or local variable in source | `type_`, `id_`, `format_` |
+| **Qualified** | the concept expressed *relative to another node* | `parent_type`, `child_type`, `edge_type`, `parent_id` |
+
+**The rule.** An identity concept is its **bare canonical name** everywhere a name is *read* or
+*stored* — storage, wire, index column, and model field (a field is accessed as `node.type`; it never
+shadows the builtin). It takes the **trailing-underscore quirk** only in the one context where the
+name would actually shadow the builtin *in scope*: a **function parameter or local**. Where a
+parameter is *also* a wire name (an a2kit verb param), the two are reconciled with a Pydantic alias —
+`type_: Annotated[str, Field(alias="type")]` → Python `type_`, wire `type`. In a **qualified**
+position the concept carries a semantic prefix and no longer collides, so it stays bare.
+
+This is **enforced, not just documented**: ruff's `flake8-builtins` (`A`) is enabled, so `A002`/`A001`
+fire on a bare `type`/`id`/`format` parameter or local — the quirk cannot be forgotten — while `A003`
+stays clean because bare *fields* are correct. The quirk lives exactly where the harm is, nowhere else.
+
+---
+
 ## Naming conventions (identity vs display vs surface)
 
 | Concept | Canonical | Means | Not |
@@ -179,13 +219,17 @@ that an EntityType is itself well-formed.
 | identifier of a type/field/relation/job | **name** | machine identity | title, label |
 | human display string of an entity | **title** | what a human reads | name, label |
 | an exposed MCP/CLI/HTTP operation | **verb** | a callable surface op | operation, tool, action |
-| the classifier of an entity | **type** (`type_` in Python) | OKF kind-of-thing | kind, schema, entity_type |
+| the classifier of an entity | **type** (`type_` as a Python param/local) | OKF kind-of-thing | kind, schema, entity_type |
+| an entity's identity value | **id** (`id_` as a Python param/local) | numeric/slug identity | entity_id |
 | the classifier of an edge | **edge_type** | link mechanism | edge_kind |
 
 **One-line laws:**
-- Every classifier is a **`type`** (the entity classifier `type`, written `type_` in Python for the
-  builtin; `edge_type` on its own axis) — never a `kind`, except the upstream a2effect `kind` (effect
-  category), which A2K does not own.
+- A builtin-named identity concept (`type`, `id`, `format`) is **bare** in every data context
+  (frontmatter, wire, DB column, model field) and takes the **trailing-underscore quirk** (`type_`,
+  `id_`, `format_`) only as a Python parameter or local — see [Contexts](#contexts). Never a
+  concept-renaming escape hatch (`entity_type`, `entity_id`). Enforced by ruff `flake8-builtins`.
+- Every classifier is a **`type`** (the entity classifier `type`; `edge_type` on its own axis) — never
+  a `kind`, except the upstream a2effect `kind` (effect category), which A2K does not own.
 - An **Entity** (public) is a **Node** (graph) is a **Document** (on-disk file) — three layer-names for
   one object; use the layer's name.
 - A **Relation** (declared) becomes an **Edge** (materialized); a **ref**/**wikilink** is an edge's

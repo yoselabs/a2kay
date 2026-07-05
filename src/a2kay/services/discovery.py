@@ -114,7 +114,7 @@ def memory_section(
     nodes = graph.all_nodes()
     ranked = sorted(nodes, key=lambda n: _path_mtime(layout.vault_root, n.path), reverse=True)
     shown = ranked[:max_entities]
-    recent = [RecentEntity(type=n.type_, id=n.id, title=n.title, path=n.path) for n in shown]
+    recent = [RecentEntity(type=n.type, id=n.id, title=n.title, path=n.path) for n in shown]
 
     context = None
     context_path = layout.context_distilled_path
@@ -161,7 +161,7 @@ def stats_section(ontology: OntologyStore, graph: GraphStore) -> StatsSection:
     nodes = graph.all_nodes()
     counts: dict[str, int] = dict.fromkeys(ontology.names(), 0)
     for n in nodes:
-        counts[n.type_] = counts.get(n.type_, 0) + 1
+        counts[n.type] = counts.get(n.type, 0) + 1
     per_type = [TypeCount(type=k, count=c) for k, c in sorted(counts.items())]
     return StatsSection(nodes_total=len(nodes), per_type=per_type, broken_refs=len(graph.broken_refs()))
 
@@ -206,15 +206,15 @@ def profile_suggestion(layout: VaultLayout, graph: GraphStore, *, max_backlinks:
     for edge in edges[:max_backlinks]:
         node = graph.get_node(edge.source_uri)
         if node is not None:
-            identity_backlinks.append(ProfileBacklink(type=node.type_, id=node.id, title=node.title))
+            identity_backlinks.append(ProfileBacklink(type=node.type, id=node.id, title=node.title))
 
     # Recently-touched entities + the activity shape (per-type counts).
     nodes = graph.all_nodes()
     ranked = sorted(nodes, key=lambda n: _path_mtime(layout.vault_root, n.path), reverse=True)
-    recent = [RecentEntity(type=n.type_, id=n.id, title=n.title, path=n.path) for n in ranked[:max_recent]]
+    recent = [RecentEntity(type=n.type, id=n.id, title=n.title, path=n.path) for n in ranked[:max_recent]]
     counts: dict[str, int] = {}
     for n in nodes:
-        counts[n.type_] = counts.get(n.type_, 0) + 1
+        counts[n.type] = counts.get(n.type, 0) + 1
     type_counts = [TypeCount(type=k, count=c) for k, c in sorted(counts.items())]
 
     # Staleness: entities touched since the kernel was last hand-edited.

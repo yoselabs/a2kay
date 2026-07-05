@@ -141,7 +141,7 @@ class EntityRef:
     """Minimal entity shape consumed by validate_refs / resolve_pending."""
 
     uri: str
-    type_: str
+    type: str
     id: str
     body: str = ""
 
@@ -526,7 +526,7 @@ class ValidationService:
             return []
         broken: list[BrokenRef] = []
         for position, link_text in _iter_wikilinks(entity.body):
-            uri, candidates = self._ref_resolver.resolve(link_text, entity.type_)
+            uri, candidates = self._ref_resolver.resolve(link_text, entity.type)
             if uri is not None:
                 continue
             reason: BrokenRefReason = "not_found"
@@ -574,8 +574,8 @@ class ValidationService:
         report = VaultReport()
         for type_, fm, body in entities:
             result = self.validate_entity(type_, fm, body)
-            entity_id = str(fm.get("id", "?"))
-            uri_key = f"kay://entity/{type_}/{entity_id}"
+            id_ = str(fm.get("id", "?"))
+            uri_key = f"kay://entity/{type_}/{id_}"
             if result.warnings or result.errors:
                 report.by_entity[uri_key] = list(result.warnings) + [Finding(check=e.check, reason=e.reason) for e in result.errors]
             for w in result.warnings:

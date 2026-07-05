@@ -161,7 +161,7 @@ def path_to_node(rel: str, schemas: dict[str, EntityType], graph: GraphStore) ->
     """Resolve a vault-relative path to a node identity (graph first, pattern fallback)."""
     for n in graph.all_nodes():
         if n.path == rel:
-            return {"type": n.type_, "id": n.id, "uri": n.uri}
+            return {"type": n.type, "id": n.id, "uri": n.uri}
     for name, schema in schemas.items():
         caps = fp.reverse_match(schema.file_pattern, rel)
         if caps is not None:

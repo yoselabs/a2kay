@@ -40,7 +40,7 @@ def test_read_of_noncompliant_node_is_never_gated(tmp_path: Path) -> None:
     path = layout.vault_root / "Notes" / "drift.md"
     frontmatter_io.write(path, Document(frontmatter={"type": "note"}, body="just a body"))
 
-    out = asyncio.run(entity.read(type_="note", id="drift"))
+    out = asyncio.run(entity.read(type_="note", id_="drift"))
     # The read returns the content untouched — no gate, no block.
     assert out.body == "just a body"
     assert "title" not in out.frontmatter
@@ -51,5 +51,5 @@ def test_save_time_validation_still_blocks_hard_violation(tmp_path: Path) -> Non
     # entity that escalates is still governed by validate_entity, not the sync-gate.
     entity, _layout = _entity(tmp_path)
     # A valid note create succeeds (title present) — the mediated path still runs.
-    out = asyncio.run(entity.create(type_="note", id="ok", slug="ok", frontmatter={"title": "OK"}))
+    out = asyncio.run(entity.create(type_="note", id_="ok", slug="ok", frontmatter={"title": "OK"}))
     assert out.path == "Notes/ok.md"

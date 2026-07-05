@@ -7,11 +7,11 @@ from datetime import UTC, datetime
 from a2kay.core.events import ChangeEvent, ChangeEventBus
 
 
-def _event(op: str = "created", type_: str = "project", entity_id: str = "1") -> ChangeEvent:
+def _event(op: str = "created", type_: str = "project", id_: str = "1") -> ChangeEvent:
     return ChangeEvent(
         type_=type_,
-        id=entity_id,
-        uri=f"kay://entity/{type_}/{entity_id}",
+        id=id_,
+        uri=f"kay://entity/{type_}/{id_}",
         op=op,  # type: ignore[arg-type]
         instance="kay-test",
         at=datetime(2026, 6, 28, 9, 0, tzinfo=UTC),
@@ -42,9 +42,9 @@ def test_unsubscribe_stops_delivery() -> None:
     seen: list[ChangeEvent] = []
     unsubscribe = bus.subscribe(seen.append)
 
-    bus.publish(_event(entity_id="1"))
+    bus.publish(_event(id_="1"))
     unsubscribe()
-    bus.publish(_event(entity_id="2"))
+    bus.publish(_event(id_="2"))
 
     assert [e.id for e in seen] == ["1"]
 

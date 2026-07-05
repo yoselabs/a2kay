@@ -61,12 +61,12 @@ class _FakeCtx:
         self.written: list[dict[str, Any]] = []
         self.updated: list[dict[str, Any]] = []
 
-    def read(self, *, type: str, id: str) -> _Read:
+    def read(self, *, type_: str, id_: str) -> _Read:
         if self._kernel is None:
             raise NotFoundError("profile kernel not found")
         return _Read(self._kernel)
 
-    def list(self, *, type: str, limit: int = 50, cursor: str | None = None) -> _Page:
+    def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> _Page:
         return _Page([_Item(t) for t in self._notes])
 
     def write_distilled(self, **kwargs: Any) -> None:
@@ -88,7 +88,7 @@ def test_regen_distills_and_writes_the_overlay_without_touching_the_kernel() -> 
 
     assert len(ctx.written) == 1
     written = ctx.written[0]
-    assert written["type"] == "profile" and written["id"] == "me"
+    assert written["type_"] == "profile" and written["id_"] == "me"
     assert written["body"] == "Robin builds knowledge substrates."  # stripped
     assert ctx.updated == [], "the job must never mutate the kernel"
     assert result["distilled"] is True

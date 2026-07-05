@@ -37,7 +37,7 @@ _TRIGGERED_JOB = (
     '__a2kay_job__ = {"name": "on-note", "triggers": ["note.created"], "timeout_seconds": 60}\n'
     "\n"
     "def run(ctx):\n"
-    '    ctx.create(type="project", id="779", slug="from-trigger", frontmatter={"title": "From Trigger"})\n'
+    '    ctx.create(type_="project", id_="779", slug="from-trigger", frontmatter={"title": "From Trigger"})\n'
     '    return {"id": "779"}\n'
 )
 
@@ -92,7 +92,7 @@ def test_a_committed_write_fires_a_triggered_job_through_the_spoke(tmp_path: Pat
                     unsubscribe()
 
                 # The triggered job's write landed in the core (parent read).
-                read = await components.entity_router.read(type_="project", id="779")
+                read = await components.entity_router.read(type_="project", id_="779")
                 assert read.frontmatter["title"] == "From Trigger"
         finally:
             server.should_exit = True

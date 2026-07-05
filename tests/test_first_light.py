@@ -35,12 +35,12 @@ def test_create_adr_emits_timeline_and_audits(tmp_path: Path) -> None:
     routers, _ = _routers(tmp_path)
     entity, admin = routers["entity"], routers["admin"]
 
-    proj = _run(entity.create(type_="project", id="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    proj = _run(entity.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
     assert any("timeline.md" in e for e in proj.emitted)  # 17.3 timeline emit
 
-    _run(entity.create(type_="adr", id="0014", slug="example", parent="136", frontmatter={"title": "Example", "parent": "136"}))
+    _run(entity.create(type_="adr", id_="0014", slug="example", parent="136", frontmatter={"title": "Example", "parent": "136"}))
     # Backlinks: the ADR is contained_in the project.
-    proj_read = _run(entity.read(type_="project", id="136"))
+    proj_read = _run(entity.read(type_="project", id_="136"))
     assert any("adr" in b for b in proj_read.backlinks)
 
     # Audit log recorded the writes.
@@ -52,7 +52,7 @@ def test_create_adr_emits_timeline_and_audits(tmp_path: Path) -> None:
 def test_upload_xlsx_path_mode_retains_binary(tmp_path: Path) -> None:
     routers, vault = _routers(tmp_path)
     entity = routers["entity"]
-    _run(entity.create(type_="project", id="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    _run(entity.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
 
     wb = Workbook()
     ws = wb.active
@@ -71,8 +71,8 @@ def test_upload_xlsx_path_mode_retains_binary(tmp_path: Path) -> None:
 def test_stale_if_version_writes_conflict_file(tmp_path: Path) -> None:
     routers, vault = _routers(tmp_path)
     entity = routers["entity"]
-    _run(entity.create(type_="project", id="1", slug="p", frontmatter={"title": "X"}))
-    read = _run(entity.read(type_="project", id="1"))
+    _run(entity.create(type_="project", id_="1", slug="p", frontmatter={"title": "X"}))
+    read = _run(entity.read(type_="project", id_="1"))
 
     # Simulate an external (Obsidian) edit landing after our read.
     readme = vault / "Projects" / "1-p" / "README.md"
@@ -81,7 +81,7 @@ def test_stale_if_version_writes_conflict_file(tmp_path: Path) -> None:
     canonical_before = readme.read_text(encoding="utf-8")
 
     with pytest.raises(VersionConflictError):
-        _run(entity.update(type_="project", id="1", body="my version\n", if_version=read.version))
+        _run(entity.update(type_="project", id_="1", body="my version\n", if_version=read.version))
 
     # Canonical preserved; a conflict file sits beside it.
     assert readme.read_text(encoding="utf-8") == canonical_before

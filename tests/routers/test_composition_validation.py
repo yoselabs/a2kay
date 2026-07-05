@@ -181,7 +181,7 @@ def test_child_type_not_permitted_rejected(tmp_path: Path) -> None:
     entity, ontology_router, _, _layout = _setup(tmp_path)
     # a container type with an EMPTY composition
     asyncio.run(ontology_router.register(definition={"name": "box", "file_pattern": "Boxes/{id}/README.md", "when_to_use": "x"}))
-    asyncio.run(entity.create(type_="box", id="b1", frontmatter={"title": "B"}))
+    asyncio.run(entity.create(type_="box", id_="b1", frontmatter={"title": "B"}))
     with pytest.raises(ValidationError) as exc:
         asyncio.run(entity.create(type_="adr", parent="b1", slug="x", frontmatter={"title": "X"}, args={"n": 1}))
     assert exc.value.details["reason"] == "child_type_not_permitted"
@@ -190,7 +190,7 @@ def test_child_type_not_permitted_rejected(tmp_path: Path) -> None:
 def test_second_card1_child_rejected(tmp_path: Path) -> None:
     entity, _, _, _layout = _setup(tmp_path)
     # project auto-emits its required card-1 timeline
-    asyncio.run(entity.create(type_="project", id="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    asyncio.run(entity.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
     # a second timeline under the same project must be rejected on cardinality
     with pytest.raises(ValidationError) as exc:
         asyncio.run(entity.create(type_="timeline", parent="136", slug="extra", frontmatter={"title": "Extra"}))

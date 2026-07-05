@@ -56,8 +56,8 @@ class EntityHelpers:
             raise NotFoundError(f"type not registered: {type_}")
         return schema
 
-    def _uri(self, type_: str, id: str) -> str:
-        return str(EntityURI(type_=type_, id=id))
+    def _uri(self, type_: str, id_: str) -> str:
+        return str(EntityURI(type=type_, id=id_))
 
     def _numeric_width(self, schema: EntityType) -> int | None:
         for ph in fp._parse(schema.file_pattern):
@@ -69,15 +69,15 @@ class EntityHelpers:
         self,
         schema: EntityType,
         *,
-        id: str | None = None,
+        id_: str | None = None,
         slug: str | None = None,
         parent: str | None = None,
         extra: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         args: dict[str, Any] = {}
-        if id is not None:
-            args["id"] = id
-            args.setdefault("n", id)
+        if id_ is not None:
+            args["id"] = id_
+            args.setdefault("n", id_)
         if slug is not None:
             args["slug"] = slug
         if extra:
@@ -105,20 +105,20 @@ class EntityHelpers:
         parent_node = self._graph.get_node(uri)
         if parent_node is None:
             return
-        parent_schema = self._ontology.schemas.get(parent_node.type_)
+        parent_schema = self._ontology.schemas.get(parent_node.type)
         if parent_schema is None:
             return
         comp = parent_schema.composition()
         if child_type not in comp:
             raise ValidationError(
-                f"child_type_not_permitted: {child_type} under {parent_node.type_}",
-                details={"reason": "child_type_not_permitted", "parent_type": parent_node.type_},
+                f"child_type_not_permitted: {child_type} under {parent_node.type}",
+                details={"reason": "child_type_not_permitted", "parent_type": parent_node.type},
             )
         _mn, mx, _rel = comp[child_type]
-        if mx == 1 and any(n.type_ == child_type for n in self._graph.contains(uri)):
+        if mx == 1 and any(n.type == child_type for n in self._graph.contains(uri)):
             raise ValidationError(
-                f"cardinality_per_parent_exceeded: {child_type} under {parent_node.type_}",
-                details={"reason": "cardinality_per_parent_exceeded", "parent_type": parent_node.type_},
+                f"cardinality_per_parent_exceeded: {child_type} under {parent_node.type}",
+                details={"reason": "cardinality_per_parent_exceeded", "parent_type": parent_node.type},
             )
 
     def _resolve_parent_path(self, parent: str | None) -> str:
@@ -135,20 +135,20 @@ class EntityHelpers:
     def _path_for(self, schema: EntityType, args: dict[str, Any]) -> Path:
         return self._vault / fp.resolve(schema.file_pattern, args)
 
-    def _existing_path(self, type_: str, id: str) -> Path:
+    def _existing_path(self, type_: str, id_: str) -> Path:
         """Find the on-disk file for ``(type, id)`` via the graph, else by pattern.
 
         Delegates to the shared resolver so ``entity.read`` and the
         ``kay://entity/{type}/{id}`` MCP resource cannot diverge onto different
         files (a2kay-mcp-resources)."""
-        return resolve_entity_path(self._vault, self._ontology.schemas, self._graph, type_, id)
+        return resolve_entity_path(self._vault, self._ontology.schemas, self._graph, type_, id_)
 
     def _compose_document(
         self,
         schema: EntityType,
         *,
         type_: str,
-        entity_id: str,
+        id_: str,
         frontmatter: dict[str, Any] | None,
         body: str | None,
     ) -> Document:
@@ -157,8 +157,8 @@ class EntityHelpers:
         base_body = template.body if template else ""
         merged_fm = {**base_fm, **(frontmatter or {})}
         merged_fm["type"] = type_
-        merged_fm["id"] = entity_id  # authoritative — overrides any template placeholder
-        context = {**merged_fm, "slug": entity_id}
+        merged_fm["id"] = id_  # authoritative — overrides any template placeholder
+        context = {**merged_fm, "slug": id_}
         merged_fm = {k: render(v, context) if isinstance(v, str) else v for k, v in merged_fm.items()}
         rendered_body = render(base_body if body is None else body, context)
         return Document(frontmatter=merged_fm, body=rendered_body)
@@ -199,7 +199,7 @@ class EntityHelpers:
             comp_path = self._path_for(comp_schema, {"parent_path": parent_path_rel, "id": parent_dir.name, "slug": parent_dir.name})
             if comp_path.exists():
                 continue
-            comp_doc = self._compose_document(comp_schema, type_=companion_type, entity_id=parent_dir.name, frontmatter=None, body=None)
+            comp_doc = self._compose_document(comp_schema, type_=companion_type, id_=parent_dir.name, frontmatter=None, body=None)
             frontmatter_io.write(comp_path, comp_doc)
             emitted.append(str(comp_path.relative_to(self._vault)))
         return emitted
@@ -271,14 +271,14 @@ class EntityHelpers:
         target = self._graph.get_node(uri)
         if target is None:
             return []
-        target_schema = self._ontology.schemas.get(target.type_)
+        target_schema = self._ontology.schemas.get(target.type)
         composition = target_schema.composition() if target_schema else {}
         referrers: list[str] = []
         for edge in self._graph.backlinks(uri):
             if edge.source_uri in referrers:
                 continue  # a child can link via both contained_in and frontmatter_ref
             src = self._graph.get_node(edge.source_uri)
-            if src is not None and src.type_ in composition:
+            if src is not None and src.type in composition:
                 referrers.append(edge.source_uri)
         return referrers
 
@@ -288,7 +288,7 @@ class EntityHelpers:
             if edge.target_name_text:
                 uri, _ = self._graph.resolve(edge.target_name_text, source_type="unknown")
                 if uri:
-                    self._validation.resolve_pending(EntityRef(uri=uri, type_="", id=edge.target_name_text))
+                    self._validation.resolve_pending(EntityRef(uri=uri, type="", id=edge.target_name_text))
 
 
 __all__ = ["EntityHelpers", "now_iso", "render"]

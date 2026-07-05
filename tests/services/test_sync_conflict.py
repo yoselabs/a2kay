@@ -49,7 +49,7 @@ class _Node:
     def __init__(self, rel: str) -> None:
         # id is the filename stem; uri synthetic.
         self.path = rel
-        self.type_ = "note"
+        self.type = "note"
         self.id = Path(rel).stem
         self.uri = f"kay://entity/note/{self.id}"
 

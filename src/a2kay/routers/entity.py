@@ -109,12 +109,12 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
         self._events = events
         self.audit = None  # set by app wiring if audit is enabled
 
-    def _publish_change(self, *, type_: str, entity_id: str, uri: str, op: ChangeOp, old_uri: str | None = None) -> None:
+    def _publish_change(self, *, type_: str, id_: str, uri: str, op: ChangeOp, old_uri: str | None = None) -> None:
         """Publish a post-commit ChangeEvent (no-op when no bus is wired)."""
         if self._events is None:
             return
         self._events.publish(
-            ChangeEvent(type_=type_, id=entity_id, uri=uri, op=op, instance=self._instance, at=datetime.now(UTC), old_uri=old_uri)
+            ChangeEvent(type_=type_, id=id_, uri=uri, op=op, instance=self._instance, at=datetime.now(UTC), old_uri=old_uri)
         )
 
     def _search_update(self, *, changed: list[str] | None = None, removed: list[str] | None = None) -> None:
@@ -133,14 +133,14 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
 
     @a2kit.read()
     @audited("entity.read")
-    async def read(self, *, type_: Annotated[str, Field(alias="type")], id: str) -> EntityRead:
-        path = self._existing_path(type_, id)
+    async def read(self, *, type_: Annotated[str, Field(alias="type")], id_: Annotated[str, Field(alias="id")]) -> EntityRead:
+        path = self._existing_path(type_, id_)
         doc = frontmatter_io.read(path)
-        uri = self._uri(type_, id)
+        uri = self._uri(type_, id_)
         return EntityRead(
             uri=uri,
             type=type_,
-            id=id,
+            id=id_,
             path=str(path.relative_to(self._vault)),
             frontmatter=doc.frontmatter,
             body=doc.body,
@@ -162,13 +162,13 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
         items: list[EntitySummary] = []
         for p in window:
             doc = frontmatter_io.read(p)
-            entity_id = str(doc.frontmatter.get("id") or p.stem)
+            id_ = str(doc.frontmatter.get("id") or p.stem)
             title = doc.frontmatter.get("title")
             items.append(
                 EntitySummary(
-                    uri=self._uri(type_, entity_id),
+                    uri=self._uri(type_, id_),
                     type=type_,
-                    id=entity_id,
+                    id=id_,
                     title=str(title) if title is not None else None,
                     path=str(p.relative_to(self._vault)),
                 ),
@@ -216,7 +216,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
         self,
         *,
         type_: Annotated[str, Field(alias="type")],
-        id: str | None = None,
+        id_: Annotated[str | None, Field(alias="id")] = None,
         slug: str | None = None,
         parent: str | None = None,
         frontmatter: dict[str, Any] | None = None,
@@ -234,22 +234,22 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
         # creates cannot collide. A slug may still accompany it (it fills {slug}).
         # Slug-only types (no {id}/{n}) are never minted and still require a slug
         # (the error below).
-        minted_id = id
+        minted_id = id_
         if minted_id is None and self._has_numeric_id_placeholder(schema):
             minted_id = self._mint_id(schema)
-        entity_id = minted_id or slug
-        if not entity_id:
+        resolved_id = minted_id or slug
+        if not resolved_id:
             raise ValidationError("create requires id or slug")
         effective_parent = parent or (args or {}).get("parent") or (frontmatter or {}).get("parent")
         self._check_composition_or_raise(child_type=type_, parent_ref=effective_parent)
-        resolve_args = self._build_args(schema, id=minted_id, slug=slug, parent=parent, extra=args)
+        resolve_args = self._build_args(schema, id_=minted_id, slug=slug, parent=parent, extra=args)
         path = self._path_for(schema, resolve_args)
         # An id collision is by (type, id) — independent of slug, which may differ.
-        if path.exists() or self._graph.get_node(self._uri(type_, entity_id)) is not None:
-            raise ValidationError(f"id_exists: {type_}/{entity_id}", details={"reason": "id_exists"})
+        if path.exists() or self._graph.get_node(self._uri(type_, resolved_id)) is not None:
+            raise ValidationError(f"id_exists: {type_}/{resolved_id}", details={"reason": "id_exists"})
 
         self._require_attachment_name(file=file, attachment_name=attachment_name)
-        doc = self._compose_document(schema, type_=type_, entity_id=entity_id, frontmatter=frontmatter, body=body)
+        doc = self._compose_document(schema, type_=type_, id_=resolved_id, frontmatter=frontmatter, body=body)
         self._validate_or_raise(type_, doc)
         frontmatter_io.write(path, doc)
         if file is not None and attachment_name is not None:
@@ -258,11 +258,11 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
         emitted = self._emit_companions(schema, parent_dir=path.parent)
         self._reindex()
         self._search_update(changed=[str(path.relative_to(self._vault))])
-        uri = self._uri(type_, entity_id)
-        self._publish_change(type_=type_, entity_id=entity_id, uri=uri, op="created")
+        uri = self._uri(type_, resolved_id)
+        self._publish_change(type_=type_, id_=resolved_id, uri=uri, op="created")
         return CreateResult(
             uri=uri,
-            id=entity_id,
+            id=resolved_id,
             # Recompute from disk so the returned version reflects any attachment
             # frontmatter appended after the initial write.
             path=str(path.relative_to(self._vault)),
@@ -277,7 +277,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
         self,
         *,
         type_: Annotated[str, Field(alias="type")],
-        id: str,
+        id_: Annotated[str, Field(alias="id")],
         frontmatter: dict[str, Any] | None = None,
         body: str | None = None,
         if_version: str | None = None,
@@ -288,7 +288,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
         attachment_role: str = "supporting",
     ) -> WriteResult:
         self._require_attachment_name(file=file, attachment_name=attachment_name)
-        path = self._existing_path(type_, id)
+        path = self._existing_path(type_, id_)
 
         # Editing a source stub's body is warn-class: the binary remains truth.
         warnings: list[str] = []
@@ -317,8 +317,8 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
             result_version = version.version_of_file(path)
         self._reindex()
         self._search_update(changed=[str(path.relative_to(self._vault))])
-        uri = self._uri(type_, id)
-        self._publish_change(type_=type_, entity_id=id, uri=uri, op="updated")
+        uri = self._uri(type_, id_)
+        self._publish_change(type_=type_, id_=id_, uri=uri, op="updated")
         return WriteResult(uri=uri, path=str(path.relative_to(self._vault)), version=result_version, warnings=warnings)
 
     @a2kit.write(surfaces=_SPOKE)
@@ -328,7 +328,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
         self,
         *,
         type_: Annotated[str, Field(alias="type")],
-        id: str,
+        id_: Annotated[str, Field(alias="id")],
         body: str,
         frontmatter: dict[str, Any] | None = None,
     ) -> WriteResult:
@@ -345,12 +345,12 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
         trigger bus, or a regen job could re-fire on its own output). Still
         ``@audited`` (accountability) and ``@serialized_write`` (single-writer).
         """
-        anchor = self._existing_path(type_, id)
+        anchor = self._existing_path(type_, id_)
         overlay = anchor.with_name(anchor.stem + ".distilled.md")
         doc = Document(frontmatter=frontmatter or {}, body=body)
         frontmatter_io.write(overlay, doc)
         return WriteResult(
-            uri=self._uri(type_, id),
+            uri=self._uri(type_, id_),
             path=str(overlay.relative_to(self._vault)),
             version=version.compute_version(doc),
             warnings=[],
@@ -360,29 +360,34 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
     @audited("entity.delete")
     @serialized_write
     async def delete(
-        self, *, type_: Annotated[str, Field(alias="type")], id: str, if_version: str | None = None, force: bool = False
+        self,
+        *,
+        type_: Annotated[str, Field(alias="type")],
+        id_: Annotated[str, Field(alias="id")],
+        if_version: str | None = None,
+        force: bool = False,
     ) -> DeleteResult:
-        path = self._existing_path(type_, id)
-        uri = self._uri(type_, id)
+        path = self._existing_path(type_, id_)
+        uri = self._uri(type_, id_)
 
         required_referrers = self._required_referrers(uri)
         if required_referrers and not force:
             raise ValidationError(
-                f"referenced_required: {type_}/{id}",
+                f"referenced_required: {type_}/{id_}",
                 details={"reason": "referenced_required", "referrers": required_referrers},
             )
         if if_version is not None and not force:
             current = version.version_of_file(path)
             if current != if_version:
                 raise ValidationError(
-                    f"version_mismatch on delete {type_}/{id}",
+                    f"version_mismatch on delete {type_}/{id_}",
                     details={"reason": "version_conflict", "expected": if_version, "actual": current},
                 )
         rel = str(path.relative_to(self._vault))
         path.unlink()
         self._reindex()
         self._search_update(removed=[rel])
-        self._publish_change(type_=type_, entity_id=id, uri=uri, op="deleted")
+        self._publish_change(type_=type_, id_=id_, uri=uri, op="deleted")
         return DeleteResult(deleted=uri, dangling_referrers=required_referrers)
 
     @a2kit.write()
@@ -392,7 +397,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
         self,
         *,
         type_: Annotated[str, Field(alias="type")],
-        id: str,
+        id_: Annotated[str, Field(alias="id")],
         new_parent: str | None = None,
         if_version: str | None = None,
         force: bool = False,
@@ -404,22 +409,22 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
         # separate future operation — it would have to rewrite both frontmatter
         # refs AND wikilinks, which the removed referrer-rewrite never did.
         schema = self._schema(type_)
-        old_path = self._existing_path(type_, id)
+        old_path = self._existing_path(type_, id_)
         if if_version is not None and not force:
             current = version.version_of_file(old_path)
             if current != if_version:
                 raise ValidationError(
-                    f"version_mismatch on move {type_}/{id}",
+                    f"version_mismatch on move {type_}/{id_}",
                     details={"reason": "version_conflict", "expected": if_version, "actual": current},
                 )
         old_rel = str(old_path.relative_to(self._vault))
         old_captures = fp.reverse_match(schema.file_pattern, old_rel) or {}
-        new_args = {**old_captures, "id": id, "n": id}  # id preserved; only the location may change
+        new_args = {**old_captures, "id": id_, "n": id_}  # id preserved; only the location may change
         if new_parent is not None:
             new_args["parent_path"] = self._resolve_parent_path(new_parent)
         new_path = self._path_for(schema, new_args)
 
-        uri = self._uri(type_, id)
+        uri = self._uri(type_, id_)
         self._relocate(old_path, new_path)
         # A move re-resolves the path, so the path-inferred type can change. Rewrite
         # the declared ``type:`` frontmatter to the new path-inferred type so the
@@ -429,7 +434,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
         self._rewrite_declared_type(new_path)
         self._reindex()
         self._search_update(removed=[old_rel], changed=[str(new_path.relative_to(self._vault))])
-        self._publish_change(type_=type_, entity_id=id, uri=uri, op="moved", old_uri=uri)
+        self._publish_change(type_=type_, id_=id_, uri=uri, op="moved", old_uri=uri)
         return MoveResult(
             uri=uri,
             old_path=old_rel,
@@ -513,7 +518,12 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
     @a2kit.read()
     @audited("entity.download")
     async def download(
-        self, *, type_: Annotated[str, Field(alias="type")], id: str, name: str | None = None, format: str = "bytes"
+        self,
+        *,
+        type_: Annotated[str, Field(alias="type")],
+        id_: Annotated[str, Field(alias="id")],
+        name: str | None = None,
+        format_: Annotated[str, Field(alias="format")] = "bytes",
     ) -> DownloadResult:
         """Return an attachment of ``(type, id)``, node-scoped and vault-confined.
 
@@ -525,14 +535,14 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
         ``attachment_out_of_bounds`` (closing the traversal). ``format="bytes"``
         returns the bytes; ``format="link"`` is reserved (``not_implemented``).
         """
-        if format == "link":
+        if format_ == "link":
             return DownloadResult(filename=name or "", name=name or "", not_implemented=True)
-        if format != "bytes":
-            raise ValidationError(f"unknown download format: {format!r}", details={"reason": "invalid_format"})
+        if format_ != "bytes":
+            raise ValidationError(f"unknown download format: {format_!r}", details={"reason": "invalid_format"})
 
-        path = self._existing_path(type_, id)
+        path = self._existing_path(type_, id_)
         doc = frontmatter_io.read(path)
-        chosen_name, ref, media_type = self._select_attachment(type_, id, doc, path, name)
+        chosen_name, ref, media_type = self._select_attachment(type_, id_, doc, path, name)
         bin_path = att.resolve_within(self._vault, ref)
         if not bin_path.is_file():
             raise NotFoundError(f"attachment binary missing: {ref}")

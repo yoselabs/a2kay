@@ -45,7 +45,7 @@ class _StubCtx:
         self.overlay_writes: list[dict[str, Any]] = []
         self.mutations: list[str] = []
 
-    def list(self, *, type: str, limit: int = 50, cursor: str | None = None) -> Any:
+    def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> Any:
         return SimpleNamespace(items=self._items[:limit])
 
     def write_context_overlay(self, **kwargs: Any) -> Any:

@@ -26,7 +26,7 @@ __a2kay_job__ = {
 def run(ctx):
     # A light sample of recent activity: the highest-volume type is a good proxy
     # for "what the user is working on" (mirrors profile-regen's freshness sample).
-    recent_titles = [t for t in (getattr(i, "title", None) for i in ctx.list(type="note", limit=15).items) if t]
+    recent_titles = [t for t in (getattr(i, "title", None) for i in ctx.list(type_="note", limit=15).items) if t]
 
     # Nothing to summarize → a clean no-op, not an error (a fresh vault is valid).
     if not recent_titles:

@@ -102,7 +102,7 @@ CREATE INDEX IF NOT EXISTS edge_by_pending ON edge(target_name_text);
 @dataclass(frozen=True)
 class Node:
     uri: str
-    type_: str
+    type: str
     id: str
     title: str | None = None
     path: str | None = None
@@ -220,7 +220,7 @@ class GraphStore:
                 path = excluded.path,
                 content_hash = excluded.content_hash
             """,
-            [node.uri, node.type_, node.id, node.title, node.path, node.content_hash],
+            [node.uri, node.type, node.id, node.title, node.path, node.content_hash],
         )
 
     def get_node(self, uri: str) -> Node | None:
@@ -458,7 +458,7 @@ class GraphStore:
 
 
 def _row_to_node(row: tuple) -> Node:
-    return Node(uri=row[0], type_=row[1], id=row[2], title=row[3], path=row[4], content_hash=row[5] if len(row) > 5 else None)
+    return Node(uri=row[0], type=row[1], id=row[2], title=row[3], path=row[4], content_hash=row[5] if len(row) > 5 else None)
 
 
 def _row_to_edge(row: tuple) -> Edge:

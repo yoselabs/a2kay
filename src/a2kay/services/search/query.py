@@ -19,7 +19,7 @@ _RRF_K = 60
 @dataclass(frozen=True)
 class Hit:
     node_uri: str | None
-    type_: str | None
+    type: str | None
     file: str
     line: int
     snippet: str
@@ -51,7 +51,7 @@ def search(store: SearchStore, query: str, limit: int = 8) -> list[Hit]:
         hits.append(
             Hit(
                 node_uri=row["node_uri"],
-                type_=row["type_"],
+                type=row["type_"],
                 file=row["file"],
                 line=row["line"],
                 snippet=_snippet(row["body"]),

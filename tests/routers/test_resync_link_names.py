@@ -36,7 +36,7 @@ def _run(coro):
 
 def test_resync_updates_stale_display_name(tmp_path: Path) -> None:
     admin, entity, _, layout = _setup(tmp_path)
-    _run(entity.create(type_="project", id="199", slug="solo", frontmatter={"title": "Real Title"}))
+    _run(entity.create(type_="project", id_="199", slug="solo", frontmatter={"title": "Real Title"}))
     _run(entity.create(type_="note", slug="n1", frontmatter={"title": "N"}, body="See [[project/199|Stale]] here.\n"))
     _run(admin.reindex())
 
@@ -50,7 +50,7 @@ def test_resync_updates_stale_display_name(tmp_path: Path) -> None:
 
 def test_resync_is_idempotent(tmp_path: Path) -> None:
     admin, entity, _, _ = _setup(tmp_path)
-    _run(entity.create(type_="project", id="199", slug="solo", frontmatter={"title": "Real Title"}))
+    _run(entity.create(type_="project", id_="199", slug="solo", frontmatter={"title": "Real Title"}))
     _run(entity.create(type_="note", slug="n1", frontmatter={"title": "N"}, body="See [[project/199|Real Title]].\n"))
     _run(admin.reindex())
 
@@ -60,7 +60,7 @@ def test_resync_is_idempotent(tmp_path: Path) -> None:
 
 def test_resync_leaves_anchor_untouched(tmp_path: Path) -> None:
     admin, entity, _, layout = _setup(tmp_path)
-    _run(entity.create(type_="project", id="199", slug="solo", frontmatter={"title": "Real Title"}))
+    _run(entity.create(type_="project", id_="199", slug="solo", frontmatter={"title": "Real Title"}))
     _run(entity.create(type_="note", slug="n1", frontmatter={"title": "N"}, body="[[project/199|Whatever]]\n"))
     _run(admin.reindex())
     _run(admin.resync_link_names())
@@ -86,7 +86,7 @@ def test_validate_vault_reports_id_mismatch(tmp_path: Path) -> None:
 
 def test_validate_vault_no_mismatch_when_ids_agree(tmp_path: Path) -> None:
     admin, entity, graph_router, _ = _setup(tmp_path)
-    _run(entity.create(type_="project", id="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    _run(entity.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
     _run(admin.reindex())
     report = _run(graph_router.validate_vault())
     assert [f for f in report.schema_findings if f.check == "id_mismatch"] == []

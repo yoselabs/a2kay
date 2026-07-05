@@ -6,9 +6,9 @@ discovery path from broad to specific:
 * ``kay://entity`` — a static index listing the addressable types with counts
   and the address shape, so a client can discover what is attachable without
   receiving a URI per document.
-* ``kay://entity/{type}`` — a browse tier listing the entities of one type
+* ``kay://entity/{type_}`` — a browse tier listing the entities of one type
   (id, title, address), sourced from the graph index (no file reads).
-* ``kay://entity/{type}/{id}`` — a resource *template* returning an entity's
+* ``kay://entity/{type_}/{id_}`` — a resource *template* returning an entity's
   canonical on-disk markdown (``text/markdown``), resolved on demand. One
   registration covers every entity; nothing is enumerated up front.
 
@@ -34,11 +34,18 @@ if TYPE_CHECKING:
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.ontology_store import OntologyStore
 
-# The ``{type}`` template variable is the OKF classifier; FastMCP binds it to the
-# equally-named handler param. It embeds the type's VALUE (``project``), so the
-# emitted resource URIs carry the classifier value, not the classifier's name.
-_ENTITY_TEMPLATE = "kay://entity/{type}/{id}"
-_ENTITY_BROWSE = "kay://entity/{type}"
+# The ``{type_}``/``{id_}`` template variables are the OKF classifier + identity
+# value. These are raw FastMCP resource templates (not a2kit verbs): FastMCP binds
+# each path variable to the equally-named handler param by Python name and, unlike
+# the tool surface, offers no ``Field(alias=…)`` layer for resources — it validates
+# that the template vars are a subset of the raw param names. Since those params are
+# Python locals that would shadow the ``type``/``id`` builtins, they carry the
+# trailing-underscore quirk (glossary Contexts rule), so the template placeholders
+# take the same spelling to keep the name binding. This is a placeholder LABEL only:
+# a resolved URI still embeds the VALUES (``kay://entity/project/85``) with no
+# underscore, identical to before — the wire keys and resolved addresses are unchanged.
+_ENTITY_TEMPLATE = "kay://entity/{type_}/{id_}"
+_ENTITY_BROWSE = "kay://entity/{type_}"
 _ENTITY_INDEX = "kay://entity"
 
 
@@ -46,7 +53,7 @@ def _render_index(ontology: OntologyStore, graph: GraphStore) -> str:
     """A compact markdown table of types → entity counts (never per-document URIs)."""
     counts: dict[str, int] = dict.fromkeys(ontology.schemas, 0)
     for node in graph.all_nodes():
-        counts[node.type_] = counts.get(node.type_, 0) + 1
+        counts[node.type] = counts.get(node.type, 0) + 1
     lines = [
         "# a2kay entities",
         "",
@@ -67,7 +74,7 @@ def _render_browse(type_: str, ontology: OntologyStore, graph: GraphStore) -> st
     """
     if type_ not in ontology.schemas:
         raise NotFoundError(f"type not registered: {type_}")
-    rows = sorted((n for n in graph.all_nodes() if n.type_ == type_), key=lambda n: n.id)
+    rows = sorted((n for n in graph.all_nodes() if n.type == type_), key=lambda n: n.id)
     lines = [
         f"# {type_} entities",
         "",
@@ -93,13 +100,13 @@ def register_entity_resources(
 
     @app.mcp.resource(uri=_ENTITY_TEMPLATE, name="entity", mime_type="text/markdown")
     @audited("resource.entity.read", emitter=audit)
-    async def _entity_resource(type: str, id: str) -> str:
-        return read_entity_markdown(vault, ontology.schemas, graph, type, id)
+    async def _entity_resource(type_: str, id_: str) -> str:
+        return read_entity_markdown(vault, ontology.schemas, graph, type_, id_)
 
     @app.mcp.resource(uri=_ENTITY_BROWSE, name="entity-browse", mime_type="text/markdown")
     @audited("resource.entity.browse", emitter=audit)
-    async def _entity_browse(type: str) -> str:
-        return _render_browse(type, ontology, graph)
+    async def _entity_browse(type_: str) -> str:
+        return _render_browse(type_, ontology, graph)
 
     @app.mcp.resource(uri=_ENTITY_INDEX, name="entity-index", mime_type="text/markdown")
     @audited("resource.entity.index", emitter=audit)

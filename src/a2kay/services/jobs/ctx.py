@@ -6,13 +6,13 @@ touching a2kay internals. All writes go through the real EntityRouter, so
 validation + activity logging are identical to interactive verbs. ``ctx.llm`` is
 resolved lazily and only when the job declared ``needs: ["llm"]``.
 
-Job-authoring vocabulary is OKF (`type=`): a job writes ``ctx.create(type="project", …)``
-regardless of backend. The two backends bridge that keyword differently — the
-loopback spoke IS the wire (which expects ``type``), while the direct routers are
-Python methods whose classifier param is ``type_`` (``type`` being a builtin,
-exposed on the wire only via a ``Field(alias="type")``). So :class:`JobContext`
-(direct) translates ``type``→``type_`` at the Python-call boundary, and
-:class:`LoopbackCtx` passes ``type`` to the spoke unchanged.
+A job's ``ctx`` code is Python, so it uses the Python-quirked identity params
+``type_``/``id_`` (``type``/``id`` shadow builtins; see the glossary Contexts
+rule). Both backends bind by Python name: :class:`JobContext` (direct) calls the
+async routers whose classifier param is ``type_``/``id_``, and :class:`LoopbackCtx`
+posts ``type_``/``id_`` to a2kit's internal ``api`` (HTTP) spoke, which binds each
+verb param by its Python name (the wire ``Field(alias="type")`` is honored only on
+the agent-facing MCP surface, not on this internal transport).
 """
 
 from __future__ import annotations
@@ -41,32 +41,18 @@ def _run(coro: Any) -> Any:
     return asyncio.run(coro)
 
 
-def _to_python_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:
-    """Translate the OKF job-authoring keyword ``type`` to the Python param ``type_``.
-
-    Direct-backend routers are Python methods whose classifier param is
-    ``type_``; the ``type`` alias is honored only on the wire. A job author
-    always writes ``type=`` (OKF), so the direct facade remaps it here.
-    """
-    if "type" not in kwargs:
-        return kwargs
-    out = dict(kwargs)
-    out["type_"] = out.pop("type")
-    return out
-
-
 class GraphFacade:
     def __init__(self, graph_router: GraphRouter) -> None:
         self._g = graph_router
 
-    def backlinks(self, *, type: str, id: str, origin: str | None = None) -> Any:
-        return _run(self._g.backlinks(type_=type, id=id, origin=origin))
+    def backlinks(self, *, type_: str, id_: str, origin: str | None = None) -> Any:
+        return _run(self._g.backlinks(type_=type_, id_=id_, origin=origin))
 
     def broken_refs(self) -> Any:
         return _run(self._g.broken_refs())
 
-    def walk(self, *, type: str, id: str, steps: int = 1) -> Any:
-        return _run(self._g.walk(type_=type, id=id, steps=steps))
+    def walk(self, *, type_: str, id_: str, steps: int = 1) -> Any:
+        return _run(self._g.walk(type_=type_, id_=id_, steps=steps))
 
 
 class JobContext:
@@ -87,29 +73,29 @@ class JobContext:
 
     # --- entity surface (delegates to EntityRouter — validated + logged) ----
 
-    def read(self, *, type: str, id: str) -> Any:
-        return _run(self._entity.read(type_=type, id=id))
+    def read(self, *, type_: str, id_: str) -> Any:
+        return _run(self._entity.read(type_=type_, id_=id_))
 
-    def list(self, *, type: str, limit: int = 50, cursor: str | None = None) -> Any:
-        return _run(self._entity.list_(type_=type, limit=limit, cursor=cursor))
+    def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> Any:
+        return _run(self._entity.list_(type_=type_, limit=limit, cursor=cursor))
 
     def create(self, **kwargs: Any) -> Any:
-        return _run(self._entity.create(**_to_python_kwargs(kwargs)))
+        return _run(self._entity.create(**kwargs))
 
     def update(self, **kwargs: Any) -> Any:
-        return _run(self._entity.update(**_to_python_kwargs(kwargs)))
+        return _run(self._entity.update(**kwargs))
 
     def delete(self, **kwargs: Any) -> Any:
-        return _run(self._entity.delete(**_to_python_kwargs(kwargs)))
+        return _run(self._entity.delete(**kwargs))
 
     def move(self, **kwargs: Any) -> Any:
-        return _run(self._entity.move(**_to_python_kwargs(kwargs)))
+        return _run(self._entity.move(**kwargs))
 
     def write_distilled(self, **kwargs: Any) -> Any:
-        return _run(self._entity.write_distilled(**_to_python_kwargs(kwargs)))
+        return _run(self._entity.write_distilled(**kwargs))
 
     def write_context_overlay(self, **kwargs: Any) -> Any:
-        return _run(self._meta.write_context_overlay(**_to_python_kwargs(kwargs)))
+        return _run(self._meta.write_context_overlay(**kwargs))
 
     # --- llm ----------------------------------------------------------------
 
@@ -158,14 +144,14 @@ class LoopbackGraphFacade:
     def __init__(self, spoke: SpokeClient) -> None:
         self._spoke = spoke
 
-    def backlinks(self, *, type: str, id: str, origin: str | None = None) -> Any:
-        return self._spoke.invoke("graph_backlinks", type_=type, id=id, origin=origin)
+    def backlinks(self, *, type_: str, id_: str, origin: str | None = None) -> Any:
+        return self._spoke.invoke("graph_backlinks", type_=type_, id_=id_, origin=origin)
 
     def broken_refs(self) -> Any:
         return self._spoke.invoke("graph_broken_refs")
 
-    def walk(self, *, type: str, id: str, steps: int = 1) -> Any:
-        return self._spoke.invoke("graph_walk", type_=type, id=id, steps=steps)
+    def walk(self, *, type_: str, id_: str, steps: int = 1) -> Any:
+        return self._spoke.invoke("graph_walk", type_=type_, id_=id_, steps=steps)
 
 
 class LoopbackCtx:
@@ -173,11 +159,11 @@ class LoopbackCtx:
     read/write invokes the matching canonical verb over a2kit's internal spoke,
     so writes funnel back through the one single-writer core (no second DB open).
 
-    The spoke posts to a2kit's ``api`` (HTTP) surface, which binds each wire param
+    The spoke posts to a2kit's ``api`` (HTTP) surface, which binds each verb param
     by its **Python** name — the ``Field(alias="type")`` OKF alias is honored only
-    on the agent-facing MCP surface, not on this internal transport. So the OKF
-    job-authoring keyword ``type`` is remapped to ``type_`` before the spoke
-    call, exactly as :class:`JobContext` does for the direct Python routers.
+    on the agent-facing MCP surface, not on this internal transport. So the Python
+    identity params ``type_``/``id_`` are passed to the spoke by their Python name,
+    exactly as :class:`JobContext` does for the direct Python routers.
 
     ``invoke`` is synchronous (httpx.Client), which matches v0.1 sync jobs — no
     ``asyncio.run`` wrapping (unlike JobContext, which drives the async routers).
@@ -190,15 +176,15 @@ class LoopbackCtx:
         self._llm = llm
 
     def _call(self, name: str, **kwargs: Any) -> Any:
-        return _rehydrate(name, self._spoke.invoke(name, **_to_python_kwargs(kwargs)))
+        return _rehydrate(name, self._spoke.invoke(name, **kwargs))
 
     # --- entity surface (same signatures as JobContext) ---------------------
 
-    def read(self, *, type: str, id: str) -> Any:
-        return self._call("entity_read", type_=type, id=id)
+    def read(self, *, type_: str, id_: str) -> Any:
+        return self._call("entity_read", type_=type_, id_=id_)
 
-    def list(self, *, type: str, limit: int = 50, cursor: str | None = None) -> Any:
-        return self._call("entity_list_", type_=type, limit=limit, cursor=cursor)
+    def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> Any:
+        return self._call("entity_list_", type_=type_, limit=limit, cursor=cursor)
 
     def create(self, **kwargs: Any) -> Any:
         return self._call("entity_create", **kwargs)

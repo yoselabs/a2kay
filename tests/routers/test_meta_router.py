@@ -95,7 +95,7 @@ def test_ontology_section_surfaces_shape(tmp_path: Path) -> None:
 
 def test_stats_sum_to_node_total_and_broken_refs(tmp_path: Path) -> None:
     meta, entity, _l, _o, graph = _setup(tmp_path)
-    _run(entity.create(type_="project", id="1", slug="p", frontmatter={"title": "P"}))
+    _run(entity.create(type_="project", id_="1", slug="p", frontmatter={"title": "P"}))
     out = _run(meta.intro(sections=["stats"]))
     assert out.stats is not None
     assert out.stats.nodes_total == len(graph.all_nodes())
@@ -106,7 +106,7 @@ def test_stats_sum_to_node_total_and_broken_refs(tmp_path: Path) -> None:
 def test_l0_caps_memory_and_signals_more(tmp_path: Path) -> None:
     meta, entity, *_ = _setup(tmp_path)
     for i in range(4):
-        _run(entity.create(type_="project", id=str(i + 1), slug=f"p{i}", frontmatter={"title": f"P{i}"}))
+        _run(entity.create(type_="project", id_=str(i + 1), slug=f"p{i}", frontmatter={"title": f"P{i}"}))
     out = _run(meta.intro(sections=["memory"], max_entities_per_section=2))
     assert out.memory is not None
     assert out.memory.recent_shown == 2
@@ -141,7 +141,7 @@ def test_l0_serialized_size_is_bounded(tmp_path: Path) -> None:
     """L0 default manifest stays compact (≈400-token target → char ceiling)."""
     meta, entity, *_ = _setup(tmp_path)
     for i in range(20):
-        _run(entity.create(type_="project", id=str(i + 1), slug=f"p{i}", frontmatter={"title": f"Project number {i}"}))
+        _run(entity.create(type_="project", id_=str(i + 1), slug=f"p{i}", frontmatter={"title": f"Project number {i}"}))
     out = _run(meta.intro())
     size = len(out.model_dump_json())
     assert size < 4000, f"L0 manifest too large: {size} chars"

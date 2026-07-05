@@ -90,7 +90,7 @@ class _StubResolver:
 def test_validate_refs_returns_empty_when_all_resolved() -> None:
     resolver = _StubResolver(known={"globex": "kay://entity/company/globex"})
     svc = ValidationService(ref_resolver=resolver)
-    entity = EntityRef(uri="kay://entity/note/n1", type_="note", id="n1", body="see [[globex]] today")
+    entity = EntityRef(uri="kay://entity/note/n1", type="note", id="n1", body="see [[globex]] today")
     assert svc.validate_refs(entity) == []
 
 
@@ -100,7 +100,7 @@ def test_validate_refs_flags_unresolved_with_suggestions() -> None:
         candidates={"Globex": [("kay://entity/company/globex", 0.9)]},
     )
     svc = ValidationService(ref_resolver=resolver)
-    entity = EntityRef(uri="kay://entity/note/n1", type_="note", id="n1", body="hi [[Globex]] x")
+    entity = EntityRef(uri="kay://entity/note/n1", type="note", id="n1", body="hi [[Globex]] x")
     broken = svc.validate_refs(entity)
     assert len(broken) == 1
     assert broken[0].link_text == "Globex"
@@ -120,7 +120,7 @@ def test_validate_refs_ambiguous_stays_pending() -> None:
         },
     )
     svc = ValidationService(ref_resolver=resolver)
-    entity = EntityRef(uri="kay://entity/note/n1", type_="note", id="n1", body="[[globex]]")
+    entity = EntityRef(uri="kay://entity/note/n1", type="note", id="n1", body="[[globex]]")
     broken = svc.validate_refs(entity)
     assert len(broken) == 1
     assert set(broken[0].suggested_targets) == {
@@ -133,7 +133,7 @@ def test_resolve_pending_promotes_matching_target() -> None:
     resolver = _StubResolver(known={})
     resolver.pending = {"globex": ["kay://entity/note/n1", "kay://entity/adr/0001"]}
     svc = ValidationService(ref_resolver=resolver)
-    new_target = EntityRef(uri="kay://entity/company/globex", type_="company", id="globex", body="")
+    new_target = EntityRef(uri="kay://entity/company/globex", type="company", id="globex", body="")
     promoted = svc.resolve_pending(new_target)
     assert promoted == 2
     assert len(resolver.promoted) == 2
