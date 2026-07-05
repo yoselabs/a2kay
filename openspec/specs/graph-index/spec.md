@@ -15,7 +15,7 @@ The system SHALL maintain a derived graph index in a DuckDB sidecar file at `$A2
 
 ### Requirement: Edges carry origin, source_span, and confidence
 
-The system SHALL store every graph edge with these fields: `origin` (one of `wikilink`, `frontmatter_ref`, `pending`; reserves `extracted`, `proposed` for v0.2+), `source_span` (file path + start_char + end_char), `confidence` (float 0..1 or null; null for explicit links), `source_node`, `target_node` (nullable when pending), `edge_kind` (e.g., `contains`, `references`, `of`, `attachment_of`).
+The system SHALL store every graph edge with these fields: `origin` (one of `wikilink`, `frontmatter_ref`, `pending`; reserves `extracted`, `proposed` for v0.2+), `source_span` (file path + start_char + end_char), `confidence` (float 0..1 or null; null for explicit links), `source_node`, `target_node` (nullable when pending), `edge_type` (e.g., `contains`, `references`, `of`, `attachment_of`).
 
 #### Scenario: Wikilink edge populated
 
@@ -31,22 +31,22 @@ The system SHALL store every graph edge with these fields: `origin` (one of `wik
 
 ### Requirement: Backlinks query filterable by edge origin
 
-The system SHALL, on `graph.backlinks(kind, id, origin?)`, return all incoming edges to the entity. The `origin` parameter filters by edge origin; absence returns all origins.
+The system SHALL, on `graph.backlinks(type, id, origin?)`, return all incoming edges to the entity. The `origin` parameter filters by edge origin; absence returns all origins.
 
 #### Scenario: Default backlinks include wikilinks and frontmatter refs
 
 - **GIVEN** project P136 has 3 incoming wikilink edges and 5 incoming frontmatter refs
-- **WHEN** `graph.backlinks(kind="project", id="P136")` is called
+- **WHEN** `graph.backlinks(type="project", id="P136")` is called
 - **THEN** the response contains all 8 edges
 
 #### Scenario: Filtered backlinks by origin
 
-- **WHEN** `graph.backlinks(kind="project", id="P136", origin="frontmatter_ref")` is called in the same setup
+- **WHEN** `graph.backlinks(type="project", id="P136", origin="frontmatter_ref")` is called in the same setup
 - **THEN** the response contains exactly the 5 frontmatter ref edges
 
 ### Requirement: Broken refs returns enriched diagnosis
 
-The system SHALL, on `graph.broken_refs(scope?)`, return a list of pending references. Each entry MUST include: `source_uri`, `link_text`, `position` (file + line + col), `reason` (one of `not_found`, `scope_denied`, `wrong_kind`), and `suggested_targets` (list of `{uri, score}` from fuzzy match).
+The system SHALL, on `graph.broken_refs(scope?)`, return a list of pending references. Each entry MUST include: `source_uri`, `link_text`, `position` (file + line + col), `reason` (one of `not_found`, `scope_denied`, `wrong_type`), and `suggested_targets` (list of `{uri, score}` from fuzzy match).
 
 #### Scenario: Broken ref carries fuzzy suggestions
 
@@ -67,17 +67,17 @@ The system SHALL, on `graph.validate_vault(filter?)`, return a report grouping V
 
 ### Requirement: contained_in and contains expose folder edges
 
-The system SHALL maintain a `contained_in` / `contains` edge for every entity nested inside another entity's folder. For example, an ADR file under `Projects/P136/decisions/` has a `contained_in: P136` edge. Conversely, `graph.contains(kind, id)` lists the nested entities.
+The system SHALL maintain a `contained_in` / `contains` edge for every entity nested inside another entity's folder. For example, an ADR file under `Projects/P136/decisions/` has a `contained_in: P136` edge. Conversely, `graph.contains(type, id)` lists the nested entities.
 
 #### Scenario: Project lists its ADRs
 
 - **GIVEN** 5 ADR files exist under `Projects/136-a2kay/decisions/`
-- **WHEN** `graph.contains(kind="project", id="136")` is called
+- **WHEN** `graph.contains(type="project", id="136")` is called
 - **THEN** all 5 ADR entities are returned
 
 ### Requirement: Walk is bounded BFS, unique-node, 1-hop default
 
-The system SHALL, on `graph.walk(start, steps?, edge_filter?)`, traverse outgoing and incoming edges from `start`, returning visited nodes and edges. Default `steps=1`. Cycles are handled by unique-node tracking (each node visited at most once). `edge_filter` accepts a list of `edge_kind` values to constrain traversal.
+The system SHALL, on `graph.walk(start, steps?, edge_filter?)`, traverse outgoing and incoming edges from `start`, returning visited nodes and edges. Default `steps=1`. Cycles are handled by unique-node tracking (each node visited at most once). `edge_filter` accepts a list of `edge_type` values to constrain traversal.
 
 #### Scenario: 1-hop walk returns immediate neighbors
 
@@ -100,13 +100,13 @@ The system SHALL extract `{id}` and `{slug}` (and any adjacent single-segment pl
 
 #### Scenario: Multi-hyphen slug does not bleed into id
 
-- **GIVEN** a kind registered with `file_pattern="Projects/{id}-{slug}/README.md"`
+- **GIVEN** a type registered with `file_pattern="Projects/{id}-{slug}/README.md"`
 - **WHEN** the indexer classifies `Projects/140-agent-bootstrap-and-discovery/README.md`
 - **THEN** it extracts `id="140"` and `slug="agent-bootstrap-and-discovery"`
 
 #### Scenario: Single-token name still parses
 
-- **GIVEN** the same kind
+- **GIVEN** the same type
 - **WHEN** the indexer classifies `Projects/136-a2kay/README.md`
 - **THEN** it extracts `id="136"` and `slug="a2kay"`
 
@@ -116,23 +116,23 @@ The system SHALL match the literal segments of a `file_pattern` (e.g. a trailing
 
 #### Scenario: Lowercase readme.md matches a README.md pattern
 
-- **GIVEN** a kind registered with `file_pattern="People/{id}-{slug}/README.md"`
+- **GIVEN** a type registered with `file_pattern="People/{id}-{slug}/README.md"`
 - **WHEN** the indexer classifies `People/114-gregg/readme.md`
-- **THEN** the file is classified as that kind with `id="114"`, `slug="gregg"` (not reported as an orphan)
+- **THEN** the file is classified as that type with `id="114"`, `slug="gregg"` (not reported as an orphan)
 
-### Requirement: Kind resolution is deterministic when frontmatter does not decide
+### Requirement: Type resolution is deterministic when frontmatter does not decide
 
-The system SHALL resolve an entity's kind by trusting the frontmatter `kind` first when its `file_pattern` matches the path. When frontmatter does not decide (absent, or its pattern does not match) and more than one registered `file_pattern` matches the path, the system SHALL select deterministically: the most specific pattern (greatest total literal-character length) wins, ties broken by lexicographically smallest kind name. Resolution MUST NOT depend on schema registration order.
+The system SHALL resolve an entity's type by trusting the frontmatter `type` first when its `file_pattern` matches the path. When frontmatter does not decide (absent, or its pattern does not match) and more than one registered `file_pattern` matches the path, the system SHALL select deterministically: the most specific pattern (greatest total literal-character length) wins, ties broken by lexicographically smallest type name. Resolution MUST NOT depend on schema registration order.
 
 #### Scenario: Most-specific pattern wins regardless of registration order
 
-- **GIVEN** two kinds whose patterns both match a path, registered in either order
-- **WHEN** the indexer classifies that path with no deciding frontmatter `kind`
-- **THEN** the kind whose pattern has more literal (non-placeholder) characters is chosen, and the same path always resolves to the same kind across runs
+- **GIVEN** two types whose patterns both match a path, registered in either order
+- **WHEN** the indexer classifies that path with no deciding frontmatter `type`
+- **THEN** the type whose pattern has more literal (non-placeholder) characters is chosen, and the same path always resolves to the same type across runs
 
 ### Requirement: Foldering resolution keys on composition cardinality
 
-The system SHALL resolve a child entity's on-disk location so that a child whose composition maximum is 1 is placed as a flat file per its `file_pattern`, and a child whose composition maximum is greater than 1 is placed inside the grouping folder declared by its `file_pattern`. The grouping folder is not eagerly created; it materializes on disk when the first child of that kind is written (git does not track empty folders). Existing `{parent_path}` resolution is unchanged; this requirement fixes the interpretation of cardinality when resolving the target path.
+The system SHALL resolve a child entity's on-disk location so that a child whose composition maximum is 1 is placed as a flat file per its `file_pattern`, and a child whose composition maximum is greater than 1 is placed inside the grouping folder declared by its `file_pattern`. The grouping folder is not eagerly created; it materializes on disk when the first child of that type is written (git does not track empty folders). Existing `{parent_path}` resolution is unchanged; this requirement fixes the interpretation of cardinality when resolving the target path.
 
 #### Scenario: First card-n child materializes the grouping folder
 
@@ -144,11 +144,11 @@ The system SHALL resolve a child entity's on-disk location so that a child whose
 
 - **GIVEN** `project` composition gives `timeline` a maximum of 1 with `file_pattern="{parent_path}/timeline.md"`
 - **WHEN** a project's `timeline` is created
-- **THEN** the timeline is written as `{parent_path}/timeline.md` with no per-kind folder introduced
+- **THEN** the timeline is written as `{parent_path}/timeline.md` with no per-type folder introduced
 
 ### Requirement: Folder/path id is authoritative over the frontmatter id
 
-The system SHALL derive a node's identity by preferring the **`{id}` captured from the file path** (the folder/name) over the frontmatter `id`. The precedence order is: the `{id}` path capture, then the frontmatter `id`, then the `{slug}` capture, then the file stem. The chosen source is **canonicalized** — an all-digit id keys on its unpadded integer form (`085` → `85`) — so a padded folder and a bare-integer frontmatter id are one identity. The folder is the authoritative, human-navigated source of truth; the frontmatter `id` is a secondary, re-syncable field. A kind whose `file_pattern` captures no `{id}` (keyed by slug/path only) falls through to the frontmatter id, then the slug.
+The system SHALL derive a node's identity by preferring the **`{id}` captured from the file path** (the folder/name) over the frontmatter `id`. The precedence order is: the `{id}` path capture, then the frontmatter `id`, then the `{slug}` capture, then the file stem. The chosen source is **canonicalized** — an all-digit id keys on its unpadded integer form (`085` → `85`) — so a padded folder and a bare-integer frontmatter id are one identity. The folder is the authoritative, human-navigated source of truth; the frontmatter `id` is a secondary, re-syncable field. A type whose `file_pattern` captures no `{id}` (keyed by slug/path only) falls through to the frontmatter id, then the slug.
 
 #### Scenario: Folder id wins over a disagreeing frontmatter id
 
@@ -171,18 +171,18 @@ The system SHALL derive a node's identity by preferring the **`{id}` captured fr
 
 #### Scenario: Frontmatter id used when the pattern captures no path id
 
-- **GIVEN** a kind whose `file_pattern` captures no `{id}` but whose file has a frontmatter `id`
+- **GIVEN** a type whose `file_pattern` captures no `{id}` but whose file has a frontmatter `id`
 - **WHEN** it is classified
 - **THEN** its id is taken from the frontmatter id (then slug), canonicalized
 
 ### Requirement: Structured query folds the read verbs on the MCP surface
 
-The system SHALL provide a `query({kind?, parent?, backlinks_of?, outgoing_of?, where?, limit?, cursor?})` operation that compiles to parameterized DuckDB over the node/edge tables and returns a paginated `Page` of entity summaries. It SHALL fold the read verbs: `kind` filters by kind (as `list_`), `parent` returns the children nested in that entity (as `contains`), `backlinks_of` returns the source nodes of edges into that entity (as `backlinks`), and `outgoing_of` returns the target nodes of edges from that entity (as `contained_in`/`outgoing`). `where` SHALL accept only whitelisted node columns (`kind`, `id`, `title`, `path`); an unknown key SHALL fail with `ValidationError` reason `unknown_filter_field`. All values SHALL bind as query parameters; the operation SHALL expose no raw SQL, query-language, or string-interpolated filter. Filters combine with logical AND. `query` is the sole MCP read-path for these folds; `list_`, `backlinks`, `contains`, `contained_in`, and `outgoing` remain available off the MCP surface (as CLI-only operator verbs, or on the API surface where the loopback-job spoke needs them), never MCP-visible.
+The system SHALL provide a `query({type?, parent?, backlinks_of?, outgoing_of?, where?, limit?, cursor?})` operation that compiles to parameterized DuckDB over the node/edge tables and returns a paginated `Page` of entity summaries. It SHALL fold the read verbs: `type` filters by type (as `list_`), `parent` returns the children nested in that entity (as `contains`), `backlinks_of` returns the source nodes of edges into that entity (as `backlinks`), and `outgoing_of` returns the target nodes of edges from that entity (as `contained_in`/`outgoing`). `where` SHALL accept only whitelisted node columns (`type`, `id`, `title`, `path`); an unknown key SHALL fail with `ValidationError` reason `unknown_filter_field`. All values SHALL bind as query parameters; the operation SHALL expose no raw SQL, query-language, or string-interpolated filter. Filters combine with logical AND. `query` is the sole MCP read-path for these folds; `list_`, `backlinks`, `contains`, `contained_in`, and `outgoing` remain available off the MCP surface (as CLI-only operator verbs, or on the API surface where the loopback-job spoke needs them), never MCP-visible.
 
-#### Scenario: query by kind folds list
+#### Scenario: query by type folds list
 
 - **GIVEN** five `project` entities and three `note` entities exist
-- **WHEN** `query(kind="project")` is called
+- **WHEN** `query(type="project")` is called
 - **THEN** exactly the five project summaries are returned, paginated
 
 #### Scenario: query by parent folds contains

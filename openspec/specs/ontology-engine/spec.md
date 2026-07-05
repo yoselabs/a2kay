@@ -3,104 +3,104 @@
 ## Purpose
 TBD - created by archiving change a2kay-foundation. Update Purpose after archive.
 ## Requirements
-### Requirement: Register entity kind with full schema
+### Requirement: Register entity type with full schema
 
-The system SHALL allow registering an entity kind via `ontology.register(...)` with a schema containing: `kind` (kebab-case identifier), `file_pattern` (path template with `{id}`, `{slug}`, `{parent}` placeholders), `template` (path to a .md skeleton file), `required_relations`, `allowed_relations`, `on_create_emit`, `validation_overrides`, and `cardinality_per_instance` (default: unbounded). The schema SHALL NOT include `cardinality_per_instance_per_parent`; per-parent child counts are expressed by the parent's composition (a required card-1 relation) and enforced by the child-create referential check.
+The system SHALL allow registering an entity type via `ontology.register(...)` with a schema containing: `type` (kebab-case identifier), `file_pattern` (path template with `{id}`, `{slug}`, `{parent}` placeholders), `template` (path to a .md skeleton file), `required_relations`, `allowed_relations`, `on_create_emit`, `validation_overrides`, and `cardinality_per_instance` (default: unbounded). The schema SHALL NOT include `cardinality_per_instance_per_parent`; per-parent child counts are expressed by the parent's composition (a required card-1 relation) and enforced by the child-create referential check.
 
-#### Scenario: Successful kind registration
+#### Scenario: Successful type registration
 
-- **WHEN** `ontology.register(kind="project", file_pattern="Projects/{id}-{slug}/README.md", template="templates/project.md", required_relations=[{name:"timeline", kind:"timeline", cardinality:"1"}])` is called
+- **WHEN** `ontology.register(type="project", file_pattern="Projects/{id}-{slug}/README.md", template="templates/project.md", required_relations=[{name:"timeline", type:"timeline", cardinality:"1"}])` is called
 - **THEN** the ontology config persists to `.a2kay/ontology/project.yml` at the vault root (portable; per the vault-layout capability)
-- **AND** `ontology.list()` returns `project` among registered kinds
+- **AND** `ontology.list()` returns `project` among registered types
 
-#### Scenario: Reject kind without template
+#### Scenario: Reject type without template
 
-- **WHEN** `ontology.register(kind="foo", file_pattern="Foo/{id}.md")` is called without a `template` field
+- **WHEN** `ontology.register(type="foo", file_pattern="Foo/{id}.md")` is called without a `template` field
 - **THEN** the call fails with `ValidationError` reason `template_required`
 - **AND** no config file is written
 
-### Requirement: Update existing kind preserving instance compatibility
+### Requirement: Update existing type preserving instance compatibility
 
-The system SHALL allow updating a registered kind via `ontology.update(kind, ...)`. Updates produce warn-class entries via the ValidationService for any existing entities of that kind which no longer satisfy the new schema (schema drift). Existing entities are NOT rewritten or invalidated.
+The system SHALL allow updating a registered type via `ontology.update(type, ...)`. Updates produce warn-class entries via the ValidationService for any existing entities of that type which no longer satisfy the new schema (schema drift). Existing entities are NOT rewritten or invalidated.
 
 #### Scenario: Schema drift surfaces as warning
 
-- **WHEN** a `project` kind has 5 existing entities and `ontology.update("project", required_relations=[{name:"timeline"}, {name:"owner"}])` adds a new required relation
+- **WHEN** a `project` type has 5 existing entities and `ontology.update("project", required_relations=[{name:"timeline"}, {name:"owner"}])` adds a new required relation
 - **THEN** `graph.validate_vault()` reports 5 warnings (one per project lacking the new `owner` relation)
 - **AND** all 5 existing project entities remain readable and editable
 
 ### Requirement: Describe is schema-derived
 
-The system SHALL provide `ontology.describe(kind)` returning a description derived from the registered schema. The description MUST include: `kind`, `file_pattern`, `required_relations`, `allowed_relations`, `template_path`, `cardinality_per_instance`, `on_create_emit`, `validation_overrides`. No separate human-authored description field is stored.
+The system SHALL provide `ontology.describe(type)` returning a description derived from the registered schema. The description MUST include: `type`, `file_pattern`, `required_relations`, `allowed_relations`, `template_path`, `cardinality_per_instance`, `on_create_emit`, `validation_overrides`. No separate human-authored description field is stored.
 
 #### Scenario: Describe returns schema-derived fields
 
 - **WHEN** `ontology.describe("project")` is called after registration
 - **THEN** the response contains exactly the schema fields (no extra free-text description field)
 
-### Requirement: Cardinality enforced for singleton kinds
+### Requirement: Cardinality enforced for singleton types
 
-The system SHALL enforce `cardinality_per_instance` at entity creation time. If a kind declares `cardinality_per_instance=1`, attempting to create a second instance MUST fail with `ValidationError` reason `cardinality_exceeded`.
+The system SHALL enforce `cardinality_per_instance` at entity creation time. If a type declares `cardinality_per_instance=1`, attempting to create a second instance MUST fail with `ValidationError` reason `cardinality_exceeded`.
 
 #### Scenario: Profile singleton rejects second instance
 
-- **GIVEN** the `profile` kind is registered with `cardinality_per_instance=1`
+- **GIVEN** the `profile` type is registered with `cardinality_per_instance=1`
 - **AND** one profile entity already exists for the instance
-- **WHEN** `entity.create(kind="profile", id="another-me")` is called
+- **WHEN** `entity.create(type="profile", id="another-me")` is called
 - **THEN** the call fails with `cardinality_exceeded`
 
 ### Requirement: File pattern is hard-enforced
 
-The system SHALL refuse to register a kind whose `file_pattern` collides with another registered kind's pattern in a way that produces ambiguous resolution. Files outside any registered pattern are NOT entities — they are surfaced by `admin.reconcile` as orphans.
+The system SHALL refuse to register a type whose `file_pattern` collides with another registered type's pattern in a way that produces ambiguous resolution. Files outside any registered pattern are NOT entities — they are surfaced by `admin.reconcile` as orphans.
 
 #### Scenario: Conflicting file_pattern rejected
 
-- **GIVEN** kind `project` is registered with `file_pattern="Projects/{id}-{slug}/README.md"`
-- **WHEN** `ontology.register(kind="study", file_pattern="Projects/{id}-{slug}/README.md")` is called
+- **GIVEN** type `project` is registered with `file_pattern="Projects/{id}-{slug}/README.md"`
+- **WHEN** `ontology.register(type="study", file_pattern="Projects/{id}-{slug}/README.md")` is called
 - **THEN** the call fails with `ValidationError` reason `file_pattern_collision`
 
 ### Requirement: on_create_emit auto-creates companion entities
 
-The system SHALL, when creating an entity whose schema declares `on_create_emit`, also create each listed companion entity using the companion kind's template. The emit operation is depth-capped at 1 for v0.1 — companions of companions are NOT auto-created transitively.
+The system SHALL, when creating an entity whose schema declares `on_create_emit`, also create each listed companion entity using the companion type's template. The emit operation is depth-capped at 1 for v0.1 — companions of companions are NOT auto-created transitively.
 
 #### Scenario: Creating Project auto-creates Timeline
 
-- **GIVEN** `project` kind declares `on_create_emit=["timeline"]`
-- **AND** `timeline` kind is registered with `file_pattern="Projects/{parent}/timeline.md"`
-- **WHEN** `entity.create(kind="project", id="137", slug="example")` is called
+- **GIVEN** `project` type declares `on_create_emit=["timeline"]`
+- **AND** `timeline` type is registered with `file_pattern="Projects/{parent}/timeline.md"`
+- **WHEN** `entity.create(type="project", id="137", slug="example")` is called
 - **THEN** `Projects/137-example/README.md` is created
 - **AND** `Projects/137-example/timeline.md` is created from the timeline template
 - **AND** the audit log records both creations
 
 #### Scenario: No transitive emit cascade
 
-- **GIVEN** `timeline` kind itself declares `on_create_emit=["timeline_initial_entry"]`
+- **GIVEN** `timeline` type itself declares `on_create_emit=["timeline_initial_entry"]`
 - **WHEN** a `project` is created (which emits a `timeline`)
 - **THEN** the auto-created `timeline` does NOT trigger creation of `timeline_initial_entry`
 
-### Requirement: Validation overrides scoped per kind
+### Requirement: Validation overrides scoped per type
 
-The system SHALL accept `validation_overrides` per kind mapping check names (`required_field`, `required_relation`, `broken_ref`, `type_coerce`, `schema_drift`) to severities (`warn` | `block`). Unspecified checks default to `warn`. Vault-wide validation policy is NOT supported.
+The system SHALL accept `validation_overrides` per type mapping check names (`required_field`, `required_relation`, `broken_ref`, `type_coerce`, `schema_drift`) to severities (`warn` | `block`). Unspecified checks default to `warn`. Vault-wide validation policy is NOT supported.
 
-#### Scenario: Estimate kind blocks on required field
+#### Scenario: Estimate type blocks on required field
 
-- **GIVEN** `estimate` kind registered with `validation_overrides={"required_field": "block"}`
-- **WHEN** `entity.create(kind="estimate", id="e1", frontmatter={"title": "Q1"})` is called with the `client` required field missing
+- **GIVEN** `estimate` type registered with `validation_overrides={"required_field": "block"}`
+- **WHEN** `entity.create(type="estimate", id="e1", frontmatter={"title": "Q1"})` is called with the `client` required field missing
 - **THEN** the call fails (write does not happen)
 - **AND** the error reason is `required_field:client`
 
 ### Requirement: Parent composition is the canonical child structure
 
-The system SHALL treat a parent kind's `required_relations` and `allowed_relations` (each a `RelationSpec` with `name`, `kind`, `cardinality`) as the single canonical declaration of which child kinds the parent contains and how many of each. A `KindSchema` SHALL expose its composition as a mapping from child kind to `(min, max, relation_name)` derived from these relation tuples, where cardinality tokens map as `"1"`→(1,1), `"0..1"`→(0,1), `"0..n"`→(0,unbounded), `"1..n"`→(1,unbounded). Composition is the shared source read by foldering, referential validation, auto-emit, and `intro`.
+The system SHALL treat a parent type's `required_relations` and `allowed_relations` (each a `RelationSpec` with `name`, `type`, `cardinality`) as the single canonical declaration of which child types the parent contains and how many of each. An `EntityType` SHALL expose its composition as a mapping from child type to `(min, max, relation_name)` derived from these relation tuples, where cardinality tokens map as `"1"`→(1,1), `"0..1"`→(0,1), `"0..n"`→(0,unbounded), `"1..n"`→(1,unbounded). Composition is the shared source read by foldering, referential validation, auto-emit, and `intro`.
 
 #### Scenario: Composition derived from parent relations
 
-- **WHEN** the `project` kind declares `required_relations=[{name:"timeline", kind:"timeline", cardinality:"1"}]` and `allowed_relations=[{name:"adr", kind:"adr", cardinality:"0..n"}]`
+- **WHEN** the `project` type declares `required_relations=[{name:"timeline", type:"timeline", cardinality:"1"}]` and `allowed_relations=[{name:"adr", type:"adr", cardinality:"0..n"}]`
 - **THEN** the schema's composition reports `timeline → (1, 1)` and `adr → (0, unbounded)`
 
 ### Requirement: Child allowed-parents are derived from composition
 
-The system SHALL determine a child kind's valid parents by inspecting every registered kind whose composition includes that child, rather than from a child-side parent relation. A child kind SHALL NOT be required to declare its own parent; where a bootstrap kind previously declared a child-side parent relation solely to name its parent, that declaration is removed and the relationship is read from the parent's composition.
+The system SHALL determine a child type's valid parents by inspecting every registered type whose composition includes that child, rather than from a child-side parent relation. A child type SHALL NOT be required to declare its own parent; where a bootstrap type previously declared a child-side parent relation solely to name its parent, that declaration is removed and the relationship is read from the parent's composition.
 
 #### Scenario: adr's valid parents come from parent composition
 
@@ -110,16 +110,16 @@ The system SHALL determine a child kind's valid parents by inspecting every regi
 
 ### Requirement: Schema load checks file_pattern against cardinality and shape
 
-The system SHALL, when a kind schema is loaded or registered, verify that its `file_pattern` is consistent with the cardinality of the child under its parent's composition: a child with composition max greater than 1 MUST have a `file_pattern` containing a grouping segment for that child; a child with max equal to 1 MUST NOT introduce a per-kind folder; a container kind's `file_pattern` MUST end with `/README.md`. A mismatch on a newly registered or updated kind MUST fail with `ValidationError`; a mismatch on a bootstrapped kind is baselined and reported as a warning (ratchet).
+The system SHALL, when a type schema is loaded or registered, verify that its `file_pattern` is consistent with the cardinality of the child under its parent's composition: a child with composition max greater than 1 MUST have a `file_pattern` containing a grouping segment for that child; a child with max equal to 1 MUST NOT introduce a per-type folder; a container type's `file_pattern` MUST end with `/README.md`. A mismatch on a newly registered or updated type MUST fail with `ValidationError`; a mismatch on a bootstrapped type is baselined and reported as a warning (ratchet).
 
 #### Scenario: card-n child without grouping segment rejected on register
 
-- **WHEN** `ontology.register` is called for a kind whose parent composition gives it max greater than 1 but whose `file_pattern` has no grouping folder segment
+- **WHEN** `ontology.register` is called for a type whose parent composition gives it max greater than 1 but whose `file_pattern` has no grouping folder segment
 - **THEN** the call fails with `ValidationError` reason `pattern_cardinality_mismatch`
 
 #### Scenario: card-1 child stays flat
 
-- **GIVEN** a child kind with composition max equal to 1 and a flat `file_pattern` such as `{parent_path}/timeline.md`
+- **GIVEN** a child type with composition max equal to 1 and a flat `file_pattern` such as `{parent_path}/timeline.md`
 - **WHEN** the schema is loaded
 - **THEN** no `pattern_cardinality_mismatch` is raised
 
@@ -129,71 +129,71 @@ The system SHALL allow a `FieldSpec` to declare an optional `enum` (a non-empty 
 
 #### Scenario: Enum round-trips through describe
 
-- **GIVEN** a kind registers a field `status` with `enum: ["active", "parked", "done"]`
-- **WHEN** the kind is persisted and reloaded, then `ontology.describe` is called
+- **GIVEN** a type registers a field `status` with `enum: ["active", "parked", "done"]`
+- **WHEN** the type is persisted and reloaded, then `ontology.describe` is called
 - **THEN** the field's `enum` is present and unchanged
 
 #### Scenario: Field without enum is unconstrained by value
 
 - **GIVEN** a field declared without an `enum`
-- **WHEN** the kind is registered and described
+- **WHEN** the type is registered and described
 - **THEN** no `enum` constraint is present and any correctly-typed value is accepted
 
-### Requirement: Kind definitions are validated against the meta-schema on register and load
+### Requirement: Type definitions are validated against the meta-schema on register and load
 
-The system SHALL validate a kind definition against the packaged meta-schema when it is registered (`ontology.register`/`ontology.update`) and when loaded from disk (`ontology_store.load`). A definition that fails the meta-schema (e.g. an unknown `type` token, a malformed `fields` entry, a non-array `enum`) MUST be reported as a malformed-schema error on the register/update path; on the load path a malformed vault-resident kind is surfaced as a finding rather than silently accepted.
+The system SHALL validate a type definition against the packaged meta-schema when it is registered (`ontology.register`/`ontology.update`) and when loaded from disk (`ontology_store.load`). A definition that fails the meta-schema (e.g. an unknown `type` token, a malformed `fields` entry, a non-array `enum`) MUST be reported as a malformed-schema error on the register/update path; on the load path a malformed vault-resident type is surfaced as a finding rather than silently accepted.
 
-#### Scenario: Register rejects a malformed kind
+#### Scenario: Register rejects a malformed type
 
 - **WHEN** `ontology.register` is called with a `fields` entry whose `type` is not an allowed token
 - **THEN** the call fails with a malformed-schema error naming the offending field
 - **AND** no config file is written
 
-#### Scenario: Bootstrap kinds load clean
+#### Scenario: Bootstrap types load clean
 
-- **WHEN** a fresh instance loads its 10 bootstrap kinds
-- **THEN** every kind passes the meta-schema and registers normally
+- **WHEN** a fresh instance loads its 10 bootstrap types
+- **THEN** every type passes the meta-schema and registers normally
 
-### Requirement: Shape is a declared kind property
+### Requirement: Shape is a declared type property
 
-The system SHALL allow a `KindSchema` to declare a `shape` of either `leaf` (a flat file that owns no folder and holds no children) or `container` (a per-node folder holding a `README.md` plus any children). `shape` is round-tripped through the ontology store (YAML load/dump) alongside the existing kind metadata. When `shape` is absent from a loaded kind (legacy ontologies predating this property), the system SHALL infer an effective shape from the `file_pattern`: `container` when one of the node's own identity placeholders (`{id}` or `{slug}`) appears in a directory (non-final) segment of the pattern (the node owns a folder), otherwise `leaf`. `{parent_path}` is the parent's path and never makes a container. When `shape` is declared, it MUST equal the shape implied by the `file_pattern`; a declared-vs-pattern disagreement is reported by `validate_vault` as a `schema_shape_mismatch` finding (warn-class), because the effective behavior still follows the pattern.
+The system SHALL allow an `EntityType` to declare a `shape` of either `leaf` (a flat file that owns no folder and holds no children) or `container` (a per-node folder holding a `README.md` plus any children). `shape` is round-tripped through the ontology store (YAML load/dump) alongside the existing type metadata. When `shape` is absent from a loaded type (legacy ontologies predating this property), the system SHALL infer an effective shape from the `file_pattern`: `container` when one of the node's own identity placeholders (`{id}` or `{slug}`) appears in a directory (non-final) segment of the pattern (the node owns a folder), otherwise `leaf`. `{parent_path}` is the parent's path and never makes a container. When `shape` is declared, it MUST equal the shape implied by the `file_pattern`; a declared-vs-pattern disagreement is reported by `validate_vault` as a `schema_shape_mismatch` finding (warn-class), because the effective behavior still follows the pattern.
 
 #### Scenario: Declared shape round-trips through the ontology store
 
-- **GIVEN** a kind registers with `file_pattern="Areas/{id}-{slug}/README.md"` and `shape: container`
-- **WHEN** the kind is persisted and reloaded, then `ontology.describe` is called
-- **THEN** the kind reports `shape: container` unchanged
+- **GIVEN** a type registers with `file_pattern="Areas/{id}-{slug}/README.md"` and `shape: container`
+- **WHEN** the type is persisted and reloaded, then `ontology.describe` is called
+- **THEN** the type reports `shape: container` unchanged
 
 #### Scenario: Absent shape is inferred from the file pattern
 
-- **GIVEN** a legacy kind loaded with `file_pattern="{parent_path}/decisions/{n:04}-{slug}.md"` and no declared `shape`
+- **GIVEN** a legacy type loaded with `file_pattern="{parent_path}/decisions/{n:04}-{slug}.md"` and no declared `shape`
 - **WHEN** the effective shape is resolved
 - **THEN** it is `leaf` because no directory segment carries the node's own `{id}`/`{slug}` (it owns no folder)
 
 #### Scenario: Parent-nested singleton infers leaf
 
-- **GIVEN** a legacy kind loaded with `file_pattern="{parent_path}/timeline.md"` and no declared `shape`
+- **GIVEN** a legacy type loaded with `file_pattern="{parent_path}/timeline.md"` and no declared `shape`
 - **WHEN** the effective shape is resolved
 - **THEN** it is `leaf` because `{parent_path}` is the parent's path, not this node's identity, so the node owns no folder
 
 #### Scenario: Declared shape disagreeing with the pattern is reported
 
-- **GIVEN** a kind declares `shape: leaf` but `file_pattern="Areas/{id}-{slug}/README.md"` (a container pattern)
+- **GIVEN** a type declares `shape: leaf` but `file_pattern="Areas/{id}-{slug}/README.md"` (a container pattern)
 - **WHEN** `validate_vault` runs
-- **THEN** a `schema_shape_mismatch` finding is reported for that kind (warn-class)
+- **THEN** a `schema_shape_mismatch` finding is reported for that type (warn-class)
 
-### Requirement: Every kind declares a when_to_use trigger
+### Requirement: Every type declares a when_to_use trigger
 
-A `KindSchema` SHALL carry a required `when_to_use` string — a one-line trigger describing when an agent should reach for this kind. The packaged meta-schema SHALL enforce its presence: a kind definition missing (or with an empty) `when_to_use` fails on the register/update path and is surfaced as a finding on the load path, exactly like any other required meta-schema constraint. `when_to_use` has no validation or storage effect on entity instances; its sole consumer is the discovery `intro` verb, which surfaces it as the kind menu.
+An `EntityType` SHALL carry a required `when_to_use` string — a one-line trigger describing when an agent should reach for this type. The packaged meta-schema SHALL enforce its presence: a type definition missing (or with an empty) `when_to_use` fails on the register/update path and is surfaced as a finding on the load path, exactly like any other required meta-schema constraint. `when_to_use` has no validation or storage effect on entity instances; its sole consumer is the discovery `intro` verb, which surfaces it as the type menu.
 
-#### Scenario: A kind without when_to_use is rejected on register
+#### Scenario: A type without when_to_use is rejected on register
 
-- **WHEN** `ontology.register` is called with a kind definition that omits `when_to_use`
+- **WHEN** `ontology.register` is called with a type definition that omits `when_to_use`
 - **THEN** the call fails with a malformed-schema error naming the missing `when_to_use`
 - **AND** no config file is written
 
 #### Scenario: when_to_use round-trips through ontology YAML
 
-- **WHEN** a kind declaring `when_to_use` is persisted and reloaded
-- **THEN** the reloaded `KindSchema` carries the same `when_to_use` string
+- **WHEN** a type declaring `when_to_use` is persisted and reloaded
+- **THEN** the reloaded `EntityType` carries the same `when_to_use` string
 

@@ -81,28 +81,28 @@ vault (the spawner's trust gate is unchanged).
 - **WHEN** the served vault is not trusted for jobs
 - **THEN** writes publish events but the dispatcher fires no jobs
 
-### Requirement: trigger strings match by kind and op with wildcards
+### Requirement: trigger strings match by type and op with wildcards
 
-A job's `triggers` SHALL be matched against a `ChangeEvent` by a `kind.op` grammar:
+A job's `triggers` SHALL be matched against a `ChangeEvent` by a `type.op` grammar:
 two dot-separated segments, each either a literal or `*` (a bare `*` is sugar for
-`*.*`). A trigger matches when its kind segment equals the event's `kind` or is
+`*.*`). A trigger matches when its type segment equals the event's `type` or is
 `*`, and its op segment equals the event's `op` or is `*`. A trigger that is not
 two segments SHALL never match (and is surfaced as unsupported); the job remains
 runnable by schedule or `admin run_job`.
 
-#### Scenario: an exact kind.op trigger matches
+#### Scenario: an exact type.op trigger matches
 
 - **WHEN** a job declares `triggers: ["project.created"]` and a project is created
 - **THEN** the job is fired
 
-#### Scenario: a wildcard op matches any op on a kind
+#### Scenario: a wildcard op matches any op on a type
 
 - **WHEN** a job declares `triggers: ["project.*"]` and a project is updated or moved
 - **THEN** the job is fired
 
-#### Scenario: a wildcard kind matches any kind for an op
+#### Scenario: a wildcard type matches any type for an op
 
-- **WHEN** a job declares `triggers: ["*.created"]` and any entity kind is created
+- **WHEN** a job declares `triggers: ["*.created"]` and any entity type is created
 - **THEN** the job is fired
 
 #### Scenario: a non-matching trigger does not fire

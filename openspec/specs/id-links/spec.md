@@ -3,11 +3,11 @@
 ## Purpose
 TBD - created by archiving change id-link-format. Update Purpose after archive.
 ## Requirements
-### Requirement: Canonical link anchor is kind/id
+### Requirement: Canonical link anchor is type/id
 
-The system SHALL treat a wikilink of the form `[[kind/id|name]]` as the canonical, unambiguous link, where `kind/id` is the tail of the target's `kay://entity/{kind}/{id}` URI (the anchor) and `name` is optional display text. The resolver SHALL bind such a link to exactly the node `kay://entity/{kind}/{id}` when it exists, independent of any other node's id or title. A `kind/id` anchor whose kind is registered and whose node exists MUST resolve to that node and no other.
+The system SHALL treat a wikilink of the form `[[type/id|name]]` as the canonical, unambiguous link, where `type/id` is the tail of the target's `kay://entity/{type}/{id}` URI (the anchor) and `name` is optional display text. The resolver SHALL bind such a link to exactly the node `kay://entity/{type}/{id}` when it exists, independent of any other node's id or title. A `type/id` anchor whose type is registered and whose node exists MUST resolve to that node and no other.
 
-#### Scenario: kind/id anchor binds unambiguously
+#### Scenario: type/id anchor binds unambiguously
 
 - **GIVEN** both a project `152` and a research `152` exist
 - **WHEN** a body contains `[[research/152|R152 substrate]]`
@@ -37,7 +37,7 @@ The system SHALL treat an all-digit id as a padding-insensitive integer: an id a
 
 ### Requirement: Bare id resolves only while globally unambiguous
 
-The system SHALL continue to accept a bare `[[id|name]]` (or `[[title|name]]`) link, resolving it only when exactly one node matches (the id match on the canonical numeric form). When more than one node matches (an id that collides across kinds, e.g. `152`), the link MUST remain a **pending** edge and MUST NOT be auto-bound to any candidate. Bare-id links are never silently mis-resolved.
+The system SHALL continue to accept a bare `[[id|name]]` (or `[[title|name]]`) link, resolving it only when exactly one node matches (the id match on the canonical numeric form). When more than one node matches (an id that collides across types, e.g. `152`), the link MUST remain a **pending** edge and MUST NOT be auto-bound to any candidate. Bare-id links are never silently mis-resolved.
 
 #### Scenario: Ambiguous bare id stays pending
 

@@ -9,7 +9,7 @@ The system SHALL allow any entity to carry `0..N` raw file attachments, recorded
 
 #### Scenario: An entity records multiple attachments
 
-- **GIVEN** an entity `(kind="call", id="c1")`
+- **GIVEN** an entity `(type="call", id="c1")`
 - **WHEN** two files are attached to it
 - **THEN** its frontmatter `attachments` lists both, each with its `name`, `media_type`, and `size`
 - **AND** neither file was converted and no stub entity was created
@@ -20,8 +20,8 @@ The system SHALL accept an optional inline `file` (bytes) plus `attachment_name`
 
 #### Scenario: Attaching a file to an existing entity
 
-- **GIVEN** an existing entity `(kind="project", id="136")`
-- **WHEN** `entity.update(kind="project", id="136", file=<bytes>, attachment_name="deck.pptx")` is called
+- **GIVEN** an existing entity `(type="project", id="136")`
+- **WHEN** `entity.update(type="project", id="136", file=<bytes>, attachment_name="deck.pptx")` is called
 - **THEN** the bytes are stored under the entity's directory
 - **AND** the entity's `attachments` frontmatter gains an entry for `deck.pptx`
 - **AND** the file was not converted
@@ -40,12 +40,12 @@ The system SHALL accept an optional inline `file` (bytes) plus `attachment_name`
 
 ### Requirement: download is node-scoped, named, and format-shaped
 
-The system SHALL, on `entity.download(kind, id, name=None, format="bytes")`, return an attachment of that entity. With `name` it returns that attachment; without `name` it returns the sole attachment, or fails `ambiguous_attachment` when the entity has more than one. `format="bytes"` returns the raw bytes; `format="link"` is reserved for a later served-retrieval change and returns `not_implemented` here. An entity with no matching attachment returns `no_attachment`.
+The system SHALL, on `entity.download(type, id, name=None, format="bytes")`, return an attachment of that entity. With `name` it returns that attachment; without `name` it returns the sole attachment, or fails `ambiguous_attachment` when the entity has more than one. `format="bytes"` returns the raw bytes; `format="link"` is reserved for a later served-retrieval change and returns `not_implemented` here. An entity with no matching attachment returns `no_attachment`.
 
 #### Scenario: Download a named attachment
 
-- **GIVEN** entity `(kind="call", id="c1")` has attachments `mic.wav` and `system.wav`
-- **WHEN** `entity.download(kind="call", id="c1", name="mic.wav")` is called
+- **GIVEN** entity `(type="call", id="c1")` has attachments `mic.wav` and `system.wav`
+- **WHEN** `entity.download(type="call", id="c1", name="mic.wav")` is called
 - **THEN** the response contains the `mic.wav` bytes
 
 #### Scenario: Ambiguous download without a name fails

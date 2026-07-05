@@ -19,32 +19,32 @@ The system SHALL, via `AuditMiddleware` wrapping the a2kit dispatcher, emit exac
 
 #### Scenario: Single entry per call
 
-- **WHEN** `entity.read(kind="project", id="P136")` is called once via CLI
+- **WHEN** `entity.read(type="project", id="P136")` is called once via CLI
 - **THEN** exactly one row is appended to audit.duckdb with the call details
 
 #### Scenario: Failed call still logs
 
-- **WHEN** `entity.read(kind="project", id="nonexistent")` fails with `not_found`
+- **WHEN** `entity.read(type="project", id="nonexistent")` fails with `not_found`
 - **THEN** an audit entry is written with `result="error:not_found"`
 
 ### Requirement: Bodies excluded by default
 
-The system SHALL NOT include entity bodies or file contents in audit log entries by default. The `args_redacted` field MUST omit `body` and `frontmatter` payloads, retaining only ids, kinds, and slug-like identifiers.
+The system SHALL NOT include entity bodies or file contents in audit log entries by default. The `args_redacted` field MUST omit `body` and `frontmatter` payloads, retaining only ids, types, and slug-like identifiers.
 
 #### Scenario: Update entity does not log body
 
-- **WHEN** `entity.update(kind="project", id="P136", body="<5000 chars of detail>")` is called
+- **WHEN** `entity.update(type="project", id="P136", body="<5000 chars of detail>")` is called
 - **THEN** the audit entry's `args_redacted` field has no `body` key
-- **AND** retains `kind`, `id`, and metadata only
+- **AND** retains `type`, `id`, and metadata only
 
 ### Requirement: Sensitive verbs redact args further
 
-The system SHALL redact arguments on verbs that carry sensitive payloads. `entity.upload` MUST NOT log the binary content (only filename + kind + attachment_role). `admin.profile_set` MUST NOT log the full profile body (only that an update occurred).
+The system SHALL redact arguments on verbs that carry sensitive payloads. `entity.upload` MUST NOT log the binary content (only filename + type + attachment_role). `admin.profile_set` MUST NOT log the full profile body (only that an update occurred).
 
 #### Scenario: Upload args excludes binary
 
-- **WHEN** `entity.upload(parent_kind="project", parent_id="P136", file=<bytes>, filename="estimate.xlsx", attachment_role="source")` is called
-- **THEN** the audit entry's `args_redacted` includes `{parent_kind: "project", parent_id: "P136", filename: "estimate.xlsx", attachment_role: "source"}`
+- **WHEN** `entity.upload(parent_type="project", parent_id="P136", file=<bytes>, filename="estimate.xlsx", attachment_role="source")` is called
+- **THEN** the audit entry's `args_redacted` includes `{parent_type: "project", parent_id: "P136", filename: "estimate.xlsx", attachment_role: "source"}`
 - **AND** does NOT include the `file` bytes
 
 ### Requirement: Audit log is append-only at application level

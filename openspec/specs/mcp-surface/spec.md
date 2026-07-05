@@ -14,7 +14,7 @@ The system SHALL expose on the MCP surface exactly eleven agent-facing tools: `c
 
 #### Scenario: operator verbs are CLI-only, not on MCP
 
-- **WHEN** the surface of `reconcile`, `list_kinds`, `backlinks`, `contains`, or `upload` is inspected
+- **WHEN** the surface of `reconcile`, `list_types`, `backlinks`, `contains`, or `upload` is inspected
 - **THEN** each is CLI-only and absent from the MCP-visible tool set
 
 #### Scenario: removed verbs do not exist on any surface

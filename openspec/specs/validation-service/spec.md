@@ -14,52 +14,52 @@ The system SHALL provide exactly one instance of `ValidationService` per `a2kit.
 
 ### Requirement: validate_entity returns ValidationResult
 
-The system SHALL expose `ValidationService.validate_entity(kind, frontmatter, body) -> ValidationResult`. The result contains: `severity` (`ok` | `warn` | `block`), `warnings: list[Warning]`, and `errors: list[Error]`. Only `block` severity prevents writes. In addition to required-field presence, the service SHALL validate field **values** against the kind's compiled JSON Schema (types, enums, arrays, and the `date-time` format), emitting `type_coerce` findings for violations through the existing severity model (`DEFAULT_SEVERITY`/`validation_overrides`, warn by default). `frontmatter_parse` remains the only always-block check.
+The system SHALL expose `ValidationService.validate_entity(type, frontmatter, body) -> ValidationResult`. The result contains: `severity` (`ok` | `warn` | `block`), `warnings: list[Warning]`, and `errors: list[Error]`. Only `block` severity prevents writes. In addition to required-field presence, the service SHALL validate field **values** against the type's compiled JSON Schema (types, enums, arrays, and the `date-time` format), emitting `type_coerce` findings for violations through the existing severity model (`DEFAULT_SEVERITY`/`validation_overrides`, warn by default). `frontmatter_parse` remains the only always-block check.
 
 #### Scenario: Missing required field warns by default
 
-- **GIVEN** kind `project` declares required field `title` and validation_overrides do NOT override `required_field` to `block`
-- **WHEN** `validate_entity(kind="project", frontmatter={"id": "137"}, body="")` is called
+- **GIVEN** type `project` declares required field `title` and validation_overrides do NOT override `required_field` to `block`
+- **WHEN** `validate_entity(type="project", frontmatter={"id": "137"}, body="")` is called
 - **THEN** the result has `severity=warn`, `warnings=[{check: required_field, reason: "missing:title"}]`
 - **AND** no `errors` entries
 
 #### Scenario: Wrong field type warns via type_coerce
 
-- **GIVEN** kind `project` declares a `datetime` field `created` and validation_overrides do NOT override `type_coerce`
-- **WHEN** `validate_entity(kind="project", frontmatter={"id": "137", "title": "X", "created": "banana"}, body="")` is called
+- **GIVEN** type `project` declares a `datetime` field `created` and validation_overrides do NOT override `type_coerce`
+- **WHEN** `validate_entity(type="project", frontmatter={"id": "137", "title": "X", "created": "banana"}, body="")` is called
 - **THEN** the result has `severity=warn` and `warnings` contains a `type_coerce` finding naming `created`
 
 #### Scenario: List field given a scalar warns
 
-- **GIVEN** a kind declares a `list[string]` field `tags`
+- **GIVEN** a type declares a `list[string]` field `tags`
 - **WHEN** `validate_entity` is called with `tags` set to a plain string instead of a list
 - **THEN** the result contains a `type_coerce` finding naming `tags`
 
 #### Scenario: Valid frontmatter passes field validation
 
-- **GIVEN** kind `project` with all required fields present and correctly typed (`created` a valid ISO-8601 date-time)
+- **GIVEN** type `project` with all required fields present and correctly typed (`created` a valid ISO-8601 date-time)
 - **WHEN** `validate_entity` is called
 - **THEN** the result has `severity=ok` with no `type_coerce` findings
 
 #### Scenario: Frontmatter parse error always blocks
 
-- **WHEN** `validate_entity(kind="project", frontmatter=<malformed>, body="")` is called with unparseable YAML in the source file
+- **WHEN** `validate_entity(type="project", frontmatter=<malformed>, body="")` is called with unparseable YAML in the source file
 - **THEN** the result has `severity=block`, `errors=[{check: frontmatter_parse, …}]`
 - **AND** this severity cannot be overridden to warn (frontmatter_parse is the only always-block check)
 
-### Requirement: Per-kind overrides escalate checks to block
+### Requirement: Per-type overrides escalate checks to block
 
-The system SHALL respect `validation_overrides` per kind. When a kind declares `validation_overrides={"required_field": "block"}`, missing required fields on entities of that kind MUST produce `severity=block`. Defaults are warn for all checks (except frontmatter_parse, which is always block).
+The system SHALL respect `validation_overrides` per type. When a type declares `validation_overrides={"required_field": "block"}`, missing required fields on entities of that type MUST produce `severity=block`. Defaults are warn for all checks (except frontmatter_parse, which is always block).
 
-#### Scenario: Estimate kind escalates required field to block
+#### Scenario: Estimate type escalates required field to block
 
-- **GIVEN** `estimate` kind has `validation_overrides={"required_field": "block"}`
-- **WHEN** `validate_entity(kind="estimate", frontmatter={"id": "e1"}, body="")` is called and `client` is required
+- **GIVEN** `estimate` type has `validation_overrides={"required_field": "block"}`
+- **WHEN** `validate_entity(type="estimate", frontmatter={"id": "e1"}, body="")` is called and `client` is required
 - **THEN** the result has `severity=block`, `errors` contains `required_field:client`
 
 ### Requirement: validate_refs returns broken ref list
 
-The system SHALL expose `ValidationService.validate_refs(entity) -> list[BrokenRef]`. Each `BrokenRef` has `source_uri`, `link_text`, `position`, `reason` (`not_found` | `scope_denied` | `wrong_kind`), and `suggested_targets`. Calling against an entity with all resolved refs returns `[]`.
+The system SHALL expose `ValidationService.validate_refs(entity) -> list[BrokenRef]`. Each `BrokenRef` has `source_uri`, `link_text`, `position`, `reason` (`not_found` | `scope_denied` | `wrong_type`), and `suggested_targets`. Calling against an entity with all resolved refs returns `[]`.
 
 #### Scenario: validate_refs finds unresolved wikilink
 
@@ -80,7 +80,7 @@ The system SHALL invoke `ValidationService.resolve_pending(target_id)` when any 
 #### Scenario: Pending ref resolves on target create
 
 - **GIVEN** ADR-0001 has a pending edge with `target_name_text="Globex"`
-- **WHEN** `entity.create(kind="company", id="globex", …)` is called
+- **WHEN** `entity.create(type="company", id="globex", …)` is called
 - **THEN** the pending edge is updated to `target_node="company:globex"`, `origin="wikilink"`
 - **AND** the audit log records one `pending_resolved` entry
 
@@ -105,42 +105,42 @@ The system SHALL NOT auto-resolve a wikilink to multiple candidate targets. Ambi
 - **THEN** the edge remains `origin=pending`, `target_node=null`
 - **AND** `suggested_targets` contains both candidates with relevance scores
 
-### Requirement: Unknown kinds accept and flag
+### Requirement: Unknown types accept and flag
 
-The system SHALL accept entities whose `kind` field references an unregistered ontology kind. Such entities MUST be readable, listable via `entity.list(kind="<unknown>")`, and surfaced by `validate_vault` as a `schema_drift:unknown_kind` warning.
+The system SHALL accept entities whose `type` field references an unregistered ontology type. Such entities MUST be readable, listable via `entity.list(type="<unknown>")`, and surfaced by `validate_vault` as a `schema_drift:unknown_type` warning.
 
-#### Scenario: File with unknown kind is not rejected
+#### Scenario: File with unknown type is not rejected
 
-- **GIVEN** a file exists with frontmatter `kind: super_secret` and `super_secret` is not registered
-- **WHEN** `entity.read(kind="super_secret", id="x")` is called
+- **GIVEN** a file exists with frontmatter `type: super_secret` and `super_secret` is not registered
+- **WHEN** `entity.read(type="super_secret", id="x")` is called
 - **THEN** the response succeeds with the file's frontmatter + body
-- **AND** `validate_vault` reports a `schema_drift:unknown_kind` warning for this entity
+- **AND** `validate_vault` reports a `schema_drift:unknown_type` warning for this entity
 
-### Requirement: Composition references a known kind
+### Requirement: Composition references a known type
 
-The system SHALL, via `validate_vault`, verify that every child kind named in a parent's composition resolves to a registered kind, and SHALL report a composition entry naming an unknown kind as a **warning**. This check MUST NOT block `ontology.register`/`ontology.update`: a parent may be registered before the child kinds it composes (incremental authoring), so an unresolved composition target is a warning surfaced by `validate_vault`, never a write-time block. (The write-time block on the ontology path is reserved for the self-contained `file_pattern`↔cardinality mismatch below.)
+The system SHALL, via `validate_vault`, verify that every child type named in a parent's composition resolves to a registered type, and SHALL report a composition entry naming an unknown type as a **warning**. This check MUST NOT block `ontology.register`/`ontology.update`: a parent may be registered before the child types it composes (incremental authoring), so an unresolved composition target is a warning surfaced by `validate_vault`, never a write-time block. (The write-time block on the ontology path is reserved for the self-contained `file_pattern`↔cardinality mismatch below.)
 
-#### Scenario: Composition referencing an unknown kind is flagged
+#### Scenario: Composition referencing an unknown type is flagged
 
-- **GIVEN** a parent kind whose composition includes a child kind that is not registered
+- **GIVEN** a parent type whose composition includes a child type that is not registered
 - **WHEN** `graph.validate_vault()` runs
-- **THEN** the report includes a warning that names the parent, the unknown child kind, and the relation name
+- **THEN** the report includes a warning that names the parent, the unknown child type, and the relation name
 
-#### Scenario: Parent may be registered before its child kinds
+#### Scenario: Parent may be registered before its child types
 
-- **WHEN** `ontology.register` is called for a parent whose composition names a child kind not yet registered
+- **WHEN** `ontology.register` is called for a parent whose composition names a child type not yet registered
 - **THEN** the registration succeeds (no block)
-- **AND** the unresolved target later surfaces as a `validate_vault` warning until the child kind is registered
+- **AND** the unresolved target later surfaces as a `validate_vault` warning until the child type is registered
 
 ### Requirement: Child creation is permitted by parent composition
 
-The system SHALL, when creating a child entity under a parent, verify that the parent's composition permits the child: the child kind MUST appear in the parent's composition, and for a card-1 child the parent MUST NOT already contain one. A child kind not present in the parent's composition MUST be rejected with reason `child_kind_not_permitted`; a second card-1 child MUST be rejected with reason `cardinality_per_parent_exceeded`. Severity follows the existing per-kind override model.
+The system SHALL, when creating a child entity under a parent, verify that the parent's composition permits the child: the child type MUST appear in the parent's composition, and for a card-1 child the parent MUST NOT already contain one. A child type not present in the parent's composition MUST be rejected with reason `child_type_not_permitted`; a second card-1 child MUST be rejected with reason `cardinality_per_parent_exceeded`. Severity follows the existing per-type override model.
 
-#### Scenario: Child kind not in parent composition rejected
+#### Scenario: Child type not in parent composition rejected
 
 - **GIVEN** `project` composition permits `adr`, `timeline`, `raw_signal`, `artifact`, `scoping_doc`
-- **WHEN** `entity.create` attempts to create a child kind not in that set under a project
-- **THEN** the call fails with reason `child_kind_not_permitted`
+- **WHEN** `entity.create` attempts to create a child type not in that set under a project
+- **THEN** the call fails with reason `child_type_not_permitted`
 
 #### Scenario: Second card-1 child rejected
 
@@ -150,21 +150,21 @@ The system SHALL, when creating a child entity under a parent, verify that the p
 
 ### Requirement: file_pattern and cardinality consistency is validated
 
-The system SHALL surface any `file_pattern`↔cardinality/shape mismatch (per the ontology-engine schema-load check) through the validation service so it appears in `validate_vault` output with the same severity model as other checks: block for newly registered or updated kinds, warn-and-baseline for existing bootstrapped kinds.
+The system SHALL surface any `file_pattern`↔cardinality/shape mismatch (per the ontology-engine schema-load check) through the validation service so it appears in `validate_vault` output with the same severity model as other checks: block for newly registered or updated types, warn-and-baseline for existing bootstrapped types.
 
 #### Scenario: Pattern mismatch appears in validate_vault
 
-- **GIVEN** a bootstrapped kind whose `file_pattern` does not match its composition cardinality
+- **GIVEN** a bootstrapped type whose `file_pattern` does not match its composition cardinality
 - **WHEN** `graph.validate_vault()` runs
 - **THEN** the mismatch is reported as a warning (baselined, non-blocking)
 
-### Requirement: Kind fields compile to a JSON Schema
+### Requirement: Type fields compile to a JSON Schema
 
-The system SHALL compile a kind's `FieldSpec` list to a JSON Schema object (`{type: object, properties, required}`) using a fixed type mapping: `string`→`{type:string}`, `int`→`{type:integer}`, `bool`→`{type:boolean}`, `datetime`→`{type:string, anyOf:[{format:date},{format:date-time}]}`, `list[string]`→`{type:array, items:{type:string}}`. A field with `required=True` is added to the schema's `required` array. A field declaring `enum` compiles that to the JSON Schema `enum` constraint. Validation uses the `jsonschema` library with a shared `FormatChecker`. The `datetime` type accepts **either** a bare ISO date (`2026-04-27`) **or** a full ISO date-time (`2026-04-27T10:00:00Z`) — the real KB stores bare dates (e.g. adr `date:`), so a strict date-time-only mapping would false-warn on every ADR. Because `jsonschema`'s built-in `date-time` format check requires an optional dependency and is otherwise a silent no-op, the system registers its **own** `date-time` checker (via `datetime.fromisoformat`) so the format is actually enforced and never silently absent.
+The system SHALL compile a type's `FieldSpec` list to a JSON Schema object (`{type: object, properties, required}`) using a fixed type mapping: `string`→`{type:string}`, `int`→`{type:integer}`, `bool`→`{type:boolean}`, `datetime`→`{type:string, anyOf:[{format:date},{format:date-time}]}`, `list[string]`→`{type:array, items:{type:string}}`. A field with `required=True` is added to the schema's `required` array. A field declaring `enum` compiles that to the JSON Schema `enum` constraint. Validation uses the `jsonschema` library with a shared `FormatChecker`. The `datetime` type accepts **either** a bare ISO date (`2026-04-27`) **or** a full ISO date-time (`2026-04-27T10:00:00Z`) — the real KB stores bare dates (e.g. adr `date:`), so a strict date-time-only mapping would false-warn on every ADR. Because `jsonschema`'s built-in `date-time` format check requires an optional dependency and is otherwise a silent no-op, the system registers its **own** `date-time` checker (via `datetime.fromisoformat`) so the format is actually enforced and never silently absent.
 
 #### Scenario: Required and typed properties compile
 
-- **GIVEN** kind `project` declares required `title: string` and optional `created: datetime`
+- **GIVEN** type `project` declares required `title: string` and optional `created: datetime`
 - **WHEN** its field JSON Schema is compiled
 - **THEN** the schema has `properties.title.type = "string"`, `required` includes `title` but not `created`
 - **AND** `properties.created` accepts both a bare ISO date and a full ISO date-time (via `anyOf` of the `date` and `date-time` formats), while rejecting a non-date string
@@ -175,23 +175,23 @@ The system SHALL compile a kind's `FieldSpec` list to a JSON Schema object (`{ty
 - **WHEN** frontmatter sets `status` to a value outside that set
 - **THEN** `validate_entity` emits a `type_coerce` finding naming `status`
 
-### Requirement: Meta-schema validates kind definitions
+### Requirement: Meta-schema validates type definitions
 
-The system SHALL ship a JSON Schema (the meta-schema) in the package that validates a kind definition's own structure: `fields` is a list of objects each with a `name` and a `type` from the allowed token set, an optional `enum` that is a non-empty array, and cardinality tokens (where present) drawn from the allowed vocabulary. A kind definition that violates the meta-schema MUST be reported as a malformed schema. The meta-schema is packaged (not vault-resident) so a vault cannot weaken it. The 10 bootstrap kinds MUST all pass the meta-schema.
+The system SHALL ship a JSON Schema (the meta-schema) in the package that validates a type definition's own structure: `fields` is a list of objects each with a `name` and a `type` from the allowed token set, an optional `enum` that is a non-empty array, and cardinality tokens (where present) drawn from the allowed vocabulary. A type definition that violates the meta-schema MUST be reported as a malformed schema. The meta-schema is packaged (not vault-resident) so a vault cannot weaken it. The 10 bootstrap types MUST all pass the meta-schema.
 
 #### Scenario: Invalid type token rejected by meta-schema
 
-- **WHEN** a kind definition declares a field with `type: "flurb"` (not an allowed token)
-- **THEN** meta-schema validation fails for that kind with a reason naming the bad type
+- **WHEN** a type definition declares a field with `type: "flurb"` (not an allowed token)
+- **THEN** meta-schema validation fails for that type with a reason naming the bad type
 
-#### Scenario: All bootstrap kinds pass the meta-schema
+#### Scenario: All bootstrap types pass the meta-schema
 
-- **WHEN** each of the 10 bootstrap kinds is validated against the meta-schema
+- **WHEN** each of the 10 bootstrap types is validated against the meta-schema
 - **THEN** all pass
 
 ### Requirement: Path and frontmatter id mismatch is a finding
 
-The system SHALL report a finding when an entity's frontmatter `id` disagrees with the id captured from its file path (e.g. frontmatter `id: 42` in a folder that the file_pattern parses as `052`). The comparison is on the **canonical** id form, so a padding-only difference (`85` vs `085`) is **not** a mismatch — only a genuine number drift (`42` vs `52`) or a non-standard format (a letter-prefixed `P095` vs a numeric folder `095`) is reported. The finding is surfaced by `validate_vault` with a reason naming both ids, at warn severity by default (ratchet posture; historical drift is not blocking), escalatable per kind via `validation_overrides`. The **folder/path id is authoritative** for identity (per graph-index); this check makes a disagreeing frontmatter id visible for cleanup rather than silently resolving it.
+The system SHALL report a finding when an entity's frontmatter `id` disagrees with the id captured from its file path (e.g. frontmatter `id: 42` in a folder that the file_pattern parses as `052`). The comparison is on the **canonical** id form, so a padding-only difference (`85` vs `085`) is **not** a mismatch — only a genuine number drift (`42` vs `52`) or a non-standard format (a letter-prefixed `P095` vs a numeric folder `095`) is reported. The finding is surfaced by `validate_vault` with a reason naming both ids, at warn severity by default (ratchet posture; historical drift is not blocking), escalatable per type via `validation_overrides`. The **folder/path id is authoritative** for identity (per graph-index); this check makes a disagreeing frontmatter id visible for cleanup rather than silently resolving it.
 
 #### Scenario: Genuine number drift surfaces in validate_vault
 

@@ -7,8 +7,8 @@ TBD - created by archiving change a2kay-foundation. Update Purpose after archive
 
 The system SHALL keep all portable, user-evolved configuration inside a `.a2kay/` directory at the vault root, so that cloning or syncing the vault to another device carries the ontology, templates, skills, jobs, and discovery pitch with it. The directory layout SHALL be:
 
-- `.a2kay/ontology/<kind>.yml` — registered kind schemas (user-evolved)
-- `.a2kay/templates/<kind>.md` — entity templates
+- `.a2kay/ontology/<type>.yml` — registered type schemas (user-evolved)
+- `.a2kay/templates/<type>.md` — entity templates
 - `.a2kay/skills/` — skill bundles surfaced via discovery
 - `.a2kay/jobs/` — job scripts
 - `.a2kay/prompt.md` — discovery pitch stub (server instructions seed)
@@ -19,7 +19,7 @@ On first run against a vault with no `.a2kay/`, the system SHALL install the boo
 
 - **GIVEN** a vault directory with no `.a2kay/`
 - **WHEN** the instance initializes against that vault
-- **THEN** `.a2kay/ontology/` contains the bootstrap kind schemas
+- **THEN** `.a2kay/ontology/` contains the bootstrap type schemas
 - **AND** `.a2kay/templates/` contains the bootstrap templates
 - **AND** the bootstrap is NOT written to `$A2KIT_CONFIG_HOME`
 
@@ -27,7 +27,7 @@ On first run against a vault with no `.a2kay/`, the system SHALL install the boo
 
 - **GIVEN** a vault with a populated `.a2kay/ontology/` synced from another machine
 - **WHEN** the instance initializes against the clone with an empty `$A2KIT_CONFIG_HOME`
-- **THEN** the registered kinds match the synced ontology (no re-bootstrap, no overwrite)
+- **THEN** the registered types match the synced ontology (no re-bootstrap, no overwrite)
 
 ### Requirement: Derived data and secrets live outside the vault
 

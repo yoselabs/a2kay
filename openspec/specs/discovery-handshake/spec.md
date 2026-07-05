@@ -32,8 +32,8 @@ introduce new persisted state. The default section taxonomy SHALL be: `copilot`
 (from `.a2kay/prompt.md`), `user` (from `Profile/me.md` plus
 `Profile/me.distilled.md` when present), `memory` (recently-touched entities /
 active focus), `skills` (the `.a2kay/skills/` index), `ontology` (each
-registered kind with its `file_pattern`, summarized to one line), `where_to_look`
-(derived from kind `file_pattern`s), and `stats` (node count per kind and total
+registered type with its `file_pattern`, summarized to one line), `where_to_look`
+(derived from type `file_pattern`s), and `stats` (node count per type and total
 broken_refs). When `sections` is provided, only the named sections SHALL be
 assembled.
 
@@ -49,16 +49,16 @@ assembled.
 - **THEN** only `ontology` and `stats` are populated
 - **AND** unrequested sections are absent or null
 
-#### Scenario: ontology section lists each registered kind once
+#### Scenario: ontology section lists each registered type once
 
-- **WHEN** the vault has kinds registered in the ontology store
-- **THEN** the `ontology` section contains one entry per kind
-- **AND** each entry carries the kind name and its `file_pattern`
+- **WHEN** the vault has types registered in the ontology store
+- **THEN** the `ontology` section contains one entry per type
+- **AND** each entry carries the type name and its `file_pattern`
 
 #### Scenario: stats reflect the live graph
 
 - **WHEN** the graph holds N nodes and B broken references
-- **THEN** `stats` reports per-kind node counts summing to N
+- **THEN** `stats` reports per-type node counts summing to N
 - **AND** `stats` reports a broken_refs total of B
 
 ### Requirement: intro enforces progressive-disclosure token tiers
@@ -187,13 +187,13 @@ The `intro` manifest SHALL include a sync-health element reporting the vault's g
 - **THEN** the sync element marks the vault as not git-tracked
 - **AND** the call does not raise
 
-### Requirement: intro surfaces the available kinds with their when_to_use triggers
+### Requirement: intro surfaces the available types with their when_to_use triggers
 
-The `intro` verb SHALL surface the registered entity kinds as a routing menu: each kind's name paired with its `when_to_use` trigger. This is a prescriptive routing aid — it tells the agent *when* to reach for a kind — and deliberately does not carry per-kind field/schema detail (that stays behind the CLI `describe`). The menu reflects the currently registered kinds, so a vault that adds or overrides a kind sees it here.
+The `intro` verb SHALL surface the registered entity types as a routing menu: each type's name paired with its `when_to_use` trigger. This is a prescriptive routing aid — it tells the agent *when* to reach for a type — and deliberately does not carry per-type field/schema detail (that stays behind the CLI `describe`). The menu reflects the currently registered types, so a vault that adds or overrides a type sees it here.
 
-#### Scenario: intro lists each kind with its trigger
+#### Scenario: intro lists each type with its trigger
 
 - **WHEN** `intro` is invoked on a fresh instance
-- **THEN** its output includes each of the 10 shipped kinds paired with that kind's `when_to_use` trigger
-- **AND** it does not include per-kind field schemas
+- **THEN** its output includes each of the 10 shipped types paired with that type's `when_to_use` trigger
+- **AND** it does not include per-type field schemas
 

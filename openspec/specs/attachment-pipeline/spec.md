@@ -10,17 +10,17 @@ The system SHALL, on `entity.upload(..., attachment_role="source")`, store the b
 #### Scenario: Source xlsx upload
 
 - **GIVEN** project P136 exists at `Projects/136-a2kay/`
-- **WHEN** `entity.upload(parent_kind="project", parent_id="136", file=<bytes>, filename="estimate.xlsx", attachment_role="source")` is called
+- **WHEN** `entity.upload(parent_type="project", parent_id="136", file=<bytes>, filename="estimate.xlsx", attachment_role="source")` is called
 - **THEN** `Projects/136-a2kay/raw/estimate.xlsx` contains the binary
-- **AND** `Projects/136-a2kay/raw-md/estimate.md` exists with frontmatter `attachment: ../raw/estimate.xlsx, attachment_role: source, kind: raw_signal, parent: 136`
+- **AND** `Projects/136-a2kay/raw-md/estimate.md` exists with frontmatter `attachment: ../raw/estimate.xlsx, attachment_role: source, type: raw_signal, parent: 136`
 
 ### Requirement: Uploaded export binaries land in artifacts
 
-The system SHALL, on `entity.upload(..., attachment_role="export")`, store the binary at `artifacts/<filename>` with paired stub at `artifacts-md/<basename>.md`. Frontmatter `attachment_role: export, kind: artifact`.
+The system SHALL, on `entity.upload(..., attachment_role="export")`, store the binary at `artifacts/<filename>` with paired stub at `artifacts-md/<basename>.md`. Frontmatter `attachment_role: export, type: artifact`.
 
 #### Scenario: Export pptx upload
 
-- **WHEN** `entity.upload(parent_kind="project", parent_id="136", file=<bytes>, filename="deck.pptx", attachment_role="export")` is called
+- **WHEN** `entity.upload(parent_type="project", parent_id="136", file=<bytes>, filename="deck.pptx", attachment_role="export")` is called
 - **THEN** `Projects/136-a2kay/artifacts/deck.pptx` exists with the binary
 - **AND** `Projects/136-a2kay/artifacts-md/deck.md` exists with `attachment_role: export`
 
@@ -75,7 +75,7 @@ The system SHALL produce a stub `.md` even when conversion fails. The stub has `
 - **GIVEN** docling fails on a PDF (e.g., encrypted)
 - **WHEN** the upload completes
 - **THEN** the stub exists with `conversion.fidelity: failed, conversion.warnings: ["encrypted_pdf", ...]`
-- **AND** the entity is listed in `entity.list(kind="raw_signal")`
+- **AND** the entity is listed in `entity.list(type="raw_signal")`
 
 ### Requirement: attachment_role distinguishes source from export semantics
 
@@ -86,7 +86,7 @@ The system SHALL enforce that `attachment_role="source"` means the binary is can
 #### Scenario: Editing source stub body warns
 
 - **GIVEN** a stub with `attachment_role: source` exists
-- **WHEN** `entity.update(kind="raw_signal", id="r1", body="<new body>")` is called
+- **WHEN** `entity.update(type="raw_signal", id="r1", body="<new body>")` is called
 - **THEN** the call succeeds (warn-class, not block)
 - **AND** the warning reason includes `source_stub_body_edited`
 

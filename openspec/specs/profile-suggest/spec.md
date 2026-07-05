@@ -25,22 +25,22 @@ The system SHALL expose an agent-facing, read-only verb `suggest_profile` on the
 
 ### Requirement: the packet surfaces deterministic identity signals
 
-The proposal packet SHALL include identity signals derived deterministically from the graph: backlinks to the profile framed as identity projection (each resolved to its source kind/id/title), recently-touched entities, per-kind counts, and a staleness summary comparing the kernel's last-edit time against recent activity. These signals SHALL be assembled from existing stores (graph + vault files) with no new persisted state.
+The proposal packet SHALL include identity signals derived deterministically from the graph: backlinks to the profile framed as identity projection (each resolved to its source type/id/title), recently-touched entities, per-type counts, and a staleness summary comparing the kernel's last-edit time against recent activity. These signals SHALL be assembled from existing stores (graph + vault files) with no new persisted state.
 
 #### Scenario: backlinks to the profile are surfaced as identity projection
 
 - **GIVEN** entities that link to the profile kernel
 - **WHEN** `meta.suggest_profile` is called
-- **THEN** the packet lists those referrers (kind/id) as identity-projecting backlinks
+- **THEN** the packet lists those referrers (type/id) as identity-projecting backlinks
 
 #### Scenario: recency and counts reflect the live graph
 
 - **WHEN** `meta.suggest_profile` is called
-- **THEN** the packet's recently-touched list and per-kind counts reflect the current graph
+- **THEN** the packet's recently-touched list and per-type counts reflect the current graph
 
 ### Requirement: the packet directs application through entity.update without applying it
 
-The proposal packet SHALL include guidance instructing the calling agent to draft prose enriching the kernel, present it to the user, and apply the approved edit via `entity.update(kind="profile", id="me", body=...)`. The verb SHALL NOT apply the edit itself and SHALL NOT mutate the kernel.
+The proposal packet SHALL include guidance instructing the calling agent to draft prose enriching the kernel, present it to the user, and apply the approved edit via `entity.update(type="profile", id="me", body=...)`. The verb SHALL NOT apply the edit itself and SHALL NOT mutate the kernel.
 
 #### Scenario: guidance points at entity.update and the verb applies nothing
 

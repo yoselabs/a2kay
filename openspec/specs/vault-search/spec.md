@@ -5,7 +5,7 @@ TBD - created by archiving change a2kay-search. Update Purpose after archive.
 ## Requirements
 ### Requirement: Agent-facing hybrid search verb
 
-The system SHALL expose a `search` verb (slug `search`) on the agent surfaces (MCP/API/CLI) with the signature `search(query, limit=8, scope?)`. It SHALL perform hybrid retrieval — keyword (BM25) and dense semantic (vector cosine) — fused into a single ranking, and return a page of hits. Each hit MUST include `node_uri`, `kind`, `file`, `line`, `snippet`, and `score`, so a caller can find-then-read and join the hit to the graph.
+The system SHALL expose a `search` verb (slug `search`) on the agent surfaces (MCP/API/CLI) with the signature `search(query, limit=8, scope?)`. It SHALL perform hybrid retrieval — keyword (BM25) and dense semantic (vector cosine) — fused into a single ranking, and return a page of hits. Each hit MUST include `node_uri`, `type`, `file`, `line`, `snippet`, and `score`, so a caller can find-then-read and join the hit to the graph.
 
 #### Scenario: Hybrid search returns the canonical document first
 

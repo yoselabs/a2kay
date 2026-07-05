@@ -9,13 +9,13 @@ The system SHALL accept attachments on `entity.upload` in exactly one of two mut
 
 #### Scenario: Inline bytes upload (remote surface)
 
-- **WHEN** `entity.upload(parent_kind="project", parent_id="136", file=<bytes>, filename="estimate.xlsx", attachment_role="source")` is called
+- **WHEN** `entity.upload(parent_type="project", parent_id="136", file=<bytes>, filename="estimate.xlsx", attachment_role="source")` is called
 - **THEN** the binary is stored under the parent's `raw/`
 - **AND** the paired stub is created
 
 #### Scenario: Local-path upload (local surface)
 
-- **WHEN** `entity.upload(parent_kind="project", parent_id="136", path="/Users/example-user/Downloads/estimate.xlsx", attachment_role="source")` is called
+- **WHEN** `entity.upload(parent_type="project", parent_id="136", path="/Users/example-user/Downloads/estimate.xlsx", attachment_role="source")` is called
 - **THEN** the file at that path is copied into the parent's `raw/`
 - **AND** the original at `/Users/example-user/Downloads/` is left untouched
 
@@ -24,25 +24,25 @@ The system SHALL accept attachments on `entity.upload` in exactly one of two mut
 - **WHEN** `entity.upload(..., file=<bytes>, path="/tmp/x.xlsx")` is called
 - **THEN** the call fails with an `input` error reason `upload_mode_ambiguous`
 
-### Requirement: next_id allocates the next free id for a kind
+### Requirement: next_id allocates the next free id for a type
 
-The system SHALL expose `entity.next_id(kind)` returning the next available id for that kind given its `file_pattern` and the existing on-disk entities, so callers (and forms) can pre-allocate an id without racing. For numeric-id kinds (projects, ADRs) it returns the max existing numeric id + 1, zero-padded to the kind's id width when the pattern declares one.
+The system SHALL expose `entity.next_id(type)` returning the next available id for that type given its `file_pattern` and the existing on-disk entities, so callers (and forms) can pre-allocate an id without racing. For numeric-id types (projects, ADRs) it returns the max existing numeric id + 1, zero-padded to the type's id width when the pattern declares one.
 
 #### Scenario: Next project id
 
 - **GIVEN** projects 134, 135, 136 exist
-- **WHEN** `entity.next_id(kind="project")` is called
+- **WHEN** `entity.next_id(type="project")` is called
 - **THEN** it returns `137`
 
 #### Scenario: Next zero-padded ADR id
 
 - **GIVEN** the highest ADR id under a project is `0022` and the pattern declares width 4
-- **WHEN** `entity.next_id(kind="adr", parent_id="136")` is called
+- **WHEN** `entity.next_id(type="adr", parent_id="136")` is called
 - **THEN** it returns `0023`
 
 ### Requirement: Reconciler detects and surfaces outside edits
 
-The system SHALL provide `admin.reconcile` that scans the vault for divergence between on-disk files and the graph index: new files (created outside a2kay, e.g. in Obsidian), modified files (frontmatter/body changed since last index), deleted files, and `file_pattern` violations (orphans). It SHALL report these grouped by category and re-index the changed entities. It SHALL NEVER silently move or rename a file; pattern violations are reported as `orphan` for the user to resolve. For each created/modified/deleted divergence (NOT orphans), reconcile SHALL publish one `ChangeEvent` carrying the resolved `kind`/`id`/`uri` and the mapped op (`created`→`created`, `modified`→`updated`, `deleted`→`deleted`); a `deleted` event SHALL carry the vanished entity's identity (captured before the node is pruned). Publishing is a no-op when no change bus is wired.
+The system SHALL provide `admin.reconcile` that scans the vault for divergence between on-disk files and the graph index: new files (created outside a2kay, e.g. in Obsidian), modified files (frontmatter/body changed since last index), deleted files, and `file_pattern` violations (orphans). It SHALL report these grouped by category and re-index the changed entities. It SHALL NEVER silently move or rename a file; pattern violations are reported as `orphan` for the user to resolve. For each created/modified/deleted divergence (NOT orphans), reconcile SHALL publish one `ChangeEvent` carrying the resolved `type`/`id`/`uri` and the mapped op (`created`→`created`, `modified`→`updated`, `deleted`→`deleted`); a `deleted` event SHALL carry the vanished entity's identity (captured before the node is pruned). Publishing is a no-op when no change bus is wired.
 
 #### Scenario: Obsidian-created file is reconciled in
 
@@ -63,7 +63,7 @@ The system SHALL provide `admin.reconcile` that scans the vault for divergence b
 
 - **GIVEN** a tracked entity's file was changed on disk outside a2kay's write path
 - **WHEN** `admin.reconcile` runs with a change bus wired
-- **THEN** a `ChangeEvent` with `op = "updated"` and that entity's `kind`/`id`/`uri` is published
+- **THEN** a `ChangeEvent` with `op = "updated"` and that entity's `type`/`id`/`uri` is published
 
 #### Scenario: A deleted file publishes a deleted event with its identity
 

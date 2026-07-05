@@ -5,12 +5,12 @@ TBD - created by archiving change a2kay-foundation. Update Purpose after archive
 ## Requirements
 ### Requirement: Read returns a content-hash version token
 
-The system SHALL, on `entity.read(kind, id)`, include a `version` field in the response equal to the SHA-256 content hash of the entity's canonicalized on-disk representation. The canonical form is: frontmatter keys sorted lexicographically, LF line endings, exactly one trailing newline, computed over `frontmatter + body`. The same canonicalization SHALL be used everywhere a version is computed, so a token taken from a read can be compared byte-for-byte against the file's current state.
+The system SHALL, on `entity.read(type, id)`, include a `version` field in the response equal to the SHA-256 content hash of the entity's canonicalized on-disk representation. The canonical form is: frontmatter keys sorted lexicographically, LF line endings, exactly one trailing newline, computed over `frontmatter + body`. The same canonicalization SHALL be used everywhere a version is computed, so a token taken from a read can be compared byte-for-byte against the file's current state.
 
 #### Scenario: Read exposes version token
 
-- **GIVEN** entity `(kind="project", id="136")` exists on disk
-- **WHEN** `entity.read(kind="project", id="136")` is called
+- **GIVEN** entity `(type="project", id="136")` exists on disk
+- **WHEN** `entity.read(type="project", id="136")` is called
 - **THEN** the response includes a `version` field that is a 64-character lowercase hex SHA-256 digest
 - **AND** calling read again without any change returns the identical `version`
 
@@ -22,7 +22,7 @@ The system SHALL accept an optional `if_version` parameter on `entity.update`, `
 
 - **GIVEN** `entity.read` returned `version="abc…"` for project 136
 - **AND** the file has not changed since
-- **WHEN** `entity.update(kind="project", id="136", frontmatter={"status":"closed"}, if_version="abc…")` is called
+- **WHEN** `entity.update(type="project", id="136", frontmatter={"status":"closed"}, if_version="abc…")` is called
 - **THEN** the write succeeds
 - **AND** the response includes the new post-write `version`
 
@@ -30,7 +30,7 @@ The system SHALL accept an optional `if_version` parameter on `entity.update`, `
 
 - **GIVEN** `entity.read` returned `version="abc…"`
 - **AND** the file was modified by another writer (Obsidian save) so its current hash is `def…`
-- **WHEN** `entity.update(kind="project", id="136", body="…", if_version="abc…")` is called
+- **WHEN** `entity.update(type="project", id="136", body="…", if_version="abc…")` is called
 - **THEN** the system enters conflict handling (retry-then-conflict-file) rather than silently overwriting
 
 ### Requirement: Conflict handling retries then writes a conflict file
