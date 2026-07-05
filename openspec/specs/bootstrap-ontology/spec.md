@@ -81,7 +81,7 @@ The system SHALL register the `person` kind with: `file_pattern="People/{slug}.m
 
 #### Scenario: Person creation lands under People
 
-- **WHEN** `entity.create(kind="person", slug="morgan", frontmatter={"display_name": "Morgan"})` is called
+- **WHEN** `entity.create(kind="person", slug="morgan", frontmatter={"title": "Morgan"})` is called
 - **THEN** the file is created at `People/morgan.md`
 
 ### Requirement: Timeline, RawSignal, Artifact, ScopingDoc patterns
@@ -125,23 +125,13 @@ The system SHALL allow users to override any bootstrapped kind by calling `ontol
 - **THEN** `ontology.describe("project")` returns the new pattern
 - **AND** new project creations use `Initiatives/...`
 
-### Requirement: Shipped kinds alias the legacy `name` key onto their label field
+### Requirement: Every shipped kind declares a when_to_use trigger
 
-The bootstrap kinds SHALL declare `aliases: [name]` on their human-label field so an existing knowledge base authored with `name:` imports with titles intact and without spurious required-field findings. The alias goes on each kind's actual label field: `title` for the title-bearing kinds and `display_name` for the kinds that carry one.
+Each of the 10 bootstrap kinds SHALL declare a non-empty `when_to_use` trigger — a one-line description of when an agent should reach for that kind — so the shipped ontology passes the meta-schema's `when_to_use` requirement and `intro` can present a kind menu.
 
-#### Scenario: Title-bearing kinds alias title ← name
+#### Scenario: All shipped kinds carry a when_to_use trigger
 
-- **WHEN** the bootstrap ontology is installed
-- **THEN** the `note`, `artifact`, `raw_signal`, `timeline`, `scoping_doc`, `adr`, `research`, and `project` kinds each declare `aliases: [name]` on their `title` field
-
-#### Scenario: display_name-bearing kinds alias display_name ← name
-
-- **WHEN** the bootstrap ontology is installed
-- **THEN** the `person` and `profile` kinds each declare `aliases: [name]` on their `display_name` field
-
-#### Scenario: An existing KB imports cleanly
-
-- **GIVEN** a bootstrap-configured vault
-- **WHEN** an entity authored with `name:` as its label is indexed and validated
-- **THEN** it indexes with a non-null title and raises no `missing:` required-field finding for its label
+- **WHEN** a fresh a2kay instance is initialized
+- **THEN** every one of the 10 shipped kinds has a non-empty `when_to_use` string
+- **AND** the shipped ontology loads clean (no missing-`when_to_use` finding)
 

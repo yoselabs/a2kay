@@ -78,23 +78,6 @@ The system SHALL, when creating an entity whose schema declares `on_create_emit`
 - **WHEN** a `project` is created (which emits a `timeline`)
 - **THEN** the auto-created `timeline` does NOT trigger creation of `timeline_initial_entry`
 
-### Requirement: Fields carry form-friendly metadata
-
-The system SHALL allow each `FieldSpec` in a kind schema to declare optional `description` (human-readable help text) and `widget_hint` (e.g. `text`, `textarea`, `date`, `select`, `entity_ref`), and SHALL allow a kind to declare an optional `display_priority` (ordered list of field names). These fields are descriptive metadata that the deferred UI uses to render entity-edit forms without requiring a schema migration; they do NOT affect validation or storage in v0.1. They are returned by `ontology.describe`.
-
-#### Scenario: Field metadata round-trips through describe
-
-- **GIVEN** `project` kind registers a field `status` with `description="Lifecycle state"`, `widget_hint="select"`, and the kind declares `display_priority=["title", "status"]`
-- **WHEN** `ontology.describe("project")` is called
-- **THEN** the response includes the field's `description` and `widget_hint`
-- **AND** the kind's `display_priority` ordering
-
-#### Scenario: Missing form metadata is tolerated
-
-- **GIVEN** a field declared with only `name`, `type`, `required` (no form metadata)
-- **WHEN** the kind is registered and described
-- **THEN** registration succeeds and the field's `description`/`widget_hint` are absent (not errors)
-
 ### Requirement: Validation overrides scoped per kind
 
 The system SHALL accept `validation_overrides` per kind mapping check names (`required_field`, `required_relation`, `broken_ref`, `type_coerce`, `schema_drift`) to severities (`warn` | `block`). Unspecified checks default to `warn`. Vault-wide validation policy is NOT supported.
@@ -199,29 +182,18 @@ The system SHALL allow a `KindSchema` to declare a `shape` of either `leaf` (a f
 - **WHEN** `validate_vault` runs
 - **THEN** a `schema_shape_mismatch` finding is reported for that kind (warn-class)
 
-### Requirement: Fields declare read-side name aliases
+### Requirement: Every kind declares a when_to_use trigger
 
-A `FieldSpec` MAY declare `aliases`, an ordered list of alternative frontmatter keys that stand in for the canonical field name when **reading** an entity's frontmatter. Aliases are a parse-side compatibility concern: they let a vault authored with a foreign vocabulary (e.g. `name:` for a label) resolve against a kind that declares the canonical key (e.g. `title:`). Aliases have no effect on the write path — entities are still written with the canonical key. The system SHALL expose a single shared resolver so every read-side consumer resolves a field identically.
+A `KindSchema` SHALL carry a required `when_to_use` string — a one-line trigger describing when an agent should reach for this kind. The packaged meta-schema SHALL enforce its presence: a kind definition missing (or with an empty) `when_to_use` fails on the register/update path and is surfaced as a finding on the load path, exactly like any other required meta-schema constraint. `when_to_use` has no validation or storage effect on entity instances; its sole consumer is the discovery `intro` verb, which surfaces it as the kind menu.
 
-#### Scenario: Aliases round-trip through the ontology YAML
+#### Scenario: A kind without when_to_use is rejected on register
 
-- **WHEN** a kind whose `FieldSpec` declares `aliases: [name]` is persisted and reloaded from its ontology YAML
-- **THEN** the reloaded `FieldSpec` carries the same aliases as a tuple, and a `FieldSpec` with no aliases omits the key from its serialized form
+- **WHEN** `ontology.register` is called with a kind definition that omits `when_to_use`
+- **THEN** the call fails with a malformed-schema error naming the missing `when_to_use`
+- **AND** no config file is written
 
-#### Scenario: field_value returns the canonical value, else the first present alias
+#### Scenario: when_to_use round-trips through ontology YAML
 
-- **WHEN** `field_value(frontmatter, fieldspec)` is called for a field whose canonical key is absent but an alias key is present
-- **THEN** it returns the value under the first present alias in declared order
-- **AND** when the canonical key is present it returns the canonical value regardless of any alias
-- **AND** when neither the canonical key nor any alias is present it returns `None`
-
-#### Scenario: field_present reflects key existence under canonical or alias
-
-- **WHEN** `field_present(frontmatter, fieldspec)` is called
-- **THEN** it returns true iff the canonical key OR any declared alias key exists in the frontmatter, independent of the value (a key present with a `null` value still counts as present)
-
-#### Scenario: label_field resolves a kind's human-label field
-
-- **WHEN** `label_field(schema)` is called
-- **THEN** it returns the kind's `title` `FieldSpec` when declared, otherwise its `display_name` `FieldSpec`, otherwise `None`
+- **WHEN** a kind declaring `when_to_use` is persisted and reloaded
+- **THEN** the reloaded `KindSchema` carries the same `when_to_use` string
 
