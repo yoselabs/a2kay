@@ -14,6 +14,17 @@ A finding scopes the data risk down: the `kay://entity/<value>/<id>` URI and eve
 - **URI/link strings unchanged** — only the `EntityURI` field *name* changes. No vault-data migration.
 - **Breaking API, accepted** (greenfield, pre-release): callers send/receive `type`.
 
+### Full-purity resync (expanded scope)
+
+A terminology audit found the wire/frontmatter/DB layer already `type`/`entity_type` (~90% done), but strays remain in **names the rename skipped** and in **two adjacent naming blurs**. Ruling: finish full purity and land a durable glossary as the anchor.
+
+- **Residual `kind` names → `type`.** Result models (`KindDescription`→`TypeDescription`, `DeletedKind`→`DeletedType`, `KindValidation`→`TypeValidation`, `KindLine`/`KindCount`→`TypeLine`/`TypeCount`), ontology verbs (`list_kinds`→`list_types`, `delete_kind`→`delete_type`, `validate_kind`→`validate_type`), the error class `UnknownKindError`→`UnknownTypeError`, and the `kinds`/`kinds_registered` manifest fields → `types`/`types_registered`.
+- **Wire-visible reason strings → `type`** (safe, greenfield): `child_kind_not_permitted`→`child_type_not_permitted`, `composition_unknown_kind`→`composition_unknown_type`, `unknown_kind`→`unknown_type`, `wrong_kind`→`wrong_type`.
+- **`edge_kind` → `edge_type`.** The edge classifier joins the "every classifier is a `type`" rule. The graph is a derived index; an in-place `ALTER TABLE edge RENAME COLUMN` (mirroring the node migration) plus a `SCHEMA_VERSION` bump preserves already-indexed rows. The **only** surviving `kind` is the upstream a2kit a2effect `kind` (effect category), which A2K does not own.
+- **Finding family unified.** The structurally-identical validation dataclasses `Warning`/`Error` (which shadow builtins and collide with the raised `A2KayError` taxonomy) merge into one `Finding(check, reason)`; severity stays carried by the `ValidationResult.warnings`/`errors` buckets. `SchemaFinding`/`GateViolation` stay as graded members.
+- **`schema` disambiguated.** `EntityType` (one type's definition) vs `entity_type` (the `str` classifier) vs `meta_schema` (the JSON Schema validating a type definition) are pinned as a deliberate three-way distinction; misleading "schema"-means-meta-schema prose is corrected.
+- **`docs/glossary.md`** is the durable anchor: one canonical name per concept, each defined in terms of the one above it. Code is expected to match the glossary.
+
 ## Capabilities
 
 ### New Capabilities
