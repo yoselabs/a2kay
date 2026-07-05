@@ -1,0 +1,60 @@
+# a2kay backlog
+
+Parked work, ordered roughly by when it becomes relevant. Not a commitment — a
+place so loose ends don't live only in chat. The active change sequence is in
+the project memory; this is everything deliberately deferred *out* of it.
+
+## Near-term follow-ups
+
+- **a2kit HTTP/spoke alias parity** (substrate, low priority). After the
+  `type`/`id`/`format` renames, the MCP wire correctly exposes bare
+  `type`/`id`/`format` (a2kit's FastMCP `__signature__` path honors
+  `Field(alias=…)`), but a2kit's HTTP/FastAPI + internal-spoke transport bind by
+  the raw Python identifier (`type_`/`id_`/`format_`) because `Body(embed=True)`
+  ignores the nested Pydantic alias. Fix = teach a2kit's
+  `_force_body_binding_for_wire_params` to carry the alias into the `Body` key.
+  Internal-only transport (loopback jobs), **not** the OKF external contract
+  (MCP + frontmatter, already clean). Do it in the a2kit dev context, not here.
+
+- **Real-KB / eval-vault cleanup** (data, not code — from `id-link-format`).
+  Surfaced by folder-primary identity, these are import/cleanup items:
+  - 4 `id_mismatch`: project 74 (fm=60), project 95 (fm=P095), research 150
+    (fm=R150), research 84 (fm=R084) — drop the `P`/`R` prefixes, reconcile
+    frontmatter to folder.
+  - 4 duplicate folder-number sets that collide to one node: `052`, `103`,
+    `140`, and `146` (×3: alanya-bicycles + bmo-companion + Pied Piper Hotels-payments) —
+    renumber at import.
+
+- **Persist R142 refresh + client-matrix spike into design docs.** The
+  build-vs-buy converter research (docling/markitdown/pandoc/trafilatura/
+  RapidOCR/faster-whisper, licenses, offline-bakeable, Marker=GPL excluded,
+  never route audio through markitdown) and the retrieval client-matrix
+  (Resources minority-consumed; large media → `resource_link` + explicit
+  `fetch_resource` tool; `_meta[anthropic/maxResultSizeChars]`≤500k) currently
+  live only in the memory + explore transcript. Fold into
+  `docs/design/` when `attachment-projection` lands (that's what consumes it).
+
+## Feature work (post surface-hardening / attachment-projection)
+
+- **drop-path / FTP ingest job.** How calls really arrive: audio uploaded
+  separately, a job picks it up and *mints* the entity (not agent-driven
+  `create(file=…)`). First real autonomous job consumer.
+- **`format=link` served retrieval.** `download(...,format=link)` currently
+  `not_implemented`. Served-token-URL first; truly-internet-public is its own
+  security-reviewed change.
+- **a2kay-daemon** — filesystem watcher + change-event hook seam (generalize the
+  hardcoded `_search_update` subscriber into a post-commit `ChangeEvent` bus).
+  Independent of the spoke; closes the out-of-band-edit freshness gap.
+- **a2kay-job-autonomy** — scheduler + job-side `ctx` over `a2kit.spoke.client`
+  + first scheduled job. Builds on the shipped spoke foundation.
+- **Body-structure schema** (Robin's idea, decided-deferred). Per-kind required/
+  key headings as a custom ontology layer (never JSON Schema); template seeds,
+  validation checks. Deferred until there's a consumer.
+
+## Longer-horizon
+
+- **Remote exposure** — claude.ai auth (OAuth-DCR vs token), public ingress
+  (shen/Traefik/Tailscale), multi-tenant. Open ADRs; defer to Morgan-onboarding.
+- **v0.1+ search** — graph-boost (the real differentiator: vectors co-located
+  with the graph in DuckDB → join to backlinks/containment), HyDE (thin, reuses
+  the LLM adapter), cross-encoder rerank.
