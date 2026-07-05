@@ -1,15 +1,15 @@
-"""The meta-schema: a packaged JSON Schema that validates a *kind definition*.
+"""The meta-schema: a packaged JSON Schema that validates a *type definition*.
 
 Change 2 (`jsonschema-field-validation`, design D-3, §7 item 9). This is a2kay's
 fixed bootstrap axiom — it ships in the package, never in a vault, so a vault cannot
-weaken its own invariants. It validates the structure of a kind YAML: a required non-empty ``when_to_use``
+weaken its own invariants. It validates the structure of a type YAML: a required non-empty ``when_to_use``
 trigger (lean-ontology D-4); the ``fields``
 list (each item has a ``name``; an optional ``type`` from the allowed token set; an
 optional non-empty ``enum``) and relation
 ``cardinality`` tokens where present. Other
 keys pass through (the meta-schema is deliberately not exhaustive over the whole schema).
 
-The 10 bootstrap kinds are the conformance fixture: they MUST all pass.
+The 10 bootstrap types are the conformance fixture: they MUST all pass.
 """
 
 from __future__ import annotations
@@ -25,7 +25,9 @@ _relation_item: dict[str, Any] = {
     "type": "object",
     "properties": {
         "name": {"type": "string"},
-        "kind": {"type": ["string", "null"]},
+        # The relation's target entity type (``None`` = "any type"). OKF key ``type``
+        # (okf-type-rename); the ontology YAML codec persists/reads it under this key.
+        "type": {"type": ["string", "null"]},
         "cardinality": {"enum": sorted(CARDINALITY_TOKENS)},
     },
 }
@@ -37,7 +39,7 @@ META_SCHEMA: dict[str, Any] = {
     "properties": {
         "name": {"type": "string"},
         "file_pattern": {"type": "string"},
-        # A one-line trigger describing when an agent should reach for this kind
+        # A one-line trigger describing when an agent should reach for this type
         # (lean-ontology D-4). Required and non-empty; its sole consumer is `intro`.
         "when_to_use": {"type": "string", "minLength": 1},
         # Optional declared file shape (shape-and-convert). When present it MUST be
@@ -66,8 +68,8 @@ META_SCHEMA: dict[str, Any] = {
 _META_VALIDATOR = Draft202012Validator(META_SCHEMA)
 
 
-def validate_kind_definition(raw: dict[str, Any]) -> list[str]:
-    """Return meta-schema violation reasons for a kind-definition dict (empty = valid).
+def validate_type_definition(raw: dict[str, Any]) -> list[str]:
+    """Return meta-schema violation reasons for a type-definition dict (empty = valid).
 
     Each reason is a terse ``<json-path>:<message>`` string naming the offending
     location (e.g. the field with a bad ``type``), suitable for a validation finding.
@@ -79,4 +81,4 @@ def validate_kind_definition(raw: dict[str, Any]) -> list[str]:
     return reasons
 
 
-__all__ = ["META_SCHEMA", "validate_kind_definition"]
+__all__ = ["META_SCHEMA", "validate_type_definition"]

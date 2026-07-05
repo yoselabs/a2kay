@@ -8,7 +8,7 @@ from a2kay.core import frontmatter_io as fmio
 
 SAMPLE = """---
 id: P136
-kind: project
+type: project
 title: a2kay
 tags:
   - kb
@@ -24,7 +24,7 @@ body line two
 def test_parse_roundtrip_preserves_keys_and_body() -> None:
     doc = fmio.parse(SAMPLE)
     assert doc.frontmatter["id"] == "P136"
-    assert doc.frontmatter["kind"] == "project"
+    assert doc.frontmatter["type"] == "project"
     assert doc.frontmatter["tags"] == ["kb", "mcp"]
     assert doc.body.startswith("# a2kay")
     assert "body line one" in doc.body
@@ -56,11 +56,11 @@ def test_dump_roundtrip(tmp_path: Path) -> None:
 
 def test_write_is_atomic_and_creates_parents(tmp_path: Path) -> None:
     target = tmp_path / "nested" / "deep" / "entity.md"
-    doc = fmio.Document(frontmatter={"id": "x", "kind": "note"}, body="hello\n")
+    doc = fmio.Document(frontmatter={"id": "x", "type": "note"}, body="hello\n")
     fmio.write(target, doc)
     assert target.exists()
     again = fmio.read(target)
-    assert again.frontmatter == {"id": "x", "kind": "note"}
+    assert again.frontmatter == {"id": "x", "type": "note"}
     assert again.body == "hello\n"
     # No stray tempfile left behind.
     leftovers = list(target.parent.glob(".entity.md.*.tmp"))

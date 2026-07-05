@@ -19,7 +19,7 @@ def test_root_class_present() -> None:
         te.TemplateMissingError,
         te.NoAttachmentError,
         te.ConversionFailedError,
-        te.UnknownKindError,
+        te.UnknownTypeError,
     ],
 )
 def test_subclass_of_root(cls: type[Exception]) -> None:

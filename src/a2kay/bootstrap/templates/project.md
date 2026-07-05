@@ -1,6 +1,6 @@
 ---
 id: "{{ id }}"
-kind: project
+type: project
 title: "{{ title }}"
 status: scoping
 started: "{{ now }}"

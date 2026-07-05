@@ -15,11 +15,11 @@ fields:
     required: false
 allowed_relations:
   - name: profile
-    kind: profile
+    type: profile
     cardinality: 0..1
   - name: timeline
-    kind: timeline
+    type: timeline
     cardinality: 0..1
   - name: artifact
-    kind: artifact
+    type: artifact
     cardinality: 0..n

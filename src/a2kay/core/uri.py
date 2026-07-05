@@ -1,7 +1,9 @@
 """kay:// URI scheme — opaque, stable references between entities.
 
-Form: ``kay://entity/<kind>/<id>``. ``kind`` and ``id`` are URL-unsafe-free
-slugs (lowercase, hyphens). Path segments beyond ``id`` are reserved.
+Form: ``kay://entity/<type>/<id>``. ``type`` and ``id`` are URL-unsafe-free
+slugs (lowercase, hyphens). Path segments beyond ``id`` are reserved. The
+``<type>`` segment embeds the entity type's VALUE (e.g. ``project``), so the
+emitted string carries the classifier value, not the classifier's name.
 """
 
 from __future__ import annotations
@@ -10,7 +12,7 @@ import re
 from dataclasses import dataclass
 
 SCHEME = "kay"
-_URI_RE = re.compile(r"^kay://entity/(?P<kind>[a-z][a-z0-9_]*)/(?P<id>[A-Za-z0-9._-]+)$")
+_URI_RE = re.compile(r"^kay://entity/(?P<entity_type>[a-z][a-z0-9_]*)/(?P<id>[A-Za-z0-9._-]+)$")
 
 
 class URIError(ValueError):
@@ -19,16 +21,16 @@ class URIError(ValueError):
 
 @dataclass(frozen=True)
 class EntityURI:
-    kind: str
+    entity_type: str
     id: str
 
     def __str__(self) -> str:
-        return f"{SCHEME}://entity/{self.kind}/{self.id}"
+        return f"{SCHEME}://entity/{self.entity_type}/{self.id}"
 
 
-def build(kind: str, id_: str) -> EntityURI:
+def build(entity_type: str, id_: str) -> EntityURI:
     """Construct an entity URI; raises ``URIError`` on bad inputs."""
-    candidate = f"{SCHEME}://entity/{kind}/{id_}"
+    candidate = f"{SCHEME}://entity/{entity_type}/{id_}"
     return parse(candidate)
 
 
@@ -38,4 +40,4 @@ def parse(s: str) -> EntityURI:
     if not match:
         msg = f"not a kay entity URI: {s!r}"
         raise URIError(msg)
-    return EntityURI(kind=match["kind"], id=match["id"])
+    return EntityURI(entity_type=match["entity_type"], id=match["id"])

@@ -250,8 +250,8 @@ def app_from_components(c: Components) -> a2kit.App:
     # edge auth is untouched. The registry resolver is called per request, so
     # revocation is instant and a long-lived lease never expires mid-call.
     app.auth(TokenAuth(resolve=c.leases.resolve))
-    # Expose entities as readable MCP resources (kay://entity/{kind}/{id} + a
-    # kay://entity kinds index) so MCP clients can attach entity content to
+    # Expose entities as readable MCP resources (kay://entity/{type}/{id} + a
+    # kay://entity types index) so MCP clients can attach entity content to
     # context directly (a2kay-mcp-resources). Additive, read-only, MCP-only.
     register_entity_resources(app, vault=c.layout.vault_root, ontology=c.ontology, graph=c.graph, audit=c.emitter)
     return app

@@ -1,6 +1,6 @@
 """Ontology schema dataclasses — shared by ontology router, validation, and entity router.
 
-A ``KindSchema`` is the canonical in-memory shape of a registered kind. The
+An ``EntityType`` is the canonical in-memory shape of a registered type. The
 ontology router persists these to YAML and reloads on startup; validation
 consumes them; the entity router uses them to resolve file paths.
 
@@ -24,10 +24,11 @@ CheckName = Literal[
     "schema_drift",
     "frontmatter_parse",
     "id_mismatch",
+    "type_mismatch",
     "schema_shape_mismatch",
 ]
 
-# A kind's file shape (D7 / shape-and-convert): a ``leaf`` is a flat file whose
+# A type's file shape (D7 / shape-and-convert): a ``leaf`` is a flat file whose
 # basename carries the node id/slug; a ``container`` is a per-node folder holding
 # a ``README.md`` plus any children.
 Shape = Literal["leaf", "container"]
@@ -39,7 +40,7 @@ _OWN_ID_RE = re.compile(r"\{(?:id|slug)(?:[:!][^}]*)?\}")
 
 
 def infer_shape(file_pattern: str) -> Shape:
-    """Infer a kind's shape from its ``file_pattern`` (D-1).
+    """Infer a type's shape from its ``file_pattern`` (D-1).
 
     A node is a ``container`` iff it **owns its own folder** — i.e. one of its own
     identity placeholders (``{id}`` or ``{slug}``) appears in a *directory* segment
@@ -57,7 +58,7 @@ def infer_shape(file_pattern: str) -> Shape:
 
 @dataclass(frozen=True)
 class FieldSpec:
-    """Declared frontmatter field on a kind."""
+    """Declared frontmatter field on a type."""
 
     name: str
     type: str = "string"  # "string" | "int" | "list[string]" | "bool" | "datetime"
@@ -99,16 +100,16 @@ def format_cardinality(minimum: int, maximum: int | None) -> str:
 
 @dataclass(frozen=True)
 class RelationSpec:
-    """A named relation between this kind and another."""
+    """A named relation between this type and another."""
 
     name: str
-    kind: str | None = None  # None means "any kind"
+    entity_type: str | None = None  # None means "any type"
     cardinality: str = "0..n"  # "1", "0..1", "0..n", "1..n"
 
 
 @dataclass(frozen=True)
-class KindSchema:
-    """Full in-memory shape of an ontology kind."""
+class EntityType:
+    """Full in-memory shape of an ontology type."""
 
     name: str
     file_pattern: str
@@ -122,44 +123,44 @@ class KindSchema:
     on_create_emit: tuple[str, ...] = ()
     cardinality_per_instance: int | None = None
     validation_overrides: dict[CheckName, Severity] = field(default_factory=dict)
-    # One-line trigger describing when an agent should reach for this kind
-    # (lean-ontology D-4). The meta-schema requires it non-empty on every kind;
-    # its sole consumer is the discovery ``intro`` verb (kind menu). Defaults to
-    # ``""`` so programmatic construction does not break; a registered/loaded kind
+    # One-line trigger describing when an agent should reach for this type
+    # (lean-ontology D-4). The meta-schema requires it non-empty on every type;
+    # its sole consumer is the discovery ``intro`` verb (type menu). Defaults to
+    # ``""`` so programmatic construction does not break; a registered/loaded type
     # must declare it.
     when_to_use: str = ""
 
     def effective_shape(self) -> Shape:
-        """The kind's shape: the declared ``shape`` if set, else inferred from
+        """The type's shape: the declared ``shape`` if set, else inferred from
         ``file_pattern`` (D-1). The shape-consistency check reads shape through this
         accessor so declaration and inference never diverge.
         """
         return self.shape if self.shape is not None else infer_shape(self.file_pattern)
 
     def composition(self) -> dict[str, ChildCardinality]:
-        """Canonical parent→child structure: ``{child_kind: (min, max, relation_name)}``.
+        """Canonical parent→child structure: ``{child_type: (min, max, relation_name)}``.
 
         Derived from ``required_relations`` + ``allowed_relations`` (ADR 0027,
         design D-1). This is the single source read by foldering, referential
-        validation, auto-emit, and ``intro``. Relations with no ``kind`` (the
-        "any kind" wildcard) are not composition — they name no child kind — and
-        are skipped. When a child kind appears in both required and allowed
+        validation, auto-emit, and ``intro``. Relations with no ``entity_type`` (the
+        "any type" wildcard) are not composition — they name no child type — and
+        are skipped. When a child type appears in both required and allowed
         relations, the required (more specific) entry wins.
         """
         out: dict[str, ChildCardinality] = {}
         for rel in (*self.allowed_relations, *self.required_relations):
-            if rel.kind is None:
+            if rel.entity_type is None:
                 continue
             mn, mx = parse_cardinality(rel.cardinality)
-            out[rel.kind] = (mn, mx, rel.name)
+            out[rel.entity_type] = (mn, mx, rel.name)
         return out
 
 
-def valid_parents(child_kind: str, schemas: Iterable[KindSchema]) -> list[str]:
-    """Kinds whose composition includes ``child_kind`` (design D-2).
+def valid_parents(child_type: str, schemas: Iterable[EntityType]) -> list[str]:
+    """Types whose composition includes ``child_type`` (design D-2).
 
     A child's parents are derived from composition, never declared child-side,
-    so ``adr``'s parents (``project``, ``research``) come from those kinds
-    listing ``adr`` in their relations. Returns kind names sorted for stability.
+    so ``adr``'s parents (``project``, ``research``) come from those types
+    listing ``adr`` in their relations. Returns type names sorted for stability.
     """
-    return sorted(s.name for s in schemas if child_kind in s.composition())
+    return sorted(s.name for s in schemas if child_type in s.composition())

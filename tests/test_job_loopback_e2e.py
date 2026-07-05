@@ -77,7 +77,7 @@ def test_loopback_job_writes_through_the_core_while_serve_holds_the_db(tmp_path:
                 assert result.result["title"] == "Loopback Proof"
 
                 # The parent — same single-writer store — sees the job's writes.
-                read = await components.entity_router.read(kind="project", id="777")
+                read = await components.entity_router.read(entity_type="project", id="777")
                 assert read.frontmatter["proven"] is True
         finally:
             server.should_exit = True

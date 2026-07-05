@@ -1,4 +1,4 @@
-"""Meta-schema validates kind definitions (Change 2, group 3)."""
+"""Meta-schema validates type definitions (Change 2, group 3)."""
 
 from __future__ import annotations
 
@@ -6,14 +6,14 @@ from pathlib import Path
 
 from ruamel.yaml import YAML
 
-from a2kay.core.meta_schema import validate_kind_definition
+from a2kay.core.meta_schema import validate_type_definition
 
 _BOOTSTRAP = Path(__file__).resolve().parents[2] / "src" / "a2kay" / "bootstrap" / "ontology"
 _YAML = YAML(typ="safe")
 
 
 def test_unknown_type_token_rejected() -> None:
-    reasons = validate_kind_definition(
+    reasons = validate_type_definition(
         {"name": "bad", "file_pattern": "Bad/{slug}.md", "fields": [{"name": "x", "type": "flurb"}]},
     )
     assert reasons
@@ -21,32 +21,32 @@ def test_unknown_type_token_rejected() -> None:
 
 
 def test_non_array_enum_rejected() -> None:
-    reasons = validate_kind_definition(
+    reasons = validate_type_definition(
         {"name": "bad", "file_pattern": "Bad/{slug}.md", "fields": [{"name": "x", "enum": "active"}]},
     )
     assert reasons
 
 
 def test_empty_enum_rejected() -> None:
-    reasons = validate_kind_definition(
+    reasons = validate_type_definition(
         {"name": "bad", "file_pattern": "Bad/{slug}.md", "fields": [{"name": "x", "enum": []}]},
     )
     assert reasons
 
 
 def test_bad_cardinality_token_rejected() -> None:
-    reasons = validate_kind_definition(
+    reasons = validate_type_definition(
         {
             "name": "bad",
             "file_pattern": "Bad/{slug}.md",
-            "required_relations": [{"name": "p", "kind": "project", "cardinality": "many"}],
+            "required_relations": [{"name": "p", "type": "project", "cardinality": "many"}],
         },
     )
     assert reasons
 
 
-def test_well_formed_kind_passes() -> None:
-    reasons = validate_kind_definition(
+def test_well_formed_type_passes() -> None:
+    reasons = validate_type_definition(
         {
             "name": "widget",
             "file_pattern": "Widgets/{slug}.md",
@@ -58,21 +58,21 @@ def test_well_formed_kind_passes() -> None:
 
 
 def test_missing_when_to_use_rejected() -> None:
-    """lean-ontology D-4: every kind MUST declare a non-empty `when_to_use`."""
-    reasons = validate_kind_definition({"name": "bad", "file_pattern": "Bad/{slug}.md"})
+    """lean-ontology D-4: every type MUST declare a non-empty `when_to_use`."""
+    reasons = validate_type_definition({"name": "bad", "file_pattern": "Bad/{slug}.md"})
     assert reasons
     assert any("when_to_use" in r for r in reasons)
 
 
 def test_empty_when_to_use_rejected() -> None:
-    reasons = validate_kind_definition({"name": "bad", "file_pattern": "Bad/{slug}.md", "when_to_use": ""})
+    reasons = validate_type_definition({"name": "bad", "file_pattern": "Bad/{slug}.md", "when_to_use": ""})
     assert reasons
     assert any("when_to_use" in r for r in reasons)
 
 
-def test_all_bootstrap_kinds_pass_the_meta_schema() -> None:
+def test_all_bootstrap_types_pass_the_meta_schema() -> None:
     yml_files = sorted(_BOOTSTRAP.glob("*.yml"))
-    assert len(yml_files) == 10, f"expected 10 bootstrap kinds, found {len(yml_files)}"
+    assert len(yml_files) == 10, f"expected 10 bootstrap types, found {len(yml_files)}"
     for path in yml_files:
         raw = _YAML.load(path.read_text(encoding="utf-8"))
-        assert validate_kind_definition(raw) == [], f"{path.name} failed the meta-schema"
+        assert validate_type_definition(raw) == [], f"{path.name} failed the meta-schema"

@@ -1,12 +1,12 @@
-"""Shape declaration + inference on KindSchema (shape-and-convert, D-1)."""
+"""Shape declaration + inference on EntityType (shape-and-convert, D-1)."""
 
 from __future__ import annotations
 
-from a2kay.core.schema import KindSchema
+from a2kay.core.schema import EntityType
 
 
-def _kind(file_pattern: str, shape: str | None = None) -> KindSchema:
-    return KindSchema(name="k", file_pattern=file_pattern, shape=shape)  # type: ignore[arg-type]
+def _kind(file_pattern: str, shape: str | None = None) -> EntityType:
+    return EntityType(name="k", file_pattern=file_pattern, shape=shape)  # type: ignore[arg-type]
 
 
 def test_declared_shape_is_authoritative() -> None:

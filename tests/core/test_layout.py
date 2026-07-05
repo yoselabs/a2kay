@@ -6,7 +6,7 @@ from pathlib import Path
 
 from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core.layout import VaultLayout
-from a2kay.core.schema import KindSchema
+from a2kay.core.schema import EntityType
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
@@ -87,8 +87,8 @@ def test_derived_graph_rebuilds_from_vault(tmp_path: Path) -> None:
     layout.ensure_derived()
     note_dir = layout.vault_root / "Notes"
     note_dir.mkdir(parents=True)
-    (note_dir / "hello.md").write_text("---\nid: hello\nkind: note\n---\nbody\n", encoding="utf-8")
-    schemas = {"note": KindSchema(name="note", file_pattern="Notes/{slug}.md")}
+    (note_dir / "hello.md").write_text("---\nid: hello\ntype: note\n---\nbody\n", encoding="utf-8")
+    schemas = {"note": EntityType(name="note", file_pattern="Notes/{slug}.md")}
 
     with GraphStore.open(str(layout.graph_db)) as store:
         index_vault(layout.vault_root, schemas, store)

@@ -61,12 +61,12 @@ class _FakeCtx:
         self.written: list[dict[str, Any]] = []
         self.updated: list[dict[str, Any]] = []
 
-    def read(self, *, kind: str, id: str) -> _Read:
+    def read(self, *, type: str, id: str) -> _Read:
         if self._kernel is None:
             raise NotFoundError("profile kernel not found")
         return _Read(self._kernel)
 
-    def list(self, *, kind: str, limit: int = 50, cursor: str | None = None) -> _Page:
+    def list(self, *, type: str, limit: int = 50, cursor: str | None = None) -> _Page:
         return _Page([_Item(t) for t in self._notes])
 
     def write_distilled(self, **kwargs: Any) -> None:
@@ -79,7 +79,7 @@ class _FakeCtx:
 def test_regen_distills_and_writes_the_overlay_without_touching_the_kernel() -> None:
     ctx = _FakeCtx(
         kernel="Robin is a pragmatic navigator.",
-        backlinks=[{"source_uri": "kay://entity/project/136", "edge_kind": "project", "origin": "frontmatter"}],
+        backlinks=[{"source_uri": "kay://entity/project/136", "edge_type": "project", "origin": "frontmatter"}],
         notes=["a note", "another note"],
         llm_out="  Robin builds knowledge substrates.  ",
     )
@@ -88,7 +88,7 @@ def test_regen_distills_and_writes_the_overlay_without_touching_the_kernel() -> 
 
     assert len(ctx.written) == 1
     written = ctx.written[0]
-    assert written["kind"] == "profile" and written["id"] == "me"
+    assert written["type"] == "profile" and written["id"] == "me"
     assert written["body"] == "Robin builds knowledge substrates."  # stripped
     assert ctx.updated == [], "the job must never mutate the kernel"
     assert result["distilled"] is True

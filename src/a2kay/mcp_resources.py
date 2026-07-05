@@ -3,12 +3,12 @@
 Registers three ``@app.mcp.resource`` handlers on the App's MCP surface, a
 discovery path from broad to specific:
 
-* ``kay://entity`` — a static index listing the addressable kinds with counts
+* ``kay://entity`` — a static index listing the addressable types with counts
   and the address shape, so a client can discover what is attachable without
   receiving a URI per document.
-* ``kay://entity/{kind}`` — a browse tier listing the entities of one kind
+* ``kay://entity/{type}`` — a browse tier listing the entities of one type
   (id, title, address), sourced from the graph index (no file reads).
-* ``kay://entity/{kind}/{id}`` — a resource *template* returning an entity's
+* ``kay://entity/{type}/{id}`` — a resource *template* returning an entity's
   canonical on-disk markdown (``text/markdown``), resolved on demand. One
   registration covers every entity; nothing is enumerated up front.
 
@@ -34,39 +34,42 @@ if TYPE_CHECKING:
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.ontology_store import OntologyStore
 
-_ENTITY_TEMPLATE = "kay://entity/{kind}/{id}"
-_ENTITY_BROWSE = "kay://entity/{kind}"
+# The ``{type}`` template variable is the OKF classifier; FastMCP binds it to the
+# equally-named handler param. It embeds the type's VALUE (``project``), so the
+# emitted resource URIs carry the classifier value, not the classifier's name.
+_ENTITY_TEMPLATE = "kay://entity/{type}/{id}"
+_ENTITY_BROWSE = "kay://entity/{type}"
 _ENTITY_INDEX = "kay://entity"
 
 
 def _render_index(ontology: OntologyStore, graph: GraphStore) -> str:
-    """A compact markdown table of kinds → entity counts (never per-document URIs)."""
+    """A compact markdown table of types → entity counts (never per-document URIs)."""
     counts: dict[str, int] = dict.fromkeys(ontology.schemas, 0)
     for node in graph.all_nodes():
-        counts[node.kind] = counts.get(node.kind, 0) + 1
+        counts[node.entity_type] = counts.get(node.entity_type, 0) + 1
     lines = [
         "# a2kay entities",
         "",
         f"Attach an entity by reading `{_ENTITY_TEMPLATE}`.",
         "",
-        "| kind | count |",
+        "| type | count |",
         "| --- | --- |",
     ]
-    lines.extend(f"| {kind} | {counts[kind]} |" for kind in sorted(counts))
+    lines.extend(f"| {entity_type} | {counts[entity_type]} |" for entity_type in sorted(counts))
     return "\n".join(lines) + "\n"
 
 
-def _render_browse(kind: str, ontology: OntologyStore, graph: GraphStore) -> str:
-    """A markdown listing of one kind's entities (id, title, address) from the graph.
+def _render_browse(entity_type: str, ontology: OntologyStore, graph: GraphStore) -> str:
+    """A markdown listing of one type's entities (id, title, address) from the graph.
 
-    Unknown kind → ``NotFoundError``; a registered kind with no entities returns
+    Unknown type → ``NotFoundError``; a registered type with no entities returns
     the header only. No per-entity file reads — the graph node holds id/title/uri.
     """
-    if kind not in ontology.schemas:
-        raise NotFoundError(f"kind not registered: {kind}")
-    rows = sorted((n for n in graph.all_nodes() if n.kind == kind), key=lambda n: n.id)
+    if entity_type not in ontology.schemas:
+        raise NotFoundError(f"type not registered: {entity_type}")
+    rows = sorted((n for n in graph.all_nodes() if n.entity_type == entity_type), key=lambda n: n.id)
     lines = [
-        f"# {kind} entities",
+        f"# {entity_type} entities",
         "",
         f"Read `{_ENTITY_TEMPLATE}` to attach one.",
         "",
@@ -90,13 +93,13 @@ def register_entity_resources(
 
     @app.mcp.resource(uri=_ENTITY_TEMPLATE, name="entity", mime_type="text/markdown")
     @audited("resource.entity.read", emitter=audit)
-    async def _entity_resource(kind: str, id: str) -> str:
-        return read_entity_markdown(vault, ontology.schemas, graph, kind, id)
+    async def _entity_resource(type: str, id: str) -> str:
+        return read_entity_markdown(vault, ontology.schemas, graph, type, id)
 
     @app.mcp.resource(uri=_ENTITY_BROWSE, name="entity-browse", mime_type="text/markdown")
     @audited("resource.entity.browse", emitter=audit)
-    async def _entity_browse(kind: str) -> str:
-        return _render_browse(kind, ontology, graph)
+    async def _entity_browse(type: str) -> str:
+        return _render_browse(type, ontology, graph)
 
     @app.mcp.resource(uri=_ENTITY_INDEX, name="entity-index", mime_type="text/markdown")
     @audited("resource.entity.index", emitter=audit)

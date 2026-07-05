@@ -45,7 +45,7 @@ def _xlsx_bytes(tmp_path: Path) -> bytes:
 
 
 def _project(router: EntityRouter) -> None:
-    _run(router.create(kind="project", id="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    _run(router.create(entity_type="project", id="136", slug="a2kay", frontmatter={"title": "a2kay"}))
 
 
 def test_upload_inline_bytes_creates_binary_and_stub(tmp_path: Path) -> None:
@@ -53,7 +53,7 @@ def test_upload_inline_bytes_creates_binary_and_stub(tmp_path: Path) -> None:
     _project(router)
     out = _run(
         router.upload(
-            parent_kind="project",
+            parent_type="project",
             parent_id="136",
             filename="estimate.xlsx",
             attachment_role="source",
@@ -64,7 +64,7 @@ def test_upload_inline_bytes_creates_binary_and_stub(tmp_path: Path) -> None:
     assert (vault / "Projects" / "136-a2kay" / "raw" / "estimate.xlsx").exists()
     stub = vault / "Projects" / "136-a2kay" / "raw-md" / "estimate.md"
     assert stub.exists()
-    assert out.kind == "raw_signal"
+    assert out.type == "raw_signal"
     assert out.engine.startswith(("markitdown@", "openpyxl@"))
     # Stub frontmatter records the conversion block.
     text = stub.read_text(encoding="utf-8")
@@ -78,7 +78,7 @@ def test_upload_local_path_copies_original(tmp_path: Path) -> None:
     src = tmp_path / "downloads" / "deck.xlsx"
     src.parent.mkdir(parents=True)
     src.write_bytes(_xlsx_bytes(tmp_path))
-    _run(router.upload(parent_kind="project", parent_id="136", attachment_role="export", path=str(src)))
+    _run(router.upload(parent_type="project", parent_id="136", attachment_role="export", path=str(src)))
     vault = layout.vault_root
     assert (vault / "Projects" / "136-a2kay" / "artifacts" / "deck.xlsx").exists()
     assert (vault / "Projects" / "136-a2kay" / "artifacts-md" / "deck.md").exists()
@@ -90,7 +90,7 @@ def test_upload_both_modes_rejected(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
     _project(router)
     with pytest.raises(UploadModeError) as exc:
-        _run(router.upload(parent_kind="project", parent_id="136", filename="x.xlsx", file=b"x", path="/tmp/x.xlsx"))
+        _run(router.upload(parent_type="project", parent_id="136", filename="x.xlsx", file=b"x", path="/tmp/x.xlsx"))
     assert exc.value.details["reason"] == "upload_mode_ambiguous"
 
 
@@ -98,15 +98,15 @@ def test_upload_neither_mode_rejected(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
     _project(router)
     with pytest.raises(UploadModeError):
-        _run(router.upload(parent_kind="project", parent_id="136", filename="x.xlsx"))
+        _run(router.upload(parent_type="project", parent_id="136", filename="x.xlsx"))
 
 
 def test_download_returns_bytes(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
     _project(router)
     data = _xlsx_bytes(tmp_path)
-    _run(router.upload(parent_kind="project", parent_id="136", filename="estimate.xlsx", attachment_role="source", file=data))
-    out = _run(router.download(kind="raw_signal", id="estimate"))
+    _run(router.upload(parent_type="project", parent_id="136", filename="estimate.xlsx", attachment_role="source", file=data))
+    out = _run(router.download(entity_type="raw_signal", id="estimate"))
     assert out.filename == "estimate.xlsx"
     assert out.bytes == data
 
@@ -115,7 +115,7 @@ def test_download_without_attachment_errors(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
     _project(router)
     with pytest.raises(NoAttachmentError):
-        _run(router.download(kind="project", id="136"))
+        _run(router.download(entity_type="project", id="136"))
 
 
 def test_source_stub_body_edit_warns(tmp_path: Path) -> None:
@@ -123,12 +123,12 @@ def test_source_stub_body_edit_warns(tmp_path: Path) -> None:
     _project(router)
     _run(
         router.upload(
-            parent_kind="project",
+            parent_type="project",
             parent_id="136",
             filename="estimate.xlsx",
             attachment_role="source",
             file=_xlsx_bytes(tmp_path),
         ),
     )
-    out = _run(router.update(kind="raw_signal", id="estimate", body="hand-edited\n"))
+    out = _run(router.update(entity_type="raw_signal", id="estimate", body="hand-edited\n"))
     assert "source_stub_body_edited" in out.warnings

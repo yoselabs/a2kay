@@ -1,8 +1,8 @@
-"""OntologyStore — read/write KindSchema YAML files from a per-instance config dir.
+"""OntologyStore — read/write EntityType YAML files from a per-instance config dir.
 
 Layout (per ADR 0011):
 
-    $A2KIT_CONFIG_HOME/a2kay/<instance>/ontology/<kind>.yml
+    $A2KIT_CONFIG_HOME/a2kay/<instance>/ontology/<type>.yml
 
 The store loads every YAML at startup and feeds schemas into the
 ValidationService. Writes go through the store (not direct file IO) so that
@@ -16,14 +16,13 @@ file_pattern), collisions raise; never silently win.
 from __future__ import annotations
 
 import os
-from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 from ruamel.yaml import YAML
 
-from a2kay.core.meta_schema import validate_kind_definition
-from a2kay.core.schema import FieldSpec, KindSchema, RelationSpec
+from a2kay.core.meta_schema import validate_type_definition
+from a2kay.core.schema import EntityType, FieldSpec, RelationSpec
 from a2kay.core.typed_errors import (
     FilePatternCollisionError,
     NotFoundError,
@@ -61,7 +60,7 @@ class OntologyStore:
     def __init__(self, dir_: Path, vault: Path | None = None) -> None:
         self._dir = dir_
         self._vault = vault
-        self._schemas: dict[str, KindSchema] = {}
+        self._schemas: dict[str, EntityType] = {}
         self._load_findings: list[str] = []
 
     @classmethod
@@ -69,13 +68,13 @@ class OntologyStore:
         return cls(dir_=ontology_dir_for(instance, root), vault=vault)
 
     @property
-    def schemas(self) -> dict[str, KindSchema]:
+    def schemas(self) -> dict[str, EntityType]:
         return dict(self._schemas)
 
-    def get(self, kind: str) -> KindSchema:
-        if kind not in self._schemas:
-            raise NotFoundError(f"kind not registered: {kind}")
-        return self._schemas[kind]
+    def get(self, entity_type: str) -> EntityType:
+        if entity_type not in self._schemas:
+            raise NotFoundError(f"type not registered: {entity_type}")
+        return self._schemas[entity_type]
 
     def names(self) -> list[str]:
         return sorted(self._schemas)
@@ -85,7 +84,7 @@ class OntologyStore:
     def load(self) -> None:
         """Populate from `<dir>/*.yml`. Missing dir → empty registry.
 
-        A vault kind that violates the meta-schema is still loaded (best-effort) but
+        A vault type that violates the meta-schema is still loaded (best-effort) but
         recorded in :meth:`load_findings` rather than silently accepted (Change 2 D-3).
         """
         self._schemas.clear()
@@ -97,7 +96,7 @@ class OntologyStore:
                 raw = _YAML.load(fh)
             if not isinstance(raw, dict):
                 continue
-            for reason in validate_kind_definition(raw):
+            for reason in validate_type_definition(raw):
                 self._load_findings.append(f"{raw.get('name', path.stem)}:{reason}")
             schema = _from_yaml(raw)
             self._schemas[schema.name] = schema
@@ -106,7 +105,7 @@ class OntologyStore:
         """Meta-schema violations found during the last :meth:`load` (empty when clean)."""
         return list(self._load_findings)
 
-    def _persist(self, schema: KindSchema) -> None:
+    def _persist(self, schema: EntityType) -> None:
         self._dir.mkdir(parents=True, exist_ok=True)
         target = self._dir / f"{schema.name}.yml"
         with target.open("w", encoding="utf-8") as fh:
@@ -114,25 +113,25 @@ class OntologyStore:
 
     # --- mutations --------------------------------------------------------
 
-    def upsert(self, schema: KindSchema) -> None:
+    def upsert(self, schema: EntityType) -> None:
         """Register or replace ``schema``. Enforces file_pattern + template rules."""
         self._check_file_pattern_unique(schema)
         self._check_template_exists(schema)
         self._schemas[schema.name] = schema
         self._persist(schema)
 
-    def delete(self, kind: str) -> None:
-        if kind not in self._schemas:
-            raise NotFoundError(f"kind not registered: {kind}")
-        del self._schemas[kind]
-        target = self._dir / f"{kind}.yml"
+    def delete(self, entity_type: str) -> None:
+        if entity_type not in self._schemas:
+            raise NotFoundError(f"type not registered: {entity_type}")
+        del self._schemas[entity_type]
+        target = self._dir / f"{entity_type}.yml"
         if target.exists():
             target.unlink()
 
     # --- policy -----------------------------------------------------------
 
-    def _check_file_pattern_unique(self, schema: KindSchema) -> None:
-        """Two kinds cannot resolve to the same ``file_pattern`` string."""
+    def _check_file_pattern_unique(self, schema: EntityType) -> None:
+        """Two types cannot resolve to the same ``file_pattern`` string."""
         for name, existing in self._schemas.items():
             if name == schema.name:
                 continue
@@ -140,7 +139,7 @@ class OntologyStore:
                 msg = f"file_pattern collision: {schema.name!r} vs existing {name!r} both use {schema.file_pattern!r}"
                 raise FilePatternCollisionError(msg)
 
-    def _check_template_exists(self, schema: KindSchema) -> None:
+    def _check_template_exists(self, schema: EntityType) -> None:
         """If ``template`` points at a path, it must exist on disk.
 
         Templates may be either an absolute path or a path relative to the
@@ -152,13 +151,13 @@ class OntologyStore:
         if not candidate.is_absolute():
             candidate = self._dir.parent / "templates" / schema.template
         if not candidate.exists():
-            raise TemplateMissingError(f"template not found for kind {schema.name!r}: {candidate}")
+            raise TemplateMissingError(f"template not found for type {schema.name!r}: {candidate}")
 
 
 # --- YAML <-> dataclass codec ------------------------------------------------
 
 
-def _to_yaml(schema: KindSchema) -> dict[str, Any]:
+def _to_yaml(schema: EntityType) -> dict[str, Any]:
     out: dict[str, Any] = {
         "name": schema.name,
         "file_pattern": schema.file_pattern,
@@ -170,9 +169,9 @@ def _to_yaml(schema: KindSchema) -> dict[str, Any]:
     if schema.fields:
         out["fields"] = [_field_to_yaml(f) for f in schema.fields]
     if schema.required_relations:
-        out["required_relations"] = [asdict(r) for r in schema.required_relations]
+        out["required_relations"] = [_relation_to_yaml(r) for r in schema.required_relations]
     if schema.allowed_relations:
-        out["allowed_relations"] = [asdict(r) for r in schema.allowed_relations]
+        out["allowed_relations"] = [_relation_to_yaml(r) for r in schema.allowed_relations]
     if schema.on_create_emit:
         out["on_create_emit"] = list(schema.on_create_emit)
     if schema.cardinality_per_instance is not None:
@@ -192,6 +191,27 @@ def _field_to_yaml(f: FieldSpec) -> dict[str, Any]:
     return out
 
 
+def _relation_to_yaml(r: RelationSpec) -> dict[str, Any]:
+    """Serialize a RelationSpec with the OKF wire key ``type`` for the target type.
+
+    The Python field is ``entity_type`` (``type`` is a builtin), but the persisted
+    ontology YAML uses the OKF key ``type`` so an external OKF tool reads it
+    directly. ``None`` (the "any type" wildcard) is omitted.
+    """
+    out: dict[str, Any] = {"name": r.name}
+    if r.entity_type is not None:
+        out["type"] = r.entity_type
+    out["cardinality"] = r.cardinality
+    return out
+
+
+def _relation_from_yaml(raw: dict[str, Any]) -> RelationSpec:
+    """Deserialize a relation dict; the OKF ``type`` key maps to ``entity_type``."""
+    data = dict(raw)
+    entity_type = data.pop("type", None)
+    return RelationSpec(name=data["name"], entity_type=entity_type, cardinality=data.get("cardinality", "0..n"))
+
+
 def _field_from_yaml(raw: dict[str, Any]) -> FieldSpec:
     """Deserialize a field dict, coercing an ``enum`` list to a tuple."""
     data = dict(raw)
@@ -200,15 +220,15 @@ def _field_from_yaml(raw: dict[str, Any]) -> FieldSpec:
     return FieldSpec(**data)
 
 
-def _from_yaml(raw: dict[str, Any]) -> KindSchema:
-    return KindSchema(
+def _from_yaml(raw: dict[str, Any]) -> EntityType:
+    return EntityType(
         name=raw["name"],
         file_pattern=raw["file_pattern"],
         template=raw.get("template"),
         shape=raw.get("shape"),
         fields=tuple(_field_from_yaml(f) for f in raw.get("fields") or ()),
-        required_relations=tuple(RelationSpec(**r) for r in raw.get("required_relations") or ()),
-        allowed_relations=tuple(RelationSpec(**r) for r in raw.get("allowed_relations") or ()),
+        required_relations=tuple(_relation_from_yaml(r) for r in raw.get("required_relations") or ()),
+        allowed_relations=tuple(_relation_from_yaml(r) for r in raw.get("allowed_relations") or ()),
         on_create_emit=tuple(raw.get("on_create_emit") or ()),
         cardinality_per_instance=raw.get("cardinality_per_instance"),
         validation_overrides=dict(raw.get("validation_overrides") or {}),

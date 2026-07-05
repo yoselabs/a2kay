@@ -1,5 +1,5 @@
 ---
-kind: person
+type: person
 id: "{{ id }}"
 title: "{{ title }}"
 tags: []

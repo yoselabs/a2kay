@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from a2kay.core.schema import FieldSpec, KindSchema, RelationSpec
+from a2kay.core.schema import EntityType, FieldSpec, RelationSpec
 from a2kay.core.typed_errors import (
     FilePatternCollisionError,
     NotFoundError,
@@ -13,17 +13,17 @@ from a2kay.core.typed_errors import (
 from a2kay.services.ontology_store import OntologyStore, ontology_dir_for
 
 
-def _project() -> KindSchema:
-    return KindSchema(
+def _project() -> EntityType:
+    return EntityType(
         name="project",
         file_pattern="Projects/{id}-{slug}/README.md",
         fields=(FieldSpec(name="id", required=True), FieldSpec(name="title")),
-        required_relations=(RelationSpec(name="timeline", kind="timeline", cardinality="1"),),
+        required_relations=(RelationSpec(name="timeline", entity_type="timeline", cardinality="1"),),
     )
 
 
-def _timeline() -> KindSchema:
-    return KindSchema(name="timeline", file_pattern="{parent_path}/timeline.md")
+def _timeline() -> EntityType:
+    return EntityType(name="timeline", file_pattern="{parent_path}/timeline.md")
 
 
 def test_upsert_persists_yaml(tmp_path: Path) -> None:
@@ -42,13 +42,13 @@ def test_load_restores_schemas(tmp_path: Path) -> None:
     assert set(fresh.names()) == {"project", "timeline"}
     assert fresh.get("project").file_pattern == "Projects/{id}-{slug}/README.md"
     assert fresh.get("project").fields[0].name == "id"
-    assert fresh.get("project").required_relations[0].kind == "timeline"
+    assert fresh.get("project").required_relations[0].entity_type == "timeline"
 
 
 def test_file_pattern_collision_raises(tmp_path: Path) -> None:
     store = OntologyStore(dir_=tmp_path)
     store.upsert(_project())
-    clone = KindSchema(name="initiative", file_pattern="Projects/{id}-{slug}/README.md")
+    clone = EntityType(name="initiative", file_pattern="Projects/{id}-{slug}/README.md")
     with pytest.raises(FilePatternCollisionError, match="collision"):
         store.upsert(clone)
 
@@ -56,14 +56,14 @@ def test_file_pattern_collision_raises(tmp_path: Path) -> None:
 def test_upsert_same_kind_does_not_collide_with_self(tmp_path: Path) -> None:
     store = OntologyStore(dir_=tmp_path)
     store.upsert(_project())
-    # Re-upserting the same kind with the same pattern is allowed (update).
+    # Re-upserting the same type with the same pattern is allowed (update).
     store.upsert(_project())
     assert "project" in store.names()
 
 
 def test_template_missing_raises(tmp_path: Path) -> None:
     store = OntologyStore(dir_=tmp_path)
-    schema = KindSchema(name="x", file_pattern="X/{slug}.md", template="x.md")
+    schema = EntityType(name="x", file_pattern="X/{slug}.md", template="x.md")
     with pytest.raises(TemplateMissingError, match="template not found"):
         store.upsert(schema)
 
@@ -74,7 +74,7 @@ def test_template_relative_resolves_against_templates_dir(tmp_path: Path) -> Non
     ontology = tmp_path / "ontology"
     ontology.mkdir()
     store = OntologyStore(dir_=ontology)
-    store.upsert(KindSchema(name="x", file_pattern="X/{slug}.md", template="x.md"))
+    store.upsert(EntityType(name="x", file_pattern="X/{slug}.md", template="x.md"))
 
 
 def test_delete_removes_file_and_state(tmp_path: Path) -> None:
@@ -110,8 +110,8 @@ def test_load_empty_dir_is_noop(tmp_path: Path) -> None:
 
 
 def test_when_to_use_round_trips(tmp_path: Path) -> None:
-    """lean-ontology D-4: a kind's ``when_to_use`` trigger survives dump→load."""
-    schema = KindSchema(
+    """lean-ontology D-4: a type's ``when_to_use`` trigger survives dump→load."""
+    schema = EntityType(
         name="project",
         file_pattern="Projects/{id}-{slug}/README.md",
         fields=(FieldSpec(name="title", required=True),),
@@ -128,7 +128,7 @@ def test_when_to_use_round_trips(tmp_path: Path) -> None:
 
 def test_field_serializes_leanly(tmp_path: Path) -> None:
     """A plain field serializes without the removed form-metadata keys (S4)."""
-    schema = KindSchema(
+    schema = EntityType(
         name="note",
         file_pattern="Notes/{slug}.md",
         fields=(FieldSpec(name="id", required=True),),
@@ -148,7 +148,7 @@ def test_field_serializes_leanly(tmp_path: Path) -> None:
 
 
 def test_declared_shape_round_trips(tmp_path: Path) -> None:
-    schema = KindSchema(name="area", file_pattern="Areas/{id}-{slug}/README.md", shape="container")
+    schema = EntityType(name="area", file_pattern="Areas/{id}-{slug}/README.md", shape="container")
     store = OntologyStore(dir_=tmp_path)
     store.upsert(schema)
     assert "shape: container" in (tmp_path / "area.yml").read_text(encoding="utf-8")
@@ -159,7 +159,7 @@ def test_declared_shape_round_trips(tmp_path: Path) -> None:
 
 
 def test_absent_shape_loads_as_none_and_infers(tmp_path: Path) -> None:
-    schema = KindSchema(name="note", file_pattern="Notes/{slug}.md")
+    schema = EntityType(name="note", file_pattern="Notes/{slug}.md")
     store = OntologyStore(dir_=tmp_path)
     store.upsert(schema)
     # No shape declared → not emitted.

@@ -63,6 +63,6 @@ def test_datetime_accepts_bare_date_and_timestamp_rejects_garbage() -> None:
 
 
 def test_undeclared_properties_are_allowed() -> None:
-    # Frontmatter carries id/kind/title/tags etc. beyond declared fields.
+    # Frontmatter carries id/type/title/tags etc. beyond declared fields.
     v = _validator((FieldSpec(name="title", type="string"),))
-    assert not list(v.iter_errors({"title": "X", "id": "137", "kind": "project", "extra": 1}))
+    assert not list(v.iter_errors({"title": "X", "id": "137", "type": "project", "extra": 1}))

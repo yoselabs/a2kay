@@ -2,15 +2,15 @@
 
 Walks the vault, parses each `.md` file's frontmatter + body, and emits:
 
-- one node row per entity (resolved via ``file_pattern`` → kind, id, title)
+- one node row per entity (resolved via ``file_pattern`` → type, id, title)
 - one edge row per outgoing reference:
-  - ``edge_kind='contained_in'`` from child → parent when frontmatter has
-    a ``parent`` field (or per kind's ``required_relations``).
-  - ``edge_kind='wikilink'`` for each ``[[…]]`` in the body, resolved
+  - ``edge_type='contained_in'`` from child → parent when frontmatter has
+    a ``parent`` field (or per type's ``required_relations``).
+  - ``edge_type='wikilink'`` for each ``[[…]]`` in the body, resolved
     against existing nodes; unresolved becomes ``origin='pending'`` with
     ``target_name_text`` set.
-  - ``edge_kind='frontmatter_ref'`` for typed relations declared in the
-    kind schema (e.g., Project's ``timeline``).
+  - ``edge_type='frontmatter_ref'`` for typed relations declared in the
+    type schema (e.g., Project's ``timeline``).
 
 Two-pass scan keeps things simple: pass 1 creates all nodes, pass 2 resolves
 edges against the now-populated node table. Idempotent: re-running over an
@@ -35,7 +35,7 @@ from a2kay.services.graph_store import Edge, GraphStore, Node
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-    from a2kay.core.schema import KindSchema
+    from a2kay.core.schema import EntityType
 
 
 @dataclass(frozen=True)
@@ -45,14 +45,14 @@ class IndexStats:
     pending_edges: int
 
 
-# Path→kind identification lives in ``core/file_pattern`` (the single source of
+# Path→type identification lives in ``core/file_pattern`` (the single source of
 # truth for entity paths) so the indexer, the search index, and the validation
 # sync-gate cannot drift. Re-exported here under its historical name.
-_identify_kind = fp.identify_kind
+_identify_type = fp.identify_type
 
 
-def _entity_uri(kind: str, id_: str) -> str:
-    return str(EntityURI(kind=kind, id=id_))
+def _entity_uri(entity_type: str, id_: str) -> str:
+    return str(EntityURI(entity_type=entity_type, id=id_))
 
 
 def _iter_md_files(vault: Path) -> Iterable[Path]:
@@ -89,7 +89,7 @@ def _id_for(captures: dict[str, str], fm: dict[str, Any], path: Path) -> str:
     source of truth in practice; the frontmatter ``id`` is a secondary, re-syncable
     field that can drift. A slug rename keeps the ``{id}`` prefix, so identity (and
     id-anchored links) survive the common edit; only a deliberate renumber changes
-    identity (which it should). When the file_pattern captures no ``{id}`` (a kind
+    identity (which it should). When the file_pattern captures no ``{id}`` (a type
     keyed by slug/path only), identity falls through to the frontmatter id, then the
     slug. A folder-vs-frontmatter disagreement is surfaced by :func:`id_mismatches`
     (validate_vault) — the folder wins, the frontmatter is flagged for cleanup.
@@ -105,7 +105,7 @@ def _id_for(captures: dict[str, str], fm: dict[str, Any], path: Path) -> str:
 
 def id_mismatches(
     nodes: Iterable[Node],
-    schema_for: Callable[[str], KindSchema | None],
+    schema_for: Callable[[str], EntityType | None],
     vault_root: Path,
 ) -> list[tuple[Node, str, str]]:
     """Nodes whose raw frontmatter ``id`` disagrees with their folder/path id.
@@ -113,7 +113,7 @@ def id_mismatches(
     Returns ``(node, frontmatter_id, path_id)`` triples. Identity is now the
     **folder/path** id (ADR 0032), so ``node.id`` already equals the path id — the
     check therefore re-reads each node's frontmatter to recover the raw ``id`` field
-    and compares it against the path-captured id. ``schema_for`` maps a kind name to
+    and compares it against the path-captured id. ``schema_for`` maps a type name to
     its schema (``None`` → skip). ``vault_root`` roots the frontmatter re-read.
 
     Comparison is on the canonical id form, so a padding-only difference
@@ -123,7 +123,7 @@ def id_mismatches(
     """
     out: list[tuple[Node, str, str]] = []
     for node in nodes:
-        schema = schema_for(node.kind)
+        schema = schema_for(node.entity_type)
         if schema is None or not node.path:
             continue
         captures = fp.reverse_match(schema.file_pattern, node.path)
@@ -144,9 +144,47 @@ def id_mismatches(
     return out
 
 
+def type_mismatches(
+    nodes: Iterable[Node],
+    schemas: dict[str, EntityType],
+    vault_root: Path,
+) -> list[tuple[Node, str, str]]:
+    """Nodes whose declared frontmatter ``type`` disagrees with their path-inferred type.
+
+    Returns ``(node, frontmatter_type, path_type)`` triples (okf-type-rename). The
+    path stays authoritative: the declared ``type:`` is an OKF-readable mirror, so a
+    disagreement is a ``type_mismatch`` finding flagged for cleanup (the path wins).
+    Each node's frontmatter is re-read to recover the raw ``type`` field; the
+    path-inferred type is computed purely from the path (the stored ``type`` hint is
+    dropped so a stale declaration cannot bias identification onto its own value).
+
+    Absent ``type:`` is **not** a mismatch (the path is authoritative; a hand-authored
+    file simply has not declared its type). Mirrors :func:`id_mismatches`.
+    """
+    out: list[tuple[Node, str, str]] = []
+    for node in nodes:
+        if not node.path:
+            continue
+        try:
+            fm = frontmatter_io.read(vault_root / node.path).frontmatter
+        except (OSError, ValueError):
+            continue
+        declared = fm.get("type")
+        if declared in (None, ""):
+            continue
+        fm_without_hint = {k: v for k, v in fm.items() if k != "type"}
+        identified = fp.identify_type(node.path, fm_without_hint, schemas)
+        if identified is None:
+            continue
+        path_type = identified[0]
+        if str(declared) != path_type:
+            out.append((node, str(declared), path_type))
+    return out
+
+
 def index_vault(
     vault: Path,
-    schemas: dict[str, KindSchema],
+    schemas: dict[str, EntityType],
     store: GraphStore,
 ) -> IndexStats:
     """Two-pass index of ``vault`` into ``store``.
@@ -166,17 +204,17 @@ def index_vault(
             # legacy headers, partial edits). Skipping is the spec'd posture:
             # un-frontmattered files are warned-not-blocked per validate_vault.
             continue
-        ident = _identify_kind(rel, doc.frontmatter, schemas)
+        ident = _identify_type(rel, doc.frontmatter, schemas)
         if ident is None:
             continue
-        kind, captures = ident
+        entity_type, captures = ident
         entity_id = _id_for(captures, doc.frontmatter, path)
-        uri = _entity_uri(kind, entity_id)
+        uri = _entity_uri(entity_type, entity_id)
         title = doc.frontmatter.get("title")
         store.upsert_node(
             Node(
                 uri=uri,
-                kind=kind,
+                entity_type=entity_type,
                 id=entity_id,
                 title=str(title) if title else None,
                 path=rel,
@@ -212,29 +250,29 @@ def _index_edges_for(
     if parent_path:
         parent_uri = _find_uri_for_path(store, parent_path)
         if parent_uri:
-            store.upsert_edge(Edge(source_uri=uri, target_uri=parent_uri, edge_kind="contained_in", origin="contained_in"))
+            store.upsert_edge(Edge(source_uri=uri, target_uri=parent_uri, edge_type="contained_in", origin="contained_in"))
             edges += 1
 
     for field_name, value in fm.items():
-        if field_name in {"id", "kind", "title", "tags"} or value is None:
+        if field_name in {"id", "type", "title", "tags"} or value is None:
             continue
         for ref_text in _coerce_ref_strings(value):
-            target_uri, candidates = store.resolve(ref_text, source_kind="unknown")
+            target_uri, candidates = store.resolve(ref_text, source_type="unknown")
             if target_uri:
-                store.upsert_edge(Edge(source_uri=uri, target_uri=target_uri, edge_kind="frontmatter_ref", origin="frontmatter_ref"))
+                store.upsert_edge(Edge(source_uri=uri, target_uri=target_uri, edge_type="frontmatter_ref", origin="frontmatter_ref"))
                 edges += 1
             elif candidates:
                 store.upsert_edge(
-                    Edge(source_uri=uri, target_uri=None, edge_kind="frontmatter_ref", origin="pending", target_name_text=ref_text),
+                    Edge(source_uri=uri, target_uri=None, edge_type="frontmatter_ref", origin="pending", target_name_text=ref_text),
                 )
                 pending += 1
 
     for match in WIKILINK_RE.finditer(body):
         link_text = match.group(1).strip()
-        target_uri, _candidates = store.resolve(link_text, source_kind="unknown")
+        target_uri, _candidates = store.resolve(link_text, source_type="unknown")
         if target_uri:
             store.upsert_edge(
-                Edge(source_uri=uri, target_uri=target_uri, edge_kind="wikilink", origin="wikilink", source_span=str(match.start())),
+                Edge(source_uri=uri, target_uri=target_uri, edge_type="wikilink", origin="wikilink", source_span=str(match.start())),
             )
             edges += 1
         else:
@@ -242,7 +280,7 @@ def _index_edges_for(
                 Edge(
                     source_uri=uri,
                     target_uri=None,
-                    edge_kind="wikilink",
+                    edge_type="wikilink",
                     origin="pending",
                     source_span=str(match.start()),
                     target_name_text=link_text,
@@ -285,4 +323,4 @@ def _find_uri_for_path(store: GraphStore, rel_path_prefix: str) -> str | None:
     return store.find_node_under_path(rel_path_prefix)
 
 
-__all__ = ["IndexStats", "id_mismatches", "index_vault"]
+__all__ = ["IndexStats", "id_mismatches", "index_vault", "type_mismatches"]

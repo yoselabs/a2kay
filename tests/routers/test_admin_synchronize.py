@@ -59,7 +59,7 @@ def _run(coro):
 def test_full_synchronize_commits_pulls_pushes(tmp_path: Path, monkeypatch: Any) -> None:
     monkeypatch.setenv("A2KAY_SYNC_MODE", "full")
     admin, entity, _layout, origin = _setup(tmp_path)
-    _run(entity.create(kind="note", id="orient", slug="orient", frontmatter={"title": "Orient"}))
+    _run(entity.create(entity_type="note", id="orient", slug="orient", frontmatter={"title": "Orient"}))
     out = _run(admin.synchronize(message="add orient note"))
     assert out.committed is True
     assert out.pushed is True
@@ -70,7 +70,7 @@ def test_full_synchronize_commits_pulls_pushes(tmp_path: Path, monkeypatch: Any)
 def test_off_mode_is_a_noop(tmp_path: Path, monkeypatch: Any) -> None:
     monkeypatch.setenv("A2KAY_SYNC_MODE", "off")
     admin, entity, _layout, _origin = _setup(tmp_path)
-    _run(entity.create(kind="note", id="x", slug="x", frontmatter={"title": "X"}))
+    _run(entity.create(entity_type="note", id="x", slug="x", frontmatter={"title": "X"}))
     out = _run(admin.synchronize())
     assert out.disabled is True
     assert out.committed is False
@@ -79,13 +79,13 @@ def test_off_mode_is_a_noop(tmp_path: Path, monkeypatch: Any) -> None:
 def test_dry_run_reports_plan_and_mutates_nothing(tmp_path: Path, monkeypatch: Any) -> None:
     monkeypatch.setenv("A2KAY_SYNC_MODE", "full")
     admin, entity, layout, origin = _setup(tmp_path)
-    _run(entity.create(kind="note", id="plan", slug="plan", frontmatter={"title": "Plan"}))
+    _run(entity.create(entity_type="note", id="plan", slug="plan", frontmatter={"title": "Plan"}))
     head_before = _git(layout.vault_root, "rev-parse", "HEAD")
     origin_before = _git(origin, "rev-parse", "HEAD")
     out = _run(admin.synchronize(dry_run=True))
     assert out.dry_run is True
     assert out.committed is False
-    assert any(n.kind == "note" and n.id == "plan" for n in out.would_commit)
+    assert any(n.type == "note" and n.id == "plan" for n in out.would_commit)
     assert _git(layout.vault_root, "rev-parse", "HEAD") == head_before  # no commit
     assert _git(origin, "rev-parse", "HEAD") == origin_before  # remote untouched
 

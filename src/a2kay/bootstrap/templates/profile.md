@@ -1,5 +1,5 @@
 ---
-kind: profile
+type: profile
 title: "{{ title }}"
 ---
 # {{ title }}

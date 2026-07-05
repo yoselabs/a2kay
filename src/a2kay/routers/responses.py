@@ -30,18 +30,18 @@ class FieldDescription(BaseModel):
 
 class RelationDescription(BaseModel):
     name: str
-    kind: str | None = None
+    type: str | None = None
     cardinality: str = "0..n"
 
 
-class KindDescription(BaseModel):
-    """Schema-derived description of a registered kind (ontology.describe)."""
+class TypeDescription(BaseModel):
+    """The EntityType-derived description of a registered type (ontology.describe)."""
 
     name: str
     file_pattern: str
     # Effective file shape (shape-and-convert): "leaf" | "container". Always
     # populated (declared value, else inferred from file_pattern) so a cold agent
-    # reads a kind's shape without re-deriving it.
+    # reads a type's shape without re-deriving it.
     shape: str
     template: str | None = None
     fields: list[FieldDescription] = []
@@ -50,11 +50,11 @@ class KindDescription(BaseModel):
     on_create_emit: list[str] = []
     cardinality_per_instance: int | None = None
     validation_overrides: dict[str, str] = {}
-    # One-line trigger describing when to reach for this kind (lean-ontology D-4).
+    # One-line trigger describing when to reach for this type (lean-ontology D-4).
     when_to_use: str = ""
 
 
-class DeletedKind(BaseModel):
+class DeletedType(BaseModel):
     deleted: str
 
 
@@ -63,7 +63,7 @@ class CheckEntry(BaseModel):
     reason: str
 
 
-class KindValidation(BaseModel):
+class TypeValidation(BaseModel):
     severity: str | None
     warnings: list[CheckEntry] = []
     errors: list[CheckEntry] = []
@@ -74,7 +74,7 @@ class KindValidation(BaseModel):
 
 class EntityRead(BaseModel):
     uri: str
-    kind: str
+    type: str
     id: str
     path: str
     frontmatter: dict[str, Any]  # arbitrary vault YAML — A2K-NO-DICT-STR-ANY disabled by design
@@ -87,7 +87,7 @@ class EntityRead(BaseModel):
 class CreateResult(BaseModel):
     uri: str
     # The entity's id — either the one supplied or the value auto-minted for a
-    # numeric-{id}/{n} kind (lean-mcp-surface D-2). Explicit so a caller reads the
+    # numeric-{id}/{n} type (lean-mcp-surface D-2). Explicit so a caller reads the
     # minted id without parsing the uri.
     id: str = ""
     path: str
@@ -113,7 +113,7 @@ class ContextOverlayResult(BaseModel):
 class SyncNodeRef(BaseModel):
     """A node identity referenced by a sync result (would-commit / conflicted)."""
 
-    kind: str
+    type: str
     id: str
     uri: str = ""
 
@@ -164,7 +164,7 @@ class MoveResult(BaseModel):
 class UploadResult(BaseModel):
     attachment: str
     stub: str
-    kind: str
+    type: str
     fidelity: str
     engine: str
 
@@ -190,7 +190,7 @@ class DownloadResult(BaseModel):
 class WalkEdge(BaseModel):
     source_uri: str
     target_uri: str | None = None
-    edge_kind: str
+    edge_type: str
 
 
 class WalkResult(BaseModel):
@@ -205,7 +205,7 @@ class BrokenRefRow(BaseModel):
 
 
 class SchemaFindingRow(BaseModel):
-    kind: str
+    type: str
     check: str
     reason: str
     severity: str = "warn"
@@ -225,7 +225,7 @@ class HealthResult(BaseModel):
     dot_a2kay_present: bool
     graph_db_present: bool
     config_readable: bool
-    kinds_registered: int
+    types_registered: int
     # git sync readiness (a2kay-sync) — full probe incl. push access.
     git_repo: bool = False
     git_identity: bool = False
@@ -238,7 +238,7 @@ class InstanceInfo(BaseModel):
     vault_root: str
     derived_root: str
     node_count: int
-    kinds: list[str] = []
+    types: list[str] = []
 
 
 class ReindexResult(BaseModel):
@@ -317,12 +317,12 @@ class TrustResult(BaseModel):
 
 
 class SearchHit(BaseModel):
-    """One hybrid-search result chunk (ADR 0023). ``node_uri``/``kind`` are null
+    """One hybrid-search result chunk (ADR 0023). ``node_uri``/``type`` are null
     for non-entity content (journals, calls). ``file``/``line`` locate the hit;
     ``node_uri`` joins it to the graph."""
 
     node_uri: str | None = None
-    kind: str | None = None
+    type: str | None = None
     file: str
     line: int
     snippet: str
@@ -346,7 +346,7 @@ class UserSection(BaseModel):
 
 
 class RecentEntity(BaseModel):
-    kind: str
+    type: str
     id: str
     title: str | None = None
     path: str | None = None
@@ -370,41 +370,41 @@ class SkillsSection(BaseModel):
     skills: list[SkillLine] = []
 
 
-class KindLine(BaseModel):
-    """One-line ontology summary per registered kind — the intro kind menu.
+class TypeLine(BaseModel):
+    """One-line ontology summary per registered type — the intro type menu.
 
-    Pairs each kind with its ``when_to_use`` trigger (lean-ontology D-4) so a cold
-    agent routes to the right kind on the first try. Carries no per-kind field
+    Pairs each type with its ``when_to_use`` trigger (lean-ontology D-4) so a cold
+    agent routes to the right type on the first try. Carries no per-type field
     schema, and no ``file_pattern`` (the ``where_to_look`` section covers locations).
     """
 
     name: str
-    # One-line trigger describing when to reach for this kind (lean-ontology D-4).
+    # One-line trigger describing when to reach for this type (lean-ontology D-4).
     when_to_use: str = ""
     # Effective file shape ("leaf" | "container"), so a cold agent learns which
-    # kinds are per-node folders straight from the intro manifest.
+    # types are per-node folders straight from the intro manifest.
     shape: str = "container"
     required_relations: int = 0
-    # Parent→child composition: child kind → cardinality token ("1", "0..n", ...).
-    # Empty for leaf kinds. Lets a cold agent read a kind's child structure (ADR 0027).
+    # Parent→child composition: child type → cardinality token ("1", "0..n", ...).
+    # Empty for leaf types. Lets a cold agent read a type's child structure (ADR 0027).
     composition: dict[str, str] = {}
 
 
 class WhereLine(BaseModel):
-    """Where a kind's files live, derived from its file_pattern."""
+    """Where a type's files live, derived from its file_pattern."""
 
-    kind: str
+    type: str
     location: str
 
 
-class KindCount(BaseModel):
-    kind: str
+class TypeCount(BaseModel):
+    type: str
     count: int
 
 
 class StatsSection(BaseModel):
     nodes_total: int = 0
-    per_kind: list[KindCount] = []
+    per_type: list[TypeCount] = []
     broken_refs: int = 0
 
 
@@ -429,7 +429,7 @@ class SyncSection(BaseModel):
 class ProfileBacklink(BaseModel):
     """An entity that links to the profile kernel — identity projection (ADR 0016)."""
 
-    kind: str
+    type: str
     id: str
     title: str | None = None
 
@@ -455,7 +455,7 @@ class ProfileSuggestResult(BaseModel):
     identity_backlinks: list[ProfileBacklink] = []
     backlinks_total: int = 0
     recent: list[RecentEntity] = []
-    kind_counts: list[KindCount] = []
+    type_counts: list[TypeCount] = []
     staleness: ProfileStaleness = ProfileStaleness()
     guidance: str = ""
 
@@ -471,7 +471,7 @@ class IntroResult(BaseModel):
     user: UserSection | None = None
     memory: MemorySection | None = None
     skills: SkillsSection | None = None
-    ontology: list[KindLine] | None = None
+    ontology: list[TypeLine] | None = None
     where_to_look: list[WhereLine] | None = None
     stats: StatsSection | None = None
     sync: SyncSection | None = None
@@ -484,7 +484,7 @@ __all__ = [
     "CopilotSection",
     "CreateResult",
     "DeleteResult",
-    "DeletedKind",
+    "DeletedType",
     "DownloadResult",
     "EntityRead",
     "ExportResult",
@@ -495,10 +495,6 @@ __all__ = [
     "JobRunReport",
     "JobStatusReport",
     "JobSummary",
-    "KindCount",
-    "KindDescription",
-    "KindLine",
-    "KindValidation",
     "MemorySection",
     "MoveResult",
     "ProfileBacklink",
@@ -518,6 +514,10 @@ __all__ = [
     "SyncResult",
     "SyncSection",
     "TrustResult",
+    "TypeCount",
+    "TypeDescription",
+    "TypeLine",
+    "TypeValidation",
     "UploadResult",
     "UserSection",
     "ValidateVaultReport",

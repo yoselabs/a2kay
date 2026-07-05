@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from a2kay.core.schema import FieldSpec, KindSchema
+from a2kay.core.schema import EntityType, FieldSpec
 from a2kay.services.ontology_store import _from_yaml, _to_yaml
 
 
 def test_enum_roundtrips_through_yaml_codec() -> None:
-    schema = KindSchema(
+    schema = EntityType(
         name="widget",
         file_pattern="Widgets/{slug}.md",
         fields=(FieldSpec(name="status", type="string", enum=("active", "parked", "done")),),
@@ -18,7 +18,7 @@ def test_enum_roundtrips_through_yaml_codec() -> None:
 
 
 def test_absent_enum_stays_absent() -> None:
-    schema = KindSchema(
+    schema = EntityType(
         name="widget",
         file_pattern="Widgets/{slug}.md",
         fields=(FieldSpec(name="title", type="string"),),

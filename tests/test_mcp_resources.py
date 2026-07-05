@@ -1,7 +1,7 @@
 """Entities as readable MCP resources (a2kay-mcp-resources).
 
-`kay://entity/{kind}/{id}` returns an entity's canonical markdown; `kay://entity`
-is a compact kinds index. Both are MCP-only, additive, and read-only. We exercise
+`kay://entity/{type}/{id}` returns an entity's canonical markdown; `kay://entity`
+is a compact types index. Both are MCP-only, additive, and read-only. We exercise
 the recorded handler functions directly (the exact callables a2kit installs on the
 FastMCP server) and assert the registrations on the MCP surface.
 """
@@ -33,54 +33,54 @@ def _registration(app: Any, uri: str) -> Any:
 
 def test_entity_resource_returns_markdown(tmp_path: Path) -> None:
     app, c = _app_and_components(tmp_path)
-    asyncio.run(c.entity_router.create(kind="note", id="alpha", slug="alpha", body="resource body"))
+    asyncio.run(c.entity_router.create(entity_type="note", id="alpha", slug="alpha", body="resource body"))
 
-    reg = _registration(app, "kay://entity/{kind}/{id}")
+    reg = _registration(app, "kay://entity/{type}/{id}")
     assert reg is not None, "entity resource template must be registered"
     assert reg.fastmcp_kwargs.get("mime_type") == "text/markdown"
 
-    out = asyncio.run(reg.fn(kind="note", id="alpha"))
+    out = asyncio.run(reg.fn(type="note", id="alpha"))
     assert "resource body" in out
-    assert "kind: note" in out
+    assert "type: note" in out
 
 
 def test_resource_matches_entity_verb(tmp_path: Path) -> None:
     app, c = _app_and_components(tmp_path)
-    asyncio.run(c.entity_router.create(kind="note", id="beta", slug="beta", body="shared content"))
+    asyncio.run(c.entity_router.create(entity_type="note", id="beta", slug="beta", body="shared content"))
 
-    reg = _registration(app, "kay://entity/{kind}/{id}")
-    resource_md = asyncio.run(reg.fn(kind="note", id="beta"))
-    read = asyncio.run(c.entity_router.read(kind="note", id="beta"))
+    reg = _registration(app, "kay://entity/{type}/{id}")
+    resource_md = asyncio.run(reg.fn(type="note", id="beta"))
+    read = asyncio.run(c.entity_router.read(entity_type="note", id="beta"))
     # The verb parses the same file the resource returns verbatim.
     assert read.body in resource_md
-    assert f"kind: {read.kind}" in resource_md
+    assert f"type: {read.type}" in resource_md
 
 
 def test_missing_id_resource_raises(tmp_path: Path) -> None:
     app, _ = _app_and_components(tmp_path)
-    reg = _registration(app, "kay://entity/{kind}/{id}")
+    reg = _registration(app, "kay://entity/{type}/{id}")
     with pytest.raises(NotFoundError):
-        asyncio.run(reg.fn(kind="note", id="ghost"))
+        asyncio.run(reg.fn(type="note", id="ghost"))
 
 
-def test_unknown_kind_resource_raises(tmp_path: Path) -> None:
+def test_unknown_type_resource_raises(tmp_path: Path) -> None:
     app, _ = _app_and_components(tmp_path)
-    reg = _registration(app, "kay://entity/{kind}/{id}")
+    reg = _registration(app, "kay://entity/{type}/{id}")
     with pytest.raises(NotFoundError):
-        asyncio.run(reg.fn(kind="no_such_kind", id="x"))
+        asyncio.run(reg.fn(type="no_such_kind", id="x"))
 
 
-def test_index_lists_kinds_not_documents(tmp_path: Path) -> None:
+def test_index_lists_types_not_documents(tmp_path: Path) -> None:
     app, c = _app_and_components(tmp_path)
-    asyncio.run(c.entity_router.create(kind="note", id="one", slug="one", body="a"))
-    asyncio.run(c.entity_router.create(kind="note", id="two", slug="two", body="b"))
+    asyncio.run(c.entity_router.create(entity_type="note", id="one", slug="one", body="a"))
+    asyncio.run(c.entity_router.create(entity_type="note", id="two", slug="two", body="b"))
 
     reg = _registration(app, "kay://entity")
     assert reg is not None, "entity index resource must be registered"
     out = asyncio.run(reg.fn())
     assert "note" in out
-    assert "kay://entity/{kind}/{id}" in out  # advertises the address shape
-    # It lists kinds with counts, not per-document URIs.
+    assert "kay://entity/{type}/{id}" in out  # advertises the address shape
+    # It lists types with counts, not per-document URIs.
     assert "kay://entity/note/one" not in out
     assert "kay://entity/note/two" not in out
 
@@ -88,7 +88,7 @@ def test_index_lists_kinds_not_documents(tmp_path: Path) -> None:
 def test_resources_are_mcp_only_and_additive(tmp_path: Path) -> None:
     app, _ = _app_and_components(tmp_path)
     resource_uris = {r.fastmcp_kwargs.get("uri") for r in app.mcp.registrations if r.kind == "resource"}
-    assert {"kay://entity/{kind}/{id}", "kay://entity"} <= resource_uris
+    assert {"kay://entity/{type}/{id}", "kay://entity"} <= resource_uris
     # Resources are an MCP-surface concept; they are not projected as tools.
     tool_names = {d.name for d in app.tools()}
     assert not any("resource" in n or "entity-index" in n for n in tool_names)
@@ -96,19 +96,19 @@ def test_resources_are_mcp_only_and_additive(tmp_path: Path) -> None:
     assert any(n.endswith("read") or "entity" in n for n in tool_names)
 
 
-# --- a2kay-entity-browse: the middle kay://entity/{kind} tier ----------------
+# --- a2kay-entity-browse: the middle kay://entity/{type} tier ----------------
 
 
-def test_browse_lists_entities_of_a_kind(tmp_path: Path) -> None:
+def test_browse_lists_entities_of_a_type(tmp_path: Path) -> None:
     app, c = _app_and_components(tmp_path)
-    asyncio.run(c.entity_router.create(kind="note", id="one", slug="one", frontmatter={"title": "First"}, body="a"))
-    asyncio.run(c.entity_router.create(kind="note", id="two", slug="two", body="b"))
+    asyncio.run(c.entity_router.create(entity_type="note", id="one", slug="one", frontmatter={"title": "First"}, body="a"))
+    asyncio.run(c.entity_router.create(entity_type="note", id="two", slug="two", body="b"))
 
-    reg = _registration(app, "kay://entity/{kind}")
+    reg = _registration(app, "kay://entity/{type}")
     assert reg is not None, "browse resource template must be registered"
     assert reg.fastmcp_kwargs.get("mime_type") == "text/markdown"
 
-    out = asyncio.run(reg.fn(kind="note"))
+    out = asyncio.run(reg.fn(type="note"))
     assert "one" in out
     assert "two" in out
     assert "First" in out  # title when set
@@ -116,38 +116,38 @@ def test_browse_lists_entities_of_a_kind(tmp_path: Path) -> None:
     assert "kay://entity/note/two" in out
 
 
-def test_browse_excludes_other_kinds(tmp_path: Path) -> None:
+def test_browse_excludes_other_types(tmp_path: Path) -> None:
     app, c = _app_and_components(tmp_path)
-    asyncio.run(c.entity_router.create(kind="note", id="kept", slug="kept", body="a"))
+    asyncio.run(c.entity_router.create(entity_type="note", id="kept", slug="kept", body="a"))
     # Seed a person so a non-note entity exists; it must not appear in the note listing.
-    asyncio.run(c.entity_router.create(kind="person", id="alice", slug="alice", frontmatter={"title": "Alice"}))
+    asyncio.run(c.entity_router.create(entity_type="person", id="alice", slug="alice", frontmatter={"title": "Alice"}))
 
-    reg = _registration(app, "kay://entity/{kind}")
-    out = asyncio.run(reg.fn(kind="note"))
+    reg = _registration(app, "kay://entity/{type}")
+    out = asyncio.run(reg.fn(type="note"))
     assert "kept" in out
     assert "alice" not in out
     assert "kay://entity/person/alice" not in out
 
 
-def test_browse_empty_kind_lists_nothing(tmp_path: Path) -> None:
+def test_browse_empty_type_lists_nothing(tmp_path: Path) -> None:
     app, _ = _app_and_components(tmp_path)
-    reg = _registration(app, "kay://entity/{kind}")
-    out = asyncio.run(reg.fn(kind="note"))  # registered kind, no entities
+    reg = _registration(app, "kay://entity/{type}")
+    out = asyncio.run(reg.fn(type="note"))  # registered type, no entities
     assert "kay://entity/note/" not in out  # no rows
     assert out.strip()  # but a header is still returned (not empty/None)
 
 
-def test_browse_unknown_kind_raises(tmp_path: Path) -> None:
+def test_browse_unknown_type_raises(tmp_path: Path) -> None:
     app, _ = _app_and_components(tmp_path)
-    reg = _registration(app, "kay://entity/{kind}")
+    reg = _registration(app, "kay://entity/{type}")
     with pytest.raises(NotFoundError):
-        asyncio.run(reg.fn(kind="no_such_kind"))
+        asyncio.run(reg.fn(type="no_such_kind"))
 
 
 def test_three_resource_tiers_compose(tmp_path: Path) -> None:
     app, _ = _app_and_components(tmp_path)
     resource_uris = {r.fastmcp_kwargs.get("uri") for r in app.mcp.registrations if r.kind == "resource"}
-    assert {"kay://entity", "kay://entity/{kind}", "kay://entity/{kind}/{id}"} <= resource_uris
+    assert {"kay://entity", "kay://entity/{type}", "kay://entity/{type}/{id}"} <= resource_uris
     # The browse tier is additive — not projected as a tool.
     tool_names = {d.name for d in app.tools()}
     assert not any("browse" in n or n == "entity-list" for n in tool_names)
@@ -177,11 +177,11 @@ class _FakeApp:
 
 def test_resource_read_emits_one_audit_record(tmp_path: Path) -> None:
     app, c = _app_and_components(tmp_path)
-    asyncio.run(c.entity_router.create(kind="note", id="logged", slug="logged", body="x"))
+    asyncio.run(c.entity_router.create(entity_type="note", id="logged", slug="logged", body="x"))
 
     before = c.audit.count()
-    reg = _registration(app, "kay://entity/{kind}/{id}")
-    asyncio.run(reg.fn(kind="note", id="logged"))
+    reg = _registration(app, "kay://entity/{type}/{id}")
+    asyncio.run(reg.fn(type="note", id="logged"))
 
     rows = c.audit.query(verb="resource.entity.read")
     assert len(rows) == 1
@@ -193,9 +193,9 @@ def test_resource_read_emits_one_audit_record(tmp_path: Path) -> None:
 
 def test_failed_resource_read_records_error(tmp_path: Path) -> None:
     app, c = _app_and_components(tmp_path)
-    reg = _registration(app, "kay://entity/{kind}/{id}")
+    reg = _registration(app, "kay://entity/{type}/{id}")
     with pytest.raises(NotFoundError):
-        asyncio.run(reg.fn(kind="note", id="ghost"))
+        asyncio.run(reg.fn(type="note", id="ghost"))
     rows = c.audit.query(verb="resource.entity.read")
     assert len(rows) == 1
     assert rows[0].result.startswith("error:")
@@ -204,19 +204,19 @@ def test_failed_resource_read_records_error(tmp_path: Path) -> None:
 def test_index_and_browse_reads_are_recorded(tmp_path: Path) -> None:
     app, c = _app_and_components(tmp_path)
     asyncio.run(reg_fn(app, "kay://entity"))
-    asyncio.run(reg_fn(app, "kay://entity/{kind}", kind="note"))
+    asyncio.run(reg_fn(app, "kay://entity/{type}", type="note"))
     assert len(c.audit.query(verb="resource.entity.index")) == 1
     assert len(c.audit.query(verb="resource.entity.browse")) == 1
 
 
 def test_resource_read_without_emitter_records_nothing(tmp_path: Path) -> None:
     _, c = _app_and_components(tmp_path)
-    asyncio.run(c.entity_router.create(kind="note", id="quiet", slug="quiet", body="x"))
+    asyncio.run(c.entity_router.create(entity_type="note", id="quiet", slug="quiet", body="x"))
     before = c.audit.count()
 
     fake = _FakeApp()
     register_entity_resources(fake, vault=c.layout.vault_root, ontology=c.ontology, graph=c.graph, audit=None)
-    out = asyncio.run(fake.mcp.regs["kay://entity/{kind}/{id}"](kind="note", id="quiet"))
+    out = asyncio.run(fake.mcp.regs["kay://entity/{type}/{id}"](type="note", id="quiet"))
     assert "x" in out  # read still works
     assert c.audit.count() == before  # nothing recorded
 

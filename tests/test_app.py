@@ -77,6 +77,6 @@ def test_entity_router_publishes_to_the_components_change_bus(tmp_path: Path) ->
     seen: list[str] = []
     components.events.subscribe(lambda e: seen.append(e.op))
 
-    asyncio.run(components.entity_router.create(kind="project", id="1", slug="p1", frontmatter={"title": "P1"}))
+    asyncio.run(components.entity_router.create(entity_type="project", id="1", slug="p1", frontmatter={"title": "P1"}))
 
     assert seen == ["created"]

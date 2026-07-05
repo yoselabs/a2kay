@@ -1,5 +1,5 @@
 ---
-kind: timeline
+type: timeline
 of: "{{ parent }}"
 created: "{{ now }}"
 ---

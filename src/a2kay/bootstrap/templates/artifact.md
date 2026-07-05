@@ -1,5 +1,5 @@
 ---
-kind: artifact
+type: artifact
 title: "{{ title }}"
 attachment: "{{ attachment }}"
 attachment_role: export

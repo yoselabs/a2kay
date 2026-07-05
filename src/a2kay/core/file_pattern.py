@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from a2kay.core.schema import KindSchema
+    from a2kay.core.schema import EntityType
 
 PLACEHOLDER_RE = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_]*)(?::(\d+))?\}")
 
@@ -127,28 +127,28 @@ def pattern_specificity(pattern: str) -> int:
     """Count of literal (non-placeholder) characters in ``pattern``.
 
     A pattern with more fixed structure constrains a path more tightly, so a path
-    that satisfies it is a stronger kind signal. Used to break multi-match ties
+    that satisfies it is a stronger type signal. Used to break multi-match ties
     deterministically.
     """
     return len(PLACEHOLDER_RE.sub("", pattern))
 
 
-def identify_kind(
+def identify_type(
     rel_path: str,
     frontmatter: Mapping[str, Any],
-    schemas: Mapping[str, KindSchema],
+    schemas: Mapping[str, EntityType],
 ) -> tuple[str, dict[str, str]] | None:
-    """Return ``(kind_name, captures)`` for a vault-relative path, or ``None``.
+    """Return ``(type_name, captures)`` for a vault-relative path, or ``None``.
 
-    The single deterministic path→kind rule shared by the indexer, the search
+    The single deterministic path→type rule shared by the indexer, the search
     index, and the validation sync-gate (kept here so it cannot drift between
-    copies). Trust frontmatter ``kind`` first when its ``file_pattern`` matches
-    (lets users move files between kinds by editing frontmatter without renaming).
+    copies). Trust frontmatter ``type`` first when its ``file_pattern`` matches
+    (lets users move files between types by editing frontmatter without renaming).
     When frontmatter does not decide, pick among ALL matching patterns: most
-    specific (greatest literal-char count) wins, ties broken by kind name. Never
+    specific (greatest literal-char count) wins, ties broken by type name. Never
     depends on schema registration (dict) order.
     """
-    declared = frontmatter.get("kind")
+    declared = frontmatter.get("type")
     if isinstance(declared, str) and declared in schemas:
         match = reverse_match(schemas[declared].file_pattern, rel_path)
         if match is not None:

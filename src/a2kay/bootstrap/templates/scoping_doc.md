@@ -1,5 +1,5 @@
 ---
-kind: scoping_doc
+type: scoping_doc
 title: "{{ title }}"
 created: "{{ now }}"
 parent: "{{ parent }}"

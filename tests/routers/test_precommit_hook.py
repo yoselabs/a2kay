@@ -64,7 +64,7 @@ def test_precommit_entrypoint_exits_nonzero_on_new_violation(tmp_path: Path) -> 
     vault = layout.vault_root
     rotten = vault / "Notes" / "rotten.md"
     rotten.parent.mkdir(parents=True, exist_ok=True)
-    rotten.write_text("---\nkind: note\ntitle: [broken\n", encoding="utf-8")  # frontmatter_parse block
+    rotten.write_text("---\ntype: note\ntitle: [broken\n", encoding="utf-8")  # frontmatter_parse block
     _git(vault, "add", "Notes/rotten.md")
     rc = precommit.main(vault_root=vault, config_root=layout.config_root, instance="kay-test")
     assert rc != 0
@@ -75,7 +75,7 @@ def test_precommit_entrypoint_passes_when_clean(tmp_path: Path) -> None:
     vault = layout.vault_root
     good = vault / "Notes" / "ok.md"
     good.parent.mkdir(parents=True, exist_ok=True)
-    good.write_text("---\nkind: note\ntitle: Fine\n---\nbody\n", encoding="utf-8")
+    good.write_text("---\ntype: note\ntitle: Fine\n---\nbody\n", encoding="utf-8")
     _git(vault, "add", "Notes/ok.md")
     rc = precommit.main(vault_root=vault, config_root=layout.config_root, instance="kay-test")
     assert rc == 0
@@ -87,7 +87,7 @@ def test_installed_hook_aborts_commit_end_to_end(tmp_path: Path) -> None:
     asyncio.run(admin.install_precommit_hook())
     rotten = vault / "Notes" / "rotten.md"
     rotten.parent.mkdir(parents=True, exist_ok=True)
-    rotten.write_text("---\nkind: note\ntitle: [broken\n", encoding="utf-8")
+    rotten.write_text("---\ntype: note\ntitle: [broken\n", encoding="utf-8")
     _git(vault, "add", "Notes/rotten.md")
     env = dict(os.environ)
     env["A2KAY_VAULT"] = str(vault)

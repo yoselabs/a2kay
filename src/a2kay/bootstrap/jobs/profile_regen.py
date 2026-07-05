@@ -23,7 +23,7 @@ __a2kay_job__ = {
     "timeout_seconds": 300,
 }
 
-_PROFILE_KIND = "profile"
+_PROFILE_TYPE = "profile"
 _PROFILE_ID = "me"
 
 
@@ -34,18 +34,18 @@ def run(ctx):
     from a2kay.core.typed_errors import NotFoundError  # noqa: PLC0415 — kept local to the job
 
     try:
-        kernel = ctx.read(kind=_PROFILE_KIND, id=_PROFILE_ID)
+        kernel = ctx.read(type=_PROFILE_TYPE, id=_PROFILE_ID)
     except NotFoundError:
         return {"distilled": False, "reason": "no_kernel"}
     kernel_body = kernel.body or ""
 
     # Backlinks project identity (Masui's user-page intent): the entities that
     # reference the profile reveal what the user works on.
-    backlinks = ctx.graph.backlinks(kind=_PROFILE_KIND, id=_PROFILE_ID)
-    links_summary = "\n".join(f"- {b['source_uri']} ({b['edge_kind']})" for b in backlinks) or "(none yet)"
+    backlinks = ctx.graph.backlinks(type=_PROFILE_TYPE, id=_PROFILE_ID)
+    links_summary = "\n".join(f"- {b['source_uri']} ({b['edge_type']})" for b in backlinks) or "(none yet)"
 
-    # Recent activity: a light sample of the highest-volume kind for freshness.
-    recent_titles = [t for t in (getattr(i, "title", None) for i in ctx.list(kind="note", limit=10).items) if t]
+    # Recent activity: a light sample of the highest-volume type for freshness.
+    recent_titles = [t for t in (getattr(i, "title", None) for i in ctx.list(type="note", limit=10).items) if t]
     recent_summary = "\n".join(f"- {t}" for t in recent_titles) or "(none yet)"
 
     prompt = (
@@ -61,7 +61,7 @@ def run(ctx):
     )
     narrative = ctx.llm.complete(prompt).strip()
 
-    ctx.write_distilled(kind=_PROFILE_KIND, id=_PROFILE_ID, body=narrative)
+    ctx.write_distilled(type=_PROFILE_TYPE, id=_PROFILE_ID, body=narrative)
 
     return {
         "distilled": True,

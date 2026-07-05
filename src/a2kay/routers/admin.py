@@ -131,7 +131,7 @@ class AdminRouter(a2kit.Router):
             dot_a2kay_present=self._layout.dot_a2kay.exists(),
             graph_db_present=self._layout.graph_db.exists(),
             config_readable=self._layout.derived_root.exists(),
-            kinds_registered=len(self._ontology.schemas),
+            types_registered=len(self._ontology.schemas),
             git_repo=git["is_repo"],
             git_identity=git["identity"],
             git_remote=git["remote"],
@@ -146,7 +146,7 @@ class AdminRouter(a2kit.Router):
             vault_root=str(self._layout.vault_root),
             derived_root=str(self._layout.derived_root),
             node_count=len(self._graph.all_nodes()),
-            kinds=self._ontology.names(),
+            types=self._ontology.names(),
         )
 
     @a2kit.write(surfaces=_CLI)
@@ -175,10 +175,10 @@ class AdminRouter(a2kit.Router):
         # divergence events reach the in-serve trigger dispatcher
         # (a2kay-reactive-reconcile). A standalone CLI reconcile has no dispatcher, so
         # its events fire nothing.
-        def emit(kind: str, entity_id: str, uri: str, op: ChangeOp) -> None:
+        def emit(entity_type: str, entity_id: str, uri: str, op: ChangeOp) -> None:
             if self._events is not None:
                 self._events.publish(
-                    ChangeEvent(kind=kind, id=entity_id, uri=uri, op=op, instance=self._layout.instance, at=datetime.now(UTC))
+                    ChangeEvent(entity_type=entity_type, id=entity_id, uri=uri, op=op, instance=self._layout.instance, at=datetime.now(UTC))
                 )
 
         report = run_reconcile(self._layout.vault_root, self._ontology.schemas, self._graph, on_change=emit)
@@ -320,9 +320,9 @@ class AdminRouter(a2kit.Router):
     @audited("admin.profile_set", redact=("body",))
     async def profile_set(self, *, body: str, frontmatter: dict[str, Any] | None = None) -> ProfileSetResult:
         path = self._layout.vault_root / "Profile" / "me.md"
-        existing = frontmatter_io.read(path) if path.exists() else Document(frontmatter={"kind": "profile"}, body="")
+        existing = frontmatter_io.read(path) if path.exists() else Document(frontmatter={"type": "profile"}, body="")
         new_fm = {**existing.frontmatter, **(frontmatter or {})}
-        new_fm.setdefault("kind", "profile")
+        new_fm.setdefault("type", "profile")
         frontmatter_io.write(path, Document(frontmatter=new_fm, body=body))
         return ProfileSetResult(path="Profile/me.md", written=True)
 
@@ -373,7 +373,7 @@ class AdminRouter(a2kit.Router):
             anchor, name = match.group(1).strip(), match.group(2)
             if name is None:  # no display name → nothing to resync
                 return match.group(0)
-            uri, _candidates = self._graph.resolve(anchor, source_kind="unknown")
+            uri, _candidates = self._graph.resolve(anchor, source_type="unknown")
             if uri is None:
                 return match.group(0)
             node = self._graph.get_node(uri)

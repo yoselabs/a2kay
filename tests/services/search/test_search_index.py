@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from a2kay.core.schema import KindSchema
+from a2kay.core.schema import EntityType
 from a2kay.services.search import embed
 from a2kay.services.search.index import SearchStore
 from a2kay.services.search.query import _rrf, search
 
 
-def _schemas() -> dict[str, KindSchema]:
-    return {"project": KindSchema(name="project", file_pattern="Projects/{id}-{slug}/README.md")}
+def _schemas() -> dict[str, EntityType]:
+    return {"project": EntityType(name="project", file_pattern="Projects/{id}-{slug}/README.md")}
 
 
 def _vault(tmp_path: Path) -> Path:
@@ -54,7 +54,7 @@ def test_build_then_search_returns_canonical_top_hit(tmp_path: Path) -> None:
     top = hits[0]
     assert top.file.endswith("README.md")
     assert top.node_uri == "kay://entity/project/7"
-    assert top.kind == "project"
+    assert top.entity_type == "project"
     store.close()
 
 

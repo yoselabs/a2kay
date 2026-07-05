@@ -1,6 +1,6 @@
 ---
 id: "{{ id }}"
-kind: research
+type: research
 title: "{{ title }}"
 status: open
 opened: "{{ now }}"

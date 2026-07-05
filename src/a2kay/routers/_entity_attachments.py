@@ -94,7 +94,7 @@ class AttachmentHelpers:
         ``{dir}/README.md`` → attachments live under ``{dir}/attachments``; a leaf
         entity's file is ``{stem}.md`` → attachments live in a sibling
         ``{stem}.attachments`` folder. Reading it off the path basename (README vs
-        stem) keeps this correct regardless of the kind's declared shape.
+        stem) keeps this correct regardless of the type's declared shape.
         """
         if entity_path.stem == "README":
             return entity_path.parent / "attachments"
@@ -136,7 +136,7 @@ class AttachmentHelpers:
         frontmatter_io.write(entity_path, Document(frontmatter=new_fm, body=doc.body))
         self._search_update(changed=[str(entity_path.relative_to(self._vault))])
 
-    def _select_attachment(self, kind: str, id: str, doc: Document, path: Path, name: str | None) -> tuple[str, str, str | None]:
+    def _select_attachment(self, entity_type: str, id: str, doc: Document, path: Path, name: str | None) -> tuple[str, str, str | None]:
         """Pick one attachment ref (vault-relative) + its name/media_type.
 
         Reads the new ``attachments`` list; folds in the legacy single
@@ -163,15 +163,15 @@ class AttachmentHelpers:
             candidates.append((Path(legacy_ref).name, legacy_abs, None))
 
         if not candidates:
-            raise NoAttachmentError(f"no_attachment: {kind}/{id}", details={"reason": "no_attachment"})
+            raise NoAttachmentError(f"no_attachment: {entity_type}/{id}", details={"reason": "no_attachment"})
         if name is not None:
             for cand in candidates:
                 if cand[0] == name:
                     return cand
-            raise NoAttachmentError(f"no_attachment: {kind}/{id} name={name!r}", details={"reason": "no_attachment"})
+            raise NoAttachmentError(f"no_attachment: {entity_type}/{id} name={name!r}", details={"reason": "no_attachment"})
         if len(candidates) > 1:
             raise ValidationError(
-                f"ambiguous_attachment: {kind}/{id} has {len(candidates)} attachments",
+                f"ambiguous_attachment: {entity_type}/{id} has {len(candidates)} attachments",
                 details={"reason": "ambiguous_attachment"},
             )
         return candidates[0]

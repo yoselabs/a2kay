@@ -15,18 +15,18 @@ fields:
     required: false
 required_relations:
   - name: timeline
-    kind: timeline
+    type: timeline
     cardinality: "1"
 allowed_relations:
   - name: adr
-    kind: adr
+    type: adr
     cardinality: 0..n
   - name: raw_signal
-    kind: raw_signal
+    type: raw_signal
     cardinality: 0..n
   - name: artifact
-    kind: artifact
+    type: artifact
     cardinality: 0..n
   - name: scoping_doc
-    kind: scoping_doc
+    type: scoping_doc
     cardinality: 0..n

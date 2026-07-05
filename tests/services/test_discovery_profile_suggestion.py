@@ -1,7 +1,7 @@
 """discovery.profile_suggestion — the non-mutating kernel-edit proposal packet (ADR 0016).
 
 Deterministic assembly: the full kernel body + identity signals (backlinks,
-recency, kind counts, staleness) + guidance pointing at entity.update. Reads only;
+recency, type counts, staleness) + guidance pointing at entity.update. Reads only;
 mutates nothing. Degrades cleanly when no kernel exists.
 """
 
@@ -39,9 +39,9 @@ def _run(coro):
 def test_packet_returns_full_kernel_and_signals(tmp_path: Path) -> None:
     layout, _o, graph, entity = _vault(tmp_path)
     long_body = "I am Robin. " + ("Lots of identity prose. " * 80)  # > intro truncation
-    _run(entity.create(kind="profile", id="me", frontmatter={"title": "Robin"}, body=long_body))
+    _run(entity.create(entity_type="profile", id="me", frontmatter={"title": "Robin"}, body=long_body))
     # A project that links to the profile projects identity onto it.
-    _run(entity.create(kind="project", id="1", slug="p", frontmatter={"title": "P"}, body="Owner [[me]]."))
+    _run(entity.create(entity_type="project", id="1", slug="p", frontmatter={"title": "P"}, body="Owner [[me]]."))
 
     out = discovery.profile_suggestion(layout, graph)
 
@@ -50,24 +50,24 @@ def test_packet_returns_full_kernel_and_signals(tmp_path: Path) -> None:
     assert out.current_kernel.strip() == long_body.strip()  # FULL, not truncated
     assert len(out.current_kernel) > 600
     assert out.recent  # recently-touched entities present
-    assert any(kc.kind == "project" for kc in out.kind_counts)
+    assert any(kc.type == "project" for kc in out.type_counts)
     assert "entity.update" in out.guidance
 
 
 def test_backlinks_are_surfaced_as_identity_projection(tmp_path: Path) -> None:
     layout, _o, graph, entity = _vault(tmp_path)
-    _run(entity.create(kind="profile", id="me", frontmatter={"title": "Robin"}, body="me"))
-    _run(entity.create(kind="project", id="9", slug="proj", frontmatter={"title": "Proj"}, body="See [[me]]."))
+    _run(entity.create(entity_type="profile", id="me", frontmatter={"title": "Robin"}, body="me"))
+    _run(entity.create(entity_type="project", id="9", slug="proj", frontmatter={"title": "Proj"}, body="See [[me]]."))
 
     out = discovery.profile_suggestion(layout, graph)
 
     assert out.backlinks_total >= 1
-    assert any(b.kind == "project" and b.id == "9" for b in out.identity_backlinks)
+    assert any(b.type == "project" and b.id == "9" for b in out.identity_backlinks)
 
 
 def test_assembler_mutates_nothing(tmp_path: Path) -> None:
     layout, _o, graph, entity = _vault(tmp_path)
-    _run(entity.create(kind="profile", id="me", frontmatter={"title": "Robin"}, body="me"))
+    _run(entity.create(entity_type="profile", id="me", frontmatter={"title": "Robin"}, body="me"))
     kernel = layout.vault_root / "Profile" / "me.md"
     before = kernel.read_text(encoding="utf-8")
     nodes_before = len(graph.all_nodes())

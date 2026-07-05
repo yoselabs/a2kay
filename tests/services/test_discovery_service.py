@@ -63,7 +63,7 @@ def test_copilot_truncates_at_l0(tmp_path: Path) -> None:
 def _write_profile(layout: VaultLayout, name: str, body: str) -> None:
     p = layout.vault_root / "Profile" / name
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(f"---\nkind: profile\n---\n{body}\n", encoding="utf-8")
+    p.write_text(f"---\ntype: profile\n---\n{body}\n", encoding="utf-8")
 
 
 def test_user_none_when_no_profile(tmp_path: Path) -> None:
@@ -94,7 +94,7 @@ def test_user_stub_distilled_falls_back_to_kernel(tmp_path: Path) -> None:
     layout, *_ = _setup(tmp_path)
     _write_profile(layout, "me.md", "kernel body")
     # a near-empty / comment-only distilled file is a stub
-    (layout.vault_root / "Profile" / "me.distilled.md").write_text("---\nkind: profile\n---\n<!-- regen pending -->\n", encoding="utf-8")
+    (layout.vault_root / "Profile" / "me.distilled.md").write_text("---\ntype: profile\n---\n<!-- regen pending -->\n", encoding="utf-8")
     section = discovery.user_section(layout)
     assert section.source == "me.md"
 
@@ -104,8 +104,8 @@ def test_user_stub_distilled_falls_back_to_kernel(tmp_path: Path) -> None:
 
 def test_memory_recency_orders_by_mtime(tmp_path: Path) -> None:
     layout, _o, graph, entity = _setup(tmp_path)
-    _run(entity.create(kind="project", id="1", slug="older", frontmatter={"title": "Older"}))
-    _run(entity.create(kind="project", id="2", slug="newer", frontmatter={"title": "Newer"}))
+    _run(entity.create(entity_type="project", id="1", slug="older", frontmatter={"title": "Older"}))
+    _run(entity.create(entity_type="project", id="2", slug="newer", frontmatter={"title": "Newer"}))
     # Floor every indexed file, then bump project 2's so it is unambiguously newest
     # (companion emits otherwise carry real-clock mtimes that dominate).
     nodes = graph.all_nodes()
@@ -122,7 +122,7 @@ def test_memory_recency_orders_by_mtime(tmp_path: Path) -> None:
 def test_memory_caps_to_max_entities(tmp_path: Path) -> None:
     layout, _o, graph, entity = _setup(tmp_path)
     for i in range(4):
-        _run(entity.create(kind="project", id=str(i + 1), slug=f"p{i}", frontmatter={"title": f"P{i}"}))
+        _run(entity.create(entity_type="project", id=str(i + 1), slug=f"p{i}", frontmatter={"title": f"P{i}"}))
     section = discovery.memory_section(layout, graph, max_entities=2)
     assert section.recent_shown == 2
     assert section.recent_total >= 4
@@ -158,12 +158,12 @@ def test_skills_indexes_skill_dirs(tmp_path: Path) -> None:
 # --- ontology / where / stats -----------------------------------------------
 
 
-def test_ontology_lists_each_kind_once(tmp_path: Path) -> None:
+def test_ontology_lists_each_type_once(tmp_path: Path) -> None:
     _l, ontology, *_ = _setup(tmp_path)
     lines = discovery.ontology_section(ontology)
     names = [line.name for line in lines]
     assert len(names) == len(set(names)) == len(ontology.names())
-    # Each intro kind line carries its when_to_use trigger (lean-ontology D-4).
+    # Each intro type line carries its when_to_use trigger (lean-ontology D-4).
     assert all(line.when_to_use for line in lines)
 
 
@@ -174,10 +174,10 @@ def test_where_to_look_derives_location(tmp_path: Path) -> None:
 
 def test_stats_counts_sum_to_node_total(tmp_path: Path) -> None:
     _l, ontology, graph, entity = _setup(tmp_path)
-    _run(entity.create(kind="project", id="1", slug="p", frontmatter={"title": "P"}))
+    _run(entity.create(entity_type="project", id="1", slug="p", frontmatter={"title": "P"}))
     section = discovery.stats_section(ontology, graph)
     assert section.nodes_total == len(graph.all_nodes())
-    assert sum(kc.count for kc in section.per_kind) == section.nodes_total
+    assert sum(kc.count for kc in section.per_type) == section.nodes_total
     assert section.broken_refs == len(graph.broken_refs())
 
 

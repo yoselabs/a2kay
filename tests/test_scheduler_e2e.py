@@ -41,8 +41,8 @@ _SCHEDULED_JOB = (
     '__a2kay_job__ = {"name": "scheduled-proof", "schedule": "1s", "timeout_seconds": 60}\n'
     "\n"
     "def run(ctx):\n"
-    '    ctx.create(kind="project", id="778", slug="scheduled-proof", frontmatter={"title": "Scheduled Proof"})\n'
-    '    ctx.update(kind="project", id="778", frontmatter={"scheduled": True})\n'
+    '    ctx.create(type="project", id="778", slug="scheduled-proof", frontmatter={"title": "Scheduled Proof"})\n'
+    '    ctx.update(type="project", id="778", frontmatter={"scheduled": True})\n'
     '    return {"id": "778"}\n'
 )
 
@@ -101,7 +101,7 @@ def test_scheduler_fires_a_due_job_through_the_spoke_into_the_core(tmp_path: Pat
                 await scheduler.drain()
 
                 # The parent — same single-writer store — sees the job's writes.
-                read = await components.entity_router.read(kind="project", id="778")
+                read = await components.entity_router.read(entity_type="project", id="778")
                 assert read.frontmatter["scheduled"] is True
         finally:
             server.should_exit = True

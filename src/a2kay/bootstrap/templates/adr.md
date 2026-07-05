@@ -1,5 +1,5 @@
 ---
-kind: adr
+type: adr
 title: "{{ title }}"
 status: Proposed
 date: "{{ now }}"

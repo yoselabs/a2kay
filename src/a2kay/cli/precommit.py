@@ -5,7 +5,7 @@ Invoked by the installed ``.git/hooks/pre-commit`` hook as
 baseline, evaluates the STAGED files, and exits non-zero on a new block-severity
 violation so a ``git commit`` made outside ``a2kay sync`` is caught locally.
 
-Kept deliberately light: it opens no DuckDB stores (the gate resolves kind from
+Kept deliberately light: it opens no DuckDB stores (the gate resolves type from
 file_patterns + frontmatter, and validation is schema-only), so the hook is fast.
 """
 

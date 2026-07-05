@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import datetime
 
-from a2kay.core.schema import FieldSpec, KindSchema
+from a2kay.core.schema import EntityType, FieldSpec
 from a2kay.services.validation import ValidationService
 
 
 def _svc() -> ValidationService:
-    schema = KindSchema(
+    schema = EntityType(
         name="project",
         file_pattern="Projects/{id}-{slug}/README.md",
         fields=(
@@ -71,7 +71,7 @@ def test_numeric_id_is_not_flagged() -> None:
     # everywhere in the system, so it must not warn (Change 2 task 6.2 finding).
     svc = ValidationService(
         schemas={
-            "project": KindSchema(
+            "project": EntityType(
                 name="project",
                 file_pattern="Projects/{id}-{slug}/README.md",
                 fields=(FieldSpec(name="id", type="string", required=True), FieldSpec(name="title", type="string", required=True)),

@@ -4,20 +4,20 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from a2kay.core.schema import KindSchema
+from a2kay.core.schema import EntityType
 from a2kay.core.surface import UNKNOWN, detect_surface
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.reconciler import reconcile, scan
 
 
-def _schemas() -> dict[str, KindSchema]:
-    return {"note": KindSchema(name="note", file_pattern="Notes/{slug}.md")}
+def _schemas() -> dict[str, EntityType]:
+    return {"note": EntityType(name="note", file_pattern="Notes/{slug}.md")}
 
 
 def _write(path: Path, body: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"---\nid: {path.stem}\nkind: note\n---\n{body}", encoding="utf-8")
+    path.write_text(f"---\nid: {path.stem}\ntype: note\n---\n{body}", encoding="utf-8")
 
 
 def test_created_file_is_reported_and_indexed(tmp_path: Path) -> None:
@@ -72,7 +72,7 @@ def test_a2kay_config_tree_is_skipped(tmp_path: Path) -> None:
     schemas = _schemas()
     cfg = tmp_path / ".a2kay" / "templates" / "note.md"
     cfg.parent.mkdir(parents=True)
-    cfg.write_text("---\nkind: note\n---\ntemplate\n", encoding="utf-8")
+    cfg.write_text("---\ntype: note\n---\ntemplate\n", encoding="utf-8")
     with GraphStore.open(":memory:") as store:
         report = scan(tmp_path, schemas, store)
         assert not any(p.startswith(".a2kay/") for p in report.orphan)
@@ -91,11 +91,11 @@ def test_detect_surface_maps_known_hints() -> None:
 
 
 def _emit_collector() -> tuple[list, object]:
-    """Returns (collected, callback) where callback(kind, id, uri, op) appends a tuple."""
+    """Returns (collected, callback) where callback(entity_type, id, uri, op) appends a tuple."""
     collected: list[tuple[str, str, str, str]] = []
 
-    def on_change(kind: str, id: str, uri: str, op: str) -> None:
-        collected.append((kind, id, uri, op))
+    def on_change(entity_type: str, id: str, uri: str, op: str) -> None:
+        collected.append((entity_type, id, uri, op))
 
     return collected, on_change
 

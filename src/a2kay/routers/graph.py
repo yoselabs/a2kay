@@ -8,17 +8,18 @@ the v0.2+ NER namespace and returns ``[]`` today.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 import a2kit
 from a2kit.packages.formatter.response import Page
+from pydantic import Field
 from rapidfuzz import fuzz, process
 
 from a2kay.core.audit_middleware import audited
 from a2kay.core.uri import EntityURI
 from a2kay.routers.entity import EntitySummary
 from a2kay.routers.responses import BrokenRefRow, SchemaFindingRow, ValidateVaultReport, WalkEdge, WalkResult
-from a2kay.services.graph_indexer import id_mismatches
+from a2kay.services.graph_indexer import id_mismatches, type_mismatches
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -50,14 +51,16 @@ class GraphRouter(a2kit.Router):
         self._vault = vault
         self.audit = None
 
-    @a2kit.list_("source_uri", "edge_kind", "origin", surfaces=_SPOKE)
+    @a2kit.list_("source_uri", "edge_type", "origin", surfaces=_SPOKE)
     @audited("graph.backlinks")
-    async def backlinks(self, *, kind: str, id: str, origin: str | None = None) -> list[dict[str, Any]]:
-        uri = f"kay://entity/{kind}/{id}"
+    async def backlinks(
+        self, *, entity_type: Annotated[str, Field(alias="type")], id: str, origin: str | None = None
+    ) -> list[dict[str, Any]]:
+        uri = f"kay://entity/{entity_type}/{id}"
         edges = self._graph.backlinks(uri)
         if origin is not None:
             edges = [e for e in edges if e.origin == origin]
-        return [{"source_uri": e.source_uri, "edge_kind": e.edge_kind, "origin": e.origin} for e in edges]
+        return [{"source_uri": e.source_uri, "edge_type": e.edge_type, "origin": e.origin} for e in edges]
 
     @a2kit.list_("source_uri", "link_text", "reason", "suggested_targets", surfaces=_SPOKE)
     @audited("graph.broken_refs")
@@ -78,26 +81,30 @@ class GraphRouter(a2kit.Router):
             )
         return out
 
-    @a2kit.list_("source_uri", "kind", "id", "title", "path", surfaces=_CLI)
+    @a2kit.list_("source_uri", "type", "id", "title", "path", surfaces=_CLI)
     @audited("graph.contains")
-    async def contains(self, *, kind: str, id: str) -> list[dict[str, Any]]:
-        uri = f"kay://entity/{kind}/{id}"
-        return [{"source_uri": n.uri, "kind": n.kind, "id": n.id, "title": n.title, "path": n.path} for n in self._graph.contains(uri)]
-
-    @a2kit.list_("target_uri", "edge_kind", "origin", surfaces=_CLI)
-    @audited("graph.contained_in")
-    async def contained_in(self, *, kind: str, id: str) -> list[dict[str, Any]]:
-        uri = f"kay://entity/{kind}/{id}"
+    async def contains(self, *, entity_type: Annotated[str, Field(alias="type")], id: str) -> list[dict[str, Any]]:
+        uri = f"kay://entity/{entity_type}/{id}"
         return [
-            {"target_uri": e.target_uri, "edge_kind": e.edge_kind, "origin": e.origin}
+            {"source_uri": n.uri, "type": n.entity_type, "id": n.id, "title": n.title, "path": n.path} for n in self._graph.contains(uri)
+        ]
+
+    @a2kit.list_("target_uri", "edge_type", "origin", surfaces=_CLI)
+    @audited("graph.contained_in")
+    async def contained_in(self, *, entity_type: Annotated[str, Field(alias="type")], id: str) -> list[dict[str, Any]]:
+        uri = f"kay://entity/{entity_type}/{id}"
+        return [
+            {"target_uri": e.target_uri, "edge_type": e.edge_type, "origin": e.origin}
             for e in self._graph.outgoing(uri)
-            if e.edge_kind == "contained_in"
+            if e.edge_type == "contained_in"
         ]
 
     @a2kit.read(surfaces=_SPOKE)
     @audited("graph.walk")
-    async def walk(self, *, kind: str, id: str, steps: int = 1, edge_filter: list[str] | None = None) -> WalkResult:
-        start = f"kay://entity/{kind}/{id}"
+    async def walk(
+        self, *, entity_type: Annotated[str, Field(alias="type")], id: str, steps: int = 1, edge_filter: list[str] | None = None
+    ) -> WalkResult:
+        start = f"kay://entity/{entity_type}/{id}"
         visited: set[str] = {start}
         edges_seen: list[WalkEdge] = []
         frontier = [start]
@@ -105,12 +112,12 @@ class GraphRouter(a2kit.Router):
             next_frontier: list[str] = []
             for node_uri in frontier:
                 for e in [*self._graph.outgoing(node_uri), *self._graph.backlinks(node_uri)]:
-                    if edge_filter and e.edge_kind not in edge_filter:
+                    if edge_filter and e.edge_type not in edge_filter:
                         continue
                     neighbor = e.target_uri if e.source_uri == node_uri else e.source_uri
                     if neighbor is None:
                         continue
-                    edges_seen.append(WalkEdge(source_uri=e.source_uri, target_uri=e.target_uri, edge_kind=e.edge_kind))
+                    edges_seen.append(WalkEdge(source_uri=e.source_uri, target_uri=e.target_uri, edge_type=e.edge_type))
                     if neighbor not in visited:
                         visited.add(neighbor)
                         next_frontier.append(neighbor)
@@ -122,7 +129,7 @@ class GraphRouter(a2kit.Router):
     async def query(
         self,
         *,
-        kind: str | None = None,
+        entity_type: Annotated[str | None, Field(alias="type")] = None,
         parent: str | None = None,
         backlinks_of: str | None = None,
         outgoing_of: str | None = None,
@@ -132,12 +139,12 @@ class GraphRouter(a2kit.Router):
     ) -> Page[EntitySummary]:
         """Structured read over the graph — the MCP read-path (lean-mcp-surface D-1).
 
-        Folds the operator read verbs into one safe, parameterized filter: ``kind``
+        Folds the operator read verbs into one safe, parameterized filter: ``type``
         (as ``list_``), ``parent`` (children, as ``contains``), ``backlinks_of``
         (edge sources, as ``backlinks``), and ``outgoing_of`` (edge targets, as
         ``contained_in``/``outgoing``). ``where`` filters on whitelisted node columns
-        only (``kind``/``id``/``title``/``path``); an unknown key fails with
-        ``unknown_filter_field``. Entity refs (``kind/id``) in ``parent``/
+        only (``type``/``id``/``title``/``path``); an unknown key fails with
+        ``unknown_filter_field``. Entity refs (``type/id``) in ``parent``/
         ``backlinks_of``/``outgoing_of`` resolve to node URIs. Returns a paginated
         ``Page[EntitySummary]``.
         """
@@ -147,7 +154,7 @@ class GraphRouter(a2kit.Router):
         start = int(cursor) if cursor else 0
         # Fetch one extra row to decide whether a next page exists.
         nodes = self._graph.query_nodes(
-            kind=kind,
+            entity_type=entity_type,
             parent_uri=parent_uri,
             backlinks_of=backlinks_uri,
             outgoing_of=outgoing_uri,
@@ -157,7 +164,7 @@ class GraphRouter(a2kit.Router):
         )
         has_more = len(nodes) > limit
         window = nodes[:limit]
-        items = [EntitySummary(uri=n.uri, kind=n.kind, id=n.id, title=n.title, path=n.path or "") for n in window]
+        items = [EntitySummary(uri=n.uri, type=n.entity_type, id=n.id, title=n.title, path=n.path or "") for n in window]
         next_cursor = str(start + limit) if has_more else None
         return Page(items=items, next_cursor=next_cursor)
 
@@ -167,17 +174,29 @@ class GraphRouter(a2kit.Router):
         broken = self._graph.broken_refs()
         rows = [BrokenRefRow(source_uri=e.source_uri, link_text=e.target_name_text, reason="not_found") for e in broken]
         findings = self._validation.schema_consistency_findings()
-        finding_rows = [SchemaFindingRow(kind=f.kind, check=f.check, reason=f.reason, severity="warn") for f in findings]
+        finding_rows = [SchemaFindingRow(type=f.entity_type, check=f.check, reason=f.reason, severity="warn") for f in findings]
         # Folder↔frontmatter id mismatches (ADR 0032): the folder/path id is
         # authoritative, so a disagreeing frontmatter id is flagged for cleanup.
-        # Severity honors per-kind overrides.
+        # Severity honors per-type overrides.
         for node, fm_id, path_id in id_mismatches(self._graph.all_nodes(), self._validation.schema_for, self._vault):
             finding_rows.append(
                 SchemaFindingRow(
-                    kind=node.kind,
+                    type=node.entity_type,
                     check="id_mismatch",
                     reason=f"{node.uri}: frontmatter_id={fm_id} folder_id={path_id} (folder wins)",
-                    severity=self._validation.severity_for("id_mismatch", node.kind),
+                    severity=self._validation.severity_for("id_mismatch", node.entity_type),
+                ),
+            )
+        # Declared-``type:``↔path-inferred type disagreements (okf-type-rename): the
+        # path is authoritative, so a disagreeing frontmatter ``type`` is flagged for
+        # cleanup (path wins). Absent ``type:`` is never a mismatch. Mirrors id_mismatch.
+        for node, fm_type, path_type in type_mismatches(self._graph.all_nodes(), self._validation.schemas(), self._vault):
+            finding_rows.append(
+                SchemaFindingRow(
+                    type=path_type,
+                    check="type_mismatch",
+                    reason=f"{node.uri}: frontmatter_type={fm_type} path_type={path_type} (path wins)",
+                    severity=self._validation.severity_for("type_mismatch", node.entity_type),
                 ),
             )
         summary = {"broken_ref": len(broken)}
@@ -185,7 +204,7 @@ class GraphRouter(a2kit.Router):
             summary[row.check] = summary.get(row.check, 0) + 1
         return ValidateVaultReport(broken_refs=rows, schema_findings=finding_rows, summary=summary)
 
-    @a2kit.list_("source_uri", "target_uri", "edge_kind", surfaces=_CLI)
+    @a2kit.list_("source_uri", "target_uri", "edge_type", surfaces=_CLI)
     @audited("graph.proposed_edges")
     async def proposed_edges(self) -> list[dict[str, Any]]:
         return []  # reserved for v0.2+ NER
@@ -194,19 +213,19 @@ class GraphRouter(a2kit.Router):
 
 
 def _ref_to_uri(ref: str | None) -> str | None:
-    """Resolve a ``kind/id`` entity ref to its canonical node URI, or ``None``.
+    """Resolve a ``type/id`` entity ref to its canonical node URI, or ``None``.
 
-    Mirrors how the graph verbs build ``kay://entity/{kind}/{id}`` URIs, but the id
+    Mirrors how the graph verbs build ``kay://entity/{type}/{id}`` URIs, but the id
     is canonicalized (padding-insensitive) so ``project/0136`` and ``project/136``
-    both bind the same node. A ref lacking a ``kind/id`` shape raises ``URIError``
+    both bind the same node. A ref lacking a ``type/id`` shape raises ``URIError``
     from :func:`EntityURI`, surfacing as an input error.
     """
     if ref is None:
         return None
     from a2kay.core.links import canonical_id  # noqa: PLC0415 — avoid a module-level cycle
 
-    kind, _, id_ = ref.partition("/")
-    return str(EntityURI(kind=kind, id=canonical_id(id_)))
+    entity_type, _, id_ = ref.partition("/")
+    return str(EntityURI(entity_type=entity_type, id=canonical_id(id_)))
 
 
 def _fuzzy_suggest(link_text: str, choices: dict[str, str]) -> list[dict[str, Any]]:

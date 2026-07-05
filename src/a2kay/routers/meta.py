@@ -73,12 +73,12 @@ class MetaRouter(a2kit.Router):
     ) -> IntroResult:
         """Call this FIRST to orient in this knowledge base.
 
-        Returns a compact manifest: the ontology kind menu (each registered kind
-        paired with its ``when_to_use`` trigger, so you route to the right kind on
+        Returns a compact manifest: the ontology type menu (each registered type
+        paired with its ``when_to_use`` trigger, so you route to the right type on
         the first try), where their files live, KB conventions, who the user is,
         recently-touched entities, available skills, and graph stats. Pass
         ``sections=[...]`` to fetch only what you need, ``detail=True`` for fuller
-        prose, and follow up with ``ontology.describe`` for a kind's fields and the
+        prose, and follow up with ``ontology.describe`` for a type's fields and the
         ``entity``/``graph`` verbs for anything deeper.
         """
         wanted = set(sections) if sections is not None else set(_ALL_SECTIONS)
@@ -112,7 +112,7 @@ class MetaRouter(a2kit.Router):
         entities projecting your identity (backlinks), recent activity, and a
         staleness read. Draft prose enriching the kernel from these signals, show
         it to the user, and apply the approved edit with
-        ``entity.update(kind="profile", id="me", body=...)``. This verb never
+        ``entity.update(type="profile", id="me", body=...)``. This verb never
         mutates the kernel — the overlay (`me.distilled.md`) is auto-regenerated;
         the kernel stays human-gated (ADR 0016).
         """
@@ -131,7 +131,7 @@ class MetaRouter(a2kit.Router):
 
         The context overlay (distilled-overlay) is a regen target, not an entity:
         it is anchored on NO entity, so — unlike ``entity.write_distilled`` — it
-        needs no kind/id and writes a fixed path. Like every overlay it is
+        needs no type/id and writes a fixed path. Like every overlay it is
         indexer-skipped (``*.distilled.md``), so this does NOT re-index, does NOT
         touch search, and does NOT publish a ``ChangeEvent`` (an overlay write must
         never reach the trigger bus, or the regen job could self-fire). Still

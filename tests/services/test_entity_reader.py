@@ -1,7 +1,7 @@
 """Shared entity reader (a2kay-mcp-resources).
 
 `resolve_entity_path` is the one path-resolution unit shared by `entity.read`
-and the `kay://entity/{kind}/{id}` MCP resource, so the verb and the resource
+and the `kay://entity/{type}/{id}` MCP resource, so the verb and the resource
 cannot diverge. `read_entity_markdown` returns the entity's canonical on-disk
 markdown verbatim.
 """
@@ -24,7 +24,7 @@ def _components(tmp_path: Path):
 
 def test_resolve_and_read_returns_canonical_markdown(tmp_path: Path) -> None:
     c = _components(tmp_path)
-    asyncio.run(c.entity_router.create(kind="note", id="alpha", slug="alpha", body="hello body"))
+    asyncio.run(c.entity_router.create(entity_type="note", id="alpha", slug="alpha", body="hello body"))
 
     path = resolve_entity_path(c.layout.vault_root, c.ontology.schemas, c.graph, "note", "alpha")
     assert path.exists()
@@ -32,7 +32,7 @@ def test_resolve_and_read_returns_canonical_markdown(tmp_path: Path) -> None:
     # Byte-for-byte the file on disk.
     assert markdown == path.read_text(encoding="utf-8")
     assert "hello body" in markdown
-    assert "kind: note" in markdown
+    assert "type: note" in markdown
 
 
 def test_missing_id_raises_not_found(tmp_path: Path) -> None:
@@ -41,7 +41,7 @@ def test_missing_id_raises_not_found(tmp_path: Path) -> None:
         read_entity_markdown(c.layout.vault_root, c.ontology.schemas, c.graph, "note", "ghost")
 
 
-def test_unknown_kind_raises_not_found(tmp_path: Path) -> None:
+def test_unknown_type_raises_not_found(tmp_path: Path) -> None:
     c = _components(tmp_path)
     with pytest.raises(NotFoundError):
-        read_entity_markdown(c.layout.vault_root, c.ontology.schemas, c.graph, "no_such_kind", "x")
+        read_entity_markdown(c.layout.vault_root, c.ontology.schemas, c.graph, "no_such_type", "x")

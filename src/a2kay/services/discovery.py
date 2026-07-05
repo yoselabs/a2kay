@@ -21,8 +21,6 @@ from a2kay.core import uri as kay_uri
 from a2kay.core.schema import format_cardinality
 from a2kay.routers.responses import (
     CopilotSection,
-    KindCount,
-    KindLine,
     MemorySection,
     ProfileBacklink,
     ProfileStaleness,
@@ -32,6 +30,8 @@ from a2kay.routers.responses import (
     SkillsSection,
     StatsSection,
     SyncSection,
+    TypeCount,
+    TypeLine,
     UserSection,
     WhereLine,
 )
@@ -114,7 +114,7 @@ def memory_section(
     nodes = graph.all_nodes()
     ranked = sorted(nodes, key=lambda n: _path_mtime(layout.vault_root, n.path), reverse=True)
     shown = ranked[:max_entities]
-    recent = [RecentEntity(kind=n.kind, id=n.id, title=n.title, path=n.path) for n in shown]
+    recent = [RecentEntity(type=n.entity_type, id=n.id, title=n.title, path=n.path) for n in shown]
 
     context = None
     context_path = layout.context_distilled_path
@@ -140,9 +140,9 @@ def skills_section(layout: VaultLayout, *, max_entities: int = 5) -> SkillsSecti
     return SkillsSection(skills=lines[:max_entities])
 
 
-def ontology_section(ontology: OntologyStore) -> list[KindLine]:
+def ontology_section(ontology: OntologyStore) -> list[TypeLine]:
     return [
-        KindLine(
+        TypeLine(
             name=s.name,
             when_to_use=s.when_to_use,
             shape=s.effective_shape(),
@@ -154,16 +154,16 @@ def ontology_section(ontology: OntologyStore) -> list[KindLine]:
 
 
 def where_to_look_section(ontology: OntologyStore) -> list[WhereLine]:
-    return [WhereLine(kind=s.name, location=_location_from_pattern(s.file_pattern)) for s in ontology.schemas.values()]
+    return [WhereLine(type=s.name, location=_location_from_pattern(s.file_pattern)) for s in ontology.schemas.values()]
 
 
 def stats_section(ontology: OntologyStore, graph: GraphStore) -> StatsSection:
     nodes = graph.all_nodes()
     counts: dict[str, int] = dict.fromkeys(ontology.names(), 0)
     for n in nodes:
-        counts[n.kind] = counts.get(n.kind, 0) + 1
-    per_kind = [KindCount(kind=k, count=c) for k, c in sorted(counts.items())]
-    return StatsSection(nodes_total=len(nodes), per_kind=per_kind, broken_refs=len(graph.broken_refs()))
+        counts[n.entity_type] = counts.get(n.entity_type, 0) + 1
+    per_type = [TypeCount(type=k, count=c) for k, c in sorted(counts.items())]
+    return StatsSection(nodes_total=len(nodes), per_type=per_type, broken_refs=len(graph.broken_refs()))
 
 
 def _location_from_pattern(file_pattern: str) -> str:
@@ -179,11 +179,11 @@ def _location_from_pattern(file_pattern: str) -> str:
 _SUGGEST_GUIDANCE_WITH_KERNEL = (
     "Draft prose that enriches (does not restate) the profile kernel using these signals, "
     "show it to the user, and on approval apply it with "
-    'entity.update(kind="profile", id="me", body=...). Never mutate the kernel silently.'
+    'entity.update(type="profile", id="me", body=...). Never mutate the kernel silently.'
 )
 _SUGGEST_GUIDANCE_NO_KERNEL = (
     "There is no profile kernel yet. Offer to create one with "
-    'entity.create(kind="profile", id="me", ...) drafted from these signals; never create it silently.'
+    'entity.create(type="profile", id="me", ...) drafted from these signals; never create it silently.'
 )
 
 
@@ -191,7 +191,7 @@ def profile_suggestion(layout: VaultLayout, graph: GraphStore, *, max_backlinks:
     """Assemble the non-mutating profile-kernel-edit proposal packet (ADR 0016).
 
     Deterministic (no LLM): the current full kernel body plus identity signals —
-    backlinks projecting identity, recently-touched entities, per-kind counts, and
+    backlinks projecting identity, recently-touched entities, per-type counts, and
     a staleness read. The agent drafts the edit and applies it via ``entity.update``;
     this never mutates the kernel. Degrades cleanly when the kernel is absent.
     """
@@ -206,16 +206,16 @@ def profile_suggestion(layout: VaultLayout, graph: GraphStore, *, max_backlinks:
     for edge in edges[:max_backlinks]:
         node = graph.get_node(edge.source_uri)
         if node is not None:
-            identity_backlinks.append(ProfileBacklink(kind=node.kind, id=node.id, title=node.title))
+            identity_backlinks.append(ProfileBacklink(type=node.entity_type, id=node.id, title=node.title))
 
-    # Recently-touched entities + the activity shape (per-kind counts).
+    # Recently-touched entities + the activity shape (per-type counts).
     nodes = graph.all_nodes()
     ranked = sorted(nodes, key=lambda n: _path_mtime(layout.vault_root, n.path), reverse=True)
-    recent = [RecentEntity(kind=n.kind, id=n.id, title=n.title, path=n.path) for n in ranked[:max_recent]]
+    recent = [RecentEntity(type=n.entity_type, id=n.id, title=n.title, path=n.path) for n in ranked[:max_recent]]
     counts: dict[str, int] = {}
     for n in nodes:
-        counts[n.kind] = counts.get(n.kind, 0) + 1
-    kind_counts = [KindCount(kind=k, count=c) for k, c in sorted(counts.items())]
+        counts[n.entity_type] = counts.get(n.entity_type, 0) + 1
+    type_counts = [TypeCount(type=k, count=c) for k, c in sorted(counts.items())]
 
     # Staleness: entities touched since the kernel was last hand-edited.
     kernel_mtime = _path_mtime(layout.vault_root, "Profile/me.md")
@@ -231,7 +231,7 @@ def profile_suggestion(layout: VaultLayout, graph: GraphStore, *, max_backlinks:
         identity_backlinks=identity_backlinks,
         backlinks_total=len(edges),
         recent=recent,
-        kind_counts=kind_counts,
+        type_counts=type_counts,
         staleness=staleness,
         guidance=_SUGGEST_GUIDANCE_WITH_KERNEL if has_kernel else _SUGGEST_GUIDANCE_NO_KERNEL,
     )

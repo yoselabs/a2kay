@@ -11,7 +11,7 @@ Redaction rules (default + per-verb opt-in):
   recorded args dict (bodies and binaries never reach the audit log).
 - Verbs that take additional sensitive args pass ``redact=("profile_body",)``
   to extend the drop list.
-- Filenames, kinds, ids, and slugs are kept (the spec calls them out as safe).
+- Filenames, types, ids, and slugs are kept (the spec calls them out as safe).
 
 Latency is measured around the wrapped function call. Result is:
 - ``ok``                — function returned normally

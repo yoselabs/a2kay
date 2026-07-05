@@ -41,7 +41,7 @@ def test_mcp_surface_is_exactly_the_lean_eleven() -> None:
 
 def test_operator_verbs_are_cli_only() -> None:
     mcp, cli = _surface_split()
-    for verb in ("reconcile", "list_kinds", "backlinks", "contains", "upload"):
+    for verb in ("reconcile", "list_types", "backlinks", "contains", "upload"):
         assert verb in cli, f"{verb} should be CLI-only"
         assert verb not in mcp, f"{verb} must not be MCP-visible"
 

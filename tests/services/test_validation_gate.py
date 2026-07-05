@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from a2kay.core.schema import FieldSpec, KindSchema
+from a2kay.core.schema import EntityType, FieldSpec
 from a2kay.services.validation import (
     GateViolation,
     ValidationService,
@@ -19,10 +19,10 @@ from a2kay.services.validation import (
 )
 
 
-def _note_schema() -> KindSchema:
+def _note_schema() -> EntityType:
     # `title` is required and block-escalated so a missing-title note is a hard
     # block-severity violation the gate must surface.
-    return KindSchema(
+    return EntityType(
         name="note",
         file_pattern="Notes/{slug}.md",
         fields=(
@@ -100,13 +100,13 @@ def test_gate_drops_warn_only_node(tmp_path: Path) -> None:
 
 
 def test_gate_warn_severity_never_returned(tmp_path: Path) -> None:
-    # A note kind WITHOUT the block escalation: a missing title is warn-only, so the
+    # A note type WITHOUT the block escalation: a missing title is warn-only, so the
     # gate must return nothing even though validate_entity reports a warning.
     vault = tmp_path / "vault"
     _write_note(vault, "Notes/warn.md", title=None)
     svc = ValidationService(baseline_path=vault / ".a2kay" / "validation-baseline.yml")
     svc.register(
-        KindSchema(
+        EntityType(
             name="note",
             file_pattern="Notes/{slug}.md",
             fields=(FieldSpec(name="title", type="string", required=True),),

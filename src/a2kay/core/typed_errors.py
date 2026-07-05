@@ -25,7 +25,7 @@ class A2KayError(AppError):
 
 
 class NotFoundError(A2KayError):
-    """Entity, kind, or attachment was not found."""
+    """Entity, type, or attachment was not found."""
 
     kind: ClassVar[str] = "input"
 
@@ -43,13 +43,13 @@ class CardinalityError(A2KayError):
 
 
 class FilePatternCollisionError(A2KayError):
-    """Two kinds resolved to the same file_pattern."""
+    """Two types resolved to the same file_pattern."""
 
     kind: ClassVar[str] = "policy"
 
 
 class TemplateMissingError(A2KayError):
-    """Bootstrap template referenced by a kind does not exist."""
+    """Bootstrap template referenced by a type does not exist."""
 
     kind: ClassVar[str] = "infra"
 
@@ -66,8 +66,8 @@ class ConversionFailedError(A2KayError):
     kind: ClassVar[str] = "infra"
 
 
-class UnknownKindError(A2KayError):
-    """A frontmatter `kind` field references an unregistered kind (in a fatal context)."""
+class UnknownTypeError(A2KayError):
+    """A frontmatter `type` field references an unregistered type (in a fatal context)."""
 
     kind: ClassVar[str] = "input"
 
@@ -116,7 +116,7 @@ class GitError(A2KayError):
 
 class SyncConflictError(A2KayError):
     """A pull left an unresolved merge. ``details`` carries ``conflicted_nodes``
-    (each {kind, id, uri, ours, theirs}) and ``conflicted_files`` (non-entity
+    (each {type, id, uri, ours, theirs}) and ``conflicted_files`` (non-entity
     paths) so the agent can judge both sides and resolve via ``entity.update``."""
 
     kind: ClassVar[str] = "policy"

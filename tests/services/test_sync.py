@@ -166,7 +166,7 @@ class _NodeStub:
 
     def __init__(self, path: str) -> None:
         self.path = path
-        self.kind = "note"
+        self.entity_type = "note"
         self.id = Path(path).stem
         self.uri = f"kay://entity/note/{self.id}"
 

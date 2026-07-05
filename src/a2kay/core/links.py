@@ -4,8 +4,8 @@ One regex, shared by the graph indexer (edge extraction), the validation
 service (ref checks), and the name-resync scan, so the three can never drift
 on what a wikilink is.
 
-``group(1)`` is the **anchor** — either a canonical ``kind/id`` (the tail of a
-``kay://entity/{kind}/{id}`` URI, resolved unambiguously) or a bare ``id``/
+``group(1)`` is the **anchor** — either a canonical ``type/id`` (the tail of a
+``kay://entity/{type}/{id}`` URI, resolved unambiguously) or a bare ``id``/
 ``title`` (resolved only while globally unambiguous, per ADR 0030). ``group(2)``
 is the optional display **name** (sugar; never affects resolution).
 """

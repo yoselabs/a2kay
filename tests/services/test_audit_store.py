@@ -15,7 +15,7 @@ def test_schema_version_matches_constant() -> None:
 
 def test_append_and_count() -> None:
     with AuditStore.open(":memory:") as store:
-        store.append(AuditEntry(verb="entity.read", args_redacted={"kind": "project", "id": "p1"}, result="ok", latency_ms=2))
+        store.append(AuditEntry(verb="entity.read", args_redacted={"entity_type": "project", "id": "p1"}, result="ok", latency_ms=2))
         assert store.count() == 1
 
 

@@ -69,12 +69,12 @@ _DEMOTED = {
     "graph_proposed_edges",
     "meta_suggest_profile",
     "meta_write_context_overlay",
-    "ontology_list_kinds",
+    "ontology_list_types",
     "ontology_describe",
     "ontology_register",
     "ontology_update",
-    "ontology_delete_kind",
-    "ontology_validate_kind",
+    "ontology_delete_type",
+    "ontology_validate_type",
     "admin_reconcile",
 }
 

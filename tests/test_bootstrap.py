@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from a2kay.bootstrap.install import BOOTSTRAP_JOB_NAMES, BOOTSTRAP_KIND_NAMES, install_bootstrap
+from a2kay.bootstrap.install import BOOTSTRAP_JOB_NAMES, BOOTSTRAP_TYPE_NAMES, install_bootstrap
 from a2kay.core.layout import VaultLayout
 from a2kay.services.jobs.manifest import discover
 from a2kay.services.jobs.trust import TrustStore
@@ -23,17 +23,17 @@ def _install(tmp_path: Path, instance: str = "kay-test") -> Path:
     return layout.ontology_dir
 
 
-def test_install_creates_all_ten_kind_yaml_files(tmp_path: Path) -> None:
+def test_install_creates_all_ten_type_yaml_files(tmp_path: Path) -> None:
     target = _install(tmp_path)
-    for kind in BOOTSTRAP_KIND_NAMES:
-        assert (target / f"{kind}.yml").exists(), f"missing: {kind}.yml"
+    for entity_type in BOOTSTRAP_TYPE_NAMES:
+        assert (target / f"{entity_type}.yml").exists(), f"missing: {entity_type}.yml"
 
 
 def test_install_creates_all_ten_templates(tmp_path: Path) -> None:
     _install(tmp_path)
     templates = _layout(tmp_path).templates_dir
-    for kind in BOOTSTRAP_KIND_NAMES:
-        assert (templates / f"{kind}.md").exists(), f"missing: templates/{kind}.md"
+    for entity_type in BOOTSTRAP_TYPE_NAMES:
+        assert (templates / f"{entity_type}.md").exists(), f"missing: templates/{entity_type}.md"
 
 
 def test_bootstrap_installs_into_vault_dot_a2kay(tmp_path: Path) -> None:
@@ -49,11 +49,11 @@ def test_fresh_install_loads_into_ontology_store(tmp_path: Path) -> None:
     target = _install(tmp_path)
     store = OntologyStore(dir_=target)
     store.load()
-    assert sorted(store.names()) == sorted(BOOTSTRAP_KIND_NAMES)
+    assert sorted(store.names()) == sorted(BOOTSTRAP_TYPE_NAMES)
 
 
-def test_bootstrap_kind_count_is_ten() -> None:
-    assert len(BOOTSTRAP_KIND_NAMES) == 10
+def test_bootstrap_type_count_is_ten() -> None:
+    assert len(BOOTSTRAP_TYPE_NAMES) == 10
 
 
 def test_project_requires_card1_timeline_via_composition(tmp_path: Path) -> None:
@@ -68,15 +68,15 @@ def test_project_requires_card1_timeline_via_composition(tmp_path: Path) -> None
 
 
 def test_person_and_profile_label_field_is_title(tmp_path: Path) -> None:
-    """lean-ontology D-2: every kind's single label field is `title`; `person`
+    """lean-ontology D-2: every type's single label field is `title`; `person`
     and `profile` no longer use `display_name`."""
     target = _install(tmp_path)
     store = OntologyStore(dir_=target)
     store.load()
-    for kind in ("person", "profile"):
-        names = {f.name for f in store.get(kind).fields}
-        assert "title" in names, f"{kind} must declare a `title` field"
-        assert "display_name" not in names, f"{kind} must not declare `display_name`"
+    for entity_type in ("person", "profile"):
+        names = {f.name for f in store.get(entity_type).fields}
+        assert "title" in names, f"{entity_type} must declare a `title` field"
+        assert "display_name" not in names, f"{entity_type} must not declare `display_name`"
 
 
 def test_profile_is_singleton(tmp_path: Path) -> None:
@@ -128,13 +128,13 @@ _EXPECTED_SHAPES = {
 }
 
 
-def test_every_bootstrap_kind_declares_expected_shape(tmp_path: Path) -> None:
+def test_every_bootstrap_type_declares_expected_shape(tmp_path: Path) -> None:
     target = _install(tmp_path)
     store = OntologyStore(dir_=target)
     store.load()
-    for kind, expected in _EXPECTED_SHAPES.items():
-        schema = store.get(kind)
-        assert schema.shape == expected, f"{kind}: shape={schema.shape!r}, expected {expected!r}"
+    for entity_type, expected in _EXPECTED_SHAPES.items():
+        schema = store.get(entity_type)
+        assert schema.shape == expected, f"{entity_type}: shape={schema.shape!r}, expected {expected!r}"
         # Declared shape agrees with the pattern's inferred shape (no mismatch).
         assert schema.effective_shape() == expected
 
@@ -161,7 +161,7 @@ def test_idempotent_install_skips_existing(tmp_path: Path) -> None:
 
 
 def test_user_override_persists_across_reinstall(tmp_path: Path) -> None:
-    """A user-edited kind YAML must survive a non-force install."""
+    """A user-edited type YAML must survive a non-force install."""
     layout = _layout(tmp_path)
     install_bootstrap(layout)
     yml = layout.ontology_dir / "project.yml"
@@ -179,14 +179,14 @@ def test_force_install_overwrites(tmp_path: Path) -> None:
     assert "Projects/{id}-{slug}/README.md" in yml.read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("kind", BOOTSTRAP_KIND_NAMES)
-def test_every_kind_has_matching_template(tmp_path: Path, kind: str) -> None:
+@pytest.mark.parametrize("entity_type", BOOTSTRAP_TYPE_NAMES)
+def test_every_type_has_matching_template(tmp_path: Path, entity_type: str) -> None:
     """Bootstrap upserts MUST satisfy template-existence check."""
     target = _install(tmp_path)
     store = OntologyStore(dir_=target)
     store.load()
     # The store re-validates on upsert; we simulate that here.
-    store.upsert(store.get(kind))  # should not raise TemplateMissingError
+    store.upsert(store.get(entity_type))  # should not raise TemplateMissingError
 
 
 def test_install_bundles_profile_regen_job_present_but_untrusted(tmp_path: Path) -> None:

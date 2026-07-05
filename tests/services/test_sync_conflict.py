@@ -49,7 +49,7 @@ class _Node:
     def __init__(self, rel: str) -> None:
         # id is the filename stem; uri synthetic.
         self.path = rel
-        self.kind = "note"
+        self.entity_type = "note"
         self.id = Path(rel).stem
         self.uri = f"kay://entity/note/{self.id}"
 
@@ -105,9 +105,9 @@ def test_body_conflict_reports_node_with_ours_theirs(tmp_path: Path) -> None:
     work = _conflicting_clones(
         tmp_path,
         rel,
-        base="---\nkind: note\n---\nbase\n",
-        ours="---\nkind: note\n---\nOURS body\n",
-        theirs="---\nkind: note\n---\nTHEIRS body\n",
+        base="---\ntype: note\n---\nbase\n",
+        ours="---\ntype: note\n---\nOURS body\n",
+        theirs="---\ntype: note\n---\nTHEIRS body\n",
     )
     graph = _Graph([rel])
     with pytest.raises(SyncConflictError) as ei:
@@ -127,9 +127,9 @@ def test_frontmatter_conflict_still_yields_clean_versions(tmp_path: Path) -> Non
     work = _conflicting_clones(
         tmp_path,
         rel,
-        base="---\nkind: note\nstatus: new\n---\nb\n",
-        ours="---\nkind: note\nstatus: ours\n---\nb\n",
-        theirs="---\nkind: note\nstatus: theirs\n---\nb\n",
+        base="---\ntype: note\nstatus: new\n---\nb\n",
+        ours="---\ntype: note\nstatus: ours\n---\nb\n",
+        theirs="---\ntype: note\nstatus: theirs\n---\nb\n",
     )
     graph = _Graph([rel])
     with pytest.raises(SyncConflictError) as ei:
@@ -146,14 +146,14 @@ def test_frontmatter_conflict_still_yields_clean_versions(tmp_path: Path) -> Non
 def test_resolving_then_resyncing_completes_the_merge(tmp_path: Path) -> None:
     rel = "Notes/idea.md"
     work = _conflicting_clones(
-        tmp_path, rel, base="---\nkind: note\n---\nbase\n", ours="---\nkind: note\n---\nOURS\n", theirs="---\nkind: note\n---\nTHEIRS\n"
+        tmp_path, rel, base="---\ntype: note\n---\nbase\n", ours="---\ntype: note\n---\nOURS\n", theirs="---\ntype: note\n---\nTHEIRS\n"
     )
     graph = _Graph([rel])
     schemas = {"note": _StubSchema()}
     with pytest.raises(SyncConflictError):
         asyncio.run(sync.synchronize(work, mode="full", schemas=schemas, graph=graph, reconcile=_noop_reconcile, write_guard=_Guard()))
     # Resolve the node (drop markers) the way entity.update would.
-    (work / rel).write_text("---\nkind: note\n---\nMERGED\n", encoding="utf-8")
+    (work / rel).write_text("---\ntype: note\n---\nMERGED\n", encoding="utf-8")
     out = asyncio.run(sync.synchronize(work, mode="full", schemas=schemas, graph=graph, reconcile=_noop_reconcile, write_guard=_Guard()))
     assert out["pushed"] is True
     assert sync._merge_in_progress(work) is False
@@ -162,7 +162,7 @@ def test_resolving_then_resyncing_completes_the_merge(tmp_path: Path) -> None:
 def test_unresolved_conflict_stays_paused(tmp_path: Path) -> None:
     rel = "Notes/idea.md"
     work = _conflicting_clones(
-        tmp_path, rel, base="---\nkind: note\n---\nbase\n", ours="---\nkind: note\n---\nOURS\n", theirs="---\nkind: note\n---\nTHEIRS\n"
+        tmp_path, rel, base="---\ntype: note\n---\nbase\n", ours="---\ntype: note\n---\nOURS\n", theirs="---\ntype: note\n---\nTHEIRS\n"
     )
     graph = _Graph([rel])
     schemas = {"note": _StubSchema()}

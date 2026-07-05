@@ -18,12 +18,12 @@ import duckdb
 
 from a2kay.core import frontmatter_io
 from a2kay.core.typed_errors import SearchAssetMissingError
-from a2kay.services.graph_indexer import _entity_uri, _id_for, _identify_kind, iter_indexable
+from a2kay.services.graph_indexer import _entity_uri, _id_for, _identify_type, iter_indexable
 from a2kay.services.search import embed
 from a2kay.services.search.chunk import chunk_markdown
 
 if TYPE_CHECKING:
-    from a2kay.core.schema import KindSchema
+    from a2kay.core.schema import EntityType
 
 
 @dataclass(frozen=True)
@@ -66,13 +66,13 @@ class SearchStore:
         count_row = self._conn.execute("SELECT count(*) FROM search_chunks").fetchone()
         return count_row is None or count_row[0] == 0
 
-    def build(self, vault: Path, schemas: dict[str, KindSchema]) -> BuildStats:
+    def build(self, vault: Path, schemas: dict[str, EntityType]) -> BuildStats:
         """Drop and rebuild the chunk index from the shared vault walk (idempotent)."""
         con = self._conn
         con.execute("DROP TABLE IF EXISTS search_chunks")
         con.execute(
             f"CREATE TABLE search_chunks("
-            f"cid INTEGER, node_uri VARCHAR, kind VARCHAR, file VARCHAR, line INTEGER, "
+            f"cid INTEGER, node_uri VARCHAR, entity_type VARCHAR, file VARCHAR, line INTEGER, "
             f"body VARCHAR, emb FLOAT[{embed.EMBED_DIM}])"
         )
 
@@ -105,15 +105,15 @@ class SearchStore:
         row = self._conn.execute("SELECT coalesce(max(cid), -1) FROM search_chunks").fetchone()
         return int(row[0]) + 1 if row else 0
 
-    def _chunk_rows(self, vault: Path, rel: str, schemas: dict[str, KindSchema]) -> list[tuple[str | None, str | None, str, int, str]]:
-        """(node_uri, kind, file, line, text) rows for one file, or [] if unreadable/empty."""
+    def _chunk_rows(self, vault: Path, rel: str, schemas: dict[str, EntityType]) -> list[tuple[str | None, str | None, str, int, str]]:
+        """(node_uri, entity_type, file, line, text) rows for one file, or [] if unreadable/empty."""
         path = vault / rel
         try:
             doc = frontmatter_io.read(path)
         except (frontmatter_io.FrontmatterError, Exception):
             return []
-        node_uri, kind = _resolve_node(rel, doc.frontmatter, path, schemas)
-        return [(node_uri, kind, rel, c.line, c.text) for c in chunk_markdown(doc.body)]
+        node_uri, entity_type = _resolve_node(rel, doc.frontmatter, path, schemas)
+        return [(node_uri, entity_type, rel, c.line, c.text) for c in chunk_markdown(doc.body)]
 
     def _insert_rows(self, rows: list[tuple[str | None, str | None, str, int, str]], start_cid: int) -> None:
         if not rows:
@@ -124,7 +124,7 @@ class SearchStore:
             [(start_cid + i, *rows[i], vectors[i]) for i in range(len(rows))],
         )
 
-    def update_file(self, vault: Path, rel: str, schemas: dict[str, KindSchema]) -> None:
+    def update_file(self, vault: Path, rel: str, schemas: dict[str, EntityType]) -> None:
         """Re-embed just ``rel``'s chunks (delete + insert), refresh FTS.
 
         No-op when the index has not been built yet: the file is on disk, so the
@@ -162,16 +162,16 @@ class SearchStore:
         return [(r[0], r[1]) for r in rows]
 
     def chunk(self, cid: int) -> dict[str, Any] | None:
-        row = self._conn.execute("SELECT node_uri, kind, file, line, body FROM search_chunks WHERE cid = ?", [cid]).fetchone()
+        row = self._conn.execute("SELECT node_uri, entity_type, file, line, body FROM search_chunks WHERE cid = ?", [cid]).fetchone()
         if row is None:
             return None
-        return {"node_uri": row[0], "kind": row[1], "file": row[2], "line": row[3], "body": row[4]}
+        return {"node_uri": row[0], "entity_type": row[1], "file": row[2], "line": row[3], "body": row[4]}
 
 
-def _resolve_node(rel: str, fm: dict[str, Any], path: Path, schemas: dict[str, KindSchema]) -> tuple[str | None, str | None]:
-    """Entity ``node_uri`` + kind for a path, or ``(None, None)`` for non-entity content."""
-    ident = _identify_kind(rel, fm, schemas)
+def _resolve_node(rel: str, fm: dict[str, Any], path: Path, schemas: dict[str, EntityType]) -> tuple[str | None, str | None]:
+    """Entity ``node_uri`` + type for a path, or ``(None, None)`` for non-entity content."""
+    ident = _identify_type(rel, fm, schemas)
     if ident is None:
         return None, None
-    kind, captures = ident
-    return _entity_uri(kind, _id_for(captures, fm, path)), kind
+    entity_type, captures = ident
+    return _entity_uri(entity_type, _id_for(captures, fm, path)), entity_type

@@ -1,5 +1,5 @@
 ---
-kind: raw_signal
+type: raw_signal
 title: "{{ title }}"
 attachment: "{{ attachment }}"
 attachment_role: source

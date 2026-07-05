@@ -5,6 +5,14 @@ A thin synchronous facade over the wired routers, so a job calls
 touching a2kay internals. All writes go through the real EntityRouter, so
 validation + activity logging are identical to interactive verbs. ``ctx.llm`` is
 resolved lazily and only when the job declared ``needs: ["llm"]``.
+
+Job-authoring vocabulary is OKF (`type=`): a job writes ``ctx.create(type="project", …)``
+regardless of backend. The two backends bridge that keyword differently — the
+loopback spoke IS the wire (which expects ``type``), while the direct routers are
+Python methods whose classifier param is ``entity_type`` (``type`` being a builtin,
+exposed on the wire only via a ``Field(alias="type")``). So :class:`JobContext`
+(direct) translates ``type``→``entity_type`` at the Python-call boundary, and
+:class:`LoopbackCtx` passes ``type`` to the spoke unchanged.
 """
 
 from __future__ import annotations
@@ -33,18 +41,32 @@ def _run(coro: Any) -> Any:
     return asyncio.run(coro)
 
 
+def _to_python_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:
+    """Translate the OKF job-authoring keyword ``type`` to the Python param ``entity_type``.
+
+    Direct-backend routers are Python methods whose classifier param is
+    ``entity_type``; the ``type`` alias is honored only on the wire. A job author
+    always writes ``type=`` (OKF), so the direct facade remaps it here.
+    """
+    if "type" not in kwargs:
+        return kwargs
+    out = dict(kwargs)
+    out["entity_type"] = out.pop("type")
+    return out
+
+
 class GraphFacade:
     def __init__(self, graph_router: GraphRouter) -> None:
         self._g = graph_router
 
-    def backlinks(self, *, kind: str, id: str, origin: str | None = None) -> Any:
-        return _run(self._g.backlinks(kind=kind, id=id, origin=origin))
+    def backlinks(self, *, type: str, id: str, origin: str | None = None) -> Any:
+        return _run(self._g.backlinks(entity_type=type, id=id, origin=origin))
 
     def broken_refs(self) -> Any:
         return _run(self._g.broken_refs())
 
-    def walk(self, *, kind: str, id: str, steps: int = 1) -> Any:
-        return _run(self._g.walk(kind=kind, id=id, steps=steps))
+    def walk(self, *, type: str, id: str, steps: int = 1) -> Any:
+        return _run(self._g.walk(entity_type=type, id=id, steps=steps))
 
 
 class JobContext:
@@ -65,29 +87,29 @@ class JobContext:
 
     # --- entity surface (delegates to EntityRouter — validated + logged) ----
 
-    def read(self, *, kind: str, id: str) -> Any:
-        return _run(self._entity.read(kind=kind, id=id))
+    def read(self, *, type: str, id: str) -> Any:
+        return _run(self._entity.read(entity_type=type, id=id))
 
-    def list(self, *, kind: str, limit: int = 50, cursor: str | None = None) -> Any:
-        return _run(self._entity.list_(kind=kind, limit=limit, cursor=cursor))
+    def list(self, *, type: str, limit: int = 50, cursor: str | None = None) -> Any:
+        return _run(self._entity.list_(entity_type=type, limit=limit, cursor=cursor))
 
     def create(self, **kwargs: Any) -> Any:
-        return _run(self._entity.create(**kwargs))
+        return _run(self._entity.create(**_to_python_kwargs(kwargs)))
 
     def update(self, **kwargs: Any) -> Any:
-        return _run(self._entity.update(**kwargs))
+        return _run(self._entity.update(**_to_python_kwargs(kwargs)))
 
     def delete(self, **kwargs: Any) -> Any:
-        return _run(self._entity.delete(**kwargs))
+        return _run(self._entity.delete(**_to_python_kwargs(kwargs)))
 
     def move(self, **kwargs: Any) -> Any:
-        return _run(self._entity.move(**kwargs))
+        return _run(self._entity.move(**_to_python_kwargs(kwargs)))
 
     def write_distilled(self, **kwargs: Any) -> Any:
-        return _run(self._entity.write_distilled(**kwargs))
+        return _run(self._entity.write_distilled(**_to_python_kwargs(kwargs)))
 
     def write_context_overlay(self, **kwargs: Any) -> Any:
-        return _run(self._meta.write_context_overlay(**kwargs))
+        return _run(self._meta.write_context_overlay(**_to_python_kwargs(kwargs)))
 
     # --- llm ----------------------------------------------------------------
 
@@ -110,7 +132,7 @@ class SpokeClient(Protocol):
 
 
 # Canonical verb → response model. Re-hydrating the decoded JSON into the same
-# model ``DirectCtx`` returns keeps a job's ``run(ctx)`` byte-for-byte identical
+# model ``JobContext`` returns keeps a job's ``run(ctx)`` byte-for-byte identical
 # across both backends (e.g. ``ctx.read(...).frontmatter["title"]`` still works).
 # Unmapped verbs (``entity_list_``, every ``graph_*``) return the decoded result
 # as-is — their list/Page shapes carry no attribute contract a job relies on.
@@ -136,14 +158,14 @@ class LoopbackGraphFacade:
     def __init__(self, spoke: SpokeClient) -> None:
         self._spoke = spoke
 
-    def backlinks(self, *, kind: str, id: str, origin: str | None = None) -> Any:
-        return self._spoke.invoke("graph_backlinks", kind=kind, id=id, origin=origin)
+    def backlinks(self, *, type: str, id: str, origin: str | None = None) -> Any:
+        return self._spoke.invoke("graph_backlinks", entity_type=type, id=id, origin=origin)
 
     def broken_refs(self) -> Any:
         return self._spoke.invoke("graph_broken_refs")
 
-    def walk(self, *, kind: str, id: str, steps: int = 1) -> Any:
-        return self._spoke.invoke("graph_walk", kind=kind, id=id, steps=steps)
+    def walk(self, *, type: str, id: str, steps: int = 1) -> Any:
+        return self._spoke.invoke("graph_walk", entity_type=type, id=id, steps=steps)
 
 
 class LoopbackCtx:
@@ -151,8 +173,14 @@ class LoopbackCtx:
     read/write invokes the matching canonical verb over a2kit's internal spoke,
     so writes funnel back through the one single-writer core (no second DB open).
 
+    The spoke posts to a2kit's ``api`` (HTTP) surface, which binds each wire param
+    by its **Python** name — the ``Field(alias="type")`` OKF alias is honored only
+    on the agent-facing MCP surface, not on this internal transport. So the OKF
+    job-authoring keyword ``type`` is remapped to ``entity_type`` before the spoke
+    call, exactly as :class:`JobContext` does for the direct Python routers.
+
     ``invoke`` is synchronous (httpx.Client), which matches v0.1 sync jobs — no
-    ``asyncio.run`` wrapping (unlike DirectCtx, which drives the async routers).
+    ``asyncio.run`` wrapping (unlike JobContext, which drives the async routers).
     ``ctx.llm`` stays local to the subprocess: heavy compute does not loop back.
     """
 
@@ -162,15 +190,15 @@ class LoopbackCtx:
         self._llm = llm
 
     def _call(self, name: str, **kwargs: Any) -> Any:
-        return _rehydrate(name, self._spoke.invoke(name, **kwargs))
+        return _rehydrate(name, self._spoke.invoke(name, **_to_python_kwargs(kwargs)))
 
     # --- entity surface (same signatures as JobContext) ---------------------
 
-    def read(self, *, kind: str, id: str) -> Any:
-        return self._call("entity_read", kind=kind, id=id)
+    def read(self, *, type: str, id: str) -> Any:
+        return self._call("entity_read", entity_type=type, id=id)
 
-    def list(self, *, kind: str, limit: int = 50, cursor: str | None = None) -> Any:
-        return self._call("entity_list_", kind=kind, limit=limit, cursor=cursor)
+    def list(self, *, type: str, limit: int = 50, cursor: str | None = None) -> Any:
+        return self._call("entity_list_", entity_type=type, limit=limit, cursor=cursor)
 
     def create(self, **kwargs: Any) -> Any:
         return self._call("entity_create", **kwargs)

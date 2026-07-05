@@ -8,7 +8,7 @@ reported as an ``orphan`` for the user to resolve (the Logseq lesson).
 
 Categories:
 
-- ``created``  — a vault file that resolves to a kind but has no graph node yet
+- ``created``  — a vault file that resolves to a type but has no graph node yet
 - ``modified`` — a node whose on-disk content hash differs from the indexed one
 - ``deleted``  — a graph node whose file no longer exists
 - ``orphan``   — a vault ``.md`` that matches no registered ``file_pattern``
@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.core.events import ChangeOp
-    from a2kay.core.schema import KindSchema
+    from a2kay.core.schema import EntityType
     from a2kay.services.graph_store import GraphStore
 
 
@@ -52,12 +52,12 @@ class ReconcileReport:
         }
 
 
-def _identify(rel: str, schemas: dict[str, KindSchema]) -> bool:
+def _identify(rel: str, schemas: dict[str, EntityType]) -> bool:
     """True if ``rel`` matches any registered file_pattern."""
     return any(fp.reverse_match(s.file_pattern, rel) is not None for s in schemas.values())
 
 
-def scan(vault: Path, schemas: dict[str, KindSchema], store: GraphStore) -> ReconcileReport:
+def scan(vault: Path, schemas: dict[str, EntityType], store: GraphStore) -> ReconcileReport:
     """Diagnose divergence between the vault and the graph (no mutation)."""
     report = ReconcileReport()
 
@@ -97,7 +97,7 @@ def scan(vault: Path, schemas: dict[str, KindSchema], store: GraphStore) -> Reco
 
 def reconcile(
     vault: Path,
-    schemas: dict[str, KindSchema],
+    schemas: dict[str, EntityType],
     store: GraphStore,
     *,
     on_change: Callable[[str, str, str, ChangeOp], None] | None = None,
@@ -108,9 +108,9 @@ def reconcile(
     (their nodes drop out); created/modified files get indexed in.
 
     When ``on_change`` is given it is called once per created/modified/deleted
-    divergence (NOT orphans) as ``on_change(kind, id, uri, op)`` with the op
+    divergence (NOT orphans) as ``on_change(type, id, uri, op)`` with the op
     mapped ``created→created``, ``modified→updated``, ``deleted→deleted``. The
-    graph node is the authority on (kind, id, uri): deleted identity is read
+    graph node is the authority on (type, id, uri): deleted identity is read
     BEFORE the node is pruned, created/modified identity AFTER re-index. This
     feeds the change bus (a2kay-reactive-reconcile) so out-of-band edits fire
     triggers; the reconciler itself stays decoupled from the bus.
@@ -121,7 +121,7 @@ def reconcile(
     for node in store.all_nodes():
         if node.path in deleted_set:
             if on_change is not None:
-                on_change(node.kind, node.id, node.uri, "deleted")
+                on_change(node.entity_type, node.id, node.uri, "deleted")
             store.delete_edges_from(node.uri)
             store.delete_node(node.uri)
     index_vault(vault, schemas, store)
@@ -131,11 +131,11 @@ def reconcile(
         for rel in report.created:
             node = by_path.get(rel)
             if node is not None:
-                on_change(node.kind, node.id, node.uri, "created")
+                on_change(node.entity_type, node.id, node.uri, "created")
         for rel in report.modified:
             node = by_path.get(rel)
             if node is not None:
-                on_change(node.kind, node.id, node.uri, "updated")
+                on_change(node.entity_type, node.id, node.uri, "updated")
 
     return report
 

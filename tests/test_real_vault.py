@@ -39,13 +39,13 @@ def _bootstrap_schemas(tmp_path: Path) -> dict:
 
 @pytest.mark.skipif(VAULT is None or not VAULT.exists(), reason=SKIP_REASON)
 def test_bootstrap_indexes_real_vault_without_crashing(tmp_path: Path) -> None:
-    """17.1/17.2: bootstrap kinds resolve a non-trivial slice of the real vault."""
+    """17.1/17.2: bootstrap types resolve a non-trivial slice of the real vault."""
     assert VAULT is not None
     schemas = _bootstrap_schemas(tmp_path)
 
     with GraphStore.open(":memory:") as gs:
         stats = index_vault(VAULT, schemas, gs)
-        counts = {kind: gs._conn.execute("SELECT count(*) FROM node WHERE kind = ?", [kind]).fetchone()[0] for kind in schemas}
+        counts = {t: gs._conn.execute("SELECT count(*) FROM node WHERE entity_type = ?", [t]).fetchone()[0] for t in schemas}
         pending = len(gs.broken_refs())
 
     assert counts["project"] > 0, f"no projects detected; counts={counts}"

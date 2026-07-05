@@ -6,11 +6,11 @@ disappears, ``admin.reindex`` recreates it.
 
 Schema v1 (see openspec/.../graph-index/spec.md):
 
-- ``node(uri TEXT PRIMARY KEY, kind TEXT, id TEXT, title TEXT, path TEXT)``
-- ``edge(source_uri TEXT, target_uri TEXT NULL, edge_kind TEXT,
+- ``node(uri TEXT PRIMARY KEY, entity_type TEXT, id TEXT, title TEXT, path TEXT)``
+- ``edge(source_uri TEXT, target_uri TEXT NULL, edge_type TEXT,
          origin TEXT, source_span TEXT, confidence REAL,
          target_name_text TEXT NULL,
-         PRIMARY KEY (source_uri, edge_kind, COALESCE(target_uri, ''), COALESCE(target_name_text, '')))``
+         PRIMARY KEY (source_uri, edge_type, COALESCE(target_uri, ''), COALESCE(target_name_text, '')))``
 
 ``origin`` ∈ {``frontmatter_ref``, ``wikilink``, ``pending``, ``contained_in``}.
 ``target_uri`` is NULL while ``origin == 'pending'`` and ``target_name_text``
@@ -39,31 +39,35 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 
-def _kind_id_anchor_uri(link_text: str) -> str | None:
-    """Return the ``kay://`` URI for a ``kind/id`` anchor, or ``None``.
+def _type_id_anchor_uri(link_text: str) -> str | None:
+    """Return the ``kay://`` URI for a ``type/id`` anchor, or ``None``.
 
     ``"research/152"`` → ``"kay://entity/research/152"``. Returns ``None`` when
-    ``link_text`` is not a valid ``kind/id`` shape (no slash, an uppercase/invalid
-    kind, or an id containing a slash), so bare ids and slash-bearing titles never
-    get misread as anchors — the ``kay://`` grammar (lowercase kind, slash-free id)
+    ``link_text`` is not a valid ``type/id`` shape (no slash, an uppercase/invalid
+    type, or an id containing a slash), so bare ids and slash-bearing titles never
+    get misread as anchors — the ``kay://`` grammar (lowercase type, slash-free id)
     does the validating. The id part is canonicalized, so ``research/0152`` and
     ``research/152`` both bind to the same node (numeric ids are padding-insensitive).
     """
     if "/" not in link_text:
         return None
-    kind, _, id_ = link_text.partition("/")
+    entity_type, _, id_ = link_text.partition("/")
     try:
-        return str(kay_uri.build(kind, canonical_id(id_)))
+        return str(kay_uri.build(entity_type, canonical_id(id_)))
     except kay_uri.URIError:
         return None
 
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 4
 
 #: Whitelisted node columns a ``query`` ``where`` filter may target (lean-mcp-surface
 #: D-1). ``content_hash``/``uri`` are deliberately excluded — ``uri`` is served by
 #: ``read`` and ``content_hash`` is not a useful filter.
-_QUERY_WHERE_FIELDS: frozenset[str] = frozenset({"kind", "id", "title", "path"})
+_QUERY_WHERE_FIELDS: frozenset[str] = frozenset({"type", "id", "title", "path"})
+
+#: Wire filter key → physical node column. Only ``type`` differs (the OKF wire
+#: key maps to the ``entity_type`` column); the rest are identity mappings.
+_QUERY_WHERE_COLUMN: dict[str, str] = {"type": "entity_type"}
 
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -72,25 +76,25 @@ CREATE TABLE IF NOT EXISTS schema_meta (
 
 CREATE TABLE IF NOT EXISTS node (
     uri          TEXT PRIMARY KEY,
-    kind         TEXT NOT NULL,
+    entity_type  TEXT NOT NULL,
     id           TEXT NOT NULL,
     title        TEXT,
     path         TEXT,
     content_hash TEXT
 );
 
--- edge keyed by (source, kind, target-or-pending-name) so pending and
+-- edge keyed by (source, type, target-or-pending-name) so pending and
 -- resolved variants of the same logical edge can coexist briefly during
--- promotion. Duplicates of (source, kind, target) are deduped.
+-- promotion. Duplicates of (source, type, target) are deduped.
 CREATE TABLE IF NOT EXISTS edge (
     source_uri        TEXT NOT NULL,
     target_uri        TEXT,
-    edge_kind         TEXT NOT NULL,
+    edge_type         TEXT NOT NULL,
     origin            TEXT NOT NULL,
     source_span       TEXT,
     confidence        REAL DEFAULT 1.0,
     target_name_text  TEXT,
-    UNIQUE (source_uri, edge_kind, target_uri, target_name_text)
+    UNIQUE (source_uri, edge_type, target_uri, target_name_text)
 );
 
 CREATE INDEX IF NOT EXISTS edge_by_target ON edge(target_uri);
@@ -101,7 +105,7 @@ CREATE INDEX IF NOT EXISTS edge_by_pending ON edge(target_name_text);
 @dataclass(frozen=True)
 class Node:
     uri: str
-    kind: str
+    entity_type: str
     id: str
     title: str | None = None
     path: str | None = None
@@ -112,7 +116,7 @@ class Node:
 class Edge:
     source_uri: str
     target_uri: str | None
-    edge_kind: str
+    edge_type: str
     origin: str
     source_span: str | None = None
     confidence: float = 1.0
@@ -158,6 +162,24 @@ class GraphStore:
         cols = {r[1] for r in self._conn.execute("PRAGMA table_info('node')").fetchall()}
         if "content_hash" not in cols:
             self._conn.execute("ALTER TABLE node ADD COLUMN content_hash TEXT")
+        # v2 → v3 (okf-type-rename): the classifier column ``kind`` → ``entity_type``.
+        # The graph is a rebuildable index, but an in-place RENAME preserves any
+        # already-indexed rows without a full re-scan.
+        if "kind" in cols and "entity_type" not in cols:
+            self._conn.execute("ALTER TABLE node RENAME COLUMN kind TO entity_type")
+        # v3 → v4 (okf-type-rename): the edge classifier column ``edge_kind`` →
+        # ``edge_type``. Guarded in-place RENAME, mirroring the node rename above:
+        # preserves any already-indexed edge rows without a full re-scan. DuckDB
+        # refuses to rename a column while secondary indexes exist on the table, so
+        # the two edge indexes are dropped first and re-created (IF NOT EXISTS,
+        # identical to ``_SCHEMA_SQL``) after the rename.
+        edge_cols = {r[1] for r in self._conn.execute("PRAGMA table_info('edge')").fetchall()}
+        if "edge_kind" in edge_cols and "edge_type" not in edge_cols:
+            self._conn.execute("DROP INDEX IF EXISTS edge_by_target")
+            self._conn.execute("DROP INDEX IF EXISTS edge_by_pending")
+            self._conn.execute("ALTER TABLE edge RENAME COLUMN edge_kind TO edge_type")
+            self._conn.execute("CREATE INDEX IF NOT EXISTS edge_by_target ON edge(target_uri)")
+            self._conn.execute("CREATE INDEX IF NOT EXISTS edge_by_pending ON edge(target_name_text)")
         row = self._conn.execute("SELECT schema_version FROM schema_meta").fetchone()
         if row is None:
             self._conn.execute("INSERT INTO schema_meta (schema_version) VALUES (?)", [SCHEMA_VERSION])
@@ -187,21 +209,21 @@ class GraphStore:
     def upsert_node(self, node: Node) -> None:
         self._conn.execute(
             """
-            INSERT INTO node (uri, kind, id, title, path, content_hash)
+            INSERT INTO node (uri, entity_type, id, title, path, content_hash)
             VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT (uri) DO UPDATE SET
-                kind = excluded.kind,
+                entity_type = excluded.entity_type,
                 id = excluded.id,
                 title = excluded.title,
                 path = excluded.path,
                 content_hash = excluded.content_hash
             """,
-            [node.uri, node.kind, node.id, node.title, node.path, node.content_hash],
+            [node.uri, node.entity_type, node.id, node.title, node.path, node.content_hash],
         )
 
     def get_node(self, uri: str) -> Node | None:
         row = self._conn.execute(
-            "SELECT uri, kind, id, title, path, content_hash FROM node WHERE uri = ?",
+            "SELECT uri, entity_type, id, title, path, content_hash FROM node WHERE uri = ?",
             [uri],
         ).fetchone()
         if row is None:
@@ -212,16 +234,16 @@ class GraphStore:
         self._conn.execute("DELETE FROM node WHERE uri = ?", [uri])
 
     def all_nodes(self) -> list[Node]:
-        rows = self._conn.execute("SELECT uri, kind, id, title, path, content_hash FROM node").fetchall()
+        rows = self._conn.execute("SELECT uri, entity_type, id, title, path, content_hash FROM node").fetchall()
         return [_row_to_node(r) for r in rows]
 
     def contains(self, parent_uri: str) -> list[Node]:
         """Nodes nested inside ``parent_uri`` (the inverse of ``contained_in``)."""
         rows = self._conn.execute(
             """
-            SELECT n.uri, n.kind, n.id, n.title, n.path, n.content_hash
+            SELECT n.uri, n.entity_type, n.id, n.title, n.path, n.content_hash
             FROM edge e JOIN node n ON n.uri = e.source_uri
-            WHERE e.target_uri = ? AND e.edge_kind = 'contained_in'
+            WHERE e.target_uri = ? AND e.edge_type = 'contained_in'
             """,
             [parent_uri],
         ).fetchall()
@@ -230,7 +252,7 @@ class GraphStore:
     def query_nodes(
         self,
         *,
-        kind: str | None = None,
+        entity_type: str | None = None,
         parent_uri: str | None = None,
         backlinks_of: str | None = None,
         outgoing_of: str | None = None,
@@ -256,17 +278,17 @@ class GraphStore:
                         details={"reason": "unknown_filter_field", "field": field_name, "allowed": sorted(_QUERY_WHERE_FIELDS)},
                     )
 
-        select = "SELECT n.uri, n.kind, n.id, n.title, n.path, n.content_hash FROM node n"
+        select = "SELECT n.uri, n.entity_type, n.id, n.title, n.path, n.content_hash FROM node n"
         joins: list[str] = []
         clauses: list[str] = []
         params: list[str] = []
 
         # Exactly one of parent/backlinks_of/outgoing_of drives an edge JOIN. They
         # are mutually exclusive edge shapes; combining them is neither needed nor
-        # meaningful, so the first-set wins deterministically (kind + where still AND).
+        # meaningful, so the first-set wins deterministically (type + where still AND).
         if parent_uri is not None:
             joins.append("JOIN edge e ON n.uri = e.source_uri")
-            clauses.append("e.target_uri = ? AND e.edge_kind = 'contained_in'")
+            clauses.append("e.target_uri = ? AND e.edge_type = 'contained_in'")
             params.append(parent_uri)
         elif backlinks_of is not None:
             joins.append("JOIN edge e ON n.uri = e.source_uri")
@@ -277,13 +299,15 @@ class GraphStore:
             clauses.append("e.source_uri = ?")
             params.append(outgoing_of)
 
-        if kind is not None:
-            clauses.append("n.kind = ?")
-            params.append(kind)
+        if entity_type is not None:
+            clauses.append("n.entity_type = ?")
+            params.append(entity_type)
         for field_name, value in (where or {}).items():
             # field_name is whitelist-checked above, so this identifier is safe to
-            # inline; the value still binds as a parameter.
-            clauses.append(f"n.{field_name} = ?")
+            # inline; the value still binds as a parameter. The wire key ``type``
+            # maps to the physical ``entity_type`` column (OKF wire vocabulary).
+            column = _QUERY_WHERE_COLUMN.get(field_name, field_name)
+            clauses.append(f"n.{column} = ?")
             params.append(value)
 
         sql = select
@@ -300,10 +324,10 @@ class GraphStore:
     def upsert_edge(self, edge: Edge) -> None:
         self._conn.execute(
             """
-            INSERT INTO edge (source_uri, target_uri, edge_kind, origin,
+            INSERT INTO edge (source_uri, target_uri, edge_type, origin,
                               source_span, confidence, target_name_text)
             VALUES (?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT (source_uri, edge_kind, target_uri, target_name_text) DO UPDATE SET
+            ON CONFLICT (source_uri, edge_type, target_uri, target_name_text) DO UPDATE SET
                 origin = excluded.origin,
                 source_span = excluded.source_span,
                 confidence = excluded.confidence
@@ -311,7 +335,7 @@ class GraphStore:
             [
                 edge.source_uri,
                 edge.target_uri,
-                edge.edge_kind,
+                edge.edge_type,
                 edge.origin,
                 edge.source_span,
                 edge.confidence,
@@ -327,7 +351,7 @@ class GraphStore:
     def backlinks(self, target_uri: str) -> list[Edge]:
         rows = self._conn.execute(
             """
-            SELECT source_uri, target_uri, edge_kind, origin,
+            SELECT source_uri, target_uri, edge_type, origin,
                    source_span, confidence, target_name_text
             FROM edge
             WHERE target_uri = ?
@@ -339,7 +363,7 @@ class GraphStore:
     def outgoing(self, source_uri: str) -> list[Edge]:
         rows = self._conn.execute(
             """
-            SELECT source_uri, target_uri, edge_kind, origin,
+            SELECT source_uri, target_uri, edge_type, origin,
                    source_span, confidence, target_name_text
             FROM edge
             WHERE source_uri = ?
@@ -351,7 +375,7 @@ class GraphStore:
     def broken_refs(self) -> list[Edge]:
         rows = self._conn.execute(
             """
-            SELECT source_uri, target_uri, edge_kind, origin,
+            SELECT source_uri, target_uri, edge_type, origin,
                    source_span, confidence, target_name_text
             FROM edge
             WHERE origin = 'pending'
@@ -361,17 +385,17 @@ class GraphStore:
 
     # --- RefResolver protocol (consumed by ValidationService) -------------
 
-    def resolve(self, link_text: str, source_kind: str) -> tuple[str | None, list[tuple[str, float]]]:
+    def resolve(self, link_text: str, source_type: str) -> tuple[str | None, list[tuple[str, float]]]:
         """Resolve ``link_text`` to a node URI.
 
         Two forms (ADR 0030):
 
-        1. **Canonical ``kind/id`` anchor** — when ``link_text`` parses as a valid
-           ``kind/id`` (the tail of a ``kay://entity/{kind}/{id}`` URI), bind
+        1. **Canonical ``type/id`` anchor** — when ``link_text`` parses as a valid
+           ``type/id`` (the tail of a ``kay://entity/{type}/{id}`` URI), bind
            directly to that node when it exists. This is unambiguous by
-           construction even when a bare id collides across kinds (project 152 vs
-           research 152). A ``kind/id``-shaped ref whose node does not exist falls
-           through to the bare match (so an unregistered-kind prefix behaves like a
+           construction even when a bare id collides across types (project 152 vs
+           research 152). A ``type/id``-shaped ref whose node does not exist falls
+           through to the bare match (so an unregistered-type prefix behaves like a
            plain ref).
         2. **Bare ``id``/``title``** — the id match is on the canonical numeric
            form (so ``[[085]]`` binds a node whose id is ``85``); the title match
@@ -380,14 +404,14 @@ class GraphStore:
 
         Returns ``(uri, candidates)``; ``candidates`` is non-empty only on ambiguity.
         """
-        del source_kind  # reserved for kind-scoped resolution in v0.2+
-        anchor_uri = _kind_id_anchor_uri(link_text)
+        del source_type  # reserved for type-scoped resolution in v0.2+
+        anchor_uri = _type_id_anchor_uri(link_text)
         if anchor_uri is not None:
             row = self._conn.execute("SELECT uri FROM node WHERE uri = ?", [anchor_uri]).fetchone()
             if row is not None:
                 return row[0], []
             # Valid-shaped anchor with no such node: fall through to the bare match
-            # (covers an unregistered-kind prefix that is really a plain ref/title).
+            # (covers an unregistered-type prefix that is really a plain ref/title).
         rows = self._conn.execute(
             "SELECT uri FROM node WHERE id = ? OR title = ?",
             [canonical_id(link_text), link_text],
@@ -425,7 +449,7 @@ class GraphStore:
             UPDATE edge
             SET target_uri = ?,
                 target_name_text = NULL,
-                origin = CASE WHEN edge_kind = 'frontmatter_ref' THEN 'frontmatter_ref' ELSE 'wikilink' END
+                origin = CASE WHEN edge_type = 'frontmatter_ref' THEN 'frontmatter_ref' ELSE 'wikilink' END
             WHERE source_uri = ? AND target_uri IS NULL AND target_name_text = ?
             """,
             [target_uri, source_uri, link_text],
@@ -433,14 +457,14 @@ class GraphStore:
 
 
 def _row_to_node(row: tuple) -> Node:
-    return Node(uri=row[0], kind=row[1], id=row[2], title=row[3], path=row[4], content_hash=row[5] if len(row) > 5 else None)
+    return Node(uri=row[0], entity_type=row[1], id=row[2], title=row[3], path=row[4], content_hash=row[5] if len(row) > 5 else None)
 
 
 def _row_to_edge(row: tuple) -> Edge:
     return Edge(
         source_uri=row[0],
         target_uri=row[1],
-        edge_kind=row[2],
+        edge_type=row[2],
         origin=row[3],
         source_span=row[4],
         confidence=float(row[5]) if row[5] is not None else 1.0,

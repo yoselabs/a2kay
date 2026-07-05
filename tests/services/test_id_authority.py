@@ -4,19 +4,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from a2kay.core.schema import FieldSpec, KindSchema
+from a2kay.core.schema import EntityType, FieldSpec
 from a2kay.services.graph_indexer import id_mismatches, index_vault
 from a2kay.services.graph_store import GraphStore
 
 
-def _schemas() -> dict[str, KindSchema]:
+def _schemas() -> dict[str, EntityType]:
     return {
-        "project": KindSchema(
+        "project": EntityType(
             name="project",
             file_pattern="Projects/{id}-{slug}/README.md",
             fields=(FieldSpec(name="id", required=True), FieldSpec(name="title")),
         ),
-        "note": KindSchema(name="note", file_pattern="Notes/{slug}.md"),
+        "note": EntityType(name="note", file_pattern="Notes/{slug}.md"),
     }
 
 
@@ -67,7 +67,7 @@ def test_folder_renumber_changes_identity(tmp_path: Path) -> None:
 
 
 def test_light_kind_without_frontmatter_id_uses_path(tmp_path: Path) -> None:
-    _write(tmp_path / "Notes" / "idea.md", "kind: note\ntitle: Idea\n")
+    _write(tmp_path / "Notes" / "idea.md", "type: note\ntitle: Idea\n")
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _schemas(), store)
         # No path {id} and no frontmatter id → derived from the path (slug).

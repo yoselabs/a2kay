@@ -3,12 +3,12 @@
 Per ADR 0006/0008, every router that writes goes through the same validator
 instance. The service exposes:
 
-- ``validate_entity(kind, frontmatter, body)`` — schema-level checks.
+- ``validate_entity(entity_type, frontmatter, body)`` — schema-level checks.
 - ``validate_refs(entity)`` — link-level checks; requires a ``RefResolver``.
 - ``resolve_pending(target)`` — promote pending edges when a target appears.
 - ``validate_vault(filter?)`` — fan out over the whole vault.
 
-The service holds an in-memory ``dict[str, KindSchema]`` and a ``RefResolver``
+The service holds an in-memory ``dict[str, EntityType]`` and a ``RefResolver``
 protocol; the graph index (Group 4) implements the resolver. Routers only see
 the methods above — never instantiate validators directly.
 """
@@ -29,7 +29,7 @@ from a2kay.core import file_pattern as fp
 from a2kay.core import frontmatter_io
 from a2kay.core.field_schema import field_schema, format_checker
 from a2kay.core.links import WIKILINK_RE
-from a2kay.core.schema import CheckName, KindSchema, Severity, infer_shape
+from a2kay.core.schema import CheckName, EntityType, Severity, infer_shape
 
 DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "required_field": "warn",
@@ -39,6 +39,7 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "schema_drift": "warn",
     "frontmatter_parse": "block",  # always block, per spec
     "id_mismatch": "warn",  # path vs frontmatter id disagreement (ADR 0026); ratchet posture
+    "type_mismatch": "warn",  # path vs frontmatter type disagreement (okf-type-rename); mirrors id_mismatch
     "schema_shape_mismatch": "warn",  # declared shape ≠ file_pattern's implied shape (D-2); authoring error
 }
 ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
@@ -99,13 +100,11 @@ def write_baseline(path: Path, mapping: dict[str, list[str]]) -> None:
 
 
 @dataclass(frozen=True)
-class Warning:
-    check: CheckName
-    reason: str
+class Finding:
+    """A single validation finding (``check`` + ``reason``). Severity is not carried
+    here — it is the bucket a finding lands in on a :class:`ValidationResult`
+    (``warnings`` vs ``errors``) that grades it (glossary: Finding)."""
 
-
-@dataclass(frozen=True)
-class Error:
     check: CheckName
     reason: str
 
@@ -113,8 +112,8 @@ class Error:
 @dataclass(frozen=True)
 class ValidationResult:
     severity: Severity | None  # None means "ok"
-    warnings: tuple[Warning, ...] = ()
-    errors: tuple[Error, ...] = ()
+    warnings: tuple[Finding, ...] = ()
+    errors: tuple[Finding, ...] = ()
 
     @property
     def is_ok(self) -> bool:
@@ -125,7 +124,7 @@ class ValidationResult:
         return self.severity == "block"
 
 
-BrokenRefReason = str  # "not_found" | "scope_denied" | "wrong_kind"
+BrokenRefReason = str  # "not_found" | "scope_denied" | "wrong_type"
 
 
 @dataclass(frozen=True)
@@ -142,7 +141,7 @@ class EntityRef:
     """Minimal entity shape consumed by validate_refs / resolve_pending."""
 
     uri: str
-    kind: str
+    entity_type: str
     id: str
     body: str = ""
 
@@ -150,12 +149,12 @@ class EntityRef:
 class RefResolver(Protocol):
     """Implemented by GraphStore in Group 4.
 
-    ``resolve(link_text, source_kind)`` returns ``(uri, candidates)``:
+    ``resolve(link_text, source_type)`` returns ``(uri, candidates)``:
     - ``uri``: exact-id match's URI if unambiguous, else ``None``.
     - ``candidates``: list of (uri, score) for ambiguous / fuzzy matches.
     """
 
-    def resolve(self, link_text: str, source_kind: str) -> tuple[str | None, list[tuple[str, float]]]: ...
+    def resolve(self, link_text: str, source_type: str) -> tuple[str | None, list[tuple[str, float]]]: ...
 
     def list_pending_for(self, target_name_text: str) -> list[str]:
         """Return source URIs of edges currently pending resolution to this name."""
@@ -168,7 +167,7 @@ class RefResolver(Protocol):
 
 @dataclass
 class VaultReport:
-    by_entity: dict[str, list[Warning]] = field(default_factory=dict)
+    by_entity: dict[str, list[Finding]] = field(default_factory=dict)
     broken_refs: list[BrokenRef] = field(default_factory=list)
     summary: dict[str, int] = field(default_factory=dict)
 
@@ -177,10 +176,10 @@ class VaultReport:
 class SchemaFinding:
     """A structural problem with a *schema* (not an entity), surfaced by the
     ontology consistency checks (ADR 0027 D-5/D-6). ``check`` is one of
-    ``"composition_unknown_kind"`` | ``"pattern_cardinality_mismatch"``.
+    ``"composition_unknown_type"`` | ``"pattern_cardinality_mismatch"``.
     """
 
-    kind: str
+    entity_type: str
     check: str
     reason: str
 
@@ -188,17 +187,17 @@ class SchemaFinding:
 # --- schema (ontology) consistency checks -------------------------------------
 
 
-def _child_cardinality_class(child_kind: str, schemas: Iterable[KindSchema]) -> str | None:
-    """Return ``"1"`` | ``"n"`` for a child kind's max cardinality across all
-    parents whose composition includes it, or ``None`` when no kind composes it
-    (a top-level kind has no child-cardinality rule)."""
+def _child_cardinality_class(child_type: str, schemas: Iterable[EntityType]) -> str | None:
+    """Return ``"1"`` | ``"n"`` for a child type's max cardinality across all
+    parents whose composition includes it, or ``None`` when no type composes it
+    (a top-level type has no child-cardinality rule)."""
     found = False
     is_many = False
     for schema in schemas:
         comp = schema.composition()
-        if child_kind in comp:
+        if child_type in comp:
             found = True
-            _mn, mx, _rel = comp[child_kind]
+            _mn, mx, _rel = comp[child_type]
             if mx is None or mx > 1:
                 is_many = True
     if not found:
@@ -206,18 +205,18 @@ def _child_cardinality_class(child_kind: str, schemas: Iterable[KindSchema]) -> 
     return "n" if is_many else "1"
 
 
-def check_composition_targets(schema: KindSchema, known_kinds: frozenset[str]) -> list[str]:
-    """Reasons for composition entries naming a kind that is not registered."""
+def check_composition_targets(schema: EntityType, known_types: frozenset[str]) -> list[str]:
+    """Reasons for composition entries naming a type that is not registered."""
     return [
-        f"composition_unknown_kind:{rel}->{child}" for child, (_mn, _mx, rel) in schema.composition().items() if child not in known_kinds
+        f"composition_unknown_type:{rel}->{child}" for child, (_mn, _mx, rel) in schema.composition().items() if child not in known_types
     ]
 
 
-def check_pattern_shape(schema: KindSchema, all_schemas: list[KindSchema]) -> list[str]:
-    """Reasons for a ``file_pattern`` inconsistent with the kind's child cardinality.
+def check_pattern_shape(schema: EntityType, all_schemas: list[EntityType]) -> list[str]:
+    """Reasons for a ``file_pattern`` inconsistent with the type's child cardinality.
 
     A card-``n`` child MUST have a grouping folder segment under ``{parent_path}``;
-    a card-``1`` child MUST sit flat (no per-kind folder). Kinds that are not a
+    a card-``1`` child MUST sit flat (no per-type folder). Types that are not a
     child of anything (top-level) are exempt. Design D-5.
     """
     klass = _child_cardinality_class(schema.name, all_schemas)
@@ -236,7 +235,7 @@ def check_pattern_shape(schema: KindSchema, all_schemas: list[KindSchema]) -> li
     return reasons
 
 
-def check_shape_mismatch(schema: KindSchema) -> list[str]:
+def check_shape_mismatch(schema: EntityType) -> list[str]:
     """Reasons for a declared ``shape`` disagreeing with its ``file_pattern`` (D-2).
 
     Only fires when ``shape`` is DECLARED (not ``None``). A declared shape MUST
@@ -253,25 +252,25 @@ def check_shape_mismatch(schema: KindSchema) -> list[str]:
     return [f"schema_shape_mismatch:declared={schema.shape} inferred={inferred}"]
 
 
-def schema_findings(schemas: dict[str, KindSchema]) -> list[SchemaFinding]:
+def schema_findings(schemas: dict[str, EntityType]) -> list[SchemaFinding]:
     """Whole-set ontology consistency findings (composition targets + pattern shape + shape↔pattern)."""
     known = frozenset(schemas)
     all_list = list(schemas.values())
     findings: list[SchemaFinding] = []
     for name, schema in schemas.items():
         for reason in check_composition_targets(schema, known):
-            findings.append(SchemaFinding(kind=name, check="composition_unknown_kind", reason=reason))  # noqa: PERF401
+            findings.append(SchemaFinding(entity_type=name, check="composition_unknown_type", reason=reason))  # noqa: PERF401
         for reason in check_pattern_shape(schema, all_list):
-            findings.append(SchemaFinding(kind=name, check="pattern_cardinality_mismatch", reason=reason))  # noqa: PERF401
+            findings.append(SchemaFinding(entity_type=name, check="pattern_cardinality_mismatch", reason=reason))  # noqa: PERF401
         for reason in check_shape_mismatch(schema):
-            findings.append(SchemaFinding(kind=name, check="schema_shape_mismatch", reason=reason))  # noqa: PERF401
+            findings.append(SchemaFinding(entity_type=name, check="schema_shape_mismatch", reason=reason))  # noqa: PERF401
     return findings
 
 
 # --- check engines ------------------------------------------------------------
 
 
-def _severity_for(check: CheckName, schema: KindSchema | None) -> Severity:
+def _severity_for(check: CheckName, schema: EntityType | None) -> Severity:
     if check in ALWAYS_BLOCK:
         return "block"
     if schema and check in schema.validation_overrides:
@@ -279,11 +278,11 @@ def _severity_for(check: CheckName, schema: KindSchema | None) -> Severity:
     return DEFAULT_SEVERITY[check]
 
 
-def _check_required_fields(schema: KindSchema, frontmatter: dict[str, Any]) -> list[tuple[CheckName, str]]:
+def _check_required_fields(schema: EntityType, frontmatter: dict[str, Any]) -> list[tuple[CheckName, str]]:
     return [("required_field", f"missing:{f.name}") for f in schema.fields if f.required and f.name not in frontmatter]
 
 
-def _check_required_relations(schema: KindSchema, frontmatter: dict[str, Any]) -> list[tuple[CheckName, str]]:
+def _check_required_relations(schema: EntityType, frontmatter: dict[str, Any]) -> list[tuple[CheckName, str]]:
     return [
         ("required_relation", f"missing:{rel.name}")
         for rel in schema.required_relations
@@ -343,13 +342,13 @@ class ValidationService:
 
     def __init__(
         self,
-        schemas: dict[str, KindSchema] | None = None,
+        schemas: dict[str, EntityType] | None = None,
         ref_resolver: RefResolver | None = None,
         baseline_path: Path | None = None,
     ) -> None:
-        self._schemas: dict[str, KindSchema] = dict(schemas or {})
+        self._schemas: dict[str, EntityType] = dict(schemas or {})
         self._ref_resolver: RefResolver | None = ref_resolver
-        # Per-kind compiled field validators (built lazily, invalidated on (de)register).
+        # Per-type compiled field validators (built lazily, invalidated on (de)register).
         self._validator_cache: dict[str, Validator] = {}
         # Ratchet baseline path (D-2): read-only during gating; the seed verb (D-3)
         # is the only writer. ``None`` disables grandfathering (everything is new).
@@ -357,16 +356,16 @@ class ValidationService:
 
     # --- registration & DI -------------------------------------------------
 
-    def register(self, schema: KindSchema) -> None:
-        """Register or replace a kind schema."""
+    def register(self, schema: EntityType) -> None:
+        """Register or replace a type schema."""
         self._schemas[schema.name] = schema
         self._validator_cache.pop(schema.name, None)
 
-    def deregister(self, kind: str) -> None:
-        self._schemas.pop(kind, None)
-        self._validator_cache.pop(kind, None)
+    def deregister(self, entity_type: str) -> None:
+        self._schemas.pop(entity_type, None)
+        self._validator_cache.pop(entity_type, None)
 
-    def _field_validator(self, schema: KindSchema) -> Validator:
+    def _field_validator(self, schema: EntityType) -> Validator:
         """Cached JSON Schema validator compiled from ``schema.fields`` (with format checker)."""
         cached = self._validator_cache.get(schema.name)
         if cached is None:
@@ -374,21 +373,29 @@ class ValidationService:
             self._validator_cache[schema.name] = cached
         return cached
 
-    def schema_for(self, kind: str) -> KindSchema | None:
-        return self._schemas.get(kind)
+    def schema_for(self, entity_type: str) -> EntityType | None:
+        return self._schemas.get(entity_type)
+
+    def schemas(self) -> dict[str, EntityType]:
+        """A copy of the registered schemas, keyed by type name.
+
+        Used by whole-vault checks that need pure path→type inference across the
+        full ontology (e.g. the ``type_mismatch`` sweep), not a single lookup.
+        """
+        return dict(self._schemas)
 
     def set_ref_resolver(self, resolver: RefResolver) -> None:
         """Group 4 wires the graph-backed resolver via this hook."""
         self._ref_resolver = resolver
 
-    def severity_for(self, check: CheckName, kind: str) -> Severity:
-        """Resolved severity for ``check`` on ``kind`` (per-kind override else default).
+    def severity_for(self, check: CheckName, entity_type: str) -> Severity:
+        """Resolved severity for ``check`` on ``entity_type`` (per-type override else default).
 
         Public wrapper over the internal policy so vault-level findings (e.g. the
         id-mismatch surfaced by ``validate_vault``, which is computed from graph
-        nodes, not ``validate_entity``) still honor a kind's ``validation_overrides``.
+        nodes, not ``validate_entity``) still honor a type's ``validation_overrides``.
         """
-        return _severity_for(check, self._schemas.get(kind))
+        return _severity_for(check, self._schemas.get(entity_type))
 
     def schema_consistency_findings(self) -> list[SchemaFinding]:
         """Whole-ontology composition/pattern findings over the registered schemas
@@ -410,19 +417,19 @@ class ValidationService:
         """
         return check in self._baseline().get(path, ())
 
-    def _resolve_kind(self, rel_path: str, frontmatter: dict[str, Any]) -> str | None:
-        """Resolve a vault-relative path + frontmatter to a kind name.
+    def _resolve_type(self, rel_path: str, frontmatter: dict[str, Any]) -> str | None:
+        """Resolve a vault-relative path + frontmatter to a type name.
 
-        Uses the shared ``file_pattern.identify_kind`` rule (the single source of
+        Uses the shared ``file_pattern.identify_type`` rule (the single source of
         truth the indexer and search index also use, so the gate can never drift
         from them). When no pattern matches, fall back to a declared frontmatter
-        ``kind`` so the gate can still validate an off-pattern file that names a
-        known kind.
+        ``type`` so the gate can still validate an off-pattern file that names a
+        known type.
         """
-        identified = fp.identify_kind(rel_path, frontmatter, self._schemas)
+        identified = fp.identify_type(rel_path, frontmatter, self._schemas)
         if identified is not None:
             return identified[0]
-        declared = frontmatter.get("kind")
+        declared = frontmatter.get("type")
         return declared if isinstance(declared, str) else None
 
     def block_checks(self, rel_path: str, vault_root: Path) -> list[str]:
@@ -438,8 +445,8 @@ class ValidationService:
         """Block-severity check names for a single on-disk node (no baseline filter).
 
         Reads the file FROM DISK so an out-of-band edit is seen. An unparseable
-        frontmatter is a ``frontmatter_parse`` block (ALWAYS_BLOCK). A kind that
-        cannot be resolved falls through to ``validate_entity``'s unknown-kind path.
+        frontmatter is a ``frontmatter_parse`` block (ALWAYS_BLOCK). A type that
+        cannot be resolved falls through to ``validate_entity``'s unknown-type path.
         """
         try:
             doc = frontmatter_io.read(vault_root / rel_path)
@@ -447,16 +454,16 @@ class ValidationService:
             return ["frontmatter_parse"]
         except OSError:
             return []
-        kind = self._resolve_kind(rel_path, doc.frontmatter)
-        if kind is None:
+        entity_type = self._resolve_type(rel_path, doc.frontmatter)
+        if entity_type is None:
             return []
-        result = self.validate_entity(kind, doc.frontmatter, doc.body)
+        result = self.validate_entity(entity_type, doc.frontmatter, doc.body)
         return [e.check for e in result.errors]
 
     def gate(self, paths: list[str], *, vault_root: Path) -> list[GateViolation]:
         """Evaluate ``paths`` for NEW block-severity violations (D-1/D-2).
 
-        For each vault-relative path: read from disk, resolve kind, run
+        For each vault-relative path: read from disk, resolve type, run
         ``validate_entity``, keep only block-severity results, and drop any pair
         already grandfathered by the baseline. Warn-severity is never returned.
         """
@@ -473,23 +480,23 @@ class ValidationService:
 
     def validate_entity(
         self,
-        kind: str,
+        entity_type: str,
         frontmatter: dict[str, Any],
         body: str,
     ) -> ValidationResult:
         del body  # reserved for body-level checks (Group 9 conversion fidelity, etc.)
-        schema = self._schemas.get(kind)
-        warnings: list[Warning] = []
-        errors: list[Error] = []
+        schema = self._schemas.get(entity_type)
+        warnings: list[Finding] = []
+        errors: list[Finding] = []
 
         if schema is None:
-            # Unknown kind: accept-and-flag (spec: validation-service requirement #8).
+            # Unknown type: accept-and-flag (spec: validation-service requirement #8).
             sev = _severity_for("schema_drift", None)
-            reason = f"unknown_kind:{kind}"
+            reason = f"unknown_type:{entity_type}"
             if sev == "block":
-                errors.append(Error(check="schema_drift", reason=reason))
+                errors.append(Finding(check="schema_drift", reason=reason))
             else:
-                warnings.append(Warning(check="schema_drift", reason=reason))
+                warnings.append(Finding(check="schema_drift", reason=reason))
             return ValidationResult(severity=sev, warnings=tuple(warnings), errors=tuple(errors))
 
         findings = [
@@ -499,9 +506,9 @@ class ValidationService:
         ]
         for check, reason in findings:
             if _severity_for(check, schema) == "block":
-                errors.append(Error(check=check, reason=reason))
+                errors.append(Finding(check=check, reason=reason))
             else:
-                warnings.append(Warning(check=check, reason=reason))
+                warnings.append(Finding(check=check, reason=reason))
 
         severity: Severity | None
         if errors:
@@ -519,7 +526,7 @@ class ValidationService:
             return []
         broken: list[BrokenRef] = []
         for position, link_text in _iter_wikilinks(entity.body):
-            uri, candidates = self._ref_resolver.resolve(link_text, entity.kind)
+            uri, candidates = self._ref_resolver.resolve(link_text, entity.entity_type)
             if uri is not None:
                 continue
             reason: BrokenRefReason = "not_found"
@@ -559,18 +566,18 @@ class ValidationService:
         entities: Iterable[tuple[str, dict[str, Any], str]],
         refs: Iterable[EntityRef] = (),
     ) -> VaultReport:
-        """Aggregate over ``entities`` (kind, frontmatter, body triples).
+        """Aggregate over ``entities`` (type, frontmatter, body triples).
 
         ``refs`` is a separate iterable because ref-checks need the body +
         URI; callers pass both views to amortize the vault scan.
         """
         report = VaultReport()
-        for kind, fm, body in entities:
-            result = self.validate_entity(kind, fm, body)
+        for entity_type, fm, body in entities:
+            result = self.validate_entity(entity_type, fm, body)
             entity_id = str(fm.get("id", "?"))
-            uri_key = f"kay://entity/{kind}/{entity_id}"
+            uri_key = f"kay://entity/{entity_type}/{entity_id}"
             if result.warnings or result.errors:
-                report.by_entity[uri_key] = list(result.warnings) + [Warning(check=e.check, reason=e.reason) for e in result.errors]
+                report.by_entity[uri_key] = list(result.warnings) + [Finding(check=e.check, reason=e.reason) for e in result.errors]
             for w in result.warnings:
                 report.summary[w.check] = report.summary.get(w.check, 0) + 1
             for e in result.errors:
@@ -600,14 +607,13 @@ __all__ = [
     "Baseline",
     "BrokenRef",
     "EntityRef",
-    "Error",
+    "Finding",
     "GateViolation",
     "RefResolver",
     "SchemaFinding",
     "ValidationResult",
     "ValidationService",
     "VaultReport",
-    "Warning",
     "check_composition_targets",
     "check_pattern_shape",
     "check_shape_mismatch",

@@ -1,4 +1,4 @@
-"""Compile a kind's ``FieldSpec`` list to a JSON Schema for field-value validation.
+"""Compile a type's ``FieldSpec`` list to a JSON Schema for field-value validation.
 
 Change 2 (`jsonschema-field-validation`, design D-1/D-2): the authored shape stays
 ``FieldSpec`` (terse YAML, keeps ADR 0022 form metadata); this module compiles it to
@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from a2kay.core.schema import FieldSpec
 
 # Fixed type-token → JSON Schema fragment. ``ALLOWED_TYPE_TOKENS`` is the meta-schema's
-# allowed set (a kind declaring any other token is malformed).
+# allowed set (a type declaring any other token is malformed).
 _TYPE_MAP: dict[str, dict[str, Any]] = {
     "string": {"type": "string"},
     "int": {"type": "integer"},
@@ -73,7 +73,7 @@ def _property_schema(field: FieldSpec) -> dict[str, Any]:
 def field_schema(fields: Iterable[FieldSpec]) -> dict[str, Any]:
     """Compile ``fields`` to a JSON Schema object.
 
-    Undeclared properties are allowed (frontmatter carries id/kind/title/tags and
+    Undeclared properties are allowed (frontmatter carries id/type/title/tags and
     other keys the ontology does not model as fields). Only declared fields are typed.
     """
     properties: dict[str, Any] = {}

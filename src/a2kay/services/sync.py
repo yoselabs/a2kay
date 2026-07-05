@@ -28,7 +28,7 @@ from a2kay.core.typed_errors import GitError, SyncConflictError, SyncValidationE
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
-    from a2kay.core.schema import KindSchema
+    from a2kay.core.schema import EntityType
     from a2kay.core.write_guard import WriteGuard
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.validation import GateViolation
@@ -157,20 +157,20 @@ def _show_stage(vault: Path, stage: int, rel: str) -> str:
     return run_git(vault, "show", f":{stage}:{rel}", check=False)
 
 
-def path_to_node(rel: str, schemas: dict[str, KindSchema], graph: GraphStore) -> dict[str, str] | None:
+def path_to_node(rel: str, schemas: dict[str, EntityType], graph: GraphStore) -> dict[str, str] | None:
     """Resolve a vault-relative path to a node identity (graph first, pattern fallback)."""
     for n in graph.all_nodes():
         if n.path == rel:
-            return {"kind": n.kind, "id": n.id, "uri": n.uri}
+            return {"type": n.entity_type, "id": n.id, "uri": n.uri}
     for name, schema in schemas.items():
         caps = fp.reverse_match(schema.file_pattern, rel)
         if caps is not None:
             eid = caps.get("id", "")
-            return {"kind": name, "id": eid, "uri": str(kay_uri.build(name, eid)) if eid else ""}
+            return {"type": name, "id": eid, "uri": str(kay_uri.build(name, eid)) if eid else ""}
     return None
 
 
-def _classify_conflicts(vault: Path, paths: list[str], schemas: dict[str, KindSchema], graph: GraphStore) -> SyncConflictError:
+def _classify_conflicts(vault: Path, paths: list[str], schemas: dict[str, EntityType], graph: GraphStore) -> SyncConflictError:
     nodes: list[dict[str, Any]] = []
     files: list[str] = []
     for rel in paths:
@@ -192,11 +192,11 @@ def _dirty_rels(vault: Path) -> list[str]:
     return [ln[3:].strip() for ln in out.splitlines() if ln.strip()]
 
 
-def _dirty_nodes(vault: Path, schemas: dict[str, KindSchema], graph: GraphStore) -> list[dict[str, str]]:
+def _dirty_nodes(vault: Path, schemas: dict[str, EntityType], graph: GraphStore) -> list[dict[str, str]]:
     return [n for n in (path_to_node(r, schemas, graph) for r in _dirty_rels(vault)) if n is not None]
 
 
-def _dirty_entity_paths(vault: Path, schemas: dict[str, KindSchema], graph: GraphStore) -> list[str]:
+def _dirty_entity_paths(vault: Path, schemas: dict[str, EntityType], graph: GraphStore) -> list[str]:
     """Vault-relative paths of dirty files that resolve to an entity node.
 
     The sync-gate evaluates exactly these (non-entity dirt — attachments, config —
@@ -213,7 +213,7 @@ async def synchronize(
     vault: Path,
     *,
     mode: str,
-    schemas: dict[str, KindSchema],
+    schemas: dict[str, EntityType],
     graph: GraphStore,
     reconcile: Callable[[], Awaitable[Any]],
     write_guard: WriteGuard,
@@ -290,7 +290,7 @@ async def synchronize(
     return result
 
 
-def _run_gate(vault: Path, schemas: dict[str, KindSchema], graph: GraphStore, gate: SyncGate | None) -> None:
+def _run_gate(vault: Path, schemas: dict[str, EntityType], graph: GraphStore, gate: SyncGate | None) -> None:
     """Run the sync-gate over the dirty entity paths; raise on any new violation (D-1).
 
     No gate injected or no dirty entity nodes → nothing to gate. A non-empty result
@@ -310,7 +310,7 @@ def _run_gate(vault: Path, schemas: dict[str, KindSchema], graph: GraphStore, ga
         )
 
 
-def _push_with_retry(vault: Path, schemas: dict[str, KindSchema], graph: GraphStore) -> None:
+def _push_with_retry(vault: Path, schemas: dict[str, EntityType], graph: GraphStore) -> None:
     """Push; on a non-fast-forward rejection re-pull + re-push, bounded."""
     for attempt in range(_PUSH_RETRIES + 1):
         try:

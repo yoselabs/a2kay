@@ -12,9 +12,9 @@ def test_build_and_str_roundtrip() -> None:
     assert str(u) == "kay://entity/project/P136"
 
 
-def test_parse_extracts_kind_and_id() -> None:
+def test_parse_extracts_type_and_id() -> None:
     u = uri.parse("kay://entity/research/R136")
-    assert u.kind == "research"
+    assert u.entity_type == "research"
     assert u.id == "R136"
 
 
@@ -23,7 +23,7 @@ def test_parse_extracts_kind_and_id() -> None:
     [
         "kay://other/project/P136",
         "http://entity/project/P136",
-        "kay://entity/Project/P136",  # uppercase kind not allowed
+        "kay://entity/Project/P136",  # uppercase type not allowed
         "kay://entity/project/",
         "kay://entity//P136",
         "",
@@ -37,4 +37,4 @@ def test_parse_rejects_bad_input(bad: str) -> None:
 def test_dataclass_is_frozen() -> None:
     u = uri.build("note", "n1")
     with pytest.raises(FrozenInstanceError):
-        u.kind = "other"  # type: ignore[misc]
+        u.entity_type = "other"  # type: ignore[misc]

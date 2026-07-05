@@ -1,24 +1,24 @@
 from __future__ import annotations
 
-from a2kay.core.schema import FieldSpec, KindSchema, RelationSpec
+from a2kay.core.schema import EntityType, FieldSpec, RelationSpec
 from a2kay.services.validation import (
     BrokenRef,
     EntityRef,
+    Finding,
     RefResolver,
     ValidationService,
-    Warning,
 )
 
 
-def _project_schema(**overrides) -> KindSchema:
-    return KindSchema(
+def _project_schema(**overrides) -> EntityType:
+    return EntityType(
         name="project",
         file_pattern="Projects/{id}-{slug}/README.md",
         fields=(
             FieldSpec(name="id", type="string", required=True),
             FieldSpec(name="title", type="string", required=True),
         ),
-        required_relations=(RelationSpec(name="timeline", kind="timeline", cardinality="1"),),
+        required_relations=(RelationSpec(name="timeline", entity_type="timeline", cardinality="1"),),
         validation_overrides=overrides,
     )
 
@@ -40,11 +40,11 @@ def test_missing_required_field_warns_by_default() -> None:
     svc.register(_project_schema())
     res = svc.validate_entity("project", {"id": "p1", "timeline": "t1"}, body="")
     assert res.severity == "warn"
-    assert Warning(check="required_field", reason="missing:title") in res.warnings
+    assert Finding(check="required_field", reason="missing:title") in res.warnings
     assert res.errors == ()
 
 
-def test_per_kind_override_escalates_required_field_to_block() -> None:
+def test_per_type_override_escalates_required_field_to_block() -> None:
     svc = ValidationService()
     svc.register(_project_schema(required_field="block"))
     res = svc.validate_entity("project", {"id": "p1", "timeline": "t1"}, body="")
@@ -60,11 +60,11 @@ def test_missing_required_relation_warns() -> None:
     assert any(w.check == "required_relation" and w.reason == "missing:timeline" for w in res.warnings)
 
 
-def test_unknown_kind_is_schema_drift_warn_not_block() -> None:
+def test_unknown_type_is_schema_drift_warn_not_block() -> None:
     svc = ValidationService()
     res = svc.validate_entity("super_secret", {"id": "x"}, body="")
     assert res.severity == "warn"
-    assert any(w.check == "schema_drift" and "unknown_kind" in w.reason for w in res.warnings)
+    assert any(w.check == "schema_drift" and "unknown_type" in w.reason for w in res.warnings)
 
 
 class _StubResolver:
@@ -90,7 +90,7 @@ class _StubResolver:
 def test_validate_refs_returns_empty_when_all_resolved() -> None:
     resolver = _StubResolver(known={"globex": "kay://entity/company/globex"})
     svc = ValidationService(ref_resolver=resolver)
-    entity = EntityRef(uri="kay://entity/note/n1", kind="note", id="n1", body="see [[globex]] today")
+    entity = EntityRef(uri="kay://entity/note/n1", entity_type="note", id="n1", body="see [[globex]] today")
     assert svc.validate_refs(entity) == []
 
 
@@ -100,7 +100,7 @@ def test_validate_refs_flags_unresolved_with_suggestions() -> None:
         candidates={"Globex": [("kay://entity/company/globex", 0.9)]},
     )
     svc = ValidationService(ref_resolver=resolver)
-    entity = EntityRef(uri="kay://entity/note/n1", kind="note", id="n1", body="hi [[Globex]] x")
+    entity = EntityRef(uri="kay://entity/note/n1", entity_type="note", id="n1", body="hi [[Globex]] x")
     broken = svc.validate_refs(entity)
     assert len(broken) == 1
     assert broken[0].link_text == "Globex"
@@ -120,7 +120,7 @@ def test_validate_refs_ambiguous_stays_pending() -> None:
         },
     )
     svc = ValidationService(ref_resolver=resolver)
-    entity = EntityRef(uri="kay://entity/note/n1", kind="note", id="n1", body="[[globex]]")
+    entity = EntityRef(uri="kay://entity/note/n1", entity_type="note", id="n1", body="[[globex]]")
     broken = svc.validate_refs(entity)
     assert len(broken) == 1
     assert set(broken[0].suggested_targets) == {
@@ -133,7 +133,7 @@ def test_resolve_pending_promotes_matching_target() -> None:
     resolver = _StubResolver(known={})
     resolver.pending = {"globex": ["kay://entity/note/n1", "kay://entity/adr/0001"]}
     svc = ValidationService(ref_resolver=resolver)
-    new_target = EntityRef(uri="kay://entity/company/globex", kind="company", id="globex", body="")
+    new_target = EntityRef(uri="kay://entity/company/globex", entity_type="company", id="globex", body="")
     promoted = svc.resolve_pending(new_target)
     assert promoted == 2
     assert len(resolver.promoted) == 2

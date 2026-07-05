@@ -2,28 +2,28 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from a2kay.core.schema import FieldSpec, KindSchema, RelationSpec
-from a2kay.services.graph_indexer import _identify_kind, index_vault
+from a2kay.core.schema import EntityType, FieldSpec, RelationSpec
+from a2kay.services.graph_indexer import _identify_type, index_vault
 from a2kay.services.graph_store import GraphStore
 
 
-def _schemas() -> dict[str, KindSchema]:
+def _schemas() -> dict[str, EntityType]:
     return {
-        "project": KindSchema(
+        "project": EntityType(
             name="project",
             file_pattern="Projects/{id}-{slug}/README.md",
             fields=(FieldSpec(name="id", required=True), FieldSpec(name="title")),
-            required_relations=(RelationSpec(name="timeline", kind="timeline", cardinality="1"),),
+            required_relations=(RelationSpec(name="timeline", entity_type="timeline", cardinality="1"),),
         ),
-        "timeline": KindSchema(
+        "timeline": EntityType(
             name="timeline",
             file_pattern="{parent_path}/timeline.md",
         ),
-        "adr": KindSchema(
+        "adr": EntityType(
             name="adr",
             file_pattern="{parent_path}/decisions/{n:04}-{slug}.md",
         ),
-        "note": KindSchema(
+        "note": EntityType(
             name="note",
             file_pattern="Notes/{slug}.md",
         ),
@@ -101,7 +101,7 @@ def test_resolve_pending_after_new_target_added(tmp_path: Path) -> None:
 
 
 def test_files_outside_known_patterns_are_skipped(tmp_path: Path) -> None:
-    _write(tmp_path / "Untitled.md", "id: u\n")  # no matching kind
+    _write(tmp_path / "Untitled.md", "id: u\n")  # no matching type
     with GraphStore.open(":memory:") as store:
         stats = index_vault(tmp_path, _schemas(), store)
         assert stats.nodes_upserted == 0
@@ -136,17 +136,17 @@ def test_distilled_overlays_are_skipped(tmp_path: Path) -> None:
         assert not any(e.target_name_text == "somewhere" for e in store.broken_refs())
 
 
-def test_identify_kind_is_deterministic_most_specific(tmp_path: Path) -> None:
+def test_identify_type_is_deterministic_most_specific(tmp_path: Path) -> None:
     # Bug E: two patterns both match `Items/7-thing.md` and there is no deciding
-    # frontmatter `kind`. The more specific pattern (more literal chars) must win
+    # frontmatter `type`. The more specific pattern (more literal chars) must win
     # regardless of schema registration (dict) order.
-    loose = KindSchema(name="loose", file_pattern="Items/{slug}.md")  # 'Items/.md' = 9 literal chars
-    tight = KindSchema(name="tight", file_pattern="Items/{id}-{slug}.md")  # 'Items/-.md' = 10 literal chars
+    loose = EntityType(name="loose", file_pattern="Items/{slug}.md")  # 'Items/.md' = 9 literal chars
+    tight = EntityType(name="tight", file_pattern="Items/{id}-{slug}.md")  # 'Items/-.md' = 10 literal chars
     path = "Items/7-thing.md"
 
     for schemas in ({"loose": loose, "tight": tight}, {"tight": tight, "loose": loose}):
-        result = _identify_kind(path, {}, schemas)
+        result = _identify_type(path, {}, schemas)
         assert result is not None
-        kind, captures = result
-        assert kind == "tight"
+        type_name, captures = result
+        assert type_name == "tight"
         assert captures == {"id": "7", "slug": "thing"}

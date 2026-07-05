@@ -7,7 +7,7 @@ sit on top.
 
 The installer is idempotent: existing files are NOT overwritten by default.
 Use ``force=True`` to refresh the bootstrap pack (rare; the supported path is
-``ontology.update(kind=...)``).
+``ontology.update(type=...)``).
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
 
-BOOTSTRAP_KIND_NAMES: tuple[str, ...] = (
+BOOTSTRAP_TYPE_NAMES: tuple[str, ...] = (
     "note",
     "project",
     "research",
@@ -63,22 +63,22 @@ def install_bootstrap(
     copied: list[str] = []
     skipped: list[str] = []
 
-    for kind in BOOTSTRAP_KIND_NAMES:
-        yaml_src = src / "ontology" / f"{kind}.yml"
-        yaml_dst = target_ontology / f"{kind}.yml"
+    for entity_type in BOOTSTRAP_TYPE_NAMES:
+        yaml_src = src / "ontology" / f"{entity_type}.yml"
+        yaml_dst = target_ontology / f"{entity_type}.yml"
         if yaml_dst.exists() and not force:
-            skipped.append(f"ontology/{kind}.yml")
+            skipped.append(f"ontology/{entity_type}.yml")
         else:
             shutil.copyfile(yaml_src, yaml_dst)
-            copied.append(f"ontology/{kind}.yml")
+            copied.append(f"ontology/{entity_type}.yml")
 
-        tpl_src = src / "templates" / f"{kind}.md"
-        tpl_dst = target_templates / f"{kind}.md"
+        tpl_src = src / "templates" / f"{entity_type}.md"
+        tpl_dst = target_templates / f"{entity_type}.md"
         if tpl_dst.exists() and not force:
-            skipped.append(f"templates/{kind}.md")
+            skipped.append(f"templates/{entity_type}.md")
         else:
             shutil.copyfile(tpl_src, tpl_dst)
-            copied.append(f"templates/{kind}.md")
+            copied.append(f"templates/{entity_type}.md")
 
     target_jobs = layout.jobs_dir
     target_jobs.mkdir(parents=True, exist_ok=True)
@@ -94,4 +94,4 @@ def install_bootstrap(
     return {"copied": copied, "skipped": skipped}
 
 
-__all__ = ["BOOTSTRAP_JOB_NAMES", "BOOTSTRAP_KIND_NAMES", "install_bootstrap"]
+__all__ = ["BOOTSTRAP_JOB_NAMES", "BOOTSTRAP_TYPE_NAMES", "install_bootstrap"]

@@ -15,21 +15,21 @@ class _Stub:
         self.audit = audit
 
     @audited("entity.read")
-    def read(self, *, kind: str, id: str) -> dict[str, Any]:
-        return {"kind": kind, "id": id, "body": "secret body that must not leak"}
+    def read(self, *, entity_type: str, id: str) -> dict[str, Any]:
+        return {"entity_type": entity_type, "id": id, "body": "secret body that must not leak"}
 
     @audited("entity.update")
-    def update(self, *, kind: str, id: str, body: str, frontmatter: dict[str, Any]) -> str:
+    def update(self, *, entity_type: str, id: str, body: str, frontmatter: dict[str, Any]) -> str:
         return "ok"
 
     @audited("entity.upload", redact=("filename",))
-    def upload(self, *, parent_kind: str, parent_id: str, file: bytes, filename: str) -> str:
-        del file, filename, parent_kind, parent_id
+    def upload(self, *, parent_type: str, parent_id: str, file: bytes, filename: str) -> str:
+        del file, filename, parent_type, parent_id
         return "uploaded"
 
     @audited("entity.read")
-    def read_missing(self, *, kind: str, id: str) -> dict[str, Any]:
-        del kind
+    def read_missing(self, *, entity_type: str, id: str) -> dict[str, Any]:
+        del entity_type
         raise NotFoundError(f"missing {id}")
 
 
@@ -41,12 +41,12 @@ def _emitter() -> tuple[AuditEmitter, AuditStore]:
 def test_single_entry_per_successful_call() -> None:
     em, store = _emitter()
     stub = _Stub(em)
-    stub.read(kind="project", id="P136")
+    stub.read(entity_type="project", id="P136")
     rows = store.query()
     assert len(rows) == 1
     assert rows[0].verb == "entity.read"
     assert rows[0].result == "ok"
-    assert rows[0].args_redacted == {"kind": "project", "id": "P136"}
+    assert rows[0].args_redacted == {"entity_type": "project", "id": "P136"}
     assert rows[0].latency_ms >= 0
 
 
@@ -54,7 +54,7 @@ def test_failed_call_still_logs_with_error_label() -> None:
     em, store = _emitter()
     stub = _Stub(em)
     with pytest.raises(NotFoundError):
-        stub.read_missing(kind="project", id="nope")
+        stub.read_missing(entity_type="project", id="nope")
     rows = store.query()
     assert len(rows) == 1
     assert rows[0].verb == "entity.read"
@@ -65,22 +65,22 @@ def test_failed_call_still_logs_with_error_label() -> None:
 def test_body_and_frontmatter_redacted_by_default() -> None:
     em, store = _emitter()
     stub = _Stub(em)
-    stub.update(kind="project", id="P136", body="<5000 chars>", frontmatter={"tags": ["x"]})
+    stub.update(entity_type="project", id="P136", body="<5000 chars>", frontmatter={"tags": ["x"]})
     rows = store.query()
     assert "body" not in rows[0].args_redacted
     assert "frontmatter" not in rows[0].args_redacted
-    assert rows[0].args_redacted == {"kind": "project", "id": "P136"}
+    assert rows[0].args_redacted == {"entity_type": "project", "id": "P136"}
 
 
 def test_upload_redacts_binary_and_extra_keys() -> None:
     em, store = _emitter()
     stub = _Stub(em)
-    stub.upload(parent_kind="project", parent_id="P136", file=b"binary blob", filename="estimate.xlsx")
+    stub.upload(parent_type="project", parent_id="P136", file=b"binary blob", filename="estimate.xlsx")
     rows = store.query()
     # ``file`` is in default redact; ``filename`` is added via decorator redact tuple.
     assert "file" not in rows[0].args_redacted
     assert "filename" not in rows[0].args_redacted
-    assert rows[0].args_redacted == {"parent_kind": "project", "parent_id": "P136"}
+    assert rows[0].args_redacted == {"parent_type": "project", "parent_id": "P136"}
 
 
 def test_async_verb_records_one_entry() -> None:
@@ -91,12 +91,12 @@ def test_async_verb_records_one_entry() -> None:
             self.audit = audit
 
         @audited("entity.read")
-        async def read(self, *, kind: str, id: str) -> dict[str, Any]:
+        async def read(self, *, entity_type: str, id: str) -> dict[str, Any]:
             await asyncio.sleep(0)
-            return {"kind": kind, "id": id}
+            return {"entity_type": entity_type, "id": id}
 
     stub = _AsyncStub(em)
-    asyncio.run(stub.read(kind="project", id="P136"))
+    asyncio.run(stub.read(entity_type="project", id="P136"))
     assert store.count() == 1
     assert store.query()[0].verb == "entity.read"
 
@@ -110,14 +110,14 @@ def test_validation_warn_result_surfaces_in_label() -> None:
             self.audit = audit
 
         @audited("entity.create")
-        def create(self, *, kind: str) -> Any:
+        def create(self, *, entity_type: str) -> Any:
             class _Result:
                 severity = "warn"
 
-            del kind
+            del entity_type
             return _Result()
 
-    _WarnStub(em).create(kind="project")
+    _WarnStub(em).create(entity_type="project")
     rows = store.query()
     assert rows[0].result.startswith("warn:")
 
@@ -131,12 +131,12 @@ def test_validation_error_kind_propagates() -> None:
             self.audit = audit
 
         @audited("entity.create")
-        def create(self, *, kind: str) -> Any:
-            del kind
+        def create(self, *, entity_type: str) -> Any:
+            del entity_type
             raise ValidationError("block")
 
     with pytest.raises(ValidationError):
-        _BlockStub(em).create(kind="project")
+        _BlockStub(em).create(entity_type="project")
     rows = store.query()
     assert rows[0].result.startswith("error:input:")
 

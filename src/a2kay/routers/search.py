@@ -47,7 +47,9 @@ class SearchRouter(a2kit.Router):
         if self._store.is_empty():
             self._store.build(self._layout.vault_root, self._ontology.schemas)
         hits = run_search(self._store, query, limit)
-        items = [SearchHit(node_uri=h.node_uri, kind=h.kind, file=h.file, line=h.line, snippet=h.snippet, score=h.score) for h in hits]
+        items = [
+            SearchHit(node_uri=h.node_uri, type=h.entity_type, file=h.file, line=h.line, snippet=h.snippet, score=h.score) for h in hits
+        ]
         return Page(items=items, next_cursor=None)
 
     tools = (search,)
