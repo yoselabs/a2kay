@@ -14,7 +14,7 @@ def test_build_and_str_roundtrip() -> None:
 
 def test_parse_extracts_type_and_id() -> None:
     u = uri.parse("kay://entity/research/R136")
-    assert u.entity_type == "research"
+    assert u.type_ == "research"
     assert u.id == "R136"
 
 
@@ -37,4 +37,4 @@ def test_parse_rejects_bad_input(bad: str) -> None:
 def test_dataclass_is_frozen() -> None:
     u = uri.build("note", "n1")
     with pytest.raises(FrozenInstanceError):
-        u.entity_type = "other"  # type: ignore[misc]
+        u.type_ = "other"  # type: ignore[misc]

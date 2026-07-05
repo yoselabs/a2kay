@@ -51,8 +51,8 @@ class IndexStats:
 _identify_type = fp.identify_type
 
 
-def _entity_uri(entity_type: str, id_: str) -> str:
-    return str(EntityURI(entity_type=entity_type, id=id_))
+def _entity_uri(type_: str, id_: str) -> str:
+    return str(EntityURI(type_=type_, id=id_))
 
 
 def _iter_md_files(vault: Path) -> Iterable[Path]:
@@ -123,7 +123,7 @@ def id_mismatches(
     """
     out: list[tuple[Node, str, str]] = []
     for node in nodes:
-        schema = schema_for(node.entity_type)
+        schema = schema_for(node.type_)
         if schema is None or not node.path:
             continue
         captures = fp.reverse_match(schema.file_pattern, node.path)
@@ -207,14 +207,14 @@ def index_vault(
         ident = _identify_type(rel, doc.frontmatter, schemas)
         if ident is None:
             continue
-        entity_type, captures = ident
+        type_, captures = ident
         entity_id = _id_for(captures, doc.frontmatter, path)
-        uri = _entity_uri(entity_type, entity_id)
+        uri = _entity_uri(type_, entity_id)
         title = doc.frontmatter.get("title")
         store.upsert_node(
             Node(
                 uri=uri,
-                entity_type=entity_type,
+                type_=type_,
                 id=entity_id,
                 title=str(title) if title else None,
                 path=rel,

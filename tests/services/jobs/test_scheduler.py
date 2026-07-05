@@ -23,11 +23,11 @@ from a2kay.services.jobs.scheduler import JobScheduler, make_job_trigger_service
 _T0 = datetime(2026, 6, 28, 9, 0, tzinfo=UTC)
 
 
-def _change(entity_type: str = "project", op: str = "created") -> ChangeEvent:
+def _change(type_: str = "project", op: str = "created") -> ChangeEvent:
     return ChangeEvent(
-        entity_type=entity_type,
+        type_=type_,
         id="1",
-        uri=f"kay://entity/{entity_type}/1",
+        uri=f"kay://entity/{type_}/1",
         op=op,  # type: ignore[arg-type]
         instance="kay-test",
         at=_T0,

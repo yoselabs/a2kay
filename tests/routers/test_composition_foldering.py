@@ -28,16 +28,16 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, VaultLayout]:
 
 def test_first_card_n_child_materializes_grouping_folder(tmp_path: Path) -> None:
     router, layout = _setup(tmp_path)
-    asyncio.run(router.create(entity_type="project", id="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    asyncio.run(router.create(type_="project", id="136", slug="a2kay", frontmatter={"title": "a2kay"}))
     decisions = layout.vault_root / "Projects" / "136-a2kay" / "decisions"
     assert not decisions.exists()  # no eager empty folder
-    asyncio.run(router.create(entity_type="adr", parent="136", slug="foundation", frontmatter={"title": "F"}, args={"n": 1}))
+    asyncio.run(router.create(type_="adr", parent="136", slug="foundation", frontmatter={"title": "F"}, args={"n": 1}))
     assert (decisions / "0001-foundation.md").exists()  # card-n → grouping folder materialized
 
 
 def test_card_1_child_stays_flat_no_folder(tmp_path: Path) -> None:
     router, layout = _setup(tmp_path)
-    asyncio.run(router.create(entity_type="project", id="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    asyncio.run(router.create(type_="project", id="136", slug="a2kay", frontmatter={"title": "a2kay"}))
     project_dir = layout.vault_root / "Projects" / "136-a2kay"
     # timeline (card-1) is a flat file directly under the project, no per-kind folder
     assert (project_dir / "timeline.md").exists()

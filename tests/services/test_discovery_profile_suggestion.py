@@ -39,9 +39,9 @@ def _run(coro):
 def test_packet_returns_full_kernel_and_signals(tmp_path: Path) -> None:
     layout, _o, graph, entity = _vault(tmp_path)
     long_body = "I am Robin. " + ("Lots of identity prose. " * 80)  # > intro truncation
-    _run(entity.create(entity_type="profile", id="me", frontmatter={"title": "Robin"}, body=long_body))
+    _run(entity.create(type_="profile", id="me", frontmatter={"title": "Robin"}, body=long_body))
     # A project that links to the profile projects identity onto it.
-    _run(entity.create(entity_type="project", id="1", slug="p", frontmatter={"title": "P"}, body="Owner [[me]]."))
+    _run(entity.create(type_="project", id="1", slug="p", frontmatter={"title": "P"}, body="Owner [[me]]."))
 
     out = discovery.profile_suggestion(layout, graph)
 
@@ -56,8 +56,8 @@ def test_packet_returns_full_kernel_and_signals(tmp_path: Path) -> None:
 
 def test_backlinks_are_surfaced_as_identity_projection(tmp_path: Path) -> None:
     layout, _o, graph, entity = _vault(tmp_path)
-    _run(entity.create(entity_type="profile", id="me", frontmatter={"title": "Robin"}, body="me"))
-    _run(entity.create(entity_type="project", id="9", slug="proj", frontmatter={"title": "Proj"}, body="See [[me]]."))
+    _run(entity.create(type_="profile", id="me", frontmatter={"title": "Robin"}, body="me"))
+    _run(entity.create(type_="project", id="9", slug="proj", frontmatter={"title": "Proj"}, body="See [[me]]."))
 
     out = discovery.profile_suggestion(layout, graph)
 
@@ -67,7 +67,7 @@ def test_backlinks_are_surfaced_as_identity_projection(tmp_path: Path) -> None:
 
 def test_assembler_mutates_nothing(tmp_path: Path) -> None:
     layout, _o, graph, entity = _vault(tmp_path)
-    _run(entity.create(entity_type="profile", id="me", frontmatter={"title": "Robin"}, body="me"))
+    _run(entity.create(type_="profile", id="me", frontmatter={"title": "Robin"}, body="me"))
     kernel = layout.vault_root / "Profile" / "me.md"
     before = kernel.read_text(encoding="utf-8")
     nodes_before = len(graph.all_nodes())

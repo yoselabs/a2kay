@@ -69,7 +69,7 @@ def test_out_of_band_edit_reconciled_in_process_fires_a_triggered_job(tmp_path: 
 
     async def scenario() -> None:
         # A tracked note exists and is indexed (through the normal write path).
-        await components.entity_router.create(entity_type="note", id="orient", slug="orient", frontmatter={"title": "Orient"})
+        await components.entity_router.create(type_="note", id="orient", slug="orient", frontmatter={"title": "Orient"})
 
         spoke = build_http_app(runtime, auth_target="internal")
         sock = _make_uds_socket(uds)
@@ -98,7 +98,7 @@ def test_out_of_band_edit_reconciled_in_process_fires_a_triggered_job(tmp_path: 
                     await scheduler.drain()
 
                     # The triggered job's write landed in the core (parent read).
-                    read = await components.entity_router.read(entity_type="project", id="881")
+                    read = await components.entity_router.read(type_="project", id="881")
                     assert read.frontmatter["title"] == "From Reconcile"
                 finally:
                     unsubscribe()

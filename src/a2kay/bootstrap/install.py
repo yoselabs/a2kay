@@ -63,22 +63,22 @@ def install_bootstrap(
     copied: list[str] = []
     skipped: list[str] = []
 
-    for entity_type in BOOTSTRAP_TYPE_NAMES:
-        yaml_src = src / "ontology" / f"{entity_type}.yml"
-        yaml_dst = target_ontology / f"{entity_type}.yml"
+    for type_ in BOOTSTRAP_TYPE_NAMES:
+        yaml_src = src / "ontology" / f"{type_}.yml"
+        yaml_dst = target_ontology / f"{type_}.yml"
         if yaml_dst.exists() and not force:
-            skipped.append(f"ontology/{entity_type}.yml")
+            skipped.append(f"ontology/{type_}.yml")
         else:
             shutil.copyfile(yaml_src, yaml_dst)
-            copied.append(f"ontology/{entity_type}.yml")
+            copied.append(f"ontology/{type_}.yml")
 
-        tpl_src = src / "templates" / f"{entity_type}.md"
-        tpl_dst = target_templates / f"{entity_type}.md"
+        tpl_src = src / "templates" / f"{type_}.md"
+        tpl_dst = target_templates / f"{type_}.md"
         if tpl_dst.exists() and not force:
-            skipped.append(f"templates/{entity_type}.md")
+            skipped.append(f"templates/{type_}.md")
         else:
             shutil.copyfile(tpl_src, tpl_dst)
-            copied.append(f"templates/{entity_type}.md")
+            copied.append(f"templates/{type_}.md")
 
     target_jobs = layout.jobs_dir
     target_jobs.mkdir(parents=True, exist_ok=True)

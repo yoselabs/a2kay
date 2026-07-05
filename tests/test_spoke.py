@@ -64,7 +64,7 @@ def test_leased_job_writes_and_reads_over_the_spoke(tmp_path: Path, monkeypatch:
                 transport = httpx.AsyncHTTPTransport(uds=uds)
                 async with httpx.AsyncClient(transport=transport, base_url="http://spoke") as cl:
                     # No token → 401; the public OAuth/API-key path is never consulted.
-                    denied = await cl.post("/entity_create", json={"entity_type": "project", "id": "200", "slug": "spoke"})
+                    denied = await cl.post("/entity_create", json={"type_": "project", "id": "200", "slug": "spoke"})
                     assert denied.status_code == 401
 
                     # Valid lease → dispatch with the lease's scoped Principal.
@@ -72,12 +72,12 @@ def test_leased_job_writes_and_reads_over_the_spoke(tmp_path: Path, monkeypatch:
                     wrote = await cl.post(
                         "/entity_create",
                         headers=hdr,
-                        json={"entity_type": "project", "id": "200", "slug": "spoke", "frontmatter": {"title": "Spoke"}},
+                        json={"type_": "project", "id": "200", "slug": "spoke", "frontmatter": {"title": "Spoke"}},
                     )
                     assert wrote.status_code == 200, wrote.text
 
                     # A read over the spoke reflects the write — one shared store handle.
-                    read = await cl.post("/entity_read", headers=hdr, json={"entity_type": "project", "id": "200"})
+                    read = await cl.post("/entity_read", headers=hdr, json={"type_": "project", "id": "200"})
                     assert read.status_code == 200, read.text
                     assert read.json()["id"] == "200"
         finally:
@@ -114,7 +114,7 @@ def test_revoked_lease_is_rejected_over_the_spoke(tmp_path: Path, monkeypatch: A
                     resp = await cl.post(
                         "/entity_read",
                         headers={"X-A2kit-Token": token},
-                        json={"entity_type": "project", "id": "1"},
+                        json={"type_": "project", "id": "1"},
                     )
                     assert resp.status_code == 401  # revoked → next call fails
         finally:

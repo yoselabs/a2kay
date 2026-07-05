@@ -54,7 +54,7 @@ def test_build_then_search_returns_canonical_top_hit(tmp_path: Path) -> None:
     top = hits[0]
     assert top.file.endswith("README.md")
     assert top.node_uri == "kay://entity/project/7"
-    assert top.entity_type == "project"
+    assert top.type_ == "project"
     store.close()
 
 

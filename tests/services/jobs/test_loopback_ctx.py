@@ -48,8 +48,8 @@ def test_read_maps_to_entity_read_and_rehydrates_model() -> None:
 
     # The spoke posts to a2kit's api (HTTP) surface, which binds each wire param by
     # its Python name — the OKF ``type`` alias is honored only on MCP. So the job's
-    # ``type=`` is remapped to ``entity_type`` at the spoke boundary.
-    assert spoke.calls == [("entity_read", {"entity_type": "project", "id": "7"})]
+    # ``type=`` is remapped to ``type_`` at the spoke boundary.
+    assert spoke.calls == [("entity_read", {"type_": "project", "id": "7"})]
     # Re-hydrated to the same model DirectCtx returns: attribute access works...
     assert isinstance(result, EntityRead)
     assert result.body == "hello"
@@ -66,7 +66,7 @@ def test_create_maps_to_entity_create_and_rehydrates() -> None:
 
     name, kwargs = spoke.calls[0]
     assert name == "entity_create"
-    assert kwargs == {"entity_type": "project", "id": "9", "slug": "n", "frontmatter": {"title": "Nine"}}
+    assert kwargs == {"type_": "project", "id": "9", "slug": "n", "frontmatter": {"title": "Nine"}}
     assert isinstance(result, CreateResult)
     assert result.uri.endswith("project/9")
 
@@ -97,7 +97,7 @@ def test_write_distilled_routes_to_canonical_verb() -> None:
 
     name, kwargs = spoke.calls[0]
     assert name == "entity_write_distilled"
-    assert kwargs == {"entity_type": "profile", "id": "me", "body": "distilled"}
+    assert kwargs == {"type_": "profile", "id": "me", "body": "distilled"}
 
 
 def test_jobcontext_write_distilled_delegates_to_entity_router() -> None:
@@ -114,7 +114,7 @@ def test_jobcontext_write_distilled_delegates_to_entity_router() -> None:
 
     ctx.write_distilled(type="profile", id="me", body="distilled")
 
-    assert entity.calls == [{"entity_type": "profile", "id": "me", "body": "distilled"}]
+    assert entity.calls == [{"type_": "profile", "id": "me", "body": "distilled"}]
 
 
 def test_write_context_overlay_routes_to_canonical_verb() -> None:
@@ -156,8 +156,8 @@ def test_graph_facade_routes_to_graph_verbs() -> None:
     routed = [name for name, _ in spoke.calls]
     assert routed == ["graph_backlinks", "graph_walk", "graph_broken_refs"]
     # kwargs are forwarded verbatim.
-    assert spoke.calls[0][1] == {"entity_type": "project", "id": "1", "origin": None}
-    assert spoke.calls[1][1] == {"entity_type": "project", "id": "1", "steps": 2}
+    assert spoke.calls[0][1] == {"type_": "project", "id": "1", "origin": None}
+    assert spoke.calls[1][1] == {"type_": "project", "id": "1", "steps": 2}
 
 
 def test_llm_is_local_and_unaffected_by_the_spoke() -> None:

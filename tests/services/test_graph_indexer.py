@@ -13,7 +13,7 @@ def _schemas() -> dict[str, EntityType]:
             name="project",
             file_pattern="Projects/{id}-{slug}/README.md",
             fields=(FieldSpec(name="id", required=True), FieldSpec(name="title")),
-            required_relations=(RelationSpec(name="timeline", entity_type="timeline", cardinality="1"),),
+            required_relations=(RelationSpec(name="timeline", type_="timeline", cardinality="1"),),
         ),
         "timeline": EntityType(
             name="timeline",

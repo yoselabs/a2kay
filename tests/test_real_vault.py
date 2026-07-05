@@ -45,7 +45,7 @@ def test_bootstrap_indexes_real_vault_without_crashing(tmp_path: Path) -> None:
 
     with GraphStore.open(":memory:") as gs:
         stats = index_vault(VAULT, schemas, gs)
-        counts = {t: gs._conn.execute("SELECT count(*) FROM node WHERE entity_type = ?", [t]).fetchone()[0] for t in schemas}
+        counts = {t: gs._conn.execute("SELECT count(*) FROM node WHERE type_ = ?", [t]).fetchone()[0] for t in schemas}
         pending = len(gs.broken_refs())
 
     assert counts["project"] > 0, f"no projects detected; counts={counts}"

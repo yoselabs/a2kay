@@ -31,7 +31,7 @@ def _project_schema_dict() -> dict:
 def test_register_and_describe_roundtrip(tmp_path: Path) -> None:
     router, _store, _v = _build(tmp_path)
     asyncio.run(router.register(definition=_project_schema_dict()))
-    described = asyncio.run(router.describe(entity_type="project"))
+    described = asyncio.run(router.describe(type_="project"))
     assert described.name == "project"
     assert described.file_pattern == "Projects/{id}-{slug}/README.md"
     assert described.on_create_emit == ["timeline"]
@@ -40,7 +40,7 @@ def test_register_and_describe_roundtrip(tmp_path: Path) -> None:
 def test_describe_surfaces_effective_shape(tmp_path: Path) -> None:
     router, _store, _v = _build(tmp_path)
     asyncio.run(router.register(definition=_project_schema_dict()))
-    described = asyncio.run(router.describe(entity_type="project"))
+    described = asyncio.run(router.describe(type_="project"))
     # No shape declared → container is inferred from the README.md pattern.
     assert described.shape == "container"
 
@@ -57,7 +57,7 @@ def test_describe_surfaces_declared_shape(tmp_path: Path) -> None:
             }
         )
     )
-    described = asyncio.run(router.describe(entity_type="note"))
+    described = asyncio.run(router.describe(type_="note"))
     assert described.shape == "leaf"
 
 
@@ -65,7 +65,7 @@ def test_describe_is_schema_derived_only(tmp_path: Path) -> None:
     """Spec: describe MUST be the schema; no separate description field exists."""
     router, _store, _v = _build(tmp_path)
     asyncio.run(router.register(definition=_project_schema_dict()))
-    described = asyncio.run(router.describe(entity_type="project"))
+    described = asyncio.run(router.describe(type_="project"))
     # describe IS the schema — the model has no free-text kind-level description field.
     assert not hasattr(described, "description")
 
@@ -110,15 +110,15 @@ def test_register_without_when_to_use_rejected(tmp_path: Path) -> None:
 def test_update_patches_existing(tmp_path: Path) -> None:
     router, _store, _v = _build(tmp_path)
     asyncio.run(router.register(definition=_project_schema_dict()))
-    asyncio.run(router.update(entity_type="project", patch={"file_pattern": "Initiatives/{id}-{slug}/README.md"}))
-    described = asyncio.run(router.describe(entity_type="project"))
+    asyncio.run(router.update(type_="project", patch={"file_pattern": "Initiatives/{id}-{slug}/README.md"}))
+    described = asyncio.run(router.describe(type_="project"))
     assert described.file_pattern == "Initiatives/{id}-{slug}/README.md"
 
 
 def test_delete_type_drops_from_store_and_validation(tmp_path: Path) -> None:
     router, store, validation = _build(tmp_path)
     asyncio.run(router.register(definition=_project_schema_dict()))
-    asyncio.run(router.delete_type(entity_type="project"))
+    asyncio.run(router.delete_type(type_="project"))
     assert "project" not in store.names()
     assert validation.schema_for("project") is None
 
@@ -127,7 +127,7 @@ def test_validate_type_returns_severity(tmp_path: Path) -> None:
     router, _store, _v = _build(tmp_path)
     asyncio.run(router.register(definition=_project_schema_dict()))
     out = asyncio.run(
-        router.validate_type(entity_type="project", frontmatter={"id": "p1"}, body=""),
+        router.validate_type(type_="project", frontmatter={"id": "p1"}, body=""),
     )
     assert out.severity == "warn"
     assert any(w.check == "required_relation" for w in out.warnings)
@@ -136,4 +136,4 @@ def test_validate_type_returns_severity(tmp_path: Path) -> None:
 def test_describe_unknown_raises(tmp_path: Path) -> None:
     router, _store, _v = _build(tmp_path)
     with pytest.raises(NotFoundError):
-        asyncio.run(router.describe(entity_type="nope"))
+        asyncio.run(router.describe(type_="nope"))

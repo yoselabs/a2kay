@@ -91,11 +91,11 @@ def test_detect_surface_maps_known_hints() -> None:
 
 
 def _emit_collector() -> tuple[list, object]:
-    """Returns (collected, callback) where callback(entity_type, id, uri, op) appends a tuple."""
+    """Returns (collected, callback) where callback(type_, id, uri, op) appends a tuple."""
     collected: list[tuple[str, str, str, str]] = []
 
-    def on_change(entity_type: str, id: str, uri: str, op: str) -> None:
-        collected.append((entity_type, id, uri, op))
+    def on_change(type_: str, id: str, uri: str, op: str) -> None:
+        collected.append((type_, id, uri, op))
 
     return collected, on_change
 

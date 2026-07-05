@@ -48,12 +48,8 @@ def _describe(schema: EntityType) -> TypeDescription:
             )
             for f in schema.fields
         ],
-        required_relations=[
-            RelationDescription(name=r.name, type=r.entity_type, cardinality=r.cardinality) for r in schema.required_relations
-        ],
-        allowed_relations=[
-            RelationDescription(name=r.name, type=r.entity_type, cardinality=r.cardinality) for r in schema.allowed_relations
-        ],
+        required_relations=[RelationDescription(name=r.name, type=r.type_, cardinality=r.cardinality) for r in schema.required_relations],
+        allowed_relations=[RelationDescription(name=r.name, type=r.type_, cardinality=r.cardinality) for r in schema.allowed_relations],
         on_create_emit=list(schema.on_create_emit),
         cardinality_per_instance=schema.cardinality_per_instance,
         validation_overrides={str(k): str(v) for k, v in schema.validation_overrides.items()},
@@ -92,9 +88,9 @@ class OntologyRouter(a2kit.Router):
 
     @a2kit.read(surfaces=_CLI)
     @audited("ontology.describe")
-    async def describe(self, *, entity_type: Annotated[str, Field(alias="type")]) -> TypeDescription:
+    async def describe(self, *, type_: Annotated[str, Field(alias="type")]) -> TypeDescription:
         """Return the schema as a model. Spec: schema IS the description."""
-        return _describe(self._store.get(entity_type))
+        return _describe(self._store.get(type_))
 
     # --- register/update/delete (write) ----------------------------------
 
@@ -117,10 +113,10 @@ class OntologyRouter(a2kit.Router):
 
     @a2kit.write(surfaces=_CLI)
     @audited("ontology.update")
-    async def update(self, *, entity_type: Annotated[str, Field(alias="type")], patch: dict[str, Any]) -> TypeDescription:
+    async def update(self, *, type_: Annotated[str, Field(alias="type")], patch: dict[str, Any]) -> TypeDescription:
         """Patch fields on an existing type. Full body replaces; missing keys preserved."""
-        existing = self._store.get(entity_type)
-        merged: dict[str, Any] = {**_schema_to_dict(existing), **patch, "name": entity_type}
+        existing = self._store.get(type_)
+        merged: dict[str, Any] = {**_schema_to_dict(existing), **patch, "name": type_}
         self._guard_meta_schema(merged)
         new_schema = _dict_to_schema(merged)
         self._guard_schema_consistency(new_schema)
@@ -130,10 +126,10 @@ class OntologyRouter(a2kit.Router):
 
     @a2kit.write(surfaces=_CLI)
     @audited("ontology.delete")
-    async def delete_type(self, *, entity_type: Annotated[str, Field(alias="type")]) -> DeletedType:
-        self._store.delete(entity_type)
-        self._validation.deregister(entity_type)
-        return DeletedType(deleted=entity_type)
+    async def delete_type(self, *, type_: Annotated[str, Field(alias="type")]) -> DeletedType:
+        self._store.delete(type_)
+        self._validation.deregister(type_)
+        return DeletedType(deleted=type_)
 
     def _guard_meta_schema(self, definition: dict[str, Any]) -> None:
         """Block a register/update whose type definition violates the meta-schema
@@ -160,9 +156,7 @@ class OntologyRouter(a2kit.Router):
         block-vs-warn clause in favor of its concrete validate_vault scenario).
         """
         candidate = {**self._store.schemas, new_schema.name: new_schema}
-        offending = [
-            f for f in schema_findings(candidate) if f.entity_type == new_schema.name and f.check == "pattern_cardinality_mismatch"
-        ]
+        offending = [f for f in schema_findings(candidate) if f.type_ == new_schema.name and f.check == "pattern_cardinality_mismatch"]
         if offending:
             first = offending[0]
             raise ValidationError(
@@ -175,10 +169,10 @@ class OntologyRouter(a2kit.Router):
     @a2kit.read(surfaces=_CLI)
     @audited("ontology.validate_type")
     async def validate_type(
-        self, *, entity_type: Annotated[str, Field(alias="type")], frontmatter: dict[str, Any], body: str = ""
+        self, *, type_: Annotated[str, Field(alias="type")], frontmatter: dict[str, Any], body: str = ""
     ) -> TypeValidation:
         """Validate a frontmatter+body pair against the type's schema (no write)."""
-        result = self._validation.validate_entity(entity_type=entity_type, frontmatter=frontmatter, body=body)
+        result = self._validation.validate_entity(type_=type_, frontmatter=frontmatter, body=body)
         return TypeValidation(
             severity=result.severity,
             warnings=[CheckEntry(check=w.check, reason=w.reason) for w in result.warnings],

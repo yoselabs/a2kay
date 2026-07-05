@@ -48,7 +48,7 @@ def test_card_n_pattern_without_grouping_folder_flagged() -> None:
     parent = EntityType(
         name="album",
         file_pattern="Albums/{id}/README.md",
-        allowed_relations=(RelationSpec(name="photo", entity_type="photo", cardinality="0..n"),),
+        allowed_relations=(RelationSpec(name="photo", type_="photo", cardinality="0..n"),),
     )
     # card-n child but a FLAT pattern (no grouping folder under {parent_path}).
     photo_flat = EntityType(name="photo", file_pattern="{parent_path}/{slug}.md")
@@ -62,7 +62,7 @@ def test_card_1_flat_pattern_passes() -> None:
     parent = EntityType(
         name="p",
         file_pattern="P/{id}/README.md",
-        required_relations=(RelationSpec(name="tl", entity_type="tl", cardinality="1"),),
+        required_relations=(RelationSpec(name="tl", type_="tl", cardinality="1"),),
     )
     tl = EntityType(name="tl", file_pattern="{parent_path}/tl.md")
     assert check_pattern_shape(tl, [parent, tl]) == []
@@ -86,7 +86,7 @@ def test_update_child_to_flat_pattern_blocks_when_card_n(tmp_path: Path) -> None
     )
     # photo is now card-n; updating it to a FLAT pattern must block (D-5)
     with pytest.raises(ValidationError) as exc:
-        asyncio.run(ontology_router.update(entity_type="photo", patch={"file_pattern": "{parent_path}/{slug}.md"}))
+        asyncio.run(ontology_router.update(type_="photo", patch={"file_pattern": "{parent_path}/{slug}.md"}))
     assert exc.value.details["reason"] == "pattern_cardinality_mismatch"
 
 
@@ -154,7 +154,7 @@ def test_composition_unknown_type_warns_in_validate_vault_for_loaded_drift(tmp_p
         "box": EntityType(
             name="box",
             file_pattern="Boxes/{id}/README.md",
-            allowed_relations=(RelationSpec(name="ghost", entity_type="ghost", cardinality="0..n"),),
+            allowed_relations=(RelationSpec(name="ghost", type_="ghost", cardinality="0..n"),),
         ),
     }
     graph = GraphStore.open(tmp_path / "g.duckdb")
@@ -170,28 +170,28 @@ def test_schema_findings_pure_unknown_type() -> None:
         "box": EntityType(
             name="box",
             file_pattern="Boxes/{id}/README.md",
-            allowed_relations=(RelationSpec(name="ghost", entity_type="ghost", cardinality="0..n"),),
+            allowed_relations=(RelationSpec(name="ghost", type_="ghost", cardinality="0..n"),),
         ),
     }
     findings = schema_findings(schemas)
-    assert any(f.entity_type == "box" and f.check == "composition_unknown_type" for f in findings)
+    assert any(f.type_ == "box" and f.check == "composition_unknown_type" for f in findings)
 
 
 def test_child_type_not_permitted_rejected(tmp_path: Path) -> None:
     entity, ontology_router, _, _layout = _setup(tmp_path)
     # a container type with an EMPTY composition
     asyncio.run(ontology_router.register(definition={"name": "box", "file_pattern": "Boxes/{id}/README.md", "when_to_use": "x"}))
-    asyncio.run(entity.create(entity_type="box", id="b1", frontmatter={"title": "B"}))
+    asyncio.run(entity.create(type_="box", id="b1", frontmatter={"title": "B"}))
     with pytest.raises(ValidationError) as exc:
-        asyncio.run(entity.create(entity_type="adr", parent="b1", slug="x", frontmatter={"title": "X"}, args={"n": 1}))
+        asyncio.run(entity.create(type_="adr", parent="b1", slug="x", frontmatter={"title": "X"}, args={"n": 1}))
     assert exc.value.details["reason"] == "child_type_not_permitted"
 
 
 def test_second_card1_child_rejected(tmp_path: Path) -> None:
     entity, _, _, _layout = _setup(tmp_path)
     # project auto-emits its required card-1 timeline
-    asyncio.run(entity.create(entity_type="project", id="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    asyncio.run(entity.create(type_="project", id="136", slug="a2kay", frontmatter={"title": "a2kay"}))
     # a second timeline under the same project must be rejected on cardinality
     with pytest.raises(ValidationError) as exc:
-        asyncio.run(entity.create(entity_type="timeline", parent="136", slug="extra", frontmatter={"title": "Extra"}))
+        asyncio.run(entity.create(type_="timeline", parent="136", slug="extra", frontmatter={"title": "Extra"}))
     assert exc.value.details["reason"] == "cardinality_per_parent_exceeded"

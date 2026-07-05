@@ -29,7 +29,7 @@ ChangeOp = Literal["created", "updated", "deleted", "moved"]
 class ChangeEvent:
     """A committed entity mutation. ``old_uri`` is set only for ``moved``."""
 
-    entity_type: str
+    type_: str
     id: str
     uri: str
     op: ChangeOp

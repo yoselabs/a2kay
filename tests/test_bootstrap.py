@@ -25,15 +25,15 @@ def _install(tmp_path: Path, instance: str = "kay-test") -> Path:
 
 def test_install_creates_all_ten_type_yaml_files(tmp_path: Path) -> None:
     target = _install(tmp_path)
-    for entity_type in BOOTSTRAP_TYPE_NAMES:
-        assert (target / f"{entity_type}.yml").exists(), f"missing: {entity_type}.yml"
+    for type_ in BOOTSTRAP_TYPE_NAMES:
+        assert (target / f"{type_}.yml").exists(), f"missing: {type_}.yml"
 
 
 def test_install_creates_all_ten_templates(tmp_path: Path) -> None:
     _install(tmp_path)
     templates = _layout(tmp_path).templates_dir
-    for entity_type in BOOTSTRAP_TYPE_NAMES:
-        assert (templates / f"{entity_type}.md").exists(), f"missing: templates/{entity_type}.md"
+    for type_ in BOOTSTRAP_TYPE_NAMES:
+        assert (templates / f"{type_}.md").exists(), f"missing: templates/{type_}.md"
 
 
 def test_bootstrap_installs_into_vault_dot_a2kay(tmp_path: Path) -> None:
@@ -73,10 +73,10 @@ def test_person_and_profile_label_field_is_title(tmp_path: Path) -> None:
     target = _install(tmp_path)
     store = OntologyStore(dir_=target)
     store.load()
-    for entity_type in ("person", "profile"):
-        names = {f.name for f in store.get(entity_type).fields}
-        assert "title" in names, f"{entity_type} must declare a `title` field"
-        assert "display_name" not in names, f"{entity_type} must not declare `display_name`"
+    for type_ in ("person", "profile"):
+        names = {f.name for f in store.get(type_).fields}
+        assert "title" in names, f"{type_} must declare a `title` field"
+        assert "display_name" not in names, f"{type_} must not declare `display_name`"
 
 
 def test_profile_is_singleton(tmp_path: Path) -> None:
@@ -132,9 +132,9 @@ def test_every_bootstrap_type_declares_expected_shape(tmp_path: Path) -> None:
     target = _install(tmp_path)
     store = OntologyStore(dir_=target)
     store.load()
-    for entity_type, expected in _EXPECTED_SHAPES.items():
-        schema = store.get(entity_type)
-        assert schema.shape == expected, f"{entity_type}: shape={schema.shape!r}, expected {expected!r}"
+    for type_, expected in _EXPECTED_SHAPES.items():
+        schema = store.get(type_)
+        assert schema.shape == expected, f"{type_}: shape={schema.shape!r}, expected {expected!r}"
         # Declared shape agrees with the pattern's inferred shape (no mismatch).
         assert schema.effective_shape() == expected
 
@@ -179,14 +179,14 @@ def test_force_install_overwrites(tmp_path: Path) -> None:
     assert "Projects/{id}-{slug}/README.md" in yml.read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("entity_type", BOOTSTRAP_TYPE_NAMES)
-def test_every_type_has_matching_template(tmp_path: Path, entity_type: str) -> None:
+@pytest.mark.parametrize("type_", BOOTSTRAP_TYPE_NAMES)
+def test_every_type_has_matching_template(tmp_path: Path, type_: str) -> None:
     """Bootstrap upserts MUST satisfy template-existence check."""
     target = _install(tmp_path)
     store = OntologyStore(dir_=target)
     store.load()
     # The store re-validates on upsert; we simulate that here.
-    store.upsert(store.get(entity_type))  # should not raise TemplateMissingError
+    store.upsert(store.get(type_))  # should not raise TemplateMissingError
 
 
 def test_install_bundles_profile_regen_job_present_but_untrusted(tmp_path: Path) -> None:

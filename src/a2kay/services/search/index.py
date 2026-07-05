@@ -72,7 +72,7 @@ class SearchStore:
         con.execute("DROP TABLE IF EXISTS search_chunks")
         con.execute(
             f"CREATE TABLE search_chunks("
-            f"cid INTEGER, node_uri VARCHAR, entity_type VARCHAR, file VARCHAR, line INTEGER, "
+            f"cid INTEGER, node_uri VARCHAR, type VARCHAR, file VARCHAR, line INTEGER, "
             f"body VARCHAR, emb FLOAT[{embed.EMBED_DIM}])"
         )
 
@@ -106,14 +106,14 @@ class SearchStore:
         return int(row[0]) + 1 if row else 0
 
     def _chunk_rows(self, vault: Path, rel: str, schemas: dict[str, EntityType]) -> list[tuple[str | None, str | None, str, int, str]]:
-        """(node_uri, entity_type, file, line, text) rows for one file, or [] if unreadable/empty."""
+        """(node_uri, type_, file, line, text) rows for one file, or [] if unreadable/empty."""
         path = vault / rel
         try:
             doc = frontmatter_io.read(path)
         except (frontmatter_io.FrontmatterError, Exception):
             return []
-        node_uri, entity_type = _resolve_node(rel, doc.frontmatter, path, schemas)
-        return [(node_uri, entity_type, rel, c.line, c.text) for c in chunk_markdown(doc.body)]
+        node_uri, type_ = _resolve_node(rel, doc.frontmatter, path, schemas)
+        return [(node_uri, type_, rel, c.line, c.text) for c in chunk_markdown(doc.body)]
 
     def _insert_rows(self, rows: list[tuple[str | None, str | None, str, int, str]], start_cid: int) -> None:
         if not rows:
@@ -162,10 +162,10 @@ class SearchStore:
         return [(r[0], r[1]) for r in rows]
 
     def chunk(self, cid: int) -> dict[str, Any] | None:
-        row = self._conn.execute("SELECT node_uri, entity_type, file, line, body FROM search_chunks WHERE cid = ?", [cid]).fetchone()
+        row = self._conn.execute("SELECT node_uri, type, file, line, body FROM search_chunks WHERE cid = ?", [cid]).fetchone()
         if row is None:
             return None
-        return {"node_uri": row[0], "entity_type": row[1], "file": row[2], "line": row[3], "body": row[4]}
+        return {"node_uri": row[0], "type_": row[1], "file": row[2], "line": row[3], "body": row[4]}
 
 
 def _resolve_node(rel: str, fm: dict[str, Any], path: Path, schemas: dict[str, EntityType]) -> tuple[str | None, str | None]:
@@ -173,5 +173,5 @@ def _resolve_node(rel: str, fm: dict[str, Any], path: Path, schemas: dict[str, E
     ident = _identify_type(rel, fm, schemas)
     if ident is None:
         return None, None
-    entity_type, captures = ident
-    return _entity_uri(entity_type, _id_for(captures, fm, path)), entity_type
+    type_, captures = ident
+    return _entity_uri(type_, _id_for(captures, fm, path)), type_

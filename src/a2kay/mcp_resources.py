@@ -46,7 +46,7 @@ def _render_index(ontology: OntologyStore, graph: GraphStore) -> str:
     """A compact markdown table of types → entity counts (never per-document URIs)."""
     counts: dict[str, int] = dict.fromkeys(ontology.schemas, 0)
     for node in graph.all_nodes():
-        counts[node.entity_type] = counts.get(node.entity_type, 0) + 1
+        counts[node.type_] = counts.get(node.type_, 0) + 1
     lines = [
         "# a2kay entities",
         "",
@@ -55,21 +55,21 @@ def _render_index(ontology: OntologyStore, graph: GraphStore) -> str:
         "| type | count |",
         "| --- | --- |",
     ]
-    lines.extend(f"| {entity_type} | {counts[entity_type]} |" for entity_type in sorted(counts))
+    lines.extend(f"| {type_} | {counts[type_]} |" for type_ in sorted(counts))
     return "\n".join(lines) + "\n"
 
 
-def _render_browse(entity_type: str, ontology: OntologyStore, graph: GraphStore) -> str:
+def _render_browse(type_: str, ontology: OntologyStore, graph: GraphStore) -> str:
     """A markdown listing of one type's entities (id, title, address) from the graph.
 
     Unknown type → ``NotFoundError``; a registered type with no entities returns
     the header only. No per-entity file reads — the graph node holds id/title/uri.
     """
-    if entity_type not in ontology.schemas:
-        raise NotFoundError(f"type not registered: {entity_type}")
-    rows = sorted((n for n in graph.all_nodes() if n.entity_type == entity_type), key=lambda n: n.id)
+    if type_ not in ontology.schemas:
+        raise NotFoundError(f"type not registered: {type_}")
+    rows = sorted((n for n in graph.all_nodes() if n.type_ == type_), key=lambda n: n.id)
     lines = [
-        f"# {entity_type} entities",
+        f"# {type_} entities",
         "",
         f"Read `{_ENTITY_TEMPLATE}` to attach one.",
         "",

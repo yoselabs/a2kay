@@ -53,10 +53,8 @@ class GraphRouter(a2kit.Router):
 
     @a2kit.list_("source_uri", "edge_type", "origin", surfaces=_SPOKE)
     @audited("graph.backlinks")
-    async def backlinks(
-        self, *, entity_type: Annotated[str, Field(alias="type")], id: str, origin: str | None = None
-    ) -> list[dict[str, Any]]:
-        uri = f"kay://entity/{entity_type}/{id}"
+    async def backlinks(self, *, type_: Annotated[str, Field(alias="type")], id: str, origin: str | None = None) -> list[dict[str, Any]]:
+        uri = f"kay://entity/{type_}/{id}"
         edges = self._graph.backlinks(uri)
         if origin is not None:
             edges = [e for e in edges if e.origin == origin]
@@ -83,16 +81,14 @@ class GraphRouter(a2kit.Router):
 
     @a2kit.list_("source_uri", "type", "id", "title", "path", surfaces=_CLI)
     @audited("graph.contains")
-    async def contains(self, *, entity_type: Annotated[str, Field(alias="type")], id: str) -> list[dict[str, Any]]:
-        uri = f"kay://entity/{entity_type}/{id}"
-        return [
-            {"source_uri": n.uri, "type": n.entity_type, "id": n.id, "title": n.title, "path": n.path} for n in self._graph.contains(uri)
-        ]
+    async def contains(self, *, type_: Annotated[str, Field(alias="type")], id: str) -> list[dict[str, Any]]:
+        uri = f"kay://entity/{type_}/{id}"
+        return [{"source_uri": n.uri, "type": n.type_, "id": n.id, "title": n.title, "path": n.path} for n in self._graph.contains(uri)]
 
     @a2kit.list_("target_uri", "edge_type", "origin", surfaces=_CLI)
     @audited("graph.contained_in")
-    async def contained_in(self, *, entity_type: Annotated[str, Field(alias="type")], id: str) -> list[dict[str, Any]]:
-        uri = f"kay://entity/{entity_type}/{id}"
+    async def contained_in(self, *, type_: Annotated[str, Field(alias="type")], id: str) -> list[dict[str, Any]]:
+        uri = f"kay://entity/{type_}/{id}"
         return [
             {"target_uri": e.target_uri, "edge_type": e.edge_type, "origin": e.origin}
             for e in self._graph.outgoing(uri)
@@ -102,9 +98,9 @@ class GraphRouter(a2kit.Router):
     @a2kit.read(surfaces=_SPOKE)
     @audited("graph.walk")
     async def walk(
-        self, *, entity_type: Annotated[str, Field(alias="type")], id: str, steps: int = 1, edge_filter: list[str] | None = None
+        self, *, type_: Annotated[str, Field(alias="type")], id: str, steps: int = 1, edge_filter: list[str] | None = None
     ) -> WalkResult:
-        start = f"kay://entity/{entity_type}/{id}"
+        start = f"kay://entity/{type_}/{id}"
         visited: set[str] = {start}
         edges_seen: list[WalkEdge] = []
         frontier = [start]
@@ -129,7 +125,7 @@ class GraphRouter(a2kit.Router):
     async def query(
         self,
         *,
-        entity_type: Annotated[str | None, Field(alias="type")] = None,
+        type_: Annotated[str | None, Field(alias="type")] = None,
         parent: str | None = None,
         backlinks_of: str | None = None,
         outgoing_of: str | None = None,
@@ -154,7 +150,7 @@ class GraphRouter(a2kit.Router):
         start = int(cursor) if cursor else 0
         # Fetch one extra row to decide whether a next page exists.
         nodes = self._graph.query_nodes(
-            entity_type=entity_type,
+            type_=type_,
             parent_uri=parent_uri,
             backlinks_of=backlinks_uri,
             outgoing_of=outgoing_uri,
@@ -164,7 +160,7 @@ class GraphRouter(a2kit.Router):
         )
         has_more = len(nodes) > limit
         window = nodes[:limit]
-        items = [EntitySummary(uri=n.uri, type=n.entity_type, id=n.id, title=n.title, path=n.path or "") for n in window]
+        items = [EntitySummary(uri=n.uri, type=n.type_, id=n.id, title=n.title, path=n.path or "") for n in window]
         next_cursor = str(start + limit) if has_more else None
         return Page(items=items, next_cursor=next_cursor)
 
@@ -174,17 +170,17 @@ class GraphRouter(a2kit.Router):
         broken = self._graph.broken_refs()
         rows = [BrokenRefRow(source_uri=e.source_uri, link_text=e.target_name_text, reason="not_found") for e in broken]
         findings = self._validation.schema_consistency_findings()
-        finding_rows = [SchemaFindingRow(type=f.entity_type, check=f.check, reason=f.reason, severity="warn") for f in findings]
+        finding_rows = [SchemaFindingRow(type=f.type_, check=f.check, reason=f.reason, severity="warn") for f in findings]
         # Folder↔frontmatter id mismatches (ADR 0032): the folder/path id is
         # authoritative, so a disagreeing frontmatter id is flagged for cleanup.
         # Severity honors per-type overrides.
         for node, fm_id, path_id in id_mismatches(self._graph.all_nodes(), self._validation.schema_for, self._vault):
             finding_rows.append(
                 SchemaFindingRow(
-                    type=node.entity_type,
+                    type=node.type_,
                     check="id_mismatch",
                     reason=f"{node.uri}: frontmatter_id={fm_id} folder_id={path_id} (folder wins)",
-                    severity=self._validation.severity_for("id_mismatch", node.entity_type),
+                    severity=self._validation.severity_for("id_mismatch", node.type_),
                 ),
             )
         # Declared-``type:``↔path-inferred type disagreements (okf-type-rename): the
@@ -196,7 +192,7 @@ class GraphRouter(a2kit.Router):
                     type=path_type,
                     check="type_mismatch",
                     reason=f"{node.uri}: frontmatter_type={fm_type} path_type={path_type} (path wins)",
-                    severity=self._validation.severity_for("type_mismatch", node.entity_type),
+                    severity=self._validation.severity_for("type_mismatch", node.type_),
                 ),
             )
         summary = {"broken_ref": len(broken)}
@@ -224,8 +220,8 @@ def _ref_to_uri(ref: str | None) -> str | None:
         return None
     from a2kay.core.links import canonical_id  # noqa: PLC0415 — avoid a module-level cycle
 
-    entity_type, _, id_ = ref.partition("/")
-    return str(EntityURI(entity_type=entity_type, id=canonical_id(id_)))
+    type_, _, id_ = ref.partition("/")
+    return str(EntityURI(type_=type_, id=canonical_id(id_)))
 
 
 def _fuzzy_suggest(link_text: str, choices: dict[str, str]) -> list[dict[str, Any]]:

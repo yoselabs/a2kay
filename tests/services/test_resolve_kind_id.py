@@ -8,9 +8,9 @@ from a2kay.services.graph_store import GraphStore, Node
 def _store() -> GraphStore:
     store = GraphStore.open(":memory:")
     # project 152 AND research 152 collide on the bare id (the real-KB case).
-    store.upsert_node(Node(uri="kay://entity/project/152", entity_type="project", id="152", title="Zephyr payments"))
-    store.upsert_node(Node(uri="kay://entity/research/152", entity_type="research", id="152", title="MCP substrate"))
-    store.upsert_node(Node(uri="kay://entity/project/199", entity_type="project", id="199", title="Solo"))
+    store.upsert_node(Node(uri="kay://entity/project/152", type_="project", id="152", title="Zephyr payments"))
+    store.upsert_node(Node(uri="kay://entity/research/152", type_="research", id="152", title="MCP substrate"))
+    store.upsert_node(Node(uri="kay://entity/project/199", type_="project", id="199", title="Solo"))
     return store
 
 
@@ -71,6 +71,6 @@ def test_bare_title_with_slash_not_misread_as_anchor() -> None:
     # A title containing '/' is not a valid type/id shape (id can't hold '/'),
     # so it never gets misread as an anchor.
     with GraphStore.open(":memory:") as store:
-        store.upsert_node(Node(uri="kay://entity/note/n1", entity_type="note", id="n1", title="A/B ratio"))
+        store.upsert_node(Node(uri="kay://entity/note/n1", type_="note", id="n1", title="A/B ratio"))
         uri, _ = store.resolve("A/B ratio", source_type="unknown")
         assert uri == "kay://entity/note/n1"

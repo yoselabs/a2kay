@@ -58,7 +58,7 @@ def test_instance_info(tmp_path: Path) -> None:
 
 def test_reindex_reports_counts(tmp_path: Path) -> None:
     admin, entity, _ = _setup(tmp_path)
-    _run(entity.create(entity_type="project", id="1", slug="p", frontmatter={"title": "P"}))
+    _run(entity.create(type_="project", id="1", slug="p", frontmatter={"title": "P"}))
     out = _run(admin.reindex())
     assert out.nodes_after >= 1
 
@@ -84,7 +84,7 @@ def test_reconcile_publishes_change_events_for_divergences(tmp_path: Path) -> No
     _run(admin.reconcile())
 
     created = [e for e in seen if e.op == "created"]
-    assert any(e.entity_type == "note" and e.id == "idea" and e.uri == "kay://entity/note/idea" for e in created)
+    assert any(e.type_ == "note" and e.id == "idea" and e.uri == "kay://entity/note/idea" for e in created)
 
 
 def test_reconcile_without_a_bus_still_works(tmp_path: Path) -> None:
@@ -112,7 +112,7 @@ def test_reconcile_emits_nothing_for_orphans(tmp_path: Path) -> None:
 
 def test_audit_log_readback(tmp_path: Path) -> None:
     admin, entity, _ = _setup(tmp_path)
-    _run(entity.create(entity_type="project", id="1", slug="p", frontmatter={"title": "P"}))
+    _run(entity.create(type_="project", id="1", slug="p", frontmatter={"title": "P"}))
     rows = _run(admin.audit_log(verb="entity.create"))
     assert any(r["verb"] == "entity.create" and r["result"].startswith(("ok", "warn")) for r in rows)
 
@@ -130,7 +130,7 @@ def test_profile_get_set(tmp_path: Path) -> None:
 
 def test_export_vault_snapshots_files(tmp_path: Path) -> None:
     admin, entity, _ = _setup(tmp_path)
-    _run(entity.create(entity_type="project", id="1", slug="p", frontmatter={"title": "P"}))
+    _run(entity.create(type_="project", id="1", slug="p", frontmatter={"title": "P"}))
     out = _run(admin.export_vault(dest=str(tmp_path / "snapshot")))
     assert out.files_copied >= 1
     assert (tmp_path / "snapshot" / "Projects" / "1-p" / "README.md").exists()

@@ -85,14 +85,14 @@ def test_a_committed_write_fires_a_triggered_job_through_the_spoke(tmp_path: Pat
                 unsubscribe = components.events.subscribe(scheduler.on_change)
                 try:
                     # A committed write publishes note.created → dispatcher fires on-note.
-                    await components.entity_router.create(entity_type="note", slug="trigger-note", frontmatter={"title": "Trigger"})
+                    await components.entity_router.create(type_="note", slug="trigger-note", frontmatter={"title": "Trigger"})
                     await asyncio.sleep(0.1)  # let on_change's handler discover + schedule
                     await scheduler.drain()
                 finally:
                     unsubscribe()
 
                 # The triggered job's write landed in the core (parent read).
-                read = await components.entity_router.read(entity_type="project", id="779")
+                read = await components.entity_router.read(type_="project", id="779")
                 assert read.frontmatter["title"] == "From Trigger"
         finally:
             server.should_exit = True

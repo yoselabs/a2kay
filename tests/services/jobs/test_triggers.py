@@ -12,11 +12,11 @@ from a2kay.services.jobs.manifest import JobMeta, JobRecord
 from a2kay.services.jobs.triggers import jobs_for_event, trigger_matches
 
 
-def _event(entity_type: str = "project", op: str = "created") -> ChangeEvent:
+def _event(type_: str = "project", op: str = "created") -> ChangeEvent:
     return ChangeEvent(
-        entity_type=entity_type,
+        type_=type_,
         id="1",
-        uri=f"kay://entity/{entity_type}/1",
+        uri=f"kay://entity/{type_}/1",
         op=op,  # type: ignore[arg-type]
         instance="kay-test",
         at=datetime(2026, 6, 28, 9, 0, tzinfo=UTC),
@@ -24,7 +24,7 @@ def _event(entity_type: str = "project", op: str = "created") -> ChangeEvent:
 
 
 @pytest.mark.parametrize(
-    ("trigger", "entity_type", "op", "expected"),
+    ("trigger", "type_", "op", "expected"),
     [
         ("project.created", "project", "created", True),
         ("project.created", "task", "created", False),
@@ -38,8 +38,8 @@ def _event(entity_type: str = "project", op: str = "created") -> ChangeEvent:
         ("*", "anything", "deleted", True),  # bare * is sugar for *.*
     ],
 )
-def test_trigger_matches(trigger: str, entity_type: str, op: str, expected: bool) -> None:
-    assert trigger_matches(trigger, _event(entity_type, op)) is expected
+def test_trigger_matches(trigger: str, type_: str, op: str, expected: bool) -> None:
+    assert trigger_matches(trigger, _event(type_, op)) is expected
 
 
 @pytest.mark.parametrize("trigger", ["", "a.b.c", "project.created.now", "..", "project."])

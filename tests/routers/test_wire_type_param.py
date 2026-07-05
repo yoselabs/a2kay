@@ -1,11 +1,11 @@
 """OKF wire-param invariant: the entity classifier surfaces as ``type`` (okf-type-rename D-D).
 
-The Python identifier is ``entity_type`` (``type`` is a builtin), exposed on the
+The Python identifier is ``type_`` (``type`` is a builtin), exposed on the
 MCP wire via ``Annotated[str, Field(alias="type")]``. a2kit's MCP adapter rewrites
 each verb's ``__signature__`` (carrying the aliased annotation) and FastMCP builds
 the emitted tool schema from it — so the wire property is ``type`` while the Python
-param binds ``entity_type``. This pins the emitted MCP tool schema for ``create``
-and ``read`` so a dropped alias (which would leak ``entity_type`` onto the wire)
+param binds ``type_``. This pins the emitted MCP tool schema for ``create``
+and ``read`` so a dropped alias (which would leak ``type_`` onto the wire)
 fails CI, AND proves a ``type``-keyed call binds and round-trips end to end.
 """
 
@@ -37,18 +37,18 @@ def test_create_exposes_classifier_as_type(tmp_path: Path) -> None:
     props = _wire_props(tmp_path, "entity_create")
     assert "type" in props, f"entity_create must expose the classifier as `type`; got {sorted(props)}"
     assert "kind" not in props
-    assert "entity_type" not in props, "the Python identifier must not leak onto the wire"
+    assert "type_" not in props, "the Python identifier must not leak onto the wire"
 
 
 def test_read_exposes_classifier_as_type(tmp_path: Path) -> None:
     props = _wire_props(tmp_path, "entity_read")
     assert "type" in props, f"entity_read must expose the classifier as `type`; got {sorted(props)}"
     assert "kind" not in props
-    assert "entity_type" not in props
+    assert "type_" not in props
 
 
 def test_type_keyed_create_binds_and_persists(tmp_path: Path) -> None:
-    """A ``type``-keyed wire call binds to ``entity_type`` and persists ``type:``."""
+    """A ``type``-keyed wire call binds to ``type_`` and persists ``type:``."""
     app = build_app(instance="wire-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
 
     async def _run() -> None:

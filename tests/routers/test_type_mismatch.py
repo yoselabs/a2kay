@@ -56,7 +56,7 @@ def _set_disk_type(layout: VaultLayout, rel: str, value: str | None) -> None:
 
 def test_disagreeing_type_raises_type_mismatch(tmp_path: Path) -> None:
     entity, graph, layout = _setup(tmp_path)
-    _run(entity.create(entity_type="note", slug="hello", body="hi"))
+    _run(entity.create(type_="note", slug="hello", body="hi"))
     # The create indexed the node; corrupt the declared type on disk. The check
     # re-reads frontmatter from disk, so it sees the disagreement without a reindex.
     _set_disk_type(layout, "Notes/hello.md", "project")  # disagrees with the path (note)
@@ -71,7 +71,7 @@ def test_disagreeing_type_raises_type_mismatch(tmp_path: Path) -> None:
 
 def test_absent_type_is_not_a_mismatch(tmp_path: Path) -> None:
     entity, graph, layout = _setup(tmp_path)
-    _run(entity.create(entity_type="note", slug="hello", body="hi"))
+    _run(entity.create(type_="note", slug="hello", body="hi"))
     _set_disk_type(layout, "Notes/hello.md", None)  # no declared type
 
     report = _run(graph.validate_vault())
@@ -80,7 +80,7 @@ def test_absent_type_is_not_a_mismatch(tmp_path: Path) -> None:
 
 def test_agreeing_type_is_not_a_mismatch(tmp_path: Path) -> None:
     entity, graph, _ = _setup(tmp_path)
-    _run(entity.create(entity_type="note", slug="hello", body="hi"))  # create persists type: note
+    _run(entity.create(type_="note", slug="hello", body="hi"))  # create persists type: note
 
     report = _run(graph.validate_vault())
     assert _type_mismatches(report) == []

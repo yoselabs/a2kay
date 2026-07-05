@@ -20,7 +20,7 @@ def test_schema_version_initialized_on_open() -> None:
 
 def test_node_upsert_and_get() -> None:
     with _store() as store:
-        store.upsert_node(Node(uri="kay://entity/project/p1", entity_type="project", id="p1", title="P1", path="Projects/p1.md"))
+        store.upsert_node(Node(uri="kay://entity/project/p1", type_="project", id="p1", title="P1", path="Projects/p1.md"))
         node = store.get_node("kay://entity/project/p1")
         assert node is not None
         assert node.title == "P1"
@@ -29,8 +29,8 @@ def test_node_upsert_and_get() -> None:
 
 def test_node_upsert_updates_existing() -> None:
     with _store() as store:
-        store.upsert_node(Node(uri="kay://entity/project/p1", entity_type="project", id="p1", title="old"))
-        store.upsert_node(Node(uri="kay://entity/project/p1", entity_type="project", id="p1", title="new"))
+        store.upsert_node(Node(uri="kay://entity/project/p1", type_="project", id="p1", title="old"))
+        store.upsert_node(Node(uri="kay://entity/project/p1", type_="project", id="p1", title="new"))
         node = store.get_node("kay://entity/project/p1")
         assert node is not None
         assert node.title == "new"
@@ -40,8 +40,8 @@ def test_edge_upsert_and_backlinks() -> None:
     with _store() as store:
         a = "kay://entity/project/p1"
         b = "kay://entity/timeline/t1"
-        store.upsert_node(Node(uri=a, entity_type="project", id="p1"))
-        store.upsert_node(Node(uri=b, entity_type="timeline", id="t1"))
+        store.upsert_node(Node(uri=a, type_="project", id="p1"))
+        store.upsert_node(Node(uri=b, type_="timeline", id="t1"))
         store.upsert_edge(Edge(source_uri=a, target_uri=b, edge_type="frontmatter_ref", origin="frontmatter_ref"))
         back = store.backlinks(b)
         assert len(back) == 1
@@ -50,7 +50,7 @@ def test_edge_upsert_and_backlinks() -> None:
 
 def test_pending_edge_listed_under_broken_refs() -> None:
     with _store() as store:
-        store.upsert_node(Node(uri="kay://entity/note/n1", entity_type="note", id="n1"))
+        store.upsert_node(Node(uri="kay://entity/note/n1", type_="note", id="n1"))
         store.upsert_edge(
             Edge(
                 source_uri="kay://entity/note/n1",
@@ -68,7 +68,7 @@ def test_pending_edge_listed_under_broken_refs() -> None:
 
 def test_resolve_exact_id_returns_uri() -> None:
     with _store() as store:
-        store.upsert_node(Node(uri="kay://entity/company/globex", entity_type="company", id="globex", title="Globex"))
+        store.upsert_node(Node(uri="kay://entity/company/globex", type_="company", id="globex", title="Globex"))
         uri, candidates = store.resolve("globex", source_type="note")
         assert uri == "kay://entity/company/globex"
         assert candidates == []
@@ -76,8 +76,8 @@ def test_resolve_exact_id_returns_uri() -> None:
 
 def test_resolve_returns_candidates_when_ambiguous() -> None:
     with _store() as store:
-        store.upsert_node(Node(uri="kay://entity/company/globex", entity_type="company", id="globex"))
-        store.upsert_node(Node(uri="kay://entity/tool/globex-cli", entity_type="tool", id="globex-cli", title="globex"))
+        store.upsert_node(Node(uri="kay://entity/company/globex", type_="company", id="globex"))
+        store.upsert_node(Node(uri="kay://entity/tool/globex-cli", type_="tool", id="globex-cli", title="globex"))
         uri, candidates = store.resolve("globex", source_type="note")
         assert uri is None
         assert len(candidates) == 2
@@ -85,7 +85,7 @@ def test_resolve_returns_candidates_when_ambiguous() -> None:
 
 def test_promote_pending_updates_row() -> None:
     with _store() as store:
-        store.upsert_node(Node(uri="kay://entity/note/n1", entity_type="note", id="n1"))
+        store.upsert_node(Node(uri="kay://entity/note/n1", type_="note", id="n1"))
         store.upsert_edge(
             Edge(
                 source_uri="kay://entity/note/n1",
@@ -95,7 +95,7 @@ def test_promote_pending_updates_row() -> None:
                 target_name_text="Globex",
             ),
         )
-        store.upsert_node(Node(uri="kay://entity/company/globex", entity_type="company", id="Globex"))
+        store.upsert_node(Node(uri="kay://entity/company/globex", type_="company", id="Globex"))
         store.promote_pending("kay://entity/note/n1", "Globex", "kay://entity/company/globex")
         # Pending row should be gone; resolved row should exist.
         assert store.broken_refs() == []
@@ -105,10 +105,10 @@ def test_promote_pending_updates_row() -> None:
 
 def test_transaction_rolls_back_on_error() -> None:
     with _store() as store:
-        store.upsert_node(Node(uri="kay://entity/note/n1", entity_type="note", id="n1"))
+        store.upsert_node(Node(uri="kay://entity/note/n1", type_="note", id="n1"))
         try:
             with store.transaction():
-                store.upsert_node(Node(uri="kay://entity/note/n2", entity_type="note", id="n2"))
+                store.upsert_node(Node(uri="kay://entity/note/n2", type_="note", id="n2"))
                 raise RuntimeError("boom")
         except RuntimeError:
             pass
@@ -128,24 +128,24 @@ def test_open_creates_parent_dir(tmp_path: Path) -> None:
 
 def _seed_query_fixture(store: GraphStore) -> None:
     parent = "kay://entity/project/136"
-    store.upsert_node(Node(uri=parent, entity_type="project", id="136", title="a2kay", path="Projects/136-a2kay/README.md"))
+    store.upsert_node(Node(uri=parent, type_="project", id="136", title="a2kay", path="Projects/136-a2kay/README.md"))
     for i in (1, 2, 3):
         child = f"kay://entity/adr/{i}"
-        store.upsert_node(Node(uri=child, entity_type="adr", id=str(i), title=f"ADR {i}", path=f"Projects/136-a2kay/adr/{i}.md"))
+        store.upsert_node(Node(uri=child, type_="adr", id=str(i), title=f"ADR {i}", path=f"Projects/136-a2kay/adr/{i}.md"))
         # a child → parent contained_in edge, matching the indexer's shape.
         store.upsert_edge(Edge(source_uri=child, target_uri=parent, edge_type="contained_in", origin="contained_in"))
     # two notes, one of which links to the project (backlink source).
-    store.upsert_node(Node(uri="kay://entity/note/n1", entity_type="note", id="n1", title="Note One", path="Notes/n1.md"))
-    store.upsert_node(Node(uri="kay://entity/note/n2", entity_type="note", id="n2", title="Note Two", path="Notes/n2.md"))
+    store.upsert_node(Node(uri="kay://entity/note/n1", type_="note", id="n1", title="Note One", path="Notes/n1.md"))
+    store.upsert_node(Node(uri="kay://entity/note/n2", type_="note", id="n2", title="Note Two", path="Notes/n2.md"))
     store.upsert_edge(Edge(source_uri="kay://entity/note/n1", target_uri=parent, edge_type="frontmatter_ref", origin="frontmatter_ref"))
 
 
 def test_query_by_type_folds_list() -> None:
     with _store() as store:
         _seed_query_fixture(store)
-        rows = store.query_nodes(entity_type="adr", limit=50, offset=0)
+        rows = store.query_nodes(type_="adr", limit=50, offset=0)
         assert {n.id for n in rows} == {"1", "2", "3"}
-        assert all(n.entity_type == "adr" for n in rows)
+        assert all(n.type_ == "adr" for n in rows)
 
 
 def test_query_by_parent_folds_contains() -> None:
@@ -153,7 +153,7 @@ def test_query_by_parent_folds_contains() -> None:
         _seed_query_fixture(store)
         rows = store.query_nodes(parent_uri="kay://entity/project/136", limit=50, offset=0)
         assert {n.id for n in rows} == {"1", "2", "3"}
-        assert all(n.entity_type == "adr" for n in rows)
+        assert all(n.type_ == "adr" for n in rows)
 
 
 def test_query_by_backlinks_of_folds_backlinks() -> None:
@@ -187,7 +187,7 @@ def test_query_where_whitelisted_field_filters() -> None:
 def test_query_where_combines_with_and() -> None:
     with _store() as store:
         _seed_query_fixture(store)
-        rows = store.query_nodes(entity_type="adr", where={"id": "2"}, limit=50, offset=0)
+        rows = store.query_nodes(type_="adr", where={"id": "2"}, limit=50, offset=0)
         assert {n.uri for n in rows} == {"kay://entity/adr/2"}
 
 
@@ -202,8 +202,8 @@ def test_query_unknown_where_field_raises() -> None:
 def test_query_paginates_via_limit_offset() -> None:
     with _store() as store:
         _seed_query_fixture(store)
-        page1 = store.query_nodes(entity_type="adr", limit=2, offset=0)
-        page2 = store.query_nodes(entity_type="adr", limit=2, offset=2)
+        page1 = store.query_nodes(type_="adr", limit=2, offset=0)
+        page2 = store.query_nodes(type_="adr", limit=2, offset=2)
         assert len(page1) == 2
         assert len(page2) == 1
         assert {n.id for n in page1} | {n.id for n in page2} == {"1", "2", "3"}
@@ -245,13 +245,14 @@ def _seed_legacy_edge_kind_db(path: Path) -> None:
 
 
 def test_legacy_edge_kind_column_migrates_in_place_to_edge_type(tmp_path: Path) -> None:
-    """Opening a v3 DB renames ``edge_kind`` → ``edge_type`` in place (no rebuild):
-    the pre-existing row survives, columns are renamed, and the version bumps to 4."""
+    """Opening a legacy DB renames ``edge_kind`` → ``edge_type`` (and the node
+    ``entity_type`` → ``type``) in place, no rebuild: the pre-existing rows survive,
+    columns are renamed, and the version bumps to the current SCHEMA_VERSION."""
     db = tmp_path / "graph.duckdb"
     _seed_legacy_edge_kind_db(db)
 
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 4
+        assert store.schema_version == SCHEMA_VERSION == 5
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('edge')").fetchall()}
         assert "edge_type" in cols
         assert "edge_kind" not in cols
@@ -260,3 +261,58 @@ def test_legacy_edge_kind_column_migrates_in_place_to_edge_type(tmp_path: Path) 
         back = store.backlinks("kay://entity/project/p1")
         assert len(back) == 1
         assert back[0].edge_type == "contained_in"
+
+
+# --- migration: node entity_type → type (type-identifier-convention, v4 → v5) -
+
+
+def _seed_legacy_entity_type_node_db(path: Path) -> None:
+    """Build a graph DB at schema v4 carrying the pre-rename node ``entity_type`` column."""
+    conn = duckdb.connect(str(path))
+    conn.execute("CREATE TABLE schema_meta (schema_version INTEGER PRIMARY KEY)")
+    conn.execute("INSERT INTO schema_meta (schema_version) VALUES (4)")
+    conn.execute(
+        """
+        CREATE TABLE node (
+            uri TEXT PRIMARY KEY, entity_type TEXT NOT NULL, id TEXT NOT NULL,
+            title TEXT, path TEXT, content_hash TEXT
+        )
+        """,
+    )
+    conn.execute(
+        """
+        CREATE TABLE edge (
+            source_uri TEXT NOT NULL, target_uri TEXT, edge_type TEXT NOT NULL,
+            origin TEXT NOT NULL, source_span TEXT, confidence REAL DEFAULT 1.0,
+            target_name_text TEXT,
+            UNIQUE (source_uri, edge_type, target_uri, target_name_text)
+        )
+        """,
+    )
+    conn.execute("INSERT INTO node VALUES ('kay://entity/project/p1', 'project', 'p1', 'P1', 'Projects/p1.md', NULL)")
+    conn.execute("INSERT INTO node VALUES ('kay://entity/timeline/t1', 'timeline', 't1', 'T1', 'Projects/t1.md', NULL)")
+    conn.execute(
+        "INSERT INTO edge (source_uri, target_uri, edge_type, origin) "
+        "VALUES ('kay://entity/timeline/t1', 'kay://entity/project/p1', 'contained_in', 'contained_in')",
+    )
+    conn.close()
+
+
+def test_legacy_entity_type_column_migrates_in_place_to_type(tmp_path: Path) -> None:
+    """Opening a v4 DB renames the node ``entity_type`` → ``type`` column in place
+    (no rebuild): the pre-existing rows survive with the same node/edge counts, the
+    column is renamed, and the version bumps to the current SCHEMA_VERSION."""
+    db = tmp_path / "graph.duckdb"
+    _seed_legacy_entity_type_node_db(db)
+
+    with GraphStore.open(db) as store:
+        assert store.schema_version == SCHEMA_VERSION == 5
+        cols = {r[1] for r in store._conn.execute("PRAGMA table_info('node')").fetchall()}
+        assert "type" in cols
+        assert "entity_type" not in cols
+        # Node/edge counts identical to the pre-migration seed (in-place, no rebuild).
+        nodes = store.all_nodes()
+        assert len(nodes) == 2
+        assert {n.type_ for n in nodes} == {"project", "timeline"}
+        back = store.backlinks("kay://entity/project/p1")
+        assert len(back) == 1

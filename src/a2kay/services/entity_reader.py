@@ -21,15 +21,15 @@ if TYPE_CHECKING:
     from a2kay.services.graph_store import GraphStore
 
 
-def resolve_entity_path(vault: Path, schemas: dict[str, EntityType], graph: GraphStore, entity_type: str, id: str) -> Path:
+def resolve_entity_path(vault: Path, schemas: dict[str, EntityType], graph: GraphStore, type_: str, id: str) -> Path:
     """Resolve ``(type, id)`` to its file via the graph node, else by file pattern.
 
     Raises ``NotFoundError`` for an unregistered type or a missing file.
     """
-    schema = schemas.get(entity_type)
+    schema = schemas.get(type_)
     if schema is None:
-        raise NotFoundError(f"type not registered: {entity_type}")
-    node = graph.get_node(str(EntityURI(entity_type=entity_type, id=id)))
+        raise NotFoundError(f"type not registered: {type_}")
+    node = graph.get_node(str(EntityURI(type_=type_, id=id)))
     if node is not None and node.path is not None:
         path = vault / node.path
         if path.exists():
@@ -38,9 +38,9 @@ def resolve_entity_path(vault: Path, schemas: dict[str, EntityType], graph: Grap
         candidate = vault / fp.resolve(schema.file_pattern, {"id": id, "slug": id, "n": id})
         if candidate.exists():
             return candidate
-    raise NotFoundError(f"not_found: {entity_type}/{id}")
+    raise NotFoundError(f"not_found: {type_}/{id}")
 
 
-def read_entity_markdown(vault: Path, schemas: dict[str, EntityType], graph: GraphStore, entity_type: str, id: str) -> str:
+def read_entity_markdown(vault: Path, schemas: dict[str, EntityType], graph: GraphStore, type_: str, id: str) -> str:
     """Return the entity's canonical on-disk markdown (verbatim file content)."""
-    return resolve_entity_path(vault, schemas, graph, entity_type, id).read_text(encoding="utf-8")
+    return resolve_entity_path(vault, schemas, graph, type_, id).read_text(encoding="utf-8")

@@ -3,7 +3,7 @@
 Per ADR 0006/0008, every router that writes goes through the same validator
 instance. The service exposes:
 
-- ``validate_entity(entity_type, frontmatter, body)`` — schema-level checks.
+- ``validate_entity(type_, frontmatter, body)`` — schema-level checks.
 - ``validate_refs(entity)`` — link-level checks; requires a ``RefResolver``.
 - ``resolve_pending(target)`` — promote pending edges when a target appears.
 - ``validate_vault(filter?)`` — fan out over the whole vault.
@@ -141,7 +141,7 @@ class EntityRef:
     """Minimal entity shape consumed by validate_refs / resolve_pending."""
 
     uri: str
-    entity_type: str
+    type_: str
     id: str
     body: str = ""
 
@@ -179,7 +179,7 @@ class SchemaFinding:
     ``"composition_unknown_type"`` | ``"pattern_cardinality_mismatch"``.
     """
 
-    entity_type: str
+    type_: str
     check: str
     reason: str
 
@@ -259,11 +259,11 @@ def schema_findings(schemas: dict[str, EntityType]) -> list[SchemaFinding]:
     findings: list[SchemaFinding] = []
     for name, schema in schemas.items():
         for reason in check_composition_targets(schema, known):
-            findings.append(SchemaFinding(entity_type=name, check="composition_unknown_type", reason=reason))  # noqa: PERF401
+            findings.append(SchemaFinding(type_=name, check="composition_unknown_type", reason=reason))  # noqa: PERF401
         for reason in check_pattern_shape(schema, all_list):
-            findings.append(SchemaFinding(entity_type=name, check="pattern_cardinality_mismatch", reason=reason))  # noqa: PERF401
+            findings.append(SchemaFinding(type_=name, check="pattern_cardinality_mismatch", reason=reason))  # noqa: PERF401
         for reason in check_shape_mismatch(schema):
-            findings.append(SchemaFinding(entity_type=name, check="schema_shape_mismatch", reason=reason))  # noqa: PERF401
+            findings.append(SchemaFinding(type_=name, check="schema_shape_mismatch", reason=reason))  # noqa: PERF401
     return findings
 
 
@@ -361,9 +361,9 @@ class ValidationService:
         self._schemas[schema.name] = schema
         self._validator_cache.pop(schema.name, None)
 
-    def deregister(self, entity_type: str) -> None:
-        self._schemas.pop(entity_type, None)
-        self._validator_cache.pop(entity_type, None)
+    def deregister(self, type_: str) -> None:
+        self._schemas.pop(type_, None)
+        self._validator_cache.pop(type_, None)
 
     def _field_validator(self, schema: EntityType) -> Validator:
         """Cached JSON Schema validator compiled from ``schema.fields`` (with format checker)."""
@@ -373,8 +373,8 @@ class ValidationService:
             self._validator_cache[schema.name] = cached
         return cached
 
-    def schema_for(self, entity_type: str) -> EntityType | None:
-        return self._schemas.get(entity_type)
+    def schema_for(self, type_: str) -> EntityType | None:
+        return self._schemas.get(type_)
 
     def schemas(self) -> dict[str, EntityType]:
         """A copy of the registered schemas, keyed by type name.
@@ -388,14 +388,14 @@ class ValidationService:
         """Group 4 wires the graph-backed resolver via this hook."""
         self._ref_resolver = resolver
 
-    def severity_for(self, check: CheckName, entity_type: str) -> Severity:
-        """Resolved severity for ``check`` on ``entity_type`` (per-type override else default).
+    def severity_for(self, check: CheckName, type_: str) -> Severity:
+        """Resolved severity for ``check`` on ``type_`` (per-type override else default).
 
         Public wrapper over the internal policy so vault-level findings (e.g. the
         id-mismatch surfaced by ``validate_vault``, which is computed from graph
         nodes, not ``validate_entity``) still honor a type's ``validation_overrides``.
         """
-        return _severity_for(check, self._schemas.get(entity_type))
+        return _severity_for(check, self._schemas.get(type_))
 
     def schema_consistency_findings(self) -> list[SchemaFinding]:
         """Whole-ontology composition/pattern findings over the registered schemas
@@ -454,10 +454,10 @@ class ValidationService:
             return ["frontmatter_parse"]
         except OSError:
             return []
-        entity_type = self._resolve_type(rel_path, doc.frontmatter)
-        if entity_type is None:
+        type_ = self._resolve_type(rel_path, doc.frontmatter)
+        if type_ is None:
             return []
-        result = self.validate_entity(entity_type, doc.frontmatter, doc.body)
+        result = self.validate_entity(type_, doc.frontmatter, doc.body)
         return [e.check for e in result.errors]
 
     def gate(self, paths: list[str], *, vault_root: Path) -> list[GateViolation]:
@@ -480,19 +480,19 @@ class ValidationService:
 
     def validate_entity(
         self,
-        entity_type: str,
+        type_: str,
         frontmatter: dict[str, Any],
         body: str,
     ) -> ValidationResult:
         del body  # reserved for body-level checks (Group 9 conversion fidelity, etc.)
-        schema = self._schemas.get(entity_type)
+        schema = self._schemas.get(type_)
         warnings: list[Finding] = []
         errors: list[Finding] = []
 
         if schema is None:
             # Unknown type: accept-and-flag (spec: validation-service requirement #8).
             sev = _severity_for("schema_drift", None)
-            reason = f"unknown_type:{entity_type}"
+            reason = f"unknown_type:{type_}"
             if sev == "block":
                 errors.append(Finding(check="schema_drift", reason=reason))
             else:
@@ -526,7 +526,7 @@ class ValidationService:
             return []
         broken: list[BrokenRef] = []
         for position, link_text in _iter_wikilinks(entity.body):
-            uri, candidates = self._ref_resolver.resolve(link_text, entity.entity_type)
+            uri, candidates = self._ref_resolver.resolve(link_text, entity.type_)
             if uri is not None:
                 continue
             reason: BrokenRefReason = "not_found"
@@ -572,10 +572,10 @@ class ValidationService:
         URI; callers pass both views to amortize the vault scan.
         """
         report = VaultReport()
-        for entity_type, fm, body in entities:
-            result = self.validate_entity(entity_type, fm, body)
+        for type_, fm, body in entities:
+            result = self.validate_entity(type_, fm, body)
             entity_id = str(fm.get("id", "?"))
-            uri_key = f"kay://entity/{entity_type}/{entity_id}"
+            uri_key = f"kay://entity/{type_}/{entity_id}"
             if result.warnings or result.errors:
                 report.by_entity[uri_key] = list(result.warnings) + [Finding(check=e.check, reason=e.reason) for e in result.errors]
             for w in result.warnings:

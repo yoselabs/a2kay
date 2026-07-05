@@ -7,11 +7,11 @@ from datetime import UTC, datetime
 from a2kay.core.events import ChangeEvent, ChangeEventBus
 
 
-def _event(op: str = "created", entity_type: str = "project", entity_id: str = "1") -> ChangeEvent:
+def _event(op: str = "created", type_: str = "project", entity_id: str = "1") -> ChangeEvent:
     return ChangeEvent(
-        entity_type=entity_type,
+        type_=type_,
         id=entity_id,
-        uri=f"kay://entity/{entity_type}/{entity_id}",
+        uri=f"kay://entity/{type_}/{entity_id}",
         op=op,  # type: ignore[arg-type]
         instance="kay-test",
         at=datetime(2026, 6, 28, 9, 0, tzinfo=UTC),
@@ -51,7 +51,7 @@ def test_unsubscribe_stops_delivery() -> None:
 
 def test_change_event_is_frozen_and_carries_move_old_uri() -> None:
     moved = ChangeEvent(
-        entity_type="project",
+        type_="project",
         id="9",
         uri="kay://entity/project/9",
         op="moved",

@@ -6,7 +6,7 @@ disappears, ``admin.reindex`` recreates it.
 
 Schema v1 (see openspec/.../graph-index/spec.md):
 
-- ``node(uri TEXT PRIMARY KEY, entity_type TEXT, id TEXT, title TEXT, path TEXT)``
+- ``node(uri TEXT PRIMARY KEY, type TEXT, id TEXT, title TEXT, path TEXT)``
 - ``edge(source_uri TEXT, target_uri TEXT NULL, edge_type TEXT,
          origin TEXT, source_span TEXT, confidence REAL,
          target_name_text TEXT NULL,
@@ -51,23 +51,20 @@ def _type_id_anchor_uri(link_text: str) -> str | None:
     """
     if "/" not in link_text:
         return None
-    entity_type, _, id_ = link_text.partition("/")
+    type_, _, id_ = link_text.partition("/")
     try:
-        return str(kay_uri.build(entity_type, canonical_id(id_)))
+        return str(kay_uri.build(type_, canonical_id(id_)))
     except kay_uri.URIError:
         return None
 
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 #: Whitelisted node columns a ``query`` ``where`` filter may target (lean-mcp-surface
 #: D-1). ``content_hash``/``uri`` are deliberately excluded — ``uri`` is served by
-#: ``read`` and ``content_hash`` is not a useful filter.
+#: ``read`` and ``content_hash`` is not a useful filter. Each key is also the physical
+#: node column name (the OKF wire key ``type`` maps to the ``type`` column directly).
 _QUERY_WHERE_FIELDS: frozenset[str] = frozenset({"type", "id", "title", "path"})
-
-#: Wire filter key → physical node column. Only ``type`` differs (the OKF wire
-#: key maps to the ``entity_type`` column); the rest are identity mappings.
-_QUERY_WHERE_COLUMN: dict[str, str] = {"type": "entity_type"}
 
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -76,7 +73,7 @@ CREATE TABLE IF NOT EXISTS schema_meta (
 
 CREATE TABLE IF NOT EXISTS node (
     uri          TEXT PRIMARY KEY,
-    entity_type  TEXT NOT NULL,
+    type         TEXT NOT NULL,
     id           TEXT NOT NULL,
     title        TEXT,
     path         TEXT,
@@ -105,7 +102,7 @@ CREATE INDEX IF NOT EXISTS edge_by_pending ON edge(target_name_text);
 @dataclass(frozen=True)
 class Node:
     uri: str
-    entity_type: str
+    type_: str
     id: str
     title: str | None = None
     path: str | None = None
@@ -162,11 +159,16 @@ class GraphStore:
         cols = {r[1] for r in self._conn.execute("PRAGMA table_info('node')").fetchall()}
         if "content_hash" not in cols:
             self._conn.execute("ALTER TABLE node ADD COLUMN content_hash TEXT")
-        # v2 → v3 (okf-type-rename): the classifier column ``kind`` → ``entity_type``.
-        # The graph is a rebuildable index, but an in-place RENAME preserves any
-        # already-indexed rows without a full re-scan.
-        if "kind" in cols and "entity_type" not in cols:
-            self._conn.execute("ALTER TABLE node RENAME COLUMN kind TO entity_type")
+        # v2 → v5: the node classifier column has had three spellings across
+        # history — ``kind`` (pre-okf), the okf-type-rename spelling, and now
+        # ``type`` (type-identifier-convention). Both historical guards land the
+        # column directly on ``type`` so any already-indexed rows survive without a
+        # full re-scan. The node table has no secondary index on this column, so
+        # (unlike the edge rename below) no index drop/recreate is needed.
+        if "kind" in cols and "type" not in cols:
+            self._conn.execute("ALTER TABLE node RENAME COLUMN kind TO type")
+        if "entity_type" in cols and "type" not in cols:
+            self._conn.execute("ALTER TABLE node RENAME COLUMN entity_type TO type")
         # v3 → v4 (okf-type-rename): the edge classifier column ``edge_kind`` →
         # ``edge_type``. Guarded in-place RENAME, mirroring the node rename above:
         # preserves any already-indexed edge rows without a full re-scan. DuckDB
@@ -209,21 +211,21 @@ class GraphStore:
     def upsert_node(self, node: Node) -> None:
         self._conn.execute(
             """
-            INSERT INTO node (uri, entity_type, id, title, path, content_hash)
+            INSERT INTO node (uri, type, id, title, path, content_hash)
             VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT (uri) DO UPDATE SET
-                entity_type = excluded.entity_type,
+                type = excluded.type,
                 id = excluded.id,
                 title = excluded.title,
                 path = excluded.path,
                 content_hash = excluded.content_hash
             """,
-            [node.uri, node.entity_type, node.id, node.title, node.path, node.content_hash],
+            [node.uri, node.type_, node.id, node.title, node.path, node.content_hash],
         )
 
     def get_node(self, uri: str) -> Node | None:
         row = self._conn.execute(
-            "SELECT uri, entity_type, id, title, path, content_hash FROM node WHERE uri = ?",
+            "SELECT uri, type, id, title, path, content_hash FROM node WHERE uri = ?",
             [uri],
         ).fetchone()
         if row is None:
@@ -234,14 +236,14 @@ class GraphStore:
         self._conn.execute("DELETE FROM node WHERE uri = ?", [uri])
 
     def all_nodes(self) -> list[Node]:
-        rows = self._conn.execute("SELECT uri, entity_type, id, title, path, content_hash FROM node").fetchall()
+        rows = self._conn.execute("SELECT uri, type, id, title, path, content_hash FROM node").fetchall()
         return [_row_to_node(r) for r in rows]
 
     def contains(self, parent_uri: str) -> list[Node]:
         """Nodes nested inside ``parent_uri`` (the inverse of ``contained_in``)."""
         rows = self._conn.execute(
             """
-            SELECT n.uri, n.entity_type, n.id, n.title, n.path, n.content_hash
+            SELECT n.uri, n.type, n.id, n.title, n.path, n.content_hash
             FROM edge e JOIN node n ON n.uri = e.source_uri
             WHERE e.target_uri = ? AND e.edge_type = 'contained_in'
             """,
@@ -252,7 +254,7 @@ class GraphStore:
     def query_nodes(
         self,
         *,
-        entity_type: str | None = None,
+        type_: str | None = None,
         parent_uri: str | None = None,
         backlinks_of: str | None = None,
         outgoing_of: str | None = None,
@@ -278,7 +280,7 @@ class GraphStore:
                         details={"reason": "unknown_filter_field", "field": field_name, "allowed": sorted(_QUERY_WHERE_FIELDS)},
                     )
 
-        select = "SELECT n.uri, n.entity_type, n.id, n.title, n.path, n.content_hash FROM node n"
+        select = "SELECT n.uri, n.type, n.id, n.title, n.path, n.content_hash FROM node n"
         joins: list[str] = []
         clauses: list[str] = []
         params: list[str] = []
@@ -299,15 +301,14 @@ class GraphStore:
             clauses.append("e.source_uri = ?")
             params.append(outgoing_of)
 
-        if entity_type is not None:
-            clauses.append("n.entity_type = ?")
-            params.append(entity_type)
+        if type_ is not None:
+            clauses.append("n.type = ?")
+            params.append(type_)
         for field_name, value in (where or {}).items():
             # field_name is whitelist-checked above, so this identifier is safe to
-            # inline; the value still binds as a parameter. The wire key ``type``
-            # maps to the physical ``entity_type`` column (OKF wire vocabulary).
-            column = _QUERY_WHERE_COLUMN.get(field_name, field_name)
-            clauses.append(f"n.{column} = ?")
+            # inline; the value still binds as a parameter. Each whitelisted wire key
+            # is also the physical node column name (``type`` → ``type`` directly).
+            clauses.append(f"n.{field_name} = ?")
             params.append(value)
 
         sql = select
@@ -457,7 +458,7 @@ class GraphStore:
 
 
 def _row_to_node(row: tuple) -> Node:
-    return Node(uri=row[0], entity_type=row[1], id=row[2], title=row[3], path=row[4], content_hash=row[5] if len(row) > 5 else None)
+    return Node(uri=row[0], type_=row[1], id=row[2], title=row[3], path=row[4], content_hash=row[5] if len(row) > 5 else None)
 
 
 def _row_to_edge(row: tuple) -> Edge:

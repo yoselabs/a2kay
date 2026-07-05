@@ -29,7 +29,7 @@ def trigger_matches(trigger: str, event: ChangeEvent) -> bool:
     type_seg, op_seg = segments
     if not type_seg or not op_seg:
         return False
-    type_ok = type_seg in ("*", event.entity_type)
+    type_ok = type_seg in ("*", event.type_)
     op_ok = op_seg in ("*", event.op)
     return type_ok and op_ok
 

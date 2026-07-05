@@ -85,7 +85,7 @@ def test_create_is_immediately_searchable_without_manual_reindex(tmp_path: Path)
 
     asyncio.run(
         entity.create(
-            entity_type="project",
+            type_="project",
             id="11",
             slug="zephyr",
             frontmatter={"title": "Zephyr"},
@@ -101,7 +101,7 @@ def test_delete_removes_from_search(tmp_path: Path) -> None:
     search_router, entity = _routers(app)
     asyncio.run(
         entity.create(
-            entity_type="project",
+            type_="project",
             id="12",
             slug="gone",
             frontmatter={"title": "Gone"},
@@ -110,7 +110,7 @@ def test_delete_removes_from_search(tmp_path: Path) -> None:
     )
     before = asyncio.run(search_router.search(query="quizzaxis marker")).items
     assert any(h.file.endswith("12-gone/README.md") for h in before)
-    asyncio.run(entity.delete(entity_type="project", id="12", force=True))
+    asyncio.run(entity.delete(type_="project", id="12", force=True))
     after = asyncio.run(search_router.search(query="quizzaxis marker")).items
     # the deleted entity's own file (README) is gone from search (its orphaned
     # timeline companion may linger — that is a2kay's delete semantics, not search's).

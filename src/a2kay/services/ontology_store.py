@@ -71,10 +71,10 @@ class OntologyStore:
     def schemas(self) -> dict[str, EntityType]:
         return dict(self._schemas)
 
-    def get(self, entity_type: str) -> EntityType:
-        if entity_type not in self._schemas:
-            raise NotFoundError(f"type not registered: {entity_type}")
-        return self._schemas[entity_type]
+    def get(self, type_: str) -> EntityType:
+        if type_ not in self._schemas:
+            raise NotFoundError(f"type not registered: {type_}")
+        return self._schemas[type_]
 
     def names(self) -> list[str]:
         return sorted(self._schemas)
@@ -120,11 +120,11 @@ class OntologyStore:
         self._schemas[schema.name] = schema
         self._persist(schema)
 
-    def delete(self, entity_type: str) -> None:
-        if entity_type not in self._schemas:
-            raise NotFoundError(f"type not registered: {entity_type}")
-        del self._schemas[entity_type]
-        target = self._dir / f"{entity_type}.yml"
+    def delete(self, type_: str) -> None:
+        if type_ not in self._schemas:
+            raise NotFoundError(f"type not registered: {type_}")
+        del self._schemas[type_]
+        target = self._dir / f"{type_}.yml"
         if target.exists():
             target.unlink()
 
@@ -194,22 +194,22 @@ def _field_to_yaml(f: FieldSpec) -> dict[str, Any]:
 def _relation_to_yaml(r: RelationSpec) -> dict[str, Any]:
     """Serialize a RelationSpec with the OKF wire key ``type`` for the target type.
 
-    The Python field is ``entity_type`` (``type`` is a builtin), but the persisted
+    The Python field is ``type_`` (``type`` is a builtin), but the persisted
     ontology YAML uses the OKF key ``type`` so an external OKF tool reads it
     directly. ``None`` (the "any type" wildcard) is omitted.
     """
     out: dict[str, Any] = {"name": r.name}
-    if r.entity_type is not None:
-        out["type"] = r.entity_type
+    if r.type_ is not None:
+        out["type"] = r.type_
     out["cardinality"] = r.cardinality
     return out
 
 
 def _relation_from_yaml(raw: dict[str, Any]) -> RelationSpec:
-    """Deserialize a relation dict; the OKF ``type`` key maps to ``entity_type``."""
+    """Deserialize a relation dict; the OKF ``type`` key maps to ``type_``."""
     data = dict(raw)
-    entity_type = data.pop("type", None)
-    return RelationSpec(name=data["name"], entity_type=entity_type, cardinality=data.get("cardinality", "0..n"))
+    type_ = data.pop("type", None)
+    return RelationSpec(name=data["name"], type_=type_, cardinality=data.get("cardinality", "0..n"))
 
 
 def _field_from_yaml(raw: dict[str, Any]) -> FieldSpec:

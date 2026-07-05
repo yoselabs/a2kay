@@ -101,7 +101,7 @@ def test_scheduler_fires_a_due_job_through_the_spoke_into_the_core(tmp_path: Pat
                 await scheduler.drain()
 
                 # The parent — same single-writer store — sees the job's writes.
-                read = await components.entity_router.read(entity_type="project", id="778")
+                read = await components.entity_router.read(type_="project", id="778")
                 assert read.frontmatter["scheduled"] is True
         finally:
             server.should_exit = True

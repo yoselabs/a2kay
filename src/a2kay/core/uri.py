@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass
 
 SCHEME = "kay"
-_URI_RE = re.compile(r"^kay://entity/(?P<entity_type>[a-z][a-z0-9_]*)/(?P<id>[A-Za-z0-9._-]+)$")
+_URI_RE = re.compile(r"^kay://entity/(?P<type_>[a-z][a-z0-9_]*)/(?P<id>[A-Za-z0-9._-]+)$")
 
 
 class URIError(ValueError):
@@ -21,16 +21,16 @@ class URIError(ValueError):
 
 @dataclass(frozen=True)
 class EntityURI:
-    entity_type: str
+    type_: str
     id: str
 
     def __str__(self) -> str:
-        return f"{SCHEME}://entity/{self.entity_type}/{self.id}"
+        return f"{SCHEME}://entity/{self.type_}/{self.id}"
 
 
-def build(entity_type: str, id_: str) -> EntityURI:
+def build(type_: str, id_: str) -> EntityURI:
     """Construct an entity URI; raises ``URIError`` on bad inputs."""
-    candidate = f"{SCHEME}://entity/{entity_type}/{id_}"
+    candidate = f"{SCHEME}://entity/{type_}/{id_}"
     return parse(candidate)
 
 
@@ -40,4 +40,4 @@ def parse(s: str) -> EntityURI:
     if not match:
         msg = f"not a kay entity URI: {s!r}"
         raise URIError(msg)
-    return EntityURI(entity_type=match["entity_type"], id=match["id"])
+    return EntityURI(type_=match["type_"], id=match["id"])

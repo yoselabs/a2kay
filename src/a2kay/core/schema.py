@@ -103,7 +103,7 @@ class RelationSpec:
     """A named relation between this type and another."""
 
     name: str
-    entity_type: str | None = None  # None means "any type"
+    type_: str | None = None  # None means "any type"
     cardinality: str = "0..n"  # "1", "0..1", "0..n", "1..n"
 
 
@@ -142,17 +142,17 @@ class EntityType:
 
         Derived from ``required_relations`` + ``allowed_relations`` (ADR 0027,
         design D-1). This is the single source read by foldering, referential
-        validation, auto-emit, and ``intro``. Relations with no ``entity_type`` (the
+        validation, auto-emit, and ``intro``. Relations with no ``type_`` (the
         "any type" wildcard) are not composition — they name no child type — and
         are skipped. When a child type appears in both required and allowed
         relations, the required (more specific) entry wins.
         """
         out: dict[str, ChildCardinality] = {}
         for rel in (*self.allowed_relations, *self.required_relations):
-            if rel.entity_type is None:
+            if rel.type_ is None:
                 continue
             mn, mx = parse_cardinality(rel.cardinality)
-            out[rel.entity_type] = (mn, mx, rel.name)
+            out[rel.type_] = (mn, mx, rel.name)
         return out
 
 

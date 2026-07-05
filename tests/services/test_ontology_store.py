@@ -18,7 +18,7 @@ def _project() -> EntityType:
         name="project",
         file_pattern="Projects/{id}-{slug}/README.md",
         fields=(FieldSpec(name="id", required=True), FieldSpec(name="title")),
-        required_relations=(RelationSpec(name="timeline", entity_type="timeline", cardinality="1"),),
+        required_relations=(RelationSpec(name="timeline", type_="timeline", cardinality="1"),),
     )
 
 
@@ -42,7 +42,7 @@ def test_load_restores_schemas(tmp_path: Path) -> None:
     assert set(fresh.names()) == {"project", "timeline"}
     assert fresh.get("project").file_pattern == "Projects/{id}-{slug}/README.md"
     assert fresh.get("project").fields[0].name == "id"
-    assert fresh.get("project").required_relations[0].entity_type == "timeline"
+    assert fresh.get("project").required_relations[0].type_ == "timeline"
 
 
 def test_file_pattern_collision_raises(tmp_path: Path) -> None:
