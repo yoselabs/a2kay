@@ -176,12 +176,13 @@ def test_download_out_of_bounds_reference_refused(tmp_path: Path) -> None:
     assert exc.value.details["reason"] == "attachment_out_of_bounds"
 
 
-def test_download_format_link_not_implemented(tmp_path: Path) -> None:
+def test_download_format_link_returns_resource_link(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
     _run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
     _run(router.update(type_="project", id_="136", file=b"ONE", attachment_name="only.png"))
     out = _run(router.download(type_="project", id_="136", name="only.png", format_="link"))
-    assert out.not_implemented is True
+    assert out.link is not None
+    assert out.link.uri == "kay://attachment/project/136/only.png"
     assert out.bytes == b""
 
 

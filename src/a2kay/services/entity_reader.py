@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from a2kay.core import file_pattern as fp
 from a2kay.core.typed_errors import NotFoundError
 from a2kay.core.uri import EntityURI
+from a2kay.services.ontology_store import require_type
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -24,11 +25,10 @@ if TYPE_CHECKING:
 def resolve_entity_path(vault: Path, schemas: dict[str, EntityType], graph: GraphStore, type_: str, id_: str) -> Path:
     """Resolve ``(type, id)`` to its file via the graph node, else by file pattern.
 
-    Raises ``NotFoundError`` for an unregistered type or a missing file.
+    Raises ``UnknownTypeError`` for an unregistered type (with the registered
+    set) and ``NotFoundError`` for a registered type whose file is missing.
     """
-    schema = schemas.get(type_)
-    if schema is None:
-        raise NotFoundError(f"type not registered: {type_}")
+    schema = require_type(schemas, type_)
     node = graph.get_node(str(EntityURI(type=type_, id=id_)))
     if node is not None and node.path is not None:
         path = vault / node.path

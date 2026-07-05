@@ -7,8 +7,8 @@ import pytest
 from a2kay.core.schema import EntityType, FieldSpec, RelationSpec
 from a2kay.core.typed_errors import (
     FilePatternCollisionError,
-    NotFoundError,
     TemplateMissingError,
+    UnknownTypeError,
 )
 from a2kay.services.ontology_store import OntologyStore, ontology_dir_for
 
@@ -87,8 +87,9 @@ def test_delete_removes_file_and_state(tmp_path: Path) -> None:
 
 def test_delete_unknown_raises(tmp_path: Path) -> None:
     store = OntologyStore(dir_=tmp_path)
-    with pytest.raises(NotFoundError):
+    with pytest.raises(UnknownTypeError) as exc:
         store.delete("nope")
+    assert exc.value.details["reason"] == "unknown_type"
 
 
 def test_ontology_dir_resolves_under_config_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -99,8 +100,9 @@ def test_ontology_dir_resolves_under_config_home(tmp_path: Path, monkeypatch: py
 
 def test_get_unknown_raises(tmp_path: Path) -> None:
     store = OntologyStore(dir_=tmp_path)
-    with pytest.raises(NotFoundError):
+    with pytest.raises(UnknownTypeError) as exc:
         store.get("nope")
+    assert exc.value.details["registered"] == []
 
 
 def test_load_empty_dir_is_noop(tmp_path: Path) -> None:

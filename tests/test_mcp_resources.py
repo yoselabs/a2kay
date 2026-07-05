@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 from a2kay.app import app_from_components, build_components
-from a2kay.core.typed_errors import NotFoundError
+from a2kay.core.typed_errors import NotFoundError, UnknownTypeError
 from a2kay.mcp_resources import register_entity_resources
 
 
@@ -66,7 +66,7 @@ def test_missing_id_resource_raises(tmp_path: Path) -> None:
 def test_unknown_type_resource_raises(tmp_path: Path) -> None:
     app, _ = _app_and_components(tmp_path)
     reg = _registration(app, "kay://entity/{type_}/{id_}")
-    with pytest.raises(NotFoundError):
+    with pytest.raises(UnknownTypeError):
         asyncio.run(reg.fn(type_="no_such_kind", id_="x"))
 
 
@@ -89,9 +89,11 @@ def test_resources_are_mcp_only_and_additive(tmp_path: Path) -> None:
     app, _ = _app_and_components(tmp_path)
     resource_uris = {r.fastmcp_kwargs.get("uri") for r in app.mcp.registrations if r.kind == "resource"}
     assert {"kay://entity/{type_}/{id_}", "kay://entity"} <= resource_uris
-    # Resources are an MCP-surface concept; they are not projected as tools.
+    # Resources are an MCP-surface concept; they are not projected as tools. (The
+    # ``entity_fetch_resource`` verb is a tool by design — surface-hardening F1 — so
+    # match the resource *registration* namespaces, not any name containing "resource".)
     tool_names = {d.name for d in app.tools()}
-    assert not any("resource" in n or "entity-index" in n for n in tool_names)
+    assert not any(n.startswith("resource.") or "entity-index" in n for n in tool_names)
     # The entity verb surface is intact (resources are purely additive).
     assert any(n.endswith("read") or "entity" in n for n in tool_names)
 
@@ -140,7 +142,7 @@ def test_browse_empty_type_lists_nothing(tmp_path: Path) -> None:
 def test_browse_unknown_type_raises(tmp_path: Path) -> None:
     app, _ = _app_and_components(tmp_path)
     reg = _registration(app, "kay://entity/{type_}")
-    with pytest.raises(NotFoundError):
+    with pytest.raises(UnknownTypeError):
         asyncio.run(reg.fn(type_="no_such_kind"))
 
 

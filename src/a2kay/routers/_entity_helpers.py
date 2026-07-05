@@ -20,6 +20,7 @@ from a2kay.core.typed_errors import NotFoundError, ValidationError
 from a2kay.core.uri import EntityURI
 from a2kay.services.entity_reader import resolve_entity_path
 from a2kay.services.graph_indexer import index_vault
+from a2kay.services.ontology_store import require_type
 from a2kay.services.validation import EntityRef
 
 if TYPE_CHECKING:
@@ -51,10 +52,7 @@ class EntityHelpers:
     _instance: str
 
     def _schema(self, type_: str) -> EntityType:
-        schema = self._ontology.schemas.get(type_)
-        if schema is None:
-            raise NotFoundError(f"type not registered: {type_}")
-        return schema
+        return require_type(self._ontology.schemas, type_)
 
     def _uri(self, type_: str, id_: str) -> str:
         return str(EntityURI(type=type_, id=id_))

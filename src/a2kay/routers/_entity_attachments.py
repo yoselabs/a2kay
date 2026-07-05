@@ -18,8 +18,9 @@ from typing import TYPE_CHECKING
 
 from a2kay.core import attachments as att
 from a2kay.core import frontmatter_io
+from a2kay.core.attachments import WIRE_BYTES_LIMIT
 from a2kay.core.frontmatter_io import Document
-from a2kay.core.typed_errors import NoAttachmentError, ValidationError
+from a2kay.core.typed_errors import AttachmentTooLargeError, NoAttachmentError, NotFoundError, ValidationError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -74,6 +75,7 @@ class AttachmentHelpers:
     _vault: Path
     if TYPE_CHECKING:
         _search_update: Callable[..., None]
+        _existing_path: Callable[[str, str], Path]
 
     @staticmethod
     def _require_attachment_name(*, file: bytes | None, attachment_name: str | None) -> None:
@@ -175,6 +177,63 @@ class AttachmentHelpers:
                 details={"reason": "ambiguous_attachment"},
             )
         return candidates[0]
+
+    def _locate_attachment(self, type_: str, id_: str, name: str | None) -> tuple[str, Path, str | None, str, int | None]:
+        """Resolve + boundary-check one attachment; the shared path for both retrieval verbs.
+
+        Returns ``(chosen_name, bin_path, media_type, uri, stored_size)``. The
+        ``resolve_within`` vault-boundary check runs BEFORE any read (refusing an
+        escaping ref with ``attachment_out_of_bounds``); a missing binary raises
+        ``NotFoundError``. Shared by ``download`` and ``fetch_resource`` so the
+        boundary check and ceiling live on one code path (surface-hardening F1)."""
+        path = self._existing_path(type_, id_)
+        doc = frontmatter_io.read(path)
+        chosen_name, ref, media_type = self._select_attachment(type_, id_, doc, path, name)
+        bin_path = att.resolve_within(self._vault, ref)
+        if not bin_path.is_file():
+            raise NotFoundError(f"attachment binary missing: {ref}")
+        return chosen_name, bin_path, media_type, att.attachment_uri(type_, id_, chosen_name), self._stored_size(doc, chosen_name)
+
+    @staticmethod
+    def _stored_size(doc: Document, name: str) -> int | None:
+        """The recorded byte size of attachment ``name`` from frontmatter, if present.
+
+        Read from the ``attachments`` list's ``size`` so the wire-ceiling check
+        does not depend on a ``stat()`` for the common (recorded) case; falls back
+        to ``None`` (→ the choke point stats the file) for legacy/unrecorded refs."""
+        for entry in doc.frontmatter.get("attachments") or []:
+            if str(entry.get("name") or "") == name:
+                size = entry.get("size")
+                return int(size) if isinstance(size, int) else None
+        return None
+
+    @staticmethod
+    def _bytes_or_refuse(bin_path: Path, *, uri: str) -> bytes:
+        """Read ``bin_path``'s bytes, or refuse if over the 1 MiB wire ceiling.
+
+        The single byte-emitting choke point (surface-hardening F1 / D3): both
+        ``download(format="bytes")`` and ``fetch_resource`` route through it, so no
+        binary over ``WIRE_BYTES_LIMIT`` ever crosses the MCP wire. The ceiling
+        decides on the **actual** on-disk size (``stat()``), never the frontmatter-
+        recorded ``attachments[].size`` — a safety ceiling must not trust a mutable,
+        out-of-band-editable field, and the ``stat()`` is free since we are about to
+        read the file. Over the ceiling → ``AttachmentTooLargeError`` (``policy``)
+        carrying size/limit/uri/hint; the resource_link is the durable handle for
+        out-of-band retrieval.
+        """
+        size = bin_path.stat().st_size
+        if size > WIRE_BYTES_LIMIT:
+            raise AttachmentTooLargeError(
+                f"attachment_too_large_for_wire: {size} > {WIRE_BYTES_LIMIT}",
+                details={
+                    "reason": "attachment_too_large_for_wire",
+                    "size": size,
+                    "limit": WIRE_BYTES_LIMIT,
+                    "uri": uri,
+                    "hint": 'use format="link" + out-of-band retrieval (served retrieval is deferred)',
+                },
+            )
+        return bin_path.read_bytes()
 
 
 __all__ = ["_MAX_ATTACHMENT_BYTES", "AttachmentHelpers"]

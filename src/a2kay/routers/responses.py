@@ -82,6 +82,11 @@ class EntityRead(BaseModel):
     version: str
     backlinks: list[str] = []
     outgoing: list[str] = []
+    # A stable, additive envelope populated by the read-enricher pipeline
+    # (surface-hardening D). Empty (``{}``) when no enricher-relevant field is
+    # present; a client that ignores it is unaffected. The read verb never writes
+    # domain fields here directly — only the pipeline does.
+    meta: dict[str, Any] = {}  # additive enricher envelope — A2K-NO-DICT-STR-ANY disabled by design
 
 
 class CreateResult(BaseModel):
@@ -169,16 +174,31 @@ class UploadResult(BaseModel):
     engine: str
 
 
+class ResourceLink(BaseModel):
+    """A durable handle to an attachment, carrying no bytes (surface-hardening F1).
+
+    ``download(format="link")`` returns one instead of the raw payload; a client
+    resolves it with ``fetch_resource(uri)``. The ``uri`` uses the a2kay-internal
+    scheme ``kay://attachment/{type}/{id}/{name}`` (parallel to the
+    ``kay://entity/{type}/{id}`` resource). Not the MCP protocol ``ResourceLink``
+    type (a2kit 0.49.2 offers no emit hook) — a plain a2kay response model."""
+
+    uri: str
+    name: str
+    media_type: str | None = None
+    size: int = 0
+
+
 class DownloadResult(BaseModel):
     # ``filename`` is the legacy field (kept for back-compat with existing
     # callers); ``name`` is the attachment's recorded name (entity-attachments).
-    # For ``format="bytes"`` (B1) ``bytes`` carries the raw payload. ``format="link"``
-    # is reserved for a later served-retrieval change: it returns an empty payload
-    # with ``not_implemented=True`` (no bytes ever base64'd through the model).
+    # For ``format="bytes"`` ``bytes`` carries the raw payload (subject to the 1 MiB
+    # wire ceiling). ``format="link"`` populates ``link`` with a durable resource_link
+    # and no bytes (surface-hardening F1) — no bytes are ever base64'd through the model.
     filename: str
     name: str = ""
     media_type: str | None = None
-    not_implemented: bool = False
+    link: ResourceLink | None = None
     # ``bytes`` shadows the builtin in the class namespace once it carries a
     # default, so annotate it through an alias to keep the type resolvable.
     bytes: _Bytes = b""
@@ -506,6 +526,7 @@ __all__ = [
     "ReconcileResult",
     "ReindexResult",
     "RelationDescription",
+    "ResourceLink",
     "SearchHit",
     "SkillLine",
     "SkillsSection",

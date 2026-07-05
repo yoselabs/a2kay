@@ -6,6 +6,17 @@ the project memory; this is everything deliberately deferred *out* of it.
 
 ## Near-term follow-ups
 
+- **a2kit MCP-result `_meta` emit hook** (substrate, from surface-hardening F1).
+  a2kit 0.49.2 exposes **no hook** for a verb to attach an MCP-result `_meta`
+  (`anthropic/maxResultSizeChars`) or emit a protocol `ResourceLink` — its `_meta`
+  is an unrelated internal descriptor concept. So surface-hardening models
+  `resource_link` and the ceiling **inside a2kay's own response models** and defers
+  the client size-hint. Achieving the `_meta[anthropic/maxResultSizeChars]` inline-
+  text hint (so a very large text body is client-truncated rather than dropped)
+  needs an a2kit substrate change: a per-result `_meta` emit seam threaded into the
+  FastMCP tool-result envelope. Do it in the a2kit dev context. Safety (1 MiB
+  ceiling + resource_link) is fully met without it; the hint is a display nicety.
+
 - **a2kit HTTP/spoke alias parity** (substrate, low priority). After the
   `type`/`id`/`format` renames, the MCP wire correctly exposes bare
   `type`/`id`/`format` (a2kit's FastMCP `__signature__` path honors
@@ -39,9 +50,12 @@ the project memory; this is everything deliberately deferred *out* of it.
 - **drop-path / FTP ingest job.** How calls really arrive: audio uploaded
   separately, a job picks it up and *mints* the entity (not agent-driven
   `create(file=…)`). First real autonomous job consumer.
-- **`format=link` served retrieval.** `download(...,format=link)` currently
-  `not_implemented`. Served-token-URL first; truly-internet-public is its own
-  security-reviewed change.
+- **`format=link` served retrieval.** `download(...,format=link)` now returns a
+  durable `kay://attachment/...` resource_link (surface-hardening F1); over-ceiling
+  binaries are refused over the wire. Deferred: actually *streaming* those bytes
+  out-of-band — served-token-URL first; truly-internet-public is its own
+  security-reviewed change. The resource_link is stable, so this change needs no
+  wire change here.
 - **a2kay-daemon** — filesystem watcher + change-event hook seam (generalize the
   hardcoded `_search_update` subscriber into a post-commit `ChangeEvent` bus).
   Independent of the spoke; closes the out-of-band-edit freshness gap.

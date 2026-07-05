@@ -67,7 +67,12 @@ class ConversionFailedError(A2KayError):
 
 
 class UnknownTypeError(A2KayError):
-    """A frontmatter `type` field references an unregistered type (in a fatal context)."""
+    """A verb was given a `type` that is not registered in the ontology.
+
+    Self-correcting (surface-hardening F4): `details` carry `reason="unknown_type"`,
+    the offending `type`, and the sorted `registered` type set, so an agent corrects
+    from the error alone. Raised through the single `require_type` helper. Distinct
+    from `NotFoundError` (a registered type but no such entity id)."""
 
     kind: ClassVar[str] = "input"
 
@@ -76,6 +81,18 @@ class UploadModeError(A2KayError):
     """`entity.upload` got both `file` and `path`, or neither (ADR 0022)."""
 
     kind: ClassVar[str] = "input"
+
+
+class AttachmentTooLargeError(A2KayError):
+    """An attachment exceeds the 1 MiB wire ceiling (surface-hardening F1).
+
+    A rule (the wire ceiling) said no, so effect category `policy`. `details` carry
+    `reason="attachment_too_large_for_wire"`, the `size`, the `limit`, the attachment
+    `uri`, and a `hint` pointing at `format="link"` + out-of-band retrieval. Both
+    `download(format="bytes")` and `fetch_resource` route bytes through the single
+    choke point that raises this — no over-ceiling binary ever crosses the wire."""
+
+    kind: ClassVar[str] = "policy"
 
 
 class VersionConflictError(A2KayError):

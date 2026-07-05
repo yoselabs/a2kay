@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from a2kay.core.typed_errors import FilePatternCollisionError, NotFoundError
+from a2kay.core.typed_errors import FilePatternCollisionError, UnknownTypeError
 from a2kay.routers.ontology import OntologyRouter
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
@@ -135,5 +135,6 @@ def test_validate_type_returns_severity(tmp_path: Path) -> None:
 
 def test_describe_unknown_raises(tmp_path: Path) -> None:
     router, _store, _v = _build(tmp_path)
-    with pytest.raises(NotFoundError):
+    with pytest.raises(UnknownTypeError) as exc:
         asyncio.run(router.describe(type_="nope"))
+    assert exc.value.details["reason"] == "unknown_type"

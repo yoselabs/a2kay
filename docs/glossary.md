@@ -181,6 +181,28 @@ that an EntityType is itself well-formed.
 
 ---
 
+## Addressing (URIs)
+
+A2K addresses vault content with `kay://` URIs — a2kay-internal handles (not OKF
+contract), returned by a verb/resource and consumed by another.
+
+### entity uri
+`kay://entity/{type}/{id}` — a [node](#node)'s address. Backs the `entity` MCP
+resource template and every response `uri` field. The resolved URI embeds the bare
+VALUES (`kay://entity/project/85`), never the Python-local `type_`/`id_` spelling.
+
+### attachment uri (resource_link)
+`kay://attachment/{type}/{id}/{name}` — a durable handle to one raw
+[attachment](#entity) of an entity, addressing the same `(type, id, name)` key the
+`download` verb resolves. Canonical: **resource_link** (a `{uri, name, media_type,
+size}` value, no bytes). `download(format="link")` returns one; `fetch_resource(uri)`
+resolves it to bytes under the 1 MiB **wire ceiling** (`WIRE_BYTES_LIMIT`) — a binary
+over the ceiling is refused (`attachment_too_large_for_wire`), never streamed, and its
+resource_link is the handle a future served-retrieval change resolves. Parallel to the
+entity uri; a2kay-internal, not an OKF contract.
+
+---
+
 ## Contexts
 
 A2K's concepts appear across several **contexts** (layers). A concept's *meaning* is constant; its

@@ -41,12 +41,15 @@ from a2kay.routers.responses import (
     DownloadResult,
     EntityRead,
     MoveResult,
+    ResourceLink,
     UploadResult,
     WriteResult,
 )
+from a2kay.services.enrichers import DEFAULT_ENRICHERS, EnrichContext, run_enrichers
 
 if TYPE_CHECKING:
     from a2kay.core.schema import EntityType
+    from a2kay.services.enrichers import Enricher
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.services.search.index import SearchStore
@@ -91,6 +94,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
         search: SearchStore | None = None,
         write_guard: WriteGuard | None = None,
         events: ChangeEventBus | None = None,
+        enrichers: list[Enricher] | None = None,
     ) -> None:
         super().__init__()
         self._vault = vault_root
@@ -99,6 +103,10 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
         self._graph = graph
         self._instance = instance
         self._search = search
+        # First-party read-enricher pipeline (surface-hardening D). Package-registered
+        # only — never vault-supplied. Defaults to the built-in set so standalone
+        # construction (unit tests) still enriches; app wiring passes it explicitly.
+        self._read_enrichers = DEFAULT_ENRICHERS if enrichers is None else enrichers
         # One process-global guard shared across routers serializes writes at the
         # single DuckDB handle (ADR-0029 / job-spoke). Standalone construction
         # (unit tests) gets its own guard — there is no cross-router concurrency.
@@ -137,6 +145,10 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
         path = self._existing_path(type_, id_)
         doc = frontmatter_io.read(path)
         uri = self._uri(type_, id_)
+        # Read-enricher pipeline (surface-hardening D): runs after the doc/graph are
+        # already in hand (no extra I/O), populating the additive ``meta`` envelope.
+        ctx = EnrichContext(type_=type_, id_=id_, doc=doc, graph=self._graph, uri=uri)
+        meta = run_enrichers(ctx, self._read_enrichers)
         return EntityRead(
             uri=uri,
             type=type_,
@@ -147,6 +159,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
             version=version.compute_version(doc),
             backlinks=[e.source_uri for e in self._graph.backlinks(uri)],
             outgoing=[e.target_uri for e in self._graph.outgoing(uri) if e.target_uri],
+            meta=meta,
         )
 
     @a2kit.read(surfaces=_SPOKE)
@@ -527,28 +540,40 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
     ) -> DownloadResult:
         """Return an attachment of ``(type, id)``, node-scoped and vault-confined.
 
-        With ``name`` returns that attachment; without, the sole attachment, else
-        ``ambiguous_attachment``. Resolves through the new ``attachments`` list and
-        falls back to the legacy single ``attachment`` field for old upload stubs.
-        The resolved path is ``resolve_within``-checked against the vault root
-        BEFORE any read, so a ``..``-bearing or absolute reference is refused with
-        ``attachment_out_of_bounds`` (closing the traversal). ``format="bytes"``
-        returns the bytes; ``format="link"`` is reserved (``not_implemented``).
+        ``name`` picks the attachment (else the sole one, else ``ambiguous_attachment``).
+        The resolved path is boundary-checked BEFORE any read (``attachment_out_of_bounds``).
+        ``format="bytes"`` returns the bytes under the 1 MiB wire ceiling; ``format="link"``
+        returns a durable ``kay://attachment/...`` resource_link, no bytes (F1).
         """
+        if format_ not in {"bytes", "link"}:
+            raise ValidationError(
+                f"unknown download format: {format_!r}",
+                details={"reason": "invalid_format", "allowed": ["bytes", "link"]},
+            )
+        chosen_name, bin_path, media_type, uri, stored_size = self._locate_attachment(type_, id_, name)
         if format_ == "link":
-            return DownloadResult(filename=name or "", name=name or "", not_implemented=True)
-        if format_ != "bytes":
-            raise ValidationError(f"unknown download format: {format_!r}", details={"reason": "invalid_format"})
+            size = stored_size if stored_size is not None else bin_path.stat().st_size
+            link = ResourceLink(uri=uri, name=chosen_name, media_type=media_type, size=size)
+            return DownloadResult(filename=bin_path.name, name=chosen_name, media_type=media_type, link=link)
+        data = self._bytes_or_refuse(bin_path, uri=uri)
+        return DownloadResult(filename=bin_path.name, name=chosen_name, bytes=data, media_type=media_type)
 
-        path = self._existing_path(type_, id_)
-        doc = frontmatter_io.read(path)
-        chosen_name, ref, media_type = self._select_attachment(type_, id_, doc, path, name)
-        bin_path = att.resolve_within(self._vault, ref)
-        if not bin_path.is_file():
-            raise NotFoundError(f"attachment binary missing: {ref}")
-        return DownloadResult(filename=bin_path.name, name=chosen_name, bytes=bin_path.read_bytes(), media_type=media_type)
+    @a2kit.read()
+    @audited("entity.fetch_resource")
+    async def fetch_resource(self, *, uri: str) -> DownloadResult:
+        """Resolve a ``kay://attachment/{type}/{id}/{name}`` resource_link to bytes (F1/D2).
 
-    tools = (read, create, update, delete, move, list_, write_distilled, upload, download)
+        The additive agent-facing retrieval verb (no Claude client auto-fetches a link).
+        Reuses download's one code path — ``_locate_attachment`` (parse + select +
+        ``resolve_within`` boundary check before any read) + the ``_bytes_or_refuse``
+        1 MiB ceiling. Attachment-only (entity markdown stays ``read`` / ``kay://entity``).
+        """
+        type_, id_, name = att.parse_attachment_uri(uri)
+        chosen_name, bin_path, media_type, canonical_uri, _stored_size = self._locate_attachment(type_, id_, name)
+        data = self._bytes_or_refuse(bin_path, uri=canonical_uri)
+        return DownloadResult(filename=bin_path.name, name=chosen_name, bytes=data, media_type=media_type)
+
+    tools = (read, create, update, delete, move, list_, write_distilled, upload, download, fetch_resource)
 
 
 __all__ = ["EntityRouter"]

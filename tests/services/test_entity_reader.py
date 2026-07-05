@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from a2kay.app import build_components
-from a2kay.core.typed_errors import NotFoundError
+from a2kay.core.typed_errors import NotFoundError, UnknownTypeError
 from a2kay.services.entity_reader import read_entity_markdown, resolve_entity_path
 
 
@@ -41,7 +41,8 @@ def test_missing_id_raises_not_found(tmp_path: Path) -> None:
         read_entity_markdown(c.layout.vault_root, c.ontology.schemas, c.graph, "note", "ghost")
 
 
-def test_unknown_type_raises_not_found(tmp_path: Path) -> None:
+def test_unknown_type_raises_unknown_type(tmp_path: Path) -> None:
     c = _components(tmp_path)
-    with pytest.raises(NotFoundError):
+    with pytest.raises(UnknownTypeError) as exc:
         read_entity_markdown(c.layout.vault_root, c.ontology.schemas, c.graph, "no_such_type", "x")
+    assert exc.value.details["reason"] == "unknown_type"

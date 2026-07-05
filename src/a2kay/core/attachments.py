@@ -22,6 +22,40 @@ from pathlib import Path
 
 from a2kay.core.typed_errors import ValidationError
 
+# Wire ceiling (surface-hardening F1). The store cap ``_MAX_ATTACHMENT_BYTES`` (100
+# MiB, in ``_entity_attachments``) governs what may be *stored*; this smaller 1 MiB
+# ceiling governs what may cross the MCP wire as inline bytes. A binary over this is
+# refused by the single byte-emitting choke point (``AttachmentTooLargeError``); its
+# ``kay://attachment/...`` resource_link is the durable handle for a future served-
+# retrieval change. Two limits, related and legible: store-cap ≫ wire-ceiling.
+WIRE_BYTES_LIMIT: int = 1 * 1024 * 1024
+
+
+_ATTACHMENT_URI_SCHEME = "kay://attachment/"
+
+
+def attachment_uri(type_: str, id_: str, name: str) -> str:
+    """Build the durable resource_link uri ``kay://attachment/{type}/{id}/{name}``.
+
+    Parallel to the ``kay://entity/{type}/{id}`` resource; the resolved uri embeds
+    the VALUES (bare ``type``/``id``), never the Python-local underscore spelling."""
+    return f"{_ATTACHMENT_URI_SCHEME}{type_}/{id_}/{name}"
+
+
+def parse_attachment_uri(uri: str) -> tuple[str, str, str]:
+    """Parse ``kay://attachment/{type}/{id}/{name}`` into ``(type, id, name)``.
+
+    Raises ``ValidationError`` (``invalid_resource_uri``) for a wrong scheme or a
+    path that is not exactly ``type/id/name`` — the guard runs before any lookup."""
+    if not uri.startswith(_ATTACHMENT_URI_SCHEME):
+        raise ValidationError(f"invalid_resource_uri: {uri!r}", details={"reason": "invalid_resource_uri"})
+    rest = uri[len(_ATTACHMENT_URI_SCHEME) :]
+    parts = rest.split("/")
+    if len(parts) != 3 or not all(parts):
+        raise ValidationError(f"invalid_resource_uri: {uri!r}", details={"reason": "invalid_resource_uri"})
+    type_, id_, name = parts
+    return type_, id_, name
+
 
 def safe_attachment_name(name: str) -> str:
     """Reduce ``name`` to a safe bare basename, or raise ``invalid_attachment_name``.
@@ -63,4 +97,10 @@ def resolve_within(root: Path, ref: str | Path) -> Path:
     return resolved
 
 
-__all__ = ["resolve_within", "safe_attachment_name"]
+__all__ = [
+    "WIRE_BYTES_LIMIT",
+    "attachment_uri",
+    "parse_attachment_uri",
+    "resolve_within",
+    "safe_attachment_name",
+]

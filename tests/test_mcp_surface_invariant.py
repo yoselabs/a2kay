@@ -1,12 +1,13 @@
 """The MCP surface freeze (mcp-surface capability, lean-mcp-surface).
 
-The agent-facing MCP surface is exactly eleven tools. This test enumerates every
+The agent-facing MCP surface is exactly twelve tools. This test enumerates every
 router's MCP-visible tool (``"mcp" in tool.expose``) via the composed app and
-asserts the set equals the frozen eleven, so an accidental re-exposure fails CI.
-``download`` rejoins the surface (entity-attachments): it is node-scoped and
-vault-boundary-checked, so it is safe on the agent surface. It also asserts the
-folded/demoted operator verbs are off MCP and that the removed verbs
-``exists``/``next_id`` no longer exist on any surface.
+asserts the set equals the frozen twelve, so an accidental re-exposure fails CI.
+``download`` rejoins the surface (entity-attachments) and ``fetch_resource`` is
+added (surface-hardening): both are node-/uri-scoped and vault-boundary-checked,
+so they are safe on the agent surface. It also asserts the folded/demoted operator
+verbs are off MCP and that the removed verbs ``exists``/``next_id``/``convert`` no
+longer exist on any surface.
 """
 
 from __future__ import annotations
@@ -30,10 +31,24 @@ _FROZEN_MCP_TOOLS = {
     "sync",
     "meta_intro",
     "entity_download",
+    "entity_fetch_resource",
 }
 
-# The human-facing verb leaves the frozen set maps to (create/update/.../download).
-_FROZEN_LEAVES = {"create", "update", "delete", "move", "read", "search", "query", "validate_vault", "sync", "intro", "download"}
+# The human-facing verb leaves the frozen set maps to (create/update/.../download/fetch_resource).
+_FROZEN_LEAVES = {
+    "create",
+    "update",
+    "delete",
+    "move",
+    "read",
+    "search",
+    "query",
+    "validate_vault",
+    "sync",
+    "intro",
+    "download",
+    "fetch_resource",
+}
 
 
 def _tools(tmp_path: Path) -> list:
@@ -41,12 +56,12 @@ def _tools(tmp_path: Path) -> list:
     return list(app.tools())
 
 
-def test_mcp_surface_is_exactly_the_lean_eleven(tmp_path: Path) -> None:
+def test_mcp_surface_is_exactly_the_lean_twelve(tmp_path: Path) -> None:
     mcp_visible = {t.name for t in _tools(tmp_path) if "mcp" in t.expose}
     assert mcp_visible == _FROZEN_MCP_TOOLS, f"MCP surface drift: {mcp_visible ^ _FROZEN_MCP_TOOLS}"
 
 
-def test_mcp_surface_maps_to_exactly_the_eleven_leaves(tmp_path: Path) -> None:
+def test_mcp_surface_maps_to_exactly_the_twelve_leaves(tmp_path: Path) -> None:
     # Strip the slug prefix (search/sync are already bare) to compare leaves.
     leaves = set()
     for t in _tools(tmp_path):

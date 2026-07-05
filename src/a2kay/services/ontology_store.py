@@ -25,13 +25,31 @@ from a2kay.core.meta_schema import validate_type_definition
 from a2kay.core.schema import EntityType, FieldSpec, RelationSpec
 from a2kay.core.typed_errors import (
     FilePatternCollisionError,
-    NotFoundError,
     TemplateMissingError,
+    UnknownTypeError,
 )
 
 _YAML = YAML(typ="rt")
 _YAML.preserve_quotes = True
 _YAML.indent(mapping=2, sequence=4, offset=2)
+
+
+def require_type(schemas: dict[str, EntityType], type_: str) -> EntityType:
+    """Return the ``EntityType`` for ``type_``, or raise a self-correcting error.
+
+    The single "type not registered" path (surface-hardening F4): when ``type_``
+    is absent from ``schemas`` it raises :class:`UnknownTypeError` carrying the
+    sorted registered-type set in ``details`` so an agent corrects from the error
+    alone, without a second exploratory round-trip. All five former bare
+    ``NotFoundError(f"type not registered: …")`` sites converge here.
+    """
+    schema = schemas.get(type_)
+    if schema is None:
+        raise UnknownTypeError(
+            f"unknown_type: {type_}",
+            details={"reason": "unknown_type", "type": type_, "registered": sorted(schemas)},
+        )
+    return schema
 
 
 def default_config_root() -> Path:
@@ -72,9 +90,7 @@ class OntologyStore:
         return dict(self._schemas)
 
     def get(self, type_: str) -> EntityType:
-        if type_ not in self._schemas:
-            raise NotFoundError(f"type not registered: {type_}")
-        return self._schemas[type_]
+        return require_type(self._schemas, type_)
 
     def names(self) -> list[str]:
         return sorted(self._schemas)
@@ -121,8 +137,7 @@ class OntologyStore:
         self._persist(schema)
 
     def delete(self, type_: str) -> None:
-        if type_ not in self._schemas:
-            raise NotFoundError(f"type not registered: {type_}")
+        require_type(self._schemas, type_)
         del self._schemas[type_]
         target = self._dir / f"{type_}.yml"
         if target.exists():

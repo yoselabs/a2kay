@@ -1,10 +1,10 @@
 """The lean MCP surface invariant (lean-mcp-surface, mcp-surface capability).
 
-Pins the agent-facing MCP tool set to exactly eleven so an accidental
+Pins the agent-facing MCP tool set to exactly twelve so an accidental
 re-exposure (or a dropped demotion) fails CI. ``download`` rejoins the surface
-(entity-attachments): it is node-scoped and vault-boundary-checked, so it is safe
-on the agent surface. Reads a2kit's surface metadata off each router's ``tools``
-tuple.
+(entity-attachments) and ``fetch_resource`` is added (surface-hardening): both are
+node-/uri-scoped and vault-boundary-checked, so they are safe on the agent surface.
+Reads a2kit's surface metadata off each router's ``tools`` tuple.
 """
 
 from __future__ import annotations
@@ -19,7 +19,20 @@ from a2kay.routers.search import SearchRouter
 _ROUTERS = (EntityRouter, GraphRouter, MetaRouter, OntologyRouter, SearchRouter, AdminRouter)
 
 _EXPECTED_MCP = frozenset(
-    {"create", "update", "delete", "move", "read", "search", "query", "validate_vault", "sync", "intro", "download"},
+    {
+        "create",
+        "update",
+        "delete",
+        "move",
+        "read",
+        "search",
+        "query",
+        "validate_vault",
+        "sync",
+        "intro",
+        "download",
+        "fetch_resource",
+    },
 )
 
 
@@ -34,7 +47,7 @@ def _surface_split() -> tuple[set[str], set[str]]:
     return mcp, cli
 
 
-def test_mcp_surface_is_exactly_the_lean_eleven() -> None:
+def test_mcp_surface_is_exactly_the_lean_twelve() -> None:
     mcp, _ = _surface_split()
     assert mcp == set(_EXPECTED_MCP), f"MCP surface drifted: extra={sorted(mcp - _EXPECTED_MCP)} missing={sorted(_EXPECTED_MCP - mcp)}"
 

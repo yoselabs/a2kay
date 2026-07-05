@@ -22,8 +22,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.core.audit_middleware import audited
-from a2kay.core.typed_errors import NotFoundError
 from a2kay.services.entity_reader import read_entity_markdown
+from a2kay.services.ontology_store import require_type
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -69,11 +69,11 @@ def _render_index(ontology: OntologyStore, graph: GraphStore) -> str:
 def _render_browse(type_: str, ontology: OntologyStore, graph: GraphStore) -> str:
     """A markdown listing of one type's entities (id, title, address) from the graph.
 
-    Unknown type → ``NotFoundError``; a registered type with no entities returns
-    the header only. No per-entity file reads — the graph node holds id/title/uri.
+    Unknown type → ``UnknownTypeError`` (with the registered set); a registered
+    type with no entities returns the header only. No per-entity file reads — the
+    graph node holds id/title/uri.
     """
-    if type_ not in ontology.schemas:
-        raise NotFoundError(f"type not registered: {type_}")
+    require_type(ontology.schemas, type_)
     rows = sorted((n for n in graph.all_nodes() if n.type == type_), key=lambda n: n.id)
     lines = [
         f"# {type_} entities",

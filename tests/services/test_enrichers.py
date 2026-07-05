@@ -1,0 +1,105 @@
+"""Read-enricher seam + the attachments enricher (surface-hardening D).
+
+The pipeline is first-party (package-registered, never vault-supplied), read-only
+(no writer is ever handed to an enricher), and field-keyed (an enricher runs only
+when at least one of its declared ``fields`` is present on the entity). Outputs are
+shallow-merged under a ``meta`` envelope; the pipeline is pure. The first shipped
+enricher is ``attachments``, keyed on the ``attachments`` frontmatter field.
+
+Every byte lands under ``tmp_path`` — never the real vault.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+
+from a2kay.bootstrap.install import install_bootstrap
+from a2kay.core.frontmatter_io import Document
+from a2kay.core.layout import VaultLayout
+from a2kay.routers.entity import EntityRouter
+from a2kay.services.enrichers import ATTACHMENTS_ENRICHER, EnrichContext, Enricher, run_enrichers
+from a2kay.services.graph_store import GraphStore
+from a2kay.services.ontology_store import OntologyStore
+from a2kay.services.validation import ValidationService
+
+
+def _setup(tmp_path: Path) -> tuple[EntityRouter, VaultLayout, GraphStore]:
+    layout = VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
+    layout.scaffold_config()
+    layout.ensure_derived()
+    install_bootstrap(layout)
+    ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
+    ontology.load()
+    graph = GraphStore.open(layout.graph_db)
+    validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
+    router = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
+    return router, layout, graph
+
+
+def _run(coro):
+    return asyncio.run(coro)
+
+
+# --- field-keying -----------------------------------------------------------
+
+
+def test_enricher_runs_only_when_field_present(tmp_path: Path) -> None:
+    _router, _layout, graph = _setup(tmp_path)
+    ran: list[str] = []
+
+    class _Probe:
+        fields = ("attachments",)
+
+        def enrich(self, ctx: EnrichContext) -> dict:
+            ran.append("yes")
+            return {"probe": True}
+
+    # No attachments field → the probe does not run, contributes nothing.
+    doc = Document(frontmatter={"type": "note", "id": "x", "title": "X"}, body="")
+    ctx = EnrichContext(type_="note", id_="x", doc=doc, graph=graph, uri="kay://entity/note/x")
+    assert run_enrichers(ctx, [_Probe()]) == {}
+    assert ran == []
+
+    # With the field present → it runs and its output lands under meta.
+    doc2 = Document(frontmatter={"type": "note", "id": "y", "attachments": []}, body="")
+    ctx2 = EnrichContext(type_="note", id_="y", doc=doc2, graph=graph, uri="kay://entity/note/y")
+    assert run_enrichers(ctx2, [_Probe()]) == {"probe": True}
+    assert ran == ["yes"]
+
+
+def test_pipeline_hands_no_writer(tmp_path: Path) -> None:
+    # Purity by construction: EnrichContext exposes only read views, never a writer.
+    _router, _layout, graph = _setup(tmp_path)
+    doc = Document(frontmatter={"type": "note", "id": "x"}, body="")
+    ctx = EnrichContext(type_="note", id_="x", doc=doc, graph=graph, uri="kay://entity/note/x")
+    for attr in ("write", "update", "writer", "router", "_vault"):
+        assert not hasattr(ctx, attr), f"EnrichContext must not expose {attr}"
+
+
+def test_attachments_enricher_is_a_valid_enricher() -> None:
+    # Structural-protocol conformance (declared fields + enrich).
+    assert isinstance(ATTACHMENTS_ENRICHER, Enricher)
+    assert ATTACHMENTS_ENRICHER.fields == ("attachments",)
+
+
+# --- attachments enricher through read --------------------------------------
+
+
+def test_read_entity_with_attachments_reports_meta(tmp_path: Path) -> None:
+    router, _layout, _graph = _setup(tmp_path)
+    _run(router.create(type_="project", id_="c1", slug="call", frontmatter={"title": "Call"}))
+    _run(router.update(type_="project", id_="c1", file=b"MIC", attachment_name="mic.wav"))
+    _run(router.update(type_="project", id_="c1", file=b"SYS", attachment_name="system.wav"))
+    read = _run(router.read(type_="project", id_="c1"))
+    meta = read.meta["attachments"]
+    assert meta["count"] == 2
+    assert meta["has_raw"] is True
+    assert set(meta["names"]) == {"mic.wav", "system.wav"}
+
+
+def test_read_entity_without_attachments_has_empty_meta(tmp_path: Path) -> None:
+    router, _layout, _graph = _setup(tmp_path)
+    _run(router.create(type_="note", slug="ideas", frontmatter={"title": "Ideas"}))
+    read = _run(router.read(type_="note", id_="ideas"))
+    assert read.meta == {}

@@ -33,6 +33,7 @@ from a2kay.routers.meta import MetaRouter
 from a2kay.routers.ontology import OntologyRouter
 from a2kay.routers.search import SearchRouter
 from a2kay.services.audit_store import AuditStore
+from a2kay.services.enrichers import DEFAULT_ENRICHERS
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.jobs.scheduler import make_job_trigger_service
@@ -128,6 +129,9 @@ def build_components(
         search=search,
         write_guard=write_guard,
         events=events,
+        # Read-enricher pipeline registered in package code at app build
+        # (surface-hardening D5/D6) — first-party only, never vault-supplied.
+        enrichers=DEFAULT_ENRICHERS,
     )
     graph_router = GraphRouter(graph=graph, validation=validation, vault=layout.vault_root)
     admin_router = AdminRouter(
