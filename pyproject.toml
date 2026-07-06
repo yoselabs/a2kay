@@ -34,6 +34,7 @@ dependencies = [
     "torch>=2.4",
     "jsonschema>=4.20,<5",
     "croniter>=2,<7",
+    "watchfiles>=0.24,<2",
 ]
 
 [project.scripts]

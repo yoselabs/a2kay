@@ -59,6 +59,7 @@ dependencies = [
     { name = "torch" },
     { name = "trafilatura" },
     { name = "typer" },
+    { name = "watchfiles" },
 ]
 
 [package.optional-dependencies]
@@ -94,6 +95,7 @@ requires-dist = [
     { name = "trafilatura", specifier = ">=1.9.0" },
     { name = "ty", marker = "extra == 'dev'", specifier = ">=0.0.1a8" },
     { name = "typer", specifier = ">=0.25,<1" },
+    { name = "watchfiles", specifier = ">=0.24,<2" },
 ]
 provides-extras = ["dev"]
 

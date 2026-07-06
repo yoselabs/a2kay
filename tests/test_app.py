@@ -49,19 +49,19 @@ def test_validation_service_is_provided_as_singleton(tmp_path: Path) -> None:
     assert isinstance(first, ValidationService)
 
 
-def test_app_registers_exactly_one_on_serve_job_service(tmp_path: Path) -> None:
-    """job-scheduler/change-events: the App carries one serve_services entry (ADR-0030).
+def test_app_registers_the_on_serve_services(tmp_path: Path) -> None:
+    """job-scheduler/change-events/fs-watcher: the App carries its serve_services (ADR-0030).
 
-    a2kit's `serve` runs it inside the serve runtime; a CLI verb never does. The
-    registered service closes over the components and is inert unless a spoke is
-    bound, so we prove that by driving it with a no-spoke ServeContext stand-in:
-    it must return at once without firing anything.
+    a2kit's `serve` runs them inside the serve runtime; a CLI verb never does. Two
+    are registered: the job-trigger service (inert without a spoke) and the
+    fs-watcher. We prove the first is inert by driving it with a no-spoke
+    ServeContext stand-in — it must return at once without firing anything.
     """
     components = build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     app = app_from_components(components)
 
     services = type(app).serve_services
-    assert len(services) == 1
+    assert len(services) == 2
 
     # internal_uds=None → the job-trigger service returns immediately (inert).
     asyncio.run(services[0](SimpleNamespace(internal_uds=None, transport="http")))

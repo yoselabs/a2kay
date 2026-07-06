@@ -40,6 +40,7 @@ from a2kay.services.jobs.scheduler import make_job_trigger_service
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.search.index import SearchStore
 from a2kay.services.validation import ValidationService
+from a2kay.services.watcher import make_fs_watcher_service
 
 
 @dataclass(frozen=True)
@@ -240,13 +241,16 @@ def app_from_components(c: Components) -> a2kit.App:
             (GraphStore, lambda: c.graph),
             (AuditStore, lambda: c.audit),
         )
-        # On-serve job-trigger service (a2kit ADR-0030 serve_services). One
-        # service drives BOTH time triggers (schedules) and event triggers
-        # (change-bus), sharing one history handle + in-flight set. a2kit's
-        # `serve` runs it inside its one `async with runtime:`, passing a
-        # `ServeContext`; it is never invoked for a CLI verb, and is inert unless
-        # `serve --internal-uds` bound a spoke.
-        serve_services = (make_job_trigger_service(c),)
+        # On-serve services (a2kit ADR-0030 serve_services), run inside a2kit's one
+        # `async with runtime:`; never invoked for a CLI verb.
+        #  1. job-trigger: drives BOTH time triggers (schedules) and event triggers
+        #     (change-bus), sharing one history handle + in-flight set. Inert unless
+        #     `serve --internal-uds` bound a spoke.
+        #  2. fs-watcher: watches the vault for out-of-band edits and drives
+        #     `admin.reconcile` (→ index refresh + change-bus). Runs on every serve
+        #     (freshness needs no spoke); reactive jobs off those edits still need
+        #     the spoke via service 1.
+        serve_services = (make_job_trigger_service(c), make_fs_watcher_service(c))
 
     app = _Kay(config=config)
     # Register the lease auth for a2kit 0.44's internal spoke (ADR-0029). Stood up

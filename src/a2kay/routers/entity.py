@@ -10,8 +10,9 @@ Generic CRUD over any registered type, keyed by ``(type, id)``. Every write:
 5. is audited via the ``@audited`` decorator (ADR 0011).
 
 v0.1 re-indexes the whole vault after each write. That is idempotent and
-correct; incremental single-entity indexing is a backlog optimization (the
-FS-watcher work) and not needed at personal-vault scale.
+correct; incremental single-entity indexing is a backlog optimization, not needed
+at personal-vault scale. (Out-of-band edits are picked up by the on-serve
+fs-watcher → reconcile; see ``services/watcher.py``.)
 """
 
 from __future__ import annotations

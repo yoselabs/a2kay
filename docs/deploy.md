@@ -87,10 +87,13 @@ follow-up.
   ```
 - **Agent edits** (via a2kay's `entity.*` verbs) keep the search index fresh
   incrementally — no full re-embed, no drift.
-- **Out-of-band edits** (Obsidian, `git pull`) are not auto-detected yet; run
-  `a2kay admin reconcile` / `a2kay admin reindex` to pick them up. The content-hash
-  reconciler makes such drift detectable, not silent. A filesystem watcher is a
-  planned follow-up.
+- **Out-of-band edits** (Obsidian, `git pull`) are **auto-detected under `serve`**:
+  an on-serve filesystem watcher (`watchfiles`) notices `.md` changes and runs
+  `reconcile` in-process (debounced), so the index refreshes and reactive jobs fire
+  — no manual step. The watcher runs on every `serve` (freshness needs no spoke;
+  reactive jobs off those edits still need `--internal-uds`). For a one-shot CLI
+  context (no `serve`), run `a2kay admin reconcile` / `a2kay admin reindex` to pick
+  edits up.
 
 ## Offline verification (without Docker)
 

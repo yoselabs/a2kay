@@ -1,0 +1,77 @@
+"""e2e: the on-serve FS watcher auto-reconciles an out-of-band edit (a2kay-fs-watcher).
+
+`test_reactive_reconcile_e2e` proves that reconcile-in-process fires triggers; this
+proves the *watcher* is the automatic driver — an out-of-band file edit (no a2kay
+verb) is detected by `watchfiles` and reconciled without anyone calling reconcile.
+We assert via the change bus: the watcher's reconcile publishes `note.updated`,
+which is exactly the event a reactive job would fire on.
+
+Real FS events + debounce, so the watcher runs with a short debounce and we poll
+(bounded) for the event.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+from a2kay.app import build_components
+from a2kay.services.watcher import make_fs_watcher_service
+
+
+def test_fs_watcher_reconciles_an_out_of_band_edit(tmp_path: Path) -> None:
+    components = build_components("fs-watcher-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    seen: list[tuple[str, str, str]] = []
+    components.events.subscribe(lambda e: seen.append((e.type_, e.op, e.id)))
+
+    async def scenario() -> None:
+        # A tracked note, indexed through the normal write path.
+        await components.entity_router.create(type_="note", id_="orient", slug="orient", frontmatter={"title": "Orient"})
+        seen.clear()  # drop the create event; we only care about the out-of-band edit
+
+        service = make_fs_watcher_service(components, debounce_ms=200)
+        svc_task = asyncio.create_task(service(SimpleNamespace(internal_uds=None, transport="http")))
+        try:
+            await asyncio.sleep(0.4)  # let watchfiles establish the watch before we edit
+
+            # Mutate the note's file ON DISK, out-of-band (a git-pull-like edit) —
+            # no a2kay verb, so only the watcher can notice it.
+            note_path = components.layout.vault_root / "Notes" / "orient.md"
+            note_path.write_text(note_path.read_text(encoding="utf-8") + "\n\nEdited out of band.\n", encoding="utf-8")
+
+            # The watcher debounces, runs reconcile, and reconcile publishes note.updated.
+            for _ in range(120):
+                if any(op == "updated" and id_ == "orient" for _t, op, id_ in seen):
+                    break
+                await asyncio.sleep(0.1)
+            assert any(op == "updated" and id_ == "orient" for _t, op, id_ in seen), (
+                "the fs-watcher did not reconcile the out-of-band edit into a change event"
+            )
+        finally:
+            svc_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await svc_task
+
+    asyncio.run(scenario())
+
+
+def test_fs_watcher_service_is_inert_shape_without_edits(tmp_path: Path) -> None:
+    # A watcher over a quiet vault publishes nothing (no phantom reconcile events),
+    # and cancels cleanly — the on-serve service must not churn on its own.
+    components = build_components("fs-watcher-quiet", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    seen: list[Any] = []
+    components.events.subscribe(seen.append)
+
+    async def scenario() -> None:
+        service = make_fs_watcher_service(components, debounce_ms=200)
+        svc_task = asyncio.create_task(service(SimpleNamespace(internal_uds=None, transport="http")))
+        await asyncio.sleep(0.8)  # quiet vault, no edits
+        svc_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await svc_task
+
+    asyncio.run(scenario())
+    assert seen == [], "the fs-watcher published events without any out-of-band edit"
