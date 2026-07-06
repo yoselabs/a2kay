@@ -3,22 +3,6 @@
 ## Purpose
 TBD - created by archiving change a2kay-foundation. Update Purpose after archive.
 ## Requirements
-### Requirement: next_id allocates the next free id for a type
-
-The system SHALL expose `entity.next_id(type)` returning the next available id for that type given its `file_pattern` and the existing on-disk entities, so callers (and forms) can pre-allocate an id without racing. For numeric-id types (projects, ADRs) it returns the max existing numeric id + 1, zero-padded to the type's id width when the pattern declares one.
-
-#### Scenario: Next project id
-
-- **GIVEN** projects 134, 135, 136 exist
-- **WHEN** `entity.next_id(type="project")` is called
-- **THEN** it returns `137`
-
-#### Scenario: Next zero-padded ADR id
-
-- **GIVEN** the highest ADR id under a project is `0022` and the pattern declares width 4
-- **WHEN** `entity.next_id(type="adr", parent_id="136")` is called
-- **THEN** it returns `0023`
-
 ### Requirement: Reconciler detects and surfaces outside edits
 
 The system SHALL provide `admin.reconcile` that scans the vault for divergence between on-disk files and the graph index: new files (created outside a2kay, e.g. in Obsidian), modified files (frontmatter/body changed since last index), deleted files, and `file_pattern` violations (orphans). It SHALL report these grouped by category and re-index the changed entities. It SHALL NEVER silently move or rename a file; pattern violations are reported as `orphan` for the user to resolve. For each created/modified/deleted divergence (NOT orphans), reconcile SHALL publish one `ChangeEvent` carrying the resolved `type`/`id`/`uri` and the mapped op (`created`→`created`, `modified`→`updated`, `deleted`→`deleted`); a `deleted` event SHALL carry the vanished entity's identity (captured before the node is pruned). Publishing is a no-op when no change bus is wired.
