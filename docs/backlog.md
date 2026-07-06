@@ -63,11 +63,19 @@ the project memory; this is everything deliberately deferred *out* of it.
   "scale=future"). Deferred: a projection-worker role flag (dedicated instances that
   only drain the `pending` queue) + the remote backend behind the seam. Ship the
   local path only for now.
-- **remove the dead `raw_signal` bootstrap type.** `upload` was its only creator;
-  with `upload` gone (attachment-projection), nothing creates `raw_signal`. Left in
-  place this change only to avoid cascading the bootstrap count 10→9 into many
-  shape/count tests. A future lean pass should drop the kind + its template and fix
-  the counts.
+- **~~remove the dead `raw_signal` bootstrap type~~ — DONE** (2026-07-06,
+  `retire-preprojection-attachment-model`). Removing it surfaced broader
+  pre-projection spec drift the prior two changes left behind, so the change
+  also reconciled six baseline specs (entity-crud/audit-log/surface-reconciler/
+  vault-search/bootstrap-ontology/validation-service) to the shipped surface.
+- **`next_id` spec reconciliation** (spec debt, orthogonal to the above).
+  `surface-reconciler` still carries a stale `### Requirement: next_id allocates
+  the next free id for a type` — but `next_id` was folded into `create` (ADR 0032,
+  folder-path identity); the router docstring confirms "folds the old `next_id`".
+  A separate reconciliation pass should REMOVE that requirement (and sweep for any
+  other baseline requirement naming a removed verb — the last sweep found only
+  this one still standing). Kept out of `retire-preprojection-attachment-model` to
+  hold that change to the single pre-projection-attachment theme.
 - **drop-path / FTP ingest job.** How calls really arrive: audio uploaded
   separately, a job picks it up and *mints* the entity (not agent-driven
   `create(file=…)`). First real autonomous job consumer.
