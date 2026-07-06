@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.manifest import discover
-from a2kay.services.jobs.schedule import is_cron_like, is_due, parse_interval
+from a2kay.services.jobs.schedule import schedule_is_due
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.triggers import jobs_for_event
 
@@ -105,15 +105,11 @@ class JobScheduler:
             meta = record.meta
             if not record.valid or meta is None or meta.schedule is None:
                 continue
-            interval = parse_interval(meta.schedule)
-            if interval is None:
-                if is_cron_like(meta.schedule):
-                    log.debug("job %s: cron schedule %r is not supported in v0.1; skipping", meta.name, meta.schedule)
-                continue
             name = meta.name
             if name in self._in_flight:
                 continue
-            if not is_due(interval, self._history.last_run_at(name), now):
+            # `schedule_is_due` routes interval vs cron vs invalid (never-due).
+            if not schedule_is_due(meta.schedule, self._history.last_run_at(name), now):
                 continue
             self._schedule(name, loop)
 
