@@ -63,6 +63,11 @@ the project memory; this is everything deliberately deferred *out* of it.
   "scale=future"). Deferred: a projection-worker role flag (dedicated instances that
   only drain the `pending` queue) + the remote backend behind the seam. Ship the
   local path only for now.
+- **remove the dead `raw_signal` bootstrap type.** `upload` was its only creator;
+  with `upload` gone (attachment-projection), nothing creates `raw_signal`. Left in
+  place this change only to avoid cascading the bootstrap count 10→9 into many
+  shape/count tests. A future lean pass should drop the kind + its template and fix
+  the counts.
 - **drop-path / FTP ingest job.** How calls really arrive: audio uploaded
   separately, a job picks it up and *mints* the entity (not agent-driven
   `create(file=…)`). First real autonomous job consumer.
