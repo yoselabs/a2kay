@@ -27,23 +27,13 @@ the project memory; this is everything deliberately deferred *out* of it.
   Internal-only transport (loopback jobs), **not** the OKF external contract
   (MCP + frontmatter, already clean). Do it in the a2kit dev context, not here.
 
-- **Real-KB / eval-vault cleanup** (data, not code — from `id-link-format`).
-  Surfaced by folder-primary identity, these are import/cleanup items:
-  - 4 `id_mismatch`: project 74 (fm=60), project 95 (fm=P095), research 150
-    (fm=R150), research 84 (fm=R084) — drop the `P`/`R` prefixes, reconcile
-    frontmatter to folder.
-  - 4 duplicate folder-number sets that collide to one node: `052`, `103`,
-    `140`, and `146` (×3: alanya-bicycles + bmo-companion + Pied Piper Hotels-payments) —
-    renumber at import.
-
-- **Persist R142 refresh + client-matrix spike into design docs.** The
-  build-vs-buy converter research (docling/markitdown/pandoc/trafilatura/
-  RapidOCR/faster-whisper, licenses, offline-bakeable, Marker=GPL excluded,
-  never route audio through markitdown) and the retrieval client-matrix
-  (Resources minority-consumed; large media → `resource_link` + explicit
-  `fetch_resource` tool; `_meta[anthropic/maxResultSizeChars]`≤500k) currently
-  live only in the memory + explore transcript. Fold into
-  `docs/design/` when `attachment-projection` lands (that's what consumes it).
+- **~~Persist R142 refresh + client-matrix spike into design docs~~ — DONE**
+  (2026-07-06). The build-vs-buy *converter* matrix (docling/pandoc/markitdown/
+  trafilatura/RapidOCR/faster-whisper, licenses, offline-bake, exclusions) is in
+  **ADR 0033**; the *retrieval* client-matrix (Resources minority-consumed → the
+  explicit `fetch_resource` tool; large media → `resource_link`; 1 MiB ceiling;
+  the deferred `_meta[maxResultSizeChars]`≈500k hint + a2kit substrate gap) is now
+  **`docs/design/retrieval-surface.md`**.
 
 ## Feature work (post surface-hardening / attachment-projection)
 
@@ -68,14 +58,12 @@ the project memory; this is everything deliberately deferred *out* of it.
   pre-projection spec drift the prior two changes left behind, so the change
   also reconciled six baseline specs (entity-crud/audit-log/surface-reconciler/
   vault-search/bootstrap-ontology/validation-service) to the shipped surface.
-- **`next_id` spec reconciliation** (spec debt, orthogonal to the above).
-  `surface-reconciler` still carries a stale `### Requirement: next_id allocates
-  the next free id for a type` — but `next_id` was folded into `create` (ADR 0032,
-  folder-path identity); the router docstring confirms "folds the old `next_id`".
-  A separate reconciliation pass should REMOVE that requirement (and sweep for any
-  other baseline requirement naming a removed verb — the last sweep found only
-  this one still standing). Kept out of `retire-preprojection-attachment-model` to
-  hold that change to the single pre-projection-attachment theme.
+- **~~`next_id` spec reconciliation~~ — DONE** (2026-07-06,
+  `reconcile-next-id-spec`). Removed the stale `surface-reconciler` requirement
+  describing the removed `entity.next_id` verb; the mint behavior is fully speced
+  in `entity-crud`'s Create requirement ("no separate `next_id` verb"). This was
+  the last baseline requirement naming a removed verb — the removed-verb baseline
+  drift is now fully reconciled.
 - **drop-path / FTP ingest job.** How calls really arrive: audio uploaded
   separately, a job picks it up and *mints* the entity (not agent-driven
   `create(file=…)`). First real autonomous job consumer.
