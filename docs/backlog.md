@@ -17,12 +17,14 @@ is forward work, and it clusters into three tracks:
   whisper/OCR + offline-bake — blocked on (a) (no point baking whisper locally if it
   runs remote). (c) drop-path/FTP ingest — how calls really arrive; depends on
   Track 2. Do not start (b)/(c) before the (a) design call.
-- **Track 2 — autonomy substrate, UNBLOCKED.** `a2kay-daemon` (post-commit
-  `ChangeEvent` bus) + `a2kay-job-autonomy` (scheduler + first *scheduled* job).
-  Buildable today, no gating decision, and Track 1's ingest depends on it anyway.
-  **← chosen next (2026-07-06).** NOTE: attachment-projection already shipped a
-  change bus + reactive-trigger scheduler + loopback spoke + `graph.pending()`
-  backstop; assess what actually remains before proposing (these items predate it).
+- **Track 2 — autonomy substrate — DONE (2026-07-07).** Was ~80% pre-shipped by
+  attachment-projection (bus + scheduler + spoke + scheduled jobs). Closed the real
+  remainders: `serve-runs-jobs` (enable the runtime in the shipped serve + prove
+  the real on-serve wiring), `cron-schedules` (croniter — first-class cron beyond
+  intervals), `fs-watcher` (event-driven out-of-band edit detection via watchfiles
+  → reconcile → bus). The `ChangeEvent` bus + reactive triggers were already real,
+  so `a2kay-daemon`/`a2kay-job-autonomy` as originally framed are fully covered.
+  Only follow-on left: scoped reconcile (below).
 - **Track 3 — deferred features / longer-horizon.** a2kit substrate follow-ups
   (below), `format=link` served retrieval, body-structure schema, remote exposure,
   v0.1+ search graph-boost.
@@ -109,11 +111,20 @@ is forward work, and it clusters into three tracks:
   out-of-band — served-token-URL first; truly-internet-public is its own
   security-reviewed change. The resource_link is stable, so this change needs no
   wire change here.
-- **a2kay-daemon** — filesystem watcher + change-event hook seam (generalize the
-  hardcoded `_search_update` subscriber into a post-commit `ChangeEvent` bus).
-  Independent of the spoke; closes the out-of-band-edit freshness gap.
-- **a2kay-job-autonomy** — scheduler + job-side `ctx` over `a2kit.spoke.client`
-  + first scheduled job. Builds on the shipped spoke foundation.
+- **~~a2kay-daemon~~ — DONE** (2026-07-07, `fs-watcher`). The `ChangeEvent` bus
+  already existed (attachment-projection); the missing piece was the automatic
+  driver → an on-serve `watchfiles` watcher runs `reconcile` on out-of-band `.md`
+  edits, closing the freshness gap event-drivenly.
+- **~~a2kay-job-autonomy~~ — DONE** (2026-07-06/07). Scheduler + loopback `ctx` +
+  scheduled jobs shipped by attachment-projection; `serve-runs-jobs` turned the
+  runtime on in the shipped serve + integration-proved it; `cron-schedules` added
+  cron beyond intervals.
+- **scoped reconcile** (fs-watcher optimization, from `fs-watcher`). The watcher
+  runs a *full-vault* `reconcile` per debounced burst — idempotent + cheap at
+  personal scale, but it rescans everything (including a2kay's own writes, which
+  content-hash makes no-ops). `watchfiles` reports the exact changed paths; a
+  scoped reconcile that only re-indexes those paths would cut the per-burst cost.
+  Deferred until the full-scan cost actually bites.
 - **Body-structure schema** (Robin's idea, decided-deferred). Per-kind required/
   key headings as a custom ontology layer (never JSON Schema); template seeds,
   validation checks. Deferred until there's a consumer.
