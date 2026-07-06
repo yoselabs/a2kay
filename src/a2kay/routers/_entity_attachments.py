@@ -92,15 +92,10 @@ class AttachmentHelpers:
     def _attachments_dir(self, entity_path: Path) -> Path:
         """Directory that holds an entity's raw attachments (D-1).
 
-        Derived from the entity's own on-disk layout: a container entity's file is
-        ``{dir}/README.md`` → attachments live under ``{dir}/attachments``; a leaf
-        entity's file is ``{stem}.md`` → attachments live in a sibling
-        ``{stem}.attachments`` folder. Reading it off the path basename (README vs
-        stem) keeps this correct regardless of the type's declared shape.
+        Thin wrapper over the shared :func:`a2kay.core.attachments.attachments_dir`
+        so the store (write) and the projection job (read) resolve the same layout.
         """
-        if entity_path.stem == "README":
-            return entity_path.parent / "attachments"
-        return entity_path.parent / f"{entity_path.stem}.attachments"
+        return att.attachments_dir(entity_path)
 
     def _attach(self, entity_path: Path, *, file: bytes, attachment_name: str, media_type: str | None, role: str) -> None:
         """Store ``file`` as a raw attachment of the entity at ``entity_path`` and

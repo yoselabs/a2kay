@@ -54,6 +54,10 @@ class GraphFacade:
     def walk(self, *, type_: str, id_: str, steps: int = 1) -> Any:
         return _run(self._g.walk(type_=type_, id_=id_, steps=steps))
 
+    def pending(self) -> Any:
+        """The projection queue: rows of ``{uri}`` for every pending entity (D4)."""
+        return _run(self._g.pending())
+
 
 class JobContext:
     """What a job sees. Sync wrappers over the async routers + the LLM adapter."""
@@ -152,6 +156,10 @@ class LoopbackGraphFacade:
 
     def walk(self, *, type_: str, id_: str, steps: int = 1) -> Any:
         return self._spoke.invoke("graph_walk", type_=type_, id_=id_, steps=steps)
+
+    def pending(self) -> Any:
+        """The projection queue over the spoke — same surface as :class:`GraphFacade`."""
+        return self._spoke.invoke("graph_pending")
 
 
 class LoopbackCtx:

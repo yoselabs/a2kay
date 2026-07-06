@@ -108,6 +108,21 @@ class RelationSpec:
 
 
 @dataclass(frozen=True)
+class ProjectionSpec:
+    """A type's declared projection (attachment-projection D-1).
+
+    Declaring a ``projection`` means entities of this type derive their body from a
+    raw source attachment via the opinionated converter. The spec is minimal — it
+    names only the attachment *role* that feeds the body (default ``source``) —
+    because the converter itself is chosen by the attachment's format at dispatch
+    time, not declared per kind. Presence of the spec, not its contents, is the
+    opt-in signal.
+    """
+
+    source_role: str = "source"
+
+
+@dataclass(frozen=True)
 class EntityType:
     """Full in-memory shape of an ontology type."""
 
@@ -117,6 +132,10 @@ class EntityType:
     # Declared file shape (shape-and-convert, D-1). ``None`` means "infer from
     # ``file_pattern``" — legacy ontologies predating this property still load.
     shape: Shape | None = None
+    # Optional projection declaration (attachment-projection D-1). ``None`` means
+    # the type is non-projecting (behaves exactly as before). Mirrors the optional
+    # ``shape``: presence is the opt-in.
+    projection: ProjectionSpec | None = None
     fields: tuple[FieldSpec, ...] = ()
     required_relations: tuple[RelationSpec, ...] = ()
     allowed_relations: tuple[RelationSpec, ...] = ()

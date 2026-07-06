@@ -214,7 +214,19 @@ class GraphRouter(a2kit.Router):
     async def proposed_edges(self) -> list[dict[str, Any]]:
         return []  # reserved for v0.2+ NER
 
-    tools = (query, validate_vault, backlinks, broken_refs, contains, contained_in, walk, proposed_edges)
+    @a2kit.list_("uri", surfaces=_SPOKE)
+    @audited("graph.pending")
+    async def pending(self) -> list[dict[str, Any]]:
+        """The projection queue: uris of every entity ``projection_status='pending'``.
+
+        The narrow backstop-reachability verb (attachment-projection D-4): the
+        scheduled sweep enumerates stuck-pending entities from inside a job via
+        ``ctx.graph.pending()``. Read-only, ordered by uri. Kept off the agent MCP
+        surface (spoke/CLI only) — it is job/operator machinery, not an agent verb.
+        """
+        return [{"uri": u} for u in self._graph.pending()]
+
+    tools = (query, validate_vault, backlinks, broken_refs, contains, contained_in, walk, proposed_edges, pending)
 
 
 def _ref_to_uri(ref: str | None) -> str | None:

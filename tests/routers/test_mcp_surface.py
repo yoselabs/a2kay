@@ -54,14 +54,16 @@ def test_mcp_surface_is_exactly_the_lean_twelve() -> None:
 
 def test_operator_verbs_are_cli_only() -> None:
     mcp, cli = _surface_split()
-    for verb in ("reconcile", "list_types", "backlinks", "contains", "upload"):
+    for verb in ("reconcile", "list_types", "backlinks", "contains"):
         assert verb in cli, f"{verb} should be CLI-only"
         assert verb not in mcp, f"{verb} must not be MCP-visible"
 
 
 def test_removed_verbs_do_not_exist() -> None:
+    # `upload` is removed outright (ADR 0033): superseded by create(file=) + projection.
     for router in _ROUTERS:
         names = {fn._a2kit.tool_name for fn in router.tools}
         assert "next_id" not in names
         assert "exists" not in names
         assert "convert" not in names
+        assert "upload" not in names

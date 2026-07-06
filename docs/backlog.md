@@ -47,6 +47,22 @@ the project memory; this is everything deliberately deferred *out* of it.
 
 ## Feature work (post surface-hardening / attachment-projection)
 
+- **projection engines: audio (whisper) + image (OCR) + offline-bake.** The
+  `attachment-projection` orchestration shipped against the *existing* converters
+  (docling/pandoc/markitdown/trafilatura) only. The immediate follow-on (ADR 0033)
+  adds the new engine slots — `faster-whisper` + ffmpeg for audio, RapidOCR for
+  images (both MIT/Apache, offline-bakeable, `HF_HUB_OFFLINE=1`, fail-loud; never
+  route audio through markitdown) — and their offline-bake. The `call` kind (audio)
+  declares `projection` when its engine lands. No orchestration change is needed:
+  dispatch picks the engine by attachment format, so a baked audio/image engine is
+  slotted into `conversion.dispatch` and the projecting kind just declares
+  `projection`.
+- **multi-instance projection-worker role flag + remote projection backend.** The
+  `project(attachment_path)` seam (`services/projection.py`) is written thin so a
+  remote/worker backend can slot in without touching the job orchestration (ADR 0033
+  "scale=future"). Deferred: a projection-worker role flag (dedicated instances that
+  only drain the `pending` queue) + the remote backend behind the seam. Ship the
+  local path only for now.
 - **drop-path / FTP ingest job.** How calls really arrive: audio uploaded
   separately, a job picks it up and *mints* the entity (not agent-driven
   `create(file=…)`). First real autonomous job consumer.

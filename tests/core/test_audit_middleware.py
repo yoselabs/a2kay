@@ -22,10 +22,10 @@ class _Stub:
     def update(self, *, type_: str, id_: str, body: str, frontmatter: dict[str, Any]) -> str:
         return "ok"
 
-    @audited("entity.upload", redact=("filename",))
-    def upload(self, *, parent_type: str, parent_id: str, file: bytes, filename: str) -> str:
-        del file, filename, parent_type, parent_id
-        return "uploaded"
+    @audited("entity.create", redact=("attachment_name",))
+    def attach(self, *, type_: str, id_: str, file: bytes, attachment_name: str) -> str:
+        del file, attachment_name, type_, id_
+        return "attached"
 
     @audited("entity.read")
     def read_missing(self, *, type_: str, id_: str) -> dict[str, Any]:
@@ -72,15 +72,15 @@ def test_body_and_frontmatter_redacted_by_default() -> None:
     assert rows[0].args_redacted == {"type_": "project", "id_": "P136"}
 
 
-def test_upload_redacts_binary_and_extra_keys() -> None:
+def test_attach_redacts_binary_and_extra_keys() -> None:
     em, store = _emitter()
     stub = _Stub(em)
-    stub.upload(parent_type="project", parent_id="P136", file=b"binary blob", filename="estimate.xlsx")
+    stub.attach(type_="project", id_="P136", file=b"binary blob", attachment_name="estimate.xlsx")
     rows = store.query()
-    # ``file`` is in default redact; ``filename`` is added via decorator redact tuple.
+    # ``file`` is in default redact; ``attachment_name`` is added via decorator redact tuple.
     assert "file" not in rows[0].args_redacted
-    assert "filename" not in rows[0].args_redacted
-    assert rows[0].args_redacted == {"parent_type": "project", "parent_id": "P136"}
+    assert "attachment_name" not in rows[0].args_redacted
+    assert rows[0].args_redacted == {"type_": "project", "id_": "P136"}
 
 
 def test_async_verb_records_one_entry() -> None:

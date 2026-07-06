@@ -35,7 +35,7 @@ BOOTSTRAP_TYPE_NAMES: tuple[str, ...] = (
 
 # Jobs shipped into a fresh vault's jobs dir (ADR 0016 / ADR 0024). Present on
 # install, but inert until the vault is trusted for jobs (the trust gate).
-BOOTSTRAP_JOB_NAMES: tuple[str, ...] = ("profile_regen", "intro_regen")
+BOOTSTRAP_JOB_NAMES: tuple[str, ...] = ("profile_regen", "intro_regen", "project_attachment")
 
 
 def _bootstrap_root() -> Path:

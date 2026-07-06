@@ -12,7 +12,6 @@ from pathlib import Path
 
 import a2kit
 import pytest
-from openpyxl import Workbook
 
 from a2kay.app import build_app
 from a2kay.core import frontmatter_io
@@ -47,25 +46,6 @@ def test_create_adr_emits_timeline_and_audits(tmp_path: Path) -> None:
     rows = _run(admin.audit_log())
     verbs = {r["verb"] for r in rows}
     assert "entity.create" in verbs
-
-
-def test_upload_xlsx_path_mode_retains_binary(tmp_path: Path) -> None:
-    routers, vault = _routers(tmp_path)
-    entity = routers["entity"]
-    _run(entity.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-
-    wb = Workbook()
-    ws = wb.active
-    ws.append(["k", "v"])
-    ws.append(["alpha", 1])
-    src = tmp_path / "estimate.xlsx"
-    wb.save(src)
-
-    out = _run(entity.upload(parent_type="project", parent_id="136", attachment_role="source", path=str(src)))
-    assert out.fidelity in {"high", "partial", "failed"}
-    # Binary retained in the vault; original left in place.
-    assert (vault / "Projects" / "136-a2kay" / "raw" / "estimate.xlsx").exists()
-    assert src.exists()
 
 
 def test_stale_if_version_writes_conflict_file(tmp_path: Path) -> None:

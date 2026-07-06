@@ -86,14 +86,44 @@ class _AttachmentsEnricher:
 
 ATTACHMENTS_ENRICHER: Enricher = _AttachmentsEnricher()
 
-# The package-registered enricher set (surface-hardening D5/D6). B2 appends the
-# projection-status enricher here. Never populated from vault files.
-DEFAULT_ENRICHERS: list[Enricher] = [ATTACHMENTS_ENRICHER]
+
+class _ProjectionEnricher:
+    """Surface an entity's projection status on read (attachment-projection D6).
+
+    Keyed on the ``projection_status`` frontmatter field, so only projecting
+    entities carry it. Emits ``meta["projection"] = {status, engine?, fidelity?}`` —
+    the status always, plus engine/fidelity when the projection job recorded them in
+    the entity's frontmatter ``projection`` block. Read-only, pure (reads the already-
+    read frontmatter, no I/O). The second registration on the pipeline.
+    """
+
+    fields: tuple[str, ...] = ("projection_status",)
+
+    def enrich(self, ctx: EnrichContext) -> dict[str, Any]:
+        fm = ctx.doc.frontmatter
+        status = fm.get("projection_status")
+        out: dict[str, Any] = {"status": str(status) if status is not None else None}
+        block = fm.get("projection")
+        if isinstance(block, dict):
+            if block.get("engine") is not None:
+                out["engine"] = str(block["engine"])
+            if block.get("fidelity") is not None:
+                out["fidelity"] = str(block["fidelity"])
+        return {"projection": out}
+
+
+PROJECTION_ENRICHER: Enricher = _ProjectionEnricher()
+
+# The package-registered enricher set (surface-hardening D5/D6). The projection-
+# status enricher is the SECOND registration (attachment-projection D6). Never
+# populated from vault files.
+DEFAULT_ENRICHERS: list[Enricher] = [ATTACHMENTS_ENRICHER, PROJECTION_ENRICHER]
 
 
 __all__ = [
     "ATTACHMENTS_ENRICHER",
     "DEFAULT_ENRICHERS",
+    "PROJECTION_ENRICHER",
     "EnrichContext",
     "Enricher",
     "run_enrichers",

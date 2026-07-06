@@ -1,4 +1,10 @@
-"""Tests for entity.upload / download — attachment pipeline (ADR 0021/0022)."""
+"""Tests for entity.download over first-class raw attachments (entity-attachments).
+
+The ``upload`` verb is removed (ADR 0033): a raw attachment now rides in on
+``entity.create(file=..., attachment_name=...)`` and its body is filled by
+projection (attachment-projection), not an in-process upload stub. These tests
+cover the download path over that first-class attachment model.
+"""
 
 from __future__ import annotations
 
@@ -10,7 +16,7 @@ from openpyxl import Workbook
 
 from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core.layout import VaultLayout
-from a2kay.core.typed_errors import NoAttachmentError, UploadModeError
+from a2kay.core.typed_errors import NoAttachmentError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
@@ -48,66 +54,39 @@ def _project(router: EntityRouter) -> None:
     _run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
 
 
-def test_upload_inline_bytes_creates_binary_and_stub(tmp_path: Path) -> None:
+def test_create_with_inline_attachment_stores_it(tmp_path: Path) -> None:
     router, layout = _setup(tmp_path)
-    _project(router)
-    out = _run(
-        router.upload(
-            parent_type="project",
-            parent_id="136",
-            filename="estimate.xlsx",
-            attachment_role="source",
-            file=_xlsx_bytes(tmp_path),
+    data = _xlsx_bytes(tmp_path)
+    _run(
+        router.create(
+            type_="project",
+            id_="136",
+            slug="a2kay",
+            frontmatter={"title": "a2kay"},
+            file=data,
+            attachment_name="estimate.xlsx",
         ),
     )
-    vault = layout.vault_root
-    assert (vault / "Projects" / "136-a2kay" / "raw" / "estimate.xlsx").exists()
-    stub = vault / "Projects" / "136-a2kay" / "raw-md" / "estimate.md"
-    assert stub.exists()
-    assert out.type == "raw_signal"
-    assert out.engine.startswith(("markitdown@", "openpyxl@"))
-    # Stub frontmatter records the conversion block.
-    text = stub.read_text(encoding="utf-8")
-    assert "attachment_role: source" in text
-    assert "conversion:" in text
-
-
-def test_upload_local_path_copies_original(tmp_path: Path) -> None:
-    router, layout = _setup(tmp_path)
-    _project(router)
-    src = tmp_path / "downloads" / "deck.xlsx"
-    src.parent.mkdir(parents=True)
-    src.write_bytes(_xlsx_bytes(tmp_path))
-    _run(router.upload(parent_type="project", parent_id="136", attachment_role="export", path=str(src)))
-    vault = layout.vault_root
-    assert (vault / "Projects" / "136-a2kay" / "artifacts" / "deck.xlsx").exists()
-    assert (vault / "Projects" / "136-a2kay" / "artifacts-md" / "deck.md").exists()
-    # Original is left untouched (copy, not move).
-    assert src.exists()
-
-
-def test_upload_both_modes_rejected(tmp_path: Path) -> None:
-    router, _ = _setup(tmp_path)
-    _project(router)
-    with pytest.raises(UploadModeError) as exc:
-        _run(router.upload(parent_type="project", parent_id="136", filename="x.xlsx", file=b"x", path="/tmp/x.xlsx"))
-    assert exc.value.details["reason"] == "upload_mode_ambiguous"
-
-
-def test_upload_neither_mode_rejected(tmp_path: Path) -> None:
-    router, _ = _setup(tmp_path)
-    _project(router)
-    with pytest.raises(UploadModeError):
-        _run(router.upload(parent_type="project", parent_id="136", filename="x.xlsx"))
+    stored = layout.vault_root / "Projects" / "136-a2kay" / "attachments" / "estimate.xlsx"
+    assert stored.exists()
+    assert stored.read_bytes() == data
 
 
 def test_download_returns_bytes(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
-    _project(router)
     data = _xlsx_bytes(tmp_path)
-    _run(router.upload(parent_type="project", parent_id="136", filename="estimate.xlsx", attachment_role="source", file=data))
-    out = _run(router.download(type_="raw_signal", id_="estimate"))
-    assert out.filename == "estimate.xlsx"
+    _run(
+        router.create(
+            type_="project",
+            id_="136",
+            slug="a2kay",
+            frontmatter={"title": "a2kay"},
+            file=data,
+            attachment_name="estimate.xlsx",
+        ),
+    )
+    out = _run(router.download(type_="project", id_="136", name="estimate.xlsx"))
+    assert out.name == "estimate.xlsx"
     assert out.bytes == data
 
 
@@ -118,17 +97,100 @@ def test_download_without_attachment_errors(tmp_path: Path) -> None:
         _run(router.download(type_="project", id_="136"))
 
 
-def test_source_stub_body_edit_warns(tmp_path: Path) -> None:
+# --- mark-pending on projecting ingest (attachment-projection D-3) -----------
+
+
+def _html_bytes() -> bytes:
+    return b"<html><body><h1>Deck</h1><p>hello</p></body></html>"
+
+
+def _read_fm(router: EntityRouter, type_: str, id_: str) -> dict:
+    return _run(router.read(type_=type_, id_=id_)).frontmatter
+
+
+def test_create_projecting_kind_with_source_attachment_marks_pending(tmp_path: Path) -> None:
+    router, _ = _setup(tmp_path)
+    _project(router)
+    out = _run(
+        router.create(
+            type_="artifact",
+            slug="deck",
+            parent="136",
+            frontmatter={"parent": "136", "title": "Deck"},
+            file=_html_bytes(),
+            attachment_name="deck.html",
+            attachment_role="source",
+        ),
+    )
+    fm = _read_fm(router, "artifact", out.id or "deck")
+    assert fm.get("projection_status") == "pending"
+    # No conversion ran inline: the body has no converted markdown / managed region.
+    body = _run(router.read(type_="artifact", id_=out.id or "deck")).body
+    assert "a2kay:projection" not in body
+
+
+def test_non_projecting_kind_attachment_gets_no_status(tmp_path: Path) -> None:
+    router, _ = _setup(tmp_path)
+    _run(
+        router.create(
+            type_="project",
+            id_="136",
+            slug="a2kay",
+            frontmatter={"title": "a2kay"},
+            file=_html_bytes(),
+            attachment_name="deck.html",
+            attachment_role="source",
+        ),
+    )
+    fm = _read_fm(router, "project", "136")
+    assert "projection_status" not in fm
+
+
+def test_update_without_new_attachment_does_not_remark_pending(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
     _project(router)
     _run(
-        router.upload(
-            parent_type="project",
-            parent_id="136",
-            filename="estimate.xlsx",
+        router.create(
+            type_="artifact",
+            slug="deck",
+            parent="136",
+            frontmatter={"parent": "136", "title": "Deck"},
+            file=_html_bytes(),
+            attachment_name="deck.html",
             attachment_role="source",
-            file=_xlsx_bytes(tmp_path),
         ),
     )
-    out = _run(router.update(type_="raw_signal", id_="estimate", body="hand-edited\n"))
-    assert "source_stub_body_edited" in out.warnings
+    # Simulate projection having completed: flip status to done.
+    _run(router.update(type_="artifact", id_="deck", frontmatter={"projection_status": "done"}))
+    assert _read_fm(router, "artifact", "deck")["projection_status"] == "done"
+    # A body-only update (no new source attachment) must NOT re-mark pending.
+    _run(router.update(type_="artifact", id_="deck", body="hand-written note\n"))
+    assert _read_fm(router, "artifact", "deck")["projection_status"] == "done"
+
+
+def test_update_with_new_source_attachment_remarks_pending(tmp_path: Path) -> None:
+    router, _ = _setup(tmp_path)
+    _project(router)
+    _run(
+        router.create(
+            type_="artifact",
+            slug="deck",
+            parent="136",
+            frontmatter={"parent": "136", "title": "Deck"},
+            file=_html_bytes(),
+            attachment_name="deck.html",
+            attachment_role="source",
+        ),
+    )
+    _run(router.update(type_="artifact", id_="deck", frontmatter={"projection_status": "done"}))
+    # A replacement source attachment re-marks pending (D3 open-question: yes).
+    _run(
+        router.update(
+            type_="artifact",
+            id_="deck",
+            file=b"<html><body>v2</body></html>",
+            attachment_name="deck-v2.html",
+            attachment_role="source",
+        ),
+    )
+    assert _read_fm(router, "artifact", "deck")["projection_status"] == "pending"

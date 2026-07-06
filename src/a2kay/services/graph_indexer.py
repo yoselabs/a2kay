@@ -211,6 +211,11 @@ def index_vault(
         id_ = _id_for(captures, doc.frontmatter, path)
         uri = _entity_uri(type_, id_)
         title = doc.frontmatter.get("title")
+        # Project the frontmatter projection_status into the node row (attachment-
+        # projection D-2): the files-canonical status becomes the queryable queue
+        # column. Absent → NULL (not projecting).
+        raw_status = doc.frontmatter.get("projection_status")
+        projection_status = str(raw_status) if raw_status not in (None, "") else None
         store.upsert_node(
             Node(
                 uri=uri,
@@ -219,6 +224,7 @@ def index_vault(
                 title=str(title) if title else None,
                 path=rel,
                 content_hash=version.compute_version(doc),
+                projection_status=projection_status,
             ),
         )
         nodes_upserted += 1

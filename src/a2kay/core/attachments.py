@@ -78,6 +78,22 @@ def safe_attachment_name(name: str) -> str:
     return base
 
 
+def attachments_dir(entity_path: Path) -> Path:
+    """The directory holding one entity's raw attachments (entity-attachments D-1).
+
+    Derived from the entity's own on-disk layout: a container entity's file is
+    ``{dir}/README.md`` → attachments live under ``{dir}/attachments``; a leaf
+    entity's file is ``{stem}.md`` → attachments live in a sibling
+    ``{stem}.attachments`` folder. Reading it off the path basename (README vs
+    stem) keeps this correct regardless of the type's declared shape. Shared by the
+    attachment store (write path) and the projection job (which reads the source
+    attachment) so the layout has one definition.
+    """
+    if entity_path.stem == "README":
+        return entity_path.parent / "attachments"
+    return entity_path.parent / f"{entity_path.stem}.attachments"
+
+
 def resolve_within(root: Path, ref: str | Path) -> Path:
     """Resolve ``ref`` under ``root`` and assert it stays inside, or raise.
 
@@ -100,6 +116,7 @@ def resolve_within(root: Path, ref: str | Path) -> Path:
 __all__ = [
     "WIRE_BYTES_LIMIT",
     "attachment_uri",
+    "attachments_dir",
     "parse_attachment_uri",
     "resolve_within",
     "safe_attachment_name",

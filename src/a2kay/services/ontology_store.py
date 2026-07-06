@@ -17,12 +17,12 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from ruamel.yaml import YAML
 
 from a2kay.core.meta_schema import validate_type_definition
-from a2kay.core.schema import EntityType, FieldSpec, RelationSpec
+from a2kay.core.schema import EntityType, FieldSpec, ProjectionSpec, RelationSpec
 from a2kay.core.typed_errors import (
     FilePatternCollisionError,
     TemplateMissingError,
@@ -181,6 +181,8 @@ def _to_yaml(schema: EntityType) -> dict[str, Any]:
         out["template"] = schema.template
     if schema.shape is not None:
         out["shape"] = schema.shape
+    if schema.projection is not None:
+        out["projection"] = {"source_role": schema.projection.source_role}
     if schema.fields:
         out["fields"] = [_field_to_yaml(f) for f in schema.fields]
     if schema.required_relations:
@@ -235,12 +237,27 @@ def _field_from_yaml(raw: dict[str, Any]) -> FieldSpec:
     return FieldSpec(**data)
 
 
+def _projection_from_yaml(raw: object) -> ProjectionSpec | None:
+    """Deserialize a ``projection`` block, or ``None`` when absent/malformed.
+
+    A well-formed block is a dict; ``source_role`` defaults to ``"source"`` when
+    omitted. A malformed value (non-dict) round-trips to ``None`` (non-projecting)
+    — the meta-schema is the gate that surfaces malformed declarations as findings.
+    """
+    if not isinstance(raw, dict):
+        return None
+    block = cast("dict[str, Any]", raw)
+    source_role = block.get("source_role")
+    return ProjectionSpec(source_role=str(source_role) if source_role is not None else "source")
+
+
 def _from_yaml(raw: dict[str, Any]) -> EntityType:
     return EntityType(
         name=raw["name"],
         file_pattern=raw["file_pattern"],
         template=raw.get("template"),
         shape=raw.get("shape"),
+        projection=_projection_from_yaml(raw.get("projection")),
         fields=tuple(_field_from_yaml(f) for f in raw.get("fields") or ()),
         required_relations=tuple(_relation_from_yaml(r) for r in raw.get("required_relations") or ()),
         allowed_relations=tuple(_relation_from_yaml(r) for r in raw.get("allowed_relations") or ()),

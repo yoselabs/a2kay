@@ -45,6 +45,17 @@ META_SCHEMA: dict[str, Any] = {
         # Optional declared file shape (shape-and-convert). When present it MUST be
         # a known token; absence means "infer from file_pattern".
         "shape": {"enum": ["leaf", "container"]},
+        # Optional projection declaration (attachment-projection D-1). When present
+        # it MUST be a well-formed object; the only recognized property is the
+        # optional string ``source_role`` (the attachment role that feeds the body).
+        # A non-object (or a non-string ``source_role``) is rejected — the spec
+        # requires a malformed projection to fail validation.
+        "projection": {
+            "type": "object",
+            "properties": {
+                "source_role": {"type": "string", "minLength": 1},
+            },
+        },
         "fields": {
             "type": "array",
             "items": {

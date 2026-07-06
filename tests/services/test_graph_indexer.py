@@ -150,3 +150,18 @@ def test_identify_type_is_deterministic_most_specific(tmp_path: Path) -> None:
         type_name, captures = result
         assert type_name == "tight"
         assert captures == {"id": "7", "slug": "thing"}
+
+
+def test_projection_status_frontmatter_indexed_and_queryable(tmp_path: Path) -> None:
+    """attachment-projection D-2 / graph-index: a note carrying frontmatter
+    ``projection_status: pending`` indexes into the queryable ``projection_status``
+    column, and one without it indexes as null (not projecting)."""
+    _write(tmp_path / "Notes" / "pending.md", "type: note\nprojection_status: pending", "body")
+    _write(tmp_path / "Notes" / "plain.md", "type: note", "body")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _schemas(), store)
+        rows = store.query_nodes(where={"projection_status": "pending"}, limit=50, offset=0)
+        assert {n.uri for n in rows} == {"kay://entity/note/pending"}
+        plain = store.get_node("kay://entity/note/plain")
+        assert plain is not None
+        assert plain.projection_status is None

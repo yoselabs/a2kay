@@ -58,13 +58,16 @@ def _type_id_anchor_uri(link_text: str) -> str | None:
         return None
 
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 #: Whitelisted node columns a ``query`` ``where`` filter may target (lean-mcp-surface
 #: D-1). ``content_hash``/``uri`` are deliberately excluded — ``uri`` is served by
-#: ``read`` and ``content_hash`` is not a useful filter. Each key is also the physical
-#: node column name (the OKF wire key ``type`` maps to the ``type`` column directly).
-_QUERY_WHERE_FIELDS: frozenset[str] = frozenset({"type", "id", "title", "path"})
+#: ``read`` and ``content_hash`` is not a useful filter. ``projection_status``
+#: (attachment-projection D-2) joins the whitelist so the ``pending`` queue is
+#: enumerable via ``graph.query(where={projection_status: "pending"})``. Each key is
+#: also the physical node column name (the OKF wire key ``type`` maps to the ``type``
+#: column directly).
+_QUERY_WHERE_FIELDS: frozenset[str] = frozenset({"type", "id", "title", "path", "projection_status"})
 
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -72,12 +75,13 @@ CREATE TABLE IF NOT EXISTS schema_meta (
 );
 
 CREATE TABLE IF NOT EXISTS node (
-    uri          TEXT PRIMARY KEY,
-    type         TEXT NOT NULL,
-    id           TEXT NOT NULL,
-    title        TEXT,
-    path         TEXT,
-    content_hash TEXT
+    uri               TEXT PRIMARY KEY,
+    type              TEXT NOT NULL,
+    id                TEXT NOT NULL,
+    title             TEXT,
+    path              TEXT,
+    content_hash      TEXT,
+    projection_status TEXT
 );
 
 -- edge keyed by (source, type, target-or-pending-name) so pending and
@@ -107,6 +111,10 @@ class Node:
     title: str | None = None
     path: str | None = None
     content_hash: str | None = None
+    # Projection queue state (attachment-projection D-2), derived by the indexer
+    # from the entity's frontmatter ``projection_status``. ``None`` for entities of
+    # a non-projecting kind (the common case).
+    projection_status: str | None = None
 
 
 @dataclass(frozen=True)
@@ -159,6 +167,12 @@ class GraphStore:
         cols = {r[1] for r in self._conn.execute("PRAGMA table_info('node')").fetchall()}
         if "content_hash" not in cols:
             self._conn.execute("ALTER TABLE node ADD COLUMN content_hash TEXT")
+        # v5 → v6 (attachment-projection D-2): add the nullable projection_status
+        # column in place. Guarded ADD COLUMN, mirroring the content_hash guard —
+        # existing rows get NULL (not projecting) and the graph is rebuildable, so
+        # no full re-scan is needed. The column is the durable projection queue.
+        if "projection_status" not in cols:
+            self._conn.execute("ALTER TABLE node ADD COLUMN projection_status TEXT")
         # v2 → v5: the node classifier column has had three spellings across
         # history — ``kind`` (pre-okf), the okf-type-rename spelling, and now
         # ``type`` (type-identifier-convention). Both historical guards land the
@@ -211,21 +225,22 @@ class GraphStore:
     def upsert_node(self, node: Node) -> None:
         self._conn.execute(
             """
-            INSERT INTO node (uri, type, id, title, path, content_hash)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO node (uri, type, id, title, path, content_hash, projection_status)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (uri) DO UPDATE SET
                 type = excluded.type,
                 id = excluded.id,
                 title = excluded.title,
                 path = excluded.path,
-                content_hash = excluded.content_hash
+                content_hash = excluded.content_hash,
+                projection_status = excluded.projection_status
             """,
-            [node.uri, node.type, node.id, node.title, node.path, node.content_hash],
+            [node.uri, node.type, node.id, node.title, node.path, node.content_hash, node.projection_status],
         )
 
     def get_node(self, uri: str) -> Node | None:
         row = self._conn.execute(
-            "SELECT uri, type, id, title, path, content_hash FROM node WHERE uri = ?",
+            "SELECT uri, type, id, title, path, content_hash, projection_status FROM node WHERE uri = ?",
             [uri],
         ).fetchone()
         if row is None:
@@ -236,14 +251,27 @@ class GraphStore:
         self._conn.execute("DELETE FROM node WHERE uri = ?", [uri])
 
     def all_nodes(self) -> list[Node]:
-        rows = self._conn.execute("SELECT uri, type, id, title, path, content_hash FROM node").fetchall()
+        rows = self._conn.execute("SELECT uri, type, id, title, path, content_hash, projection_status FROM node").fetchall()
         return [_row_to_node(r) for r in rows]
+
+    def pending(self) -> list[str]:
+        """The uris of every entity currently ``projection_status = 'pending'``.
+
+        The projection queue (attachment-projection D-4): the scheduled backstop
+        enumerates stuck-pending entities from here. Ordered by uri for a stable
+        sweep. ``pending`` is a query — running is in-memory, only pending→done/
+        failed persists — so this re-derives cheaply from the index each call.
+        """
+        rows = self._conn.execute(
+            "SELECT uri FROM node WHERE projection_status = 'pending' ORDER BY uri",
+        ).fetchall()
+        return [r[0] for r in rows]
 
     def contains(self, parent_uri: str) -> list[Node]:
         """Nodes nested inside ``parent_uri`` (the inverse of ``contained_in``)."""
         rows = self._conn.execute(
             """
-            SELECT n.uri, n.type, n.id, n.title, n.path, n.content_hash
+            SELECT n.uri, n.type, n.id, n.title, n.path, n.content_hash, n.projection_status
             FROM edge e JOIN node n ON n.uri = e.source_uri
             WHERE e.target_uri = ? AND e.edge_type = 'contained_in'
             """,
@@ -280,7 +308,7 @@ class GraphStore:
                         details={"reason": "unknown_filter_field", "field": field_name, "allowed": sorted(_QUERY_WHERE_FIELDS)},
                     )
 
-        select = "SELECT n.uri, n.type, n.id, n.title, n.path, n.content_hash FROM node n"
+        select = "SELECT n.uri, n.type, n.id, n.title, n.path, n.content_hash, n.projection_status FROM node n"
         joins: list[str] = []
         clauses: list[str] = []
         params: list[str] = []
@@ -458,7 +486,15 @@ class GraphStore:
 
 
 def _row_to_node(row: tuple) -> Node:
-    return Node(uri=row[0], type=row[1], id=row[2], title=row[3], path=row[4], content_hash=row[5] if len(row) > 5 else None)
+    return Node(
+        uri=row[0],
+        type=row[1],
+        id=row[2],
+        title=row[3],
+        path=row[4],
+        content_hash=row[5] if len(row) > 5 else None,
+        projection_status=row[6] if len(row) > 6 else None,
+    )
 
 
 def _row_to_edge(row: tuple) -> Edge:

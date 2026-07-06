@@ -24,14 +24,13 @@ import a2kit
 from a2kit.packages.formatter.response import Page
 from pydantic import BaseModel, Field
 
-from a2kay import conversion
 from a2kay.core import attachments as att
 from a2kay.core import file_pattern as fp
 from a2kay.core import frontmatter_io, version
 from a2kay.core.audit_middleware import audited
 from a2kay.core.events import ChangeEvent, ChangeEventBus, ChangeOp
 from a2kay.core.frontmatter_io import Document
-from a2kay.core.typed_errors import NotFoundError, UploadModeError, ValidationError
+from a2kay.core.typed_errors import ValidationError
 from a2kay.core.write_guard import WriteGuard, serialized_write
 from a2kay.routers._entity_attachments import AttachmentHelpers
 from a2kay.routers._entity_helpers import EntityHelpers, now_iso
@@ -42,7 +41,6 @@ from a2kay.routers.responses import (
     EntityRead,
     MoveResult,
     ResourceLink,
-    UploadResult,
     WriteResult,
 )
 from a2kay.services.enrichers import DEFAULT_ENRICHERS, EnrichContext, run_enrichers
@@ -136,6 +134,28 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
             self._search.remove_file(rel)
         for rel in changed or []:
             self._search.update_file(self._vault, rel, self._ontology.schemas)
+
+    def _mark_pending_if_projecting(self, path: Path, schema: EntityType, *, attachment_role: str) -> None:
+        """Set ``projection_status: pending`` when a NEW source attachment lands on a
+        projecting kind (attachment-projection D-3).
+
+        Runs inside the same ``@serialized_write`` verb as the store (WriteGuard-
+        serialized), immediately after the attachment is recorded. Fires only when
+        the kind declares ``projection`` AND the just-stored attachment carries the
+        declared ``source_role`` — so a supporting sidecar never marks pending, and a
+        non-projecting kind is untouched. NO conversion runs inline (that is the
+        RCE/latency this change exists to remove); the projection job fills the body
+        asynchronously. Idempotent: re-storing a source attachment simply re-marks
+        pending, which the idempotent projection safely re-derives.
+        """
+        if schema.projection is None or attachment_role != schema.projection.source_role:
+            return
+        doc = frontmatter_io.read(path)
+        if doc.frontmatter.get("projection_status") == "pending":
+            return
+        new_fm = {**doc.frontmatter, "projection_status": "pending"}
+        frontmatter_io.write(path, Document(frontmatter=new_fm, body=doc.body))
+        self._search_update(changed=[str(path.relative_to(self._vault))])
 
     # --- reads ------------------------------------------------------------
 
@@ -267,6 +287,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
         frontmatter_io.write(path, doc)
         if file is not None and attachment_name is not None:
             self._attach(path, file=file, attachment_name=attachment_name, media_type=attachment_media_type, role=attachment_role)
+            self._mark_pending_if_projecting(path, schema, attachment_role=attachment_role)
 
         emitted = self._emit_companions(schema, parent_dir=path.parent)
         self._reindex()
@@ -302,12 +323,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
     ) -> WriteResult:
         self._require_attachment_name(file=file, attachment_name=attachment_name)
         path = self._existing_path(type_, id_)
-
-        # Editing a source stub's body is warn-class: the binary remains truth.
         warnings: list[str] = []
-        existing_fm = frontmatter_io.read(path).frontmatter
-        if body is not None and existing_fm.get("attachment_role") == "source":
-            warnings.append("source_stub_body_edited")
 
         def merge(current: Document) -> Document:
             new_fm = {**current.frontmatter, **(frontmatter or {})}
@@ -327,6 +343,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
         result_version = outcome.version
         if file is not None and attachment_name is not None:
             self._attach(path, file=file, attachment_name=attachment_name, media_type=attachment_media_type, role=attachment_role)
+            self._mark_pending_if_projecting(path, self._schema(type_), attachment_role=attachment_role)
             result_version = version.version_of_file(path)
         self._reindex()
         self._search_update(changed=[str(path.relative_to(self._vault))])
@@ -454,79 +471,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
             new_path=str(new_path.relative_to(self._vault)),
         )
 
-    # --- attachments (ADR 0022 / attachment-pipeline) ---------------------
-
-    @a2kit.write(surfaces=_CLI)
-    @audited("entity.upload", redact=("file",))
-    @serialized_write
-    async def upload(
-        self,
-        *,
-        parent_type: str,
-        parent_id: str,
-        filename: str | None = None,
-        attachment_role: str = "source",
-        file: bytes | None = None,
-        path: str | None = None,
-    ) -> UploadResult:
-        """Store a binary + create its paired stub, then convert (ADR 0021/0022).
-
-        Dual-mode: inline ``file`` bytes XOR a local ``path`` the server reads
-        directly. Both or neither is an ``input`` error. Path mode copies the
-        original (never moves it).
-        """
-        if (file is None) == (path is None):
-            raise UploadModeError("supply exactly one of `file` or `path`", details={"reason": "upload_mode_ambiguous"})
-
-        parent_dir = self._existing_path(parent_type, parent_id).parent
-        if path is not None:
-            src = Path(path)
-            if not src.is_file():
-                raise NotFoundError(f"upload path not found: {path}")
-            data = src.read_bytes()
-            name = filename or src.name
-        else:
-            data = file or b""
-            if not filename:
-                raise ValidationError("filename is required for inline uploads")
-            name = filename
-
-        is_source = attachment_role == "source"
-        bin_dir = parent_dir / ("raw" if is_source else "artifacts")
-        stub_dir = parent_dir / ("raw-md" if is_source else "artifacts-md")
-        bin_dir.mkdir(parents=True, exist_ok=True)
-        bin_path = bin_dir / name
-        bin_path.write_bytes(data)
-
-        result = conversion.convert(bin_path)
-        stub_type = "raw_signal" if is_source else "artifact"
-        rel_attachment = f"../{bin_dir.name}/{name}"
-        stub_fm: dict[str, Any] = {
-            "type": stub_type,
-            "id": Path(name).stem,
-            "attachment": rel_attachment,
-            "attachment_role": attachment_role,
-            "parent": parent_id,
-            "conversion": {
-                "engine": result.engine,
-                "fidelity": result.fidelity,
-                "lost": result.lost,
-                "warnings": result.warnings,
-                "converted_at": now_iso(),
-            },
-        }
-        stub_path = stub_dir / f"{Path(name).stem}.md"
-        stub_path.parent.mkdir(parents=True, exist_ok=True)
-        frontmatter_io.write(stub_path, Document(frontmatter=stub_fm, body=conversion.render_stub_body(result)))
-        self._reindex()
-        self._search_update(changed=[str(stub_path.relative_to(self._vault))])
-        return UploadResult(
-            attachment=str(bin_path.relative_to(self._vault)),
-            stub=str(stub_path.relative_to(self._vault)),
-            type=stub_type,
-            fidelity=result.fidelity,
-            engine=result.engine,
-        )
+    # --- attachments (entity-attachments) ---------------------------------
 
     @a2kit.read()
     @audited("entity.download")
@@ -573,7 +518,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
         data = self._bytes_or_refuse(bin_path, uri=canonical_uri)
         return DownloadResult(filename=bin_path.name, name=chosen_name, bytes=data, media_type=media_type)
 
-    tools = (read, create, update, delete, move, list_, write_distilled, upload, download, fetch_resource)
+    tools = (read, create, update, delete, move, list_, write_distilled, download, fetch_resource)
 
 
 __all__ = ["EntityRouter"]

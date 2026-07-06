@@ -75,13 +75,13 @@ def test_mcp_surface_maps_to_exactly_the_twelve_leaves(tmp_path: Path) -> None:
 _DEMOTED = {
     "entity_list_",
     "entity_write_distilled",
-    "entity_upload",
     "graph_backlinks",
     "graph_broken_refs",
     "graph_contains",
     "graph_contained_in",
     "graph_walk",
     "graph_proposed_edges",
+    "graph_pending",
     "meta_suggest_profile",
     "meta_write_context_overlay",
     "ontology_list_types",
@@ -103,6 +103,7 @@ _SPOKE_CALLABLE = {
     "graph_backlinks",
     "graph_broken_refs",
     "graph_walk",
+    "graph_pending",
     "meta_write_context_overlay",
 }
 
@@ -137,3 +138,5 @@ def test_removed_verbs_are_gone(tmp_path: Path) -> None:
     assert not any(n.endswith("exists") for n in names), "exists must be removed from every surface"
     assert not any(n.endswith("next_id") for n in names), "next_id must be removed from every surface"
     assert not any(n.endswith("convert") for n in names), "convert must be removed from every surface"
+    # `upload` is superseded by create(file=) + projection (ADR 0033) — gone everywhere.
+    assert not any(n.endswith("upload") for n in names), "upload must be removed from every surface"

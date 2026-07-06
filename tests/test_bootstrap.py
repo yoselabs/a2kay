@@ -152,12 +152,12 @@ def test_bootstrap_ontology_raises_no_shape_mismatch(tmp_path: Path) -> None:
 def test_idempotent_install_skips_existing(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     first = install_bootstrap(layout)
-    # 10 ontology + 10 templates + 2 bundled jobs.
-    assert len(first["copied"]) == 22
+    # 10 ontology + 10 templates + 3 bundled jobs.
+    assert len(first["copied"]) == 23
     assert first["skipped"] == []
     second = install_bootstrap(layout)
     assert second["copied"] == []
-    assert len(second["skipped"]) == 22
+    assert len(second["skipped"]) == 23
 
 
 def test_user_override_persists_across_reinstall(tmp_path: Path) -> None:
@@ -207,5 +207,10 @@ def test_install_bundles_profile_regen_job_present_but_untrusted(tmp_path: Path)
     ir = records["intro-regen"].meta
     assert ir.schedule == "1d"
     assert not ir.triggers
+    # project-attachment ships: reactive triggers on the projecting kind + a backstop schedule.
+    assert "project-attachment" in records
+    pa = records["project-attachment"].meta
+    assert pa.schedule == "1h"
+    assert pa.triggers == ("artifact.created", "artifact.updated")
     # A fresh vault is NOT trusted, so the bundled jobs will not run.
     assert TrustStore(layout.trust_path).is_trusted(layout.vault_root, layout.jobs_dir) is False

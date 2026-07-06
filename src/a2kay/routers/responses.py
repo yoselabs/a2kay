@@ -166,14 +166,6 @@ class MoveResult(BaseModel):
     new_path: str
 
 
-class UploadResult(BaseModel):
-    attachment: str
-    stub: str
-    type: str
-    fidelity: str
-    engine: str
-
-
 class ResourceLink(BaseModel):
     """A durable handle to an attachment, carrying no bytes (surface-hardening F1).
 
@@ -539,7 +531,6 @@ __all__ = [
     "TypeDescription",
     "TypeLine",
     "TypeValidation",
-    "UploadResult",
     "UserSection",
     "ValidateVaultReport",
     "WalkEdge",

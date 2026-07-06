@@ -18,7 +18,14 @@ from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core.frontmatter_io import Document
 from a2kay.core.layout import VaultLayout
 from a2kay.routers.entity import EntityRouter
-from a2kay.services.enrichers import ATTACHMENTS_ENRICHER, EnrichContext, Enricher, run_enrichers
+from a2kay.services.enrichers import (
+    ATTACHMENTS_ENRICHER,
+    DEFAULT_ENRICHERS,
+    PROJECTION_ENRICHER,
+    EnrichContext,
+    Enricher,
+    run_enrichers,
+)
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
@@ -103,3 +110,44 @@ def test_read_entity_without_attachments_has_empty_meta(tmp_path: Path) -> None:
     _run(router.create(type_="note", slug="ideas", frontmatter={"title": "Ideas"}))
     read = _run(router.read(type_="note", id_="ideas"))
     assert read.meta == {}
+
+
+# --- projection-status enricher (attachment-projection D6) -------------------
+
+
+def test_projection_enricher_is_registered_second() -> None:
+    assert isinstance(PROJECTION_ENRICHER, Enricher)
+    assert PROJECTION_ENRICHER.fields == ("projection_status",)
+    # Registered as the SECOND enricher on the pipeline.
+    assert DEFAULT_ENRICHERS[1] is PROJECTION_ENRICHER
+
+
+def test_projection_enricher_reports_status_engine_fidelity(tmp_path: Path) -> None:
+    _router, _layout, graph = _setup(tmp_path)
+    doc = Document(
+        frontmatter={
+            "type": "artifact",
+            "id": "d1",
+            "projection_status": "done",
+            "projection": {"engine": "trafilatura@1", "fidelity": "high"},
+        },
+        body="",
+    )
+    ctx = EnrichContext(type_="artifact", id_="d1", doc=doc, graph=graph, uri="kay://entity/artifact/d1")
+    meta = run_enrichers(ctx, DEFAULT_ENRICHERS)
+    assert meta["projection"] == {"status": "done", "engine": "trafilatura@1", "fidelity": "high"}
+
+
+def test_projection_enricher_status_only_when_no_block(tmp_path: Path) -> None:
+    _router, _layout, graph = _setup(tmp_path)
+    doc = Document(frontmatter={"type": "artifact", "id": "p1", "projection_status": "pending"}, body="")
+    ctx = EnrichContext(type_="artifact", id_="p1", doc=doc, graph=graph, uri="kay://entity/artifact/p1")
+    meta = run_enrichers(ctx, DEFAULT_ENRICHERS)
+    assert meta["projection"] == {"status": "pending"}
+
+
+def test_non_projecting_entity_carries_no_projection_meta(tmp_path: Path) -> None:
+    router, _layout, _graph = _setup(tmp_path)
+    _run(router.create(type_="note", slug="plain", frontmatter={"title": "Plain"}))
+    read = _run(router.read(type_="note", id_="plain"))
+    assert "projection" not in read.meta

@@ -77,12 +77,6 @@ class UnknownTypeError(A2KayError):
     kind: ClassVar[str] = "input"
 
 
-class UploadModeError(A2KayError):
-    """`entity.upload` got both `file` and `path`, or neither (ADR 0022)."""
-
-    kind: ClassVar[str] = "input"
-
-
 class AttachmentTooLargeError(A2KayError):
     """An attachment exceeds the 1 MiB wire ceiling (surface-hardening F1).
 

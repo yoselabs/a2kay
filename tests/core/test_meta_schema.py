@@ -34,6 +34,60 @@ def test_empty_enum_rejected() -> None:
     assert reasons
 
 
+def test_well_formed_projection_accepted() -> None:
+    """attachment-projection D-1: a well-formed ``projection`` object validates."""
+    reasons = validate_type_definition(
+        {
+            "name": "artifact",
+            "file_pattern": "Artifacts/{slug}.md",
+            "when_to_use": "A produced deliverable.",
+            "projection": {"source_role": "source"},
+        },
+    )
+    assert reasons == []
+
+
+def test_empty_projection_object_accepted() -> None:
+    """``source_role`` defaults, so a bare ``projection: {}`` is well-formed."""
+    reasons = validate_type_definition(
+        {
+            "name": "artifact",
+            "file_pattern": "Artifacts/{slug}.md",
+            "when_to_use": "A produced deliverable.",
+            "projection": {},
+        },
+    )
+    assert reasons == []
+
+
+def test_malformed_projection_rejected() -> None:
+    """A ``projection`` that is not a well-formed object fails meta-schema validation."""
+    reasons = validate_type_definition(
+        {
+            "name": "artifact",
+            "file_pattern": "Artifacts/{slug}.md",
+            "when_to_use": "A produced deliverable.",
+            "projection": "source",
+        },
+    )
+    assert reasons
+    assert any("projection" in r for r in reasons)
+
+
+def test_projection_bad_source_role_rejected() -> None:
+    """A non-string ``source_role`` is rejected."""
+    reasons = validate_type_definition(
+        {
+            "name": "artifact",
+            "file_pattern": "Artifacts/{slug}.md",
+            "when_to_use": "A produced deliverable.",
+            "projection": {"source_role": 5},
+        },
+    )
+    assert reasons
+    assert any("projection" in r or "source_role" in r for r in reasons)
+
+
 def test_bad_cardinality_token_rejected() -> None:
     reasons = validate_type_definition(
         {

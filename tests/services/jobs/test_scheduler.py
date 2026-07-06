@@ -45,14 +45,16 @@ def _write_job(layout: VaultLayout, name: str, *, schedule: str | None) -> None:
 
 
 class _StubSpawner:
-    """Records each run (name, spoke_uds, thread) and returns a canned result."""
+    """Records each run (name, spoke_uds, args, thread) and returns a canned result."""
 
     def __init__(self) -> None:
         self.calls: list[tuple[str, str]] = []
+        self.args: list[dict | None] = []
         self.threads: list[threading.Thread] = []
 
-    def run(self, name: str, *, spoke_uds: str) -> JobRunResult:
+    def run(self, name: str, *, spoke_uds: str, args: dict | None = None) -> JobRunResult:
         self.calls.append((name, spoke_uds))
+        self.args.append(args)
         self.threads.append(threading.current_thread())
         return JobRunResult(name=name, status="success", duration_ms=1, result={"ran": name})
 
@@ -105,7 +107,8 @@ def test_already_running_job_is_not_double_fired(tmp_path: Path) -> None:
         def __init__(self) -> None:
             self.calls: list[str] = []
 
-        def run(self, name: str, *, spoke_uds: str) -> JobRunResult:
+        def run(self, name: str, *, spoke_uds: str, args: dict | None = None) -> JobRunResult:
+            del args
             self.calls.append(name)
             release.wait(timeout=2)
             return JobRunResult(name=name, status="success", duration_ms=1)
@@ -165,6 +168,43 @@ def test_matching_event_fires_job_once_off_loop_and_records(tmp_path: Path) -> N
     history.close()
 
 
+def test_reactive_trigger_threads_changed_node_uri_as_args(tmp_path: Path) -> None:
+    """attachment-projection D4: a reactive fire passes the changed node uri as args
+    (so a two-arg projection job acts on exactly the entity that changed)."""
+    layout = _layout(tmp_path)
+    _write_triggered_job(layout, "on-artifact", triggers="artifact.created")
+    history = RunHistoryStore.open(layout.runs_db)
+    spawner = _StubSpawner()
+
+    async def go() -> None:
+        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds="kay.sock", now=lambda: _T0)
+        sched.on_change(_change("artifact", "created"))
+        await asyncio.sleep(0.05)
+        await sched.drain()
+
+    asyncio.run(go())
+    assert [c[0] for c in spawner.calls] == ["on-artifact"]
+    assert spawner.args == [{"node_uri": "kay://entity/artifact/1"}]
+    history.close()
+
+
+def test_scheduled_backstop_passes_no_args(tmp_path: Path) -> None:
+    """The time-poll (backstop) path passes None args — the job sweeps ctx.graph.pending()."""
+    layout = _layout(tmp_path)
+    _write_job(layout, "sweep", schedule="30s")
+    history = RunHistoryStore.open(layout.runs_db)
+    spawner = _StubSpawner()
+
+    async def go() -> None:
+        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds="kay.sock", now=lambda: _T0)
+        await sched.tick()
+        await sched.drain()
+
+    asyncio.run(go())
+    assert spawner.args == [None]
+    history.close()
+
+
 def test_non_matching_event_fires_nothing(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     _write_triggered_job(layout, "on-task", triggers="task.created")
@@ -192,7 +232,8 @@ def test_event_does_not_double_fire_in_flight_job(tmp_path: Path) -> None:
         def __init__(self) -> None:
             self.calls: list[str] = []
 
-        def run(self, name: str, *, spoke_uds: str) -> JobRunResult:
+        def run(self, name: str, *, spoke_uds: str, args: dict | None = None) -> JobRunResult:
+            del args
             self.calls.append(name)
             release.wait(timeout=2)
             return JobRunResult(name=name, status="success", duration_ms=1)
