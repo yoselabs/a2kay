@@ -4,6 +4,29 @@ Parked work, ordered roughly by when it becomes relevant. Not a commitment — a
 place so loose ends don't live only in chat. The active change sequence is in
 the project memory; this is everything deliberately deferred *out* of it.
 
+## Tracks & sequencing (2026-07-06)
+
+The spec/cleanup-hygiene track is **closed** — the baseline no longer describes a
+single removed verb or dead type; it matches the shipped surface. Everything below
+is forward work, and it clusters into three tracks:
+
+- **Track 1 — "calls actually work" (the flagship), GATED.** Audio calls →
+  transcribed into the KB. Three items form one arc: (a) the **remote-projection-
+  worker DESIGN** — a *decision*, not just code (Robin's MacBook as a remote worker
+  that drains the `pending` queue); this is the **gate**. (b) projection engines
+  whisper/OCR + offline-bake — blocked on (a) (no point baking whisper locally if it
+  runs remote). (c) drop-path/FTP ingest — how calls really arrive; depends on
+  Track 2. Do not start (b)/(c) before the (a) design call.
+- **Track 2 — autonomy substrate, UNBLOCKED.** `a2kay-daemon` (post-commit
+  `ChangeEvent` bus) + `a2kay-job-autonomy` (scheduler + first *scheduled* job).
+  Buildable today, no gating decision, and Track 1's ingest depends on it anyway.
+  **← chosen next (2026-07-06).** NOTE: attachment-projection already shipped a
+  change bus + reactive-trigger scheduler + loopback spoke + `graph.pending()`
+  backstop; assess what actually remains before proposing (these items predate it).
+- **Track 3 — deferred features / longer-horizon.** a2kit substrate follow-ups
+  (below), `format=link` served retrieval, body-structure schema, remote exposure,
+  v0.1+ search graph-boost.
+
 ## Near-term follow-ups
 
 - **a2kit MCP-result `_meta` emit hook** (substrate, from surface-hardening F1).
@@ -47,12 +70,16 @@ the project memory; this is everything deliberately deferred *out* of it.
   dispatch picks the engine by attachment format, so a baked audio/image engine is
   slotted into `conversion.dispatch` and the projecting kind just declares
   `projection`.
-- **multi-instance projection-worker role flag + remote projection backend.** The
-  `project(attachment_path)` seam (`services/projection.py`) is written thin so a
-  remote/worker backend can slot in without touching the job orchestration (ADR 0033
-  "scale=future"). Deferred: a projection-worker role flag (dedicated instances that
-  only drain the `pending` queue) + the remote backend behind the seam. Ship the
-  local path only for now.
+- **multi-instance projection-worker role flag + remote projection backend
+  (Track 1 GATE — design first).** The `project(attachment_path)` seam
+  (`services/projection.py`) is written thin so a remote/worker backend can slot in
+  without touching the job orchestration (ADR 0033 "scale=future"). This is the
+  **design decision that unblocks the flagship**: a projection-worker role flag
+  (dedicated instances that only drain the `pending` queue) + the remote backend
+  behind the seam (Robin's MacBook as the worker). Needs an ADR — how a light
+  a2kay instance hands a `pending` node's source bytes to a remote worker and gets
+  the projected body back (queue-drain protocol, auth, byte transfer, offline-bake
+  location). Ship the local path only until this lands.
 - **~~remove the dead `raw_signal` bootstrap type~~ — DONE** (2026-07-06,
   `retire-preprojection-attachment-model`). Removing it surfaced broader
   pre-projection spec drift the prior two changes left behind, so the change
