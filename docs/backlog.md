@@ -40,6 +40,15 @@ is forward work, and it clusters into three tracks:
   FastMCP tool-result envelope. Do it in the a2kit dev context. Safety (1 MiB
   ceiling + resource_link) is fully met without it; the hint is a display nicety.
 
+- **a2kit app-declared default `internal_uds`** (substrate, from serve-runs-jobs).
+  a2kit's `internal_uds` is a serve-invocation flag only — no App/runtime field is
+  read as a default. So the shipped Docker image enables the job runtime via the
+  CMD `--internal-uds`, but a bare local `a2kay serve` still needs the flag. Clean
+  fix = an a2kit affordance for an App to declare that its `serve_services` need
+  the spoke, so a2kit auto-provisions a per-instance UDS when any registered
+  service requires it. Then `a2kay serve` runs a2kay's jobs flag-free everywhere.
+  Do it in the a2kit dev context.
+
 - **a2kit HTTP/spoke alias parity** (substrate, low priority). After the
   `type`/`id`/`format` renames, the MCP wire correctly exposes bare
   `type`/`id`/`format` (a2kit's FastMCP `__signature__` path honors
@@ -110,6 +119,17 @@ is forward work, and it clusters into three tracks:
   validation checks. Deferred until there's a consumer.
 
 ## Longer-horizon
+
+- **Feedback loop** (`meta.feedback` verb) — in-band way for an agent/user to report
+  friction ("this verb was unhandy / confusing / missing") at the moment it's felt;
+  the missing *input edge* of the a2sdlc self-improving loop. Sink = indexer-skipped
+  markdown in `.a2kay/feedback/` (files-in-git, not an ontology kind), auto-correlated
+  with a recent-window of `audit_log` rows as the "story." Lands *after* `lean-ontology`
+  (reuses its `intro` `when_to_use` channel to advertise itself). Brief proposal +
+  open folder-placement decision + retrieval maturation ladder (read-folder → digest
+  agent → platform) captured as a full proposed change: **`openspec/changes/add-feedback-loop/`**
+  (proposal + design + specs + tasks; lands after `lean-ontology`). Longer-horizon
+  rung-2/rung-3 maturation vision in **`docs/design/feedback-loop.md`**.
 
 - **Remote exposure** — claude.ai auth (OAuth-DCR vs token), public ingress
   (shen/Traefik/Tailscale), multi-tenant. Open ADRs; defer to Morgan-onboarding.

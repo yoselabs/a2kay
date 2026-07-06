@@ -60,8 +60,23 @@ a2kay serve --transport http --internal-uds /run/a2kay/spoke.sock ...
 The socket is created `0600` and is off-host-unreachable. Jobs authenticate with
 a per-job **lease** (a2kay owns the lease table; the spoke validates each request
 via `TokenAuth`), and the runtime serializes all writes at the one shared DuckDB
-handle. The default image does **not** enable the spoke — there is no in-container
-job runner yet; it is opt-in via the flag.
+handle. **The default image enables the spoke** (`--internal-uds
+/tmp/a2kay-spoke.sock` in the CMD), so the on-serve scheduler runs the bundled
+jobs — reactive (change-triggered) and scheduled — out of the box.
+
+Job **execution is gated by vault trust**, independently of the spoke: a
+fresh/untrusted vault runs the scheduler loop but executes **nothing** — every
+dispatch is refused before spawning. Grant trust after reviewing the bundled jobs:
+
+```bash
+docker exec <container> a2kay admin trust_vault
+```
+
+Trust is content-hash-pinned (`.a2kay/jobs/` hash recorded outside the vault), so
+editing a job re-locks trust until you re-grant. To run **without** the job runner,
+drop `--internal-uds` from the CMD. A bare local `a2kay serve` (outside Docker)
+still needs the flag to run jobs — an app-declared default is a planned a2kit
+follow-up.
 
 ## Index freshness
 

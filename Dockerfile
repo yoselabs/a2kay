@@ -7,9 +7,12 @@
 # network. Multi-stage: a heavy builder bakes deps + assets, a lean runtime
 # copies the venv and the asset caches.
 #
-# The internal spoke (first-party jobs over a 0600 UDS, ADR-0029) is NOT enabled
-# here — there is no in-container job runner yet. Add `--internal-uds PATH` to the
-# CMD to opt in once a runner exists.
+# The internal spoke (first-party jobs over a 0600 UDS, ADR-0029) IS enabled here:
+# the CMD passes `--internal-uds`, so the on-serve scheduler runs the bundled jobs
+# (reactive + scheduled) out of the box. Job *execution* stays gated by vault trust
+# — a fresh/untrusted vault runs the scheduler but executes nothing until
+# `a2kay admin trust_vault` grants trust (hash-pinned). Drop the flag from the CMD
+# to run without the spoke (no jobs).
 #
 #   docker build -t a2kay .
 #   docker run --rm -p 8000:8000 \
@@ -68,4 +71,7 @@ RUN HF_HUB_OFFLINE=1 /opt/venv/bin/python /app/scripts/offline_smoke.py
 WORKDIR /vault
 VOLUME ["/vault", "/derived"]
 EXPOSE 8000
-CMD ["a2kay", "serve", "--transport", "http", "--host", "0.0.0.0", "--port", "8000"]
+# `--internal-uds` enables the on-serve job runtime; `/tmp` is container-local +
+# writable and outside the vault (the socket is never indexed). Execution is still
+# trust-gated (see the comment near the top).
+CMD ["a2kay", "serve", "--transport", "http", "--host", "0.0.0.0", "--port", "8000", "--internal-uds", "/tmp/a2kay-spoke.sock"]
