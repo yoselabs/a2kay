@@ -27,7 +27,6 @@ BOOTSTRAP_TYPE_NAMES: tuple[str, ...] = (
     "adr",
     "scoping_doc",
     "timeline",
-    "raw_signal",
     "artifact",
     "person",
     "profile",

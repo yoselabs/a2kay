@@ -23,13 +23,13 @@ def _install(tmp_path: Path, instance: str = "kay-test") -> Path:
     return layout.ontology_dir
 
 
-def test_install_creates_all_ten_type_yaml_files(tmp_path: Path) -> None:
+def test_install_creates_all_type_yaml_files(tmp_path: Path) -> None:
     target = _install(tmp_path)
     for type_ in BOOTSTRAP_TYPE_NAMES:
         assert (target / f"{type_}.yml").exists(), f"missing: {type_}.yml"
 
 
-def test_install_creates_all_ten_templates(tmp_path: Path) -> None:
+def test_install_creates_all_templates(tmp_path: Path) -> None:
     _install(tmp_path)
     templates = _layout(tmp_path).templates_dir
     for type_ in BOOTSTRAP_TYPE_NAMES:
@@ -52,8 +52,8 @@ def test_fresh_install_loads_into_ontology_store(tmp_path: Path) -> None:
     assert sorted(store.names()) == sorted(BOOTSTRAP_TYPE_NAMES)
 
 
-def test_bootstrap_type_count_is_ten() -> None:
-    assert len(BOOTSTRAP_TYPE_NAMES) == 10
+def test_bootstrap_type_count_is_nine() -> None:
+    assert len(BOOTSTRAP_TYPE_NAMES) == 9
 
 
 def test_project_requires_card1_timeline_via_composition(tmp_path: Path) -> None:
@@ -121,7 +121,6 @@ _EXPECTED_SHAPES = {
     "person": "container",
     "profile": "leaf",
     "project": "container",
-    "raw_signal": "leaf",
     "research": "container",
     "scoping_doc": "leaf",
     "timeline": "leaf",
@@ -152,12 +151,12 @@ def test_bootstrap_ontology_raises_no_shape_mismatch(tmp_path: Path) -> None:
 def test_idempotent_install_skips_existing(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     first = install_bootstrap(layout)
-    # 10 ontology + 10 templates + 3 bundled jobs.
-    assert len(first["copied"]) == 23
+    # 9 ontology + 9 templates + 3 bundled jobs.
+    assert len(first["copied"]) == 21
     assert first["skipped"] == []
     second = install_bootstrap(layout)
     assert second["copied"] == []
-    assert len(second["skipped"]) == 23
+    assert len(second["skipped"]) == 21
 
 
 def test_user_override_persists_across_reinstall(tmp_path: Path) -> None:

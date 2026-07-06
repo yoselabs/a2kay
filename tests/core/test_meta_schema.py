@@ -126,7 +126,7 @@ def test_empty_when_to_use_rejected() -> None:
 
 def test_all_bootstrap_types_pass_the_meta_schema() -> None:
     yml_files = sorted(_BOOTSTRAP.glob("*.yml"))
-    assert len(yml_files) == 10, f"expected 10 bootstrap types, found {len(yml_files)}"
+    assert len(yml_files) == 9, f"expected 9 bootstrap types, found {len(yml_files)}"
     for path in yml_files:
         raw = _YAML.load(path.read_text(encoding="utf-8"))
         assert validate_type_definition(raw) == [], f"{path.name} failed the meta-schema"

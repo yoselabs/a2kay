@@ -1,1 +1,1 @@
-"""Bootstrap ontology pack — 10 types shipped with the package."""
+"""Bootstrap ontology pack — 9 types shipped with the package."""

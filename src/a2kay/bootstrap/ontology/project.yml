@@ -21,9 +21,6 @@ allowed_relations:
   - name: adr
     type: adr
     cardinality: 0..n
-  - name: raw_signal
-    type: raw_signal
-    cardinality: 0..n
   - name: artifact
     type: artifact
     cardinality: 0..n
