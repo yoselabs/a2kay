@@ -3,27 +3,6 @@
 ## Purpose
 TBD - created by archiving change a2kay-foundation. Update Purpose after archive.
 ## Requirements
-### Requirement: Upload is dual-mode (inline bytes XOR local path)
-
-The system SHALL accept attachments on `entity.upload` in exactly one of two mutually exclusive modes: `file` (inline bytes, the claude.ai / remote-MCP path) OR `path` (an absolute local filesystem path the server can read directly, the claude-code / CLI path). Supplying both or neither SHALL fail with a typed `input` error. Path mode SHALL copy the referenced file into the vault (never move or symlink the original).
-
-#### Scenario: Inline bytes upload (remote surface)
-
-- **WHEN** `entity.upload(parent_type="project", parent_id="136", file=<bytes>, filename="estimate.xlsx", attachment_role="source")` is called
-- **THEN** the binary is stored under the parent's `raw/`
-- **AND** the paired stub is created
-
-#### Scenario: Local-path upload (local surface)
-
-- **WHEN** `entity.upload(parent_type="project", parent_id="136", path="/Users/example-user/Downloads/estimate.xlsx", attachment_role="source")` is called
-- **THEN** the file at that path is copied into the parent's `raw/`
-- **AND** the original at `/Users/example-user/Downloads/` is left untouched
-
-#### Scenario: Both modes supplied is rejected
-
-- **WHEN** `entity.upload(..., file=<bytes>, path="/tmp/x.xlsx")` is called
-- **THEN** the call fails with an `input` error reason `upload_mode_ambiguous`
-
 ### Requirement: next_id allocates the next free id for a type
 
 The system SHALL expose `entity.next_id(type)` returning the next available id for that type given its `file_pattern` and the existing on-disk entities, so callers (and forms) can pre-allocate an id without racing. For numeric-id types (projects, ADRs) it returns the max existing numeric id + 1, zero-padded to the type's id width when the pattern declares one.

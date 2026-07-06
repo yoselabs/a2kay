@@ -138,7 +138,7 @@ The system SHALL, when creating a child entity under a parent, verify that the p
 
 #### Scenario: Child type not in parent composition rejected
 
-- **GIVEN** `project` composition permits `adr`, `timeline`, `raw_signal`, `artifact`, `scoping_doc`
+- **GIVEN** `project` composition permits `adr`, `timeline`, `artifact`, `scoping_doc`
 - **WHEN** `entity.create` attempts to create a child type not in that set under a project
 - **THEN** the call fails with reason `child_type_not_permitted`
 

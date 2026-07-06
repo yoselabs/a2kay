@@ -90,7 +90,7 @@ The system SHALL support updating the search index for a single file without reb
 
 ### Requirement: Search index stays fresh on a2kay writes
 
-The system SHALL keep the search index consistent with the vault for writes performed through a2kay's own verbs: each `entity.create`, `entity.update`, `entity.delete`, `entity.move`, `entity.convert`, and `entity.upload` SHALL incrementally update the search index for the file(s) it touched, so an agent's own edits are immediately searchable without a full reindex. (Out-of-band edits remain a reconcile/reindex concern.)
+The system SHALL keep the search index consistent with the vault for writes performed through a2kay's own verbs: each `entity.create`, `entity.update`, `entity.delete`, and `entity.move` SHALL incrementally update the search index for the file(s) it touched, so an agent's own edits are immediately searchable without a full reindex. (Out-of-band edits remain a reconcile/reindex concern.)
 
 #### Scenario: A created entity is immediately searchable
 

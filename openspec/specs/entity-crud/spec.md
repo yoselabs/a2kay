@@ -104,39 +104,6 @@ The system SHALL, on `entity.list(type, filter?, limit?, cursor?)`, return a `Pa
 - **WHEN** `entity.list(type="project", limit=20)` is called
 - **THEN** the response has 20 items and a non-null `next_cursor`
 
-### Requirement: Upload attachment creates stub plus binary
-
-The system SHALL, on `entity.upload(parent_type, parent_id, attachment_role, file? , path?)`, accept the binary in exactly one of two mutually exclusive modes — inline `file` bytes or a local `path` the server reads directly (per the surface-reconciler capability) — write the binary to `raw/` (when `attachment_role="source"`) or `artifacts/` (when `attachment_role="export"`), run conversion, and create the paired `.md` stub at the corresponding `raw-md/` or `artifacts-md/` location with frontmatter including `attachment`, `attachment_role`, and the `conversion` block.
-
-#### Scenario: Upload xlsx as source
-
-- **WHEN** `entity.upload(parent_type="project", parent_id="136", file=<bytes>, filename="estimate.xlsx", attachment_role="source")` is called
-- **THEN** `Projects/136-…/raw/estimate.xlsx` contains the binary
-- **AND** `Projects/136-…/raw-md/estimate.md` exists with frontmatter `attachment: ../raw/estimate.xlsx`, `attachment_role: source`, `type: raw_signal`
-- **AND** the conversion job is enqueued
-
-#### Scenario: Upload pptx as export
-
-- **WHEN** `entity.upload(parent_type="project", parent_id="136", file=<bytes>, filename="deck.pptx", attachment_role="export")` is called
-- **THEN** `Projects/136-…/artifacts/deck.pptx` contains the binary
-- **AND** `Projects/136-…/artifacts-md/deck.md` is created with `attachment_role: export, type: artifact`
-
-### Requirement: Download returns binary
-
-The system SHALL, on `entity.download(type, id, name=None, format="bytes")`, return the bytes of a raw attachment of the entity: the attachment named `name`, or the sole attachment when `name` is omitted (failing `ambiguous_attachment` when several exist). The resolved attachment path MUST be inside the vault root; a reference that escapes the vault (containing `..` or absolute) SHALL be refused with `attachment_out_of_bounds` rather than read. An entity with no matching attachment returns `no_attachment`. `format="bytes"` returns the bytes; `format="link"` is reserved and returns `not_implemented`.
-
-#### Scenario: Download returns the source binary
-
-- **GIVEN** entity `(type="raw_signal", id="r1")` has an attachment `estimate.xlsx`
-- **WHEN** `entity.download(type="raw_signal", id="r1", name="estimate.xlsx")` is called
-- **THEN** the response contains the xlsx bytes
-
-#### Scenario: An out-of-vault attachment reference is refused
-
-- **GIVEN** an entity whose attachment reference resolves outside the vault (e.g. `../../../../etc/passwd`)
-- **WHEN** `entity.download` is called for it
-- **THEN** it fails with `attachment_out_of_bounds` and no bytes are read
-
 ### Requirement: Committed entity writes publish a ChangeEvent
 
 A committed entity write SHALL publish exactly one `ChangeEvent` to the in-process
