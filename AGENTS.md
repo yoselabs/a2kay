@@ -41,3 +41,23 @@ deferral.
 - Before hand-rolling a private helper, grep the primitive shelf
   (`docs/design/primitive-shelf.md`): if the pattern is already listed, increment
   its sighting count instead of writing a second copy (rule of three).
+
+## §3. The shelf — shared micro-software you consume
+
+a2kay consumes **the shelf** (`github.com/yoselabs/shelf`) — the shared home of small, ownable,
+contract-guaranteed software pieces (`anyllm`, `anyembed`, `convert-md`, `git-porcelain`, …), pinned
+in `pyproject.toml` by git tag. It is a first-class part of how you build here, not an afterthought.
+Read the shelf's `AGENTS.md` + `constitution.md` before contributing to it.
+
+- **Reach for the shelf first.** Before hand-rolling a helper, wrapper, or any substrate glue, check the
+  shelf (its `glossary.md` + `packages/`). If a piece already covers the need, depend on it (git+tag)
+  and write less code. (This is broader than §2's local primitive shelf: that ledger is for a2kay's own
+  in-repo primitives; the shelf is the shared, cross-project repo.)
+- **Adopt only if it WINS.** Take a shelf piece only when it is DEEP (hides real complexity), STABLE
+  (settled API), and lighter than what you'd write. Otherwise duplicate locally — duplication beats the
+  wrong abstraction. Never adopt a shallow or churning piece just to reuse.
+- **Contribute back.** When you write substrate a2kay no longer wants to care about — and a second
+  consumer would want it — promote it to the shelf (promotion-not-publication: it graduates when a 2nd
+  consumer pulls it). Improving a shelf piece improves every consumer.
+- **Consider it every time** you create something new or fix a quirk: is this the product, or substrate
+  the shelf should own? Prefer small, ownable pieces. Make micro-software.

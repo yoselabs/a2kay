@@ -62,15 +62,16 @@ packages = ["src/a2kay"]
 # Verified: PDF conversion via docling 2.x works on typer 0.26.
 override-dependencies = ["typer>=0.25,<1"]
 
-[tool.uv.workspace]
-members = ["packages/*"]
-
 [tool.uv.sources]
 a2kit = { path = "../a2kit", editable = true }
-convert-md = { workspace = true }
-anyllm = { workspace = true }
-anyembed = { workspace = true }
-git-porcelain = { workspace = true }
+# The 4 packages live in the distributable `shelf` repo, pinned by git tag so
+# a2kay clones + builds anywhere (no local-filesystem dependency). uv.lock pins
+# the exact commit. For local co-development of shelf + a2kay, override to a path
+# source in an uncommitted uv.toml — never commit the path form.
+convert-md = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/convert-md", tag = "convert-md-v0.1.0" }
+anyllm = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/anyllm", tag = "anyllm-v0.1.0" }
+anyembed = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/anyembed", tag = "anyembed-v0.1.0" }
+git-porcelain = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/git-porcelain", tag = "git-porcelain-v0.1.0" }
 
 [tool.ruff]
 target-version = "py311"
@@ -92,14 +93,13 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["ANN", "ARG", "PLR2004", "S101", "PLR0915"]
-"packages/*/tests/**" = ["ANN", "ARG", "PLR2004", "S101", "PLR0915"]
 # Sample + bundled jobs are standalone user-style scripts (untyped `ctx`, copied
 # into a vault's jobs dir — run by AST/exec, not imported as typed library code).
 "src/a2kay/services/jobs/samples/*.py" = ["ANN", "INP001"]
 "src/a2kay/bootstrap/jobs/*.py" = ["ANN", "INP001"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "packages/convert-md/tests", "packages/anyllm/tests", "packages/anyembed/tests", "packages/git-porcelain/tests"]
+testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 
 [tool.coverage.run]

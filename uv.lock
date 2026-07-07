@@ -21,13 +21,6 @@ resolution-markers = [
 ]
 
 [manifest]
-members = [
-    "a2kay",
-    "anyembed",
-    "anyllm",
-    "convert-md",
-    "git-porcelain",
-]
 overrides = [{ name = "typer", specifier = ">=0.25,<1" }]
 
 [[package]]
@@ -75,12 +68,12 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "a2kit", editable = "../a2kit" },
-    { name = "anyembed", editable = "packages/anyembed" },
-    { name = "anyllm", editable = "packages/anyllm" },
-    { name = "convert-md", editable = "packages/convert-md" },
+    { name = "anyembed", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyembed&tag=anyembed-v0.1.0" },
+    { name = "anyllm", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyllm&tag=anyllm-v0.1.0" },
+    { name = "convert-md", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fconvert-md&tag=convert-md-v0.1.0" },
     { name = "croniter", specifier = ">=2,<7" },
     { name = "duckdb", specifier = ">=1.1,<2" },
-    { name = "git-porcelain", editable = "packages/git-porcelain" },
+    { name = "git-porcelain", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.1.0" },
     { name = "httpx", specifier = ">=0.27,<1" },
     { name = "jsonschema", specifier = ">=4.20,<5" },
     { name = "pydantic", specifier = ">=2,<3" },
@@ -217,18 +210,11 @@ sdist = { url = "https://files.pythonhosted.org/packages/3e/38/7859ff46355f76f8d
 [[package]]
 name = "anyembed"
 version = "0.1.0"
-source = { editable = "packages/anyembed" }
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyembed&tag=anyembed-v0.1.0#6ceffbb5089eb7b8135f5b549cc0644486ab2703" }
 dependencies = [
     { name = "numpy" },
     { name = "torch" },
     { name = "transformers" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "numpy", specifier = ">=1.24,<3" },
-    { name = "torch", specifier = ">=2.4" },
-    { name = "transformers", specifier = ">=4.40,<6" },
 ]
 
 [[package]]
@@ -247,13 +233,10 @@ wheels = [
 [[package]]
 name = "anyllm"
 version = "0.1.0"
-source = { editable = "packages/anyllm" }
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyllm&tag=anyllm-v0.1.0#6ceffbb5089eb7b8135f5b549cc0644486ab2703" }
 dependencies = [
     { name = "httpx" },
 ]
-
-[package.metadata]
-requires-dist = [{ name = "httpx", specifier = ">=0.27,<1" }]
 
 [[package]]
 name = "attrs"
@@ -700,7 +683,7 @@ wheels = [
 [[package]]
 name = "convert-md"
 version = "0.1.0"
-source = { editable = "packages/convert-md" }
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fconvert-md&tag=convert-md-v0.1.0#6ceffbb5089eb7b8135f5b549cc0644486ab2703" }
 dependencies = [
     { name = "docling" },
     { name = "html2text" },
@@ -710,18 +693,6 @@ dependencies = [
     { name = "python-pptx" },
     { name = "readability-lxml" },
     { name = "trafilatura" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "docling", specifier = ">=2" },
-    { name = "html2text", specifier = ">=2025.4.15" },
-    { name = "markitdown", specifier = ">=0.0.2" },
-    { name = "openpyxl", specifier = ">=3.1.5" },
-    { name = "pypandoc-binary", specifier = ">=1.17" },
-    { name = "python-pptx", specifier = ">=1.0.2" },
-    { name = "readability-lxml", specifier = ">=0.8.4.1" },
-    { name = "trafilatura", specifier = ">=1.9.0" },
 ]
 
 [[package]]
@@ -1403,7 +1374,7 @@ wheels = [
 [[package]]
 name = "git-porcelain"
 version = "0.1.0"
-source = { editable = "packages/git-porcelain" }
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.1.0#6ceffbb5089eb7b8135f5b549cc0644486ab2703" }
 
 [[package]]
 name = "griffelib"
