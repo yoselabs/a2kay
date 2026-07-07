@@ -34,6 +34,7 @@ dependencies = [
 
 [project.scripts]
 a2kay = "a2kay.__main__:main"
+a2kay-migrate = "a2kay.cli.migrate:main"
 
 # Dev tooling as a PEP 735 dependency-group (NOT an optional-extra): uv installs
 # it on a plain `uv sync`, so the venv always carries pytest/ruff/ty and `uv run`

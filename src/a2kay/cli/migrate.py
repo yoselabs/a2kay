@@ -1,0 +1,78 @@
+"""Migration CLI: validate a manifest, or write it into a vault.
+
+A standalone operational entrypoint (like ``a2kay.cli.precommit``), kept off the
+a2kit router surface — migration is a one-shot admin tool, not part of the daily
+agent/MCP surface, and the top-level router count is capped.
+
+Usage::
+
+    python -m a2kay.cli.migrate validate --manifest <dir> [--vault <path>]
+    python -m a2kay.cli.migrate write    --manifest <dir> [--vault <path>] [--dry-run]
+
+Also installed as the ``a2kay-migrate`` console script.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import sys
+from pathlib import Path
+
+from a2kay.app import build_components
+from a2kay.services.migration.manifest import Manifest, validate
+from a2kay.services.migration.writer import write_manifest
+
+
+def _add_common(sub: argparse.ArgumentParser) -> None:
+    sub.add_argument("--manifest", required=True, type=Path, help="manifest directory")
+    sub.add_argument("--vault", type=Path, default=None, help="target vault (default: cwd)")
+    sub.add_argument("--instance", default="default", help="a2kay instance name")
+    sub.add_argument("--config", type=Path, default=None, help="config root (default: standard)")
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="a2kay-migrate", description=__doc__)
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    _add_common(subparsers.add_parser("validate", help="validate a manifest against the vault ontology"))
+    writer = subparsers.add_parser("write", help="write (upsert) a manifest into the vault")
+    _add_common(writer)
+    writer.add_argument("--dry-run", action="store_true", help="report the plan; write nothing")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _build_parser().parse_args(argv)
+    components = build_components(args.instance, vault_root=args.vault, config_root=args.config)
+    manifest = Manifest(args.manifest)
+
+    if args.command == "validate":
+        errors = validate(manifest.dir, known_kinds=set(components.ontology.names()))
+        if errors:
+            print(f"invalid manifest ({len(errors)} error(s)):", file=sys.stderr)
+            for e in errors:
+                print(f"  - {e}", file=sys.stderr)
+            return 1
+        print(f"manifest OK ({len(manifest.read_entries())} entries)")
+        return 0
+
+    # write
+    errors = validate(manifest.dir, known_kinds=set(components.ontology.names()))
+    if errors:
+        print(f"refusing to write an invalid manifest ({len(errors)} error(s)); run `validate`", file=sys.stderr)
+        return 1
+    report = write_manifest(
+        manifest,
+        components.entity_router,
+        components.layout.vault_root,
+        dry_run=args.dry_run,
+    )
+    report = asyncio.run(report) if asyncio.iscoroutine(report) else report
+    label = "DRY-RUN plan" if args.dry_run else "wrote"
+    c = report.counts
+    print(f"{label}: {c['created']} create, {c['updated']} update, {c['skipped']} skip")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
