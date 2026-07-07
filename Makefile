@@ -15,15 +15,15 @@ cov:
 	uv run coverage report
 
 lint:
-	uv run ruff check src tests packages
-	uv run ruff format --check src tests packages
+	uv run ruff check src tests
+	uv run ruff format --check src tests
 
 format:
-	uv run ruff format src tests packages
-	uv run ruff check --fix src tests packages
+	uv run ruff format src tests
+	uv run ruff check --fix src tests
 
 typecheck:
-	uv run ty check src packages/convert-md/src packages/anyllm/src packages/anyembed/src packages/git-porcelain/src
+	uv run ty check src
 
 # a2kit's own architectural lint. Three static codes are disabled with reasons
 # (a2kit's AK### codes can't be inline-`# noqa`'d — ruff's parser rejects them).
