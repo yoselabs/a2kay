@@ -1,4 +1,10 @@
-"""Tests for the bootstrap ontology pack and first-run installer."""
+"""Tests for the bootstrap ontology packs and first-run installer.
+
+Pack model: the neutral ``kernel`` is the default; the ``k`` pack layers Robin's
+flavor over it (see tests/bootstrap/test_pack_install.py for the pack mechanics).
+These tests assert the shipped kind definitions — K-specific shapes install
+``pack="k"``; universal shapes install the default kernel.
+"""
 
 from __future__ import annotations
 
@@ -6,110 +12,108 @@ from pathlib import Path
 
 import pytest
 
-from a2kay.bootstrap.install import BOOTSTRAP_JOB_NAMES, BOOTSTRAP_TYPE_NAMES, install_bootstrap
+from a2kay.bootstrap.install import BOOTSTRAP_JOB_NAMES, install_bootstrap, pack_kinds
 from a2kay.core.layout import VaultLayout
 from a2kay.services.jobs.manifest import discover
 from a2kay.services.jobs.trust import TrustStore
 from a2kay.services.ontology_store import OntologyStore
+
+_K_KINDS = pack_kinds("k")  # kernel + k additions — "today's kind set" + company
 
 
 def _layout(tmp_path: Path, instance: str = "kay-test") -> VaultLayout:
     return VaultLayout.resolve(instance, tmp_path / "vault", tmp_path / "config")
 
 
-def _install(tmp_path: Path, instance: str = "kay-test") -> Path:
+def _install_k(tmp_path: Path, instance: str = "kay-test") -> Path:
     layout = _layout(tmp_path, instance)
-    install_bootstrap(layout)
+    install_bootstrap(layout, pack="k")
     return layout.ontology_dir
 
 
-def test_install_creates_all_type_yaml_files(tmp_path: Path) -> None:
-    target = _install(tmp_path)
-    for type_ in BOOTSTRAP_TYPE_NAMES:
+def _store(target: Path) -> OntologyStore:
+    store = OntologyStore(dir_=target)
+    store.load()
+    return store
+
+
+def test_k_install_creates_all_type_yaml_files(tmp_path: Path) -> None:
+    target = _install_k(tmp_path)
+    for type_ in _K_KINDS:
         assert (target / f"{type_}.yml").exists(), f"missing: {type_}.yml"
 
 
-def test_install_creates_all_templates(tmp_path: Path) -> None:
-    _install(tmp_path)
+def test_k_install_creates_all_templates(tmp_path: Path) -> None:
+    _install_k(tmp_path)
     templates = _layout(tmp_path).templates_dir
-    for type_ in BOOTSTRAP_TYPE_NAMES:
+    for type_ in _K_KINDS:
         assert (templates / f"{type_}.md").exists(), f"missing: templates/{type_}.md"
 
 
 def test_bootstrap_installs_into_vault_dot_a2kay(tmp_path: Path) -> None:
     """ADR 0014: bootstrap lands in the vault's `.a2kay/`, not the config home."""
     layout = _layout(tmp_path)
-    install_bootstrap(layout)
+    install_bootstrap(layout, pack="k")
     assert (layout.vault_root / ".a2kay" / "ontology" / "project.yml").exists()
     # The config home is NOT used for the portable ontology.
     assert not (layout.config_root / "a2kay").exists()
 
 
-def test_fresh_install_loads_into_ontology_store(tmp_path: Path) -> None:
-    target = _install(tmp_path)
-    store = OntologyStore(dir_=target)
-    store.load()
-    assert sorted(store.names()) == sorted(BOOTSTRAP_TYPE_NAMES)
+def test_fresh_k_install_loads_into_ontology_store(tmp_path: Path) -> None:
+    target = _install_k(tmp_path)
+    store = _store(target)
+    assert sorted(store.names()) == sorted(_K_KINDS)
 
 
-def test_bootstrap_type_count_is_nine() -> None:
-    assert len(BOOTSTRAP_TYPE_NAMES) == 9
+def test_k_reproduces_todays_kind_set_plus_company(tmp_path: Path) -> None:
+    """The k pack reproduces today's 9 kinds and adds `company`."""
+    target = _install_k(tmp_path)
+    names = set(_store(target).names())
+    todays = {"note", "project", "research", "adr", "scoping_doc", "timeline", "artifact", "person", "profile"}
+    assert todays <= names
+    assert "company" in names
 
 
 def test_project_requires_card1_timeline_via_composition(tmp_path: Path) -> None:
-    """Change 1: project no longer declares `on_create_emit`; the required card-1
-    `timeline` companion is derived from composition (auto-emit derivation)."""
-    target = _install(tmp_path)
-    store = OntologyStore(dir_=target)
-    store.load()
-    project = store.get("project")
+    """project no longer declares `on_create_emit`; the required card-1 `timeline`
+    companion is derived from composition (auto-emit derivation). True in both packs."""
+    target = _install_k(tmp_path)
+    project = _store(target).get("project")
     assert project.on_create_emit == ()  # no longer hand-declared
     assert project.composition()["timeline"] == (1, 1, "timeline")  # required card-1
 
 
 def test_person_and_profile_label_field_is_title(tmp_path: Path) -> None:
-    """lean-ontology D-2: every type's single label field is `title`; `person`
-    and `profile` no longer use `display_name`."""
-    target = _install(tmp_path)
-    store = OntologyStore(dir_=target)
-    store.load()
+    """lean-ontology D-2: every type's single label field is `title`."""
+    store = _store(_install_k(tmp_path))
     for type_ in ("person", "profile"):
         names = {f.name for f in store.get(type_).fields}
         assert "title" in names, f"{type_} must declare a `title` field"
         assert "display_name" not in names, f"{type_} must not declare `display_name`"
 
 
-def test_profile_is_singleton(tmp_path: Path) -> None:
-    target = _install(tmp_path)
-    store = OntologyStore(dir_=target)
-    store.load()
+def test_profile_is_singleton_in_k_pack(tmp_path: Path) -> None:
+    """profile is a k-pack kind (dropped from the neutral kernel)."""
+    store = _store(_install_k(tmp_path))
     assert store.get("profile").cardinality_per_instance == 1
 
 
 def test_timeline_is_one_per_parent(tmp_path: Path) -> None:
-    """Change 1: 'one timeline per parent' is now expressed by each parent's
-    required card-1 `timeline` composition (not a child-side field)."""
-    target = _install(tmp_path)
-    store = OntologyStore(dir_=target)
-    store.load()
+    store = _store(_install_k(tmp_path))
     assert not hasattr(store.get("timeline"), "cardinality_per_instance_per_parent")
     assert store.get("project").composition()["timeline"] == (1, 1, "timeline")
     assert store.get("research").composition()["timeline"] == (1, 1, "timeline")
 
 
 def test_adr_uses_padded_n_pattern(tmp_path: Path) -> None:
-    """ADR file_pattern MUST use 4-digit n padding."""
-    target = _install(tmp_path)
-    store = OntologyStore(dir_=target)
-    store.load()
+    """ADR file_pattern MUST use 4-digit n padding. adr is a kernel kind."""
+    store = _store(_install_k(tmp_path))
     assert "{n:04}" in store.get("adr").file_pattern
 
 
-def test_research_uses_lowercase_readme(tmp_path: Path) -> None:
-    """Per spec: research's filename is lower-case `readme.md`."""
-    target = _install(tmp_path)
-    store = OntologyStore(dir_=target)
-    store.load()
+def test_k_research_uses_lowercase_readme(tmp_path: Path) -> None:
+    """The k pack restores Robin's lower-case `readme.md` convention."""
+    store = _store(_install_k(tmp_path))
     assert store.get("research").file_pattern.endswith("readme.md")
     assert not store.get("research").file_pattern.endswith("README.md")
 
@@ -124,92 +128,81 @@ _EXPECTED_SHAPES = {
     "research": "container",
     "scoping_doc": "leaf",
     "timeline": "leaf",
+    "company": "container",
 }
 
 
-def test_every_bootstrap_type_declares_expected_shape(tmp_path: Path) -> None:
-    target = _install(tmp_path)
-    store = OntologyStore(dir_=target)
-    store.load()
+def test_every_k_type_declares_expected_shape(tmp_path: Path) -> None:
+    store = _store(_install_k(tmp_path))
     for type_, expected in _EXPECTED_SHAPES.items():
         schema = store.get(type_)
         assert schema.shape == expected, f"{type_}: shape={schema.shape!r}, expected {expected!r}"
-        # Declared shape agrees with the pattern's inferred shape (no mismatch).
         assert schema.effective_shape() == expected
 
 
-def test_bootstrap_ontology_raises_no_shape_mismatch(tmp_path: Path) -> None:
+def test_k_ontology_raises_no_shape_mismatch(tmp_path: Path) -> None:
     from a2kay.services.validation import check_shape_mismatch  # noqa: PLC0415
 
-    target = _install(tmp_path)
-    store = OntologyStore(dir_=target)
-    store.load()
+    store = _store(_install_k(tmp_path))
     for schema in store.schemas.values():
         assert check_shape_mismatch(schema) == [], f"{schema.name} mismatch"
 
 
 def test_idempotent_install_skips_existing(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
-    first = install_bootstrap(layout)
-    # 9 ontology + 9 templates + 3 bundled jobs.
-    assert len(first["copied"]) == 21
+    first = install_bootstrap(layout, pack="k")
+    # 10 ontology + 10 templates + 3 bundled jobs = 23 for the k chain.
+    assert len(first["copied"]) == 23
     assert first["skipped"] == []
-    second = install_bootstrap(layout)
+    second = install_bootstrap(layout, pack="k")
     assert second["copied"] == []
-    assert len(second["skipped"]) == 21
+    assert len(second["skipped"]) == 23
 
 
 def test_user_override_persists_across_reinstall(tmp_path: Path) -> None:
     """A user-edited type YAML must survive a non-force install."""
     layout = _layout(tmp_path)
-    install_bootstrap(layout)
+    install_bootstrap(layout, pack="k")
     yml = layout.ontology_dir / "project.yml"
     yml.write_text("name: project\nfile_pattern: Initiatives/{id}-{slug}/README.md\n", encoding="utf-8")
-    install_bootstrap(layout)
+    install_bootstrap(layout, pack="k")
     assert "Initiatives" in yml.read_text(encoding="utf-8")
 
 
 def test_force_install_overwrites(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
-    install_bootstrap(layout)
+    install_bootstrap(layout, pack="k")
     yml = layout.ontology_dir / "project.yml"
     yml.write_text("name: project\nfile_pattern: BAD\n", encoding="utf-8")
-    install_bootstrap(layout, force=True)
+    install_bootstrap(layout, pack="k", force=True)
     assert "Projects/{id}-{slug}/README.md" in yml.read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("type_", BOOTSTRAP_TYPE_NAMES)
+@pytest.mark.parametrize("type_", _K_KINDS)
 def test_every_type_has_matching_template(tmp_path: Path, type_: str) -> None:
     """Bootstrap upserts MUST satisfy template-existence check."""
-    target = _install(tmp_path)
-    store = OntologyStore(dir_=target)
-    store.load()
-    # The store re-validates on upsert; we simulate that here.
+    store = _store(_install_k(tmp_path))
     store.upsert(store.get(type_))  # should not raise TemplateMissingError
 
 
 def test_install_bundles_profile_regen_job_present_but_untrusted(tmp_path: Path) -> None:
     """The regen job ships into the vault jobs dir but does not run until trusted."""
     layout = _layout(tmp_path)
-    install_bootstrap(layout)
+    install_bootstrap(layout, pack="k")
 
     for job in BOOTSTRAP_JOB_NAMES:
         assert (layout.jobs_dir / f"{job}.py").exists(), f"missing bundled job: {job}.py"
-    # The bundled job is discoverable as a valid job declaring its trigger + schedule.
     records = {r.meta.name: r for r in discover(layout.jobs_dir) if r.valid and r.meta is not None}
     assert "profile-regen" in records
     pr = records["profile-regen"].meta
     assert pr.schedule == "1d"
     assert pr.triggers == ("profile.updated",)
-    # intro-regen also ships: a periodic digest — schedule, but NO triggers.
     assert "intro-regen" in records
     ir = records["intro-regen"].meta
     assert ir.schedule == "1d"
     assert not ir.triggers
-    # project-attachment ships: reactive triggers on the projecting kind + a backstop schedule.
     assert "project-attachment" in records
     pa = records["project-attachment"].meta
     assert pa.schedule == "1h"
     assert pa.triggers == ("artifact.created", "artifact.updated")
-    # A fresh vault is NOT trusted, so the bundled jobs will not run.
     assert TrustStore(layout.trust_path).is_trusted(layout.vault_root, layout.jobs_dir) is False

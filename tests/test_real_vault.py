@@ -34,7 +34,7 @@ def _bootstrap_store(tmp_path: Path) -> OntologyStore:
     """Install the bootstrap into a throwaway layout and return its loaded store."""
     layout = VaultLayout.resolve("kay-demo", tmp_path / "scratch-vault", tmp_path / "config")
     layout.scaffold_config()
-    install_bootstrap(layout)
+    install_bootstrap(layout, pack="k")
     store = OntologyStore(dir_=layout.ontology_dir)
     store.load()
     return store

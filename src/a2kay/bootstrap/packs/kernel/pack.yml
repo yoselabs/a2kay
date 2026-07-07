@@ -1,0 +1,13 @@
+name: kernel
+description: >-
+  Neutral, universal starter ontology installed by default. Soft ids, sensible
+  folders — a fresh vault feels like a real knowledge base out of the box with
+  no strings attached to any particular user's conventions.
+kinds:
+  - note
+  - person
+  - project
+  - artifact
+  - timeline
+  - research
+  - adr

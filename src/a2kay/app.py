@@ -12,6 +12,7 @@ service graph; :func:`build_app` mounts those components on an a2kit App.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -19,7 +20,7 @@ import a2kit
 from a2kit.config import A2kitConfig
 from a2kit.packages.auth import TokenAuth
 
-from a2kay.bootstrap.install import install_bootstrap
+from a2kay.bootstrap.install import DEFAULT_PACK, install_bootstrap
 from a2kay.core.audit_middleware import AuditEmitter
 from a2kay.core.events import ChangeEventBus
 from a2kay.core.layout import VaultLayout
@@ -80,20 +81,26 @@ def build_components(
     instance: str = "default",
     vault_root: Path | None = None,
     config_root: Path | None = None,
+    pack: str | None = None,
 ) -> Components:
     """Scaffold the vault, open the stores, and wire the routers (no App).
 
     On first run, scaffolds the vault's portable ``.a2kay/`` config tree, makes
-    the vault git-ready, and installs the bundled bootstrap ontology pack into
-    ``.a2kay/{ontology,templates}/`` (ADR 0014). Derived data (graph/audit
-    DuckDBs, cache, tokens) lives outside the vault under
-    ``$A2KIT_CONFIG_HOME/a2kay/<instance>/``.
+    the vault git-ready, and installs the selected ontology pack into
+    ``.a2kay/{ontology,templates}/`` (ADR 0014). The pack is chosen by ``pack``,
+    else ``$A2KAY_PACK``, else the neutral ``kernel`` default; ``"none"`` is a
+    clean-slate init (zero kinds). Once a vault is provisioned (its ``pack.yml``
+    marker exists) the pack is not re-selected — the synced ``.a2kay/`` is
+    authoritative. Derived data (graph/audit DuckDBs, cache, tokens) lives outside
+    the vault under ``$A2KIT_CONFIG_HOME/a2kay/<instance>/``.
     """
     layout = VaultLayout.resolve(instance, vault_root or Path.cwd(), config_root)
     layout.scaffold_config()
     layout.ensure_git_files()
     layout.ensure_derived()
-    install_bootstrap(layout)
+    if not layout.pack_marker.exists():
+        selected = pack if pack is not None else os.environ.get("A2KAY_PACK", DEFAULT_PACK)
+        install_bootstrap(layout, pack=selected)
 
     ontology_store = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
     ontology_store.load()
@@ -180,6 +187,7 @@ def build_app(
     instance: str = "default",
     vault_root: Path | None = None,
     config_root: Path | None = None,
+    pack: str | None = None,
 ) -> a2kit.App:
     """Construct the a2kay a2kit App for `instance` over `vault_root`.
 
@@ -192,7 +200,7 @@ def build_app(
     closure satisfies that. `routers` accepts Router *instances* (not just
     classes), which is what lets a2kay's arg-taking routers ride this path.
     """
-    return app_from_components(build_components(instance, vault_root, config_root))
+    return app_from_components(build_components(instance, vault_root, config_root, pack=pack))
 
 
 # Connect-time MCP server-instructions pitch (a2kay-server-instructions, ADR

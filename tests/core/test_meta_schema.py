@@ -8,7 +8,7 @@ from ruamel.yaml import YAML
 
 from a2kay.core.meta_schema import validate_type_definition
 
-_BOOTSTRAP = Path(__file__).resolve().parents[2] / "src" / "a2kay" / "bootstrap" / "ontology"
+_PACKS = Path(__file__).resolve().parents[2] / "src" / "a2kay" / "bootstrap" / "packs"
 _YAML = YAML(typ="safe")
 
 
@@ -125,8 +125,9 @@ def test_empty_when_to_use_rejected() -> None:
 
 
 def test_all_bootstrap_types_pass_the_meta_schema() -> None:
-    yml_files = sorted(_BOOTSTRAP.glob("*.yml"))
-    assert len(yml_files) == 9, f"expected 9 bootstrap types, found {len(yml_files)}"
+    yml_files = sorted(_PACKS.glob("*/ontology/*.yml"))
+    # kernel (7) + k (6 overrides/additions) = 13 shipped kind definitions.
+    assert len(yml_files) == 13, f"expected 13 pack kind files, found {len(yml_files)}"
     for path in yml_files:
         raw = _YAML.load(path.read_text(encoding="utf-8"))
         assert validate_type_definition(raw) == [], f"{path.name} failed the meta-schema"

@@ -69,13 +69,13 @@ def test_git_files_not_overwritten(tmp_path: Path) -> None:
 def test_cloned_vault_reregisters_without_rebootstrap(tmp_path: Path) -> None:
     """A synced `.a2kay/ontology/` is authoritative — no overwrite, no re-bootstrap."""
     layout = _layout(tmp_path)
-    install_bootstrap(layout)
+    install_bootstrap(layout, pack="k")
     # Simulate a synced user edit.
     proj = layout.ontology_dir / "project.yml"
     proj.write_text("name: project\nfile_pattern: Initiatives/{id}-{slug}/README.md\n", encoding="utf-8")
 
     # Re-init against the clone (non-force install).
-    install_bootstrap(layout)
+    install_bootstrap(layout, pack="k")
     store = OntologyStore(dir_=layout.ontology_dir)
     store.load()
     assert store.get("project").file_pattern == "Initiatives/{id}-{slug}/README.md"

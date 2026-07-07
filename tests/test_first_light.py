@@ -21,7 +21,7 @@ from a2kay.core.typed_errors import VersionConflictError
 
 def _routers(tmp_path: Path) -> tuple[dict, Path]:
     vault = tmp_path / "vault"
-    app: a2kit.App = build_app("kay-test", vault_root=vault, config_root=tmp_path / "config")
+    app: a2kit.App = build_app("kay-test", vault_root=vault, config_root=tmp_path / "config", pack="k")
     routers = {t.router.slug: t.router for t in app.tools()}
     return routers, vault
 

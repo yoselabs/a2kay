@@ -51,7 +51,7 @@ class _ServeContext:
 
 
 def test_intro_regen_fires_on_schedule_and_writes_the_context_overlay(tmp_path: Path, monkeypatch: Any) -> None:
-    components = build_components("intro-regen-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    components = build_components("intro-regen-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
     app = app_from_components(components)
     runtime = build(app)
     layout = components.layout

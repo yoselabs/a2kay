@@ -53,10 +53,6 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/a2kay"]
 
-[tool.hatch.build.targets.wheel.force-include]
-"src/a2kay/bootstrap/ontology" = "a2kay/bootstrap/ontology"
-"src/a2kay/bootstrap/templates" = "a2kay/bootstrap/templates"
-
 [tool.uv]
 # docling-core caps typer <0.25 and docling-slim caps <0.22, but both only use
 # typer for their *CLI* tooling — we consume docling's DoclingDocument library

@@ -5,7 +5,7 @@ title: "{{ title }}"
 status: scoping
 started: "{{ now }}"
 ---
-# P{{ id }} — {{ title }}
+# {{ title }}
 
 **Status:** scoping
 **Started:** {{ now }}

@@ -24,7 +24,7 @@ def _layout(tmp_path: Path) -> tuple[VaultLayout, OntologyStore, GraphStore]:
     layout.scaffold_config()
     layout.ensure_derived()
     layout.ensure_git_files()
-    install_bootstrap(layout)
+    install_bootstrap(layout, pack="k")
     ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
     ontology.load()
     graph = GraphStore.open(layout.graph_db)

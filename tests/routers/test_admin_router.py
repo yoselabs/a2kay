@@ -24,7 +24,7 @@ def _setup(tmp_path: Path, *, events: ChangeEventBus | None = None) -> tuple[Adm
     layout = VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
     layout.scaffold_config()
     layout.ensure_derived()
-    install_bootstrap(layout)
+    install_bootstrap(layout, pack="k")
     ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
     ontology.load()
     graph = GraphStore.open(layout.graph_db)
@@ -46,7 +46,7 @@ def test_health_reports_state(tmp_path: Path) -> None:
     admin, _, _ = _setup(tmp_path)
     health = _run(admin.health())
     assert health.dot_a2kay_present is True
-    assert health.types_registered == 9
+    assert health.types_registered == 10  # k pack = today's 9 kinds + company
 
 
 def test_instance_info(tmp_path: Path) -> None:

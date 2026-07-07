@@ -52,6 +52,10 @@ class ReconcileReport:
         }
 
 
+# The identity kernel file (ADR 0016), config-like and read by path — never an orphan.
+_IDENTITY_KERNEL = "Profile/me.md"
+
+
 def _identify(rel: str, schemas: dict[str, EntityType]) -> bool:
     """True if ``rel`` matches any registered file_pattern."""
     return any(fp.reverse_match(s.file_pattern, rel) is not None for s in schemas.values())
@@ -74,6 +78,13 @@ def scan(vault: Path, schemas: dict[str, EntityType], store: GraphStore) -> Reco
         seen_paths.add(rel)
 
         if not _identify(rel, schemas):
+            # The identity kernel (ADR 0016) is path-based config read by
+            # `admin.profile_get`, not browsable content. On a kernel-only vault
+            # (no `profile` kind) it must not be flagged as an orphan. When the
+            # `profile` kind is installed (k pack), `_identify` matches it and
+            # this branch is never reached.
+            if rel == _IDENTITY_KERNEL:
+                continue
             report.orphan.append(rel)
             continue
 
