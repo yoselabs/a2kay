@@ -1,0 +1,129 @@
+"""Deterministic, idempotent writer: consume a manifest, upsert entities.
+
+The expensive AI-prep half is already frozen in the manifest; this half is cheap and
+replayable. Idempotency comes from two levers: **upsert keyed by ``source_path``** (a
+provenance index resolves an entry to an existing entity → update in place, never a
+duplicate) and **skip by ``source_hash``** (an entry whose hash already matches the
+target is not rewritten). Every written entity carries ``source_path`` + ``source_hash``
+provenance. Relations wire in a second pass, after all nodes exist, so forward
+references resolve. See ``docs/design/k-migration-readiness.md`` §3.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from a2kay.core import uri
+from a2kay.services.migration.provenance import build_index
+
+if TYPE_CHECKING:
+    from a2kay.routers.entity import EntityRouter
+    from a2kay.services.migration.manifest import Entry, Manifest
+
+
+@dataclass
+class WriteReport:
+    created: list[str] = field(default_factory=list)
+    updated: list[str] = field(default_factory=list)
+    skipped: list[str] = field(default_factory=list)
+
+    @property
+    def counts(self) -> dict[str, int]:
+        return {"created": len(self.created), "updated": len(self.updated), "skipped": len(self.skipped)}
+
+
+def _entity_frontmatter(entry: Entry) -> dict:
+    """The entry's frontmatter (minus the create-only ``slug``) plus provenance."""
+    fm = {k: v for k, v in entry.frontmatter.items() if k != "slug"}
+    fm["source_path"] = entry.source_path
+    fm["source_hash"] = entry.source_hash
+    return fm
+
+
+async def write_manifest(
+    manifest: Manifest,
+    entity_router: EntityRouter,
+    vault: Path,
+    *,
+    dry_run: bool = False,
+) -> WriteReport:
+    """Apply the manifest to the vault; return a create/update/skip report.
+
+    Fail-fast per entry: an exception on entry N leaves 0..N-1 committed and
+    propagates. Re-running skips the already-written entries (their ``source_hash``
+    matches) and retries from the failure — the run is resumable off the same manifest.
+    """
+    index = build_index(vault)
+    report = WriteReport()
+    resolved: dict[str, str | None] = {}  # source_path -> uri (existing or newly created)
+    needs_relations: list[Entry] = []
+
+    entries = [e for e in manifest.read_entries() if e.action != "skip"]
+    for entry in entries:
+        existing = index.get(entry.source_path)
+        if existing is not None:
+            resolved[entry.source_path] = existing
+            parsed = uri.parse(existing)
+            current = await entity_router.read(type_=parsed.type, id_=parsed.id)
+            if current.frontmatter.get("source_hash") == entry.source_hash:
+                report.skipped.append(entry.source_path)
+                continue
+            report.updated.append(entry.source_path)
+            if not dry_run:
+                await entity_router.update(
+                    type_=parsed.type,
+                    id_=parsed.id,
+                    frontmatter=_entity_frontmatter(entry),
+                    body=entry.clean_body,
+                    force=True,
+                )
+        else:
+            report.created.append(entry.source_path)
+            if dry_run:
+                resolved[entry.source_path] = None
+            else:
+                fm = dict(entry.frontmatter)
+                slug = fm.pop("slug", None)
+                res = await entity_router.create(
+                    type_=entry.target_kind,
+                    id_=entry.id,
+                    slug=slug,
+                    frontmatter=_entity_frontmatter(entry),
+                    body=entry.clean_body,
+                )
+                resolved[entry.source_path] = res.uri
+        if entry.relations:
+            needs_relations.append(entry)
+
+    if not dry_run:
+        await _wire_relations(needs_relations, resolved, index, entity_router)
+    return report
+
+
+async def _wire_relations(
+    entries: list[Entry],
+    resolved: dict[str, str | None],
+    index: dict[str, str],
+    entity_router: EntityRouter,
+) -> None:
+    """Second pass: resolve each entry's relation targets (by source_path) to uris and
+    write them onto the entity. Runs after all nodes exist so forward refs resolve."""
+    for entry in entries:
+        self_uri = resolved.get(entry.source_path)
+        if not self_uri:
+            continue
+        parsed = uri.parse(self_uri)
+        rel_fm: dict[str, list[str]] = {}
+        for rel in entry.relations:
+            target = resolved.get(rel["target"]) or index.get(rel["target"])
+            if target is None:
+                continue
+            rel_fm.setdefault(rel["name"], []).append(target)
+        collapsed = {name: (uris[0] if len(uris) == 1 else uris) for name, uris in rel_fm.items()}
+        if collapsed:
+            await entity_router.update(type_=parsed.type, id_=parsed.id, frontmatter=collapsed, force=True)
+
+
+__all__ = ["WriteReport", "write_manifest"]
