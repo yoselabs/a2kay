@@ -2,7 +2,7 @@
 
 ## MODIFIED Requirements
 
-### Requirement: raw git access is confined to the git-porcelain package
+### Requirement: raw git access is confined to one porcelain module
 
 All raw git invocation SHALL be confined to the substrate-neutral `git_porcelain` package, which shells
 out to the git binary and returns clean data, and SHALL NOT depend on a2kay, a2kit, or a2effect. The
