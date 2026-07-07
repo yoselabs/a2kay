@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 from a2kay.core.typed_errors import SyncConflictError
-from a2kay.services import sync
+from a2kay.services import git_porcelain, sync
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -119,7 +119,7 @@ def test_body_conflict_reports_node_with_ours_theirs(tmp_path: Path) -> None:
     nodes = ei.value.details["conflicted_nodes"]
     assert any(n["id"] == "idea" and "OURS body" in n["ours"] and "THEIRS body" in n["theirs"] for n in nodes)
     # No push happened (still mid-merge).
-    assert sync._merge_in_progress(work) is True
+    assert git_porcelain.merge_in_progress(work) is True
 
 
 def test_frontmatter_conflict_still_yields_clean_versions(tmp_path: Path) -> None:
@@ -156,7 +156,7 @@ def test_resolving_then_resyncing_completes_the_merge(tmp_path: Path) -> None:
     (work / rel).write_text("---\ntype: note\n---\nMERGED\n", encoding="utf-8")
     out = asyncio.run(sync.synchronize(work, mode="full", schemas=schemas, graph=graph, reconcile=_noop_reconcile, write_guard=_Guard()))
     assert out["pushed"] is True
-    assert sync._merge_in_progress(work) is False
+    assert git_porcelain.merge_in_progress(work) is False
 
 
 def test_unresolved_conflict_stays_paused(tmp_path: Path) -> None:
@@ -171,4 +171,4 @@ def test_unresolved_conflict_stays_paused(tmp_path: Path) -> None:
     # Markers still present → a second sync re-reports, does not push.
     with pytest.raises(SyncConflictError):
         asyncio.run(sync.synchronize(work, mode="full", schemas=schemas, graph=graph, reconcile=_noop_reconcile, write_guard=_Guard()))
-    assert sync._merge_in_progress(work) is True
+    assert git_porcelain.merge_in_progress(work) is True

@@ -100,7 +100,7 @@ consumer exists.
 | anyembed | T1 | **build · reuse** | no lib unifies in-process-local torch + API; litellm=API-only, s-transformers=local-only | prior-art agent + sources |
 | vectorstore | T1 | **keep + wrap** | keep DuckDB (one-engine invariant); RRF is 6 trivial lines; lancedb is the pre-committed migration trigger at ~10⁵ chunks | prior-art agent + sources |
 | mdfile | T1 | **build · simplify** | atomic-write + canonical-hash if-match exist nowhere; `python-frontmatter` regresses (strips comments, re-sorts keys) | prior-art agent |
-| git-sync | T1 | **build · simplify** ✓ verified | ~15 porcelain fns wrap the git binary in `sync.py`; extract → pure git-porcelain module, keep shelling out | live build-vs-adopt (§2.2) |
+| git-sync | T1 | **build · simplify** ✓ extracted | ~15 porcelain fns lifted from `sync.py` → `services/git_porcelain.py`; sync.py kept as pure policy; keep shelling out | `extract-git-porcelain` |
 | yaml→jsonschema | ~~T1~~ | ~~build · simplify~~ → **keep inline** ✓ verified | the coercion is ~12 lines with one caller — a *shallow* extraction fails the deep-module test; not smeared | live build-vs-adopt (§2.2) |
 | chunk / pathpattern / schedule / dirtrust / events / write_guard | T0 | **ride-along / keep inline** | already isolated, n=1 → extraction is pure relocation | sweep |
 | DuckDBSidecar | helper | **thin helper** | connection/schema lifecycle across 4 stores (~15–25 LOC); **not** a lifecycle base | pressure-test |
