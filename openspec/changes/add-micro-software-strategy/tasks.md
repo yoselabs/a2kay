@@ -32,17 +32,22 @@
 - [x] 3.3 `extract-convert-md` — the reuse pilot; validate the policy/mechanism split (a2kay keeps
   the hard-coded chain; the package exposes engines + a configurable chain + the fidelity grader).
   *(Shipped `7584e9c`: first `packages/` uv-workspace member; AST-guarded zero-a2kay-import boundary; `render_stub_body` policy kept in a2kay.)*
-- [ ] 3.4 `dry-store-lifecycle` — the thin `DuckDBSidecar` connection helper across the 4 stores
-  (NOT a `derived-index` lifecycle base — rejected in `design.md`).
-- [ ] 3.5 Further T1 seams as pulls appear: `anyllm` (+ adopt the anthropic SDK, closes bug ②),
-  `anyembed` (+ adopt sentence-transformers), `git-sync`, `yaml→jsonschema`, `managed-region`.
-- [ ] 3.6 Dead-code sweep + systemic DRY (S2 over-broad `except`, S3 node→row `from_node`) folded
-  into the relevant changes above rather than a mega-change.
+- [x] 3.4 `dry-store-lifecycle` — the thin `DuckDBSidecar` connection helper across the 4 stores
+  (NOT a `derived-index` lifecycle base — rejected in `design.md`). *(Shipped + archived.)*
+- [x] 3.5 Further T1 seams as pulls appear: `anyllm`, `anyembed`, `git-sync`, `yaml→jsonschema`,
+  `managed-region`. *(All resolved: `anyllm`/`anyembed`/`git-porcelain`/`managed-region` shipped —
+  the first three as `packages/`, managed-region as an in-repo T0 primitive. `yaml→jsonschema` FLIPPED
+  to keep-inline on the §2.2 cross-check. NB the original "+ adopt anthropic SDK / sentence-transformers"
+  parentheticals did NOT happen: bug ② was closed with a hand-rolled retry loop and `anyllm` keeps the
+  httpx adapter; `anyembed` keeps `transformers` directly — both hold their own translation seam.)*
+- [x] 3.6 Dead-code sweep + systemic DRY. *(Sweep investigated → **zero deletions**: every candidate
+  was a live verb, a wire-output field, or a declared-but-unwired parked seam — kept. S2/S3 DRY were
+  minor and left inline; not worth a boundary.)*
 
 ## 4. Housekeeping
 
 - [x] 4.1 Establish the `packages/` uv-workspace layout on the first real extraction (3.2 or 3.3),
   not before — workspace-in-repo; a member graduates to its own repo only on a real second consumer.
   *(Done in `extract-convert-md`: `[tool.uv.workspace] members=["packages/*"]`, dev tooling as a PEP 735 dependency-group so a bare `uv sync` stays hermetic.)*
-- [ ] 4.2 On archive, move the `primitive-shelf` spec into `openspec/specs/` and keep the shelf
-  ledger (`docs/design/primitive-shelf.md`) as the maintained, living artifact.
+- [x] 4.2 On archive, move the `primitive-shelf` spec into `openspec/specs/` and keep the shelf
+  ledger (`docs/design/primitive-shelf.md`) as the maintained, living artifact. *(This archive.)*
