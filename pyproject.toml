@@ -25,11 +25,7 @@ dependencies = [
     "rapidfuzz>=3.10,<4",
     "convert-md",
     "anyllm",
-    # torch + transformers are used directly by services/search/embed.py (the
-    # local bge model). transformers was previously pulled in transitively via
-    # docling; docling now lives in the convert-md package, so declare it here.
-    "torch>=2.4",
-    "transformers>=4.40,<6",
+    "anyembed",
     "jsonschema>=4.20,<5",
     "croniter>=2,<7",
     "watchfiles>=0.24,<2",
@@ -75,6 +71,7 @@ members = ["packages/*"]
 a2kit = { path = "../a2kit", editable = true }
 convert-md = { workspace = true }
 anyllm = { workspace = true }
+anyembed = { workspace = true }
 
 [tool.ruff]
 target-version = "py311"
@@ -103,7 +100,7 @@ ignore = [
 "src/a2kay/bootstrap/jobs/*.py" = ["ANN", "INP001"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "packages/convert-md/tests", "packages/anyllm/tests"]
+testpaths = ["tests", "packages/convert-md/tests", "packages/anyllm/tests", "packages/anyembed/tests"]
 addopts = "-ra --strict-markers"
 
 [tool.coverage.run]

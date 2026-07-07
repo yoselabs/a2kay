@@ -5,7 +5,7 @@
         { "name": "a2kit", "reason": "Sole-author substrate pinned as an editable local path; versions move together, no upper bound is meaningful." },
         { "name": "convert-md", "reason": "First-party workspace member (path-resolved via uv workspace); versions move together, no upper bound is meaningful. Owns the conversion deps (docling/pandoc/markitdown/…)." },
         { "name": "anyllm", "reason": "First-party workspace member (path-resolved via uv workspace); versions move together, no upper bound is meaningful. The substrate-neutral LLM adapter package (claude-code-cli + anthropic-api)." },
-        { "name": "torch", "reason": "Required by services/search/embed.py (local bge model, needs >=2.4) and transitively by docling in convert-md; pulled in lockstep, no semantic upper bound for v0.1." }
+        { "name": "anyembed", "reason": "First-party workspace member (path-resolved via uv workspace); versions move together, no upper bound is meaningful. The substrate-neutral embedder package; owns torch/transformers/numpy for the local BGE model." }
       ],
       "name_collision": [
         { "names": ["_migrate"], "reason": "Each DuckDB sidecar store (graph, audit) owns a distinct schema + migration; the parallel `_migrate` methods are intentional, not a missed shared helper." }
