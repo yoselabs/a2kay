@@ -5,28 +5,49 @@ TBD - created by archiving change a2kay-foundation. Update Purpose after archive
 ## Requirements
 ### Requirement: Project type requires Timeline
 
-The system SHALL register the `project` type with: `file_pattern="Projects/{id}-{slug}/README.md"`, `required_relations=[{name: "timeline", type: "timeline", cardinality: "1"}]`, `allowed_relations=[{name: "adr", type: "adr", cardinality: "0..n"}, {name: "artifact", type: "artifact", cardinality: "0..n"}, {name: "scoping_doc", type: "scoping_doc", cardinality: "0..n"}]`. The `project` type SHALL NOT declare `on_create_emit`; auto-emit of the required card-1 `timeline` companion is derived from composition.
+The system SHALL register the kernel `project` type with:
+`file_pattern="Projects/{slug}/README.md"`, an **optional** `id` field (not required),
+`required_relations=[{name: "timeline", type: "timeline", cardinality: "1"}]`, and
+`allowed_relations=[{name: "adr", type: "adr", cardinality: "0..n"}, {name: "artifact", type: "artifact", cardinality: "0..n"}]`.
+The kernel `project` type SHALL NOT reference `scoping_doc` (a `k`-pack kind) and SHALL
+NOT require an `id` prefix in its path. The `k` pack overrides `project` to restore
+`file_pattern="Projects/{id}-{slug}/README.md"`, required `id`, and the `scoping_doc`
+allowed relation. The `project` type SHALL NOT declare `on_create_emit`; auto-emit of the
+required card-1 `timeline` companion is derived from composition.
+
+#### Scenario: Kernel Project needs no id
+
+- **WHEN** `entity.create(type="project", slug="example")` is called on a kernel-only vault
+- **THEN** `Projects/example/README.md` is created
+- **AND** `Projects/example/timeline.md` is created from the timeline template
 
 #### Scenario: Creating Project auto-creates Timeline
 
-- **WHEN** `entity.create(type="project", id="200", slug="example")` is called
-- **THEN** `Projects/200-example/README.md` is created
-- **AND** `Projects/200-example/timeline.md` is created from the timeline template
+- **WHEN** `entity.create(type="project", slug="example")` is called
+- **THEN** the project README and a sibling `timeline.md` are both created
 
 ### Requirement: Research type structurally matches Project
 
-The system SHALL register the `research` type with: `file_pattern="Researches/{id}-{slug}/readme.md"`, `required_relations=[{name: "timeline", type: "timeline", cardinality: "1"}]`, `allowed_relations` similar to project (adr, artifact, scoping_doc). The `research` type SHALL NOT declare `on_create_emit`; auto-emit of the required card-1 `timeline` companion is derived from composition.
+The system SHALL register the kernel `research` type with:
+`file_pattern="Researches/{slug}/README.md"`, an **optional** `id` field,
+`required_relations=[{name: "timeline", type: "timeline", cardinality: "1"}]`, and
+`allowed_relations=[{name: "adr", ...}, {name: "artifact", ...}]` (no `scoping_doc`).
+The `k` pack overrides `research` to restore `file_pattern="Researches/{id}-{slug}/readme.md"`
+(lower-case `readme.md`, Robin's convention), required `id`, and the `scoping_doc`
+allowed relation. The `research` type SHALL NOT declare `on_create_emit`; the card-1
+`timeline` companion is derived from composition.
 
-#### Scenario: Research lower-case filename
+#### Scenario: Kernel Research needs no id and uses README casing
 
+- **WHEN** `entity.create(type="research", slug="example")` is called on a kernel-only vault
+- **THEN** the file is created at `Researches/example/README.md`
+- **AND** `Researches/example/timeline.md` is created from the timeline template
+
+#### Scenario: K-pack Research restores the Robin convention
+
+- **GIVEN** a vault initialized with the `k` pack
 - **WHEN** `entity.create(type="research", id="139", slug="test")` is called
-- **THEN** the file is created at `Researches/139-test/readme.md` (lower-case to match Robin's existing convention)
-
-#### Scenario: Research auto-creates Timeline from composition
-
-- **WHEN** `entity.create(type="research", id="141", slug="example")` is called
-- **THEN** `Researches/141-example/readme.md` is created
-- **AND** `Researches/141-example/timeline.md` is created from the timeline template
+- **THEN** the file is created at `Researches/139-test/readme.md`
 
 ### Requirement: ADR type nested under Project or Research
 
@@ -43,26 +64,12 @@ The system SHALL register the `adr` type with: `file_pattern="{parent_path}/deci
 - **WHEN** the system resolves which types may parent an `adr`
 - **THEN** it returns `project` and `research` (the types whose composition includes `adr`), without `adr` declaring a parent relation
 
-### Requirement: Profile type is a singleton with a kernel + distilled overlay shape
-
-The system SHALL register the `profile` type with: `file_pattern="Profile/me.md"`, `cardinality_per_instance=1`. `Profile/me.md` is the human-authored kernel (declared identity), canonical and never silently machine-mutated. The system SHALL reserve a companion overlay path `Profile/me.distilled.md` for an agent-regenerated distillation (backlinks + recent activity); v0.1 ships only the file shape — the regen job is Phase 2. The graph indexer SHALL skip any `*.distilled.md` file so the overlay never pollutes the graph or counts as an entity. Attempting to create a second profile entity MUST fail per the OntologyEngine cardinality rule.
-
-#### Scenario: Second profile creation rejected
-
-- **GIVEN** a profile entity already exists
-- **WHEN** `entity.create(type="profile", id="another")` is called
-- **THEN** the call fails with reason `cardinality_exceeded`
-
-#### Scenario: Distilled overlay is indexer-skipped
-
-- **GIVEN** a file `Profile/me.distilled.md` exists alongside `Profile/me.md`
-- **WHEN** the graph indexer runs over the vault
-- **THEN** `me.distilled.md` is not indexed as an entity
-- **AND** its wikilinks do not create edges
-
 ### Requirement: Person type sits in People
 
-The system SHALL register the `person` type with: `file_pattern="People/{slug}.md"`, optional `allowed_relations` to `profile` (1:0..1).
+The system SHALL register the kernel `person` type with:
+`file_pattern="People/{slug}.md"`, an optional `id` field, and no bootstrapped `profile`
+relation (profile is not a kernel kind). The `k` pack MAY override `person` to add the
+`profile` relation and the `{id}-{slug}` convention.
 
 #### Scenario: Person creation lands under People
 
