@@ -12,13 +12,13 @@ an empty frontmatter dict.
 from __future__ import annotations
 
 import io
-import os
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from ruamel.yaml import YAML
+
+from a2kay.core.atomic_io import atomic_write_text
 
 FENCE = "---"
 _YAML = YAML(typ="rt")
@@ -88,19 +88,5 @@ def dump(doc: Document) -> str:
 
 
 def write(path: Path, doc: Document) -> None:
-    """Atomically write ``doc`` to ``path`` (tempfile + os.replace)."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(
-        prefix=f".{path.name}.",
-        suffix=".tmp",
-        dir=path.parent,
-    )
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(dump(doc))
-            fh.flush()
-            os.fsync(fh.fileno())
-        Path(tmp_name).replace(path)
-    except BaseException:
-        Path(tmp_name).unlink(missing_ok=True)
-        raise
+    """Atomically write ``doc`` to ``path`` (via :func:`a2kay.core.atomic_io.atomic_write_text`)."""
+    atomic_write_text(path, dump(doc))
