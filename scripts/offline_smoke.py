@@ -1,7 +1,7 @@
 """Offline-load smoke (ADR 0023 / a2kay-container).
 
 Verifies the search assets load with NO network: the embedding model from the
-local HF cache and the DuckDB `vss`/`fts` extensions from the local extension
+local HF cache and the DuckDB `fts` extension from the local extension
 dir. Run with `HF_HUB_OFFLINE=1` set (the runtime image sets it). A missing asset
 surfaces as `SearchAssetMissingError` — the same fail-loud the image relies on.
 
@@ -22,7 +22,7 @@ def main() -> int:
 
     try:
         _load_extensions(duckdb.connect())
-        print("[smoke] DuckDB vss + fts loaded offline OK", flush=True)
+        print("[smoke] DuckDB fts loaded offline OK", flush=True)
         vec = embed.embed_query("offline smoke check")
         assert len(vec) == embed.EMBED_DIM, "unexpected embedding dim"  # noqa: S101
         print(f"[smoke] embedding model loaded offline OK (dim={embed.EMBED_DIM})", flush=True)

@@ -29,6 +29,6 @@
 
 ## 5. Follow-up (separate change — not in scope here)
 
-- [ ] 5.1 Offline assets still bake/verify `vss` (`Dockerfile`, `scripts/prefetch_assets.py`,
+- [x] 5.1 Offline assets still bake/verify `vss` (`Dockerfile`, `scripts/prefetch_assets.py`,
   `scripts/offline_smoke.py`). Now dead weight (unused baked extension). Drop `vss` from the offline
   bundle + smoke check in a `slim-offline-assets` change (touches the `offline-deployment` spec).

@@ -25,7 +25,7 @@ to bake:
 
 - the `bge-small-en-v1.5` embedding model,
 - docling's document-conversion models,
-- the DuckDB `vss` + `fts` extensions.
+- the DuckDB `fts` extension.
 
 A build-time `offline_smoke.py` step fails the build if any asset did not bake.
 

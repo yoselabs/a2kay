@@ -1,7 +1,7 @@
 """Bake every offline asset a2kay needs at runtime into the image (ADR 0023).
 
 The deployable container is network-isolated at runtime, so the embedding model,
-the document-conversion models, and the DuckDB `vss`/`fts` extensions must all be
+the document-conversion models, and the DuckDB `fts` extension must all be
 present on disk before serving. Run this in the image BUILD stage; the runtime
 stage then loads everything with `HF_HUB_OFFLINE=1` and never reaches the network.
 
@@ -29,9 +29,9 @@ def _prefetch_embedding_model() -> None:
 def _prefetch_duckdb_extensions() -> None:
     import duckdb
 
-    print("[prefetch] DuckDB extensions: vss, fts", flush=True)
+    print("[prefetch] DuckDB extensions: fts", flush=True)
     con = duckdb.connect()
-    con.execute("INSTALL vss; INSTALL fts;")
+    con.execute("INSTALL fts;")
     con.close()
 
 
