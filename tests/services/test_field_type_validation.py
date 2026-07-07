@@ -89,3 +89,38 @@ def test_missing_required_field_still_warns_required_field_only() -> None:
     assert _reasons(r, "required_field") == ["missing:title"]
     # No spurious type_coerce for the absent field.
     assert "type_coerce" not in _checks(r)
+
+
+# --- nested objects (nested-field-validation) ---------------------------------
+
+
+def _svc_statements() -> ValidationService:
+    schema = EntityType(
+        name="company",
+        file_pattern="Companies/{id}-{slug}/README.md",
+        fields=(
+            FieldSpec(
+                name="statements",
+                type="list[object]",
+                fields=(
+                    FieldSpec(name="content", type="string", required=True),
+                    FieldSpec(name="link", type="string"),
+                    FieldSpec(name="evidence", type="list[string]"),
+                ),
+            ),
+        ),
+    )
+    return ValidationService(schemas={"company": schema})
+
+
+def test_nested_missing_required_subfield_warns_type_coerce() -> None:
+    r = _svc_statements().validate_entity("company", {"statements": [{"link": "[[x]]"}]}, "")
+    assert r.severity == "warn"
+    assert "type_coerce" in _checks(r)
+    assert any("statements" in reason for reason in _reasons(r, "type_coerce"))
+
+
+def test_nested_wellformed_value_is_clean() -> None:
+    fm = {"statements": [{"content": "Robin's employer", "link": "[[Robin]]", "evidence": ["[[scan]]"]}]}
+    r = _svc_statements().validate_entity("company", fm, "")
+    assert r.severity is None

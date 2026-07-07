@@ -220,3 +220,41 @@ def test_absent_shape_loads_as_none_and_infers(tmp_path: Path) -> None:
     loaded = fresh.get("note")
     assert loaded.shape is None
     assert loaded.effective_shape() == "leaf"
+
+
+def test_nested_fields_round_trip(tmp_path: Path) -> None:
+    """nested-field-validation: object/list[object] sub-fields survive load/dump."""
+    schema = EntityType(
+        name="company",
+        file_pattern="Companies/{id}-{slug}/README.md",
+        fields=(
+            FieldSpec(
+                name="statements",
+                type="list[object]",
+                fields=(
+                    FieldSpec(name="content", type="string", required=True),
+                    FieldSpec(name="link", type="string"),
+                    FieldSpec(name="evidence", type="list[string]"),
+                ),
+            ),
+        ),
+    )
+    store = OntologyStore(dir_=tmp_path)
+    store.upsert(schema)
+
+    fresh = OntologyStore(dir_=tmp_path)
+    fresh.load()
+    stmt = next(f for f in fresh.get("company").fields if f.name == "statements")
+    assert stmt.type == "list[object]"
+    assert stmt.fields is not None
+    sub = {f.name: f for f in stmt.fields}
+    assert sub["content"].required is True
+    assert sub["evidence"].type == "list[string]"
+
+
+def test_flat_field_has_no_nested_fields(tmp_path: Path) -> None:
+    store = OntologyStore(dir_=tmp_path)
+    store.upsert(EntityType(name="note", file_pattern="Notes/{slug}.md", fields=(FieldSpec(name="title"),)))
+    fresh = OntologyStore(dir_=tmp_path)
+    fresh.load()
+    assert fresh.get("note").fields[0].fields is None

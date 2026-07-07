@@ -61,11 +61,15 @@ class FieldSpec:
     """Declared frontmatter field on a type."""
 
     name: str
-    type: str = "string"  # "string" | "int" | "list[string]" | "bool" | "datetime"
+    type: str = "string"  # "string" | "int" | "list[string]" | "bool" | "datetime" | "object" | "list[object]"
     required: bool = False
     # Optional value constraint (Change 2): allowed values, compiled to a JSON
     # Schema ``enum``. Absent (``None``) means unconstrained by value.
     enum: tuple[str, ...] | None = None
+    # Nested sub-fields (nested-field-validation): present only for ``object`` /
+    # ``list[object]`` types, holding the object's child FieldSpecs (recursively).
+    # ``None`` for every flat type — a flat field is byte-identical to before.
+    fields: tuple[FieldSpec, ...] | None = None
 
 
 # Composition value: (min, max, relation_name). ``max`` is ``None`` when unbounded.

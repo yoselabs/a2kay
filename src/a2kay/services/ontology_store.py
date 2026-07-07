@@ -206,10 +206,12 @@ def _to_yaml(schema: EntityType) -> dict[str, Any]:
 
 
 def _field_to_yaml(f: FieldSpec) -> dict[str, Any]:
-    """Serialize a FieldSpec, omitting the optional ``enum`` when absent."""
+    """Serialize a FieldSpec, omitting the optional ``enum``/``fields`` when absent."""
     out: dict[str, Any] = {"name": f.name, "type": f.type, "required": f.required}
     if f.enum is not None:
         out["enum"] = list(f.enum)
+    if f.fields is not None:
+        out["fields"] = [_field_to_yaml(child) for child in f.fields]
     return out
 
 
@@ -235,10 +237,13 @@ def _relation_from_yaml(raw: dict[str, Any]) -> RelationSpec:
 
 
 def _field_from_yaml(raw: dict[str, Any]) -> FieldSpec:
-    """Deserialize a field dict, coercing an ``enum`` list to a tuple."""
+    """Deserialize a field dict, coercing ``enum`` to a tuple and recursing into
+    nested ``fields`` (object / list[object] sub-fields)."""
     data = dict(raw)
     if data.get("enum") is not None:
         data["enum"] = tuple(data["enum"])
+    if data.get("fields") is not None:
+        data["fields"] = tuple(_field_from_yaml(child) for child in data["fields"])
     return FieldSpec(**data)
 
 

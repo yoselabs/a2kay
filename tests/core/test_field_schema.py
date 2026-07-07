@@ -47,8 +47,16 @@ def test_enum_compiles_to_enum_constraint() -> None:
     assert schema["properties"]["status"]["enum"] == ["active", "parked", "done"]
 
 
-def test_allowed_type_tokens_are_the_five_supported() -> None:
-    assert set(ALLOWED_TYPE_TOKENS) == {"string", "int", "bool", "datetime", "list[string]"}
+def test_allowed_type_tokens_are_the_supported_set() -> None:
+    assert set(ALLOWED_TYPE_TOKENS) == {
+        "string",
+        "int",
+        "bool",
+        "datetime",
+        "list[string]",
+        "object",
+        "list[object]",
+    }
 
 
 def test_datetime_accepts_bare_date_and_timestamp_rejects_garbage() -> None:
@@ -66,3 +74,71 @@ def test_undeclared_properties_are_allowed() -> None:
     # Frontmatter carries id/type/title/tags etc. beyond declared fields.
     v = _validator((FieldSpec(name="title", type="string"),))
     assert not list(v.iter_errors({"title": "X", "id": "137", "type": "project", "extra": 1}))
+
+
+# --- nested objects (nested-field-validation) ---------------------------------
+
+_STATEMENTS = (
+    FieldSpec(
+        name="statements",
+        type="list[object]",
+        fields=(
+            FieldSpec(name="content", type="string", required=True),
+            FieldSpec(name="link", type="string"),
+            FieldSpec(name="evidence", type="list[string]"),
+        ),
+    ),
+)
+
+
+def test_nested_tokens_are_allowed() -> None:
+    assert {"object", "list[object]"} <= ALLOWED_TYPE_TOKENS
+
+
+def test_object_compiles_to_nested_schema() -> None:
+    fields = (
+        FieldSpec(
+            name="contact",
+            type="object",
+            fields=(FieldSpec(name="email", type="string", required=True), FieldSpec(name="phone", type="string")),
+        ),
+    )
+    schema = field_schema(fields)["properties"]["contact"]
+    assert schema["type"] == "object"
+    assert schema["properties"]["email"] == {"type": "string"}
+    assert schema["required"] == ["email"]
+
+
+def test_list_object_compiles_to_array_of_objects() -> None:
+    schema = field_schema(_STATEMENTS)["properties"]["statements"]
+    assert schema["type"] == "array"
+    assert schema["items"]["type"] == "object"
+    assert schema["items"]["required"] == ["content"]
+
+
+def test_object_without_fields_is_open() -> None:
+    schema = field_schema((FieldSpec(name="blob", type="object"),))["properties"]["blob"]
+    assert schema == {"type": "object"}
+
+
+def test_wellformed_nested_value_validates_clean() -> None:
+    v = _validator(_STATEMENTS)
+    fm = {"statements": [{"content": "Robin's employer", "link": "[[Robin]]", "evidence": ["[[scan]]"]}]}
+    assert not list(v.iter_errors(fm))
+
+
+def test_missing_required_subfield_flagged() -> None:
+    v = _validator(_STATEMENTS)
+    errs = list(v.iter_errors({"statements": [{"link": "[[x]]"}]}))
+    assert errs and any("content" in e.message for e in errs)
+
+
+def test_list_object_validates_each_element() -> None:
+    v = _validator(_STATEMENTS)
+    errs = list(v.iter_errors({"statements": [{"content": "ok"}, {"link": "[[x]]"}]}))
+    assert errs and any(list(e.path)[:2] == ["statements", 1] for e in errs)
+
+
+def test_undeclared_subkey_passes() -> None:
+    v = _validator((FieldSpec(name="contact", type="object", fields=(FieldSpec(name="email", type="string"),)),))
+    assert not list(v.iter_errors({"contact": {"email": "a@b.c", "note": "extra"}}))

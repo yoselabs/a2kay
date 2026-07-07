@@ -131,3 +131,36 @@ def test_all_bootstrap_types_pass_the_meta_schema() -> None:
     for path in yml_files:
         raw = _YAML.load(path.read_text(encoding="utf-8"))
         assert validate_type_definition(raw) == [], f"{path.name} failed the meta-schema"
+
+
+def test_nested_fields_accepted() -> None:
+    reasons = validate_type_definition(
+        {
+            "name": "company",
+            "file_pattern": "Companies/{id}-{slug}/README.md",
+            "when_to_use": "An org you work with.",
+            "fields": [
+                {
+                    "name": "statements",
+                    "type": "list[object]",
+                    "fields": [
+                        {"name": "content", "type": "string", "required": True},
+                        {"name": "link", "type": "string"},
+                    ],
+                }
+            ],
+        },
+    )
+    assert reasons == []
+
+
+def test_nested_bad_subfield_token_rejected() -> None:
+    reasons = validate_type_definition(
+        {
+            "name": "bad",
+            "file_pattern": "Bad/{slug}.md",
+            "when_to_use": "x",
+            "fields": [{"name": "o", "type": "object", "fields": [{"name": "s", "type": "flurb"}]}],
+        },
+    )
+    assert reasons and any("flurb" in r for r in reasons)

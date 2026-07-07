@@ -43,7 +43,12 @@ _TYPE_MAP: dict[str, dict[str, Any]] = {
     "list[string]": {"type": "array", "items": {"type": "string"}},
 }
 
-ALLOWED_TYPE_TOKENS: frozenset[str] = frozenset(_TYPE_MAP)
+# ``object`` / ``list[object]`` (nested-field-validation) are not static fragments —
+# their schema depends on sub-fields, so ``_property_schema`` special-cases them to
+# recurse. They are allowed tokens (meta-schema accepts them) but absent from _TYPE_MAP.
+_NESTED_TYPE_TOKENS: frozenset[str] = frozenset({"object", "list[object]"})
+
+ALLOWED_TYPE_TOKENS: frozenset[str] = frozenset(_TYPE_MAP) | _NESTED_TYPE_TOKENS
 
 # A single shared checker: the built-in ``date`` checker + our own ``date-time`` (the
 # built-in requires an optional package and is otherwise a no-op that accepts anything).
@@ -64,6 +69,14 @@ def format_checker() -> FormatChecker:
 
 
 def _property_schema(field: FieldSpec) -> dict[str, Any]:
+    # Nested types (nested-field-validation) recurse through field_schema over their
+    # sub-fields. A nested type with no declared sub-fields compiles to an open object
+    # (unconstrained) rather than erroring — lenient, matching the permissive posture.
+    if field.type == "object":
+        return field_schema(field.fields) if field.fields else {"type": "object"}
+    if field.type == "list[object]":
+        items = field_schema(field.fields) if field.fields else {"type": "object"}
+        return {"type": "array", "items": items}
     base = dict(_TYPE_MAP.get(field.type, {"type": "string"}))
     if field.enum:
         base["enum"] = list(field.enum)

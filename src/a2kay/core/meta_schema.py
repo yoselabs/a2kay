@@ -32,10 +32,29 @@ _relation_item: dict[str, Any] = {
     },
 }
 
+# A single field definition, referenced recursively so nested ``object`` /
+# ``list[object]`` sub-fields (nested-field-validation) validate at any depth.
+_field_item: dict[str, Any] = {
+    "type": "object",
+    "required": ["name"],
+    "properties": {
+        "name": {"type": "string"},
+        # ``type`` is optional (FieldSpec defaults to "string"); when present it
+        # MUST be an allowed token (now including ``object`` / ``list[object]``).
+        "type": {"enum": sorted(ALLOWED_TYPE_TOKENS)},
+        "required": {"type": "boolean"},
+        "enum": {"type": "array", "minItems": 1},
+        # Nested sub-fields for object / list[object] types; each item is itself a
+        # field definition (recursive).
+        "fields": {"type": "array", "items": {"$ref": "#/$defs/field"}},
+    },
+}
+
 META_SCHEMA: dict[str, Any] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "required": ["name", "file_pattern", "when_to_use"],
+    "$defs": {"field": _field_item},
     "properties": {
         "name": {"type": "string"},
         "file_pattern": {"type": "string"},
@@ -56,21 +75,7 @@ META_SCHEMA: dict[str, Any] = {
                 "source_role": {"type": "string", "minLength": 1},
             },
         },
-        "fields": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "required": ["name"],
-                "properties": {
-                    "name": {"type": "string"},
-                    # ``type`` is optional (FieldSpec defaults to "string"); when
-                    # present it MUST be an allowed token.
-                    "type": {"enum": sorted(ALLOWED_TYPE_TOKENS)},
-                    "required": {"type": "boolean"},
-                    "enum": {"type": "array", "minItems": 1},
-                },
-            },
-        },
+        "fields": {"type": "array", "items": {"$ref": "#/$defs/field"}},
         "required_relations": {"type": "array", "items": _relation_item},
         "allowed_relations": {"type": "array", "items": _relation_item},
     },

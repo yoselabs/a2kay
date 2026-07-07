@@ -307,8 +307,12 @@ def _normalize_for_jsonschema(value: Any) -> Any:
 def _check_field_types(validator: Validator, frontmatter: dict[str, Any]) -> list[tuple[CheckName, str]]:
     """Field-value violations as ``type_coerce`` findings (field name + cause).
 
-    Presence (``required``) stays owned by ``_check_required_fields``; those errors are
-    filtered out here so a missing field is never double-reported.
+    Top-level presence (``required``) stays owned by ``_check_required_fields``; those
+    errors (empty ``err.path``) are filtered out here so a missing field is never
+    double-reported. A **nested** required sub-field (non-empty path, e.g. a missing
+    ``content`` inside a ``statements`` object — nested-field-validation) is NOT owned
+    by ``_check_required_fields``, so it surfaces here as a ``type_coerce`` finding
+    naming the top-level field it lives under.
     """
     normalized = {k: _normalize_for_jsonschema(v) for k, v in frontmatter.items()}
     # ``id`` is a reserved string identity across the system (uri.py, graph indexing);
@@ -318,8 +322,8 @@ def _check_field_types(validator: Validator, frontmatter: dict[str, Any]) -> lis
         normalized["id"] = str(normalized["id"])
     out: list[tuple[CheckName, str]] = []
     for err in validator.iter_errors(normalized):
-        if err.validator == "required":
-            continue  # presence is _check_required_fields' job
+        if err.validator == "required" and not err.path:
+            continue  # top-level presence is _check_required_fields' job; nested required is reported
         field_name = str(err.path[0]) if err.path else "<frontmatter>"
         out.append(("type_coerce", f"{field_name}:{err.message}"))
     return out
