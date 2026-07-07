@@ -38,3 +38,6 @@ deferral.
   a change's Done.
 - The real vault (`~/Documents/Knowledge`) is **read-only** in any check; tests
   use throwaway vaults under `tmp_path`.
+- Before hand-rolling a private helper, grep the primitive shelf
+  (`docs/design/primitive-shelf.md`): if the pattern is already listed, increment
+  its sighting count instead of writing a second copy (rule of three).

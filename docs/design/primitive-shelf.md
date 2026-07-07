@@ -1,0 +1,69 @@
+# Primitive shelf
+
+The living ledger of **candidate primitives** — small, reusable pieces of substrate glue that a2kay
+would rather *not care about*. It is the process half of the micro-software strategy (the full method
++ software tree live in `openspec/changes/add-micro-software-strategy/design.md`; the lifecycle rules
+are specified in `openspec/specs/primitive-shelf/spec.md` once archived).
+
+**Consult this file before hand-rolling a private helper.** If the pattern is already here, increment
+its sighting count instead of writing a second copy.
+
+## Lifecycle (rule of three)
+
+```
+1st use  →  write it inline. Do NOT name it here.
+2nd use  →  SHELVE: name + BOTH call sites + the "stop caring about X" line. Do NOT extract yet.
+3rd use  →  PROMOTE-REVIEW: extract into a T0/T1 module, refactoring ALL sites together.
+            (A trigger for a decision, not an auto-extract — confirm the module is DEEP and the
+             shared shape is clear. Decline if it would be shallow/leaky.)
+
+born-now (skip the shelf):  fixes a correctness bug  |  deep + obvious external reuse
+eviction:  sat at count≥2 while the uses DIVERGED → drop it (coincidence, not a primitive).
+```
+
+Recording **call sites** is load-bearing: promotion refactors every site at once, and eviction needs
+both sightings side by side to see that the shared core is trivial.
+
+---
+
+## PROMOTED (extracted, shipped)
+
+| primitive | module | stop caring about | call sites |
+|---|---|---|---|
+| `atomic-write` | `a2kay.core.atomic_io.atomic_write_text` | partial writes / crash-torn files (tempfile → fsync → `os.replace`) | `core/frontmatter_io.py:write` · `services/ontology_store.py:_persist` |
+
+`atomic-write` was **born now** (bug ① — `ontology_store._persist` truncated a type definition on a
+mid-write crash) and has since reached 2 confirmed sites, so it is a settled T0 primitive rather than
+a candidate.
+
+## BORN NOW (extract on first real use — not yet built)
+
+| primitive | stop caring about | justification | target site |
+|---|---|---|---|
+| `managed-region` | idempotent sentinel-delimited block (write / neutralize) | deep + obvious external reuse (direnv/terraform-style managed sections) | `services/projection.py` |
+
+## SHELVED (count = 2 — watched, not extracted)
+
+| primitive | stop caring about | call sites | note |
+|---|---|---|---|
+| `eventlog` | append-only DuckDB + JSON payload log | `services/audit_store.py` · `services/jobs/history` | folds into the `DuckDBSidecar` helper (dry-store-lifecycle change) |
+| `json-coerce` | `Path`→str / `datetime`→isoformat for JSON columns | `services/audit_store.py` · `services/jobs/history` | very tiny — may never clear the deep-module bar; watch for a 3rd, divergent site |
+
+## WATCH (count = 1 — one sighting, noted so the 2nd is recognized)
+
+| primitive | stop caring about | site |
+|---|---|---|
+| `rank-fusion` | reciprocal rank fusion (k=60) | `services/search/query.py` |
+| `procrun` | subprocess + timeout + rlimit + sentinel-marked stdout | `services/jobs/runner.py` (tangled with trust — see `dirtrust`) |
+| `redact` | payload field redaction | `services/audit_middleware` |
+
+## EVICTED (coincidence — do not re-shelve)
+
+| primitive | reason |
+|---|---|
+| `canonhash` | `version.py` and `dirtrust` both hash, but canonicalize **differently** (file vs. dir). The shared core is just `hashlib`; the value is the per-use canonicalization, which diverges. Unifying would abstract the trivial part and fight the valuable part. |
+
+---
+
+*The `canonhash` eviction earned the shelf its keep on day one: writing down both sightings is exactly
+what exposed that the common part is trivial and the valuable part diverges.*
