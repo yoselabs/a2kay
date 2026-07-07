@@ -91,6 +91,28 @@ Extract **top-down in value, bottom-up in dependency**: pull the T1 seams with a
 change; let T0 primitives ride along with whoever needs them; defer T2 composites until a second
 consumer exists.
 
+### Graduation to `packages/` — the in-repo modules and their gates
+
+Extraction has **two stages**, and conflating them causes premature packages. Stage 1 (*in-repo
+module*) buys the **simplification** — the quirk leaves the domain file, hidden behind a thin seam
+with a test-enforced boundary. That value lands at n=1. Stage 2 (*own `packages/` member*) buys only
+**reuse-elsewhere**, and its gate is a **real second consumer** — never a guess. A module can sit
+correctly at stage 1 indefinitely; moving it to `packages/` makes a2kay *no simpler*.
+
+The extra gate for stage 2: a `packages/*` member may not import `a2kay.*` (the convert-md AST rule).
+So a candidate is package-*ready* only once its last a2kay coupling is severed — and severing it
+before a second consumer exists is itself a premature boundary (it complicates a2kay for no gain).
+
+| module | tier | stage | last a2kay coupling | graduation gate |
+|---|---|---|---|---|
+| `convert_md` | T1 | **package** ✓ | none (AST-guarded) | — (already graduated; the reference) |
+| `git_porcelain` | T1 | in-repo | `GitError` (one import) | **#1 candidate** — a 2nd git-backed-vault consumer + own its error type |
+| `duckdb_sidecar` | T0 | in-repo | none (stdlib + `duckdb`) | a 2nd consumer, or a `packages/*` member needs DuckDB |
+| `atomic_io` | T0 | in-repo | none (stdlib) | a 2nd consumer, or the `mdfile` package needs it |
+
+The rule of thumb: **let the second consumer pull the module out.** Until then, in-repo is the honest
+home, and the simplification is already banked.
+
 ## 3. Disposition (the software tree)
 
 | candidate | tier | verdict | why | evidence |
