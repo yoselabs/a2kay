@@ -3,7 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from a2kay.core.schema import EntityType, FieldSpec, RelationSpec
-from a2kay.services.graph_indexer import _identify_type, index_vault
+from a2kay.core.uri import statement_uri
+from a2kay.services.graph_indexer import _identify_type, id_mismatches, index_vault, type_mismatches
 from a2kay.services.graph_store import GraphStore
 
 
@@ -184,3 +185,179 @@ def test_aliases_and_legal_name_indexed_from_frontmatter(tmp_path: Path) -> None
         # a note without identity fields adds no keys and still resolves by title
         assert store.resolution_keys_for("kay://entity/note/plain") == []
         assert store.resolve("Plain", source_type="note")[0] == "kay://entity/note/plain"
+
+
+# --- statement reification (reify-statements) ---------------------------------
+
+_COMPANY_SUBJECT = "kay://entity/company/1"
+
+
+def _reify_schemas() -> dict[str, EntityType]:
+    """Schemas with a statement-supporting company kind and note targets."""
+    schemas = _schemas()
+    schemas["company"] = EntityType(
+        name="company",
+        file_pattern="Companies/{id}-{slug}/README.md",
+        fields=(FieldSpec(name="id", required=True), FieldSpec(name="title")),
+        supports_statements=True,
+    )
+    return schemas
+
+
+def _stmt_uri(content: str, subject: str = _COMPANY_SUBJECT) -> str:
+    return statement_uri(subject, content)
+
+
+def _company(id_: str = "1", slug: str = "acme", *, statements: str, title: str = "Acme") -> str:
+    return f"id: '{id_}'\ntype: company\ntitle: {title}\n{statements}"
+
+
+def test_statement_reifies_all_three_edge_kinds(tmp_path: Path) -> None:
+    _write(tmp_path / "Notes" / "robin.md", "id: robin\nkind: note\n")
+    _write(tmp_path / "Notes" / "scan.md", "id: scan\nkind: note\n")
+    _write(
+        tmp_path / "Companies" / "1-acme" / "README.md",
+        _company(
+            statements=("statements:\n  - content: employer\n    link: '[[robin]]'\n    evidence:\n      - '[[scan]]'\n"),
+        ),
+    )
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _reify_schemas(), store)
+        stmt = _stmt_uri("employer")
+        node = store.get_node(stmt)
+        assert node is not None
+        assert node.type == "statement"
+        assert node.title == "employer"
+        assert node.path is None
+        assert node.derived_from == _COMPANY_SUBJECT
+        # has_statement subject → stmt, origin derived
+        hs = [e for e in store.outgoing(_COMPANY_SUBJECT) if e.edge_type == "has_statement"]
+        assert len(hs) == 1
+        assert hs[0].target_uri == stmt
+        assert hs[0].origin == "derived"
+        # about stmt → robin, supported_by stmt → scan
+        out = {(e.edge_type, e.target_uri) for e in store.outgoing(stmt)}
+        assert ("about", "kay://entity/note/robin") in out
+        assert ("supported_by", "kay://entity/note/scan") in out
+
+
+def test_statement_missing_evidence_is_pending_then_promotes(tmp_path: Path) -> None:
+    _write(
+        tmp_path / "Companies" / "1-acme" / "README.md",
+        _company(
+            statements=("statements:\n  - content: paid monthly\n    evidence:\n      - '[[future-invoice]]'\n"),
+        ),
+    )
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _reify_schemas(), store)
+        stmt = _stmt_uri("paid monthly")
+        pending = [e for e in store.outgoing(stmt) if e.edge_type == "supported_by"]
+        assert len(pending) == 1
+        assert pending[0].origin == "pending"
+        assert pending[0].target_uri is None
+        assert pending[0].target_name_text == "future-invoice"
+
+        # The evidence entity later lands; a re-index resolves the supported_by edge.
+        _write(tmp_path / "Notes" / "future-invoice.md", "id: future-invoice\nkind: note\n")
+        index_vault(tmp_path, _reify_schemas(), store)
+        bound = [e for e in store.outgoing(stmt) if e.edge_type == "supported_by"]
+        assert len(bound) == 1
+        assert bound[0].target_uri == "kay://entity/note/future-invoice"
+
+
+def test_bare_statement_emits_only_has_statement(tmp_path: Path) -> None:
+    _write(
+        tmp_path / "Companies" / "1-acme" / "README.md",
+        _company(statements="statements:\n  - content: a lone claim\n"),
+    )
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _reify_schemas(), store)
+        stmt = _stmt_uri("a lone claim")
+        assert store.get_node(stmt) is not None
+        assert store.outgoing(stmt) == []  # no about / supported_by
+        incoming = store.backlinks(stmt)
+        assert len(incoming) == 1
+        assert incoming[0].edge_type == "has_statement"
+
+
+def _statement_nodes_of(store: GraphStore, subject: str) -> list[str]:
+    return [n.uri for n in store.all_nodes() if n.type == "statement" and n.derived_from == subject]
+
+
+def test_removing_a_statement_sweeps_its_node_and_edges(tmp_path: Path) -> None:
+    _write(tmp_path / "Notes" / "robin.md", "id: robin\nkind: note\n")
+    two = "statements:\n  - content: first\n    link: '[[robin]]'\n  - content: second\n"
+    path = tmp_path / "Companies" / "1-acme" / "README.md"
+    _write(path, _company(statements=two))
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _reify_schemas(), store)
+        assert len(_statement_nodes_of(store, _COMPANY_SUBJECT)) == 2
+        removed = _stmt_uri("first")
+        assert store.get_node(removed) is not None
+
+        # Drop the first statement, keep the second.
+        _write(path, _company(statements="statements:\n  - content: second\n"))
+        index_vault(tmp_path, _reify_schemas(), store)
+        remaining = _statement_nodes_of(store, _COMPANY_SUBJECT)
+        assert remaining == [_stmt_uri("second")]
+        assert store.get_node(removed) is None
+        # The removed statement's about edge is gone (no orphan edge).
+        assert store.outgoing(removed) == []
+
+
+def test_reindex_is_idempotent_for_statements(tmp_path: Path) -> None:
+    _write(tmp_path / "Notes" / "robin.md", "id: robin\nkind: note\n")
+    _write(
+        tmp_path / "Companies" / "1-acme" / "README.md",
+        _company(statements="statements:\n  - content: employer\n    link: '[[robin]]'\n"),
+    )
+
+    def _snapshot(store: GraphStore) -> tuple[set, set]:
+        nodes = {n.uri for n in store.all_nodes()}
+        stmt = _stmt_uri("employer")
+        edges = {(e.source_uri, e.edge_type, e.target_uri) for e in store.outgoing(_COMPANY_SUBJECT) + store.outgoing(stmt)}
+        return nodes, edges
+
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _reify_schemas(), store)
+        first = _snapshot(store)
+        index_vault(tmp_path, _reify_schemas(), store)
+        assert _snapshot(store) == first
+
+
+def test_identical_content_collapses_to_one_node(tmp_path: Path) -> None:
+    _write(
+        tmp_path / "Companies" / "1-acme" / "README.md",
+        _company(statements="statements:\n  - content: same\n  - content: same\n"),
+    )
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _reify_schemas(), store)
+        assert _statement_nodes_of(store, _COMPANY_SUBJECT) == [_stmt_uri("same")]
+
+
+def test_id_and_type_mismatches_skip_statement_nodes(tmp_path: Path) -> None:
+    _write(
+        tmp_path / "Companies" / "1-acme" / "README.md",
+        _company(statements="statements:\n  - content: a claim\n"),
+    )
+    schemas = _reify_schemas()
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, schemas, store)
+        nodes = store.all_nodes()
+        assert any(n.type == "statement" for n in nodes)  # a statement node exists
+        # Neither mismatch check pulls in statement nodes (no registered schema).
+        assert all(n.type != "statement" for n, _, _ in id_mismatches(nodes, schemas.get, tmp_path))
+        assert all(n.type != "statement" for n, _, _ in type_mismatches(nodes, schemas, tmp_path))
+
+
+def test_statement_is_reachable_by_backlinks_of_its_about_target(tmp_path: Path) -> None:
+    _write(tmp_path / "Notes" / "robin.md", "id: robin\nkind: note\n")
+    _write(
+        tmp_path / "Companies" / "1-acme" / "README.md",
+        _company(statements="statements:\n  - content: employer\n    link: '[[robin]]'\n"),
+    )
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _reify_schemas(), store)
+        # query folds backlinks: the about edge makes the statement a backlink of robin.
+        rows = store.query_nodes(backlinks_of="kay://entity/note/robin", limit=50, offset=0)
+        assert _stmt_uri("employer") in {n.uri for n in rows}

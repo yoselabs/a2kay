@@ -62,7 +62,7 @@ def _type_id_anchor_uri(link_text: str) -> str | None:
         return None
 
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 #: Whitelisted node columns a ``query`` ``where`` filter may target (lean-mcp-surface
 #: D-1). ``content_hash``/``uri`` are deliberately excluded — ``uri`` is served by
@@ -85,7 +85,8 @@ CREATE TABLE IF NOT EXISTS node (
     title             TEXT,
     path              TEXT,
     content_hash      TEXT,
-    projection_status TEXT
+    projection_status TEXT,
+    derived_from      TEXT
 );
 
 -- Resolution keys (kernel-identity): one row per non-structural string that
@@ -139,6 +140,12 @@ class Node:
     # their canonical home stays the entity frontmatter. Not round-tripped on read.
     legal_name: str | None = None
     aliases: tuple[str, ...] = ()
+    # Owner URI for a *derived* node (reify-statements D3) — the subject entity a
+    # fileless statement node was projected from. ``None`` for ordinary file-backed
+    # nodes. Persisted as a column (unlike aliases) so a subject's derived nodes are
+    # deletable in one indexed sweep on re-index, and so derived nodes can be excluded
+    # from link resolution.
+    derived_from: str | None = None
 
 
 @dataclass(frozen=True)
@@ -219,6 +226,15 @@ class GraphStore:
             self._conn.execute("ALTER TABLE edge RENAME COLUMN edge_kind TO edge_type")
             self._conn.execute("CREATE INDEX IF NOT EXISTS edge_by_target ON edge(target_uri)")
             self._conn.execute("CREATE INDEX IF NOT EXISTS edge_by_pending ON edge(target_name_text)")
+        # v7 → v8 (reify-statements D3): add the nullable derived_from column — the
+        # owner URI a derived (fileless statement) node was projected from; NULL for
+        # file-backed nodes. Guarded ADD COLUMN mirrors the content_hash/projection_status
+        # precedent; rebuildable, so no re-scan. Done AFTER the node column RENAMEs above:
+        # DuckDB refuses to rename a column while any index exists on the table, so the
+        # derived_from index must be created only once those renames are complete.
+        if "derived_from" not in cols:
+            self._conn.execute("ALTER TABLE node ADD COLUMN derived_from TEXT")
+        self._conn.execute("CREATE INDEX IF NOT EXISTS node_by_derived_from ON node(derived_from)")
         row = self._conn.execute("SELECT schema_version FROM schema_meta").fetchone()
         if row is None:
             self._conn.execute("INSERT INTO schema_meta (schema_version) VALUES (?)", [SCHEMA_VERSION])
@@ -248,17 +264,18 @@ class GraphStore:
     def upsert_node(self, node: Node) -> None:
         self._conn.execute(
             """
-            INSERT INTO node (uri, type, id, title, path, content_hash, projection_status)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO node (uri, type, id, title, path, content_hash, projection_status, derived_from)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (uri) DO UPDATE SET
                 type = excluded.type,
                 id = excluded.id,
                 title = excluded.title,
                 path = excluded.path,
                 content_hash = excluded.content_hash,
-                projection_status = excluded.projection_status
+                projection_status = excluded.projection_status,
+                derived_from = excluded.derived_from
             """,
-            [node.uri, node.type, node.id, node.title, node.path, node.content_hash, node.projection_status],
+            [node.uri, node.type, node.id, node.title, node.path, node.content_hash, node.projection_status, node.derived_from],
         )
         # Rebuild this node's resolution keys (replace-all keeps the index in lockstep
         # with the frontmatter on every reindex). aliases + legal_name are equal
@@ -275,7 +292,7 @@ class GraphStore:
 
     def get_node(self, uri: str) -> Node | None:
         row = self._conn.execute(
-            "SELECT uri, type, id, title, path, content_hash, projection_status FROM node WHERE uri = ?",
+            "SELECT uri, type, id, title, path, content_hash, projection_status, derived_from FROM node WHERE uri = ?",
             [uri],
         ).fetchone()
         if row is None:
@@ -286,8 +303,27 @@ class GraphStore:
         self._conn.execute("DELETE FROM node WHERE uri = ?", [uri])
         self._conn.execute("DELETE FROM node_key WHERE node_uri = ?", [uri])
 
+    def delete_derived_from(self, subject_uri: str) -> None:
+        """Drop every node derived from ``subject_uri`` and those nodes' outgoing edges.
+
+        Owner-scoped cleanup (reify-statements D3): a subject's reified statement nodes
+        are re-projected from its frontmatter each index, so before re-deriving we sweep
+        the prior projection — the derived nodes AND the edges that originate at them
+        (``about``/``supported_by``), which the subject-scoped ``delete_edges_from`` cannot
+        reach. This keeps an edited or removed statement from leaving an orphan node or
+        edge on a live index (the full-rebuild path is already clean).
+        """
+        self._conn.execute(
+            "DELETE FROM edge WHERE source_uri IN (SELECT uri FROM node WHERE derived_from = ?)",
+            [subject_uri],
+        )
+        self._conn.execute("DELETE FROM node_key WHERE node_uri IN (SELECT uri FROM node WHERE derived_from = ?)", [subject_uri])
+        self._conn.execute("DELETE FROM node WHERE derived_from = ?", [subject_uri])
+
     def all_nodes(self) -> list[Node]:
-        rows = self._conn.execute("SELECT uri, type, id, title, path, content_hash, projection_status FROM node").fetchall()
+        rows = self._conn.execute(
+            "SELECT uri, type, id, title, path, content_hash, projection_status, derived_from FROM node",
+        ).fetchall()
         return [_row_to_node(r) for r in rows]
 
     def pending(self) -> list[str]:
@@ -307,7 +343,7 @@ class GraphStore:
         """Nodes nested inside ``parent_uri`` (the inverse of ``contained_in``)."""
         rows = self._conn.execute(
             """
-            SELECT n.uri, n.type, n.id, n.title, n.path, n.content_hash, n.projection_status
+            SELECT n.uri, n.type, n.id, n.title, n.path, n.content_hash, n.projection_status, n.derived_from
             FROM edge e JOIN node n ON n.uri = e.source_uri
             WHERE e.target_uri = ? AND e.edge_type = 'contained_in'
             """,
@@ -344,7 +380,7 @@ class GraphStore:
                         details={"reason": "unknown_filter_field", "field": field_name, "allowed": sorted(_QUERY_WHERE_FIELDS)},
                     )
 
-        select = "SELECT n.uri, n.type, n.id, n.title, n.path, n.content_hash, n.projection_status FROM node n"
+        select = "SELECT n.uri, n.type, n.id, n.title, n.path, n.content_hash, n.projection_status, n.derived_from FROM node n"
         joins: list[str] = []
         clauses: list[str] = []
         params: list[str] = []
@@ -480,9 +516,12 @@ class GraphStore:
         # Resolution keys (kernel-identity): id (canonical numeric form), title, and
         # any node_key (each alias + legal_name). A node matched by more than one key
         # still counts once (UNION dedupes); more than one distinct node → ambiguous.
+        # Derived nodes (reify-statements D4) are excluded: a statement node whose title
+        # is its content must never satisfy a [[wikilink]] — it is a target of authored
+        # edges, never a resolution destination.
         rows = self._conn.execute(
             """
-            SELECT uri FROM node WHERE id = ? OR title = ?
+            SELECT uri FROM node WHERE derived_from IS NULL AND (id = ? OR title = ?)
             UNION
             SELECT node_uri FROM node_key WHERE key = ?
             """,
@@ -537,6 +576,7 @@ def _row_to_node(row: tuple) -> Node:
         path=row[4],
         content_hash=row[5] if len(row) > 5 else None,
         projection_status=row[6] if len(row) > 6 else None,
+        derived_from=row[7] if len(row) > 7 else None,
     )
 
 

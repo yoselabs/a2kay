@@ -8,10 +8,16 @@ emitted string carries the classifier value, not the classifier's name.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from dataclasses import dataclass
 
 SCHEME = "kay"
+
+#: The derived-node type for a reified statement (reify-statements D5). Not a
+#: registered ontology kind — it has no file_pattern and is projected by the
+#: indexer, never authored.
+STATEMENT_TYPE = "statement"
 _URI_RE = re.compile(r"^kay://entity/(?P<type_>[a-z][a-z0-9_]*)/(?P<id>[A-Za-z0-9._-]+)$")
 
 
@@ -32,6 +38,20 @@ def build(type_: str, id_: str) -> EntityURI:
     """Construct an entity URI; raises ``URIError`` on bad inputs."""
     candidate = f"{SCHEME}://entity/{type_}/{id_}"
     return parse(candidate)
+
+
+def statement_uri(subject_uri: str, content: str) -> str:
+    """Deterministic URI for a statement reified from ``subject_uri``'s frontmatter.
+
+    Identity is a pure function of ``(subject_uri, content)`` (reify-statements D8),
+    so a re-projection over an unchanged subject yields the identical URI — no orphan,
+    no duplicate — while an edited ``content`` yields a new identity (the old node is
+    swept by owner-scoped cleanup). ``content`` is normalized (stripped) before hashing,
+    matching the human identity of the statement; the digest is the leading 16 hex chars
+    of SHA-256 (URI-safe, collision-negligible at claim volume).
+    """
+    digest = hashlib.sha256(f"{subject_uri}\n{content.strip()}".encode()).hexdigest()[:16]
+    return str(EntityURI(type=STATEMENT_TYPE, id=digest))
 
 
 def parse(s: str) -> EntityURI:

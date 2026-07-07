@@ -38,3 +38,23 @@ def test_dataclass_is_frozen() -> None:
     u = uri.build("note", "n1")
     with pytest.raises(FrozenInstanceError):
         u.type = "other"  # type: ignore[misc]
+
+
+def test_statement_uri_is_deterministic_and_valid() -> None:
+    subj = "kay://entity/company/1"
+    a = uri.statement_uri(subj, "Robin's employer")
+    b = uri.statement_uri(subj, "Robin's employer")
+    assert a == b  # deterministic over (subject, content)
+    parsed = uri.parse(a)  # a well-formed kay:// URI
+    assert parsed.type == uri.STATEMENT_TYPE
+
+
+def test_statement_uri_normalizes_whitespace() -> None:
+    subj = "kay://entity/company/1"
+    assert uri.statement_uri(subj, "  a claim  ") == uri.statement_uri(subj, "a claim")
+
+
+def test_statement_uri_varies_by_subject_and_content() -> None:
+    a = uri.statement_uri("kay://entity/company/1", "a claim")
+    assert a != uri.statement_uri("kay://entity/company/2", "a claim")  # subject differs
+    assert a != uri.statement_uri("kay://entity/company/1", "another claim")  # content differs

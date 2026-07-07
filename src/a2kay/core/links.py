@@ -17,6 +17,20 @@ import re
 WIKILINK_RE = re.compile(r"\[\[([^\]|]+)(?:\|([^\]]*))?\]\]")
 
 
+def link_anchor(raw: object) -> str:
+    """The resolvable anchor of a link string.
+
+    A frontmatter link is authored either as a bare anchor (``"136"``) or wrapped
+    (``"[[Robin Vale]]"``, optionally ``"[[anchor|name]]"``). This returns the
+    inner anchor (``group(1)``) when the string is a wikilink, else the trimmed
+    string as-is — the single place that unwraps a link value before resolution, so
+    the indexer never resolves against literal brackets.
+    """
+    s = str(raw).strip()
+    match = WIKILINK_RE.search(s)
+    return match.group(1).strip() if match else s
+
+
 def canonical_id(raw: object) -> str:
     """Canonical identity form of an id — numeric ids are padding-insensitive.
 
@@ -33,4 +47,4 @@ def canonical_id(raw: object) -> str:
     return str(int(s)) if s.isdigit() else s
 
 
-__all__ = ["WIKILINK_RE", "canonical_id"]
+__all__ = ["WIKILINK_RE", "canonical_id", "link_anchor"]

@@ -252,7 +252,7 @@ def test_legacy_edge_kind_column_migrates_in_place_to_edge_type(tmp_path: Path) 
     _seed_legacy_edge_kind_db(db)
 
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 7
+        assert store.schema_version == SCHEMA_VERSION == 8
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('edge')").fetchall()}
         assert "edge_type" in cols
         assert "edge_kind" not in cols
@@ -306,7 +306,7 @@ def test_legacy_entity_type_column_migrates_in_place_to_type(tmp_path: Path) -> 
     _seed_legacy_entity_type_node_db(db)
 
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 7
+        assert store.schema_version == SCHEMA_VERSION == 8
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('node')").fetchall()}
         assert "type" in cols
         assert "entity_type" not in cols
@@ -387,10 +387,84 @@ def test_v5_index_migrates_projection_status_in_place(tmp_path: Path) -> None:
     _seed_v5_db_without_projection_status(db)
 
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 7
+        assert store.schema_version == SCHEMA_VERSION == 8
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('node')").fetchall()}
         assert "projection_status" in cols
         nodes = store.all_nodes()
         assert len(nodes) == 1
         # The pre-existing row is present with a null status (not projecting).
         assert nodes[0].projection_status is None
+
+
+# --- derived nodes (reify-statements) -----------------------------------------
+
+
+def _seed_v7_db_without_derived_from(path: Path) -> None:
+    """Build a graph DB at schema v7 with no ``derived_from`` node column."""
+    conn = duckdb.connect(str(path))
+    conn.execute("CREATE TABLE schema_meta (schema_version INTEGER PRIMARY KEY)")
+    conn.execute("INSERT INTO schema_meta (schema_version) VALUES (7)")
+    conn.execute(
+        """
+        CREATE TABLE node (
+            uri TEXT PRIMARY KEY, type TEXT NOT NULL, id TEXT NOT NULL,
+            title TEXT, path TEXT, content_hash TEXT, projection_status TEXT
+        )
+        """,
+    )
+    conn.execute("INSERT INTO node VALUES ('kay://entity/project/p1', 'project', 'p1', 'P1', 'Projects/p1.md', NULL, NULL)")
+    conn.close()
+
+
+def test_v7_index_migrates_derived_from_in_place(tmp_path: Path) -> None:
+    """Opening a pre-v8 DB adds ``derived_from`` in place (existing rows null), no rebuild."""
+    db = tmp_path / "graph.duckdb"
+    _seed_v7_db_without_derived_from(db)
+    with GraphStore.open(db) as store:
+        assert store.schema_version == SCHEMA_VERSION == 8
+        cols = {r[1] for r in store._conn.execute("PRAGMA table_info('node')").fetchall()}
+        assert "derived_from" in cols
+        nodes = store.all_nodes()
+        assert len(nodes) == 1
+        assert nodes[0].derived_from is None
+
+
+def test_derived_node_round_trips() -> None:
+    with _store() as store:
+        store.upsert_node(
+            Node(uri="kay://entity/statement/abc", type="statement", id="abc", title="a claim", derived_from="kay://entity/company/1")
+        )
+        node = store.get_node("kay://entity/statement/abc")
+        assert node is not None
+        assert node.derived_from == "kay://entity/company/1"
+        assert node.title == "a claim"
+
+
+def test_delete_derived_from_removes_nodes_and_their_edges() -> None:
+    with _store() as store:
+        subj = "kay://entity/company/1"
+        stmt = "kay://entity/statement/abc"
+        store.upsert_node(Node(uri=subj, type="company", id="1", title="Acme"))
+        store.upsert_node(Node(uri=stmt, type="statement", id="abc", title="a claim", derived_from=subj))
+        store.upsert_edge(Edge(source_uri=subj, target_uri=stmt, edge_type="has_statement", origin="derived"))
+        store.upsert_edge(Edge(source_uri=stmt, target_uri=subj, edge_type="about", origin="frontmatter_ref"))
+
+        store.delete_derived_from(subj)
+
+        assert store.get_node(stmt) is None
+        # The statement's outgoing edge is gone; the subject-owned has_statement edge is
+        # not touched here (the indexer clears it via delete_edges_from).
+        assert store.outgoing(stmt) == []
+        assert store.get_node(subj) is not None
+
+
+def test_resolve_skips_derived_nodes() -> None:
+    with _store() as store:
+        # A file-backed company and a derived statement whose title collides with it.
+        store.upsert_node(Node(uri="kay://entity/company/1", type="company", id="1", title="Acme"))
+        store.upsert_node(
+            Node(uri="kay://entity/statement/abc", type="statement", id="abc", title="Acme", derived_from="kay://entity/company/1")
+        )
+        uri, candidates = store.resolve("Acme", source_type="unknown")
+        assert uri == "kay://entity/company/1"
+        assert candidates == []

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from a2kay.core.links import canonical_id
+from a2kay.core.links import canonical_id, link_anchor
 
 
 @pytest.mark.parametrize(
@@ -34,3 +34,10 @@ def test_padded_and_unpadded_numeric_are_equal() -> None:
 def test_prefixed_id_not_equal_to_bare_number() -> None:
     # A letter-prefixed id is a distinct identity, surfaced as a mismatch, not silently equated.
     assert canonical_id("P095") != canonical_id("095")
+
+
+def test_link_anchor_unwraps_wikilink() -> None:
+    assert link_anchor("[[Robin Vale]]") == "Robin Vale"
+    assert link_anchor("[[research/152|R152]]") == "research/152"  # display name dropped
+    assert link_anchor("136") == "136"  # bare anchor unchanged
+    assert link_anchor("  spaced  ") == "spaced"

@@ -28,8 +28,8 @@ from typing import TYPE_CHECKING, Any
 
 from a2kay.core import file_pattern as fp
 from a2kay.core import frontmatter_io, version
-from a2kay.core.links import WIKILINK_RE, canonical_id
-from a2kay.core.uri import EntityURI
+from a2kay.core.links import WIKILINK_RE, canonical_id, link_anchor
+from a2kay.core.uri import STATEMENT_TYPE, EntityURI, statement_uri
 from a2kay.services.graph_store import Edge, GraphStore, Node
 
 if TYPE_CHECKING:
@@ -194,7 +194,7 @@ def index_vault(
     """
     nodes_upserted = 0
 
-    discovered: list[tuple[str, dict[str, str], dict[str, Any], str]] = []
+    discovered: list[tuple[str, dict[str, str], dict[str, Any], str, list[_StatementSpec]]] = []
     for path in _iter_md_files(vault):
         rel = str(path.relative_to(vault))
         try:
@@ -236,13 +236,25 @@ def index_vault(
             ),
         )
         nodes_upserted += 1
-        discovered.append((uri, captures, doc.frontmatter, doc.body))
+        # Reify statements (reify-statements D7): only kinds that opt in
+        # (supports_statements) own derived statement nodes. Sweep the prior
+        # projection first (owner-scoped), so an edited/removed statement leaves no
+        # orphan, then upsert one fileless node per well-formed entry.
+        schema = schemas.get(type_)
+        stmt_specs: list[_StatementSpec] = []
+        if schema is not None and schema.supports_statements:
+            store.delete_derived_from(uri)
+            stmt_specs = _statement_specs(uri, doc.frontmatter)
+            for spec in stmt_specs:
+                stmt_id = spec.uri.rsplit("/", 1)[-1]
+                store.upsert_node(Node(uri=spec.uri, type=STATEMENT_TYPE, id=stmt_id, title=spec.content, path=None, derived_from=uri))
+        discovered.append((uri, captures, doc.frontmatter, doc.body, stmt_specs))
 
     edges_upserted = 0
     pending_edges = 0
-    for uri, captures, fm, body in discovered:
+    for uri, captures, fm, body, stmt_specs in discovered:
         store.delete_edges_from(uri)
-        e, p = _index_edges_for(uri, captures, fm, body, store)
+        e, p = _index_edges_for(uri, captures, fm, body, stmt_specs, store)
         edges_upserted += e
         pending_edges += p
 
@@ -254,11 +266,20 @@ def _index_edges_for(
     captures: dict[str, str],
     fm: dict[str, Any],
     body: str,
+    stmt_specs: list[_StatementSpec],
     store: GraphStore,
 ) -> tuple[int, int]:
     """Emit edges for a single entity. Returns ``(edges_upserted, pending_edges)``."""
     edges = 0
     pending = 0
+
+    # Statement reification edges (reify-statements D2). ``statements`` is skipped by
+    # the generic frontmatter-ref loop below (it is not a ref field); its edges run
+    # off the reified statement node instead.
+    for spec in stmt_specs:
+        e, p = _index_statement_edges(uri, spec, store)
+        edges += e
+        pending += p
 
     parent_path = captures.get("parent_path")
     if parent_path:
@@ -268,7 +289,7 @@ def _index_edges_for(
             edges += 1
 
     for field_name, value in fm.items():
-        if field_name in {"id", "type", "title", "tags"} or value is None:
+        if field_name in {"id", "type", "title", "tags", "statements"} or value is None:
             continue
         for ref_text in _coerce_ref_strings(value):
             target_uri, candidates = store.resolve(ref_text, source_type="unknown")
@@ -302,6 +323,68 @@ def _index_edges_for(
             )
             pending += 1
 
+    return edges, pending
+
+
+@dataclass(frozen=True)
+class _StatementSpec:
+    """A well-formed statement ready to reify (reify-statements). ``uri`` is the
+    deterministic statement-node identity; ``link``/``evidence`` are the raw authored
+    link strings (unwrapped at edge time via ``link_anchor``)."""
+
+    uri: str
+    content: str
+    link: str | None
+    evidence: tuple[str, ...]
+
+
+def _statement_specs(subject_uri: str, fm: dict[str, Any]) -> list[_StatementSpec]:
+    """Parse a subject's ``statements`` frontmatter into reifiable specs.
+
+    Defensive by design (tasks 2.4): a non-list ``statements``, a non-dict entry, or an
+    entry without a non-empty string ``content`` is skipped — validation already warns on
+    these; the indexer must never crash the whole scan on one malformed statement. Two
+    entries with identical ``content`` collapse to one spec (same deterministic URI).
+    """
+    raw = fm.get("statements")
+    if not isinstance(raw, list):
+        return []
+    specs: dict[str, _StatementSpec] = {}
+    for entry in raw:
+        if not isinstance(entry, dict):
+            continue
+        content = entry.get("content")
+        if not isinstance(content, str) or not content.strip():
+            continue
+        link = entry.get("link")
+        link_str = link if isinstance(link, str) and link.strip() else None
+        raw_ev = entry.get("evidence")
+        evidence = tuple(e for e in raw_ev if isinstance(e, str) and e.strip()) if isinstance(raw_ev, list) else ()
+        spec = _StatementSpec(uri=statement_uri(subject_uri, content), content=content, link=link_str, evidence=evidence)
+        specs[spec.uri] = spec  # identical content collapses to one node
+    return list(specs.values())
+
+
+def _index_statement_edges(subject_uri: str, spec: _StatementSpec, store: GraphStore) -> tuple[int, int]:
+    """Emit a statement's edges (reify-statements D2): ``has_statement`` (subject→stmt,
+    structural) plus ``about``/``supported_by`` (stmt→target), the latter through the
+    shared resolve/pending path so a not-yet-existing target auto-binds on a later index.
+    Returns ``(edges_upserted, pending_edges)``."""
+    edges = 1
+    pending = 0
+    store.upsert_edge(Edge(source_uri=subject_uri, target_uri=spec.uri, edge_type="has_statement", origin="derived"))
+    refs = [(spec.link, "about"), *[(ev, "supported_by") for ev in spec.evidence]]
+    for link_text, edge_type in refs:
+        if not link_text:
+            continue
+        anchor = link_anchor(link_text)
+        target_uri, _candidates = store.resolve(anchor, source_type="unknown")
+        if target_uri:
+            store.upsert_edge(Edge(source_uri=spec.uri, target_uri=target_uri, edge_type=edge_type, origin="frontmatter_ref"))
+            edges += 1
+        else:
+            store.upsert_edge(Edge(source_uri=spec.uri, target_uri=None, edge_type=edge_type, origin="pending", target_name_text=anchor))
+            pending += 1
     return edges, pending
 
 

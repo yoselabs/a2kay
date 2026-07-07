@@ -38,6 +38,15 @@ deferral.
   a change's Done.
 - The real vault (`~/Documents/Knowledge`) is **read-only** in any check; tests
   use throwaway vaults under `tmp_path`.
+- **No real data in the repo — ever.** Fixtures, examples, specs, and docs use
+  only anonymous, obviously-fictional stand-ins: never a real person's name, a
+  real client/company, or private detail (contracts, salaries, addresses). Prefer
+  well-known fictional placeholders (`Robin Vale`, `Acme`, `Fabrikam`,
+  `Contoso`, `Zephyr`) or a seeded `faker`; hard-coding is fine as long as it is
+  anonymous. Instance ids in tests are neutral (`kay-demo`, not a person). This is
+  a hard gate: a2kay is a public repo and a personal knowledge engine — real data
+  must not leak through a test scenario or an example. If you catch real data in a
+  diff or in history, scrub it (and rewrite history if already committed).
 - Before hand-rolling a private helper, grep the primitive shelf
   (`docs/design/primitive-shelf.md`): if the pattern is already listed, increment
   its sighting count instead of writing a second copy (rule of three).
