@@ -216,6 +216,12 @@ def index_vault(
         # column. Absent → NULL (not projecting).
         raw_status = doc.frontmatter.get("projection_status")
         projection_status = str(raw_status) if raw_status not in (None, "") else None
+        # Identity resolution keys (kernel-identity): legal_name + aliases from
+        # frontmatter, read by presence so they work on any kind that carries them.
+        raw_legal = doc.frontmatter.get("legal_name")
+        legal_name = str(raw_legal) if raw_legal not in (None, "") else None
+        raw_aliases = doc.frontmatter.get("aliases")
+        aliases = tuple(str(a) for a in raw_aliases if a not in (None, "")) if isinstance(raw_aliases, list) else ()
         store.upsert_node(
             Node(
                 uri=uri,
@@ -225,6 +231,8 @@ def index_vault(
                 path=rel,
                 content_hash=version.compute_version(doc),
                 projection_status=projection_status,
+                legal_name=legal_name,
+                aliases=aliases,
             ),
         )
         nodes_upserted += 1

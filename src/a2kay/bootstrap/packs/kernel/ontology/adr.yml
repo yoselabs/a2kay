@@ -13,3 +13,9 @@ fields:
   - name: date
     type: datetime
     required: false
+  - name: aliases
+    type: list[string]
+    required: false
+  - name: legal_name
+    type: string
+    required: false

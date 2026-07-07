@@ -158,6 +158,12 @@ class EntityHelpers:
         merged_fm["id"] = id_  # authoritative — overrides any template placeholder
         context = {**merged_fm, "slug": id_}
         merged_fm = {k: render(v, context) if isinstance(v, str) else v for k, v in merged_fm.items()}
+        # System-managed lifecycle timestamps (entity-crud): stamp on create. Respect an
+        # incoming `created` (migration seeds real provenance from the source); `updated`
+        # is always "now". These are authored only here + on update, never hand-edited.
+        stamp = now_iso()
+        merged_fm["created"] = merged_fm.get("created") or stamp
+        merged_fm["updated"] = stamp
         rendered_body = render(base_body if body is None else body, context)
         return Document(frontmatter=merged_fm, body=rendered_body)
 

@@ -13,6 +13,15 @@ fields:
   - name: tags
     type: list[string]
     required: false
+  - name: aliases
+    type: list[string]
+    required: false
+  - name: legal_name
+    type: string
+    required: false
+  - name: website
+    type: string
+    required: false
 allowed_relations:
   - name: timeline
     type: timeline

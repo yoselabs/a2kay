@@ -328,6 +328,8 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
 
         def merge(current: Document) -> Document:
             new_fm = {**current.frontmatter, **(frontmatter or {})}
+            # System-managed timestamp (entity-crud): bump `updated`, preserve `created`.
+            new_fm["updated"] = now_iso()
             new_body = current.body if body is None else body
             merged = Document(frontmatter=new_fm, body=new_body)
             self._validate_or_raise(type_, merged)

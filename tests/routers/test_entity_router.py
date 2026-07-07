@@ -92,6 +92,56 @@ def test_update_with_matching_if_version_succeeds(tmp_path: Path) -> None:
     assert out.version != read.version
 
 
+def _is_iso_utc(v: object) -> bool:
+    return isinstance(v, str) and "T" in v and v.endswith("Z")
+
+
+def test_create_stamps_created_and_updated(tmp_path: Path) -> None:
+    router, _, _ = _setup(tmp_path)
+    _run(router.create(type_="note", slug="a", frontmatter={"title": "A"}))
+    fm = _run(router.read(type_="note", id_="a")).frontmatter
+    assert _is_iso_utc(fm["created"])
+    assert _is_iso_utc(fm["updated"])
+
+
+def test_create_respects_incoming_created(tmp_path: Path) -> None:
+    router, _, _ = _setup(tmp_path)
+    seeded = "2026-04-23T00:00:00Z"
+    _run(router.create(type_="company", id_="85", slug="fabrikam", frontmatter={"title": "Fabrikam", "created": seeded}))
+    fm = _run(router.read(type_="company", id_="85")).frontmatter
+    assert fm["created"] == seeded  # migration provenance preserved
+    assert fm["updated"] != seeded  # updated is "now", not the incoming value
+    assert _is_iso_utc(fm["updated"])
+
+
+def test_update_bumps_updated_preserves_created(tmp_path: Path) -> None:
+    router, _, _ = _setup(tmp_path)
+    seeded = "2026-04-23T00:00:00Z"
+    _run(router.create(type_="note", slug="a", frontmatter={"title": "A", "created": seeded}))
+    _run(router.update(type_="note", id_="a", body="changed"))
+    fm = _run(router.read(type_="note", id_="a")).frontmatter
+    assert fm["created"] == seeded
+    assert _is_iso_utc(fm["updated"])
+
+
+def test_company_accepts_website_country_and_minimal(tmp_path: Path) -> None:
+    router, _, _ = _setup(tmp_path)
+    # Enrichment fields land without a validation error.
+    _run(
+        router.create(
+            type_="company",
+            id_="78",
+            slug="contoso",
+            frontmatter={"title": "Contoso", "website": "https://www.contoso.example", "country": "Kazakhstan"},
+        )
+    )
+    fm = _run(router.read(type_="company", id_="78")).frontmatter
+    assert fm["website"] == "https://www.contoso.example"
+    assert fm["country"] == "Kazakhstan"
+    # A minimal company (id/title/tags only) also validates clean — no create error.
+    _run(router.create(type_="company", id_="85", slug="fabrikam", frontmatter={"title": "Fabrikam", "tags": ["client"]}))
+
+
 def test_update_with_stale_if_version_conflicts(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
     _run(router.create(type_="project", id_="1", slug="p", frontmatter={"title": "X"}))

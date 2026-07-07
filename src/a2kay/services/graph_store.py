@@ -7,6 +7,9 @@ disappears, ``admin.reindex`` recreates it.
 Schema v1 (see openspec/.../graph-index/spec.md):
 
 - ``node(uri TEXT PRIMARY KEY, type TEXT, id TEXT, title TEXT, path TEXT)``
+- ``node_key(node_uri TEXT, key TEXT)`` — generic resolution-key index (each
+  alias + legal_name); keyed by string, not field name, so new identity strings
+  never require a schema change (kernel-identity).
 - ``edge(source_uri TEXT, target_uri TEXT NULL, edge_type TEXT,
          origin TEXT, source_span TEXT, confidence REAL,
          target_name_text TEXT NULL,
@@ -59,7 +62,7 @@ def _type_id_anchor_uri(link_text: str) -> str | None:
         return None
 
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 #: Whitelisted node columns a ``query`` ``where`` filter may target (lean-mcp-surface
 #: D-1). ``content_hash``/``uri`` are deliberately excluded — ``uri`` is served by
@@ -84,6 +87,19 @@ CREATE TABLE IF NOT EXISTS node (
     content_hash      TEXT,
     projection_status TEXT
 );
+
+-- Resolution keys (kernel-identity): one row per non-structural string that
+-- resolves to a node — each alias and the legal_name. NOT a per-field column:
+-- the field's canonical home is the entity frontmatter; this is only the
+-- equality index that link resolution consults. Rebuilt with its node on every
+-- upsert. Generic (key, not field-named) by design — new identity strings never
+-- require a schema change.
+CREATE TABLE IF NOT EXISTS node_key (
+    node_uri TEXT NOT NULL,
+    key      TEXT NOT NULL,
+    UNIQUE (node_uri, key)
+);
+CREATE INDEX IF NOT EXISTS node_key_by_key ON node_key(key);
 
 -- edge keyed by (source, type, target-or-pending-name) so pending and
 -- resolved variants of the same logical edge can coexist briefly during
@@ -116,6 +132,13 @@ class Node:
     # from the entity's frontmatter ``projection_status``. ``None`` for entities of
     # a non-projecting kind (the common case).
     projection_status: str | None = None
+    # Identity resolution inputs (kernel-identity), derived by the indexer from
+    # frontmatter. ``legal_name`` is the single official name; ``aliases`` are the
+    # alternate strings. They are NOT node columns — ``upsert_node`` folds them into
+    # the generic ``node_key`` resolution index so they resolve alongside id/title;
+    # their canonical home stays the entity frontmatter. Not round-tripped on read.
+    legal_name: str | None = None
+    aliases: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -170,6 +193,9 @@ class GraphStore:
         # no full re-scan is needed. The column is the durable projection queue.
         if "projection_status" not in cols:
             self._conn.execute("ALTER TABLE node ADD COLUMN projection_status TEXT")
+        # v6 → v7 (kernel-identity): the node_key resolution index is created by
+        # _SCHEMA_SQL (IF NOT EXISTS). It is rebuildable from files, so existing
+        # vaults populate it on the next reindex — no in-place data migration.
         # v2 → v5: the node classifier column has had three spellings across
         # history — ``kind`` (pre-okf), the okf-type-rename spelling, and now
         # ``type`` (type-identifier-convention). Both historical guards land the
@@ -234,6 +260,18 @@ class GraphStore:
             """,
             [node.uri, node.type, node.id, node.title, node.path, node.content_hash, node.projection_status],
         )
+        # Rebuild this node's resolution keys (replace-all keeps the index in lockstep
+        # with the frontmatter on every reindex). aliases + legal_name are equal
+        # citizens here — both resolve; their canonical home stays the frontmatter.
+        self._conn.execute("DELETE FROM node_key WHERE node_uri = ?", [node.uri])
+        keys = [*node.aliases, *([node.legal_name] if node.legal_name else [])]
+        for key in dict.fromkeys(k for k in keys if k):  # dedupe, drop empties
+            self._conn.execute("INSERT INTO node_key (node_uri, key) VALUES (?, ?)", [node.uri, key])
+
+    def resolution_keys_for(self, uri: str) -> list[str]:
+        """The resolution keys indexed for ``uri`` (kernel-identity), for tests/introspection."""
+        rows = self._conn.execute("SELECT key FROM node_key WHERE node_uri = ? ORDER BY key", [uri]).fetchall()
+        return [r[0] for r in rows]
 
     def get_node(self, uri: str) -> Node | None:
         row = self._conn.execute(
@@ -246,6 +284,7 @@ class GraphStore:
 
     def delete_node(self, uri: str) -> None:
         self._conn.execute("DELETE FROM node WHERE uri = ?", [uri])
+        self._conn.execute("DELETE FROM node_key WHERE node_uri = ?", [uri])
 
     def all_nodes(self) -> list[Node]:
         rows = self._conn.execute("SELECT uri, type, id, title, path, content_hash, projection_status FROM node").fetchall()
@@ -438,9 +477,16 @@ class GraphStore:
                 return row[0], []
             # Valid-shaped anchor with no such node: fall through to the bare match
             # (covers an unregistered-type prefix that is really a plain ref/title).
+        # Resolution keys (kernel-identity): id (canonical numeric form), title, and
+        # any node_key (each alias + legal_name). A node matched by more than one key
+        # still counts once (UNION dedupes); more than one distinct node → ambiguous.
         rows = self._conn.execute(
-            "SELECT uri FROM node WHERE id = ? OR title = ?",
-            [canonical_id(link_text), link_text],
+            """
+            SELECT uri FROM node WHERE id = ? OR title = ?
+            UNION
+            SELECT node_uri FROM node_key WHERE key = ?
+            """,
+            [canonical_id(link_text), link_text, link_text],
         ).fetchall()
         uris = [r[0] for r in rows]
         if len(uris) == 1:

@@ -10,3 +10,9 @@ fields:
   - name: title
     type: string
     required: true
+  - name: aliases
+    type: list[string]
+    required: false
+  - name: legal_name
+    type: string
+    required: false

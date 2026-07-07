@@ -1,11 +1,18 @@
 name: artifact
 file_pattern: "{parent_path}/artifacts/{slug}.md"
 template: artifact.md
-when_to_use: A produced deliverable (doc/deck) whose body is projected from a raw source attachment.
+when_to_use: A produced deliverable (doc/deck) whose body is projected from a 
+  raw source attachment.
 shape: leaf
 projection:
   source_role: source
 fields:
   - name: title
+    type: string
+    required: false
+  - name: aliases
+    type: list[string]
+    required: false
+  - name: legal_name
     type: string
     required: false

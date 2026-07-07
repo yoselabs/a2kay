@@ -64,6 +64,29 @@ def test_k_pack_layers_over_kernel(tmp_path: Path) -> None:
     assert research_id.required is True
 
 
+def test_kernel_kinds_declare_identity_conventions(tmp_path: Path) -> None:
+    layout = _layout(tmp_path)
+    install_bootstrap(layout)
+    store = OntologyStore(dir_=layout.ontology_dir)
+    store.load()
+    for kind in _KERNEL_KINDS:
+        names = {f.name for f in store.get(kind).fields}
+        assert {"aliases", "legal_name"} <= names, f"{kind} missing identity fields"
+        for fname in ("aliases", "legal_name"):
+            assert next(f for f in store.get(kind).fields if f.name == fname).required is False
+
+
+def test_company_declares_enrichment_fields(tmp_path: Path) -> None:
+    layout = _layout(tmp_path)
+    install_bootstrap(layout, pack="k")
+    store = OntologyStore(dir_=layout.ontology_dir)
+    store.load()
+    company = {f.name for f in store.get("company").fields}
+    assert {"aliases", "legal_name", "website", "country"} <= company
+    person = {f.name for f in store.get("person").fields}
+    assert {"aliases", "legal_name", "website"} <= person
+
+
 def test_clean_slate_installs_zero_kinds(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     result = install_bootstrap(layout, pack="none")

@@ -165,3 +165,22 @@ def test_projection_status_frontmatter_indexed_and_queryable(tmp_path: Path) -> 
         plain = store.get_node("kay://entity/note/plain")
         assert plain is not None
         assert plain.projection_status is None
+
+
+def test_aliases_and_legal_name_indexed_from_frontmatter(tmp_path: Path) -> None:
+    """kernel-identity: frontmatter aliases + legal_name become resolution keys."""
+    _write(
+        tmp_path / "Notes" / "acme.md",
+        'type: note\ntitle: Acme\nlegal_name: Acme Solutions\naliases: ["Acme Co", "AC"]',
+        "body",
+    )
+    _write(tmp_path / "Notes" / "plain.md", "type: note\ntitle: Plain", "body")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _schemas(), store)
+        uri = "kay://entity/note/acme"
+        # every identity string resolves to the node
+        for text in ("Acme", "Acme Solutions", "Acme Co", "AC"):
+            assert store.resolve(text, source_type="note")[0] == uri, text
+        # a note without identity fields adds no keys and still resolves by title
+        assert store.resolution_keys_for("kay://entity/note/plain") == []
+        assert store.resolve("Plain", source_type="note")[0] == "kay://entity/note/plain"

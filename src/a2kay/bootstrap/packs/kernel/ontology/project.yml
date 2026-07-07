@@ -13,6 +13,12 @@ fields:
   - name: status
     type: string
     required: false
+  - name: aliases
+    type: list[string]
+    required: false
+  - name: legal_name
+    type: string
+    required: false
 required_relations:
   - name: timeline
     type: timeline

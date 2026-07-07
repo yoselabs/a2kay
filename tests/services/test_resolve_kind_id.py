@@ -60,6 +60,48 @@ def test_zero_padded_bare_id_resolves_to_unpadded_node() -> None:
         assert candidates == []
 
 
+def test_alias_resolves_to_its_entity() -> None:
+    with GraphStore.open(":memory:") as store:
+        store.upsert_node(Node(uri="kay://entity/company/059", type="company", id="059", title="Acme", aliases=("Acme Co",)))
+        uri, candidates = store.resolve("Acme Co", source_type="unknown")
+        assert uri == "kay://entity/company/059"
+        assert candidates == []
+
+
+def test_legal_name_resolves_to_its_entity() -> None:
+    with GraphStore.open(":memory:") as store:
+        store.upsert_node(Node(uri="kay://entity/company/078", type="company", id="078", title="Contoso", legal_name="Contoso Holdings LLP"))
+        uri, _ = store.resolve("Contoso Holdings LLP", source_type="unknown")
+        assert uri == "kay://entity/company/078"
+
+
+def test_ambiguous_alias_stays_pending() -> None:
+    with GraphStore.open(":memory:") as store:
+        store.upsert_node(Node(uri="kay://entity/company/1", type="company", id="1", title="One", aliases=("Acme",)))
+        store.upsert_node(Node(uri="kay://entity/company/2", type="company", id="2", title="Two", aliases=("Acme",)))
+        uri, candidates = store.resolve("Acme", source_type="unknown")
+        assert uri is None
+        assert len(candidates) == 2
+
+
+def test_node_matched_by_title_and_alias_counts_once() -> None:
+    # A node carrying its own title as an alias must not read as ambiguous.
+    with GraphStore.open(":memory:") as store:
+        store.upsert_node(Node(uri="kay://entity/company/3", type="company", id="3", title="Acme", aliases=("Acme",)))
+        uri, candidates = store.resolve("Acme", source_type="unknown")
+        assert uri == "kay://entity/company/3"
+        assert candidates == []
+
+
+def test_aliases_replace_on_reupsert() -> None:
+    with GraphStore.open(":memory:") as store:
+        uri_ = "kay://entity/company/4"
+        store.upsert_node(Node(uri=uri_, type="company", id="4", title="X", aliases=("old",)))
+        store.upsert_node(Node(uri=uri_, type="company", id="4", title="X", aliases=("new",)))
+        assert store.resolution_keys_for(uri_) == ["new"]  # replace-all, no stale rows
+        assert store.resolve("old", source_type="unknown")[0] is None
+
+
 def test_zero_padded_kind_id_anchor_resolves() -> None:
     # [[research/0152]] canonicalizes to research/152.
     with _store() as store:
