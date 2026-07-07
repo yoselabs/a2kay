@@ -16,8 +16,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from a2kay.conversion.base import ConversionError, ConversionResult
-from a2kay.conversion.engines import (
+from convert_md.base import ConversionError, ConversionResult
+from convert_md.engines import (
     DoclingEngine,
     Html2TextEngine,
     MarkitdownEngine,

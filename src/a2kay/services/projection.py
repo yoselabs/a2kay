@@ -22,12 +22,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.conversion import convert, render_stub_body
+from convert_md import convert
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.conversion.base import ConversionResult
+    from convert_md import ConversionResult
 
 # Sentinels delimiting the machine-exclusive managed body region (D5). Kept as
 # HTML comments so they are invisible in rendered Markdown (Obsidian, claude.ai)
@@ -45,6 +45,20 @@ def project(attachment_path: Path) -> ConversionResult:
     remote/worker projection backend replaces without the job knowing.
     """
     return convert(attachment_path)
+
+
+def render_stub_body(result: ConversionResult) -> str:
+    """Prepend an Obsidian-compatible warning callout when fidelity != high.
+
+    a2kay's presentation *policy* over convert-md's neutral result (ADR 0021):
+    the package grades fidelity; a2kay decides how a low-fidelity result reads in
+    the vault. Kept here (not in the package) so convert-md stays consumer-agnostic.
+    """
+    if result.fidelity == "high":
+        return result.body_markdown
+    lost = ", ".join(result.lost) if result.lost else "unknown"
+    callout = f"> [!warning] Conversion fidelity: {result.fidelity}\n> - Lost: {lost}\n"
+    return f"{callout}\n{result.body_markdown}"
 
 
 def render_region(result: ConversionResult) -> str:

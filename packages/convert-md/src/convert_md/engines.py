@@ -1,7 +1,7 @@
 """Conversion engines (ADR 0021 / R142).
 
 Each engine wraps one library, normalizes the output to Markdown, and grades
-fidelity via :mod:`a2kay.conversion.fidelity`. Heavy imports (docling/torch,
+fidelity via :mod:`convert_md.fidelity`. Heavy imports (docling/torch,
 pandoc, markitdown) live inside ``convert`` so importing this module is cheap —
 only the engine actually selected pays the import cost.
 
@@ -15,8 +15,8 @@ from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _pkg_version
 from typing import TYPE_CHECKING
 
-from a2kay.conversion.base import ConversionError, ConversionResult
-from a2kay.conversion.fidelity import grade
+from convert_md.base import ConversionError, ConversionResult
+from convert_md.fidelity import grade
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -55,7 +55,7 @@ class DoclingEngine:
         except ImportError as exc:  # pragma: no cover - dep is a hard dep
             raise ConversionError(f"docling unavailable: {exc}") from exc
         # Force CPU: the default MPS (Apple Metal) device crashes the rt_detr_v2
-        # layout model on float64, and a2kay's deploy target is headless/CPU anyway.
+        # layout model on float64, and headless/CPU is the typical deploy target anyway.
         opts = PdfPipelineOptions()
         opts.accelerator_options = AcceleratorOptions(device=AcceleratorDevice.CPU)
         converter = DocumentConverter(format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=opts)})

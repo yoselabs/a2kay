@@ -1,4 +1,4 @@
-"""Tests for opinionated conversion dispatch (ADR 0021 / R142)."""
+"""Opinionated conversion dispatch — mechanism (ADR 0021 / R142)."""
 
 from __future__ import annotations
 
@@ -7,20 +7,19 @@ from pathlib import Path
 
 import pypandoc
 import pytest
-from openpyxl import Workbook
-
-from a2kay.conversion import convert, fallback_chain_for, render_stub_body, select_engine
-from a2kay.conversion.base import ConversionResult
-from a2kay.conversion.engines import (
+from convert_md import (
     DoclingEngine,
     Html2TextEngine,
     MarkitdownEngine,
     OpenpyxlEngine,
     PandocEngine,
     TrafilaturaEngine,
+    convert,
+    fallback_chain_for,
+    grade,
+    select_engine,
 )
-from a2kay.conversion.fidelity import grade
-from a2kay.routers.entity import EntityRouter
+from openpyxl import Workbook
 
 
 def test_dispatch_table_primary_engines() -> None:
@@ -89,7 +88,7 @@ def test_html_converts_via_trafilatura_or_fallback(tmp_path: Path) -> None:
 
 def test_corrupt_docx_walks_to_fallback_engine(tmp_path: Path) -> None:
     # pandoc rejects a non-zip .docx; the dispatcher must walk to the markitdown
-    # fallback rather than failing outright (chain-walk-on-failure, task 11.5).
+    # fallback rather than failing outright (chain-walk-on-failure).
     bad = tmp_path / "broken.docx"
     bad.write_bytes(b"this is not a real docx zip but has readable text")
     result = convert(bad)
@@ -112,24 +111,6 @@ def test_fidelity_grade_partial_on_garbage() -> None:
 def test_fidelity_grade_high_on_clean_text() -> None:
     fidelity, _lost, _warnings = grade(markdown="# Clean\n\nA fine document.\n", source_size=120)
     assert fidelity == "high"
-
-
-def test_render_stub_body_prepends_callout() -> None:
-    partial = ConversionResult(body_markdown="content", engine="x@1", fidelity="partial", lost=["tables"])
-    rendered = render_stub_body(partial)
-    assert rendered.startswith("> [!warning] Conversion fidelity: partial")
-    assert "Lost: tables" in rendered
-
-
-def test_high_fidelity_body_unchanged() -> None:
-    high = ConversionResult(body_markdown="content", engine="x@1", fidelity="high")
-    assert render_stub_body(high) == "content"
-
-
-def test_no_reconvert_verb_on_entity_router() -> None:
-    verb_names = {fn.__name__ for fn in EntityRouter.tools}
-    assert "reconvert" not in verb_names
-    assert "convert_inline" not in verb_names
 
 
 def test_pdf_routes_to_docling_engine() -> None:

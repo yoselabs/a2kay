@@ -1,7 +1,7 @@
 .PHONY: bootstrap test cov lint typecheck a2lint check clean dev
 
 bootstrap:
-	uv sync --all-extras
+	uv sync
 
 dev: bootstrap
 
@@ -15,15 +15,15 @@ cov:
 	uv run coverage report
 
 lint:
-	uv run ruff check src tests
-	uv run ruff format --check src tests
+	uv run ruff check src tests packages
+	uv run ruff format --check src tests packages
 
 format:
-	uv run ruff format src tests
-	uv run ruff check --fix src tests
+	uv run ruff format src tests packages
+	uv run ruff check --fix src tests packages
 
 typecheck:
-	uv run ty check src
+	uv run ty check src packages/convert-md/src
 
 # a2kit's own architectural lint. Three static codes are disabled with reasons
 # (a2kit's AK### codes can't be inline-`# noqa`'d — ruff's parser rejects them).

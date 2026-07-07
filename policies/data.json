@@ -3,15 +3,8 @@
     "allowlist": {
       "pyproject_upper_bound": [
         { "name": "a2kit", "reason": "Sole-author substrate pinned as an editable local path; versions move together, no upper bound is meaningful." },
-        { "name": "docling", "reason": "PDF engine (2.x); typer cap overridden via uv override-dependencies so it coexists with a2kit. Tracks the latest opinionated pick (ADR 0021)." },
-        { "name": "torch", "reason": "Required by docling 2.x's ML layout models (transformers needs >=2.4); pulled in lockstep with docling, no semantic upper bound for v0.1." },
-        { "name": "markitdown", "reason": "Office/generic conversion engine; pre-1.0, tracked against the latest opinionated pick (ADR 0021)." },
-        { "name": "pypandoc-binary", "reason": "Bundles the pandoc binary; upgrade in lockstep with the docx pipeline." },
-        { "name": "python-pptx", "reason": "pptx speaker-notes pass; stable API, no upper bound needed for v0.1." },
-        { "name": "trafilatura", "reason": "HTML primary engine; opinionated default per ADR 0021/R142." },
-        { "name": "readability-lxml", "reason": "HTML fallback engine; stable, low-churn." },
-        { "name": "html2text", "reason": "HTML last-resort fallback; calendar-versioned, no semantic upper bound." },
-        { "name": "openpyxl", "reason": "xlsx fallback engine; stable API." }
+        { "name": "convert-md", "reason": "First-party workspace member (path-resolved via uv workspace); versions move together, no upper bound is meaningful. Owns the conversion deps (docling/pandoc/markitdown/…)." },
+        { "name": "torch", "reason": "Required by services/search/embed.py (local bge model, needs >=2.4) and transitively by docling in convert-md; pulled in lockstep, no semantic upper bound for v0.1." }
       ],
       "name_collision": [
         { "names": ["_migrate"], "reason": "Each DuckDB sidecar store (graph, audit) owns a distinct schema + migration; the parallel `_migrate` methods are intentional, not a missed shared helper." }

@@ -9,14 +9,35 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from a2kay.conversion.base import ConversionResult
+from convert_md import ConversionResult
+
+from a2kay.routers.entity import EntityRouter
 from a2kay.services.projection import (
     PROJECTION_END,
     PROJECTION_START,
     project,
     render_region,
+    render_stub_body,
     replace_region,
 )
+
+
+def test_render_stub_body_prepends_callout() -> None:
+    partial = ConversionResult(body_markdown="content", engine="x@1", fidelity="partial", lost=["tables"])
+    rendered = render_stub_body(partial)
+    assert rendered.startswith("> [!warning] Conversion fidelity: partial")
+    assert "Lost: tables" in rendered
+
+
+def test_high_fidelity_body_unchanged() -> None:
+    high = ConversionResult(body_markdown="content", engine="x@1", fidelity="high")
+    assert render_stub_body(high) == "content"
+
+
+def test_no_reconvert_verb_on_entity_router() -> None:
+    verb_names = {fn.__name__ for fn in EntityRouter.tools}
+    assert "reconvert" not in verb_names
+    assert "convert_inline" not in verb_names
 
 
 def test_replace_region_appends_when_absent() -> None:

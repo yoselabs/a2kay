@@ -21,6 +21,10 @@ resolution-markers = [
 ]
 
 [manifest]
+members = [
+    "a2kay",
+    "convert-md",
+]
 overrides = [{ name = "typer", specifier = ">=0.25,<1" }]
 
 [[package]]
@@ -41,28 +45,22 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "a2kit" },
+    { name = "convert-md" },
     { name = "croniter" },
-    { name = "docling" },
     { name = "duckdb" },
-    { name = "html2text" },
     { name = "httpx" },
     { name = "jsonschema" },
-    { name = "markitdown" },
-    { name = "openpyxl" },
     { name = "pydantic" },
-    { name = "pypandoc-binary" },
     { name = "python-frontmatter" },
-    { name = "python-pptx" },
     { name = "rapidfuzz" },
-    { name = "readability-lxml" },
     { name = "ruamel-yaml" },
     { name = "torch" },
-    { name = "trafilatura" },
+    { name = "transformers" },
     { name = "typer" },
     { name = "watchfiles" },
 ]
 
-[package.optional-dependencies]
+[package.dev-dependencies]
 dev = [
     { name = "pytest" },
     { name = "pytest-cov" },
@@ -73,31 +71,28 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "a2kit", editable = "../a2kit" },
+    { name = "convert-md", editable = "packages/convert-md" },
     { name = "croniter", specifier = ">=2,<7" },
-    { name = "docling", specifier = ">=2" },
     { name = "duckdb", specifier = ">=1.1,<2" },
-    { name = "html2text", specifier = ">=2025.4.15" },
     { name = "httpx", specifier = ">=0.27,<1" },
     { name = "jsonschema", specifier = ">=4.20,<5" },
-    { name = "markitdown", specifier = ">=0.0.2" },
-    { name = "openpyxl", specifier = ">=3.1.5" },
     { name = "pydantic", specifier = ">=2,<3" },
-    { name = "pypandoc-binary", specifier = ">=1.17" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8,<9" },
-    { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=5,<7" },
     { name = "python-frontmatter", specifier = ">=1.1,<2" },
-    { name = "python-pptx", specifier = ">=1.0.2" },
     { name = "rapidfuzz", specifier = ">=3.10,<4" },
-    { name = "readability-lxml", specifier = ">=0.8.4.1" },
     { name = "ruamel-yaml", specifier = ">=0.18,<1" },
-    { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.7,<1" },
     { name = "torch", specifier = ">=2.4" },
-    { name = "trafilatura", specifier = ">=1.9.0" },
-    { name = "ty", marker = "extra == 'dev'", specifier = ">=0.0.1a8" },
+    { name = "transformers", specifier = ">=4.40,<6" },
     { name = "typer", specifier = ">=0.25,<1" },
     { name = "watchfiles", specifier = ">=0.24,<2" },
 ]
-provides-extras = ["dev"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest", specifier = ">=8,<9" },
+    { name = "pytest-cov", specifier = ">=5,<7" },
+    { name = "ruff", specifier = ">=0.7,<1" },
+    { name = "ty", specifier = ">=0.0.1a8" },
+]
 
 [[package]]
 name = "a2kit"
@@ -667,6 +662,33 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/a2/61/f083b5ac52e505dfc1c624eafbf8c7589a0d7f32daa398d2e7590efa5fda/colorlog-6.10.1.tar.gz", hash = "sha256:eb4ae5cb65fe7fec7773c2306061a8e63e02efc2c72eba9d27b0fa23c94f1321", size = 17162, upload-time = "2025-10-16T16:14:11.978Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/6d/c1/e419ef3723a074172b68aaa89c9f3de486ed4c2399e2dbd8113a4fdcaf9e/colorlog-6.10.1-py3-none-any.whl", hash = "sha256:2d7e8348291948af66122cff006c9f8da6255d224e7cf8e37d8de2df3bad8c9c", size = 11743, upload-time = "2025-10-16T16:14:10.512Z" },
+]
+
+[[package]]
+name = "convert-md"
+version = "0.1.0"
+source = { editable = "packages/convert-md" }
+dependencies = [
+    { name = "docling" },
+    { name = "html2text" },
+    { name = "markitdown" },
+    { name = "openpyxl" },
+    { name = "pypandoc-binary" },
+    { name = "python-pptx" },
+    { name = "readability-lxml" },
+    { name = "trafilatura" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "docling", specifier = ">=2" },
+    { name = "html2text", specifier = ">=2025.4.15" },
+    { name = "markitdown", specifier = ">=0.0.2" },
+    { name = "openpyxl", specifier = ">=3.1.5" },
+    { name = "pypandoc-binary", specifier = ">=1.17" },
+    { name = "python-pptx", specifier = ">=1.0.2" },
+    { name = "readability-lxml", specifier = ">=0.8.4.1" },
+    { name = "trafilatura", specifier = ">=1.9.0" },
 ]
 
 [[package]]
