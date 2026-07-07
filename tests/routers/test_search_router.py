@@ -27,21 +27,21 @@ def _search_tool(app):
 
 
 def test_search_is_on_mcp_with_bare_name(tmp_path: Path) -> None:
-    app = build_app("t", vault_root=_vault(tmp_path), config_root=tmp_path / "cfg")
+    app = build_app("t", vault_root=_vault(tmp_path), config_root=tmp_path / "cfg", pack="k")
     tool = _search_tool(app)
     assert tool.name == "search", f"expected bare canonical name, got {tool.name}"
     assert "mcp" in tool.expose
 
 
 def test_router_count_respects_cap(tmp_path: Path) -> None:
-    app = build_app("t", vault_root=_vault(tmp_path), config_root=tmp_path / "cfg")
+    app = build_app("t", vault_root=_vault(tmp_path), config_root=tmp_path / "cfg", pack="k")
     slugs = {t.router.slug for t in app.tools()}
     assert "search" in slugs
     assert len(slugs) <= 6  # ADR 0015/0023 top-level router cap
 
 
 def test_lazy_build_then_search_returns_canonical_hit(tmp_path: Path) -> None:
-    app = build_app("t", vault_root=_vault(tmp_path), config_root=tmp_path / "cfg")
+    app = build_app("t", vault_root=_vault(tmp_path), config_root=tmp_path / "cfg", pack="k")
     router = _search_tool(app).router
     res = asyncio.run(router.search(query="token bucket burst traffic"))
     assert res.items, "expected hits from lazy-built index"
@@ -52,7 +52,7 @@ def test_lazy_build_then_search_returns_canonical_hit(tmp_path: Path) -> None:
 
 def test_reindex_makes_new_content_searchable(tmp_path: Path) -> None:
     vault = _vault(tmp_path)
-    app = build_app("t", vault_root=vault, config_root=tmp_path / "cfg")
+    app = build_app("t", vault_root=vault, config_root=tmp_path / "cfg", pack="k")
     search_router = _search_tool(app).router
     # build the index once (lazy)
     asyncio.run(search_router.search(query="anything"))
@@ -79,7 +79,7 @@ def _routers(app):
 
 
 def test_create_is_immediately_searchable_without_manual_reindex(tmp_path: Path) -> None:
-    app = build_app("t", vault_root=_vault(tmp_path), config_root=tmp_path / "cfg")
+    app = build_app("t", vault_root=_vault(tmp_path), config_root=tmp_path / "cfg", pack="k")
     search_router, entity = _routers(app)
     asyncio.run(search_router.search(query="warm the index"))  # lazy-build once
 
@@ -97,7 +97,7 @@ def test_create_is_immediately_searchable_without_manual_reindex(tmp_path: Path)
 
 
 def test_delete_removes_from_search(tmp_path: Path) -> None:
-    app = build_app("t", vault_root=_vault(tmp_path), config_root=tmp_path / "cfg")
+    app = build_app("t", vault_root=_vault(tmp_path), config_root=tmp_path / "cfg", pack="k")
     search_router, entity = _routers(app)
     asyncio.run(
         entity.create(

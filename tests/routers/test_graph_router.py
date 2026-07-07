@@ -21,7 +21,7 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphRouter]:
     layout = VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
     layout.scaffold_config()
     layout.ensure_derived()
-    install_bootstrap(layout)
+    install_bootstrap(layout, pack="k")
     ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
     ontology.load()
     graph = GraphStore.open(layout.graph_db)

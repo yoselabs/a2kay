@@ -20,7 +20,7 @@ from a2kay.mcp_resources import register_entity_resources
 
 
 def _app_and_components(tmp_path: Path) -> tuple[Any, Any]:
-    c = build_components("res-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c = build_components("res-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
     return app_from_components(c), c
 
 

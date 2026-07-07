@@ -1,0 +1,22 @@
+name: person
+file_pattern: People/{slug}/README.md
+template: person.md
+when_to_use: A person you collaborate with.
+shape: container
+fields:
+  - name: id
+    type: string
+    required: false
+  - name: title
+    type: string
+    required: true
+  - name: tags
+    type: list[string]
+    required: false
+allowed_relations:
+  - name: timeline
+    type: timeline
+    cardinality: 0..1
+  - name: artifact
+    type: artifact
+    cardinality: 0..n

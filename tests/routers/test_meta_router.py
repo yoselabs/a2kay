@@ -23,7 +23,7 @@ def _setup(tmp_path: Path) -> tuple[MetaRouter, EntityRouter, VaultLayout, Ontol
     layout = VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
     layout.scaffold_config()
     layout.ensure_derived()
-    install_bootstrap(layout)
+    install_bootstrap(layout, pack="k")
     ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
     ontology.load()
     graph = GraphStore.open(layout.graph_db)
@@ -76,7 +76,7 @@ def test_intro_pairs_each_kind_with_its_when_to_use(tmp_path: Path) -> None:
     meta, _e, _l, ontology, _g = _setup(tmp_path)
     out = _run(meta.intro(sections=["ontology"]))
     assert out.ontology is not None
-    assert len(out.ontology) == 9
+    assert len(out.ontology) == 10  # k pack = today's 9 kinds + company
     for kind in out.ontology:
         assert kind.when_to_use, f"{kind.name} missing when_to_use trigger"
         assert kind.when_to_use == ontology.get(kind.name).when_to_use

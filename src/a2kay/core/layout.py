@@ -100,6 +100,11 @@ class VaultLayout:
         return self.dot_a2kay / "jobs"
 
     @property
+    def pack_marker(self) -> Path:
+        """Descriptive record of the installed ontology pack(s) (ADR 0014 companion)."""
+        return self.dot_a2kay / "pack.yml"
+
+    @property
     def prompt_path(self) -> Path:
         return self.dot_a2kay / "prompt.md"
 

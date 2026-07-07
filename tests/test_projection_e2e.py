@@ -44,7 +44,7 @@ class _ServeContext:
 
 
 def test_projecting_create_fires_projection_job_and_fills_the_region(tmp_path: Path, monkeypatch: Any) -> None:
-    components = build_components("projection-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    components = build_components("projection-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
     app = app_from_components(components)
     runtime = build(app)
     layout = components.layout

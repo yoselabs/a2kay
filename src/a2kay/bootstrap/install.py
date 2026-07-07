@@ -1,13 +1,23 @@
-"""First-run bootstrap installer.
+"""First-run bootstrap installer (pack-aware).
 
-On instance init we copy the package's bootstrapped ontology + templates into
-the vault's portable ``.a2kay/{ontology,templates}/`` (ADR 0014) so the config
-travels with the vault. The package version is authoritative; user overrides
-sit on top.
+On instance init we copy a selected **ontology pack** into the vault's portable
+``.a2kay/{ontology,templates}/`` (ADR 0014) so the config travels with the vault.
+A pack is a self-contained bundle under ``bootstrap/packs/<name>/`` with a
+``pack.yml`` manifest (``name``, ``description``, optional ``extends``, ``kinds``),
+an ``ontology/`` dir of one ``*.yml`` per kind, and a ``templates/`` dir. Packs
+layer: ``k`` ``extends: kernel`` so a same-named kind in ``k`` overrides the
+kernel's and new kinds are added.
 
-The installer is idempotent: existing files are NOT overwritten by default.
-Use ``force=True`` to refresh the bootstrap pack (rare; the supported path is
-``ontology.update(type=...)``).
+Pack selection:
+- ``kernel`` (default) — the neutral, universal starter ontology.
+- ``k`` — Robin's flavor, layered over the kernel.
+- ``none`` — clean-slate: install zero kinds; the user builds ontology via
+  ``ontology.register``.
+
+The installer is idempotent: files that existed **before** this install run are
+NOT overwritten by default (a synced ``.a2kay/`` is authoritative). Within a
+single run, a later pack in the chain overrides an earlier one. Use ``force=True``
+to refresh the pack.
 """
 
 from __future__ import annotations
@@ -17,24 +27,24 @@ from importlib.resources import files
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from ruamel.yaml import YAML
+
 if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
 
-BOOTSTRAP_TYPE_NAMES: tuple[str, ...] = (
-    "note",
-    "project",
-    "research",
-    "adr",
-    "scoping_doc",
-    "timeline",
-    "artifact",
-    "person",
-    "profile",
-)
+# The clean-slate sentinel: install no kinds.
+NONE_PACK = "none"
+DEFAULT_PACK = "kernel"
+
+# Marker schema version (bump if the marker layout changes).
+_MARKER_VERSION = 1
 
 # Jobs shipped into a fresh vault's jobs dir (ADR 0016 / ADR 0024). Present on
-# install, but inert until the vault is trusted for jobs (the trust gate).
+# install (any non-``none`` pack), but inert until the vault is trusted for jobs
+# (the trust gate). Shared across packs — not pack-specific.
 BOOTSTRAP_JOB_NAMES: tuple[str, ...] = ("profile_regen", "intro_regen", "project_attachment")
+
+_yaml = YAML(typ="safe")
 
 
 def _bootstrap_root() -> Path:
@@ -42,55 +52,119 @@ def _bootstrap_root() -> Path:
     return Path(str(files("a2kay.bootstrap")))
 
 
+def _pack_dir(pack: str) -> Path:
+    return _bootstrap_root() / "packs" / pack
+
+
+def _load_manifest(pack: str) -> dict:
+    manifest_path = _pack_dir(pack) / "pack.yml"
+    if not manifest_path.exists():
+        raise ValueError(f"unknown ontology pack: {pack!r} (no {manifest_path})")
+    return _yaml.load(manifest_path.read_text(encoding="utf-8")) or {}
+
+
+def resolve_pack_chain(pack: str) -> list[str]:
+    """Resolve a pack's ``extends`` chain, base-first, ending with ``pack``.
+
+    Cycles and missing packs raise. ``none`` is not a real pack and must be
+    handled by the caller before calling this.
+    """
+    chain: list[str] = []
+    seen: set[str] = set()
+    current: str | None = pack
+    while current is not None:
+        if current in seen:
+            raise ValueError(f"cyclic pack extends chain at {current!r}")
+        seen.add(current)
+        manifest = _load_manifest(current)
+        chain.append(current)
+        current = manifest.get("extends")
+    chain.reverse()  # base-first so later packs override earlier ones
+    return chain
+
+
+def pack_kinds(pack: str) -> list[str]:
+    """The resolved kind names a pack installs (bases merged, later wins)."""
+    if pack == NONE_PACK:
+        return []
+    names: list[str] = []
+    for name in resolve_pack_chain(pack):
+        for kind in _load_manifest(name).get("kinds", []):
+            if kind not in names:
+                names.append(kind)
+    return names
+
+
+def _write_marker(layout: VaultLayout, installed: list[str]) -> None:
+    lines = [f"version: {_MARKER_VERSION}"]
+    if installed:
+        lines.append("installed:")
+        lines.extend(f"  - {name}" for name in installed)
+    else:
+        lines.append("installed: []")
+    layout.pack_marker.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def install_bootstrap(
     layout: VaultLayout,
     *,
+    pack: str = DEFAULT_PACK,
     force: bool = False,
 ) -> dict[str, list[str]]:
-    """Copy bundled ontology + templates into the vault's ``.a2kay/`` (ADR 0014).
+    """Copy the selected ontology pack into the vault's ``.a2kay/`` (ADR 0014).
 
-    Returns a dict of ``{"copied": [...], "skipped": [...]}`` listing
-    relative paths under ``.a2kay/``. A synced ``.a2kay/`` is authoritative:
-    pre-existing files are skipped unless ``force=True``.
+    Returns ``{"copied": [...], "skipped": [...]}`` of relative paths under
+    ``.a2kay/``. A synced ``.a2kay/`` is authoritative: files present before this
+    run are skipped unless ``force=True``. ``pack="none"`` installs nothing (still
+    writes the marker).
     """
     target_ontology = layout.ontology_dir
     target_templates = layout.templates_dir
-    target_ontology.mkdir(parents=True, exist_ok=True)
-    target_templates.mkdir(parents=True, exist_ok=True)
+    target_jobs = layout.jobs_dir
+    for d in (target_ontology, target_templates, target_jobs):
+        d.mkdir(parents=True, exist_ok=True)
 
-    src = _bootstrap_root()
+    if pack == NONE_PACK:
+        _write_marker(layout, [])
+        return {"copied": [], "skipped": []}
+
+    chain = resolve_pack_chain(pack)
+
+    # Build dest->src plan across the chain; later packs override earlier ones.
+    plan: dict[str, Path] = {}
+    for name in chain:
+        pack_dir = _pack_dir(name)
+        for yml in sorted((pack_dir / "ontology").glob("*.yml")):
+            plan[f"ontology/{yml.name}"] = yml
+        tpl_dir = pack_dir / "templates"
+        if tpl_dir.exists():
+            for md in sorted(tpl_dir.glob("*.md")):
+                plan[f"templates/{md.name}"] = md
+    jobs_src = _bootstrap_root() / "jobs"
+    for job in BOOTSTRAP_JOB_NAMES:
+        plan[f"jobs/{job}.py"] = jobs_src / f"{job}.py"
+
+    dest_dirs = {"ontology": target_ontology, "templates": target_templates, "jobs": target_jobs}
     copied: list[str] = []
     skipped: list[str] = []
-
-    for type_ in BOOTSTRAP_TYPE_NAMES:
-        yaml_src = src / "ontology" / f"{type_}.yml"
-        yaml_dst = target_ontology / f"{type_}.yml"
-        if yaml_dst.exists() and not force:
-            skipped.append(f"ontology/{type_}.yml")
+    for rel, src in plan.items():
+        subdir, filename = rel.split("/", 1)
+        dst = dest_dirs[subdir] / filename
+        if dst.exists() and not force:
+            skipped.append(rel)
         else:
-            shutil.copyfile(yaml_src, yaml_dst)
-            copied.append(f"ontology/{type_}.yml")
+            shutil.copyfile(src, dst)
+            copied.append(rel)
 
-        tpl_src = src / "templates" / f"{type_}.md"
-        tpl_dst = target_templates / f"{type_}.md"
-        if tpl_dst.exists() and not force:
-            skipped.append(f"templates/{type_}.md")
-        else:
-            shutil.copyfile(tpl_src, tpl_dst)
-            copied.append(f"templates/{type_}.md")
-
-    target_jobs = layout.jobs_dir
-    target_jobs.mkdir(parents=True, exist_ok=True)
-    for job in BOOTSTRAP_JOB_NAMES:
-        job_src = src / "jobs" / f"{job}.py"
-        job_dst = target_jobs / f"{job}.py"
-        if job_dst.exists() and not force:
-            skipped.append(f"jobs/{job}.py")
-        else:
-            shutil.copyfile(job_src, job_dst)
-            copied.append(f"jobs/{job}.py")
-
+    _write_marker(layout, chain)
     return {"copied": copied, "skipped": skipped}
 
 
-__all__ = ["BOOTSTRAP_JOB_NAMES", "BOOTSTRAP_TYPE_NAMES", "install_bootstrap"]
+__all__ = [
+    "BOOTSTRAP_JOB_NAMES",
+    "DEFAULT_PACK",
+    "NONE_PACK",
+    "install_bootstrap",
+    "pack_kinds",
+    "resolve_pack_chain",
+]

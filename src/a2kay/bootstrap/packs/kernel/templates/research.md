@@ -5,7 +5,7 @@ title: "{{ title }}"
 status: open
 opened: "{{ now }}"
 ---
-# R{{ id }} — {{ title }}
+# {{ title }}
 
 **Status:** open
 **Opened:** {{ now }}
