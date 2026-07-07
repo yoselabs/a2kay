@@ -211,6 +211,8 @@ def _to_yaml(schema: EntityType) -> dict[str, Any]:
         out["validation_overrides"] = dict(schema.validation_overrides)
     if schema.when_to_use:
         out["when_to_use"] = schema.when_to_use
+    if schema.default_strength is not None:
+        out["default_strength"] = schema.default_strength
     return out
 
 
@@ -285,6 +287,7 @@ def _from_yaml(raw: dict[str, Any]) -> EntityType:
         validation_overrides=dict(raw.get("validation_overrides") or {}),
         when_to_use=str(raw.get("when_to_use") or ""),
         supports_statements=bool(raw.get("supports_statements", False)),
+        default_strength=raw.get("default_strength"),
     )
     # Inject opted-in convention fields (statement-primitive) — single point for
     # both load and register/update (which route through here via _dict_to_schema).

@@ -37,7 +37,6 @@ import duckdb
 from a2kay.core import uri as kay_uri
 from a2kay.core.duckdb_sidecar import connect
 from a2kay.core.links import canonical_id
-from a2kay.core.typed_errors import ValidationError
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -62,15 +61,15 @@ def _type_id_anchor_uri(link_text: str) -> str | None:
         return None
 
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
-#: Whitelisted node columns a ``query`` ``where`` filter may target (lean-mcp-surface
-#: D-1). ``content_hash``/``uri`` are deliberately excluded — ``uri`` is served by
-#: ``read`` and ``content_hash`` is not a useful filter. ``projection_status``
-#: (attachment-projection D-2) joins the whitelist so the ``pending`` queue is
-#: enumerable via ``graph.query(where={projection_status: "pending"})``. Each key is
-#: also the physical node column name (the OKF wire key ``type`` maps to the ``type``
-#: column directly).
+#: Structural node columns a ``query`` ``where`` filter targets directly on the column
+#: (lean-mcp-surface D-1). ``content_hash``/``uri`` are deliberately excluded — ``uri``
+#: is served by ``read`` and ``content_hash`` is not a useful filter. ``projection_status``
+#: (attachment-projection D-2) is here so the ``pending`` queue is enumerable via
+#: ``graph.query(where={projection_status: "pending"})``. Each key is also the physical
+#: node column name. Any ``where`` key NOT in this set filters generically via
+#: ``node_prop`` (generic-node-properties D4) — new ontology fields never extend this set.
 _QUERY_WHERE_FIELDS: frozenset[str] = frozenset({"type", "id", "title", "path", "projection_status"})
 
 _SCHEMA_SQL = """
@@ -101,6 +100,19 @@ CREATE TABLE IF NOT EXISTS node_key (
     UNIQUE (node_uri, key)
 );
 CREATE INDEX IF NOT EXISTS node_key_by_key ON node_key(key);
+
+-- Generic node properties (generic-node-properties): one row per scalar frontmatter
+-- field (and one per element of a list field) that is NOT a structural column. Keyed
+-- by (key, value) so ``query where`` filters any ontology field without a schema
+-- change — the same generalization node_key gave resolution. Rebuilt with its node on
+-- every upsert; both key and value bind as parameters on the query path.
+CREATE TABLE IF NOT EXISTS node_prop (
+    node_uri TEXT NOT NULL,
+    key      TEXT NOT NULL,
+    value    TEXT NOT NULL,
+    UNIQUE (node_uri, key, value)
+);
+CREATE INDEX IF NOT EXISTS node_prop_by_kv ON node_prop(key, value);
 
 -- edge keyed by (source, type, target-or-pending-name) so pending and
 -- resolved variants of the same logical edge can coexist briefly during
@@ -146,6 +158,12 @@ class Node:
     # deletable in one indexed sweep on re-index, and so derived nodes can be excluded
     # from link resolution.
     derived_from: str | None = None
+    # Generic queryable properties (generic-node-properties), derived by the indexer
+    # from the entity's scalar/list frontmatter fields (structural fields excluded).
+    # A ``(key, value)`` pair per scalar; a list field is pre-expanded to one pair per
+    # element. Folded into ``node_prop`` on upsert like ``aliases`` into ``node_key``;
+    # NOT round-tripped on read.
+    props: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -235,6 +253,10 @@ class GraphStore:
         if "derived_from" not in cols:
             self._conn.execute("ALTER TABLE node ADD COLUMN derived_from TEXT")
         self._conn.execute("CREATE INDEX IF NOT EXISTS node_by_derived_from ON node(derived_from)")
+        # v8 → v9 (generic-node-properties): the node_prop table is created by _SCHEMA_SQL
+        # (IF NOT EXISTS). It is rebuildable from files, so an existing index gains the
+        # empty table and repopulates on the next reindex — no in-place data migration,
+        # mirroring node_key's introduction. Only the version bump records it.
         row = self._conn.execute("SELECT schema_version FROM schema_meta").fetchone()
         if row is None:
             self._conn.execute("INSERT INTO schema_meta (schema_version) VALUES (?)", [SCHEMA_VERSION])
@@ -284,6 +306,26 @@ class GraphStore:
         keys = [*node.aliases, *([node.legal_name] if node.legal_name else [])]
         for key in dict.fromkeys(k for k in keys if k):  # dedupe, drop empties
             self._conn.execute("INSERT INTO node_key (node_uri, key) VALUES (?, ?)", [node.uri, key])
+        # Rebuild this node's generic properties (generic-node-properties), same replace-all
+        # lifecycle as node_key so filtering stays in lockstep with the frontmatter.
+        self._conn.execute("DELETE FROM node_prop WHERE node_uri = ?", [node.uri])
+        for key, value in dict.fromkeys(node.props):  # dedupe exact (key, value) pairs
+            self._conn.execute("INSERT INTO node_prop (node_uri, key, value) VALUES (?, ?, ?)", [node.uri, key, value])
+
+    def set_prop(self, node_uri: str, key: str, value: str) -> None:
+        """Set a single generic property (generic-node-properties D5).
+
+        Replaces the node's rows for ``key`` with one ``(key, value)`` — the write path
+        for a derived value that is not an authored frontmatter field (e.g. a computed
+        ``basis``), callable after the initial upsert.
+        """
+        self._conn.execute("DELETE FROM node_prop WHERE node_uri = ? AND key = ?", [node_uri, key])
+        self._conn.execute("INSERT INTO node_prop (node_uri, key, value) VALUES (?, ?, ?)", [node_uri, key, value])
+
+    def props_for(self, uri: str) -> list[tuple[str, str]]:
+        """The ``(key, value)`` properties indexed for ``uri`` (for tests/introspection)."""
+        rows = self._conn.execute("SELECT key, value FROM node_prop WHERE node_uri = ? ORDER BY key, value", [uri]).fetchall()
+        return [(r[0], r[1]) for r in rows]
 
     def resolution_keys_for(self, uri: str) -> list[str]:
         """The resolution keys indexed for ``uri`` (kernel-identity), for tests/introspection."""
@@ -302,6 +344,7 @@ class GraphStore:
     def delete_node(self, uri: str) -> None:
         self._conn.execute("DELETE FROM node WHERE uri = ?", [uri])
         self._conn.execute("DELETE FROM node_key WHERE node_uri = ?", [uri])
+        self._conn.execute("DELETE FROM node_prop WHERE node_uri = ?", [uri])
 
     def delete_derived_from(self, subject_uri: str) -> None:
         """Drop every node derived from ``subject_uri`` and those nodes' outgoing edges.
@@ -318,6 +361,7 @@ class GraphStore:
             [subject_uri],
         )
         self._conn.execute("DELETE FROM node_key WHERE node_uri IN (SELECT uri FROM node WHERE derived_from = ?)", [subject_uri])
+        self._conn.execute("DELETE FROM node_prop WHERE node_uri IN (SELECT uri FROM node WHERE derived_from = ?)", [subject_uri])
         self._conn.execute("DELETE FROM node WHERE derived_from = ?", [subject_uri])
 
     def all_nodes(self) -> list[Node]:
@@ -364,22 +408,16 @@ class GraphStore:
     ) -> list[Node]:
         """Structured node query folding ``list_``/``contains``/``backlinks``/``outgoing``.
 
-        Compiles to PARAMETERIZED DuckDB — every value binds as a ``?`` placeholder;
-        no value or column name is ever string-interpolated into the SQL. ``where``
-        keys are whitelisted to node columns (:data:`_QUERY_WHERE_FIELDS`); an unknown
-        key raises :class:`ValidationError` with reason ``unknown_filter_field`` before
-        any SQL runs. All filters combine with logical ``AND``. The join shapes mirror
-        :meth:`contains` (parent), :meth:`backlinks` (backlinks_of), and
+        Compiles to PARAMETERIZED DuckDB — every value binds as a ``?`` placeholder.
+        A structural ``where`` key (:data:`_QUERY_WHERE_FIELDS`) filters on its physical
+        node column (the whitelisted name is safe to inline; the value binds). Any other
+        key filters generically via ``node_prop`` (generic-node-properties D4), with BOTH
+        the key and the value bound as parameters — no identifier is interpolated on that
+        path, and an unknown key simply matches the nodes that carry that property (none,
+        when no node does). All filters combine with logical ``AND``. The join shapes
+        mirror :meth:`contains` (parent), :meth:`backlinks` (backlinks_of), and
         :meth:`outgoing` (outgoing_of).
         """
-        if where:
-            for field_name in where:
-                if field_name not in _QUERY_WHERE_FIELDS:
-                    raise ValidationError(
-                        f"unknown_filter_field: {field_name}",
-                        details={"reason": "unknown_filter_field", "field": field_name, "allowed": sorted(_QUERY_WHERE_FIELDS)},
-                    )
-
         select = "SELECT n.uri, n.type, n.id, n.title, n.path, n.content_hash, n.projection_status, n.derived_from FROM node n"
         joins: list[str] = []
         clauses: list[str] = []
@@ -405,11 +443,17 @@ class GraphStore:
             clauses.append("n.type = ?")
             params.append(type_)
         for field_name, value in (where or {}).items():
-            # field_name is whitelist-checked above, so this identifier is safe to
-            # inline; the value still binds as a parameter. Each whitelisted wire key
-            # is also the physical node column name (``type`` → ``type`` directly).
-            clauses.append(f"n.{field_name} = ?")
-            params.append(value)
+            if field_name in _QUERY_WHERE_FIELDS:
+                # A structural key: the whitelisted name is a physical column, safe to
+                # inline; the value still binds as a parameter.
+                clauses.append(f"n.{field_name} = ?")
+                params.append(value)
+            else:
+                # A generic ontology property: filter via node_prop with BOTH key and
+                # value bound — no identifier is interpolated (generic-node-properties D4).
+                clauses.append("EXISTS (SELECT 1 FROM node_prop p WHERE p.node_uri = n.uri AND p.key = ? AND p.value = ?)")
+                params.append(field_name)
+                params.append(value)
 
         sql = select
         if joins:

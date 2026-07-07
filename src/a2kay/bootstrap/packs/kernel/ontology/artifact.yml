@@ -6,8 +6,12 @@ when_to_use: A produced deliverable (doc/deck) whose body is projected from a
 shape: leaf
 projection:
   source_role: source
+default_strength: documented
 fields:
   - name: title
+    type: string
+    required: false
+  - name: strength
     type: string
     required: false
   - name: aliases

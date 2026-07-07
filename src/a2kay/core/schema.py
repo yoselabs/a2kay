@@ -171,6 +171,11 @@ class EntityType:
     # the ontology store injects ``STATEMENTS_FIELD`` into ``fields`` at load/register;
     # the yml carries only this flag, never the nested block.
     supports_statements: bool = False
+    # Optional default evidence strength for entities of this kind
+    # (evidence-strength-and-basis D6): a known tier (``corroborated``/``documented``)
+    # assigned when an entity authors no ``strength`` of its own. ``None`` means the
+    # kind supplies no default. Only ``artifact`` declares one today.
+    default_strength: str | None = None
 
     def effective_shape(self) -> Shape:
         """The type's shape: the declared ``shape`` if set, else inferred from

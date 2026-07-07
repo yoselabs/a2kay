@@ -361,3 +361,30 @@ def test_statement_is_reachable_by_backlinks_of_its_about_target(tmp_path: Path)
         # query folds backlinks: the about edge makes the statement a backlink of robin.
         rows = store.query_nodes(backlinks_of="kay://entity/note/robin", limit=50, offset=0)
         assert _stmt_uri("employer") in {n.uri for n in rows}
+
+
+# --- generic node properties (generic-node-properties) ----------------------
+
+
+def test_scalar_frontmatter_field_becomes_queryable_property(tmp_path: Path) -> None:
+    _write(tmp_path / "Notes" / "n.md", "id: n\nkind: note\ncountry: Kazakhstan\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _schemas(), store)
+        rows = store.query_nodes(where={"country": "Kazakhstan"}, limit=50, offset=0)
+        assert {n.id for n in rows} == {"n"}
+
+
+def test_list_frontmatter_field_matches_any_member(tmp_path: Path) -> None:
+    _write(tmp_path / "Notes" / "n.md", "id: n\nkind: note\ntags:\n  - alpha\n  - beta\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _schemas(), store)
+        assert {n.id for n in store.query_nodes(where={"tags": "beta"}, limit=50, offset=0)} == {"n"}
+
+
+def test_structural_fields_are_not_stored_as_properties(tmp_path: Path) -> None:
+    _write(tmp_path / "Notes" / "n.md", "id: n\nkind: note\ntitle: Hello\ncountry: Turkey\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _schemas(), store)
+        keys = {k for k, _ in store.props_for("kay://entity/note/n")}
+        assert "country" in keys
+        assert keys.isdisjoint({"id", "type", "title", "path"})

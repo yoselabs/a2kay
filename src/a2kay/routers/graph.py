@@ -147,9 +147,11 @@ class GraphRouter(a2kit.Router):
         Folds the operator read verbs into one safe, parameterized filter: ``type``
         (as ``list_``), ``parent`` (children, as ``contains``), ``backlinks_of``
         (edge sources, as ``backlinks``), and ``outgoing_of`` (edge targets, as
-        ``contained_in``/``outgoing``). ``where`` filters on whitelisted node columns
-        only (``type``/``id``/``title``/``path``); an unknown key fails with
-        ``unknown_filter_field``. Entity refs (``type/id``) in ``parent``/
+        ``contained_in``/``outgoing``). ``where`` filters on any field: a structural
+        key (``type``/``id``/``title``/``path``/``projection_status``) filters on its
+        node column, any other key filters generically via ``node_prop``
+        (generic-node-properties); an unknown key simply matches nothing. Entity refs
+        (``type/id``) in ``parent``/
         ``backlinks_of``/``outgoing_of`` resolve to node URIs. Returns a paginated
         ``Page[EntitySummary]``.
         """

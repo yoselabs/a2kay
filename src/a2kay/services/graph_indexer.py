@@ -233,6 +233,7 @@ def index_vault(
                 projection_status=projection_status,
                 legal_name=legal_name,
                 aliases=aliases,
+                props=_frontmatter_props(doc.frontmatter),
             ),
         )
         nodes_upserted += 1
@@ -324,6 +325,40 @@ def _index_edges_for(
             pending += 1
 
     return edges, pending
+
+
+# Frontmatter fields NOT projected into node_prop (generic-node-properties D3): the
+# structural fields already held as node columns, and the nested ``statements`` block
+# (reified separately, not a scalar). Every other scalar/list-of-scalar field becomes a
+# generic queryable property.
+_PROP_SKIP_FIELDS = frozenset({"id", "type", "title", "path", "projection_status", "statements"})
+
+_PROP_SCALARS = (str, int, float, bool)
+
+
+def _frontmatter_props(fm: dict[str, Any]) -> tuple[tuple[str, str], ...]:
+    """Project a node's scalar/list-of-scalar frontmatter into ``(key, value)`` prop pairs.
+
+    Skips structural fields and ``statements`` (D3), ``None``/empty values, and nested
+    objects. A list field is expanded to one pair per scalar element, so a membership
+    filter (``where={tags: "x"}``) matches. Values are stringified (the prop store is
+    text, matching the query wire).
+    """
+    props: list[tuple[str, str]] = []
+    for key, value in fm.items():
+        if key in _PROP_SKIP_FIELDS or value is None:
+            continue
+        if isinstance(value, _PROP_SCALARS):
+            text = str(value).strip()
+            if text:
+                props.append((key, text))
+        elif isinstance(value, list):
+            for item in value:
+                if isinstance(item, _PROP_SCALARS) and item not in (None, ""):
+                    text = str(item).strip()
+                    if text:
+                        props.append((key, text))
+    return tuple(props)
 
 
 @dataclass(frozen=True)

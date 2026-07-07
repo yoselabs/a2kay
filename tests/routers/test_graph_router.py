@@ -5,11 +5,8 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-import pytest
-
 from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core.layout import VaultLayout
-from a2kay.core.typed_errors import ValidationError
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.graph_store import GraphStore
@@ -128,11 +125,12 @@ def test_query_where_filters_by_title(tmp_path: Path) -> None:
     assert {it.id for it in page.items} == {"300"}
 
 
-def test_query_unknown_where_field_rejected(tmp_path: Path) -> None:
+def test_query_unknown_where_field_matches_nothing(tmp_path: Path) -> None:
+    """generic-node-properties: an unknown key filters via node_prop and returns nothing
+    when no node carries it, rather than raising."""
     _, graph = _setup(tmp_path)
-    with pytest.raises(ValidationError) as exc:
-        _run(graph.query(where={"secret": "x"}))
-    assert exc.value.details["reason"] == "unknown_filter_field"
+    page = _run(graph.query(where={"secret": "x"}))
+    assert page.items == []
 
 
 def test_query_paginates(tmp_path: Path) -> None:
