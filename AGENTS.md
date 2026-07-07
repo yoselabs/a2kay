@@ -61,3 +61,31 @@ Read the shelf's `AGENTS.md` + `constitution.md` before contributing to it.
   consumer pulls it). Improving a shelf piece improves every consumer.
 - **Consider it every time** you create something new or fix a quirk: is this the product, or substrate
   the shelf should own? Prefer small, ownable pieces. Make micro-software.
+
+### How to interact — the mechanics
+
+- **Consume — git + tag, never a committed path.** Pin each piece in `pyproject.toml`
+  `[tool.uv.sources]`; `uv.lock` records the exact commit so a2kay builds anywhere.
+  ```toml
+  anyllm = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/anyllm", tag = "anyllm-v0.1.0" }
+  ```
+  **Upgrade** = point at a newer tag, then `uv lock`. Old tags are never deleted, so pulling a new
+  version is always opt-in — a shelf change can never silently break a2kay. Canonical consume steps +
+  the directive live in the shelf's `docs/consuming-the-shelf.md`.
+
+- **Co-develop locally — uncommitted path override only.** To edit a shelf package and a2kay in one
+  loop, override the source to a local path **without committing it**, then revert to the tag before
+  you commit. Never commit a `{ path = … }` source — it ties a2kay to one filesystem. (The exact
+  override ergonomics are still being finalized; see the shelf's `CLAUDE.md` → "Still open".)
+
+- **Contribute back — promote, don't fork.** When a2kay writes substrate a *second* consumer would want
+  (Article VII; rule-of-three), graduate it instead of keeping a private copy:
+  1. Extract it behind a stable capability into `packages/<name>/` in the shelf, with its boundary test
+     (the piece must not import any consumer app) and a contract born `candidate` (inert until earned).
+  2. Cut a namespaced tag `<name>-vX.Y.Z` in the shelf and push.
+  3. Repoint a2kay: add the git+tag source, delete the in-repo copy, keep the tests green.
+  4. A breaking change ships its migration in the *same* change; never delete an old tag.
+
+  The four entry paths (new · build-with-shelf-in-mind · promote-existing · wrap-OSS) and the judgment
+  layer live in the shelf mission `docs/missions/onboarding-new-micro-software.md` (runbook forthcoming),
+  gated by constitution Articles V–VIII.
