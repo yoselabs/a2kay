@@ -24,6 +24,8 @@ from typing import TYPE_CHECKING
 
 from convert_md import convert
 
+from a2kay.core import managed_region as mr
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -88,34 +90,24 @@ def _neutralize_sentinels(content: str) -> str:
 
 
 def replace_region(body: str, region_content: str) -> str:
-    """Replace the managed projection region in ``body`` with ``region_content``.
+    """Replace the managed projection region in ``body`` with ``region_content`` (D5).
 
-    Idempotent + prose-preserving (D5):
+    Idempotent + prose-preserving: an existing ``PROJECTION_START … PROJECTION_END``
+    region has its contents replaced in place (prose above/below untouched); with no
+    region yet, one is appended after the existing prose. Sentinels embedded in the
+    converted content are neutralized first, so the region always has exactly one pair
+    and a double projection (reactive + backstop) is safe by construction.
 
-    - If ``body`` already contains a ``PROJECTION_START … PROJECTION_END`` region,
-      its *contents* are replaced in place; everything outside the sentinels
-      (human prose above and below) is left byte-for-byte intact.
-    - If there is no region yet, one is appended after the existing prose.
-
-    Any sentinel embedded in ``region_content`` itself is neutralized first, so the
-    region always has exactly one start/end pair and cannot be corrupted by converted
-    content that happens to contain the marker.
-
-    Re-running with the same ``region_content`` yields identical output (the region
-    is replaced, never stacked), so a double projection (reactive + backstop) is
-    safe by construction.
+    The structural machinery is the marker-agnostic :func:`a2kay.core.managed_region.replace_region`
+    primitive; a2kay supplies its own sentinels + escape policy here.
     """
-    block = f"{PROJECTION_START}\n{_neutralize_sentinels(region_content).rstrip(chr(10))}\n{PROJECTION_END}"
-    start = body.find(PROJECTION_START)
-    end = body.find(PROJECTION_END)
-    if start != -1 and end != -1 and end > start:
-        before = body[:start]
-        after = body[end + len(PROJECTION_END) :]
-        return f"{before}{block}{after}"
-    # No region yet: append after the existing prose, separated by a blank line.
-    if body == "":
-        return f"{block}\n"
-    return f"{body.rstrip(chr(10))}\n\n{block}\n"
+    return mr.replace_region(
+        body,
+        region_content,
+        start_marker=PROJECTION_START,
+        end_marker=PROJECTION_END,
+        escape=_neutralize_sentinels,
+    )
 
 
 __all__ = [

@@ -32,6 +32,7 @@ both sightings side by side to see that the shared core is trivial.
 |---|---|---|---|
 | `atomic-write` | `a2kay.core.atomic_io.atomic_write_text` | partial writes / crash-torn files (tempfile → fsync → `os.replace`) | `core/frontmatter_io.py:write` · `services/ontology_store.py:_persist` |
 | `DuckDBSidecar` | `a2kay.core.duckdb_sidecar.connect` | DuckDB connect boilerplate (target normalize · mkdir parent · `":memory:"` passthrough) | `services/graph_store.py:open` · `services/audit_store.py:open` · `services/search/index.py:open` · `services/jobs/history.py:open` |
+| `managed-region` | `a2kay.core.managed_region.replace_region` | idempotent, prose-preserving machine-owned block between markers (direnv/terraform pattern) | `services/projection.py:replace_region` |
 
 `atomic-write` was **born now** (bug ① — `ontology_store._persist` truncated a type definition on a
 mid-write crash) and has since reached 2 confirmed sites, so it is a settled T0 primitive rather than
@@ -42,9 +43,7 @@ needs them, since packages may not import `a2kay.*`).
 
 ## BORN NOW (extract on first real use — not yet built)
 
-| primitive | stop caring about | justification | target site |
-|---|---|---|---|
-| `managed-region` | idempotent sentinel-delimited block (write / neutralize) | deep + obvious external reuse (direnv/terraform-style managed sections) | `services/projection.py` |
+*(empty — `atomic-write` and `managed-region` both graduated to PROMOTED.)*
 
 ## SHELVED (count = 2 — watched, not extracted)
 

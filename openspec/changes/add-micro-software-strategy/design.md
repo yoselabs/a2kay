@@ -109,6 +109,7 @@ before a second consumer exists is itself a premature boundary (it complicates a
 | `git_porcelain` | T1 | in-repo | `GitError` (one import) | **#1 candidate** — a 2nd git-backed-vault consumer + own its error type |
 | `duckdb_sidecar` | T0 | in-repo | none (stdlib + `duckdb`) | a 2nd consumer, or a `packages/*` member needs DuckDB |
 | `atomic_io` | T0 | in-repo | none (stdlib) | a 2nd consumer, or the `mdfile` package needs it |
+| `managed_region` | T0 | in-repo | none (stdlib) | a 2nd consumer (direnv/terraform-style managed-block user) |
 
 The rule of thumb: **let the second consumer pull the module out.** Until then, in-repo is the honest
 home, and the simplification is already banked.
