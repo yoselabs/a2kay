@@ -1,17 +1,13 @@
-"""LLM adapter safety rules + provider selection (llm-adapter / ADR 0019)."""
+"""anyllm adapter safety rules — the two shipped backends."""
 
 from __future__ import annotations
 
 import subprocess
-from pathlib import Path
 
 import httpx
 import pytest
-
-from a2kay.core.typed_errors import LLMError, NoProviderError
-from a2kay.services.llm import anthropic_api, select_provider
-from a2kay.services.llm.anthropic_api import AnthropicApiAdapter
-from a2kay.services.llm.claude_code_cli import ClaudeCodeCliAdapter, build_argv, child_env
+from anyllm import AnthropicApiAdapter, ClaudeCodeCliAdapter, anthropic_api, build_argv, child_env
+from anyllm.errors import AnyLLMError
 
 
 def _ok_response() -> httpx.Response:
@@ -53,7 +49,7 @@ def test_retries_retryable_status_then_succeeds(monkeypatch: pytest.MonkeyPatch)
 
 def test_does_not_retry_non_retryable_status(monkeypatch: pytest.MonkeyPatch) -> None:
     state = _install_sequence(monkeypatch, [httpx.Response(401, text="bad key"), _ok_response()])
-    with pytest.raises(LLMError):
+    with pytest.raises(AnyLLMError):
         AnthropicApiAdapter(api_key="k").complete("hi")
     assert state["calls"] == 1  # 401 is not retried
 
@@ -61,7 +57,7 @@ def test_does_not_retry_non_retryable_status(monkeypatch: pytest.MonkeyPatch) ->
 def test_raises_after_exhausting_budget(monkeypatch: pytest.MonkeyPatch) -> None:
     seq = [httpx.Response(503, text="overloaded")] * anthropic_api._MAX_ATTEMPTS
     state = _install_sequence(monkeypatch, seq)
-    with pytest.raises(LLMError) as exc:
+    with pytest.raises(AnyLLMError) as exc:
         AnthropicApiAdapter(api_key="k").complete("hi")
     assert state["calls"] == anthropic_api._MAX_ATTEMPTS
     assert exc.value.retryable is True
@@ -104,7 +100,7 @@ def test_complete_fails_loud_on_nonzero(monkeypatch: pytest.MonkeyPatch) -> None
         return subprocess.CompletedProcess(args=[], returncode=1, stdout="", stderr="credit exhausted")
 
     monkeypatch.setattr(subprocess, "run", _fake_run)
-    with pytest.raises(LLMError) as exc:
+    with pytest.raises(AnyLLMError) as exc:
         adapter.complete("hi", model="m")
     assert "exited 1" in str(exc.value)
 
@@ -124,32 +120,12 @@ def test_complete_fails_on_non_json(monkeypatch: pytest.MonkeyPatch) -> None:
     adapter = ClaudeCodeCliAdapter()
     monkeypatch.setattr(adapter, "available", lambda: True)
     monkeypatch.setattr(subprocess, "run", lambda *_a, **_k: subprocess.CompletedProcess([], 0, "not json", ""))
-    with pytest.raises(LLMError):
+    with pytest.raises(AnyLLMError):
         adapter.complete("hi")
 
 
 def test_missing_cli_raises_before_running(monkeypatch: pytest.MonkeyPatch) -> None:
     adapter = ClaudeCodeCliAdapter()
     monkeypatch.setattr(adapter, "available", lambda: False)
-    with pytest.raises(LLMError):
+    with pytest.raises(AnyLLMError):
         adapter.complete("hi")
-
-
-def test_select_provider_default_is_claude_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # no registry → default provider; force it "available"
-    monkeypatch.setattr("a2kay.services.llm.claude_code_cli.shutil.which", lambda _n: "/usr/local/bin/claude")
-    adapter = select_provider(tmp_path / "registry.yml")
-    assert adapter.name == "claude-code-cli"
-
-
-def test_select_provider_unknown_raises(tmp_path: Path) -> None:
-    reg = tmp_path / "registry.yml"
-    reg.write_text("llm:\n  provider: made-up\n", encoding="utf-8")
-    with pytest.raises(NoProviderError):
-        select_provider(reg)
-
-
-def test_select_provider_unavailable_raises(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("a2kay.services.llm.claude_code_cli.shutil.which", lambda _n: None)
-    with pytest.raises(NoProviderError):
-        select_provider(tmp_path / "registry.yml")

@@ -106,6 +106,7 @@ before a second consumer exists is itself a premature boundary (it complicates a
 | module | tier | stage | last a2kay coupling | graduation gate |
 |---|---|---|---|---|
 | `convert_md` | T1 | **package** ✓ | none (AST-guarded) | — (already graduated; the reference) |
+| `anyllm` | T1 | **package** ✓ | none (AST-guarded) | — (graduated; a2kay keeps a registry+error-translation seam) |
 | `git_porcelain` | T1 | in-repo | `GitError` (one import) | **#1 candidate** — a 2nd git-backed-vault consumer + own its error type |
 | `duckdb_sidecar` | T0 | in-repo | none (stdlib + `duckdb`) | a 2nd consumer, or a `packages/*` member needs DuckDB |
 | `atomic_io` | T0 | in-repo | none (stdlib) | a 2nd consumer, or the `mdfile` package needs it |
@@ -119,7 +120,7 @@ home, and the simplification is already banked.
 | candidate | tier | verdict | why | evidence |
 |---|---|---|---|---|
 | convert-md | T1 | **build · reuse** | cross-vendor fallback + model-free fidelity grade ship nowhere; Docling loses both + forces torch | prior-art agent + sources |
-| anyllm | T1 | **build · reuse** | litellm can't cover `claude -p` subscription path & is heavy; reject | prior-art agent + sources |
+| anyllm | T1 | **build · reuse** ✓ graduated | 2 proven backends (claude -p + api) → `packages/anyllm/`; a2kay keeps a registry+translation seam | `extract-anyllm` |
 | anyembed | T1 | **build · reuse** | no lib unifies in-process-local torch + API; litellm=API-only, s-transformers=local-only | prior-art agent + sources |
 | vectorstore | T1 | **keep + wrap** | keep DuckDB (one-engine invariant); RRF is 6 trivial lines; lancedb is the pre-committed migration trigger at ~10⁵ chunks | prior-art agent + sources |
 | mdfile | T1 | **build · simplify** | atomic-write + canonical-hash if-match exist nowhere; `python-frontmatter` regresses (strips comments, re-sorts keys) | prior-art agent |

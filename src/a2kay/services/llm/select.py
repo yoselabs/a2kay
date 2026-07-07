@@ -1,4 +1,9 @@
-"""Provider selection from machine-local registry.yml (ADR 0019).
+"""Provider selection — a2kay's registry policy over the `anyllm` package (ADR 0019).
+
+The adapters + factory live in `anyllm`; a2kay owns two things here: reading its
+machine-local ``registry.yml`` (config policy) and translating `anyllm`'s
+``AnyLLMError`` into a2kay's typed errors at the seam (so the error dispatcher and
+`ctx.llm` callers keep seeing ``NoProviderError`` / ``LLMError``).
 
 registry.yml ``llm:`` shape (all optional; default provider is claude-code-cli)::
 
@@ -10,17 +15,18 @@ registry.yml ``llm:`` shape (all optional; default provider is claude-code-cli):
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
+from anyllm import AnyLLMError, LLMAdapter, build_adapter
+from anyllm.select import DEFAULT_PROVIDER
 from ruamel.yaml import YAML
 
-from a2kay.core.typed_errors import NoProviderError
-from a2kay.services.llm.anthropic_api import AnthropicApiAdapter
-from a2kay.services.llm.base import LLMAdapter
-from a2kay.services.llm.claude_code_cli import ClaudeCodeCliAdapter
+from a2kay.core.typed_errors import LLMError, NoProviderError
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _yaml = YAML(typ="safe")
-_DEFAULT_PROVIDER = "claude-code-cli"
 
 
 def _read_llm_config(registry_path: Path) -> dict:
@@ -31,26 +37,32 @@ def _read_llm_config(registry_path: Path) -> dict:
     return dict(llm) if isinstance(llm, dict) else {}
 
 
+class _A2kayLLMAdapter:
+    """Wrap an `anyllm` adapter, translating ``AnyLLMError`` → a2kay ``LLMError``."""
+
+    def __init__(self, inner: LLMAdapter) -> None:
+        self._inner = inner
+        self.name = inner.name
+
+    def complete(self, prompt: str, *, model: str | None = None) -> str:
+        try:
+            return self._inner.complete(prompt, model=model)
+        except AnyLLMError as exc:
+            raise LLMError(str(exc), retryable=exc.retryable, hint=exc.hint) from exc
+
+    def available(self) -> bool:
+        return self._inner.available()
+
+
 def select_provider(registry_path: Path) -> LLMAdapter:
-    """Return the configured adapter. Raises NoProviderError if it is unusable."""
+    """Return the configured adapter (a2kay registry policy). Raises NoProviderError if unusable."""
     cfg = _read_llm_config(registry_path)
-    provider = str(cfg.get("provider") or _DEFAULT_PROVIDER)
-
-    if provider == "anthropic-api":
-        raw = cfg.get("anthropic_api")
-        api_cfg: dict = raw if isinstance(raw, dict) else {}
-        adapter: LLMAdapter = AnthropicApiAdapter(api_key_env=str(api_cfg.get("api_key_env", "ANTHROPIC_API_KEY")))
-    elif provider == "claude-code-cli":
-        adapter = ClaudeCodeCliAdapter()
-    else:
-        raise NoProviderError(f"unknown LLM provider: {provider!r}", hint="use claude-code-cli or anthropic-api")
-
-    if not adapter.available():
-        raise NoProviderError(
-            f"LLM provider {provider!r} is configured but not usable on this machine",
-            hint="install the CLI or set the API key",
-        )
-    return adapter
+    provider = str(cfg.get("provider") or DEFAULT_PROVIDER)
+    try:
+        inner = build_adapter(provider, cfg)
+    except AnyLLMError as exc:
+        raise NoProviderError(str(exc), hint=exc.hint) from exc
+    return _A2kayLLMAdapter(inner)
 
 
 __all__ = ["select_provider"]

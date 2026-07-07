@@ -14,7 +14,7 @@ import os
 import shutil
 import subprocess
 
-from a2kay.core.typed_errors import LLMError
+from anyllm.errors import AnyLLMError
 
 _CLI = "claude"
 
@@ -42,7 +42,7 @@ class ClaudeCodeCliAdapter:
 
     def complete(self, prompt: str, *, model: str | None = None) -> str:
         if not self.available():
-            raise LLMError("claude CLI not found on PATH", retryable=False, hint="install Claude Code or pick another provider")
+            raise AnyLLMError("claude CLI not found on PATH", retryable=False, hint="install Claude Code or pick another provider")
         argv = build_argv(prompt, model)
         try:
             proc = subprocess.run(
@@ -53,13 +53,13 @@ class ClaudeCodeCliAdapter:
                 env=child_env(),
             )
         except OSError as exc:  # pragma: no cover - exec failure
-            raise LLMError(f"failed to invoke claude CLI: {exc}", retryable=False) from exc
+            raise AnyLLMError(f"failed to invoke claude CLI: {exc}", retryable=False) from exc
         if proc.returncode != 0:
             # Fail loud — do NOT retry against the billed API.
-            raise LLMError(
+            raise AnyLLMError(
                 f"claude CLI exited {proc.returncode}: {proc.stderr.strip()[:300]}",
                 retryable=False,
-                hint="check `claude` auth / subscription credit; a2kay will not fall back to the API",
+                hint="check `claude` auth / subscription credit; this adapter never falls back to the billed API",
             )
         return _parse_result(proc.stdout)
 
@@ -69,10 +69,10 @@ def _parse_result(stdout: str) -> str:
     try:
         payload = json.loads(stdout)
     except json.JSONDecodeError as exc:
-        raise LLMError(f"claude CLI returned non-JSON output: {stdout[:200]!r}", retryable=False) from exc
+        raise AnyLLMError(f"claude CLI returned non-JSON output: {stdout[:200]!r}", retryable=False) from exc
     if isinstance(payload, dict) and isinstance(payload.get("result"), str):
         return payload["result"]
-    raise LLMError(f"claude CLI JSON lacked a string `result`: {payload!r}"[:300], retryable=False)
+    raise AnyLLMError(f"claude CLI JSON lacked a string `result`: {payload!r}"[:300], retryable=False)
 
 
 __all__ = ["ClaudeCodeCliAdapter", "build_argv", "child_env"]

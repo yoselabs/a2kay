@@ -11,7 +11,7 @@ import time
 
 import httpx
 
-from a2kay.core.typed_errors import LLMError
+from anyllm.errors import AnyLLMError
 
 _API_URL = "https://api.anthropic.com/v1/messages"
 _API_VERSION = "2023-06-01"
@@ -54,7 +54,7 @@ class AnthropicApiAdapter:
     def complete(self, prompt: str, *, model: str | None = None) -> str:
         key = self._key()
         if not key:
-            raise LLMError(
+            raise AnyLLMError(
                 f"no Anthropic API key (env {self._api_key_env})",
                 retryable=False,
                 hint="set the key or configure another provider",
@@ -71,7 +71,7 @@ class AnthropicApiAdapter:
                 resp = httpx.post(_API_URL, headers=headers, json=body, timeout=120.0)
             except httpx.HTTPError as exc:
                 if last:
-                    raise LLMError(f"Anthropic API request failed: {exc}", retryable=True) from exc
+                    raise AnyLLMError(f"Anthropic API request failed: {exc}", retryable=True) from exc
                 _sleep(_backoff(attempt, None))
                 continue
             if resp.status_code == 200:
@@ -80,9 +80,9 @@ class AnthropicApiAdapter:
             if retryable and not last:
                 _sleep(_backoff(attempt, resp))
                 continue
-            raise LLMError(f"Anthropic API {resp.status_code}: {resp.text[:300]}", retryable=retryable)
+            raise AnyLLMError(f"Anthropic API {resp.status_code}: {resp.text[:300]}", retryable=retryable)
         # unreachable: the loop either returns or raises on the final attempt
-        raise LLMError("Anthropic API: retry budget exhausted", retryable=True)
+        raise AnyLLMError("Anthropic API: retry budget exhausted", retryable=True)
 
 
 def _extract_text(payload: dict) -> str:
@@ -91,7 +91,7 @@ def _extract_text(payload: dict) -> str:
         text = "".join(b.get("text", "") for b in blocks if isinstance(b, dict) and b.get("type") == "text")
         if text:
             return text
-    raise LLMError(f"Anthropic API response lacked text content: {payload!r}"[:300], retryable=False)
+    raise AnyLLMError(f"Anthropic API response lacked text content: {payload!r}"[:300], retryable=False)
 
 
 __all__ = ["AnthropicApiAdapter"]

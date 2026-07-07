@@ -30,10 +30,11 @@ from a2kay.routers.responses import (
 )
 
 if TYPE_CHECKING:
+    from anyllm import LLMAdapter
+
     from a2kay.routers.entity import EntityRouter
     from a2kay.routers.graph import GraphRouter
     from a2kay.routers.meta import MetaRouter
-    from a2kay.services.llm.base import LLMAdapter
 
 
 def _run(coro: Any) -> Any:
