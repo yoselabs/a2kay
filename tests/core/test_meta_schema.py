@@ -164,3 +164,17 @@ def test_nested_bad_subfield_token_rejected() -> None:
         },
     )
     assert reasons and any("flurb" in r for r in reasons)
+
+
+def test_supports_statements_flag_accepted() -> None:
+    assert (
+        validate_type_definition(
+            {"name": "company", "file_pattern": "Companies/{id}-{slug}/README.md", "when_to_use": "x", "supports_statements": True}
+        )
+        == []
+    )
+
+
+def test_supports_statements_non_boolean_rejected() -> None:
+    reasons = validate_type_definition({"name": "bad", "file_pattern": "Bad/{slug}.md", "when_to_use": "x", "supports_statements": "yes"})
+    assert reasons and any("supports_statements" in r for r in reasons)

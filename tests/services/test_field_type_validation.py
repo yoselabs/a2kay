@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import datetime
 
-from a2kay.core.schema import EntityType, FieldSpec
+from a2kay.core.schema import EntityType, FieldSpec, apply_conventions
 from a2kay.services.validation import ValidationService
 
 
@@ -124,3 +124,26 @@ def test_nested_wellformed_value_is_clean() -> None:
     fm = {"statements": [{"content": "Robin's employer", "link": "[[Robin]]", "evidence": ["[[scan]]"]}]}
     r = _svc_statements().validate_entity("company", fm, "")
     assert r.severity is None
+
+
+# --- statement primitive (statement-primitive) --------------------------------
+
+
+def _svc_supports_statements() -> ValidationService:
+    schema = apply_conventions(EntityType(name="company", file_pattern="Companies/{id}-{slug}/README.md", supports_statements=True))
+    return ValidationService(schemas={"company": schema})
+
+
+def test_statements_wellformed_is_clean() -> None:
+    fm = {"statements": [{"content": "Fabrikam is a Acme client", "link": "[[fabrikam]]", "evidence": ["[[scan]]"]}]}
+    assert _svc_supports_statements().validate_entity("company", fm, "").severity is None
+
+
+def test_statements_missing_content_warns() -> None:
+    r = _svc_supports_statements().validate_entity("company", {"statements": [{"link": "[[x]]"}]}, "")
+    assert r.severity == "warn"
+    assert "type_coerce" in _checks(r)
+
+
+def test_no_statements_is_clean() -> None:
+    assert _svc_supports_statements().validate_entity("company", {"title": "X"}, "").severity is None

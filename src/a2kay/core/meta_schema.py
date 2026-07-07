@@ -64,6 +64,9 @@ META_SCHEMA: dict[str, Any] = {
         # Optional declared file shape (shape-and-convert). When present it MUST be
         # a known token; absence means "infer from file_pattern".
         "shape": {"enum": ["leaf", "container"]},
+        # Opt-in to the canonical statements field (statement-primitive). Boolean flag;
+        # the ontology store injects the field, so no nested block is declared here.
+        "supports_statements": {"type": "boolean"},
         # Optional projection declaration (attachment-projection D-1). When present
         # it MUST be a well-formed object; the only recognized property is the
         # optional string ``source_role`` (the attachment role that feeds the body).

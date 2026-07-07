@@ -24,7 +24,7 @@ from ruamel.yaml import YAML
 
 from a2kay.core.atomic_io import atomic_write_text
 from a2kay.core.meta_schema import validate_type_definition
-from a2kay.core.schema import EntityType, FieldSpec, ProjectionSpec, RelationSpec
+from a2kay.core.schema import EntityType, FieldSpec, ProjectionSpec, RelationSpec, apply_conventions
 from a2kay.core.typed_errors import (
     FilePatternCollisionError,
     TemplateMissingError,
@@ -136,6 +136,9 @@ class OntologyStore:
 
     def upsert(self, schema: EntityType) -> None:
         """Register or replace ``schema``. Enforces file_pattern + template rules."""
+        # Normalize convention fields (statement-primitive) so a directly-constructed
+        # schema is stored with the same effective shape as a loaded one. Idempotent.
+        schema = apply_conventions(schema)
         self._check_file_pattern_unique(schema)
         self._check_template_exists(schema)
         self._schemas[schema.name] = schema
@@ -188,8 +191,14 @@ def _to_yaml(schema: EntityType) -> dict[str, Any]:
         out["shape"] = schema.shape
     if schema.projection is not None:
         out["projection"] = {"source_role": schema.projection.source_role}
-    if schema.fields:
-        out["fields"] = [_field_to_yaml(f) for f in schema.fields]
+    # The canonical ``statements`` field is injected from the flag (statement-primitive),
+    # never authored — persist only the flag, and omit the injected field from ``fields``
+    # so the nested block lives solely in code.
+    if schema.supports_statements:
+        out["supports_statements"] = True
+    authored = [f for f in schema.fields if not (schema.supports_statements and f.name == "statements")]
+    if authored:
+        out["fields"] = [_field_to_yaml(f) for f in authored]
     if schema.required_relations:
         out["required_relations"] = [_relation_to_yaml(r) for r in schema.required_relations]
     if schema.allowed_relations:
@@ -262,7 +271,7 @@ def _projection_from_yaml(raw: object) -> ProjectionSpec | None:
 
 
 def _from_yaml(raw: dict[str, Any]) -> EntityType:
-    return EntityType(
+    schema = EntityType(
         name=raw["name"],
         file_pattern=raw["file_pattern"],
         template=raw.get("template"),
@@ -275,7 +284,11 @@ def _from_yaml(raw: dict[str, Any]) -> EntityType:
         cardinality_per_instance=raw.get("cardinality_per_instance"),
         validation_overrides=dict(raw.get("validation_overrides") or {}),
         when_to_use=str(raw.get("when_to_use") or ""),
+        supports_statements=bool(raw.get("supports_statements", False)),
     )
+    # Inject opted-in convention fields (statement-primitive) — single point for
+    # both load and register/update (which route through here via _dict_to_schema).
+    return apply_conventions(schema)
 
 
 __all__ = ["OntologyStore", "default_config_root", "ontology_dir_for"]

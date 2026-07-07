@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 Severity = Literal["warn", "block"]
@@ -70,6 +70,21 @@ class FieldSpec:
     # ``list[object]`` types, holding the object's child FieldSpecs (recursively).
     # ``None`` for every flat type — a flat field is byte-identical to before.
     fields: tuple[FieldSpec, ...] | None = None
+
+
+# The single canonical ``statements`` field (statement-primitive). Defined once here;
+# kinds opt in with ``supports_statements`` and the ontology store injects it. The
+# nested shape lives ONLY in this constant so it evolves in one place (step 4 edits it).
+STATEMENTS_FIELD: FieldSpec = FieldSpec(
+    name="statements",
+    type="list[object]",
+    required=False,
+    fields=(
+        FieldSpec(name="content", type="string", required=True),
+        FieldSpec(name="link", type="string"),
+        FieldSpec(name="evidence", type="list[string]"),
+    ),
+)
 
 
 # Composition value: (min, max, relation_name). ``max`` is ``None`` when unbounded.
@@ -152,6 +167,10 @@ class EntityType:
     # ``""`` so programmatic construction does not break; a registered/loaded type
     # must declare it.
     when_to_use: str = ""
+    # Opt-in to the canonical ``statements`` field (statement-primitive). When true,
+    # the ontology store injects ``STATEMENTS_FIELD`` into ``fields`` at load/register;
+    # the yml carries only this flag, never the nested block.
+    supports_statements: bool = False
 
     def effective_shape(self) -> Shape:
         """The type's shape: the declared ``shape`` if set, else inferred from
@@ -177,6 +196,20 @@ class EntityType:
             mn, mx = parse_cardinality(rel.cardinality)
             out[rel.type_] = (mn, mx, rel.name)
         return out
+
+
+def apply_conventions(schema: EntityType) -> EntityType:
+    """Inject convention fields a kind opts into (statement-primitive).
+
+    When ``supports_statements`` is set, append the canonical ``STATEMENTS_FIELD``
+    unless the kind already declares a ``statements`` field (then the authored one
+    wins — no double injection). Frozen-safe: returns a new EntityType, never mutates.
+    Idempotent — the presence guard makes a second call a no-op. Called by the ontology
+    codec so both load and register/update materialize the same effective schema.
+    """
+    if not schema.supports_statements or any(f.name == "statements" for f in schema.fields):
+        return schema
+    return replace(schema, fields=(*schema.fields, STATEMENTS_FIELD))
 
 
 def valid_parents(child_type: str, schemas: Iterable[EntityType]) -> list[str]:

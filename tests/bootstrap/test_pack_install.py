@@ -142,3 +142,14 @@ def test_pack_kinds_merges_bases() -> None:
     assert set(pack_kinds("kernel")) == _KERNEL_KINDS
     assert set(pack_kinds("k")) == _KERNEL_KINDS | _K_ADDS
     assert pack_kinds("none") == []
+
+
+def test_subject_kinds_support_statements(tmp_path: Path) -> None:
+    layout = _layout(tmp_path)
+    install_bootstrap(layout, pack="k")
+    store = OntologyStore(dir_=layout.ontology_dir)
+    store.load()
+    for kind in ("company", "person", "project", "research"):
+        assert any(f.name == "statements" for f in store.get(kind).fields), f"{kind} should support statements"
+    for kind in ("note", "adr", "timeline", "artifact"):
+        assert not any(f.name == "statements" for f in store.get(kind).fields), f"{kind} must not"
