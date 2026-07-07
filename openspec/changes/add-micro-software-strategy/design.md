@@ -81,7 +81,8 @@ T3  PRODUCT      a2kay — ontology · MCP verbs · discovery/intro/meta · KB p
       │ goal: sit at T3, touch nothing below T2 directly. Every reach into a raw
       │ substrate (a cache dict, a git string, a torch call, an HNSW pragma) is a tier violation.
 T2  COMPOSITES   md-search · md-graph — opinionated orchestration of lower tiers (separate composites)
-T1  "any-*"      anyllm · anyembed · vectorstore · convert-md · git-sync · yaml→jsonschema · mdfile
+T1  "any-*"      anyllm · anyembed · vectorstore · convert-md · git-sync · mdfile
+      │ (yaml→jsonschema was here; §2.2 verified it stays INLINE — a shallow extraction)
       │ where value concentrates; the design law lives here
 T0  PRIMITIVES   chunk · pathpattern · schedule · dirtrust · events · write_guard · atomic-write
 ```
@@ -99,8 +100,8 @@ consumer exists.
 | anyembed | T1 | **build · reuse** | no lib unifies in-process-local torch + API; litellm=API-only, s-transformers=local-only | prior-art agent + sources |
 | vectorstore | T1 | **keep + wrap** | keep DuckDB (one-engine invariant); RRF is 6 trivial lines; lancedb is the pre-committed migration trigger at ~10⁵ chunks | prior-art agent + sources |
 | mdfile | T1 | **build · simplify** | atomic-write + canonical-hash if-match exist nowhere; `python-frontmatter` regresses (strips comments, re-sorts keys) | prior-art agent |
-| git-sync | T1 | **build · simplify** | ~10 porcelain fns tangled into `sync.py`; extract → pure sync policy (reasoned, no dedicated prior-art run) | sweep |
-| yaml→jsonschema | T1 | **build · simplify** | ruamel yields date/int objects jsonschema mis-validates; un-smear from validation core (reasoned) | sweep |
+| git-sync | T1 | **build · simplify** ✓ verified | ~15 porcelain fns wrap the git binary in `sync.py`; extract → pure git-porcelain module, keep shelling out | live build-vs-adopt (§2.2) |
+| yaml→jsonschema | ~~T1~~ | ~~build · simplify~~ → **keep inline** ✓ verified | the coercion is ~12 lines with one caller — a *shallow* extraction fails the deep-module test; not smeared | live build-vs-adopt (§2.2) |
 | chunk / pathpattern / schedule / dirtrust / events / write_guard | T0 | **ride-along / keep inline** | already isolated, n=1 → extraction is pure relocation | sweep |
 | DuckDBSidecar | helper | **thin helper** | connection/schema lifecycle across 4 stores (~15–25 LOC); **not** a lifecycle base | pressure-test |
 | anyrerank | T1 | **future slot** | completes the AI-provider trio when reranking/graph-boost lands | — |
@@ -131,6 +132,31 @@ consumer exists.
    hnsw_enable_experimental_persistence flag (docs: index data-loss/corruption on unclean
    shutdown) is paid for nothing. Drop both; brute-force scan is sub-ms at personal-KB scale.
 ```
+
+### Build-vs-adopt cross-check (task 2.2) — one held, one flipped
+
+The two verdicts that were *reasoned, not live-verified* were cross-checked with dedicated
+prior-art agents (installed-stack + live PyPI/docs) before they could harden:
+
+- **git-sync → BUILD confirmed (held).** pygit2 (1.19.3) and dulwich (1.2.10) both bypass the git
+  binary and therefore the user's **credential helper + SSH agent** (dulwich has no credential-helper
+  support at all — open issue #873); adopting either forces a2kay to *reimplement the auth it gets
+  free* from the reference implementation the user already configured. GitPython (3.1.50) is itself a
+  subprocess wrapper, in maintenance mode, documented to hang on credential-helper repos — the exact
+  hang a2kay already neutralizes with `GIT_TERMINAL_PROMPT=0`. Shelling to the binary wins on
+  credential/config fidelity. The extraction keeps `_git_env` hardening *inside* the module; conflict
+  *reading* (`git show :2:`) moves, conflict *interpretation* (path→node) stays a2kay's.
+- **yaml→jsonschema → FLIPPED to keep-inline.** The premise ("smeared across the validation core")
+  did not survive inspection: there is exactly **one** native-type collision class (date/datetime vs
+  string fields), handled by a ~12-line, single-caller, already-localized helper
+  (`_normalize_for_jsonschema`). Extracting it is a *shallow* extraction — interface cost for no
+  hidden complexity (fails the deep-module guardrail). No library ADOPT (pydantic/yamale/strictyaml
+  all replace more than they save; no lib owns a2kay's coerce-policy). The only lib move is
+  `jsonschema`'s own `TypeChecker.redefine` (no new dep, deletes the walk) and it is a **wash** —
+  take it only for the marginal line/alloc savings, never as a module. **Leave inline.**
+
+The flip is the cross-check earning its keep: a "build · simplify" that looked right on the sweep was
+a shallow extraction on inspection. The deep-module guardrail is the thing that caught it.
 
 ## 4. The primitive shelf
 

@@ -16,9 +16,11 @@
 
 - [x] 2.1 Confirm `design.md` §3 (the software tree + rejected abstractions + the three bugs) is the
   canonical disposition; no separate doc.
-- [ ] 2.2 Cross-check the two **reasoned-not-verified** verdicts before they harden: run a
+- [x] 2.2 Cross-check the two **reasoned-not-verified** verdicts before they harden: run a
   build-vs-adopt prior-art pass on `git-sync` (subprocess vs GitPython/dulwich/pygit2) and on
   `yaml→jsonschema`; update the tree if either flips.
+  *(git-sync BUILD held — libs bypass the git credential helper/SSH agent; yaml→jsonschema FLIPPED to
+  keep-inline — a 12-line single-caller helper is a shallow extraction. See design.md §3 cross-check.)*
 
 ## 3. Downstream roadmap (each becomes its own change; NOT implemented here)
 
