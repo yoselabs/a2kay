@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING
 import duckdb
 
 from a2kay.core import uri as kay_uri
+from a2kay.core.duckdb_sidecar import connect
 from a2kay.core.links import canonical_id
 from a2kay.core.typed_errors import ValidationError
 
@@ -142,11 +143,7 @@ class GraphStore:
 
     @classmethod
     def open(cls, path: Path | str) -> GraphStore:
-        target = ":memory:" if str(path) == ":memory:" else str(Path(path))
-        if target != ":memory:":
-            Path(target).parent.mkdir(parents=True, exist_ok=True)
-        conn = duckdb.connect(target)
-        store = cls(conn)
+        store = cls(connect(path))
         store._migrate()
         return store
 

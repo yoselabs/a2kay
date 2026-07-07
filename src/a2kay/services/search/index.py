@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 import duckdb
 
 from a2kay.core import frontmatter_io
+from a2kay.core.duckdb_sidecar import connect
 from a2kay.core.typed_errors import SearchAssetMissingError
 from a2kay.services.graph_indexer import _entity_uri, _id_for, _identify_type, iter_indexable
 from a2kay.services.search import embed
@@ -51,10 +52,7 @@ class SearchStore:
 
     @classmethod
     def open(cls, path: Path | str) -> SearchStore:
-        target = str(path)
-        if target != ":memory:":
-            Path(target).parent.mkdir(parents=True, exist_ok=True)
-        conn = duckdb.connect(target)
+        conn = connect(path)
         _load_extensions(conn)
         return cls(conn)
 

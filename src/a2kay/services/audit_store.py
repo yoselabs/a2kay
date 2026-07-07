@@ -29,6 +29,7 @@ from typing import Any
 
 import duckdb
 
+from a2kay.core.duckdb_sidecar import connect
 from a2kay.core.json_util import json_fallback
 
 SCHEMA_VERSION = 1
@@ -72,11 +73,7 @@ class AuditStore:
 
     @classmethod
     def open(cls, path: Path | str) -> AuditStore:
-        target = ":memory:" if str(path) == ":memory:" else str(Path(path))
-        if target != ":memory:":
-            Path(target).parent.mkdir(parents=True, exist_ok=True)
-        conn = duckdb.connect(target)
-        store = cls(conn)
+        store = cls(connect(path))
         store._migrate()
         return store
 

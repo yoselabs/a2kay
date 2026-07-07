@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Any
 
 import duckdb
 
+from a2kay.core.duckdb_sidecar import connect
 from a2kay.core.json_util import json_fallback
 
 if TYPE_CHECKING:
@@ -73,11 +74,7 @@ class RunHistoryStore:
 
     @classmethod
     def open(cls, path: Path | str) -> RunHistoryStore:
-        target = ":memory:" if str(path) == ":memory:" else str(Path(path))
-        if target != ":memory:":
-            Path(target).parent.mkdir(parents=True, exist_ok=True)
-        conn = duckdb.connect(target)
-        store = cls(conn)
+        store = cls(connect(path))
         store._conn.execute(_SCHEMA_SQL)
         return store
 

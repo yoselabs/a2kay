@@ -31,10 +31,14 @@ both sightings side by side to see that the shared core is trivial.
 | primitive | module | stop caring about | call sites |
 |---|---|---|---|
 | `atomic-write` | `a2kay.core.atomic_io.atomic_write_text` | partial writes / crash-torn files (tempfile → fsync → `os.replace`) | `core/frontmatter_io.py:write` · `services/ontology_store.py:_persist` |
+| `DuckDBSidecar` | `a2kay.core.duckdb_sidecar.connect` | DuckDB connect boilerplate (target normalize · mkdir parent · `":memory:"` passthrough) | `services/graph_store.py:open` · `services/audit_store.py:open` · `services/search/index.py:open` · `services/jobs/history.py:open` |
 
 `atomic-write` was **born now** (bug ① — `ontology_store._persist` truncated a type definition on a
 mid-write crash) and has since reached 2 confirmed sites, so it is a settled T0 primitive rather than
-a candidate.
+a candidate. `DuckDBSidecar` was promoted from the design's "thin helper" slot with 4 confirmed call
+sites (the four sidecar stores' `open`). Both are T0 primitives **riding inline in `a2kay.core`** —
+they graduate to `packages/` only on a real second consumer (or the moment a `packages/*` member
+needs them, since packages may not import `a2kay.*`).
 
 ## BORN NOW (extract on first real use — not yet built)
 
