@@ -1,7 +1,7 @@
-"""git_porcelain — the pure git surface under sync.py's policy (extract-git-porcelain).
+"""git_porcelain — the pure git surface (package tests).
 
 Exercised against REAL temp git repos (higher fidelity than mocking subprocess;
-git is present in CI), plus the module-boundary invariants.
+git is present in CI), plus the host-agnostic boundary invariant.
 """
 
 from __future__ import annotations
@@ -10,10 +10,9 @@ import ast
 import subprocess
 from pathlib import Path
 
+import git_porcelain as git
 import pytest
-
-from a2kay.core.typed_errors import GitError
-from a2kay.services import git_porcelain as git
+from git_porcelain import GitError
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -100,19 +99,18 @@ def test_has_conflict_markers(tmp_path: Path) -> None:
     assert git.has_conflict_markers(bad) is True
 
 
-# --- boundary invariants (extract-git-porcelain spec) ---------------------------
+# --- boundary invariant: git_porcelain stays host-agnostic -----------------------
 
-_SRC = Path(__file__).resolve().parents[2] / "src" / "a2kay" / "services"
-
-
-def test_sync_policy_module_makes_no_direct_git_subprocess() -> None:
-    tree = ast.parse((_SRC / "sync.py").read_text(encoding="utf-8"))
-    # sync.py must not import subprocess nor call subprocess.run — all git goes via git_porcelain.
-    imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
-    assert "subprocess" not in imported, "sync.py must not import subprocess; use git_porcelain"
+_SRC = Path(__file__).resolve().parents[1] / "src" / "git_porcelain"
 
 
-def test_porcelain_module_has_no_a2kay_domain_coupling() -> None:
-    src = (_SRC / "git_porcelain.py").read_text(encoding="utf-8")
-    for banned in ("EntityType", "GraphStore", "graph_store", "path_to_node", "ValidationService"):
-        assert banned not in src, f"git_porcelain must not couple to a2kay domain ({banned})"
+def test_git_porcelain_imports_no_host() -> None:
+    offenders: list[str] = []
+    for py in _SRC.rglob("*.py"):
+        tree = ast.parse(py.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                offenders += [f"{py.name}: import {a.name}" for a in node.names if a.name.split(".")[0] in {"a2kay", "a2effect", "a2kit"}]
+            elif isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] in {"a2kay", "a2effect", "a2kit"}:
+                offenders.append(f"{py.name}: from {node.module}")
+    assert not offenders, f"git_porcelain must stay host-agnostic; found: {offenders}"

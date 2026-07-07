@@ -26,6 +26,7 @@ members = [
     "anyembed",
     "anyllm",
     "convert-md",
+    "git-porcelain",
 ]
 overrides = [{ name = "typer", specifier = ">=0.25,<1" }]
 
@@ -52,6 +53,7 @@ dependencies = [
     { name = "convert-md" },
     { name = "croniter" },
     { name = "duckdb" },
+    { name = "git-porcelain" },
     { name = "httpx" },
     { name = "jsonschema" },
     { name = "pydantic" },
@@ -78,6 +80,7 @@ requires-dist = [
     { name = "convert-md", editable = "packages/convert-md" },
     { name = "croniter", specifier = ">=2,<7" },
     { name = "duckdb", specifier = ">=1.1,<2" },
+    { name = "git-porcelain", editable = "packages/git-porcelain" },
     { name = "httpx", specifier = ">=0.27,<1" },
     { name = "jsonschema", specifier = ">=4.20,<5" },
     { name = "pydantic", specifier = ">=2,<3" },
@@ -1396,6 +1399,11 @@ sdist = { url = "https://files.pythonhosted.org/packages/d5/8d/1c51c094345df128c
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d5/0c/043d5e551459da400957a1395e0febbf771446ff34291afcbe3d8be2a279/fsspec-2026.4.0-py3-none-any.whl", hash = "sha256:11ef7bb35dab8a394fde6e608221d5cf3e8499401c249bebaeaad760a1a8dec2", size = 203402, upload-time = "2026-04-29T20:42:36.842Z" },
 ]
+
+[[package]]
+name = "git-porcelain"
+version = "0.1.0"
+source = { editable = "packages/git-porcelain" }
 
 [[package]]
 name = "griffelib"

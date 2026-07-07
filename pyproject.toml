@@ -26,6 +26,7 @@ dependencies = [
     "convert-md",
     "anyllm",
     "anyembed",
+    "git-porcelain",
     "jsonschema>=4.20,<5",
     "croniter>=2,<7",
     "watchfiles>=0.24,<2",
@@ -72,6 +73,7 @@ a2kit = { path = "../a2kit", editable = true }
 convert-md = { workspace = true }
 anyllm = { workspace = true }
 anyembed = { workspace = true }
+git-porcelain = { workspace = true }
 
 [tool.ruff]
 target-version = "py311"
@@ -100,7 +102,7 @@ ignore = [
 "src/a2kay/bootstrap/jobs/*.py" = ["ANN", "INP001"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "packages/convert-md/tests", "packages/anyllm/tests", "packages/anyembed/tests"]
+testpaths = ["tests", "packages/convert-md/tests", "packages/anyllm/tests", "packages/anyembed/tests", "packages/git-porcelain/tests"]
 addopts = "-ra --strict-markers"
 
 [tool.coverage.run]

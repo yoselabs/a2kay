@@ -23,7 +23,7 @@ format:
 	uv run ruff check --fix src tests packages
 
 typecheck:
-	uv run ty check src packages/convert-md/src packages/anyllm/src packages/anyembed/src
+	uv run ty check src packages/convert-md/src packages/anyllm/src packages/anyembed/src packages/git-porcelain/src
 
 # a2kit's own architectural lint. Three static codes are disabled with reasons
 # (a2kit's AK### codes can't be inline-`# noqa`'d — ruff's parser rejects them).

@@ -7,10 +7,11 @@ must decide: merge conflicts, which surface as nodes carrying git's clean *ours*
 and *theirs* versions (never the marker-corrupted file), judged and resolved via
 a normal `entity.update`.
 
-The raw git porcelain lives in :mod:`a2kay.services.git_porcelain` (the `git-sync`
-seam); this module orchestrates it and owns the a2kay-domain mapping (path→node,
-the sync-gate, mode policy). Reconcile is a separate concern (the caller passes it
-in); this module never re-indexes and reconcile never commits.
+The raw git porcelain lives in the :mod:`git_porcelain` package (the `git-sync`
+seam); this module orchestrates it, owns the a2kay-domain mapping (path→node, the
+sync-gate, mode policy), and translates the package's ``GitError`` into a2kay's typed
+error at the seam. Reconcile is a separate concern (the caller passes it in); this
+module never re-indexes and reconcile never commits.
 """
 
 from __future__ import annotations
@@ -19,15 +20,16 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import git_porcelain as git
+
+# Re-export the porcelain surface that external callers reach through ``sync.X``
+# (admin/discovery routers, tests). The mechanism lives in the git_porcelain package;
+# sync.py stays the public sync surface + a2kay's error-translation seam.
+from git_porcelain import is_repo, readiness, run_git, sync_status, unmerged_paths
+
 from a2kay.core import file_pattern as fp
 from a2kay.core import uri as kay_uri
 from a2kay.core.typed_errors import GitError, SyncConflictError, SyncValidationError
-from a2kay.services import git_porcelain as git
-
-# Re-export the porcelain surface that external callers reach through ``sync.X``
-# (admin/discovery routers, tests). The mechanism lives in git_porcelain; sync.py
-# stays the public sync surface.
-from a2kay.services.git_porcelain import is_repo, readiness, run_git, sync_status, unmerged_paths
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -100,6 +102,19 @@ def _default_message() -> str:
     return "a2kay sync"
 
 
+def _write(vault: Path, *args: str) -> str:
+    """Run a git write, translating the porcelain's ``GitError`` → a2kay's typed ``GitError``.
+
+    The `git_porcelain` package raises its own host-agnostic ``git.GitError``; a2kay's
+    error dispatcher keys on ``A2KayError.kind``, so a git failure that escapes the sync
+    flow must surface as a2kay's ``GitError``. This is the seam.
+    """
+    try:
+        return git.run_git(vault, *args)
+    except git.GitError as exc:
+        raise GitError(str(exc), retryable=exc.retryable, hint=exc.hint) from exc
+
+
 async def synchronize(
     vault: Path,
     *,
@@ -141,8 +156,8 @@ async def synchronize(
         if still:
             raise _classify_conflicts(vault, still, schemas, graph)
         for rel in git.unmerged_paths(vault):
-            git.run_git(vault, "add", rel)
-        git.run_git(vault, "commit", "--no-edit")
+            _write(vault, "add", rel)
+        _write(vault, "commit", "--no-edit")
 
     if dry_run:
         st = git.sync_status(vault)
@@ -157,13 +172,13 @@ async def synchronize(
         # typed error and commits nothing — there is no force path (D-5).
         _run_gate(vault, schemas, graph, gate)
         async with write_guard:
-            git.run_git(vault, "add", "-A")
-            git.run_git(vault, "commit", "-m", message or _default_message())
+            _write(vault, "add", "-A")
+            _write(vault, "commit", "-m", message or _default_message())
         result["committed"] = True
 
     if git.has_upstream(vault):
         try:
-            git.run_git(vault, "pull", "--no-rebase", "--no-edit")
+            _write(vault, "pull", "--no-rebase", "--no-edit")
             result["pulled"] = True
         except GitError:
             unmerged = git.unmerged_paths(vault)
@@ -205,14 +220,14 @@ def _push_with_retry(vault: Path, schemas: dict[str, EntityType], graph: GraphSt
     """Push; on a non-fast-forward rejection re-pull + re-push, bounded."""
     for attempt in range(_PUSH_RETRIES + 1):
         try:
-            git.run_git(vault, "push")
+            _write(vault, "push")
             return
         except GitError as exc:
             msg = str(exc).lower()
             is_non_ff = "fast-forward" in msg or "rejected" in msg
             if attempt == _PUSH_RETRIES or not is_non_ff:
                 raise
-            git.run_git(vault, "pull", "--no-rebase", "--no-edit")
+            _write(vault, "pull", "--no-rebase", "--no-edit")
             unmerged = git.unmerged_paths(vault)
             if unmerged:
                 raise _classify_conflicts(vault, unmerged, schemas, graph) from exc

@@ -12,10 +12,11 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+import git_porcelain
 import pytest
 
 from a2kay.core.typed_errors import SyncConflictError
-from a2kay.services import git_porcelain, sync
+from a2kay.services import sync
 
 
 def _git(cwd: Path, *args: str) -> str:

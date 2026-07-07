@@ -11,9 +11,10 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+import git_porcelain
 import pytest
 
-from a2kay.core.typed_errors import GitError, SyncValidationError
+from a2kay.core.typed_errors import SyncValidationError
 from a2kay.services import sync
 from a2kay.services.validation import GateViolation
 
@@ -58,7 +59,8 @@ class _FakeGuard:
 
 def test_run_git_fails_loud_on_nonzero(tmp_path: Path) -> None:
     _init_repo(tmp_path)
-    with pytest.raises(GitError):
+    # sync.run_git is the re-exported git_porcelain function → it raises the package's GitError.
+    with pytest.raises(git_porcelain.GitError):
         sync.run_git(tmp_path, "rev-parse", "--verify", "does-not-exist")
 
 

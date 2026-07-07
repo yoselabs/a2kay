@@ -108,7 +108,7 @@ before a second consumer exists is itself a premature boundary (it complicates a
 | `convert_md` | T1 | **package** ✓ | none (AST-guarded) | — (already graduated; the reference) |
 | `anyllm` | T1 | **package** ✓ | none (AST-guarded) | — (graduated; a2kay keeps a registry+error-translation seam) |
 | `anyembed` | T1 | **package** ✓ | none (AST-guarded) | — (graduated; owns torch/transformers/numpy; a2kay keeps model choice + translation) |
-| `git_porcelain` | T1 | in-repo | `GitError` (one import) | **#1 candidate** — a 2nd git-backed-vault consumer + own its error type |
+| `git_porcelain` | T1 | **package** ✓ | none (AST-guarded) | — (graduated; owns its `GitError`; a2kay `_write` translates at the seam) |
 | `duckdb_sidecar` | T0 | in-repo | none (stdlib + `duckdb`) | a 2nd consumer, or a `packages/*` member needs DuckDB |
 | `atomic_io` | T0 | in-repo | none (stdlib) | a 2nd consumer, or the `mdfile` package needs it |
 | `managed_region` | T0 | in-repo | none (stdlib) | a 2nd consumer (direnv/terraform-style managed-block user) |
@@ -125,7 +125,7 @@ home, and the simplification is already banked.
 | anyembed | T1 | **build · reuse** ✓ graduated | local BGE embedder → `packages/anyembed/` (owns torch/transformers/numpy); surfaces `(model_id, dim)`; a2kay keeps model choice + error translation | `extract-anyembed` |
 | vectorstore | T1 | **keep + wrap** | keep DuckDB (one-engine invariant); RRF is 6 trivial lines; lancedb is the pre-committed migration trigger at ~10⁵ chunks | prior-art agent + sources |
 | mdfile | T1 | **build · simplify** | atomic-write + canonical-hash if-match exist nowhere; `python-frontmatter` regresses (strips comments, re-sorts keys) | prior-art agent |
-| git-sync | T1 | **build · simplify** ✓ extracted | ~15 porcelain fns lifted from `sync.py` → `services/git_porcelain.py`; sync.py kept as pure policy; keep shelling out | `extract-git-porcelain` |
+| git-sync | T1 | **build · simplify** ✓ graduated | ~15 porcelain fns → `packages/git-porcelain/`; sync.py = pure policy + `_write` error-translation seam; keep shelling out | `extract-git-porcelain` → `graduate-git-porcelain` |
 | yaml→jsonschema | ~~T1~~ | ~~build · simplify~~ → **keep inline** ✓ verified | the coercion is ~12 lines with one caller — a *shallow* extraction fails the deep-module test; not smeared | live build-vs-adopt (§2.2) |
 | chunk / pathpattern / schedule / dirtrust / events / write_guard | T0 | **ride-along / keep inline** | already isolated, n=1 → extraction is pure relocation | sweep |
 | DuckDBSidecar | helper | **thin helper** | connection/schema lifecycle across 4 stores (~15–25 LOC); **not** a lifecycle base | pressure-test |

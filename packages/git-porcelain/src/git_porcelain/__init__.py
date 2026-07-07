@@ -1,18 +1,17 @@
-"""Git porcelain — the pure git surface under `sync.py`'s policy (the `git-sync` seam).
+"""git-porcelain — a pure, fail-loud git surface over the git binary.
 
-The one place a2kay shells out to the git binary. Every function takes a vault path
-(and git args) and returns git data: repo state, porcelain status, ahead/behind,
-index-stage blobs. It knows nothing about a2kay's schemas, graph, or nodes — the
-`sync.py` policy maps that git data onto a2kay-domain concerns (conflict-as-node,
-the sync-gate, mode policy).
+One place to shell out to git. Every function takes a repo path (and git args) and
+returns git data: repo state, porcelain status, ahead/behind, index-stage blobs. It
+knows nothing about any host's domain model — a caller maps that git data onto its own
+concerns.
 
-We shell to the real git binary rather than adopt a library (pygit2/dulwich bypass
-the user's credential helper + SSH agent; GitPython is a maintenance-mode subprocess
-wrapper that hangs on credential-helper repos — see the strategy's §2.2 cross-check).
-The binary is the reference implementation the user already configured; the only
-hardening is `GIT_TERMINAL_PROMPT=0` (fail loud instead of hanging a serve on a
-credential prompt) and `GIT_SSH_COMMAND=BatchMode` — the git-fidelity contract lives
-here, deliberately, not in the policy module.
+We shell to the real git binary rather than adopt a library (pygit2/dulwich bypass the
+user's credential helper + SSH agent; GitPython is a maintenance-mode subprocess wrapper
+that hangs on credential-helper repos). The binary is the reference implementation the
+user already configured; the only hardening is `GIT_TERMINAL_PROMPT=0` (fail loud instead
+of hanging on a credential prompt) and `GIT_SSH_COMMAND=BatchMode` — the git-fidelity
+contract, deliberately kept here. Failures raise :class:`GitError`; a host translates it
+into its own error type at the seam.
 """
 
 from __future__ import annotations
@@ -23,7 +22,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from a2kay.core.typed_errors import GitError
+from git_porcelain.errors import GitError
 
 _GIT = "git"
 
@@ -141,6 +140,7 @@ def dirty_rels(vault: Path) -> list[str]:
 
 
 __all__ = [
+    "GitError",
     "dirty_rels",
     "has_conflict_markers",
     "has_upstream",
