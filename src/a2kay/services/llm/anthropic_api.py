@@ -7,6 +7,7 @@ machine-local config (an env-var name or literal), never the vault.
 from __future__ import annotations
 
 import os
+import time
 
 import httpx
 
@@ -15,6 +16,25 @@ from a2kay.core.typed_errors import LLMError
 _API_URL = "https://api.anthropic.com/v1/messages"
 _API_VERSION = "2023-06-01"
 _DEFAULT_MODEL = "claude-sonnet-4-6"
+
+# Retry policy for transient failures (network errors + 429/5xx). Bounded
+# exponential backoff; `Retry-After` wins when the server sends it. `_sleep` is
+# module-level so tests can substitute it.
+_MAX_ATTEMPTS = 3
+_RETRYABLE_STATUSES = frozenset({429, 500, 502, 503, 504, 529})
+_BACKOFF_BASE = 0.5
+_sleep = time.sleep
+
+
+def _backoff(attempt: int, resp: httpx.Response | None) -> float:
+    if resp is not None:
+        retry_after = resp.headers.get("retry-after")
+        if retry_after:
+            try:
+                return float(retry_after)
+            except ValueError:
+                pass
+    return _BACKOFF_BASE * (2**attempt)
 
 
 class AnthropicApiAdapter:
@@ -39,22 +59,30 @@ class AnthropicApiAdapter:
                 retryable=False,
                 hint="set the key or configure another provider",
             )
-        try:
-            resp = httpx.post(
-                _API_URL,
-                headers={"x-api-key": key, "anthropic-version": _API_VERSION, "content-type": "application/json"},
-                json={
-                    "model": model or _DEFAULT_MODEL,
-                    "max_tokens": self._max_tokens,
-                    "messages": [{"role": "user", "content": prompt}],
-                },
-                timeout=120.0,
-            )
-        except httpx.HTTPError as exc:
-            raise LLMError(f"Anthropic API request failed: {exc}", retryable=True) from exc
-        if resp.status_code != 200:
-            raise LLMError(f"Anthropic API {resp.status_code}: {resp.text[:300]}", retryable=resp.status_code >= 500)
-        return _extract_text(resp.json())
+        headers = {"x-api-key": key, "anthropic-version": _API_VERSION, "content-type": "application/json"}
+        body = {
+            "model": model or _DEFAULT_MODEL,
+            "max_tokens": self._max_tokens,
+            "messages": [{"role": "user", "content": prompt}],
+        }
+        for attempt in range(_MAX_ATTEMPTS):
+            last = attempt + 1 == _MAX_ATTEMPTS
+            try:
+                resp = httpx.post(_API_URL, headers=headers, json=body, timeout=120.0)
+            except httpx.HTTPError as exc:
+                if last:
+                    raise LLMError(f"Anthropic API request failed: {exc}", retryable=True) from exc
+                _sleep(_backoff(attempt, None))
+                continue
+            if resp.status_code == 200:
+                return _extract_text(resp.json())
+            retryable = resp.status_code in _RETRYABLE_STATUSES
+            if retryable and not last:
+                _sleep(_backoff(attempt, resp))
+                continue
+            raise LLMError(f"Anthropic API {resp.status_code}: {resp.text[:300]}", retryable=retryable)
+        # unreachable: the loop either returns or raises on the final attempt
+        raise LLMError("Anthropic API: retry budget exhausted", retryable=True)
 
 
 def _extract_text(payload: dict) -> str:

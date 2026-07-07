@@ -2,7 +2,8 @@
 
 One ``search.duckdb`` file in the derived-data dir, separate from the graph's
 single-writer handle. Stores one row per markdown chunk with a local embedding
-(`FLOAT[EMBED_DIM]`, HNSW cosine) and the chunk body (FTS/BM25). Each chunk
+(`FLOAT[EMBED_DIM]`, ranked by a core `array_cosine_similarity` scan — no HNSW
+index) and the chunk body (FTS/BM25). Each chunk
 carries the owning entity's ``node_uri`` (when the file classifies as an entity)
 so a hit joins logically to the graph. Build is idempotent: it drops and rebuilds
 the table from the shared vault walk.
@@ -33,11 +34,12 @@ class BuildStats:
 
 
 def _load_extensions(con: duckdb.DuckDBPyConnection) -> None:
+    # Only FTS (BM25) is an extension. Vector similarity uses the core
+    # `array_cosine_similarity` scan — no `vss`/HNSW, so nothing else to load.
     try:
-        con.execute("INSTALL vss; LOAD vss; INSTALL fts; LOAD fts;")
-        con.execute("SET hnsw_enable_experimental_persistence=true;")
+        con.execute("INSTALL fts; LOAD fts;")
     except Exception as exc:
-        msg = f"DuckDB vss/fts extensions could not be loaded offline (bake them into the image): {exc}"
+        msg = f"DuckDB fts extension could not be loaded offline (bake it into the image): {exc}"
         raise SearchAssetMissingError(msg) from exc
 
 
@@ -86,7 +88,6 @@ class SearchStore:
                 rows.extend(file_rows)
 
         self._insert_rows(rows, start_cid=0)
-        con.execute("CREATE INDEX hnsw_emb ON search_chunks USING HNSW(emb) WITH (metric='cosine')")
         self._refresh_fts()
         return BuildStats(files=file_count, chunks=len(rows))
 

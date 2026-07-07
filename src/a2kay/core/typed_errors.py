@@ -149,7 +149,7 @@ class NoProviderError(A2KayError):
 
 
 class SearchAssetMissingError(A2KayError):
-    """A bundled search asset (embedding model or DuckDB vss/fts extension) could
+    """A bundled search asset (embedding model or DuckDB fts extension) could
     not be loaded offline. We fail loud rather than attempt a network fetch."""
 
     kind: ClassVar[str] = "infra"

@@ -15,12 +15,14 @@ file_pattern), collisions raise; never silently win.
 
 from __future__ import annotations
 
+import io
 import os
 from pathlib import Path
 from typing import Any, cast
 
 from ruamel.yaml import YAML
 
+from a2kay.core.atomic_io import atomic_write_text
 from a2kay.core.meta_schema import validate_type_definition
 from a2kay.core.schema import EntityType, FieldSpec, ProjectionSpec, RelationSpec
 from a2kay.core.typed_errors import (
@@ -122,10 +124,13 @@ class OntologyStore:
         return list(self._load_findings)
 
     def _persist(self, schema: EntityType) -> None:
-        self._dir.mkdir(parents=True, exist_ok=True)
-        target = self._dir / f"{schema.name}.yml"
-        with target.open("w", encoding="utf-8") as fh:
-            _YAML.dump(_to_yaml(schema), fh)
+        # Render fully to a string *before* touching the file, then write
+        # atomically — a render error never truncates the existing definition,
+        # and a crash mid-write never leaves a partial `.yml` (bug: was
+        # `open("w")` + dump, which truncated before rendering).
+        buf = io.StringIO()
+        _YAML.dump(_to_yaml(schema), buf)
+        atomic_write_text(self._dir / f"{schema.name}.yml", buf.getvalue())
 
     # --- mutations --------------------------------------------------------
 

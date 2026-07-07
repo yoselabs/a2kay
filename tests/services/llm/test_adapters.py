@@ -5,11 +5,75 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+import httpx
 import pytest
 
 from a2kay.core.typed_errors import LLMError, NoProviderError
-from a2kay.services.llm import select_provider
+from a2kay.services.llm import anthropic_api, select_provider
+from a2kay.services.llm.anthropic_api import AnthropicApiAdapter
 from a2kay.services.llm.claude_code_cli import ClaudeCodeCliAdapter, build_argv, child_env
+
+
+def _ok_response() -> httpx.Response:
+    return httpx.Response(200, json={"content": [{"type": "text", "text": "ok"}]})
+
+
+def _install_sequence(monkeypatch: pytest.MonkeyPatch, responses: list) -> dict:
+    """Patch httpx.post to yield each item in order (an Exception is raised, a Response returned)."""
+    state = {"calls": 0, "sleeps": []}
+
+    def fake_post(*_a, **_k) -> httpx.Response:
+        i = state["calls"]
+        state["calls"] += 1
+        item = responses[i]
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    def record_sleep(seconds: float) -> None:
+        state["sleeps"].append(seconds)
+
+    monkeypatch.setattr(anthropic_api.httpx, "post", fake_post)
+    monkeypatch.setattr(anthropic_api, "_sleep", record_sleep)
+    return state
+
+
+def test_retries_network_error_then_succeeds(monkeypatch: pytest.MonkeyPatch) -> None:
+    state = _install_sequence(monkeypatch, [httpx.ConnectError("boom"), _ok_response()])
+    assert AnthropicApiAdapter(api_key="k").complete("hi") == "ok"
+    assert state["calls"] == 2
+    assert len(state["sleeps"]) == 1  # one backoff between attempts
+
+
+def test_retries_retryable_status_then_succeeds(monkeypatch: pytest.MonkeyPatch) -> None:
+    state = _install_sequence(monkeypatch, [httpx.Response(503, text="overloaded"), _ok_response()])
+    assert AnthropicApiAdapter(api_key="k").complete("hi") == "ok"
+    assert state["calls"] == 2
+
+
+def test_does_not_retry_non_retryable_status(monkeypatch: pytest.MonkeyPatch) -> None:
+    state = _install_sequence(monkeypatch, [httpx.Response(401, text="bad key"), _ok_response()])
+    with pytest.raises(LLMError):
+        AnthropicApiAdapter(api_key="k").complete("hi")
+    assert state["calls"] == 1  # 401 is not retried
+
+
+def test_raises_after_exhausting_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    seq = [httpx.Response(503, text="overloaded")] * anthropic_api._MAX_ATTEMPTS
+    state = _install_sequence(monkeypatch, seq)
+    with pytest.raises(LLMError) as exc:
+        AnthropicApiAdapter(api_key="k").complete("hi")
+    assert state["calls"] == anthropic_api._MAX_ATTEMPTS
+    assert exc.value.retryable is True
+
+
+def test_honors_retry_after_header(monkeypatch: pytest.MonkeyPatch) -> None:
+    state = _install_sequence(
+        monkeypatch,
+        [httpx.Response(503, headers={"retry-after": "1.5"}, text="slow down"), _ok_response()],
+    )
+    assert AnthropicApiAdapter(api_key="k").complete("hi") == "ok"
+    assert state["sleeps"] == [1.5]
 
 
 def test_argv_has_json_format_and_model_no_bare() -> None:

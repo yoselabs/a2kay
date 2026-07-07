@@ -1,4 +1,4 @@
-"""Hybrid retrieval: lex(BM25) + vec(HNSW cosine) fused by RRF (ADR 0023).
+"""Hybrid retrieval: lex(BM25) + vec(cosine scan) fused by RRF (ADR 0023).
 
 Reciprocal-Rank Fusion needs no score calibration across the two legs. The spike
 showed this surfaces the canonical document as top-1 without a reranker; rerank

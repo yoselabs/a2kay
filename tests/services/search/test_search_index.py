@@ -134,6 +134,25 @@ def test_incremental_update_is_noop_before_build(tmp_path: Path) -> None:
     store.close()
 
 
+def test_build_creates_no_hnsw_index(tmp_path: Path) -> None:
+    # The vec query ranks by cosine similarity DESC, which DuckDB's HNSW cannot
+    # accelerate — so no HNSW index should be built (dead weight + corruption risk).
+    store = SearchStore.open(tmp_path / "search.duckdb")
+    store.build(_vault(tmp_path), _schemas())
+    names = [r[0] for r in store._conn.execute("SELECT index_name FROM duckdb_indexes() WHERE table_name='search_chunks'").fetchall()]
+    assert "hnsw_emb" not in names
+    store.close()
+
+
+def test_vss_extension_not_loaded(tmp_path: Path) -> None:
+    # array_cosine_similarity is a core function; with no HNSW index, vss is not needed.
+    store = SearchStore.open(tmp_path / "search.duckdb")
+    loaded = {r[0] for r in store._conn.execute("SELECT extension_name FROM duckdb_extensions() WHERE loaded").fetchall()}
+    assert "vss" not in loaded
+    assert "fts" in loaded  # FTS is still required for the BM25 leg
+    store.close()
+
+
 def test_distilled_overlays_not_indexed(tmp_path: Path) -> None:
     v = _vault(tmp_path)
     (v / "me.distilled.md").write_text("# Distilled\nthis overlay must not be searchable zzqq\n", encoding="utf-8")

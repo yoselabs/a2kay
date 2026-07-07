@@ -32,6 +32,24 @@ def test_upsert_persists_yaml(tmp_path: Path) -> None:
     assert (tmp_path / "project.yml").exists()
 
 
+def test_interrupted_persist_leaves_prior_definition_intact(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    store = OntologyStore(dir_=tmp_path)
+    store.upsert(_project())
+    target = tmp_path / "project.yml"
+    before = target.read_text(encoding="utf-8")
+    assert before.strip()  # sanity: a real definition is on disk
+
+    def boom(_schema: EntityType) -> dict:
+        raise RuntimeError("render failed")
+
+    monkeypatch.setattr("a2kay.services.ontology_store._to_yaml", boom)
+    with pytest.raises(RuntimeError, match="render failed"):
+        store.upsert(_project())
+
+    # the render failed, so the existing file must be byte-for-byte intact (not truncated)
+    assert target.read_text(encoding="utf-8") == before
+
+
 def test_load_restores_schemas(tmp_path: Path) -> None:
     store = OntologyStore(dir_=tmp_path)
     store.upsert(_project())
