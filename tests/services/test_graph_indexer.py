@@ -193,7 +193,8 @@ _COMPANY_SUBJECT = "kay://entity/company/1"
 
 
 def _reify_schemas() -> dict[str, EntityType]:
-    """Schemas with a statement-supporting company kind and note targets."""
+    """Schemas with a statement-supporting company kind, note targets, and an artifact
+    evidence kind that defaults to ``documented`` strength."""
     schemas = _schemas()
     schemas["company"] = EntityType(
         name="company",
@@ -201,7 +202,17 @@ def _reify_schemas() -> dict[str, EntityType]:
         fields=(FieldSpec(name="id", required=True), FieldSpec(name="title")),
         supports_statements=True,
     )
+    schemas["artifact"] = EntityType(
+        name="artifact",
+        file_pattern="Artifacts/{slug}.md",
+        fields=(FieldSpec(name="strength"),),
+        default_strength="documented",
+    )
     return schemas
+
+
+def _basis_of(store: GraphStore, content: str) -> str | None:
+    return dict(store.props_for(_stmt_uri(content))).get("basis")
 
 
 def _stmt_uri(content: str, subject: str = _COMPANY_SUBJECT) -> str:
@@ -388,3 +399,73 @@ def test_structural_fields_are_not_stored_as_properties(tmp_path: Path) -> None:
         keys = {k for k, _ in store.props_for("kay://entity/note/n")}
         assert "country" in keys
         assert keys.isdisjoint({"id", "type", "title", "path"})
+
+
+# --- evidence strength + derived basis (evidence-strength-and-basis) ---------
+
+
+def test_kind_default_strength_is_queryable(tmp_path: Path) -> None:
+    _write(tmp_path / "Artifacts" / "scan.md", "id: scan\ntype: artifact\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _reify_schemas(), store)
+        rows = store.query_nodes(where={"strength": "documented"}, limit=50, offset=0)
+        assert {n.id for n in rows} == {"scan"}
+
+
+def test_authored_strength_overrides_default(tmp_path: Path) -> None:
+    _write(tmp_path / "Artifacts" / "scan.md", "id: scan\ntype: artifact\nstrength: corroborated\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _reify_schemas(), store)
+        assert {n.id for n in store.query_nodes(where={"strength": "corroborated"}, limit=50, offset=0)} == {"scan"}
+        assert store.query_nodes(where={"strength": "documented"}, limit=50, offset=0) == []
+
+
+def test_documented_evidence_yields_documented_basis(tmp_path: Path) -> None:
+    _write(tmp_path / "Artifacts" / "scan.md", "id: scan\ntype: artifact\n")
+    _write(
+        tmp_path / "Companies" / "1-acme" / "README.md",
+        _company(statements="statements:\n  - content: employer\n    evidence:\n      - '[[scan]]'\n"),
+    )
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _reify_schemas(), store)
+        assert _basis_of(store, "employer") == "documented"
+
+
+def test_strongest_evidence_wins(tmp_path: Path) -> None:
+    _write(tmp_path / "Artifacts" / "scan.md", "id: scan\ntype: artifact\n")  # documented (default)
+    _write(tmp_path / "Artifacts" / "hearsay.md", "id: hearsay\ntype: artifact\nstrength: corroborated\n")
+    _write(
+        tmp_path / "Companies" / "1-acme" / "README.md",
+        _company(statements="statements:\n  - content: employer\n    evidence:\n      - '[[hearsay]]'\n      - '[[scan]]'\n"),
+    )
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _reify_schemas(), store)
+        assert _basis_of(store, "employer") == "documented"
+
+
+def test_no_resolved_evidence_floors_at_asserted(tmp_path: Path) -> None:
+    _write(
+        tmp_path / "Companies" / "1-acme" / "README.md",
+        _company(
+            statements=(
+                "statements:\n  - content: no evidence\n  - content: pending evidence\n    evidence:\n      - '[[future-invoice]]'\n"
+            ),
+        ),
+    )
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _reify_schemas(), store)
+        assert _basis_of(store, "no evidence") == "asserted"
+        assert _basis_of(store, "pending evidence") == "asserted"
+
+
+def test_basis_upgrades_when_evidence_resolves_on_reindex(tmp_path: Path) -> None:
+    _write(
+        tmp_path / "Companies" / "1-acme" / "README.md",
+        _company(statements="statements:\n  - content: employer\n    evidence:\n      - '[[scan]]'\n"),
+    )
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _reify_schemas(), store)
+        assert _basis_of(store, "employer") == "asserted"  # evidence not yet present
+        _write(tmp_path / "Artifacts" / "scan.md", "id: scan\ntype: artifact\n")
+        index_vault(tmp_path, _reify_schemas(), store)
+        assert _basis_of(store, "employer") == "documented"

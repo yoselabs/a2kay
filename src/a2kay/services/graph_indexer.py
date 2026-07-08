@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any
 
 from a2kay.core import file_pattern as fp
 from a2kay.core import frontmatter_io, version
+from a2kay.core.basis import KNOWN_STRENGTHS, basis_from_strengths
 from a2kay.core.links import WIKILINK_RE, canonical_id, link_anchor
 from a2kay.core.uri import STATEMENT_TYPE, EntityURI, statement_uri
 from a2kay.services.graph_store import Edge, GraphStore, Node
@@ -237,11 +238,18 @@ def index_vault(
             ),
         )
         nodes_upserted += 1
+        schema = schemas.get(type_)
+        # Canonicalize evidence strength (evidence-strength-and-basis D3): resolve the
+        # effective tier (authored, else kind default) and store it as the queryable
+        # ``strength`` property, so a kind default surfaces even though it was never
+        # authored. Overrides the raw auto-projected value from upsert_node.
+        strength = _effective_strength(doc.frontmatter, schema)
+        if strength:
+            store.set_prop(uri, "strength", strength)
         # Reify statements (reify-statements D7): only kinds that opt in
         # (supports_statements) own derived statement nodes. Sweep the prior
         # projection first (owner-scoped), so an edited/removed statement leaves no
         # orphan, then upsert one fileless node per well-formed entry.
-        schema = schemas.get(type_)
         stmt_specs: list[_StatementSpec] = []
         if schema is not None and schema.supports_statements:
             store.delete_derived_from(uri)
@@ -361,6 +369,26 @@ def _frontmatter_props(fm: dict[str, Any]) -> tuple[tuple[str, str], ...]:
     return tuple(props)
 
 
+def _effective_strength(fm: dict[str, Any], schema: EntityType | None) -> str | None:
+    """A node's effective evidence strength (evidence-strength-and-basis D3).
+
+    Authored ``strength`` wins when it is a known tier; else the kind's
+    ``default_strength`` if declared; else none. Canonicalizes a kind default into a
+    value the indexer can store as a queryable ``strength`` property.
+    """
+    authored = fm.get("strength")
+    if isinstance(authored, str) and authored.strip() in KNOWN_STRENGTHS:
+        return authored.strip()
+    if schema is not None and schema.default_strength in KNOWN_STRENGTHS:
+        return schema.default_strength
+    return None
+
+
+def _strength_of(store: GraphStore, uri: str) -> str | None:
+    """The ``strength`` property currently indexed for ``uri`` (or ``None``)."""
+    return dict(store.props_for(uri)).get("strength")
+
+
 @dataclass(frozen=True)
 class _StatementSpec:
     """A well-formed statement ready to reify (reify-statements). ``uri`` is the
@@ -404,11 +432,14 @@ def _index_statement_edges(subject_uri: str, spec: _StatementSpec, store: GraphS
     """Emit a statement's edges (reify-statements D2): ``has_statement`` (subject→stmt,
     structural) plus ``about``/``supported_by`` (stmt→target), the latter through the
     shared resolve/pending path so a not-yet-existing target auto-binds on a later index.
-    Returns ``(edges_upserted, pending_edges)``."""
+    Also derives the statement's ``basis`` (evidence-strength-and-basis D4) from the
+    strengths of its resolved ``supported_by`` targets. Returns
+    ``(edges_upserted, pending_edges)``."""
     edges = 1
     pending = 0
     store.upsert_edge(Edge(source_uri=subject_uri, target_uri=spec.uri, edge_type="has_statement", origin="derived"))
     refs = [(spec.link, "about"), *[(ev, "supported_by") for ev in spec.evidence]]
+    resolved_evidence: list[str] = []
     for link_text, edge_type in refs:
         if not link_text:
             continue
@@ -417,9 +448,14 @@ def _index_statement_edges(subject_uri: str, spec: _StatementSpec, store: GraphS
         if target_uri:
             store.upsert_edge(Edge(source_uri=spec.uri, target_uri=target_uri, edge_type=edge_type, origin="frontmatter_ref"))
             edges += 1
+            if edge_type == "supported_by":
+                resolved_evidence.append(target_uri)
         else:
             store.upsert_edge(Edge(source_uri=spec.uri, target_uri=None, edge_type=edge_type, origin="pending", target_name_text=anchor))
             pending += 1
+    # Basis = strongest strength over resolved evidence, floor asserted (D4). Pending
+    # evidence contributes nothing; a later reindex that resolves it upgrades the basis.
+    store.set_prop(spec.uri, "basis", basis_from_strengths(_strength_of(store, t) for t in resolved_evidence))
     return edges, pending
 
 

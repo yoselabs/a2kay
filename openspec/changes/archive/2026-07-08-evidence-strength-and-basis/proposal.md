@@ -16,30 +16,35 @@ author-declared. Step 4 is the ranking (Q3) + the derivation.
   basis floor of `asserted` (no evidence). Each ontology kind may declare a
   `default_strength`; an evidence entity may override it with an authored
   `strength:` field (kind-default-plus-override, per the step-4 decision).
-- **`strength` becomes a derived node property.** At index time every node's
-  strength is resolved (authored `strength` wins, else its kind's
-  `default_strength`, else none) and stored on the node.
-- **`basis` is derived on each statement node** as the **max strength over its
-  resolved `supported_by` evidence**, floor `asserted`. Pending (unresolved)
-  evidence contributes nothing — so a full reindex after evidence lands upgrades
-  basis for free (`files canonical, graph derived`). Targeted on-ingest upgrade is
-  step 5, not here.
+- **`strength` becomes a canonicalized node property.** Built on the generic
+  `node_prop` store (`generic-node-properties`) — no new schema. At index time each
+  node's effective strength is resolved (authored `strength` if a known tier wins,
+  else its kind's `default_strength`, else none) and written as the `strength`
+  property, so a kind default surfaces as a queryable prop, not just the raw
+  authored value.
+- **`basis` is a derived property on each statement node**, the **max strength over
+  its resolved `supported_by` evidence**, floor `asserted`, written via `set_prop`.
+  Pending (unresolved) evidence contributes nothing — so a full reindex after
+  evidence lands upgrades basis for free (`files canonical, graph derived`).
+  Targeted on-ingest upgrade is step 5, not here.
 - **`artifact` declares `default_strength: documented`** (it is a source
   document/scan by definition). Other kinds declare none for now; the middle
   `corroborated` tier stays reachable via an authored `strength:` override or a
   future kind default.
-- **Schema v9**: two nullable node columns — `strength` (any node) and `basis`
-  (statement nodes).
+- **No graph schema change** — `strength`/`basis` ride the generic `node_prop`
+  table, queryable via `query(where={basis: "documented"})` with zero engine churn.
 
 ## Impact
 
-- Affected specs: `graph-index` (basis/strength derivation on reified statements),
-  `ontology-packs` (new optional `default_strength` on a kind, `strength` field on
-  evidence kinds).
+- Depends on `generic-node-properties` (the `node_prop` store + `set_prop`).
+- Affected specs: `graph-index` (strength canonicalization + basis derivation on
+  reified statements), `ontology-packs` (new optional `default_strength` on a kind,
+  `strength` field on evidence kinds).
 - Affected code: `core/schema.py` + `core/meta_schema.py` + `services/ontology_store.py`
   (declare/parse `default_strength`), a new `core/basis.py` (the ranked scale +
-  `basis_from_strengths`), `services/graph_store.py` (v9 columns + accessors),
-  `services/graph_indexer.py` (resolve strength per node, derive basis per statement),
+  `basis_from_strengths`), `services/graph_indexer.py` (canonicalize strength per node,
+  derive basis per statement via `set_prop`),
   `bootstrap/packs/kernel/ontology/artifact.yml` (`default_strength: documented`).
 - No change to the authored `statements` shape (still `content` / `link` /
-  `evidence`); `basis` remains never-authored, now actually computed.
+  `evidence`); `basis` remains never-authored, now actually computed. No graph
+  schema migration.

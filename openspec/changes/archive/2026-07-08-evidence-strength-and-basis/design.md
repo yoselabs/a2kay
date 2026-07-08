@@ -43,17 +43,21 @@ by kind default; a weak artifact can author `strength: corroborated`. Rejected
 alternatives: *kind-default-only* (can't distinguish a notarized doc from a rough
 draft), *presence-only binary* (drops the middle tier D1 wants).
 
-**D3. `strength` is a stored, derived node column (schema v9).** Resolved once at
-index time for every node and stored, so basis derivation is a plain lookup over
-`supported_by` targets (no re-reading the evidence entity's frontmatter/kind in
-pass 2) and strength itself becomes queryable. NULL when unresolved.
+**D3. `strength` is a canonicalized generic property (no new schema).** Built on
+`generic-node-properties`'s `node_prop` store. In pass 1 the indexer resolves each
+node's effective strength — authored `strength` if a known tier, else the kind's
+`default_strength`, else none — and `set_prop`s it as the `strength` property. This
+canonicalizes: a kind default (e.g. `artifact` ⇒ `documented`) surfaces as a queryable
+`strength` prop even though it was never authored, and basis derivation is a plain
+lookup of a `supported_by` target's `strength` prop. An out-of-tier authored value is
+left as the raw auto-projected prop and simply ignored by basis (unknown token).
 
-**D4. `basis` is a stored, derived column on statement nodes (schema v9).**
-`basis = STRENGTH_TIERS[max(rank of each resolved supported_by target's strength)]`,
-or `asserted` when there is no resolved evidence. Computed in the edge pass (pass 2),
-where `supported_by` targets are resolved, then written onto the statement node.
-NULL/`asserted` on a statement with no resolved evidence. Non-statement nodes keep
-`basis` NULL.
+**D4. `basis` is a derived property on statement nodes (no new schema).**
+`basis = basis_from_strengths(strength of each resolved supported_by target)`, i.e. the
+strongest tier or `asserted` when there is no resolved evidence. Computed in the edge
+pass (pass 2), where `supported_by` targets are resolved, then written via
+`set_prop(stmt_uri, "basis", …)`. Always written (including the `asserted` floor) so it
+is explicit and queryable. Only statement nodes get a `basis` prop.
 
 **D5. Reactivity is reindex-driven, not incremental (step-4 boundary).** Because
 strength+basis are recomputed whenever a subject is reindexed, a full reindex after
@@ -83,10 +87,10 @@ the full range reachable meanwhile.
 
 ## Migration Plan
 
-Schema v9 adds two nullable columns via guarded `ALTER TABLE ... ADD COLUMN`
-(mirrors the v8 `derived_from` migration): existing rows read NULL, a reindex
-populates them. No data rewrite. The companies pilot's `acme`/`contoso-capital`
-statements gain real basis on their next index once step 4 lands.
+No graph schema change — `strength`/`basis` are generic `node_prop` rows
+(`generic-node-properties`), populated on reindex. The companies pilot's
+`acme`/`contoso-capital` statements gain real basis on their next index once step 4
+lands.
 
 ## Open Questions
 

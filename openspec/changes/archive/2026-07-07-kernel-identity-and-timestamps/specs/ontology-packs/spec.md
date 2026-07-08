@@ -13,7 +13,7 @@ Every kernel kind SHALL declare two optional identity fields: `aliases` (`list[s
 #### Scenario: Filling legal_name leaves title unchanged
 
 - **GIVEN** a company `085` with `title: Fabrikam`
-- **WHEN** `legal_name: "Soylent Bio International"` is added
+- **WHEN** `legal_name: "Fabrikam Global Industries"` is added
 - **THEN** `title` is still `Fabrikam`
 
 ### Requirement: Company and Person carry contact enrichment fields
