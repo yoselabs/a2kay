@@ -137,6 +137,38 @@ def test_empty_vault_still_introduces_itself(tmp_path: Path) -> None:
     assert out.copilot is not None and out.copilot.text is not None
 
 
+def test_intro_constitution_carries_global_and_scope_spine(tmp_path: Path) -> None:
+    """intro's constitution section = global body + the non-global scope headings, NOT the
+    full scoped bodies (those are the write-time slice on ontology.describe)."""
+    meta, _e, layout, *_ = _setup(tmp_path)
+    layout.constitution_path.write_text(
+        "## global\n\nEvery entity earns its structure.\n\n## statements\n\n- Confidence never becomes basis.\n",
+        encoding="utf-8",
+    )
+    out = _run(meta.intro(sections=["constitution"]))
+    assert out.constitution is not None
+    assert "Every entity earns its structure." in (out.constitution.global_rules or "")
+    assert "statements" in out.constitution.scopes
+    # The scoped body is NOT inlined at connect-time.
+    assert "Confidence never becomes basis" not in (out.constitution.global_rules or "")
+
+
+def test_intro_constitution_absent_is_null(tmp_path: Path) -> None:
+    meta, *_ = _setup(tmp_path)
+    # No constitution seed in this vault (k pack ships none yet at test time).
+    layout = _setup(tmp_path)[2]
+    layout.constitution_path.unlink(missing_ok=True)
+    out = _run(meta.intro(sections=["constitution"]))
+    assert out.constitution is None
+
+
+def test_default_intro_includes_constitution_section(tmp_path: Path) -> None:
+    meta, _e, layout, *_ = _setup(tmp_path)
+    layout.constitution_path.write_text("## global\n\nrule\n", encoding="utf-8")
+    out = _run(meta.intro())
+    assert out.constitution is not None
+
+
 def test_l0_serialized_size_is_bounded(tmp_path: Path) -> None:
     """L0 default manifest stays compact (≈400-token target → char ceiling)."""
     meta, entity, *_ = _setup(tmp_path)

@@ -114,6 +114,15 @@ class VaultLayout:
         return self.dot_a2kay / "context.distilled.md"
 
     @property
+    def constitution_path(self) -> Path:
+        """Ingestion constitution — cross-cutting ingest rules (ingestion-constitution).
+
+        Indexer-skipped prose (like the overlays), surfaced by `meta.intro` and
+        `ontology.describe`; seeded by bootstrap, human-authored thereafter.
+        """
+        return self.dot_a2kay / "constitution.md"
+
+    @property
     def gitignore_path(self) -> Path:
         return self.vault_root / ".gitignore"
 

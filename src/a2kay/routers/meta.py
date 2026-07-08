@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.ontology_store import OntologyStore
 
-_ALL_SECTIONS = ("copilot", "user", "memory", "skills", "ontology", "where_to_look", "stats", "sync")
+_ALL_SECTIONS = ("copilot", "user", "memory", "skills", "ontology", "where_to_look", "stats", "sync", "constitution")
 
 # CLI-only operator surface (lean-mcp-surface): specialized profile tooling stays
 # off the agent MCP surface.
@@ -101,6 +101,8 @@ class MetaRouter(a2kit.Router):
             result.stats = discovery.stats_section(self._ontology, self._graph)
         if "sync" in wanted:
             result.sync = discovery.sync_section(self._layout)
+        if "constitution" in wanted:
+            result.constitution = discovery.constitution_section(self._layout, detail=detail)
         return result
 
     @a2kit.read(surfaces=_CLI)

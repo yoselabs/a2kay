@@ -91,6 +91,11 @@ class OntologyStore:
     def schemas(self) -> dict[str, EntityType]:
         return dict(self._schemas)
 
+    @property
+    def vault(self) -> Path | None:
+        """The vault root this ontology belongs to (None for vault-less stores)."""
+        return self._vault
+
     def get(self, type_: str) -> EntityType:
         return require_type(self._schemas, type_)
 

@@ -52,6 +52,10 @@ class TypeDescription(BaseModel):
     validation_overrides: dict[str, str] = {}
     # One-line trigger describing when to reach for this type (lean-ontology D-4).
     when_to_use: str = ""
+    # The ingestion-constitution slice relevant to this type: the `global` rules plus
+    # any scoped section whose heading matches a field this type declares. Read-only
+    # prose sourced from `.a2kay/constitution.md`; null when absent (ingestion-constitution).
+    constitution: str | None = None
 
 
 class DeletedType(BaseModel):
@@ -438,6 +442,18 @@ class SyncSection(BaseModel):
     nudge: str | None = None  # set when the agent should prompt the user to synchronize
 
 
+class ConstitutionSection(BaseModel):
+    """Ingestion-constitution spine for `intro` (ingestion-constitution).
+
+    Connect-time view: the `global` rules that bind every entity, plus the list of
+    non-`global` scope headings (the domains). The scoped rule bodies are the
+    write-time slice, delivered by `ontology.describe`, not inlined here.
+    """
+
+    global_rules: str | None = None
+    scopes: list[str] = []
+
+
 class ProfileBacklink(BaseModel):
     """An entity that links to the profile kernel — identity projection (ADR 0016)."""
 
@@ -487,11 +503,13 @@ class IntroResult(BaseModel):
     where_to_look: list[WhereLine] | None = None
     stats: StatsSection | None = None
     sync: SyncSection | None = None
+    constitution: ConstitutionSection | None = None
 
 
 __all__ = [
     "BrokenRefRow",
     "CheckEntry",
+    "ConstitutionSection",
     "ContextOverlayResult",
     "CopilotSection",
     "CreateResult",

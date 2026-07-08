@@ -70,6 +70,53 @@ def test_describe_is_schema_derived_only(tmp_path: Path) -> None:
     assert not hasattr(described, "description")
 
 
+def _build_with_vault(tmp_path: Path) -> tuple[OntologyRouter, OntologyStore, ValidationService]:
+    store = OntologyStore(dir_=tmp_path / "ont", vault=tmp_path / "vault")
+    validation = ValidationService()
+    return OntologyRouter(store=store, validation=validation), store, validation
+
+
+def _write_constitution(tmp_path: Path, text: str) -> None:
+    p = tmp_path / "vault" / ".a2kay" / "constitution.md"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text, encoding="utf-8")
+
+
+def _kind_with_statements_field() -> dict:
+    return {
+        "name": "company",
+        "file_pattern": "Companies/{id}-{slug}/README.md",
+        "when_to_use": "Track an organization.",
+        "fields": [{"name": "id", "type": "string", "required": True}, {"name": "statements", "type": "string"}],
+    }
+
+
+def test_describe_surfaces_type_scoped_constitution(tmp_path: Path) -> None:
+    router, _s, _v = _build_with_vault(tmp_path)
+    _write_constitution(tmp_path, "## global\n\nEarn structure.\n\n## statements\n\n- Confidence never becomes basis.\n")
+    asyncio.run(router.register(definition=_kind_with_statements_field()))
+    described = asyncio.run(router.describe(type_="company"))
+    assert "Earn structure." in (described.constitution or "")
+    assert "Confidence never becomes basis." in (described.constitution or "")
+
+
+def test_describe_omits_non_matching_constitution(tmp_path: Path) -> None:
+    router, _s, _v = _build_with_vault(tmp_path)
+    _write_constitution(tmp_path, "## global\n\nEarn structure.\n\n## statements\n\n- statement rule.\n")
+    # `note` declares no `statements` field.
+    asyncio.run(router.register(definition={"name": "note", "file_pattern": "Notes/{slug}.md", "when_to_use": "Jot."}))
+    described = asyncio.run(router.describe(type_="note"))
+    assert "Earn structure." in (described.constitution or "")  # global always surfaces
+    assert "statement rule." not in (described.constitution or "")
+
+
+def test_describe_absent_constitution_is_none(tmp_path: Path) -> None:
+    router, _s, _v = _build_with_vault(tmp_path)
+    asyncio.run(router.register(definition=_kind_with_statements_field()))
+    described = asyncio.run(router.describe(type_="company"))
+    assert not described.constitution
+
+
 def test_register_syncs_with_validation_service(tmp_path: Path) -> None:
     router, _store, validation = _build(tmp_path)
     asyncio.run(router.register(definition=_project_schema_dict()))

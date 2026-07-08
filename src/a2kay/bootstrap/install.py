@@ -105,6 +105,16 @@ def _write_marker(layout: VaultLayout, installed: list[str]) -> None:
     layout.pack_marker.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def _dest_path(rel: str, dest_dirs: dict[str, Path], layout: VaultLayout) -> Path:
+    """Resolve a plan entry to its destination path. A ``subdir/name`` entry lands in
+    the matching `.a2kay/` subtree; a slash-less entry is a vault-root artifact
+    (e.g. ``constitution.md``, ingestion-constitution)."""
+    if "/" in rel:
+        subdir, filename = rel.split("/", 1)
+        return dest_dirs[subdir] / filename
+    return layout.dot_a2kay / rel
+
+
 def install_bootstrap(
     layout: VaultLayout,
     *,
@@ -140,6 +150,12 @@ def install_bootstrap(
         if tpl_dir.exists():
             for md in sorted(tpl_dir.glob("*.md")):
                 plan[f"templates/{md.name}"] = md
+        # Optional pack-level ingestion constitution seed (ingestion-constitution): a
+        # single vault-root artifact, later-pack-overrides, skip-if-exists (never
+        # clobbers a live, accrued constitution).
+        const_seed = pack_dir / "constitution.md"
+        if const_seed.exists():
+            plan["constitution.md"] = const_seed
     jobs_src = _bootstrap_root() / "jobs"
     for job in BOOTSTRAP_JOB_NAMES:
         plan[f"jobs/{job}.py"] = jobs_src / f"{job}.py"
@@ -148,8 +164,7 @@ def install_bootstrap(
     copied: list[str] = []
     skipped: list[str] = []
     for rel, src in plan.items():
-        subdir, filename = rel.split("/", 1)
-        dst = dest_dirs[subdir] / filename
+        dst = _dest_path(rel, dest_dirs, layout)
         if dst.exists() and not force:
             skipped.append(rel)
         else:

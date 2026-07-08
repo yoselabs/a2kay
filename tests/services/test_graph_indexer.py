@@ -36,6 +36,16 @@ def _write(path: Path, frontmatter: str, body: str = "") -> None:
     path.write_text(f"---\n{frontmatter}\n---\n{body}", encoding="utf-8")
 
 
+def test_constitution_file_is_not_indexed(tmp_path: Path) -> None:
+    """`.a2kay/constitution.md` is config prose, never a vault entity (ingestion-constitution)."""
+    const = tmp_path / ".a2kay" / "constitution.md"
+    const.parent.mkdir(parents=True, exist_ok=True)
+    const.write_text("## statements\n\n- a rule\n", encoding="utf-8")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _schemas(), store)
+        assert store.all_nodes() == []
+
+
 def test_index_simple_vault_creates_nodes_and_edges(tmp_path: Path) -> None:
     _write(
         tmp_path / "Projects" / "136-a2kay" / "README.md",

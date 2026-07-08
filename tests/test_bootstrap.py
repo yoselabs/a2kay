@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from a2kay.bootstrap.install import BOOTSTRAP_JOB_NAMES, install_bootstrap, pack_kinds
+from a2kay.core import constitution
 from a2kay.core.layout import VaultLayout
 from a2kay.services.jobs.manifest import discover
 from a2kay.services.jobs.trust import TrustStore
@@ -151,12 +152,40 @@ def test_k_ontology_raises_no_shape_mismatch(tmp_path: Path) -> None:
 def test_idempotent_install_skips_existing(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     first = install_bootstrap(layout, pack="k")
-    # 10 ontology + 10 templates + 3 bundled jobs = 23 for the k chain.
-    assert len(first["copied"]) == 23
+    # 10 ontology + 10 templates + 3 bundled jobs + 1 constitution seed = 24 for the k chain.
+    assert len(first["copied"]) == 24
     assert first["skipped"] == []
     second = install_bootstrap(layout, pack="k")
     assert second["copied"] == []
-    assert len(second["skipped"]) == 23
+    assert len(second["skipped"]) == 24
+
+
+def test_bootstrap_seeds_constitution(tmp_path: Path) -> None:
+    """The kernel ships a constitution seed with the pilot's statement rules."""
+    layout = _layout(tmp_path)
+    result = install_bootstrap(layout, pack="k")
+    assert "constitution.md" in result["copied"]
+    assert layout.constitution_path.exists()
+    parsed = constitution.read(layout.constitution_path)
+    assert "statements" in parsed.sections
+    stmt = parsed.sections["statements"]
+    assert "basis" in stmt.lower()  # confidence-never-becomes-basis rule
+    assert "content" in stmt.lower()  # temporal-folds-into-content rule
+    # A `global` heading is present (may be a placeholder comment).
+    assert (tmp_path / "vault" / ".a2kay" / "constitution.md").read_text(encoding="utf-8").count("## global") == 1
+
+
+def test_existing_constitution_preserved_without_force(tmp_path: Path) -> None:
+    layout = _layout(tmp_path)
+    install_bootstrap(layout, pack="k")
+    layout.constitution_path.write_text("## global\n\nmy accrued rule\n", encoding="utf-8")
+    second = install_bootstrap(layout, pack="k")
+    assert "constitution.md" in second["skipped"]
+    assert "my accrued rule" in layout.constitution_path.read_text(encoding="utf-8")
+    # force overwrites back to the seed.
+    third = install_bootstrap(layout, pack="k", force=True)
+    assert "constitution.md" in third["copied"]
+    assert "my accrued rule" not in layout.constitution_path.read_text(encoding="utf-8")
 
 
 def test_user_override_persists_across_reinstall(tmp_path: Path) -> None:

@@ -16,10 +16,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from a2kay.core import constitution as constitution_svc
 from a2kay.core import frontmatter_io
 from a2kay.core import uri as kay_uri
 from a2kay.core.schema import format_cardinality
 from a2kay.routers.responses import (
+    ConstitutionSection,
     CopilotSection,
     MemorySection,
     ProfileBacklink,
@@ -272,7 +274,24 @@ def sync_section(layout: VaultLayout) -> SyncSection:
     )
 
 
+def constitution_section(layout: VaultLayout, *, detail: bool = False) -> ConstitutionSection | None:
+    """The ingestion-constitution spine for `intro` (ingestion-constitution).
+
+    Returns the `global` rules + the non-`global` scope headings. The scoped bodies
+    are the write-time slice (`ontology.describe`), deliberately not inlined here. An
+    absent constitution file yields `None` (a missing constitution is not an error).
+    """
+    parsed = constitution_svc.read(layout.constitution_path)
+    if parsed.is_empty:
+        return None
+    global_rules = parsed.global_body
+    if global_rules is not None and not detail:
+        global_rules = _truncate(global_rules, detail=detail)
+    return ConstitutionSection(global_rules=global_rules, scopes=sorted(parsed.sections))
+
+
 __all__ = [
+    "constitution_section",
     "copilot_section",
     "memory_section",
     "ontology_section",

@@ -16,6 +16,7 @@ from typing import Annotated, Any
 import a2kit
 from pydantic import Field
 
+from a2kay.core import constitution
 from a2kay.core.audit_middleware import audited
 from a2kay.core.meta_schema import validate_type_definition
 from a2kay.core.schema import EntityType
@@ -89,8 +90,32 @@ class OntologyRouter(a2kit.Router):
     @a2kit.read(surfaces=_CLI)
     @audited("ontology.describe")
     async def describe(self, *, type_: Annotated[str, Field(alias="type")]) -> TypeDescription:
-        """Return the schema as a model. Spec: schema IS the description."""
-        return _describe(self._store.get(type_))
+        """Return the schema as a model. Spec: schema IS the description.
+
+        Also carries the ingestion-constitution slice relevant to this type: the
+        `global` rules + any scoped section whose heading matches a field this type
+        declares — the write-time delivery of the rules an ingest must apply.
+        """
+        schema = self._store.get(type_)
+        described = _describe(schema)
+        described.constitution = self._constitution_for(schema)
+        return described
+
+    def _constitution_for(self, schema: EntityType) -> str | None:
+        """The constitution slice for ``schema``: `global` + sections whose heading
+        matches a declared field name. None when the vault has no constitution file."""
+        vault = self._store.vault
+        if vault is None:
+            return None
+        parsed = constitution.read(vault / ".a2kay" / "constitution.md")
+        if parsed.is_empty:
+            return None
+        field_names = {f.name for f in schema.fields}
+        parts: list[str] = []
+        if parsed.global_body:
+            parts.append(parsed.global_body)
+        parts.extend(parsed.sections[scope] for scope in sorted(parsed.sections) if scope in field_names)
+        return "\n\n".join(parts) or None
 
     # --- register/update/delete (write) ----------------------------------
 
