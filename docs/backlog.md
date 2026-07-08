@@ -128,6 +128,31 @@ is forward work, and it clusters into three tracks:
 - **Body-structure schema** (Robin's idea, decided-deferred). Per-kind required/
   key headings as a custom ontology layer (never JSON Schema); template seeds,
   validation checks. Deferred until there's a consumer.
+- **Partial writes / body-diff on `entity.update`** (decided-deferred, 2026-07-08).
+  Token-frugal edits: extend `entity.update` with optional `body_old`/`body_new`
+  (a native-`Edit`-style diff, mutually exclusive with the full-`body` replace),
+  reusing `if_version` + the existing conflict-file machinery; a non-matching
+  `body_old` returns a "re-read the entity" hint, non-unique returns "add context
+  or replace_all". Frontmatter stays **whole-submit** (small; list-element diffs
+  are awkward and pointless — resend the array). Scope is body-only because
+  `entity.read` returns frontmatter as a **dict**, not text, so a frontmatter
+  text-diff would force `read` to also emit canonical YAML — inflating every read,
+  which fights the token goal that motivates this. **Deferred: the array-resend
+  cost only bites entities with *many* statements (none exist yet — `acme` had 2),
+  and scalar edits already field-merge cheaply.** Build when large prose bodies or
+  many-statement entities make the resend actually hurt.
+- **Statement-aware git merge driver** (open concern, 2026-07-08). Cross-machine
+  conflicts (two computers push divergent edits to the same entity) are handled by
+  the **sync layer** (`services/sync.py` + `git_porcelain`), not `if_version`
+  (which only guards same-vault local races). Git does a **line-based** merge:
+  distinct appended statements usually auto-merge; overlapping edits leave conflict
+  markers, which a2kay **detects** (`has_conflict_markers`) and **pauses** on
+  (`SyncConflictError` → resolve the named nodes via `entity.update`, then
+  `synchronize` again) — never indexing marker-broken YAML, never pushing a bad
+  merge. What's missing is a *semantic* three-way merge of the `statements` block
+  (a git `merge=union`-style or custom driver) so heavy concurrent editing of the
+  same statements doesn't fall back to manual resolution. Deferred until multi-
+  machine concurrent editing actually collides in practice.
 
 ## Longer-horizon
 
