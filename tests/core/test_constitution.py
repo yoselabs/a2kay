@@ -39,6 +39,15 @@ def test_parse_empty_or_headingless_is_empty() -> None:
     assert parse("just prose, no headings\n").is_empty
 
 
+def test_comment_only_section_is_treated_as_empty() -> None:
+    """A placeholder section (only an HTML comment) does not count as a real rule."""
+    c = parse("## global\n\n<!-- seeded empty, add rules here -->\n\n## statements\n\n- a real rule.\n")
+    assert c.global_body is None  # comment-only global → no global rules yet
+    assert "statements" in c.sections  # a section with real prose survives
+    # A vault whose ONLY content is placeholder comments parses to empty.
+    assert parse("## global\n\n<!-- nothing yet -->\n").is_empty
+
+
 def test_read_absent_file_is_empty(tmp_path: Path) -> None:
     c = read(tmp_path / "nope.md")
     assert c.is_empty

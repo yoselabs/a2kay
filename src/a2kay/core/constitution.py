@@ -23,6 +23,15 @@ from pathlib import Path
 GLOBAL_SCOPE = "global"
 
 _HEADING = re.compile(r"^##\s+(.+?)\s*$")
+_HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+
+
+def _is_placeholder(body: str) -> bool:
+    """True if ``body`` carries no real rule — only HTML comments and whitespace.
+
+    A seeded section (``<!-- add rules here -->``) is not yet a rule; treat it as
+    empty so surfaces show nothing until real content accrues."""
+    return not _HTML_COMMENT.sub("", body).strip()
 
 
 @dataclass
@@ -54,8 +63,12 @@ def parse(text: str) -> Constitution:
     sections: dict[str, str] = {}
     for scope, body_lines in scopes.items():
         body = "\n".join(body_lines).strip()
+        if _is_placeholder(body):
+            # A comment-only / empty section is not yet a rule — omit it so surfaces
+            # advertise a scope (or global rules) only once real content lands.
+            continue
         if scope == GLOBAL_SCOPE:
-            global_body = body or None
+            global_body = body
         else:
             sections[scope] = body
     return Constitution(global_body=global_body, sections=sections)
