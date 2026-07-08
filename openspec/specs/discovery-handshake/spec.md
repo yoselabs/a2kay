@@ -33,15 +33,18 @@ introduce new persisted state. The default section taxonomy SHALL be: `copilot`
 `Profile/me.distilled.md` when present), `memory` (recently-touched entities /
 active focus), `skills` (the `.a2kay/skills/` index), `ontology` (each
 registered type with its `file_pattern`, summarized to one line), `where_to_look`
-(derived from type `file_pattern`s), and `stats` (node count per type and total
-broken_refs). When `sections` is provided, only the named sections SHALL be
-assembled.
+(derived from type `file_pattern`s), `stats` (node count per type and total
+broken_refs), and `constitution` (the ingestion constitution's `global` rules
+plus the list of its non-`global` scope headings, from `.a2kay/constitution.md`).
+When `sections` is provided, only the named sections SHALL be assembled. When
+`.a2kay/constitution.md` is absent, the `constitution` section SHALL be null (a
+missing constitution is not an error).
 
 #### Scenario: default call returns all sections
 
 - **WHEN** `intro` is called with `sections=None`
 - **THEN** the result contains `copilot`, `user`, `memory`, `skills`,
-  `ontology`, `where_to_look`, and `stats`
+  `ontology`, `where_to_look`, `stats`, and `constitution`
 
 #### Scenario: section filter narrows the manifest
 
@@ -60,6 +63,22 @@ assembled.
 - **WHEN** the graph holds N nodes and B broken references
 - **THEN** `stats` reports per-type node counts summing to N
 - **AND** `stats` reports a broken_refs total of B
+
+#### Scenario: constitution section carries the global rules and the scope spine
+
+- **WHEN** `.a2kay/constitution.md` has a `## global` section and a `## statements`
+  section, and `intro` is called
+- **THEN** the `constitution` section contains the `global` section body
+- **AND** it lists `statements` among the scope headings
+- **AND** it does NOT include the full body of non-`global` sections (those are the
+  write-time slice, delivered by `ontology.describe`)
+
+#### Scenario: absent constitution file yields a null section
+
+- **WHEN** `.a2kay/constitution.md` does not exist and `intro` is called with
+  `sections=None`
+- **THEN** the `constitution` section is null
+- **AND** no error is raised
 
 ### Requirement: intro enforces progressive-disclosure token tiers
 
