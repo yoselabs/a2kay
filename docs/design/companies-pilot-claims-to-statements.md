@@ -45,20 +45,29 @@ statements:
 |---|---|---|
 | `claim` (text) | `content` | Direct copy. Required both ends. |
 | `entity` (`[[link]]`) | `link` | Direct copy; absent → omit. |
-| `confidence` (`high`/`medium`) | — | **DROPPED.** basis is derived from evidence, never authored (D1). |
-| `since` / `until` (dates) | — | **No home in D3.** See §4 decision. |
+| `confidence` (`high`/`medium`) | folds into `content` tone | Never feeds basis (D1). `high`→plain, `medium`/`low`→hedge word. See §4 D-A. |
+| `since` / `until` (dates) | folds into `content` prose | Natural temporal phrasing in the same sentence. See §4 D-B. |
 | (none in source) | `evidence` | No source evidence links → omit. |
 | (none in source) | `basis` | Derived at index. No evidence ⇒ every migrated statement = `asserted`. |
 
 ## 4. Decisions the real data forces (confirm before execution)
 
-**D-A. `confidence` is discarded; every migrated statement starts `asserted`.**
-This is the *intended* consequence of D1 — a user's say-so must not masquerade as
-proof. But it is a real, irreversible information drop at migration time: the old
-`high`/`medium` signal is not preserved anywhere. Confirm we accept that. (Alternative,
-if we don't: park the old confidence in a provenance/`note` field for the record — but
-that risks it being mistaken for basis, which D1 exists to prevent. Lean: **drop it**,
-and let reactive verification re-earn basis from real evidence later.)
+**D-A. `confidence` does not feed basis; it folds into the content prose as tone.**
+[RESOLVED] basis is derived only from `evidence` links (none exist yet), so **every
+migrated statement derives to `asserted`** — a former `high` and a former `low` land
+identically. That is the intended D1 honesty (say-so ≠ proof), but the confidence value
+would otherwise be lost. Resolution: **fold it into the `content` sentence as tone, not
+a field.**
+
+```
+  high    → the sentence states the claim plainly (a confident assertion needs no hedge)
+  medium  → a soft hedge carries it   ("reportedly", "appears to")
+  low     → an explicit hedge          ("possibly", "unconfirmed")   (none in real data)
+```
+
+Nothing structured, nothing lost, basis stays `asserted` for all until real evidence
+arrives and moves it up. Confidence is preserved only as human-readable prose — it can
+never masquerade as basis.
 
 **D-B. `since` / `until` have no home — the statement primitive shipped without temporal
 fields.** Real claims carry them; dropping them is lossy (violates the "losslessly"
@@ -74,10 +83,12 @@ goal). Three options:
   (c) Drop                   lossy. Rejected — contradicts the primitive's reason to exist.
 ```
 
-Lean: **(a) fold into `content` for the pilot** (keeps the pilot unblocked, loses no
-information), and file (b) as a follow-up if temporal querying on statements is wanted.
-This is exactly the kind of rule the step-6 ingestion constitution should record
-("a temporal qualifier folds into the statement text until a temporal field exists").
+[RESOLVED] **(a) fold `since`/`until` into `content`** as natural temporal phrasing
+(`"...since April 2017"`), same sentence as the assertion — keeps the pilot unblocked,
+loses no information. File (b) as a follow-up if structured temporal querying on
+statements is later wanted. This is exactly the kind of rule the step-6 ingestion
+constitution should record ("a temporal qualifier folds into the statement text until a
+temporal field exists").
 
 ## 5. Idempotent, replay-safe execution (reuse the readiness manifest pattern)
 
