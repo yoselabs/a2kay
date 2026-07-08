@@ -153,6 +153,19 @@ is forward work, and it clusters into three tracks:
   (a git `merge=union`-style or custom driver) so heavy concurrent editing of the
   same statements doesn't fall back to manual resolution. Deferred until multi-
   machine concurrent editing actually collides in practice.
+- **Evidence-kind surface — artifact-only vs re-introduce `raw_signal`** (open, 2026-07-08).
+  The shipped evidence kind is `artifact` (`strength`, `default_strength: documented`);
+  a call transcript or web-signal synthesis is modelled as an `artifact` (attachment
+  projected into a deliverable), so both are already citable — no build needed today.
+  `raw_signal` is **not** a current kind (legacy; folded into attachment+artifact; still
+  named in the ingestion design docs as "the evidence side"). Open question: keep the
+  evidence surface to **artifact-only** (clean, one kind), or **re-introduce a distinct
+  `raw_signal`/evidence kind** to separate *captured proof* (ID scan, call recording,
+  web snapshot) from *produced deliverable* (a deck you authored). Also: if `note`/
+  `research`/`person` should be directly citable, each needs a `strength` field. Rule to
+  fold into the step-6 constitution: "does this source deserve to be found again as a
+  discrete thing?" → own entity; else aggregate into one synthesis entity; else don't
+  evidence it. Deferred until the captured-vs-produced line actually bites.
 
 ## Longer-horizon
 
