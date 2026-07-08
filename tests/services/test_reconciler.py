@@ -68,6 +68,38 @@ def test_deleted_file_detected_and_pruned(tmp_path: Path) -> None:
         assert store.get_node("kay://entity/note/gone") is None
 
 
+def test_deleting_owner_sweeps_its_reified_statement_nodes(tmp_path: Path) -> None:
+    """Deleting a statements-bearing entity must not orphan its derived statement nodes.
+
+    The owner's reified statement nodes (``derived_from = owner_uri``) are fileless: a
+    reindex cannot re-sweep them once the owner's file is gone, so the delete path itself
+    has to call ``delete_derived_from``. Regression for the delete-orphan bug.
+    """
+    company = EntityType(
+        name="company",
+        file_pattern="Companies/{slug}/README.md",
+        supports_statements=True,
+    )
+    schemas = {"company": company}
+    path = tmp_path / "Companies" / "acme" / "README.md"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        "---\nid: acme\ntype: company\nstatements:\n  - content: a claim\n---\n",
+        encoding="utf-8",
+    )
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, schemas, store)
+        derived = [n for n in store.all_nodes() if n.type == "statement"]
+        assert len(derived) == 1
+        owner_uri = "kay://entity/company/acme"
+
+        path.unlink()
+        reconcile(tmp_path, schemas, store)
+
+        assert store.get_node(owner_uri) is None
+        assert [n for n in store.all_nodes() if n.type == "statement"] == []
+
+
 def test_a2kay_config_tree_is_skipped(tmp_path: Path) -> None:
     schemas = _schemas()
     cfg = tmp_path / ".a2kay" / "templates" / "note.md"

@@ -134,6 +134,11 @@ def reconcile(
             if on_change is not None:
                 on_change(node.type, node.id, node.uri, "deleted")
             store.delete_edges_from(node.uri)
+            # Sweep the node's reified statement nodes too (reify-statements D7): they are
+            # fileless and derived, so once the owner's file is gone no reindex can reach
+            # them — the delete path must prune them (and their about/supported_by edges +
+            # basis props) explicitly, or they orphan.
+            store.delete_derived_from(node.uri)
             store.delete_node(node.uri)
     index_vault(vault, schemas, store)
 

@@ -125,6 +125,17 @@ is forward work, and it clusters into three tracks:
   content-hash makes no-ops). `watchfiles` reports the exact changed paths; a
   scoped reconcile that only re-indexes those paths would cut the per-burst cost.
   Deferred until the full-scan cost actually bites.
+- **Search-store schema version + auto-rebuild** (robustness, 2026-07-08). `graph_store`
+  carries a `SCHEMA_VERSION` and migrates/rebuilds on mismatch; `SearchStore` does **not** —
+  its incremental write path (`_insert_rows`) inserts into whatever table already exists,
+  with no schema-version check. A stale `search.duckdb` from an older a2kay (e.g. one built
+  with an `HNSW`/`vss` index this build no longer loads) therefore breaks *writes* silently
+  until the file is hand-cleared — exactly the failure that masqueraded as the MCP write
+  crash on 2026-07-08 (root cause: stale HNSW index + `is_error` envelope hid it). Fix: give
+  `SearchStore` a `SCHEMA_VERSION` and rebuild-on-mismatch (mirror `graph_store`), so a stale
+  derived DB self-heals instead of wedging. `search.duckdb` is fully derived (rebuildable
+  from `.md`), so an auto-drop-and-rebuild is safe. Deferred — the caches are clean now and
+  the class is understood; do before the next search-schema change ships.
 - **Body-structure schema** (Robin's idea, decided-deferred). Per-kind required/
   key headings as a custom ontology layer (never JSON Schema); template seeds,
   validation checks. Deferred until there's a consumer.
