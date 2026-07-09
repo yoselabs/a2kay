@@ -126,8 +126,8 @@ def test_empty_when_to_use_rejected() -> None:
 
 def test_all_bootstrap_types_pass_the_meta_schema() -> None:
     yml_files = sorted(_PACKS.glob("*/ontology/*.yml"))
-    # kernel (8) + k (7 overrides/additions) = 15 shipped kind definitions.
-    assert len(yml_files) == 15, f"expected 15 pack kind files, found {len(yml_files)}"
+    # kernel (10) + k (7 overrides/additions) = 17 shipped kind definitions.
+    assert len(yml_files) == 17, f"expected 17 pack kind files, found {len(yml_files)}"
     for path in yml_files:
         raw = _YAML.load(path.read_text(encoding="utf-8"))
         assert validate_type_definition(raw) == [], f"{path.name} failed the meta-schema"

@@ -46,7 +46,7 @@ def test_health_reports_state(tmp_path: Path) -> None:
     admin, _, _ = _setup(tmp_path)
     health = _run(admin.health())
     assert health.dot_a2kay_present is True
-    assert health.types_registered == 11  # k pack = today's 10 kinds (decision, +source) + company
+    assert health.types_registered == 13  # k pack = today's 12 kinds (decision, source, signal, purchase_list) + company
 
 
 def test_instance_info(tmp_path: Path) -> None:

@@ -83,6 +83,7 @@ STATEMENTS_FIELD: FieldSpec = FieldSpec(
         FieldSpec(name="content", type="string", required=True),
         FieldSpec(name="link", type="string"),
         FieldSpec(name="evidence", type="list[string]"),
+        FieldSpec(name="attributed_to", type="string"),
     ),
 )
 

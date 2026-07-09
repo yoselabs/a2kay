@@ -153,12 +153,12 @@ def test_k_ontology_raises_no_shape_mismatch(tmp_path: Path) -> None:
 def test_idempotent_install_skips_existing(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     first = install_bootstrap(layout, pack="k")
-    # 11 ontology + 11 templates + 3 bundled jobs + 1 constitution seed = 26 for the k chain.
-    assert len(first["copied"]) == 26
+    # 13 ontology + 13 templates + 3 bundled jobs + 1 constitution seed = 30 for the k chain.
+    assert len(first["copied"]) == 30
     assert first["skipped"] == []
     second = install_bootstrap(layout, pack="k")
     assert second["copied"] == []
-    assert len(second["skipped"]) == 26
+    assert len(second["skipped"]) == 30
 
 
 def test_bootstrap_seeds_constitution(tmp_path: Path) -> None:

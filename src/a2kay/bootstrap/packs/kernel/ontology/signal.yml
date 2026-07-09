@@ -1,0 +1,22 @@
+name: signal
+file_pattern: "{parent_path}/signals/{slug}.md"
+template: signal.md
+when_to_use: A raw, atomic observation captured from any channel, retained permanently.
+shape: leaf
+supports_statements: true
+fields:
+  - name: title
+    type: string
+    required: true
+  - name: date
+    type: datetime
+    required: false
+  - name: status
+    type: string
+    required: false
+  - name: aliases
+    type: list[string]
+    required: false
+  - name: legal_name
+    type: string
+    required: false

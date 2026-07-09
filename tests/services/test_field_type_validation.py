@@ -147,3 +147,16 @@ def test_statements_missing_content_warns() -> None:
 
 def test_no_statements_is_clean() -> None:
     assert _svc_supports_statements().validate_entity("company", {"title": "X"}, "").severity is None
+
+
+def test_statements_attributed_to_validates_alongside_evidence() -> None:
+    fm = {
+        "statements": [
+            {
+                "content": "FastMCP 3.x ships typed errors",
+                "attributed_to": "[[person/12|Alex]]",
+                "evidence": ["[[artifact/7|call-transcript]]"],
+            },
+        ],
+    }
+    assert _svc_supports_statements().validate_entity("company", fm, "").severity is None

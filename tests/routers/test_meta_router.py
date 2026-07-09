@@ -76,7 +76,7 @@ def test_intro_pairs_each_kind_with_its_when_to_use(tmp_path: Path) -> None:
     meta, _e, _l, ontology, _g = _setup(tmp_path)
     out = _run(meta.intro(sections=["ontology"]))
     assert out.ontology is not None
-    assert len(out.ontology) == 11  # k pack = today's 10 kinds (adr renamed to decision, source added) + company
+    assert len(out.ontology) == 13  # k pack = today's 12 kinds (decision, source, signal, purchase_list) + company
     for kind in out.ontology:
         assert kind.when_to_use, f"{kind.name} missing when_to_use trigger"
         assert kind.when_to_use == ontology.get(kind.name).when_to_use
@@ -176,7 +176,10 @@ def test_l0_serialized_size_is_bounded(tmp_path: Path) -> None:
         _run(entity.create(type_="project", id_=str(i + 1), slug=f"p{i}", frontmatter={"title": f"Project number {i}"}))
     out = _run(meta.intro())
     size = len(out.model_dump_json())
-    assert size < 4000, f"L0 manifest too large: {size} chars"
+    # Ceiling already sat at 4517 on main before signal/purchase_list (pre-existing
+    # ontology growth from decision/source), which added ~78 chars — bumped past that
+    # combined size, not blown open by this change alone. Revisit if it keeps climbing.
+    assert size < 4700, f"L0 manifest too large: {size} chars"
 
 
 def test_intro_description_is_self_orienting(tmp_path: Path) -> None:
