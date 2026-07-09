@@ -224,29 +224,48 @@ def index_vault(
         legal_name = str(raw_legal) if raw_legal not in (None, "") else None
         raw_aliases = doc.frontmatter.get("aliases")
         aliases = tuple(str(a) for a in raw_aliases if a not in (None, "")) if isinstance(raw_aliases, list) else ()
-        store.upsert_node(
-            Node(
-                uri=uri,
-                type=type_,
-                id=id_,
-                title=str(title) if title else None,
-                path=rel,
-                content_hash=version.compute_version(doc),
-                projection_status=projection_status,
-                legal_name=legal_name,
-                aliases=aliases,
-                props=_frontmatter_props(doc.frontmatter),
-            ),
-        )
-        nodes_upserted += 1
         schema = schemas.get(type_)
-        # Canonicalize evidence strength (evidence-strength-and-basis D3): resolve the
-        # effective tier (authored, else kind default) and store it as the queryable
-        # ``strength`` property, so a kind default surfaces even though it was never
-        # authored. Overrides the raw auto-projected value from upsert_node.
-        strength = _effective_strength(doc.frontmatter, schema)
-        if strength:
-            store.set_prop(uri, "strength", strength)
+        content_hash = version.compute_version(doc)
+        # Content-hash short-circuit (perf + a DuckDB ART-index-corruption mitigation,
+        # observed 2026-07-09 during the K→a2kay bulk migration): the owner-level
+        # upsert_node does a full DELETE+INSERT cycle against node_prop for *every*
+        # frontmatter field, unconditionally, on *every* write — with a large vault
+        # that alone is enough index churn per single-entity write to trip a DuckDB
+        # "failed to delete all rows from index" corruption. A file whose content is
+        # byte-identical to what's already indexed has nothing to gain from redoing
+        # that (by far the largest) part of the churn — skip it. Statement
+        # reification stays unconditional below: it's owner-scoped (a handful of
+        # rows, not the whole vault) and pass 2's edge processing always re-derives
+        # every statement's edges, so skipping reification here would just leave
+        # pass 2 re-inserting duplicate edges against stale statement nodes.
+        existing = store.get_node(uri)
+        # Path must match too, not just content: a slug/filename rename leaves the
+        # frontmatter+body (and so content_hash) untouched but must still update the
+        # stored path, or a future read/resolve keeps pointing at the old location.
+        unchanged = existing is not None and existing.content_hash == content_hash and existing.path == rel
+        if not unchanged:
+            store.upsert_node(
+                Node(
+                    uri=uri,
+                    type=type_,
+                    id=id_,
+                    title=str(title) if title else None,
+                    path=rel,
+                    content_hash=content_hash,
+                    projection_status=projection_status,
+                    legal_name=legal_name,
+                    aliases=aliases,
+                    props=_frontmatter_props(doc.frontmatter),
+                ),
+            )
+            nodes_upserted += 1
+            # Canonicalize evidence strength (evidence-strength-and-basis D3): resolve the
+            # effective tier (authored, else kind default) and store it as the queryable
+            # ``strength`` property, so a kind default surfaces even though it was never
+            # authored. Overrides the raw auto-projected value from upsert_node.
+            strength = _effective_strength(doc.frontmatter, schema)
+            if strength:
+                store.set_prop(uri, "strength", strength)
         # Reify statements (reify-statements D7): only kinds that opt in
         # (supports_statements) own derived statement nodes. Sweep the prior
         # projection first (owner-scoped), so an edited/removed statement leaves no
@@ -400,6 +419,7 @@ class _StatementSpec:
     content: str
     link: str | None
     evidence: tuple[str, ...]
+    attributed_to: str | None
 
 
 def _statement_specs(subject_uri: str, fm: dict[str, Any]) -> list[_StatementSpec]:
@@ -424,7 +444,15 @@ def _statement_specs(subject_uri: str, fm: dict[str, Any]) -> list[_StatementSpe
         link_str = link if isinstance(link, str) and link.strip() else None
         raw_ev = entry.get("evidence")
         evidence = tuple(e for e in raw_ev if isinstance(e, str) and e.strip()) if isinstance(raw_ev, list) else ()
-        spec = _StatementSpec(uri=statement_uri(subject_uri, content), content=content, link=link_str, evidence=evidence)
+        attributed_to = entry.get("attributed_to")
+        attributed_to_str = attributed_to if isinstance(attributed_to, str) and attributed_to.strip() else None
+        spec = _StatementSpec(
+            uri=statement_uri(subject_uri, content),
+            content=content,
+            link=link_str,
+            evidence=evidence,
+            attributed_to=attributed_to_str,
+        )
         specs[spec.uri] = spec  # identical content collapses to one node
     return list(specs.values())
 
@@ -439,7 +467,11 @@ def _index_statement_edges(subject_uri: str, spec: _StatementSpec, store: GraphS
     edges = 1
     pending = 0
     store.upsert_edge(Edge(source_uri=subject_uri, target_uri=spec.uri, edge_type="has_statement", origin="derived"))
-    refs = [(spec.link, "about"), *[(ev, "supported_by") for ev in spec.evidence]]
+    refs = [
+        (spec.link, "about"),
+        (spec.attributed_to, "attributed_to"),
+        *[(ev, "supported_by") for ev in spec.evidence],
+    ]
     resolved_evidence: list[str] = []
     for link_text, edge_type in refs:
         if not link_text:

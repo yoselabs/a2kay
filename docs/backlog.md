@@ -125,6 +125,29 @@ is forward work, and it clusters into three tracks:
   content-hash makes no-ops). `watchfiles` reports the exact changed paths; a
   scoped reconcile that only re-indexes those paths would cut the per-burst cost.
   Deferred until the full-scan cost actually bites.
+- **Batched/incremental index-on-write** (perf, observed 2026-07-09 during the
+  K→a2kay bulk Researches/ migration). `entity_create`/`entity_update` each call
+  `index_vault()` synchronously (`routers/_entity_helpers.py`), which does a full
+  `_iter_md_files` walk + reparse of *every* markdown file in the vault, not an
+  incremental update — cost grows with total vault size, so migration batches got
+  visibly slower as the vault crossed ~150-200 entities (this is separate from
+  `scoped reconcile` above, which is the watcher's own full-vault pass, not the
+  per-write call inside entity CRUD). Two independent fixes worth having:
+  (a) scope the per-write index to just the touched entity/edges instead of a
+  full walk (same idea as scoped reconcile, applied to the write path); (b)
+  debounce/batch writes that land within a short window (e.g. 10s-60s) into one
+  index pass instead of one per call, no-op if nothing changed since the last
+  pass. **Partial fix shipped 2026-07-09** (mid-migration, escalated from perf-only
+  to urgent once traced as the corruption's root cause — see the WAL-corruption
+  entry below): `index_vault` now content-hash-short-circuits the owner-level
+  `upsert_node`/`set_prop` (the biggest `node_prop` churn contributor) when a
+  file's content AND path are unchanged since the last index — cut per-write
+  `node_prop` churn from O(vault size) to O(1) for the overwhelming majority of
+  unchanged files. Still does a full `_iter_md_files` walk + full edge
+  reprocessing every call (walk is cheap; edges still need it for pending-ref
+  auto-resolution) — (a) above (scope the walk itself) and (b) (debounce/batch
+  across calls) are still open, now lower-urgency since the corruption trigger is
+  addressed.
 - **Search-store schema version + auto-rebuild** (robustness, 2026-07-08). `graph_store`
   carries a `SCHEMA_VERSION` and migrates/rebuilds on mismatch; `SearchStore` does **not** —
   its incremental write path (`_insert_rows`) inserts into whatever table already exists,
@@ -136,6 +159,28 @@ is forward work, and it clusters into three tracks:
   derived DB self-heals instead of wedging. `search.duckdb` is fully derived (rebuildable
   from `.md`), so an auto-drop-and-rebuild is safe. Deferred — the caches are clean now and
   the class is understood; do before the next search-schema change ships.
+  **2026-07-09 update**: a related-but-distinct failure hit both `search.duckdb`
+  *and* `graph.duckdb` (which already has `SCHEMA_VERSION`) mid-migration — not a
+  schema mismatch but a corrupted WAL that DuckDB's own FTS extension couldn't
+  replay (`Cannot drop entry "fts_main_search_chunks" because there are entries
+  that depend on it`), crashing the MCP server on startup. Root cause looks like
+  an abrupt process termination while a WAL was mid-write (both files are pure
+  derived state per `duckdb_sidecar.py`'s own docstring, so moving them aside and
+  letting `index_vault`/search-rebuild regenerate from the `.md` files fixed it
+  cleanly, no data lost). `SCHEMA_VERSION`-mismatch detection wouldn't have caught
+  this specific failure mode (the schema was fine, the WAL replay itself was
+  broken) — worth folding a "WAL replay failed → auto-drop-and-rebuild" fallback
+  into the same self-healing effort, not just a version check.
+  **Root cause found 2026-07-09**: this was not random — it recurred with the
+  identical `node_prop`/`source-24` signature after a second heavy write burst
+  (a fork batch making ~190 tool calls). `index_vault`'s unconditional per-write
+  `DELETE FROM node_prop WHERE node_uri = ?` × every node in the vault, every
+  single call, was almost certainly what tripped DuckDB's ART-index delete bug —
+  large delete-heavy churn on an indexed table is exactly that bug class's known
+  trigger. The content-hash short-circuit shipped under "Batched/incremental
+  index-on-write" above removes the vast majority of that churn, so this should
+  no longer reproduce at anywhere near the same rate — but auto-rebuild-on-WAL-
+  failure is still worth having as a backstop regardless of root cause.
 - **Body-structure schema** (Robin's idea, decided-deferred). Per-kind required/
   key headings as a custom ontology layer (never JSON Schema); template seeds,
   validation checks. Deferred until there's a consumer.

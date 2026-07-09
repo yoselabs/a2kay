@@ -15,7 +15,3 @@ status: scoping
 ## Scope (v0.1)
 
 ## Out of scope
-
-## Links
-
-- [[timeline]]

@@ -85,9 +85,11 @@ def test_indexing_is_idempotent(tmp_path: Path) -> None:
     with GraphStore.open(":memory:") as store:
         first = index_vault(tmp_path, _schemas(), store)
         second = index_vault(tmp_path, _schemas(), store)
-        # Nodes are upserted both times (count reflects pass-1 scans); the
-        # invariant is the resulting state, not the count.
-        assert first.nodes_upserted == second.nodes_upserted
+        # The invariant is the resulting state, not the upsert count: an unchanged
+        # file's node is content-hash short-circuited on the second pass (perf +
+        # DuckDB index-churn mitigation), so nodes_upserted correctly drops to 0.
+        assert first.nodes_upserted == 1
+        assert second.nodes_upserted == 0
         assert store.get_node("kay://entity/note/hello") is not None
         broken = store.broken_refs()
         assert len(broken) == 1  # only one pending edge survives
@@ -109,6 +111,21 @@ def test_resolve_pending_after_new_target_added(tmp_path: Path) -> None:
         assert store.get_node("kay://entity/note/world") is not None
         # After re-index, the body's [[world]] resolves directly — no longer pending.
         assert len(store.broken_refs()) == 0
+
+
+def test_reindex_only_upserts_the_changed_node(tmp_path: Path) -> None:
+    _write(tmp_path / "Notes" / "a.md", "id: a\nkind: note\n")
+    _write(tmp_path / "Notes" / "b.md", "id: b\nkind: note\n")
+    with GraphStore.open(":memory:") as store:
+        first = index_vault(tmp_path, _schemas(), store)
+        assert first.nodes_upserted == 2
+
+        # Only b.md changes; a.md is untouched.
+        _write(tmp_path / "Notes" / "b.md", "id: b\nkind: note\ntitle: Renamed\n")
+        second = index_vault(tmp_path, _schemas(), store)
+        assert second.nodes_upserted == 1
+        assert store.get_node("kay://entity/note/b").title == "Renamed"
+        assert store.get_node("kay://entity/note/a") is not None
 
 
 def test_files_outside_known_patterns_are_skipped(tmp_path: Path) -> None:
@@ -389,6 +406,21 @@ def test_statement_is_reachable_by_backlinks_of_its_about_target(tmp_path: Path)
         # query folds backlinks: the about edge makes the statement a backlink of robin.
         rows = store.query_nodes(backlinks_of="kay://entity/note/robin", limit=50, offset=0)
         assert _stmt_uri("employer") in {n.uri for n in rows}
+
+
+def test_statement_attributed_to_emits_an_edge_distinct_from_evidence(tmp_path: Path) -> None:
+    _write(tmp_path / "Notes" / "robin.md", "id: robin\nkind: note\n")
+    _write(
+        tmp_path / "Companies" / "1-acme" / "README.md",
+        _company(statements="statements:\n  - content: employer\n    attributed_to: '[[robin]]'\n"),
+    )
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _reify_schemas(), store)
+        # attributed_to resolves to a real edge (backlinks_of surfaces the statement)...
+        rows = store.query_nodes(backlinks_of="kay://entity/note/robin", limit=50, offset=0)
+        assert _stmt_uri("employer") in {n.uri for n in rows}
+        # ...but is attribution, not evidence: it never feeds the basis ladder.
+        assert _basis_of(store, "employer") == "asserted"
 
 
 # --- generic node properties (generic-node-properties) ----------------------

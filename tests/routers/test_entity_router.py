@@ -50,6 +50,18 @@ def test_create_project_makes_folder_readme_and_timeline(tmp_path: Path) -> None
     assert any("timeline.md" in e for e in out.emitted)
 
 
+def test_create_rejects_content_fields_passed_via_args(tmp_path: Path) -> None:
+    """args fills file_pattern placeholders only; content belongs in frontmatter.
+    Silently accepting a misplaced ``title``/``status`` in args would write a
+    corrupted document with the template's literal placeholder — this must be a
+    loud, immediate error instead."""
+    router, _, _ = _setup(tmp_path)
+    with pytest.raises(ValidationError) as exc:
+        _run(router.create(type_="project", id_="137", slug="example", args={"title": "Oops"}))
+    assert exc.value.details["reason"] == "args_unexpected_keys"
+    assert "title" in exc.value.details["keys"]
+
+
 def test_create_id_collision_fails(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
     _run(router.create(type_="project", id_="137", slug="example", frontmatter={"title": "X"}))

@@ -15,7 +15,3 @@ status: open
 ## Approach
 
 ## Findings
-
-## Links
-
-- [[timeline]]

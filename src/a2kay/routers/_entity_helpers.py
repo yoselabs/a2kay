@@ -72,6 +72,21 @@ class EntityHelpers:
         parent: str | None = None,
         extra: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        needed = set(fp.placeholders(schema.file_pattern))
+        if extra:
+            # `args` fills file_pattern placeholders only (id/slug/parent_path/etc, or
+            # the `parent` fallback below) — entity *content* fields (title, status, ...)
+            # belong in `frontmatter`. A caller that puts content fields here would
+            # otherwise have them silently dropped (fp.resolve ignores unused keys),
+            # writing a corrupted document with no error at all.
+            unexpected = set(extra) - needed - {"parent"}
+            if unexpected:
+                raise ValidationError(
+                    f"args_unexpected_keys: {sorted(unexpected)} — args fills file_pattern "
+                    "placeholders (id/slug/parent_path/...), not entity content; put content "
+                    "fields in frontmatter instead",
+                    details={"reason": "args_unexpected_keys", "keys": sorted(unexpected)},
+                )
         args: dict[str, Any] = {}
         if id_ is not None:
             args["id"] = id_
@@ -80,7 +95,6 @@ class EntityHelpers:
             args["slug"] = slug
         if extra:
             args.update(extra)
-        needed = set(fp.placeholders(schema.file_pattern))
         if "parent_path" in needed:
             args["parent_path"] = self._resolve_parent_path(parent or (extra or {}).get("parent"))
         return args
