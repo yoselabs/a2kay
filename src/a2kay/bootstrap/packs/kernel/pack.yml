@@ -10,4 +10,5 @@ kinds:
   - artifact
   - timeline
   - research
-  - adr
+  - decision
+  - source

@@ -1,0 +1,35 @@
+name: source
+file_pattern: Sources/{id}-{slug}.md
+template: source.md
+when_to_use: A citation used as evidence.
+shape: leaf
+default_strength: corroborated
+fields:
+  - name: id
+    type: string
+    required: true
+  - name: title
+    type: string
+    required: true
+  - name: origin
+    type: string
+    required: false
+  - name: date
+    type: datetime
+    required: false
+  - name: url
+    type: string
+    required: false
+  - name: note
+    type: string
+    required: false
+  - name: strength
+    type: string
+    required: false
+    enum: [corroborated, documented]
+  - name: aliases
+    type: list[string]
+    required: false
+  - name: legal_name
+    type: string
+    required: false

@@ -76,7 +76,7 @@ def test_intro_pairs_each_kind_with_its_when_to_use(tmp_path: Path) -> None:
     meta, _e, _l, ontology, _g = _setup(tmp_path)
     out = _run(meta.intro(sections=["ontology"]))
     assert out.ontology is not None
-    assert len(out.ontology) == 10  # k pack = today's 9 kinds + company
+    assert len(out.ontology) == 11  # k pack = today's 10 kinds (adr renamed to decision, source added) + company
     for kind in out.ontology:
         assert kind.when_to_use, f"{kind.name} missing when_to_use trigger"
         assert kind.when_to_use == ontology.get(kind.name).when_to_use
@@ -90,7 +90,7 @@ def test_ontology_section_surfaces_shape(tmp_path: Path) -> None:
     assert out.ontology is not None
     by_name = {k.name: k for k in out.ontology}
     assert by_name["project"].shape == "container"
-    assert by_name["adr"].shape == "leaf"
+    assert by_name["decision"].shape == "leaf"
 
 
 def test_stats_sum_to_node_total_and_broken_refs(tmp_path: Path) -> None:

@@ -152,7 +152,7 @@ def test_update_with_stale_if_version_conflicts(tmp_path: Path) -> None:
 def test_delete_blocked_by_required_relation(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
     _run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    _run(router.create(type_="adr", id_="0001", slug="foundation", parent="136", frontmatter={"title": "Foundation", "parent": "136"}))
+    _run(router.create(type_="decision", id_="0001", slug="foundation", parent="136", frontmatter={"title": "Foundation", "parent": "136"}))
     with pytest.raises(ValidationError) as exc:
         _run(router.delete(type_="project", id_="136"))
     assert exc.value.details["reason"] == "referenced_required"
@@ -161,7 +161,7 @@ def test_delete_blocked_by_required_relation(tmp_path: Path) -> None:
 def test_force_delete_proceeds(tmp_path: Path) -> None:
     router, layout, _ = _setup(tmp_path)
     _run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    _run(router.create(type_="adr", id_="0001", slug="foundation", parent="136", frontmatter={"title": "F", "parent": "136"}))
+    _run(router.create(type_="decision", id_="0001", slug="foundation", parent="136", frontmatter={"title": "F", "parent": "136"}))
     _run(router.delete(type_="project", id_="136", force=True))
     assert not (layout.vault_root / "Projects" / "136-a2kay" / "README.md").exists()
 
@@ -172,7 +172,7 @@ def test_move_is_id_preserving(tmp_path: Path) -> None:
     # id does not change). This replaces the old id-changing move + referrer rewrite.
     router, layout, _ = _setup(tmp_path)
     _run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    _run(router.create(type_="adr", id_="0001", slug="foundation", parent="136", frontmatter={"title": "F"}))
+    _run(router.create(type_="decision", id_="0001", slug="foundation", parent="136", frontmatter={"title": "F"}))
 
     out = _run(router.move(type_="project", id_="136"))
 
@@ -237,3 +237,23 @@ def test_removed_verbs_are_gone(tmp_path: Path) -> None:
     assert not hasattr(router, "exists")
     # lean-ontology: the kind-change `convert` verb is removed.
     assert not hasattr(router, "convert")
+
+
+def test_create_source_lands_top_level(tmp_path: Path) -> None:
+    """source-and-decision-kinds: a citation lives top-level, not nested under a research."""
+    router, layout, _ = _setup(tmp_path)
+    out = _run(router.create(type_="source", id_="17", slug="pan-yang-2024", frontmatter={"title": "Pan & Yang 2024"}))
+    assert (layout.vault_root / "Sources" / "17-pan-yang-2024.md").exists()
+    assert out.uri == "kay://entity/source/17"
+
+
+def test_create_source_missing_title_warns(tmp_path: Path) -> None:
+    """Missing required `title` is a warn-severity `required_field` finding (project-wide
+    required-field behavior — validate_entity, not a raised ValidationError)."""
+    _, _, ontology = _setup(tmp_path)
+    validation = ValidationService(schemas=ontology.schemas)
+    result = validation.validate_entity("source", {"id": "18"}, body="")
+    checks = [w.check for w in result.warnings] + [e.check for e in result.errors]
+    assert "required_field" in checks
+    reasons = [w.reason for w in result.warnings if w.check == "required_field"]
+    assert any("title" in r for r in reasons)

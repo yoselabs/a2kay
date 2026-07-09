@@ -24,8 +24,8 @@ required_relations:
     type: timeline
     cardinality: "1"
 allowed_relations:
-  - name: adr
-    type: adr
+  - name: decision
+    type: decision
     cardinality: 0..n
   - name: artifact
     type: artifact

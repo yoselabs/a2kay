@@ -46,3 +46,12 @@ def test_shipped_artifact_declares_documented_and_strength_field() -> None:
     raw = _YAML.load((_PACKS / "kernel" / "ontology" / "artifact.yml").read_text())
     assert raw["default_strength"] == "documented"
     assert any(f["name"] == "strength" for f in raw["fields"])
+
+
+def test_shipped_source_declares_corroborated_and_strength_field() -> None:
+    """source-and-decision-kinds: a citation ranks one tier below a possessed artifact."""
+    for pack in ("kernel", "k"):
+        raw = _YAML.load((_PACKS / pack / "ontology" / "source.yml").read_text())
+        assert raw["default_strength"] == "corroborated"
+        assert any(f["name"] == "strength" for f in raw["fields"])
+        assert any(f["name"] == "title" and f["required"] for f in raw["fields"])

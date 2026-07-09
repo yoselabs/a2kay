@@ -24,7 +24,7 @@ def _entry(source_path: str = "Researches/139-x/readme.md", **over) -> Entry:
         "id": "139",
         "frontmatter": {"title": "X", "status": "open"},
         "clean_body": "line one\nline two\n",
-        "relations": [{"name": "adr", "target": "Researches/139-x/decisions/0001-y.md"}],
+        "relations": [{"name": "decision", "target": "Researches/139-x/decisions/0001-y.md"}],
         "action": "create",
     }
     base.update(over)
@@ -44,7 +44,7 @@ def test_entry_round_trips(tmp_path: Path) -> None:
     assert r.id == "139"
     assert r.frontmatter == {"title": "X", "status": "open"}
     assert r.clean_body == "line one\nline two\n"
-    assert r.relations == [{"name": "adr", "target": "Researches/139-x/decisions/0001-y.md"}]
+    assert r.relations == [{"name": "decision", "target": "Researches/139-x/decisions/0001-y.md"}]
     assert r.action == "create"
 
 

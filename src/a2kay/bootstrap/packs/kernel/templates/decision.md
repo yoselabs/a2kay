@@ -1,11 +1,11 @@
 ---
-type: adr
+type: decision
 title: "{{ title }}"
 status: Proposed
 date: "{{ now }}"
 parent: "{{ parent }}"
 ---
-# ADR {{ n }} — {{ title }}
+# Decision {{ n }} — {{ title }}
 
 **Date:** {{ now }}
 **Status:** Proposed

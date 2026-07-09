@@ -14,7 +14,7 @@ from a2kay.bootstrap.install import (
 from a2kay.core.layout import VaultLayout
 from a2kay.services.ontology_store import OntologyStore
 
-_KERNEL_KINDS = {"note", "person", "project", "artifact", "timeline", "research", "adr"}
+_KERNEL_KINDS = {"note", "person", "project", "artifact", "timeline", "research", "decision", "source"}
 _K_ADDS = {"scoping_doc", "profile", "company"}
 
 
@@ -151,5 +151,5 @@ def test_subject_kinds_support_statements(tmp_path: Path) -> None:
     store.load()
     for kind in ("company", "person", "project", "research"):
         assert any(f.name == "statements" for f in store.get(kind).fields), f"{kind} should support statements"
-    for kind in ("note", "adr", "timeline", "artifact"):
+    for kind in ("note", "decision", "timeline", "artifact"):
         assert not any(f.name == "statements" for f in store.get(kind).fields), f"{kind} must not"

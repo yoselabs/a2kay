@@ -58,7 +58,7 @@ def test_bootstrap_indexes_real_vault_without_crashing(tmp_path: Path) -> None:
 
     assert counts["project"] > 0, f"no projects detected; counts={counts}"
     assert counts["research"] > 0, f"no researches detected; counts={counts}"
-    assert counts["adr"] > 0, f"no ADRs detected; counts={counts}"
+    assert counts["decision"] > 0, f"no ADRs detected; counts={counts}"
     assert stats.nodes_upserted >= 100, f"unexpectedly few nodes: {stats.nodes_upserted}"
     # Pending edges are expected (future migration surface): reported, not asserted.
     print(f"\nreal-vault index: {stats.nodes_upserted} nodes, {pending} pending edges; counts={counts}")

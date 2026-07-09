@@ -183,7 +183,7 @@ def test_child_type_not_permitted_rejected(tmp_path: Path) -> None:
     asyncio.run(ontology_router.register(definition={"name": "box", "file_pattern": "Boxes/{id}/README.md", "when_to_use": "x"}))
     asyncio.run(entity.create(type_="box", id_="b1", frontmatter={"title": "B"}))
     with pytest.raises(ValidationError) as exc:
-        asyncio.run(entity.create(type_="adr", parent="b1", slug="x", frontmatter={"title": "X"}, args={"n": 1}))
+        asyncio.run(entity.create(type_="decision", parent="b1", slug="x", frontmatter={"title": "X"}, args={"n": 1}))
     assert exc.value.details["reason"] == "child_type_not_permitted"
 
 

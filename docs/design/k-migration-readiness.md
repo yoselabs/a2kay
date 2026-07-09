@@ -71,14 +71,16 @@ The de-K-ification and the K migration pull against each other unless ontology i
   artifact
   timeline
   research
-  adr                               ← "we need it"; sits in kernel for now, revisit
+  decision                          ← "we need it"; renamed from `adr` (source-and-decision-kinds)
 ```
 
 Open / soft calls:
 - **profile** — DROPPED from the migratable content kernel. But it's the agent-bootstrap
   identity substrate (ADR 0016) — "drop" means *not a shipped content type*, NOT remove
   the `intro`/identity plumbing. Confirm this reading.
-- **adr** — user leans keep; borderline dev-flavored. Left in kernel pending a firmer call.
+- **adr** — **RESOLVED (source-and-decision-kinds):** the "borderline dev-flavored" concern
+  was real; the kind was renamed to `decision` (same mechanics, domain-agnostic name) rather
+  than left dev-flavored in kernel.
 - Kernel `{id}` on project/person/research → **soften to optional** so `Projects/{slug}/`
   is legal for a fresh user; the P### requirement moves to the K pack.
 
@@ -172,5 +174,6 @@ writer**. Idempotent upsert, content-hash skip, and re-index safety already exis
 - One design doc vs three change proposals → **one spine doc (this), three changes.**
 - Manifest = **review-before-write** (default) vs write-through-audit.
 - `profile` = *not a shipped content kind* while identity plumbing stays (confirm).
-- `adr` in kernel vs K pack (leaning kernel).
+- `adr` in kernel vs K pack (leaning kernel) → **RESOLVED:** stayed in kernel, renamed
+  `decision` (source-and-decision-kinds).
 - Gap 2 (ontology verbs on the MCP surface) — leave CLI-only for now? Not pilot-blocking.

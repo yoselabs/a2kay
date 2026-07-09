@@ -16,7 +16,7 @@ def _project() -> EntityType:
         file_pattern="Projects/{id}-{slug}/README.md",
         required_relations=(RelationSpec(name="timeline", type_="timeline", cardinality="1"),),
         allowed_relations=(
-            RelationSpec(name="adr", type_="adr", cardinality="0..n"),
+            RelationSpec(name="decision", type_="decision", cardinality="0..n"),
             RelationSpec(name="scoping_doc", type_="scoping_doc", cardinality="0..1"),
             RelationSpec(name="note", type_="note", cardinality="1..n"),
         ),
@@ -33,7 +33,7 @@ def test_parse_cardinality_all_four_tokens() -> None:
 def test_composition_maps_child_to_min_max_relation() -> None:
     comp = _project().composition()
     assert comp["timeline"] == (1, 1, "timeline")
-    assert comp["adr"] == (0, None, "adr")
+    assert comp["decision"] == (0, None, "decision")
     assert comp["scoping_doc"] == (0, 1, "scoping_doc")
     assert comp["note"] == (1, None, "note")
 
@@ -62,10 +62,10 @@ def test_valid_parents_derived_from_composition() -> None:
     research = EntityType(
         name="research",
         file_pattern="Researches/{id}-{slug}/readme.md",
-        allowed_relations=(RelationSpec(name="adr", type_="adr", cardinality="0..n"),),
+        allowed_relations=(RelationSpec(name="decision", type_="decision", cardinality="0..n"),),
     )
-    adr = EntityType(name="adr", file_pattern="{parent_path}/decisions/{n:04}-{slug}.md")
+    adr = EntityType(name="decision", file_pattern="{parent_path}/decisions/{n:04}-{slug}.md")
 
-    assert valid_parents("adr", [project, research, adr]) == ["project", "research"]
+    assert valid_parents("decision", [project, research, adr]) == ["project", "research"]
     assert valid_parents("timeline", [project, research, adr]) == ["project"]
     assert valid_parents("nonexistent", [project, research, adr]) == []

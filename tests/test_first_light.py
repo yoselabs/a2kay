@@ -37,10 +37,10 @@ def test_create_adr_emits_timeline_and_audits(tmp_path: Path) -> None:
     proj = _run(entity.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
     assert any("timeline.md" in e for e in proj.emitted)  # 17.3 timeline emit
 
-    _run(entity.create(type_="adr", id_="0014", slug="example", parent="136", frontmatter={"title": "Example", "parent": "136"}))
+    _run(entity.create(type_="decision", id_="0014", slug="example", parent="136", frontmatter={"title": "Example", "parent": "136"}))
     # Backlinks: the ADR is contained_in the project.
     proj_read = _run(entity.read(type_="project", id_="136"))
-    assert any("adr" in b for b in proj_read.backlinks)
+    assert any("decision" in b for b in proj_read.backlinks)
 
     # Audit log recorded the writes.
     rows = _run(admin.audit_log())

@@ -24,6 +24,6 @@ def test_ontology_section_includes_composition(tmp_path: Path) -> None:
     by_name = {line.name: line for line in lines}
     project = by_name["project"]
     assert project.composition["timeline"] == "1"
-    assert project.composition["adr"] == "0..n"
+    assert project.composition["decision"] == "0..n"
     # leaf kinds have empty composition
     assert by_name["timeline"].composition == {}

@@ -70,7 +70,7 @@ def test_k_reproduces_todays_kind_set_plus_company(tmp_path: Path) -> None:
     """The k pack reproduces today's 9 kinds and adds `company`."""
     target = _install_k(tmp_path)
     names = set(_store(target).names())
-    todays = {"note", "project", "research", "adr", "scoping_doc", "timeline", "artifact", "person", "profile"}
+    todays = {"note", "project", "research", "decision", "scoping_doc", "timeline", "artifact", "person", "profile"}
     assert todays <= names
     assert "company" in names
 
@@ -106,10 +106,10 @@ def test_timeline_is_one_per_parent(tmp_path: Path) -> None:
     assert store.get("research").composition()["timeline"] == (1, 1, "timeline")
 
 
-def test_adr_uses_padded_n_pattern(tmp_path: Path) -> None:
-    """ADR file_pattern MUST use 4-digit n padding. adr is a kernel kind."""
+def test_decision_uses_padded_n_pattern(tmp_path: Path) -> None:
+    """Decision file_pattern MUST use 4-digit n padding. decision is a kernel kind."""
     store = _store(_install_k(tmp_path))
-    assert "{n:04}" in store.get("adr").file_pattern
+    assert "{n:04}" in store.get("decision").file_pattern
 
 
 def test_k_research_uses_lowercase_readme(tmp_path: Path) -> None:
@@ -120,7 +120,7 @@ def test_k_research_uses_lowercase_readme(tmp_path: Path) -> None:
 
 
 _EXPECTED_SHAPES = {
-    "adr": "leaf",
+    "decision": "leaf",
     "artifact": "leaf",
     "note": "leaf",
     "person": "container",
@@ -130,6 +130,7 @@ _EXPECTED_SHAPES = {
     "scoping_doc": "leaf",
     "timeline": "leaf",
     "company": "container",
+    "source": "leaf",
 }
 
 
@@ -152,12 +153,12 @@ def test_k_ontology_raises_no_shape_mismatch(tmp_path: Path) -> None:
 def test_idempotent_install_skips_existing(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     first = install_bootstrap(layout, pack="k")
-    # 10 ontology + 10 templates + 3 bundled jobs + 1 constitution seed = 24 for the k chain.
-    assert len(first["copied"]) == 24
+    # 11 ontology + 11 templates + 3 bundled jobs + 1 constitution seed = 26 for the k chain.
+    assert len(first["copied"]) == 26
     assert first["skipped"] == []
     second = install_bootstrap(layout, pack="k")
     assert second["copied"] == []
-    assert len(second["skipped"]) == 24
+    assert len(second["skipped"]) == 26
 
 
 def test_bootstrap_seeds_constitution(tmp_path: Path) -> None:

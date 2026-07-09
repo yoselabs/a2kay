@@ -1,7 +1,7 @@
-name: adr
+name: decision
 file_pattern: "{parent_path}/decisions/{n:04}-{slug}.md"
-template: adr.md
-when_to_use: Recording a decision and its consequences.
+template: decision.md
+when_to_use: A choice made and its consequences.
 shape: leaf
 fields:
   - name: title

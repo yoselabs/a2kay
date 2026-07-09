@@ -128,8 +128,8 @@ def _seed_query_fixture(store: GraphStore) -> None:
     parent = "kay://entity/project/136"
     store.upsert_node(Node(uri=parent, type="project", id="136", title="a2kay", path="Projects/136-a2kay/README.md"))
     for i in (1, 2, 3):
-        child = f"kay://entity/adr/{i}"
-        store.upsert_node(Node(uri=child, type="adr", id=str(i), title=f"ADR {i}", path=f"Projects/136-a2kay/adr/{i}.md"))
+        child = f"kay://entity/decision/{i}"
+        store.upsert_node(Node(uri=child, type="decision", id=str(i), title=f"Decision {i}", path=f"Projects/136-a2kay/decisions/{i}.md"))
         # a child → parent contained_in edge, matching the indexer's shape.
         store.upsert_edge(Edge(source_uri=child, target_uri=parent, edge_type="contained_in", origin="contained_in"))
     # two notes, one of which links to the project (backlink source).
@@ -141,9 +141,9 @@ def _seed_query_fixture(store: GraphStore) -> None:
 def test_query_by_type_folds_list() -> None:
     with _store() as store:
         _seed_query_fixture(store)
-        rows = store.query_nodes(type_="adr", limit=50, offset=0)
+        rows = store.query_nodes(type_="decision", limit=50, offset=0)
         assert {n.id for n in rows} == {"1", "2", "3"}
-        assert all(n.type == "adr" for n in rows)
+        assert all(n.type == "decision" for n in rows)
 
 
 def test_query_by_parent_folds_contains() -> None:
@@ -151,18 +151,18 @@ def test_query_by_parent_folds_contains() -> None:
         _seed_query_fixture(store)
         rows = store.query_nodes(parent_uri="kay://entity/project/136", limit=50, offset=0)
         assert {n.id for n in rows} == {"1", "2", "3"}
-        assert all(n.type == "adr" for n in rows)
+        assert all(n.type == "decision" for n in rows)
 
 
 def test_query_by_backlinks_of_folds_backlinks() -> None:
     with _store() as store:
         _seed_query_fixture(store)
         rows = store.query_nodes(backlinks_of="kay://entity/project/136", limit=50, offset=0)
-        # source nodes of edges into the project: the three ADRs + note n1.
+        # source nodes of edges into the project: the three Decisions + note n1.
         assert {n.uri for n in rows} == {
-            "kay://entity/adr/1",
-            "kay://entity/adr/2",
-            "kay://entity/adr/3",
+            "kay://entity/decision/1",
+            "kay://entity/decision/2",
+            "kay://entity/decision/3",
             "kay://entity/note/n1",
         }
 
@@ -170,8 +170,8 @@ def test_query_by_backlinks_of_folds_backlinks() -> None:
 def test_query_by_outgoing_of_folds_outgoing() -> None:
     with _store() as store:
         _seed_query_fixture(store)
-        # target nodes of edges FROM adr/1 → its parent project.
-        rows = store.query_nodes(outgoing_of="kay://entity/adr/1", limit=50, offset=0)
+        # target nodes of edges FROM decision/1 → its parent project.
+        rows = store.query_nodes(outgoing_of="kay://entity/decision/1", limit=50, offset=0)
         assert {n.uri for n in rows} == {"kay://entity/project/136"}
 
 
@@ -185,8 +185,8 @@ def test_query_where_whitelisted_field_filters() -> None:
 def test_query_where_combines_with_and() -> None:
     with _store() as store:
         _seed_query_fixture(store)
-        rows = store.query_nodes(type_="adr", where={"id": "2"}, limit=50, offset=0)
-        assert {n.uri for n in rows} == {"kay://entity/adr/2"}
+        rows = store.query_nodes(type_="decision", where={"id": "2"}, limit=50, offset=0)
+        assert {n.uri for n in rows} == {"kay://entity/decision/2"}
 
 
 def test_query_unknown_where_field_matches_nothing() -> None:
@@ -252,8 +252,8 @@ def test_delete_node_sweeps_props() -> None:
 def test_query_paginates_via_limit_offset() -> None:
     with _store() as store:
         _seed_query_fixture(store)
-        page1 = store.query_nodes(type_="adr", limit=2, offset=0)
-        page2 = store.query_nodes(type_="adr", limit=2, offset=2)
+        page1 = store.query_nodes(type_="decision", limit=2, offset=0)
+        page2 = store.query_nodes(type_="decision", limit=2, offset=2)
         assert len(page1) == 2
         assert len(page2) == 1
         assert {n.id for n in page1} | {n.id for n in page2} == {"1", "2", "3"}

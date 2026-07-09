@@ -20,8 +20,8 @@ def _schemas() -> dict[str, EntityType]:
             name="timeline",
             file_pattern="{parent_path}/timeline.md",
         ),
-        "adr": EntityType(
-            name="adr",
+        "decision": EntityType(
+            name="decision",
             file_pattern="{parent_path}/decisions/{n:04}-{slug}.md",
         ),
         "note": EntityType(
@@ -58,7 +58,7 @@ def test_index_simple_vault_creates_nodes_and_edges(tmp_path: Path) -> None:
     )
     _write(
         tmp_path / "Projects" / "136-a2kay" / "decisions" / "0001-foundation.md",
-        "id: '0001'\nkind: adr\n",
+        "id: '0001'\nkind: decision\n",
     )
 
     with GraphStore.open(":memory:") as store:
@@ -69,8 +69,8 @@ def test_index_simple_vault_creates_nodes_and_edges(tmp_path: Path) -> None:
         assert proj is not None
         assert proj.title == "a2kay"
         # ADR captured under decisions/ — numeric id canonicalized to unpadded (ADR 0032)
-        adr = store.get_node("kay://entity/adr/1")
-        assert adr is not None
+        decision = store.get_node("kay://entity/decision/1")
+        assert decision is not None
         # Wikilink [[globex]] is unresolved → pending
         pending = store.broken_refs()
         assert any(e.target_name_text == "globex" for e in pending)
@@ -203,8 +203,9 @@ _COMPANY_SUBJECT = "kay://entity/company/1"
 
 
 def _reify_schemas() -> dict[str, EntityType]:
-    """Schemas with a statement-supporting company kind, note targets, and an artifact
-    evidence kind that defaults to ``documented`` strength."""
+    """Schemas with a statement-supporting company kind, note targets, an artifact
+    evidence kind that defaults to ``documented`` strength, and a source evidence
+    kind that defaults to ``corroborated`` strength (source-and-decision-kinds)."""
     schemas = _schemas()
     schemas["company"] = EntityType(
         name="company",
@@ -217,6 +218,12 @@ def _reify_schemas() -> dict[str, EntityType]:
         file_pattern="Artifacts/{slug}.md",
         fields=(FieldSpec(name="strength"),),
         default_strength="documented",
+    )
+    schemas["source"] = EntityType(
+        name="source",
+        file_pattern="Sources/{slug}.md",
+        fields=(FieldSpec(name="strength"),),
+        default_strength="corroborated",
     )
     return schemas
 
@@ -477,5 +484,46 @@ def test_basis_upgrades_when_evidence_resolves_on_reindex(tmp_path: Path) -> Non
         index_vault(tmp_path, _reify_schemas(), store)
         assert _basis_of(store, "employer") == "asserted"  # evidence not yet present
         _write(tmp_path / "Artifacts" / "scan.md", "id: scan\ntype: artifact\n")
+        index_vault(tmp_path, _reify_schemas(), store)
+        assert _basis_of(store, "employer") == "documented"
+
+
+def test_source_kind_default_strength_is_corroborated(tmp_path: Path) -> None:
+    _write(tmp_path / "Sources" / "paper.md", "id: paper\ntype: source\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _reify_schemas(), store)
+        rows = store.query_nodes(where={"strength": "corroborated"}, limit=50, offset=0)
+        assert {n.id for n in rows} == {"paper"}
+
+
+def test_source_only_evidence_yields_corroborated_basis(tmp_path: Path) -> None:
+    _write(tmp_path / "Sources" / "paper.md", "id: paper\ntype: source\n")
+    _write(
+        tmp_path / "Companies" / "1-acme" / "README.md",
+        _company(statements="statements:\n  - content: employer\n    evidence:\n      - '[[paper]]'\n"),
+    )
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _reify_schemas(), store)
+        assert _basis_of(store, "employer") == "corroborated"
+
+
+def test_adding_artifact_evidence_upgrades_basis_past_a_sources_corroborated_floor(tmp_path: Path) -> None:
+    """A citation-only source caps basis at corroborated; once the same claim also cites an
+    ingested artifact, best-evidence-wins upgrades basis to documented on the next reindex —
+    the source link is never rewritten (source-and-decision-kinds)."""
+    _write(tmp_path / "Sources" / "paper.md", "id: paper\ntype: source\n")
+    _write(
+        tmp_path / "Companies" / "1-acme" / "README.md",
+        _company(statements="statements:\n  - content: employer\n    evidence:\n      - '[[paper]]'\n"),
+    )
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _reify_schemas(), store)
+        assert _basis_of(store, "employer") == "corroborated"
+
+        _write(tmp_path / "Artifacts" / "scan.md", "id: scan\ntype: artifact\n")
+        _write(
+            tmp_path / "Companies" / "1-acme" / "README.md",
+            _company(statements="statements:\n  - content: employer\n    evidence:\n      - '[[paper]]'\n      - '[[scan]]'\n"),
+        )
         index_vault(tmp_path, _reify_schemas(), store)
         assert _basis_of(store, "employer") == "documented"
