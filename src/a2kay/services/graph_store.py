@@ -33,9 +33,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import duckdb
+from duckdb_sidecar import connect
 
 from a2kay.core import uri as kay_uri
-from a2kay.core.duckdb_sidecar import connect
 from a2kay.core.links import canonical_id
 
 if TYPE_CHECKING:

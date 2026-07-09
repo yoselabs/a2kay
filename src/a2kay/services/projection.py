@@ -23,8 +23,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from convert_md import convert
-
-from a2kay.core import managed_region as mr
+from managed_region import replace_region as _replace_region
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -98,10 +97,10 @@ def replace_region(body: str, region_content: str) -> str:
     converted content are neutralized first, so the region always has exactly one pair
     and a double projection (reactive + backstop) is safe by construction.
 
-    The structural machinery is the marker-agnostic :func:`a2kay.core.managed_region.replace_region`
+    The structural machinery is the marker-agnostic :func:`managed_region.replace_region`
     primitive; a2kay supplies its own sentinels + escape policy here.
     """
-    return mr.replace_region(
+    return _replace_region(
         body,
         region_content,
         start_marker=PROJECTION_START,

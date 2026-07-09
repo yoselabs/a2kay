@@ -28,8 +28,8 @@ from pathlib import Path
 from typing import Any
 
 import duckdb
+from duckdb_sidecar import connect
 
-from a2kay.core.duckdb_sidecar import connect
 from a2kay.core.json_util import json_fallback
 
 SCHEMA_VERSION = 1

@@ -43,12 +43,15 @@ dependencies = [
     { name = "a2kit" },
     { name = "anyembed" },
     { name = "anyllm" },
+    { name = "atomic-io" },
     { name = "convert-md" },
     { name = "croniter" },
     { name = "duckdb" },
+    { name = "duckdb-sidecar" },
     { name = "git-porcelain" },
     { name = "httpx" },
     { name = "jsonschema" },
+    { name = "managed-region" },
     { name = "pydantic" },
     { name = "python-frontmatter" },
     { name = "rapidfuzz" },
@@ -70,12 +73,15 @@ requires-dist = [
     { name = "a2kit", editable = "../a2kit" },
     { name = "anyembed", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyembed&tag=anyembed-v0.1.0" },
     { name = "anyllm", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyllm&tag=anyllm-v0.1.0" },
+    { name = "atomic-io", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fatomic-io&tag=atomic-io-v0.1.0" },
     { name = "convert-md", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fconvert-md&tag=convert-md-v0.1.0" },
     { name = "croniter", specifier = ">=2,<7" },
     { name = "duckdb", specifier = ">=1.1,<2" },
+    { name = "duckdb-sidecar", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fduckdb-sidecar&tag=duckdb-sidecar-v0.1.0" },
     { name = "git-porcelain", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.1.0" },
     { name = "httpx", specifier = ">=0.27,<1" },
     { name = "jsonschema", specifier = ">=4.20,<5" },
+    { name = "managed-region", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmanaged-region&tag=managed-region-v0.1.0" },
     { name = "pydantic", specifier = ">=2,<3" },
     { name = "python-frontmatter", specifier = ">=1.1,<2" },
     { name = "rapidfuzz", specifier = ">=3.10,<4" },
@@ -237,6 +243,11 @@ source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyl
 dependencies = [
     { name = "httpx" },
 ]
+
+[[package]]
+name = "atomic-io"
+version = "0.1.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fatomic-io&tag=atomic-io-v0.1.0#0f96e41a0dff1412b508bfbc9efbe6cdccbbe1bc" }
 
 [[package]]
 name = "attrs"
@@ -1223,6 +1234,14 @@ wheels = [
 ]
 
 [[package]]
+name = "duckdb-sidecar"
+version = "0.1.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fduckdb-sidecar&tag=duckdb-sidecar-v0.1.0#0f96e41a0dff1412b508bfbc9efbe6cdccbbe1bc" }
+dependencies = [
+    { name = "duckdb" },
+]
+
+[[package]]
 name = "email-validator"
 version = "2.3.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1848,6 +1867,11 @@ sdist = { url = "https://files.pythonhosted.org/packages/af/0c/b8d04b142c28f705a
 wheels = [
     { url = "https://files.pythonhosted.org/packages/14/a4/0cce02ffb7c75211e7723250bf254c7a320a17368345859beba75637262a/mammoth-1.12.0-py2.py3-none-any.whl", hash = "sha256:d195ae2403b98276d7646e252035b6f70adb255987bb267e9eac6bc6531fe38f", size = 54919, upload-time = "2026-03-12T21:42:35.745Z" },
 ]
+
+[[package]]
+name = "managed-region"
+version = "0.1.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmanaged-region&tag=managed-region-v0.1.0#0f96e41a0dff1412b508bfbc9efbe6cdccbbe1bc" }
 
 [[package]]
 name = "markdown-it-py"

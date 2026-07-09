@@ -29,8 +29,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import duckdb
+from duckdb_sidecar import connect
 
-from a2kay.core.duckdb_sidecar import connect
 from a2kay.core.json_util import json_fallback
 
 if TYPE_CHECKING:

@@ -6,7 +6,10 @@
         { "name": "convert-md", "reason": "First-party workspace member (path-resolved via uv workspace); versions move together, no upper bound is meaningful. Owns the conversion deps (docling/pandoc/markitdown/…)." },
         { "name": "anyllm", "reason": "First-party workspace member (path-resolved via uv workspace); versions move together, no upper bound is meaningful. The substrate-neutral LLM adapter package (claude-code-cli + anthropic-api)." },
         { "name": "anyembed", "reason": "First-party workspace member (path-resolved via uv workspace); versions move together, no upper bound is meaningful. The substrate-neutral embedder package; owns torch/transformers/numpy for the local BGE model." },
-        { "name": "git-porcelain", "reason": "First-party workspace member (path-resolved via uv workspace); versions move together, no upper bound is meaningful. The substrate-neutral git-porcelain package (shells to the git binary; zero deps)." }
+        { "name": "git-porcelain", "reason": "First-party workspace member (path-resolved via uv workspace); versions move together, no upper bound is meaningful. The substrate-neutral git-porcelain package (shells to the git binary; zero deps)." },
+        { "name": "atomic-io", "reason": "Shelf-promoted T0 primitive (git+tag pinned); versions move together, no upper bound is meaningful. Crash-safe tempfile+fsync+os.replace text write, extracted verbatim from a2kay.core." },
+        { "name": "duckdb-sidecar", "reason": "Shelf-promoted T0 primitive (git+tag pinned); versions move together, no upper bound is meaningful. The shared DuckDB sidecar connect() used by graph/audit/search/job-history stores." },
+        { "name": "managed-region", "reason": "Shelf-promoted T0 primitive (git+tag pinned); versions move together, no upper bound is meaningful. The marker-agnostic idempotent managed-block primitive underlying projection's region machinery." }
       ],
       "name_collision": [
         { "names": ["_migrate"], "reason": "Each DuckDB sidecar store (graph, audit) owns a distinct schema + migration; the parallel `_migrate` methods are intentional, not a missed shared helper." }

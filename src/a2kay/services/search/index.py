@@ -16,9 +16,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import duckdb
+from duckdb_sidecar import connect
 
 from a2kay.core import frontmatter_io
-from a2kay.core.duckdb_sidecar import connect
 from a2kay.core.typed_errors import SearchAssetMissingError
 from a2kay.services.graph_indexer import _entity_uri, _id_for, _identify_type, iter_indexable
 from a2kay.services.search import embed
