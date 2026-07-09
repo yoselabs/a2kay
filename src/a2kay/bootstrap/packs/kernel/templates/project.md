@@ -3,12 +3,10 @@ id: "{{ id }}"
 type: project
 title: "{{ title }}"
 status: scoping
-started: "{{ now }}"
 ---
 # {{ title }}
 
 **Status:** scoping
-**Started:** {{ now }}
 
 ## What
 

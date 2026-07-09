@@ -4,8 +4,9 @@ Walks the vault, parses each `.md` file's frontmatter + body, and emits:
 
 - one node row per entity (resolved via ``file_pattern`` → type, id, title)
 - one edge row per outgoing reference:
-  - ``edge_type='contained_in'`` from child → parent when frontmatter has
-    a ``parent`` field (or per type's ``required_relations``).
+  - ``edge_type='contained_in'`` from child → parent, derived from the file's
+    own path (the ``parent_path`` capture of its ``file_pattern`` match) —
+    never from a frontmatter field.
   - ``edge_type='wikilink'`` for each ``[[…]]`` in the body, resolved
     against existing nodes; unresolved becomes ``origin='pending'`` with
     ``target_name_text`` set.
