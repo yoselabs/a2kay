@@ -301,7 +301,12 @@ class EntityHelpers:
         return referrers
 
     def _reindex(self) -> None:
-        index_vault(self._vault, self._ontology.schemas, self._graph)
+        # Per-write reindex uses the incremental hot path (incremental-reindex): only
+        # entities whose content actually changed are re-derived, instead of churning
+        # every entity's edges on every single write (O(vault) per write → O(n^2) per
+        # batch, and the source of the DuckDB ART-index corruption seen in bulk writes).
+        # Full re-derivation stays on admin.reindex / reconcile (changed_only=False).
+        index_vault(self._vault, self._ontology.schemas, self._graph, changed_only=True)
         for edge in self._graph.broken_refs():
             if edge.target_name_text:
                 uri, _ = self._graph.resolve(edge.target_name_text, source_type="unknown")

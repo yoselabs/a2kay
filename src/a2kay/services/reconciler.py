@@ -140,7 +140,14 @@ def reconcile(
             # basis props) explicitly, or they orphan.
             store.delete_derived_from(node.uri)
             store.delete_node(node.uri)
-    index_vault(vault, schemas, store)
+    # Incremental (changed_only): deletions were just pruned above; the remaining
+    # divergences are out-of-band content edits, which changed_only re-indexes
+    # (their content hash differs) while skipping the untouched majority. A full
+    # re-derivation here was O(vault^2) — every fs-watcher event (and each of the
+    # server's own writes, which the watcher also sees) re-derived every entity's
+    # edges, which at thousands of nodes pinned every core. Explicit whole-graph
+    # rebuilds stay available via admin.reindex (changed_only=False).
+    index_vault(vault, schemas, store, changed_only=True)
 
     if on_change is not None:
         by_path = {n.path: n for n in store.all_nodes() if n.path}

@@ -116,7 +116,15 @@ def build_components(
     # First-light index so reads have backlinks and child-creates can resolve parents.
     # The search index is NOT built here — it lazily builds on first `search` to
     # keep cold start fast (ADR 0023 / a2kay-search design D6).
-    index_vault(layout.vault_root, ontology_store.schemas, graph)
+    #
+    # Incremental (changed_only): the graph is persisted, so on a normal boot it already
+    # matches the vault and only out-of-band-edited files (content hash changed while the
+    # server was down) need reprocessing. A full re-derivation of every entity's edges on
+    # every boot is O(vault) and, once the vault grew past ~250 entities, pushed cold
+    # start past the MCP 30s handshake so the server could not reconnect. First-ever boot
+    # (empty graph) still fully indexes, since every node is absent → "changed". A forced
+    # full rebuild remains available via `admin.reindex` for corruption recovery.
+    index_vault(layout.vault_root, ontology_store.schemas, graph, changed_only=True)
 
     emitter = AuditEmitter(store=audit, instance=instance)
     # One process-global write guard + lease registry shared across the wiring.

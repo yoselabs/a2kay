@@ -253,6 +253,14 @@ class GraphStore:
         if "derived_from" not in cols:
             self._conn.execute("ALTER TABLE node ADD COLUMN derived_from TEXT")
         self._conn.execute("CREATE INDEX IF NOT EXISTS node_by_derived_from ON node(derived_from)")
+        # NB: deliberately NO secondary index on node(id)/node(title). Investigated
+        # 2026-07-11 as a fix for reindex CPU: DuckDB's optimizer seq-scans a
+        # few-thousand-row table regardless (it won't use them at this scale), AND an
+        # ART index on node(title) — which for reified statement nodes holds the full
+        # statement text — trips the "Failed to delete all rows from index" fatal under
+        # the upsert DELETE+INSERT churn. The real fix for the O(n^2) reindex was making
+        # per-write / boot / reconcile all use index_vault(changed_only=True); indexing
+        # was both useless and unsafe here.
         # v8 → v9 (generic-node-properties): the node_prop table is created by _SCHEMA_SQL
         # (IF NOT EXISTS). It is rebuildable from files, so an existing index gains the
         # empty table and repopulates on the next reindex — no in-place data migration,

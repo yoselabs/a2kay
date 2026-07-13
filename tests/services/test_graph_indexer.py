@@ -113,6 +113,45 @@ def test_resolve_pending_after_new_target_added(tmp_path: Path) -> None:
         assert len(store.broken_refs()) == 0
 
 
+def test_changed_only_promotes_inbound_pending_and_skips_unchanged(tmp_path: Path) -> None:
+    """Incremental reindex (changed_only) must still bind a pre-existing pending edge to a
+    newly-added target, and must leave an untouched entity's edges alone."""
+    _write(tmp_path / "Notes" / "a.md", "id: a\nkind: note\n", body="see [[world]]\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _schemas(), store)
+        assert len(store.broken_refs()) == 1  # a → world is pending
+
+        # Add the missing target and do ONLY an incremental reindex.
+        _write(tmp_path / "Notes" / "world.md", "id: world\nkind: note\n")
+        stats = index_vault(tmp_path, _schemas(), store, changed_only=True)
+        # Only the new node was processed (a.md is unchanged → skipped).
+        assert stats.nodes_upserted == 1
+        assert store.get_node("kay://entity/note/world") is not None
+        # The inbound pending edge from the untouched a.md is promoted to bound.
+        assert len(store.broken_refs()) == 0
+        bound = [e for e in store.outgoing("kay://entity/note/a") if e.target_uri == "kay://entity/note/world"]
+        assert len(bound) == 1
+        assert bound[0].origin == "wikilink"
+
+
+def test_changed_only_matches_full_reindex_for_a_new_entity(tmp_path: Path) -> None:
+    """A create indexed incrementally yields the same node+edge graph as a full reindex."""
+    _write(tmp_path / "Notes" / "hub.md", "id: hub\nkind: note\n", body="link [[spoke]]\n")
+
+    def _snapshot(store: GraphStore) -> tuple:
+        nodes = tuple(sorted(n.uri for n in store.all_nodes()))
+        edges = tuple(sorted((e.source_uri, e.target_uri, e.edge_type, e.origin) for e in store.backlinks("kay://entity/note/spoke")))
+        return nodes, edges
+
+    with GraphStore.open(":memory:") as inc, GraphStore.open(":memory:") as full:
+        index_vault(tmp_path, _schemas(), inc)
+        index_vault(tmp_path, _schemas(), full)
+        _write(tmp_path / "Notes" / "spoke.md", "id: spoke\nkind: note\n")
+        index_vault(tmp_path, _schemas(), inc, changed_only=True)
+        index_vault(tmp_path, _schemas(), full)  # full re-derivation
+        assert _snapshot(inc) == _snapshot(full)
+
+
 def test_reindex_only_upserts_the_changed_node(tmp_path: Path) -> None:
     _write(tmp_path / "Notes" / "a.md", "id: a\nkind: note\n")
     _write(tmp_path / "Notes" / "b.md", "id: b\nkind: note\n")

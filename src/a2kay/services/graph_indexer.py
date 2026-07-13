@@ -188,11 +188,22 @@ def index_vault(
     vault: Path,
     schemas: dict[str, EntityType],
     store: GraphStore,
+    *,
+    changed_only: bool = False,
 ) -> IndexStats:
     """Two-pass index of ``vault`` into ``store``.
 
     Idempotent: running twice over an unchanged vault produces identical state.
     Stale edges are dropped per-entity before re-adding.
+
+    ``changed_only`` (incremental-reindex) is the per-write hot path: an entity whose
+    content+path are byte-identical to what is already indexed keeps a current node AND
+    current edges, so it is skipped entirely rather than having its edges re-derived.
+    That per-write O(vault) edge churn is what made every single write scale with the
+    whole vault and tripped DuckDB ART-index corruption during the bulk migration. Any
+    inbound *pending* edge that now resolves to a just-changed entity is promoted after
+    pass 2, so cross-entity links still bind. ``changed_only=False`` (the default, used
+    by full reindex / reconcile / recovery) re-derives every entity's edges as before.
     """
     nodes_upserted = 0
 
@@ -243,6 +254,13 @@ def index_vault(
         # frontmatter+body (and so content_hash) untouched but must still update the
         # stored path, or a future read/resolve keeps pointing at the old location.
         unchanged = existing is not None and existing.content_hash == content_hash and existing.path == rel
+        # Hot-path skip (incremental-reindex): on a per-write reindex an unchanged
+        # entity already has a current node and current edges, so skip all of pass 1
+        # (upsert, strength, statement reification) AND pass 2 (edge re-derivation) for
+        # it. Inbound pending edges that now resolve to a changed entity are promoted
+        # after pass 2. Full reindex leaves this off and re-derives everything.
+        if unchanged and changed_only:
+            continue
         if not unchanged:
             store.upsert_node(
                 Node(
@@ -287,7 +305,27 @@ def index_vault(
         edges_upserted += e
         pending_edges += p
 
+    if changed_only and discovered:
+        _promote_inbound_pending(store, {uri for uri, *_ in discovered})
+
     return IndexStats(nodes_upserted=nodes_upserted, edges_upserted=edges_upserted, pending_edges=pending_edges)
+
+
+def _promote_inbound_pending(store: GraphStore, changed_uris: set[str]) -> None:
+    """Bind pending edges that now resolve to a just-changed entity (incremental-reindex).
+
+    In ``changed_only`` mode the other entities' edges were not re-derived, so a
+    pre-existing pending edge naming a just-changed entity would stay unresolved. Re-check
+    every pending edge against the changed set and promote those that now resolve —
+    mirroring what a full pass 2 does for the inbound direction.
+    """
+    for edge in store.broken_refs():
+        name = edge.target_name_text
+        if not name:
+            continue
+        target_uri, _candidates = store.resolve(name, source_type="unknown")
+        if target_uri in changed_uris:
+            store.promote_pending(edge.source_uri, name, target_uri)
 
 
 def _index_edges_for(
