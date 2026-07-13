@@ -29,6 +29,28 @@ is forward work, and it clusters into three tracks:
   (below), `format=link` served retrieval, body-structure schema, remote exposure,
   v0.1+ search graph-boost.
 
+## Post-migration — HIGHEST priority once the K→vault migration is fully wrapped
+
+- **Convert `intro` from a tool into an auto-fetched MCP resource** (Alex, 2026-07-11).
+  The `intro` verb may be unnecessary. The better pattern is what the (unofficial)
+  Home Assistant MCP does: expose orientation/skill content as an **MCP resource**
+  the agent fetches on its own, e.g. `skill://home-assistant-best-practices/SKILL.md`
+  read from the server, rather than a tool the agent must be told to call. Goal:
+  a2kay's ontology/skills/active-context orientation becomes a resource (or resource
+  set) that a connecting client surfaces/attaches automatically, so the agent is
+  oriented without a mandatory first `intro` tool call.
+  - **Investigate first:** how does the HA MCP get the agent to auto-fetch the
+    resource? (resource `annotations`/`priority`, server-`instructions` pointing at
+    the resource URI, client auto-attach heuristics, or a `SKILL.md` convention?)
+    Determine the actual mechanism before designing a2kay's version.
+  - a2kay already exposes `kay://entity/{type}/{id}` entity resources
+    (`register_entity_resources` in `app.py`); this extends the same resource surface
+    to orientation/skill docs (`skill://…` or `kay://intro`), and possibly retires or
+    thins the `intro` tool. Cross-refs the deferred `meta.feedback` idea (both use
+    the resource/instructions channel).
+  - Sequenced **after** all migration + K freeze; this is the first organism-layer
+    (D13) work item once content-completeness is proven.
+
 ## Near-term follow-ups
 
 - **a2kit MCP-result `_meta` emit hook** (substrate, from surface-hardening F1).
@@ -50,6 +72,66 @@ is forward work, and it clusters into three tracks:
   the spoke, so a2kit auto-provisions a per-instance UDS when any registered
   service requires it. Then `a2kay serve` runs a2kay's jobs flag-free everywhere.
   Do it in the a2kit dev context.
+
+- **Local operator sessions run jobs-inert** (found 2026-07-10, researches-remediation
+  pilot). The `.claude.json` MCP entry launches `a2kay serve --transport stdio
+  --no-code-mode` with no `--internal-uds`, so the job-trigger service is inert:
+  `artifact.created/updated` never fires `project-attachment`, and entities sit at
+  `projection_status: pending` forever in interactive sessions. Until the a2kit
+  auto-provision fix above lands, either add `--internal-uds <path>` to the local
+  serve invocation, or project out-of-band (the remediation pilot's recipe:
+  `a2kay.services.projection.project()` + `entity_update` body/status — verified
+  equivalent to the job's write).
+
+- **Hybrid search indexes only entity BODY, not frontmatter** (found 2026-07-11,
+  Alex-flagged + verified). `services/search/index.py:115` feeds `doc.body` to
+  `chunk_markdown`; frontmatter is never chunked. But core knowledge lives in
+  frontmatter: the `statements:` array (each statement's `content`), `title`,
+  `aliases`, `status`, register item status. So a statement's text is NOT
+  full-text searchable unless echoed in a body, and searching a person by alias
+  or an artifact by title misses. Fix = index selected frontmatter fields as
+  their own chunks (statement content first — it's reified into nodes already, so
+  the chunk can carry the statement node_uri for graph-join; then title/aliases).
+  Ride the ontology engine change. **Alex considers frontmatter-indexing
+  important.**
+
+- **Template render context omits verb params → self-referencing placeholders
+  survive verbatim** (found 2026-07-10, researches-remediation pilot).
+  `_compose_document` renders `{{ key }}` against the merged frontmatter itself,
+  so a template line like `parent: "{{ parent }}"` (scoping_doc.md) or
+  `of: "{{ parent }}"` (timeline.md) resolves to its own literal text unless the
+  caller passes that key in `frontmatter` — `entity_create`'s `parent` param is
+  never added to the render context. Every scoping_doc/timeline created without
+  an explicit frontmatter `parent`/`of` ships a literal `{{ parent }}`. Fix =
+  thread the create verb's `parent` (and other params) into the render context,
+  or blank unresolved self-references. Workaround codified in the migration
+  runbook (I11: always pass `parent` explicitly).
+
+- **`graph_validate_vault` treats non-link text as wikilinks → false-positive
+  broken_refs drown out real ones** (found 2026-07-11, researches-remediation QA
+  gate). At migration end the validator reported **84 broken_refs, all false
+  positives**: ~65 were `evidence:` list strings (citation text + URLs, never
+  entity links), ~8 were plain-text `attributed_to` names / project aliases
+  ("Kitchen", "Michal Wojcik"), ~11 were illustrative example wikilinks inside
+  PKM/identity-design prose (`[[me]]`, `[[wikilinks]]`, `[[Wiki-Link]]`,
+  `<Your Name>` — legit content in research *about* wiki-link conventions). Zero
+  were real dangling links. The count grew from ~7 (first migration) to 84 as
+  evidence backfill + decision promotion added more such text, so the signal is
+  now fully buried — the check can no longer catch a genuine broken link. Fix =
+  the resolver must only consider real `[[wikilink]]` syntax in link-bearing
+  fields (`link`, `parent`, `of`, body wikilinks), and MUST exclude `evidence:`
+  entries and `attributed_to` plain-name values outright. Consider not resolving
+  `[[...]]` that sits inside fenced/inline-code or clearly-illustrative prose.
+  Until fixed, `graph_validate_vault` output must be read modulo this quirk.
+
+- **No path-based attachment upload for the local operator** (found 2026-07-10,
+  same pilot). `entity_create/update`'s `file` param is inline bytes over the MCP
+  wire — an 880 KB PDF ≈ 220K tokens of base64, unusable from any LLM client. The
+  store cap is 100 MiB, so the wire is the only bottleneck. Local workaround:
+  place bytes in the entity's `.attachments/` dir directly, then register
+  `attachments` + `projection_status: pending` via `entity_update`. Clean fix =
+  an operator-trusted `attach_from_path` affordance (or accept a vault-adjacent
+  staging path), gated to local serve.
 
 - **a2kit HTTP/spoke alias parity** (substrate, low priority). After the
   `type`/`id`/`format` renames, the MCP wire correctly exposes bare
@@ -235,6 +317,17 @@ is forward work, and it clusters into three tracks:
   agent → platform) captured as a full proposed change: **`openspec/changes/add-feedback-loop/`**
   (proposal + design + specs + tasks; lands after `lean-ontology`). Longer-horizon
   rung-2/rung-3 maturation vision in **`docs/design/feedback-loop.md`**.
+  - **Errors should route to the feedback loop** (Alex, 2026-07-11). When a write/read
+    raises an error that is NOT plain human/input error — an unexpected/`bug`/`infra`
+    kind, a repeated `policy` friction, a "this should have worked" case — the typed
+    error's `hint` should invite the agent to call the `feedback` tool and report the
+    friction, which accumulates back to the owners. This makes every failure a signal
+    into the self-improving loop rather than a dead end, and it's the pattern to embed
+    in **every** MCP server we ship, not just a2kay. Design points: gate on `kind`
+    (don't nag on ordinary `input` errors like `id_exists`); dedupe/rate-limit so the
+    same recurring error doesn't spam the feedback sink; auto-attach the failing
+    verb+reason+recent `audit_log` window as the "story" (same correlation the
+    `meta.feedback` sink already does). Depends on the `meta.feedback` verb above.
 
 - **Remote exposure** — claude.ai auth (OAuth-DCR vs token), public ingress
   (shen/Traefik/Tailscale), multi-tenant. Open ADRs; defer to Morgan-onboarding.
