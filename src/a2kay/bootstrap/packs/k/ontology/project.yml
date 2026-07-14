@@ -39,4 +39,13 @@ allowed_relations:
   - name: purchase_list
     type: purchase_list
     cardinality: 0..n
+  - name: stage
+    type: stage
+    cardinality: 0..n
+  - name: register
+    type: register
+    cardinality: 0..n
+  - name: journal
+    type: journal
+    cardinality: 0..n
 supports_statements: true

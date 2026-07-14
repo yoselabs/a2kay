@@ -1,0 +1,37 @@
+name: stage
+file_pattern: "{parent_path}/stages/{slug}/README.md"
+template: stage.md
+when_to_use: >-
+  A phase of a project or research engagement, one level deep, when
+  client-turn structure is real. When in doubt, keep new work at the project
+  root instead — a stage holds only what was born in that phase.
+shape: container
+fields:
+  - name: title
+    type: string
+    required: true
+  - name: aliases
+    type: list[string]
+    required: false
+  - name: legal_name
+    type: string
+    required: false
+allowed_relations:
+  - name: decision
+    type: decision
+    cardinality: 0..n
+  - name: signal
+    type: signal
+    cardinality: 0..n
+  - name: artifact
+    type: artifact
+    cardinality: 0..n
+  - name: scoping_doc
+    type: scoping_doc
+    cardinality: 0..n
+  - name: register
+    type: register
+    cardinality: 0..n
+  - name: journal
+    type: journal
+    cardinality: 0..n

@@ -31,6 +31,10 @@ if TYPE_CHECKING:
 
 _PLACEHOLDER_RE = re.compile(r"\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}")
 
+# A UTC date id/slug (journal-kind D-B): matched to derive {yyyy}/{mm} pattern args
+# from an id like "2026-07-14" without any core file_pattern change.
+_DATE_ID_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
+
 
 def render(text: str, context: dict[str, Any]) -> str:
     """Substitute ``{{ key }}`` placeholders from ``context`` (unknown → blank)."""
@@ -93,10 +97,24 @@ class EntityHelpers:
             args.setdefault("n", id_)
         if slug is not None:
             args["slug"] = slug
+        elif id_ is not None and "slug" in needed and not ({"id", "n"} & needed):
+            # A type identified purely by {slug} (no {id}/{n} placeholder) accepts an
+            # id_ as its own slug too — e.g. journal, whose id AND slug are both the
+            # UTC date (journal-kind D-B). No caller has to pass the same value twice.
+            args["slug"] = id_
         if extra:
             args.update(extra)
         if "parent_path" in needed:
             args["parent_path"] = self._resolve_parent_path(parent or (extra or {}).get("parent"))
+        # Date-derived placeholders (journal-kind D-B): {yyyy}/{mm} thread from a
+        # YYYY-MM-DD id/slug — no core file_pattern change, just args the pattern
+        # needs. A no-op for any pattern that does not declare {yyyy}/{mm}.
+        if {"yyyy", "mm"} & needed:
+            date_source = args.get("slug") or args.get("id")
+            match = _DATE_ID_RE.match(str(date_source)) if date_source else None
+            if match:
+                args.setdefault("yyyy", match.group(1))
+                args.setdefault("mm", match.group(2))
         return args
 
     def _check_composition_or_raise(self, *, child_type: str, parent_ref: str | None) -> None:
@@ -127,7 +145,10 @@ class EntityHelpers:
                 details={"reason": "child_type_not_permitted", "parent_type": parent_node.type},
             )
         _mn, mx, _rel = comp[child_type]
-        if mx == 1 and any(n.type == child_type for n in self._graph.contains(uri)):
+        # Cardinality is a DIRECT-child count (a grandchild of the same type under a
+        # nested container must never count against this parent) — one-level only,
+        # never the transitive default (graph-index D-D).
+        if mx == 1 and any(n.type == child_type for n in self._graph.contains(uri, transitive=False)):
             raise ValidationError(
                 f"cardinality_per_parent_exceeded: {child_type} under {parent_node.type}",
                 details={"reason": "cardinality_per_parent_exceeded", "parent_type": parent_node.type},

@@ -45,10 +45,15 @@ def test_bootstrap_schemas_have_no_pattern_findings(tmp_path: Path) -> None:
 
 
 def test_card_n_pattern_without_grouping_folder_flagged() -> None:
+    # A parent that mixes MULTIPLE card-n kinds needs each grouped into its own
+    # folder so the kinds don't collide in the parent's directory.
     parent = EntityType(
         name="album",
         file_pattern="Albums/{id}/README.md",
-        allowed_relations=(RelationSpec(name="photo", type_="photo", cardinality="0..n"),),
+        allowed_relations=(
+            RelationSpec(name="photo", type_="photo", cardinality="0..n"),
+            RelationSpec(name="clip", type_="clip", cardinality="0..n"),
+        ),
     )
     # card-n child but a FLAT pattern (no grouping folder under {parent_path}).
     photo_flat = EntityType(name="photo", file_pattern="{parent_path}/{slug}.md")
@@ -56,6 +61,18 @@ def test_card_n_pattern_without_grouping_folder_flagged() -> None:
     # add a grouping folder → clean
     photo_grouped = EntityType(name="photo", file_pattern="{parent_path}/photos/{slug}.md")
     assert check_pattern_shape(photo_grouped, [parent, photo_grouped]) == []
+
+
+def test_sole_cardn_child_of_a_dedicated_container_may_sit_flat() -> None:
+    # A container whose ONLY card-n child is one kind is itself the grouping folder
+    # (register → register_item): the child may sit flat, no `items/` needed.
+    register = EntityType(
+        name="register",
+        file_pattern="{parent_path}/registers/{slug}/README.md",
+        allowed_relations=(RelationSpec(name="register_item", type_="register_item", cardinality="0..n"),),
+    )
+    item_flat = EntityType(name="register_item", file_pattern="{parent_path}/{n:04}-{slug}.md")
+    assert check_pattern_shape(item_flat, [register, item_flat]) == []
 
 
 def test_card_1_flat_pattern_passes() -> None:
@@ -74,13 +91,18 @@ def test_update_child_to_flat_pattern_blocks_when_card_n(tmp_path: Path) -> None
     asyncio.run(
         ontology_router.register(definition={"name": "photo", "file_pattern": "{parent_path}/photos/{slug}.md", "when_to_use": "x"})
     )
+    asyncio.run(ontology_router.register(definition={"name": "clip", "file_pattern": "{parent_path}/clips/{slug}.md", "when_to_use": "x"}))
+    # album mixes TWO card-n kinds, so each needs its own grouping folder.
     asyncio.run(
         ontology_router.register(
             definition={
                 "name": "album",
                 "file_pattern": "Albums/{id}/README.md",
                 "when_to_use": "x",
-                "allowed_relations": [{"name": "photo", "type": "photo", "cardinality": "0..n"}],
+                "allowed_relations": [
+                    {"name": "photo", "type": "photo", "cardinality": "0..n"},
+                    {"name": "clip", "type": "clip", "cardinality": "0..n"},
+                ],
             }
         )
     )

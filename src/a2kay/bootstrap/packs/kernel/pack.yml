@@ -14,3 +14,7 @@ kinds:
   - source
   - signal
   - purchase_list
+  - register
+  - register_item
+  - journal
+  - stage

@@ -142,3 +142,56 @@ def test_query_paginates(tmp_path: Path) -> None:
     assert page1.next_cursor is not None
     page2 = _run(graph.query(type_="project", limit=2, cursor=page1.next_cursor))
     assert len(page2.items) == 2
+
+
+# --- transitive containment end-to-end (graph-index D-D) ---------------------
+
+
+def _seed_stage_register_tree(entity: EntityRouter) -> None:
+    _run(entity.create(type_="project", id_="134", slug="Globex Analytics-presale", frontmatter={"title": "Globex Analytics presale"}))
+    _run(entity.create(type_="stage", parent="134", slug="02-poc-pitch", frontmatter={"title": "PoC pitch"}))
+    _run(entity.create(type_="decision", parent="stage/02-poc-pitch", slug="scope", frontmatter={"title": "Scope"}))
+    _run(entity.create(type_="register", parent="stage/02-poc-pitch", slug="risks", frontmatter={"title": "Risks"}))
+    _run(entity.create(type_="register_item", parent="register/risks", slug="scope-creep", frontmatter={"title": "Scope creep"}))
+
+
+def test_contains_default_transitive_reaches_stage_and_its_children(tmp_path: Path) -> None:
+    entity, graph = _setup(tmp_path)
+    _seed_stage_register_tree(entity)
+    children = _run(graph.contains(type_="project", id_="134"))
+    types_seen = {c["type"] for c in children}
+    assert {"stage", "decision", "register", "register_item"} <= types_seen
+
+
+def test_contains_one_level_mode_returns_only_the_stage(tmp_path: Path) -> None:
+    entity, graph = _setup(tmp_path)
+    _seed_stage_register_tree(entity)
+    children = _run(graph.contains(type_="project", id_="134", transitive=False))
+    types_seen = {c["type"] for c in children}
+    assert types_seen == {"stage", "timeline"}
+
+
+def test_query_parent_default_transitive_reaches_nested_register_item(tmp_path: Path) -> None:
+    entity, graph = _setup(tmp_path)
+    _seed_stage_register_tree(entity)
+    page = _run(graph.query(parent="project/134", type_="register_item"))
+    assert len(page.items) == 1
+    assert page.items[0].title == "Scope creep"
+
+
+def test_query_parent_one_level_opt_out_misses_nested_register_item(tmp_path: Path) -> None:
+    entity, graph = _setup(tmp_path)
+    _seed_stage_register_tree(entity)
+    page = _run(graph.query(parent="project/134", type_="register_item", transitive=False))
+    assert page.items == []
+
+
+def test_second_stage_under_same_project_is_not_blocked_by_transitive_rollup(tmp_path: Path) -> None:
+    """Cardinality enforcement must stay direct-children-only: a stage is 0..n on
+    project, so a second stage must succeed even though the first stage's nested
+    decision/register/register_item are now transitively "contained in" the project."""
+    entity, graph = _setup(tmp_path)
+    _seed_stage_register_tree(entity)
+    _run(entity.create(type_="stage", parent="134", slug="03-close", frontmatter={"title": "Close"}))
+    children = _run(graph.contains(type_="project", id_="134", transitive=False))
+    assert {c["id"] for c in children if c["type"] == "stage"} == {"02-poc-pitch", "03-close"}

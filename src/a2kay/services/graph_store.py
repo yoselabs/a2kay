@@ -72,6 +72,29 @@ SCHEMA_VERSION = 9
 #: ``node_prop`` (generic-node-properties D4) — new ontology fields never extend this set.
 _QUERY_WHERE_FIELDS: frozenset[str] = frozenset({"type", "id", "title", "path", "projection_status"})
 
+#: Depth bound for the transitive ``contained_in`` descent (graph-index D-D): real
+#: containment is shallow (project → stage → register → item = 3); this is a safety
+#: cap against a pathological/cyclic edge set, not a real limit.
+_MAX_CONTAINMENT_DEPTH = 8
+
+#: Stands in for "no limit" in :meth:`GraphStore.contains`, which has no pagination
+#: contract of its own but delegates to :meth:`GraphStore.query_nodes`.
+_UNBOUNDED_LIMIT = 1_000_000
+
+# Recursive CTE: every descendant uri of ``?`` (the parent), bounded by ``?`` (the
+# depth cap). Shared by ``contains`` and ``query_nodes``'s parent join (graph-index D-D).
+_DESCENDANTS_CTE = """
+WITH RECURSIVE descendants(uri, depth) AS (
+    SELECT source_uri, 1
+    FROM edge
+    WHERE target_uri = ? AND edge_type = 'contained_in'
+    UNION ALL
+    SELECT e.source_uri, d.depth + 1
+    FROM edge e JOIN descendants d ON e.target_uri = d.uri
+    WHERE e.edge_type = 'contained_in' AND d.depth < ?
+)
+"""
+
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS schema_meta (
     schema_version INTEGER PRIMARY KEY
@@ -391,17 +414,16 @@ class GraphStore:
         ).fetchall()
         return [r[0] for r in rows]
 
-    def contains(self, parent_uri: str) -> list[Node]:
-        """Nodes nested inside ``parent_uri`` (the inverse of ``contained_in``)."""
-        rows = self._conn.execute(
-            """
-            SELECT n.uri, n.type, n.id, n.title, n.path, n.content_hash, n.projection_status, n.derived_from
-            FROM edge e JOIN node n ON n.uri = e.source_uri
-            WHERE e.target_uri = ? AND e.edge_type = 'contained_in'
-            """,
-            [parent_uri],
-        ).fetchall()
-        return [_row_to_node(r) for r in rows]
+    def contains(self, parent_uri: str, *, transitive: bool = True) -> list[Node]:
+        """Nodes nested inside ``parent_uri`` (the inverse of ``contained_in``).
+
+        Defaults to a transitive rollup (graph-index D-D): a top container reaches
+        grandchildren through nested containers. Pass ``transitive=False`` for direct
+        children only (e.g. cardinality-per-parent enforcement, which must never count
+        a same-typed grandchild against this parent). Delegates to :meth:`query_nodes`
+        (no SQL duplication); ``_UNBOUNDED_LIMIT`` stands in for "no limit".
+        """
+        return self.query_nodes(parent_uri=parent_uri, transitive=transitive, limit=_UNBOUNDED_LIMIT, offset=0)
 
     def query_nodes(
         self,
@@ -413,6 +435,7 @@ class GraphStore:
         where: dict[str, str] | None = None,
         limit: int,
         offset: int,
+        transitive: bool = True,
     ) -> list[Node]:
         """Structured node query folding ``list_``/``contains``/``backlinks``/``outgoing``.
 
@@ -425,16 +448,24 @@ class GraphStore:
         when no node does). All filters combine with logical ``AND``. The join shapes
         mirror :meth:`contains` (parent), :meth:`backlinks` (backlinks_of), and
         :meth:`outgoing` (outgoing_of).
+
+        ``parent_uri`` defaults to the same transitive rollup as :meth:`contains` (D-D);
+        pass ``transitive=False`` for direct children only. Ignored without ``parent_uri``.
         """
         select = "SELECT n.uri, n.type, n.id, n.title, n.path, n.content_hash, n.projection_status, n.derived_from FROM node n"
+        cte = ""
         joins: list[str] = []
         clauses: list[str] = []
+        cte_params: list[str | int] = []
         params: list[str] = []
 
-        # Exactly one of parent/backlinks_of/outgoing_of drives an edge JOIN. They
-        # are mutually exclusive edge shapes; combining them is neither needed nor
-        # meaningful, so the first-set wins deterministically (type + where still AND).
-        if parent_uri is not None:
+        # Exactly one of parent/backlinks_of/outgoing_of drives a JOIN (mutually
+        # exclusive edge shapes; first-set wins deterministically).
+        if parent_uri is not None and transitive:
+            cte = _DESCENDANTS_CTE
+            cte_params = [parent_uri, _MAX_CONTAINMENT_DEPTH]
+            joins.append("JOIN (SELECT DISTINCT uri FROM descendants) desc_t ON n.uri = desc_t.uri")
+        elif parent_uri is not None:
             joins.append("JOIN edge e ON n.uri = e.source_uri")
             clauses.append("e.target_uri = ? AND e.edge_type = 'contained_in'")
             params.append(parent_uri)
@@ -463,13 +494,13 @@ class GraphStore:
                 params.append(field_name)
                 params.append(value)
 
-        sql = select
+        sql = cte + select
         if joins:
             sql += " " + " ".join(joins)
         if clauses:
             sql += " WHERE " + " AND ".join(clauses)
         sql += " ORDER BY n.uri LIMIT ? OFFSET ?"
-        rows = self._conn.execute(sql, [*params, limit, offset]).fetchall()
+        rows = self._conn.execute(sql, [*cte_params, *params, limit, offset]).fetchall()
         return [_row_to_node(r) for r in rows]
 
     # --- edges -------------------------------------------------------------

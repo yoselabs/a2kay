@@ -259,6 +259,71 @@ def test_query_paginates_via_limit_offset() -> None:
         assert {n.id for n in page1} | {n.id for n in page2} == {"1", "2", "3"}
 
 
+# --- transitive containment (graph-index D-D) -------------------------------
+
+
+def _seed_transitive_containment_fixture(store: GraphStore) -> tuple[str, str, str, str, str]:
+    """project → stage → register → register_item, plus a decision directly under
+    the stage — the shape the graph-index MODIFIED requirement (D-D) targets."""
+    project = "kay://entity/project/134"
+    stage = "kay://entity/stage/02-poc-pitch"
+    register = "kay://entity/register/risks"
+    item = "kay://entity/register_item/1"
+    decision = "kay://entity/decision/1"
+    store.upsert_node(Node(uri=project, type="project", id="134", title="Globex Analytics presale"))
+    store.upsert_node(Node(uri=stage, type="stage", id="02-poc-pitch", title="PoC pitch"))
+    store.upsert_node(Node(uri=register, type="register", id="risks", title="Risks"))
+    store.upsert_node(Node(uri=item, type="register_item", id="1", title="Scope creep"))
+    store.upsert_node(Node(uri=decision, type="decision", id="1", title="Scope"))
+    store.upsert_edge(Edge(source_uri=stage, target_uri=project, edge_type="contained_in", origin="contained_in"))
+    store.upsert_edge(Edge(source_uri=register, target_uri=stage, edge_type="contained_in", origin="contained_in"))
+    store.upsert_edge(Edge(source_uri=item, target_uri=register, edge_type="contained_in", origin="contained_in"))
+    store.upsert_edge(Edge(source_uri=decision, target_uri=stage, edge_type="contained_in", origin="contained_in"))
+    return project, stage, register, item, decision
+
+
+def test_contains_transitive_by_default_rolls_up_through_a_stage() -> None:
+    with _store() as store:
+        project, stage, _register, _item, decision = _seed_transitive_containment_fixture(store)
+        rows = store.contains(project)
+        assert {n.uri for n in rows} == {stage, decision, "kay://entity/register/risks", "kay://entity/register_item/1"}
+
+
+def test_contains_one_level_mode_returns_only_direct_children() -> None:
+    with _store() as store:
+        project, stage, _register, _item, _decision = _seed_transitive_containment_fixture(store)
+        rows = store.contains(project, transitive=False)
+        assert {n.uri for n in rows} == {stage}
+
+
+def test_contains_transitive_reaches_three_level_register_item() -> None:
+    with _store() as store:
+        project, _stage, _register, item, _decision = _seed_transitive_containment_fixture(store)
+        rows = store.contains(project)
+        assert item in {n.uri for n in rows}
+
+
+def test_query_nodes_parent_transitive_by_default_matches_contains() -> None:
+    with _store() as store:
+        project, stage, register, item, decision = _seed_transitive_containment_fixture(store)
+        rows = store.query_nodes(parent_uri=project, limit=50, offset=0)
+        assert {n.uri for n in rows} == {stage, register, item, decision}
+
+
+def test_query_nodes_parent_one_level_opt_out() -> None:
+    with _store() as store:
+        project, stage, _register, _item, _decision = _seed_transitive_containment_fixture(store)
+        rows = store.query_nodes(parent_uri=project, transitive=False, limit=50, offset=0)
+        assert {n.uri for n in rows} == {stage}
+
+
+def test_query_nodes_parent_transitive_combines_with_type_filter() -> None:
+    with _store() as store:
+        project, _stage, _register, item, _decision = _seed_transitive_containment_fixture(store)
+        rows = store.query_nodes(parent_uri=project, type_="register_item", limit=50, offset=0)
+        assert {n.uri for n in rows} == {item}
+
+
 # --- migration: edge_kind → edge_type (okf-type-rename, v3 → v4) -------------
 
 

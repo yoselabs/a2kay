@@ -16,7 +16,22 @@ def _kinds(components) -> set[str]:
 def test_default_init_installs_kernel_only(tmp_path: Path) -> None:
     c = build_components("k-default", vault_root=tmp_path / "v", config_root=tmp_path / "c")
     kinds = _kinds(c)
-    assert {"note", "person", "project", "artifact", "timeline", "research", "decision", "source", "signal", "purchase_list"} == kinds
+    assert {
+        "note",
+        "person",
+        "project",
+        "artifact",
+        "timeline",
+        "research",
+        "decision",
+        "source",
+        "signal",
+        "purchase_list",
+        "register",
+        "register_item",
+        "journal",
+        "stage",
+    } == kinds
     assert "scoping_doc" not in kinds and "profile" not in kinds
 
 

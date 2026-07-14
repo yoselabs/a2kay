@@ -14,7 +14,22 @@ from a2kay.bootstrap.install import (
 from a2kay.core.layout import VaultLayout
 from a2kay.services.ontology_store import OntologyStore
 
-_KERNEL_KINDS = {"note", "person", "project", "artifact", "timeline", "research", "decision", "source", "signal", "purchase_list"}
+_KERNEL_KINDS = {
+    "note",
+    "person",
+    "project",
+    "artifact",
+    "timeline",
+    "research",
+    "decision",
+    "source",
+    "signal",
+    "purchase_list",
+    "register",
+    "register_item",
+    "journal",
+    "stage",
+}
 _K_ADDS = {"scoping_doc", "profile", "company"}
 
 

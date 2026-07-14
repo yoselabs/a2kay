@@ -1,0 +1,24 @@
+name: register_item
+file_pattern: "{parent_path}/{n:04}-{slug}.md"
+template: register_item.md
+when_to_use: >-
+  One stable-id item inside a register — a hypothesis, health problem, lead,
+  or risk with a mutable status and an append-only body.
+shape: leaf
+supports_statements: true
+fields:
+  - name: title
+    type: string
+    required: true
+  - name: status
+    type: string
+    required: false
+  - name: date
+    type: datetime
+    required: false
+  - name: aliases
+    type: list[string]
+    required: false
+  - name: legal_name
+    type: string
+    required: false

@@ -53,6 +53,22 @@ def test_reverse_match(pattern: str, path: str, expected: dict[str, str]) -> Non
     assert fp.reverse_match(pattern, path) == expected
 
 
+def test_reverse_match_handles_nested_journal_yyyy_mm_segments() -> None:
+    # journal-kind D-B: {yyyy}/{mm} are ordinary placeholder names, so the two extra
+    # nested literal/placeholder segments round-trip exactly like the existing
+    # {parent_path}/decisions/{n:04}-{slug}.md nesting — no core engine change needed.
+    pattern = "{parent_path}/journal/{yyyy}/{mm}/{slug}.md"
+    path = "Projects/136-a2kay/journal/2026/07/2026-07-14.md"
+    assert fp.reverse_match(pattern, path) == {
+        "parent_path": "Projects/136-a2kay",
+        "yyyy": "2026",
+        "mm": "07",
+        "slug": "2026-07-14",
+    }
+    # Forward resolve is the exact inverse.
+    assert fp.resolve(pattern, {"parent_path": "Projects/136-a2kay", "yyyy": "2026", "mm": "07", "slug": "2026-07-14"}) == path
+
+
 def test_reverse_match_returns_none_on_mismatch() -> None:
     assert fp.reverse_match("Projects/{id}-{slug}/README.md", "Notes/something.md") is None
 

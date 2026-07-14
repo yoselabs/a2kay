@@ -212,12 +212,26 @@ def check_composition_targets(schema: EntityType, known_types: frozenset[str]) -
     ]
 
 
+def _is_sole_cardn_child(child_type: str, schemas: Iterable[EntityType]) -> bool:
+    """True when ``child_type`` is the only card-``n`` child of every parent that
+    composes it — the parent's own folder already groups them (``register`` →
+    ``register_item``), so no extra grouping folder is needed. False if any parent
+    also holds another card-``n`` kind (``project`` needs ``decisions/``, … apart)."""
+    comps = [c for c in (s.composition() for s in schemas) if child_type in c]
+    return bool(comps) and all({t for t, (_mn, mx, _r) in comp.items() if mx is None or mx > 1} <= {child_type} for comp in comps)
+
+
 def check_pattern_shape(schema: EntityType, all_schemas: list[EntityType]) -> list[str]:
     """Reasons for a ``file_pattern`` inconsistent with the type's child cardinality.
 
     A card-``n`` child MUST have a grouping folder segment under ``{parent_path}``;
     a card-``1`` child MUST sit flat (no per-type folder). Types that are not a
     child of anything (top-level) are exempt. Design D-5.
+
+    Exception: a card-``n`` child whose parent is *dedicated* to it (the parent
+    composes no other card-``n`` kind, so its folder already groups the children —
+    ``register`` → ``register_item``) may sit flat, mirroring how ``decision`` uses
+    ``decisions/`` only because ``project`` mixes many kinds.
     """
     klass = _child_cardinality_class(schema.name, all_schemas)
     if klass is None:
@@ -228,7 +242,7 @@ def check_pattern_shape(schema: EntityType, all_schemas: list[EntityType]) -> li
     suffix = schema.file_pattern.split(marker, 1)[1]
     has_grouping_folder = "/" in suffix
     reasons: list[str] = []
-    if klass == "n" and not has_grouping_folder:
+    if klass == "n" and not has_grouping_folder and not _is_sole_cardn_child(schema.name, all_schemas):
         reasons.append("pattern_cardinality_mismatch:missing_grouping_folder")
     if klass == "1" and has_grouping_folder:
         reasons.append("pattern_cardinality_mismatch:unexpected_folder")

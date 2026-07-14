@@ -1,0 +1,28 @@
+name: register
+file_pattern: "{parent_path}/registers/{slug}/README.md"
+template: register.md
+when_to_use: >-
+  A stable-id, mutable-status, append-only-history list of items of one domain
+  kind (hypotheses, health problems, leads, risks) — declares item_kind and
+  status_vocab as convention, not an enforced enum.
+shape: container
+fields:
+  - name: title
+    type: string
+    required: true
+  - name: item_kind
+    type: string
+    required: false
+  - name: status_vocab
+    type: list[string]
+    required: false
+  - name: aliases
+    type: list[string]
+    required: false
+  - name: legal_name
+    type: string
+    required: false
+allowed_relations:
+  - name: register_item
+    type: register_item
+    cardinality: 0..n

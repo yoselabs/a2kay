@@ -76,7 +76,9 @@ def test_intro_pairs_each_kind_with_its_when_to_use(tmp_path: Path) -> None:
     meta, _e, _l, ontology, _g = _setup(tmp_path)
     out = _run(meta.intro(sections=["ontology"]))
     assert out.ontology is not None
-    assert len(out.ontology) == 13  # k pack = today's 12 kinds (decision, source, signal, purchase_list) + company
+    # k pack = kernel's 14 kinds (10 original + register/register_item/journal/stage)
+    # + k's 3 additions (scoping_doc, profile, company) = 17.
+    assert len(out.ontology) == 17
     for kind in out.ontology:
         assert kind.when_to_use, f"{kind.name} missing when_to_use trigger"
         assert kind.when_to_use == ontology.get(kind.name).when_to_use
@@ -178,8 +180,11 @@ def test_l0_serialized_size_is_bounded(tmp_path: Path) -> None:
     size = len(out.model_dump_json())
     # Ceiling already sat at 4517 on main before signal/purchase_list (pre-existing
     # ontology growth from decision/source), which added ~78 chars — bumped past that
-    # combined size, not blown open by this change alone. Revisit if it keeps climbing.
-    assert size < 4700, f"L0 manifest too large: {size} chars"
+    # combined size, not blown open by this change alone. register-journal-stage-kinds
+    # adds 4 more first-class kernel kinds (register, register_item, journal, stage) to
+    # the always-on ontology menu, growing L0 to ~6.3K chars — bumped again accordingly.
+    # Revisit if it keeps climbing (a lean-ontology L0/L1 split is the eventual fix).
+    assert size < 6500, f"L0 manifest too large: {size} chars"
 
 
 def test_intro_description_is_self_orienting(tmp_path: Path) -> None:

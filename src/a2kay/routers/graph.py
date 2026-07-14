@@ -83,9 +83,24 @@ class GraphRouter(a2kit.Router):
 
     @a2kit.list_("source_uri", "type", "id", "title", "path", surfaces=_CLI)
     @audited("graph.contains")
-    async def contains(self, *, type_: Annotated[str, Field(alias="type")], id_: Annotated[str, Field(alias="id")]) -> list[dict[str, Any]]:
+    async def contains(
+        self,
+        *,
+        type_: Annotated[str, Field(alias="type")],
+        id_: Annotated[str, Field(alias="id")],
+        transitive: bool = True,
+    ) -> list[dict[str, Any]]:
+        """Nested entities under ``(type, id)``, transitive by default (graph-index D-D).
+
+        A top container reaches grandchildren through nested containers (a ``stage``,
+        or a ``register`` under a stage). Pass ``transitive=False`` for direct
+        children only.
+        """
         uri = f"kay://entity/{type_}/{id_}"
-        return [{"source_uri": n.uri, "type": n.type, "id": n.id, "title": n.title, "path": n.path} for n in self._graph.contains(uri)]
+        return [
+            {"source_uri": n.uri, "type": n.type, "id": n.id, "title": n.title, "path": n.path}
+            for n in self._graph.contains(uri, transitive=transitive)
+        ]
 
     @a2kit.list_("target_uri", "edge_type", "origin", surfaces=_CLI)
     @audited("graph.contained_in")
@@ -141,6 +156,7 @@ class GraphRouter(a2kit.Router):
         where: dict[str, str] | None = None,
         limit: int = 50,
         cursor: str | None = None,
+        transitive: bool = True,
     ) -> Page[EntitySummary]:
         """Structured read over the graph — the MCP read-path (lean-mcp-surface D-1).
 
@@ -154,6 +170,10 @@ class GraphRouter(a2kit.Router):
         (``type/id``) in ``parent``/
         ``backlinks_of``/``outgoing_of`` resolve to node URIs. Returns a paginated
         ``Page[EntitySummary]``.
+
+        ``parent`` rolls up **transitively** by default (graph-index D-D): a decision
+        nested inside a stage is reachable from the top project/research. Pass
+        ``transitive=False`` for direct children only.
         """
         parent_uri = _ref_to_uri(parent)
         backlinks_uri = _ref_to_uri(backlinks_of)
@@ -166,6 +186,7 @@ class GraphRouter(a2kit.Router):
             backlinks_of=backlinks_uri,
             outgoing_of=outgoing_uri,
             where=where,
+            transitive=transitive,
             limit=limit + 1,
             offset=start,
         )
