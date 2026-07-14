@@ -83,6 +83,12 @@ def _iter_md_files(vault: Path) -> Iterable[Path]:
         # entities: skip any `*.distilled.md` so they make no nodes or edges.
         if path.name.endswith(".distilled.md"):
             continue
+        # Top-level `Archive/` (D7, vault-layout) is retained-but-never-indexed: content
+        # placed there stays in the working tree/git but is excluded from every derived
+        # index. Keys on the FIRST path segment only, so a folder legitimately named
+        # `archive` deeper in the tree (e.g. `Researches/159/archive/`) is unaffected.
+        if rel.parts[0] == "Archive":
+            continue
         yield path
 
 

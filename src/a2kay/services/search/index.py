@@ -20,7 +20,9 @@ from duckdb_sidecar import connect
 
 from a2kay.core import frontmatter_io
 from a2kay.core.typed_errors import SearchAssetMissingError
+from a2kay.core.uri import STATEMENT_TYPE
 from a2kay.services.graph_indexer import _entity_uri, _id_for, _identify_type, iter_indexable
+from a2kay.services.graph_statement_index import statement_specs
 from a2kay.services.search import embed
 from a2kay.services.search.chunk import chunk_markdown
 
@@ -105,14 +107,26 @@ class SearchStore:
         return int(row[0]) + 1 if row else 0
 
     def _chunk_rows(self, vault: Path, rel: str, schemas: dict[str, EntityType]) -> list[tuple[str | None, str | None, str, int, str]]:
-        """(node_uri, type_, file, line, text) rows for one file, or [] if unreadable/empty."""
+        """(node_uri, type_, file, line, text) rows for one file, or [] if unreadable/empty.
+
+        Body chunks first, then — for a file that resolves as an entity (Round 5) —
+        frontmatter chunks: one per reified statement (carrying the statement's own
+        `node_uri`) and a title/aliases identity chunk (the entity's own `node_uri`).
+        Shared by both the full build and the incremental `update_file` path (both
+        route through here), so an a2kay-written entity's statements are immediately
+        searchable either way.
+        """
         path = vault / rel
         try:
             doc = frontmatter_io.read(path)
         except (frontmatter_io.FrontmatterError, Exception):
             return []
         node_uri, type_ = _resolve_node(rel, doc.frontmatter, path, schemas)
-        return [(node_uri, type_, rel, c.line, c.text) for c in chunk_markdown(doc.body)]
+        rows = [(node_uri, type_, rel, c.line, c.text) for c in chunk_markdown(doc.body)]
+        if node_uri is not None:
+            schema = schemas.get(type_) if type_ else None
+            rows.extend(_frontmatter_chunk_rows(node_uri, type_, doc.frontmatter, schema, rel))
+        return rows
 
     def _insert_rows(self, rows: list[tuple[str | None, str | None, str, int, str]], start_cid: int) -> None:
         if not rows:
@@ -165,6 +179,34 @@ class SearchStore:
         if row is None:
             return None
         return {"node_uri": row[0], "type_": row[1], "file": row[2], "line": row[3], "body": row[4]}
+
+
+def _frontmatter_chunk_rows(
+    node_uri: str,
+    type_: str | None,
+    fm: dict[str, Any],
+    schema: EntityType | None,
+    rel: str,
+) -> list[tuple[str | None, str | None, str, int, str]]:
+    """Round 5 frontmatter chunks for one already-resolved entity.
+
+    Statement chunks reuse the graph indexer's own parser (``statement_specs`` from
+    ``graph_statement_index`` — the single parse rule, not duplicated here) and are
+    gated on ``schema.supports_statements`` so a search hit never joins to a
+    statement node the graph indexer itself would never reify. The identity chunk
+    (title + aliases) has no such gate — every resolved entity has a title.
+    ``line`` is the frontmatter line (1): these rows join by ``node_uri``, not line.
+    """
+    rows: list[tuple[str | None, str | None, str, int, str]] = []
+    if schema is not None and schema.supports_statements:
+        rows.extend((spec.uri, STATEMENT_TYPE, rel, 1, spec.content) for spec in statement_specs(node_uri, fm))
+    title = fm.get("title")
+    raw_aliases = fm.get("aliases")
+    aliases = [str(a) for a in raw_aliases if a not in (None, "")] if isinstance(raw_aliases, list) else []
+    identity_text = "\n".join([str(title), *aliases]) if title not in (None, "") else "\n".join(aliases)
+    if identity_text.strip():
+        rows.append((node_uri, type_, rel, 1, identity_text))
+    return rows
 
 
 def _resolve_node(rel: str, fm: dict[str, Any], path: Path, schemas: dict[str, EntityType]) -> tuple[str | None, str | None]:

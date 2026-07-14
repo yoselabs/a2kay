@@ -50,6 +50,31 @@ def test_create_project_makes_folder_readme_and_timeline(tmp_path: Path) -> None
     assert any("timeline.md" in e for e in out.emitted)
 
 
+def test_create_project_seeds_a_dated_timeline_entry(tmp_path: Path) -> None:
+    """D9: the companion timeline is seeded with a dated log entry, not a bare stub."""
+    router, layout, _ = _setup(tmp_path)
+    out = _run(router.create(type_="project", id_="137", slug="example", frontmatter={"title": "Example"}))
+    proj = _run(router.read(type_="project", id_="137"))
+    timeline_text = (layout.vault_root / "Projects" / "137-example" / "timeline.md").read_text(encoding="utf-8")
+    assert "{{ created }}" not in timeline_text
+    assert "- Created." not in timeline_text  # no bare, undated stub
+    created_date = proj.frontmatter["created"][:10]  # YYYY-MM-DD, robust to sub-second skew
+    assert created_date in timeline_text
+    assert out.uri == "kay://entity/project/137"
+
+
+def test_create_research_seeds_a_dated_timeline_entry(tmp_path: Path) -> None:
+    """D9 also covers `research` containers, not just `project`."""
+    router, layout, _ = _setup(tmp_path)
+    _run(router.create(type_="research", id_="159", slug="example", frontmatter={"title": "Example"}))
+    research = _run(router.read(type_="research", id_="159"))
+    timeline_text = (layout.vault_root / "Researches" / "159-example" / "timeline.md").read_text(encoding="utf-8")
+    assert "{{ created }}" not in timeline_text
+    assert "- Created." not in timeline_text
+    created_date = research.frontmatter["created"][:10]
+    assert created_date in timeline_text
+
+
 def test_create_rejects_content_fields_passed_via_args(tmp_path: Path) -> None:
     """args fills file_pattern placeholders only; content belongs in frontmatter.
     Silently accepting a misplaced ``title``/``status`` in args would write a

@@ -5,13 +5,14 @@ from __future__ import annotations
 from pathlib import Path
 
 from a2kay.core.schema import EntityType
+from a2kay.core.uri import statement_uri
 from a2kay.services.search import embed
 from a2kay.services.search.index import SearchStore
 from a2kay.services.search.query import _rrf, search
 
 
 def _schemas() -> dict[str, EntityType]:
-    return {"project": EntityType(name="project", file_pattern="Projects/{id}-{slug}/README.md")}
+    return {"project": EntityType(name="project", file_pattern="Projects/{id}-{slug}/README.md", supports_statements=True)}
 
 
 def _vault(tmp_path: Path) -> Path:
@@ -159,5 +160,82 @@ def test_distilled_overlays_not_indexed(tmp_path: Path) -> None:
     store = SearchStore.open(tmp_path / "search.duckdb")
     store.build(v, _schemas())
     lex = store.lex("zzqq", 10)
+    assert lex == []
+    store.close()
+
+
+def test_statement_content_is_searchable_and_joins_to_statement_node(tmp_path: Path) -> None:
+    """Round 5: a reified statement's `content` is chunked and carries its own
+    `statement_uri`, so a hit graph-joins to the statement node the graph indexer
+    independently creates."""
+    v = tmp_path / "vault"
+    (v / "Projects" / "7-rate-limiter").mkdir(parents=True)
+    (v / "Projects" / "7-rate-limiter" / "README.md").write_text(
+        '---\nkind: project\nid: 7\ntitle: Rate Limiter\nstatements:\n  - content: "Robin\'s employer is Acme"\n---\n# Rate Limiter\n',
+        encoding="utf-8",
+    )
+    store = SearchStore.open(tmp_path / "search.duckdb")
+    store.build(v, _schemas())
+    lex = store.lex("Robin employer Acme", 10)
+    node_uris = {store.chunk(cid)["node_uri"] for cid, _ in lex}
+    assert statement_uri("kay://entity/project/7", "Robin's employer is Acme") in node_uris
+    store.close()
+
+
+def test_title_and_aliases_are_searchable(tmp_path: Path) -> None:
+    """Round 5: title/aliases are chunked under the entity's own node_uri. Uses a
+    body that never mentions the alias, so a hit can only come from the new
+    frontmatter chunk (not an accidental body-text match)."""
+    v = tmp_path / "vault"
+    (v / "Projects" / "7-rate-limiter").mkdir(parents=True)
+    (v / "Projects" / "7-rate-limiter" / "README.md").write_text(
+        "---\nkind: project\nid: 7\ntitle: Rate Limiter\naliases: ['Zorptastic Governor']\n---\n"
+        "# Rate Limiter\nHandles burst traffic via token refill.\n",
+        encoding="utf-8",
+    )
+    store = SearchStore.open(tmp_path / "search.duckdb")
+    store.build(v, _schemas())
+    lex = store.lex("Zorptastic Governor", 10)
+    node_uris = {store.chunk(cid)["node_uri"] for cid, _ in lex}
+    assert "kay://entity/project/7" in node_uris
+    store.close()
+
+
+def test_body_chunks_are_unaffected_by_frontmatter_chunks(tmp_path: Path) -> None:
+    """Frontmatter chunks are additive — the body still chunks and hits as before."""
+    v = _vault(tmp_path)
+    store = SearchStore.open(tmp_path / "search.duckdb")
+    store.build(v, _schemas())
+    hits = search(store, "token bucket burst traffic rate limiting", limit=5)
+    assert hits
+    assert hits[0].file.endswith("README.md")
+    store.close()
+
+
+def test_update_file_emits_statement_and_title_chunks(tmp_path: Path) -> None:
+    """Round 5, incremental path: an a2kay-written entity's statements are
+    immediately searchable via `update_file`, not only a full rebuild."""
+    v = _vault(tmp_path)
+    store = SearchStore.open(tmp_path / "search.duckdb")
+    store.build(v, _schemas())
+    (v / "Projects" / "7-rate-limiter" / "README.md").write_text(
+        '---\nkind: project\nid: 7\ntitle: Rate Limiter\nstatements:\n  - content: "Robin\'s employer is Acme"\n---\n# Rate Limiter\n',
+        encoding="utf-8",
+    )
+    store.update_file(v, "Projects/7-rate-limiter/README.md", _schemas())
+    lex = store.lex("Robin employer Acme", 10)
+    node_uris = {store.chunk(cid)["node_uri"] for cid, _ in lex}
+    assert statement_uri("kay://entity/project/7", "Robin's employer is Acme") in node_uris
+    store.close()
+
+
+def test_top_level_archive_folder_not_indexed(tmp_path: Path) -> None:
+    """D7: search shares the graph indexer's walk, so `Archive/` is excluded too."""
+    v = _vault(tmp_path)
+    (v / "Archive").mkdir()
+    (v / "Archive" / "legacy.md").write_text("# Legacy\nthis quokkawomp content must not be searchable\n", encoding="utf-8")
+    store = SearchStore.open(tmp_path / "search.duckdb")
+    store.build(v, _schemas())
+    lex = store.lex("quokkawomp", 10)
     assert lex == []
     store.close()

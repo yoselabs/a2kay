@@ -83,7 +83,12 @@ is forward work, and it clusters into three tracks:
   `a2kay.services.projection.project()` + `entity_update` body/status — verified
   equivalent to the job's write).
 
-- **Hybrid search indexes only entity BODY, not frontmatter** (found 2026-07-11,
+- **~~Hybrid search indexes only entity BODY, not frontmatter~~ — DONE**
+  (2026-07-14, `timeline-seed-archive-skip-frontmatter-search`). `_chunk_rows`
+  now also emits one chunk per reified statement (`content`, `node_uri` =
+  `statement_uri(...)`) and a title/aliases chunk (entity's own `node_uri`),
+  on both the full build and the incremental `update_file` path. Original
+  finding kept below for context. (found 2026-07-11,
   Alex-flagged + verified). `services/search/index.py:115` feeds `doc.body` to
   `chunk_markdown`; frontmatter is never chunked. But core knowledge lives in
   frontmatter: the `statements:` array (each statement's `content`), `title`,
@@ -338,6 +343,17 @@ is forward work, and it clusters into three tracks:
     same recurring error doesn't spam the feedback sink; auto-attach the failing
     verb+reason+recent `audit_log` window as the "story" (same correlation the
     `meta.feedback` sink already does). Depends on the `meta.feedback` verb above.
+
+- **Event-sourced timelines** (D9, deferred per design A-2 of
+  `timeline-seed-archive-skip-frontmatter-search`, 2026-07-14). The companion
+  `timeline.md` now seeds one dated `- {{ created }} — Created.` entry on
+  container create — that closes the "hollow timeline" gap. Auto-*appending*
+  further entries on every subsequent `updated` touch was explicitly rejected
+  (write-amplification, noise); appending on genuine child-milestone events (a
+  new decision landing, a stage opening) is a separate, larger feature — parent
+  write-amplification, idempotency on reindex, and which child types count are
+  all open design questions. Build only when a real consumer wants richer
+  timelines than the dated seed.
 
 - **Remote exposure** — claude.ai auth (OAuth-DCR vs token), public ingress
   (shen/Traefik/Tailscale), multi-tenant. Open ADRs; defer to Morgan-onboarding.

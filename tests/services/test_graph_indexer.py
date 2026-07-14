@@ -4,7 +4,7 @@ from pathlib import Path
 
 from a2kay.core.schema import EntityType, FieldSpec, RelationSpec
 from a2kay.core.uri import statement_uri
-from a2kay.services.graph_indexer import _identify_type, id_mismatches, index_vault, type_mismatches
+from a2kay.services.graph_indexer import _identify_type, _iter_md_files, id_mismatches, index_vault, iter_indexable, type_mismatches
 from a2kay.services.graph_store import GraphStore
 
 
@@ -222,6 +222,33 @@ def test_distilled_overlays_are_skipped(tmp_path: Path) -> None:
         assert store.get_node("kay://entity/note/me-distilled") is None
         # The overlay's wikilink never becomes a (pending) edge.
         assert not any(e.target_name_text == "somewhere" for e in store.broken_refs())
+
+
+def test_shared_walk_skips_top_level_archive_but_indexes_deep_archive_named_folder(tmp_path: Path) -> None:
+    """D7: the shared walk excludes vault-root `Archive/` only (not a deeper `.../archive/...`)."""
+    _write(tmp_path / "Archive" / "legacy" / "plan.md", "id: plan\nkind: note\n")
+    _write(tmp_path / "Researches" / "159" / "archive" / "appendix.md", "id: appendix\nkind: note\n")
+    _write(tmp_path / "Notes" / "me.md", "id: me\nkind: note\n")
+
+    walked = {str(p.relative_to(tmp_path)) for p in _iter_md_files(tmp_path)}
+    assert "Archive/legacy/plan.md" not in walked
+    assert "Researches/159/archive/appendix.md" in walked
+    assert "Notes/me.md" in walked
+    # graph + search build from the same walk (D7 — one shared skip point)
+    assert walked == {str(p.relative_to(tmp_path)) for p in iter_indexable(tmp_path)}
+
+
+def test_top_level_archive_folder_never_yields_a_graph_node(tmp_path: Path) -> None:
+    """Even a well-formed, otherwise-matching entity under `Archive/` yields no node —
+    proves the skip happens in the walk, not incidentally via pattern mismatch."""
+    schemas = {**_schemas(), "misc": EntityType(name="misc", file_pattern="Archive/{slug}.md")}
+    _write(tmp_path / "Archive" / "plan.md", "id: plan\nkind: misc\n")
+    _write(tmp_path / "Notes" / "me.md", "id: me\nkind: note\n")
+    with GraphStore.open(":memory:") as store:
+        stats = index_vault(tmp_path, schemas, store)
+        assert stats.nodes_upserted == 1
+        assert store.get_node("kay://entity/note/me") is not None
+        assert store.get_node("kay://entity/misc/plan") is None
 
 
 def test_identify_type_is_deterministic_most_specific(tmp_path: Path) -> None:

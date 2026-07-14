@@ -199,7 +199,12 @@ class EntityHelpers:
         stamp = now_iso()
         merged_fm["created"] = merged_fm.get("created") or stamp
         merged_fm["updated"] = stamp
-        rendered_body = render(base_body if body is None else body, context)
+        # Expose the resolved timestamps to the BODY render context (entity-crud): a
+        # companion template's body (e.g. timeline's `{{ created }}` seed) is composed
+        # at the same instant as its container, so it can resolve the same stamp — the
+        # frontmatter-field context above predates the stamp and must not be reused.
+        body_context = {**context, "created": merged_fm["created"], "updated": merged_fm["updated"]}
+        rendered_body = render(base_body if body is None else body, body_context)
         return Document(frontmatter=merged_fm, body=rendered_body)
 
     def _load_template(self, schema: EntityType) -> Document | None:
