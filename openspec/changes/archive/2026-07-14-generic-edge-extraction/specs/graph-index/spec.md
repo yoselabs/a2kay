@@ -116,26 +116,33 @@ when the target exists, else `origin="pending"`, `authored="wikilink"`, `target_
 a later-created target auto-binds. Absent `link` emits no `about` edge; empty `evidence` emits no
 `supported_by` edge.
 
-#### Scenario: A fully-linked statement emits all edge kinds
+#### Scenario: A fully-linked statement emits all three edge kinds
 
-- **GIVEN** a company statement with `content` "employer", `link` `[[Robin Vale]]`, `evidence`
-  `["[[acme-contract-scan]]"]`, and `attributed_to` `[[morgan]]`, where all targets already exist
+- **GIVEN** a company statement with `content` "employer", `link` `[[Robin Vale]]`, and `evidence`
+  `["[[acme-contract-scan]]"]`, where both targets already exist (and an `attributed_to`
+  `[[morgan]]` likewise emits an `attributed_to` edge under the same rule)
 - **WHEN** the vault is indexed
 - **THEN** a `has_statement` edge runs subject→statement with `origin="derived"`
 - **AND** an `about` edge runs statement→`Robin Vale`
 - **AND** a `supported_by` edge runs statement→`acme-contract-scan`
-- **AND** an `attributed_to` edge runs statement→`morgan`
+
+#### Scenario: A statement with no link or evidence emits only the structural edge
+
+- **GIVEN** a statement with `content` only, no `link`, no `evidence`, no `attributed_to`
+- **WHEN** the vault is indexed
+- **THEN** exactly one edge touches its statement node — the `has_statement` edge from the
+  subject — and no `about`, `supported_by`, or `attributed_to` edge exists
 
 #### Scenario: Bare provenance emits no edge
 
 - **GIVEN** a statement with `content` "employer", `attributed_to` the bare name `"Robin Vale"`,
-  and `evidence` the bare string `"contract, on file"`
+  and `evidence` the bare string `"contract, on file"` (neither authored as a `[[wikilink]]`)
 - **WHEN** the vault is indexed
 - **THEN** exactly one edge touches the statement node — the `has_statement` edge — and no
   `about`, `supported_by`, or `attributed_to` edge exists
 - **AND** the bare `attributed_to` and `evidence` remain readable as statement properties
 
-#### Scenario: Missing wikilink evidence is pending and later promotes
+#### Scenario: Missing evidence target is recorded as pending and later promotes
 
 - **GIVEN** a statement whose `evidence` names `[[future-invoice]]`, which does not yet exist
 - **WHEN** the vault is indexed
