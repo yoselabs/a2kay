@@ -28,7 +28,7 @@ from ruamel.yaml import YAML
 from a2kay.core import file_pattern as fp
 from a2kay.core import frontmatter_io
 from a2kay.core.field_schema import field_schema, format_checker
-from a2kay.core.links import WIKILINK_RE
+from a2kay.core.links import iter_body_wikilinks
 from a2kay.core.schema import CheckName, EntityType, Severity, infer_shape
 
 DEFAULT_SEVERITY: dict[CheckName, Severity] = {
@@ -613,8 +613,9 @@ class ValidationService:
 
 
 def _iter_wikilinks(body: str) -> Iterable[tuple[int, str]]:
-    """Yield ``(position, link_text)`` for each wikilink in ``body`` (shared grammar)."""
-    for match in WIKILINK_RE.finditer(body):
+    """Yield ``(position, link_text)`` for each wikilink in ``body`` (shared grammar,
+    skipping code-span examples via ``iter_body_wikilinks``)."""
+    for match in iter_body_wikilinks(body):
         yield match.start(), match.group(1).strip()
 
 

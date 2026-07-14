@@ -4,7 +4,34 @@ from __future__ import annotations
 
 import pytest
 
-from a2kay.core.links import canonical_id, link_anchor
+from a2kay.core.links import canonical_id, iter_body_wikilinks, link_anchor
+
+
+def _anchors(body: str) -> list[str]:
+    return [m.group(1).strip() for m in iter_body_wikilinks(body)]
+
+
+def test_body_wikilink_in_plain_prose_is_yielded() -> None:
+    assert _anchors("See [[research/152]] and [[Robin Vale]].") == ["research/152", "Robin Vale"]
+
+
+def test_inline_code_wikilink_is_skipped() -> None:
+    # A [[...]] inside `code` is a syntax example, not a link (PKM research about wikilinks).
+    assert _anchors("The convention is `[[me]]` / `[[Me]]`.") == []
+
+
+def test_fenced_code_wikilinks_are_skipped() -> None:
+    body = "Real [[project/136]] here.\n\n```\nexample: [[me]] and [[wikilinks]]\n```\n\nAlso [[research/1]]."
+    assert _anchors(body) == ["project/136", "research/1"]
+
+
+def test_mixed_real_and_example_links() -> None:
+    # Real link kept; the backtick-wrapped example dropped.
+    assert _anchors("Rewrites every `[[link]]` when renaming [[person/56]].") == ["person/56"]
+
+
+def test_tilde_fence_is_respected() -> None:
+    assert _anchors("~~~\n[[example]]\n~~~\n[[real/9]]") == ["real/9"]
 
 
 @pytest.mark.parametrize(

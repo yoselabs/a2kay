@@ -41,7 +41,7 @@ from typing import TYPE_CHECKING, Any
 from a2kay.core import file_pattern as fp
 from a2kay.core import frontmatter_io, version
 from a2kay.core.basis import KNOWN_STRENGTHS
-from a2kay.core.links import WIKILINK_RE, canonical_id
+from a2kay.core.links import canonical_id, iter_body_wikilinks
 from a2kay.core.uri import STATEMENT_TYPE, EntityURI
 from a2kay.services.graph_edge_rules import emit_relation_edge, wikilink_anchor
 from a2kay.services.graph_statement_index import StatementSpec, index_statement_edges, statement_specs
@@ -406,7 +406,7 @@ def _index_edges_for(
             edges += e
             pending += p
 
-    for match in WIKILINK_RE.finditer(body):
+    for match in iter_body_wikilinks(body):
         link_text = match.group(1).strip()
         target_uri, _candidates = store.resolve(link_text, source_type="unknown")
         if target_uri:

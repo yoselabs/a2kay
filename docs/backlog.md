@@ -112,6 +112,17 @@ is forward work, and it clusters into three tracks:
   or blank unresolved self-references. Workaround codified in the migration
   runbook (I11: always pass `parent` explicitly).
 
+- **ENFORCE zero broken refs at the gate (HARD INVARIANT, Alex 2026-07-14).** A broken ref
+  is not allowed in the KB — zero is the bar, not "few." The write/sync gate (validation-service)
+  SHOULD treat a *new* broken ref as **block** severity (ratchet-baselined for known historical
+  ones), so a migration or edit that introduces a dangling `[[link]]`/relation cannot land. Today
+  broken_refs is warn-only. Also: `graph_validate_vault` currently reflects a **changed-only**
+  index — old unchanged entities keep pre-migration pending edges, so bare-`evidence` strings that
+  are no longer edges under `generic-edge-extraction` still show until a **full `admin.reindex`**.
+  Add: (a) a full-reindex step in the sync/gate path or expose `admin.reindex` on the operator
+  surface, (b) block-on-new-broken-ref. Illustrative `[[me]]`/`[[wikilinks]]` in PKM-research prose
+  must be escaped as code so they aren't parsed as links. Feeds the ingestion constitution.
+
 - **`graph_validate_vault` treats non-link text as wikilinks → false-positive
   broken_refs drown out real ones** — LARGELY RESOLVED 2026-07-14 by change
   `generic-edge-extraction`. Edges now come only from declared relations or
