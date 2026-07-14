@@ -108,7 +108,17 @@ is forward work, and it clusters into three tracks:
   runbook (I11: always pass `parent` explicitly).
 
 - **`graph_validate_vault` treats non-link text as wikilinks → false-positive
-  broken_refs drown out real ones** (found 2026-07-11, researches-remediation QA
+  broken_refs drown out real ones** — LARGELY RESOLVED 2026-07-14 by change
+  `generic-edge-extraction`. Edges now come only from declared relations or
+  explicit `[[wikilinks]]`, and `broken_refs` reports only `authored='wikilink'`
+  pending edges — so the two dominant false-positive classes (`evidence:` list
+  strings ~65, plain `attributed_to` names ~8) no longer appear at all (they are
+  statement properties, never edges). **Remaining sub-case:** illustrative body
+  wikilinks inside prose *about* wiki-link conventions (`[[me]]`, `[[wikilinks]]`
+  in R-series identity/PKM research, ~11 of the original 84) are genuine `[[...]]`
+  syntax and still surface as pending — a separate, smaller concern (fenced-code /
+  illustrative-prose exclusion, or escaping those examples in the source). Original
+  finding below for context. (found 2026-07-11, researches-remediation QA
   gate). At migration end the validator reported **84 broken_refs, all false
   positives**: ~65 were `evidence:` list strings (citation text + URLs, never
   entity links), ~8 were plain-text `attributed_to` names / project aliases

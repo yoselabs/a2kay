@@ -185,6 +185,21 @@ class EntityType:
         """
         return self.shape if self.shape is not None else infer_shape(self.file_pattern)
 
+    def relation_names(self) -> dict[str, RelationSpec]:
+        """Declared relations of this kind, keyed by ``RelationSpec.name`` (generic-edge-extraction).
+
+        Merged from ``allowed_relations`` + ``required_relations`` — the source the
+        indexer consults to decide whether a frontmatter field name is a declared
+        relation (and, if so, what edge_type to emit). Unlike :meth:`composition`,
+        wildcard relations (``type_=None``) are kept: a wildcard still has a name a
+        field can match, it just names no specific child type. When a name appears
+        in both, the required (more specific) entry wins, mirroring ``composition``.
+        """
+        out: dict[str, RelationSpec] = {}
+        for rel in (*self.allowed_relations, *self.required_relations):
+            out[rel.name] = rel
+        return out
+
     def composition(self) -> dict[str, ChildCardinality]:
         """Canonical parent→child structure: ``{child_type: (min, max, relation_name)}``.
 

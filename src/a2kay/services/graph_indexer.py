@@ -3,15 +3,26 @@
 Walks the vault, parses each `.md` file's frontmatter + body, and emits:
 
 - one node row per entity (resolved via ``file_pattern`` → type, id, title)
-- one edge row per outgoing reference:
+- one edge row per outgoing reference. A frontmatter field value becomes an edge
+  in exactly two cases (generic-edge-extraction D-A) — no other:
   - ``edge_type='contained_in'`` from child → parent, derived from the file's
     own path (the ``parent_path`` capture of its ``file_pattern`` match) —
     never from a frontmatter field.
-  - ``edge_type='wikilink'`` for each ``[[…]]`` in the body, resolved
-    against existing nodes; unresolved becomes ``origin='pending'`` with
-    ``target_name_text`` set.
-  - ``edge_type='frontmatter_ref'`` for typed relations declared in the
-    type schema (e.g., Project's ``timeline``).
+  - **Explicit wikilink** — the value (or any list element) is authored as
+    ``[[…]]``. ``edge_type`` is the field's declared relation name when the
+    field matches one of the kind's declared relations, else ``references``.
+    Resolved → ``origin='wikilink'``; unresolved → ``origin='pending'``,
+    ``authored='wikilink'`` (reported by ``broken_refs``).
+  - **Declared-relation bare value** — the field name matches a relation the
+    kind declares (``allowed_relations``/``required_relations``) and the value
+    is a bare id/name string. ``edge_type`` is that relation's name. Resolved
+    → ``origin='frontmatter_ref'``; unresolved → ``origin='pending'``,
+    ``authored='ref'`` (promotes on target creation, never reported as broken).
+  - A bare value in a field that is **neither** a declared relation **nor** an
+    explicit wikilink is never an edge — only a ``node_prop`` (see
+    ``_frontmatter_props``).
+  - Statement sub-fields (``link``/``evidence``/``attributed_to``) follow the
+    same wikilink-only rule via ``STATEMENT_RELATIONS`` (D-B).
 
 Two-pass scan keeps things simple: pass 1 creates all nodes, pass 2 resolves
 edges against the now-populated node table. Idempotent: re-running over an
@@ -29,15 +40,17 @@ from typing import TYPE_CHECKING, Any
 
 from a2kay.core import file_pattern as fp
 from a2kay.core import frontmatter_io, version
-from a2kay.core.basis import KNOWN_STRENGTHS, basis_from_strengths
-from a2kay.core.links import WIKILINK_RE, canonical_id, link_anchor
-from a2kay.core.uri import STATEMENT_TYPE, EntityURI, statement_uri
+from a2kay.core.basis import KNOWN_STRENGTHS
+from a2kay.core.links import WIKILINK_RE, canonical_id
+from a2kay.core.uri import STATEMENT_TYPE, EntityURI
+from a2kay.services.graph_edge_rules import emit_relation_edge, wikilink_anchor
+from a2kay.services.graph_statement_index import StatementSpec, index_statement_edges, statement_specs
 from a2kay.services.graph_store import Edge, GraphStore, Node
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-    from a2kay.core.schema import EntityType
+    from a2kay.core.schema import EntityType, RelationSpec
 
 
 @dataclass(frozen=True)
@@ -207,7 +220,7 @@ def index_vault(
     """
     nodes_upserted = 0
 
-    discovered: list[tuple[str, dict[str, str], dict[str, Any], str, list[_StatementSpec]]] = []
+    discovered: list[tuple[str, dict[str, str], dict[str, Any], str, list[StatementSpec], dict[str, RelationSpec]]] = []
     for path in _iter_md_files(vault):
         rel = str(path.relative_to(vault))
         try:
@@ -288,20 +301,21 @@ def index_vault(
         # (supports_statements) own derived statement nodes. Sweep the prior
         # projection first (owner-scoped), so an edited/removed statement leaves no
         # orphan, then upsert one fileless node per well-formed entry.
-        stmt_specs: list[_StatementSpec] = []
+        stmt_specs: list[StatementSpec] = []
         if schema is not None and schema.supports_statements:
             store.delete_derived_from(uri)
-            stmt_specs = _statement_specs(uri, doc.frontmatter)
+            stmt_specs = statement_specs(uri, doc.frontmatter)
             for spec in stmt_specs:
                 stmt_id = spec.uri.rsplit("/", 1)[-1]
                 store.upsert_node(Node(uri=spec.uri, type=STATEMENT_TYPE, id=stmt_id, title=spec.content, path=None, derived_from=uri))
-        discovered.append((uri, captures, doc.frontmatter, doc.body, stmt_specs))
+        relation_names = schema.relation_names() if schema is not None else {}
+        discovered.append((uri, captures, doc.frontmatter, doc.body, stmt_specs, relation_names))
 
     edges_upserted = 0
     pending_edges = 0
-    for uri, captures, fm, body, stmt_specs in discovered:
+    for uri, captures, fm, body, stmt_specs, relation_names in discovered:
         store.delete_edges_from(uri)
-        e, p = _index_edges_for(uri, captures, fm, body, stmt_specs, store)
+        e, p = _index_edges_for(uri, captures, fm, body, stmt_specs, relation_names, store)
         edges_upserted += e
         pending_edges += p
 
@@ -317,9 +331,13 @@ def _promote_inbound_pending(store: GraphStore, changed_uris: set[str]) -> None:
     In ``changed_only`` mode the other entities' edges were not re-derived, so a
     pre-existing pending edge naming a just-changed entity would stay unresolved. Re-check
     every pending edge against the changed set and promote those that now resolve —
-    mirroring what a full pass 2 does for the inbound direction.
+    mirroring what a full pass 2 does for the inbound direction. Sources from
+    :meth:`GraphStore.pending_edges` (unfiltered), NOT :meth:`GraphStore.broken_refs`
+    (generic-edge-extraction narrowed the latter to wikilink-authored rows only): a
+    bare declared-relation pending edge (``authored='ref'``) must still auto-promote
+    here even though it is never reported as a broken ref.
     """
-    for edge in store.broken_refs():
+    for edge in store.pending_edges():
         name = edge.target_name_text
         if not name:
             continue
@@ -333,10 +351,21 @@ def _index_edges_for(
     captures: dict[str, str],
     fm: dict[str, Any],
     body: str,
-    stmt_specs: list[_StatementSpec],
+    stmt_specs: list[StatementSpec],
+    relation_names: dict[str, RelationSpec],
     store: GraphStore,
 ) -> tuple[int, int]:
-    """Emit edges for a single entity. Returns ``(edges_upserted, pending_edges)``."""
+    """Emit edges for a single entity. Returns ``(edges_upserted, pending_edges)``.
+
+    The edge rule (generic-edge-extraction D-A): a frontmatter value becomes an edge
+    only when it is authored as an explicit ``[[wikilink]]`` (any field, declared or
+    not — ``edge_type`` is the relation name when the field is declared, else
+    ``references``), or the field name matches one of ``relation_names`` (the kind's
+    declared relations) and the value is a bare ref string (``edge_type`` = that
+    relation's name). Everything else — a bare value in an undeclared, non-wikilink
+    field — is never an edge candidate; it is still projected as a ``node_prop`` by
+    ``_frontmatter_props`` (unaffected by this rule, D-A task 2.4).
+    """
     edges = 0
     pending = 0
 
@@ -344,7 +373,7 @@ def _index_edges_for(
     # the generic frontmatter-ref loop below (it is not a ref field); its edges run
     # off the reified statement node instead.
     for spec in stmt_specs:
-        e, p = _index_statement_edges(uri, spec, store)
+        e, p = index_statement_edges(uri, spec, store)
         edges += e
         pending += p
 
@@ -356,25 +385,34 @@ def _index_edges_for(
             edges += 1
 
     for field_name, value in fm.items():
-        if field_name in {"id", "type", "title", "tags", "statements"} or value is None:
+        if value is None:
             continue
+        relation = relation_names.get(field_name)
         for ref_text in _coerce_ref_strings(value):
-            target_uri, candidates = store.resolve(ref_text, source_type="unknown")
-            if target_uri:
-                store.upsert_edge(Edge(source_uri=uri, target_uri=target_uri, edge_type="frontmatter_ref", origin="frontmatter_ref"))
-                edges += 1
-            elif candidates:
-                store.upsert_edge(
-                    Edge(source_uri=uri, target_uri=None, edge_type="frontmatter_ref", origin="pending", target_name_text=ref_text),
-                )
-                pending += 1
+            anchor = wikilink_anchor(ref_text)
+            if anchor is not None:
+                edge_type = relation.name if relation is not None else "references"
+                e, p, _t = emit_relation_edge(store, uri, edge_type, anchor, authored="wikilink")
+            elif relation is not None:
+                e, p, _t = emit_relation_edge(store, uri, relation.name, ref_text, authored="ref")
+            else:
+                continue  # bare, undeclared: a node_prop only, never an edge
+            edges += e
+            pending += p
 
     for match in WIKILINK_RE.finditer(body):
         link_text = match.group(1).strip()
         target_uri, _candidates = store.resolve(link_text, source_type="unknown")
         if target_uri:
             store.upsert_edge(
-                Edge(source_uri=uri, target_uri=target_uri, edge_type="wikilink", origin="wikilink", source_span=str(match.start())),
+                Edge(
+                    source_uri=uri,
+                    target_uri=target_uri,
+                    edge_type="wikilink",
+                    origin="wikilink",
+                    source_span=str(match.start()),
+                    authored="wikilink",
+                ),
             )
             edges += 1
         else:
@@ -386,6 +424,7 @@ def _index_edges_for(
                     origin="pending",
                     source_span=str(match.start()),
                     target_name_text=link_text,
+                    authored="wikilink",
                 ),
             )
             pending += 1
@@ -440,94 +479,6 @@ def _effective_strength(fm: dict[str, Any], schema: EntityType | None) -> str | 
     if schema is not None and schema.default_strength in KNOWN_STRENGTHS:
         return schema.default_strength
     return None
-
-
-def _strength_of(store: GraphStore, uri: str) -> str | None:
-    """The ``strength`` property currently indexed for ``uri`` (or ``None``)."""
-    return dict(store.props_for(uri)).get("strength")
-
-
-@dataclass(frozen=True)
-class _StatementSpec:
-    """A well-formed statement ready to reify (reify-statements). ``uri`` is the
-    deterministic statement-node identity; ``link``/``evidence`` are the raw authored
-    link strings (unwrapped at edge time via ``link_anchor``)."""
-
-    uri: str
-    content: str
-    link: str | None
-    evidence: tuple[str, ...]
-    attributed_to: str | None
-
-
-def _statement_specs(subject_uri: str, fm: dict[str, Any]) -> list[_StatementSpec]:
-    """Parse a subject's ``statements`` frontmatter into reifiable specs.
-
-    Defensive by design (tasks 2.4): a non-list ``statements``, a non-dict entry, or an
-    entry without a non-empty string ``content`` is skipped — validation already warns on
-    these; the indexer must never crash the whole scan on one malformed statement. Two
-    entries with identical ``content`` collapse to one spec (same deterministic URI).
-    """
-    raw = fm.get("statements")
-    if not isinstance(raw, list):
-        return []
-    specs: dict[str, _StatementSpec] = {}
-    for entry in raw:
-        if not isinstance(entry, dict):
-            continue
-        content = entry.get("content")
-        if not isinstance(content, str) or not content.strip():
-            continue
-        link = entry.get("link")
-        link_str = link if isinstance(link, str) and link.strip() else None
-        raw_ev = entry.get("evidence")
-        evidence = tuple(e for e in raw_ev if isinstance(e, str) and e.strip()) if isinstance(raw_ev, list) else ()
-        attributed_to = entry.get("attributed_to")
-        attributed_to_str = attributed_to if isinstance(attributed_to, str) and attributed_to.strip() else None
-        spec = _StatementSpec(
-            uri=statement_uri(subject_uri, content),
-            content=content,
-            link=link_str,
-            evidence=evidence,
-            attributed_to=attributed_to_str,
-        )
-        specs[spec.uri] = spec  # identical content collapses to one node
-    return list(specs.values())
-
-
-def _index_statement_edges(subject_uri: str, spec: _StatementSpec, store: GraphStore) -> tuple[int, int]:
-    """Emit a statement's edges (reify-statements D2): ``has_statement`` (subject→stmt,
-    structural) plus ``about``/``supported_by`` (stmt→target), the latter through the
-    shared resolve/pending path so a not-yet-existing target auto-binds on a later index.
-    Also derives the statement's ``basis`` (evidence-strength-and-basis D4) from the
-    strengths of its resolved ``supported_by`` targets. Returns
-    ``(edges_upserted, pending_edges)``."""
-    edges = 1
-    pending = 0
-    store.upsert_edge(Edge(source_uri=subject_uri, target_uri=spec.uri, edge_type="has_statement", origin="derived"))
-    refs = [
-        (spec.link, "about"),
-        (spec.attributed_to, "attributed_to"),
-        *[(ev, "supported_by") for ev in spec.evidence],
-    ]
-    resolved_evidence: list[str] = []
-    for link_text, edge_type in refs:
-        if not link_text:
-            continue
-        anchor = link_anchor(link_text)
-        target_uri, _candidates = store.resolve(anchor, source_type="unknown")
-        if target_uri:
-            store.upsert_edge(Edge(source_uri=spec.uri, target_uri=target_uri, edge_type=edge_type, origin="frontmatter_ref"))
-            edges += 1
-            if edge_type == "supported_by":
-                resolved_evidence.append(target_uri)
-        else:
-            store.upsert_edge(Edge(source_uri=spec.uri, target_uri=None, edge_type=edge_type, origin="pending", target_name_text=anchor))
-            pending += 1
-    # Basis = strongest strength over resolved evidence, floor asserted (D4). Pending
-    # evidence contributes nothing; a later reindex that resolves it upgrades the basis.
-    store.set_prop(spec.uri, "basis", basis_from_strengths(_strength_of(store, t) for t in resolved_evidence))
-    return edges, pending
 
 
 def _coerce_ref_strings(value: Any) -> list[str]:

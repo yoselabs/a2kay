@@ -134,6 +134,27 @@ def test_changed_only_promotes_inbound_pending_and_skips_unchanged(tmp_path: Pat
         assert bound[0].origin == "wikilink"
 
 
+def test_changed_only_promotes_a_bare_declared_relation_pending_edge(tmp_path: Path) -> None:
+    """`_promote_inbound_pending` must promote authored='ref' pending edges too, not
+    only wikilink ones — it sources from `pending_edges()` (unfiltered), not the
+    narrowed `broken_refs()` (generic-edge-extraction)."""
+    schemas = _relation_schemas()
+    _write(tmp_path / "People" / "robin.md", "id: robin\ntype: person\nemployer: acme\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, schemas, store)
+        pending = [e for e in store.outgoing("kay://entity/person/robin") if e.edge_type == "employer"]
+        assert pending[0].origin == "pending"
+        assert store.broken_refs() == []  # authored='ref' — never reported
+
+        # Add the missing target and do ONLY an incremental reindex.
+        _write(tmp_path / "Companies" / "acme.md", "id: acme\ntype: company\n")
+        index_vault(tmp_path, schemas, store, changed_only=True)
+        bound = [e for e in store.outgoing("kay://entity/person/robin") if e.edge_type == "employer"]
+        assert len(bound) == 1
+        assert bound[0].target_uri == "kay://entity/company/acme"
+        assert bound[0].origin == "frontmatter_ref"
+
+
 def test_changed_only_matches_full_reindex_for_a_new_entity(tmp_path: Path) -> None:
     """A create indexed incrementally yields the same node+edge graph as a full reindex."""
     _write(tmp_path / "Notes" / "hub.md", "id: hub\nkind: note\n", body="link [[spoke]]\n")
@@ -253,6 +274,138 @@ def test_aliases_and_legal_name_indexed_from_frontmatter(tmp_path: Path) -> None
         assert store.resolve("Plain", source_type="note")[0] == "kay://entity/note/plain"
 
 
+# --- declared relations OR explicit wikilinks (generic-edge-extraction D-A) --
+
+
+def _relation_schemas() -> dict[str, EntityType]:
+    """A `person` kind declaring `employer` (type `company`), a plain `company`
+    kind, and a plain `note` kind — the minimal shape for the declared-relation /
+    bare-property / explicit-wikilink edge-rule scenarios."""
+    schemas = _schemas()
+    schemas["person"] = EntityType(
+        name="person",
+        file_pattern="People/{slug}.md",
+        allowed_relations=(RelationSpec(name="employer", type_="company", cardinality="0..1"),),
+    )
+    schemas["company"] = EntityType(name="company", file_pattern="Companies/{slug}.md")
+    return schemas
+
+
+def test_declared_relation_bare_value_becomes_typed_edge(tmp_path: Path) -> None:
+    _write(tmp_path / "Companies" / "acme.md", "id: acme\ntype: company\n")
+    _write(tmp_path / "People" / "robin.md", "id: robin\ntype: person\nemployer: acme\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _relation_schemas(), store)
+        out = store.outgoing("kay://entity/person/robin")
+        employer_edges = [e for e in out if e.edge_type == "employer"]
+        assert len(employer_edges) == 1
+        assert employer_edges[0].target_uri == "kay://entity/company/acme"
+        assert employer_edges[0].origin == "frontmatter_ref"
+
+
+def test_undeclared_bare_value_is_a_property_not_an_edge(tmp_path: Path) -> None:
+    _write(tmp_path / "People" / "robin.md", "id: robin\ntype: person\nmood: cautious\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _relation_schemas(), store)
+        out = store.outgoing("kay://entity/person/robin")
+        assert not any(e.edge_type == "mood" for e in out)
+        assert out == []  # no relations declared, no company to resolve against
+        rows = store.query_nodes(where={"mood": "cautious"}, limit=50, offset=0)
+        assert {n.id for n in rows} == {"robin"}
+
+
+def test_explicit_wikilink_in_an_undeclared_field_becomes_a_references_edge(tmp_path: Path) -> None:
+    _write(tmp_path / "Notes" / "target.md", "id: target\nkind: note\n")
+    _write(tmp_path / "People" / "robin.md", "id: robin\ntype: person\nsee_also: '[[target]]'\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _relation_schemas(), store)
+        out = store.outgoing("kay://entity/person/robin")
+        refs = [e for e in out if e.edge_type == "references"]
+        assert len(refs) == 1
+        assert refs[0].target_uri == "kay://entity/note/target"
+        assert refs[0].origin == "wikilink"
+
+
+def test_declared_relation_authored_as_wikilink_keeps_relation_edge_type(tmp_path: Path) -> None:
+    _write(tmp_path / "Companies" / "acme.md", "id: acme\ntype: company\n")
+    _write(tmp_path / "People" / "robin.md", "id: robin\ntype: person\nemployer: '[[acme]]'\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _relation_schemas(), store)
+        out = store.outgoing("kay://entity/person/robin")
+        employer_edges = [e for e in out if e.edge_type == "employer"]
+        assert len(employer_edges) == 1
+        assert employer_edges[0].target_uri == "kay://entity/company/acme"
+        # explicit wikilink form is origin='wikilink' even for a declared relation.
+        assert employer_edges[0].origin == "wikilink"
+
+
+def test_declared_relation_bare_unresolved_is_pending_and_authored_ref(tmp_path: Path) -> None:
+    _write(tmp_path / "People" / "robin.md", "id: robin\ntype: person\nemployer: acme\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _relation_schemas(), store)
+        out = store.outgoing("kay://entity/person/robin")
+        pending = [e for e in out if e.edge_type == "employer"]
+        assert len(pending) == 1
+        assert pending[0].origin == "pending"
+        assert pending[0].target_uri is None
+        assert pending[0].target_name_text == "acme"
+        assert pending[0].authored == "ref"
+        # never reported as a broken ref (promotes on target creation instead).
+        assert store.broken_refs() == []
+
+        _write(tmp_path / "Companies" / "acme.md", "id: acme\ntype: company\n")
+        index_vault(tmp_path, _relation_schemas(), store)
+        bound = [e for e in store.outgoing("kay://entity/person/robin") if e.edge_type == "employer"]
+        assert len(bound) == 1
+        assert bound[0].target_uri == "kay://entity/company/acme"
+
+
+def test_unresolved_wikilink_in_frontmatter_is_pending_and_authored_wikilink(tmp_path: Path) -> None:
+    _write(tmp_path / "People" / "robin.md", "id: robin\ntype: person\nsee_also: '[[ghost]]'\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _relation_schemas(), store)
+        out = store.outgoing("kay://entity/person/robin")
+        pending = [e for e in out if e.edge_type == "references"]
+        assert len(pending) == 1
+        assert pending[0].origin == "pending"
+        assert pending[0].authored == "wikilink"
+        assert pending[0].target_name_text == "ghost"
+        # IS reported as a broken ref.
+        assert any(e.target_name_text == "ghost" for e in store.broken_refs())
+
+
+def test_declared_relation_field_is_still_projected_as_a_property(tmp_path: Path) -> None:
+    """generic-edge-extraction 2.4: a declared-relation field's dual node_prop
+    projection is unchanged by the edge-rule rewrite."""
+    _write(tmp_path / "Companies" / "acme.md", "id: acme\ntype: company\n")
+    _write(tmp_path / "People" / "robin.md", "id: robin\ntype: person\nemployer: acme\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _relation_schemas(), store)
+        assert ("employer", "acme") in store.props_for("kay://entity/person/robin")
+
+
+def test_list_field_declared_relation_emits_one_edge_per_wikilink_element(tmp_path: Path) -> None:
+    schemas = _relation_schemas()
+    schemas["person"] = EntityType(
+        name="person",
+        file_pattern="People/{slug}.md",
+        allowed_relations=(RelationSpec(name="employer", type_="company", cardinality="0..n"),),
+    )
+    _write(tmp_path / "Companies" / "acme.md", "id: acme\ntype: company\n")
+    _write(tmp_path / "Companies" / "globex.md", "id: globex\ntype: company\n")
+    _write(
+        tmp_path / "People" / "robin.md",
+        "id: robin\ntype: person\nemployer:\n  - '[[acme]]'\n  - globex\n",
+    )
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, schemas, store)
+        out = {(e.target_uri, e.origin) for e in store.outgoing("kay://entity/person/robin") if e.edge_type == "employer"}
+        assert out == {
+            ("kay://entity/company/acme", "wikilink"),
+            ("kay://entity/company/globex", "frontmatter_ref"),
+        }
+
+
 # --- statement reification (reify-statements) ---------------------------------
 
 _COMPANY_SUBJECT = "kay://entity/company/1"
@@ -362,6 +515,23 @@ def test_bare_statement_emits_only_has_statement(tmp_path: Path) -> None:
         incoming = store.backlinks(stmt)
         assert len(incoming) == 1
         assert incoming[0].edge_type == "has_statement"
+
+
+def test_bare_evidence_and_attributed_to_are_never_broken_refs(tmp_path: Path) -> None:
+    """generic-edge-extraction MODIFIED "Broken refs": a bare (non-wikilink) evidence
+    string or attributed_to name is a statement property, not an edge, so it can never
+    surface in broken_refs — the false-positive class the change deletes."""
+    _write(
+        tmp_path / "Companies" / "1-acme" / "README.md",
+        _company(
+            statements=("statements:\n  - content: employer\n    evidence:\n      - quarterly report p.4\n    attributed_to: Robin Vale\n"),
+        ),
+    )
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _reify_schemas(), store)
+        stmt = _stmt_uri("employer")
+        assert store.outgoing(stmt) == []  # no about / supported_by / attributed_to
+        assert store.broken_refs() == []
 
 
 def _statement_nodes_of(store: GraphStore, subject: str) -> list[str]:

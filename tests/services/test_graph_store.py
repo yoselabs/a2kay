@@ -56,12 +56,92 @@ def test_pending_edge_listed_under_broken_refs() -> None:
                 edge_type="wikilink",
                 origin="pending",
                 target_name_text="Globex",
+                authored="wikilink",
             ),
         )
         broken = store.broken_refs()
         assert len(broken) == 1
         assert broken[0].target_name_text == "Globex"
         assert broken[0].origin == "pending"
+
+
+# --- authorship marker (generic-edge-extraction D-C) -------------------------
+
+
+def test_pending_bare_declared_relation_is_not_a_broken_ref() -> None:
+    """A pending edge whose text was authored bare (a declared relation value, not a
+    `[[wikilink]]`) is not a broken ref — it is a not-yet-created target that promotes
+    on creation, never a link the author wrote and mistyped."""
+    with _store() as store:
+        store.upsert_node(Node(uri="kay://entity/person/1", type="person", id="1"))
+        store.upsert_edge(
+            Edge(
+                source_uri="kay://entity/person/1",
+                target_uri=None,
+                edge_type="employer",
+                origin="pending",
+                target_name_text="acme",
+                authored="ref",
+            ),
+        )
+        assert store.broken_refs() == []
+
+
+def test_authored_defaults_to_null_when_unset() -> None:
+    with _store() as store:
+        store.upsert_node(Node(uri="kay://entity/note/n1", type="note", id="n1"))
+        store.upsert_edge(
+            Edge(source_uri="kay://entity/note/n1", target_uri=None, edge_type="wikilink", origin="pending", target_name_text="x"),
+        )
+        rows = store._conn.execute("SELECT authored FROM edge WHERE source_uri = ?", ["kay://entity/note/n1"]).fetchall()
+        assert rows == [(None,)]
+
+
+def _seed_v9_db_without_authored(path: Path) -> None:
+    """Build a graph DB at schema v9 with no ``authored`` edge column, one bound and
+    one pending edge — the shape the v9→v10 migration must preserve."""
+    conn = duckdb.connect(str(path))
+    conn.execute("CREATE TABLE schema_meta (schema_version INTEGER PRIMARY KEY)")
+    conn.execute("INSERT INTO schema_meta (schema_version) VALUES (9)")
+    conn.execute(
+        """
+        CREATE TABLE node (
+            uri TEXT PRIMARY KEY, type TEXT NOT NULL, id TEXT NOT NULL,
+            title TEXT, path TEXT, content_hash TEXT, projection_status TEXT, derived_from TEXT
+        )
+        """,
+    )
+    conn.execute(
+        """
+        CREATE TABLE edge (
+            source_uri TEXT NOT NULL, target_uri TEXT, edge_type TEXT NOT NULL,
+            origin TEXT NOT NULL, source_span TEXT, confidence REAL DEFAULT 1.0,
+            target_name_text TEXT,
+            UNIQUE (source_uri, edge_type, target_uri, target_name_text)
+        )
+        """,
+    )
+    conn.execute("INSERT INTO node VALUES ('kay://entity/note/n1', 'note', 'n1', 'N1', 'Notes/n1.md', NULL, NULL, NULL)")
+    conn.execute(
+        "INSERT INTO edge (source_uri, target_uri, edge_type, origin, target_name_text) "
+        "VALUES ('kay://entity/note/n1', NULL, 'wikilink', 'pending', 'globex')",
+    )
+    conn.close()
+
+
+def test_v9_index_migrates_authored_column_in_place(tmp_path: Path) -> None:
+    """Opening a pre-v10 DB adds ``authored`` in place (existing pending rows default
+    to 'wikilink', preserving today's genuine broken refs), no rebuild."""
+    db = tmp_path / "graph.duckdb"
+    _seed_v9_db_without_authored(db)
+
+    with GraphStore.open(db) as store:
+        assert store.schema_version == SCHEMA_VERSION == 10
+        cols = {r[1] for r in store._conn.execute("PRAGMA table_info('edge')").fetchall()}
+        assert "authored" in cols
+        broken = store.broken_refs()
+        assert len(broken) == 1
+        assert broken[0].target_name_text == "globex"
 
 
 def test_resolve_exact_id_returns_uri() -> None:
@@ -91,6 +171,7 @@ def test_promote_pending_updates_row() -> None:
                 edge_type="wikilink",
                 origin="pending",
                 target_name_text="Globex",
+                authored="wikilink",
             ),
         )
         store.upsert_node(Node(uri="kay://entity/company/globex", type="company", id="Globex"))
@@ -99,6 +180,34 @@ def test_promote_pending_updates_row() -> None:
         assert store.broken_refs() == []
         outgoing = store.outgoing("kay://entity/note/n1")
         assert any(e.target_uri == "kay://entity/company/globex" and e.origin == "wikilink" for e in outgoing)
+        # authorship survives the pending→bound promotion (generic-edge-extraction D-C).
+        promoted = next(e for e in outgoing if e.target_uri == "kay://entity/company/globex")
+        assert promoted.authored == "wikilink"
+
+
+def test_promote_pending_of_a_bare_ref_lands_origin_frontmatter_ref() -> None:
+    """A declared-relation value authored bare (`authored='ref'`) promotes to a bound
+    `frontmatter_ref` edge, not `wikilink` — the CASE in `promote_pending` keys off
+    authorship, not `edge_type`, since edge_type is now the relation name."""
+    with _store() as store:
+        store.upsert_node(Node(uri="kay://entity/person/1", type="person", id="1"))
+        store.upsert_edge(
+            Edge(
+                source_uri="kay://entity/person/1",
+                target_uri=None,
+                edge_type="employer",
+                origin="pending",
+                target_name_text="acme",
+                authored="ref",
+            ),
+        )
+        store.upsert_node(Node(uri="kay://entity/company/acme", type="company", id="acme"))
+        store.promote_pending("kay://entity/person/1", "acme", "kay://entity/company/acme")
+        outgoing = store.outgoing("kay://entity/person/1")
+        bound = next(e for e in outgoing if e.target_uri == "kay://entity/company/acme")
+        assert bound.origin == "frontmatter_ref"
+        assert bound.edge_type == "employer"
+        assert bound.authored == "ref"
 
 
 def test_transaction_rolls_back_on_error() -> None:
@@ -367,7 +476,7 @@ def test_legacy_edge_kind_column_migrates_in_place_to_edge_type(tmp_path: Path) 
     _seed_legacy_edge_kind_db(db)
 
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 9
+        assert store.schema_version == SCHEMA_VERSION == 10
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('edge')").fetchall()}
         assert "edge_type" in cols
         assert "edge_kind" not in cols
@@ -421,7 +530,7 @@ def test_legacy_entity_type_column_migrates_in_place_to_type(tmp_path: Path) -> 
     _seed_legacy_entity_type_node_db(db)
 
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 9
+        assert store.schema_version == SCHEMA_VERSION == 10
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('node')").fetchall()}
         assert "type" in cols
         assert "entity_type" not in cols
@@ -502,7 +611,7 @@ def test_v5_index_migrates_projection_status_in_place(tmp_path: Path) -> None:
     _seed_v5_db_without_projection_status(db)
 
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 9
+        assert store.schema_version == SCHEMA_VERSION == 10
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('node')").fetchall()}
         assert "projection_status" in cols
         nodes = store.all_nodes()
@@ -536,7 +645,7 @@ def test_v7_index_migrates_derived_from_in_place(tmp_path: Path) -> None:
     db = tmp_path / "graph.duckdb"
     _seed_v7_db_without_derived_from(db)
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 9
+        assert store.schema_version == SCHEMA_VERSION == 10
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('node')").fetchall()}
         assert "derived_from" in cols
         nodes = store.all_nodes()

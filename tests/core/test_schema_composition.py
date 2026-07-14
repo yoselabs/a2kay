@@ -69,3 +69,42 @@ def test_valid_parents_derived_from_composition() -> None:
     assert valid_parents("decision", [project, research, adr]) == ["project", "research"]
     assert valid_parents("timeline", [project, research, adr]) == ["project"]
     assert valid_parents("nonexistent", [project, research, adr]) == []
+
+
+# --- relation_names (generic-edge-extraction) --------------------------------
+
+
+def test_relation_names_merges_allowed_and_required() -> None:
+    project = _project()
+    names = project.relation_names()
+    assert set(names) == {"timeline", "decision", "scoping_doc", "note"}
+    assert names["timeline"] == RelationSpec(name="timeline", type_="timeline", cardinality="1")
+    assert names["decision"] == RelationSpec(name="decision", type_="decision", cardinality="0..n")
+
+
+def test_relation_names_empty_for_kind_with_no_relations() -> None:
+    schema = EntityType(name="thing", file_pattern="Things/{slug}.md")
+    assert schema.relation_names() == {}
+
+
+def test_relation_names_includes_wildcard_relations() -> None:
+    """Unlike composition() (which drops type_=None wildcards, since they name no
+    child type), relation_names() must keep them: a wildcard relation still has a
+    declared name a frontmatter field can match, so the indexer can still type its
+    edge — it just can't infer a target type from it."""
+    schema = EntityType(
+        name="thing",
+        file_pattern="Things/{slug}.md",
+        allowed_relations=(RelationSpec(name="mentions", type_=None, cardinality="0..n"),),
+    )
+    assert set(schema.relation_names()) == {"mentions"}
+
+
+def test_relation_names_required_wins_over_allowed_for_same_name() -> None:
+    schema = EntityType(
+        name="p",
+        file_pattern="P/{id}/README.md",
+        required_relations=(RelationSpec(name="timeline", type_="timeline", cardinality="1"),),
+        allowed_relations=(RelationSpec(name="timeline", type_="timeline_alt", cardinality="0..n"),),
+    )
+    assert schema.relation_names()["timeline"].type_ == "timeline"

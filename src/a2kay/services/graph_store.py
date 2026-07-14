@@ -12,14 +12,17 @@ Schema v1 (see openspec/.../graph-index/spec.md):
   never require a schema change (kernel-identity).
 - ``edge(source_uri TEXT, target_uri TEXT NULL, edge_type TEXT,
          origin TEXT, source_span TEXT, confidence REAL,
-         target_name_text TEXT NULL,
+         target_name_text TEXT NULL, authored TEXT NULL,
          PRIMARY KEY (source_uri, edge_type, COALESCE(target_uri, ''), COALESCE(target_name_text, '')))``
 
-``origin`` ∈ {``frontmatter_ref``, ``wikilink``, ``pending``, ``contained_in``}.
+``origin`` ∈ {``frontmatter_ref``, ``wikilink``, ``pending``, ``contained_in``, ``derived``}.
 ``target_uri`` is NULL while ``origin == 'pending'`` and ``target_name_text``
 holds the unresolved link text. When ``resolve_pending`` matches, the row is
 updated to ``origin='wikilink'`` (or ``frontmatter_ref``) with ``target_uri``
-populated.
+populated. ``authored`` (generic-edge-extraction D-C) ∈ {``wikilink``, ``ref``,
+``NULL``} records whether the source text was an explicit ``[[wikilink]]`` or a
+bare declared-relation value; :meth:`GraphStore.broken_refs` reports only
+``origin='pending' AND authored='wikilink'`` rows.
 
 This module owns the schema, the migration, and the read/write API consumed
 by ``GraphIndexer`` and ``ValidationService.set_ref_resolver(graph_store)``.
@@ -37,6 +40,8 @@ from duckdb_sidecar import connect
 
 from a2kay.core import uri as kay_uri
 from a2kay.core.links import canonical_id
+from a2kay.services.graph_store_schema import SCHEMA_VERSION
+from a2kay.services.graph_store_schema import migrate as _apply_schema
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -60,8 +65,6 @@ def _type_id_anchor_uri(link_text: str) -> str | None:
     except kay_uri.URIError:
         return None
 
-
-SCHEMA_VERSION = 9
 
 #: Structural node columns a ``query`` ``where`` filter targets directly on the column
 #: (lean-mcp-surface D-1). ``content_hash``/``uri`` are deliberately excluded — ``uri``
@@ -93,66 +96,6 @@ WITH RECURSIVE descendants(uri, depth) AS (
     FROM edge e JOIN descendants d ON e.target_uri = d.uri
     WHERE e.edge_type = 'contained_in' AND d.depth < ?
 )
-"""
-
-_SCHEMA_SQL = """
-CREATE TABLE IF NOT EXISTS schema_meta (
-    schema_version INTEGER PRIMARY KEY
-);
-
-CREATE TABLE IF NOT EXISTS node (
-    uri               TEXT PRIMARY KEY,
-    type              TEXT NOT NULL,
-    id                TEXT NOT NULL,
-    title             TEXT,
-    path              TEXT,
-    content_hash      TEXT,
-    projection_status TEXT,
-    derived_from      TEXT
-);
-
--- Resolution keys (kernel-identity): one row per non-structural string that
--- resolves to a node — each alias and the legal_name. NOT a per-field column:
--- the field's canonical home is the entity frontmatter; this is only the
--- equality index that link resolution consults. Rebuilt with its node on every
--- upsert. Generic (key, not field-named) by design — new identity strings never
--- require a schema change.
-CREATE TABLE IF NOT EXISTS node_key (
-    node_uri TEXT NOT NULL,
-    key      TEXT NOT NULL,
-    UNIQUE (node_uri, key)
-);
-CREATE INDEX IF NOT EXISTS node_key_by_key ON node_key(key);
-
--- Generic node properties (generic-node-properties): one row per scalar frontmatter
--- field (and one per element of a list field) that is NOT a structural column. Keyed
--- by (key, value) so ``query where`` filters any ontology field without a schema
--- change — the same generalization node_key gave resolution. Rebuilt with its node on
--- every upsert; both key and value bind as parameters on the query path.
-CREATE TABLE IF NOT EXISTS node_prop (
-    node_uri TEXT NOT NULL,
-    key      TEXT NOT NULL,
-    value    TEXT NOT NULL,
-    UNIQUE (node_uri, key, value)
-);
-CREATE INDEX IF NOT EXISTS node_prop_by_kv ON node_prop(key, value);
-
--- edge keyed by (source, type, target-or-pending-name) so pending and
--- resolved variants of the same logical edge can coexist briefly during
--- promotion. Duplicates of (source, type, target) are deduped.
-CREATE TABLE IF NOT EXISTS edge (
-    source_uri        TEXT NOT NULL,
-    target_uri        TEXT,
-    edge_type         TEXT NOT NULL,
-    origin            TEXT NOT NULL,
-    source_span       TEXT,
-    confidence        REAL DEFAULT 1.0,
-    target_name_text  TEXT,
-    UNIQUE (source_uri, edge_type, target_uri, target_name_text)
-);
-
-CREATE INDEX IF NOT EXISTS edge_by_target ON edge(target_uri);
-CREATE INDEX IF NOT EXISTS edge_by_pending ON edge(target_name_text);
 """
 
 
@@ -198,6 +141,12 @@ class Edge:
     source_span: str | None = None
     confidence: float = 1.0
     target_name_text: str | None = None
+    # Authorship marker (generic-edge-extraction D-C): ``'wikilink'`` when the source
+    # text was an explicit ``[[wikilink]]``, ``'ref'`` when it was a bare declared-
+    # relation value. ``None`` for edges predating the marker (pre-migration rows) or
+    # constructed without it. Only ``authored='wikilink'`` pending edges are reported
+    # by :meth:`GraphStore.broken_refs`.
+    authored: str | None = None
 
 
 class GraphStore:
@@ -230,69 +179,9 @@ class GraphStore:
     # --- migrations --------------------------------------------------------
 
     def _migrate(self) -> None:
-        self._conn.execute(_SCHEMA_SQL)
-        # v1 → v2: add content_hash to pre-existing node tables.
-        cols = {r[1] for r in self._conn.execute("PRAGMA table_info('node')").fetchall()}
-        if "content_hash" not in cols:
-            self._conn.execute("ALTER TABLE node ADD COLUMN content_hash TEXT")
-        # v5 → v6 (attachment-projection D-2): add the nullable projection_status
-        # column in place. Guarded ADD COLUMN, mirroring the content_hash guard —
-        # existing rows get NULL (not projecting) and the graph is rebuildable, so
-        # no full re-scan is needed. The column is the durable projection queue.
-        if "projection_status" not in cols:
-            self._conn.execute("ALTER TABLE node ADD COLUMN projection_status TEXT")
-        # v6 → v7 (kernel-identity): the node_key resolution index is created by
-        # _SCHEMA_SQL (IF NOT EXISTS). It is rebuildable from files, so existing
-        # vaults populate it on the next reindex — no in-place data migration.
-        # v2 → v5: the node classifier column has had three spellings across
-        # history — ``kind`` (pre-okf), the okf-type-rename spelling, and now
-        # ``type`` (type-identifier-convention). Both historical guards land the
-        # column directly on ``type`` so any already-indexed rows survive without a
-        # full re-scan. The node table has no secondary index on this column, so
-        # (unlike the edge rename below) no index drop/recreate is needed.
-        if "kind" in cols and "type" not in cols:
-            self._conn.execute("ALTER TABLE node RENAME COLUMN kind TO type")
-        if "entity_type" in cols and "type" not in cols:
-            self._conn.execute("ALTER TABLE node RENAME COLUMN entity_type TO type")
-        # v3 → v4 (okf-type-rename): the edge classifier column ``edge_kind`` →
-        # ``edge_type``. Guarded in-place RENAME, mirroring the node rename above:
-        # preserves any already-indexed edge rows without a full re-scan. DuckDB
-        # refuses to rename a column while secondary indexes exist on the table, so
-        # the two edge indexes are dropped first and re-created (IF NOT EXISTS,
-        # identical to ``_SCHEMA_SQL``) after the rename.
-        edge_cols = {r[1] for r in self._conn.execute("PRAGMA table_info('edge')").fetchall()}
-        if "edge_kind" in edge_cols and "edge_type" not in edge_cols:
-            self._conn.execute("DROP INDEX IF EXISTS edge_by_target")
-            self._conn.execute("DROP INDEX IF EXISTS edge_by_pending")
-            self._conn.execute("ALTER TABLE edge RENAME COLUMN edge_kind TO edge_type")
-            self._conn.execute("CREATE INDEX IF NOT EXISTS edge_by_target ON edge(target_uri)")
-            self._conn.execute("CREATE INDEX IF NOT EXISTS edge_by_pending ON edge(target_name_text)")
-        # v7 → v8 (reify-statements D3): add the nullable derived_from column — the
-        # owner URI a derived (fileless statement) node was projected from; NULL for
-        # file-backed nodes. Guarded ADD COLUMN mirrors the content_hash/projection_status
-        # precedent; rebuildable, so no re-scan. Done AFTER the node column RENAMEs above:
-        # DuckDB refuses to rename a column while any index exists on the table, so the
-        # derived_from index must be created only once those renames are complete.
-        if "derived_from" not in cols:
-            self._conn.execute("ALTER TABLE node ADD COLUMN derived_from TEXT")
-        self._conn.execute("CREATE INDEX IF NOT EXISTS node_by_derived_from ON node(derived_from)")
-        # NB: deliberately NO secondary index on node(id)/node(title). Investigated
-        # 2026-07-11 as a fix for reindex CPU: DuckDB's optimizer seq-scans a
-        # few-thousand-row table regardless (it won't use them at this scale), AND an
-        # ART index on node(title) — which for reified statement nodes holds the full
-        # statement text — trips the "Failed to delete all rows from index" fatal under
-        # the upsert DELETE+INSERT churn. The real fix for the O(n^2) reindex was making
-        # per-write / boot / reconcile all use index_vault(changed_only=True); indexing
-        # was both useless and unsafe here.
-        # v8 → v9 (generic-node-properties): the node_prop table is created by _SCHEMA_SQL
-        # (IF NOT EXISTS). It is rebuildable from files, so an existing index gains the
-        # empty table and repopulates on the next reindex — no in-place data migration,
-        # mirroring node_key's introduction. Only the version bump records it.
-        row = self._conn.execute("SELECT schema_version FROM schema_meta").fetchone()
-        if row is None:
-            self._conn.execute("INSERT INTO schema_meta (schema_version) VALUES (?)", [SCHEMA_VERSION])
-        elif int(row[0]) < SCHEMA_VERSION:
-            self._conn.execute("UPDATE schema_meta SET schema_version = ?", [SCHEMA_VERSION])
+        """Apply the DDL + in-place migration ladder (``graph_store_schema.migrate``,
+        split out for AK014 500-SLOC) to this connection."""
+        _apply_schema(self._conn)
 
     @property
     def schema_version(self) -> int:
@@ -509,12 +398,13 @@ class GraphStore:
         self._conn.execute(
             """
             INSERT INTO edge (source_uri, target_uri, edge_type, origin,
-                              source_span, confidence, target_name_text)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+                              source_span, confidence, target_name_text, authored)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (source_uri, edge_type, target_uri, target_name_text) DO UPDATE SET
                 origin = excluded.origin,
                 source_span = excluded.source_span,
-                confidence = excluded.confidence
+                confidence = excluded.confidence,
+                authored = excluded.authored
             """,
             [
                 edge.source_uri,
@@ -524,6 +414,7 @@ class GraphStore:
                 edge.source_span,
                 edge.confidence,
                 edge.target_name_text,
+                edge.authored,
             ],
         )
 
@@ -536,7 +427,7 @@ class GraphStore:
         rows = self._conn.execute(
             """
             SELECT source_uri, target_uri, edge_type, origin,
-                   source_span, confidence, target_name_text
+                   source_span, confidence, target_name_text, authored
             FROM edge
             WHERE target_uri = ?
             """,
@@ -548,7 +439,7 @@ class GraphStore:
         rows = self._conn.execute(
             """
             SELECT source_uri, target_uri, edge_type, origin,
-                   source_span, confidence, target_name_text
+                   source_span, confidence, target_name_text, authored
             FROM edge
             WHERE source_uri = ?
             """,
@@ -556,13 +447,36 @@ class GraphStore:
         ).fetchall()
         return [_row_to_edge(r) for r in rows]
 
-    def broken_refs(self) -> list[Edge]:
+    def pending_edges(self) -> list[Edge]:
+        """Every pending edge, unfiltered by authorship.
+
+        Internal promotion machinery (``GraphIndexer._promote_inbound_pending``, the
+        incremental-reindex inbound-pending sweep) needs the full pending set — a bare
+        declared-relation pending edge (``authored='ref'``) must still auto-promote when
+        its target is later created, even though it is never reported as a broken ref.
+        Callers that want the reportable subset use :meth:`broken_refs`.
+        """
         rows = self._conn.execute(
             """
             SELECT source_uri, target_uri, edge_type, origin,
-                   source_span, confidence, target_name_text
+                   source_span, confidence, target_name_text, authored
             FROM edge
             WHERE origin = 'pending'
+            """,
+        ).fetchall()
+        return [_row_to_edge(r) for r in rows]
+
+    def broken_refs(self) -> list[Edge]:
+        """Pending edges that were authored as explicit ``[[wikilinks]]`` (generic-
+        edge-extraction, MODIFIED "Broken refs"). A bare declared-relation pending
+        edge (``authored='ref'``) is a not-yet-created target, not a broken link —
+        excluded here so it never renders as one."""
+        rows = self._conn.execute(
+            """
+            SELECT source_uri, target_uri, edge_type, origin,
+                   source_span, confidence, target_name_text, authored
+            FROM edge
+            WHERE origin = 'pending' AND authored = 'wikilink'
             """,
         ).fetchall()
         return [_row_to_edge(r) for r in rows]
@@ -638,12 +552,22 @@ class GraphStore:
         return str(rows[0][0]) if rows else None
 
     def promote_pending(self, source_uri: str, link_text: str, target_uri: str) -> None:
+        """Bind a pending edge to a just-resolved ``target_uri``.
+
+        The bound ``origin`` is keyed off ``authored`` (generic-edge-extraction D-C),
+        not ``edge_type``: edge_type is now the relation name for a declared relation
+        (e.g. ``employer``), so it no longer distinguishes a wikilink-authored edge
+        from a bare declared-relation one. ``authored='ref'`` → ``frontmatter_ref``
+        (the declared-relation bound shape); anything else (``'wikilink'`` or legacy
+        ``NULL`` rows predating the marker) → ``wikilink``. ``authored`` itself is left
+        untouched, so it survives the promotion.
+        """
         self._conn.execute(
             """
             UPDATE edge
             SET target_uri = ?,
                 target_name_text = NULL,
-                origin = CASE WHEN edge_type = 'frontmatter_ref' THEN 'frontmatter_ref' ELSE 'wikilink' END
+                origin = CASE WHEN authored = 'ref' THEN 'frontmatter_ref' ELSE 'wikilink' END
             WHERE source_uri = ? AND target_uri IS NULL AND target_name_text = ?
             """,
             [target_uri, source_uri, link_text],
@@ -672,6 +596,7 @@ def _row_to_edge(row: tuple) -> Edge:
         source_span=row[4],
         confidence=float(row[5]) if row[5] is not None else 1.0,
         target_name_text=row[6],
+        authored=row[7] if len(row) > 7 else None,
     )
 
 
