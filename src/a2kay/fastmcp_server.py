@@ -81,15 +81,27 @@ def _mcp_descriptors(c: Components) -> list[Any]:
     return [desc for router in c.routers for desc in _build_descriptors(router, None) if "mcp" in desc.expose]
 
 
-def fastmcp_server_from_components(c: Components) -> FastMCP:
+def fastmcp_server_from_components(
+    c: Components,
+    *,
+    instructions: str | None = None,
+    lifespan: Any = None,
+) -> FastMCP:
     """Compose the a2kay MCP server on a plain ``fastmcp.FastMCP`` (no ``a2kit.App``).
 
     Registers each MCP-exposed router verb as a FastMCP tool under its canonical
     name (``entity_read``, ``search``, ...). The bound method already carries the
     verb's real deps, so the tool body IS the router method — identical behavior
     to the App path, one composition root (``build_components``).
+
+    ``instructions`` sets the connect-time server-instructions pitch (the App path
+    threads the same string through a2kit config). ``lifespan`` is an async
+    context-manager factory ``(server) -> AsyncIterator`` that FastMCP enters for
+    the serve process — a2kay uses it to run its ``serve_services`` and tear them
+    down *before* the DuckDB handles close (Invariant D). Both default to ``None``
+    so the in-memory test path (register-only, no serve) stays trivial.
     """
-    server = FastMCP(name="a2kay")
+    server = FastMCP(name="a2kay", instructions=instructions, lifespan=lifespan)
     for desc in _mcp_descriptors(c):
         server.add_tool(FunctionTool.from_function(_error_wrap(desc.fn), name=desc.name))
     return server

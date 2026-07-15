@@ -28,7 +28,7 @@ from a2kay.services.ontology_store import require_type
 if TYPE_CHECKING:
     from pathlib import Path
 
-    import a2kit
+    from fastmcp import FastMCP
 
     from a2kay.core.audit_middleware import AuditEmitter
     from a2kay.services.graph_store import GraphStore
@@ -88,9 +88,14 @@ def _render_browse(type_: str, ontology: OntologyStore, graph: GraphStore) -> st
 
 
 def register_entity_resources(
-    app: a2kit.App, *, vault: Path, ontology: OntologyStore, graph: GraphStore, audit: AuditEmitter | None = None
+    mcp: FastMCP, *, vault: Path, ontology: OntologyStore, graph: GraphStore, audit: AuditEmitter | None = None
 ) -> None:
-    """Install the entity content + index resources on ``app``'s MCP surface.
+    """Install the entity content + index resources on the FastMCP ``mcp`` surface.
+
+    ``mcp`` is a plain ``fastmcp.FastMCP`` (the FastMCP serve path) or the App's
+    ``app.mcp`` surface (the a2kit App path) — both expose the identical
+    ``.resource(uri=…, name=…, mime_type=…)`` decorator, so one registration
+    serves both spines through the sunset.
 
     Each read emits one read-side activity record via ``@audited`` (reusing the
     verb machinery) when ``audit`` is wired; without it, recording is a no-op
@@ -98,17 +103,17 @@ def register_entity_resources(
     so the activity log separates a resource read from an ``entity.*`` verb call.
     """
 
-    @app.mcp.resource(uri=_ENTITY_TEMPLATE, name="entity", mime_type="text/markdown")
+    @mcp.resource(uri=_ENTITY_TEMPLATE, name="entity", mime_type="text/markdown")
     @audited("resource.entity.read", emitter=audit)
     async def _entity_resource(type_: str, id_: str) -> str:
         return read_entity_markdown(vault, ontology.schemas, graph, type_, id_)
 
-    @app.mcp.resource(uri=_ENTITY_BROWSE, name="entity-browse", mime_type="text/markdown")
+    @mcp.resource(uri=_ENTITY_BROWSE, name="entity-browse", mime_type="text/markdown")
     @audited("resource.entity.browse", emitter=audit)
     async def _entity_browse(type_: str) -> str:
         return _render_browse(type_, ontology, graph)
 
-    @app.mcp.resource(uri=_ENTITY_INDEX, name="entity-index", mime_type="text/markdown")
+    @mcp.resource(uri=_ENTITY_INDEX, name="entity-index", mime_type="text/markdown")
     @audited("resource.entity.index", emitter=audit)
     async def _entity_index() -> str:
         return _render_index(ontology, graph)

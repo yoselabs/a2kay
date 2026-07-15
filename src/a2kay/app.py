@@ -288,5 +288,5 @@ def app_from_components(c: Components) -> a2kit.App:
     # Expose entities as readable MCP resources (kay://entity/{type}/{id} + a
     # kay://entity types index) so MCP clients can attach entity content to
     # context directly (a2kay-mcp-resources). Additive, read-only, MCP-only.
-    register_entity_resources(app, vault=c.layout.vault_root, ontology=c.ontology, graph=c.graph, audit=c.emitter)
+    register_entity_resources(app.mcp, vault=c.layout.vault_root, ontology=c.ontology, graph=c.graph, audit=c.emitter)
     return app

@@ -217,7 +217,7 @@ def test_resource_read_without_emitter_records_nothing(tmp_path: Path) -> None:
     before = c.audit.count()
 
     fake = _FakeApp()
-    register_entity_resources(fake, vault=c.layout.vault_root, ontology=c.ontology, graph=c.graph, audit=None)
+    register_entity_resources(fake.mcp, vault=c.layout.vault_root, ontology=c.ontology, graph=c.graph, audit=None)
     out = asyncio.run(fake.mcp.regs["kay://entity/{type_}/{id_}"](type_="note", id_="quiet"))
     assert "x" in out  # read still works
     assert c.audit.count() == before  # nothing recorded
