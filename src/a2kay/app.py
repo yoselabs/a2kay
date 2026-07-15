@@ -262,12 +262,12 @@ def app_from_components(c: Components) -> a2kit.App:
             c.meta_router,
             c.search_router,
         )
-        providers = (
-            (ValidationService, lambda: c.validation),
-            (OntologyStore, lambda: c.ontology),
-            (GraphStore, lambda: c.graph),
-            (AuditStore, lambda: c.audit),
-        )
+        # No `providers` DI container: a2kay's routers take every dependency
+        # through their constructors (`build_components` is the single, hand-wired
+        # composition root), and no verb declares an injected param — so a2kit's DI
+        # resolves nothing here. Dropping it removes the last a2kit-DI surface ahead
+        # of Phase 7 and keeps the App path and the FastMCP path composing the SAME
+        # wired `Components`, with zero divergence in how deps reach a verb.
         # On-serve services (a2kit ADR-0030 serve_services), run inside a2kit's one
         # `async with runtime:`; never invoked for a CLI verb.
         #  1. job-trigger: drives BOTH time triggers (schedules) and event triggers

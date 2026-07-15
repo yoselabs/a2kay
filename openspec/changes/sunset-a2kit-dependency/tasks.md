@@ -121,9 +121,22 @@ that the App pipeline runs? If so, replicate that translation in `mcp_error_wrap
   (principal is spoke/`api` territory, Phase 5). **NOTE:** until format-routing lands the
   FastMCP path returns JSON `structured_content` (correct data, not yet token-lean TSV) — fine
   while serve still runs the App path.
-- [ ] 3.3 Drop the DI container: hand-wire in `build_components()`; add a test that
-  `build_components` is the ONLY composition root (nothing else constructs a store).
-- [ ] 3.4 Both paths coexist and both are green (App path + FastMCP path).
+- [x] 3.3 **DI container dropped.** `build_components()` already hand-wires every dep
+  through router **constructors**; the App's `providers = ((ValidationService, …), …)`
+  tuple was the last a2kit-DI surface and — since a2kay verbs declare **zero** injected
+  params (3.1 finding) — a2kit's DI resolved nothing from it. Removed it from `_Kay`;
+  App path stays green. New guard `tests/test_composition_root.py` (AST) asserts the
+  three **lock-holding DuckDB sidecars** (`GraphStore`/`AuditStore`/`SearchStore`) are
+  `.open()`-ed in exactly one place: `app.build_components` (OntologyStore excluded — a
+  stateless, lockless file loader that `cli/precommit.py` legitimately builds standalone).
+  Rewrote `test_validation_service_is_provided_as_singleton` →
+  `..._is_shared_across_routers`: it pinned a2kit's `container().get()` singleton
+  semantics (the sunset target); now it pins the REAL invariant — `entity_router._validation
+  is graph_router._validation is c.validation` via constructor injection.
+- [x] 3.4 Both paths coexist and both green: App path (`app_from_components`,
+  DI-container-free) + FastMCP path (`fastmcp_server_from_components`). Full `make check`
+  green. Phase 3 (strangle the spine) complete; the remaining format-routing polish is
+  tracked under 3.2 and lands with the Phase 4 serve flip.
 
 ## 4. Flip MCP serve + keep telemetry alive
 

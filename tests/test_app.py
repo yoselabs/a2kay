@@ -29,24 +29,19 @@ def test_build_app_scaffolds_vault(tmp_path: Path) -> None:
     assert (vault / ".gitattributes").exists()
 
 
-def test_validation_service_is_provided_as_singleton(tmp_path: Path) -> None:
-    """Spec: EntityRouter and GraphRouter MUST receive the same instance.
+def test_validation_service_is_shared_across_routers(tmp_path: Path) -> None:
+    """Spec: EntityRouter and GraphRouter MUST receive the same ValidationService.
 
-    a2kit's Container.get is async and SINGLETON-by-default, so two resolutions
-    from the root container return the same object identity. Once the routers
-    land in groups 10/14 they'll share this instance via constructor injection.
+    The instance is shared by **constructor injection** from the single composition
+    root (`build_components`), not by an a2kit DI container — the App no longer
+    declares `providers` (sunset Phase 3.3). This pins the real sharing invariant:
+    both routers, and `Components.validation`, are the one identical object.
     """
-    app = _build(tmp_path)
+    c = build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
 
-    async def _resolve_twice() -> tuple[ValidationService, ValidationService]:
-        c = app.container()
-        first = await c.get(ValidationService)
-        second = await c.get(ValidationService)
-        return first, second
-
-    first, second = asyncio.run(_resolve_twice())
-    assert first is second
-    assert isinstance(first, ValidationService)
+    assert isinstance(c.validation, ValidationService)
+    assert c.entity_router._validation is c.validation
+    assert c.graph_router._validation is c.validation
 
 
 def test_app_registers_the_on_serve_services(tmp_path: Path) -> None:
