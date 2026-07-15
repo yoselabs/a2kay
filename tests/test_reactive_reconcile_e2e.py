@@ -27,8 +27,7 @@ from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
-from a2kay.uds_transport import serve_over_uds
-from tests._spoke_rig import spoke_app
+from tests._spoke_rig import serve_spoke
 
 # Triggered by note.updated; writes a project (distinct kind → no self-trigger).
 _TRIGGERED_JOB = (
@@ -40,7 +39,7 @@ _TRIGGERED_JOB = (
 )
 
 
-def test_out_of_band_edit_reconciled_in_process_fires_a_triggered_job(tmp_path: Path, short_sock_dir: Path, monkeypatch: Any) -> None:
+def test_out_of_band_edit_reconciled_in_process_fires_a_triggered_job(tmp_path: Path, monkeypatch: Any) -> None:
     components = build_components("reconcile-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     layout = components.layout
 
@@ -53,16 +52,15 @@ def test_out_of_band_edit_reconciled_in_process_fires_a_triggered_job(tmp_path: 
     monkeypatch.setattr(components.leases, "mint", lambda **kw: minted.append(real_mint(**kw)) or minted[-1])
 
     # A short ABSOLUTE socket path (macOS 104-byte sun_path cap).
-    sock = str(short_sock_dir / "spoke.sock")
     history = RunHistoryStore.open(layout.runs_db)
 
     async def scenario() -> None:
         # A tracked note exists and is indexed (through the normal write path).
         await components.entity_router.create(type_="note", id_="orient", slug="orient", frontmatter={"title": "Orient"})
 
-        async with serve_over_uds(spoke_app(components), sock) as uds:
+        async with serve_spoke(components) as uds:
             spawner = JobSpawner(layout, components.leases)
-            scheduler = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds=uds)
+            scheduler = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url=uds)
             unsubscribe = components.events.subscribe(scheduler.on_change)
             try:
                 # Mutate the note's file ON DISK, out-of-band (a git-pull-like edit).

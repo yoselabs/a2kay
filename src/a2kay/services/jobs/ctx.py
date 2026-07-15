@@ -11,7 +11,7 @@ A job's ``ctx`` code is Python, so it uses the Python-quirked identity params
 rule). :class:`JobContext` (direct) calls the async routers whose classifier
 param is ``type_``/``id_`` by Python name. :class:`LoopbackCtx` forwards the same
 ``type_``/``id_`` to its :class:`SpokeClient`, whose UDS implementation
-(:class:`~a2kay.services.jobs.spoke_client.UdsSpokeClient`) maps them onto the
+(:class:`~a2kay.services.jobs.spoke_client.SpokeClient`) maps them onto the
 verbs' MCP wire aliases (``type``/``id``) — the one place that quirk is bridged,
 so ``ctx`` and its callers stay in Python names throughout.
 """
@@ -120,7 +120,7 @@ class JobContext:
 class SpokeClient(Protocol):
     """The transport slice :class:`LoopbackCtx` depends on (a2kay-owned).
 
-    Implemented by :class:`~a2kay.services.jobs.spoke_client.UdsSpokeClient`; a
+    Implemented by :class:`~a2kay.services.jobs.spoke_client.SpokeClient`; a
     fake stands in for unit tests. ``invoke`` maps a canonical verb name +
     Python-name kwargs to a call over the internal spoke.
     """

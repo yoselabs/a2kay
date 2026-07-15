@@ -1,9 +1,9 @@
-"""UDS spoke client — the loopback ctx's transport (sunset Phase 5).
+"""Spoke client — the loopback ctx's transport (sunset).
 
 Replaces ``a2kit.spoke.SpokeClient``. A **synchronous** ``invoke(name, **kwargs)``
 facade (v0.1 jobs are sync) over an async ``fastmcp.Client`` speaking MCP over
-the internal Unix socket (:mod:`a2kay.uds_transport`). Presents exactly the
-:class:`~a2kay.services.jobs.ctx.SpokeClient` Protocol :class:`LoopbackCtx`
+the internal loopback-TCP endpoint (:mod:`a2kay.net_transport`). Presents exactly
+the :class:`~a2kay.services.jobs.ctx.SpokeClient` Protocol :class:`LoopbackCtx`
 depends on, so the transport swap is invisible behind the job ``ctx`` (Invariant
 A).
 
@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 
-from a2kay import uds_transport
+from a2kay import net_transport
 from a2kay.spoke_auth import SPOKE_TOKEN_HEADER
 
 if TYPE_CHECKING:
@@ -66,16 +66,16 @@ def check_version(client_version: str, server_version: str | None) -> None:
         )
 
 
-class UdsSpokeClient:
-    """Sync ``invoke`` over an async FastMCP client on the internal UDS.
+class SpokeClient:
+    """Sync ``invoke`` over an async FastMCP client on the internal TCP endpoint.
 
     Lazily connects on first :meth:`invoke` (a job that never calls a verb pays
     nothing), keeping one MCP session open on a dedicated event loop for the
     client's lifetime. :meth:`close` tears the session + loop down.
     """
 
-    def __init__(self, socket_path: str, token: str) -> None:
-        self._path = socket_path
+    def __init__(self, url: str, token: str) -> None:
+        self._url = url
         self._token = token
         self._loop: asyncio.AbstractEventLoop | None = None
         self._client: Any = None
@@ -87,7 +87,7 @@ class UdsSpokeClient:
     def _ensure(self) -> Any:
         if self._client is None:
             self._loop = asyncio.new_event_loop()
-            client = uds_transport.connect(self._path, headers={SPOKE_TOKEN_HEADER: self._token})
+            client = net_transport.connect(self._url, headers={SPOKE_TOKEN_HEADER: self._token})
             self._run(client.__aenter__())
             self._client = client
             check_version(_client_version(), _server_version(client))
@@ -160,4 +160,4 @@ def _server_version(client: Any) -> str | None:
     return getattr(server_info, "version", None)
 
 
-__all__ = ["JobSpokeError", "JobVersionError", "UdsSpokeClient", "check_version"]
+__all__ = ["JobSpokeError", "JobVersionError", "SpokeClient", "check_version"]

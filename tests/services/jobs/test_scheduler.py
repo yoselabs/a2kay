@@ -45,15 +45,15 @@ def _write_job(layout: VaultLayout, name: str, *, schedule: str | None) -> None:
 
 
 class _StubSpawner:
-    """Records each run (name, spoke_uds, args, thread) and returns a canned result."""
+    """Records each run (name, spoke_url, args, thread) and returns a canned result."""
 
     def __init__(self) -> None:
         self.calls: list[tuple[str, str]] = []
         self.args: list[dict | None] = []
         self.threads: list[threading.Thread] = []
 
-    def run(self, name: str, *, spoke_uds: str, args: dict | None = None) -> JobRunResult:
-        self.calls.append((name, spoke_uds))
+    def run(self, name: str, *, spoke_url: str, args: dict | None = None) -> JobRunResult:
+        self.calls.append((name, spoke_url))
         self.args.append(args)
         self.threads.append(threading.current_thread())
         return JobRunResult(name=name, status="success", duration_ms=1, result={"ran": name})
@@ -66,14 +66,14 @@ def test_due_job_is_dispatched_once_off_loop_and_recorded(tmp_path: Path) -> Non
     spawner = _StubSpawner()
 
     async def go() -> None:
-        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds="kay.sock", now=lambda: _T0)
+        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url="http://spoke/mcp/", now=lambda: _T0)
         await sched.tick()
         await sched.drain()
 
     asyncio.run(go())
 
     assert [c[0] for c in spawner.calls] == ["digest"]  # dispatched exactly once
-    assert spawner.calls[0][1] == "kay.sock"  # spoke path injected
+    assert spawner.calls[0][1] == "http://spoke/mcp/"  # spoke path injected
     assert spawner.threads[0] is not threading.main_thread()  # ran off the event loop
     row = history.last("digest")
     assert row is not None
@@ -88,7 +88,7 @@ def test_job_without_a_schedule_is_never_dispatched(tmp_path: Path) -> None:
     spawner = _StubSpawner()
 
     async def go() -> None:
-        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds="kay.sock", now=lambda: _T0)
+        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url="http://spoke/mcp/", now=lambda: _T0)
         await sched.tick()
         await sched.drain()
 
@@ -107,7 +107,7 @@ def test_already_running_job_is_not_double_fired(tmp_path: Path) -> None:
         def __init__(self) -> None:
             self.calls: list[str] = []
 
-        def run(self, name: str, *, spoke_uds: str, args: dict | None = None) -> JobRunResult:
+        def run(self, name: str, *, spoke_url: str, args: dict | None = None) -> JobRunResult:
             del args
             self.calls.append(name)
             release.wait(timeout=2)
@@ -116,7 +116,7 @@ def test_already_running_job_is_not_double_fired(tmp_path: Path) -> None:
     spawner = _Blocking()
 
     async def go() -> None:
-        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds="kay.sock", now=lambda: _T0)
+        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url="http://spoke/mcp/", now=lambda: _T0)
         await sched.tick()  # dispatches digest; it blocks in the executor
         await asyncio.sleep(0.05)
         await sched.tick()  # digest still in-flight → skipped, not stacked
@@ -134,8 +134,8 @@ def test_service_is_inert_without_an_internal_spoke(tmp_path: Path) -> None:
     components = SimpleNamespace(layout=layout, leases=LeaseRegistry(), events=ChangeEventBus())
     service = make_job_trigger_service(components)
 
-    # internal_uds is None → the service returns at once (no loop, no dispatch).
-    asyncio.run(service(SimpleNamespace(internal_uds=None)))
+    # internal_url is None → the service returns at once (no loop, no dispatch).
+    asyncio.run(service(SimpleNamespace(internal_url=None)))
 
     history = RunHistoryStore.open(layout.runs_db)
     assert history.last("digest") is None  # nothing fired, nothing recorded
@@ -155,7 +155,7 @@ def test_matching_event_fires_job_once_off_loop_and_records(tmp_path: Path) -> N
     spawner = _StubSpawner()
 
     async def go() -> None:
-        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds="kay.sock", now=lambda: _T0)
+        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url="http://spoke/mcp/", now=lambda: _T0)
         sched.on_change(_change("project", "created"))
         await asyncio.sleep(0.05)  # let on_change's scheduled handler run
         await sched.drain()
@@ -177,7 +177,7 @@ def test_reactive_trigger_threads_changed_node_uri_as_args(tmp_path: Path) -> No
     spawner = _StubSpawner()
 
     async def go() -> None:
-        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds="kay.sock", now=lambda: _T0)
+        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url="http://spoke/mcp/", now=lambda: _T0)
         sched.on_change(_change("artifact", "created"))
         await asyncio.sleep(0.05)
         await sched.drain()
@@ -196,7 +196,7 @@ def test_scheduled_backstop_passes_no_args(tmp_path: Path) -> None:
     spawner = _StubSpawner()
 
     async def go() -> None:
-        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds="kay.sock", now=lambda: _T0)
+        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url="http://spoke/mcp/", now=lambda: _T0)
         await sched.tick()
         await sched.drain()
 
@@ -212,7 +212,7 @@ def test_non_matching_event_fires_nothing(tmp_path: Path) -> None:
     spawner = _StubSpawner()
 
     async def go() -> None:
-        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds="kay.sock", now=lambda: _T0)
+        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url="http://spoke/mcp/", now=lambda: _T0)
         sched.on_change(_change("project", "created"))
         await asyncio.sleep(0.05)
         await sched.drain()
@@ -232,7 +232,7 @@ def test_event_does_not_double_fire_in_flight_job(tmp_path: Path) -> None:
         def __init__(self) -> None:
             self.calls: list[str] = []
 
-        def run(self, name: str, *, spoke_uds: str, args: dict | None = None) -> JobRunResult:
+        def run(self, name: str, *, spoke_url: str, args: dict | None = None) -> JobRunResult:
             del args
             self.calls.append(name)
             release.wait(timeout=2)
@@ -241,7 +241,7 @@ def test_event_does_not_double_fire_in_flight_job(tmp_path: Path) -> None:
     spawner = _Blocking()
 
     async def go() -> None:
-        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds="kay.sock", now=lambda: _T0)
+        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url="http://spoke/mcp/", now=lambda: _T0)
         sched.on_change(_change("project", "created"))
         await asyncio.sleep(0.05)  # first dispatch is now blocked in the executor
         sched.on_change(_change("project", "updated"))  # shares the in-flight set → skipped

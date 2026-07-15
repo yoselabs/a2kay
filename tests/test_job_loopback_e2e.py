@@ -25,13 +25,12 @@ import a2kay
 from a2kay.app import build_components
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
-from a2kay.uds_transport import serve_over_uds
-from tests._spoke_rig import spoke_app
+from tests._spoke_rig import serve_spoke
 
 _SAMPLE_JOB = Path(a2kay.__file__).parent / "services" / "jobs" / "samples" / "loopback_proof.py"
 
 
-def test_loopback_job_writes_through_the_core_while_serve_holds_the_db(tmp_path: Path, short_sock_dir: Path, monkeypatch: Any) -> None:
+def test_loopback_job_writes_through_the_core_while_serve_holds_the_db(tmp_path: Path, monkeypatch: Any) -> None:
     components = build_components("loopback-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     layout = components.layout
 
@@ -46,15 +45,14 @@ def test_loopback_job_writes_through_the_core_while_serve_holds_the_db(tmp_path:
     monkeypatch.setattr(components.leases, "mint", lambda **kw: minted.append(real_mint(**kw)) or minted[-1])
 
     # A short ABSOLUTE socket path (macOS 104-byte sun_path cap); the child reads
-    # it from A2KAY_SPOKE_UDS, so no shared cwd is needed.
-    sock = str(short_sock_dir / "spoke.sock")
+    # it from A2KAY_SPOKE_URL, so no shared cwd is needed.
 
     async def scenario() -> None:
-        async with serve_over_uds(spoke_app(components), sock) as uds:
+        async with serve_spoke(components) as uds:
             # Run the blocking spawner off the loop so the spoke keeps serving.
             loop = asyncio.get_running_loop()
             spawner = JobSpawner(layout, components.leases)
-            result = await loop.run_in_executor(None, lambda: spawner.run("loopback-proof", spoke_uds=uds))
+            result = await loop.run_in_executor(None, lambda: spawner.run("loopback-proof", spoke_url=uds))
 
             assert result.status == "success", result.error
             assert result.result["title"] == "Loopback Proof"

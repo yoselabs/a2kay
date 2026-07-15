@@ -29,7 +29,7 @@ def _write(tmp_path: Path, name: str, src: str) -> Path:
 
 
 def _run_standalone(monkeypatch: Any, job: Path, tmp_path: Path, stdin_text: str) -> dict:
-    monkeypatch.delenv("A2KAY_SPOKE_UDS", raising=False)
+    monkeypatch.delenv("A2KAY_SPOKE_URL", raising=False)
     monkeypatch.delenv("A2KAY_SPOKE_TOKEN", raising=False)
     monkeypatch.setattr("sys.stdin", io.StringIO(stdin_text))
     return jobsdk.run_job_file(job, instance="t", vault_root=tmp_path / "vault", config_root=tmp_path / "config")

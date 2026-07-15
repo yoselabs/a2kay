@@ -1,18 +1,22 @@
-"""Stand up a2kay's internal spoke over a UDS for the e2e rigs (sunset Phase 5).
+"""Stand up a2kay's internal spoke over loopback TCP for the e2e rigs (sunset).
 
 The internal ``api``-surface FastMCP server shares the caller's ``Components``
 (one store handle) and is gated by the lease-token middleware over the same
 ``c.leases`` a job's lease is minted against — the exact stack ``serve.py``
-co-resides. Serve it with ``a2kay.uds_transport.serve_over_uds``.
+co-resides. Serve it with ``a2kay.net_transport.serve_over_tcp``.
 """
 
 from __future__ import annotations
 
-from typing import Any
+import contextlib
+from typing import TYPE_CHECKING, Any
 
 from a2kay.fastmcp_server import build_internal_server
+from a2kay.net_transport import MCP_PATH, serve_over_tcp
 from a2kay.spoke_auth import LeaseTokenMiddleware
-from a2kay.uds_transport import MCP_PATH
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
 
 
 def spoke_app(c: Any) -> Any:
@@ -22,3 +26,10 @@ def spoke_app(c: Any) -> Any:
         internal.http_app(path=MCP_PATH, host_origin_protection=False),
         c.leases,
     )
+
+
+@contextlib.asynccontextmanager
+async def serve_spoke(c: Any) -> AsyncIterator[str]:
+    """Serve the internal spoke on an ephemeral loopback port; yield its URL."""
+    async with serve_over_tcp(spoke_app(c)) as url:
+        yield url

@@ -31,8 +31,7 @@ from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
-from a2kay.uds_transport import serve_over_uds
-from tests._spoke_rig import spoke_app
+from tests._spoke_rig import serve_spoke
 
 # Fires on a clock AND on profile.updated; writes a deterministic overlay (offline).
 _E2E_JOB = (
@@ -45,9 +44,7 @@ _E2E_JOB = (
 )
 
 
-def test_profile_regen_fires_via_schedule_and_trigger_and_writes_the_overlay(
-    tmp_path: Path, short_sock_dir: Path, monkeypatch: Any
-) -> None:
+def test_profile_regen_fires_via_schedule_and_trigger_and_writes_the_overlay(tmp_path: Path, monkeypatch: Any) -> None:
     components = build_components("regen-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
     layout = components.layout
 
@@ -60,16 +57,15 @@ def test_profile_regen_fires_via_schedule_and_trigger_and_writes_the_overlay(
     monkeypatch.setattr(components.leases, "mint", lambda **kw: minted.append(real_mint(**kw)) or minted[-1])
 
     # A short ABSOLUTE socket path (macOS 104-byte sun_path cap).
-    sock = str(short_sock_dir / "spoke.sock")
     history = RunHistoryStore.open(layout.runs_db)
 
     async def scenario() -> None:
         # The kernel must exist for the job to read and for `profile.updated` to fire.
         await components.entity_router.create(type_="profile", id_="me", frontmatter={"title": "Robin"})
 
-        async with serve_over_uds(spoke_app(components), sock) as uds:
+        async with serve_spoke(components) as uds:
             spawner = JobSpawner(layout, components.leases)
-            scheduler = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds=uds)
+            scheduler = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url=uds)
             unsubscribe = components.events.subscribe(scheduler.on_change)
             try:
                 # --- schedule arm: a due job (no prior run) fires on tick ---------

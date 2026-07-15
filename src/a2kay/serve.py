@@ -15,33 +15,29 @@ Two serve-time concerns the App path delegated to a2kit, re-homed here:
   still wins over the built-in default (ADR 0022 parity; the env name is renamed
   when a2kit finally leaves in Phase 7).
 
-The **internal spoke** is now co-resident here too (sunset Phase 5): when a
-``spoke_uds`` path is given, the serve lifespan binds a2kay's own internal
-FastMCP server (:func:`~a2kay.fastmcp_server.build_internal_server`, the wider
-``api`` surface) over a Unix socket via :mod:`a2kay.uds_transport`, gated by the
-lease-token middleware, and hands that socket path to the job scheduler so
-spawned loopback jobs funnel back through the one single-writer core. No a2kit.
+The **internal spoke** is co-resident here (sunset): when ``enable_spoke`` is
+set, the serve lifespan binds a2kay's own internal FastMCP server
+(:func:`~a2kay.fastmcp_server.build_internal_server`, the wider ``api`` surface)
+over a loopback-TCP port via :mod:`a2kay.net_transport`, gated by the lease-token
+middleware, and hands that URL to the job scheduler so spawned loopback jobs
+funnel back through the one single-writer core. No a2kit, no UDS.
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
-import hashlib
 import os
-import sys
-import tempfile
-from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 
 from a2kay.app import _INTRO_PITCH, build_components
 from a2kay.fastmcp_server import build_internal_server, fastmcp_server_from_components
 from a2kay.mcp_resources import register_entity_resources
+from a2kay.net_transport import MCP_PATH, serve_over_tcp
 from a2kay.services.jobs.scheduler import make_job_trigger_service
 from a2kay.services.watcher import make_fs_watcher_service
 from a2kay.spoke_auth import LeaseTokenMiddleware
-from a2kay.uds_transport import MCP_PATH, serve_over_uds
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Coroutine
@@ -56,65 +52,44 @@ def _resolve_instructions() -> str:
     return os.environ.get("A2KIT_MCP__INSTRUCTIONS") or _INTRO_PITCH
 
 
-def spoke_socket_path(vault_root: Path) -> Path:
-    """A short, per-vault Unix-socket path for the internal spoke.
-
-    a2kay owns this path (only it knows about vaults and the macOS 104-byte
-    ``sun_path`` cap), so it is deliberately NOT under the deep ``derived_root``.
-    A ``A2KAY_SPOKE_DIR`` override lets tests point it at a short tmp dir; the
-    default is a short per-user runtime dir (``~/Library/Application Support`` on
-    macOS, ``$XDG_RUNTIME_DIR``/tmp elsewhere). Keyed by a hash of the vault path
-    so two vaults never collide.
-    """
-    digest = hashlib.sha256(str(vault_root.resolve()).encode()).hexdigest()[:12]
-    override = os.environ.get("A2KAY_SPOKE_DIR")
-    if override:
-        base = Path(override)
-    elif sys.platform == "darwin":
-        base = Path.home() / "Library" / "Application Support" / "a2kay"
-    else:
-        base = Path(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()) / "a2kay"
-    return base / f"spoke-{digest}.sock"
-
-
 @contextlib.asynccontextmanager
-async def _serve_internal_spoke(c: Components, spoke_uds: Path) -> AsyncIterator[str]:
-    """Serve the internal ``api``-surface FastMCP over the UDS for the body.
+async def _serve_internal_spoke(c: Components) -> AsyncIterator[str]:
+    """Serve the internal ``api``-surface FastMCP over loopback TCP for the body.
 
     The internal server shares ``c``'s routers + store handles (no second DB
-    open), wrapped by the lease-token middleware over the **same**
-    ``c.leases`` the spawner mints against. Yields the bound socket path.
+    open), wrapped by the lease-token middleware over the **same** ``c.leases``
+    the spawner mints against. Yields the bound loopback URL (ephemeral port).
     """
     internal = build_internal_server(c)
     app = LeaseTokenMiddleware(
         internal.http_app(path=MCP_PATH, host_origin_protection=False),
         c.leases,
     )
-    async with serve_over_uds(app, spoke_uds) as path:
-        yield path
+    async with serve_over_tcp(app) as url:
+        yield url
 
 
-def build_serve_server(c: Components, *, transport: str = "stdio", spoke_uds: Path | None = None) -> FastMCP:
+def build_serve_server(c: Components, *, transport: str = "stdio", enable_spoke: bool = False) -> FastMCP:
     """FastMCP server for ``c``: tools + entity resources + an on-serve lifespan.
 
-    The lifespan (optionally) binds the internal spoke over ``spoke_uds``, then
+    The lifespan (optionally) binds the internal spoke on a loopback port, then
     starts a2kay's on-serve services in the frozen order (job-trigger, then
     fs-watcher — Invariant D) as background tasks for the process lifetime. On
     shutdown it cancels+drains the services, stops the spoke server, and only
     then closes the graph/audit/search DuckDB handles — so neither a service nor
-    a loopback job ever races a closed store. When ``spoke_uds`` is ``None`` the
-    spoke is not bound and the job-trigger service is inert (the in-memory
-    MCP-surface test path); real ``serve`` always passes a path.
+    a loopback job ever races a closed store. When ``enable_spoke`` is ``False``
+    the spoke is not bound and the job-trigger service is inert (the in-memory
+    MCP-surface test path); real ``serve`` always enables it.
     """
     services = (make_job_trigger_service(c), make_fs_watcher_service(c))
 
     @contextlib.asynccontextmanager
     async def _lifespan(_server: FastMCP) -> AsyncIterator[None]:
         async with contextlib.AsyncExitStack() as stack:
-            internal_uds = None
-            if spoke_uds is not None:
-                internal_uds = await stack.enter_async_context(_serve_internal_spoke(c, spoke_uds))
-            ctx = SimpleNamespace(internal_uds=internal_uds, transport=transport)
+            internal_url = None
+            if enable_spoke:
+                internal_url = await stack.enter_async_context(_serve_internal_spoke(c))
+            ctx = SimpleNamespace(internal_url=internal_url, transport=transport)
             # Each service factory returns ``async def service(ctx)``; the scheduler's
             # public annotation is the loose ``object``, so cast to the coroutine it is.
             tasks = [asyncio.create_task(cast("Coroutine[Any, Any, None]", svc(ctx))) for svc in services]
@@ -141,23 +116,21 @@ def serve(
     transport: str = "stdio",
     host: str = "127.0.0.1",
     port: int = 8000,
-    spoke_uds: str | Path | None = None,
 ) -> None:
     """Build components over the current vault and run the FastMCP server (blocking).
 
-    Always co-resides the internal spoke: ``spoke_uds`` defaults to a short
-    per-vault socket path (:func:`spoke_socket_path`) so spawned jobs run under
-    serve. ``build_components`` opens the DuckDB sidecars eagerly; the caller
-    (``a2kay.__main__``) translates an :class:`OwnerConflictError` into a clean
-    "one session at a time" refusal, so this stays a thin build-then-run.
+    Always co-resides the internal spoke on an ephemeral loopback port so spawned
+    jobs funnel back through the one core. ``build_components`` opens the DuckDB
+    sidecars eagerly; the caller (``a2kay.__main__``) translates an
+    :class:`OwnerConflictError` into a clean "one session at a time" refusal, so
+    this stays a thin build-then-run.
     """
     c = build_components(instance)
-    uds = Path(spoke_uds) if spoke_uds is not None else spoke_socket_path(c.layout.vault_root)
-    server = build_serve_server(c, transport=transport, spoke_uds=uds)
+    server = build_serve_server(c, transport=transport, enable_spoke=True)
     if transport == "stdio":
         server.run(transport="stdio")
     else:
         server.run(transport="http", host=host, port=port)
 
 
-__all__ = ["build_serve_server", "serve", "spoke_socket_path"]
+__all__ = ["build_serve_server", "serve"]

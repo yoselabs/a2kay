@@ -27,8 +27,7 @@ from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
-from a2kay.uds_transport import serve_over_uds
-from tests._spoke_rig import spoke_app
+from tests._spoke_rig import serve_spoke
 
 # Schedule-only (no triggers); writes a deterministic context overlay (offline).
 _E2E_JOB = (
@@ -40,7 +39,7 @@ _E2E_JOB = (
 )
 
 
-def test_intro_regen_fires_on_schedule_and_writes_the_context_overlay(tmp_path: Path, short_sock_dir: Path, monkeypatch: Any) -> None:
+def test_intro_regen_fires_on_schedule_and_writes_the_context_overlay(tmp_path: Path, monkeypatch: Any) -> None:
     components = build_components("intro-regen-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
     layout = components.layout
 
@@ -53,13 +52,12 @@ def test_intro_regen_fires_on_schedule_and_writes_the_context_overlay(tmp_path: 
     monkeypatch.setattr(components.leases, "mint", lambda **kw: minted.append(real_mint(**kw)) or minted[-1])
 
     # A short ABSOLUTE socket path (macOS 104-byte sun_path cap).
-    sock = str(short_sock_dir / "spoke.sock")
     history = RunHistoryStore.open(layout.runs_db)
 
     async def scenario() -> None:
-        async with serve_over_uds(spoke_app(components), sock) as uds:
+        async with serve_spoke(components) as uds:
             spawner = JobSpawner(layout, components.leases)
-            scheduler = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds=uds)
+            scheduler = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url=uds)
             # A due job (no prior run) fires on tick; its write funnels through the core.
             await scheduler.tick()
             await scheduler.drain()

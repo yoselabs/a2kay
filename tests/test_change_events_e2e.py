@@ -25,8 +25,7 @@ from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
-from a2kay.uds_transport import serve_over_uds
-from tests._spoke_rig import spoke_app
+from tests._spoke_rig import serve_spoke
 
 # Triggered by a note.created; writes a project (distinct kind → no self-trigger).
 _TRIGGERED_JOB = (
@@ -38,7 +37,7 @@ _TRIGGERED_JOB = (
 )
 
 
-def test_a_committed_write_fires_a_triggered_job_through_the_spoke(tmp_path: Path, short_sock_dir: Path, monkeypatch: Any) -> None:
+def test_a_committed_write_fires_a_triggered_job_through_the_spoke(tmp_path: Path, monkeypatch: Any) -> None:
     components = build_components("events-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     layout = components.layout
 
@@ -50,13 +49,12 @@ def test_a_committed_write_fires_a_triggered_job_through_the_spoke(tmp_path: Pat
     real_mint = components.leases.mint
     monkeypatch.setattr(components.leases, "mint", lambda **kw: minted.append(real_mint(**kw)) or minted[-1])
 
-    sock = str(short_sock_dir / "spoke.sock")
     history = RunHistoryStore.open(layout.runs_db)
 
     async def scenario() -> None:
-        async with serve_over_uds(spoke_app(components), sock) as uds:
+        async with serve_spoke(components) as uds:
             spawner = JobSpawner(layout, components.leases)
-            scheduler = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds=uds)
+            scheduler = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url=uds)
             unsubscribe = components.events.subscribe(scheduler.on_change)
             try:
                 # A committed write publishes note.created → dispatcher fires on-note.

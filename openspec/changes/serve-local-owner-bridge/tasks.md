@@ -19,16 +19,18 @@
   DuckDB's lock is inter-process (same process may reopen), so one shared server is the fix;
   and the lock/rendezvous identity is (config-home, instance), not vault path.
 
-## 2. Migrate the job spoke off UDS → the one TCP server (delete uds_transport)
+## 2. Migrate the job spoke off UDS → the one TCP server (delete uds_transport) ✓
 
-- [ ] 2.1 Test first: a leased job subprocess reaches the **api surface** over loopback TCP
-  (bearer/lease token) and its writes funnel into the one single-writer core — re-home
-  `tests/test_spoke.py` + the spoke e2es off `serve_over_uds`/`connect` onto the TCP serve.
-  Phase 5's substance (token middleware, client adapter, `type_`/`id_` alias map, result
-  decode, version handshake) carries; only the bind/connect transport changes.
-- [ ] 2.2 Delete `src/a2kay/uds_transport.py`, the `spoke_socket_path` sun_path machinery, and
-  the `short_sock_dir`/`short_dir` test fixtures. Cancel the sunset **Phase 7** chore of
-  extracting `uds_transport` → `packages/uds-transport` (nothing left to extract).
+- [x] 2.1 A leased job subprocess reaches the **api surface** over loopback TCP (lease token)
+  and its writes funnel into the one single-writer core. Shipped `net_transport`
+  (`serve_over_tcp`/`connect`), renamed `UdsSpokeClient`→`SpokeClient` (connects over the URL),
+  `spoke_uds`→`spoke_url` end to end (spawner/scheduler/jobsdk env `A2KAY_SPOKE_URL`). Re-homed
+  `test_spoke` + all spoke e2es onto `serve_spoke` (loopback TCP). Phase 5's substance (token
+  middleware, alias map, decode, version handshake) carried unchanged.
+- [x] 2.2 Deleted `src/a2kay/uds_transport.py` + `test_uds_transport.py`, `spoke_socket_path`
+  and its `sun_path` machinery, and the `short_sock_dir` fixture. Cancelled the sunset
+  **Phase 7** chore of extracting `uds_transport` → `packages/uds-transport`. `make check`
+  green (974 passed, 2 skipped).
 
 ## 3. The always-on server (one process, agent + api surfaces)
 

@@ -45,7 +45,7 @@ def _utcnow() -> datetime:
 
 
 class _Spawner(Protocol):
-    def run(self, name: str, *, spoke_uds: str, args: dict | None = ...) -> JobRunResult: ...
+    def run(self, name: str, *, spoke_url: str, args: dict | None = ...) -> JobRunResult: ...
 
 
 class _SchedulerComponents(Protocol):
@@ -55,7 +55,7 @@ class _SchedulerComponents(Protocol):
 
 
 class _ServeContextLike(Protocol):
-    internal_uds: str | None
+    internal_url: str | None
 
 
 class JobScheduler:
@@ -78,14 +78,14 @@ class JobScheduler:
         layout: VaultLayout,
         spawner: _Spawner,
         history: RunHistoryStore,
-        spoke_uds: str,
+        spoke_url: str,
         now: Callable[[], datetime] | None = None,
         tick_seconds: float = _DEFAULT_TICK_SECONDS,
     ) -> None:
         self._layout = layout
         self._spawner = spawner
         self._history = history
-        self._spoke_uds = spoke_uds
+        self._spoke_url = spoke_url
         self._now = now or _utcnow
         self._tick_seconds = tick_seconds
         self._in_flight: set[str] = set()
@@ -169,7 +169,7 @@ class JobScheduler:
             self._in_flight.discard(name)
 
     def _run_blocking(self, name: str, args: dict | None) -> JobRunResult:
-        return self._spawner.run(name, spoke_uds=self._spoke_uds, args=args)
+        return self._spawner.run(name, spoke_url=self._spoke_url, args=args)
 
 
 def make_job_trigger_service(
@@ -180,7 +180,7 @@ def make_job_trigger_service(
     """Build the one on-serve job-trigger service registered on the App (serve-only).
 
     Returns ``async def service(ctx)``. It returns immediately when no internal
-    spoke is bound (``ctx.internal_uds is None``) — nothing to drive — so a plain
+    spoke is bound (``ctx.internal_url is None``) — nothing to drive — so a plain
     ``serve`` and every CLI verb fire nothing. Otherwise it opens **the** durable
     run-history handle (single writer for the serve process), builds a loopback
     :class:`JobSpawner`, subscribes the scheduler's ``on_change`` to the change
@@ -189,8 +189,8 @@ def make_job_trigger_service(
     """
 
     async def service(ctx: _ServeContextLike) -> None:
-        spoke_uds = ctx.internal_uds
-        if spoke_uds is None:
+        spoke_url = ctx.internal_url
+        if spoke_url is None:
             return
         history = RunHistoryStore.open(components.layout.runs_db)
         spawner = JobSpawner(components.layout, components.leases)
@@ -198,7 +198,7 @@ def make_job_trigger_service(
             layout=components.layout,
             spawner=spawner,
             history=history,
-            spoke_uds=spoke_uds,
+            spoke_url=spoke_url,
             tick_seconds=tick_seconds,
         )
         unsubscribe = components.events.subscribe(scheduler.on_change)

@@ -1,4 +1,4 @@
-"""UdsSpokeClient — the loopback ctx's UDS transport (sunset Phase 5).
+"""SpokeClient — the loopback ctx's TCP transport (sunset).
 
 Unit-level: the version handshake (pure), the ``type_``/``id_`` → wire-alias
 mapping, success decoding, and typed-error → :class:`JobSpokeError`, all against
@@ -20,7 +20,7 @@ from a2kay.services.jobs import spoke_client as sc
 from a2kay.services.jobs.spoke_client import (
     JobSpokeError,
     JobVersionError,
-    UdsSpokeClient,
+    SpokeClient,
     check_version,
 )
 
@@ -70,9 +70,9 @@ class _FakeClient:
         return self._result
 
 
-def _client_with(monkeypatch: pytest.MonkeyPatch, fake: _FakeClient) -> UdsSpokeClient:
-    monkeypatch.setattr(sc.uds_transport, "connect", lambda *_a, **_k: fake)
-    return UdsSpokeClient("/tmp/x.sock", "tok")
+def _client_with(monkeypatch: pytest.MonkeyPatch, fake: _FakeClient) -> SpokeClient:
+    monkeypatch.setattr(sc.net_transport, "connect", lambda *_a, **_k: fake)
+    return SpokeClient("http://spoke/mcp/", "tok")
 
 
 def test_invoke_maps_type_id_onto_wire_aliases(monkeypatch: pytest.MonkeyPatch) -> None:

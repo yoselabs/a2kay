@@ -40,7 +40,7 @@ def test_spawner_delivers_args_to_the_job_over_stdin(tmp_path: Path) -> None:
     _trust(layout)
     leases = LeaseRegistry()
 
-    result = JobSpawner(layout, leases).run("echo", spoke_uds="unused.sock", args={"path": "raw/x.pdf"})
+    result = JobSpawner(layout, leases).run("echo", spoke_url="http://spoke/mcp/", args={"path": "raw/x.pdf"})
 
     assert result.status == "success", result.error
     assert result.result == {"got": {"path": "raw/x.pdf"}}
@@ -62,7 +62,7 @@ def test_lease_still_revoked_on_exit_with_args(tmp_path: Path) -> None:
     _trust(layout)
     leases = LeaseRegistry()
 
-    result = JobSpawner(layout, leases).run("cap", spoke_uds="unused.sock", args={"k": 1})
+    result = JobSpawner(layout, leases).run("cap", spoke_url="http://spoke/mcp/", args={"k": 1})
 
     assert result.status == "success", result.error
     handed = sentinel.read_text().strip()

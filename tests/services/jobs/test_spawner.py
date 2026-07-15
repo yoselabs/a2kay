@@ -56,7 +56,7 @@ def test_lease_is_minted_for_the_run_and_revoked_after(tmp_path: Path) -> None:
     _trust(layout)
     leases = LeaseRegistry()
 
-    result = JobSpawner(layout, leases).run("ok", spoke_uds="unused.sock")
+    result = JobSpawner(layout, leases).run("ok", spoke_url="http://spoke/mcp/")
 
     assert result.status == "success", result.error
     handed = sentinel.read_text().strip()
@@ -72,7 +72,7 @@ def test_lease_is_revoked_when_the_job_fails(tmp_path: Path) -> None:
     _trust(layout)
     leases = LeaseRegistry()
 
-    result = JobSpawner(layout, leases).run("boom", spoke_uds="unused.sock")
+    result = JobSpawner(layout, leases).run("boom", spoke_url="http://spoke/mcp/")
 
     assert result.status == "failed"
     handed = sentinel.read_text().strip()
@@ -86,7 +86,7 @@ def test_lease_is_revoked_when_the_job_times_out(tmp_path: Path) -> None:
     _trust(layout)
     leases = LeaseRegistry()
 
-    result = JobSpawner(layout, leases).run("slow", spoke_uds="unused.sock")
+    result = JobSpawner(layout, leases).run("slow", spoke_url="http://spoke/mcp/")
 
     assert result.status == "timed-out"
     handed = sentinel.read_text().strip()
@@ -101,6 +101,6 @@ def test_untrusted_vault_is_refused_before_minting_or_spawning(tmp_path: Path) -
     leases = LeaseRegistry()
 
     with pytest.raises(TrustRequiredError):
-        JobSpawner(layout, leases).run("ok", spoke_uds="unused.sock")
+        JobSpawner(layout, leases).run("ok", spoke_url="http://spoke/mcp/")
 
     assert not sentinel.exists()  # never spawned

@@ -2,16 +2,16 @@
 
 Where ``run_job`` (the CLI / standalone path) spawns a job that opens its own
 stores in-process, the ``JobSpawner`` runs *inside* the live ``serve`` process:
-it mints a lease on the serve-process ``LeaseRegistry``, hands the spoke socket
-path + lease token to the subprocess via the environment, and the job loops its
+it mints a lease on the serve-process ``LeaseRegistry``, hands the spoke URL +
+lease token to the subprocess via the environment, and the job loops its
 reads/writes back through the one single-writer core (no second DB open, no lock
 conflict). The lease is **revoked on exit** — success, failure, or timeout — so
 no live token outlives the run.
 
 This is the kernel a future scheduler drives; it adds no autonomous trigger. The
-socket path is a ``run(...)`` parameter rather than baked into ``build_app``,
-because ``--internal-uds`` is a serve-time flag the scheduler owns and passes
-through.
+spoke URL is a ``run(...)`` parameter rather than baked in, because it is a
+serve-time value (the internal server's loopback address) the scheduler owns and
+passes through.
 """
 
 from __future__ import annotations
@@ -37,8 +37,8 @@ class JobSpawner:
         self._layout = layout
         self._leases = leases
 
-    def run(self, name: str, *, spoke_uds: str, args: dict | None = None) -> JobRunResult:
-        """Run job ``name`` looped back over the spoke at ``spoke_uds``.
+    def run(self, name: str, *, spoke_url: str, args: dict | None = None) -> JobRunResult:
+        """Run job ``name`` looped back over the spoke at ``spoke_url``.
 
         Refuses untrusted vaults before minting or spawning. Optional ``args`` are
         threaded to the child identically to ``run_job`` (validated + piped over
@@ -51,7 +51,7 @@ class JobSpawner:
         try:
             env = _child_env(
                 self._layout,
-                {"A2KAY_SPOKE_UDS": spoke_uds, "A2KAY_SPOKE_TOKEN": token},
+                {"A2KAY_SPOKE_URL": spoke_url, "A2KAY_SPOKE_TOKEN": token},
             )
             return execute_job_subprocess(record, name, env, args=args)
         finally:

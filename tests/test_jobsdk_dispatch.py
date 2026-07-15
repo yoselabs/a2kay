@@ -1,7 +1,7 @@
 """jobsdk dual-mode dispatch: Direct in-process vs Loopback over the spoke.
 
 The subprocess harness picks its ``ctx`` from the environment. Under a live
-serve the spawner sets ``A2KAY_SPOKE_UDS`` / ``A2KAY_SPOKE_TOKEN`` and the
+serve the spawner sets ``A2KAY_SPOKE_URL`` / ``A2KAY_SPOKE_TOKEN`` and the
 harness MUST build a ``LoopbackCtx`` WITHOUT opening the stores (no
 ``build_components``) — otherwise a second read-write DuckDB open lock-conflicts
 with the core. With those vars absent (standalone ``admin run_job``) it keeps the
@@ -39,8 +39,8 @@ def test_loopback_mode_builds_loopbackctx_without_opening_stores(tmp_path: Path,
     captured: dict[str, Any] = {}
 
     class _FakeSpokeClient:
-        def __init__(self, sock: str, token: str) -> None:
-            captured["sock"] = sock
+        def __init__(self, url: str, token: str) -> None:
+            captured["url"] = url
             captured["token"] = token
 
         def invoke(self, name: str, **kwargs: Any) -> Any:  # pragma: no cover - not exercised here
@@ -48,24 +48,24 @@ def test_loopback_mode_builds_loopbackctx_without_opening_stores(tmp_path: Path,
 
         def close(self) -> None: ...
 
-    # The loopback ctx now builds a UdsSpokeClient (was a2kit.spoke.client); patch
+    # The loopback ctx now builds a SpokeClient (was a2kit.spoke.client); patch
     # the symbol where jobsdk imports it (lazily, inside _build_loopback_ctx).
-    monkeypatch.setattr(spoke_client_mod, "UdsSpokeClient", _FakeSpokeClient)
+    monkeypatch.setattr(spoke_client_mod, "SpokeClient", _FakeSpokeClient)
 
     monkeypatch.setenv("A2KAY_VAULT", str(tmp_path / "vault"))
-    monkeypatch.setenv("A2KAY_SPOKE_UDS", "spoke.sock")
+    monkeypatch.setenv("A2KAY_SPOKE_URL", "http://spoke/mcp/")
     monkeypatch.setenv("A2KAY_SPOKE_TOKEN", "lease-xyz")
 
     payload = jobsdk.run_job_file(job, instance="t", vault_root=tmp_path / "vault", config_root=None)
 
     assert payload["status"] == "success", payload
     assert payload["result"] == "LoopbackCtx"  # the ctx was LoopbackCtx, not DirectCtx
-    assert captured == {"sock": "spoke.sock", "token": "lease-xyz"}
+    assert captured == {"url": "http://spoke/mcp/", "token": "lease-xyz"}
 
 
 def test_standalone_mode_builds_directctx_in_process(tmp_path: Path, monkeypatch: Any) -> None:
     job = _write_job(tmp_path)
-    monkeypatch.delenv("A2KAY_SPOKE_UDS", raising=False)
+    monkeypatch.delenv("A2KAY_SPOKE_URL", raising=False)
     monkeypatch.delenv("A2KAY_SPOKE_TOKEN", raising=False)
 
     payload = jobsdk.run_job_file(job, instance="t", vault_root=tmp_path / "vault", config_root=tmp_path / "config")

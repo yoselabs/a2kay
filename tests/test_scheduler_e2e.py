@@ -2,9 +2,9 @@
 
 The keystone proof of a2kay-job-scheduler. The parent holds the single-writer
 DuckDB open (``build_components``) and serves the ``0600`` UDS spoke via
-``serve_over_uds`` (a2kay's own internal FastMCP — sunset Phase 5). A scheduled
+``serve_spoke`` over loopback TCP (a2kay's own internal FastMCP — sunset). A scheduled
 sample job (``schedule: "1s"``, never run → due immediately) is dropped in the
-vault; we drive the scheduler's ``tick`` directly with ``spoke_uds`` bound to the
+vault; we drive the scheduler's ``tick`` directly with ``spoke_url`` bound to the
 live socket. The scheduler dispatches the job off the event loop through the
 loopback ``JobSpawner``; its ``ctx`` create/read/update funnel back through the
 one core.
@@ -28,8 +28,7 @@ from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
-from a2kay.uds_transport import serve_over_uds
-from tests._spoke_rig import spoke_app
+from tests._spoke_rig import serve_spoke
 
 # A scheduled job (due immediately: never run) whose ctx create/read/update must
 # funnel back through the core over the spoke. Written inline — it is the e2e's
@@ -44,7 +43,7 @@ _SCHEDULED_JOB = (
 )
 
 
-def test_scheduler_fires_a_due_job_through_the_spoke_into_the_core(tmp_path: Path, short_sock_dir: Path, monkeypatch: Any) -> None:
+def test_scheduler_fires_a_due_job_through_the_spoke_into_the_core(tmp_path: Path, monkeypatch: Any) -> None:
     components = build_components("scheduler-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     layout = components.layout
 
@@ -59,15 +58,14 @@ def test_scheduler_fires_a_due_job_through_the_spoke_into_the_core(tmp_path: Pat
     monkeypatch.setattr(components.leases, "mint", lambda **kw: minted.append(real_mint(**kw)) or minted[-1])
 
     # A short ABSOLUTE socket path (macOS 104-byte sun_path cap).
-    sock = str(short_sock_dir / "spoke.sock")
 
     # The scheduler's own durable run-history handle (the single writer in serve).
     history = RunHistoryStore.open(layout.runs_db)
 
     async def scenario() -> None:
-        async with serve_over_uds(spoke_app(components), sock) as uds:
+        async with serve_spoke(components) as uds:
             spawner = JobSpawner(layout, components.leases)
-            scheduler = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds=uds)
+            scheduler = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url=uds)
             # One tick: the due scheduled job is dispatched off-loop; drain
             # awaits the dispatch so we can assert against its outcome.
             await scheduler.tick()

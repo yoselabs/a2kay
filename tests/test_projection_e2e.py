@@ -26,13 +26,12 @@ from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
 from a2kay.services.projection import PROJECTION_END, PROJECTION_START
-from a2kay.uds_transport import serve_over_uds
-from tests._spoke_rig import spoke_app
+from tests._spoke_rig import serve_spoke
 
 _HTML = b"<html><body><h1>Deck</h1><p>hello projection world</p></body></html>"
 
 
-def test_projecting_create_fires_projection_job_and_fills_the_region(tmp_path: Path, short_sock_dir: Path) -> None:
+def test_projecting_create_fires_projection_job_and_fills_the_region(tmp_path: Path) -> None:
     components = build_components("projection-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
     layout = components.layout
 
@@ -40,16 +39,15 @@ def test_projecting_create_fires_projection_job_and_fills_the_region(tmp_path: P
     TrustStore(layout.trust_path).grant(layout.vault_root, layout.jobs_dir)
 
     # A short ABSOLUTE socket path (macOS 104-byte sun_path cap).
-    sock = str(short_sock_dir / "spoke.sock")
     history = RunHistoryStore.open(layout.runs_db)
 
     async def scenario() -> None:
         # A parent project exists (artifact is a child of project via composition).
         await components.entity_router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"})
 
-        async with serve_over_uds(spoke_app(components), sock) as uds:
+        async with serve_spoke(components) as uds:
             spawner = JobSpawner(layout, components.leases)
-            scheduler = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds=uds)
+            scheduler = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url=uds)
             unsubscribe = components.events.subscribe(scheduler.on_change)
             try:
                 # Create the projecting artifact with an inline source attachment:

@@ -130,7 +130,7 @@ def build_internal_server(c: Components) -> FastMCP:
     ``graph_*``), not just the agent-facing twelve. It shares ``c``'s router
     instances and store handles, so a job's writes funnel back through the one
     single-writer core — no second DB open. Served over a Unix socket by
-    :mod:`a2kay.uds_transport` inside the serve lifespan (sunset Phase 5).
+    :mod:`a2kay.net_transport` inside the serve lifespan (sunset).
 
     No connect-time instructions and no a2kay service-lifespan: this server is
     not agent-facing, and its serve lifecycle is owned by ``serve.py`` (which

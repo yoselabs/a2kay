@@ -56,7 +56,7 @@ class _WatcherComponents(Protocol):
 
 
 class _ServeContextLike(Protocol):
-    internal_uds: str | None
+    internal_url: str | None
 
 
 def make_fs_watcher_service(
