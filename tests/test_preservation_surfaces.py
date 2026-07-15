@@ -18,9 +18,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from a2kay.app import app_from_components, build_components
 from a2kay.core import typed_errors as te
 from a2kay.core.audit_middleware import _result_label
-from a2kay.services.jobs.ctx import JobContext, LoopbackCtx
+from a2kay.services.jobs.ctx import (
+    GraphFacade,
+    JobContext,
+    LoopbackCtx,
+    LoopbackGraphFacade,
+)
 
 # --- A. jobsdk ctx public contract ------------------------------------------
 
@@ -57,8 +63,6 @@ def test_loopback_ctx_matches_jobctx_surface() -> None:
 
 
 def test_graph_facade_surface_frozen() -> None:
-    from a2kay.services.jobs.ctx import GraphFacade, LoopbackGraphFacade
-
     assert _public(GraphFacade) >= _FROZEN_GRAPH_FACADE
     assert _public(GraphFacade) & _FROZEN_GRAPH_FACADE == _public(LoopbackGraphFacade) & _FROZEN_GRAPH_FACADE
 
@@ -105,11 +109,7 @@ _FROZEN_ENVELOPE_KEYS = {
 
 
 def test_error_taxonomy_kinds_frozen() -> None:
-    live = {
-        c.__name__: c.kind
-        for c in vars(te).values()
-        if isinstance(c, type) and issubclass(c, te.A2KayError)
-    }
+    live = {c.__name__: c.kind for c in vars(te).values() if isinstance(c, type) and issubclass(c, te.A2KayError)}
     assert live == _FROZEN_ERROR_KINDS
 
 
@@ -143,8 +143,6 @@ def test_serve_services_ordered_job_trigger_then_fs_watcher(tmp_path: Path) -> N
     # Snapshot the on-serve service tuple: job-trigger MUST precede fs-watcher, and
     # there must be exactly two. The FastMCP lifespan (Phase 4) has to reproduce this
     # order + shutdown teardown; this test re-points there when the spine flips.
-    from a2kay.app import app_from_components, build_components
-
     c = build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     app = app_from_components(c)
     services = list(type(app).serve_services)
