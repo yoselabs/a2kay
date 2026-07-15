@@ -141,6 +141,32 @@ rule-of-*one* today. The second consumer that earns shelf promotion is a second 
 merely "serves MCP." Per a2kit ADR 0032's method: compose FastMCP inline, let real usage fix
 the signature, extract the proven helper last.
 
+## User steer (2026-07-16) — read this first when unparking
+
+Alex's direction after re-reading the above. These **revise** the topology and shelf
+verdict; reconcile them before writing code.
+
+1. **A plain standalone daemon must be a first-class, explicit option** — not just the
+   auto-magic connect-or-start. i.e. `a2kay` runs as a long-lived server you start once, and
+   every Claude Code session points its MCP config at that server as an ordinary client. He
+   wants to **simplify**: prefer "start the daemon, connect to it" over the connect-or-start
+   election dance where ergonomics allow. (Connect-or-start can still exist as a convenience
+   layer, but the daemon-you-run is the mental model he's buying.)
+2. **He accepts the UX cost knowingly.** Downside: jobs (watcher/scheduler) only run while
+   the daemon is up → users may hit "why aren't my jobs running?". He judges that a **fair**
+   trade: it's reasonable to require every user to have a session/daemon with the a2kay MCP
+   running for jobs to fire. Surfacing this via an instruction is optional ("maybe not even
+   build an instruction, I don't know") — don't over-invest in hand-holding.
+3. **Build the substrate mostly IN THE SHELF, as a reusable package** — he expects to reuse
+   it later (incl. the proxy/"pump" direction). This **pushes against** the "Shelf verdict"
+   above ("DEFER, rule-of-one"). Treat the reuse intent as a real second-consumer signal:
+   the shelf bar may be met sooner than that section assumes. Still hold the DEEP·STABLE·WINS
+   line — but design the election/daemon core shelf-shaped from the start, not as an
+   afterthought extraction.
+4. **Sequencing agreed:** fixture-vault (markdown copy + reindex) unblocks migration testing
+   NOW; bridge stays parked behind sunset Phases 5→7; then build this. He'll remind me of
+   these four points when we return to the UDS work.
+
 ## Open questions for Program 2
 
 - Multi-instance rendezvous: port/socket-per-instance vs one owner path-multiplexing

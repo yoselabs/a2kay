@@ -1,4 +1,4 @@
-.PHONY: bootstrap test cov lint format typecheck archlint check clean dev
+.PHONY: bootstrap test cov lint format typecheck archlint check clean dev fixture-vault
 
 bootstrap:
 	uv sync
@@ -43,3 +43,29 @@ check: lint typecheck archlint test
 clean:
 	rm -rf .pytest_cache .ruff_cache .ty_cache .coverage htmlcov dist build
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +
+
+# fixture-vault — an isolated, WRITABLE copy of a real vault for safe testing.
+#
+# The sunset/owner-bridge work must be exercised against realistically-shaped data,
+# but the real vault is single-owner (DuckDB lock) and read-only per AGENTS.md §2.
+# This makes a throwaway copy of the vault markdown + `.a2kay/` portable config. The
+# `.duckdb` sidecars are NOT copied — they live under config_root, not the vault, and
+# rebuild cold on first serve (build_components runs index_vault on boot). Combined
+# with a fresh CFG (config home) the fixture is doubly isolated: its own sidecars,
+# its own lock, its own git history — the real vault is never touched or contended.
+#
+#   make fixture-vault SRC=/path/to/real/vault [DEST=.fixtures/vault] [CFG=.fixtures/config]
+#   cd .fixtures/vault && A2KIT_CONFIG_HOME=$(abspath $(CFG)) uv run python -m a2kay serve
+SRC ?=
+DEST ?= .fixtures/vault
+CFG ?= .fixtures/config
+fixture-vault:
+	@test -n "$(SRC)" || { echo "SRC is required:  make fixture-vault SRC=/path/to/real/vault"; exit 2; }
+	@test -d "$(SRC)/.a2kay" || { echo "SRC '$(SRC)' has no .a2kay/ — not an a2kay vault"; exit 2; }
+	@mkdir -p "$(DEST)" "$(CFG)"
+	rsync -a --delete --exclude '*.duckdb' --exclude '*.duckdb.wal' "$(SRC)/" "$(DEST)/"
+	@echo
+	@echo "Fixture vault ready: $(DEST)  (writable copy — real vault untouched, sidecars excluded)"
+	@echo "Serve it fully isolated (own sidecars + lock under $(CFG)):"
+	@echo "  cd $(DEST) && A2KIT_CONFIG_HOME=$(abspath $(CFG)) uv run python -m a2kay serve"
+	@echo "Sidecars build cold from the copied markdown on first serve."
