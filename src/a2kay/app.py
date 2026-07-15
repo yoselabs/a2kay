@@ -25,6 +25,7 @@ from a2kay.core.audit_middleware import AuditEmitter
 from a2kay.core.events import ChangeEventBus
 from a2kay.core.layout import VaultLayout
 from a2kay.core.leases import LeaseRegistry
+from a2kay.core.owner_lock import open_stores_or_conflict
 from a2kay.core.write_guard import WriteGuard
 from a2kay.mcp_resources import register_entity_resources
 from a2kay.routers.admin import AdminRouter
@@ -105,9 +106,19 @@ def build_components(
     ontology_store = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
     ontology_store.load()
 
-    graph = GraphStore.open(layout.graph_db)
-    audit = AuditStore.open(layout.audit_db)
-    search = SearchStore.open(layout.search_db)
+    # A second process on this vault cannot open the read-write DuckDB sidecars
+    # (DuckDB holds a process-exclusive lock). Translate that specific failure into a
+    # typed OwnerConflictError so the serve entrypoint refuses cleanly with a clear
+    # "one session at a time" message instead of an opaque -32000. Superseded by
+    # connect-or-start once the local-owner bridge lands (serve-local-owner-bridge).
+    graph, audit, search = open_stores_or_conflict(
+        lambda: (
+            GraphStore.open(layout.graph_db),
+            AuditStore.open(layout.audit_db),
+            SearchStore.open(layout.search_db),
+        ),
+        vault=layout.vault_root,
+    )
     validation = ValidationService(
         schemas=ontology_store.schemas,
         ref_resolver=graph,

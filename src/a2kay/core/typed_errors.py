@@ -153,3 +153,18 @@ class SearchAssetMissingError(A2KayError):
     not be loaded offline. We fail loud rather than attempt a network fetch."""
 
     kind: ClassVar[str] = "infra"
+
+
+class OwnerConflictError(A2KayError):
+    """Another live process already owns this vault's writable derived state.
+
+    Each DuckDB sidecar is opened read-write, and DuckDB takes a process-exclusive
+    OS lock on the file (one writer XOR many readers). A second a2kay process on the
+    same vault therefore cannot open the stores. Until multi-session (local-owner)
+    serving lands, only one session per vault is supported — this error carries the
+    "one at a time" guidance so the serve entrypoint can refuse cleanly instead of
+    leaking an opaque `-32000`. ``details`` carry ``reason="owner_conflict"`` and the
+    ``vault`` path. Distinct from a generic infra failure by that reason tag; the
+    original DuckDB error is chained as the cause."""
+
+    kind: ClassVar[str] = "infra"

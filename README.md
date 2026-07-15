@@ -18,6 +18,17 @@ make typecheck        # ty
 a2kay --help          # CLI surface
 ```
 
+## Known limitations
+
+- **One session per vault (for now).** Each session opens the vault's DuckDB sidecars
+  read-write, and DuckDB takes a process-exclusive lock, so only one live a2kay session
+  per vault is supported today. Opening a second session (e.g. a second Claude Code
+  window) will **refuse with a clear message** — `a2kay: ... already serving vault <path>
+  ... only one session per vault ... until multi-session (local-owner) serving lands` —
+  and exit non-zero. This is expected, **not** corruption. Multi-session serving is
+  tracked in `openspec/changes/serve-local-owner-bridge/` (lands after the a2kit →
+  FastMCP-helpers sunset).
+
 ## Layout
 
 ```
