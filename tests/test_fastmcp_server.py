@@ -82,3 +82,41 @@ def test_create_then_read_roundtrips_through_the_client(tmp_path: Path) -> None:
     # round-trip regardless of which wire channel FastMCP populated.
     blob = json.dumps(res.structured_content) + (res.content[0].text if res.content else "")
     assert "First" in blob
+
+
+# The envelope keys the agent surface serializes (Invariant B, frozen by
+# tests/test_preservation_surfaces.py). Skill self-correction reads {kind, details}.
+_FROZEN_ENVELOPE_KEYS = {
+    "type",
+    "kind",
+    "base_kind",
+    "retryable",
+    "hint",
+    "details",
+    "cause",
+    "envelope_version",
+}
+
+
+def test_typed_error_renders_the_frozen_envelope(tmp_path: Path) -> None:
+    """A raised A2KayError surfaces as is_error + structured `{"error": envelope}`.
+
+    Preserves the App-path error contract (Invariant B) on the FastMCP path: the
+    agent gets prose in `content` for the LLM AND the machine-readable envelope in
+    `structured_content` — not the bare, envelope-less ToolError FastMCP emits for
+    an unhandled exception.
+    """
+    server = _server(tmp_path)
+
+    async def _err() -> Any:
+        async with Client(server) as client:
+            return await client.call_tool("entity_read", {"type": "project", "id": "does-not-exist"}, raise_on_error=False)
+
+    res: Any = asyncio.run(_err())
+    assert res.is_error is True
+    envelope = res.structured_content["error"]
+    assert set(envelope.keys()) == _FROZEN_ENVELOPE_KEYS
+    assert envelope["type"] == "NotFoundError"
+    assert envelope["kind"] == "input"
+    # Prose still reaches the LLM channel.
+    assert res.content and res.content[0].text

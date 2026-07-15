@@ -108,9 +108,19 @@ that the App pipeline runs? If so, replicate that translation in `mcp_error_wrap
   (name/expose/return-type/encoding-plan, App-free). `tests/test_fastmcp_server.py`: frozen-
   twelve surface + create→read round-trip through an in-memory `fastmcp.Client`. `type`/`id`
   wire aliases survive via FastMCP's pydantic-`Field(alias=)` support. Full `make check` green.
-- [ ] 3.2 Wire the shelf `mcp-result-wire` middleware (format-routing over `page-tsv` +
-  field-projection) and a2kay's KEEP-THIN policy middlewares (contamination guard, principal
-  bridge, typed-error→`ToolResult` — preserve envelope shapes, Invariant B).
+- [~] 3.2 **Typed-error→`ToolResult` DONE (Invariant B).** `_error_wrap(fn)` in
+  `fastmcp_server.py` catches a body-raised `AppError` and returns an `is_error`
+  `ToolResult` with prose in `content` + `{"error": AppError.to_envelope_dict()}` in
+  `structured_content` — the SAME envelope the App path serialized, so the frozen keys
+  (`test_typed_error_renders_the_frozen_envelope`) hold byte-for-byte. `content=str(exc)`
+  auto-wraps to `TextContent` (no direct `mcp.types` import; avoids a transitive-only dep).
+  **Remaining:** the shelf `mcp-result-wire` format-routing (`page_tsv.build_encoding_plan`
+  plans, `consumer="llm"`) + list-view projection — deferred with the shelf path-override
+  (co-dev escape hatch, task 2.4); bundles naturally with Phase 4 (serve flip), where the App
+  path stops being authoritative. Contamination-guard/principal not needed on the MCP surface
+  (principal is spoke/`api` territory, Phase 5). **NOTE:** until format-routing lands the
+  FastMCP path returns JSON `structured_content` (correct data, not yet token-lean TSV) — fine
+  while serve still runs the App path.
 - [ ] 3.3 Drop the DI container: hand-wire in `build_components()`; add a test that
   `build_components` is the ONLY composition root (nothing else constructs a store).
 - [ ] 3.4 Both paths coexist and both are green (App path + FastMCP path).

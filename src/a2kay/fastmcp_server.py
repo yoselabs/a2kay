@@ -19,16 +19,57 @@ middleware (error envelope, format routing, list-view, contamination guard).
 
 from __future__ import annotations
 
+import functools
+import inspect
 from typing import TYPE_CHECKING, Any
+
+from a2effect import AppError
 
 # a2kit is still a dependency until Phase 7 — we lean on its *derivation* helpers
 # (name/surface/return-type), never its App/DI/dispatch runtime.
 from a2kit.tool import _build_descriptors
 from fastmcp import FastMCP
-from fastmcp.tools import FunctionTool
+from fastmcp.tools import FunctionTool, ToolResult
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from a2kay.app import Components
+
+
+def _error_wrap(fn: Callable[..., Any]) -> Callable[..., Any]:
+    """Render a raised :class:`AppError` as the frozen agent error wire (Invariant B).
+
+    Mirrors the App path's error contract without a2kit's dispatch pipeline: the
+    tool body's typed error becomes an ``is_error`` :class:`ToolResult` carrying
+    prose in ``content`` (for the LLM) AND ``{"error": <envelope>}`` in
+    ``structured_content`` (the machine-readable envelope skill self-correction
+    reads). The envelope is the SAME ``AppError.to_envelope_dict()`` the App path
+    serialized, so the frozen shape is preserved byte-for-byte. Non-``AppError``
+    exceptions propagate unchanged (FastMCP renders them as masked ToolErrors).
+
+    ``__signature__`` is copied from the wrapped verb so FastMCP's schema
+    introspection still sees the real wire params (incl. the ``type``/``id``
+    pydantic-``Field`` aliases); the wrapper itself takes ``**kwargs``.
+    """
+
+    @functools.wraps(fn)
+    async def _wrapped(**kwargs: Any) -> Any:
+        try:
+            return await fn(**kwargs)
+        except AppError as exc:
+            # ToolResult wraps a plain string into a TextContent block — prose for
+            # the LLM channel; the envelope rides structured_content for machines.
+            return ToolResult(
+                content=str(exc),
+                structured_content={"error": exc.to_envelope_dict()},
+                is_error=True,
+            )
+
+    # __signature__ is the PEP 362 introspection target FastMCP consults; setattr
+    # keeps the type checker happy without a suppression (mirrors a2kit's own wrap).
+    setattr(_wrapped, "__signature__", inspect.signature(fn))  # noqa: B010
+    return _wrapped
 
 
 def _mcp_descriptors(c: Components) -> list[Any]:
@@ -50,5 +91,5 @@ def fastmcp_server_from_components(c: Components) -> FastMCP:
     """
     server = FastMCP(name="a2kay")
     for desc in _mcp_descriptors(c):
-        server.add_tool(FunctionTool.from_function(desc.fn, name=desc.name))
+        server.add_tool(FunctionTool.from_function(_error_wrap(desc.fn), name=desc.name))
     return server
