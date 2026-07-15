@@ -47,10 +47,11 @@ whole program: `grep -r a2kit src/a2kay` returns nothing.
   (`render_plain`/`encode_page_tsv_dict`/`encode_envelope`) + `format_response`. The whole
   wire format in one owner; `consumer` is a caller parameter (no sniffing, no drift). 17
   tests green (incl. the consumer-parameter invariant). On the `work/a2kay` worktree.
-- [ ] 2.3 Ship `mcp-result-wire` (shelf, on `page-tsv`): the generic FastMCP middleware.
-  **Deferred into Phase 3** — it wraps FastMCP's `Middleware.on_call_tool` and drives
-  `render_plain`/`encode_page_tsv_dict`, so it is authored while building the FastMCP path
-  (task 3.2) rather than standalone. Needs a2kit's `packages/mcp` middleware source read first.
+- [x] 2.3 Shipped `mcp-result-wire` (shelf, on `page-tsv` + `fastmcp`): `FormatRoutingMiddleware`
+  (re-derive `content` from a per-tool `EncodingPlan` via page-tsv, llm-only) + `ListViewMiddleware`
+  (field-projection/pagination). Generalized from a2kit's `packages/mcp`: ListView takes an explicit
+  `settings` registry instead of sniffing `tool.meta["a2kit"]`, so it is framework-neutral. 7
+  FastMCP-in-memory tests. First FastMCP-coupled shelf package. On the `work/a2kay` worktree.
 - [~] 2.4 Consume the shelf packages from all NEW code. Leave existing router imports on
   a2kit's formatter — repoint is coupled to the spine swap (Phase 3). All packages pre-1.0,
   co-developed via an **uncommitted** path override (shelf ESCAPE-HATCH); tags cut at end
@@ -58,12 +59,43 @@ whole program: `grep -r a2kit src/a2kay` returns nothing.
 
 ## 2a. Promote `a2effect` off a2kit (prerequisite for zero-a2kit; own change)
 
-- [ ] 2a.1 Promote `a2effect` (a2kay's `AppError` base) to the shelf. Decide its boundary:
-  does the raises-lint ride along or split; is `translate.py` package or doctrine. Repoint
-  a2kay's `from a2effect import …` at the shelf package. (Coordinate with the deferred rego
-  lint engine — two lint engines, one decision.)
+- [ ] 2a.1 Promote `a2effect` (a2kay's `AppError` base) to the shelf. **Decision (user, 2026-07-15):
+  promote WHOLE / verbatim** — a2effect is already a clean, standalone, pydantic-only package
+  (zero real a2kit imports); move it as-is (errors+envelope+translate+raises+enrichers+`_lint`),
+  MOVE-not-rebuild, its `a2lint.rules` entry-points riding along inert-but-available. **Sequencing
+  hazard (found in Phase 3 discovery):** a2kay must NOT repoint `from a2effect import AppError` to
+  the shelf while it still routes errors through a2kit's App dispatcher — a2kit does
+  `isinstance(exc, AppError)` against the a2kit-repo AppError, so a shelf-AppError subclass would
+  break the error-envelope mapping (Invariant B). → **author on the worktree now; do the a2kay
+  repoint only once a2kay owns its own error→ToolResult middleware (during/after Phase 3).**
+  a2kay's only a2effect import site: `core/typed_errors.py:18`.
 
 ## 3. Strangle the spine — FastMCP path beside the App path
+
+**Mapped approach (from Phase-3 discovery; the shelf side is DONE — all 3 wire packages
+green on `work/a2kay`). The remaining work is a2kay-side `fastmcp_server_from_components`:**
+The strangler POC (`scratchpad/strangler_poc.py`, GREEN) proves the mechanism — register a
+bound router method on a plain `fastmcp.FastMCP` and the `type_`→`type` alias survives, `self`
++ injected deps stay off the schema, and a typed error maps to `ToolResult(is_error=True)`.
+For the real path:
+  1. For each `c.routers` router, `router.bound_tools()` gives the bound verb methods; each
+     carries `A2KitMeta` via a2kit's `_get_meta` (still imported — decorators die in Phase 7).
+     Derive `name` (slug_leaf / `canonical_name_override`) + `expose` (via a2kit
+     `_surfaces.matrix_for`/`mounted_on`) — reuse a2kit's derivation, don't reinvent.
+  2. For `"mcp" in expose`: wrap with a per-tool `mcp_error_wrap` (typed-error → `ToolError(prose)`,
+     chained) and register via `FunctionTool.from_function(..., name=name, meta=...)`. The
+     `@audited` wrap is already a2kay-owned (not a2kit) so it rides along.
+  3. Compute `plans[name] = page_tsv.build_encoding_plan(return_type)` and
+     `settings[name] = ListViewSettings(...)` (from `meta.extras.list_view`).
+  4. Middleware order (outermost first): a2kay `ErrorEnvelopeMiddleware` (typed error →
+     `structured_content={"error": envelope}`, preserve the Phase-0 snapshot) → mcp-result-wire
+     `FormatRoutingMiddleware(plans, consumer="llm")` → `ListViewMiddleware(settings)` → a2kay
+     contamination-guard + principal-bridge policy middlewares.
+  5. Register entity resources (`register_entity_resources`) on the FastMCP server too.
+Open questions to resolve first: (a) do a2kay routers register a2kit `enricher`s (exception→AppError)
+that the App pipeline runs? If so, replicate that translation in `mcp_error_wrap`. (b) the
+`@audited` emitter is picked off `self.audit` — unaffected. (c) principal/leases bridge for the
+`api`/spoke surface (Phase 5 territory; the MCP surface may not need it).
 
 - [ ] 3.1 Test-first: a `fastmcp_server_from_components(c)` builds a plain
   `fastmcp.FastMCP`, registers tools calling the same router methods, and passes the
