@@ -140,13 +140,41 @@ that the App pipeline runs? If so, replicate that translation in `mcp_error_wrap
 
 ## 4. Flip MCP serve + keep telemetry alive
 
-- [ ] 4.1 Test-first: port MCP e2e tests to `fastmcp.Client` in-memory; port
-  `test_mcp_surface_invariant` semantics onto the FastMCP path.
-- [ ] 4.2 Flip the MCP serve entrypoint to `fastmcp_server_from_components`.
+- [x] 4.1 Test-first done via `tests/test_serve.py` (in-memory `fastmcp.Client`
+  drives the real `build_serve_server`) + `tests/test_fastmcp_server.py` (the frozen-
+  twelve surface, the create→read round-trip, the error envelope) + `tests/test_main_routing.py`
+  (the flip predicate). The App-path `test_mcp_surface_invariant` semantics are mirrored
+  on the FastMCP path by the frozen-twelve assertion in both serve tests.
+- [x] 4.2 **Flipped.** `__main__.main()` routes a plain `a2kay serve` to
+  `a2kay.serve.serve` (→ `build_serve_server` → `fastmcp_server_from_components`), a
+  plain `fastmcp.FastMCP` with no `a2kit.App`. Two invocations still fall through to
+  the a2kit App path by design: any non-`serve` command (CLI is Phase 6) and
+  `serve --internal-uds` (the spoke's UDS transport is Phase 5). `main()` no longer
+  builds the App before serve-routing (that would double-open the sidecars →
+  self-conflict); `OwnerConflictError` still refuses cleanly on stderr.
+  **Deferred — token-lean TSV (format-routing):** the FastMCP serve returns correct
+  JSON `structured_content` but not yet the shelf `mcp-result-wire` TSV `content`.
+  This is a hard-sequencing constraint, not an oversight: `FormatRoutingMiddleware`
+  imports the shelf `page_tsv`/`mcp_result_wire`, which are consumed via the
+  **uncommitted** path override (task 2.4) — committing code that imports them would
+  break `make check` on a clean checkout (the DoD). So TSV parity lands when the shelf
+  packages become a committed dependency (tag cut, Phase 7), or earlier if we cut the
+  wire-package tags ahead of schedule. Soft, reversible token-cost only (data identical);
+  many MCP hosts read `structured_content` regardless.
 - [ ] 4.3 Ship `scoped-log` (shelf, on `timefmt`) + a thin a2kay middleware that feeds it
-  the tool-call fields (Invariant C); assert the telemetry snapshot still holds.
-- [ ] 4.4 Give `serve_services` a FastMCP lifespan with correct shutdown order —
-  watchers/triggers stop before the DuckDB handle closes (Invariant D).
+  the tool-call fields; assert the telemetry snapshot still holds. **Additive** — the
+  Phase-0 Invariant C snapshot (`test_result_label_ok_warn_error`) only pins a2kay's
+  own `_result_label`, which lives inside the `@audited` method decorator and rides the
+  bound verb onto the FastMCP path automatically, so the audit rows already survive the
+  flip. `scoped-log` is a2kit's *structured-logging* replacement (observability), not a
+  preservation invariant — and it too imports a shelf package, so it lands with the
+  committed-shelf-dependency step (Phase 7).
+- [x] 4.4 `serve_services` run under a FastMCP `lifespan` (`a2kay.serve.build_serve_server`)
+  with the correct shutdown order (Invariant D): the two services (job-trigger, then
+  fs-watcher) are cancelled + drained BEFORE the graph/audit/search DuckDB handles close,
+  in that order. Pinned by `test_serve.py::test_lifespan_stops_services_before_closing_stores`
+  (probe services record cancellation; store `.close` spies record order →
+  `[service-stopped, service-stopped, close-graph, close-audit, close-search]`).
 
 ## 5. Migrate the spoke to UDS (ship `uds-transport` to the shelf)
 
