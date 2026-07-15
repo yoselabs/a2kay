@@ -94,24 +94,45 @@ apparent complexity — it simply does not exist in this model.
      remote-admin tray · optional connect-or-start auto-spawn convenience.
 ```
 
-## Open v1 wiring question: how Claude Code attaches to the shared local server
+## Transport decision (2026-07-16, spike-backed): one transport, no UDS
 
-Claude Code attaches an MCP server either as a **stdio subprocess it spawns** or as an
-**HTTP URL**. Two candidate local wirings — settle this first in implementation:
+**Settled:** a **single** transport for every audience — **bind TCP** (`127.0.0.1` local,
+bind + TLS/tailnet remote) + a **token** + FastMCP **`host_origin_protection`**. **UDS is
+scrapped from the codebase.** (Spike `scratchpad/owner_server_spike.py`: two concurrent
+loopback-TCP clients share one server + one store with no lock conflict — Claim 2 PASS.)
 
-```
-  (a) UDS 0700 + a thin `serve --transport stdio` that PROXIES stdio↔UDS
-      (FastMCP as_proxy over the Phase-5 uds client). Most secure (uid-gated). Keeps a
-      per-session shim, but it opens NO DuckDB — it just forwards frames to the one server.
-      No auto-spawn: if no server is running it errors "start a2kay", it does not become one.
+Why UDS lost, having briefly been the local default:
 
-  (b) 127.0.0.1:<port> [+ token] configured as an HTTP url in CC directly. No shim, but a
-      loopback port is reachable by ANY local process / a DNS-rebinding tab — hence a token
-      is advisable even locally, which erodes the "no token in v1" simplification.
-```
+- **Remote forces TCP anyway** (UDS can't cross a network). If TCP+token is mandatory for
+  remote and *also* serves local (proven), UDS is a second transport that only covers a case
+  TCP already covers — a one-way-to-do-things violation.
+- **A token exists regardless** — the job spoke already carries a lease token; remote needs a
+  bearer token. UDS's "no token" edge is already spent.
+- **The security delta is marginal and closeable.** UDS `0700` is a kernel uid-gate (secure by
+  default); loopback TCP reaches parity with a mandatory token on every route +
+  `host_origin_protection` (Host-header allowlist, which we *disabled* for the synthetic-host
+  UDS and *enable* here) to kill DNS-rebinding. Against the real threats they are equivalent:
+  same-uid processes can reach both (they can read the `0600` token file just as they can dial
+  the `0700` socket); a browser tab can reach neither.
+- **Scrapping UDS deletes complexity:** the 104-byte `sun_path` workaround, `spoke_socket_path`
+  short-dir juggling, the `short_sock_dir` fixtures, the `0700`/`0600` umask dance — gone. And
+  loopback TCP is **portable to Windows**, where UDS is flaky.
 
-Default lean: **(a)** — it keeps the local security boundary at unix perms (no token) and
-reuses the Phase-5 UDS substrate; (b) is simpler wiring but weaker locally.
+**Consequence — the job spoke folds into the one server.** Today the spoke is a *separate*
+FastMCP server on its own UDS. With one always-on server on a loopback port, a job subprocess
+just connects to **that** server's wider **api surface** with its lease token. So there is one
+server process, three audiences (agent surface for CC/hosted clients, api surface lease-gated
+for jobs, `/ui` for browsers later) — not a serve process plus a spoke process.
+
+**CC attach:** Claude Code points at the `http://127.0.0.1:<port>/mcp` URL directly (its
+`.mcp.json` supports an `http` server + `headers` for the token). No per-session stdio shim,
+no `as_proxy`. If no server is running, a session fails with a clear "start a2kay" message.
+
+**Cost, named plainly:** this migrates the shipped, green Phase-5 spoke off UDS. Cheap —
+Phase 5's *substance* (token middleware, client adapter, `type_`/`id_` alias map, result
+decode, version handshake) is transport-agnostic and carries; only ~40 lines of UDS
+bind/connect become ~20 lines of TCP. It also **cancels** the Phase-7 chore of extracting
+`uds_transport` to the shelf (nothing to extract — the module is deleted).
 
 ## Alternatives considered and rejected (still valid)
 
@@ -144,12 +165,16 @@ reuses the Phase-5 UDS substrate; (b) is simpler wiring but weaker locally.
    — you start and stop the server yourself. (If the auto-spawn convenience is ever added
    back, idle-shutdown + a liveness probe return as a **mandatory bundle** with it, because
    that path re-creates the parentless daemon.)
-2. **104-byte macOS `sun_path` limit** (not 108) applies to any local UDS. Put the socket in
-   `~/Library/Application Support/a2kay/<vault-hash>/` (0700, per-user, keyed by a hash of the
-   vault path) — **not** under the repo, which silently overflows.
-3. **Security.** A UDS in a 0700 dir is safe (macOS enforces connect-time perms on AF_UNIX).
-   A loopback TCP port is **not** — it is reachable by any local process / a DNS-rebinding
-   tab; require a bearer token and bind `127.0.0.1`. Real remote ⇒ TLS / tailnet + token.
+2. **No `sun_path` limit** — TCP uses a port, so the macOS 104-byte AF_UNIX path cap (and the
+   short-dir juggling it forced) is **gone** with UDS. The rendezvous a server advertises (its
+   port + token) is keyed by **(config-home, instance)** — the same identity that scopes the
+   DuckDB lock (spike finding: derived state lives at `$CONFIG_HOME/a2kay/<instance>/`, not
+   under the vault), so two vaults / instances never collide.
+3. **Security.** Bind `127.0.0.1`, require the token on **every** route, and keep
+   `host_origin_protection` **on** (Host-header allowlist) so a DNS-rebinding tab cannot drive
+   verbs. Same-uid local processes can reach the port and read the `0600` token file — that is
+   the accepted boundary (identical to UDS, which same-uid processes can also dial). Real
+   remote ⇒ TLS / tailnet + token.
 4. **Per-request audit principal.** With N clients on one server, the audit principal SHALL be
    resolved **per request** from the calling MCP session id — not baked once per process at
    `_AuditEmitter` construction. This is the one non-trivial a2kay-side refactor in v1.
@@ -161,21 +186,22 @@ reuses the Phase-5 UDS substrate; (b) is simpler wiring but weaker locally.
 
 | piece | verdict |
 | --- | --- |
-| MCP-over-HTTP surface | HAVE — FastMCP `http_app` (Phase 5's internal `api` server generalizes to the full surface) |
-| local UDS serve + connect | HAVE — `uds_transport.serve_over_uds` / `connect` (Phase 5) |
-| token auth (remote) | ADAPT — generalize `spoke_auth.LeaseTokenMiddleware` (lease token → bearer token) |
-| stdio↔server proxy (wiring **a**) | ADOPT — FastMCP `as_proxy` / `ProxyClient` over the Phase-5 uds client |
+| MCP-over-HTTP surface | HAVE — FastMCP `http_app` (Phase 5's server generalizes to agent + api surfaces) |
+| TCP serve + connect | ADOPT — `uvicorn` bind `127.0.0.1:<port>` + FastMCP `Client(StreamableHttpTransport(url))` (stdlib/uvicorn, no custom transport) |
+| token auth | ADAPT — generalize `spoke_auth.LeaseTokenMiddleware` (lease token → bearer + lease) |
+| DNS-rebinding defense | FREE — FastMCP `host_origin_protection` **on** (Host-header allowlist) |
 | session identity | FREE — `Mcp-Session-Id` off the stateful HTTP session |
 | version handshake | FREE — `serverInfo.version` off the standard `initialize` lifecycle |
-| ~~flock gate · Popen-detach · election core~~ | **DROPPED** — no auto-spawn in v1 |
+| ~~UDS transport · sun_path juggling · separate spoke server~~ | **DELETED** — one TCP transport, spoke folds into the one server |
+| ~~flock gate · Popen-detach · election core · as_proxy shim~~ | **DROPPED** — no auto-spawn, no stdio shim in v1 |
 
 ## Shelf verdict
 
-The substrate worth shelving shrank to **"serve a FastMCP app over UDS + a token gate"** —
-which is largely the Phase-5 `uds_transport`, already scheduled to extract to
-`packages/uds-transport` at sunset Phase 7. There is **no separate election primitive** to
-shelf (deleted). Hold DEEP·STABLE·WINS; defer any further extraction until a real second
-consumer (the tray app or a remote deployment) actually exercises it.
+With UDS deleted there is **nothing new to shelf**: serving a FastMCP app over TCP + a token
+middleware is stock uvicorn + FastMCP + a thin ASGI gate — no substrate-indifferent primitive
+worth extracting, and no `uds_transport` to promote (the Phase-7 extraction chore is
+cancelled). The election primitive was already deleted. Hold DEEP·STABLE·WINS; revisit only if
+a real second consumer (the tray app, a remote deployment) surfaces a genuinely reusable seam.
 
 ## Token, when remote arrives (deferred sketch)
 
