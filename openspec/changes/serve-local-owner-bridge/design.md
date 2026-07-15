@@ -1,176 +1,193 @@
-# Design — local-owner bridge
+# Design — a2kay as an always-on server (local or remote)
 
-Captured from an explore session (2026-07-14/15), incl. two Fable-council consults and
-source-verification against FastMCP v2.14.7 and a2kit ADR 0032. Parked until the a2kit
-sunset completes; recorded here so the reasoning survives the migration.
+> **Converged 2026-07-16** (Alex + Claude), **superseding** the connect-or-start /
+> leader-election topology this doc originally proposed. The election machinery is
+> **deleted**: a2kay is *always a server you run*, and every client attaches to it
+> directly. The reasoning that still stands — the DuckDB single-writer analysis and the
+> rejected alternatives — is preserved below. Originally parked behind the a2kit sunset;
+> **unparked because sunset Phase 5 shipped the exact substrate this needs** (a FastMCP
+> MCP surface + `uds_transport` serve/connect + a token-auth middleware).
 
 ## The problem, precisely
 
-- Each Claude Code session spawns its own `a2kay serve --transport stdio`.
+- Today each Claude Code session spawns its own `a2kay serve --transport stdio` **child**.
 - All sessions on one vault open the same five DuckDB sidecars (graph, activity, audit,
   search, runs). Each store holds **one read-write connection for the process lifetime**.
 - DuckDB takes a **process-exclusive OS lock**: one read-write process XOR many read-only,
   never two writers, never mixed. `@audited` writes on **every** verb, so there are no
   pure-read sessions — read-only connections cannot rescue this.
-- ⇒ second session's process dies acquiring the lock. Today: opaque `-32000`.
-- It is **lockout, not corruption** — the lock is doing its job. Corruption only appears if
-  a botched scheme lets **two writers** coexist (split-brain). The whole correctness burden
-  below is about never allowing that.
+- ⇒ the second session's process dies acquiring the lock. Before `serve-owner-conflict-error`
+  this was an opaque `-32000`; now it is a clear "already owned" refusal — but still a refusal.
+- It is **lockout, not corruption** — the lock is doing its job. Corruption only appears if a
+  botched scheme lets **two writers** coexist (split-brain). The whole burden is: never allow that.
 
-## Why not the alternatives (rejected, on purpose)
+## The resolution: a2kay is always a server
+
+One server process per instance owns the five DuckDB sidecars + the watcher + the job
+scheduler. It is **not** spawned per Claude Code session — **you run it** (headless in a
+terminal, wrapped in a desktop tray, or as a service on a remote host). Every client —
+Claude Code, Claude.ai, ChatGPT, Gemini, a browser — **attaches to it directly**.
+
+DuckDB's single-writer lock stops being something to engineer around and becomes **trivially
+satisfied by construction: one server = one writer.**
+
+This **deletes** the machinery the parked design was built around:
+
+```
+  ✗ connect-or-start auto-election      ✗ flock gate + stale-socket reclaim races
+  ✗ session-as-leader migration          ✗ silent auto-spawn orphan
+  ✗ "who becomes owner when A dies"      ✗ the ~150-line singleton-election core
+```
+
+The unease that drove all of that — an invisible, parentless daemon nobody explicitly
+started that outlives every session — is gone, because **nobody auto-spawns anything.** The
+server is a thing you start on purpose and can see and stop.
+
+### Why "dies with the editor" (the LSP model) is impossible here
+
+An LSP dies with its editor because it has **one** parent. a2kay has **N** parents (every CC
+session) that must **share one owner** (the DB lock forbids two). "Shared by many sessions"
+and "dies with the session that spawned it" are contradictory requirements. The sharing
+requirement — which comes from the DB lock, not from taste — **forces** the owner to outlive
+any single session. Given that is forced, the design goal is to make the long-lived owner
+**legible and controllable** (a server you run), never a spooky orphan.
+
+## Two faces on one server
+
+The server is already an HTTP server, so it exposes two surfaces on one endpoint:
+
+```
+  /mcp → agents   (MCP over HTTP; + bearer token when remote)
+  /ui  → humans   (browser: catalog of entities + management)          [follow-on]
+```
+
+Both work identically whether the server is local or remote. Humans get a web catalog;
+agents get MCP; both are just clients of the one server.
+
+## Deployment modes (mutually exclusive per instance)
+
+```
+  LOCAL   server on your machine. a tray app owns its lifecycle (status / stop / restart +
+          browser shortcuts). local clients attach over a 0700 UDS. auth = unix perms → NO token.
+  REMOTE  server on a host (e.g. shen). no local server, no tray (v1). clients attach the
+          URL + bearer token directly. the vault lives where the server lives.
+```
+
+**Mode switch = presence of a configured remote URL** (absent ⇒ local).
+
+**No daemon ever proxies to another daemon.** A local tray pointed at a remote server
+connects **directly** to it (a future "admin mode"); there is no local relay, no
+daemon-to-daemon auth. That imagined local↔remote bridge was the source of most of the
+apparent complexity — it simply does not exist in this model.
+
+## v1 scope vs follow-ons
+
+```
+  v1 (unblocks parallel sessions NOW):
+     headless LOCAL server + direct MCP attach. no tray · no token · no remote · no /ui.
+     real new work over Phase 5: expose the FULL serve MCP surface for external clients
+     (not just the internal job spoke) · settle the local client-attach wiring ·
+     per-request audit principal · version handshake.
+
+  Follow-ons (additive, no rework, separate changes):
+     TCP + bearer-token bind (remote) · /ui web catalog · the tray app ·
+     remote-admin tray · optional connect-or-start auto-spawn convenience.
+```
+
+## Open v1 wiring question: how Claude Code attaches to the shared local server
+
+Claude Code attaches an MCP server either as a **stdio subprocess it spawns** or as an
+**HTTP URL**. Two candidate local wirings — settle this first in implementation:
+
+```
+  (a) UDS 0700 + a thin `serve --transport stdio` that PROXIES stdio↔UDS
+      (FastMCP as_proxy over the Phase-5 uds client). Most secure (uid-gated). Keeps a
+      per-session shim, but it opens NO DuckDB — it just forwards frames to the one server.
+      No auto-spawn: if no server is running it errors "start a2kay", it does not become one.
+
+  (b) 127.0.0.1:<port> [+ token] configured as an HTTP url in CC directly. No shim, but a
+      loopback port is reachable by ANY local process / a DNS-rebinding tab — hence a token
+      is advisable even locally, which erodes the "no token in v1" simplification.
+```
+
+Default lean: **(a)** — it keeps the local security boundary at unix perms (no token) and
+reuses the Phase-5 UDS substrate; (b) is simpler wiring but weaker locally.
+
+## Alternatives considered and rejected (still valid)
 
 - **Per-session derived DBs / SQLite migration / CRDT merge** — dissolve the DB lock but the
   **watcher and job scheduler each independently want a single owner** (two schedulers = two
-  whisper/docling runs). The DB lock is the *first* symptom of "one process per instance,"
-  not the cause. So single-owner is forced regardless of storage engine.
-- **Hand-rolled symmetric leader election / spawn-or-connect peer promotion** — collapses
-  into "an auto-supervised server" and forces us to write an init system (failover,
-  thundering herd, stale socket, wedged-leader detection). Rejected in favor of the simpler
-  **connect-or-start with stateless proxies** (no in-place promotion).
-- **`multiprocessing` primitives (`Connection`, `BaseManager`)** — REJECTED decisively:
-  `recv()` unpickles = arbitrary-code-execution for any local peer that completes the
-  handshake (CPython docs say so); built for *trusted parent→child* trees, not strangers
-  arriving later; sync-only; and invents an RPC layer we don't need (we already speak MCP).
-- **`python-daemon`/PEP-3143 fork-without-exec** — crashes on modern macOS when any ObjC
-  `+initialize` was mid-flight (`fork() was called` abort). Use `Popen(start_new_session=
-  True)` for a fresh detached interpreter instead.
-- **`rpyc`** — object-proxying + CVE-2024-27758 RCE; second protocol we don't need.
-- **launchd socket-activation** — the *right* mechanism for an installed appliance, wrong
-  for a repo under active development (hidden logs, debugger friction, idle-teardown can kill
-  a mid-flight job, maximizes version-skew). Kept as the **productionization target** the
-  local shim bridges toward; design the socket/token conventions to be launchd-adoptable.
+  whisper/docling runs). Single-owner is forced regardless of storage engine.
+- **Connect-or-start auto-spawn (this doc's original topology)** — REJECTED as the *default*:
+  an auto-spawned, parentless, invisible owner is the spooky-orphan the "always a server"
+  model exists to avoid, and it drags in mandatory idle-shutdown + a flock stale-reclaim gate.
+  Retained only as an **optional convenience** follow-on, never the backbone.
+- **Hand-rolled symmetric leader election / peer promotion** — collapses into "an
+  auto-supervised server" and forces an init system (failover, thundering herd, wedged-leader
+  detection). Deleted in favor of "you run the server."
+- **`multiprocessing` primitives (`Connection`, `BaseManager`)** — `recv()` unpickles =
+  arbitrary-code-execution for any local peer that completes the handshake; built for trusted
+  parent→child trees, not strangers arriving later; sync-only; invents an RPC layer we don't
+  need (we already speak MCP). REJECTED.
+- **`python-daemon` / PEP-3143 fork-without-exec** — aborts on modern macOS when an ObjC
+  `+initialize` was mid-flight. Any detach (if auto-spawn is ever added) uses
+  `Popen(start_new_session=True)`, never fork-no-exec.
+- **`rpyc`** — object-proxying + CVE-2024-27758 RCE; a second protocol we don't need.
+- **launchd socket-activation** — the right mechanism for an installed appliance, wrong for a
+  repo under active development (hidden logs, debugger friction, idle-teardown can kill a
+  mid-flight job, maximizes version-skew). Kept as the eventual **productionization target**;
+  keep socket/token conventions launchd-adoptable.
 
-## Topology: connect-or-start + stateless proxies
+## Correctness notes that survive
 
-Every stdio invocation is a thin proxy; the *first* one also starts the shared owner as a
-side effect. No peer voting, no followers-promoted-in-place.
+1. **Idle-shutdown is now OPTIONAL, not mandatory.** There is no auto-spawned orphan to reap
+   — you start and stop the server yourself. (If the auto-spawn convenience is ever added
+   back, idle-shutdown + a liveness probe return as a **mandatory bundle** with it, because
+   that path re-creates the parentless daemon.)
+2. **104-byte macOS `sun_path` limit** (not 108) applies to any local UDS. Put the socket in
+   `~/Library/Application Support/a2kay/<vault-hash>/` (0700, per-user, keyed by a hash of the
+   vault path) — **not** under the repo, which silently overflows.
+3. **Security.** A UDS in a 0700 dir is safe (macOS enforces connect-time perms on AF_UNIX).
+   A loopback TCP port is **not** — it is reachable by any local process / a DNS-rebinding
+   tab; require a bearer token and bind `127.0.0.1`. Real remote ⇒ TLS / tailnet + token.
+4. **Per-request audit principal.** With N clients on one server, the audit principal SHALL be
+   resolved **per request** from the calling MCP session id — not baked once per process at
+   `_AuditEmitter` construction. This is the one non-trivial a2kay-side refactor in v1.
+5. **Version-skew.** The server advertises its git sha (`serverInfo.version`). A client on a
+   **newer** sha SHALL refuse to attach and tell the human to restart the server — loud
+   refusal, never auto-restarting a server other sessions are attached to.
 
-```
-  serve (local mode) → connect to instance socket?
-      ├─ yes → owner live → become FastMCP proxy to it
-      └─ no  → atomically become owner (ordering below) → connect + proxy
-                  └─ lost the race → connect + proxy
-```
-
-If the owner dies, every proxy just re-runs connect-or-start — idempotent, serialized by the
-atomic gate. Stateless proxies = most failover complexity evaporates.
-
-## The three-tier decomposition (where each piece lives)
-
-```
-  shelf (substrate-indifferent) ── connect-or-start-local-singleton:
-      probe socket → flock gate → run on_acquire | proxy; detach via Popen.
-      ~150 lines, ZERO MCP knowledge. Reusable by any tool wanting a shared
-      expensive local daemon (model/embedding servers, watchers), not just
-      exclusive-writer apps. THIS is the shelf primitive — extracted last, once proven.
-
-  FastMCP (external adopt) ──────── as_proxy / ProxyClient: MCP frame forwarding.
-      Forwards all five client features (roots, sampling, elicitation, logging,
-      progress) — verified in proxy.py. NOT ours to build.
-
-  a2kay (policy) ────────────────── on_acquire = open the 5 DuckDBs · idle-shutdown
-      timeout · version-skew rule · per-request audit principal · socket-path policy.
-```
-
-Seam rule: **thin mechanism generic, policy injected.** The election primitive must not know
-what a DuckDB is, what "stale" means, or when to idle-out — those are `on_acquire` + policy
-callbacks a2kay supplies.
-
-## Build-vs-adopt ledger (source-verified, FastMCP v2.14.7)
+## Build-vs-adopt (trimmed to the always-a-server model)
 
 | piece | verdict |
 | --- | --- |
-| MCP proxy (follower forwards frames) | ADOPT — FastMCP `as_proxy` / `ProxyClient` |
-| UDS client | ADOPT — `httpx.AsyncClient(transport=AsyncHTTPTransport(uds=...))` via FastMCP `httpx_client_factory`; a2kit `SpokeClient` already does this |
-| UDS server | ADOPT — `run_http_async(uvicorn_config={"uds": ...})`; a2kit already binds a 0600 UDS with stale-node unlink |
-| flock gate | ADOPT — `filelock` (auto-releases on SIGKILL) or ~5 lines `fcntl.flock` |
-| detach | ADOPT — `subprocess.Popen(start_new_session=True)`; never fork-no-exec |
+| MCP-over-HTTP surface | HAVE — FastMCP `http_app` (Phase 5's internal `api` server generalizes to the full surface) |
+| local UDS serve + connect | HAVE — `uds_transport.serve_over_uds` / `connect` (Phase 5) |
+| token auth (remote) | ADAPT — generalize `spoke_auth.LeaseTokenMiddleware` (lease token → bearer token) |
+| stdio↔server proxy (wiring **a**) | ADOPT — FastMCP `as_proxy` / `ProxyClient` over the Phase-5 uds client |
 | session identity | FREE — `Mcp-Session-Id` off the stateful HTTP session |
 | version handshake | FREE — `serverInfo.version` off the standard `initialize` lifecycle |
-| singleton-election core | BUILD — the ~150 lines nobody packages (watchman/adb/gpg-agent/ssh-ControlMaster all hand-roll it) |
-| `mcp-proxy` / `supergateway` | REJECT — pure transport bridges; spawn one backend per session = the fan-out we escape |
-
-## Correctness core (this is where it goes wrong)
-
-1. **Idle-shutdown is the sleeper.** The owner outlives every client; if nothing kills it, a
-   wedged/stale owner holds all five DuckDB locks forever = the original lockout, now behind
-   a parentless daemon. Idle-shutdown + a liveness probe are **in scope from commit one**
-   (cf. `mcp-hub --auto-shutdown --shutdown-delay`).
-2. **Three arbiters, not one.** There is the flock, the socket bind, AND five DuckDB opens
-   that can *partially* fail. Safe order: **flock (gate) → open all 5 DuckDB RW
-   (confirm-or-abort) → bind socket (advertise) → write pidfile**; tear down in reverse.
-   **Unlink a stale socket only while holding the flock.** The flock is the single gate;
-   DuckDB-open is confirmation, never a co-equal arbiter.
-   **The socket file *mostly is* the lock — where the flock actually earns its keep.**
-   The probe is connect-and-ping: pong ⇒ live owner ⇒ proxy; no pong within a short
-   timeout ⇒ stale ⇒ reclaim. For a **fresh start (no socket yet) the bind self-serializes**
-   — two racers both `bind()`, the kernel lets exactly one win, the loser gets `EADDRINUSE`,
-   sees it lost, and proxies. No separate lock needed for that case; the socket *is* the
-   mutex. The `flock` guards exactly **one** narrower race: *stale socket + two simultaneous
-   reclaimers* both unlinking-and-rebinding, where one can delete the other's fresh node.
-   It's a `flock` (not the socket) for that step because the kernel **auto-releases it on
-   crash/SIGKILL**. And even without it the **DuckDB write-lock is the final backstop** — two
-   racers cannot both open the DBs read-write, so the loser throws `OwnerConflictError` (the
-   `serve-owner-conflict-error` stopgap) and re-elects. So: **v1 may ship socket-bind +
-   DuckDB-lock and add the flock only if the stale-reclaim race proves real.** The ping/pong
-   *timeout* (~1–2s, not 10) is specifically the **wedged-owner** detector (accepts the
-   connection but never answers) — a plain dead socket fails `connect()` instantly. Defense
-   in depth: socket = discovery + fresh-start mutex, flock = stale-reclaim guard, DuckDB
-   lock = safety net.
-3. **Version-skew restart thrash.** A newer client forcing an owner restart drops every
-   attached sibling. Under frequent `git pull`, prefer **loud refusal → human restart** over
-   automatic regicide.
-4. **104-byte macOS `sun_path` limit** (not 108). A socket under a deep repo path silently
-   overflows. Put it in `~/Library/Application Support/a2kay/<vault-hash>/` (short, 0700,
-   per-user), keyed by a hash of the vault path — **not** under the repo.
-
-Testing: split a **pure election function** `(probe_result, lock_result) → OWNER | PROXY`
-(unit-test exhaustively) from the real detach (integration-test with a subprocess + tmpdir
-socket + assert second invocation proxies). The split is also what keeps the module deep.
-
-Security: UDS in a 0700 dir is safe (macOS enforces connect-time perms on AF_UNIX). If the
-launchd `type: http` TCP route is ever taken, bind 127.0.0.1 + a per-boot bearer token
-(CC `headersHelper` hook) — an open loopback port is reachable by any local process / a
-DNS-rebinding tab.
+| ~~flock gate · Popen-detach · election core~~ | **DROPPED** — no auto-spawn in v1 |
 
 ## Shelf verdict
 
-DEFER extraction until the election core is **proven by real two-window use**. It is
-rule-of-*one* today. The second consumer that earns shelf promotion is a second app that
-**holds a process-exclusive local resource AND is launched once-per-client-session** — not
-merely "serves MCP." Per a2kit ADR 0032's method: compose FastMCP inline, let real usage fix
-the signature, extract the proven helper last.
+The substrate worth shelving shrank to **"serve a FastMCP app over UDS + a token gate"** —
+which is largely the Phase-5 `uds_transport`, already scheduled to extract to
+`packages/uds-transport` at sunset Phase 7. There is **no separate election primitive** to
+shelf (deleted). Hold DEEP·STABLE·WINS; defer any further extraction until a real second
+consumer (the tray app or a remote deployment) actually exercises it.
 
-## User steer (2026-07-16) — read this first when unparking
+## Token, when remote arrives (deferred sketch)
 
-Alex's direction after re-reading the above. These **revise** the topology and shelf
-verdict; reconcile them before writing code.
+A **static bearer token** pasted into client config (exactly the a2web / HA-over-tailnet
+pattern already in use) is the pragmatic first cut; OAuth / Google sign-in is a later
+nicety, not a dependency. Not in v1.
 
-1. **A plain standalone daemon must be a first-class, explicit option** — not just the
-   auto-magic connect-or-start. i.e. `a2kay` runs as a long-lived server you start once, and
-   every Claude Code session points its MCP config at that server as an ordinary client. He
-   wants to **simplify**: prefer "start the daemon, connect to it" over the connect-or-start
-   election dance where ergonomics allow. (Connect-or-start can still exist as a convenience
-   layer, but the daemon-you-run is the mental model he's buying.)
-2. **He accepts the UX cost knowingly.** Downside: jobs (watcher/scheduler) only run while
-   the daemon is up → users may hit "why aren't my jobs running?". He judges that a **fair**
-   trade: it's reasonable to require every user to have a session/daemon with the a2kay MCP
-   running for jobs to fire. Surfacing this via an instruction is optional ("maybe not even
-   build an instruction, I don't know") — don't over-invest in hand-holding.
-3. **Build the substrate mostly IN THE SHELF, as a reusable package** — he expects to reuse
-   it later (incl. the proxy/"pump" direction). This **pushes against** the "Shelf verdict"
-   above ("DEFER, rule-of-one"). Treat the reuse intent as a real second-consumer signal:
-   the shelf bar may be met sooner than that section assumes. Still hold the DEEP·STABLE·WINS
-   line — but design the election/daemon core shelf-shaped from the start, not as an
-   afterthought extraction.
-4. **Sequencing agreed:** fixture-vault (markdown copy + reindex) unblocks migration testing
-   NOW; bridge stays parked behind sunset Phases 5→7; then build this. He'll remind me of
-   these four points when we return to the UDS work.
+## Open questions for the follow-on changes
 
-## Open questions for Program 2
-
-- Multi-instance rendezvous: port/socket-per-instance vs one owner path-multiplexing
-  instances. For ~2 personal vaults, socket-per-instance keyed by vault-hash is the boring
-  correct answer, and it finally makes `registry.yml` a real rendezvous file.
-- Exact idle-shutdown policy (delay; does "busy with a job" veto idle-out?).
-- Where the re-homed UDS serve substrate lands post-sunset (inline vs its own tiny helper).
+- Exact `/ui` scope (read-only catalog first vs. management actions).
+- Tray toolkit + packaging story (native menu-bar vs. a small cross-platform shell), and how
+  much of the owner it embeds vs. supervises.
+- Remote: where the vault lives (server-side) and how local edits reach it (existing sync).
+- Whether the optional connect-or-start convenience is ever worth its mandatory
+  idle-shutdown + flock bundle, or whether "just run the server" stays the whole story.
