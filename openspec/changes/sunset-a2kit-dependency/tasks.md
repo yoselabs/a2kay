@@ -97,9 +97,17 @@ that the App pipeline runs? If so, replicate that translation in `mcp_error_wrap
 `@audited` emitter is picked off `self.audit` — unaffected. (c) principal/leases bridge for the
 `api`/spoke surface (Phase 5 territory; the MCP surface may not need it).
 
-- [ ] 3.1 Test-first: a `fastmcp_server_from_components(c)` builds a plain
-  `fastmcp.FastMCP`, registers tools calling the same router methods, and passes the
-  existing tool-behavior tests — WITHOUT constructing an `a2kit.App`.
+- [x] 3.1 `fastmcp_server_from_components(c)` (`src/a2kay/fastmcp_server.py`) builds a plain
+  `fastmcp.FastMCP`, registers the router bound-verb methods as tools, and passes the
+  behavior tests — WITHOUT an `a2kit.App`. **Two open questions resolved during build:**
+  (a) a2kay registers **zero** a2kit exception-enrichers (`grep` clean) — its `enrichers=` is
+  its OWN read-enricher pipeline that runs *inside* `EntityRouter.read`, so nothing to
+  replicate in `mcp_error_wrap`; (b) a2kay verbs declare **no** DI-injected params — all deps
+  are constructor-injected on `self`, so the FastMCP path needs **none** of a2kit's
+  DI/dispatch (`fold_pipeline`), only its *derivation* helper `_build_descriptors(router, None)`
+  (name/expose/return-type/encoding-plan, App-free). `tests/test_fastmcp_server.py`: frozen-
+  twelve surface + create→read round-trip through an in-memory `fastmcp.Client`. `type`/`id`
+  wire aliases survive via FastMCP's pydantic-`Field(alias=)` support. Full `make check` green.
 - [ ] 3.2 Wire the shelf `mcp-result-wire` middleware (format-routing over `page-tsv` +
   field-projection) and a2kay's KEEP-THIN policy middlewares (contamination guard, principal
   bridge, typed-error→`ToolResult` — preserve envelope shapes, Invariant B).

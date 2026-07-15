@@ -1,0 +1,84 @@
+"""Phase 3 (sunset-a2kit-dependency): the FastMCP path beside the App path.
+
+`fastmcp_server_from_components(c)` builds a **plain** `fastmcp.FastMCP` — no
+`a2kit.App`, no a2kit DI container — by registering each router's bound verb
+methods (which already close over their constructor-injected stores) as tools.
+These tests pin the same agent-facing behavior the App path guarantees:
+
+  * the MCP surface is exactly the frozen twelve (mirrors
+    `test_mcp_surface_invariant` on the App path);
+  * a real verb round-trips end-to-end through an in-memory `fastmcp.Client`
+    (create → read), calling the same router method the App path calls;
+
+all WITHOUT constructing an `a2kit.App`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+from typing import Any
+
+import a2kit
+from fastmcp import Client, FastMCP
+
+from a2kay.app import build_components
+from a2kay.fastmcp_server import fastmcp_server_from_components
+
+# The frozen agent-facing surface (design "Surface invariant"), identical to the
+# set `test_mcp_surface_invariant` freezes on the App path.
+_FROZEN_MCP_TOOLS = {
+    "entity_create",
+    "entity_update",
+    "entity_delete",
+    "entity_move",
+    "entity_read",
+    "search",
+    "graph_query",
+    "graph_validate_vault",
+    "sync",
+    "meta_intro",
+    "entity_download",
+    "entity_fetch_resource",
+}
+
+
+def _server(tmp_path: Path) -> FastMCP:
+    c = build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    return fastmcp_server_from_components(c)
+
+
+def test_returns_plain_fastmcp_not_an_app(tmp_path: Path) -> None:
+    server = _server(tmp_path)
+    assert isinstance(server, FastMCP)
+    assert not isinstance(server, a2kit.App)
+
+
+def test_mcp_surface_is_exactly_the_frozen_twelve(tmp_path: Path) -> None:
+    server = _server(tmp_path)
+
+    async def _names() -> set[str]:
+        async with Client(server) as client:
+            return {t.name for t in await client.list_tools()}
+
+    names = asyncio.run(_names())
+    assert names == _FROZEN_MCP_TOOLS, f"surface drift: {names ^ _FROZEN_MCP_TOOLS}"
+
+
+def test_create_then_read_roundtrips_through_the_client(tmp_path: Path) -> None:
+    server = _server(tmp_path)
+
+    async def _roundtrip() -> object:
+        async with Client(server) as client:
+            await client.call_tool(
+                "entity_create",
+                {"type": "project", "id": "p1", "slug": "p1", "frontmatter": {"title": "First"}},
+            )
+            return await client.call_tool("entity_read", {"type": "project", "id": "p1"})
+
+    res: Any = asyncio.run(_roundtrip())
+    # The read result carries the created entity — assert its title survives the
+    # round-trip regardless of which wire channel FastMCP populated.
+    blob = json.dumps(res.structured_content) + (res.content[0].text if res.content else "")
+    assert "First" in blob
