@@ -145,6 +145,13 @@ that the App pipeline runs? If so, replicate that translation in `mcp_error_wrap
   twelve surface, the create→read round-trip, the error envelope) + `tests/test_main_routing.py`
   (the flip predicate). The App-path `test_mcp_surface_invariant` semantics are mirrored
   on the FastMCP path by the frozen-twelve assertion in both serve tests.
+  **Live-validated + hardened:** `tests/test_serve_stdio_e2e.py` launches the actual
+  `python -m a2kay serve` process over a **real stdio transport** (the exact path a
+  Claude Code MCP session uses) and asserts boot + frozen-twelve + write→read
+  round-trip + the error envelope over the wire (~4s). Manual smoke run confirmed the
+  flip boots on FastMCP 3.4.3 and that the current `content` channel is JSON (not yet
+  TSV) while `structured_content` carries the full typed payload — the expected,
+  policy-consistent state until format-routing lands with the committed shelf tags.
 - [x] 4.2 **Flipped.** `__main__.main()` routes a plain `a2kay serve` to
   `a2kay.serve.serve` (→ `build_serve_server` → `fastmcp_server_from_components`), a
   plain `fastmcp.FastMCP` with no `a2kit.App`. Two invocations still fall through to
