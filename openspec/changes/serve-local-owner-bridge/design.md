@@ -101,6 +101,22 @@ callbacks a2kay supplies.
    (confirm-or-abort) → bind socket (advertise) → write pidfile**; tear down in reverse.
    **Unlink a stale socket only while holding the flock.** The flock is the single gate;
    DuckDB-open is confirmation, never a co-equal arbiter.
+   **The socket file *mostly is* the lock — where the flock actually earns its keep.**
+   The probe is connect-and-ping: pong ⇒ live owner ⇒ proxy; no pong within a short
+   timeout ⇒ stale ⇒ reclaim. For a **fresh start (no socket yet) the bind self-serializes**
+   — two racers both `bind()`, the kernel lets exactly one win, the loser gets `EADDRINUSE`,
+   sees it lost, and proxies. No separate lock needed for that case; the socket *is* the
+   mutex. The `flock` guards exactly **one** narrower race: *stale socket + two simultaneous
+   reclaimers* both unlinking-and-rebinding, where one can delete the other's fresh node.
+   It's a `flock` (not the socket) for that step because the kernel **auto-releases it on
+   crash/SIGKILL**. And even without it the **DuckDB write-lock is the final backstop** — two
+   racers cannot both open the DBs read-write, so the loser throws `OwnerConflictError` (the
+   `serve-owner-conflict-error` stopgap) and re-elects. So: **v1 may ship socket-bind +
+   DuckDB-lock and add the flock only if the stale-reclaim race proves real.** The ping/pong
+   *timeout* (~1–2s, not 10) is specifically the **wedged-owner** detector (accepts the
+   connection but never answers) — a plain dead socket fails `connect()` instantly. Defense
+   in depth: socket = discovery + fresh-start mutex, flock = stale-reclaim guard, DuckDB
+   lock = safety net.
 3. **Version-skew restart thrash.** A newer client forcing an owner restart drops every
    attached sibling. Under frequent `git pull`, prefer **loud refusal → human restart** over
    automatic regicide.
