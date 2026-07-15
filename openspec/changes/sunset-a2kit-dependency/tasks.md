@@ -35,18 +35,26 @@ whole program: `grep -r a2kit src/a2kay` returns nothing.
 
 ## 2. Ship the wire shelf packages (`lean-wire` / `page-tsv` / `mcp-result-wire`)
 
-- [ ] 2.1 **Fix the newline bug first (rides along):** the TSV codec must escape `\n`/`\t`
-  in cells so the output is truly line-oriented; add golden-bytes tests **inside** the
-  package. Then port the codec (`encode_tsv`) + `PruneEmpty` into `lean-wire` (shelf pkg,
-  `pydantic`+stdlib leaf). Semver = wire-format version (codec change ⇒ major).
-- [ ] 2.2 Ship `page-tsv` (shelf, on `lean-wire`): `Page` + format inference + the
-  consumer-aware `render(value, *, consumer, plan)` — the whole wire format in one owner,
-  `consumer` a parameter (no sniffing, no drift). `is_basemodel` rides along.
-- [ ] 2.3 Ship `mcp-result-wire` (shelf, on `page-tsv`): the generic FastMCP middleware —
-  format-routing that drives the render + field-projection/pagination.
-- [ ] 2.4 Consume the shelf packages from all NEW code. Leave existing router imports on
+- [x] 2.1 **Newline bug fixed (rides along):** `lean-wire` now hand-rolls the codec
+  (drops stdlib `csv`), escaping `\`/`\t`/`\n`/`\r` per cell so one record is always
+  exactly one physical line. Ported `encode_tsv` + `PruneEmpty`/`prune_dict`/
+  `dump_model_for_wire` into `packages/lean-wire` (pydantic+stdlib T0 leaf), golden-bytes
+  tests **inside** (16 green). Scalar rendering preserved byte-for-byte (bool→`True`/`False`);
+  the ONLY behaviour change is the escaping. On the `work/a2kay` shelf worktree.
+- [x] 2.2 Shipped `page-tsv` (shelf, on `lean-wire`): `Page`/`Response` + inference
+  (`infer_format_hint`/`build_encoding_plan`/`EncodingPlan`/`is_basemodel`) + the
+  consumer-aware `render(value, consumer, *, plan)` + the after-the-fact encoders
+  (`render_plain`/`encode_page_tsv_dict`/`encode_envelope`) + `format_response`. The whole
+  wire format in one owner; `consumer` is a caller parameter (no sniffing, no drift). 17
+  tests green (incl. the consumer-parameter invariant). On the `work/a2kay` worktree.
+- [ ] 2.3 Ship `mcp-result-wire` (shelf, on `page-tsv`): the generic FastMCP middleware.
+  **Deferred into Phase 3** — it wraps FastMCP's `Middleware.on_call_tool` and drives
+  `render_plain`/`encode_page_tsv_dict`, so it is authored while building the FastMCP path
+  (task 3.2) rather than standalone. Needs a2kit's `packages/mcp` middleware source read first.
+- [~] 2.4 Consume the shelf packages from all NEW code. Leave existing router imports on
   a2kit's formatter — repoint is coupled to the spine swap (Phase 3). All packages pre-1.0,
-  co-developed via path override; cut tags at end of Phase 7.
+  co-developed via an **uncommitted** path override (shelf ESCAPE-HATCH); tags cut at end
+  of Phase 7. (lean-wire + page-tsv live on the `work/a2kay` shelf worktree, unmerged.)
 
 ## 2a. Promote `a2effect` off a2kit (prerequisite for zero-a2kit; own change)
 
