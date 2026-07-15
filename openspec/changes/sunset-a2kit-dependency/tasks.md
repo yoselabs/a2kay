@@ -5,12 +5,17 @@ whole program: `grep -r a2kit src/a2kay` returns nothing.
 
 ## 0. Freeze a2kit + baseline the surfaces to preserve
 
-- [ ] 0.1 Stop co-developing a2kit; pin it as a read-only vendor (record the frozen
+- [x] 0.1 Stop co-developing a2kit; pin it as a read-only vendor (record the frozen
   ref). No a2kit edits land while this program runs.
-- [ ] 0.2 Snapshot the four preservation surfaces as tests, BEFORE any swap:
-  (A) `jobsdk` ctx public surface; (B) agent-facing error envelopes
-  (extend `test_self_correcting_errors`); (C) the tool-call LDD/telemetry shape;
-  (D) `serve_services` startup/shutdown ordering.
+  **Frozen ref: `ea116a25d6e620a6b75fbea35b90a5e40ffead88`** (a2kit `main`, clean tree,
+  2026-07-15). Path dep `{ path = "../a2kit", editable = true }` stays until Phase 7;
+  the freeze is a discipline (no behaviour edits land) — Phase 2a *moves* `a2effect`
+  out of the a2kit repo, which is promotion, not an a2kit edit.
+- [x] 0.2 Snapshot the four preservation surfaces as tests, BEFORE any swap:
+  (A) `jobsdk` ctx public surface; (B) agent-facing error envelopes; (C) the tool-call
+  telemetry/audit-label shape; (D) `serve_services` set + ordering.
+  → `tests/test_preservation_surfaces.py` (7 tests, green). Surface D's runtime
+  teardown is additionally covered e2e by the scheduler/fs-watcher/serve-runs-jobs tests.
 
 ## 1. Retire the a2kit lint Definition-of-Done (own change, spine untouched)
 
