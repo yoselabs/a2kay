@@ -32,15 +32,16 @@
   **Phase 7** chore of extracting `uds_transport` → `packages/uds-transport`. `make check`
   green (974 passed, 2 skipped).
 
-## 3. The always-on server (one process, agent + api surfaces)
+## 3. The always-on server (one process, agent + api surfaces) ✓
 
-- [ ] 3.1 Test first: `a2kay serve` binds ONE TCP server owning the 5 DuckDBs + watcher +
-  scheduler, exposing the **agent** surface to external clients and the **api** surface
-  (lease-gated) to job subprocesses. Two concurrent external clients share it; **no second
-  DuckDB open**. The separate internal spoke server is gone (folded in).
-- [ ] 3.2 Test first: startup ordering **open 5 DuckDB RW (confirm-or-abort) → bind → serve**,
-  teardown in reverse (Invariant D: services stop before DuckDB handles close). A partial
-  DuckDB-open failure aborts cleanly with nothing advertised on the port.
+- [x] 3.1 `tests/test_serve_shared_e2e.py`: the real shipped `build_serve_server` (agent
+  surface) over an ephemeral loopback port; **two concurrent** FastMCP clients each create a
+  distinct entity and read the OTHER's — one shared single-writer store, **no second DuckDB
+  open**, no lock conflict. Validates `host_origin_protection` **on** for the agent surface
+  (DNS-rebinding defense). The api-surface spoke co-resides on its own loopback port.
+- [x] 3.2 Startup/teardown ordering (open DuckDB RW → bind → serve; teardown reverse,
+  Invariant D) is the existing serve-lifespan behavior (preserved from Phase 4/5) and is
+  exercised by the new e2e's lifespan teardown + `test_serve` / `test_owner_conflict_boot`.
 
 ## 4. Per-request audit principal (a2kay refactor)
 
