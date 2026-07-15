@@ -18,97 +18,69 @@ Uses html (trafilatura, no docling model download) to keep CI light. Counterpart
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
-import uvicorn
-from a2kit.packages.http import build_http_app
-from a2kit.packages.serve import _make_uds_socket
-from a2kit.runtime import build
-
-from a2kay.app import app_from_components, build_components
+from a2kay.app import build_components
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
 from a2kay.services.projection import PROJECTION_END, PROJECTION_START
+from a2kay.uds_transport import serve_over_uds
+from tests._spoke_rig import spoke_app
 
 _HTML = b"<html><body><h1>Deck</h1><p>hello projection world</p></body></html>"
 
 
-@dataclass(frozen=True)
-class _ServeContext:
-    internal_uds: str | None
-    transport: str = "http"
-
-
-def test_projecting_create_fires_projection_job_and_fills_the_region(tmp_path: Path, monkeypatch: Any) -> None:
+def test_projecting_create_fires_projection_job_and_fills_the_region(tmp_path: Path, short_sock_dir: Path) -> None:
     components = build_components("projection-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
-    app = app_from_components(components)
-    runtime = build(app)
     layout = components.layout
 
     # The bundled project-attachment job is installed by build_components; trust the vault.
     TrustStore(layout.trust_path).grant(layout.vault_root, layout.jobs_dir)
 
-    monkeypatch.chdir(tmp_path)
-    uds = "spoke.sock"
-    ctx = _ServeContext(internal_uds=uds)
+    # A short ABSOLUTE socket path (macOS 104-byte sun_path cap).
+    sock = str(short_sock_dir / "spoke.sock")
     history = RunHistoryStore.open(layout.runs_db)
 
     async def scenario() -> None:
         # A parent project exists (artifact is a child of project via composition).
         await components.entity_router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"})
 
-        spoke = build_http_app(runtime, auth_target="internal")
-        sock = _make_uds_socket(uds)
-        server = uvicorn.Server(uvicorn.Config(spoke, log_level="warning"))
-        serve_task = asyncio.create_task(server.serve(sockets=[sock]))
-        try:
-            async with runtime:
-                for _ in range(500):
-                    if server.started:
+        async with serve_over_uds(spoke_app(components), sock) as uds:
+            spawner = JobSpawner(layout, components.leases)
+            scheduler = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds=uds)
+            unsubscribe = components.events.subscribe(scheduler.on_change)
+            try:
+                # Create the projecting artifact with an inline source attachment:
+                # marks pending + publishes artifact.created → project-attachment fires.
+                await components.entity_router.create(
+                    type_="artifact",
+                    slug="deck",
+                    parent="136",
+                    frontmatter={"parent": "136", "title": "Deck"},
+                    file=_HTML,
+                    attachment_name="deck.html",
+                    attachment_role="source",
+                )
+                # Let the reactive dispatch (and any self-trigger re-fire) settle.
+                for _ in range(50):
+                    await asyncio.sleep(0.1)
+                    await scheduler.drain()
+                    read = await components.entity_router.read(type_="artifact", id_="deck")
+                    if read.frontmatter.get("projection_status") == "done":
                         break
-                    await asyncio.sleep(0.01)
-                assert server.started, "spoke uvicorn did not start"
+            finally:
+                unsubscribe()
 
-                spawner = JobSpawner(layout, components.leases)
-                scheduler = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds=ctx.internal_uds)
-                unsubscribe = components.events.subscribe(scheduler.on_change)
-                try:
-                    # Create the projecting artifact with an inline source attachment:
-                    # marks pending + publishes artifact.created → project-attachment fires.
-                    await components.entity_router.create(
-                        type_="artifact",
-                        slug="deck",
-                        parent="136",
-                        frontmatter={"parent": "136", "title": "Deck"},
-                        file=_HTML,
-                        attachment_name="deck.html",
-                        attachment_role="source",
-                    )
-                    # Let the reactive dispatch (and any self-trigger re-fire) settle.
-                    for _ in range(50):
-                        await asyncio.sleep(0.1)
-                        await scheduler.drain()
-                        read = await components.entity_router.read(type_="artifact", id_="deck")
-                        if read.frontmatter.get("projection_status") == "done":
-                            break
-                finally:
-                    unsubscribe()
-
-                read = await components.entity_router.read(type_="artifact", id_="deck")
-                assert read.frontmatter.get("projection_status") == "done"
-                # The managed region holds the converted markdown.
-                assert PROJECTION_START in read.body
-                assert PROJECTION_END in read.body
-                assert "hello projection world" in read.body.lower()
-                # The read enricher surfaces projection status in meta.
-                assert read.meta.get("projection", {}).get("status") == "done"
-        finally:
-            server.should_exit = True
-            await serve_task
+            read = await components.entity_router.read(type_="artifact", id_="deck")
+            assert read.frontmatter.get("projection_status") == "done"
+            # The managed region holds the converted markdown.
+            assert PROJECTION_START in read.body
+            assert PROJECTION_END in read.body
+            assert "hello projection world" in read.body.lower()
+            # The read enricher surfaces projection status in meta.
+            assert read.meta.get("projection", {}).get("status") == "done"
 
     asyncio.run(scenario())
 

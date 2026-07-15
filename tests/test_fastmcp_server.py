@@ -24,7 +24,7 @@ import a2kit
 from fastmcp import Client, FastMCP
 
 from a2kay.app import build_components
-from a2kay.fastmcp_server import fastmcp_server_from_components
+from a2kay.fastmcp_server import build_internal_server, fastmcp_server_from_components
 
 # The frozen agent-facing surface (design "Surface invariant"), identical to the
 # set `test_mcp_surface_invariant` freezes on the App path.
@@ -64,6 +64,51 @@ def test_mcp_surface_is_exactly_the_frozen_twelve(tmp_path: Path) -> None:
 
     names = asyncio.run(_names())
     assert names == _FROZEN_MCP_TOOLS, f"surface drift: {names ^ _FROZEN_MCP_TOOLS}"
+
+
+# Every canonical verb a loopback job's ``ctx`` reaches over the spoke — the
+# internal ``api`` surface must expose all of them (sunset Phase 5).
+_LOOPBACK_VERBS = {
+    "entity_read",
+    "entity_list_",
+    "entity_create",
+    "entity_update",
+    "entity_delete",
+    "entity_move",
+    "entity_write_distilled",
+    "meta_write_context_overlay",
+    "graph_backlinks",
+    "graph_broken_refs",
+    "graph_walk",
+    "graph_pending",
+}
+
+
+def test_internal_server_exposes_the_full_loopback_surface(tmp_path: Path) -> None:
+    c = build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    internal = build_internal_server(c)
+
+    async def _names(server: FastMCP) -> set[str]:
+        async with Client(server) as client:
+            return {t.name for t in await client.list_tools()}
+
+    names = asyncio.run(_names(internal))
+    missing = _LOOPBACK_VERBS - names
+    assert not missing, f"internal spoke surface missing loopback verbs: {missing}"
+
+
+def test_internal_surface_is_wider_than_the_mcp_twelve(tmp_path: Path) -> None:
+    c = build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+
+    async def _names(server: FastMCP) -> set[str]:
+        async with Client(server) as client:
+            return {t.name for t in await client.list_tools()}
+
+    internal = asyncio.run(_names(build_internal_server(c)))
+    # `entity_write_distilled` is api-only (surfaces=_SPOKE) — on the spoke, off
+    # the agent-facing twelve. Its presence here proves the surface widened.
+    assert "entity_write_distilled" in internal
+    assert "entity_write_distilled" not in _FROZEN_MCP_TOOLS
 
 
 def test_create_then_read_roundtrips_through_the_client(tmp_path: Path) -> None:

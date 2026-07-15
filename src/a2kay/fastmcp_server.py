@@ -72,13 +72,15 @@ def _error_wrap(fn: Callable[..., Any]) -> Callable[..., Any]:
     return _wrapped
 
 
-def _mcp_descriptors(c: Components) -> list[Any]:
-    """Every verb across all routers that is mounted on the ``mcp`` surface.
+def _descriptors_for(c: Components, surface: str) -> list[Any]:
+    """Every verb across all routers mounted on the given network ``surface``.
 
-    Derived App-free: ``_build_descriptors(router, None)`` needs no DI container
-    because a2kay verbs declare no injected params (all deps are on ``self``).
+    ``surface`` is ``"mcp"`` (the agent-facing twelve) or ``"api"`` (the wider
+    internal/spoke set — every verb a loopback job's ``ctx`` reaches). Derived
+    App-free: ``_build_descriptors(router, None)`` needs no DI container because
+    a2kay verbs declare no injected params (all deps are on ``self``).
     """
-    return [desc for router in c.routers for desc in _build_descriptors(router, None) if "mcp" in desc.expose]
+    return [desc for router in c.routers for desc in _build_descriptors(router, None) if surface in desc.expose]
 
 
 def fastmcp_server_from_components(
@@ -101,7 +103,42 @@ def fastmcp_server_from_components(
     down *before* the DuckDB handles close (Invariant D). Both default to ``None``
     so the in-memory test path (register-only, no serve) stays trivial.
     """
-    server = FastMCP(name="a2kay", instructions=instructions, lifespan=lifespan)
-    for desc in _mcp_descriptors(c):
+    server = FastMCP(name="a2kay", version=_a2kay_version(), instructions=instructions, lifespan=lifespan)
+    for desc in _descriptors_for(c, "mcp"):
+        server.add_tool(FunctionTool.from_function(_error_wrap(desc.fn), name=desc.name))
+    return server
+
+
+def _a2kay_version() -> str:
+    """a2kay's own version for FastMCP's serverInfo — NOT FastMCP's framework version.
+
+    Without an explicit ``version=`` FastMCP advertises *its own* version, which
+    would make the loopback version handshake (:func:`a2kay...check_version`)
+    compare a2kay against FastMCP. Local import to avoid an import-time cycle.
+    """
+    import a2kay  # noqa: PLC0415
+
+    return a2kay.__version__
+
+
+def build_internal_server(c: Components) -> FastMCP:
+    """Compose a2kay's **internal spoke** server on a plain ``fastmcp.FastMCP``.
+
+    Same machinery as :func:`fastmcp_server_from_components`, but registers the
+    wider ``api`` surface — every verb a loopback job's ``ctx`` reaches
+    (``entity_read``/``…_write_distilled``, ``meta_write_context_overlay``,
+    ``graph_*``), not just the agent-facing twelve. It shares ``c``'s router
+    instances and store handles, so a job's writes funnel back through the one
+    single-writer core — no second DB open. Served over a Unix socket by
+    :mod:`a2kay.uds_transport` inside the serve lifespan (sunset Phase 5).
+
+    No connect-time instructions and no a2kay service-lifespan: this server is
+    not agent-facing, and its serve lifecycle is owned by ``serve.py`` (which
+    tears it down before the store handles close — Invariant D). The verb params
+    bind by their **wire alias** (``type``/``id``), same as the MCP surface; the
+    loopback ``ctx`` maps its Python ``type_``/``id_`` onto those aliases.
+    """
+    server = FastMCP(name="a2kay-spoke", version=_a2kay_version())
+    for desc in _descriptors_for(c, "api"):
         server.add_tool(FunctionTool.from_function(_error_wrap(desc.fn), name=desc.name))
     return server

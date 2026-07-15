@@ -185,13 +185,36 @@ that the App pipeline runs? If so, replicate that translation in `mcp_error_wrap
 
 ## 5. Migrate the spoke to UDS (ship `uds-transport` to the shelf)
 
-- [ ] 5.1 Freeze the `jobsdk` ctx surface behind `LoopbackCtx` (Invariant A); add the
-  job version-compat check (clear message, never a raw wire error).
-- [ ] 5.2 Test-first: ship `uds-transport` (shelf) — serve (bind `0700` dir / `0600` node +
-  token) + connect (httpx UDS client + the FastMCP `as_proxy` factory); round-trip a call.
-  (Spike already green — codify it. Rename the `X-A2kit-Token` header.)
-- [ ] 5.3 Swap `jobsdk._build_loopback_ctx` off `a2kit.spoke` onto `uds-transport`;
-  `serve_runs_jobs` e2e green.
+- [x] 5.1 `jobsdk` ctx surface stays frozen behind `LoopbackCtx` (Invariant A — the
+  transport swap is invisible; `test_preservation_surfaces` unchanged). Added the version
+  handshake in `spoke_client.check_version` (pure, unit-tested): the internal server advertises
+  a2kay's version via FastMCP `serverInfo` (found+fixed a bug where it advertised **FastMCP's**
+  3.4.3 without an explicit `version=`), and the loopback client refuses a major-incompatible
+  serve with a clear message — never a raw MCP/httpx error. Same-process (Phase 5) it is a
+  no-op; it earns its keep under the Phase-8 bridge (a job reaching an older owner).
+- [x] 5.2 Built `uds-transport` as a **shelf-shaped in-repo module** (`src/a2kay/uds_transport.py`,
+  zero a2kay-domain imports, own `UdsTransportError`) — decoupled from the wire packages' a2kit.App
+  coupling, so it lands committed now and **extracts verbatim to the shelf in the Phase-7 tag-cut
+  batch** (avoids a mid-migration publish; keeps Phase 5 a clean green step). Serve side BUILT
+  (bind `0700` dir / `0600` node + stale-reclaim + umask, `uvicorn` on `sockets=[sock]`); connect
+  side ADOPTS FastMCP (`StreamableHttpTransport` + a `**kwargs` httpx-UDS factory). Lease-token
+  auth is a2kay policy (`spoke_auth.LeaseTokenMiddleware`, header renamed `X-A2kit-Token` →
+  `X-A2kay-Token`). `as_proxy` is NOT needed for the spoke (jobs are clients, not re-exposers) —
+  it's a Phase-8 concern. Spike (`scratchpad/uds_wire_spike.py`) nailed 3 wire facts first: the
+  MCP wire **requires** the `type`/`id` aliases (Python `type_`/`id_` rejected → the adapter maps
+  them); `call_tool` success → `.data`/`.structured_content`, error → raises `ToolError` (use
+  `raise_on_error=False`); a client header reaches an ASGI middleware. Tests:
+  `test_uds_transport` (4), `test_spoke_auth` (4).
+- [x] 5.3 Swapped `jobsdk._build_loopback_ctx` off `a2kit.spoke` onto `UdsSpokeClient` (sync-over-
+  async facade: maps `type_`/`id_`→alias, decodes model→`structured_content` / list→`data`, wraps
+  typed errors as `JobSpokeError`). serve.py co-resides the internal `api`-surface FastMCP over the
+  UDS in the lifespan (torn down before stores close — Invariant D); `serve --internal-uds` now
+  routes to the FastMCP path (`__main__`). **`a2kit.spoke` fully severed from code.** Re-homed **9**
+  spoke e2e rigs (recon found 4; 5 more surfaced under `make check`: scheduler/intro-regen/
+  profile-regen/projection/reactive-reconcile) onto `serve_over_uds` + `spoke_app` via a shared
+  `tests/_spoke_rig.py` + `short_sock_dir` fixture (macOS 104-byte sun_path cap). Full `make check`
+  green (978 passed). **Deferred to Phase 7 tag-cut:** extract the module to `packages/uds-transport`,
+  cut its tag, flip the import `a2kay.uds_transport` → `uds_transport`.
 
 ## 6. Migrate the CLI
 
@@ -204,8 +227,11 @@ that the App pipeline runs? If so, replicate that translation in `mcp_error_wrap
 - [ ] 7.1 Strip the 45 `@a2kit.read/write/list_` decorators + `surfaces=`/projection
   metadata; move projection onto the inline middleware config.
 - [ ] 7.2 Delete `app_from_components` / the `a2kit.App` path.
-- [ ] 7.3 Remove a2kit from `pyproject.toml` + `Makefile`. Cut the `lean-wire` shelf
-  tag and pin it. **Fitness function green: `grep a2kit src/a2kay` empty.**
+- [ ] 7.3 Remove a2kit from `pyproject.toml` + `Makefile`. Cut the shelf tags and pin them:
+  `lean-wire`/`page-tsv`/`mcp-result-wire` (wire), `scoped-log` (telemetry), and **extract
+  `src/a2kay/uds_transport.py` → `packages/uds-transport`** (built in-repo in Phase 5, shelf-shaped
+  for a verbatim move), cut its tag, and flip the import `a2kay.uds_transport` → `uds_transport`
+  (its tests move to the package too). **Fitness function green: `grep a2kit src/a2kay` empty.**
 
 ## 8. (Own change) Local-owner bridge
 

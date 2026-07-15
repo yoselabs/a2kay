@@ -13,54 +13,50 @@ from a2kay.serve import serve
 
 
 def _routes_to_fastmcp_serve(argv: list[str]) -> bool:
-    """True for a plain ``a2kay serve`` (public MCP listener) the FastMCP path owns.
+    """True for any ``a2kay serve`` — the FastMCP path owns serve outright.
 
-    The sunset flips the **public** MCP listener to a2kay's own FastMCP serve
-    (Phase 4). Two invocations still fall through to the a2kit App path:
-
-    * any non-``serve`` command — the CLI is Phase 6;
-    * ``serve --internal-uds …`` — the co-resident spoke's UDS transport is
-      re-homed off a2kit in Phase 5, so until then a spoke serve stays on a2kit.
-
-    The subcommand is the first non-flag token (a2kit exposes no global options
-    before it); the spoke is detected by the ``--internal-uds`` flag anywhere in
-    the serve args.
+    The sunset flipped the public MCP listener (Phase 4) and now the internal
+    spoke too (Phase 5): a2kay's FastMCP ``serve`` co-resides its own
+    UDS-over-FastMCP spoke, so ``serve --internal-uds`` no longer needs a2kit.
+    Only non-``serve`` commands still fall through to the App path (CLI is Phase
+    6). The subcommand is the first non-flag token (a2kit exposes no global
+    options before it).
     """
     subcommand = next((tok for tok in argv if not tok.startswith("-")), None)
-    if subcommand != "serve":
-        return False
-    return not any(tok == "--internal-uds" or tok.startswith("--internal-uds=") for tok in argv)
+    return subcommand == "serve"
 
 
 def _run_fastmcp_serve(argv: list[str]) -> None:
-    """Parse the public ``serve`` flags and run a2kay's FastMCP server (blocking).
+    """Parse the ``serve`` flags and run a2kay's FastMCP server (blocking).
 
-    Mirrors a2kit's ``serve`` option surface for the flags the public listener
-    uses (``--transport`` / ``--host`` / ``--port``); a2kit-era flags the FastMCP
-    path does not consume yet are tolerated and ignored. ``build_components``
-    (inside ``serve``) opens the DuckDB sidecars eagerly, so an already-running
-    session surfaces as :class:`OwnerConflictError` — refused cleanly on stderr,
-    never an opaque ``-32000``.
+    Mirrors a2kit's ``serve`` option surface (``--transport`` / ``--host`` /
+    ``--port``, plus an optional ``--internal-uds`` socket-path override — serve
+    otherwise computes a per-vault path); a2kit-era flags the FastMCP path does
+    not consume are tolerated and ignored. ``build_components`` (inside
+    ``serve``) opens the DuckDB sidecars eagerly, so an already-running session
+    surfaces as :class:`OwnerConflictError` — refused cleanly on stderr, never an
+    opaque ``-32000``.
     """
     parser = argparse.ArgumentParser(prog="a2kay serve", add_help=False)
     parser.add_argument("--transport", default="stdio")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--internal-uds", default=None)
     # argv[0] is the "serve" token; parse the rest, ignoring unknown a2kit-era flags.
     args, _ignored = parser.parse_known_args([tok for tok in argv if tok != "serve"])
     try:
-        serve(transport=args.transport, host=args.host, port=args.port)
+        serve(transport=args.transport, host=args.host, port=args.port, spoke_uds=args.internal_uds)
     except OwnerConflictError as exc:
         print(f"a2kay: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc
 
 
 def main() -> None:
-    """Run the a2kay CLI, or a2kay's own FastMCP server for a plain ``serve``.
+    """Run the a2kay CLI, or a2kay's own FastMCP server for ``serve``.
 
-    A plain ``a2kay serve`` is served by a2kay's FastMCP path (sunset Phase 4);
-    every other command — and ``serve --internal-uds`` — runs the a2kit App path
-    until the CLI (Phase 6) and spoke (Phase 5) migrate.
+    Any ``a2kay serve`` (incl. ``--internal-uds``) is served by a2kay's FastMCP
+    path — public listener + co-resident spoke, no a2kit (sunset Phases 4-5).
+    Every other command runs the a2kit App path until the CLI migrates (Phase 6).
 
     ``build_app`` opens the DuckDB sidecars eagerly; if another process on this
     vault already holds the write lock, that surfaces as :class:`OwnerConflictError`.

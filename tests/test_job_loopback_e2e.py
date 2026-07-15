@@ -21,23 +21,18 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-import uvicorn
-from a2kit.packages.http import build_http_app
-from a2kit.packages.serve import _make_uds_socket
-from a2kit.runtime import build
-
 import a2kay
-from a2kay.app import app_from_components, build_components
+from a2kay.app import build_components
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
+from a2kay.uds_transport import serve_over_uds
+from tests._spoke_rig import spoke_app
 
 _SAMPLE_JOB = Path(a2kay.__file__).parent / "services" / "jobs" / "samples" / "loopback_proof.py"
 
 
-def test_loopback_job_writes_through_the_core_while_serve_holds_the_db(tmp_path: Path, monkeypatch: Any) -> None:
+def test_loopback_job_writes_through_the_core_while_serve_holds_the_db(tmp_path: Path, short_sock_dir: Path, monkeypatch: Any) -> None:
     components = build_components("loopback-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-    app = app_from_components(components)
-    runtime = build(app)
     layout = components.layout
 
     # Drop the real sample job into the vault and trust it.
@@ -50,38 +45,23 @@ def test_loopback_job_writes_through_the_core_while_serve_holds_the_db(tmp_path:
     real_mint = components.leases.mint
     monkeypatch.setattr(components.leases, "mint", lambda **kw: minted.append(real_mint(**kw)) or minted[-1])
 
-    # AF_UNIX paths are length-capped on macOS; use a short relative name and run
-    # the child from the same cwd so it resolves the same socket.
-    monkeypatch.chdir(tmp_path)
-    uds = "spoke.sock"
+    # A short ABSOLUTE socket path (macOS 104-byte sun_path cap); the child reads
+    # it from A2KAY_SPOKE_UDS, so no shared cwd is needed.
+    sock = str(short_sock_dir / "spoke.sock")
 
     async def scenario() -> None:
-        spoke = build_http_app(runtime, auth_target="internal")
-        sock = _make_uds_socket(uds)
-        server = uvicorn.Server(uvicorn.Config(spoke, log_level="warning"))
-        serve_task = asyncio.create_task(server.serve(sockets=[sock]))
-        try:
-            async with runtime:
-                for _ in range(500):
-                    if server.started:
-                        break
-                    await asyncio.sleep(0.01)
-                assert server.started, "spoke uvicorn did not start"
+        async with serve_over_uds(spoke_app(components), sock) as uds:
+            # Run the blocking spawner off the loop so the spoke keeps serving.
+            loop = asyncio.get_running_loop()
+            spawner = JobSpawner(layout, components.leases)
+            result = await loop.run_in_executor(None, lambda: spawner.run("loopback-proof", spoke_uds=uds))
 
-                # Run the blocking spawner off the loop so the spoke keeps serving.
-                loop = asyncio.get_running_loop()
-                spawner = JobSpawner(layout, components.leases)
-                result = await loop.run_in_executor(None, lambda: spawner.run("loopback-proof", spoke_uds=uds))
+            assert result.status == "success", result.error
+            assert result.result["title"] == "Loopback Proof"
 
-                assert result.status == "success", result.error
-                assert result.result["title"] == "Loopback Proof"
-
-                # The parent — same single-writer store — sees the job's writes.
-                read = await components.entity_router.read(type_="project", id_="777")
-                assert read.frontmatter["proven"] is True
-        finally:
-            server.should_exit = True
-            await serve_task
+            # The parent — same single-writer store — sees the job's writes.
+            read = await components.entity_router.read(type_="project", id_="777")
+            assert read.frontmatter["proven"] is True
 
     asyncio.run(scenario())
 

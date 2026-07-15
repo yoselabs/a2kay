@@ -1,0 +1,163 @@
+"""UDS spoke client — the loopback ctx's transport (sunset Phase 5).
+
+Replaces ``a2kit.spoke.SpokeClient``. A **synchronous** ``invoke(name, **kwargs)``
+facade (v0.1 jobs are sync) over an async ``fastmcp.Client`` speaking MCP over
+the internal Unix socket (:mod:`a2kay.uds_transport`). Presents exactly the
+:class:`~a2kay.services.jobs.ctx.SpokeClient` Protocol :class:`LoopbackCtx`
+depends on, so the transport swap is invisible behind the job ``ctx`` (Invariant
+A).
+
+Two wire facts it owns (both proven by the Phase-5 spike):
+
+* **Alias mapping.** The router verbs bind by their MCP wire alias
+  (``type``/``id``, from ``Field(alias=...)``); jobs use the Python-quirked
+  ``type_``/``id_``. This maps the Python names onto the wire aliases on the way
+  out — the only place that quirk is bridged.
+* **Version handshake.** On connect it reads the serve process's advertised
+  version and refuses on an incompatible major (:func:`check_version`) with a
+  clear message — never a raw wire error. Same-process (Phase 5) the versions
+  match and it is a no-op; the seam earns its keep under the Phase-8 bridge,
+  where a job may reach an older owner.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from importlib.metadata import PackageNotFoundError, version
+from typing import TYPE_CHECKING, Any
+
+from pydantic import BaseModel
+
+from a2kay import uds_transport
+from a2kay.spoke_auth import SPOKE_TOKEN_HEADER
+
+if TYPE_CHECKING:
+    from collections.abc import Coroutine
+
+# Python-quirked identity params → their MCP wire alias. ``type``/``id``/``format``
+# shadow builtins, so the routers name them ``type_``/``id_``/``format_`` and
+# expose the bare alias on the wire; only ``type_``/``id_`` reach loopback verbs.
+_ALIAS = {"type_": "type", "id_": "id", "format_": "format"}
+
+
+class JobSpokeError(RuntimeError):
+    """A spoke call failed — carries the verb's agent-facing prose, not a raw wire error."""
+
+
+class JobVersionError(RuntimeError):
+    """The serve process runs an a2kay major-incompatible with this job's client."""
+
+
+def check_version(client_version: str, server_version: str | None) -> None:
+    """Refuse a major-version-incompatible serve with a clear message.
+
+    A missing ``server_version`` is tolerated (we only fail on a *known*
+    incompatibility). Same major ⇒ compatible. This is the Invariant-A version
+    handshake: a job written against a different a2kay fails here with a clear
+    message, never a raw MCP/httpx traceback.
+    """
+    if server_version is None:
+        return
+    if client_version.split(".", maxsplit=1)[0] != server_version.split(".")[0]:
+        raise JobVersionError(
+            f"this job runs under a2kay {client_version} but the serve process is "
+            f"{server_version} (incompatible major version) — run the job under a "
+            f"matching a2kay or upgrade the serve process."
+        )
+
+
+class UdsSpokeClient:
+    """Sync ``invoke`` over an async FastMCP client on the internal UDS.
+
+    Lazily connects on first :meth:`invoke` (a job that never calls a verb pays
+    nothing), keeping one MCP session open on a dedicated event loop for the
+    client's lifetime. :meth:`close` tears the session + loop down.
+    """
+
+    def __init__(self, socket_path: str, token: str) -> None:
+        self._path = socket_path
+        self._token = token
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._client: Any = None
+
+    def _run(self, coro: Coroutine[Any, Any, Any]) -> Any:
+        assert self._loop is not None
+        return self._loop.run_until_complete(coro)
+
+    def _ensure(self) -> Any:
+        if self._client is None:
+            self._loop = asyncio.new_event_loop()
+            client = uds_transport.connect(self._path, headers={SPOKE_TOKEN_HEADER: self._token})
+            self._run(client.__aenter__())
+            self._client = client
+            check_version(_client_version(), _server_version(client))
+        return self._client
+
+    def invoke(self, name: str, **kwargs: Any) -> Any:
+        """Call verb ``name`` over the spoke; return its decoded result (a dict/list).
+
+        Maps ``type_``/``id_`` onto their wire aliases, then calls the tool. A
+        verb-raised typed error surfaces as :class:`JobSpokeError` carrying the
+        agent-facing prose (parity with a2kit's ``SpokeError``).
+        """
+        client = self._ensure()
+        args = {_ALIAS.get(k, k): v for k, v in kwargs.items()}
+        return self._run(self._call(client, name, args))
+
+    @staticmethod
+    async def _call(client: Any, name: str, args: dict[str, Any]) -> Any:
+        result = await client.call_tool(name, args, raise_on_error=False)
+        if getattr(result, "is_error", False):
+            prose = result.content[0].text if getattr(result, "content", None) else f"spoke call {name!r} failed"
+            raise JobSpokeError(prose)
+        return _decode(result)
+
+    def close(self) -> None:
+        """Close the MCP session + dedicated loop (idempotent)."""
+        if self._client is not None:
+            try:
+                self._run(self._client.__aexit__(None, None, None))
+            finally:
+                assert self._loop is not None
+                self._loop.close()
+                self._client = None
+                self._loop = None
+
+
+def _decode(result: Any) -> Any:
+    """The verb's JSON-native output, in the shape :func:`_rehydrate` expects.
+
+    FastMCP exposes a call result two ways: ``data`` (deserialized to the natural
+    Python object) and ``structured_content`` (the JSON dict). For a **model**
+    return, ``data`` is a reconstructed pydantic object — not the ``dict``
+    ``ctx``'s re-hydration needs — so use ``structured_content`` (the clean dict,
+    ``{field: value}``). For a **list** return, ``structured_content`` wraps it as
+    ``{"result": [...]}`` while ``data`` is the bare list — so prefer ``data``.
+    Net: return ``data`` unless it is a pydantic model, in which case the dict.
+    """
+    data = result.data
+    if isinstance(data, BaseModel):
+        return result.structured_content
+    return data
+
+
+def _client_version() -> str:
+    """This job's a2kay version — from installed dist metadata, NOT ``import a2kay``.
+
+    Importing the ``a2kay`` package here would pull ``a2kay.app`` (the composition
+    root) into the routers' dependency cone (jobsdk→spoke_client), breaking the
+    spine-isolation import contract. Reading dist metadata sidesteps that.
+    """
+    try:
+        return version("a2kay")
+    except PackageNotFoundError:  # pragma: no cover - always installed in practice
+        return "0.0.0"
+
+
+def _server_version(client: Any) -> str | None:
+    """The serve process's advertised version, if the handshake carried one."""
+    server_info = getattr(getattr(client, "initialize_result", None), "serverInfo", None)
+    return getattr(server_info, "version", None)
+
+
+__all__ = ["JobSpokeError", "JobVersionError", "UdsSpokeClient", "check_version"]

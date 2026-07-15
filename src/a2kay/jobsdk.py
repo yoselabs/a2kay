@@ -102,15 +102,14 @@ def _build_loopback_ctx(meta: dict, *, instance: str, vault_root: Path, config_r
 
     Returns ``(ctx, spoke)`` so the caller can close the connection after the run.
     """
-    import a2kit.spoke  # noqa: PLC0415
-
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
+    from a2kay.services.jobs.spoke_client import UdsSpokeClient  # noqa: PLC0415
 
     # ``ctx.llm`` stays local to the subprocess; resolving its provider needs only
     # the registry path from a cheap layout — NOT build_components, so no DB opens.
     layout = VaultLayout.resolve(instance, vault_root, config_root)
     llm = _resolve_llm(layout.registry_path, meta.get("needs") or [])
-    spoke = a2kit.spoke.client(os.environ[_SPOKE_UDS_ENV], os.environ[_SPOKE_TOKEN_ENV])
+    spoke = UdsSpokeClient(os.environ[_SPOKE_UDS_ENV], os.environ[_SPOKE_TOKEN_ENV])
     return LoopbackCtx(spoke=spoke, llm=llm), spoke
 
 

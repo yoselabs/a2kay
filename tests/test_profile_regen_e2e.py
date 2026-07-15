@@ -22,21 +22,17 @@ overlay (no longer a stub), the run was recorded, and the per-run lease revoked.
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import uvicorn
-from a2kit.packages.http import build_http_app
-from a2kit.packages.serve import _make_uds_socket
-from a2kit.runtime import build
-
-from a2kay.app import app_from_components, build_components
+from a2kay.app import build_components
 from a2kay.services import discovery
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
+from a2kay.uds_transport import serve_over_uds
+from tests._spoke_rig import spoke_app
 
 # Fires on a clock AND on profile.updated; writes a deterministic overlay (offline).
 _E2E_JOB = (
@@ -49,16 +45,10 @@ _E2E_JOB = (
 )
 
 
-@dataclass(frozen=True)
-class _ServeContext:
-    internal_uds: str | None
-    transport: str = "http"
-
-
-def test_profile_regen_fires_via_schedule_and_trigger_and_writes_the_overlay(tmp_path: Path, monkeypatch: Any) -> None:
+def test_profile_regen_fires_via_schedule_and_trigger_and_writes_the_overlay(
+    tmp_path: Path, short_sock_dir: Path, monkeypatch: Any
+) -> None:
     components = build_components("regen-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
-    app = app_from_components(components)
-    runtime = build(app)
     layout = components.layout
 
     layout.jobs_dir.mkdir(parents=True, exist_ok=True)
@@ -69,56 +59,41 @@ def test_profile_regen_fires_via_schedule_and_trigger_and_writes_the_overlay(tmp
     real_mint = components.leases.mint
     monkeypatch.setattr(components.leases, "mint", lambda **kw: minted.append(real_mint(**kw)) or minted[-1])
 
-    monkeypatch.chdir(tmp_path)
-    uds = "spoke.sock"
-    ctx = _ServeContext(internal_uds=uds)
+    # A short ABSOLUTE socket path (macOS 104-byte sun_path cap).
+    sock = str(short_sock_dir / "spoke.sock")
     history = RunHistoryStore.open(layout.runs_db)
 
     async def scenario() -> None:
         # The kernel must exist for the job to read and for `profile.updated` to fire.
         await components.entity_router.create(type_="profile", id_="me", frontmatter={"title": "Robin"})
 
-        spoke = build_http_app(runtime, auth_target="internal")
-        sock = _make_uds_socket(uds)
-        server = uvicorn.Server(uvicorn.Config(spoke, log_level="warning"))
-        serve_task = asyncio.create_task(server.serve(sockets=[sock]))
-        try:
-            async with runtime:
-                for _ in range(500):
-                    if server.started:
-                        break
-                    await asyncio.sleep(0.01)
-                assert server.started, "spoke uvicorn did not start"
+        async with serve_over_uds(spoke_app(components), sock) as uds:
+            spawner = JobSpawner(layout, components.leases)
+            scheduler = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds=uds)
+            unsubscribe = components.events.subscribe(scheduler.on_change)
+            try:
+                # --- schedule arm: a due job (no prior run) fires on tick ---------
+                await scheduler.tick()
+                await scheduler.drain()
+                assert minted, "the schedule arm never fired the job (no lease minted)"
 
-                spawner = JobSpawner(layout, components.leases)
-                scheduler = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds=ctx.internal_uds)
-                unsubscribe = components.events.subscribe(scheduler.on_change)
-                try:
-                    # --- schedule arm: a due job (no prior run) fires on tick ---------
-                    await scheduler.tick()
-                    await scheduler.drain()
-                    assert minted, "the schedule arm never fired the job (no lease minted)"
+                overlay = layout.vault_root / "Profile" / "me.distilled.md"
+                assert overlay.exists(), "schedule-fired job did not write the overlay through the core"
+                assert "DISTILLED OVERLAY" in overlay.read_text(encoding="utf-8")
 
-                    overlay = layout.vault_root / "Profile" / "me.distilled.md"
-                    assert overlay.exists(), "schedule-fired job did not write the overlay through the core"
-                    assert "DISTILLED OVERLAY" in overlay.read_text(encoding="utf-8")
+                # discovery now reads the real overlay, not the kernel.
+                user = discovery.user_section(layout)
+                assert user.source == "me.distilled.md"
+                assert "DISTILLED OVERLAY" in (user.text or "")
 
-                    # discovery now reads the real overlay, not the kernel.
-                    user = discovery.user_section(layout)
-                    assert user.source == "me.distilled.md"
-                    assert "DISTILLED OVERLAY" in (user.text or "")
-
-                    # --- trigger arm: a kernel update fires the same job -------------
-                    minted.clear()
-                    await components.entity_router.update(type_="profile", id_="me", frontmatter={"title": "Robin II"})
-                    await asyncio.sleep(0.1)  # let on_change discover + schedule
-                    await scheduler.drain()
-                    assert minted, "the trigger arm never fired the job on profile.updated"
-                finally:
-                    unsubscribe()
-        finally:
-            server.should_exit = True
-            await serve_task
+                # --- trigger arm: a kernel update fires the same job -------------
+                minted.clear()
+                await components.entity_router.update(type_="profile", id_="me", frontmatter={"title": "Robin II"})
+                await asyncio.sleep(0.1)  # let on_change discover + schedule
+                await scheduler.drain()
+                assert minted, "the trigger arm never fired the job on profile.updated"
+            finally:
+                unsubscribe()
 
     asyncio.run(scenario())
 

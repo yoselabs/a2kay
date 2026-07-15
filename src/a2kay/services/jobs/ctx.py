@@ -8,11 +8,12 @@ resolved lazily and only when the job declared ``needs: ["llm"]``.
 
 A job's ``ctx`` code is Python, so it uses the Python-quirked identity params
 ``type_``/``id_`` (``type``/``id`` shadow builtins; see the glossary Contexts
-rule). Both backends bind by Python name: :class:`JobContext` (direct) calls the
-async routers whose classifier param is ``type_``/``id_``, and :class:`LoopbackCtx`
-posts ``type_``/``id_`` to a2kit's internal ``api`` (HTTP) spoke, which binds each
-verb param by its Python name (the wire ``Field(alias="type")`` is honored only on
-the agent-facing MCP surface, not on this internal transport).
+rule). :class:`JobContext` (direct) calls the async routers whose classifier
+param is ``type_``/``id_`` by Python name. :class:`LoopbackCtx` forwards the same
+``type_``/``id_`` to its :class:`SpokeClient`, whose UDS implementation
+(:class:`~a2kay.services.jobs.spoke_client.UdsSpokeClient`) maps them onto the
+verbs' MCP wire aliases (``type``/``id``) — the one place that quirk is bridged,
+so ``ctx`` and its callers stay in Python names throughout.
 """
 
 from __future__ import annotations
@@ -117,7 +118,12 @@ class JobContext:
 
 
 class SpokeClient(Protocol):
-    """The slice of ``a2kit.spoke.SpokeClient`` LoopbackCtx depends on."""
+    """The transport slice :class:`LoopbackCtx` depends on (a2kay-owned).
+
+    Implemented by :class:`~a2kay.services.jobs.spoke_client.UdsSpokeClient`; a
+    fake stands in for unit tests. ``invoke`` maps a canonical verb name +
+    Python-name kwargs to a call over the internal spoke.
+    """
 
     def invoke(self, name: str, **kwargs: Any) -> Any: ...
 
@@ -165,18 +171,15 @@ class LoopbackGraphFacade:
 
 class LoopbackCtx:
     """What a loopback job sees: the same surface as :class:`JobContext`, but each
-    read/write invokes the matching canonical verb over a2kit's internal spoke,
-    so writes funnel back through the one single-writer core (no second DB open).
+    read/write invokes the matching canonical verb over a2kay's internal spoke
+    (MCP over a Unix socket), so writes funnel back through the one single-writer
+    core (no second DB open).
 
-    The spoke posts to a2kit's ``api`` (HTTP) surface, which binds each verb param
-    by its **Python** name — the ``Field(alias="type")`` OKF alias is honored only
-    on the agent-facing MCP surface, not on this internal transport. So the Python
-    identity params ``type_``/``id_`` are passed to the spoke by their Python name,
-    exactly as :class:`JobContext` does for the direct Python routers.
-
-    ``invoke`` is synchronous (httpx.Client), which matches v0.1 sync jobs — no
-    ``asyncio.run`` wrapping (unlike JobContext, which drives the async routers).
-    ``ctx.llm`` stays local to the subprocess: heavy compute does not loop back.
+    The ctx passes the Python identity params ``type_``/``id_`` to the spoke
+    unchanged; the UDS :class:`SpokeClient` maps them onto the verbs' wire aliases
+    (``type``/``id``). ``invoke`` is synchronous (a sync facade over an async
+    FastMCP client), matching v0.1 sync jobs. ``ctx.llm`` stays local to the
+    subprocess: heavy compute does not loop back.
     """
 
     def __init__(self, *, spoke: SpokeClient, llm: LLMAdapter | None = None) -> None:

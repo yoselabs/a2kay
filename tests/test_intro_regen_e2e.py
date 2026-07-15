@@ -18,21 +18,17 @@ recorded, and the per-run lease revoked.
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import uvicorn
-from a2kit.packages.http import build_http_app
-from a2kit.packages.serve import _make_uds_socket
-from a2kit.runtime import build
-
-from a2kay.app import app_from_components, build_components
+from a2kay.app import build_components
 from a2kay.services import discovery
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
+from a2kay.uds_transport import serve_over_uds
+from tests._spoke_rig import spoke_app
 
 # Schedule-only (no triggers); writes a deterministic context overlay (offline).
 _E2E_JOB = (
@@ -44,16 +40,8 @@ _E2E_JOB = (
 )
 
 
-@dataclass(frozen=True)
-class _ServeContext:
-    internal_uds: str | None
-    transport: str = "http"
-
-
-def test_intro_regen_fires_on_schedule_and_writes_the_context_overlay(tmp_path: Path, monkeypatch: Any) -> None:
+def test_intro_regen_fires_on_schedule_and_writes_the_context_overlay(tmp_path: Path, short_sock_dir: Path, monkeypatch: Any) -> None:
     components = build_components("intro-regen-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
-    app = app_from_components(components)
-    runtime = build(app)
     layout = components.layout
 
     layout.jobs_dir.mkdir(parents=True, exist_ok=True)
@@ -64,42 +52,27 @@ def test_intro_regen_fires_on_schedule_and_writes_the_context_overlay(tmp_path: 
     real_mint = components.leases.mint
     monkeypatch.setattr(components.leases, "mint", lambda **kw: minted.append(real_mint(**kw)) or minted[-1])
 
-    monkeypatch.chdir(tmp_path)
-    uds = "spoke.sock"
-    ctx = _ServeContext(internal_uds=uds)
+    # A short ABSOLUTE socket path (macOS 104-byte sun_path cap).
+    sock = str(short_sock_dir / "spoke.sock")
     history = RunHistoryStore.open(layout.runs_db)
 
     async def scenario() -> None:
-        spoke = build_http_app(runtime, auth_target="internal")
-        sock = _make_uds_socket(uds)
-        server = uvicorn.Server(uvicorn.Config(spoke, log_level="warning"))
-        serve_task = asyncio.create_task(server.serve(sockets=[sock]))
-        try:
-            async with runtime:
-                for _ in range(500):
-                    if server.started:
-                        break
-                    await asyncio.sleep(0.01)
-                assert server.started, "spoke uvicorn did not start"
+        async with serve_over_uds(spoke_app(components), sock) as uds:
+            spawner = JobSpawner(layout, components.leases)
+            scheduler = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds=uds)
+            # A due job (no prior run) fires on tick; its write funnels through the core.
+            await scheduler.tick()
+            await scheduler.drain()
+            assert minted, "the schedule arm never fired the job (no lease minted)"
 
-                spawner = JobSpawner(layout, components.leases)
-                scheduler = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds=ctx.internal_uds)
-                # A due job (no prior run) fires on tick; its write funnels through the core.
-                await scheduler.tick()
-                await scheduler.drain()
-                assert minted, "the schedule arm never fired the job (no lease minted)"
+            overlay = layout.context_distilled_path
+            assert overlay.exists(), "scheduled job did not write the context overlay through the core"
+            assert "ACTIVE CONTEXT" in overlay.read_text(encoding="utf-8")
 
-                overlay = layout.context_distilled_path
-                assert overlay.exists(), "scheduled job did not write the context overlay through the core"
-                assert "ACTIVE CONTEXT" in overlay.read_text(encoding="utf-8")
-
-                # discovery's memory section now serves the real overlay (was None).
-                memory = discovery.memory_section(layout, components.graph)
-                assert memory.context is not None
-                assert "ACTIVE CONTEXT" in memory.context
-        finally:
-            server.should_exit = True
-            await serve_task
+            # discovery's memory section now serves the real overlay (was None).
+            memory = discovery.memory_section(layout, components.graph)
+            assert memory.context is not None
+            assert "ACTIVE CONTEXT" in memory.context
 
     asyncio.run(scenario())
 

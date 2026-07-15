@@ -13,9 +13,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-import a2kit.spoke as spoke_mod
-
 import a2kay.app as app_mod
+import a2kay.services.jobs.spoke_client as spoke_client_mod
 from a2kay import jobsdk
 from a2kay.services.jobs.ctx import JobContext, LoopbackCtx
 
@@ -49,10 +48,9 @@ def test_loopback_mode_builds_loopbackctx_without_opening_stores(tmp_path: Path,
 
         def close(self) -> None: ...
 
-    def _fake_client(sock: str, token: str) -> _FakeSpokeClient:
-        return _FakeSpokeClient(sock, token)
-
-    monkeypatch.setattr(spoke_mod, "client", _fake_client)
+    # The loopback ctx now builds a UdsSpokeClient (was a2kit.spoke.client); patch
+    # the symbol where jobsdk imports it (lazily, inside _build_loopback_ctx).
+    monkeypatch.setattr(spoke_client_mod, "UdsSpokeClient", _FakeSpokeClient)
 
     monkeypatch.setenv("A2KAY_VAULT", str(tmp_path / "vault"))
     monkeypatch.setenv("A2KAY_SPOKE_UDS", "spoke.sock")

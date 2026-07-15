@@ -17,20 +17,16 @@ per-run lease revoked.
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import uvicorn
-from a2kit.packages.http import build_http_app
-from a2kit.packages.serve import _make_uds_socket
-from a2kit.runtime import build
-
-from a2kay.app import app_from_components, build_components
+from a2kay.app import build_components
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
+from a2kay.uds_transport import serve_over_uds
+from tests._spoke_rig import spoke_app
 
 # Triggered by a note.created; writes a project (distinct kind → no self-trigger).
 _TRIGGERED_JOB = (
@@ -42,16 +38,8 @@ _TRIGGERED_JOB = (
 )
 
 
-@dataclass(frozen=True)
-class _ServeContext:
-    internal_uds: str | None
-    transport: str = "http"
-
-
-def test_a_committed_write_fires_a_triggered_job_through_the_spoke(tmp_path: Path, monkeypatch: Any) -> None:
+def test_a_committed_write_fires_a_triggered_job_through_the_spoke(tmp_path: Path, short_sock_dir: Path, monkeypatch: Any) -> None:
     components = build_components("events-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-    app = app_from_components(components)
-    runtime = build(app)
     layout = components.layout
 
     layout.jobs_dir.mkdir(parents=True, exist_ok=True)
@@ -62,41 +50,25 @@ def test_a_committed_write_fires_a_triggered_job_through_the_spoke(tmp_path: Pat
     real_mint = components.leases.mint
     monkeypatch.setattr(components.leases, "mint", lambda **kw: minted.append(real_mint(**kw)) or minted[-1])
 
-    monkeypatch.chdir(tmp_path)
-    uds = "spoke.sock"
-    ctx = _ServeContext(internal_uds=uds)
+    sock = str(short_sock_dir / "spoke.sock")
     history = RunHistoryStore.open(layout.runs_db)
 
     async def scenario() -> None:
-        spoke = build_http_app(runtime, auth_target="internal")
-        sock = _make_uds_socket(uds)
-        server = uvicorn.Server(uvicorn.Config(spoke, log_level="warning"))
-        serve_task = asyncio.create_task(server.serve(sockets=[sock]))
-        try:
-            async with runtime:
-                for _ in range(500):
-                    if server.started:
-                        break
-                    await asyncio.sleep(0.01)
-                assert server.started, "spoke uvicorn did not start"
+        async with serve_over_uds(spoke_app(components), sock) as uds:
+            spawner = JobSpawner(layout, components.leases)
+            scheduler = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds=uds)
+            unsubscribe = components.events.subscribe(scheduler.on_change)
+            try:
+                # A committed write publishes note.created → dispatcher fires on-note.
+                await components.entity_router.create(type_="note", slug="trigger-note", frontmatter={"title": "Trigger"})
+                await asyncio.sleep(0.1)  # let on_change's handler discover + schedule
+                await scheduler.drain()
+            finally:
+                unsubscribe()
 
-                spawner = JobSpawner(layout, components.leases)
-                scheduler = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_uds=ctx.internal_uds)
-                unsubscribe = components.events.subscribe(scheduler.on_change)
-                try:
-                    # A committed write publishes note.created → dispatcher fires on-note.
-                    await components.entity_router.create(type_="note", slug="trigger-note", frontmatter={"title": "Trigger"})
-                    await asyncio.sleep(0.1)  # let on_change's handler discover + schedule
-                    await scheduler.drain()
-                finally:
-                    unsubscribe()
-
-                # The triggered job's write landed in the core (parent read).
-                read = await components.entity_router.read(type_="project", id_="779")
-                assert read.frontmatter["title"] == "From Trigger"
-        finally:
-            server.should_exit = True
-            await serve_task
+            # The triggered job's write landed in the core (parent read).
+            read = await components.entity_router.read(type_="project", id_="779")
+            assert read.frontmatter["title"] == "From Trigger"
 
     asyncio.run(scenario())
 

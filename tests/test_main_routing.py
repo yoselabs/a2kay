@@ -1,8 +1,9 @@
-"""Phase 4 flip: `main()` routes a plain `serve` to a2kay's FastMCP path.
+"""serve routing: `main()` sends every `serve` to a2kay's FastMCP path.
 
-The public MCP listener is served by a2kay's own FastMCP serve; every other
-command — and `serve --internal-uds` (spoke, Phase 5) — falls through to the
-a2kit App path. These pin the routing predicate that makes that split.
+The public MCP listener (Phase 4) AND the co-resident internal spoke (Phase 5)
+are now served by a2kay's own FastMCP serve — so `serve --internal-uds` routes
+to FastMCP too. Only non-`serve` commands fall through to the a2kit App path
+(CLI is Phase 6). These pin the routing predicate that makes that split.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ def test_non_serve_commands_stay_on_a2kit() -> None:
     assert _routes_to_fastmcp_serve(["--help"]) is False
 
 
-def test_serve_with_internal_uds_stays_on_a2kit() -> None:
-    """The spoke's UDS transport is re-homed off a2kit in Phase 5, not yet here."""
-    assert _routes_to_fastmcp_serve(["serve", "--internal-uds", "/tmp/x.sock"]) is False
-    assert _routes_to_fastmcp_serve(["serve", "--internal-uds=/tmp/x.sock"]) is False
+def test_serve_with_internal_uds_routes_to_fastmcp() -> None:
+    """Phase 5 re-homed the spoke off a2kit, so serve --internal-uds is FastMCP's now."""
+    assert _routes_to_fastmcp_serve(["serve", "--internal-uds", "/tmp/x.sock"]) is True
+    assert _routes_to_fastmcp_serve(["serve", "--internal-uds=/tmp/x.sock"]) is True
