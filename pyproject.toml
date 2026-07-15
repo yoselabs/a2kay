@@ -48,6 +48,15 @@ dev = [
     "pytest-cov>=5,<7",
     "ruff>=0.7,<1",
     "ty>=0.0.1a8",
+    # Architectural import-layering enforcement (replaces a2kit's structural lint
+    # in the make-check DoD; sunset-a2kit-dependency Phase 1). The a2kit `lint`
+    # rules that ran on a2kay were a2kit-DSL-structural (surface manifests, the
+    # typed-extras namespace, a2kit's OWN package layer DAG) — they die with the
+    # App and had no a2kay-specific intent to port. What survives is a2kay's own
+    # layering (core < services < routers < app), which a2kit never actually
+    # enforced here (its layer manifest only covers `a2kit.*`). import-linter
+    # now enforces it as a genuine improvement. See `[tool.importlinter]`.
+    "import-linter>=2.0,<3",
 ]
 
 [build-system]
@@ -117,3 +126,40 @@ branch = false
 
 [tool.coverage.report]
 exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "raise NotImplementedError"]
+
+# Architectural layering — the internal import DAG for a2kay (sunset Phase 1).
+# a2kit's structural lint claimed a layer DAG but never enforced one on a2kay (its
+# manifest resolved every a2kay module to no-unit). These forbidden contracts
+# encode the invariants that actually HOLD and matter most for the sunset:
+#
+#  1. Spine isolation — no `core` or `routers` module imports the composition root
+#     `a2kay.app`. This is what makes the strangler safe: build_components stays the
+#     one composition root, and swapping the App spine touches no verb/substrate
+#     code (see the fastmcp-native-composition spec's "one composition root").
+#  2. Substrate below the surface — `core` never imports `routers` (the verb layer
+#     sits above the substrate, not beside it).
+#
+# `services` legitimately reaches the app via the jobsdk subprocess bridge
+# (runner → jobsdk → app), and `core.layout`/`core.audit_middleware` reach a couple
+# of `services` stores — those crossings are real and out of scope for Phase 1
+# (reconcile, don't refactor). Entry/composition modules (jobsdk, cli, __main__,
+# __init__) import the spine by design.
+[tool.importlinter]
+root_package = "a2kay"
+
+[[tool.importlinter.contracts]]
+name = "spine isolation: core & routers never import the composition root (a2kay.app)"
+type = "forbidden"
+source_modules = ["a2kay.core", "a2kay.routers"]
+forbidden_modules = ["a2kay.app"]
+# The one sanctioned edge: jobsdk lazily imports build_components inside a function
+# to break the app→jobs→jobsdk cycle (PLC0415). Ignoring it keeps the DIRECT
+# invariant (no core/routers module imports the spine) enforceable without tripping
+# on the deliberate subprocess bridge that routers.admin reaches transitively.
+ignore_imports = ["a2kay.jobsdk -> a2kay.app"]
+
+[[tool.importlinter.contracts]]
+name = "substrate below the surface: core never imports routers"
+type = "forbidden"
+source_modules = ["a2kay.core"]
+forbidden_modules = ["a2kay.routers"]

@@ -1,4 +1,4 @@
-.PHONY: bootstrap test cov lint typecheck a2lint check clean dev
+.PHONY: bootstrap test cov lint format typecheck archlint check clean dev
 
 bootstrap:
 	uv sync
@@ -25,25 +25,20 @@ format:
 typecheck:
 	uv run ty check src
 
-# a2kit's own architectural lint. Three static codes are disabled with reasons
-# (a2kit's AK### codes can't be inline-`# noqa`'d — ruff's parser rejects them).
-# NOTE: a2kit 0.43 removed the legacy A2K### code aliases — these are the new
-# spellings (A2K008→AK008, A2K017→AK017, A2K-NO-DICT-STR-ANY→AK214):
-#   AK008  — `read` is our spec-mandated entity verb; it collides only
-#            with a2kit's built-in capability NAME, not behavior.
-#   AK017  — `edge_filter` is a plain list, not a Lazy resource.
-#   AK214  — frontmatter / audit-args dicts are arbitrary by contract.
-# Rego allowlists (upper-bound, body-dup, name-collision, GHA vendors) live in
-# policies/data.json with per-entry reasons.
-a2lint:
-	uv run a2kit lint static src/a2kay --disabled AK008 --disabled AK017 --disabled AK214
-	uv run a2kit lint rego src/a2kay
-	uv run a2kit lint runtime --import "a2kay.app:build_app"
+# Architectural layering lint (import-linter). Replaces a2kit's structural lint in
+# the DoD (sunset-a2kit-dependency Phase 1). a2kit's AK### rules on a2kay were
+# a2kit-DSL-structural (surface manifests, typed-extras namespace, a2kit's own
+# package layer DAG) — they die with the App and had no a2kay-specific intent to
+# port. What survives is a2kay's own import layering, enforced in `pyproject.toml`
+# `[tool.importlinter]`: core & routers never import the composition root, and core
+# stays below the verb surface. Config-driven, so no inline suppressions needed.
+archlint:
+	uv run lint-imports
 
 # Definition of Done — the full gate across the whole codebase, no carve-outs.
-# ruff (lint + format) + ty + a2kit's architectural lint + the test suite must
+# ruff (lint + format) + ty + the architectural import lint + the test suite must
 # all pass. See AGENTS.md.
-check: lint typecheck a2lint test
+check: lint typecheck archlint test
 
 clean:
 	rm -rf .pytest_cache .ruff_cache .ty_cache .coverage htmlcov dist build

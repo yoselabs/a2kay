@@ -19,10 +19,19 @@ whole program: `grep -r a2kit src/a2kay` returns nothing.
 
 ## 1. Retire the a2kit lint Definition-of-Done (own change, spine untouched)
 
-- [ ] 1.1 Test-first: encode the survivable `AK###` intent as ruff + import-linter
-  rules (the verb-DSL rules die with the DSL; keep layer/import/purity intent).
-- [ ] 1.2 Replace the three `a2kit lint` Makefile `a2lint` invocations; `make check`
-  green with no `a2kit lint`. a2kit still imported by prod code — that's Phase 7.
+- [x] 1.1 Encode the survivable intent as import-linter contracts. **Finding:** the
+  three `a2kit lint` invocations enforced almost nothing a2kay-specific — `static`'s
+  rules are a2kit-DSL-structural (surface manifests, DI-factory patterns, the
+  typed-extras namespace), the layer DAG (AK200) resolved every a2kay module to
+  no-unit (its manifest only covers `a2kit.*`), AK214 was disabled, and `rego`/`runtime`
+  introspect the a2kit App. All die with the App. The genuine survivable intent is
+  a2kay's OWN layering, which a2kit never enforced here → encoded in
+  `pyproject.toml` `[tool.importlinter]`: (1) spine isolation — `core`/`routers` never
+  import `a2kay.app` (protects the strangler: build_components stays the one root);
+  (2) `core` never imports `routers`. Both KEPT.
+- [x] 1.2 Replaced the `a2lint` Makefile target with `archlint` (`lint-imports`);
+  `check: lint typecheck archlint test`, zero `a2kit lint` in the Makefile. a2kit still
+  imported by prod code — that's Phase 7. (import-linter added to the dev group.)
 
 ## 2. Ship the wire shelf packages (`lean-wire` / `page-tsv` / `mcp-result-wire`)
 
