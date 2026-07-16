@@ -68,7 +68,10 @@ whole program: `grep -r a2kit src/a2kay` returns nothing.
   `isinstance(exc, AppError)` against the a2kit-repo AppError, so a shelf-AppError subclass would
   break the error-envelope mapping (Invariant B). → **author on the worktree now; do the a2kay
   repoint only once a2kay owns its own error→ToolResult middleware (during/after Phase 3).**
-  a2kay's only a2effect import site: `core/typed_errors.py:18`.
+  a2kay's a2effect import sites: `core/typed_errors.py:18` AND `fastmcp_server.py:26` (the
+  latter added in Phase 3 — the task text above was stale; **both flip together in Phase 7**,
+  after the App/CLI path is gone, per the 2026-07-16 planning pass in `design.md`). The middleware
+  hazard is now RESOLVED: `_error_wrap` (FastMCP path) already owns the error→ToolResult render.
 
 ## 3. Strangle the spine — FastMCP path beside the App path
 
@@ -218,14 +221,40 @@ that the App pipeline runs? If so, replicate that translation in `mcp_error_wrap
 
 ## 6. Migrate the CLI
 
-- [ ] 6.1 Test-first: port `test_cli_parity` onto the FastMCP-native CLI path
-  (`fastmcp generate-cli` / a thin verb→CLI adapter over the registry).
-- [ ] 6.2 Flip the CLI entrypoint; drop `a2kit.packages.cli`.
+> Refined by the 2026-07-16 planning pass (`design.md` → "Phase 6-7 execution plan"). The 3-axis
+> audit found the native CLI is medium/bounded: derivation is ~15 lines, error-envelope + wire
+> format already exist (`_error_wrap` + shelf `page-tsv`), and `migrate.py` is the argparse
+> template. The one real build is pydantic-`Field`→CLI-flag arg-parsing.
+
+- [ ] 6a.1 **Native verb derivation.** a2kay-owned marker + derivation reproducing the only three
+  fields the native path reads — `name` (`override or f"{slug}_{leaf}"`), `expose`
+  (surfaces-tuple ∖ `cli`), bound `fn` — over the routers' existing `tools=` tuples. Repoint
+  `fastmcp_server._descriptors_for` off `a2kit._build_descriptors`. Green (decorators still present).
+- [ ] 6b.1 Re-spec `test_cli_parity` as an existence/surface check over a2kay's **own** registry
+  (not `app.tools()`): every expected verb present with its canonical name; admin CLI-only
+  (`expose==()`) except `sync`; frozen-twelve on `mcp`; canonical-name uniqueness enforced;
+  typed-error `kind`→exit-code preserved. Keep `migration/test_cli.py`'s `main(argv)->int` shape.
+- [ ] 6b.2 Native argparse CLI over `build_components()`: sub-parser per `router.slug`, one command
+  per verb, flags off the pydantic-`Field` signature (**honor `Field(alias=)` → `--type`/`--id`**,
+  a deliberate change from a2kit's `--type-`), `asyncio.run` the bound method, render via shelf
+  `page-tsv.format_response` (type-routed) with a `--json` raw escape hatch, map `AppError.kind`
+  → exit code. Drop the `schema`/`list-tools` introspection commands for v1. Framework: **argparse**.
+- [ ] 6c.1 Flip `__main__` off `a2kit.run(app)` onto the native CLI; drop `a2kit.packages.cli`. Green.
 
 ## 7. Delete the spine + evict a2kit
 
-- [ ] 7.1 Strip the 45 `@a2kit.read/write/list_` decorators + `surfaces=`/projection
-  metadata; move projection onto the inline middleware config.
+> Ordered by the 2026-07-16 planning pass. The 45-decorator swap is mechanical once 6a's native
+> derivation reads a2kay's own marker. The a2effect import flip (constraint 2) is safe here because
+> Phase 6 removed the a2kit App/CLI dispatch — nothing does `isinstance(exc, a2kit-repo AppError)`.
+
+- [ ] 7.1 Swap the 45 `@a2kit.read/write/list_` decorators to the a2kay-owned marker (1:1: verb-kind
+  + `surfaces=` + name-override); the native derivation (6a) already reads it. Decide the `list_`
+  `list[T]`-return check: keep as a native assertion or drop (a2kay never trips it).
+- [ ] 7.1b Re-home `Principal` (`leases.py:24` `from a2kit.packages.context`) → an a2kay-owned
+  4-field dataclass; flip the two a2effect imports (`typed_errors.py:18`, `fastmcp_server.py:26`)
+  to the shelf a2effect (cut in Phase 2a); delete the ~10 comment/docstring a2kit residue sites.
+  Decide the `$XDG/a2kit` ontology path (`ontology_store.py:64-65`): keep for install-compat or
+  rename + migrate — NOT a blind rename.
 - [ ] 7.2 Delete `app_from_components` / the `a2kit.App` path.
 - [ ] 7.3 Remove a2kit from `pyproject.toml` + `Makefile`. Cut the shelf tags and pin them:
   `lean-wire`/`page-tsv`/`mcp-result-wire` (wire), `scoped-log` (telemetry), and **extract

@@ -296,3 +296,70 @@ spine.** That seam is what makes this a boring migration.
   composition root (enforced by test).
 - **Bundle the bridge into the migration.** Rejected: new capability + concurrency
   hazards; migrate 1:1 first so failures are attributable.
+
+## Phase 6-7 execution plan (2026-07-16 planning pass)
+
+A three-axis read-only audit (decorator/derivation · CLI runtime · types/errors/deps) mapped the
+*exact* remaining a2kit coupling before writing the final-eviction code. Headline: the surface is
+**concentrated and mostly trivial**, not the ~30-file scatter the fitness grep implies.
+
+### The coupling, fully mapped
+
+| Kind | Sites | Weight | Replacement |
+| --- | --- | --- | --- |
+| **CLI runtime** | `__main__.py:145` `a2kit.run(app)` — the LAST `a2kit.App` consumer | **medium (the real build)** | native argparse verb-CLI over `build_components()` |
+| **Verb derivation** | `fastmcp_server.py` `_build_descriptors` (reads only `name`/`expose`/`fn`) | **~15 lines** | a2kay-owned derivation (name = `override or f"{slug}_{leaf}"`; expose = surfaces-tuple ∖ `cli`) |
+| **Decorators** | 45 `@a2kit.read/write/list_` across 6 routers — stamp name + `surfaces=` | **1:1 swap** | a2kay-owned marker recording (verb-kind, surfaces, name-override) |
+| **a2effect `AppError`** | `typed_errors.py:18`, `fastmcp_server.py:26` (vendored *inside* a2kit repo) | **prerequisite (Phase 2a)** | promote a2effect whole → shelf; flip both sites together |
+| **`Principal`** | `leases.py:24` `from a2kit.packages.context` (4 fields) | **trivial** | a2kay-owned dataclass |
+| **`$XDG/a2kit` path** | `ontology_store.py:64-65` (string literal) | **data-migration decision** | keep `a2kit/` for install compat, or rename + migrate — decide explicitly, don't rename blind |
+| **Comment/docstring residue** | ~10 files (`responses.py`, `write_guard.py`, `surface.py`, …) | **zero runtime** | delete on sight; the fitness grep flags them |
+
+### Sequencing constraints (the non-obvious ones)
+
+1. **a2effect before the final cut.** a2kay's whole typed-error hierarchy subclasses `AppError`,
+   which ships from inside a2kit. `grep a2kit src/a2kay == empty` is impossible while that base
+   lives in the a2kit repo → **Phase 2a is a hard prerequisite for Phase 7**.
+2. **The recursion hazard is real but time-boxed.** a2kit's App dispatch does
+   `isinstance(exc, a2kit-repo AppError)`. If a2kay flips `typed_errors` to a *shelf* `AppError`
+   (a different class object) **while the a2kit App/CLI path still exists**, that isinstance fails
+   and the frozen error envelope (Invariant B) silently breaks. Resolution: **flip the a2effect
+   import sites only AFTER Phase 6 removes `a2kit.run` / the App path** — at which point no code
+   routes through a2kit dispatch. The FastMCP path already owns rendering (`_error_wrap` →
+   `to_envelope_dict()`), so it is self-consistent under either class.
+3. **Native derivation before the decorator strip.** Build the a2kay-owned marker + derivation
+   FIRST and repoint `fastmcp_server._descriptors_for` onto it (a green step, decorators still
+   present). THEN the 45-decorator swap is a mechanical 1:1 that the already-native derivation
+   reads. This keeps the CLI build (Phase 6) from hard-depending on `_build_descriptors` (which
+   Agent B flagged: a CLI that leans on a2kit's descriptor machinery cannot survive Phase 7).
+
+### Refined phase order
+
+- **Phase 2a — Promote a2effect to the shelf.** Author verbatim on the shelf worktree, cut tag.
+  Do *not* flip a2kay imports yet (constraint 2). Own change.
+- **Phase 6 — Native CLI + native derivation.**
+  - **6a** a2kay-owned verb marker + derivation (`name`/`surfaces`/`fn`); repoint
+    `fastmcp_server` off `_build_descriptors`. Green.
+  - **6b** native argparse CLI over `build_components()`: sub-parser per `router.slug`, one command
+    per verb, flags from the pydantic-`Field` signature, `asyncio.run` the bound method, render via
+    the shelf `page-tsv.format_response`, map `AppError.kind`→exit code. Re-spec `test_cli_parity`
+    as an existence/surface check over a2kay's own registry (not `app.tools()`); keep
+    `migration/test_cli.py`'s `main(argv)->int` shape as the testing template.
+  - **6c** flip `__main__` off `a2kit.run`; drop `a2kit.packages.cli`. Green.
+- **Phase 7 — Strip + evict.** Swap the 45 decorators to the native marker; delete
+  `app_from_components` / the `a2kit.App` path; re-home `Principal`; flip the two a2effect imports to
+  the shelf; delete comment residue; remove `a2kit` from `pyproject`/`Makefile`; cut+pin the shelf
+  tags (`lean-wire`/`page-tsv`/`mcp-result-wire`/`scoped-log`) and extract `uds_transport` →
+  `packages/uds-transport`. **Fitness: `grep a2kit src/a2kay` empty.**
+
+### Decisions to lock before 6b (recommendations)
+
+- **CLI framework → argparse** (stdlib, already the `migrate.py`/`precommit.py` pattern). Bonus: lets
+  the `typer>=0.25` override — kept only for a2kit-CLI coexistence — eventually drop.
+- **`Field(alias=)` on the CLI → honor the alias** (`--type`/`--id`, matching the wire), *changing*
+  today's a2kit-CLI behavior which ignores it (`--type-`/`--id-`). Cleaner UX; the CLI has no
+  established external scripting contract to protect. Flag if that assumption is wrong.
+- **Introspection commands (`schema`/`list-tools`/`--schema`) → drop for v1.** Lean native CLI;
+  re-add only if an operator workflow needs them.
+- **Output default → type-routed** (`page-tsv` for `Page[T]`/`list[T]`, JSON otherwise) with a
+  `--json` raw escape hatch and the `kind`→exit-code contract preserved.
