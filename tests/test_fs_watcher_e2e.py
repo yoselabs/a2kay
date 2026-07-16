@@ -33,7 +33,7 @@ def test_fs_watcher_reconciles_an_out_of_band_edit(tmp_path: Path) -> None:
         seen.clear()  # drop the create event; we only care about the out-of-band edit
 
         service = make_fs_watcher_service(components, debounce_ms=200)
-        svc_task = asyncio.create_task(service(SimpleNamespace(internal_uds=None, transport="http")))
+        svc_task = asyncio.create_task(service(SimpleNamespace(internal_url=None, transport="http")))
         try:
             await asyncio.sleep(0.4)  # let watchfiles establish the watch before we edit
 
@@ -67,7 +67,7 @@ def test_fs_watcher_service_is_inert_shape_without_edits(tmp_path: Path) -> None
 
     async def scenario() -> None:
         service = make_fs_watcher_service(components, debounce_ms=200)
-        svc_task = asyncio.create_task(service(SimpleNamespace(internal_uds=None, transport="http")))
+        svc_task = asyncio.create_task(service(SimpleNamespace(internal_url=None, transport="http")))
         await asyncio.sleep(0.8)  # quiet vault, no edits
         svc_task.cancel()
         with contextlib.suppress(asyncio.CancelledError):

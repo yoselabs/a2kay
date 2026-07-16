@@ -147,6 +147,6 @@ def test_serve_services_ordered_job_trigger_then_fs_watcher(tmp_path: Path) -> N
     app = app_from_components(c)
     services = list(type(app).serve_services)
     assert len(services) == 2
-    # job-trigger gates on the spoke: with no internal_uds it returns immediately.
+    # job-trigger gates on the spoke: with no internal_url it returns immediately.
     # (Identity of the first service is asserted behaviourally, not by closure name.)
     assert all(callable(s) for s in services)

@@ -23,6 +23,7 @@ Two wire facts it owns (both proven by the Phase-5 spike):
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from importlib.metadata import PackageNotFoundError, version
 from typing import TYPE_CHECKING, Any
 
@@ -33,6 +34,16 @@ from a2kay.spoke_auth import SPOKE_TOKEN_HEADER
 
 if TYPE_CHECKING:
     from collections.abc import Coroutine
+
+# Opening the MCP session (connect + ``initialize`` handshake) over the loopback
+# spoke is sub-millisecond in the happy path. Under a burst of concurrent job
+# dispatches, though, the mcp/anyio streamable-http ``__aenter__`` handshake can
+# rarely wedge — the client's loop parks in ``select`` awaiting a reply that never
+# arrives, and a job with no connect timeout hangs forever (it took down the whole
+# test suite). A stalled handshake is unrecoverable on that loop, so we BOUND each
+# attempt and RETRY on a fresh loop + client; a one-shot race clears on the retry.
+_CONNECT_TIMEOUT_S = 10.0
+_CONNECT_ATTEMPTS = 3
 
 # Python-quirked identity params → their MCP wire alias. ``type``/``id``/``format``
 # shadow builtins, so the routers name them ``type_``/``id_``/``format_`` and
@@ -85,13 +96,28 @@ class SpokeClient:
         return self._loop.run_until_complete(coro)
 
     def _ensure(self) -> Any:
-        if self._client is None:
-            self._loop = asyncio.new_event_loop()
+        if self._client is not None:
+            return self._client
+        last: BaseException | None = None
+        for _ in range(_CONNECT_ATTEMPTS):
+            loop = asyncio.new_event_loop()
             client = net_transport.connect(self._url, headers={SPOKE_TOKEN_HEADER: self._token})
-            self._run(client.__aenter__())
+            try:
+                loop.run_until_complete(asyncio.wait_for(client.__aenter__(), _CONNECT_TIMEOUT_S))
+            except BaseException as exc:  # a stalled handshake must not wedge the job; retry fresh
+                last = exc
+                # The half-open client/loop is unrecoverable — abandon both and retry clean.
+                with contextlib.suppress(BaseException):
+                    loop.close()
+                continue
+            self._loop = loop
             self._client = client
             check_version(_client_version(), _server_version(client))
-        return self._client
+            return self._client
+        raise JobSpokeError(
+            f"could not open the a2kay spoke session at {self._url} after "
+            f"{_CONNECT_ATTEMPTS} attempts ({_CONNECT_TIMEOUT_S:g}s each): {last}"
+        )
 
     def invoke(self, name: str, **kwargs: Any) -> Any:
         """Call verb ``name`` over the spoke; return its decoded result (a dict/list).

@@ -43,12 +43,35 @@
   Invariant D) is the existing serve-lifespan behavior (preserved from Phase 4/5) and is
   exercised by the new e2e's lifespan teardown + `test_serve` / `test_owner_conflict_boot`.
 
-## 4. Per-request audit principal (a2kay refactor)
+## 4. Per-request audit principal (a2kay refactor) ✓
 
-- [ ] 4.1 Test first: with N clients on one server, each audited row carries the **calling
-  session's** principal, not a process-wide one.
-- [ ] 4.2 Thread the principal per-request from the MCP session id into `_AuditEmitter`; it is
-  no longer baked at construction.
+- [x] 4.1 `tests/test_audit_principal_e2e.py`: two concurrent clients on ONE serve process each
+  `entity.create`; their audited rows carry **two distinct, non-null** principals (not one
+  process-wide value, not `None`) — read off the shared `c.audit` store before Invariant-D
+  teardown closes it.
+- [x] 4.2 `_AuditEmitter.emit` now resolves the principal **per invocation** from the live
+  FastMCP request context (`_current_context` → `session_id`) via `_request_principal()`,
+  falling back to the constructed principal off an MCP request (CLI/tests). No longer baked at
+  construction. Off-context callers are unchanged (resolve to `None` → fall back).
+
+## 4b. Serve/spoke concurrency hardening (bugs found running §3/§4 under load) ✓
+
+A flaky deadlock (~8–36% under concurrent job dispatch, never in isolation) wedged the suite.
+Root-caused, not masked:
+
+- [x] 4b.1 **sse-starlette shutdown-flag poison.** `AppStatus.should_exit` is a process-global
+  set once and never reset; our `serve_over_tcp` teardown sets uvicorn's `should_exit`, whose
+  watcher copies it into that global, then every later SSE `initialize` response in the process
+  aborts ("ASGI callable returned without completing response") and the mcp client silently
+  hangs. Fix: the internal spoke serves `json_response=True` (short-lived sync RPC has no
+  business on SSE), and `serve_over_tcp` resets the global on startup so the SSE agent surface
+  is protected too. Proven: 25/25 concurrent-combo runs clean (was 16–23/25).
+- [x] 4b.2 **`serve_over_tcp` teardown hang.** `should_exit=True` alone waits for open
+  connections to drain forever; added `force_exit=True` + `asyncio.wait_for(task, 5)`.
+- [x] 4b.3 **Unbounded spoke connect.** `SpokeClient._ensure` now bounds `__aenter__`
+  (10s) and retries on a fresh loop (×3) — a job can never hang indefinitely on connect.
+- [ ] 4b.4 *(follow-up, non-blocking)* file upstream issues: sse-starlette never-reset global;
+  mcp python-sdk client swallowing a stream-end-without-response instead of erroring.
 
 ## 5. Version handshake
 

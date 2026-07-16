@@ -23,7 +23,9 @@ def spoke_app(c: Any) -> Any:
     """The internal FastMCP app (api surface) wrapped in the lease-token gate."""
     internal = build_internal_server(c)
     return LeaseTokenMiddleware(
-        internal.http_app(path=MCP_PATH, host_origin_protection=False),
+        # ``json_response`` — mirror serve.py's spoke: keep the loopback sync-RPC
+        # surface off SSE (immune to the sse-starlette shutdown-flag poison).
+        internal.http_app(path=MCP_PATH, host_origin_protection=False, json_response=True),
         c.leases,
     )
 

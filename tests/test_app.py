@@ -58,8 +58,8 @@ def test_app_registers_the_on_serve_services(tmp_path: Path) -> None:
     services = type(app).serve_services
     assert len(services) == 2
 
-    # internal_uds=None → the job-trigger service returns immediately (inert).
-    asyncio.run(services[0](SimpleNamespace(internal_uds=None, transport="http")))
+    # internal_url=None → the job-trigger service returns immediately (inert).
+    asyncio.run(services[0](SimpleNamespace(internal_url=None, transport="http")))
 
 
 def test_entity_router_publishes_to_the_components_change_bus(tmp_path: Path) -> None:

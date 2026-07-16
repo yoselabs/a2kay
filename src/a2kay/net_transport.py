@@ -65,6 +65,19 @@ async def serve_over_tcp(app: Any, *, host: str = LOOPBACK, port: int = 0) -> As
     """
     import uvicorn  # noqa: PLC0415 — heavy; only the serve side pays for it
 
+    # Reset sse-starlette's PROCESS-GLOBAL shutdown flag before we start. On the way
+    # out we set uvicorn's ``should_exit`` (below); sse-starlette monkey-patches
+    # uvicorn and runs a watcher that copies that into its module-global
+    # ``AppStatus.should_exit`` — which it NEVER resets. A poisoned global then aborts
+    # the first SSE response of EVERY later server in this process ("ASGI callable
+    # returned without completing response"), so serial serves (tests; a restarted
+    # owner server) silently break. Clearing it here makes each serve start clean.
+    # Guarded: sse-starlette is a transitive dep whose internals may move.
+    with contextlib.suppress(Exception):
+        from sse_starlette.sse import AppStatus  # noqa: PLC0415
+
+        AppStatus.should_exit = False
+
     sock = bind_loopback(host, port)
     bound_port = sock.getsockname()[1]
     config = uvicorn.Config(app, log_level="warning", lifespan="on")
@@ -78,9 +91,16 @@ async def serve_over_tcp(app: Any, *, host: str = LOOPBACK, port: int = 0) -> As
             await asyncio.sleep(0.02)
         yield f"http://{host}:{bound_port}{MCP_PATH}"
     finally:
+        # ``should_exit`` alone triggers uvicorn's GRACEFUL shutdown, which waits
+        # for open connections to drain — but a Streamable-HTTP stream (or a job
+        # subprocess mid-request) can stay open, so the drain, and ``await task``,
+        # would hang forever (a leaked LISTEN socket). ``force_exit`` skips the
+        # drain; the bounded wait then cancels the task if it still lingers, so
+        # teardown never wedges. The socket is closed regardless.
         server.should_exit = True
+        server.force_exit = True
         with contextlib.suppress(Exception):
-            await task
+            await asyncio.wait_for(task, timeout=5.0)
         with contextlib.suppress(Exception):
             sock.close()
 

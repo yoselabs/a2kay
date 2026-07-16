@@ -62,7 +62,13 @@ async def _serve_internal_spoke(c: Components) -> AsyncIterator[str]:
     """
     internal = build_internal_server(c)
     app = LeaseTokenMiddleware(
-        internal.http_app(path=MCP_PATH, host_origin_protection=False),
+        # ``json_response`` keeps the spoke off SSE: a job subprocess is a
+        # short-lived sync request→response client that never needs server-pushed
+        # messages. SSE responses on this path are also poisonable by
+        # sse-starlette's never-reset ``AppStatus.should_exit`` global (see
+        # ``net_transport.serve_over_tcp``), so a plain JSON reply is both simpler
+        # and immune.
+        internal.http_app(path=MCP_PATH, host_origin_protection=False, json_response=True),
         c.leases,
     )
     async with serve_over_tcp(app) as url:
