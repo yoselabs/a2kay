@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any
 
-from a2kit.packages.formatter.response import Page
+from page_tsv import Page
 from pydantic import BaseModel, Field
 
 from a2kay.core import attachments as att

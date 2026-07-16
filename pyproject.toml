@@ -15,7 +15,6 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
 ]
 dependencies = [
-    "a2kit>=0.45.0",
     "duckdb>=1.1,<2",
     "pydantic>=2,<3",
     "ruamel.yaml>=0.18,<1",
@@ -23,6 +22,8 @@ dependencies = [
     "httpx>=0.27,<1",
     "typer>=0.25,<1",
     "rapidfuzz>=3.10,<4",
+    "a2effect",
+    "page-tsv",
     "convert-md",
     "anyllm",
     "anyembed",
@@ -75,11 +76,13 @@ packages = ["src/a2kay"]
 override-dependencies = ["typer>=0.25,<1"]
 
 [tool.uv.sources]
-a2kit = { path = "../a2kit", editable = true }
 # The shelf packages live in the distributable `shelf` repo, pinned by git tag so
 # a2kay clones + builds anywhere (no local-filesystem dependency). uv.lock pins
 # the exact commit. For local co-development of shelf + a2kay, override to a path
 # source in an uncommitted uv.toml — never commit the path form.
+a2effect = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/a2effect", tag = "a2effect-v0.1.0" }
+page-tsv = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/page-tsv", tag = "page-tsv-v0.1.0" }
+lean-wire = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/lean-wire", tag = "lean-wire-v0.1.0" }
 convert-md = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/convert-md", tag = "convert-md-v0.1.0" }
 anyllm = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/anyllm", tag = "anyllm-v0.1.0" }
 anyembed = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/anyembed", tag = "anyembed-v0.1.0" }

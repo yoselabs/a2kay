@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kit.packages.formatter.response import Page
+from page_tsv import Page
 
 from a2kay.core.audit_middleware import audited
 from a2kay.routers import _base as verb

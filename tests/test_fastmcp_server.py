@@ -20,7 +20,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-import a2kit
 from fastmcp import Client, FastMCP
 
 from a2kay.app import build_components
@@ -49,10 +48,9 @@ def _server(tmp_path: Path) -> FastMCP:
     return fastmcp_server_from_components(c)
 
 
-def test_returns_plain_fastmcp_not_an_app(tmp_path: Path) -> None:
+def test_returns_plain_fastmcp(tmp_path: Path) -> None:
     server = _server(tmp_path)
     assert isinstance(server, FastMCP)
-    assert not isinstance(server, a2kit.App)
 
 
 def test_mcp_surface_is_exactly_the_frozen_twelve(tmp_path: Path) -> None:

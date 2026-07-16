@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Annotated, Any
 
-from a2kit.packages.formatter.response import Page
+from page_tsv import Page
 from pydantic import Field
 from rapidfuzz import fuzz, process
 
