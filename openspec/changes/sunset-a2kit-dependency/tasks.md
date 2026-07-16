@@ -273,15 +273,32 @@ that the App pipeline runs? If so, replicate that translation in `mcp_error_wrap
 > derivation reads a2kay's own marker. The a2effect import flip (constraint 2) is safe here because
 > Phase 6 removed the a2kit App/CLI dispatch — nothing does `isinstance(exc, a2kit-repo AppError)`.
 
-- [ ] 7.1 Swap the 45 `@a2kit.read/write/list_` decorators to the a2kay-owned marker (1:1: verb-kind
-  + `surfaces=` + name-override); the native derivation (6a) already reads it. Decide the `list_`
-  `list[T]`-return check: keep as a native assertion or drop (a2kay never trips it).
-- [ ] 7.1b Re-home `Principal` (`leases.py:24` `from a2kit.packages.context`) → an a2kay-owned
-  4-field dataclass; flip the two a2effect imports (`typed_errors.py:18`, `fastmcp_server.py:26`)
-  to the shelf a2effect (cut in Phase 2a); delete the ~10 comment/docstring a2kit residue sites.
-  Decide the `$XDG/a2kit` ontology path (`ontology_store.py:64-65`): keep for install-compat or
-  rename + migrate — NOT a blind rename.
-- [ ] 7.2 Delete `app_from_components` / the `a2kit.App` path.
+> **Sequencing correction (found in execution):** 7.1 and 7.2 are ONE atomic step — the a2kit
+> App reads a2kit markers, so it cannot coexist with a2kay's own markers. Swapping the decorators
+> breaks the App path immediately; both must land together (commit `2887e92`). The a2effect flip
+> was likewise safe once the App path was gone (constraint 2 satisfied).
+
+- [x] 7.1 + 7.2 **a2kay verb framework replaces a2kit; App path deleted** (commit `2887e92`).
+  New `routers/_base.py`: inert `Router` MRO-anchor (a2kit's tool-collection/`bound_tools`/
+  `router_slug`-stamp/enrichers/providers were all dead for a2kay — it composes on FastMCP) +
+  `@read/@write/@list_` markers stamping `VerbMarker(kind, canonical_name_override, expose)`,
+  returning the fn unchanged (so `@audited`/`@serialized_write` + `functools.wraps` are
+  undisturbed). Swapped all 45 decorators + 6 `a2kit.Router` bases → `verb.*`; repointed
+  `_marker_fields` off `_a2kit` onto `VERB_MARKER_ATTR`. Deleted `build_app`/`app_from_components`/
+  `_Kay(a2kit.App)` + the a2kit imports (`import a2kit`/`A2kitConfig`/`TokenAuth`) from `app.py`;
+  `__init__` exports `build_components`. Repointed 13 App-path test files onto `build_components`/
+  `derive_descriptors`/serve helpers; `test_mcp_surface` reads the a2kay marker. Dropped the obsolete
+  a2kit-equivalence parity test (durable golden carries it now). Decision on `list_` `list[T]`-return
+  check: **dropped** (a2kay never trips it; the marker records `kind` for legibility only).
+  `make check` green (1000 passed).
+- [~] 7.1b Re-home + residue. **DONE:** `Principal` re-homed → a2kay frozen dataclass in `leases.py`
+  (commit `8e8ae9b`; spoke auth uses it as an existence check only, audit principal is a separate
+  per-request string, so no field is consumed). **PENDING (needs decisions / Phase 2a):** flip the
+  two a2effect imports (`typed_errors.py`, `fastmcp_server.py`) to the shelf a2effect (blocked on 2a
+  tag); delete the doc-comment/string a2kit residue (~26 files) — includes the **functional
+  a2kit-named config** (`A2KIT_MCP__INSTRUCTIONS` env in `serve.py`, `$A2KIT_CONFIG_HOME` in
+  `layout.py`, `$XDG/a2kit` ontology path in `ontology_store.py`), each a **user config-compat
+  decision** (keep for install-compat vs rename+migrate — NOT a blind rename).
 - [ ] 7.3 Remove a2kit from `pyproject.toml` + `Makefile`. Cut the shelf tags and pin them:
   `lean-wire`/`page-tsv`/`mcp-result-wire` (wire), `scoped-log` (telemetry), and **extract
   `src/a2kay/uds_transport.py` → `packages/uds-transport`** (built in-repo in Phase 5, shelf-shaped
