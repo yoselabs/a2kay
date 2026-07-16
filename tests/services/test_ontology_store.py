@@ -111,7 +111,7 @@ def test_delete_unknown_raises(tmp_path: Path) -> None:
 
 
 def test_ontology_dir_resolves_under_config_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("A2KIT_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("A2KAY_CONFIG_HOME", str(tmp_path))
     target = ontology_dir_for("kay-test")
     assert target == tmp_path / "a2kay" / "kay-test" / "ontology"
 

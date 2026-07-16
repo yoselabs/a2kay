@@ -7,7 +7,7 @@ Two homes, deliberately split:
   and this travels with it — same ontology, templates, skills, jobs, discovery
   pitch on every device.
 
-- **Derived data + secrets** live under ``$A2KIT_CONFIG_HOME/a2kay/`` and NEVER
+- **Derived data + secrets** live under ``$A2KAY_CONFIG_HOME/a2kay/`` and NEVER
   enter the vault or its git history: the instance registry, ``graph.duckdb``,
   ``activity.duckdb``, ``audit.duckdb``, the conversion cache, and provider
   tokens. All of it is reconstructable from the vault (the graph) or is a
@@ -26,7 +26,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from a2kay.services.ontology_store import default_config_root
+from a2kay.services.ontology_store import default_config_root, migrate_legacy_config
 
 # Derived/machine-local artifacts that must never be committed to the vault.
 _GITIGNORE_CONTENT = """\
@@ -58,7 +58,7 @@ _PROMPT_STUB = """\
      fixed constant in app.py, not this file.) Edit freely; it travels with the
      vault. -->
 
-This is a personal knowledge base served over a2kit. Use the `intro` verb to
+This is a personal knowledge base. Use the `intro` verb to
 discover what is here before reading or writing.
 """
 
@@ -130,7 +130,7 @@ class VaultLayout:
     def gitattributes_path(self) -> Path:
         return self.vault_root / ".gitattributes"
 
-    # --- derived data + secrets ($A2KIT_CONFIG_HOME) ---------------------
+    # --- derived data + secrets ($A2KAY_CONFIG_HOME) ---------------------
 
     @property
     def registry_path(self) -> Path:
@@ -190,11 +190,14 @@ class VaultLayout:
         vault_root: Path,
         config_root: Path | None = None,
     ) -> VaultLayout:
-        return cls(
-            instance=instance,
-            vault_root=Path(vault_root),
-            config_root=config_root or default_config_root(),
-        )
+        if config_root is None:
+            # Using the default home: one-time-migrate any derived tree left under
+            # the old a2kit-named config root (audit history is not regenerable).
+            root = default_config_root()
+            migrate_legacy_config(root)
+        else:
+            root = config_root
+        return cls(instance=instance, vault_root=Path(vault_root), config_root=root)
 
     # --- scaffolding ------------------------------------------------------
 

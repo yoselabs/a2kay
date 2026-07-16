@@ -86,7 +86,7 @@ def build_components(
     clean-slate init (zero kinds). Once a vault is provisioned (its ``pack.yml``
     marker exists) the pack is not re-selected — the synced ``.a2kay/`` is
     authoritative. Derived data (graph/audit DuckDBs, cache, tokens) lives outside
-    the vault under ``$A2KIT_CONFIG_HOME/a2kay/<instance>/``.
+    the vault under ``$A2KAY_CONFIG_HOME/a2kay/<instance>/``.
     """
     layout = VaultLayout.resolve(instance, vault_root or Path.cwd(), config_root)
     layout.scaffold_config()
@@ -201,7 +201,7 @@ def build_components(
 # self-orienting tool description is the load-bearing path — so the wording stays
 # generic (no exact section list) to survive `intro` evolving. Sourced from this
 # fixed constant, NOT `.a2kay/prompt.md` (that file feeds intro's `copilot`
-# section). An `A2KIT_MCP__INSTRUCTIONS` env value wins (env beats code, ADR 0022).
+# section). An `A2KAY_MCP_INSTRUCTIONS` env value wins (env beats code, ADR 0022).
 _INTRO_PITCH = (
     "This is a personal knowledge base. Call the `intro` verb "
     "first to learn its ontology, ID and path conventions, available skills, and "

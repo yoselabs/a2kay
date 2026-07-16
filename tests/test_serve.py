@@ -110,7 +110,7 @@ def test_lifespan_stops_services_before_closing_stores(tmp_path: Path, monkeypat
 
 
 def test_instructions_env_wins_over_default(monkeypatch: Any) -> None:
-    monkeypatch.delenv("A2KIT_MCP__INSTRUCTIONS", raising=False)
+    monkeypatch.delenv("A2KAY_MCP_INSTRUCTIONS", raising=False)
     assert _resolve_instructions() == _INTRO_PITCH
-    monkeypatch.setenv("A2KIT_MCP__INSTRUCTIONS", "custom pitch")
+    monkeypatch.setenv("A2KAY_MCP_INSTRUCTIONS", "custom pitch")
     assert _resolve_instructions() == "custom pitch"

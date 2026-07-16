@@ -2,7 +2,7 @@
 
 Layout (per ADR 0011):
 
-    $A2KIT_CONFIG_HOME/a2kay/<instance>/ontology/<type>.yml
+    $A2KAY_CONFIG_HOME/a2kay/<instance>/ontology/<type>.yml
 
 The store loads every YAML at startup and feeds schemas into the
 ValidationService. Writes go through the store (not direct file IO) so that
@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import io
 import os
+import shutil
 from pathlib import Path
 from typing import Any, cast
 
@@ -55,7 +56,26 @@ def require_type(schemas: dict[str, EntityType], type_: str) -> EntityType:
 
 
 def default_config_root() -> Path:
-    """Resolve `$A2KIT_CONFIG_HOME` with the standard fallback chain."""
+    """Resolve a2kay's config base: `$A2KAY_CONFIG_HOME`, else the XDG config dir.
+
+    The a2kay-specific `a2kay/<instance>/` derived tree hangs off this base (see
+    :class:`~a2kay.core.layout.VaultLayout`), so the base itself is the bare config
+    home — no app suffix.
+    """
+    env = os.environ.get("A2KAY_CONFIG_HOME")
+    if env:
+        return Path(env)
+    xdg = os.environ.get("XDG_CONFIG_HOME")
+    if xdg:
+        return Path(xdg)
+    return Path.home() / ".config"
+
+
+def legacy_config_root() -> Path:
+    """The pre-eviction config base, when a2kay's derived tree lived under an
+    a2kit-named home (`$A2KIT_CONFIG_HOME`, else `$XDG_CONFIG_HOME/a2kit`, else
+    `~/.config/a2kit`). Used only by the one-time :func:`migrate_legacy_config` move.
+    """
     env = os.environ.get("A2KIT_CONFIG_HOME")
     if env:
         return Path(env)
@@ -63,6 +83,24 @@ def default_config_root() -> Path:
     if xdg:
         return Path(xdg) / "a2kit"
     return Path.home() / ".config" / "a2kit"
+
+
+def migrate_legacy_config(config_root: Path) -> Path | None:
+    """One-time relocation of a2kay's derived tree out of the old a2kit-named home.
+
+    Both the old and new layouts keep the data under a `a2kay/` namespace dir, so this
+    moves ``<legacy_root>/a2kay`` → ``<config_root>/a2kay`` (carrying the instance
+    DuckDBs, registry, trust). Guarded: only when the source exists, the destination
+    does not, and they differ — so it runs at most once and never clobbers new data.
+    Returns the destination it moved to, else ``None``.
+    """
+    src = legacy_config_root() / "a2kay"
+    dst = config_root / "a2kay"
+    if not src.exists() or dst.exists() or src.resolve() == dst.resolve():
+        return None
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(src), str(dst))
+    return dst
 
 
 def ontology_dir_for(instance: str, root: Path | None = None) -> Path:

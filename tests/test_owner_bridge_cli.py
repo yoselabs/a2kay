@@ -16,7 +16,7 @@ from a2kay.__main__ import _run_status, _run_token
 
 def _isolate(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Point config-home + cwd at a throwaway tree so no real state is touched."""
-    monkeypatch.setenv("A2KIT_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("A2KAY_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.chdir(tmp_path)
 
 

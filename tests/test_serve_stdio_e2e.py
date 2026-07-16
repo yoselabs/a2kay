@@ -46,7 +46,7 @@ def _transport(tmp_path: Path) -> StdioTransport:
         command=sys.executable,
         args=["-m", "a2kay", "serve"],
         cwd=str(vault),
-        env={**os.environ, "A2KIT_CONFIG_HOME": str(cfg)},
+        env={**os.environ, "A2KAY_CONFIG_HOME": str(cfg)},
     )
 
 

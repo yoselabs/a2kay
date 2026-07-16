@@ -11,9 +11,8 @@ Two serve-time concerns the App path delegated to a2kit, re-homed here:
 * **on-serve services** (job-trigger + fs-watcher) run inside a FastMCP
   ``lifespan`` for the process lifetime, and are torn down *before* the DuckDB
   sidecars close (Invariant D) so no watcher/trigger ever touches a closed handle;
-* **connect-time instructions** — the same pitch, ``A2KIT_MCP__INSTRUCTIONS`` env
-  still wins over the built-in default (ADR 0022 parity; the env name is renamed
-  when a2kit finally leaves in Phase 7).
+* **connect-time instructions** — the same pitch, an ``A2KAY_MCP_INSTRUCTIONS`` env
+  override still wins over the built-in default (ADR 0022).
 
 The **internal spoke** is co-resident here (sunset): when ``enable_spoke`` is
 set, the serve lifespan binds a2kay's own internal FastMCP server
@@ -50,7 +49,7 @@ if TYPE_CHECKING:
 
 def _resolve_instructions() -> str:
     """Connect-time server-instructions pitch; env wins over the default (ADR 0022)."""
-    return os.environ.get("A2KIT_MCP__INSTRUCTIONS") or _INTRO_PITCH
+    return os.environ.get("A2KAY_MCP_INSTRUCTIONS") or _INTRO_PITCH
 
 
 @contextlib.asynccontextmanager

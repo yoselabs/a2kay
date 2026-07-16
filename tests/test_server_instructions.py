@@ -3,7 +3,7 @@
 a2kay populates the advisory MCP `server.instructions` field with a fixed "call
 `intro` first" pitch so clients that surface it orient a cold agent at connect time.
 The serve path resolves it via `serve._resolve_instructions`; it is best-effort and
-additive: an `A2KIT_MCP__INSTRUCTIONS` env override wins (env beats code, ADR 0022),
+additive: an `A2KAY_MCP_INSTRUCTIONS` env override wins (env beats code, ADR 0022),
 the pitch reads no files, and discovery via `intro` works regardless.
 """
 
@@ -24,7 +24,7 @@ def test_default_pitch_is_populated_and_mentions_intro() -> None:
 
 
 def test_env_override_wins_over_default(monkeypatch: Any) -> None:
-    monkeypatch.setenv("A2KIT_MCP__INSTRUCTIONS", "CUSTOM OPERATOR PITCH")
+    monkeypatch.setenv("A2KAY_MCP_INSTRUCTIONS", "CUSTOM OPERATOR PITCH")
     assert _resolve_instructions() == "CUSTOM OPERATOR PITCH"
 
 

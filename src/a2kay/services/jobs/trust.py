@@ -4,7 +4,7 @@ A cloned vault may carry hostile jobs, so jobs are inert until the operator
 trusts the vault on this machine. Trust is keyed by vault path and a content
 hash over the vault's job set; editing or adding any job changes the hash and
 silently invalidates the grant (direnv-style). The record lives under
-``$A2KIT_CONFIG_HOME`` — NEVER inside the vault or its git history.
+``$A2KAY_CONFIG_HOME`` — NEVER inside the vault or its git history.
 """
 
 from __future__ import annotations
