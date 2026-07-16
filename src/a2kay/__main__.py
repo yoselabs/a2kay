@@ -5,19 +5,16 @@ from __future__ import annotations
 import argparse
 import sys
 
-import a2kit
-
-from a2kay.app import build_app
 from a2kay.core.typed_errors import OwnerConflictError
 from a2kay.serve import serve
 
 
 def _subcommand(argv: list[str]) -> str | None:
-    """The CLI subcommand — the first non-flag token (a2kit exposes no global options first).
+    """The CLI subcommand — the first non-flag token.
 
-    Drives the native-vs-a2kit split: ``serve`` / ``token`` / ``status`` are a2kay's own
-    (no a2kit, no DuckDB open for the latter two); everything else falls through to the
-    a2kit App path until the CLI migrates (Phase 6).
+    ``serve`` / ``token`` / ``status`` are handled here natively (the latter two open
+    no DuckDB); every other command is a router verb, dispatched to the native verb
+    CLI (:func:`a2kay.cli.verbs.main`).
     """
     return next((tok for tok in argv if not tok.startswith("-")), None)
 
@@ -115,15 +112,14 @@ def main() -> None:
 
     Any ``a2kay serve`` is served by a2kay's FastMCP path — public listener +
     co-resident loopback-TCP spoke, no a2kit (sunset Phases 4-5). ``token`` and
-    ``status`` are a2kay-native owner-bridge helpers (no DuckDB, no a2kit). Every
-    other command runs the a2kit App path until the CLI migrates (Phase 6).
+    ``status`` are a2kay-native owner-bridge helpers (no DuckDB). Every other command
+    is a router verb, dispatched to the native verb CLI
+    (:func:`a2kay.cli.verbs.main`) — no ``a2kit.run``, no ``a2kit.App`` (Phase 6c).
 
-    ``build_app`` opens the DuckDB sidecars eagerly; if another process on this
-    vault already holds the write lock, that surfaces as :class:`OwnerConflictError`.
-    Until the local-owner bridge lands, only one session per vault is supported, so
-    we refuse with a clear message on stderr and a non-zero exit — never an opaque
-    ``-32000`` traceback. (stdout is the MCP protocol channel; diagnostics go to
-    stderr.)
+    The verb CLI opens the DuckDB sidecars eagerly; if another process on this vault
+    already holds the write lock, that surfaces as :class:`OwnerConflictError`, which
+    it refuses cleanly on stderr with a non-zero exit — never an opaque ``-32000``
+    traceback. (stdout is the MCP protocol channel; diagnostics go to stderr.)
     """
     argv = sys.argv[1:]
     subcommand = _subcommand(argv)
@@ -137,12 +133,9 @@ def main() -> None:
         _run_status(argv)
         return
 
-    try:
-        app = build_app()
-    except OwnerConflictError as exc:
-        print(f"a2kay: {exc}", file=sys.stderr)
-        raise SystemExit(1) from exc
-    a2kit.run(app)
+    from a2kay.cli.verbs import main as run_verb_cli  # noqa: PLC0415 — deferred: build_components is heavy
+
+    raise SystemExit(run_verb_cli(argv))
 
 
 if __name__ == "__main__":

@@ -243,12 +243,29 @@ that the App pipeline runs? If so, replicate that translation in `mcp_error_wrap
   canonical-name global uniqueness enforced natively (the `_assert_unique_canonical_names`
   backstop); typed-error `kind`→exit-code preserved. a2kit-free (7 passed). `migration/test_cli.py`'s
   `main(argv)->int` shape is the argparse template for 6b.2.
-- [ ] 6b.2 Native argparse CLI over `build_components()`: sub-parser per `router.slug`, one command
-  per verb, flags off the pydantic-`Field` signature (**honor `Field(alias=)` → `--type`/`--id`**,
-  a deliberate change from a2kit's `--type-`), `asyncio.run` the bound method, render via shelf
-  `page-tsv.format_response` (type-routed) with a `--json` raw escape hatch, map `AppError.kind`
-  → exit code. Drop the `schema`/`list-tools` introspection commands for v1. Framework: **argparse**.
-- [ ] 6c.1 Flip `__main__` off `a2kit.run(app)` onto the native CLI; drop `a2kit.packages.cli`. Green.
+- [x] 6b.2 Native argparse CLI (`src/a2kay/cli/verbs.py`, `main(argv)->int`): two-level
+  `a2kay <slug> <leaf>` over `build_components()`, verb enumeration via
+  `verb_derivation.derive_cli_verbs` (leaf = `override or method-name`), flags off the pydantic-`Field`
+  signature resolved through `get_type_hints(..., include_extras=True)` — **honors `Field(alias=)` →
+  `--type`/`--id`** (deliberate divergence from a2kit's `--type-`; a2kit-style flags now rejected),
+  `bool`→`BooleanOptionalAction` paired flag, containers/`BaseModel`→one JSON-string flag; `asyncio.run`
+  the bound method; typed `AppError`→`kind` exit code (input 2 / policy·auth 77 / infra 75 / bug 70,
+  `cli_exit_code` override wins) with labeled prose on stderr; argparse usage errors exit 2.
+  **Output = native compact JSON** (the token-lean `page-tsv`/TSV type-routing is a shelf dep on the
+  uncommitted path override — task 2.4 — so it lands with the Phase-7 tag-cut, same deferral as the
+  Phase-4 serve flip; `--json` pins JSON forward-compatibly). `schema`/`list-tools` introspection
+  dropped for v1. a2kit-free by construction (marker read isolated in `derive_cli_verbs`; `AppError`
+  from standalone `a2effect`). Test-first: `tests/test_cli_verbs.py` (9 — round-trip, alias divergence,
+  kind exit codes, argparse errors, flag machinery).
+- [x] 6c.1 **Flipped `__main__` off `a2kit.run(app)`.** The non-serve/token/status fallthrough now
+  dispatches to `a2kay.cli.verbs.main(argv)`; the `import a2kit` + `build_app` import are gone from
+  `__main__`. Owner-conflict boot refusal re-homed into the verb CLI's `build_components` catch (clean
+  stderr + exit 1, same contract as serve — never `-32000`); `tests/test_owner_conflict_boot.py`
+  repointed at `verbs.build_components`. **`a2kit.run`/`a2kit.App` no longer executed by any a2kay path**
+  (App path `app_from_components` still *defined* in `app.py` — deleted in 7.2). `make check` green
+  (1002 passed). **Phase 6 complete.** Remaining a2kit importers = the 8 Phase-7 files: `app.py` (App
+  path + `A2kitConfig`/`TokenAuth`), `core/leases.py` (`Principal`), and the 6 routers (`@a2kit.*`
+  decorators + `Page` from `a2kit.packages.formatter.response`).
 
 ## 7. Delete the spine + evict a2kit
 
@@ -269,7 +286,9 @@ that the App pipeline runs? If so, replicate that translation in `mcp_error_wrap
   `lean-wire`/`page-tsv`/`mcp-result-wire` (wire), `scoped-log` (telemetry), and **extract
   `src/a2kay/uds_transport.py` → `packages/uds-transport`** (built in-repo in Phase 5, shelf-shaped
   for a verbatim move), cut its tag, and flip the import `a2kay.uds_transport` → `uds_transport`
-  (its tests move to the package too). **Fitness function green: `grep a2kit src/a2kay` empty.**
+  (its tests move to the package too). **Flip the 4 router `Page` imports** off
+  `a2kit.packages.formatter.response` onto the shelf `page-tsv` (`entity`/`graph`/`search` routers,
+  return-type only — rides the page-tsv tag). **Fitness function green: `grep a2kit src/a2kay` empty.**
 
 ## 8. (Own change) Local-owner bridge
 

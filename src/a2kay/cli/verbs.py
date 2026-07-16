@@ -1,0 +1,208 @@
+"""The native a2kay verb CLI — `a2kay <slug> <leaf> [--flags]`, no a2kit.
+
+Replaces `a2kit.run(app)` (sunset-a2kit-dependency Phase 6b.2). Every router verb
+is a two-level command (`a2kay entity read --type project --id p1`); the flags come
+from the verb's own pydantic-`Field` signature, the bound method is `asyncio.run`,
+and the result renders to stdout. A typed `AppError` maps to its `kind` exit code
+(ADR 0004) with prose on stderr.
+
+Deliberate divergences from a2kit's CLI (recorded in the change design):
+  * flags honor `Field(alias=)` — `--type`/`--id`, not a2kit's raw-param `--type-`;
+  * the `schema` / `list-tools` introspection commands are dropped for v1;
+  * output is native compact JSON. The token-lean `page-tsv`/TSV type-routing is a
+    shelf dependency consumed via the uncommitted path override (change task 2.4),
+    so — exactly as the Phase-4 serve flip deferred format-routing — it lands when
+    the shelf tags are cut (Phase 7). Data is identical; only the wire shape (JSON
+    vs TSV) differs, and `--json` already pins JSON for forward compatibility.
+
+The module is a2kit-free by construction: verb enumeration goes through
+`verb_derivation.derive_cli_verbs` (which owns the sole `_a2kit` marker read), and
+`AppError` comes from the standalone `a2effect` package.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import inspect
+import json
+import sys
+import types
+import typing
+from pathlib import Path
+from typing import Any
+
+from a2effect import AppError
+from pydantic import BaseModel
+
+from a2kay.app import build_components
+from a2kay.core.typed_errors import OwnerConflictError
+from a2kay.verb_derivation import derive_cli_verbs
+
+# kind → CLI exit code (ADR 0004), the table a2kit's runtime applied. `input`
+# collides with argparse's own usage-error code 2 by design (both are "bad input").
+_KIND_EXIT = {"input": 2, "auth": 77, "policy": 77, "infra": 75, "bug": 70}
+_KIND_LABEL = {
+    "input": "Input error",
+    "auth": "Authentication required",
+    "policy": "Not allowed",
+    "infra": "Service unavailable",
+    "bug": "Internal error",
+}
+_SCALAR_TYPES = (str, int, float, bool, Path)
+
+
+def _strip_optional(ann: Any) -> Any:
+    """`T | None` / `Optional[T]` → `T`; other annotations pass through unchanged."""
+    if isinstance(ann, types.UnionType) or typing.get_origin(ann) is typing.Union:
+        non_none = [a for a in typing.get_args(ann) if a is not type(None)]
+        if len(non_none) == 1:
+            return non_none[0]
+    return ann
+
+
+def _analyze(pname: str, ann: Any) -> tuple[str, Any, bool, str | None]:
+    """Resolve one param → `(flag, base_type, needs_json, help)`.
+
+    Honors `Annotated[..., Field(alias=)]` for the flag name (`type_`→`--type`) and
+    `Field(description=)` for help; falls back to the param name (`_`→`-`). A base
+    type outside the scalar set (`list`/`dict`/`tuple`/`set`/a `BaseModel`) is taken
+    as a single JSON-string flag (`needs_json`).
+    """
+    alias: str | None = None
+    help_text: str | None = None
+    if hasattr(ann, "__metadata__"):  # Annotated[base, FieldInfo, ...]
+        for meta in ann.__metadata__:
+            alias = alias or getattr(meta, "alias", None)
+            help_text = help_text or getattr(meta, "description", None)
+        ann = ann.__origin__
+    base = _strip_optional(ann)
+    flag = f"--{(alias or pname).replace('_', '-')}"
+    is_scalar = isinstance(base, type) and issubclass(base, _SCALAR_TYPES)
+    return flag, base, not is_scalar, help_text
+
+
+def _add_verb_flags(parser: argparse.ArgumentParser, fn: Any) -> list[tuple[str, bool, Any]]:
+    """Add one CLI flag per verb parameter; return `(dest, needs_json, base_type)` specs.
+
+    `dest` is the Python parameter name (`type_`), so the bound method is called by
+    its real signature — the `Field(alias)` only shapes the user-facing flag.
+    Required-ness follows the presence of a signature default. `get_type_hints`
+    resolves the string annotations (the routers use `from __future__ import
+    annotations`) including the `Field` metadata.
+    """
+    hints = typing.get_type_hints(fn, include_extras=True)
+    specs: list[tuple[str, bool, Any]] = []
+    for pname, param in inspect.signature(fn).parameters.items():
+        if pname == "self" or param.kind in (param.VAR_POSITIONAL, param.VAR_KEYWORD):
+            continue
+        flag, base, needs_json, help_text = _analyze(pname, hints.get(pname, str))
+        required = param.default is inspect.Parameter.empty
+        default = None if required else param.default
+        if base is bool and not needs_json:
+            parser.add_argument(flag, dest=pname, action=argparse.BooleanOptionalAction, default=default, required=required, help=help_text)
+        elif needs_json:
+            parser.add_argument(flag, dest=pname, default=default, required=required, help=help_text or "a JSON value")
+        else:
+            typ = base if base in (int, float, Path) else str
+            parser.add_argument(flag, dest=pname, type=typ, default=default, required=required, help=help_text)
+        specs.append((pname, needs_json, base))
+    return specs
+
+
+def _collect_kwargs(ns: argparse.Namespace, specs: list[tuple[str, bool, Any]]) -> dict[str, Any]:
+    """Namespace → verb kwargs, JSON-decoding container/model flags (and validating models)."""
+    kwargs: dict[str, Any] = {}
+    for pname, needs_json, base in specs:
+        val = getattr(ns, pname)
+        if needs_json and isinstance(val, str):
+            try:
+                val = json.loads(val)
+            except json.JSONDecodeError as exc:
+                print(f"a2kay: --{pname.replace('_', '-')}: invalid JSON ({exc})", file=sys.stderr)
+                raise SystemExit(2) from exc
+            if isinstance(base, type) and issubclass(base, BaseModel):
+                val = base.model_validate(val)
+        kwargs[pname] = val
+    return kwargs
+
+
+def _render(result: Any) -> str:
+    """Compact JSON of a verb result (pydantic model, list of models, or plain value)."""
+
+    def dump(x: Any) -> Any:
+        return x.model_dump(mode="json") if isinstance(x, BaseModel) else x
+
+    if isinstance(result, BaseModel):
+        payload: Any = dump(result)
+    elif isinstance(result, (list, tuple)):
+        payload = [dump(x) for x in result]
+    else:
+        payload = result
+    return json.dumps(payload, separators=(",", ":"), ensure_ascii=False, default=str)
+
+
+def _render_error(exc: AppError) -> int:
+    """Print a typed error's prose to stderr; return its `kind` exit code (ADR 0004)."""
+    kind = getattr(exc, "base_kind", None) or getattr(exc, "kind", "bug")
+    label = _KIND_LABEL.get(kind, "Error")
+    print(f"{label} ({type(exc).__name__}): {exc}", file=sys.stderr)
+    if getattr(exc, "hint", None):
+        print(f"\nHint: {exc.hint}", file=sys.stderr)
+    override = getattr(type(exc), "cli_exit_code", None)
+    return override if override is not None else _KIND_EXIT.get(kind, 70)
+
+
+def _build_parser(components: Any) -> tuple[argparse.ArgumentParser, dict[tuple[str, str], tuple[Any, list[tuple[str, bool, Any]]]]]:
+    """Build the two-level `<slug> <leaf>` parser + a `(slug, leaf) → (fn, specs)` map."""
+    parser = argparse.ArgumentParser(prog="a2kay", description="a2kay knowledge-vault CLI")
+    slug_sub = parser.add_subparsers(dest="_slug", required=True, metavar="<router>")
+    dispatch: dict[tuple[str, str], tuple[Any, list[tuple[str, bool, Any]]]] = {}
+    for router in components.routers:
+        router_parser = slug_sub.add_parser(router.slug, help=f"{router.slug} verbs")
+        leaf_sub = router_parser.add_subparsers(dest="_leaf", required=True, metavar="<verb>")
+        for leaf, fn in derive_cli_verbs(router):
+            verb_parser = leaf_sub.add_parser(leaf, help=(inspect.getdoc(fn) or "").split("\n", 1)[0] or None)
+            dispatch[(router.slug, leaf)] = (fn, _add_verb_flags(verb_parser, fn))
+    return parser, dispatch
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run one a2kay verb from the command line. See the module docstring for the grammar.
+
+    Global `--vault`/`--config`/`--instance` are parsed first (they must precede the
+    `<slug> <verb>`), so `build_components` can open the stores before the verb
+    parser — which is derived from the live routers — is built. A typed error returns
+    its `kind` exit code; argparse usage errors exit 2 (raised as `SystemExit`).
+    """
+    argv = sys.argv[1:] if argv is None else argv
+    globals_parser = argparse.ArgumentParser(add_help=False)
+    globals_parser.add_argument("--vault", type=Path, default=None)
+    globals_parser.add_argument("--config", type=Path, default=None)
+    globals_parser.add_argument("--instance", default="default")
+    globals_parser.add_argument("--json", dest="_json", action="store_true")
+    gopts, rest = globals_parser.parse_known_args(argv)
+
+    try:
+        components = build_components(gopts.instance, vault_root=gopts.vault, config_root=gopts.config)
+    except OwnerConflictError as exc:
+        # Boot refusal, same contract as the serve path: another process holds the
+        # vault's write lock, so refuse cleanly on stderr with a non-zero exit —
+        # never an opaque -32000. (Verb-execution errors below map to kind codes.)
+        print(f"a2kay: {exc}", file=sys.stderr)
+        return 1
+
+    parser, dispatch = _build_parser(components)
+    ns = parser.parse_args(rest)  # argparse exits 2 on unknown/missing
+    fn, specs = dispatch[(ns._slug, ns._leaf)]
+    kwargs = _collect_kwargs(ns, specs)
+    try:
+        result = asyncio.run(fn(**kwargs))
+    except AppError as exc:
+        return _render_error(exc)
+    print(_render(result))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

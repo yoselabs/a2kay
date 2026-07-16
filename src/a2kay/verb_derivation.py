@@ -76,3 +76,21 @@ def derive_descriptors(router: Any) -> list[VerbDescriptor]:
         expose = tuple(s for s in mounted if s != "cli")
         out.append(VerbDescriptor(name=name, expose=expose, fn=getattr(router, leaf)))
     return out
+
+
+def derive_cli_verbs(router: Any) -> list[tuple[str, Callable[..., Any]]]:
+    """``(leaf-command-name, bound fn)`` for every verb on ``router.tools``.
+
+    The CLI mounts verbs two-level as ``<slug> <leaf>`` — so unlike
+    :func:`derive_descriptors` (which returns the flat ``slug_leaf`` MCP identity),
+    the leaf command name is the decorator's ``canonical_name_override`` or the bare
+    method name (trailing ``_`` kept, so ``list_`` stays ``list_``). Reads the same
+    :func:`_marker_fields` seam — the one place Phase 7 repoints to the a2kay marker
+    — so the CLI module itself stays a2kit-free.
+    """
+    out: list[tuple[str, Callable[..., Any]]] = []
+    for raw in router.tools:
+        override, _mounted = _marker_fields(raw)
+        leaf = raw.__name__
+        out.append((override or leaf, getattr(router, leaf)))
+    return out
