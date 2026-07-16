@@ -1,0 +1,88 @@
+"""a2kay's build identity + the attach-time version-skew handshake (owner bridge §5).
+
+The always-on server is long-lived: it can outlive a ``git pull`` in its checkout.
+A plain package version (``"0.1.0"``) is static across commits and cannot express
+that skew, so the server advertises an **orderable** identity — the package version
+plus a git *commit count* (a monotonic clock under append-only history) and the
+short sha for a human::
+
+    0.1.0+158.g8d2c874
+
+A client compares its own identity against the server's advertised
+``serverInfo.version`` at attach time. When the client is **provably newer** (a
+strictly higher commit count) the server predates the client's code, so the client
+REFUSES to attach and tells the human to restart the server — never auto-restarting
+a server other sessions may be attached to. Skew we cannot decide (a git-less
+installed wheel on either side, an equal identity, or a client that is *behind* the
+server) attaches: we only ever refuse on a proven-newer client, so no one is locked
+out. Git-level only — uncommitted working-tree edits are not detected.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+# ``+<count>.g<sha>`` local segment; the count is the orderable clock.
+_LOCAL_RE = re.compile(r"\+(\d+)\.g[0-9a-f]+", re.IGNORECASE)
+
+
+class ServerVersionSkewError(RuntimeError):
+    """The attached server runs OLDER code than this client — restart it, don't attach."""
+
+
+def build_identity() -> str:
+    """``{__version__}+{count}.g{shortsha}`` in a checkout; bare ``{__version__}`` otherwise.
+
+    Runs ``git`` against a2kay's own source tree (not the process cwd), so the
+    identity reflects the code that is actually loaded. Any git failure — an
+    installed wheel with no ``.git``, git missing from ``PATH`` — degrades to the
+    bare package version, which makes skew undecidable (and thus tolerated).
+    """
+    import a2kay  # noqa: PLC0415 — read the version lazily to avoid an import-time cost
+
+    base = a2kay.__version__
+    try:
+        import git_porcelain as git  # noqa: PLC0415
+
+        root = Path(__file__).resolve().parent
+        count = git.run_git(root, "rev-list", "--count", "HEAD").strip()
+        sha = git.run_git(root, "rev-parse", "--short", "HEAD").strip()
+    except Exception:  # any git shortfall ⇒ degrade to the bare version
+        return base
+    if not count or not sha:
+        return base
+    return f"{base}+{count}.g{sha}"
+
+
+def _commit_count(identity: str | None) -> int | None:
+    """The orderable commit count in ``identity``, or ``None`` when absent/undecidable."""
+    if not identity:
+        return None
+    match = _LOCAL_RE.search(identity)
+    return int(match.group(1)) if match else None
+
+
+def check_attach_version(client_identity: str, server_identity: str | None) -> None:
+    """Refuse to attach when this client is provably newer than the server.
+
+    Raises :class:`ServerVersionSkewError` iff the client's git commit count is strictly
+    higher than the server's — the server predates the client's code. An equal,
+    older, or undecidable identity (a bare version on either side, or no advertised
+    version) returns cleanly: we never lock out a git-less install or a client that
+    is behind the server.
+    """
+    client_n = _commit_count(client_identity)
+    server_n = _commit_count(server_identity)
+    if client_n is None or server_n is None:
+        return
+    if client_n > server_n:
+        raise ServerVersionSkewError(
+            f"this client is a2kay {client_identity} but the running server is "
+            f"{server_identity} — the server predates your code. Restart the a2kay "
+            f"server to pick up your changes (it is not auto-restarted because other "
+            f"sessions may be attached to it)."
+        )
+
+
+__all__ = ["ServerVersionSkewError", "build_identity", "check_attach_version"]

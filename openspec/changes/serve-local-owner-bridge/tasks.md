@@ -73,11 +73,18 @@ Root-caused, not masked:
 - [ ] 4b.4 *(follow-up, non-blocking)* file upstream issues: sse-starlette never-reset global;
   mcp python-sdk client swallowing a stream-end-without-response instead of erroring.
 
-## 5. Version handshake
+## 5. Version handshake ✓
 
-- [ ] 5.1 Test first: a client on a **newer** git sha than the server (`serverInfo.version`)
-  **refuses to attach** and tells the human to restart the server — loud refusal, not
-  auto-restarting a server other sessions are attached to.
+- [x] 5.1 `tests/test_serve_version_skew.py`: the real serve server advertises an **orderable**
+  build identity (`{version}+{count}.g{sha}`, git commit count = monotonic clock) on
+  `serverInfo.version` over the wire; a client reads it and `check_attach_version` **refuses**
+  a strictly-newer client with a *restart the server* instruction (never auto-restart), while
+  equal / older / undecidable (git-less wheel, missing suffix) identities attach — nobody is
+  locked out. New `src/a2kay/serve_version.py` (`build_identity` + `check_attach_version` +
+  `ServerVersionSkewError`); `_a2kay_version()` now advertises `build_identity()` (the spoke's
+  major-version check reads only the leading `{version}`, unaffected). The agent-surface
+  client in v1 is Claude Code attaching directly (no a2kay stdio shim), so the enforced caller
+  is a2kay's own clients/healthcheck; §6 wires the recipe's legible-error path to it.
 
 ## 6. Client wiring + make it real
 

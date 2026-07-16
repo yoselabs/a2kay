@@ -114,11 +114,15 @@ def _a2kay_version() -> str:
 
     Without an explicit ``version=`` FastMCP advertises *its own* version, which
     would make the loopback version handshake (:func:`a2kay...check_version`)
-    compare a2kay against FastMCP. Local import to avoid an import-time cycle.
+    compare a2kay against FastMCP. This is the **orderable build identity**
+    (``{version}+{count}.g{sha}``) so an always-on server that outlived a ``git
+    pull`` is detectable by an attaching client (owner bridge §5). The spoke's
+    major-version check reads only the leading ``{version}``, so it is unaffected.
+    Local import to avoid an import-time cycle.
     """
-    import a2kay  # noqa: PLC0415
+    from a2kay.serve_version import build_identity  # noqa: PLC0415
 
-    return a2kay.__version__
+    return build_identity()
 
 
 def build_internal_server(c: Components) -> FastMCP:

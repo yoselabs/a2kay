@@ -1,0 +1,88 @@
+"""Attach-time version-skew handshake (owner bridge §5).
+
+A long-lived server can outlive a ``git pull``. A client that is **newer** than the
+server it attaches to must REFUSE — loudly, with a *restart* instruction — rather
+than run against stale code or unilaterally kill a server other sessions share. The
+server advertises an **orderable** build identity (a git commit count) on the
+standard ``initialize`` lifecycle (``serverInfo.version``), so "newer" is decidable.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastmcp import Client
+from fastmcp.client.transports import StreamableHttpTransport
+
+from a2kay.app import build_components
+from a2kay.net_transport import MCP_PATH, serve_over_tcp
+from a2kay.serve import build_serve_server
+from a2kay.serve_version import ServerVersionSkewError, build_identity, check_attach_version
+
+
+def _bump(identity: str, by: int) -> str:
+    """``identity`` with its git commit count shifted by ``by`` (a synthetic build)."""
+    base, _, local = identity.partition("+")
+    count, _, sha = local.partition(".")
+    return f"{base}+{int(count) + by}.{sha}"
+
+
+class TestCheckAttachVersion:
+    def test_newer_client_refuses_with_restart_instruction(self) -> None:
+        server = "0.1.0+100.gabc1234"
+        client = _bump(server, +5)
+        with pytest.raises(ServerVersionSkewError) as exc:
+            check_attach_version(client, server)
+        text = str(exc.value)
+        assert "restart" in text.lower()  # directs the human to restart the server
+        assert server in text  # names the stale server build
+        assert client in text  # …and the newer client build
+
+    def test_older_client_attaches(self) -> None:
+        server = "0.1.0+100.gabc1234"
+        check_attach_version(_bump(server, -5), server)  # never lock out a behind client
+
+    def test_equal_identity_attaches(self) -> None:
+        server = "0.1.0+100.gabc1234"
+        check_attach_version(server, server)  # no raise
+
+    def test_undecidable_identity_is_tolerated(self) -> None:
+        # An installed wheel advertises a bare version (no git suffix) — skew is
+        # undecidable, so we attach rather than lock anyone out.
+        check_attach_version("0.1.0", "0.1.0+100.gabc1234")
+        check_attach_version("0.1.0+100.gabc1234", "0.1.0")
+        check_attach_version("0.1.0", "0.1.0")
+        check_attach_version("0.1.0+100.gabc1234", None)
+
+
+class TestBuildIdentity:
+    def test_reflects_the_git_checkout(self) -> None:
+        ident = build_identity()
+        assert ident.split("+")[0] == "0.1.0"
+        if "+" in ident:  # the normal test env (a git checkout) → orderable suffix
+            count, _, sha = ident.split("+", 1)[1].partition(".")
+            assert count.isdigit()
+            assert sha.startswith("g")
+
+
+def test_server_advertises_orderable_identity_and_handshake_refuses_newer(tmp_path: Path) -> None:
+    """End to end: the real serve server advertises ``build_identity()`` on the wire;
+    a client reads it and the handshake refuses a synthetically-newer client."""
+    c = build_components("skew", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    server = build_serve_server(c, transport="http", enable_spoke=False)
+
+    async def scenario() -> None:
+        async with serve_over_tcp(server.http_app(path=MCP_PATH)) as url:
+            client: Any = Client(StreamableHttpTransport(url))
+            async with client:
+                advertised = client.initialize_result.serverInfo.version
+                assert advertised == build_identity()  # the orderable identity, over the real wire
+                # Same identity → attaches; a newer client → refused with a restart instruction.
+                check_attach_version(advertised, advertised)
+                with pytest.raises(ServerVersionSkewError):
+                    check_attach_version(_bump(advertised, +1), advertised)
+
+    asyncio.run(scenario())
