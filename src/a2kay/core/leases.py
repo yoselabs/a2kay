@@ -1,9 +1,9 @@
 """Lease registry — a2kay's process-local live set behind the spoke's auth.
 
-a2kit 0.44's internal spoke (ADR-0029) authenticates first-party callers with
-``TokenAuth(resolve=...)``, calling ``resolve(token)`` on **every** request
-against a consumer-owned live set. a2kit ships the mechanism; a2kay owns the
-table. This is that table.
+The internal spoke authenticates first-party callers by resolving each request's
+token against this consumer-owned live set (``spoke_auth.LeaseTokenMiddleware``
+calls :meth:`LeaseRegistry.resolve` on **every** request). a2kay owns both the
+mechanism and the table now.
 
 The runner mints a lease when it spawns a job and revokes it when the job exits.
 Because resolution is per-request:
@@ -19,11 +19,28 @@ vault or any synced/derived file (``job-spoke``: "tokens are not persisted").
 from __future__ import annotations
 
 import secrets
-from collections.abc import Iterable
-
-from a2kit.packages.context import Principal
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from typing import Any
 
 _ISSUER = "a2kay-runner"
+
+
+@dataclass(frozen=True, slots=True)
+class Principal:
+    """A resolved first-party identity — who is behind a lease token.
+
+    Minted by :class:`LeaseRegistry` and returned by :meth:`~LeaseRegistry.resolve`
+    to gate the internal spoke. a2kay-owned (the framework-neutral identity record
+    a2kit's context package previously supplied); the shape is preserved so the
+    fields remain available to future authorize/audit consumers.
+    """
+
+    subject: str
+    scopes: frozenset[str]
+    claims: Mapping[str, Any] = field(default_factory=dict)
+    issued_by: str = ""
+    raw_token: str | None = None
 
 
 class LeaseRegistry:
