@@ -1,4 +1,4 @@
-## MODIFIED Requirements
+## ADDED Requirements
 
 ### Requirement: Many sessions share one always-on server
 
@@ -33,8 +33,6 @@ in this change the user starts the server explicitly.
 - **THEN** it fails with a clear instruction to start the server — it does not silently become
   one, nor open the DuckDB files itself
 
-## ADDED Requirements
-
 ### Requirement: A newer client refuses to attach to a stale server
 
 Because the long-lived server can outlive a code change (`git pull`), a client SHALL compare
@@ -60,3 +58,14 @@ SHALL NOT degrade to a single ambient principal when N clients share one server.
 - **GIVEN** two sessions attached to one server performing audited writes
 - **WHEN** the audit log is inspected
 - **THEN** each row carries the principal of the session that made the call
+
+## REMOVED Requirements
+
+### Requirement: A second owner is refused with a clear, expected message
+
+**Reason**: Superseded by the always-on server. A second session now **attaches** to the one
+owning server instead of being refused, so the bare-refusal behavior (and its "second session
+refuses cleanly" / "unrelated startup failures keep their real error" scenarios) no longer
+describes the system. The refusal stopgap (`serve-owner-conflict-error`) existed only until
+this change landed; unrelated-boot-error legibility is retained by the owner server's own boot
+path, not by a distinct refuse-a-second-owner requirement.
