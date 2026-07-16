@@ -1,1 +1,1 @@
-"""CLI plumbing on top of a2kit verb-derived subcommands."""
+"""CLI plumbing on top of a2kay's verb-derived subcommands."""

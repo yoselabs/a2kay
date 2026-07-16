@@ -192,7 +192,7 @@ class VaultLayout:
     ) -> VaultLayout:
         if config_root is None:
             # Using the default home: one-time-migrate any derived tree left under
-            # the old a2kit-named config root (audit history is not regenerable).
+            # the old pre-eviction config root (audit history is not regenerable).
             root = default_config_root()
             migrate_legacy_config(root)
         else:

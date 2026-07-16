@@ -36,7 +36,7 @@ _CLI: tuple[str, ...] = ("cli",)
 
 # CLI + internal-spoke surface: off the agent MCP surface (the freeze pins MCP only),
 # but kept on the HTTP ``api`` surface so loopback jobs (ADR-0029) can write the
-# context overlay over the internal spoke (a2kit mounts only LISTED-on-api verbs
+# context overlay over the internal spoke (only LISTED-on-api verbs are mounted
 # there — no hidden-route mode yet).
 _SPOKE: tuple[str, ...] = ("cli", "api")
 

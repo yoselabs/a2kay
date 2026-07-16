@@ -1,9 +1,8 @@
-"""Lease-token gate for the internal spoke — a2kay policy (sunset Phase 5).
+"""Lease-token gate for the internal spoke — a2kay policy.
 
-a2kit's internal spoke authenticated first-party callers with its ``TokenAuth``
-over a2kay's :class:`~a2kay.core.leases.LeaseRegistry`. Severing ``a2kit.spoke``
-re-homes that policy here as a plain ASGI middleware wrapping the internal
-FastMCP app (:func:`a2kay.fastmcp_server.build_internal_server`).
+The internal spoke authenticates first-party callers against a2kay's
+:class:`~a2kay.core.leases.LeaseRegistry`, as a plain ASGI middleware wrapping the
+internal FastMCP app (:func:`a2kay.fastmcp_server.build_internal_server`).
 
 Why a2kay owns this (not the ``uds-transport`` shelf): the token is a **lease**,
 not a static secret. Resolution is per-request against the live set, so revoking
@@ -27,7 +26,7 @@ if TYPE_CHECKING:
     Send = Callable[[MutableMapping[str, object]], Awaitable[None]]
     ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
 
-# Renamed from a2kit's ``X-A2kit-Token`` (sunset: the spoke is a2kay's now).
+# The per-instance spoke token header.
 SPOKE_TOKEN_HEADER = "X-A2kay-Token"
 _HEADER_BYTES = SPOKE_TOKEN_HEADER.lower().encode()
 

@@ -1,4 +1,4 @@
-"""Typed errors for a2kay, layered on top of a2kit's a2effect substrate.
+"""Typed errors for a2kay, layered on top of the a2effect substrate.
 
 a2effect requires every ``AppError`` subclass to declare a class-level
 ``kind`` literal (one of ``input | auth | policy | infra | bug``). The

@@ -1,21 +1,15 @@
-"""The FastMCP composition path — a2kay on plain ``fastmcp.FastMCP``, no App.
+"""The FastMCP composition path — a2kay on plain ``fastmcp.FastMCP``.
 
-This is the strangler seam for ``sunset-a2kit-dependency`` (Phase 3). It composes
-the SAME wired :class:`~a2kay.app.Components` as :func:`a2kay.app.app_from_components`,
-but onto a plain :class:`fastmcp.FastMCP` server instead of an ``a2kit.App``.
+It composes the wired :class:`~a2kay.app.Components` onto a plain
+:class:`fastmcp.FastMCP` server.
 
 Why this is small: a2kay's routers take all their dependencies through their
 **constructors** (``EntityRouter(ontology=..., graph=..., validation=...)``), so
-each router's bound verb method already closes over its stores. There is no
-a2kit DI container to resolve, no dispatch pipeline to fold — a bound verb method
-is directly registerable as a FastMCP tool. Verb identity (canonical name +
-exposed surfaces + bound callable) comes from a2kay's own
-:func:`~a2kay.verb_derivation.derive_descriptors` (Phase 6a), no a2kit descriptor
-machinery; the ``@a2kit.*`` decorators it still reads become an a2kay-owned marker
-in Phase 7.
-
-Phase 3.1 registers the tools; Phase 3.2 layers the result-wire + policy
-middleware (error envelope, format routing, list-view, contamination guard).
+each router's bound verb method already closes over its stores. There is no DI
+container to resolve, no dispatch pipeline to fold — a bound verb method is
+directly registerable as a FastMCP tool. Verb identity (canonical name + exposed
+surfaces + bound callable) comes from :func:`~a2kay.verb_derivation.derive_descriptors`,
+which reads the ``@read/@write/@list_`` marker.
 """
 
 from __future__ import annotations
@@ -39,8 +33,7 @@ if TYPE_CHECKING:
 def _error_wrap(fn: Callable[..., Any]) -> Callable[..., Any]:
     """Render a raised :class:`AppError` as the frozen agent error wire (Invariant B).
 
-    Mirrors the App path's error contract without a2kit's dispatch pipeline: the
-    tool body's typed error becomes an ``is_error`` :class:`ToolResult` carrying
+    The tool body's typed error becomes an ``is_error`` :class:`ToolResult` carrying
     prose in ``content`` (for the LLM) AND ``{"error": <envelope>}`` in
     ``structured_content`` (the machine-readable envelope skill self-correction
     reads). The envelope is the SAME ``AppError.to_envelope_dict()`` the App path
@@ -66,7 +59,7 @@ def _error_wrap(fn: Callable[..., Any]) -> Callable[..., Any]:
             )
 
     # __signature__ is the PEP 362 introspection target FastMCP consults; setattr
-    # keeps the type checker happy without a suppression (mirrors a2kit's own wrap).
+    # keeps the type checker happy without a suppression.
     setattr(_wrapped, "__signature__", inspect.signature(fn))  # noqa: B010
     return _wrapped
 
@@ -76,10 +69,9 @@ def _descriptors_for(c: Components, surface: str) -> list[Any]:
 
     ``surface`` is ``"mcp"`` (the agent-facing twelve) or ``"api"`` (the wider
     internal/spoke set — every verb a loopback job's ``ctx`` reaches). Derived by
-    a2kay's own :func:`~a2kay.verb_derivation.derive_descriptors` (Phase 6a) — no
-    a2kit descriptor machinery — over each router's ``tools`` tuple; needs no DI
-    container because a2kay verbs declare no injected params (all deps are on
-    ``self``).
+    :func:`~a2kay.verb_derivation.derive_descriptors` over each router's ``tools``
+    tuple; needs no DI container because a2kay verbs declare no injected params
+    (all deps are on ``self``).
     """
     return [desc for router in c.routers for desc in derive_descriptors(router) if surface in desc.expose]
 
@@ -90,15 +82,15 @@ def fastmcp_server_from_components(
     instructions: str | None = None,
     lifespan: Any = None,
 ) -> FastMCP:
-    """Compose the a2kay MCP server on a plain ``fastmcp.FastMCP`` (no ``a2kit.App``).
+    """Compose the a2kay MCP server on a plain ``fastmcp.FastMCP``.
 
     Registers each MCP-exposed router verb as a FastMCP tool under its canonical
     name (``entity_read``, ``search``, ...). The bound method already carries the
-    verb's real deps, so the tool body IS the router method — identical behavior
-    to the App path, one composition root (``build_components``).
+    verb's real deps, so the tool body IS the router method — one composition root
+    (``build_components``).
 
-    ``instructions`` sets the connect-time server-instructions pitch (the App path
-    threads the same string through a2kit config). ``lifespan`` is an async
+    ``instructions`` sets the connect-time server-instructions pitch. ``lifespan``
+    is an async
     context-manager factory ``(server) -> AsyncIterator`` that FastMCP enters for
     the serve process — a2kay uses it to run its ``serve_services`` and tear them
     down *before* the DuckDB handles close (Invariant D). Both default to ``None``

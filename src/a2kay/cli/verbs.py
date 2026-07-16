@@ -1,23 +1,18 @@
-"""The native a2kay verb CLI — `a2kay <slug> <leaf> [--flags]`, no a2kit.
+"""The native a2kay verb CLI — `a2kay <slug> <leaf> [--flags]`.
 
-Replaces `a2kit.run(app)` (sunset-a2kit-dependency Phase 6b.2). Every router verb
-is a two-level command (`a2kay entity read --type project --id p1`); the flags come
-from the verb's own pydantic-`Field` signature, the bound method is `asyncio.run`,
-and the result renders to stdout. A typed `AppError` maps to its `kind` exit code
-(ADR 0004) with prose on stderr.
+Every router verb is a two-level command (`a2kay entity read --type project
+--id p1`); the flags come from the verb's own pydantic-`Field` signature, the bound
+method is `asyncio.run`, and the result renders to stdout. A typed `AppError` maps
+to its `kind` exit code (ADR 0004) with prose on stderr.
 
-Deliberate divergences from a2kit's CLI (recorded in the change design):
-  * flags honor `Field(alias=)` — `--type`/`--id`, not a2kit's raw-param `--type-`;
+Design notes:
+  * flags honor `Field(alias=)` — `--type`/`--id` (not the raw-param `--type-`);
   * the `schema` / `list-tools` introspection commands are dropped for v1;
-  * output is native compact JSON. The token-lean `page-tsv`/TSV type-routing is a
-    shelf dependency consumed via the uncommitted path override (change task 2.4),
-    so — exactly as the Phase-4 serve flip deferred format-routing — it lands when
-    the shelf tags are cut (Phase 7). Data is identical; only the wire shape (JSON
-    vs TSV) differs, and `--json` already pins JSON for forward compatibility.
+  * output is native compact JSON. Token-lean `page-tsv`/TSV type-routing is a
+    later enhancement; `--json` already pins JSON for forward compatibility.
 
-The module is a2kit-free by construction: verb enumeration goes through
-`verb_derivation.derive_cli_verbs` (which owns the sole `_a2kit` marker read), and
-`AppError` comes from the standalone `a2effect` package.
+Verb enumeration goes through `verb_derivation.derive_cli_verbs`, and `AppError`
+comes from the standalone `a2effect` package.
 """
 
 from __future__ import annotations
@@ -39,8 +34,8 @@ from a2kay.app import build_components
 from a2kay.core.typed_errors import OwnerConflictError
 from a2kay.verb_derivation import derive_cli_verbs
 
-# kind → CLI exit code (ADR 0004), the table a2kit's runtime applied. `input`
-# collides with argparse's own usage-error code 2 by design (both are "bad input").
+# kind → CLI exit code (ADR 0004). `input` collides with argparse's own usage-error
+# code 2 by design (both are "bad input").
 _KIND_EXIT = {"input": 2, "auth": 77, "policy": 77, "infra": 75, "bug": 70}
 _KIND_LABEL = {
     "input": "Input error",

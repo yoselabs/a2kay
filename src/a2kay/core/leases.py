@@ -32,7 +32,7 @@ class Principal:
 
     Minted by :class:`LeaseRegistry` and returned by :meth:`~LeaseRegistry.resolve`
     to gate the internal spoke. a2kay-owned (the framework-neutral identity record
-    a2kit's context package previously supplied); the shape is preserved so the
+    the framework-neutral identity record previously supplied externally); the shape is preserved so the
     fields remain available to future authorize/audit consumers.
     """
 

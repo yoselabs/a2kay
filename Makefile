@@ -25,13 +25,10 @@ format:
 typecheck:
 	uv run ty check src
 
-# Architectural layering lint (import-linter). Replaces a2kit's structural lint in
-# the DoD (sunset-a2kit-dependency Phase 1). a2kit's AK### rules on a2kay were
-# a2kit-DSL-structural (surface manifests, typed-extras namespace, a2kit's own
-# package layer DAG) — they die with the App and had no a2kay-specific intent to
-# port. What survives is a2kay's own import layering, enforced in `pyproject.toml`
-# `[tool.importlinter]`: core & routers never import the composition root, and core
-# stays below the verb surface. Config-driven, so no inline suppressions needed.
+# Architectural layering lint (import-linter). Enforces a2kay's own import layering
+# in `pyproject.toml` `[tool.importlinter]`: core & routers never import the
+# composition root, and core stays below the verb surface. Config-driven, so no
+# inline suppressions needed.
 archlint:
 	uv run lint-imports
 
@@ -55,7 +52,7 @@ clean:
 # its own lock, its own git history — the real vault is never touched or contended.
 #
 #   make fixture-vault SRC=/path/to/real/vault [DEST=.fixtures/vault] [CFG=.fixtures/config]
-#   cd .fixtures/vault && A2KIT_CONFIG_HOME=$(abspath $(CFG)) uv run python -m a2kay serve
+#   cd .fixtures/vault && A2KAY_CONFIG_HOME=$(abspath $(CFG)) uv run python -m a2kay serve
 SRC ?=
 DEST ?= .fixtures/vault
 CFG ?= .fixtures/config
@@ -67,5 +64,5 @@ fixture-vault:
 	@echo
 	@echo "Fixture vault ready: $(DEST)  (writable copy — real vault untouched, sidecars excluded)"
 	@echo "Serve it fully isolated (own sidecars + lock under $(CFG)):"
-	@echo "  cd $(DEST) && A2KIT_CONFIG_HOME=$(abspath $(CFG)) uv run python -m a2kay serve"
+	@echo "  cd $(DEST) && A2KAY_CONFIG_HOME=$(abspath $(CFG)) uv run python -m a2kay serve"
 	@echo "Sidecars build cold from the copied markdown on first serve."

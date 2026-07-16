@@ -119,7 +119,7 @@ def audited(
     The decorator captures the keyword-argument dict, redacts sensitive keys,
     times the call, and emits a single audit entry on the way out (success or
     failure). Position-only args are not included in the recorded dict — that
-    is intentional; verbs in a2kit are keyword-driven.
+    is intentional; verbs are keyword-driven.
 
     Parameters
     ----------

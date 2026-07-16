@@ -64,7 +64,7 @@ def make_fs_watcher_service(
     *,
     debounce_ms: int = _DEFAULT_DEBOUNCE_MS,
 ) -> Callable[[_ServeContextLike], Awaitable[None]]:
-    """Build the on-serve FS-watcher service (a2kit ADR-0030 ``serve_services``).
+    """Build the on-serve FS-watcher service (one of the ``serve_services``).
 
     Returns ``async def service(ctx)``. It watches ``layout.vault_root`` for entity
     ``.md`` changes and, per debounced burst, runs ``admin.reconcile`` in-process —

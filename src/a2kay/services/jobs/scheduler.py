@@ -1,7 +1,6 @@
 """In-serve job scheduler — fires time-due jobs off the event loop (job-scheduler).
 
-A single background service, registered on the App and run by a2kit's ``serve``
-inside the serve runtime lifecycle (the a2kit on-serve hook; see the gated serve
+A single background service, run inside the serve lifespan (see the gated serve
 wiring). On each tick it discovers the vault's jobs and, for every valid job
 whose ``schedule`` interval has elapsed since its last recorded run, dispatches
 it through the loopback :class:`JobSpawner` — **off the event loop** (in an

@@ -1,7 +1,7 @@
 """Internal helpers for :class:`a2kay.routers.entity.EntityRouter`.
 
 Split out of ``entity.py`` to keep the verb surface focused (and under the
-a2kit SLOC budget). ``EntityHelpers`` is a mixin: it relies on the attributes
+module SLOC budget). ``EntityHelpers`` is a mixin: it relies on the attributes
 the concrete ``EntityRouter`` sets in ``__init__`` (declared below for typing),
 and holds every path-resolution / write / reindex helper the verbs call.
 """

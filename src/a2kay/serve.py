@@ -1,12 +1,10 @@
-"""a2kay's own MCP serve path — FastMCP, no ``a2kit.App`` (sunset Phase 4).
+"""a2kay's own MCP serve path — FastMCP.
 
-This is the serve-side of the strangler: where the App path runs the MCP server
-through a2kit's ``serve_process`` (which builds the server from the App's runtime),
-this builds the SAME wired :class:`~a2kay.app.Components` onto a plain
+This builds the wired :class:`~a2kay.app.Components` onto a plain
 ``fastmcp.FastMCP`` via :func:`~a2kay.fastmcp_server.fastmcp_server_from_components`
 and runs it directly.
 
-Two serve-time concerns the App path delegated to a2kit, re-homed here:
+Two serve-time concerns are handled here:
 
 * **on-serve services** (job-trigger + fs-watcher) run inside a FastMCP
   ``lifespan`` for the process lifetime, and are torn down *before* the DuckDB
@@ -19,7 +17,7 @@ set, the serve lifespan binds a2kay's own internal FastMCP server
 (:func:`~a2kay.fastmcp_server.build_internal_server`, the wider ``api`` surface)
 over a loopback-TCP port via :mod:`a2kay.net_transport`, gated by the lease-token
 middleware, and hands that URL to the job scheduler so spawned loopback jobs
-funnel back through the one single-writer core. No a2kit, no UDS.
+funnel back through the one single-writer core.
 """
 
 from __future__ import annotations

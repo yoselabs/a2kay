@@ -1,8 +1,8 @@
 """AdminRouter — operational verbs, CLI-only (ADR 0011/0022).
 
 These are not part of the agent-facing MCP surface; they are the operator's
-maintenance kit. a2kit 0.43 has a real operator surface: ``surfaces=("cli",)``
-mounts a verb on the CLI only — off the MCP agent surface AND off the HTTP API.
+maintenance kit. ``surfaces=("cli",)`` mounts a verb on the CLI only — off the
+MCP agent surface AND off the HTTP API.
 Covers health, reindex, reconcile, audit-log readback, profile kernel get/set,
 instance info, and a plain-folder vault export (the S5 "exit cost = stop the
 daemon" defense).
@@ -61,8 +61,8 @@ if TYPE_CHECKING:
     from a2kay.services.search.index import SearchStore
     from a2kay.services.validation import ValidationService
 
-# Operator verbs: CLI-only. a2kit 0.43's `surfaces=("cli",)` is the real
-# operator surface — off the MCP (claude.ai agent) surface AND off the HTTP API.
+# Operator verbs: CLI-only. `surfaces=("cli",)` is the operator surface — off the
+# MCP (claude.ai agent) surface AND off the HTTP API.
 _CLI: tuple[str, ...] = ("cli",)
 
 # POSIX-sh pre-commit hook (two-gate-validation D-4). It sets A2KAY_VAULT to the

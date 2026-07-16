@@ -1,17 +1,13 @@
 """a2kay-native verb derivation — the three fields the FastMCP path reads.
 
-Replaces a2kit's ``_build_descriptors`` for :func:`a2kay.fastmcp_server._descriptors_for`
-(sunset-a2kit-dependency Phase 6a). a2kay's server composition reads exactly three
-things off each router verb: its canonical ``name``, the network ``surfaces`` it is
-exposed on (``expose``), and the bound callable ``fn``. This reproduces those — and
-only those — over a2kay's own ``router.tools`` tuples, so the FastMCP path no longer
-calls into a2kit's descriptor machinery (name/expose/return-type/encoding-plan).
+a2kay's server composition reads exactly three things off each router verb: its
+canonical ``name``, the network ``surfaces`` it is exposed on (``expose``), and the
+bound callable ``fn``. This derives those — and only those — over a2kay's own
+``router.tools`` tuples.
 
-The two fields still sourced from the a2kit decorator marker — the name-override
-and the mounted surfaces — are read behind :func:`_marker_fields`, the one seam
-Phase 7 repoints when the 45 ``@a2kit.read/write/list_`` decorators become an
-a2kay-owned marker. Everything else (``router.slug``, ``router.tools``,
-``fn.__name__``) is already a2kay's own, so the derivation formulas here are final.
+The name-override and the mounted surfaces are read from the ``@read/@write/@list_``
+verb marker behind :func:`_marker_fields`; everything else (``router.slug``,
+``router.tools``, ``fn.__name__``) is read directly off the router.
 """
 
 from __future__ import annotations
@@ -29,9 +25,9 @@ if TYPE_CHECKING:
 class VerbDescriptor:
     """The minimal verb identity a2kay's FastMCP composition needs.
 
-    Deliberately three fields — not a2kit's wider ``ToolDescriptor`` (wire-params,
-    lazy-params, encoding plan, report type): a2kay verbs take every dependency via
-    ``self`` (constructor injection), so the composition needs no DI resolution.
+    Deliberately three fields — no wire-params, lazy-params, encoding plan, or
+    report type: a2kay verbs take every dependency via ``self`` (constructor
+    injection), so the composition needs no DI resolution.
     """
 
     name: str
@@ -44,10 +40,8 @@ def _marker_fields(raw: Any) -> tuple[str | None, tuple[str, ...]]:
 
     Reads the :class:`~a2kay.routers._base.VerbMarker` the ``@read/@write/@list_``
     decorators stamp (``canonical_name_override`` and ``expose`` — the mounted
-    surfaces including ``cli``). This was the sole a2kit-coupled seam of the module;
-    Phase 7.1 repointed it to a2kay's own marker with the derivation in
-    :func:`derive_descriptors` unchanged. A verb with no marker (not expected under
-    current routers) degrades to the default: no override, mounted on ``mcp``/``api``.
+    surfaces including ``cli``). A verb with no marker (not expected under current
+    routers) degrades to the default: no override, mounted on ``mcp``/``api``.
     """
     marker = getattr(raw, VERB_MARKER_ATTR, None)
     if marker is None:
@@ -62,10 +56,10 @@ def derive_descriptors(router: Any) -> list[VerbDescriptor]:
       ``f"{router.slug}_{leaf}"`` — a2kay verbs always live under a router, so the
       slug is always applied absent an override. ``leaf`` is the Python method name,
       so ``list_`` derives ``entity_list_`` (trailing underscore preserved).
-    * ``expose`` = the mounted network surfaces minus ``cli`` — the exact set
-      a2kit's descriptor exposed, in the fixed ``mcp, api`` order (``extras.expose``
-      is already emitted in ``mcp, api, cli`` matrix order, so filtering preserves
-      it). a2kay's ``_descriptors_for`` keeps a verb for a surface iff it is in here.
+    * ``expose`` = the mounted network surfaces minus ``cli``, in the fixed
+      ``mcp, api`` order (the marker's ``expose`` is already emitted in
+      ``mcp, api, cli`` order, so filtering preserves it). a2kay's
+      ``_descriptors_for`` keeps a verb for a surface iff it is in here.
     * ``fn`` = the method bound to this router instance (closes over its stores), so
       it is directly registrable as a FastMCP tool body.
     """
@@ -86,8 +80,7 @@ def derive_cli_verbs(router: Any) -> list[tuple[str, Callable[..., Any]]]:
     :func:`derive_descriptors` (which returns the flat ``slug_leaf`` MCP identity),
     the leaf command name is the decorator's ``canonical_name_override`` or the bare
     method name (trailing ``_`` kept, so ``list_`` stays ``list_``). Reads the same
-    :func:`_marker_fields` seam — the one place Phase 7 repoints to the a2kay marker
-    — so the CLI module itself stays a2kit-free.
+    :func:`_marker_fields` marker seam as :func:`derive_descriptors`.
     """
     out: list[tuple[str, Callable[..., Any]]] = []
     for raw in router.tools:

@@ -1,10 +1,8 @@
 """a2kay's verb-router framework — the `Router` base and `@read`/`@write`/`@list_` markers.
 
-Replaces the `a2kit.Router` base and the `@a2kit.read/write/list_` decorators
-(sunset-a2kit-dependency Phase 7.1). a2kay's runtime composes on FastMCP (not
-`a2kit.App`) and reads only three things off a verb — its canonical name, its network
-surfaces, and the bound method — all via `a2kay.verb_derivation`. So this framework's
-whole job is to:
+a2kay's runtime composes on FastMCP and reads only three things off a verb — its
+canonical name, its network surfaces, and the bound method — all via
+`a2kay.verb_derivation`. So this framework's whole job is to:
 
   1. anchor the router MRO with a `slug` namespace contract and an inert `__init__`
      (each router does its own dependency wiring, calling bare `super().__init__()`);
@@ -14,9 +12,9 @@ The decorators return the function **unchanged** (a metadata stamp, no wrapping)
 `@audited`/`@serialized_write` and `functools.wraps` name-preservation are undisturbed
 — `getattr(router, leaf)` still yields the bound composed method with the marker on it.
 
-Everything a2kit's Router/decorators additionally carried — tool auto-collection,
-`bound_tools`, `router_slug` stamping, enrichers, providers, list-view field sets,
-tags, timeouts — was never read by a2kay's runtime, so it is deliberately absent.
+The framework is deliberately minimal: tool auto-collection, `bound_tools`,
+`router_slug` stamping, enrichers, providers, list-view field sets, tags, and
+timeouts are all absent because a2kay's runtime never reads them.
 """
 
 from __future__ import annotations
@@ -38,10 +36,10 @@ _F = TypeVar("_F", bound="Callable[..., Any]")
 class VerbMarker:
     """The verb metadata a2kay reads: kind, name-override, and mounted surfaces.
 
-    `expose` is the mounted surfaces in canonical `mcp, api, cli` order — the same
-    tuple a2kit's descriptor carried; `verb_derivation` strips `cli` for the network
-    surfaces. `kind` (read/write/list) is recorded for legibility; a2kay's derivation
-    does not branch on it.
+    `expose` is the mounted surfaces in canonical `mcp, api, cli` order;
+    `verb_derivation` strips `cli` for the network surfaces. `kind`
+    (read/write/list) is recorded for legibility; a2kay's derivation does not
+    branch on it.
     """
 
     kind: str
@@ -53,8 +51,8 @@ def _expose(surfaces: tuple[str, ...] | None) -> tuple[str, ...]:
     """Mounted surfaces for a `surfaces=` argument.
 
     Omitted → mounted on all three; an explicit tuple → those names in canonical
-    order. a2kay only ever *lists* surfaces (never a2kit's UNLISTED state), so this
-    reproduces a2kit's `mounted_surfaces(matrix)` exactly for every a2kay verb.
+    order. a2kay only ever *lists* surfaces (there is no unlisted-but-mounted
+    state), so this is the full mounted-surfaces set for every a2kay verb.
     """
     if surfaces is None:
         return _SURFACES
@@ -88,7 +86,7 @@ def write(*, surfaces: tuple[str, ...] | None = None, canonical_name_override: s
 def list_(*_fields: str, surfaces: tuple[str, ...] | None = None, canonical_name_override: str | None = None) -> Callable[[_F], _F]:
     """Mark a list verb.
 
-    The positional `_fields` are the list-view column names a2kit used for field
+    The positional `_fields` are legacy list-view column names for field
     projection; a2kay's FastMCP list-view derives columns from the row model, so they
     are accepted for call-compatibility and intentionally unused here.
     """

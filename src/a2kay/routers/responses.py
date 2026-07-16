@@ -1,11 +1,11 @@
-"""Pydantic response models for router verbs (a2kit A2K011).
+"""Pydantic response models for router verbs.
 
 Typed returns give MCP clients richer tool-output schemas than raw dicts. Models
 live here, shared across routers, so each router module stays focused on verbs.
 
 The two ``frontmatter`` fields carry arbitrary vault YAML — their ``dict[str, Any]``
 looseness is the contract (same justification as ``frontmatter_io.Document``);
-a2kit's A2K-NO-DICT-STR-ANY is disabled in the lint target for this reason.
+the no-dict-str-any lint is disabled in the lint target for this reason.
 """
 
 from __future__ import annotations
@@ -177,7 +177,7 @@ class ResourceLink(BaseModel):
     resolves it with ``fetch_resource(uri)``. The ``uri`` uses the a2kay-internal
     scheme ``kay://attachment/{type}/{id}/{name}`` (parallel to the
     ``kay://entity/{type}/{id}`` resource). Not the MCP protocol ``ResourceLink``
-    type (a2kit 0.49.2 offers no emit hook) — a plain a2kay response model."""
+    type (the framework offers no emit hook) — a plain a2kay response model."""
 
     uri: str
     name: str

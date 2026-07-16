@@ -1,9 +1,9 @@
 """WriteGuard — one process-global write lock over the shared store handle.
 
-a2kit 0.44's spoke runs a second listener in the same ``serve`` process, sharing
-the one ``SINGLETON`` DuckDB connection with the public MCP/API listener. a2kit
-gives the *handle*, not concurrency safety, and explicitly hands write
-serialization back to the consumer (ADR-0029's write-serialization caveat).
+The internal spoke runs a second listener in the same ``serve`` process, sharing
+the one ``SINGLETON`` DuckDB connection with the public MCP/API listener. The
+shared handle gives no concurrency safety, so write serialization is a2kay's own
+responsibility (ADR-0029's write-serialization caveat).
 
 a2kay's write verbs are ``async def`` over that single connection (which is
 "single-threaded by design"), and they ``await`` mid-transaction (file I/O,
@@ -12,9 +12,8 @@ index updates). Without a lock, coroutine A can yield between its ``BEGIN`` and
 DuckDB does not support concurrent transactions on one connection, so the store
 corrupts.
 
-``WriteGuard`` wraps a single :class:`asyncio.Lock` (correct because a2kit's
-dispatch invokes verbs directly on the event loop — no thread offload — see
-``a2kit.packages.dispatch._invoke._call``). Every ``@a2kit.write()`` verb wraps
+``WriteGuard`` wraps a single :class:`asyncio.Lock` (correct because verbs are
+invoked directly on the event loop — no thread offload). Every ``@write()`` verb wraps
 its **whole** mutating critical section (file write + store transaction + index
 update) in ``async with guard:``. One acquisition per verb call = one per file,
 so a long job that writes N files takes the lock N times briefly and releases
@@ -70,7 +69,7 @@ def serialized_write(func: Callable[_P, Awaitable[_R]]) -> Callable[_P, Awaitabl
     ``@audited``) so the entire mutating critical section — including the
     read-check-write of the ``if_version`` precondition — is mutually exclusive
     on the shared store handle. Signature-preserving (``functools.wraps`` →
-    ``__wrapped__``) so a2kit's dispatch still introspects the verb's real
+    ``__wrapped__``) so verb derivation still introspects the verb's real
     keyword-only parameters.
 
     The decorated method's ``self`` MUST carry a ``_write_guard`` attribute.

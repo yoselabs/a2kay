@@ -1,6 +1,6 @@
-"""Spoke client — the loopback ctx's transport (sunset).
+"""Spoke client — the loopback ctx's transport.
 
-Replaces ``a2kit.spoke.SpokeClient``. A **synchronous** ``invoke(name, **kwargs)``
+A **synchronous** ``invoke(name, **kwargs)``
 facade (v0.1 jobs are sync) over an async ``fastmcp.Client`` speaking MCP over
 the internal loopback-TCP endpoint (:mod:`a2kay.net_transport`). Presents exactly
 the :class:`~a2kay.services.jobs.ctx.SpokeClient` Protocol :class:`LoopbackCtx`
@@ -124,7 +124,7 @@ class SpokeClient:
 
         Maps ``type_``/``id_`` onto their wire aliases, then calls the tool. A
         verb-raised typed error surfaces as :class:`JobSpokeError` carrying the
-        agent-facing prose (parity with a2kit's ``SpokeError``).
+        agent-facing prose.
         """
         client = self._ensure()
         args = {_ALIAS.get(k, k): v for k, v in kwargs.items()}

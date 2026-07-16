@@ -22,10 +22,10 @@ def _subcommand(argv: list[str]) -> str | None:
 def _run_fastmcp_serve(argv: list[str]) -> None:
     """Parse the ``serve`` flags and run a2kay's FastMCP server (blocking).
 
-    Mirrors a2kit's ``serve`` option surface (``--transport`` / ``--host`` /
-    ``--port``); the internal spoke binds an ephemeral loopback port itself, so
-    there is no socket-path flag. a2kit-era flags the FastMCP path does not
-    consume are tolerated and ignored. ``build_components`` (inside ``serve``)
+    The ``serve`` option surface (``--transport`` / ``--host`` / ``--port``); the
+    internal spoke binds an ephemeral loopback port itself, so there is no
+    socket-path flag. Unknown flags the FastMCP path does not consume are tolerated
+    and ignored. ``build_components`` (inside ``serve``)
     opens the DuckDB sidecars eagerly, so an already-running session surfaces as
     :class:`OwnerConflictError` — refused cleanly on stderr, never an opaque
     ``-32000``.
@@ -34,7 +34,7 @@ def _run_fastmcp_serve(argv: list[str]) -> None:
     parser.add_argument("--transport", default="stdio")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
-    # argv[0] is the "serve" token; parse the rest, ignoring unknown a2kit-era flags.
+    # argv[0] is the "serve" token; parse the rest, ignoring unknown flags.
     args, _ignored = parser.parse_known_args([tok for tok in argv if tok != "serve"])
     try:
         serve(transport=args.transport, host=args.host, port=args.port)
@@ -111,10 +111,9 @@ def main() -> None:
     """Run the a2kay CLI, or a2kay's own FastMCP server for ``serve``.
 
     Any ``a2kay serve`` is served by a2kay's FastMCP path — public listener +
-    co-resident loopback-TCP spoke, no a2kit (sunset Phases 4-5). ``token`` and
-    ``status`` are a2kay-native owner-bridge helpers (no DuckDB). Every other command
-    is a router verb, dispatched to the native verb CLI
-    (:func:`a2kay.cli.verbs.main`) — no ``a2kit.run``, no ``a2kit.App`` (Phase 6c).
+    co-resident loopback-TCP spoke. ``token`` and ``status`` are a2kay-native
+    owner-bridge helpers (no DuckDB). Every other command is a router verb,
+    dispatched to the native verb CLI (:func:`a2kay.cli.verbs.main`).
 
     The verb CLI opens the DuckDB sidecars eagerly; if another process on this vault
     already holds the write lock, that surfaces as :class:`OwnerConflictError`, which

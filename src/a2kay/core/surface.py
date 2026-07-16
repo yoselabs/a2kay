@@ -2,10 +2,9 @@
 
 Activity rows are tagged with the originating ``surface`` (claude.ai,
 claude-code, cursor, cli, …) so the user can later see where a change came
-from. a2kit does not yet expose the transport/client id on the per-call
-context (a2kit ask A2), so v0.1 records ``unknown`` whenever that hint is
-absent — never a guess. When A2 lands, callers pass the transport hint and the
-mapping below resolves it.
+from. The transport/client id is not yet threaded onto the per-call context,
+so v0.1 records ``unknown`` whenever that hint is absent — never a guess. When
+that lands, callers pass the transport hint and the mapping below resolves it.
 """
 
 from __future__ import annotations

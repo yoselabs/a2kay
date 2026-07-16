@@ -28,7 +28,7 @@ _YAML.indent(mapping=2, sequence=4, offset=2)
 @dataclass
 class Document:
     # Frontmatter is arbitrary user YAML — the dict[str, Any] looseness is the
-    # contract (a2kit's A2K-NO-DICT-STR-ANY is disabled for this reason).
+    # contract (the no-dict-str-any lint is disabled for this reason).
     frontmatter: dict[str, Any]
     body: str
 

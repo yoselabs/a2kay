@@ -1,6 +1,6 @@
 """Raw-attachment helpers for :class:`a2kay.routers.entity.EntityRouter`.
 
-Split out of ``entity.py`` (a2kit SLOC budget) — the generic ``0..N`` raw
+Split out of ``entity.py`` (module SLOC budget) — the generic ``0..N`` raw
 attachment model (entity-attachments, D-1/D-2/D-3): store bytes under the
 entity's own directory, record ``{name, media_type, size, role}`` in its
 ``attachments`` frontmatter, and pick + boundary-check an attachment on download.

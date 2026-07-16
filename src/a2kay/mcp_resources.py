@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     from a2kay.services.ontology_store import OntologyStore
 
 # The ``{type_}``/``{id_}`` template variables are the OKF classifier + identity
-# value. These are raw FastMCP resource templates (not a2kit verbs): FastMCP binds
+# value. These are raw FastMCP resource templates (not router verbs): FastMCP binds
 # each path variable to the equally-named handler param by Python name and, unlike
 # the tool surface, offers no ``Field(alias=…)`` layer for resources — it validates
 # that the template vars are a subset of the raw param names. Since those params are
@@ -92,10 +92,8 @@ def register_entity_resources(
 ) -> None:
     """Install the entity content + index resources on the FastMCP ``mcp`` surface.
 
-    ``mcp`` is a plain ``fastmcp.FastMCP`` (the FastMCP serve path) or the App's
-    ``app.mcp`` surface (the a2kit App path) — both expose the identical
-    ``.resource(uri=…, name=…, mime_type=…)`` decorator, so one registration
-    serves both spines through the sunset.
+    ``mcp`` is a plain ``fastmcp.FastMCP`` exposing the
+    ``.resource(uri=…, name=…, mime_type=…)`` decorator.
 
     Each read emits one read-side activity record via ``@audited`` (reusing the
     verb machinery) when ``audit`` is wired; without it, recording is a no-op

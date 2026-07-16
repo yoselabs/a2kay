@@ -73,8 +73,8 @@ _CLI: tuple[str, ...] = ("cli",)
 # CLI + internal-spoke surface. Demoted off the agent MCP surface (the lean-surface
 # freeze pins MCP only), but kept on the HTTP ``api`` surface so in-process loopback
 # jobs (a2kay-job-loopback / ADR-0029) can invoke it over the internal UDS spoke —
-# the loopback ctx calls the canonical verb, not the Python method, and a2kit only
-# mounts LISTED-on-api verbs on that spoke (no hidden-route mode yet). This keeps the
+# the loopback ctx calls the canonical verb, not the Python method, and only
+# LISTED-on-api verbs are mounted on that spoke (no hidden-route mode yet). This keeps the
 # job transport working without re-exposing the verb to agents.
 _SPOKE: tuple[str, ...] = ("cli", "api")
 

@@ -1,12 +1,12 @@
 [project]
 name = "a2kay"
 version = "0.1.0"
-description = "Personal knowledge base as an MCP application — a2kit-native, ontology-driven, multi-instance."
+description = "Personal knowledge base as an MCP application — ontology-driven, multi-instance."
 readme = "README.md"
 authors = [{ name = "Robin Vale" }]
 requires-python = ">=3.11"
 license = "Apache-2.0"
-keywords = ["mcp", "knowledge-base", "pkm", "a2kit", "ontology"]
+keywords = ["mcp", "knowledge-base", "pkm", "ontology"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "License :: OSI Approved :: Apache Software License",
@@ -49,14 +49,9 @@ dev = [
     "pytest-cov>=5,<7",
     "ruff>=0.7,<1",
     "ty>=0.0.1a8",
-    # Architectural import-layering enforcement (replaces a2kit's structural lint
-    # in the make-check DoD; sunset-a2kit-dependency Phase 1). The a2kit `lint`
-    # rules that ran on a2kay were a2kit-DSL-structural (surface manifests, the
-    # typed-extras namespace, a2kit's OWN package layer DAG) — they die with the
-    # App and had no a2kay-specific intent to port. What survives is a2kay's own
-    # layering (core < services < routers < app), which a2kit never actually
-    # enforced here (its layer manifest only covers `a2kit.*`). import-linter
-    # now enforces it as a genuine improvement. See `[tool.importlinter]`.
+    # Architectural import-layering enforcement in the make-check DoD. import-linter
+    # enforces a2kay's own layering (core < services < routers < app). See
+    # `[tool.importlinter]`.
     "import-linter>=2.0,<3",
 ]
 
@@ -70,8 +65,8 @@ packages = ["src/a2kay"]
 [tool.uv]
 # docling-core caps typer <0.25 and docling-slim caps <0.22, but both only use
 # typer for their *CLI* tooling — we consume docling's DoclingDocument library
-# API (DocumentConverter), never its CLI. a2kit's CLI needs typer >=0.25, so we
-# override the cap globally to let docling 2.x and a2kit coexist on typer 0.26.
+# API (DocumentConverter), never its CLI. a2kay pins typer >=0.25, so we override
+# the cap globally to let docling 2.x coexist on typer 0.26.
 # Verified: PDF conversion via docling 2.x works on typer 0.26.
 override-dependencies = ["typer>=0.25,<1"]
 
@@ -130,10 +125,8 @@ branch = false
 [tool.coverage.report]
 exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "raise NotImplementedError"]
 
-# Architectural layering — the internal import DAG for a2kay (sunset Phase 1).
-# a2kit's structural lint claimed a layer DAG but never enforced one on a2kay (its
-# manifest resolved every a2kay module to no-unit). These forbidden contracts
-# encode the invariants that actually HOLD and matter most for the sunset:
+# Architectural layering — the internal import DAG for a2kay. These forbidden
+# contracts encode the invariants that actually HOLD and matter most:
 #
 #  1. Spine isolation — no `core` or `routers` module imports the composition root
 #     `a2kay.app`. This is what makes the strangler safe: build_components stays the
