@@ -86,13 +86,25 @@ Root-caused, not masked:
   client in v1 is Claude Code attaching directly (no a2kay stdio shim), so the enforced caller
   is a2kay's own clients/healthcheck; §6 wires the recipe's legible-error path to it.
 
-## 6. Client wiring + make it real
+## 6. Client wiring + make it real ✓
 
-- [ ] 6.1 Ship the config recipe (`.mcp.json` `http` server + token `headers`) that points
-  multiple CC sessions at the one server so a second session "just works." A legible error
-  when no server is running ("start a2kay first").
-- [ ] 6.2 Prove it end-to-end: two real sessions against one server, concurrent audited
-  writes, distinct principals, no lock conflict — the scenario from the spec.
+- [x] 6.1 Shipped the recipe in `docs/shared-server.md`: `a2kay serve --transport http --port
+  8000` (the shared server), `export A2KAY_TOKEN=$(a2kay token)`, and the `.mcp.json` `http`
+  entry with `headers: {"X-A2kay-Token": "${A2KAY_TOKEN}"}` (static — survives a restart).
+  New agent-surface auth: `server_token.py` (`resolve_server_token` mints a stable 0600
+  per-instance token; `ServerTokenMiddleware` constant-time-gates every HTTP request, 401 on
+  miss/mismatch; `host_origin_protection` stays on for rebinding defense). `serve()`'s http
+  path now runs `build_agent_http_app(server, token)` under uvicorn (shared with the e2e).
+  Legible "start a2kay first": `a2kay status` probes the surface and either confirms the
+  server+version or prints the exact start command (CC only ever shows `-32000`); a newer
+  local checkout is reported as a restart-needed skew (§5). Q2 deferred by Alex → native-app
+  packaging is the T3 follow-on; v1 keeps `serve` stdio-default + documents the http flag.
+- [x] 6.2 `tests/test_owner_bridge_e2e.py`: the **exact** production surface
+  (`build_agent_http_app`) — a no-token client is refused (401), two token-bearing sessions
+  share one server + one store (each reads the other's write, no second DuckDB open, no lock
+  conflict), and their audited writes carry two distinct, non-null principals. Plus
+  `tests/test_server_token.py` (mint-once/0600/gate) and `tests/test_owner_bridge_cli.py`
+  (`token` stable, `status` down → start instruction + exit 1).
 
 ---
 

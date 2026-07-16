@@ -35,6 +35,7 @@ from a2kay.app import _INTRO_PITCH, build_components
 from a2kay.fastmcp_server import build_internal_server, fastmcp_server_from_components
 from a2kay.mcp_resources import register_entity_resources
 from a2kay.net_transport import MCP_PATH, serve_over_tcp
+from a2kay.server_token import ServerTokenMiddleware, resolve_server_token
 from a2kay.services.jobs.scheduler import make_job_trigger_service
 from a2kay.services.watcher import make_fs_watcher_service
 from a2kay.spoke_auth import LeaseTokenMiddleware
@@ -116,6 +117,17 @@ def build_serve_server(c: Components, *, transport: str = "stdio", enable_spoke:
     return server
 
 
+def build_agent_http_app(server: FastMCP, token: str) -> Any:
+    """The agent-surface ASGI app: FastMCP Streamable HTTP behind the static token gate.
+
+    Shared by :func:`serve` (run under uvicorn on a fixed port) and the owner-bridge
+    e2e (run under ``serve_over_tcp``), so both drive the *same* wired surface. The
+    server's own ``http_app`` carries the serve lifespan (spoke + services + Invariant-D
+    teardown); ``host_origin_protection`` is left on (its default) for the agent surface.
+    """
+    return ServerTokenMiddleware(server.http_app(path=MCP_PATH), token)
+
+
 def serve(
     instance: str = "default",
     *,
@@ -136,7 +148,14 @@ def serve(
     if transport == "stdio":
         server.run(transport="stdio")
     else:
-        server.run(transport="http", host=host, port=port)
+        # The shared server: many sessions attach over loopback TCP, gated by the
+        # per-instance static token (loopback is same-host-reachable, so unix perms
+        # do not gate it). uvicorn runs the token-wrapped app so the gate sits in
+        # front of the MCP surface; the serve lifespan rides ``http_app``.
+        import uvicorn  # noqa: PLC0415 — heavy; only the http serve side pays for it
+
+        token = resolve_server_token(c.layout)
+        uvicorn.run(build_agent_http_app(server, token), host=host, port=port, log_level="warning")
 
 
-__all__ = ["build_serve_server", "serve"]
+__all__ = ["build_agent_http_app", "build_serve_server", "serve"]

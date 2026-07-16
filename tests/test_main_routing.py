@@ -1,28 +1,29 @@
-"""serve routing: `main()` sends every `serve` to a2kay's FastMCP path.
+"""CLI routing: `main()` dispatches on the first non-flag token.
 
-The public MCP listener (Phase 4) AND the co-resident internal loopback-TCP spoke
-are now served by a2kay's own FastMCP serve — so every `serve` routes to FastMCP.
-Only non-`serve` commands fall through to the a2kit App path (CLI is Phase 6).
-These pin the routing predicate that makes that split.
+a2kay's own subcommands — `serve` (FastMCP listener + co-resident loopback-TCP spoke,
+Phase 4-5) and the owner-bridge helpers `token` / `status` (no a2kit, no DuckDB) — are
+handled natively; every other command falls through to the a2kit App path (CLI is
+Phase 6). These pin the `_subcommand` predicate that makes that split.
 """
 
 from __future__ import annotations
 
-from a2kay.__main__ import _routes_to_fastmcp_serve
+from a2kay.__main__ import _subcommand
 
 
-def test_plain_serve_routes_to_fastmcp() -> None:
-    assert _routes_to_fastmcp_serve(["serve"]) is True
-    assert _routes_to_fastmcp_serve(["serve", "--transport", "http", "--port", "9000"]) is True
+def test_native_subcommands_are_detected() -> None:
+    assert _subcommand(["serve"]) == "serve"
+    assert _subcommand(["serve", "--transport", "http", "--port", "9000"]) == "serve"
+    assert _subcommand(["token"]) == "token"
+    assert _subcommand(["status", "--port", "8000"]) == "status"
 
 
-def test_non_serve_commands_stay_on_a2kit() -> None:
-    assert _routes_to_fastmcp_serve([]) is False
-    assert _routes_to_fastmcp_serve(["entity", "read"]) is False
-    assert _routes_to_fastmcp_serve(["--help"]) is False
+def test_flags_are_skipped_to_find_the_subcommand() -> None:
+    assert _subcommand(["serve", "--host", "127.0.0.1"]) == "serve"
+    assert _subcommand(["--transport=http", "serve"]) == "serve"
 
 
-def test_serve_with_extra_flags_routes_to_fastmcp() -> None:
-    """The spoke binds its own loopback port, so any serve (with any flags) is FastMCP's."""
-    assert _routes_to_fastmcp_serve(["serve", "--host", "127.0.0.1"]) is True
-    assert _routes_to_fastmcp_serve(["serve", "--transport=http"]) is True
+def test_non_native_commands_fall_through() -> None:
+    assert _subcommand([]) is None
+    assert _subcommand(["entity", "read"]) == "entity"  # a real subcommand, just not native
+    assert _subcommand(["--help"]) is None

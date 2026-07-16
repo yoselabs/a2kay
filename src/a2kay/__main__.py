@@ -12,17 +12,14 @@ from a2kay.core.typed_errors import OwnerConflictError
 from a2kay.serve import serve
 
 
-def _routes_to_fastmcp_serve(argv: list[str]) -> bool:
-    """True for any ``a2kay serve`` — the FastMCP path owns serve outright.
+def _subcommand(argv: list[str]) -> str | None:
+    """The CLI subcommand — the first non-flag token (a2kit exposes no global options first).
 
-    The sunset flipped the public MCP listener (Phase 4) and the internal spoke:
-    a2kay's FastMCP ``serve`` co-resides its own loopback-TCP spoke, so ``serve``
-    no longer needs a2kit. Only non-``serve`` commands still fall through to the
-    App path (CLI is Phase 6). The subcommand is the first non-flag token (a2kit
-    exposes no global options before it).
+    Drives the native-vs-a2kit split: ``serve`` / ``token`` / ``status`` are a2kay's own
+    (no a2kit, no DuckDB open for the latter two); everything else falls through to the
+    a2kit App path until the CLI migrates (Phase 6).
     """
-    subcommand = next((tok for tok in argv if not tok.startswith("-")), None)
-    return subcommand == "serve"
+    return next((tok for tok in argv if not tok.startswith("-")), None)
 
 
 def _run_fastmcp_serve(argv: list[str]) -> None:
@@ -49,12 +46,77 @@ def _run_fastmcp_serve(argv: list[str]) -> None:
         raise SystemExit(1) from exc
 
 
+def _run_token() -> None:
+    """Print this instance's agent token, minting it on first use (owner bridge §6).
+
+    The token gates the shared server's agent surface; the ``.mcp.json`` recipe
+    references it via ``${A2KAY_TOKEN}``. Reads/writes only the 0600 token file
+    under the instance's derived root — never opens a DuckDB — so it is safe to run
+    with a server already up. Usage: ``export A2KAY_TOKEN=$(a2kay token)``.
+    """
+    from pathlib import Path  # noqa: PLC0415
+
+    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
+    from a2kay.server_token import resolve_server_token  # noqa: PLC0415
+
+    print(resolve_server_token(VaultLayout.resolve("default", Path.cwd())))
+
+
+def _run_status(argv: list[str]) -> None:
+    """Report whether a shared a2kay server is reachable — the legible 'start a2kay first'.
+
+    Because a session attaches to the server directly, a down server surfaces to
+    Claude Code as an opaque ``-32000``. This is the human-facing diagnostic: it
+    probes the agent surface and either confirms the server (and version) or prints
+    the exact command to start one. A newer local checkout than the running server
+    is reported as a restart-needed skew (owner bridge §5).
+    """
+    import argparse  # noqa: PLC0415
+    import asyncio  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+
+    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
+    from a2kay.net_transport import connect  # noqa: PLC0415
+    from a2kay.serve_version import ServerVersionSkewError, build_identity, check_attach_version  # noqa: PLC0415
+    from a2kay.server_token import SERVER_TOKEN_HEADER, resolve_server_token  # noqa: PLC0415
+
+    parser = argparse.ArgumentParser(prog="a2kay status", add_help=False)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8000)
+    args, _ignored = parser.parse_known_args([tok for tok in argv if tok != "status"])
+    url = f"http://{args.host}:{args.port}/mcp/"
+    token = resolve_server_token(VaultLayout.resolve("default", Path.cwd()))
+
+    async def _probe() -> str | None:
+        client = connect(url, headers={SERVER_TOKEN_HEADER: token})
+        async with client:
+            info = getattr(client.initialize_result, "serverInfo", None)
+            return getattr(info, "version", None)
+
+    try:
+        advertised = asyncio.run(_probe())
+    except Exception as exc:  # any connect/attach failure ⇒ no reachable server
+        print(
+            f"a2kay: no server reachable at {url} ({type(exc).__name__}) — start one with:\n"
+            f"    a2kay serve --transport http --port {args.port}",
+            file=sys.stderr,
+        )
+        raise SystemExit(1) from exc
+    print(f"a2kay: server up at {url} (version {advertised})")
+    try:
+        check_attach_version(build_identity(), advertised)
+    except ServerVersionSkewError as exc:
+        print(f"a2kay: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
+
+
 def main() -> None:
     """Run the a2kay CLI, or a2kay's own FastMCP server for ``serve``.
 
     Any ``a2kay serve`` is served by a2kay's FastMCP path — public listener +
-    co-resident loopback-TCP spoke, no a2kit (sunset Phases 4-5). Every other
-    command runs the a2kit App path until the CLI migrates (Phase 6).
+    co-resident loopback-TCP spoke, no a2kit (sunset Phases 4-5). ``token`` and
+    ``status`` are a2kay-native owner-bridge helpers (no DuckDB, no a2kit). Every
+    other command runs the a2kit App path until the CLI migrates (Phase 6).
 
     ``build_app`` opens the DuckDB sidecars eagerly; if another process on this
     vault already holds the write lock, that surfaces as :class:`OwnerConflictError`.
@@ -64,8 +126,15 @@ def main() -> None:
     stderr.)
     """
     argv = sys.argv[1:]
-    if _routes_to_fastmcp_serve(argv):
+    subcommand = _subcommand(argv)
+    if subcommand == "serve":
         _run_fastmcp_serve(argv)
+        return
+    if subcommand == "token":
+        _run_token()
+        return
+    if subcommand == "status":
+        _run_status(argv)
         return
 
     try:
