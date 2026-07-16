@@ -6,12 +6,13 @@ but onto a plain :class:`fastmcp.FastMCP` server instead of an ``a2kit.App``.
 
 Why this is small: a2kay's routers take all their dependencies through their
 **constructors** (``EntityRouter(ontology=..., graph=..., validation=...)``), so
-each ``router.bound_tools()`` method already closes over its stores. There is no
+each router's bound verb method already closes over its stores. There is no
 a2kit DI container to resolve, no dispatch pipeline to fold — a bound verb method
-is directly registerable as a FastMCP tool. We reuse a2kit's *derivation* only
-(``_build_descriptors`` gives each verb's canonical name, exposed surfaces,
-return type, and static encoding plan); the decorators + descriptor machinery die
-with the App in Phase 7.
+is directly registerable as a FastMCP tool. Verb identity (canonical name +
+exposed surfaces + bound callable) comes from a2kay's own
+:func:`~a2kay.verb_derivation.derive_descriptors` (Phase 6a), no a2kit descriptor
+machinery; the ``@a2kit.*`` decorators it still reads become an a2kay-owned marker
+in Phase 7.
 
 Phase 3.1 registers the tools; Phase 3.2 layers the result-wire + policy
 middleware (error envelope, format routing, list-view, contamination guard).
@@ -24,12 +25,10 @@ import inspect
 from typing import TYPE_CHECKING, Any
 
 from a2effect import AppError
-
-# a2kit is still a dependency until Phase 7 — we lean on its *derivation* helpers
-# (name/surface/return-type), never its App/DI/dispatch runtime.
-from a2kit.tool import _build_descriptors
 from fastmcp import FastMCP
 from fastmcp.tools import FunctionTool, ToolResult
+
+from a2kay.verb_derivation import derive_descriptors
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -76,11 +75,13 @@ def _descriptors_for(c: Components, surface: str) -> list[Any]:
     """Every verb across all routers mounted on the given network ``surface``.
 
     ``surface`` is ``"mcp"`` (the agent-facing twelve) or ``"api"`` (the wider
-    internal/spoke set — every verb a loopback job's ``ctx`` reaches). Derived
-    App-free: ``_build_descriptors(router, None)`` needs no DI container because
-    a2kay verbs declare no injected params (all deps are on ``self``).
+    internal/spoke set — every verb a loopback job's ``ctx`` reaches). Derived by
+    a2kay's own :func:`~a2kay.verb_derivation.derive_descriptors` (Phase 6a) — no
+    a2kit descriptor machinery — over each router's ``tools`` tuple; needs no DI
+    container because a2kay verbs declare no injected params (all deps are on
+    ``self``).
     """
-    return [desc for router in c.routers for desc in _build_descriptors(router, None) if surface in desc.expose]
+    return [desc for router in c.routers for desc in derive_descriptors(router) if surface in desc.expose]
 
 
 def fastmcp_server_from_components(

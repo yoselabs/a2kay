@@ -226,10 +226,16 @@ that the App pipeline runs? If so, replicate that translation in `mcp_error_wrap
 > format already exist (`_error_wrap` + shelf `page-tsv`), and `migrate.py` is the argparse
 > template. The one real build is pydantic-`Field`→CLI-flag arg-parsing.
 
-- [ ] 6a.1 **Native verb derivation.** a2kay-owned marker + derivation reproducing the only three
-  fields the native path reads — `name` (`override or f"{slug}_{leaf}"`), `expose`
-  (surfaces-tuple ∖ `cli`), bound `fn` — over the routers' existing `tools=` tuples. Repoint
-  `fastmcp_server._descriptors_for` off `a2kit._build_descriptors`. Green (decorators still present).
+- [x] 6a.1 **Native verb derivation.** `src/a2kay/verb_derivation.py` — a 3-field `VerbDescriptor`
+  (`name`/`expose`/`fn`) + `derive_descriptors(router)` reproducing the only three fields the native
+  path reads — `name` (`override or f"{slug}_{leaf}"`, leaf = method name so `list_`→`entity_list_`),
+  `expose` (`extras.expose` ∖ `cli`, provably == a2kit's `desc.expose`), bound `fn` (`getattr(router,
+  leaf)`) — over each router's `tools` tuple. `fastmcp_server._descriptors_for` repointed off
+  `a2kit._build_descriptors`; the **only** remaining a2kit read is `_marker_fields` (`_a2kit`
+  `canonical_name_override` + `extras.expose`), the single seam Phase 7 repoints to the a2kay marker.
+  Test-first: `tests/test_verb_derivation.py` pins a durable 45-verb golden (name→expose) **and**
+  byte-for-byte equivalence to `_build_descriptors` (name + expose + same bound method) — the latter a
+  migration parity guard deleted with a2kit in Phase 7. `make check` green (993 passed).
 - [ ] 6b.1 Re-spec `test_cli_parity` as an existence/surface check over a2kay's **own** registry
   (not `app.tools()`): every expected verb present with its canonical name; admin CLI-only
   (`expose==()`) except `sync`; frozen-twelve on `mcp`; canonical-name uniqueness enforced;
