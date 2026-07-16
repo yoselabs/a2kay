@@ -291,21 +291,33 @@ that the App pipeline runs? If so, replicate that translation in `mcp_error_wrap
   a2kit-equivalence parity test (durable golden carries it now). Decision on `list_` `list[T]`-return
   check: **dropped** (a2kay never trips it; the marker records `kind` for legibility only).
   `make check` green (1000 passed).
-- [~] 7.1b Re-home + residue. **DONE:** `Principal` re-homed → a2kay frozen dataclass in `leases.py`
-  (commit `8e8ae9b`; spoke auth uses it as an existence check only, audit principal is a separate
-  per-request string, so no field is consumed). **PENDING (needs decisions / Phase 2a):** flip the
-  two a2effect imports (`typed_errors.py`, `fastmcp_server.py`) to the shelf a2effect (blocked on 2a
-  tag); delete the doc-comment/string a2kit residue (~26 files) — includes the **functional
-  a2kit-named config** (`A2KIT_MCP__INSTRUCTIONS` env in `serve.py`, `$A2KIT_CONFIG_HOME` in
-  `layout.py`, `$XDG/a2kit` ontology path in `ontology_store.py`), each a **user config-compat
-  decision** (keep for install-compat vs rename+migrate — NOT a blind rename).
-- [ ] 7.3 Remove a2kit from `pyproject.toml` + `Makefile`. Cut the shelf tags and pin them:
-  `lean-wire`/`page-tsv`/`mcp-result-wire` (wire), `scoped-log` (telemetry), and **extract
-  `src/a2kay/uds_transport.py` → `packages/uds-transport`** (built in-repo in Phase 5, shelf-shaped
-  for a verbatim move), cut its tag, and flip the import `a2kay.uds_transport` → `uds_transport`
-  (its tests move to the package too). **Flip the 4 router `Page` imports** off
-  `a2kit.packages.formatter.response` onto the shelf `page-tsv` (`entity`/`graph`/`search` routers,
-  return-type only — rides the page-tsv tag). **Fitness function green: `grep a2kit src/a2kay` empty.**
+- [x] 7.1b Re-home + config rename + residue. `Principal` re-homed → a2kay frozen dataclass in
+  `leases.py` (commit `8e8ae9b`). **Config rename + migration** (commit `8e9cb4d`, user decision
+  "rename everything + migrate"): `A2KIT_CONFIG_HOME`→`A2KAY_CONFIG_HOME` (bare base; layout's
+  `/a2kay/<instance>/` segment unchanged), `A2KIT_MCP__INSTRUCTIONS`→`A2KAY_MCP_INSTRUCTIONS`, and a
+  guarded one-time `migrate_legacy_config` that moves `<old a2kit home>/a2kay`→`<new home>/a2kay`
+  (audit history is not regenerable). **Residue sweep** (commit `3c5fee7`): ~29 files' a2kit
+  doc-comments rephrased to a2kay's own mechanisms; pyproject/Makefile cleaned. The a2effect import
+  flip needed NO code change (`from a2effect import` is package-named, not `a2kit`); it became correct
+  once a2effect was declared as a direct shelf dep (7.3).
+- [x] 7.3 **a2kit dependency removed** (commit `67cf801`). Dropped `a2kit>=0.45.0` + the `../a2kit`
+  path source from pyproject; added `a2effect` + `page-tsv` (direct) and `lean-wire` (transitive)
+  git+tag shelf sources; flipped the 3 router `Page` imports off `a2kit.packages.formatter.response`
+  onto `page-tsv` (verbatim-promotion `Page`, drop-in). `uv.lock` has zero a2kit entries.
+  **Scope corrections (found in execution):** `scoped-log` was never built (telemetry deferral,
+  nothing to tag); `uds_transport.py` was deleted in Phase 5's later loopback-TCP migration
+  (`net_transport.py` superseded it) — nothing to extract. `mcp-result-wire` tagged on the shelf but
+  NOT adopted (a2kay's FastMCP path still returns JSON; the token-lean TSV format-routing remains the
+  Phase-4/6 deferral, a separate future enhancement). **Fitness function GREEN:** `grep -ri a2kit
+  src/a2kay` returns only the 6-line `legacy_config_root`/`migrate_legacy_config` migration shim (the
+  one permitted transitional reference — it must name the old home; deletable in a later release once
+  users have booted once). make check green (1004 passed).
+
+**PHASE 7 COMPLETE — a2kit is fully evicted:** no imports, no dependency (uv.lock/pyproject/Makefile
+clean), no residue beyond the migration shim. Shelf side: a2effect promoted + tagged `a2effect-v0.1.0`;
+wire family tagged `lean-wire`/`page-tsv`/`mcp-result-wire`-v0.1.0; all pushed on `work/a2kay`.
+Remaining shelf hygiene (NOT blocking a2kay, which consumes the tags): land `work/a2kay` on the shelf's
+`main` (repo-specific `make catalog` + ledger row + `git worktree remove`).
 
 ## 8. (Own change) Local-owner bridge
 
