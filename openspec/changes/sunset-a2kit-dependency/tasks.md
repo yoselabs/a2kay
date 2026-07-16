@@ -236,10 +236,13 @@ that the App pipeline runs? If so, replicate that translation in `mcp_error_wrap
   Test-first: `tests/test_verb_derivation.py` pins a durable 45-verb golden (name→expose) **and**
   byte-for-byte equivalence to `_build_descriptors` (name + expose + same bound method) — the latter a
   migration parity guard deleted with a2kit in Phase 7. `make check` green (993 passed).
-- [ ] 6b.1 Re-spec `test_cli_parity` as an existence/surface check over a2kay's **own** registry
-  (not `app.tools()`): every expected verb present with its canonical name; admin CLI-only
-  (`expose==()`) except `sync`; frozen-twelve on `mcp`; canonical-name uniqueness enforced;
-  typed-error `kind`→exit-code preserved. Keep `migration/test_cli.py`'s `main(argv)->int` shape.
+- [x] 6b.1 Re-spec'd `test_cli_parity` over a2kay's **own** registry
+  (`verb_derivation.derive_descriptors`, no `app.tools()` / `a2kit.runtime.build` /
+  `compose_default_surfaces`): every expected verb present under its canonical name; admin
+  CLI-only (`expose==()`) except `sync`; `reconcile` CLI-only; frozen data verbs on `mcp`;
+  canonical-name global uniqueness enforced natively (the `_assert_unique_canonical_names`
+  backstop); typed-error `kind`→exit-code preserved. a2kit-free (7 passed). `migration/test_cli.py`'s
+  `main(argv)->int` shape is the argparse template for 6b.2.
 - [ ] 6b.2 Native argparse CLI over `build_components()`: sub-parser per `router.slug`, one command
   per verb, flags off the pydantic-`Field` signature (**honor `Field(alias=)` → `--type`/`--id`**,
   a deliberate change from a2kit's `--type-`), `asyncio.run` the bound method, render via shelf

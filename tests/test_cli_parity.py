@@ -1,25 +1,36 @@
-"""CLI parity — every router verb is a CLI peer; admin stays CLI-only (ADR 0010)."""
+"""CLI parity — every router verb is a CLI peer; admin stays CLI-only (ADR 0010).
+
+Re-specced over a2kay's **own** registry (`verb_derivation.derive_descriptors`) for
+sunset-a2kit-dependency Phase 6b.1 — no `app.tools()`, no `a2kit.runtime.build`, no
+`compose_default_surfaces`. The native CLI mounts every runtime verb across all
+routers regardless of `surfaces=` (the CLI is a separate projection); these tests
+pin the invariants that survive the a2kit CLI's removal:
+
+  * every expected verb is registered under its canonical name;
+  * admin verbs are CLI-only (`expose == ()`) except `sync`;
+  * the frozen data verbs stay on the MCP agent surface;
+  * canonical names are globally unique (the backstop against an
+    entity.update / ontology.update collision silently shadowing on MCP);
+  * typed errors carry the a2effect `kind` the CLI maps to an exit code (ADR 0004).
+"""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-import a2kit
-from a2kit.runtime import build
-
-from a2kay.app import build_app
+from a2kay.app import Components, build_components
 from a2kay.core.typed_errors import (
     CardinalityError,
     NotFoundError,
     ValidationError,
     VersionConflictError,
 )
+from a2kay.verb_derivation import VerbDescriptor, derive_descriptors
 
 # Every verb still EXISTS after the lean-surface freeze (it demotes, it does not
 # delete, except exists/next_id). The CLI mounts every runtime verb regardless of
-# surfaces=, so this is a whole-registration existence check; per-surface MCP
-# visibility is asserted in test_mcp_surface_invariant.py.
-_EXPECTED = {
+# surfaces=; per-surface MCP visibility is asserted below via `expose`.
+_EXPECTED: dict[str, set[str]] = {
     "ontology": {"list_types", "describe", "register", "update", "delete_type", "validate_type"},
     "entity": {"read", "list_", "create", "update", "delete", "move", "write_distilled", "download"},
     "graph": {"query", "backlinks", "broken_refs", "contains", "contained_in", "walk", "validate_vault", "proposed_edges", "pending"},
@@ -28,52 +39,52 @@ _EXPECTED = {
 }
 
 
-def _tools(tmp_path: Path) -> list:
-    app = build_app("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-    return list(app.tools())
+def _components(tmp_path: Path) -> Components:
+    return build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+
+
+def _registry(tmp_path: Path) -> list[tuple[str, VerbDescriptor]]:
+    """Every CLI-mounted verb as (router-slug, descriptor) — a2kay's own registry."""
+    c = _components(tmp_path)
+    return [(router.slug, d) for router in c.routers for d in derive_descriptors(router)]
 
 
 def test_every_expected_verb_is_registered(tmp_path: Path) -> None:
-    # a2kit 0.43 names tools by their slug-qualified canonical name
-    # (e.g. `ontology_describe`); strip the `<slug>_` prefix to compare leaves.
+    # Canonical names are slug-qualified (`ontology_describe`); strip the `<slug>_`
+    # prefix to compare leaves against the per-router expectation.
     by_router: dict[str, set[str]] = {}
-    for t in _tools(tmp_path):
-        slug = t.router.slug
-        by_router.setdefault(slug, set()).add(t.name.removeprefix(f"{slug}_"))
+    for slug, d in _registry(tmp_path):
+        by_router.setdefault(slug, set()).add(d.name.removeprefix(f"{slug}_"))
     for slug, names in _EXPECTED.items():
         assert names <= by_router.get(slug, set()), f"{slug} missing {names - by_router.get(slug, set())}"
 
 
 def test_removed_verbs_are_gone(tmp_path: Path) -> None:
     # exists + next_id are the only true deletions (lean-mcp-surface D-2/D-4).
-    names = {t.name for t in _tools(tmp_path)}
+    names = {d.name for _, d in _registry(tmp_path)}
     assert not any(n.endswith("exists") for n in names)
     assert not any(n.endswith("next_id") for n in names)
 
 
 def test_admin_verbs_are_cli_only(tmp_path: Path) -> None:
-    # surfaces=("cli",) mounts a verb on the CLI ONLY — off the MCP agent surface
-    # AND off the HTTP API. `t.expose` is the derived mounted-surfaces tuple over
-    # the *remote* surfaces (mcp/api); the CLI is a separate projection that mounts
+    # surfaces=("cli",) mounts a verb on the CLI ONLY — off MCP AND off the API.
+    # `expose` is the derived mounted *remote* surfaces (mcp/api); the CLI mounts
     # every runtime verb regardless, so surfaces=("cli",) reads as expose==() here.
-    # sync (the synchronize verb under canonical_name_override="sync") is the one
-    # agent-callable admin verb — the single safe composite git action.
-    for t in _tools(tmp_path):
-        if t.router.slug == "admin":
-            if t.name == "sync":
+    # sync (synchronize, canonical_name_override="sync") is the one agent-callable
+    # admin verb — the single safe composite git action.
+    for slug, d in _registry(tmp_path):
+        if slug == "admin":
+            if d.name == "sync":
                 continue  # the frozen git surface — agent-callable
-            assert "mcp" not in t.expose, f"{t.name} must not be on the MCP agent surface"
-            assert "api" not in t.expose, f"{t.name} must not be on the HTTP API surface"
-            assert t.expose == (), f"{t.name} should be CLI-only (no remote surface), got {t.expose}"
+            assert d.expose == (), f"{d.name} should be CLI-only (no remote surface), got {d.expose}"
 
 
 def test_reconcile_is_cli_only(tmp_path: Path) -> None:
     # Lean surface: agents call `sync` (which reconciles internally); `reconcile` is
     # demoted to CLI-only. The reactive-reconcile spoke calls the method DIRECTLY
     # (not via MCP), so demotion is surface-only and does not break it.
-    reconcile = next(t for t in _tools(tmp_path) if t.name == "admin_reconcile")
-    assert "mcp" not in reconcile.expose, f"reconcile should be CLI-only, got {reconcile.expose}"
-    assert reconcile.expose == ()
+    reconcile = next(d for _, d in _registry(tmp_path) if d.name == "admin_reconcile")
+    assert reconcile.expose == (), f"reconcile should be CLI-only, got {reconcile.expose}"
 
 
 def test_frozen_data_verbs_are_on_mcp(tmp_path: Path) -> None:
@@ -88,19 +99,17 @@ def test_frozen_data_verbs_are_on_mcp(tmp_path: Path) -> None:
         "graph_validate_vault",
         "meta_intro",
     }
-    on_mcp = {t.name for t in _tools(tmp_path) if "mcp" in t.expose}
+    on_mcp = {d.name for _, d in _registry(tmp_path) if "mcp" in d.expose}
     assert frozen <= on_mcp, f"frozen data verbs missing from MCP: {frozen - on_mcp}"
 
 
-def test_runtime_builds_against_composed_surfaces(tmp_path: Path) -> None:
-    # Guards the surfaces= contract by running the REAL build() validation
-    # (compose_default_surfaces -> runtime.build), which app.tools() introspection
-    # skips. This is the path that rejects a surfaces= naming an unknown surface
-    # AND enforces global canonical-name uniqueness (_assert_unique_canonical_names),
-    # the backstop that makes the ontology.update / entity.update collision fail
-    # loud instead of silently shadowing on MCP.
-    app = build_app("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-    build(app, surfaces=a2kit.compose_default_surfaces())  # raises on bad surfaces= or dup canonical names
+def test_canonical_names_are_globally_unique(tmp_path: Path) -> None:
+    # The backstop the old `a2kit.runtime.build` ran (_assert_unique_canonical_names):
+    # a duplicate canonical name (e.g. two `update`s colliding) would silently shadow
+    # on MCP. The native CLI enforces this itself.
+    names = [d.name for _, d in _registry(tmp_path)]
+    dupes = {n for n in names if names.count(n) > 1}
+    assert not dupes, f"canonical-name collision: {dupes}"
 
 
 def test_typed_errors_carry_a2effect_kind() -> None:
