@@ -40,6 +40,26 @@ def _redact_args(args: dict[str, Any], extra: frozenset[str]) -> dict[str, Any]:
     return {k: v for k, v in args.items() if k not in drop}
 
 
+def _request_principal() -> str | None:
+    """The calling MCP session's id, or ``None`` when off an MCP request.
+
+    One serve process is shared by MANY sessions, so the principal cannot be
+    baked at emitter construction — it is resolved here, per invocation, from the
+    live FastMCP request context. Returns ``None`` for CLI calls and tests (no
+    active context) so the emitter falls back to its constructed principal.
+    """
+    from fastmcp.server.context import _current_context  # noqa: PLC0415 — optional per-request
+
+    ctx = _current_context.get()
+    if ctx is None:
+        return None
+    try:
+        return ctx.session_id
+    except Exception:
+        # stdio / no-session transports expose no session id — not an error.
+        return None
+
+
 def _result_label(value: Any, raised: BaseException | None) -> str:
     if raised is not None:
         # a2effect AppError subclasses expose ``kind`` as a class attribute.
@@ -74,6 +94,8 @@ class _AuditEmitter:
         result_label: str,
         latency_ms: int,
     ) -> None:
+        # The principal is per-request (this server is shared by many sessions),
+        # falling back to the constructed principal off an MCP request (CLI/tests).
         self.store.append(
             AuditEntry(
                 verb=verb,
@@ -81,7 +103,7 @@ class _AuditEmitter:
                 result=result_label,
                 latency_ms=latency_ms,
                 instance=self.instance,
-                principal=self.principal,
+                principal=_request_principal() or self.principal,
             ),
         )
 
