@@ -1,8 +1,8 @@
-"""First-light integration — end-to-end through the fully-wired build_app.
+"""First-light integration — end-to-end through the fully-wired build_components.
 
-These exercise the real DI wiring (all four routers + GraphStore + AuditStore +
-the @audited emitter) against a throwaway vault, complementing the read-only
-real-vault check in test_real_vault.py.
+These exercise the real constructor-injection wiring (all six routers + GraphStore +
+AuditStore + the @audited emitter) against a throwaway vault, complementing the
+read-only real-vault check in test_real_vault.py.
 """
 
 from __future__ import annotations
@@ -10,10 +10,9 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-import a2kit
 import pytest
 
-from a2kay.app import build_app
+from a2kay.app import build_components
 from a2kay.core import frontmatter_io
 from a2kay.core.frontmatter_io import Document
 from a2kay.core.typed_errors import VersionConflictError
@@ -21,8 +20,8 @@ from a2kay.core.typed_errors import VersionConflictError
 
 def _routers(tmp_path: Path) -> tuple[dict, Path]:
     vault = tmp_path / "vault"
-    app: a2kit.App = build_app("kay-test", vault_root=vault, config_root=tmp_path / "config", pack="k")
-    routers = {t.router.slug: t.router for t in app.tools()}
+    c = build_components("kay-test", vault_root=vault, config_root=tmp_path / "config", pack="k")
+    routers = {router.slug: router for router in c.routers}
     return routers, vault
 
 

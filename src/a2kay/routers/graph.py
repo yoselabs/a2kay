@@ -10,13 +10,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Annotated, Any
 
-import a2kit
 from a2kit.packages.formatter.response import Page
 from pydantic import Field
 from rapidfuzz import fuzz, process
 
 from a2kay.core.audit_middleware import audited
 from a2kay.core.uri import EntityURI
+from a2kay.routers import _base as verb
 from a2kay.routers.entity import EntitySummary
 from a2kay.routers.responses import BrokenRefRow, SchemaFindingRow, ValidateVaultReport, WalkEdge, WalkResult
 from a2kay.services.graph_indexer import id_mismatches, type_mismatches
@@ -41,7 +41,7 @@ _CLI: tuple[str, ...] = ("cli",)
 _SPOKE: tuple[str, ...] = ("cli", "api")
 
 
-class GraphRouter(a2kit.Router):
+class GraphRouter(verb.Router):
     slug = "graph"
 
     def __init__(self, *, graph: GraphStore, validation: ValidationService, vault: Path) -> None:
@@ -51,7 +51,7 @@ class GraphRouter(a2kit.Router):
         self._vault = vault
         self.audit = None
 
-    @a2kit.list_("source_uri", "edge_type", "origin", surfaces=_SPOKE)
+    @verb.list_("source_uri", "edge_type", "origin", surfaces=_SPOKE)
     @audited("graph.backlinks")
     async def backlinks(
         self, *, type_: Annotated[str, Field(alias="type")], id_: Annotated[str, Field(alias="id")], origin: str | None = None
@@ -62,7 +62,7 @@ class GraphRouter(a2kit.Router):
             edges = [e for e in edges if e.origin == origin]
         return [{"source_uri": e.source_uri, "edge_type": e.edge_type, "origin": e.origin} for e in edges]
 
-    @a2kit.list_("source_uri", "link_text", "reason", "suggested_targets", surfaces=_SPOKE)
+    @verb.list_("source_uri", "link_text", "reason", "suggested_targets", surfaces=_SPOKE)
     @audited("graph.broken_refs")
     async def broken_refs(self) -> list[dict[str, Any]]:
         nodes = self._graph.all_nodes()
@@ -81,7 +81,7 @@ class GraphRouter(a2kit.Router):
             )
         return out
 
-    @a2kit.list_("source_uri", "type", "id", "title", "path", surfaces=_CLI)
+    @verb.list_("source_uri", "type", "id", "title", "path", surfaces=_CLI)
     @audited("graph.contains")
     async def contains(
         self,
@@ -102,7 +102,7 @@ class GraphRouter(a2kit.Router):
             for n in self._graph.contains(uri, transitive=transitive)
         ]
 
-    @a2kit.list_("target_uri", "edge_type", "origin", surfaces=_CLI)
+    @verb.list_("target_uri", "edge_type", "origin", surfaces=_CLI)
     @audited("graph.contained_in")
     async def contained_in(
         self, *, type_: Annotated[str, Field(alias="type")], id_: Annotated[str, Field(alias="id")]
@@ -114,7 +114,7 @@ class GraphRouter(a2kit.Router):
             if e.edge_type == "contained_in"
         ]
 
-    @a2kit.read(surfaces=_SPOKE)
+    @verb.read(surfaces=_SPOKE)
     @audited("graph.walk")
     async def walk(
         self,
@@ -144,7 +144,7 @@ class GraphRouter(a2kit.Router):
             frontier = next_frontier
         return WalkResult(nodes=sorted(visited), edges=edges_seen)
 
-    @a2kit.read()
+    @verb.read()
     @audited("graph.query")
     async def query(
         self,
@@ -196,7 +196,7 @@ class GraphRouter(a2kit.Router):
         next_cursor = str(start + limit) if has_more else None
         return Page(items=items, next_cursor=next_cursor)
 
-    @a2kit.read()
+    @verb.read()
     @audited("graph.validate_vault")
     async def validate_vault(self) -> ValidateVaultReport:
         broken = self._graph.broken_refs()
@@ -232,12 +232,12 @@ class GraphRouter(a2kit.Router):
             summary[row.check] = summary.get(row.check, 0) + 1
         return ValidateVaultReport(broken_refs=rows, schema_findings=finding_rows, summary=summary)
 
-    @a2kit.list_("source_uri", "target_uri", "edge_type", surfaces=_CLI)
+    @verb.list_("source_uri", "target_uri", "edge_type", surfaces=_CLI)
     @audited("graph.proposed_edges")
     async def proposed_edges(self) -> list[dict[str, Any]]:
         return []  # reserved for v0.2+ NER
 
-    @a2kit.list_("uri", surfaces=_SPOKE)
+    @verb.list_("uri", surfaces=_SPOKE)
     @audited("graph.pending")
     async def pending(self) -> list[dict[str, Any]]:
         """The projection queue: uris of every entity ``projection_status='pending'``.

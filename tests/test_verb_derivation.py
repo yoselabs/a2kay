@@ -6,10 +6,8 @@ router verb: the canonical `name`, the network `expose` surfaces, and the bound
 `derive_descriptors` over the routers' `tools` tuples. These tests pin:
 
   * the derived surface matches the frozen golden (name → expose) for all 45 verbs
-    — durable, survives a2kit's removal in Phase 7;
-  * the derivation is byte-for-byte equivalent to a2kit's `_build_descriptors`
-    (name + expose + the *same bound method*) — the migration parity guard,
-    retired with a2kit in Phase 7;
+    — the durable guarantee that a2kay's own `@read/@write/@list_` markers (Phase 7.1)
+    reproduce the exact verb surface;
   * each `fn` is bound to its router instance (closes over its stores).
 """
 
@@ -80,28 +78,6 @@ def test_derivation_matches_the_frozen_golden(tmp_path: Path) -> None:
     c = _components(tmp_path)
     derived = {d.name: list(d.expose) for router in c.routers for d in derive_descriptors(router)}
     assert derived == _GOLDEN
-
-
-def test_derivation_is_equivalent_to_a2kit(tmp_path: Path) -> None:
-    """Native derivation reproduces a2kit's `_build_descriptors` exactly.
-
-    Same name, same `expose`, and the SAME bound method object — so repointing
-    `_descriptors_for` off a2kit is a behavior-preserving swap. Imports a2kit; this
-    is the migration parity guard, deleted with a2kit in Phase 7.
-    """
-    from a2kit.tool import _build_descriptors  # noqa: PLC0415 — migration-only parity import
-
-    c = _components(tmp_path)
-    for router in c.routers:
-        a2kit_map = {d.name: (d.expose, d.fn) for d in _build_descriptors(router, None)}
-        native_map = {d.name: (d.expose, d.fn) for d in derive_descriptors(router)}
-        assert native_map.keys() == a2kit_map.keys(), f"{router.slug}: verb-set drift"
-        for name, (expose, fn) in native_map.items():
-            a2kit_expose, a2kit_fn = a2kit_map[name]
-            assert expose == a2kit_expose, f"{name}: expose {expose} != {a2kit_expose}"
-            # Same underlying function, both bound to the same router instance.
-            assert fn.__func__ is a2kit_fn.__func__, f"{name}: different callable"
-            assert fn.__self__ is router, f"{name}: not bound to its router"
 
 
 def test_fn_is_bound_to_its_router(tmp_path: Path) -> None:

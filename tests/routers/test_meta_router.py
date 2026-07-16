@@ -6,7 +6,7 @@ import asyncio
 import inspect
 from pathlib import Path
 
-from a2kay.app import build_app
+from a2kay.app import build_components
 from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core.audit_middleware import AuditEmitter
 from a2kay.core.layout import VaultLayout
@@ -17,6 +17,7 @@ from a2kay.services.audit_store import AuditStore
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
+from a2kay.verb_derivation import derive_descriptors
 
 
 def _setup(tmp_path: Path) -> tuple[MetaRouter, EntityRouter, VaultLayout, OntologyStore, GraphStore]:
@@ -195,8 +196,8 @@ def test_intro_description_is_self_orienting(tmp_path: Path) -> None:
 
 def test_intro_discoverable_without_server_instructions(tmp_path: Path) -> None:
     """intro is a normally-exposed MCP verb — no server.instructions dependency."""
-    app = build_app("kay-test", tmp_path / "vault", tmp_path / "config")
-    meta_tools = {t.name: t for t in app.tools() if t.router.slug == "meta"}
-    # a2kit 0.43 names tools by their slug-qualified canonical name.
+    c = build_components("kay-test", tmp_path / "vault", tmp_path / "config")
+    meta_tools = {d.name: d for d in derive_descriptors(c.meta_router)}
+    # Verbs carry their slug-qualified canonical name.
     assert "meta_intro" in meta_tools
     assert "mcp" in meta_tools["meta_intro"].expose  # on the flat catalog, not CLI-only

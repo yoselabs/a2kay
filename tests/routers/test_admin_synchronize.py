@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from a2kay.app import build_app
+from a2kay.app import build_components
 from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core.layout import VaultLayout
 from a2kay.core.typed_errors import GitError, SyncValidationError
@@ -19,6 +19,7 @@ from a2kay.routers.entity import EntityRouter
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
+from a2kay.verb_derivation import derive_descriptors
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -111,8 +112,8 @@ def test_synchronize_not_a_repo_raises(tmp_path: Path, monkeypatch: Any) -> None
 def test_synchronize_is_on_the_mcp_surface_as_sync(tmp_path: Path) -> None:
     # lean-mcp-surface D-3: the synchronize verb is exposed on MCP under the
     # canonical name `sync` (canonical_name_override), mirroring how search does it.
-    app = build_app("kay-test", tmp_path / "vault", tmp_path / "config")
-    tools = {t.name: t for t in app.tools() if t.router.slug == "admin"}
+    c = build_components("kay-test", tmp_path / "vault", tmp_path / "config")
+    tools = {d.name: d for d in derive_descriptors(c.admin_router)}
     assert "sync" in tools, "the git composite must be MCP-visible as `sync`"
     assert "admin_synchronize" not in tools, "the slug-prefixed name must not also be registered"
     assert "mcp" in tools["sync"].expose

@@ -18,8 +18,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import a2kit
-
 from a2kay.core import frontmatter_io
 from a2kay.core.audit_middleware import audited
 from a2kay.core.events import ChangeEvent, ChangeEventBus, ChangeOp
@@ -27,6 +25,7 @@ from a2kay.core.frontmatter_io import Document
 from a2kay.core.links import WIKILINK_RE
 from a2kay.core.typed_errors import NotFoundError
 from a2kay.core.write_guard import WriteGuard
+from a2kay.routers import _base as verb
 from a2kay.routers.responses import (
     BaselineResult,
     ExportResult,
@@ -82,7 +81,7 @@ exec python3 -m a2kay.cli.precommit
 """
 
 
-class AdminRouter(a2kit.Router):
+class AdminRouter(verb.Router):
     slug = "admin"
 
     def __init__(
@@ -121,7 +120,7 @@ class AdminRouter(a2kit.Router):
         self._events = events
         self.audit = None  # the @audited emitter; set by app wiring
 
-    @a2kit.read(surfaces=_CLI)
+    @verb.read(surfaces=_CLI)
     @audited("admin.health")
     async def health(self) -> HealthResult:
         vault = self._layout.vault_root
@@ -138,7 +137,7 @@ class AdminRouter(a2kit.Router):
             git_push_access=git["push_access"],
         )
 
-    @a2kit.read(surfaces=_CLI)
+    @verb.read(surfaces=_CLI)
     @audited("admin.instance_info")
     async def instance_info(self) -> InstanceInfo:
         return InstanceInfo(
@@ -149,7 +148,7 @@ class AdminRouter(a2kit.Router):
             types=self._ontology.names(),
         )
 
-    @a2kit.write(surfaces=_CLI)
+    @verb.write(surfaces=_CLI)
     @audited("admin.reindex")
     async def reindex(self) -> ReindexResult:
         before = len(self._graph.all_nodes())
@@ -166,7 +165,7 @@ class AdminRouter(a2kit.Router):
             pending_edges=stats.pending_edges,
         )
 
-    @a2kit.write(surfaces=_CLI)
+    @verb.write(surfaces=_CLI)
     @audited("admin.reconcile")
     async def reconcile(self) -> ReconcileResult:
         # CLI-only on the MCP surface (lean-mcp-surface): agents call `sync`, which
@@ -188,7 +187,7 @@ class AdminRouter(a2kit.Router):
             summary=report.summary,
         )
 
-    @a2kit.write(canonical_name_override="sync")
+    @verb.write(canonical_name_override="sync")
     @audited("admin.synchronize")
     async def synchronize(self, *, message: str | None = None, dry_run: bool = False) -> SyncResult:
         """Synchronize the vault with its git remote: commit, pull, reconcile, push.
@@ -235,7 +234,7 @@ class AdminRouter(a2kit.Router):
             behind=out.get("behind", 0),
         )
 
-    @a2kit.write(surfaces=_CLI)
+    @verb.write(surfaces=_CLI)
     @audited("admin.baseline_validation")
     async def baseline_validation(self) -> BaselineResult:
         """Seed / re-tighten the ratchet baseline (two-gate-validation D-3, CLI-only).
@@ -261,7 +260,7 @@ class AdminRouter(a2kit.Router):
             checks=sum(len(v) for v in mapping.values()),
         )
 
-    @a2kit.write(surfaces=_CLI)
+    @verb.write(surfaces=_CLI)
     @audited("admin.install_precommit_hook")
     async def install_precommit_hook(self) -> PrecommitHookResult:
         """Install a ``.git/hooks/pre-commit`` gate (two-gate-validation D-4, CLI-only).
@@ -281,7 +280,7 @@ class AdminRouter(a2kit.Router):
         hook.chmod(hook.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
         return PrecommitHookResult(path=".git/hooks/pre-commit", installed=True)
 
-    @a2kit.list_("ts", "verb", "principal", "result", "latency_ms", surfaces=_CLI)
+    @verb.list_("ts", "verb", "principal", "result", "latency_ms", surfaces=_CLI)
     @audited("admin.audit_log")
     async def audit_log(
         self,
@@ -305,7 +304,7 @@ class AdminRouter(a2kit.Router):
             for e in entries
         ]
 
-    @a2kit.read(surfaces=_CLI)
+    @verb.read(surfaces=_CLI)
     @audited("admin.profile_get")
     async def profile_get(self) -> ProfileResult:
         path = self._layout.vault_root / "Profile" / "me.md"
@@ -314,7 +313,7 @@ class AdminRouter(a2kit.Router):
         doc = frontmatter_io.read(path)
         return ProfileResult(frontmatter=doc.frontmatter, body=doc.body)
 
-    @a2kit.write(surfaces=_CLI)
+    @verb.write(surfaces=_CLI)
     @audited("admin.profile_set", redact=("body",))
     async def profile_set(self, *, body: str, frontmatter: dict[str, Any] | None = None) -> ProfileSetResult:
         path = self._layout.vault_root / "Profile" / "me.md"
@@ -324,7 +323,7 @@ class AdminRouter(a2kit.Router):
         frontmatter_io.write(path, Document(frontmatter=new_fm, body=body))
         return ProfileSetResult(path="Profile/me.md", written=True)
 
-    @a2kit.write(surfaces=_CLI)
+    @verb.write(surfaces=_CLI)
     @audited("admin.export_vault")
     async def export_vault(self, *, dest: str) -> ExportResult:
         """Copy the vault to a plain-folder snapshot (exit-cost defense, S5).
@@ -337,7 +336,7 @@ class AdminRouter(a2kit.Router):
         count = _copy_vault(self._layout.vault_root, target)
         return ExportResult(dest=str(target), files_copied=count)
 
-    @a2kit.write(surfaces=_CLI)
+    @verb.write(surfaces=_CLI)
     @audited("admin.resync_link_names")
     async def resync_link_names(self) -> ResyncNamesResult:
         """Re-sync stale display names in ``[[anchor|name]]`` wikilinks (ADR 0030 D-4).
@@ -384,7 +383,7 @@ class AdminRouter(a2kit.Router):
 
     # --- jobs (ADR 0018, CLI-only) ---------------------------------------
 
-    @a2kit.list_("name", "valid", "schedule", "needs", surfaces=_CLI)
+    @verb.list_("name", "valid", "schedule", "needs", surfaces=_CLI)
     @audited("admin.list_jobs")
     async def list_jobs(self) -> list[JobSummary]:
         """List jobs in `.a2kay/jobs/` (metadata via AST — never executes them)."""
@@ -405,7 +404,7 @@ class AdminRouter(a2kit.Router):
             )
         return out
 
-    @a2kit.write(surfaces=_CLI)
+    @verb.write(surfaces=_CLI)
     @audited("admin.run_job")
     async def run_job(self, *, name: str, args: dict | None = None) -> JobRunReport:
         """Run a trusted job by name (refused if the vault is untrusted).
@@ -417,7 +416,7 @@ class AdminRouter(a2kit.Router):
         r = run_job_svc(self._layout, name, args=args)
         return JobRunReport(name=r.name, status=r.status, duration_ms=r.duration_ms, result=r.result, error=r.error)
 
-    @a2kit.read(surfaces=_CLI)
+    @verb.read(surfaces=_CLI)
     @audited("admin.job_status")
     async def job_status(self, *, name: str) -> JobStatusReport:
         # Run history is its own single-writer sidecar, never a build_components
@@ -431,7 +430,7 @@ class AdminRouter(a2kit.Router):
             name=row.name, found=True, status=row.status, duration_ms=row.duration_ms, result=row.result, error=row.error
         )
 
-    @a2kit.write(surfaces=_CLI)
+    @verb.write(surfaces=_CLI)
     @audited("admin.trust_vault")
     async def trust_vault(self) -> TrustResult:
         """Trust this vault's jobs on this machine (recorded outside the vault)."""
@@ -439,7 +438,7 @@ class AdminRouter(a2kit.Router):
         store.grant(self._layout.vault_root, self._layout.jobs_dir)
         return TrustResult(vault=str(self._layout.vault_root), trusted=True)
 
-    @a2kit.write(surfaces=_CLI)
+    @verb.write(surfaces=_CLI)
     @audited("admin.untrust_vault")
     async def untrust_vault(self) -> TrustResult:
         store = TrustStore(self._layout.trust_path)

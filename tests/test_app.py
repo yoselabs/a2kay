@@ -4,24 +4,15 @@ import asyncio
 from pathlib import Path
 from types import SimpleNamespace
 
-import a2kit
-
-from a2kay.app import app_from_components, build_app, build_components
+from a2kay.app import build_components
+from a2kay.services.jobs.scheduler import make_job_trigger_service
 from a2kay.services.validation import ValidationService
+from a2kay.services.watcher import make_fs_watcher_service
 
 
-def _build(tmp_path: Path) -> a2kit.App:
-    return build_app(instance="kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-
-
-def test_build_app_returns_a2kit_app(tmp_path: Path) -> None:
-    app = _build(tmp_path)
-    assert isinstance(app, a2kit.App)
-
-
-def test_build_app_scaffolds_vault(tmp_path: Path) -> None:
-    """ADR 0014/0017: building an app makes the vault git-ready with `.a2kay/`."""
-    _build(tmp_path)
+def test_build_components_scaffolds_vault(tmp_path: Path) -> None:
+    """ADR 0014/0017: building components makes the vault git-ready with `.a2kay/`."""
+    build_components(instance="kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     vault = tmp_path / "vault"
     assert (vault / ".a2kay" / "ontology" / "project.yml").exists()
     assert (vault / ".a2kay" / "prompt.md").exists()
@@ -44,18 +35,16 @@ def test_validation_service_is_shared_across_routers(tmp_path: Path) -> None:
     assert c.graph_router._validation is c.validation
 
 
-def test_app_registers_the_on_serve_services(tmp_path: Path) -> None:
-    """job-scheduler/change-events/fs-watcher: the App carries its serve_services (ADR-0030).
+def test_on_serve_services_are_the_job_trigger_then_fs_watcher(tmp_path: Path) -> None:
+    """job-scheduler/change-events/fs-watcher: the serve path runs two services (ADR-0030).
 
-    a2kit's `serve` runs them inside the serve runtime; a CLI verb never does. Two
-    are registered: the job-trigger service (inert without a spoke) and the
-    fs-watcher. We prove the first is inert by driving it with a no-spoke
-    ServeContext stand-in — it must return at once without firing anything.
+    The serve path (a2kay.serve) runs them inside its FastMCP lifespan; a CLI verb
+    never does. Two are built from the components: the job-trigger service (inert
+    without a spoke) and the fs-watcher. We prove the first is inert by driving it
+    with a no-spoke ServeContext stand-in — it must return at once without firing.
     """
-    components = build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-    app = app_from_components(components)
-
-    services = type(app).serve_services
+    c = build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    services = (make_job_trigger_service(c), make_fs_watcher_service(c))
     assert len(services) == 2
 
     # internal_url=None → the job-trigger service returns immediately (inert).

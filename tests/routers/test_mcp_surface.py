@@ -4,11 +4,12 @@ Pins the agent-facing MCP tool set to exactly twelve so an accidental
 re-exposure (or a dropped demotion) fails CI. ``download`` rejoins the surface
 (entity-attachments) and ``fetch_resource`` is added (surface-hardening): both are
 node-/uri-scoped and vault-boundary-checked, so they are safe on the agent surface.
-Reads a2kit's surface metadata off each router's ``tools`` tuple.
+Reads a2kay's own verb-marker surface metadata off each router's ``tools`` tuple.
 """
 
 from __future__ import annotations
 
+from a2kay.routers._base import VERB_MARKER_ATTR
 from a2kay.routers.admin import AdminRouter
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
@@ -17,6 +18,13 @@ from a2kay.routers.ontology import OntologyRouter
 from a2kay.routers.search import SearchRouter
 
 _ROUTERS = (EntityRouter, GraphRouter, MetaRouter, OntologyRouter, SearchRouter, AdminRouter)
+
+
+def _tool_name(fn: object) -> str:
+    """The canonical leaf command name: the marker's override, else the method name."""
+    marker = getattr(fn, VERB_MARKER_ATTR)
+    return marker.canonical_name_override or fn.__name__
+
 
 _EXPECTED_MCP = frozenset(
     {
@@ -42,8 +50,8 @@ def _surface_split() -> tuple[set[str], set[str]]:
     cli: set[str] = set()
     for router in _ROUTERS:
         for fn in router.tools:
-            meta = fn._a2kit
-            (mcp if meta.extras.surfaces.get("mcp") == "listed" else cli).add(meta.tool_name)
+            marker = getattr(fn, VERB_MARKER_ATTR)
+            (mcp if "mcp" in marker.expose else cli).add(_tool_name(fn))
     return mcp, cli
 
 
@@ -62,7 +70,7 @@ def test_operator_verbs_are_cli_only() -> None:
 def test_removed_verbs_do_not_exist() -> None:
     # `upload` is removed outright (ADR 0033): superseded by create(file=) + projection.
     for router in _ROUTERS:
-        names = {fn._a2kit.tool_name for fn in router.tools}
+        names = {_tool_name(fn) for fn in router.tools}
         assert "next_id" not in names
         assert "exists" not in names
         assert "convert" not in names

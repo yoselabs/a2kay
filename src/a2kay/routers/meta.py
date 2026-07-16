@@ -14,12 +14,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import a2kit
-
 from a2kay.core import frontmatter_io, version
 from a2kay.core.audit_middleware import audited
 from a2kay.core.frontmatter_io import Document
 from a2kay.core.write_guard import serialized_write
+from a2kay.routers import _base as verb
 from a2kay.routers.responses import ContextOverlayResult, IntroResult, ProfileSuggestResult
 from a2kay.services import discovery
 
@@ -42,7 +41,7 @@ _CLI: tuple[str, ...] = ("cli",)
 _SPOKE: tuple[str, ...] = ("cli", "api")
 
 
-class MetaRouter(a2kit.Router):
+class MetaRouter(verb.Router):
     slug = "meta"
 
     def __init__(
@@ -62,7 +61,7 @@ class MetaRouter(a2kit.Router):
         self._write_guard = write_guard
         self.audit = None  # set by app wiring if audit is enabled
 
-    @a2kit.read()
+    @verb.read()
     @audited("meta.intro")
     async def intro(
         self,
@@ -105,7 +104,7 @@ class MetaRouter(a2kit.Router):
             result.constitution = discovery.constitution_section(self._layout, detail=detail)
         return result
 
-    @a2kit.read(surfaces=_CLI)
+    @verb.read(surfaces=_CLI)
     @audited("meta.suggest_profile")
     async def suggest_profile(self) -> ProfileSuggestResult:
         """Propose an update to your profile kernel (`Profile/me.md`) from observed activity.
@@ -120,7 +119,7 @@ class MetaRouter(a2kit.Router):
         """
         return discovery.profile_suggestion(self._layout, self._graph)
 
-    @a2kit.write(surfaces=_SPOKE)
+    @verb.write(surfaces=_SPOKE)
     @audited("meta.write_context_overlay")
     @serialized_write
     async def write_context_overlay(

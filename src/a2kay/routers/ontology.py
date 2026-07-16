@@ -13,7 +13,6 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-import a2kit
 from pydantic import Field
 
 from a2kay.core import constitution
@@ -21,6 +20,7 @@ from a2kay.core.audit_middleware import audited
 from a2kay.core.meta_schema import validate_type_definition
 from a2kay.core.schema import EntityType
 from a2kay.core.typed_errors import ValidationError
+from a2kay.routers import _base as verb
 from a2kay.routers.responses import (
     CheckEntry,
     DeletedType,
@@ -64,7 +64,7 @@ def _describe(schema: EntityType) -> TypeDescription:
 _CLI: tuple[str, ...] = ("cli",)
 
 
-class OntologyRouter(a2kit.Router):
+class OntologyRouter(verb.Router):
     slug = "ontology"
 
     def __init__(self, store: OntologyStore, validation: ValidationService) -> None:
@@ -75,7 +75,7 @@ class OntologyRouter(a2kit.Router):
 
     # --- list/describe (read) --------------------------------------------
 
-    @a2kit.list_("name", "file_pattern", "has_template", surfaces=_CLI)
+    @verb.list_("name", "file_pattern", "has_template", surfaces=_CLI)
     @audited("ontology.list")
     async def list_types(self) -> list[dict[str, Any]]:
         return [
@@ -87,7 +87,7 @@ class OntologyRouter(a2kit.Router):
             for s in self._store.schemas.values()
         ]
 
-    @a2kit.read(surfaces=_CLI)
+    @verb.read(surfaces=_CLI)
     @audited("ontology.describe")
     async def describe(self, *, type_: Annotated[str, Field(alias="type")]) -> TypeDescription:
         """Return the schema as a model. Spec: schema IS the description.
@@ -119,7 +119,7 @@ class OntologyRouter(a2kit.Router):
 
     # --- register/update/delete (write) ----------------------------------
 
-    @a2kit.write(surfaces=_CLI)
+    @verb.write(surfaces=_CLI)
     @audited("ontology.register")
     async def register(self, *, definition: dict[str, Any]) -> TypeDescription:
         """Create or replace a type.
@@ -136,7 +136,7 @@ class OntologyRouter(a2kit.Router):
         self._validation.register(new_schema)
         return _describe(new_schema)
 
-    @a2kit.write(surfaces=_CLI)
+    @verb.write(surfaces=_CLI)
     @audited("ontology.update")
     async def update(self, *, type_: Annotated[str, Field(alias="type")], patch: dict[str, Any]) -> TypeDescription:
         """Patch fields on an existing type. Full body replaces; missing keys preserved."""
@@ -149,7 +149,7 @@ class OntologyRouter(a2kit.Router):
         self._validation.register(new_schema)
         return _describe(new_schema)
 
-    @a2kit.write(surfaces=_CLI)
+    @verb.write(surfaces=_CLI)
     @audited("ontology.delete")
     async def delete_type(self, *, type_: Annotated[str, Field(alias="type")]) -> DeletedType:
         self._store.delete(type_)
@@ -191,7 +191,7 @@ class OntologyRouter(a2kit.Router):
 
     # --- validation helper -----------------------------------------------
 
-    @a2kit.read(surfaces=_CLI)
+    @verb.read(surfaces=_CLI)
     @audited("ontology.validate_type")
     async def validate_type(
         self, *, type_: Annotated[str, Field(alias="type")], frontmatter: dict[str, Any], body: str = ""

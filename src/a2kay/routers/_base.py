@@ -1,0 +1,115 @@
+"""a2kay's verb-router framework — the `Router` base and `@read`/`@write`/`@list_` markers.
+
+Replaces the `a2kit.Router` base and the `@a2kit.read/write/list_` decorators
+(sunset-a2kit-dependency Phase 7.1). a2kay's runtime composes on FastMCP (not
+`a2kit.App`) and reads only three things off a verb — its canonical name, its network
+surfaces, and the bound method — all via `a2kay.verb_derivation`. So this framework's
+whole job is to:
+
+  1. anchor the router MRO with a `slug` namespace contract and an inert `__init__`
+     (each router does its own dependency wiring, calling bare `super().__init__()`);
+  2. stamp each verb with a `VerbMarker` carrying the name-override + mounted surfaces.
+
+The decorators return the function **unchanged** (a metadata stamp, no wrapping), so
+`@audited`/`@serialized_write` and `functools.wraps` name-preservation are undisturbed
+— `getattr(router, leaf)` still yields the bound composed method with the marker on it.
+
+Everything a2kit's Router/decorators additionally carried — tool auto-collection,
+`bound_tools`, `router_slug` stamping, enrichers, providers, list-view field sets,
+tags, timeouts — was never read by a2kay's runtime, so it is deliberately absent.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, TypeVar
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+#: Attribute the decorators stamp on a verb; the sole seam `verb_derivation` reads.
+VERB_MARKER_ATTR = "_a2kay_verb"
+_SURFACES = ("mcp", "api", "cli")
+
+_F = TypeVar("_F", bound="Callable[..., Any]")
+
+
+@dataclass(frozen=True)
+class VerbMarker:
+    """The verb metadata a2kay reads: kind, name-override, and mounted surfaces.
+
+    `expose` is the mounted surfaces in canonical `mcp, api, cli` order — the same
+    tuple a2kit's descriptor carried; `verb_derivation` strips `cli` for the network
+    surfaces. `kind` (read/write/list) is recorded for legibility; a2kay's derivation
+    does not branch on it.
+    """
+
+    kind: str
+    canonical_name_override: str | None
+    expose: tuple[str, ...]
+
+
+def _expose(surfaces: tuple[str, ...] | None) -> tuple[str, ...]:
+    """Mounted surfaces for a `surfaces=` argument.
+
+    Omitted → mounted on all three; an explicit tuple → those names in canonical
+    order. a2kay only ever *lists* surfaces (never a2kit's UNLISTED state), so this
+    reproduces a2kit's `mounted_surfaces(matrix)` exactly for every a2kay verb.
+    """
+    if surfaces is None:
+        return _SURFACES
+    listed = set(surfaces)
+    return tuple(s for s in _SURFACES if s in listed)
+
+
+def _stamp(fn: _F, marker: VerbMarker) -> _F:
+    object.__setattr__(fn, VERB_MARKER_ATTR, marker)
+    return fn
+
+
+def read(*, surfaces: tuple[str, ...] | None = None, canonical_name_override: str | None = None) -> Callable[[_F], _F]:
+    """Mark a read verb. `surfaces` restricts where it mounts (default: everywhere)."""
+
+    def deco(fn: _F) -> _F:
+        return _stamp(fn, VerbMarker("read", canonical_name_override, _expose(surfaces)))
+
+    return deco
+
+
+def write(*, surfaces: tuple[str, ...] | None = None, canonical_name_override: str | None = None) -> Callable[[_F], _F]:
+    """Mark a write verb. `surfaces` restricts where it mounts (default: everywhere)."""
+
+    def deco(fn: _F) -> _F:
+        return _stamp(fn, VerbMarker("write", canonical_name_override, _expose(surfaces)))
+
+    return deco
+
+
+def list_(*_fields: str, surfaces: tuple[str, ...] | None = None, canonical_name_override: str | None = None) -> Callable[[_F], _F]:
+    """Mark a list verb.
+
+    The positional `_fields` are the list-view column names a2kit used for field
+    projection; a2kay's FastMCP list-view derives columns from the row model, so they
+    are accepted for call-compatibility and intentionally unused here.
+    """
+
+    def deco(fn: _F) -> _F:
+        return _stamp(fn, VerbMarker("list", canonical_name_override, _expose(surfaces)))
+
+    return deco
+
+
+class Router:
+    """Base for a2kay's verb routers — an MRO anchor with a `slug` namespace contract.
+
+    Deliberately inert: each router declares its verbs in a `tools` tuple (read by
+    `verb_derivation`), marks them with `@read`/`@write`/`@list_`, and does all
+    dependency wiring in its own `__init__`. The base neither collects nor binds verbs
+    — a2kay's runtime reads `router.tools` / `router.slug` directly.
+    """
+
+    slug: str
+
+    def __init__(self, *_args: Any, **_kwargs: Any) -> None:
+        # a2kay routers call bare super().__init__(); the base has nothing to wire.
+        pass

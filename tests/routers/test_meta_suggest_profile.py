@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-from a2kay.app import build_app
+from a2kay.app import build_components
 from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core.layout import VaultLayout
 from a2kay.core.write_guard import WriteGuard
@@ -18,6 +18,7 @@ from a2kay.routers.meta import MetaRouter
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
+from a2kay.verb_derivation import derive_descriptors
 
 
 def _setup(tmp_path: Path) -> tuple[MetaRouter, EntityRouter, VaultLayout, GraphStore]:
@@ -66,8 +67,8 @@ def test_suggest_profile_degrades_without_a_kernel(tmp_path: Path) -> None:
 def test_suggest_profile_is_cli_only(tmp_path: Path) -> None:
     # lean-mcp-surface D-4: suggest_profile is a specialized operator verb, demoted
     # to CLI-only. It still EXISTS (method + behavior intact); it just leaves MCP.
-    app = build_app("kay-test", tmp_path / "vault", tmp_path / "config")
-    meta_tools = {t.name: t for t in app.tools() if t.router.slug == "meta"}
+    c = build_components("kay-test", tmp_path / "vault", tmp_path / "config")
+    meta_tools = {d.name: d for d in derive_descriptors(c.meta_router)}
     assert "meta_suggest_profile" in meta_tools
     assert "mcp" not in meta_tools["meta_suggest_profile"].expose
     assert meta_tools["meta_suggest_profile"].expose == ()

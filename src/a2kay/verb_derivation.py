@@ -19,6 +19,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from a2kay.routers._base import VERB_MARKER_ATTR
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -38,20 +40,19 @@ class VerbDescriptor:
 
 
 def _marker_fields(raw: Any) -> tuple[str | None, tuple[str, ...]]:
-    """``(name-override, mounted-surfaces-incl-cli)`` off the verb decorator marker.
+    """``(name-override, mounted-surfaces-incl-cli)`` off the a2kay verb marker.
 
-    The one a2kit-coupled seam in this module: it reads the ``_a2kit`` meta the
-    ``@a2kit.read/write/list_`` decorators stamp (``extras.canonical_name_override``
-    and ``extras.expose`` — the mounted surfaces including ``cli``). Phase 7 swaps
-    the decorators for an a2kay-owned marker and repoints exactly this function; the
-    derivation in :func:`derive_descriptors` is unchanged. A verb with no marker
-    (not expected under current routers) degrades to a2kit's own default: no
-    override, mounted on ``mcp``/``api``.
+    Reads the :class:`~a2kay.routers._base.VerbMarker` the ``@read/@write/@list_``
+    decorators stamp (``canonical_name_override`` and ``expose`` — the mounted
+    surfaces including ``cli``). This was the sole a2kit-coupled seam of the module;
+    Phase 7.1 repointed it to a2kay's own marker with the derivation in
+    :func:`derive_descriptors` unchanged. A verb with no marker (not expected under
+    current routers) degrades to the default: no override, mounted on ``mcp``/``api``.
     """
-    meta = getattr(raw, "_a2kit", None)
-    if meta is None:
+    marker = getattr(raw, VERB_MARKER_ATTR, None)
+    if marker is None:
         return None, ("mcp", "api")
-    return meta.extras.canonical_name_override, tuple(meta.extras.expose)
+    return marker.canonical_name_override, marker.expose
 
 
 def derive_descriptors(router: Any) -> list[VerbDescriptor]:

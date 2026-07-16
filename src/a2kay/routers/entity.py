@@ -21,7 +21,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any
 
-import a2kit
 from a2kit.packages.formatter.response import Page
 from pydantic import BaseModel, Field
 
@@ -33,6 +32,7 @@ from a2kay.core.events import ChangeEvent, ChangeEventBus, ChangeOp
 from a2kay.core.frontmatter_io import Document
 from a2kay.core.typed_errors import ValidationError
 from a2kay.core.write_guard import WriteGuard, serialized_write
+from a2kay.routers import _base as verb
 from a2kay.routers._entity_attachments import AttachmentHelpers
 from a2kay.routers._entity_helpers import EntityHelpers, now_iso
 from a2kay.routers.responses import (
@@ -79,7 +79,7 @@ _CLI: tuple[str, ...] = ("cli",)
 _SPOKE: tuple[str, ...] = ("cli", "api")
 
 
-class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
+class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
     slug = "entity"
 
     def __init__(
@@ -160,7 +160,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
 
     # --- reads ------------------------------------------------------------
 
-    @a2kit.read()
+    @verb.read()
     @audited("entity.read")
     async def read(self, *, type_: Annotated[str, Field(alias="type")], id_: Annotated[str, Field(alias="id")]) -> EntityRead:
         path = self._existing_path(type_, id_)
@@ -183,7 +183,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
             meta=meta,
         )
 
-    @a2kit.read(surfaces=_SPOKE)
+    @verb.read(surfaces=_SPOKE)
     @audited("entity.list")
     async def list_(self, *, type_: Annotated[str, Field(alias="type")], limit: int = 50, cursor: str | None = None) -> Page[EntitySummary]:
         schema = self._schema(type_)
@@ -243,7 +243,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
 
     # --- writes -----------------------------------------------------------
 
-    @a2kit.write()
+    @verb.write()
     @audited("entity.create")
     @serialized_write
     async def create(
@@ -305,7 +305,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
             emitted=emitted,
         )
 
-    @a2kit.write()
+    @verb.write()
     @audited("entity.update")
     @serialized_write
     async def update(
@@ -354,7 +354,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
         self._publish_change(type_=type_, id_=id_, uri=uri, op="updated")
         return WriteResult(uri=uri, path=str(path.relative_to(self._vault)), version=result_version, warnings=warnings)
 
-    @a2kit.write(surfaces=_SPOKE)
+    @verb.write(surfaces=_SPOKE)
     @audited("entity.write_distilled")
     @serialized_write
     async def write_distilled(
@@ -389,7 +389,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
             warnings=[],
         )
 
-    @a2kit.write()
+    @verb.write()
     @audited("entity.delete")
     @serialized_write
     async def delete(
@@ -423,7 +423,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
         self._publish_change(type_=type_, id_=id_, uri=uri, op="deleted")
         return DeleteResult(deleted=uri, dangling_referrers=required_referrers)
 
-    @a2kit.write()
+    @verb.write()
     @audited("entity.move")
     @serialized_write
     async def move(
@@ -476,7 +476,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
 
     # --- attachments (entity-attachments) ---------------------------------
 
-    @a2kit.read()
+    @verb.read()
     @audited("entity.download")
     async def download(
         self,
@@ -506,7 +506,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, a2kit.Router):
         data = self._bytes_or_refuse(bin_path, uri=uri)
         return DownloadResult(filename=bin_path.name, name=chosen_name, bytes=data, media_type=media_type)
 
-    @a2kit.read()
+    @verb.read()
     @audited("entity.fetch_resource")
     async def fetch_resource(self, *, uri: str) -> DownloadResult:
         """Resolve a ``kay://attachment/{type}/{id}/{name}`` resource_link to bytes (F1/D2).

@@ -1,22 +1,23 @@
 """The MCP surface freeze (mcp-surface capability, lean-mcp-surface).
 
 The agent-facing MCP surface is exactly twelve tools. This test enumerates every
-router's MCP-visible tool (``"mcp" in tool.expose``) via the composed app and
-asserts the set equals the frozen twelve, so an accidental re-exposure fails CI.
-``download`` rejoins the surface (entity-attachments) and ``fetch_resource`` is
-added (surface-hardening): both are node-/uri-scoped and vault-boundary-checked,
-so they are safe on the agent surface. It also asserts the folded/demoted operator
-verbs are off MCP and that the removed verbs ``exists``/``next_id``/``convert`` no
-longer exist on any surface.
+router's MCP-visible verb (``"mcp" in descriptor.expose``) via a2kay's own
+``verb_derivation`` over ``build_components`` and asserts the set equals the frozen
+twelve, so an accidental re-exposure fails CI. ``download`` rejoins the surface
+(entity-attachments) and ``fetch_resource`` is added (surface-hardening): both are
+node-/uri-scoped and vault-boundary-checked, so they are safe on the agent surface.
+It also asserts the folded/demoted operator verbs are off MCP and that the removed
+verbs ``exists``/``next_id``/``convert`` no longer exist on any surface.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from a2kay.app import build_app
+from a2kay.app import build_components
+from a2kay.verb_derivation import derive_descriptors
 
-# The frozen surface (design "Surface invariant"). Canonical tool names: router
+# The frozen surface (design "Surface invariant"). Canonical verb names: router
 # verbs carry a ``<slug>_`` prefix; ``search`` and ``sync`` pin a bare name via
 # ``canonical_name_override``.
 _FROZEN_MCP_TOOLS = {
@@ -51,23 +52,24 @@ _FROZEN_LEAVES = {
 }
 
 
-def _tools(tmp_path: Path) -> list:
-    app = build_app("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-    return list(app.tools())
+def _tools(tmp_path: Path) -> list[tuple[str, object]]:
+    """Every verb as ``(router-slug, VerbDescriptor)`` — a2kay's own registry."""
+    c = build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    return [(router.slug, d) for router in c.routers for d in derive_descriptors(router)]
 
 
 def test_mcp_surface_is_exactly_the_lean_twelve(tmp_path: Path) -> None:
-    mcp_visible = {t.name for t in _tools(tmp_path) if "mcp" in t.expose}
+    mcp_visible = {d.name for _slug, d in _tools(tmp_path) if "mcp" in d.expose}
     assert mcp_visible == _FROZEN_MCP_TOOLS, f"MCP surface drift: {mcp_visible ^ _FROZEN_MCP_TOOLS}"
 
 
 def test_mcp_surface_maps_to_exactly_the_twelve_leaves(tmp_path: Path) -> None:
     # Strip the slug prefix (search/sync are already bare) to compare leaves.
     leaves = set()
-    for t in _tools(tmp_path):
-        if "mcp" not in t.expose:
+    for slug, d in _tools(tmp_path):
+        if "mcp" not in d.expose:
             continue
-        leaves.add(t.name.removeprefix(f"{t.router.slug}_"))
+        leaves.add(d.name.removeprefix(f"{slug}_"))
     assert leaves == _FROZEN_LEAVES, f"leaf drift: {leaves ^ _FROZEN_LEAVES}"
 
 
@@ -109,7 +111,7 @@ _SPOKE_CALLABLE = {
 
 
 def test_operator_verbs_are_off_mcp(tmp_path: Path) -> None:
-    by_name = {t.name: t for t in _tools(tmp_path)}
+    by_name = {d.name: d for _slug, d in _tools(tmp_path)}
     for name in _DEMOTED:
         tool = by_name.get(name)
         assert tool is not None, f"{name} should still exist (demoted, not deleted)"
@@ -117,7 +119,7 @@ def test_operator_verbs_are_off_mcp(tmp_path: Path) -> None:
 
 
 def test_fully_cli_only_verbs_are_off_every_remote_surface(tmp_path: Path) -> None:
-    by_name = {t.name: t for t in _tools(tmp_path)}
+    by_name = {d.name: d for _slug, d in _tools(tmp_path)}
     for name in _DEMOTED - _SPOKE_CALLABLE:
         tool = by_name[name]
         assert tool.expose == (), f"{name} should be fully CLI-only (no remote surface), got {tool.expose}"
@@ -126,7 +128,7 @@ def test_fully_cli_only_verbs_are_off_every_remote_surface(tmp_path: Path) -> No
 def test_loopback_spoke_verbs_stay_callable_on_api_but_off_mcp(tmp_path: Path) -> None:
     # The loopback job transport is the internal HTTP/spoke surface (``api``): these
     # verbs must remain callable there (UNLISTED), while never re-entering MCP.
-    by_name = {t.name: t for t in _tools(tmp_path)}
+    by_name = {d.name: d for _slug, d in _tools(tmp_path)}
     for name in _SPOKE_CALLABLE:
         tool = by_name[name]
         assert "api" in tool.expose, f"{name} must stay callable on the internal spoke (api), got {tool.expose}"
@@ -134,7 +136,7 @@ def test_loopback_spoke_verbs_stay_callable_on_api_but_off_mcp(tmp_path: Path) -
 
 
 def test_removed_verbs_are_gone(tmp_path: Path) -> None:
-    names = {t.name for t in _tools(tmp_path)}
+    names = {d.name for _slug, d in _tools(tmp_path)}
     assert not any(n.endswith("exists") for n in names), "exists must be removed from every surface"
     assert not any(n.endswith("next_id") for n in names), "next_id must be removed from every surface"
     assert not any(n.endswith("convert") for n in names), "convert must be removed from every surface"

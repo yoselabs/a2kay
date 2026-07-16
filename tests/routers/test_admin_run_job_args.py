@@ -5,13 +5,14 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-from a2kay.app import build_app
+from a2kay.app import build_components
 from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core.layout import VaultLayout
 from a2kay.routers.admin import AdminRouter
 from a2kay.services.audit_store import AuditStore
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
+from a2kay.verb_derivation import derive_descriptors
 
 
 def _setup(tmp_path: Path) -> tuple[AdminRouter, VaultLayout, GraphStore, AuditStore]:
@@ -53,10 +54,10 @@ def test_run_job_threads_args_standalone(tmp_path: Path) -> None:
 
 
 def test_run_job_still_cli_only(tmp_path: Path) -> None:
-    app = build_app("kay-test", tmp_path / "vault", tmp_path / "config")
-    for t in app.tools():
-        if t.router.slug == "admin" and t.name.endswith("run_job"):
-            assert "mcp" not in t.expose, "run_job must not be on the MCP agent surface"
-            assert "api" not in t.expose, "run_job must not be on the HTTP API surface"
+    c = build_components("kay-test", tmp_path / "vault", tmp_path / "config")
+    for d in derive_descriptors(c.admin_router):
+        if d.name.endswith("run_job"):
+            assert "mcp" not in d.expose, "run_job must not be on the MCP agent surface"
+            assert "api" not in d.expose, "run_job must not be on the HTTP API surface"
             return
     raise AssertionError("run_job verb not found")

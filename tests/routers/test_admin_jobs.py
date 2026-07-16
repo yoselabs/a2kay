@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-from a2kay.app import build_app
+from a2kay.app import build_components
 from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core.layout import VaultLayout
 from a2kay.routers.admin import AdminRouter
@@ -13,6 +13,7 @@ from a2kay.services.audit_store import AuditStore
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.jobs.trust import TrustStore
 from a2kay.services.ontology_store import OntologyStore
+from a2kay.verb_derivation import derive_descriptors
 
 
 def _setup(tmp_path: Path) -> tuple[AdminRouter, VaultLayout, GraphStore, AuditStore]:
@@ -88,9 +89,10 @@ def test_job_status_unknown(tmp_path: Path) -> None:
 def test_job_verbs_are_cli_only(tmp_path: Path) -> None:
     # CLI-only (a2kit 0.43 surfaces=("cli",)): an agent can't trigger
     # run_job/trust_vault over MCP, and a remote caller can't over the HTTP API.
-    app = build_app("kay-test", tmp_path / "vault", tmp_path / "config")
+    c = build_components("kay-test", tmp_path / "vault", tmp_path / "config")
     job_verbs = {"list_jobs", "run_job", "job_status", "trust_vault", "untrust_vault"}
-    for t in app.tools():
-        if t.router.slug == "admin" and t.name in job_verbs:
-            assert "mcp" not in t.expose, f"{t.name} must not be on the MCP agent surface"
-            assert "api" not in t.expose, f"{t.name} must not be on the HTTP API surface"
+    by_name = {d.name: d for d in derive_descriptors(c.admin_router)}
+    for verb in job_verbs:
+        d = by_name[f"admin_{verb}"]
+        assert "mcp" not in d.expose, f"{d.name} must not be on the MCP agent surface"
+        assert "api" not in d.expose, f"{d.name} must not be on the HTTP API surface"

@@ -11,10 +11,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import a2kit
 from a2kit.packages.formatter.response import Page
 
 from a2kay.core.audit_middleware import audited
+from a2kay.routers import _base as verb
 from a2kay.routers.responses import SearchHit
 from a2kay.services.search import search as run_search
 from a2kay.services.search.index import SearchStore
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from a2kay.services.ontology_store import OntologyStore
 
 
-class SearchRouter(a2kit.Router):
+class SearchRouter(verb.Router):
     slug = "search"
 
     def __init__(self, *, layout: VaultLayout, ontology: OntologyStore, store: SearchStore) -> None:
@@ -34,7 +34,7 @@ class SearchRouter(a2kit.Router):
         self._store = store
         self.audit = None  # set by app wiring if audit is enabled
 
-    @a2kit.read(canonical_name_override="search")
+    @verb.read(canonical_name_override="search")
     @audited("search.search")
     async def search(self, *, query: str, limit: int = 8, scope: str | None = None) -> Page[SearchHit]:  # noqa: ARG002 — scope is a reserved public param (filtering lands v0.1+)
         """Search this knowledge base for content matching ``query``.
