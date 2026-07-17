@@ -88,8 +88,18 @@ class MenuBarApp(rumps.App):
 
 
 def main() -> None:
-    """Launch the menu-bar app (desktop entry point)."""
-    MenuBarApp().run()
+    """Launch the menu-bar app (desktop entry point).
+
+    A macOS `.app` launches with cwd `/`, so the vault it should serve is read from
+    ``A2KAY_VAULT`` (the packaged launcher bakes it). Falls back to cwd when unset,
+    for running from a vault directory during development.
+    """
+    import os  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+
+    vault = os.environ.get("A2KAY_VAULT")
+    daemon = OwnerDaemon(vault_root=Path(vault)) if vault else None
+    MenuBarApp(daemon).run()
 
 
 if __name__ == "__main__":

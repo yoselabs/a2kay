@@ -46,8 +46,12 @@ clean:
 # A thin-launcher .app that shells out to THIS uv-managed checkout (rumps via the
 # `desktop` extra). Ad-hoc signed, NOT notarized — a dev artifact, not a store build.
 # Recipients need the checkout + uv, and right-click → Open once (Gatekeeper).
+#
+# A .app launches with cwd=/, so the vault to serve is baked in. Defaults to this
+# checkout; point it at a real vault with:  make app VAULT=/path/to/a2kay-vault
+VAULT ?=
 app:
-	packaging/macos/build_app.sh --dmg
+	packaging/macos/build_app.sh --dmg $(if $(VAULT),--vault "$(VAULT)")
 
 # fixture-vault — an isolated, WRITABLE copy of a real vault for safe testing.
 #

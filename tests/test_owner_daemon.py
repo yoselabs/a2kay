@@ -169,6 +169,27 @@ def test_token_and_snippet_read_the_injected_layout(tmp_path: Path) -> None:
     assert snippet["mcpServers"]["a2kay"]["url"] == "http://127.0.0.1:8000/mcp/"
 
 
+def test_child_is_spawned_in_the_vault_root_not_cwd(tmp_path: Path, monkeypatch) -> None:
+    # A macOS .app launches with cwd=/, so the daemon MUST spawn `serve` in its
+    # configured vault — otherwise serve scaffolds `/.a2kay` on the read-only root.
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    recorded: dict[str, object] = {}
+
+    class _Popen:
+        def __init__(self, *_a: object, **kw: object) -> None:
+            recorded.update(kw)
+            self.pid = 1
+
+        def poll(self) -> int | None:
+            return None
+
+    monkeypatch.setattr("subprocess.Popen", _Popen)
+    d = OwnerDaemon(vault_root=vault, log_path=tmp_path / "daemon.log")
+    d._default_spawn()
+    assert recorded["cwd"] == vault
+
+
 def test_restart_stops_then_starts_a_fresh_child() -> None:
     procs = [FakeProc(alive=True), FakeProc(alive=True)]
     spawned: list[FakeProc] = []

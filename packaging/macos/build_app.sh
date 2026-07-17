@@ -17,22 +17,25 @@
 set -euo pipefail
 
 PROJECT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+VAULT="$PROJECT"   # which vault to serve; a .app launches with cwd=/, so this is baked
 OUT="dist"
 MAKE_DMG=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --project) PROJECT="$2"; shift 2 ;;
+    --vault) VAULT="$2"; shift 2 ;;
     --out) OUT="$2"; shift 2 ;;
     --dmg) MAKE_DMG=1; shift ;;
     *) echo "unknown arg: $1" >&2; exit 2 ;;
   esac
 done
+VAULT="$(cd "$VAULT" && pwd)"   # absolutize; fail early if it does not exist
 
 UV="$(command -v uv || true)"
 [ -n "$UV" ] || { echo "uv not found on PATH — install uv first" >&2; exit 1; }
 
 APP="$OUT/a2kay.app"
-echo "building $APP  (project: $PROJECT)"
+echo "building $APP  (project: $PROJECT, vault: $VAULT)"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
@@ -57,11 +60,15 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 
 # The launcher: shell out to the uv-managed checkout, pulling the desktop extra
-# (rumps). A2KAY_PROJECT overrides the baked path so one .app can point elsewhere.
+# (rumps), and serve the baked vault. A .app starts with cwd=/, so we cd into the
+# vault AND export A2KAY_VAULT (the app reads it). A2KAY_PROJECT / A2KAY_VAULT env
+# override the baked paths so one .app can point elsewhere.
 cat > "$APP/Contents/MacOS/a2kay" <<LAUNCHER
 #!/bin/bash
 export PATH="$(dirname "$UV"):/usr/local/bin:/opt/homebrew/bin:\$PATH"
 PROJECT="\${A2KAY_PROJECT:-$PROJECT}"
+export A2KAY_VAULT="\${A2KAY_VAULT:-$VAULT}"
+cd "\$A2KAY_VAULT" || { echo "vault not found: \$A2KAY_VAULT" >&2; exit 1; }
 exec uv run --project "\$PROJECT" --extra desktop python -m a2kay.menubar.app
 LAUNCHER
 chmod +x "$APP/Contents/MacOS/a2kay"

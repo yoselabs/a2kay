@@ -136,6 +136,17 @@ branch = false
 [tool.coverage.report]
 exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "raise NotImplementedError"]
 
+# The rumps menu-bar shell imports the optional `desktop` extra (rumps/PyObjC). Its
+# `# ty: ignore[unresolved-import]` is REQUIRED when the extra is absent (a fresh
+# `uv sync`) but reads as unused once it is installed — so silence the unused-ignore
+# check for just this thin, manual-verified shell. The pure `state_view` (the tested
+# logic) stays fully typechecked.
+[[tool.ty.overrides]]
+include = ["src/a2kay/menubar/app.py"]
+
+[tool.ty.overrides.rules]
+unused-ignore-comment = "ignore"
+
 # Architectural layering — the internal import DAG for a2kay. These forbidden
 # contracts encode the invariants that actually HOLD and matter most:
 #
