@@ -77,6 +77,7 @@ class OwnerDaemon:
         host: str = "127.0.0.1",
         port: int = 8000,
         vault_root: Path | None = None,
+        layout: VaultLayout | None = None,
         child_command: Sequence[str] | None = None,
         log_path: Path | None = None,
         spawn: Callable[[], _ChildProcess] | None = None,
@@ -103,7 +104,7 @@ class OwnerDaemon:
         self.reason: str | None = None
         self.version: str | None = None
         self._proc: _ChildProcess | None = None
-        self._layout_cache: VaultLayout | None = None
+        self._layout_cache: VaultLayout | None = layout
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -187,6 +188,24 @@ class OwnerDaemon:
         if code is not None:
             return self._apply(Health("down", reason=self._failure_reason(code)))
         return self._apply(self._probe())
+
+    # -- client recipe (what the menu's Copy actions read) ------------------
+
+    def token(self) -> str:
+        """This instance's stable agent token — the menu-bar "Copy token" action."""
+        from a2kay.server_token import resolve_server_token  # noqa: PLC0415
+
+        return resolve_server_token(self._layout())
+
+    def attach_snippet(self) -> str:
+        """The paste-ready `.mcp.json` snippet targeting this daemon (Copy snippet)."""
+        from a2kay.attach_recipe import mcp_json_snippet  # noqa: PLC0415
+
+        return mcp_json_snippet(instance=self.instance, host=self.host, port=self.port, layout=self._layout())
+
+    def log_path(self) -> Path | None:
+        """Where the child's stdout/stderr is tailed (the menu's "Open logs"), if known."""
+        return self._log_path
 
     # -- helpers -----------------------------------------------------------
 

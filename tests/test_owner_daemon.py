@@ -8,9 +8,12 @@ no real server, no DuckDB — so the deep supervisor logic is verified GUI-free.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
+from a2kay.core.layout import VaultLayout
 from a2kay.owner_daemon import DaemonState, Health, OwnerDaemon
+from a2kay.server_token import resolve_server_token
 
 
 class FakeProc:
@@ -153,6 +156,17 @@ def test_stop_is_graceful_then_idle() -> None:
     assert proc.terminated  # SIGTERM → serve lifespan runs Invariant-D teardown
     assert not proc.killed  # not a hard SIGKILL
     assert proc.waited
+
+
+def test_token_and_snippet_read_the_injected_layout(tmp_path: Path) -> None:
+    # The menu's "Copy token" / "Copy snippet" talk only to the supervisor; both read
+    # the daemon's own layout (injected here so no real ~/.config is touched).
+    layout = VaultLayout.resolve("default", tmp_path / "vault", tmp_path / "config")
+    d = OwnerDaemon(instance="default", port=8000, layout=layout, spawn=FakeProc, probe=ScriptedProbe(Health("up")))
+    assert d.token() == resolve_server_token(layout)
+    snippet = json.loads(d.attach_snippet())
+    assert snippet["mcpServers"]["a2kay"]["headers"]["X-A2kay-Token"] == d.token()
+    assert snippet["mcpServers"]["a2kay"]["url"] == "http://127.0.0.1:8000/mcp/"
 
 
 def test_restart_stops_then_starts_a_fresh_child() -> None:

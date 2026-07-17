@@ -27,12 +27,12 @@ Test-first per AGENTS.md §2; `make check` green at every step.
 
 ## 3. macOS menu-bar shell (thin, manual-verified)
 
-- [ ] 3.1 `menubar/` app: `rumps` status-bar app translating `OwnerDaemon.state` →
+- [x] 3.1 `menubar/` app: `rumps` status-bar app translating `OwnerDaemon.state` →
       icon, and menu clicks → supervisor calls. Menu: Quit, Restart, Copy .mcp.json
       snippet, Copy token, Open logs, vault/version/port line.
-- [ ] 3.2 Keep the shell logic-free (only state↔UI mapping); anything else goes to
+- [x] 3.2 Keep the shell logic-free (only state↔UI mapping); anything else goes to
       the supervisor + its tests.
-- [ ] 3.3 `rumps`/PyObjC as a **desktop-only extra**, not a core-wheel runtime dep;
+- [x] 3.3 `rumps`/PyObjC as a **desktop-only extra**, not a core-wheel runtime dep;
       add the import-free-headless test asserting `serve` runs without it.
 
 ## 4. Packaging (briefcase — the real yak-shaving)

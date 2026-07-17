@@ -1,0 +1,56 @@
+"""Pure state↔UI mapping for the menu-bar shell (serve-owner-bridge §3).
+
+The rumps `App` is a thin face; *all* of "what should the menu show for this daemon
+state" lives here so it is unit-tested with no rumps/PyObjC present. The shell calls
+:func:`menu_model` and copies the result onto its widgets — nothing more.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from a2kay.owner_daemon import DaemonState
+
+# The menu-bar title glyph per state — a glance tells you the daemon's health.
+_GLYPHS = {
+    DaemonState.idle: "○",
+    DaemonState.starting: "◐",
+    DaemonState.up: "●",
+    DaemonState.down: "⚠",
+    DaemonState.skewed: "⇡",
+    DaemonState.stopping: "◌",
+}
+
+# Restart is offered only from a settled state, never mid-transition.
+_RESTARTABLE = frozenset({DaemonState.up, DaemonState.down, DaemonState.skewed})
+
+
+@dataclass(frozen=True)
+class MenuModel:
+    """What the menu-bar shell renders for one daemon snapshot."""
+
+    title: str  # the menu-bar glyph
+    status_line: str  # the disabled info row (instance · state · version · port)
+    restart_enabled: bool
+
+
+def menu_model(
+    state: DaemonState,
+    *,
+    instance: str = "default",
+    port: int = 8000,
+    version: str | None = None,
+    reason: str | None = None,
+) -> MenuModel:
+    """Map a daemon snapshot to the shell's icon, info row, and Restart availability.
+
+    The info row reads ``instance · state · version · :port``; a `down`/`skewed`
+    state appends its human reason so the failure is legible from the menu.
+    """
+    line = " · ".join((instance, str(state), version or "—", f":{port}"))
+    if reason and state in (DaemonState.down, DaemonState.skewed):
+        line += f" — {reason}"
+    return MenuModel(title=_GLYPHS.get(state, "?"), status_line=line, restart_enabled=state in _RESTARTABLE)
+
+
+__all__ = ["MenuModel", "menu_model"]

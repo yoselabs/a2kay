@@ -36,6 +36,12 @@ dependencies = [
     "watchfiles>=0.24,<2",
 ]
 
+# Desktop-only extra: the macOS menu-bar shell. NOT a core runtime dep — `a2kay
+# serve` and the verb CLI install and run without any GUI toolkit. Enforced by the
+# import-linter contract "desktop shell stays optional" below + a headless test.
+[project.optional-dependencies]
+desktop = ["rumps>=0.4,<1"]
+
 [project.scripts]
 a2kay = "a2kay.__main__:main"
 a2kay-migrate = "a2kay.cli.migrate:main"
@@ -110,6 +116,8 @@ ignore = [
 # into a vault's jobs dir — run by AST/exec, not imported as typed library code).
 "src/a2kay/services/jobs/samples/*.py" = ["ANN", "INP001"]
 "src/a2kay/bootstrap/jobs/*.py" = ["ANN", "INP001"]
+# The rumps menu-bar shell: callback signatures (`sender`) are framework-dictated.
+"src/a2kay/menubar/app.py" = ["ARG002"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -159,3 +167,9 @@ name = "substrate below the surface: core never imports routers"
 type = "forbidden"
 source_modules = ["a2kay.core"]
 forbidden_modules = ["a2kay.routers"]
+
+[[tool.importlinter.contracts]]
+name = "desktop shell stays optional: the serve spine never imports the menu-bar app"
+type = "forbidden"
+source_modules = ["a2kay.core", "a2kay.routers", "a2kay.serve", "a2kay.__main__", "a2kay.owner_daemon"]
+forbidden_modules = ["a2kay.menubar"]

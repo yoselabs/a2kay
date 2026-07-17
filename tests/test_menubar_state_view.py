@@ -1,0 +1,59 @@
+"""The pure menu-bar state↔UI mapping (serve-owner-bridge §3).
+
+The rumps shell is a thin face; these tests pin the whole "what does the menu show"
+mapping with no rumps/PyObjC present — proving the desktop toolkit is not needed to
+verify the shell's logic.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+
+from a2kay.menubar.state_view import menu_model
+from a2kay.owner_daemon import DaemonState
+
+
+def test_up_shows_the_filled_glyph_and_an_enabled_restart() -> None:
+    model = menu_model(DaemonState.up, instance="default", port=8000, version="0.1.0+9")
+    assert model.title == "●"
+    assert model.status_line == "default · up · 0.1.0+9 · :8000"
+    assert model.restart_enabled is True
+
+
+def test_idle_and_transitional_states_disable_restart() -> None:
+    assert menu_model(DaemonState.idle).restart_enabled is False
+    assert menu_model(DaemonState.starting).restart_enabled is False
+    assert menu_model(DaemonState.stopping).restart_enabled is False
+
+
+def test_down_surfaces_its_reason_in_the_info_row() -> None:
+    model = menu_model(DaemonState.down, reason="another owner already holds this vault")
+    assert model.title == "⚠"
+    assert model.status_line.endswith("— another owner already holds this vault")
+    assert model.restart_enabled is True  # a down daemon can be restarted
+
+
+def test_skew_is_a_distinct_glyph_and_restartable() -> None:
+    model = menu_model(DaemonState.skewed, version="0.1.0+8", reason="server is older")
+    assert model.title == "⇡"
+    assert "server is older" in model.status_line
+    assert model.restart_enabled is True
+
+
+def test_missing_version_renders_a_dash() -> None:
+    assert "· — ·" in menu_model(DaemonState.starting).status_line
+
+
+def test_serve_spine_imports_without_the_desktop_shell() -> None:
+    # The serve entry + supervisor + the pure view must import with NO rumps pulled
+    # in, and the rumps-bearing `app` module must not be imported as a side effect.
+    code = (
+        "import sys\n"
+        "import a2kay.__main__\n"
+        "import a2kay.owner_daemon\n"
+        "import a2kay.menubar.state_view\n"
+        "assert 'rumps' not in sys.modules, sorted(m for m in sys.modules if 'rumps' in m)\n"
+        "assert 'a2kay.menubar.app' not in sys.modules\n"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)
