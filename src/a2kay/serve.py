@@ -39,6 +39,7 @@ from a2kay.spoke_auth import LeaseTokenMiddleware
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Coroutine
+    from pathlib import Path
 
     from fastmcp import FastMCP
 
@@ -131,8 +132,14 @@ def serve(
     transport: str = "stdio",
     host: str = "127.0.0.1",
     port: int = 8000,
+    vault_root: Path | None = None,
 ) -> None:
-    """Build components over the current vault and run the FastMCP server (blocking).
+    """Build components over the vault and run the FastMCP server (blocking).
+
+    ``vault_root`` names the vault to serve; when None it falls back to the current
+    working directory (the stdio/CLI convention). Passing it explicitly is what lets
+    the menu-bar app serve a fixed vault regardless of the process's cwd — a `.app`
+    launches with cwd ``/``, and ``uv run --project`` moves cwd to the checkout.
 
     Always co-resides the internal spoke on an ephemeral loopback port so spawned
     jobs funnel back through the one core. ``build_components`` opens the DuckDB
@@ -140,7 +147,7 @@ def serve(
     :class:`OwnerConflictError` into a clean "one session at a time" refusal, so
     this stays a thin build-then-run.
     """
-    c = build_components(instance)
+    c = build_components(instance, vault_root=vault_root)
     server = build_serve_server(c, transport=transport, enable_spoke=True)
     if transport == "stdio":
         server.run(transport="stdio")

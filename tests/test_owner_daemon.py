@@ -188,6 +188,16 @@ def test_child_is_spawned_in_the_vault_root_not_cwd(tmp_path: Path, monkeypatch)
     d = OwnerDaemon(vault_root=vault, log_path=tmp_path / "daemon.log")
     d._default_spawn()
     assert recorded["cwd"] == vault
+    # And the vault is pinned on the command line too, so cwd is not the only guard
+    # (uv run --project / a .app both move cwd out from under us).
+    cmd = d.default_child_command()
+    assert "--vault" in cmd
+    assert cmd[cmd.index("--vault") + 1] == str(vault)
+
+
+def test_child_command_omits_vault_flag_when_unset() -> None:
+    cmd = OwnerDaemon().default_child_command()
+    assert "--vault" not in cmd  # cwd convention preserved for the plain CLI case
 
 
 def test_restart_stops_then_starts_a_fresh_child() -> None:

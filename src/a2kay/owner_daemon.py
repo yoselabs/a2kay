@@ -244,19 +244,34 @@ class OwnerDaemon:
         return self._layout_cache
 
     def default_child_command(self) -> list[str]:
-        """`a2kay serve --transport http` under the current interpreter, on this port."""
+        """`a2kay serve --transport http` under the current interpreter, on this port.
+
+        Pins ``--vault`` when a vault_root is set so the child serves that exact vault
+        regardless of its cwd (a `.app` starts at ``/``; ``uv run --project`` moves cwd
+        to the checkout) — cwd must never decide which vault is served.
+        """
         if self._child_command is not None:
             return self._child_command
-        return [sys.executable, "-m", "a2kay", "serve", "--transport", "http", "--host", self.host, "--port", str(self.port)]
+        cmd = [sys.executable, "-m", "a2kay", "serve", "--transport", "http", "--host", self.host, "--port", str(self.port)]
+        if self._vault_root is not None:
+            cmd += ["--vault", str(self._vault_root)]
+        return cmd
 
     def _default_spawn(self) -> _ChildProcess:
         import subprocess  # noqa: PLC0415 — only the real serve path pays for it
+        from datetime import datetime  # noqa: PLC0415
 
         if self._log_path is None:
             self._log_path = self._layout().derived_root / "daemon.log"
         self._log_path.parent.mkdir(parents=True, exist_ok=True)
-        log = self._log_path.open("a", encoding="utf-8")
         cwd = self._vault_root or Path.cwd()
+        log = self._log_path.open("a", encoding="utf-8")
+        # A banner per launch: the append log accumulates across runs, so mark where
+        # this run begins (and which vault/port) — otherwise a stale earlier crash
+        # reads as if it were current.
+        stamp = datetime.now().astimezone().isoformat(timespec="seconds")
+        log.write(f"\n=== a2kay daemon start {stamp}: vault={cwd} port={self.port} ===\n")
+        log.flush()
         return subprocess.Popen(self.default_child_command(), cwd=cwd, stdout=log, stderr=subprocess.STDOUT)
 
     def _default_probe(self) -> Health:

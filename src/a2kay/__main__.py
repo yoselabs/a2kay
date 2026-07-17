@@ -34,10 +34,16 @@ def _run_fastmcp_serve(argv: list[str]) -> None:
     parser.add_argument("--transport", default="stdio")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
+    # --vault pins the vault explicitly (cwd-independent); the supervisor passes it
+    # so a .app / uv-run cwd never decides which vault is served.
+    parser.add_argument("--vault", default=None)
     # argv[0] is the "serve" token; parse the rest, ignoring unknown flags.
     args, _ignored = parser.parse_known_args([tok for tok in argv if tok != "serve"])
+    from pathlib import Path  # noqa: PLC0415
+
+    vault_root = Path(args.vault) if args.vault else None
     try:
-        serve(transport=args.transport, host=args.host, port=args.port)
+        serve(transport=args.transport, host=args.host, port=args.port, vault_root=vault_root)
     except OwnerConflictError as exc:
         print(f"a2kay: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc

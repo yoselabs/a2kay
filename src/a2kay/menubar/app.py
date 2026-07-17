@@ -97,8 +97,11 @@ def main() -> None:
     import os  # noqa: PLC0415
     from pathlib import Path  # noqa: PLC0415
 
+    # A generous startup budget: a large vault's cold index (build_components runs
+    # before uvicorn binds) can take well over the 30s default — a live, indexing
+    # child must not be killed as if it were stuck.
     vault = os.environ.get("A2KAY_VAULT")
-    daemon = OwnerDaemon(vault_root=Path(vault)) if vault else None
+    daemon = OwnerDaemon(vault_root=Path(vault), startup_timeout=300.0) if vault else OwnerDaemon(startup_timeout=300.0)
     MenuBarApp(daemon).run()
 
 
