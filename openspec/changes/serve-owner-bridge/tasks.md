@@ -20,10 +20,10 @@ Test-first per AGENTS.md §2; `make check` green at every step.
 
 ## 2. The attach-recipe generator (pure, golden-tested)
 
-- [ ] 2.1 Write the golden test: `mcp_json_snippet(instance, host, port)` → the exact
+- [x] 2.1 Write the golden test: `mcp_json_snippet(instance, host, port)` → the exact
       `mcpServers.a2kay` http entry (url + `X-A2kay-Token`), token resolved via
       `resolve_server_token`.
-- [ ] 2.2 Implement the generator (shared by the CLI and the shell's "Copy snippet").
+- [x] 2.2 Implement the generator (shared by the CLI and the shell's "Copy snippet").
 
 ## 3. macOS menu-bar shell (thin, manual-verified)
 

@@ -12,9 +12,9 @@ from a2kay.serve import serve
 def _subcommand(argv: list[str]) -> str | None:
     """The CLI subcommand — the first non-flag token.
 
-    ``serve`` / ``token`` / ``status`` are handled here natively (the latter two open
-    no DuckDB); every other command is a router verb, dispatched to the native verb
-    CLI (:func:`a2kay.cli.verbs.main`).
+    ``serve`` / ``token`` / ``status`` / ``snippet`` are handled here natively (all but
+    ``serve`` open no DuckDB); every other command is a router verb, dispatched to the
+    native verb CLI (:func:`a2kay.cli.verbs.main`).
     """
     return next((tok for tok in argv if not tok.startswith("-")), None)
 
@@ -57,6 +57,29 @@ def _run_token() -> None:
     from a2kay.server_token import resolve_server_token  # noqa: PLC0415
 
     print(resolve_server_token(VaultLayout.resolve("default", Path.cwd())))
+
+
+def _run_snippet(argv: list[str]) -> None:
+    """Print the `.mcp.json` entry a client pastes to attach to the shared server.
+
+    The canonical attach recipe (url + port + the `X-A2kay-Token` header, token
+    inlined and resolved), so a session attaches with no hand-editing. Reads/writes
+    only the 0600 token file — never opens a DuckDB — so it is safe with a server up.
+    Usage: ``a2kay snippet --port 8000``.
+    """
+    import argparse  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+
+    from a2kay.attach_recipe import mcp_json_snippet  # noqa: PLC0415
+    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
+
+    parser = argparse.ArgumentParser(prog="a2kay snippet", add_help=False)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--instance", default="default")
+    args, _ignored = parser.parse_known_args([tok for tok in argv if tok != "snippet"])
+    layout = VaultLayout.resolve(args.instance, Path.cwd())
+    print(mcp_json_snippet(instance=args.instance, host=args.host, port=args.port, layout=layout))
 
 
 def _run_status(argv: list[str]) -> None:
@@ -111,7 +134,7 @@ def main() -> None:
     """Run the a2kay CLI, or a2kay's own FastMCP server for ``serve``.
 
     Any ``a2kay serve`` is served by a2kay's FastMCP path — public listener +
-    co-resident loopback-TCP spoke. ``token`` and ``status`` are a2kay-native
+    co-resident loopback-TCP spoke. ``token`` / ``status`` / ``snippet`` are a2kay-native
     owner-bridge helpers (no DuckDB). Every other command is a router verb,
     dispatched to the native verb CLI (:func:`a2kay.cli.verbs.main`).
 
@@ -130,6 +153,9 @@ def main() -> None:
         return
     if subcommand == "status":
         _run_status(argv)
+        return
+    if subcommand == "snippet":
+        _run_snippet(argv)
         return
 
     from a2kay.cli.verbs import main as run_verb_cli  # noqa: PLC0415 — deferred: build_components is heavy
