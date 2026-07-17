@@ -41,6 +41,14 @@ clean:
 	rm -rf .pytest_cache .ruff_cache .ty_cache .coverage htmlcov dist build
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +
 
+# app — build the dev macOS menu-bar bundle (dist/a2kay.app + .dmg).
+#
+# A thin-launcher .app that shells out to THIS uv-managed checkout (rumps via the
+# `desktop` extra). Ad-hoc signed, NOT notarized — a dev artifact, not a store build.
+# Recipients need the checkout + uv, and right-click → Open once (Gatekeeper).
+app:
+	packaging/macos/build_app.sh --dmg
+
 # fixture-vault — an isolated, WRITABLE copy of a real vault for safe testing.
 #
 # The sunset/owner-bridge work must be exercised against realistically-shaped data,

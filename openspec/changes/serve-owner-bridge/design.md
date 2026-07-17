@@ -63,6 +63,18 @@ serve in its own process.
   v1 takes option (1): the supervisor's child command is configurable and defaults
   to the `uv run` form, so the bundle is a thin launcher, not a 1GB blob.
 
+  **Amendment (v1 build, dev-only distribution).** `briefcase` was chosen for the
+  codesign/notarize/staple flow Gatekeeper wants — but v1 explicitly does **not**
+  notarize (dev distribution to a few trusted machines). With notarization off,
+  briefcase earns nothing over a hand-rolled bundle, so v1 ships
+  `packaging/macos/build_app.sh`: it assembles the thin-launcher `.app` (an
+  `LSUIElement` menu-bar app whose launcher `exec`s `uv run --project … --extra
+  desktop python -m a2kay.menubar.app`), **ad-hoc** signs it (`codesign -s -`), and
+  wraps it in a `.dmg` (`hdiutil`). Recipient cost: right-click → Open once (or
+  `xattr -dr com.apple.quarantine`), plus the checkout + uv the launcher shells to.
+  The `briefcase` + Developer-ID notarization path stays the documented upgrade for
+  when distribution outgrows dev hand-off (one $99 account, not several).
+
 ## Decision 4 — one instance per app (v1)
 
 The app targets **one instance** (default vault, one port). a2kay is multi-instance,

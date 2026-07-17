@@ -35,17 +35,23 @@ Test-first per AGENTS.md §2; `make check` green at every step.
 - [x] 3.3 `rumps`/PyObjC as a **desktop-only extra**, not a core-wheel runtime dep;
       add the import-free-headless test asserting `serve` runs without it.
 
-## 4. Packaging (briefcase — the real yak-shaving)
+## 4. Packaging (dev build — ad-hoc, no notarization)
 
-- [ ] 4.1 `briefcase` config for a thin-launcher `.app` (option 1 in design.md: the
-      bundle shells out to the user's `uv`-managed a2kay as the child; no 1GB embed).
-- [ ] 4.2 Codesign + notarize + staple flow; verify Gatekeeper opens the `.app`
-      without right-click-open. Document the signing prerequisites.
-- [ ] 4.3 `.dmg` for distribution.
+Amended from briefcase → a hand-rolled thin bundle: v1 distributes to a few dev
+machines, so notarization (briefcase's whole value-add) is out of scope. See
+design.md Decision 3 amendment.
+
+- [x] 4.1 `packaging/macos/build_app.sh`: assemble the thin-launcher `.app` (option 1
+      — an `LSUIElement` menu-bar app whose launcher `exec`s `uv run --project …
+      --extra desktop python -m a2kay.menubar.app`; no runtime embed). `make app`.
+- [x] 4.2 **Ad-hoc** codesign (`codesign -s -`) + verify; recipient does right-click →
+      Open once (or `xattr -dr com.apple.quarantine`). Developer-ID notarize/staple
+      documented as the upgrade path, not built (dev-only per user).
+- [x] 4.3 `.dmg` for distribution (`build_app.sh --dmg`, via `hdiutil`).
 
 ## 5. Docs
 
-- [ ] 5.1 `docs/shared-server.md`: add a "run it as the app" section; make the
+- [x] 5.1 `docs/shared-server.md`: add a "run it as the app" section; make the
       "Copy .mcp.json snippet" output the canonical recipe (retire the hand-edit
       footgun). Fix the dangling `serve-local-owner-bridge` follow-on pointers.
 
