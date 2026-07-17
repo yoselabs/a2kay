@@ -51,6 +51,13 @@ Test-first per AGENTS.md §2; `make check` green at every step.
 
 ## Deferred (named follow-ons, not this change)
 
+- **Tokenless local loopback (backlog).** Make the agent-surface token **opt-in**:
+  default tokenless when `host == 127.0.0.1` (drop the `.mcp.json` header + env var),
+  auto-require only on a non-loopback bind, with a `--require-token` escape hatch. The
+  loopback bind + `host_origin_protection` remain the always-on local boundary; the
+  token is pure defense-in-depth against same-host processes. Remote exposure is the
+  Google connector's surface, not this token. Touches `build_agent_http_app` (currently
+  wraps `ServerTokenMiddleware` unconditionally) + the 401-without-token e2e tests.
 - Auto-start with the OS (launchd / login item) — T4.
 - Multi-vault management in one menu (v1 is one instance) — the menu is the future home.
 - Remote mode (TLS/tailnet) — T1.
