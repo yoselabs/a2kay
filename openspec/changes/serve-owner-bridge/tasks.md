@@ -6,17 +6,17 @@ Test-first per AGENTS.md §2; `make check` green at every step.
 
 ## 1. Supervisor core (deep, unit-tested)
 
-- [ ] 1.1 Write `test_owner_daemon.py` first: state-machine transitions on a **fake
+- [x] 1.1 Write `test_owner_daemon.py` first: state-machine transitions on a **fake
       child** — `start()` success → `up`; spawn failure & `OwnerConflictError` →
       `down` with reason; child exit → `down`; health poll `up`→`down`; skew →
-      `skewed`; `stop()` graceful-shutdown ordering; `restart()`.
-- [ ] 1.2 Implement `src/a2kay/owner_daemon.py`: `OwnerDaemon` supervising a child
-      `a2kay serve --transport http` (configurable child command, default the
-      `uv run --project … a2kay serve` form), with `start/stop/restart/state`.
-- [ ] 1.3 Health + skew via the shipped path: reuse `net_transport.connect` + the
+      `skewed`; `stop()` graceful-shutdown ordering; `restart()`. (8 tests)
+- [x] 1.2 Implement `src/a2kay/owner_daemon.py`: `OwnerDaemon` supervising a child
+      `a2kay serve --transport http` (configurable child command, default
+      `sys.executable -m a2kay serve …`), with `start/stop/restart/poll_once/state`.
+- [x] 1.3 Health + skew via the shipped path: reuse `net_transport.connect` + the
       instance token + `serve_version.check_attach_version`. No second health notion.
-- [ ] 1.4 `stop()` sends the graceful signal so serve's lifespan runs Invariant-D
-      teardown before exit; assert ordering in the test with a fake serve child.
+- [x] 1.4 `stop()` sends SIGTERM (graceful) so serve's lifespan runs Invariant-D
+      teardown before exit; escalates to SIGKILL only if the child wedges Quit.
 
 ## 2. The attach-recipe generator (pure, golden-tested)
 

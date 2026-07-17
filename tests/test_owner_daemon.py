@@ -1,0 +1,179 @@
+"""The owner-daemon supervisor state machine (serve-owner-bridge §1).
+
+The supervisor owns the shared `a2kay serve --transport http` daemon **out of
+process**: a crash or an owner-conflict must leave the supervisor alive to report
+it. These tests drive the state machine on a **fake child** + injected probe/clock —
+no real server, no DuckDB — so the deep supervisor logic is verified GUI-free.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from a2kay.owner_daemon import DaemonState, Health, OwnerDaemon
+
+
+class FakeProc:
+    """A stand-in for the spawned child: `poll()` None while alive, else exit code."""
+
+    def __init__(self, *, alive: bool = True, exit_code: int = 0, pid: int = 4242) -> None:
+        self.alive = alive
+        self.exit_code = exit_code
+        self.pid = pid
+        self.terminated = False
+        self.killed = False
+        self.waited = False
+
+    def poll(self) -> int | None:
+        return None if self.alive else self.exit_code
+
+    def terminate(self) -> None:
+        self.terminated = True
+        self.alive = False
+
+    def kill(self) -> None:
+        self.killed = True
+        self.alive = False
+
+    def wait(self, timeout: float | None = None) -> int:
+        self.waited = True
+        return self.exit_code
+
+
+class ScriptedProbe:
+    """Returns queued `Health` values in order; repeats the last one forever."""
+
+    def __init__(self, *health: Health) -> None:
+        self._queue = list(health)
+        self.calls = 0
+
+    def __call__(self) -> Health:
+        self.calls += 1
+        if len(self._queue) > 1:
+            return self._queue.pop(0)
+        return self._queue[0]
+
+
+class FakeClock:
+    def __init__(self, *times: float) -> None:
+        self._it = iter(times)
+
+    def __call__(self) -> float:
+        return next(self._it, 999.0)
+
+
+def _daemon(proc: FakeProc, probe: ScriptedProbe, **kw: object) -> OwnerDaemon:
+    """A supervisor wired to a fake child + scripted probe; no real spawn/DuckDB."""
+    return OwnerDaemon(
+        instance="default",
+        port=8000,
+        child_command=["true"],
+        spawn=lambda: proc,
+        probe=probe,
+        sleep=lambda _s: None,
+        **kw,  # type: ignore[arg-type]
+    )
+
+
+def test_start_success_transitions_to_up() -> None:
+    proc = FakeProc(alive=True)
+    d = _daemon(proc, ScriptedProbe(Health("up", version="0.1.0+9.gabc")))
+    assert d.start() is DaemonState.up
+    assert d.state is DaemonState.up
+    assert d.version == "0.1.0+9.gabc"
+
+
+def test_spawn_failure_settles_down_without_raising() -> None:
+    def boom() -> FakeProc:
+        raise OSError("no exec")
+
+    d = OwnerDaemon(
+        instance="default",
+        port=8000,
+        child_command=["true"],
+        spawn=boom,
+        probe=ScriptedProbe(Health("down")),
+        sleep=lambda _s: None,
+    )
+    assert d.start() is DaemonState.down
+    assert d.reason and "no exec" in d.reason
+
+
+def test_owner_conflict_child_exit_is_reported_not_fatal(tmp_path: Path) -> None:
+    # The child prints the OwnerConflictError and exits 1; the supervisor reads its
+    # log tail and settles `down` with the "another owner" reason — it does not raise.
+    log = tmp_path / "daemon.log"
+    log.write_text("a2kay: OwnerConflictError: another live process already owns this vault\n")
+    proc = FakeProc(alive=False, exit_code=1)
+    d = _daemon(proc, ScriptedProbe(Health("up")), log_path=log)
+    assert d.start() is DaemonState.down
+    assert d.reason == "another owner already holds this vault"
+
+
+def test_startup_timeout_kills_child_and_reports(tmp_path: Path) -> None:
+    proc = FakeProc(alive=True)
+    d = _daemon(
+        proc,
+        ScriptedProbe(Health("down", reason="unreachable")),
+        log_path=tmp_path / "daemon.log",
+        startup_timeout=1.0,
+        clock=FakeClock(0.0, 0.0, 5.0),  # deadline=1.0; one probe, then past deadline
+    )
+    assert d.start() is DaemonState.down
+    assert d.reason and "tim" in d.reason.lower()
+    assert proc.terminated  # a stuck child is torn down, not left orphaned
+
+
+def test_poll_detects_child_death() -> None:
+    proc = FakeProc(alive=True)
+    d = _daemon(proc, ScriptedProbe(Health("up")))
+    assert d.start() is DaemonState.up
+    proc.alive = False  # the daemon died out from under us
+    proc.exit_code = 137
+    assert d.poll_once().status == "down"
+    assert d.state is DaemonState.down
+
+
+def test_poll_surfaces_version_skew_without_restarting() -> None:
+    proc = FakeProc(alive=True)
+    probe = ScriptedProbe(Health("up", version="0.1.0+9"), Health("skewed", version="0.1.0+8", reason="server is older"))
+    d = _daemon(proc, probe)
+    assert d.start() is DaemonState.up
+    assert d.poll_once().status == "skewed"
+    assert d.state is DaemonState.skewed
+    assert proc.alive is True  # never auto-restart a server others may be attached to
+    assert not proc.terminated
+
+
+def test_stop_is_graceful_then_idle() -> None:
+    proc = FakeProc(alive=True)
+    d = _daemon(proc, ScriptedProbe(Health("up")))
+    d.start()
+    assert d.stop() is DaemonState.idle
+    assert proc.terminated  # SIGTERM → serve lifespan runs Invariant-D teardown
+    assert not proc.killed  # not a hard SIGKILL
+    assert proc.waited
+
+
+def test_restart_stops_then_starts_a_fresh_child() -> None:
+    procs = [FakeProc(alive=True), FakeProc(alive=True)]
+    spawned: list[FakeProc] = []
+
+    def spawn() -> FakeProc:
+        p = procs[len(spawned)]
+        spawned.append(p)
+        return p
+
+    d = OwnerDaemon(
+        instance="default",
+        port=8000,
+        child_command=["true"],
+        spawn=spawn,
+        probe=ScriptedProbe(Health("up")),
+        sleep=lambda _s: None,
+    )
+    d.start()
+    assert d.restart() is DaemonState.up
+    assert len(spawned) == 2
+    assert spawned[0].terminated  # old child torn down
+    assert spawned[1].alive  # new child running
