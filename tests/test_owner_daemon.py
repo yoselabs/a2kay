@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 
 from a2kay.core.layout import VaultLayout
-from a2kay.owner_daemon import DaemonState, Health, OwnerDaemon
+from a2kay.owner_daemon import DaemonState, Health, OwnerDaemon, _rotate_log
 from a2kay.server_token import resolve_server_token
 
 
@@ -198,6 +198,22 @@ def test_child_is_spawned_in_the_vault_root_not_cwd(tmp_path: Path, monkeypatch)
 def test_child_command_omits_vault_flag_when_unset() -> None:
     cmd = OwnerDaemon().default_child_command()
     assert "--vault" not in cmd  # cwd convention preserved for the plain CLI case
+
+
+def test_log_rotates_so_each_run_starts_clean(tmp_path: Path) -> None:
+    log = tmp_path / "daemon.log"
+    log.write_text("run A\n")
+    _rotate_log(log)  # run A rolls to .1
+    log.write_text("run B\n")
+    _rotate_log(log)  # run B → .1, run A → .2
+    log.write_text("run C\n")
+
+    assert log.read_text() == "run C\n"  # current run is clean
+    assert (tmp_path / "daemon.log.1").read_text() == "run B\n"
+    assert (tmp_path / "daemon.log.2").read_text() == "run A\n"
+    _rotate_log(log)  # run C → .1, B → .2, and the oldest (A) is dropped
+    assert not (tmp_path / "daemon.log.3").exists()
+    assert (tmp_path / "daemon.log.2").read_text() == "run B\n"
 
 
 def test_restart_stops_then_starts_a_fresh_child() -> None:

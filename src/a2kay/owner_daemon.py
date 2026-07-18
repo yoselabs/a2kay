@@ -51,6 +51,24 @@ class Health:
     reason: str | None = None
 
 
+def _rotate_log(path: Path, keep: int = 2) -> None:
+    """Roll ``daemon.log`` → ``.1`` → ``.2`` (dropping the oldest) before a fresh run.
+
+    The daemon log is opened truncating on each spawn so a run's log holds only that
+    run; the previous ``keep`` runs are retained as numbered backups for debugging.
+    A no-op when nothing has been written yet.
+    """
+    if not path.exists():
+        return
+    oldest = path.with_name(f"{path.name}.{keep}")
+    oldest.unlink(missing_ok=True)
+    for i in range(keep - 1, 0, -1):
+        src = path.with_name(f"{path.name}.{i}")
+        if src.exists():
+            src.rename(path.with_name(f"{path.name}.{i + 1}"))
+    path.rename(path.with_name(f"{path.name}.1"))
+
+
 class _ChildProcess(Protocol):
     """The slice of ``subprocess.Popen`` (and the test fake) the supervisor uses."""
 
@@ -265,12 +283,10 @@ class OwnerDaemon:
             self._log_path = self._layout().derived_root / "daemon.log"
         self._log_path.parent.mkdir(parents=True, exist_ok=True)
         cwd = self._vault_root or Path.cwd()
-        log = self._log_path.open("a", encoding="utf-8")
-        # A banner per launch: the append log accumulates across runs, so mark where
-        # this run begins (and which vault/port) — otherwise a stale earlier crash
-        # reads as if it were current.
+        _rotate_log(self._log_path)  # each launch starts a clean log; the prior run rolls to .1/.2
+        log = self._log_path.open("w", encoding="utf-8")
         stamp = datetime.now().astimezone().isoformat(timespec="seconds")
-        log.write(f"\n=== a2kay daemon start {stamp}: vault={cwd} port={self.port} ===\n")
+        log.write(f"=== a2kay daemon start {stamp}: vault={cwd} port={self.port} ===\n")
         log.flush()
         return subprocess.Popen(self.default_child_command(), cwd=cwd, stdout=log, stderr=subprocess.STDOUT)
 
