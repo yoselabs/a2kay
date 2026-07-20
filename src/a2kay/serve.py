@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 import os
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
@@ -49,6 +50,34 @@ if TYPE_CHECKING:
 def _resolve_instructions() -> str:
     """Connect-time server-instructions pitch; env wins over the default (ADR 0022)."""
     return os.environ.get("A2KAY_MCP_INSTRUCTIONS") or _INTRO_PITCH
+
+
+class _SseWriterNoiseFilter(logging.Filter):
+    """Drop mcp streamable-HTTP's benign "standalone SSE writer" close-race traceback.
+
+    Every time a client's SSE stream closes cleanly, mcp's transport logs a full
+    ERROR traceback (``anyio.ClosedResourceError``): the writer task races a reader
+    that was just torn down. Nothing is wrong — but the owner-daemon health probe
+    opens and closes a session on every poll, so the daemon would otherwise
+    manufacture one traceback per poll and bury any real error. This drops **only**
+    that exact record (its message + a ``ClosedResourceError`` cause); any other
+    error from the same logger passes through untouched.
+    """
+
+    _MESSAGE = "Error in standalone SSE writer"
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.getMessage() != self._MESSAGE:
+            return True
+        exc = record.exc_info[1] if record.exc_info else None
+        return type(exc).__name__ != "ClosedResourceError"
+
+
+def _install_sse_writer_noise_filter() -> None:
+    """Attach :class:`_SseWriterNoiseFilter` to the mcp logger (idempotent)."""
+    logger = logging.getLogger("mcp.server.streamable_http")
+    if not any(isinstance(f, _SseWriterNoiseFilter) for f in logger.filters):
+        logger.addFilter(_SseWriterNoiseFilter())
 
 
 @contextlib.asynccontextmanager
@@ -158,6 +187,7 @@ def serve(
         # front of the MCP surface; the serve lifespan rides ``http_app``.
         import uvicorn  # noqa: PLC0415 — heavy; only the http serve side pays for it
 
+        _install_sse_writer_noise_filter()  # frequent probe disconnects would otherwise flood the log
         token = resolve_server_token(c.layout)
         uvicorn.run(build_agent_http_app(server, token), host=host, port=port, log_level="warning")
 

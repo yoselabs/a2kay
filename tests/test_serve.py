@@ -16,13 +16,20 @@ the server lifespan on connect/disconnect):
 from __future__ import annotations
 
 import asyncio
+import logging
 from pathlib import Path
 from typing import Any
 
+from anyio import ClosedResourceError
 from fastmcp import Client
 
 from a2kay.app import _INTRO_PITCH, build_components
-from a2kay.serve import _resolve_instructions, build_serve_server
+from a2kay.serve import (
+    _install_sse_writer_noise_filter,
+    _resolve_instructions,
+    _SseWriterNoiseFilter,
+    build_serve_server,
+)
 
 _FROZEN_MCP_TOOLS = {
     "entity_create",
@@ -114,3 +121,48 @@ def test_instructions_env_wins_over_default(monkeypatch: Any) -> None:
     assert _resolve_instructions() == _INTRO_PITCH
     monkeypatch.setenv("A2KAY_MCP_INSTRUCTIONS", "custom pitch")
     assert _resolve_instructions() == "custom pitch"
+
+
+def _sse_record(msg: str, exc: BaseException | None) -> logging.LogRecord:
+    """A LogRecord as mcp's streamable-HTTP logger would emit it."""
+    return logging.LogRecord(
+        name="mcp.server.streamable_http",
+        level=logging.ERROR,
+        pathname=__file__,
+        lineno=1,
+        msg=msg,
+        args=(),
+        exc_info=(type(exc), exc, exc.__traceback__) if exc else None,
+    )
+
+
+def test_sse_writer_noise_filter_drops_only_the_benign_close_race() -> None:
+    # mcp logs a full ERROR traceback every time a client's SSE stream closes cleanly
+    # (the owner-daemon health probe opens+closes a session each poll). The filter drops
+    # exactly that one benign record and lets every other error through.
+    f = _SseWriterNoiseFilter()
+
+    try:
+        raise ClosedResourceError
+    except ClosedResourceError as exc:
+        benign = _sse_record("Error in standalone SSE writer", exc)
+    assert f.filter(benign) is False  # the benign close race is suppressed
+
+    try:
+        raise RuntimeError("boom")
+    except RuntimeError as exc:
+        real = _sse_record("Error in standalone SSE writer", exc)  # same msg, real cause
+    assert f.filter(real) is True  # a non-benign cause is never hidden
+    assert f.filter(_sse_record("some other failure", None)) is True  # unrelated record survives
+
+
+def test_install_attaches_the_filter_once_to_the_mcp_logger() -> None:
+    logger = logging.getLogger("mcp.server.streamable_http")
+    saved = list(logger.filters)
+    try:
+        logger.filters = []
+        _install_sse_writer_noise_filter()
+        _install_sse_writer_noise_filter()  # idempotent: re-running serve must not stack filters
+        assert sum(isinstance(fl, _SseWriterNoiseFilter) for fl in logger.filters) == 1
+    finally:
+        logger.filters = saved  # restore global logging state for other tests
