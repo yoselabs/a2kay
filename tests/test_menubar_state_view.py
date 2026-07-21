@@ -34,6 +34,13 @@ def test_down_surfaces_its_reason_in_the_info_row() -> None:
     assert model.restart_enabled is True  # a down daemon can be restarted
 
 
+def test_conflict_is_a_distinct_glyph_with_a_quit_the_other_owner_line() -> None:
+    model = menu_model(DaemonState.conflict, reason="another owner already holds this vault")
+    assert model.title == "⛔"
+    assert model.status_line.endswith("— another owner already holds this vault — quit it, then Restart")
+    assert model.restart_enabled is True  # manual Restart allowed once the other owner is gone
+
+
 def test_skew_is_a_distinct_glyph_and_restartable() -> None:
     model = menu_model(DaemonState.skewed, version="0.1.0+8", reason="server is older")
     assert model.title == "⇡"

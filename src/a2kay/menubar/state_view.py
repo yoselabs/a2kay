@@ -18,11 +18,13 @@ _GLYPHS = {
     DaemonState.up: "●",
     DaemonState.down: "⚠",
     DaemonState.skewed: "⇡",
+    DaemonState.conflict: "⛔",
     DaemonState.stopping: "◌",
 }
 
-# Restart is offered only from a settled state, never mid-transition.
-_RESTARTABLE = frozenset({DaemonState.up, DaemonState.down, DaemonState.skewed})
+# Restart is offered only from a settled state, never mid-transition. `conflict` is
+# restartable by hand (once the other owner is gone) even though the auto-loop won't.
+_RESTARTABLE = frozenset({DaemonState.up, DaemonState.down, DaemonState.skewed, DaemonState.conflict})
 
 
 @dataclass(frozen=True)
@@ -48,8 +50,10 @@ def menu_model(
     state appends its human reason so the failure is legible from the menu.
     """
     line = " · ".join((instance, str(state), version or "—", f":{port}"))
-    if reason and state in (DaemonState.down, DaemonState.skewed):
+    if reason and state in (DaemonState.down, DaemonState.skewed, DaemonState.conflict):
         line += f" — {reason}"
+    if state is DaemonState.conflict:
+        line += " — quit it, then Restart"
     return MenuModel(title=_GLYPHS.get(state, "?"), status_line=line, restart_enabled=state in _RESTARTABLE)
 
 

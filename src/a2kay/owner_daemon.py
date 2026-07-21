@@ -39,14 +39,15 @@ class DaemonState(StrEnum):
     up = "up"
     down = "down"
     skewed = "skewed"
+    conflict = "conflict"
     stopping = "stopping"
 
 
 @dataclass(frozen=True)
 class Health:
-    """One health verdict from a probe: reachable+current, unreachable, or skewed."""
+    """One health verdict: reachable+current, unreachable, skewed, or owner-conflict."""
 
-    status: str  # "up" | "down" | "skewed"
+    status: str  # "up" | "down" | "skewed" | "conflict"
     version: str | None = None
     reason: str | None = None
 
@@ -104,6 +105,10 @@ class OwnerDaemon:
         clock: Callable[[], float] = time.monotonic,
         startup_timeout: float = 30.0,
         poll_interval: float = 0.5,
+        restart_budget: int = 5,
+        restart_window: float = 60.0,
+        restart_base: float = 1.0,
+        restart_cap: float = 30.0,
     ) -> None:
         self.instance = instance
         self.host = host
@@ -117,12 +122,23 @@ class OwnerDaemon:
         self._clock = clock
         self.startup_timeout = startup_timeout
         self.poll_interval = poll_interval
+        self.restart_budget = restart_budget
+        self.restart_window = restart_window
+        self.restart_base = restart_base
+        self.restart_cap = restart_cap
 
         self.state = DaemonState.idle
         self.reason: str | None = None
         self.version: str | None = None
         self._proc: _ChildProcess | None = None
         self._layout_cache: VaultLayout | None = layout
+        self._restart_times: list[float] = []  # clock-times of recent auto-respawns (rolling window)
+        self._backoff_until: float = 0.0  # earliest clock-time the next auto-respawn may fire
+
+    @property
+    def vault_root(self) -> Path | None:
+        """The vault this supervisor serves (pinned via ``--vault``), or None for cwd."""
+        return self._vault_root
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -147,7 +163,8 @@ class OwnerDaemon:
         while self._clock() < deadline:
             code = proc.poll()
             if code is not None:
-                return self._settle_down(self._failure_reason(code))
+                self._apply(self._classify_exit(code))  # `down` or (terminal) `conflict`
+                return self.state
             health = self._probe()
             if health.status == "up":
                 self.version = health.version
@@ -195,17 +212,50 @@ class OwnerDaemon:
     def poll_once(self) -> Health:
         """One health check of a running daemon, updating `state` to match.
 
-        Checks the child is still alive first (a dead child is `down` regardless of
-        what the socket says), then the loopback status probe. A skew verdict moves
-        to `skewed` **without** restarting — other sessions may be attached.
+        Checks the child is still alive first (a dead child is `down` — or `conflict`
+        when another owner holds the lock — regardless of what the socket says), then
+        the loopback status probe. A skew verdict moves to `skewed` **without**
+        restarting — other sessions may be attached. This is a side-effect-free health
+        read (it never respawns); `supervise()` is the read-and-heal entry point.
         """
         proc = self._proc
         if proc is None:
             return self._apply(Health("down", reason="not started"))
         code = proc.poll()
         if code is not None:
-            return self._apply(Health("down", reason=self._failure_reason(code)))
+            return self._apply(self._classify_exit(code))
         return self._apply(self._probe())
+
+    def supervise(self) -> DaemonState:
+        """Read health and self-heal a recoverably-dead child (the menu-bar timer step).
+
+        On a child that exited for a recoverable reason (crash, kill, startup timeout)
+        this respawns it under capped exponential backoff and a rolling restart budget;
+        exhausting the budget settles `down` with a legible reason rather than storming.
+        A healthy `up` forgives the past (resets budget + backoff). The terminal states
+        `conflict` (a lock a respawn cannot win) and `skewed` (others may be attached)
+        are never auto-restarted — they wait for a human. `idle`/`stopping` are not this
+        loop's concern.
+        """
+        if self.state in (DaemonState.conflict, DaemonState.skewed, DaemonState.stopping, DaemonState.idle):
+            return self.state
+        health = self.poll_once()
+        if health.status == "up":
+            self._restart_times.clear()
+            self._backoff_until = 0.0
+            return self.state
+        if self.state in (DaemonState.conflict, DaemonState.skewed):
+            return self.state  # a fresh terminal verdict from this poll — never respawn
+        now = self._clock()
+        if now < self._backoff_until:
+            return self.state  # still cooling off between respawns
+        self._restart_times = [t for t in self._restart_times if now - t < self.restart_window]
+        if len(self._restart_times) >= self.restart_budget:
+            return self._settle_down(f"restart budget exhausted: {len(self._restart_times)} in {self.restart_window:g}s")
+        self._restart_times.append(now)
+        self._backoff_until = now + min(self.restart_base * 2 ** (len(self._restart_times) - 1), self.restart_cap)
+        self.start()  # respawn; records its own up/down/conflict
+        return self.state
 
     # -- client recipe (what the menu's Copy actions read) ------------------
 
@@ -228,7 +278,11 @@ class OwnerDaemon:
     # -- helpers -----------------------------------------------------------
 
     def _apply(self, health: Health) -> Health:
-        self.state = {"up": DaemonState.up, "skewed": DaemonState.skewed}.get(health.status, DaemonState.down)
+        self.state = {
+            "up": DaemonState.up,
+            "skewed": DaemonState.skewed,
+            "conflict": DaemonState.conflict,
+        }.get(health.status, DaemonState.down)
         self.version = health.version if health.version is not None else self.version
         self.reason = health.reason
         return health
@@ -241,16 +295,21 @@ class OwnerDaemon:
     def _probe(self) -> Health:
         return (self._probe_override or self._default_probe)()
 
-    def _failure_reason(self, code: int | None) -> str:
-        """Explain an early child exit from its log tail; flag the owner-conflict case."""
+    def _classify_exit(self, code: int | None) -> Health:
+        """Classify an early child exit from its log tail into a `Health` verdict.
+
+        An owner-conflict (another live process holds the single-writer lock) is a
+        **terminal** `conflict` — a respawn could never win it. Anything else is a
+        recoverable `down` the supervision loop may retry.
+        """
         tail = ""
         if self._log_path is not None and self._log_path.exists():
             tail = self._log_path.read_text(encoding="utf-8", errors="replace")[-_LOG_TAIL_BYTES:]
         low = tail.lower()
         if "ownerconflict" in low.replace("_", "") or "already owns" in low:
-            return "another owner already holds this vault"
+            return Health("conflict", reason="another owner already holds this vault")
         last = next((ln for ln in reversed(tail.splitlines()) if ln.strip()), "")
-        return f"daemon exited (code {code})" + (f": {last}" if last else "")
+        return Health("down", reason=f"daemon exited (code {code})" + (f": {last}" if last else ""))
 
     # -- real (non-injected) effects --------------------------------------
 

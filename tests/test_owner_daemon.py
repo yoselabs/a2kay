@@ -9,6 +9,7 @@ no real server, no DuckDB — so the deep supervisor logic is verified GUI-free.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 from a2kay.core.layout import VaultLayout
@@ -66,12 +67,15 @@ class FakeClock:
 
 
 def _daemon(proc: FakeProc, probe: ScriptedProbe, **kw: object) -> OwnerDaemon:
-    """A supervisor wired to a fake child + scripted probe; no real spawn/DuckDB."""
+    """A supervisor wired to a fake child + scripted probe; no real spawn/DuckDB.
+
+    Defaults to a single-child ``spawn``; pass ``spawn=`` to script respawns.
+    """
+    kw.setdefault("spawn", lambda: proc)
     return OwnerDaemon(
         instance="default",
         port=8000,
         child_command=["true"],
-        spawn=lambda: proc,
         probe=probe,
         sleep=lambda _s: None,
         **kw,  # type: ignore[arg-type]
@@ -109,7 +113,7 @@ def test_owner_conflict_child_exit_is_reported_not_fatal(tmp_path: Path) -> None
     log.write_text("a2kay: OwnerConflictError: another live process already owns this vault\n")
     proc = FakeProc(alive=False, exit_code=1)
     d = _daemon(proc, ScriptedProbe(Health("up")), log_path=log)
-    assert d.start() is DaemonState.down
+    assert d.start() is DaemonState.conflict  # a lock we cannot win — its own terminal state
     assert d.reason == "another owner already holds this vault"
 
 
@@ -214,6 +218,130 @@ def test_log_rotates_so_each_run_starts_clean(tmp_path: Path) -> None:
     _rotate_log(log)  # run C → .1, B → .2, and the oldest (A) is dropped
     assert not (tmp_path / "daemon.log.3").exists()
     assert (tmp_path / "daemon.log.2").read_text() == "run B\n"
+
+
+class MutClock:
+    """A clock whose time the test advances by hand between supervise() ticks."""
+
+    def __init__(self, t: float = 0.0) -> None:
+        self.t = t
+
+    def __call__(self) -> float:
+        return self.t
+
+
+def _counting_spawn(procs: list[FakeProc]) -> tuple[Callable[[], FakeProc], list[FakeProc]]:
+    """A spawn that hands out the queued procs in order, recording what it spawned."""
+    spawned: list[FakeProc] = []
+
+    def spawn() -> FakeProc:
+        p = procs[len(spawned)]
+        spawned.append(p)
+        return p
+
+    return spawn, spawned
+
+
+def test_supervise_respawns_a_crashed_child() -> None:
+    # up → the child dies from a crash (recoverable) → supervise() brings it back with
+    # no human interaction.
+    spawn, spawned = _counting_spawn([FakeProc(alive=True), FakeProc(alive=True)])
+    d = _daemon(FakeProc(), ScriptedProbe(Health("up")), spawn=spawn, clock=MutClock())
+    assert d.start() is DaemonState.up
+    spawned[0].alive = False
+    spawned[0].exit_code = 137  # crashed out from under us
+    assert d.supervise() is DaemonState.up
+    assert len(spawned) == 2  # a fresh child was spawned
+    assert spawned[1].alive
+
+
+def test_supervise_bounds_a_crash_loop_but_retries_next_window() -> None:
+    # A child that dies on every respawn must be rate-limited to `budget` respawns per
+    # rolling window, then settle `down` legibly — not storm. After the window clears,
+    # supervision is allowed to try again (transient badness self-heals eventually).
+    clock = MutClock(0.0)
+    spawn, spawned = _counting_spawn([FakeProc(alive=False, exit_code=1) for _ in range(20)])
+    d = _daemon(
+        FakeProc(),
+        ScriptedProbe(Health("up")),
+        spawn=spawn,
+        clock=clock,
+        restart_budget=3,
+        restart_window=60.0,
+        restart_base=1.0,
+        restart_cap=30.0,
+    )
+    assert d.start() is DaemonState.down  # first child is already dead
+    in_setup = len(spawned)
+    # Drive supervise() forward within one window; respawns are backoff-spaced.
+    for t in (0.0, 1.0, 3.0, 7.0, 8.0, 15.0):
+        clock.t = t
+        d.supervise()
+    respawns = len(spawned) - in_setup
+    assert respawns == 3  # exactly the budget, within the window
+    assert d.state is DaemonState.down
+    assert d.reason and "budget exhausted" in d.reason
+    # Past the window, the budget refreshes and it may try again.
+    clock.t = 100.0
+    d.supervise()
+    assert len(spawned) - in_setup == 4
+
+
+def test_supervise_never_restarts_an_owner_conflict(tmp_path: Path) -> None:
+    log = tmp_path / "daemon.log"
+    log.write_text("a2kay: OwnerConflictError: another live process already owns this vault\n")
+    spawn, spawned = _counting_spawn([FakeProc(alive=False, exit_code=1) for _ in range(5)])
+    d = _daemon(FakeProc(), ScriptedProbe(Health("up")), spawn=spawn, log_path=log, clock=MutClock())
+    assert d.start() is DaemonState.conflict
+    after_start = len(spawned)
+    for t in (0.0, 5.0, 100.0):
+        d._clock = MutClock(t)  # type: ignore[assignment]
+        assert d.supervise() is DaemonState.conflict
+    assert len(spawned) == after_start  # a respawn could never win the lock — none attempted
+
+
+def test_supervise_leaves_version_skew_untouched() -> None:
+    spawn, spawned = _counting_spawn([FakeProc(alive=True)])
+    probe = ScriptedProbe(Health("up", version="0.1.0+9"), Health("skewed", version="0.1.0+8", reason="older"))
+    d = _daemon(FakeProc(), probe, spawn=spawn, clock=MutClock())
+    assert d.start() is DaemonState.up
+    assert d.supervise() is DaemonState.skewed
+    assert d.supervise() is DaemonState.skewed
+    assert len(spawned) == 1  # never respawned — other sessions may be attached
+    assert spawned[0].alive
+
+
+def test_poll_once_has_no_respawn_side_effect() -> None:
+    spawn, spawned = _counting_spawn([FakeProc(alive=True)])
+    d = _daemon(FakeProc(), ScriptedProbe(Health("up")), spawn=spawn, clock=MutClock())
+    d.start()
+    spawned[0].alive = False
+    spawned[0].exit_code = 1
+    assert d.poll_once().status == "down"
+    assert len(spawned) == 1  # poll_once() reads health only; it never spawns
+
+
+def test_supervise_resets_restart_budget_after_recovery() -> None:
+    # Two crashes, a recovery, then two more crashes must NOT accumulate toward the cap:
+    # a healthy `up` forgives the past so an isolated crash never exhausts the budget.
+    clock = MutClock(0.0)
+    procs = [
+        FakeProc(alive=False, exit_code=1),  # start: dead
+        FakeProc(alive=False, exit_code=1),  # respawn 1: dead
+        FakeProc(alive=True),  # respawn 2: healthy
+    ]
+    spawn, _spawned = _counting_spawn(procs)
+    d = _daemon(FakeProc(), ScriptedProbe(Health("up")), spawn=spawn, clock=clock, restart_budget=2, restart_window=60.0)
+    d.start()  # dead
+    clock.t = 0.0
+    d.supervise()  # respawn 1 (dead)
+    clock.t = 5.0
+    d.supervise()  # respawn 2 (healthy) → up
+    assert d.state is DaemonState.up
+    clock.t = 6.0
+    d.supervise()  # a confirming poll sees sustained health and forgives the past
+    assert d.state is DaemonState.up
+    assert d._restart_times == []  # budget reset — an isolated crash never accumulates
 
 
 def test_restart_stops_then_starts_a_fresh_child() -> None:

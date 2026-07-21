@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from a2kay.__main__ import _run_status, _run_token
+from a2kay.__main__ import _run_owner_login_item, _run_status, _run_token
 
 
 def _isolate(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -40,3 +40,15 @@ def test_status_reports_no_server_with_start_instruction(
     err = capsys.readouterr().err
     assert "no server reachable" in err
     assert "a2kay serve --transport http" in err  # the exact command to fix it
+
+
+def test_owner_login_item_status_reads_the_users_launchagents(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # HOME → a throwaway tree, so the verb inspects an empty LaunchAgents dir (nothing
+    # installed) and never touches the real user's login items. `status` is read-only.
+    monkeypatch.setenv("HOME", str(tmp_path))
+    _run_owner_login_item(["owner-login-item", "status"])
+    out = capsys.readouterr().out
+    assert out.startswith("a2kay: login item dev.a2kay.menubar:")
+    assert "installed=False" in out  # no plist under the throwaway HOME

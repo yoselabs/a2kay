@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 
 from a2kay.core.typed_errors import OwnerConflictError
@@ -136,6 +137,42 @@ def _run_status(argv: list[str]) -> None:
         raise SystemExit(1) from exc
 
 
+def _run_owner_login_item(argv: list[str]) -> None:
+    """Install/remove/report the macOS LaunchAgent that keeps the owner app always-on.
+
+    GUI-free (no ``rumps``): it renders + loads a per-user LaunchAgent that launches the
+    menu-bar supervisor at login with ``KeepAlive``, so a reboot/logout no longer leaves
+    every session hitting ``-32000`` for a missing daemon. The login item runs the same
+    ``uv run … a2kay.menubar.app`` command the ``.app`` does, pinned to ``--vault``.
+    """
+    from pathlib import Path  # noqa: PLC0415
+
+    from a2kay import owner_login_item as li  # noqa: PLC0415 — only this verb pays for it
+
+    parser = argparse.ArgumentParser(prog="a2kay owner-login-item", add_help=False)
+    parser.add_argument("action", choices=["install", "uninstall", "status"])
+    parser.add_argument("--instance", default="default")
+    parser.add_argument("--vault", default=None, help="vault to serve (defaults to cwd)")
+    parser.add_argument("--uv", default=None, help="absolute uv path (defaults to `which uv`)")
+    args, _ignored = parser.parse_known_args([tok for tok in argv if tok != "owner-login-item"])
+
+    agents_dir = Path.home() / "Library" / "LaunchAgents"
+
+    def run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(cmd, capture_output=True, text=True, check=False)
+
+    if args.action == "install":
+        vault_root = Path(args.vault) if args.vault else Path.cwd()
+        path = li.install(instance=args.instance, vault_root=vault_root, agents_dir=agents_dir, run_launchctl=run, uv=args.uv)
+        print(f"a2kay: login item installed and loaded → {path}")
+    elif args.action == "uninstall":
+        removed = li.uninstall(instance=args.instance, agents_dir=agents_dir, run_launchctl=run)
+        print("a2kay: login item removed" if removed else "a2kay: no login item to remove")
+    else:
+        st = li.status(instance=args.instance, agents_dir=agents_dir, run_launchctl=run)
+        print(f"a2kay: login item {st.label}: installed={st.installed} loaded={st.loaded} ({st.plist_path})")
+
+
 def main() -> None:
     """Run the a2kay CLI, or a2kay's own FastMCP server for ``serve``.
 
@@ -162,6 +199,9 @@ def main() -> None:
         return
     if subcommand == "snippet":
         _run_snippet(argv)
+        return
+    if subcommand == "owner-login-item":
+        _run_owner_login_item(argv)
         return
 
     from a2kay.cli.verbs import main as run_verb_cli  # noqa: PLC0415 — deferred: build_components is heavy

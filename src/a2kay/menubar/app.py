@@ -13,9 +13,11 @@ Run it with ``python -m a2kay.menubar.app`` (or the packaged `.app`, Task 4).
 from __future__ import annotations
 
 import subprocess
+from pathlib import Path
 
 import rumps  # ty: ignore[unresolved-import]
 
+from a2kay import owner_login_item
 from a2kay.menubar.state_view import menu_model
 from a2kay.owner_daemon import OwnerDaemon
 
@@ -23,6 +25,14 @@ from a2kay.owner_daemon import OwnerDaemon
 def _pbcopy(text: str) -> None:
     """Put ``text`` on the macOS clipboard (the menu's Copy actions)."""
     subprocess.run(["pbcopy"], input=text.encode(), check=False)
+
+
+def _launchagents_dir() -> Path:
+    return Path.home() / "Library" / "LaunchAgents"
+
+
+def _launchctl(cmd: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(cmd, capture_output=True, text=True, check=False)
 
 
 class MenuBarApp(rumps.App):
@@ -33,6 +43,7 @@ class MenuBarApp(rumps.App):
         self._daemon = daemon or OwnerDaemon()
         self._info = rumps.MenuItem("starting…")
         self._restart = rumps.MenuItem("Restart", callback=self._on_restart)
+        self._login_item = rumps.MenuItem("Start at login", callback=self._on_toggle_login_item)
         self.menu = [
             self._info,
             None,
@@ -40,6 +51,7 @@ class MenuBarApp(rumps.App):
             rumps.MenuItem("Copy token", callback=self._on_copy_token),
             rumps.MenuItem("Open logs", callback=self._on_open_logs),
             self._restart,
+            self._login_item,
             None,
             rumps.MenuItem("Quit a2kay", callback=self._on_quit),
         ]
@@ -48,8 +60,12 @@ class MenuBarApp(rumps.App):
 
     @rumps.timer(3)
     def _tick(self, _sender: object) -> None:
-        """Poll the daemon every few seconds and repaint the menu from its state."""
-        self._daemon.poll_once()
+        """Supervise the daemon every few seconds and repaint the menu from its state.
+
+        ``supervise()`` (not a bare poll) so a crashed child is auto-respawned
+        backoff-capped; owner-conflict/skew stay terminal and wait for a human.
+        """
+        self._daemon.supervise()
         self._refresh()
 
     def _refresh(self) -> None:
@@ -64,11 +80,28 @@ class MenuBarApp(rumps.App):
         self.title = model.title
         self._info.title = model.status_line
         self._restart.set_callback(self._on_restart if model.restart_enabled else None)
+        self._login_item.state = int(self._login_item_status().loaded)
+
+    def _login_item_status(self) -> owner_login_item.LoginItemStatus:
+        return owner_login_item.status(instance=self._daemon.instance, agents_dir=_launchagents_dir(), run_launchctl=_launchctl)
 
     # -- menu actions: pure delegation to the supervisor --------------------
 
     def _on_restart(self, _sender: object) -> None:
         self._daemon.restart()
+        self._refresh()
+
+    def _on_toggle_login_item(self, _sender: object) -> None:
+        """Install/remove the LaunchAgent so the owner (re)starts at login + on death."""
+        if self._login_item_status().installed:
+            owner_login_item.uninstall(instance=self._daemon.instance, agents_dir=_launchagents_dir(), run_launchctl=_launchctl)
+        else:
+            owner_login_item.install(
+                instance=self._daemon.instance,
+                vault_root=self._daemon.vault_root or Path.cwd(),
+                agents_dir=_launchagents_dir(),
+                run_launchctl=_launchctl,
+            )
         self._refresh()
 
     def _on_copy_snippet(self, _sender: object) -> None:

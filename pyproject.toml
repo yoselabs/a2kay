@@ -185,5 +185,5 @@ forbidden_modules = ["a2kay.routers"]
 [[tool.importlinter.contracts]]
 name = "desktop shell stays optional: the serve spine never imports the menu-bar app"
 type = "forbidden"
-source_modules = ["a2kay.core", "a2kay.routers", "a2kay.serve", "a2kay.__main__", "a2kay.owner_daemon"]
+source_modules = ["a2kay.core", "a2kay.routers", "a2kay.serve", "a2kay.__main__", "a2kay.owner_daemon", "a2kay.owner_login_item"]
 forbidden_modules = ["a2kay.menubar"]

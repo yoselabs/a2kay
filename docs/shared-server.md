@@ -21,11 +21,13 @@ open dist/a2kay.app
 
 An `a2kay` icon appears in the menu bar. It owns the daemon for its lifetime; its menu gives
 you **Copy .mcp.json snippet** (the canonical recipe — see §3), **Copy token**, **Restart**
-(offered on version skew), **Open logs**, and **Quit** (a graceful, ordered shutdown). The
-icon reflects health at a glance (`●` up · `⚠` down · `⇡` skew). This is a dev artifact:
-ad-hoc signed (right-click → Open the first time), and it shells out to *this* checkout via
-`uv` — so a recipient needs the checkout + uv. See
-[`packaging/macos/build_app.sh`](../packaging/macos/build_app.sh).
+(offered on version skew or conflict), **Start at login** (the always-on toggle — see §5),
+**Open logs**, and **Quit** (a graceful, ordered shutdown). The icon reflects health at a
+glance (`●` up · `⚠` down · `⇡` skew · `⛔` owner-conflict). The app **self-heals**: if the
+serve child crashes it is auto-restarted (backoff-capped) so sessions do not see a `-32000`
+for a transient death. This is a dev artifact: ad-hoc signed (right-click → Open the first
+time), and it shells out to *this* checkout via `uv` — so a recipient needs the checkout +
+uv. See [`packaging/macos/build_app.sh`](../packaging/macos/build_app.sh).
 
 The rest of this doc is the equivalent by hand — useful for a headless box, CI, or when you
 want the server without the GUI.
@@ -102,14 +104,49 @@ a2kay status --port 8000
 - **Your checkout is newer than the running server** (you `git pull`ed while it was up) → prints
   a version-skew message telling you to **restart the server** to pick up your code. a2kay never
   auto-restarts a server other sessions may be attached to.
+- **Another process already owns the vault** (a stray `serve`, or a second app) → the child exits
+  with an owner-conflict; the menu shows `⛔` "another owner already holds this vault — quit it,
+  then Restart." A respawn cannot win the single-writer lock, so the supervisor does **not**
+  auto-restart it — quit the other owner first.
+
+## 5. Keep it always-on (login item + self-heal)
+
+Two layers keep the owner up so many sessions never hit `-32000` for a dead daemon:
+
+- **Layer 1 — the supervisor keeps the *serve child* alive.** A crash/kill is auto-restarted
+  under capped exponential backoff and a rolling restart budget; a genuine crash-loop stops at
+  the budget and settles a legible `down` ("restart budget exhausted") instead of storming.
+- **Layer 2 — a LaunchAgent keeps the *supervisor* alive** across logout/reboot. Install it with
+  the menu's **Start at login**, or headlessly:
+
+  ```bash
+  a2kay owner-login-item install --vault /path/to/vault   # writes + loads the LaunchAgent
+  a2kay owner-login-item status                            # installed? loaded?
+  a2kay owner-login-item uninstall                         # unloads + removes it
+  ```
+
+  The plist runs the same `uv run … a2kay.menubar.app` the `.app` does, with `RunAtLoad` +
+  `KeepAlive`, pinned to `--vault`. `launchd → supervisor → serve child` — each layer keeps the
+  next one alive.
+
+**Restart / no-restart matrix:**
+
+| Verdict | State | Auto-restart? |
+|---|---|---|
+| child crashed / killed / OOM | `down` | yes (backoff-capped) |
+| startup timed out | `down` | yes (counts against budget) |
+| owner-conflict (another owner holds the lock) | `conflict` | no — quit the other owner |
+| version-skew (checkout newer than server) | `skewed` | no — restart deliberately |
 
 ## Boundaries (v1)
 
 - **Local only.** The token + loopback bind + host/origin protection is the same same-uid
   boundary the old UDS had. Real remote exposure (TLS / tailnet, hosted clients) is the T1
   remote-mode follow-on (see `serve-owner-bridge` deferred tasks).
-- **You start it explicitly.** No auto-spawn, no invisible daemon — an unsupervised orphan is
-  exactly what this model avoids. Launching (or quitting) the menu-bar app is the explicit
-  start/stop; OS auto-start (launchd / login item) is the deferred T4 follow-on.
+- **You start it explicitly, but it can stay up on its own.** No auto-spawn from a session — an
+  unsupervised orphan is exactly what this model avoids. Launching (or quitting) the menu-bar app
+  is the explicit start/stop; opt into OS auto-start with **Start at login** / `a2kay
+  owner-login-item install` (§5). Once installed, launchd keeps the supervisor alive and the
+  supervisor keeps the serve child alive.
 - **Version skew is git-sha level.** Uncommitted working-tree edits to a running server are not
   detected; restart the server after changing its code.
