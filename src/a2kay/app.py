@@ -31,6 +31,7 @@ from a2kay.routers.ontology import OntologyRouter
 from a2kay.routers.search import SearchRouter
 from a2kay.services.audit_store import AuditStore
 from a2kay.services.enrichers import DEFAULT_ENRICHERS
+from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
@@ -164,7 +165,12 @@ def build_components(
         write_guard=write_guard,
         validation=validation,
     )
-    meta_router = MetaRouter(layout=layout, ontology=ontology_store, graph=graph, write_guard=write_guard)  # 5th of ≤6 (ADR 0015)
+    # Feedback sink (feedback-loop): reads a recent window of the audit log at write
+    # time and persists indexer-skipped markdown under `.a2kay/feedback/`.
+    feedback_store = FeedbackStore(layout=layout, audit=audit)
+    meta_router = MetaRouter(
+        layout=layout, ontology=ontology_store, graph=graph, write_guard=write_guard, feedback=feedback_store
+    )  # 5th of ≤6 (ADR 0015)
     search_router = SearchRouter(layout=layout, ontology=ontology_store, store=search)  # 6th of ≤6 (ADR 0023)
 
     # Wire the @audited emitter on each concrete router (ADR 0011).
@@ -205,5 +211,7 @@ def build_components(
 _INTRO_PITCH = (
     "This is a personal knowledge base. Call the `intro` verb "
     "first to learn its ontology, ID and path conventions, available skills, and "
-    "active context before reading or writing."
+    "active context before reading or writing. If a verb or response is unhandy, "
+    "confusing, or missing something, report it with the `feedback` verb so the "
+    "tool can improve."
 )

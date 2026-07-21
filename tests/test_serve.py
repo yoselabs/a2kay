@@ -42,6 +42,7 @@ _FROZEN_MCP_TOOLS = {
     "graph_validate_vault",
     "sync",
     "meta_intro",
+    "meta_feedback",
     "entity_download",
     "entity_fetch_resource",
 }

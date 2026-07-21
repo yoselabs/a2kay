@@ -123,6 +123,12 @@ class VaultLayout:
         return self.dot_a2kay / "constitution.md"
 
     @property
+    def feedback_dir(self) -> Path:
+        """In-band friction reports (feedback-loop). Indexer-skipped vault content
+        under `.a2kay/`, git-committed alongside the overlays; not an entity kind."""
+        return self.dot_a2kay / "feedback"
+
+    @property
     def gitignore_path(self) -> Path:
         return self.vault_root / ".gitignore"
 

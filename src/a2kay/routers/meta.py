@@ -12,6 +12,8 @@ This is the 5th top-level router (≤6 cap from spike S5).
 
 from __future__ import annotations
 
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as _pkg_version
 from typing import TYPE_CHECKING
 
 from a2kay.core import frontmatter_io, version
@@ -19,12 +21,13 @@ from a2kay.core.audit_middleware import audited
 from a2kay.core.frontmatter_io import Document
 from a2kay.core.write_guard import serialized_write
 from a2kay.routers import _base as verb
-from a2kay.routers.responses import ContextOverlayResult, IntroResult, ProfileSuggestResult
+from a2kay.routers.responses import ContextOverlayResult, FeedbackResult, IntroResult, ProfileSuggestResult
 from a2kay.services import discovery
 
 if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
     from a2kay.core.write_guard import WriteGuard
+    from a2kay.services.feedback_store import FeedbackStore
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.ontology_store import OntologyStore
 
@@ -41,6 +44,19 @@ _CLI: tuple[str, ...] = ("cli",)
 _SPOKE: tuple[str, ...] = ("cli", "api")
 
 
+def _a2kay_version() -> str:
+    """a2kay's package version for the feedback envelope, read from installed metadata.
+
+    Via ``importlib.metadata`` rather than ``a2kay.__version__`` on purpose: importing
+    the package root would pull in ``a2kay.app`` (it re-exports ``build_components``),
+    which the spine-isolation contract forbids a router from importing.
+    """
+    try:
+        return _pkg_version("a2kay")
+    except PackageNotFoundError:
+        return "0.0.0+unknown"
+
+
 class MetaRouter(verb.Router):
     slug = "meta"
 
@@ -51,6 +67,7 @@ class MetaRouter(verb.Router):
         ontology: OntologyStore,
         graph: GraphStore,
         write_guard: WriteGuard,
+        feedback: FeedbackStore | None = None,
     ) -> None:
         super().__init__()
         self._layout = layout
@@ -59,6 +76,9 @@ class MetaRouter(verb.Router):
         # Shared single-writer guard (one instance per serve process, also held by
         # EntityRouter) so the context-overlay write serializes with entity writes.
         self._write_guard = write_guard
+        # The friction sink (feedback-loop). Optional so unit tests that don't
+        # exercise feedback can omit it; app wiring always injects it.
+        self._feedback = feedback
         self.audit = None  # set by app wiring if audit is enabled
 
     @verb.read()
@@ -148,7 +168,39 @@ class MetaRouter(verb.Router):
             version=version.compute_version(doc),
         )
 
-    tools = (intro, suggest_profile, write_context_overlay)
+    @verb.write()
+    @audited("meta.feedback", redact=("situation", "friction", "suggestion"))
+    @serialized_write
+    async def feedback(
+        self,
+        *,
+        situation: str,
+        friction: str,
+        suggestion: str | None = None,
+        kind: str = "ux",
+    ) -> FeedbackResult:
+        """Report friction: call this when a verb or response was unhandy, confusing, or missing.
+
+        `situation` = what you were doing; `friction` = what got in the way; optional
+        `suggestion` = how it should behave; `kind` ∈ `ux`|`bug`|`gap`|`confusion`
+        (default `ux`). The report is saved as a diffable markdown note in the vault
+        (`.a2kay/feedback/`) with an auto-attached trail of your recent calls — it is
+        NOT a knowledge entity: it never enters the graph, search, or `intro`, and this
+        write does not re-index or publish a change event.
+        """
+        if self._feedback is None:  # unwired unit context — nothing to persist
+            raise RuntimeError("feedback store is not wired on this MetaRouter")
+        record = self._feedback.write(
+            situation=situation,
+            friction=friction,
+            suggestion=suggestion,
+            kind=kind,
+            instance=self._layout.instance,
+            a2kay_version=_a2kay_version(),
+        )
+        return FeedbackResult(path=record.path, kind=record.kind, ts=record.ts, source_tool=record.source_tool)
+
+    tools = (intro, suggest_profile, write_context_overlay, feedback)
 
 
 __all__ = ["MetaRouter"]

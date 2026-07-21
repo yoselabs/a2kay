@@ -45,6 +45,7 @@ from a2kay.routers.responses import (
     TrustResult,
 )
 from a2kay.services import sync as sync_svc
+from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.graph_indexer import index_vault, iter_indexable
 from a2kay.services.jobs import discover as discover_jobs
 from a2kay.services.jobs import run_job as run_job_svc
@@ -304,6 +305,34 @@ class AdminRouter(verb.Router):
             for e in entries
         ]
 
+    @verb.list_("ts", "kind", "source_tool", "situation", "path", surfaces=_CLI)
+    @audited("admin.feedback_list")
+    async def feedback_list(
+        self,
+        *,
+        kind: str | None = None,
+        source_tool: str | None = None,
+        since: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """List friction reports from `.a2kay/feedback/`, most-recent first (retrieval rung 1).
+
+        Operator/dev readback of the feedback loop — CLI-only, off the agent MCP
+        surface (agents *write* feedback, they don't consume it here). Read-only;
+        never mutates. Filter by `kind`, `source_tool`, and an ISO `since` timestamp.
+        """
+        since_dt = datetime.fromisoformat(since) if since else None
+        store = FeedbackStore(layout=self._layout)
+        return [
+            {
+                "ts": r.ts,
+                "kind": r.kind,
+                "source_tool": r.source_tool,
+                "situation": r.situation,
+                "path": r.path,
+            }
+            for r in store.list(kind=kind, source_tool=source_tool, since=since_dt)
+        ]
+
     @verb.read(surfaces=_CLI)
     @audited("admin.profile_get")
     async def profile_get(self) -> ProfileResult:
@@ -454,6 +483,7 @@ class AdminRouter(verb.Router):
         baseline_validation,
         install_precommit_hook,
         audit_log,
+        feedback_list,
         profile_get,
         profile_set,
         export_vault,

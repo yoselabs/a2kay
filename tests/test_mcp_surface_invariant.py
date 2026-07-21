@@ -1,11 +1,12 @@
 """The MCP surface freeze (mcp-surface capability, lean-mcp-surface).
 
-The agent-facing MCP surface is exactly twelve tools. This test enumerates every
+The agent-facing MCP surface is exactly thirteen tools. This test enumerates every
 router's MCP-visible verb (``"mcp" in descriptor.expose``) via a2kay's own
 ``verb_derivation`` over ``build_components`` and asserts the set equals the frozen
-twelve, so an accidental re-exposure fails CI. ``download`` rejoins the surface
+thirteen, so an accidental re-exposure fails CI. ``download`` rejoins the surface
 (entity-attachments) and ``fetch_resource`` is added (surface-hardening): both are
-node-/uri-scoped and vault-boundary-checked, so they are safe on the agent surface.
+node-/uri-scoped and vault-boundary-checked, so they are safe on the agent surface;
+``meta_feedback`` is the 13th (feedback-loop) — an in-band friction write.
 It also asserts the folded/demoted operator verbs are off MCP and that the removed
 verbs ``exists``/``next_id``/``convert`` no longer exist on any surface.
 """
@@ -31,6 +32,7 @@ _FROZEN_MCP_TOOLS = {
     "graph_validate_vault",
     "sync",
     "meta_intro",
+    "meta_feedback",
     "entity_download",
     "entity_fetch_resource",
 }
@@ -47,6 +49,7 @@ _FROZEN_LEAVES = {
     "validate_vault",
     "sync",
     "intro",
+    "feedback",
     "download",
     "fetch_resource",
 }
@@ -58,12 +61,12 @@ def _tools(tmp_path: Path) -> list[tuple[str, object]]:
     return [(router.slug, d) for router in c.routers for d in derive_descriptors(router)]
 
 
-def test_mcp_surface_is_exactly_the_lean_twelve(tmp_path: Path) -> None:
+def test_mcp_surface_is_exactly_the_lean_thirteen(tmp_path: Path) -> None:
     mcp_visible = {d.name for _slug, d in _tools(tmp_path) if "mcp" in d.expose}
     assert mcp_visible == _FROZEN_MCP_TOOLS, f"MCP surface drift: {mcp_visible ^ _FROZEN_MCP_TOOLS}"
 
 
-def test_mcp_surface_maps_to_exactly_the_twelve_leaves(tmp_path: Path) -> None:
+def test_mcp_surface_maps_to_exactly_the_thirteen_leaves(tmp_path: Path) -> None:
     # Strip the slug prefix (search/sync are already bare) to compare leaves.
     leaves = set()
     for slug, d in _tools(tmp_path):

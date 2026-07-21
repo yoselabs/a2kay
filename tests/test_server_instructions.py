@@ -23,6 +23,12 @@ def test_default_pitch_is_populated_and_mentions_intro() -> None:
     assert "intro" in instructions.lower()
 
 
+def test_default_pitch_advertises_the_feedback_verb() -> None:
+    # feedback-loop D6: the cold-start channel tells agents to report friction.
+    instructions = _resolve_instructions().lower()
+    assert "feedback" in instructions
+
+
 def test_env_override_wins_over_default(monkeypatch: Any) -> None:
     monkeypatch.setenv("A2KAY_MCP_INSTRUCTIONS", "CUSTOM OPERATOR PITCH")
     assert _resolve_instructions() == "CUSTOM OPERATOR PITCH"

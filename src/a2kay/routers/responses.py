@@ -119,6 +119,18 @@ class ContextOverlayResult(BaseModel):
     version: str
 
 
+class FeedbackResult(BaseModel):
+    """Result of a `meta.feedback` write — the persisted friction report (feedback-loop).
+
+    No entity uri (feedback is not a kind); `path` is the vault-relative markdown
+    file under `.a2kay/feedback/`."""
+
+    path: str
+    kind: str
+    ts: str
+    source_tool: str
+
+
 class SyncNodeRef(BaseModel):
     """A node identity referenced by a sync result (would-commit / conflicted)."""
 

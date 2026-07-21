@@ -38,6 +38,7 @@ _FROZEN_MCP_TOOLS = {
     "graph_validate_vault",
     "sync",
     "meta_intro",
+    "meta_feedback",
     "entity_download",
     "entity_fetch_resource",
 }
@@ -53,7 +54,7 @@ def test_returns_plain_fastmcp(tmp_path: Path) -> None:
     assert isinstance(server, FastMCP)
 
 
-def test_mcp_surface_is_exactly_the_frozen_twelve(tmp_path: Path) -> None:
+def test_mcp_surface_is_exactly_the_frozen_thirteen(tmp_path: Path) -> None:
     server = _server(tmp_path)
 
     async def _names() -> set[str]:

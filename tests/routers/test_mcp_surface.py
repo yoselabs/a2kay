@@ -1,9 +1,10 @@
 """The lean MCP surface invariant (lean-mcp-surface, mcp-surface capability).
 
-Pins the agent-facing MCP tool set to exactly twelve so an accidental
+Pins the agent-facing MCP tool set to exactly thirteen so an accidental
 re-exposure (or a dropped demotion) fails CI. ``download`` rejoins the surface
 (entity-attachments) and ``fetch_resource`` is added (surface-hardening): both are
-node-/uri-scoped and vault-boundary-checked, so they are safe on the agent surface.
+node-/uri-scoped and vault-boundary-checked, so they are safe on the agent surface;
+``feedback`` is the 13th (feedback-loop) — an in-band friction write.
 Reads a2kay's own verb-marker surface metadata off each router's ``tools`` tuple.
 """
 
@@ -38,6 +39,7 @@ _EXPECTED_MCP = frozenset(
         "validate_vault",
         "sync",
         "intro",
+        "feedback",
         "download",
         "fetch_resource",
     },
@@ -55,7 +57,7 @@ def _surface_split() -> tuple[set[str], set[str]]:
     return mcp, cli
 
 
-def test_mcp_surface_is_exactly_the_lean_twelve() -> None:
+def test_mcp_surface_is_exactly_the_lean_thirteen() -> None:
     mcp, _ = _surface_split()
     assert mcp == set(_EXPECTED_MCP), f"MCP surface drifted: extra={sorted(mcp - _EXPECTED_MCP)} missing={sorted(_EXPECTED_MCP - mcp)}"
 
