@@ -1,3 +1,8 @@
+## RENAMED Requirements
+
+- FROM: `### Requirement: ADR type nested under Project or Research`
+- TO: `### Requirement: Decision type nested under Project or Research`
+
 ## MODIFIED Requirements
 
 ### Requirement: Project type requires Timeline

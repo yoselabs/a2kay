@@ -49,8 +49,9 @@
 
 ## 4. Follow-ups (not blocking this change — file separately)
 
-- [ ] 4.1 Note as a follow-up: add a `source`-vs-`artifact` authoring rule to
-      `.a2kay/constitution.md` in the vault once this ships (vault-local, human-
-      gated content — out of this change's scope per design.md Risks).
-- [ ] 4.2 Note as a follow-up: the actual Researches/Projects/ migration, which
-      consumes this ontology once it ships — separate, later, high-volume change.
+- [x] 4.1 Filed as a follow-up change: `source-vs-artifact-authoring-rule` (add a
+      `source`-vs-`artifact` authoring rule to `.a2kay/constitution.md` in the vault;
+      vault-local, human-gated content — out of this change's scope per design.md Risks).
+- [x] 4.2 Filed as a follow-up change: `migrate-researches-projects` (the actual
+      Researches/Projects/ migration, which consumes this ontology — separate, later,
+      high-volume change).
