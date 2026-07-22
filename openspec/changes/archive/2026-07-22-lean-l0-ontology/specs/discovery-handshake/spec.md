@@ -44,6 +44,28 @@ missing constitution is not an error).
 - **THEN** the `ontology` section contains one entry per type
 - **AND** each entry carries the type name and its location
 
+#### Scenario: stats reflect the live graph
+
+- **WHEN** the graph holds N nodes and B broken references
+- **THEN** `stats` reports per-type node counts summing to N
+- **AND** `stats` reports a broken_refs total of B
+
+#### Scenario: constitution section carries the global rules and the scope spine
+
+- **WHEN** `.a2kay/constitution.md` has a `## global` section and a `## statements`
+  section, and `intro` is called
+- **THEN** the `constitution` section contains the `global` section body
+- **AND** it lists `statements` among the scope headings
+- **AND** it does NOT include the full body of non-`global` sections (those are the
+  write-time slice, delivered by `ontology.describe`)
+
+#### Scenario: absent constitution file yields a null section
+
+- **WHEN** `.a2kay/constitution.md` does not exist and `intro` is called with
+  `sections=None`
+- **THEN** the `constitution` section is null
+- **AND** no error is raised
+
 #### Scenario: intro reports a non-repo vault without erroring
 
 - **WHEN** `intro` is called in a vault that is not a git repository
@@ -66,7 +88,7 @@ later step with its own verb.
 The menu reflects the currently registered types, so a vault that adds or overrides a
 type sees it here.
 
-#### Scenario: intro lists each type with its trigger and location
+#### Scenario: intro lists each type with its trigger
 
 - **WHEN** `intro` is invoked on a fresh instance
 - **THEN** its output includes each shipped type paired with that type's `when_to_use`
