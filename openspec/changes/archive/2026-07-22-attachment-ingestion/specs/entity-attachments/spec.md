@@ -1,4 +1,4 @@
-## MODIFIED Requirements
+## ADDED Requirements
 
 ### Requirement: create and update attach a local file by path, guarded
 
@@ -51,8 +51,6 @@ SHALL assert the computed storage path is inside the entity's directory before w
 - **WHEN** an attach resolves to a media type that is not in the allowlist
 - **THEN** it fails with `attachment_type_not_allowed`
 - **AND** no attachment is stored
-
-## ADDED Requirements
 
 ### Requirement: Attaching the same name twice upserts rather than appends
 
