@@ -108,6 +108,19 @@ The same two-nag idiom `attachment-ingestion` shipped, over one shared scan:
 Keep the `intro` section **small**. The L0 manifest ceiling has now been raised three
 times; this change must live inside it. Report `shown`/`total` and cap hard.
 
+**Revised during implementation.** "Small" was not achievable as a listing. A proposal
+line carries two full `kay://` uris plus the statement text — ~180 chars — and the L0
+budget test failed at 6979 against a 6800 ceiling with a *single* proposal present. No
+amount of field-trimming closes a gap that scales at ~180 chars per row against a
+default cap of five.
+
+So the section is **tiered**, which is the idiom `discovery.py` already documents for
+prose: at L0 it reports `total` only (a count is the whole nag — "2 statements have
+proposed evidence; want to review?"), and at L1 (`detail=True`) it lists them, capped at
+`max_entities_per_section`. The operator's full queue lives on the CLI verb, which has no
+budget to keep. The alternative was a fourth ceiling bump, which would have made the L0
+budget a number that moves whenever it is inconvenient rather than a constraint.
+
 ### D5 — Accepting a proposal is an ordinary `entity.update`
 
 There is no "accept" verb that mutates the graph. On the user's say-so the agent appends

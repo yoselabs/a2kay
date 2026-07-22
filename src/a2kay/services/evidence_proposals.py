@@ -132,19 +132,28 @@ class EvidenceProposalStore:
     def pending(self, *, limit: int | None = None) -> list[EvidenceProposal]:
         """Pending proposals, strongest first, joined to their statement node.
 
-        The INNER JOIN is the orphan filter: a proposal whose statement no longer
-        exists (its ``content`` was edited, so its hash-derived uri changed) simply
-        does not come back.
+        Two joins do all the retiring, so nothing ever has to be swept:
+
+        * to ``node`` — a proposal whose statement no longer exists (its ``content``
+          was edited, so its hash-derived uri changed) does not come back;
+        * to the ``basis`` prop — a proposal against a statement that is no longer
+          open does not come back either. That is what makes *accepting* a proposal
+          an ordinary ``entity.update``: appending the evidence ref lifts ``basis``
+          off ``asserted`` at the next index, and the queue drains itself. Note it
+          drains for *any* accepted evidence, not only the proposed one — ``basis``
+          is best-evidence-wins, so a second proposal at the same tier would change
+          nothing about the statement.
         """
         sql = """
             SELECT ep.statement_uri, ep.evidence_uri, ep.score, ep.reason, ep.status, ep.created_at,
                    n.title, n.derived_from
             FROM evidence_proposal ep
             JOIN node n ON n.uri = ep.statement_uri
+            JOIN node_prop p ON p.node_uri = n.uri AND p.key = 'basis' AND p.value = ?
             WHERE ep.status = ?
             ORDER BY ep.score DESC, ep.statement_uri, ep.evidence_uri
         """
-        params: list[object] = [PENDING]
+        params: list[object] = [_OPEN_BASIS, PENDING]
         if limit is not None:
             sql += " LIMIT ?"
             params.append(limit)
@@ -163,13 +172,15 @@ class EvidenceProposalStore:
         ]
 
     def pending_count(self) -> int:
+        """Size of the queue :meth:`pending` returns — same joins, so they agree."""
         row = self._conn.execute(
             """
             SELECT count(*) FROM evidence_proposal ep
             JOIN node n ON n.uri = ep.statement_uri
+            JOIN node_prop p ON p.node_uri = n.uri AND p.key = 'basis' AND p.value = ?
             WHERE ep.status = ?
             """,
-            [PENDING],
+            [_OPEN_BASIS, PENDING],
         ).fetchone()
         return int(row[0]) if row else 0
 

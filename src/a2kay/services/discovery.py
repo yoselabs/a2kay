@@ -24,6 +24,7 @@ from a2kay.core.schema import format_cardinality
 from a2kay.routers.responses import (
     ConstitutionSection,
     CopilotSection,
+    EvidenceProposalLine,
     InboxFileLine,
     InboxSection,
     MemorySection,
@@ -38,6 +39,7 @@ from a2kay.routers.responses import (
     TypeCount,
     TypeLine,
     UserSection,
+    VerificationSection,
     WhereLine,
 )
 from a2kay.services import sync as sync_svc
@@ -172,6 +174,33 @@ def inbox_section(layout: VaultLayout, *, max_entities: int = 5) -> InboxSection
     shown = files[:max_entities]
     lines = [InboxFileLine(id=f.id, title=f.title, path=f.path, media_type=f.media_type, adopted_at=f.adopted_at) for f in shown]
     return InboxSection(files=lines, shown=len(lines), total=len(files))
+
+
+def verification_section(graph: GraphStore, *, max_entities: int = 5, detail: bool = False) -> VerificationSection:
+    """Matched evidence awaiting a human decision (evidence-verification D4).
+
+    A triage queue like :func:`inbox_section`, but **tiered**, and that difference
+    is forced by arithmetic rather than taste: a proposal line carries two full
+    ``kay://`` uris plus the statement text, ~180 chars, and five of them would
+    blow the L0 ceiling on their own. So L0 reports the count — enough to prompt
+    ("2 statements have proposed evidence; want to review?") — and L1
+    (``detail=True``) lists them. The operator's full queue lives on
+    ``admin.list_evidence_proposals``, which has no budget to keep.
+    """
+    total = graph.proposals.pending_count()
+    if not detail:
+        return VerificationSection(shown=0, total=total)
+    lines = [
+        EvidenceProposalLine(
+            statement_uri=p.statement_uri,
+            statement=p.statement_content,
+            subject_uri=p.subject_uri,
+            evidence_uri=p.evidence_uri,
+            reason=p.reason,
+        )
+        for p in graph.proposals.pending(limit=max_entities)
+    ]
+    return VerificationSection(proposals=lines, shown=len(lines), total=total)
 
 
 def stats_section(ontology: OntologyStore, graph: GraphStore) -> StatsSection:

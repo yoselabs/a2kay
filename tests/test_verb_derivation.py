@@ -24,9 +24,11 @@ from a2kay.verb_derivation import derive_descriptors
 _GOLDEN: dict[str, list[str]] = {
     "admin_audit_log": [],
     "admin_baseline_validation": [],
+    "admin_dismiss_evidence_proposal": [],
     "admin_export_vault": [],
     "admin_feedback_list": [],
     "admin_health": [],
+    "admin_list_evidence_proposals": [],
     "admin_install_precommit_hook": [],
     "admin_instance_info": [],
     "admin_job_status": [],

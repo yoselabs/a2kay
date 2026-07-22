@@ -341,6 +341,18 @@ class TrustResult(BaseModel):
     trusted: bool
 
 
+class DismissResult(BaseModel):
+    """Outcome of `admin.dismiss_evidence_proposal` (evidence-verification).
+
+    ``dismissed`` is False when nothing changed — an unknown pair, or one already
+    dismissed — so a repeat call is legible rather than silently idempotent.
+    """
+
+    statement_uri: str
+    evidence_uri: str
+    dismissed: bool = False
+
+
 # --- search (search.search) -------------------------------------------------
 
 
@@ -478,6 +490,39 @@ class InboxSection(BaseModel):
     total: int = 0
 
 
+class EvidenceProposalLine(BaseModel):
+    """One matched (statement, evidence) pair awaiting a human (evidence-verification).
+
+    Carries both uris because they are the dismissal key and there is no lookup
+    verb to recover them from; `reason` names the pass that matched so the queue
+    is reviewable without re-deriving the match.
+    """
+
+    statement_uri: str
+    statement: str
+    subject_uri: str
+    evidence_uri: str
+    reason: str
+
+
+class VerificationSection(BaseModel):
+    """Proposed evidence links waiting on a decision.
+
+    The matcher proposes on arrival and never writes to the vault, so this prompt
+    (with `validate_vault`'s `pending_evidence` findings) is what turns a match
+    into a resolved `supported_by`. Accepting is an ordinary `entity.update` that
+    appends the ref — there is deliberately no accept verb.
+
+    Tiered: at L0 `proposals` is empty and only `total` is populated (a count is
+    enough to prompt, and two uris per line would not fit the L0 ceiling); at L1
+    (`detail=True`) the list is filled, capped at `max_entities_per_section`.
+    """
+
+    proposals: list[EvidenceProposalLine] = []
+    shown: int = 0
+    total: int = 0
+
+
 class ConstitutionSection(BaseModel):
     """Ingestion-constitution spine for `intro` (ingestion-constitution).
 
@@ -541,6 +586,7 @@ class IntroResult(BaseModel):
     sync: SyncSection | None = None
     constitution: ConstitutionSection | None = None
     inbox: InboxSection | None = None
+    verification: VerificationSection | None = None
 
 
 __all__ = [
@@ -552,8 +598,10 @@ __all__ = [
     "CreateResult",
     "DeleteResult",
     "DeletedType",
+    "DismissResult",
     "DownloadResult",
     "EntityRead",
+    "EvidenceProposalLine",
     "ExportResult",
     "FieldDescription",
     "HealthResult",
@@ -588,6 +636,7 @@ __all__ = [
     "TypeValidation",
     "UserSection",
     "ValidateVaultReport",
+    "VerificationSection",
     "WalkEdge",
     "WalkResult",
     "WhereLine",

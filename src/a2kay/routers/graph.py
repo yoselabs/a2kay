@@ -16,7 +16,7 @@ from rapidfuzz import fuzz, process
 
 from a2kay.core.audit_middleware import audited
 from a2kay.core.inbox import INBOX_KIND, UNLINKED, unlinked_inbox_files
-from a2kay.core.uri import EntityURI
+from a2kay.core.uri import STATEMENT_TYPE, EntityURI
 from a2kay.routers import _base as verb
 from a2kay.routers.entity import EntitySummary
 from a2kay.routers.responses import BrokenRefRow, SchemaFindingRow, ValidateVaultReport, WalkEdge, WalkResult
@@ -241,6 +241,18 @@ class GraphRouter(verb.Router):
                 severity="info",
             )
             for entry in unlinked_inbox_files(self._vault)
+        )
+        # Proposed evidence awaiting a decision (evidence-verification D4). `info`,
+        # like `unlinked_inbox`: a pending proposal is a queue to drain, not a defect
+        # — the vault is perfectly valid with statements that stay merely asserted.
+        finding_rows.extend(
+            SchemaFindingRow(
+                type=STATEMENT_TYPE,
+                check="pending_evidence",
+                reason=f"{p.statement_content!r} may be supported by {p.evidence_uri} ({p.reason})",
+                severity="info",
+            )
+            for p in self._graph.proposals.pending()
         )
         summary = {"broken_ref": len(broken)}
         for row in finding_rows:

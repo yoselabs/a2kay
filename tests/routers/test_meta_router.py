@@ -14,6 +14,7 @@ from a2kay.core.write_guard import WriteGuard
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.meta import MetaRouter
 from a2kay.services.audit_store import AuditStore
+from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
@@ -190,6 +191,31 @@ def test_l0_serialized_size_is_bounded(tmp_path: Path) -> None:
     # deliberately kept to one line; the rationale lives in ADR 0034, not the type menu.
     # This is the third bump, and the L0/L1 split is now overdue rather than eventual.
     assert size < 6800, f"L0 manifest too large: {size} chars"
+
+
+def test_l0_stays_bounded_with_pending_evidence_proposals(tmp_path: Path) -> None:
+    """The `verification` section must fit inside the ceiling, not raise it a fourth time."""
+    meta, entity, layout, ontology, graph = _setup(tmp_path)
+    for i in range(20):
+        _run(entity.create(type_="project", id_=str(i + 1), slug=f"p{i}", frontmatter={"title": f"Project number {i}"}))
+    (layout.vault_root / "Projects" / "1-p0" / "README.md").write_text(
+        "---\ntype: project\nid: '1'\ntitle: Project number 0\nstatements:\n  - content: A fact awaiting proof\n---\n",
+        encoding="utf-8",
+    )
+    index_vault(layout.vault_root, ontology.schemas, graph)
+    for stmt in graph.proposals.open_statements():
+        graph.proposals.propose(
+            statement_uri=stmt.uri,
+            evidence_uri="kay://entity/source/some-document",
+            score=1.0,
+            reason="graph: parent of the subject",
+            created_at="2026-07-22T00:00:00+00:00",
+        )
+
+    out = _run(meta.intro())
+    assert out.verification is not None
+    assert out.verification.total >= 1
+    assert len(out.model_dump_json()) < 6800
 
 
 def test_intro_description_is_self_orienting(tmp_path: Path) -> None:

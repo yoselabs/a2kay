@@ -53,6 +53,35 @@ is forward work, and it clusters into three tracks:
 
 ## Near-term follow-ups
 
+- **The `structured-knowledge-ingestion` sequence is COMPLETE (2026-07-22).** Its six
+  steps shipped across seven changes; `reactive-verification` was the last one. Nothing
+  from that arc remains open — the follow-ups it *generated* are below and are new work,
+  not leftovers.
+
+- **Watch the evidence-proposal queue for noise** (from reactive-verification 6.1).
+  Not yet answerable: the matcher has never run against the real vault, because the owner
+  daemon has not been restarted onto this build. The knobs, if it turns out noisy, are
+  `_MAX_PROPOSALS` (5 per arriving document) and `_LEX_ROWS` (25 search rows scanned) in
+  `services/evidence_matcher.py` — deliberately constants, not config, until a number
+  proves it needs turning. The signal to watch is the `pending_evidence` count in
+  `validate_vault`: a queue nobody drains is worse than no queue, because it teaches the
+  owner to ignore an `info` finding.
+
+- **The evidence search pass is O(open statements) per arriving document** (from
+  reactive-verification). Statements are derived and fileless, so they are not in the
+  search index — the *document* is. The pass therefore runs one FTS query per open
+  statement rather than one query per document. Correct and fast at current vault scale;
+  if open statements reach the thousands it wants inverting (index statement content, query
+  once with the document's text). Not worth doing speculatively.
+
+- **The L0/L1 ontology split is now overdue** (raised again by reactive-verification 4.3).
+  The manifest ceiling has been bumped three times and the `verification` section had to be
+  made count-only at L0 to avoid a fourth. That was the right call locally, but it is the
+  second feature in a row to pay a design tax to a budget that is really being blown by the
+  always-on ontology menu (18 kinds × `when_to_use`). Split the menu: a lean L0 (names +
+  one-line triggers for the kinds actually used) and a full L1. Until then, every new
+  connect-time surface has to argue for its bytes against the wrong opponent.
+
 - **a2kit MCP-result `_meta` emit hook** (substrate, from surface-hardening F1).
   a2kit 0.49.2 exposes **no hook** for a verb to attach an MCP-result `_meta`
   (`anthropic/maxResultSizeChars`) or emit a protocol `ResourceLink` — its `_meta`

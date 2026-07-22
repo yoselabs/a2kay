@@ -54,31 +54,43 @@ single-writer held by serve. Matching needs the graph and search stores in-proce
 
 ## 4. Triage surfaces
 
-- [ ] 4.1 Test: `meta.intro` lists pending proposals with their statement and proposed
+- [x] 4.1 Test: `meta.intro` lists pending proposals with their statement and proposed
       evidence, caps at `max_entities_per_section`, reports shown-versus-total, and reports
       zero when nothing is pending.
-- [ ] 4.2 Add the `intro` section (`_ALL_SECTIONS`, a response model, a `discovery.py`
+- [x] 4.2 Add the `intro` section (`_ALL_SECTIONS`, a response model, a `discovery.py`
       builder). Keep it small — the L0 ceiling has been raised three times and this change
       must fit inside it, not bump it again (design D4).
-- [ ] 4.3 Test: the L0 manifest still serializes under the existing ceiling with pending
-      proposals present.
-- [ ] 4.4 Test: `graph.validate_vault` emits one `pending_evidence` finding per pending
+- [x] 4.3 Test: the L0 manifest still serializes under the existing ceiling with pending
+      proposals present. **This failed as first built (6979 > 6800) and forced D4 to be
+      revised: the section is now tiered — L0 reports the count, L1 (`detail=True`) lists
+      the proposals. A line carries two full `kay://` uris plus the statement text (~180
+      chars), so five of them cannot fit the ceiling by any amount of trimming. The
+      operator's full queue lives on the CLI verb, which has no budget to keep.**
+- [x] 4.4 Test: `graph.validate_vault` emits one `pending_evidence` finding per pending
       proposal at `info` severity and the summary counts them.
-- [ ] 4.5 Append the findings in `validate_vault` (the summary auto-derives from
+- [x] 4.5 Append the findings in `validate_vault` (the summary auto-derives from
       `row.check`, so no summary code is needed).
-- [ ] 4.6 Test: the CLI verb lists pending proposals and dismisses one by id.
-- [ ] 4.7 Add the CLI-only `admin` verbs to list and dismiss proposals.
+- [x] 4.6 Test: the CLI verb lists pending proposals and dismisses one by id.
+- [x] 4.7 Add the CLI-only `admin` verbs to list and dismiss proposals.
 
 ## 5. The accept path
 
-- [ ] 5.1 Test (end-to-end): given a pending proposal, appending the evidence ref to the
+- [x] 5.1 Test (end-to-end): given a pending proposal, appending the evidence ref to the
       statement's `evidence` via `entity.update` and reindexing raises the statement's
       `basis` above `asserted` and drops the proposal off the pending queue — with no
       accept verb and no separate basis-mutation path (design D5).
+      **Writing this exposed a gap: `pending()` joined only to `node`, so an accepted
+      proposal stayed queued forever (the statement uri hashes `content`, which the accept
+      does not change). Fixed where it belonged — `pending()`/`pending_count()` now also
+      join the `basis` prop, so the queue is "proposals against statements that are still
+      open" and drains itself. No sweep, no accept-time bookkeeping.**
 
 ## 6. Close out
 
-- [ ] 6.1 Update `docs/backlog.md`: record that the `structured-knowledge-ingestion`
+- [x] 6.1 Update `docs/backlog.md`: record that the `structured-knowledge-ingestion`
       sequence is now complete, and note whether the proposal queue proved noisy enough in
-      practice to want a tighter search cap.
-- [ ] 6.2 `make check` green across the whole codebase, no carve-outs (AGENTS.md §1).
+      practice to want a tighter search cap. **Noise is not yet answerable — the matcher
+      has never run against the real vault (the owner daemon still runs a pre-change
+      build). Recorded as a thing to watch, with the two constants that would be the knobs,
+      rather than guessed at.**
+- [x] 6.2 `make check` green across the whole codebase, no carve-outs (AGENTS.md §1).

@@ -148,15 +148,25 @@ matching work.
 ### Requirement: Pending proposals are surfaced for triage
 
 The system SHALL surface pending evidence proposals on two agent-facing paths, mirroring
-the drop-folder inbox: `meta.intro` SHALL offer a section listing them so a session raises
-them conversationally, and `graph.validate_vault` SHALL report one finding per pending
-proposal so the queue is checkable. The `intro` section SHALL be capped, SHALL report
-shown-versus-total, and SHALL be omitted when nothing is pending.
+the drop-folder inbox: `meta.intro` SHALL offer a section reporting them so a session
+raises them conversationally, and `graph.validate_vault` SHALL report one finding per
+pending proposal so the queue is checkable.
 
-#### Scenario: intro surfaces pending proposals
+The `intro` section SHALL be tiered against the L0 manifest budget: at L0 it SHALL report
+the pending total without listing entries, and at L1 (`detail=True`) it SHALL list them
+capped at `max_entities_per_section`, reporting shown-versus-total. It SHALL report zero
+when nothing is pending.
+
+#### Scenario: intro reports the pending count at L0
+
+- **GIVEN** a pending proposal
+- **WHEN** `meta.intro` is called without `detail`
+- **THEN** the section reports a total of one and lists no entries
+
+#### Scenario: intro lists pending proposals at L1
 
 - **GIVEN** two pending proposals
-- **WHEN** `meta.intro` is called requesting that section
+- **WHEN** `meta.intro` is called with `detail=True`
 - **THEN** both are listed with their statement and proposed evidence
 
 #### Scenario: intro stays quiet when there is nothing to triage

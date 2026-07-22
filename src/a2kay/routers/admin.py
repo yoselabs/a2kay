@@ -28,6 +28,7 @@ from a2kay.core.write_guard import WriteGuard
 from a2kay.routers import _base as verb
 from a2kay.routers.responses import (
     BaselineResult,
+    DismissResult,
     ExportResult,
     HealthResult,
     InstanceInfo,
@@ -459,6 +460,40 @@ class AdminRouter(verb.Router):
             name=row.name, found=True, status=row.status, duration_ms=row.duration_ms, result=row.result, error=row.error
         )
 
+    @verb.list_("statement_uri", "statement", "evidence_uri", "score", "reason", surfaces=_CLI)
+    @audited("admin.list_evidence_proposals")
+    async def list_evidence_proposals(self, *, limit: int | None = None) -> list[dict[str, Any]]:
+        """List proposed evidence links awaiting a decision, strongest first (evidence-verification).
+
+        Operator readback of the matcher's queue — CLI-only, off the agent MCP
+        surface, which stays frozen at thirteen tools. Read-only. Accepting a
+        proposal is not a verb here: append the evidence ref to the statement with
+        ``entity.update`` and the derived ``basis`` follows (design D5).
+        """
+        return [
+            {
+                "statement_uri": p.statement_uri,
+                "statement": p.statement_content,
+                "subject_uri": p.subject_uri,
+                "evidence_uri": p.evidence_uri,
+                "score": p.score,
+                "reason": p.reason,
+                "created_at": p.created_at,
+            }
+            for p in self._graph.proposals.pending(limit=limit)
+        ]
+
+    @verb.write(surfaces=_CLI)
+    @audited("admin.dismiss_evidence_proposal")
+    async def dismiss_evidence_proposal(self, *, statement_uri: str, evidence_uri: str) -> DismissResult:
+        """Reject a proposed evidence link so it is never offered again.
+
+        The row is kept, not deleted: persisting the rejection is what stops the
+        next sweep from re-proposing the same pair forever.
+        """
+        changed = self._graph.proposals.dismiss(statement_uri=statement_uri, evidence_uri=evidence_uri)
+        return DismissResult(statement_uri=statement_uri, evidence_uri=evidence_uri, dismissed=changed)
+
     @verb.write(surfaces=_CLI)
     @audited("admin.trust_vault")
     async def trust_vault(self) -> TrustResult:
@@ -491,6 +526,8 @@ class AdminRouter(verb.Router):
         list_jobs,
         run_job,
         job_status,
+        list_evidence_proposals,
+        dismiss_evidence_proposal,
         trust_vault,
         untrust_vault,
     )
