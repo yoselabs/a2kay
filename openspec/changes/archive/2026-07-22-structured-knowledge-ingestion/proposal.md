@@ -1,7 +1,26 @@
 <!--
-  EXPLORATION ARTIFACT (opsx:explore) — captures converged decisions + open forks.
-  Not yet apply-ready: the primitive's storage form (A vs B) and naming are open.
-  Do not write specs/tasks until the forks in design.md §Open Questions resolve.
+  EXPLORATION ARTIFACT (opsx:explore) — SUPERSEDED, archived 2026-07-22.
+
+  This change was never implemented as itself. Its "proper sequence" (design.md
+  §Proper sequence) was delivered by five separate changes, each shaped and shipped
+  on its own:
+
+    step 1  nested object validation   -> `object` / `list[object]` tokens in
+                                          core/field_schema.py
+    step 2  the statement primitive    -> 2026-07-07-statement-primitive
+    step 3  reify in the graph         -> 2026-07-08-reify-statements
+    step 4  evidence-strength + basis  -> 2026-07-08-evidence-strength-and-basis
+                                          (+ 2026-07-08-strength-field-enum);
+                                          this also resolved open question Q3
+    step 6  ingestion constitution     -> 2026-07-08-ingestion-constitution
+
+  Only **step 5, reactive verification**, remains unbuilt. It continues as its own
+  change rather than inside this artifact; open questions Q4 and Q6 below are its
+  inheritance, and Q5 was answered by the ingestion-constitution change.
+
+  NOTE for anyone reading the header this replaced: it claimed the A-vs-B storage
+  fork was open and blocked all work. That was stale — §Open Questions has recorded
+  it RESOLVED (D7/D8/D9) since 2026-07-08. The header outlived the decision.
 -->
 
 ## Why

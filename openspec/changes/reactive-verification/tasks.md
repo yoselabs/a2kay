@@ -1,0 +1,77 @@
+Tests-first throughout (AGENTS.md §2): each implementation task is preceded by the test
+that fails without it. `make check` green at the end of every numbered group.
+
+Step 5 of the archived `structured-knowledge-ingestion` sequence. Everything it consumes
+(statements, reification, basis, the adopt sweep) already ships.
+
+## 1. Substrate: open statements + the proposal store
+
+- [ ] 1.1 Test: `GraphStore` returns statement nodes whose derived `basis` is `asserted`,
+      and excludes those with resolved evidence, given a fixture vault with one of each.
+- [ ] 1.2 Add the open-statements query to `services/graph_store.py` (statement nodes
+      filtered by the `basis` node_prop).
+- [ ] 1.3 Test: the `evidence_proposal` table round-trips a proposal, is keyed on
+      `(statement_uri, evidence_uri)`, and re-inserting the same pair does not duplicate.
+- [ ] 1.4 Test: a persisted proposal survives a full reindex (which sweeps derived nodes
+      and edges), and a proposal whose statement node no longer exists is omitted on read.
+- [ ] 1.5 Test: dismissing a proposal persists, and the pending queue excludes it.
+- [ ] 1.6 Add the `evidence_proposal` table + migration + CRUD (`propose`, `pending`,
+      `dismiss`), joining to the statement node on read so orphans drop (design D1).
+
+## 2. The matcher
+
+- [ ] 2.1 Test: the graph pass proposes an open statement on the arriving entity's parent,
+      on an entity it links to, and on an entity that links to it — with the arriving
+      entity's body empty, proving the pass needs no text.
+- [ ] 2.2 Test: the search pass proposes an open statement whose `content` matches the
+      arriving entity's text when there is no structural connection at all (the unlinked
+      dropped-file case the feature exists for).
+- [ ] 2.3 Test: a graph-local match ranks above a search-only match.
+- [ ] 2.4 Test: proposals are capped per arriving entity.
+- [ ] 2.5 Test: a dismissed `(statement, evidence)` pair is not re-proposed on a later run.
+- [ ] 2.6 Test: matching writes no vault file — the subject's `statements` frontmatter is
+      byte-identical and the statement's `basis` is still `asserted` afterwards (design D3).
+- [ ] 2.7 Write the matcher service: graph pass, search pass over `SearchStore.lex`,
+      scoring with graph-first ranking, cap, and a human-readable `reason` per proposal.
+      Constants, not config knobs (design § Open Questions).
+
+## 3. The job
+
+- [ ] 3.1 Test: an entity carrying an attachment or an evidence strength enqueues matching;
+      one with neither does not.
+- [ ] 3.2 Test: the backstop re-matches an evidence entity that matched nothing while its
+      body was empty, once its projection has filled it.
+- [ ] 3.3 Write `src/a2kay/bootstrap/jobs/verify_statements.py` — reactive on entity
+      create/update plus an interval backstop, mirroring `project_attachment`'s shape
+      (design D6) — and add its stem to `BOOTSTRAP_JOB_NAMES`.
+
+## 4. Triage surfaces
+
+- [ ] 4.1 Test: `meta.intro` lists pending proposals with their statement and proposed
+      evidence, caps at `max_entities_per_section`, reports shown-versus-total, and reports
+      zero when nothing is pending.
+- [ ] 4.2 Add the `intro` section (`_ALL_SECTIONS`, a response model, a `discovery.py`
+      builder). Keep it small — the L0 ceiling has been raised three times and this change
+      must fit inside it, not bump it again (design D4).
+- [ ] 4.3 Test: the L0 manifest still serializes under the existing ceiling with pending
+      proposals present.
+- [ ] 4.4 Test: `graph.validate_vault` emits one `pending_evidence` finding per pending
+      proposal at `info` severity and the summary counts them.
+- [ ] 4.5 Append the findings in `validate_vault` (the summary auto-derives from
+      `row.check`, so no summary code is needed).
+- [ ] 4.6 Test: the CLI verb lists pending proposals and dismisses one by id.
+- [ ] 4.7 Add the CLI-only `admin` verbs to list and dismiss proposals.
+
+## 5. The accept path
+
+- [ ] 5.1 Test (end-to-end): given a pending proposal, appending the evidence ref to the
+      statement's `evidence` via `entity.update` and reindexing raises the statement's
+      `basis` above `asserted` and drops the proposal off the pending queue — with no
+      accept verb and no separate basis-mutation path (design D5).
+
+## 6. Close out
+
+- [ ] 6.1 Update `docs/backlog.md`: record that the `structured-knowledge-ingestion`
+      sequence is now complete, and note whether the proposal queue proved noisy enough in
+      practice to want a tighter search cap.
+- [ ] 6.2 `make check` green across the whole codebase, no carve-outs (AGENTS.md §1).
