@@ -82,13 +82,21 @@ is forward work, and it clusters into three tracks:
   if open statements reach the thousands it wants inverting (index statement content, query
   once with the document's text). Not worth doing speculatively.
 
-- **The L0/L1 ontology split is now overdue** (raised again by reactive-verification 4.3).
-  The manifest ceiling has been bumped three times and the `verification` section had to be
-  made count-only at L0 to avoid a fourth. That was the right call locally, but it is the
-  second feature in a row to pay a design tax to a budget that is really being blown by the
-  always-on ontology menu (18 kinds × `when_to_use`). Split the menu: a lean L0 (names +
-  one-line triggers for the kinds actually used) and a full L1. Until then, every new
-  connect-time surface has to argue for its bytes against the wrong opponent.
+- **L0/L1 ontology split — DONE (2026-07-23, `lean-l0-ontology`).** Measured cause: the
+  type menu was 4711 of 6291 chars (75%), because `ontology` and `where_to_look` both
+  enumerated all 18 kinds and the type line carried write-time structure. Fixed by
+  folding `location` onto the type line and tiering `shape`/`required_relations`/
+  `composition` to L1. Manifest 6291 → 4686 empty / 5125 loaded; ceiling came **down**
+  6800 → 5500 for the first time. A share assertion (menu < 65% of manifest) now
+  attributes a regression instead of absorbing it. Next real conversation is at roughly
+  30 kinds: a menu that pages, or that scopes to the kinds a vault actually uses.
+
+- **Trim `stats.per_type` to non-zero kinds** (from lean-l0-ontology, 2026-07-23).
+  `stats` is now the second-largest L0 section (584 chars) because `per_type` lists every
+  registered kind, including the 18 sitting at `count: 0` on a fresh vault. Reporting only
+  non-zero kinds plus the total would cut most of that and is strictly better information
+  — a cold agent learns what the vault *has*, not what it could have. Small, and the next
+  obvious lever if the budget tightens again.
 
 - **a2kit MCP-result `_meta` emit hook** (substrate, from surface-hardening F1).
   a2kit 0.49.2 exposes **no hook** for a verb to attach an MCP-result `_meta`

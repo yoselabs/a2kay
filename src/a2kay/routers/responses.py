@@ -410,24 +410,51 @@ class SkillsSection(BaseModel):
     skills: list[SkillLine] = []
 
 
+class TypeStructure(BaseModel):
+    """A type's write-time shape — L1 only (lean-l0-ontology D1).
+
+    Not routing information: an agent choosing a kind needs the trigger and the
+    location, and needs this once it is actually shaping the entity — at which point
+    `ontology.describe` gives it this plus the full field schema.
+    """
+
+    # Effective file shape ("leaf" | "container"), so an agent learns which types are
+    # per-node folders.
+    shape: str = "container"
+    required_relations: int = 0
+    # Parent→child composition: child type → cardinality token ("1", "0..n", ...).
+    # Empty for leaf types. Lets an agent read a type's child structure (ADR 0027).
+    composition: dict[str, str] = {}
+
+
 class TypeLine(BaseModel):
     """One-line ontology summary per registered type — the intro type menu.
 
-    Pairs each type with its ``when_to_use`` trigger (lean-ontology D-4) so a cold
-    agent routes to the right type on the first try. Carries no per-type field
-    schema, and no ``file_pattern`` (the ``where_to_look`` section covers locations).
+    L0 answers the only question a cold agent has at connect time — *which kind do I
+    reach for, and where does it live* — with three fields: ``name``,
+    ``when_to_use`` (lean-ontology D-4), and ``location``.
+
+    The rest is write-time structure and is **L1-only** (``detail=True``), because
+    shaping an entity is a later step that already has a verb: ``ontology.describe``
+    returns the full field schema and constitution slice for one kind. Keeping it out
+    of L0 is what let the manifest ceiling come down rather than up a fourth time
+    (lean-l0-ontology D1/D3).
+
+    ``location`` used to live in a parallel ``where_to_look`` array keyed by name;
+    both enumerated all 18 types, and a type's location is a property of the type
+    (D2). The standalone section still exists for callers that ask for it.
     """
 
     name: str
     # One-line trigger describing when to reach for this type (lean-ontology D-4).
     when_to_use: str = ""
-    # Effective file shape ("leaf" | "container"), so a cold agent learns which
-    # types are per-node folders straight from the intro manifest.
-    shape: str = "container"
-    required_relations: int = 0
-    # Parent→child composition: child type → cardinality token ("1", "0..n", ...).
-    # Empty for leaf types. Lets a cold agent read a type's child structure (ADR 0027).
-    composition: dict[str, str] = {}
+    # Where this type's files live, derived from its file_pattern (e.g. "Projects/").
+    location: str = ""
+    # L1-only write-time structure. Nested under ONE optional field rather than three
+    # optional fields: pydantic serializes an unset field as an explicit `null`, so
+    # three of them across 18 types cost ~990 chars of `"shape":null,...` — most of
+    # the saving this change exists to make. One nesting costs ~330 and names the tier.
+    structure: TypeStructure | None = None
 
 
 class WhereLine(BaseModel):
@@ -633,6 +660,7 @@ __all__ = [
     "TypeCount",
     "TypeDescription",
     "TypeLine",
+    "TypeStructure",
     "TypeValidation",
     "UserSection",
     "ValidateVaultReport",

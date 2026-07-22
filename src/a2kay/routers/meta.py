@@ -125,8 +125,12 @@ class MetaRouter(verb.Router):
         if "skills" in wanted:
             result.skills = discovery.skills_section(self._layout, max_entities=cap)
         if "ontology" in wanted:
-            result.ontology = discovery.ontology_section(self._ontology)
-        if "where_to_look" in wanted:
+            result.ontology = discovery.ontology_section(self._ontology, detail=detail)
+        # `where_to_look` leaves the DEFAULT manifest — each type's location now rides
+        # on its `ontology` line, and two arrays enumerating the same 18 names was 1036
+        # chars of duplication (lean-l0-ontology D2). It is still assembled when asked
+        # for by name or at L1, so nothing that depends on the section loses it.
+        if "where_to_look" in wanted and (detail or sections is not None):
             result.where_to_look = discovery.where_to_look_section(self._ontology)
         if "stats" in wanted:
             result.stats = discovery.stats_section(self._ontology, self._graph)

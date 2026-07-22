@@ -20,10 +20,15 @@ def _ontology(tmp_path: Path) -> OntologyStore:
 
 
 def test_ontology_section_includes_composition(tmp_path: Path) -> None:
-    lines = discovery.ontology_section(_ontology(tmp_path))
+    """Composition is write-time structure: L1-only (lean-l0-ontology D1)."""
+    lines = discovery.ontology_section(_ontology(tmp_path), detail=True)
     by_name = {line.name: line for line in lines}
     project = by_name["project"]
-    assert project.composition["timeline"] == "1"
-    assert project.composition["decision"] == "0..n"
+    assert project.structure.composition["timeline"] == "1"
+    assert project.structure.composition["decision"] == "0..n"
     # leaf kinds have empty composition
-    assert by_name["timeline"].composition == {}
+    assert by_name["timeline"].structure.composition == {}
+
+
+def test_composition_is_absent_at_l0(tmp_path: Path) -> None:
+    assert all(line.structure is None for line in discovery.ontology_section(_ontology(tmp_path)))

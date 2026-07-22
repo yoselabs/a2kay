@@ -50,8 +50,11 @@ def test_default_intro_returns_all_sections(tmp_path: Path) -> None:
     assert out.memory is not None
     assert out.skills is not None
     assert out.ontology is not None
-    assert out.where_to_look is not None
     assert out.stats is not None
+    # `where_to_look` deliberately left the DEFAULT manifest (lean-l0-ontology D2) —
+    # each type's location now rides on its `ontology` line. It is still assembled on
+    # request or at L1, which tests/test_lean_l0_ontology.py pins.
+    assert out.where_to_look is None
 
 
 def test_section_filter_narrows_manifest(tmp_path: Path) -> None:
@@ -89,12 +92,13 @@ def test_intro_pairs_each_kind_with_its_when_to_use(tmp_path: Path) -> None:
 
 
 def test_ontology_section_surfaces_shape(tmp_path: Path) -> None:
+    """Shape is write-time structure, so it is L1-only (lean-l0-ontology D1)."""
     meta, *_ = _setup(tmp_path)
-    out = _run(meta.intro(sections=["ontology"]))
+    out = _run(meta.intro(sections=["ontology"], detail=True))
     assert out.ontology is not None
     by_name = {k.name: k for k in out.ontology}
-    assert by_name["project"].shape == "container"
-    assert by_name["decision"].shape == "leaf"
+    assert by_name["project"].structure.shape == "container"
+    assert by_name["decision"].structure.shape == "leaf"
 
 
 def test_stats_sum_to_node_total_and_broken_refs(tmp_path: Path) -> None:

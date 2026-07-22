@@ -38,6 +38,7 @@ from a2kay.routers.responses import (
     SyncSection,
     TypeCount,
     TypeLine,
+    TypeStructure,
     UserSection,
     VerificationSection,
     WhereLine,
@@ -147,17 +148,29 @@ def skills_section(layout: VaultLayout, *, max_entities: int = 5) -> SkillsSecti
     return SkillsSection(skills=lines[:max_entities])
 
 
-def ontology_section(ontology: OntologyStore) -> list[TypeLine]:
-    return [
-        TypeLine(
-            name=s.name,
-            when_to_use=s.when_to_use,
-            shape=s.effective_shape(),
-            required_relations=len(s.required_relations),
-            composition={child: format_cardinality(mn, mx) for child, (mn, mx, _rel) in s.composition().items()},
-        )
-        for s in ontology.schemas.values()
-    ]
+def ontology_section(ontology: OntologyStore, *, detail: bool = False) -> list[TypeLine]:
+    """The routing menu: which kind to reach for, and where its files live.
+
+    Tiered (lean-l0-ontology D1). L0 carries name + trigger + location — the whole of
+    what choosing a kind needs. L1 adds the write-time structure (`shape`,
+    `required_relations`, `composition`), which otherwise belongs to
+    `ontology.describe` at the moment an entity is actually being shaped.
+
+    This split, plus folding `where_to_look`'s location onto the line, took the menu
+    from 4711 chars to 2796 and let the manifest ceiling come *down* after three
+    successive raises.
+    """
+    lines: list[TypeLine] = []
+    for s in ontology.schemas.values():
+        line = TypeLine(name=s.name, when_to_use=s.when_to_use, location=_location_from_pattern(s.file_pattern))
+        if detail:
+            line.structure = TypeStructure(
+                shape=s.effective_shape(),
+                required_relations=len(s.required_relations),
+                composition={child: format_cardinality(mn, mx) for child, (mn, mx, _rel) in s.composition().items()},
+            )
+        lines.append(line)
+    return lines
 
 
 def where_to_look_section(ontology: OntologyStore) -> list[WhereLine]:
