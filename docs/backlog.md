@@ -58,6 +58,14 @@ is forward work, and it clusters into three tracks:
   from that arc remains open — the follow-ups it *generated* are below and are new work,
   not leftovers.
 
+- **Land the `source`-vs-`artifact` rule in the LIVE K vault** (human-gated, from
+  source-vs-artifact-authoring-rule). The rule now ships in the kernel constitution seed,
+  so every new vault gets it — but the seed is skip-if-exists by design (it must never
+  clobber an accrued constitution), so the real vault will **not** pick it up. Copy the
+  `## strength` section from `bootstrap/packs/kernel/constitution.md` into the live
+  `.a2kay/constitution.md` by hand. Until that happens the guidance reaches no real write
+  path, and `migrate-researches-projects` is the change that will feel it first.
+
 - **Watch the evidence-proposal queue for noise** (from reactive-verification 6.1).
   Not yet answerable: the matcher has never run against the real vault, because the owner
   daemon has not been restarted onto this build. The knobs, if it turns out noisy, are
