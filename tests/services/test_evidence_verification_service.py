@@ -1,0 +1,275 @@
+"""The on-serve evidence matcher (evidence-verification D6, revised).
+
+This is a **service, not a job** — the design's original plan. Jobs run as loopback
+subprocesses whose only channel back is the spoke `ctx` (entity CRUD + four graph reads),
+and DuckDB is single-writer held by serve, so a job can reach neither the graph store nor
+the search store nor a sidecar table. Matching needs all three, so it lives in-process on
+the same `ChangeEventBus` the job scheduler already consumes.
+
+The filter matters as much as the matching: an ordinary note edit fires a change event
+too, and must cost nothing.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, datetime
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+from fastmcp import Client
+
+import a2kay.serve as serve_mod
+from a2kay.app import build_components
+from a2kay.bootstrap.install import install_bootstrap
+from a2kay.core.events import ChangeEvent, ChangeEventBus
+from a2kay.core.layout import VaultLayout
+from a2kay.serve import build_serve_server
+from a2kay.services.evidence_verification_service import (
+    backstop_sweep,
+    make_evidence_matcher_service,
+    match_one,
+)
+from a2kay.services.graph_indexer import index_vault
+from a2kay.services.graph_store import GraphStore
+from a2kay.services.ontology_store import OntologyStore
+from a2kay.services.search.index import SearchStore
+
+
+class _World:
+    def __init__(self, layout: VaultLayout, graph: GraphStore, ontology: OntologyStore) -> None:
+        self.layout = layout
+        self.graph = graph
+        self.ontology = ontology
+        self.search: SearchStore | None = None
+        self.events = ChangeEventBus()
+
+    def write(self, rel: str, text: str) -> Path:
+        p = self.layout.vault_root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+        return p
+
+    def reindex(self) -> None:
+        index_vault(self.layout.vault_root, self.ontology.schemas, self.graph)
+
+    def build_search(self) -> None:
+        store = SearchStore.open(self.layout.search_db)
+        store.build(self.layout.vault_root, self.ontology.schemas)
+        self.search = store
+
+    def pending(self) -> int:
+        return self.graph.proposals.pending_count()
+
+
+def _world(tmp_path: Path) -> _World:
+    layout = VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
+    layout.scaffold_config()
+    layout.ensure_derived()
+    install_bootstrap(layout, pack="k")
+    ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
+    ontology.load()
+    return _World(layout, GraphStore.open(layout.graph_db), ontology)
+
+
+def _subject_with_statement(w: _World) -> None:
+    w.write(
+        "Projects/136-a2kay/README.md",
+        "---\ntype: project\nid: '136'\ntitle: a2kay\nstatements:\n  - content: Robin's employer is Acme\n---\nbody\n",
+    )
+
+
+# --- the is-this-evidence filter ---------------------------------------------
+
+
+def test_an_entity_with_an_evidence_strength_is_matched(tmp_path: Path) -> None:
+    w = _world(tmp_path)
+    _subject_with_statement(w)
+    w.write(
+        "Sources/acme-contract.md",
+        "---\ntype: source\nid: acme\ntitle: Acme contract\nstrength: documented\n---\nSee [[a2kay]].\n",
+    )
+    w.reindex()
+    assert match_one("kay://entity/source/acme", w) == 1
+    assert w.pending() == 1
+
+
+def test_an_entity_carrying_an_attachment_is_matched(tmp_path: Path) -> None:
+    """The drop-folder case: an inbox_file has no `strength`, only bytes.
+
+    This is why the filter cannot key on `projection_status` — `inbox_file` does not
+    project, so that check would skip the very entities the feature exists for.
+    """
+    w = _world(tmp_path)
+    _subject_with_statement(w)
+    w.write(
+        "Projects/136-a2kay/artifacts/scan.md",
+        "---\ntype: artifact\nid: scan\ntitle: Scan\nparent: '136'\n"
+        "attachments:\n  - name: scan.pdf\n    media_type: application/pdf\n    size: 3\n    role: source\n---\n",
+    )
+    w.reindex()
+    assert match_one("kay://entity/artifact/scan", w) == 1
+
+
+def test_an_ordinary_note_is_skipped(tmp_path: Path) -> None:
+    """No strength, no attachment — not a document, so it cannot prove anything."""
+    w = _world(tmp_path)
+    _subject_with_statement(w)
+    w.write("Notes/thought.md", "---\ntype: note\nid: thought\ntitle: Thought\n---\nSee [[a2kay]].\n")
+    w.reindex()
+    assert match_one("kay://entity/note/thought", w) == 0
+    assert w.pending() == 0
+
+
+# --- the reactive path -------------------------------------------------------
+
+
+def _drive_service(w: _World, event: ChangeEvent) -> None:
+    """Start the service (subscribing it), publish, then cancel — no backstop tick."""
+
+    async def _run() -> None:
+        service = make_evidence_matcher_service(w, tick_seconds=3600)
+        task = asyncio.create_task(service(SimpleNamespace(internal_url=None)))
+        await asyncio.sleep(0)  # let it subscribe
+        w.events.publish(event)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    asyncio.run(_run())
+
+
+def _event(uri: str, op: str = "created") -> ChangeEvent:
+    type_, id_ = uri.rsplit("/", 2)[-2:]
+    return ChangeEvent(type_=type_, id=id_, uri=uri, op=op, instance="kay-test", at=datetime.now(UTC))  # type: ignore[arg-type]
+
+
+def test_a_change_event_triggers_matching(tmp_path: Path) -> None:
+    w = _world(tmp_path)
+    _subject_with_statement(w)
+    w.write(
+        "Sources/acme-contract.md",
+        "---\ntype: source\nid: acme\ntitle: Acme contract\nstrength: documented\n---\nSee [[a2kay]].\n",
+    )
+    w.reindex()
+
+    _drive_service(w, _event("kay://entity/source/acme"))
+    assert w.pending() == 1
+
+
+def test_a_delete_event_does_not_match(tmp_path: Path) -> None:
+    w = _world(tmp_path)
+    _subject_with_statement(w)
+    w.write(
+        "Sources/acme-contract.md",
+        "---\ntype: source\nid: acme\ntitle: Acme contract\nstrength: documented\n---\nSee [[a2kay]].\n",
+    )
+    w.reindex()
+
+    _drive_service(w, _event("kay://entity/source/acme", op="deleted"))
+    assert w.pending() == 0
+
+
+def test_a_matching_failure_never_escapes_to_the_writer(tmp_path: Path) -> None:
+    """A broken graph must not break the write that triggered the event."""
+    w = _world(tmp_path)
+    _subject_with_statement(w)
+    w.reindex()
+    w.graph.close()  # any store call now raises
+
+    _drive_service(w, _event("kay://entity/source/ghost"))  # must not propagate
+
+
+# --- the backstop ------------------------------------------------------------
+
+
+def test_the_backstop_matches_what_the_reactive_path_missed(tmp_path: Path) -> None:
+    w = _world(tmp_path)
+    _subject_with_statement(w)
+    w.write(
+        "Sources/acme-contract.md",
+        "---\ntype: source\nid: acme\ntitle: Acme contract\nstrength: documented\n---\nSee [[a2kay]].\n",
+    )
+    w.reindex()  # no event was ever published
+
+    assert backstop_sweep(w) == 1
+    assert w.pending() == 1
+
+
+def test_the_backstop_re_matches_once_a_body_fills_in(tmp_path: Path) -> None:
+    """A document that matched nothing while empty becomes matchable after projection."""
+    w = _world(tmp_path)
+    _subject_with_statement(
+        w,
+    )
+    w.write(
+        "Projects/200-other/README.md",
+        "---\ntype: project\nid: '200'\ntitle: other\nstatements:\n  - content: Zarquon retention clause applies\n---\nbody\n",
+    )
+    # An unlinked document with an empty body: nothing structural, nothing textual.
+    w.write("Sources/dropped-file.md", "---\ntype: source\nid: dropped\ntitle: Dropped\n---\n")
+    w.reindex()
+    w.build_search()
+    assert backstop_sweep(w) == 0
+
+    # Projection fills the body; now the search pass can see it.
+    w.write(
+        "Sources/dropped-file.md",
+        "---\ntype: source\nid: dropped\ntitle: Dropped\n---\nThis agreement contains a Zarquon retention clause.\n",
+    )
+    w.reindex()
+    w.build_search()
+    assert backstop_sweep(w) == 1
+
+
+def test_the_backstop_skips_already_considered_documents(tmp_path: Path) -> None:
+    w = _world(tmp_path)
+    _subject_with_statement(w)
+    w.write(
+        "Sources/acme-contract.md",
+        "---\ntype: source\nid: acme\ntitle: Acme contract\nstrength: documented\n---\nSee [[a2kay]].\n",
+    )
+    w.reindex()
+    assert backstop_sweep(w) == 1
+    assert backstop_sweep(w) == 0, "a second sweep must not re-propose"
+    assert w.pending() == 1
+
+
+def test_the_backstop_never_treats_a_statement_node_as_evidence(tmp_path: Path) -> None:
+    w = _world(tmp_path)
+    _subject_with_statement(w)
+    w.reindex()
+    assert [n.type for n in w.graph.all_nodes() if n.derived_from], "fixture must have a derived statement node"
+    assert backstop_sweep(w) == 0
+
+
+# --- serve wiring ------------------------------------------------------------
+
+
+def test_serve_registers_the_matcher_alongside_the_other_services(tmp_path: Path) -> None:
+    """Invariant D: it must be in the service tuple, so the lifespan cancels it
+    before the DuckDB handles close."""
+    c: Any = build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    events: list[str] = []
+
+    async def _probe(_ctx: Any) -> None:
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            events.append("stopped")
+            raise
+
+    original = serve_mod.make_evidence_matcher_service
+    serve_mod.make_evidence_matcher_service = lambda _c: _probe  # type: ignore[assignment]
+    try:
+        server = build_serve_server(c)
+
+        async def _session() -> None:
+            async with Client(server):
+                pass
+
+        asyncio.run(_session())
+    finally:
+        serve_mod.make_evidence_matcher_service = original  # type: ignore[assignment]
+
+    assert events == ["stopped"], "the matcher service must be started and cancelled by the lifespan"

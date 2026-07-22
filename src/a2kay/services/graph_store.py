@@ -40,6 +40,7 @@ from duckdb_sidecar import connect
 
 from a2kay.core import uri as kay_uri
 from a2kay.core.links import canonical_id
+from a2kay.services.evidence_proposals import EvidenceProposalStore
 from a2kay.services.graph_store_schema import SCHEMA_VERSION
 from a2kay.services.graph_store_schema import migrate as _apply_schema
 
@@ -283,6 +284,16 @@ class GraphStore:
         self._conn.execute("DELETE FROM node_key WHERE node_uri IN (SELECT uri FROM node WHERE derived_from = ?)", [subject_uri])
         self._conn.execute("DELETE FROM node_prop WHERE node_uri IN (SELECT uri FROM node WHERE derived_from = ?)", [subject_uri])
         self._conn.execute("DELETE FROM node WHERE derived_from = ?", [subject_uri])
+
+    @property
+    def proposals(self) -> EvidenceProposalStore:
+        """Evidence-verification substrate over this connection (evidence-verification D1).
+
+        Open statements + the ``evidence_proposal`` queue. A separate module because
+        this module is already over the AK014 SLOC budget and that table, uniquely, is
+        not derived — reindex must never sweep it.
+        """
+        return EvidenceProposalStore(self._conn)
 
     def all_nodes(self) -> list[Node]:
         rows = self._conn.execute(

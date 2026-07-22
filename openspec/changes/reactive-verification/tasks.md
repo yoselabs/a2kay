@@ -6,44 +6,51 @@ Step 5 of the archived `structured-knowledge-ingestion` sequence. Everything it 
 
 ## 1. Substrate: open statements + the proposal store
 
-- [ ] 1.1 Test: `GraphStore` returns statement nodes whose derived `basis` is `asserted`,
+- [x] 1.1 Test: `GraphStore` returns statement nodes whose derived `basis` is `asserted`,
       and excludes those with resolved evidence, given a fixture vault with one of each.
-- [ ] 1.2 Add the open-statements query to `services/graph_store.py` (statement nodes
+- [x] 1.2 Add the open-statements query to `services/graph_store.py` (statement nodes
       filtered by the `basis` node_prop).
-- [ ] 1.3 Test: the `evidence_proposal` table round-trips a proposal, is keyed on
+- [x] 1.3 Test: the `evidence_proposal` table round-trips a proposal, is keyed on
       `(statement_uri, evidence_uri)`, and re-inserting the same pair does not duplicate.
-- [ ] 1.4 Test: a persisted proposal survives a full reindex (which sweeps derived nodes
+- [x] 1.4 Test: a persisted proposal survives a full reindex (which sweeps derived nodes
       and edges), and a proposal whose statement node no longer exists is omitted on read.
-- [ ] 1.5 Test: dismissing a proposal persists, and the pending queue excludes it.
-- [ ] 1.6 Add the `evidence_proposal` table + migration + CRUD (`propose`, `pending`,
+- [x] 1.5 Test: dismissing a proposal persists, and the pending queue excludes it.
+- [x] 1.6 Add the `evidence_proposal` table + migration + CRUD (`propose`, `pending`,
       `dismiss`), joining to the statement node on read so orphans drop (design D1).
 
 ## 2. The matcher
 
-- [ ] 2.1 Test: the graph pass proposes an open statement on the arriving entity's parent,
+- [x] 2.1 Test: the graph pass proposes an open statement on the arriving entity's parent,
       on an entity it links to, and on an entity that links to it — with the arriving
       entity's body empty, proving the pass needs no text.
-- [ ] 2.2 Test: the search pass proposes an open statement whose `content` matches the
+- [x] 2.2 Test: the search pass proposes an open statement whose `content` matches the
       arriving entity's text when there is no structural connection at all (the unlinked
       dropped-file case the feature exists for).
-- [ ] 2.3 Test: a graph-local match ranks above a search-only match.
-- [ ] 2.4 Test: proposals are capped per arriving entity.
-- [ ] 2.5 Test: a dismissed `(statement, evidence)` pair is not re-proposed on a later run.
-- [ ] 2.6 Test: matching writes no vault file — the subject's `statements` frontmatter is
+- [x] 2.3 Test: a graph-local match ranks above a search-only match.
+- [x] 2.4 Test: proposals are capped per arriving entity.
+- [x] 2.5 Test: a dismissed `(statement, evidence)` pair is not re-proposed on a later run.
+- [x] 2.6 Test: matching writes no vault file — the subject's `statements` frontmatter is
       byte-identical and the statement's `basis` is still `asserted` afterwards (design D3).
-- [ ] 2.7 Write the matcher service: graph pass, search pass over `SearchStore.lex`,
+- [x] 2.7 Write the matcher service: graph pass, search pass over `SearchStore.lex`,
       scoring with graph-first ranking, cap, and a human-readable `reason` per proposal.
       Constants, not config knobs (design § Open Questions).
 
-## 3. The job
+## 3. The trigger (an on-serve service, NOT a job — design D6 revised)
 
-- [ ] 3.1 Test: an entity carrying an attachment or an evidence strength enqueues matching;
-      one with neither does not.
-- [ ] 3.2 Test: the backstop re-matches an evidence entity that matched nothing while its
+A job was the original plan and is not buildable: jobs are loopback *subprocesses* whose
+only channel back is the spoke `ctx` (entity CRUD + four graph reads), and DuckDB is
+single-writer held by serve. Matching needs the graph and search stores in-process.
+
+- [x] 3.1 Test: an entity carrying an attachment or an evidence strength is matched; one
+      with neither is skipped without querying.
+- [x] 3.2 Test: a change event for an evidence entity triggers matching in-process.
+- [x] 3.3 Test: the backstop re-matches an evidence entity that matched nothing while its
       body was empty, once its projection has filled it.
-- [ ] 3.3 Write `src/a2kay/bootstrap/jobs/verify_statements.py` — reactive on entity
-      create/update plus an interval backstop, mirroring `project_attachment`'s shape
-      (design D6) — and add its stem to `BOOTSTRAP_JOB_NAMES`.
+- [x] 3.4 Write `services/evidence_verification_service.py` — `make_evidence_matcher_service(c)`
+      subscribing to the `ChangeEventBus` plus an interval backstop, mirroring
+      `make_job_trigger_service`'s shape — and register it in `serve.build_serve_server`.
+- [x] 3.5 Test: the serve lifespan starts and cancels it in order with the existing two
+      services (Invariant D: services stop before the stores close).
 
 ## 4. Triage surfaces
 

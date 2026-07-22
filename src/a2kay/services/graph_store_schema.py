@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import duckdb
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -75,6 +75,30 @@ CREATE TABLE IF NOT EXISTS edge (
 
 CREATE INDEX IF NOT EXISTS edge_by_target ON edge(target_uri);
 CREATE INDEX IF NOT EXISTS edge_by_pending ON edge(target_name_text);
+
+-- Proposed evidence links awaiting a human (evidence-verification D1). A proposal is
+-- a guess, not knowledge: it lives here rather than in the vault so it never pollutes
+-- the graph it reasons about. Unlike every other table here it is NOT derived and NOT
+-- swept on reindex -- a dismissal must outlive a re-scan, or the same rejected match
+-- returns forever. Orphans (a statement whose content was edited, changing its
+-- content-derived uri) are dropped on read by joining to node, which is also what
+-- garbage-collects them.
+--
+-- `status` is 'pending' | 'dismissed'. There is deliberately no 'accepted': accepting
+-- is a vault write, after which the statement carries evidence, stops being open, and
+-- stops matching on its own.
+CREATE TABLE IF NOT EXISTS evidence_proposal (
+    statement_uri TEXT NOT NULL,
+    evidence_uri  TEXT NOT NULL,
+    score         REAL NOT NULL DEFAULT 0.0,
+    reason        TEXT NOT NULL DEFAULT '',
+    status        TEXT NOT NULL DEFAULT 'pending',
+    created_at    TEXT NOT NULL DEFAULT '',
+    UNIQUE (statement_uri, evidence_uri)
+);
+
+CREATE INDEX IF NOT EXISTS evidence_proposal_by_status ON evidence_proposal(status);
+CREATE INDEX IF NOT EXISTS evidence_proposal_by_evidence ON evidence_proposal(evidence_uri);
 """
 
 
@@ -152,6 +176,11 @@ def migrate(conn: duckdb.DuckDBPyConnection) -> None:
     if "authored" not in edge_cols:
         conn.execute("ALTER TABLE edge ADD COLUMN authored TEXT")
         conn.execute("UPDATE edge SET authored = 'wikilink' WHERE authored IS NULL")
+    # v10 → v11 (evidence-verification D1): the evidence_proposal table is created by
+    # _SCHEMA_SQL (IF NOT EXISTS). Purely additive with no backfill — an existing index
+    # gains the empty table and accrues proposals as evidence arrives. Note this is the
+    # first table here that is NOT rebuildable from files: a dismissal is a human
+    # decision with no on-disk source, so it must never be dropped by a reindex.
     row = conn.execute("SELECT schema_version FROM schema_meta").fetchone()
     if row is None:
         conn.execute("INSERT INTO schema_meta (schema_version) VALUES (?)", [SCHEMA_VERSION])

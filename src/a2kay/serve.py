@@ -34,6 +34,7 @@ from a2kay.fastmcp_server import build_internal_server, fastmcp_server_from_comp
 from a2kay.mcp_resources import register_entity_resources
 from a2kay.net_transport import MCP_PATH, serve_over_tcp
 from a2kay.server_token import ServerTokenMiddleware, resolve_server_token
+from a2kay.services.evidence_verification_service import make_evidence_matcher_service
 from a2kay.services.jobs.scheduler import make_job_trigger_service
 from a2kay.services.watcher import make_fs_watcher_service
 from a2kay.spoke_auth import LeaseTokenMiddleware
@@ -141,7 +142,9 @@ def build_serve_server(
     the spoke is not bound and the job-trigger service is inert (the in-memory
     MCP-surface test path); real ``serve`` always enables it.
     """
-    services = (make_job_trigger_service(c), make_fs_watcher_service(c))
+    # Order is the frozen teardown order (Invariant D). The matcher joins the tail:
+    # it holds no handle of its own, so it must simply stop before the stores close.
+    services = (make_job_trigger_service(c), make_fs_watcher_service(c), make_evidence_matcher_service(c))
 
     @contextlib.asynccontextmanager
     async def _lifespan(_server: FastMCP) -> AsyncIterator[None]:

@@ -136,7 +136,7 @@ def test_v9_index_migrates_authored_column_in_place(tmp_path: Path) -> None:
     _seed_v9_db_without_authored(db)
 
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 10
+        assert store.schema_version == SCHEMA_VERSION == 11
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('edge')").fetchall()}
         assert "authored" in cols
         broken = store.broken_refs()
@@ -476,7 +476,7 @@ def test_legacy_edge_kind_column_migrates_in_place_to_edge_type(tmp_path: Path) 
     _seed_legacy_edge_kind_db(db)
 
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 10
+        assert store.schema_version == SCHEMA_VERSION == 11
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('edge')").fetchall()}
         assert "edge_type" in cols
         assert "edge_kind" not in cols
@@ -530,7 +530,7 @@ def test_legacy_entity_type_column_migrates_in_place_to_type(tmp_path: Path) -> 
     _seed_legacy_entity_type_node_db(db)
 
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 10
+        assert store.schema_version == SCHEMA_VERSION == 11
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('node')").fetchall()}
         assert "type" in cols
         assert "entity_type" not in cols
@@ -611,7 +611,7 @@ def test_v5_index_migrates_projection_status_in_place(tmp_path: Path) -> None:
     _seed_v5_db_without_projection_status(db)
 
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 10
+        assert store.schema_version == SCHEMA_VERSION == 11
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('node')").fetchall()}
         assert "projection_status" in cols
         nodes = store.all_nodes()
@@ -645,7 +645,7 @@ def test_v7_index_migrates_derived_from_in_place(tmp_path: Path) -> None:
     db = tmp_path / "graph.duckdb"
     _seed_v7_db_without_derived_from(db)
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 10
+        assert store.schema_version == SCHEMA_VERSION == 11
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('node')").fetchall()}
         assert "derived_from" in cols
         nodes = store.all_nodes()

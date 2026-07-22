@@ -116,15 +116,35 @@ reindex that follows re-derives `basis` from the newly resolved `supported_by`. 
 the single most important structural choice here: `basis` keeps exactly one derivation
 path, so there is no way for a proposal flow to produce a basis the files do not justify.
 
-### D6 — Trigger: reactive on entity arrival, with an interval backstop
+### D6 — An in-process serve service on the change bus, NOT a job
 
-Mirrors `project-attachment`'s proven shape rather than inventing one. Reactive on
-create/update so a freshly filed document is matched while the user is still in context;
-an interval backstop re-sweeps evidence entities that have no proposals yet, covering a
+**Revised during implementation.** The original plan was a bootstrap job mirroring
+`project-attachment`. That is not buildable: jobs run as **loopback subprocesses**
+(`services/jobs/spawner.py`) whose only channel back into a2kay is the spoke `ctx`, which
+exposes entity CRUD and four graph reads — no graph store, no search store, and no way to
+write a sidecar table. DuckDB is single-writer and the serve process holds the handles, so
+a job cannot open them either. `project-attachment` works as a job precisely because it
+needs neither: it reads files off disk and writes through `ctx.update`.
+
+Matching needs the graph store (edges, statement nodes, the proposal table) and the search
+store (FTS). Both live in-process. So this ships as a third **on-serve service** beside
+`make_job_trigger_service` and `make_fs_watcher_service`, subscribing to the same
+`ChangeEventBus` the scheduler already subscribes to, with an interval backstop in the
+same loop.
+
+That the scheduler *also* consumes the bus in-process is the precedent: the bus is the
+established in-process reactive seam, and the job runtime is the sandboxed one. This work
+belongs on the former.
+
+Consequences worth naming: the service is **not** trust-gated the way jobs are (it runs no
+vault-supplied code, so vault trust is not the relevant gate), and it is **not**
+spoke-gated (it needs no spoke). It runs whenever `serve` runs.
+
+Reactive on create/update so a freshly filed document is matched while the user is still
+in context; the backstop re-sweeps evidence entities with no proposals yet, covering a
 missed event or a document that only became matchable once its projection filled in.
-
-The job filters to entities that could actually *be* evidence — those carrying an
-attachment or resolving an evidence strength — so ordinary note edits do not enqueue work.
+Either path filters to entities that could actually *be* evidence — carrying an attachment
+or resolving an evidence strength — so ordinary note edits do no work.
 
 ## Risks / Trade-offs
 
