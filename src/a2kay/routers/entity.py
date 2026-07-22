@@ -256,7 +256,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
         frontmatter: dict[str, Any] | None = None,
         body: str | None = None,
         args: dict[str, Any] | None = None,
-        file: bytes | None = None,
+        file_path: str | None = None,
         attachment_name: str | None = None,
         attachment_media_type: str | None = None,
         attachment_role: str = "supporting",
@@ -282,12 +282,18 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
         if path.exists() or self._graph.get_node(self._uri(type_, resolved_id)) is not None:
             raise ValidationError(f"id_exists: {type_}/{resolved_id}", details={"reason": "id_exists"})
 
-        self._require_attachment_name(file=file, attachment_name=attachment_name)
         doc = self._compose_document(schema, type_=type_, id_=resolved_id, frontmatter=frontmatter, body=body)
         self._validate_or_raise(type_, doc)
         frontmatter_io.write(path, doc)
-        if file is not None and attachment_name is not None:
-            self._attach(path, file=file, attachment_name=attachment_name, media_type=attachment_media_type, role=attachment_role)
+        if file_path is not None:
+            data, default_name = self._read_ingest_file(file_path)
+            self._attach(
+                path,
+                file=data,
+                attachment_name=attachment_name or default_name,
+                media_type=attachment_media_type,
+                role=attachment_role,
+            )
             self._mark_pending_if_projecting(path, schema, attachment_role=attachment_role)
 
         emitted = self._emit_companions(schema, parent_dir=path.parent)
@@ -317,12 +323,11 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
         body: str | None = None,
         if_version: str | None = None,
         force: bool = False,
-        file: bytes | None = None,
+        file_path: str | None = None,
         attachment_name: str | None = None,
         attachment_media_type: str | None = None,
         attachment_role: str = "supporting",
     ) -> WriteResult:
-        self._require_attachment_name(file=file, attachment_name=attachment_name)
         path = self._existing_path(type_, id_)
         warnings: list[str] = []
 
@@ -344,8 +349,15 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
             when_iso=now_iso(),
         )
         result_version = outcome.version
-        if file is not None and attachment_name is not None:
-            self._attach(path, file=file, attachment_name=attachment_name, media_type=attachment_media_type, role=attachment_role)
+        if file_path is not None:
+            data, default_name = self._read_ingest_file(file_path)
+            self._attach(
+                path,
+                file=data,
+                attachment_name=attachment_name or default_name,
+                media_type=attachment_media_type,
+                role=attachment_role,
+            )
             self._mark_pending_if_projecting(path, self._schema(type_), attachment_role=attachment_role)
             result_version = version.version_of_file(path)
         self._reindex()

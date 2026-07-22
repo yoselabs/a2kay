@@ -42,7 +42,7 @@ _MARKER_VERSION = 1
 # Jobs shipped into a fresh vault's jobs dir (ADR 0016 / ADR 0024). Present on
 # install (any non-``none`` pack), but inert until the vault is trusted for jobs
 # (the trust gate). Shared across packs — not pack-specific.
-BOOTSTRAP_JOB_NAMES: tuple[str, ...] = ("profile_regen", "intro_regen", "project_attachment")
+BOOTSTRAP_JOB_NAMES: tuple[str, ...] = ("profile_regen", "intro_regen", "project_attachment", "adopt_inbox")
 
 _yaml = YAML(typ="safe")
 

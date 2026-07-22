@@ -1,0 +1,32 @@
+name: inbox_file
+file_pattern: Inbox/files/{slug}.md
+template: inbox_file.md
+when_to_use: >-
+  A file adopted from the drop folder, awaiting classification. Never create by
+  hand; ask the user what it is, then link it and set status.
+shape: leaf
+fields:
+  - name: title
+    type: string
+    required: false
+  - name: status
+    type: string
+    required: false
+    enum: [unlinked, linked]
+  - name: sha256
+    type: string
+    required: false
+  - name: origin_path
+    type: string
+    required: false
+  - name: adopted_at
+    type: datetime
+    required: false
+  # Identity conventions every kernel kind declares (id-links). Rarely populated on a
+  # quarantined file, but the convention stays blanket so link resolution is uniform.
+  - name: aliases
+    type: list[string]
+    required: false
+  - name: legal_name
+    type: string
+    required: false

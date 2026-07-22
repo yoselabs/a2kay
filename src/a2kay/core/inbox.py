@@ -1,0 +1,76 @@
+"""Unlinked inbox files — the shared scan behind both triage surfaces.
+
+The drop-directory adopt sweep (attachment-inbox) creates quarantined
+``inbox_file`` entities with ``status: unlinked`` and deliberately never links
+them to a real entity. Two surfaces nag on what is still unlinked, so the drop
+folder cannot silently rot into a second forgotten inbox:
+
+* ``meta.intro``'s ``inbox`` section — the prompt ("3 new files arrived since we
+  last talked; want to categorize them?").
+* ``graph.validate_vault``'s ``unlinked_inbox`` findings — the check, so the
+  condition is verifiable and not merely surfaced.
+
+They share this scan so the two can never disagree about what counts as unlinked.
+It reads frontmatter off disk rather than the graph because ``status`` is entity
+data, and the set is inbox-sized by construction.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from a2kay.core import frontmatter_io
+
+INBOX_KIND = "inbox_file"
+UNLINKED = "unlinked"
+
+# Mirrors the `inbox_file` kind's `file_pattern` (Inbox/files/{slug}.md).
+_INBOX_SUBDIR = ("Inbox", "files")
+
+
+@dataclass(frozen=True)
+class UnlinkedInboxFile:
+    """One adopted-but-unclassified file."""
+
+    id: str
+    title: str
+    path: str
+    media_type: str | None = None
+    adopted_at: str | None = None
+
+
+def unlinked_inbox_files(vault_root: Path) -> list[UnlinkedInboxFile]:
+    """Every adopted inbox file still awaiting triage, oldest-first by adoption.
+
+    Returns ``[]`` when the vault has no inbox directory at all, which is the
+    normal state for a vault whose owner never configured a drop folder.
+    """
+    inbox_dir = vault_root.joinpath(*_INBOX_SUBDIR)
+    if not inbox_dir.is_dir():
+        return []
+
+    found: list[UnlinkedInboxFile] = []
+    for md in sorted(inbox_dir.glob("*.md")):
+        try:
+            fm = frontmatter_io.read(md).frontmatter
+        except (OSError, ValueError):
+            continue  # an unreadable file is a vault-remediation concern, not a triage one
+        if str(fm.get("status") or "") != UNLINKED:
+            continue
+        attachments = fm.get("attachments") or []
+        first = attachments[0] if attachments and isinstance(attachments[0], dict) else {}
+        found.append(
+            UnlinkedInboxFile(
+                id=str(fm.get("id") or md.stem),
+                title=str(fm.get("title") or md.stem),
+                path=str(md.relative_to(vault_root)),
+                media_type=first.get("media_type"),
+                adopted_at=str(fm["adopted_at"]) if fm.get("adopted_at") else None,
+            ),
+        )
+    found.sort(key=lambda f: (f.adopted_at or "", f.id))
+    return found
+
+
+__all__ = ["INBOX_KIND", "UNLINKED", "UnlinkedInboxFile", "unlinked_inbox_files"]

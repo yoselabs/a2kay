@@ -43,6 +43,18 @@ def _run(coro):
     return asyncio.run(coro)
 
 
+def _drop(tmp_path: Path, name: str, data: bytes) -> str:
+    """Stage ``data`` as a real file named ``name``; return its path for ``file_path``.
+
+    Bytes reach the vault only via a path the server reads itself — the inline
+    ``file: bytes`` param is gone (attachment-ingestion §1).
+    """
+    p = tmp_path / "_ingest" / name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(data)
+    return str(p)
+
+
 # --- require_type helper ----------------------------------------------------
 
 
@@ -95,7 +107,7 @@ def test_read_registered_type_missing_entity_raises_not_found(tmp_path: Path) ->
 def test_download_unknown_format_lists_allowed(tmp_path: Path) -> None:
     router, _ontology = _setup(tmp_path)
     _run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    _run(router.update(type_="project", id_="136", file=b"ONE", attachment_name="only.png"))
+    _run(router.update(type_="project", id_="136", file_path=_drop(tmp_path, "only.png", b"ONE")))
     with pytest.raises(ValidationError) as exc:
         _run(router.download(type_="project", id_="136", name="only.png", format_="gzip"))
     assert exc.value.details["reason"] == "invalid_format"

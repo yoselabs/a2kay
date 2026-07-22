@@ -19,10 +19,13 @@ from typing import TYPE_CHECKING
 from a2kay.core import constitution as constitution_svc
 from a2kay.core import frontmatter_io
 from a2kay.core import uri as kay_uri
+from a2kay.core.inbox import unlinked_inbox_files
 from a2kay.core.schema import format_cardinality
 from a2kay.routers.responses import (
     ConstitutionSection,
     CopilotSection,
+    InboxFileLine,
+    InboxSection,
     MemorySection,
     ProfileBacklink,
     ProfileStaleness,
@@ -157,6 +160,18 @@ def ontology_section(ontology: OntologyStore) -> list[TypeLine]:
 
 def where_to_look_section(ontology: OntologyStore) -> list[WhereLine]:
     return [WhereLine(type=s.name, location=_location_from_pattern(s.file_pattern)) for s in ontology.schemas.values()]
+
+
+def inbox_section(layout: VaultLayout, *, max_entities: int = 5) -> InboxSection:
+    """Files adopted from the drop folder that still need classifying.
+
+    Reports ``shown``/``total`` like the other list sections, so a truncated L0
+    manifest still tells the agent that more is waiting.
+    """
+    files = unlinked_inbox_files(layout.vault_root)
+    shown = files[:max_entities]
+    lines = [InboxFileLine(id=f.id, title=f.title, path=f.path, media_type=f.media_type, adopted_at=f.adopted_at) for f in shown]
+    return InboxSection(files=lines, shown=len(lines), total=len(files))
 
 
 def stats_section(ontology: OntologyStore, graph: GraphStore) -> StatsSection:

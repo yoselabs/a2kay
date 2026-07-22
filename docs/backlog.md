@@ -150,14 +150,38 @@ is forward work, and it clusters into three tracks:
   `[[...]]` that sits inside fenced/inline-code or clearly-illustrative prose.
   Until fixed, `graph_validate_vault` output must be read modulo this quirk.
 
-- **No path-based attachment upload for the local operator** (found 2026-07-10,
-  same pilot). `entity_create/update`'s `file` param is inline bytes over the MCP
-  wire — an 880 KB PDF ≈ 220K tokens of base64, unusable from any LLM client. The
-  store cap is 100 MiB, so the wire is the only bottleneck. Local workaround:
-  place bytes in the entity's `.attachments/` dir directly, then register
-  `attachments` + `projection_status: pending` via `entity_update`. Clean fix =
-  an operator-trusted `attach_from_path` affordance (or accept a vault-adjacent
-  staging path), gated to local serve.
+- ~~**No path-based attachment upload for the local operator**~~ (found 2026-07-10;
+  RESOLVED 2026-07-22 by `attachment-ingestion`). The inline `file: bytes` param is
+  deleted; `create`/`update` take a `file_path` the server reads itself, registered
+  only when the caller shares the filesystem (stdio or a loopback bind). Files that
+  are *not* on the server's machine arrive via the `A2KAY_INBOX_DIR` drop folder and
+  the `adopt-inbox` sweep.
+
+- **Attachment ingestion Phase 2 — the FastMCP `FileUpload` MCP-App widget**
+  (deferred by `attachment-ingestion`, governed by ADR 0034 §4). The in-chat
+  drag-and-drop ingress for claude.ai / Desktop / mobile, ≤10 MB, riding the reused
+  session auth with bytes off the model context. **Gated**: ADR 0034 requires a
+  Claude Code CLI PoC and an end-to-end widget↔a2kay validation on claude.ai before
+  this is built. Until it lands, a remote (non-loopback) deployment has the drop
+  folder as its only ingress — which is by design, not an oversight.
+
+- **Attachment ingestion Phase 3 — guarded server-fetch-URL** (deferred by
+  `attachment-ingestion`, ADR 0034 §5). A `file_url` param the server fetches, with
+  SSRF guards: https-only, private/link-local/metadata ranges blocked post-DNS *and*
+  on every redirect, size + timeout caps. Deferred until a web-source need bites —
+  it is real hardening work with no current consumer.
+
+- **Watcher-driven reactivity for the adopt sweep** (deferred by
+  `attachment-ingestion`). The sweep is interval-only (`2m`) because the change bus
+  carries only vault entity events. `services/watcher.py` could watch the drop
+  directory too (`awatch` is variadic over paths), but its filter accepts only `.md`
+  and its per-burst action is hardcoded to `reconcile()`. Worth doing only if the
+  2-minute latency is felt.
+
+- **Reaching already-installed vaults with new bootstrap kinds/jobs** (surfaced by
+  `attachment-ingestion`). `install_bootstrap` is skip-if-exists, so the `inbox_file`
+  kind and the `adopt_inbox` job land in an existing vault only under `force=True`.
+  This is a general gap for every future pack addition, not specific to this change.
 
 - **a2kit HTTP/spoke alias parity** (substrate, low priority). After the
   `type`/`id`/`format` renames, the MCP wire correctly exposes bare

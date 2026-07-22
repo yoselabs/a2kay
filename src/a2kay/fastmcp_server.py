@@ -30,7 +30,15 @@ if TYPE_CHECKING:
     from a2kay.app import Components
 
 
-def _error_wrap(fn: Callable[..., Any]) -> Callable[..., Any]:
+# Verbs carrying a server-reads-a-local-path param, and the param itself. Off-host
+# the param must be ABSENT from the tool schema (attachment-ingestion §2 / design D2)
+# — not present-and-rejected, so the model never sees a param whose only effect would
+# be to read the *server's* filesystem.
+_LOCAL_PATH_PARAM = "file_path"
+_LOCAL_PATH_VERBS = frozenset({"entity_create", "entity_update"})
+
+
+def _error_wrap(fn: Callable[..., Any], *, drop_params: frozenset[str] = frozenset()) -> Callable[..., Any]:
     """Render a raised :class:`AppError` as the frozen agent error wire (Invariant B).
 
     The tool body's typed error becomes an ``is_error`` :class:`ToolResult` carrying
@@ -43,10 +51,18 @@ def _error_wrap(fn: Callable[..., Any]) -> Callable[..., Any]:
     ``__signature__`` is copied from the wrapped verb so FastMCP's schema
     introspection still sees the real wire params (incl. the ``type``/``id``
     pydantic-``Field`` aliases); the wrapper itself takes ``**kwargs``.
+
+    ``drop_params`` removes names from that advertised signature, which is how a
+    param is made *schema-absent* on a given binding. The runtime strip is a
+    belt-and-braces pair to the schema omission: FastMCP already validates against
+    the advertised schema, but a param that must not be reachable off-host should
+    not depend on that validation alone.
     """
 
     @functools.wraps(fn)
     async def _wrapped(**kwargs: Any) -> Any:
+        for name in drop_params:
+            kwargs.pop(name, None)
         try:
             return await fn(**kwargs)
         except AppError as exc:
@@ -60,7 +76,10 @@ def _error_wrap(fn: Callable[..., Any]) -> Callable[..., Any]:
 
     # __signature__ is the PEP 362 introspection target FastMCP consults; setattr
     # keeps the type checker happy without a suppression.
-    setattr(_wrapped, "__signature__", inspect.signature(fn))  # noqa: B010
+    sig = inspect.signature(fn)
+    if drop_params:
+        sig = sig.replace(parameters=[p for name, p in sig.parameters.items() if name not in drop_params])
+    setattr(_wrapped, "__signature__", sig)  # noqa: B010
     return _wrapped
 
 
@@ -81,6 +100,7 @@ def fastmcp_server_from_components(
     *,
     instructions: str | None = None,
     lifespan: Any = None,
+    same_host: bool = True,
 ) -> FastMCP:
     """Compose the a2kay MCP server on a plain ``fastmcp.FastMCP``.
 
@@ -95,10 +115,17 @@ def fastmcp_server_from_components(
     the serve process — a2kay uses it to run its ``serve_services`` and tear them
     down *before* the DuckDB handles close (Invariant D). Both default to ``None``
     so the in-memory test path (register-only, no serve) stays trivial.
+
+    ``same_host`` says whether the caller necessarily shares a filesystem with this
+    server — stdio, or an HTTP bind that only its own machine can reach. When false,
+    ``file_path`` is dropped from ``create``/``update``'s advertised schema (design
+    D2). It defaults true because every non-serve caller (the in-memory test path,
+    the internal spoke) is by construction in-process.
     """
     server = FastMCP(name="a2kay", version=_a2kay_version(), instructions=instructions, lifespan=lifespan)
     for desc in _descriptors_for(c, "mcp"):
-        server.add_tool(FunctionTool.from_function(_error_wrap(desc.fn), name=desc.name))
+        drop = frozenset() if same_host or desc.name not in _LOCAL_PATH_VERBS else frozenset({_LOCAL_PATH_PARAM})
+        server.add_tool(FunctionTool.from_function(_error_wrap(desc.fn, drop_params=drop), name=desc.name))
     return server
 
 

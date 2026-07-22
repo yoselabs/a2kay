@@ -15,6 +15,7 @@ from pydantic import Field
 from rapidfuzz import fuzz, process
 
 from a2kay.core.audit_middleware import audited
+from a2kay.core.inbox import INBOX_KIND, UNLINKED, unlinked_inbox_files
 from a2kay.core.uri import EntityURI
 from a2kay.routers import _base as verb
 from a2kay.routers.entity import EntitySummary
@@ -227,6 +228,20 @@ class GraphRouter(verb.Router):
                     severity=self._validation.severity_for("type_mismatch", node.type),
                 ),
             )
+        # Files adopted from the drop folder that are still quarantined
+        # (attachment-inbox). The sweep never links an adopted file to a real
+        # entity, so without a check the drop folder would become a second
+        # forgotten inbox. `info`, not `warn`: an unlinked file is a pending
+        # decision for the user, not a defect in the vault.
+        finding_rows.extend(
+            SchemaFindingRow(
+                type=INBOX_KIND,
+                check="unlinked_inbox",
+                reason=f"{entry.path}: {entry.title} awaits triage (status={UNLINKED})",
+                severity="info",
+            )
+            for entry in unlinked_inbox_files(self._vault)
+        )
         summary = {"broken_ref": len(broken)}
         for row in finding_rows:
             summary[row.check] = summary.get(row.check, 0) + 1

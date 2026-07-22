@@ -18,3 +18,4 @@ kinds:
   - register_item
   - journal
   - stage
+  - inbox_file

@@ -103,7 +103,33 @@ async def _serve_internal_spoke(c: Components) -> AsyncIterator[str]:
         yield url
 
 
-def build_serve_server(c: Components, *, transport: str = "stdio", enable_spoke: bool = False) -> FastMCP:
+# Bind addresses only this machine can reach. A server on one of these (or on stdio)
+# necessarily shares a filesystem with its caller, which is what `file_path` requires
+# (attachment-ingestion §2 / design D2). Anything else — `0.0.0.0`, a LAN or public
+# address — may be reached from another machine, so the param is withheld.
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost", ""})
+
+
+def is_same_host(transport: str, host: str) -> bool:
+    """Whether a caller of this server necessarily shares its filesystem.
+
+    ADR 0034 clause 1 originally gated `file_path` on stdio alone. The owner-bridge
+    shipped after that ADR and made loopback HTTP the primary local deployment — one
+    long-lived daemon on `127.0.0.1:8000` with N sessions attached — so a stdio-only
+    test would withhold the param from the configuration actually in daily use. The
+    ADR's intent ("the file is already on the same machine") is what is preserved
+    here; only the test for it widens.
+    """
+    return transport == "stdio" or host.strip().lower() in _LOOPBACK_HOSTS
+
+
+def build_serve_server(
+    c: Components,
+    *,
+    transport: str = "stdio",
+    host: str = "127.0.0.1",
+    enable_spoke: bool = False,
+) -> FastMCP:
     """FastMCP server for ``c``: tools + entity resources + an on-serve lifespan.
 
     The lifespan (optionally) binds the internal spoke on a loopback port, then
@@ -139,7 +165,12 @@ def build_serve_server(c: Components, *, transport: str = "stdio", enable_spoke:
         c.audit.close()
         c.search.close()
 
-    server = fastmcp_server_from_components(c, instructions=_resolve_instructions(), lifespan=_lifespan)
+    server = fastmcp_server_from_components(
+        c,
+        instructions=_resolve_instructions(),
+        lifespan=_lifespan,
+        same_host=is_same_host(transport, host),
+    )
     register_entity_resources(server, vault=c.layout.vault_root, ontology=c.ontology, graph=c.graph, audit=c.emitter)
     return server
 
@@ -177,7 +208,7 @@ def serve(
     this stays a thin build-then-run.
     """
     c = build_components(instance, vault_root=vault_root)
-    server = build_serve_server(c, transport=transport, enable_spoke=True)
+    server = build_serve_server(c, transport=transport, host=host, enable_spoke=True)
     if transport == "stdio":
         server.run(transport="stdio")
     else:
@@ -192,4 +223,4 @@ def serve(
         uvicorn.run(build_agent_http_app(server, token), host=host, port=port, log_level="warning")
 
 
-__all__ = ["build_agent_http_app", "build_serve_server", "serve"]
+__all__ = ["build_agent_http_app", "build_serve_server", "is_same_host", "serve"]

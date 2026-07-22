@@ -28,6 +28,19 @@ from a2kay.services.jobs.trust import TrustStore
 from a2kay.services.projection import PROJECTION_END, PROJECTION_START
 from tests._spoke_rig import serve_spoke
 
+
+def _drop(tmp_path: Path, name: str, data: bytes) -> str:
+    """Stage ``data`` as a real file named ``name``; return its path for ``file_path``.
+
+    Bytes reach the vault only via a path the server reads itself — the inline
+    ``file: bytes`` param is gone (attachment-ingestion §1).
+    """
+    p = tmp_path / "_ingest" / name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(data)
+    return str(p)
+
+
 _HTML = b"<html><body><h1>Deck</h1><p>hello projection world</p></body></html>"
 
 
@@ -57,8 +70,7 @@ def test_projecting_create_fires_projection_job_and_fills_the_region(tmp_path: P
                     slug="deck",
                     parent="136",
                     frontmatter={"parent": "136", "title": "Deck"},
-                    file=_HTML,
-                    attachment_name="deck.html",
+                    file_path=_drop(tmp_path, "deck.html", _HTML),
                     attachment_role="source",
                 )
                 # Let the reactive dispatch (and any self-trigger re-fire) settle.

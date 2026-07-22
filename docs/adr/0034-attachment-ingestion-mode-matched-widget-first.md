@@ -22,9 +22,10 @@ Four research passes (protocol, clients, server-technique survey, FastMCP/MCP-Ap
 ```
 STORE the original always · disposition = {evidence-attachment (default) | url-reference (web)}
 ────────────────────────────────────────────────────────────────────────────────────────────
-① Claude Code (local stdio)     → file_path : server reads a local path
-                                    (stat()-cap + is_file() BEFORE read; registered only on
-                                    stdio via schema absence, not a runtime `if remote: raise`)
+① same-host caller              → file_path : server reads a local path
+   (stdio OR a loopback bind)       (stat()-cap + is_file() BEFORE read; registered only when
+                                    same-host, via schema absence, not a runtime
+                                    `if remote: raise`) — AMENDED, see below
 ② claude.ai / Desktop / mobile  → FastMCP FileUpload MCP-App widget (≤10 MB)
                                     reused session auth; bytes off the model context — the
                                     native mobile "results arrived → file it" flow
@@ -45,6 +46,31 @@ STORE the original always · disposition = {evidence-attachment (default) | url-
 **Two prerequisite bug-fixes** (independent of transport, ship before any ingest path): `_attach` appends attachments with no dedup → a re-run poisons entities with `ambiguous_attachment`; fix **upsert-by-name**. And `_attach` checks size *after* bytes are in memory → the `file_path` branch must `stat()`-cap first.
 
 **Amends ADR 0033**, which deleted the `upload` verb "superseded by `create(file=)`". This narrows that: `create(file=)` as an *inline-bytes public arg* is itself removed — the real reason is base64-through-the-model's-context (token blowup + path-string corruption), an agent-facing footgun. The projection orchestration ADR 0033 established is unchanged; only the byte-ingress surface changes.
+
+## Amendments (from implementation)
+
+**Clause ① — "stdio only" → same-host** (shipped by `attachment-ingestion`, 2026-07-22).
+This ADR predates the owner-bridge, which made the primary local deployment one
+long-lived `a2kay serve --transport http` daemon on `127.0.0.1:8000` with N sessions
+attached — same filesystem, but not stdio. Gating `file_path` on stdio alone would have
+withheld it from the exact configuration in daily use. The gate is now **stdio OR a
+loopback bind**; a routable bind (`0.0.0.0`, LAN, public) still gets schema absence. The
+clause's intent — *the file is already on the same machine* — is unchanged; only the test
+for it widened. Implemented as a `same_host` flag threaded from `serve.build_serve_server`
+into the FastMCP registration loop, which rewrites `__signature__` to omit the param.
+
+**Store cap 100 MiB → 1 GiB.** This ADR names 155 MB call recordings and genome VCFs as
+drop-directory targets under ③, but `_MAX_ATTACHMENT_BYTES` was 100 MiB — those files were
+rejected at adopt time, leaving the pain unfixed for exactly the files that most need the
+drop folder. One cap for both the `file_path` ingress and the sweep. `WIRE_BYTES_LIMIT`
+(1 MiB) is untouched: the store cap governs what may land on disk, never what may stream.
+
+**Three corrections to this ADR's prose,** for anyone reading it against the code: `_attach`
+is a *method*, not a `bytes` type alias; attachment storage is `{dir}/attachments/` (or
+`{stem}.attachments/` for a leaf), not a dotted `.attachments/`; and the quarantine flag is
+a plain `status` field — there is no `k_status` in this ontology. The adopt-sweep is also
+**interval-only, not "reactive+backstop"**: the change bus carries only vault entity events,
+so a directory outside the vault has no event source to react to.
 
 ## What we're testing (why Status is "Proposed", not "Accepted")
 

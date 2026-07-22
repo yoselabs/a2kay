@@ -454,6 +454,30 @@ class SyncSection(BaseModel):
     nudge: str | None = None  # set when the agent should prompt the user to synchronize
 
 
+class InboxFileLine(BaseModel):
+    """One adopted-but-unclassified file awaiting triage (attachment-inbox)."""
+
+    id: str
+    title: str
+    path: str
+    media_type: str | None = None
+    adopted_at: str | None = None
+
+
+class InboxSection(BaseModel):
+    """Files that arrived in the drop folder and still need classifying.
+
+    Surfaced at connect time so a new session can proactively ask ("3 new files
+    arrived since we last talked — want to categorize them?"). The sweep never
+    auto-links an adopted file to a real entity, so this prompt is the *only*
+    thing that moves one out of quarantine, alongside `validate_vault`'s check.
+    """
+
+    files: list[InboxFileLine] = []
+    shown: int = 0
+    total: int = 0
+
+
 class ConstitutionSection(BaseModel):
     """Ingestion-constitution spine for `intro` (ingestion-constitution).
 
@@ -516,6 +540,7 @@ class IntroResult(BaseModel):
     stats: StatsSection | None = None
     sync: SyncSection | None = None
     constitution: ConstitutionSection | None = None
+    inbox: InboxSection | None = None
 
 
 __all__ = [

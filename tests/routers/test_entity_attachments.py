@@ -1,9 +1,13 @@
 """Tests for entity.download over first-class raw attachments (entity-attachments).
 
 The ``upload`` verb is removed (ADR 0033): a raw attachment now rides in on
-``entity.create(file=..., attachment_name=...)`` and its body is filled by
-projection (attachment-projection), not an in-process upload stub. These tests
-cover the download path over that first-class attachment model.
+``entity.create(file_path=...)`` and its body is filled by projection
+(attachment-projection), not an in-process upload stub. These tests cover the
+download path over that first-class attachment model.
+
+The inline ``file: bytes`` param these tests originally drove is gone
+(attachment-ingestion §1) — ``_drop`` writes the fixture bytes to a real file so
+the server-reads-a-path ingress is what is exercised.
 """
 
 from __future__ import annotations
@@ -40,6 +44,18 @@ def _run(coro):
     return asyncio.run(coro)
 
 
+def _drop(tmp_path: Path, name: str, data: bytes) -> str:
+    """Write ``data`` to a real file named ``name`` and return its path.
+
+    Bytes now reach the vault only via a path the server reads itself, so fixtures
+    that used to be passed inline are staged on disk first.
+    """
+    p = tmp_path / "_ingest" / name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(data)
+    return str(p)
+
+
 def _xlsx_bytes(tmp_path: Path) -> bytes:
     wb = Workbook()
     ws = wb.active
@@ -63,8 +79,7 @@ def test_create_with_inline_attachment_stores_it(tmp_path: Path) -> None:
             id_="136",
             slug="a2kay",
             frontmatter={"title": "a2kay"},
-            file=data,
-            attachment_name="estimate.xlsx",
+            file_path=_drop(tmp_path, "estimate.xlsx", data),
         ),
     )
     stored = layout.vault_root / "Projects" / "136-a2kay" / "attachments" / "estimate.xlsx"
@@ -81,8 +96,7 @@ def test_download_returns_bytes(tmp_path: Path) -> None:
             id_="136",
             slug="a2kay",
             frontmatter={"title": "a2kay"},
-            file=data,
-            attachment_name="estimate.xlsx",
+            file_path=_drop(tmp_path, "estimate.xlsx", data),
         ),
     )
     out = _run(router.download(type_="project", id_="136", name="estimate.xlsx"))
@@ -117,8 +131,7 @@ def test_create_projecting_kind_with_source_attachment_marks_pending(tmp_path: P
             slug="deck",
             parent="136",
             frontmatter={"parent": "136", "title": "Deck"},
-            file=_html_bytes(),
-            attachment_name="deck.html",
+            file_path=_drop(tmp_path, "deck.html", _html_bytes()),
             attachment_role="source",
         ),
     )
@@ -137,8 +150,7 @@ def test_non_projecting_kind_attachment_gets_no_status(tmp_path: Path) -> None:
             id_="136",
             slug="a2kay",
             frontmatter={"title": "a2kay"},
-            file=_html_bytes(),
-            attachment_name="deck.html",
+            file_path=_drop(tmp_path, "deck.html", _html_bytes()),
             attachment_role="source",
         ),
     )
@@ -155,8 +167,7 @@ def test_update_without_new_attachment_does_not_remark_pending(tmp_path: Path) -
             slug="deck",
             parent="136",
             frontmatter={"parent": "136", "title": "Deck"},
-            file=_html_bytes(),
-            attachment_name="deck.html",
+            file_path=_drop(tmp_path, "deck.html", _html_bytes()),
             attachment_role="source",
         ),
     )
@@ -177,8 +188,7 @@ def test_update_with_new_source_attachment_remarks_pending(tmp_path: Path) -> No
             slug="deck",
             parent="136",
             frontmatter={"parent": "136", "title": "Deck"},
-            file=_html_bytes(),
-            attachment_name="deck.html",
+            file_path=_drop(tmp_path, "deck.html", _html_bytes()),
             attachment_role="source",
         ),
     )
@@ -188,8 +198,7 @@ def test_update_with_new_source_attachment_remarks_pending(tmp_path: Path) -> No
         router.update(
             type_="artifact",
             id_="deck",
-            file=b"<html><body>v2</body></html>",
-            attachment_name="deck-v2.html",
+            file_path=_drop(tmp_path, "deck-v2.html", b"<html><body>v2</body></html>"),
             attachment_role="source",
         ),
     )

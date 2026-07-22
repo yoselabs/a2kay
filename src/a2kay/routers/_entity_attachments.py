@@ -8,6 +8,13 @@ entity's own directory, record ``{name, media_type, size, role}`` in its
 ``AttachmentHelpers`` is a mixin: it relies on the attributes/methods the
 concrete ``EntityRouter`` provides (``_vault``, ``_search_update``), declared
 below for typing.
+
+Bytes enter only by a path the server reads itself (``_read_ingest_file``, fed by
+``create``/``update``'s ``file_path``) or by an internal caller handing ``_attach``
+bytes directly (the drop-directory adopt-sweep). There is no public inline-bytes
+ingress: an LLM caller cannot produce raw bytes, and the old ``file: bytes`` param
+silently UTF-8-encoded a path string and stored it as the file's content
+(attachment-ingestion §1, ADR 0034 clause 5).
 """
 
 from __future__ import annotations
@@ -25,10 +32,15 @@ from a2kay.core.typed_errors import AttachmentTooLargeError, NoAttachmentError, 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-# Size cap: the vault's real sidecars run to ~155 MB call recordings; 100 MiB is a
-# permissive-but-finite default (a single list to widen). A payload exceeding this
-# fails `attachment_too_large` before any byte is written.
-_MAX_ATTACHMENT_BYTES: int = 100 * 1024 * 1024
+# On-disk store cap. The vault's real sidecars run to ~155 MB call recordings and
+# genome VCFs, which the previous 100 MiB cap refused outright — so 1 GiB, permissive
+# but finite (attachment-ingestion §7 / design D10). A payload exceeding this fails
+# `attachment_too_large` before any byte is written.
+#
+# Distinct from `WIRE_BYTES_LIMIT` (1 MiB) and deliberately so: this governs what may
+# land on disk, the wire ceiling what may cross the MCP wire. An attachment between
+# the two still stores fine and simply refuses to stream, returning a resource_link.
+_MAX_ATTACHMENT_BYTES: int = 1024 * 1024 * 1024
 
 # Media-type allowlist. Permissive for the KB's real types (audio, images, pdf,
 # office docs, text, json) — everything else is refused `attachment_type_not_allowed`.
@@ -78,16 +90,35 @@ class AttachmentHelpers:
         _existing_path: Callable[[str, str], Path]
 
     @staticmethod
-    def _require_attachment_name(*, file: bytes | None, attachment_name: str | None) -> None:
-        """Reject an inline ``file`` with no ``attachment_name`` (and vice versa).
+    def _read_ingest_file(file_path: str) -> tuple[bytes, str]:
+        """Read a local file for ingest; return ``(bytes, default_attachment_name)``.
 
-        Both are optional and default-absent; supplying only one is a caller error
-        (there is no name to store the bytes under, or a name with no bytes)."""
-        if (file is None) != (attachment_name is None):
+        Both guards fire BEFORE the file is opened, which is the whole point
+        (attachment-ingestion §2 / design D3):
+
+        * ``is_file()`` — a directory, a FIFO, or a device node is refused
+          ``attachment_not_a_file``. Reading a FIFO would block the server forever.
+        * ``stat().st_size`` — over the store cap is refused ``attachment_too_large``
+          without the bytes ever entering memory. ``_attach``'s ``len(file)`` check
+          stays as a belt-and-braces guard for the internal callers that hand it
+          bytes directly (the adopt-sweep), but it is far too late for a 20 GB path.
+
+        The returned default name is the path's basename; the caller may override it
+        with an explicit ``attachment_name``. Both are then sanitized by ``_attach``.
+        """
+        src = Path(file_path)
+        if not src.is_file():
             raise ValidationError(
-                "file and attachment_name must be supplied together",
-                details={"reason": "invalid_attachment_name"},
+                f"attachment_not_a_file: {file_path}",
+                details={"reason": "attachment_not_a_file"},
             )
+        size = src.stat().st_size
+        if size > _MAX_ATTACHMENT_BYTES:
+            raise ValidationError(
+                f"attachment_too_large: {size} > {_MAX_ATTACHMENT_BYTES}",
+                details={"reason": "attachment_too_large"},
+            )
+        return src.read_bytes(), src.name
 
     def _attachments_dir(self, entity_path: Path) -> Path:
         """Directory that holds an entity's raw attachments (D-1).
@@ -128,7 +159,18 @@ class AttachmentHelpers:
 
         doc = frontmatter_io.read(entity_path)
         entries = list(doc.frontmatter.get("attachments") or [])
-        entries.append({"name": name, "media_type": resolved_media_type, "size": len(file), "role": role})
+        entry = {"name": name, "media_type": resolved_media_type, "size": len(file), "role": role}
+        # Upsert by name, in place. Appending blindly poisons the entity: a second
+        # entry under one name makes `_select_attachment` see two candidates, so every
+        # name-less `download` afterwards fails `ambiguous_attachment`. Idempotent
+        # re-ingest is also a precondition for the adopt-sweep, which re-sees each
+        # file on every tick.
+        for i, existing in enumerate(entries):
+            if str(existing.get("name") or "") == name:
+                entries[i] = entry
+                break
+        else:
+            entries.append(entry)
         new_fm = {**doc.frontmatter, "attachments": entries}
         frontmatter_io.write(entity_path, Document(frontmatter=new_fm, body=doc.body))
         self._search_update(changed=[str(entity_path.relative_to(self._vault))])

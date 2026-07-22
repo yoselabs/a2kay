@@ -48,6 +48,18 @@ def _run(coro):
     return asyncio.run(coro)
 
 
+def _drop(tmp_path: Path, name: str, data: bytes) -> str:
+    """Stage ``data`` as a real file named ``name``; return its path for ``file_path``.
+
+    Bytes reach the vault only via a path the server reads itself — the inline
+    ``file: bytes`` param is gone (attachment-ingestion §1).
+    """
+    p = tmp_path / "_ingest" / name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(data)
+    return str(p)
+
+
 # --- field-keying -----------------------------------------------------------
 
 
@@ -96,8 +108,8 @@ def test_attachments_enricher_is_a_valid_enricher() -> None:
 def test_read_entity_with_attachments_reports_meta(tmp_path: Path) -> None:
     router, _layout, _graph = _setup(tmp_path)
     _run(router.create(type_="project", id_="c1", slug="call", frontmatter={"title": "Call"}))
-    _run(router.update(type_="project", id_="c1", file=b"MIC", attachment_name="mic.wav"))
-    _run(router.update(type_="project", id_="c1", file=b"SYS", attachment_name="system.wav"))
+    _run(router.update(type_="project", id_="c1", file_path=_drop(tmp_path, "mic.wav", b"MIC")))
+    _run(router.update(type_="project", id_="c1", file_path=_drop(tmp_path, "system.wav", b"SYS")))
     read = _run(router.read(type_="project", id_="c1"))
     meta = read.meta["attachments"]
     assert meta["count"] == 2
