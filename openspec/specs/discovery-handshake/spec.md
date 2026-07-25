@@ -32,14 +32,20 @@ introduce new persisted state. The default section taxonomy SHALL be: `copilot`
 (from `.a2kay/prompt.md`), `user` (from `Profile/me.md` plus
 `Profile/me.distilled.md` when present), `memory` (recently-touched entities /
 active focus), `skills` (the `.a2kay/skills/` index), `ontology` (each
-registered type as a routing line), `stats` (node count per type and total
-broken_refs), and `constitution` (the ingestion constitution's `global` rules
-plus the list of its non-`global` scope headings, from `.a2kay/constitution.md`).
+registered type as a routing line), `stats` (node count per **non-empty** type
+and total broken_refs), and `constitution` (the ingestion constitution's
+`global` rules plus the list of its non-`global` scope headings, from
+`.a2kay/constitution.md`).
 
 The `where_to_look` section SHALL NOT appear in the default L0 manifest — each
 type's location rides on its `ontology` entry instead — but SHALL be assembled
 when named explicitly in `sections` or when `detail` is set, so no caller that
 depends on it loses it.
+
+The `stats.per_type` list SHALL include only kinds with a non-zero node count;
+`nodes_total` still counts every node. A registered-but-unused kind is already
+visible in the `ontology` menu, so a `count: 0` row adds bytes without adding
+information.
 
 When `sections` is provided, only the named sections SHALL be assembled. When
 `.a2kay/constitution.md` is absent, the `constitution` section SHALL be null (a
@@ -74,6 +80,7 @@ missing constitution is not an error).
 - **WHEN** the graph holds N nodes and B broken references
 - **THEN** `stats` reports per-type node counts summing to N
 - **AND** `stats` reports a broken_refs total of B
+- **AND** `stats.per_type` contains no row whose count is zero
 
 #### Scenario: constitution section carries the global rules and the scope spine
 
