@@ -133,7 +133,7 @@ class MetaRouter(verb.Router):
         if "where_to_look" in wanted and (detail or sections is not None):
             result.where_to_look = discovery.where_to_look_section(self._ontology)
         if "stats" in wanted:
-            result.stats = discovery.stats_section(self._ontology, self._graph)
+            result.stats = discovery.stats_section(self._graph)
         if "sync" in wanted:
             result.sync = discovery.sync_section(self._layout)
         if "constitution" in wanted:

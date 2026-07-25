@@ -216,9 +216,14 @@ def verification_section(graph: GraphStore, *, max_entities: int = 5, detail: bo
     return VerificationSection(proposals=lines, shown=len(lines), total=total)
 
 
-def stats_section(ontology: OntologyStore, graph: GraphStore) -> StatsSection:
+def stats_section(graph: GraphStore) -> StatsSection:
+    # Only kinds actually present (lean-stats-nonzero): counting straight off the nodes,
+    # rather than seeding every registered kind at zero, is what drops the unused kinds.
+    # A registered-but-unused kind is already in the `ontology` menu, so a `count: 0` row
+    # is bytes without information — it was `stats`' whole L0 weight on a fresh vault.
+    # `nodes_total` still counts every node.
     nodes = graph.all_nodes()
-    counts: dict[str, int] = dict.fromkeys(ontology.names(), 0)
+    counts: dict[str, int] = {}
     for n in nodes:
         counts[n.type] = counts.get(n.type, 0) + 1
     per_type = [TypeCount(type=k, count=c) for k, c in sorted(counts.items())]

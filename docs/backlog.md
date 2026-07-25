@@ -91,12 +91,12 @@ is forward work, and it clusters into three tracks:
   attributes a regression instead of absorbing it. Next real conversation is at roughly
   30 kinds: a menu that pages, or that scopes to the kinds a vault actually uses.
 
-- **Trim `stats.per_type` to non-zero kinds** (from lean-l0-ontology, 2026-07-23).
-  `stats` is now the second-largest L0 section (584 chars) because `per_type` lists every
-  registered kind, including the 18 sitting at `count: 0` on a fresh vault. Reporting only
-  non-zero kinds plus the total would cut most of that and is strictly better information
-  — a cold agent learns what the vault *has*, not what it could have. Small, and the next
-  obvious lever if the budget tightens again.
+- **Trim `stats.per_type` to non-zero kinds — DONE (2026-07-25, `lean-stats-nonzero`).**
+  `stats` reported a `count: 0` row for every registered-but-unused kind, so on a fresh
+  vault it was 18 lines of zeros — 584 chars, the 2nd-largest L0 section. Now reports only
+  present kinds. Empty-vault manifest 4686 → 4149 (stats 584 → 47); `nodes_total` and the
+  sum invariant unchanged. A registered-but-unused kind is already in the `ontology` menu,
+  so this is fewer bytes *and* better information.
 
 - **a2kit MCP-result `_meta` emit hook** (substrate, from surface-hardening F1).
   a2kit 0.49.2 exposes **no hook** for a verb to attach an MCP-result `_meta`

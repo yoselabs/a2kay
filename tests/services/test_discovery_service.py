@@ -173,12 +173,34 @@ def test_where_to_look_derives_location(tmp_path: Path) -> None:
 
 
 def test_stats_counts_sum_to_node_total(tmp_path: Path) -> None:
-    _l, ontology, graph, entity = _setup(tmp_path)
+    _l, _o, graph, entity = _setup(tmp_path)
     _run(entity.create(type_="project", id_="1", slug="p", frontmatter={"title": "P"}))
-    section = discovery.stats_section(ontology, graph)
+    section = discovery.stats_section(graph)
     assert section.nodes_total == len(graph.all_nodes())
     assert sum(kc.count for kc in section.per_type) == section.nodes_total
     assert section.broken_refs == len(graph.broken_refs())
+
+
+def test_stats_per_type_omits_zero_count_kinds(tmp_path: Path) -> None:
+    """A registered-but-unused kind is in the `ontology` menu already; a `count: 0`
+    row here is bytes without information (lean-stats-nonzero)."""
+    _l, ontology, graph, entity = _setup(tmp_path)
+    _run(entity.create(type_="project", id_="1", slug="p", frontmatter={"title": "P"}))
+    section = discovery.stats_section(graph)
+    # `project` plus the `timeline` it auto-emits on create — both are real nodes.
+    assert {kc.type for kc in section.per_type} == {"project", "timeline"}
+    assert all(kc.count > 0 for kc in section.per_type)
+    # The registered ontology has many more kinds than the two in use.
+    assert len(section.per_type) < len(ontology.names())
+    # nodes_total still counts every node, and the surviving rows still sum to it.
+    assert sum(kc.count for kc in section.per_type) == section.nodes_total
+
+
+def test_stats_empty_vault_reports_no_rows(tmp_path: Path) -> None:
+    _l, _o, graph, _e = _setup(tmp_path)
+    section = discovery.stats_section(graph)
+    assert section.per_type == []
+    assert section.nodes_total == 0
 
 
 # --- stub helper ------------------------------------------------------------
