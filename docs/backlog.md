@@ -58,13 +58,45 @@ is forward work, and it clusters into three tracks:
   from that arc remains open — the follow-ups it *generated* are below and are new work,
   not leftovers.
 
+- **Seed drift: a live vault never picks up IMPROVEMENTS to seeded files** (design gap,
+  Alex 2026-07-25). `install_bootstrap` copies every seed skip-if-exists, so a *new*
+  file (a new kind, a new job) reaches an existing vault, but a *changed* file
+  (a better constitution rule, an improved kind YAML or template) does not — the vault
+  keeps its old copy forever. The two ends we have today are "skip everything" (drift
+  accumulates silently) and `--force` "clobber everything" (destroys accrued/overridden
+  content, which is exactly what skip-if-exists exists to protect). There is no middle.
+  This is why the `source`-vs-`artifact` rule below has to be hand-copied.
+
+  Worth designing (not yet — deferred): a **dry-run reconcile surface** mirroring the
+  `extract-shared-sources` / migration-writer pattern. It diffs each shipped seed against
+  the live file and reports what the seed *adds* that the vault lacks — for the
+  constitution, at `##`-scope and bullet granularity — letting the operator apply
+  selectively rather than all-or-nothing. Could surface as a `validate_vault` finding
+  ("seed drift: N shipped rules absent since this vault was seeded") plus an
+  `admin.reconcile_seeds` verb. The install marker already records the pack chain; adding
+  a per-file seed hash would make drift detectable without a full diff. Generalizes
+  beyond the constitution to ontology and templates — the constitution is just the
+  sharpest case because its rules are the thing the software most actively improves.
+  Note this may also feed the "constitution as vault data vs software artifact" question:
+  if rules increasingly ship from the pack, is the vault the right home for all of them,
+  or only for the vault-specific accruals?
+
 - **Land the `source`-vs-`artifact` rule in the LIVE K vault** (human-gated, from
-  source-vs-artifact-authoring-rule). The rule now ships in the kernel constitution seed,
-  so every new vault gets it — but the seed is skip-if-exists by design (it must never
-  clobber an accrued constitution), so the real vault will **not** pick it up. Copy the
-  `## strength` section from `bootstrap/packs/kernel/constitution.md` into the live
-  `.a2kay/constitution.md` by hand. Until that happens the guidance reaches no real write
-  path, and `migrate-researches-projects` is the change that will feel it first.
+  source-vs-artifact-authoring-rule). The rule ships in the kernel constitution seed, so
+  every new vault gets it — but per the seed-drift item above, an existing vault will
+  **not** pick it up. Copy the `## strength` section from
+  `bootstrap/packs/kernel/constitution.md` into the live `.a2kay/constitution.md` by hand
+  (append it if the file exists; if the vault has no constitution at all, the seed lands
+  on the next install as a new file and no hand-copy is needed). Until then the guidance
+  reaches no real write path, and `migrate-researches-projects` is the change that will
+  feel it first.
+
+- **Daemon restart is manual, and deferred** (operational, 2026-07-25). The owner daemon
+  on `:8000` runs whatever build it last started; nothing auto-restarts it onto new code.
+  Restart drops attached sessions, so it stays a deliberate act (menu-bar Restart, or
+  `launchctl kickstart -k gui/$(id -u)/dev.a2kay.menubar`). Parked here so it is not
+  forgotten: until it happens, none of the shipped changes are live in the running
+  instance. Auto-reload-on-new-build is a possible future nicety, not a priority.
 
 - **Watch the evidence-proposal queue for noise** (from reactive-verification 6.1).
   Not yet answerable: the matcher has never run against the real vault, because the owner
