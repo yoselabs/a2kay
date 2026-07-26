@@ -501,6 +501,9 @@ class InboxFileLine(BaseModel):
     path: str
     media_type: str | None = None
     adopted_at: str | None = None
+    # The drop-folder path this file was adopted from — the owner's receipt for what has
+    # been captured and is safe to clear from the folder. Null for older adoptions.
+    origin_path: str | None = None
 
 
 class InboxSection(BaseModel):

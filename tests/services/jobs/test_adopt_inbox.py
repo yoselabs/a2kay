@@ -20,6 +20,7 @@ from a2kay.bootstrap.install import install_bootstrap
 from a2kay.bootstrap.jobs import adopt_inbox
 from a2kay.core import frontmatter_io
 from a2kay.core.audit_middleware import AuditEmitter
+from a2kay.core.inbox import unlinked_inbox_files
 from a2kay.core.layout import VaultLayout
 from a2kay.routers._entity_attachments import _MAX_ATTACHMENT_BYTES
 from a2kay.routers.entity import EntityRouter
@@ -157,6 +158,12 @@ def test_adoption_quarantines_the_file_and_touches_nothing_else(tmp_path: Path, 
     assert fm["origin_path"] == str(src)
     assert fm["sha256"] and len(fm["sha256"]) == 64
     assert fm["adopted_at"]
+
+    # The receipt contract crosses a boundary: the sweep WRITES `origin_path`, the triage
+    # scan READS it (inbox-adoption-receipt). Pin the exact key here so a rename on either
+    # side can't leave both unit halves green while the chain is broken.
+    (entry,) = unlinked_inbox_files(w.vault)
+    assert entry.origin_path == str(src)
 
     # The bytes rode in as the entity's attachment.
     stored = files[0].parent / f"{files[0].stem}.attachments" / "KDL-panel.pdf"

@@ -35,9 +35,12 @@ class _World:
         self.meta = meta
         self.graph_router = graph_router
 
-    def add_inbox_file(self, slug: str, *, title: str, status: str = "unlinked", adopted_at: str, media_type: str) -> Path:
+    def add_inbox_file(
+        self, slug: str, *, title: str, status: str = "unlinked", adopted_at: str, media_type: str, origin_path: str | None = None
+    ) -> Path:
         p = self.layout.vault_root / "Inbox" / "files" / f"{slug}.md"
         p.parent.mkdir(parents=True, exist_ok=True)
+        origin_line = f"origin_path: '{origin_path}'\n" if origin_path is not None else ""
         p.write_text(
             "---\n"
             "type: inbox_file\n"
@@ -45,6 +48,7 @@ class _World:
             f'title: "{title}"\n'
             f"status: {status}\n"
             f"adopted_at: '{adopted_at}'\n"
+            f"{origin_line}"
             "attachments:\n"
             f"  - name: {title}\n"
             f"    media_type: {media_type}\n"
@@ -104,6 +108,28 @@ def test_intro_lists_the_unlinked_files(tmp_path: Path) -> None:
     assert [f.title for f in section.files] == ["KDL-panel.pdf", "IMG_01.png", "genome.vcf"], "oldest adoption first"
     assert [f.media_type for f in section.files] == ["application/pdf", "image/png", "text/plain"]
     assert section.files[0].path == "Inbox/files/aaa-panel.md"
+
+
+def test_intro_pairs_each_file_with_its_origin_path(tmp_path: Path) -> None:
+    """The receipt: the section cross-references the drop folder (inbox-adoption-receipt)."""
+    w = _world(tmp_path)
+    w.add_inbox_file(
+        "aaa-panel",
+        title="KDL-panel.pdf",
+        adopted_at="2026-07-20T10:00:00+00:00",
+        media_type="application/pdf",
+        origin_path="/Users/robin/KInbox/KDL-panel.pdf",
+    )
+    (line,) = w.intro_inbox().files
+    assert line.origin_path == "/Users/robin/KInbox/KDL-panel.pdf"
+
+
+def test_intro_tolerates_an_adoption_with_no_origin(tmp_path: Path) -> None:
+    """Older adoptions predate origin_path — null, not an error."""
+    w = _world(tmp_path)
+    w.add_inbox_file("legacy", title="old.png", adopted_at="2026-07-20T10:00:00+00:00", media_type="image/png")
+    (line,) = w.intro_inbox().files
+    assert line.origin_path is None
 
 
 def test_intro_reports_total_beyond_the_shown_cap(tmp_path: Path) -> None:

@@ -38,6 +38,10 @@ class UnlinkedInboxFile:
     path: str
     media_type: str | None = None
     adopted_at: str | None = None
+    # The absolute path this file was adopted from in the drop folder (the sweep records
+    # it, never deletes the source). Surfaced as the owner's receipt — what to clear from
+    # the folder. Null for adoptions that predate the field.
+    origin_path: str | None = None
 
 
 def unlinked_inbox_files(vault_root: Path) -> list[UnlinkedInboxFile]:
@@ -67,6 +71,7 @@ def unlinked_inbox_files(vault_root: Path) -> list[UnlinkedInboxFile]:
                 path=str(md.relative_to(vault_root)),
                 media_type=first.get("media_type"),
                 adopted_at=str(fm["adopted_at"]) if fm.get("adopted_at") else None,
+                origin_path=str(fm["origin_path"]) if fm.get("origin_path") else None,
             ),
         )
     found.sort(key=lambda f: (f.adopted_at or "", f.id))

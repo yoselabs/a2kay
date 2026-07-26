@@ -185,7 +185,10 @@ def inbox_section(layout: VaultLayout, *, max_entities: int = 5) -> InboxSection
     """
     files = unlinked_inbox_files(layout.vault_root)
     shown = files[:max_entities]
-    lines = [InboxFileLine(id=f.id, title=f.title, path=f.path, media_type=f.media_type, adopted_at=f.adopted_at) for f in shown]
+    lines = [
+        InboxFileLine(id=f.id, title=f.title, path=f.path, media_type=f.media_type, adopted_at=f.adopted_at, origin_path=f.origin_path)
+        for f in shown
+    ]
     return InboxSection(files=lines, shown=len(lines), total=len(files))
 
 

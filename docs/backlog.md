@@ -98,6 +98,17 @@ is forward work, and it clusters into three tracks:
   forgotten: until it happens, none of the shipped changes are live in the running
   instance. Auto-reload-on-new-build is a possible future nicety, not a priority.
 
+- **Inbox adoption receipt — DONE (2026-07-26, `inbox-adoption-receipt`).** The drop
+  folder is a synced conveyor the owner is meant to clear, but adoption had no
+  acknowledgement. The `inbox_file` already stored `origin_path`; now the `intro` inbox
+  section surfaces it, so the pending list cross-references the folder — the owner sees
+  what was captured and is safe to delete. Covers pending files; a classified file leaving
+  the triage list is itself the "done" signal. A fuller *all-status* ledger (an
+  `admin.list_adopted_inbox` verb over linked + unlinked, for confirming the whole folder
+  is drained) stays a possible follow-up — not built, because the timing rule ("anything
+  older than a couple sweeps is captured") plus the pending receipt already answers the
+  practical question.
+
 - **Watch the evidence-proposal queue for noise** (from reactive-verification 6.1).
   Not yet answerable: the matcher has never run against the real vault, because the owner
   daemon has not been restarted onto this build. The knobs, if it turns out noisy, are
