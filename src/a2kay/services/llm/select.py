@@ -15,9 +15,10 @@ registry.yml ``llm:`` shape (all optional; default provider is claude-code-cli):
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import asyncio
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from anyllm import AnyLLMError, LLMAdapter, build_adapter
+from anyllm import AnyLLMError, build_adapter
 from anyllm.select import DEFAULT_PROVIDER
 from ruamel.yaml import YAML
 
@@ -25,6 +26,8 @@ from a2kay.core.typed_errors import LLMError, NoProviderError
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from anyllm import LLMProvider
 
 _yaml = YAML(typ="safe")
 
@@ -37,18 +40,52 @@ def _read_llm_config(registry_path: Path) -> dict:
     return dict(llm) if isinstance(llm, dict) else {}
 
 
-class _A2kayLLMAdapter:
-    """Wrap an `anyllm` adapter, translating ``AnyLLMError`` → a2kay ``LLMError``."""
+@runtime_checkable
+class LLMAdapter(Protocol):
+    """a2kay's own LLM seam type — the *sync* contract ``ctx.llm`` exposes to jobs.
 
-    def __init__(self, inner: LLMAdapter) -> None:
+    Previously this name was re-exported straight from `anyllm`. It is declared
+    here now because a2kay's seam is deliberately narrower than `anyllm`'s
+    provider protocol (sync, flat prompt, plain ``str``) and no longer coincides
+    with it: `anyllm` v0.2.0 went async + structured. Owning the type keeps the
+    job-facing contract stable across `anyllm` releases and keeps the sync/async
+    translation in exactly one place (:class:`_A2kayLLMAdapter`).
+    """
+
+    name: str
+
+    def complete(self, prompt: str, *, model: str | None = None) -> str:
+        """Complete ``prompt``. Raises a2kay's ``LLMError`` on provider failure."""
+        ...
+
+    def available(self) -> bool:
+        """Cheap probe: is this provider usable on this machine right now?"""
+        ...
+
+
+class _A2kayLLMAdapter:
+    """Wrap an `anyllm` provider, translating ``AnyLLMError`` → a2kay ``LLMError``.
+
+    Also the sync/async bridge. `anyllm` v0.2.0 replaced the sync
+    ``LLMAdapter.complete(prompt) -> str`` with an async
+    ``LLMProvider.complete(*, user, ...) -> Completion``. a2kay's job surface is
+    deliberately synchronous (jobs are plain sync functions run in a subprocess;
+    :mod:`a2kay.services.jobs.ctx` already drives async routers with
+    ``asyncio.run``), so the seam keeps the sync ``complete(prompt) -> str`` shape
+    every job and stub relies on and drives the coroutine here — the same
+    convention, one layer down.
+    """
+
+    def __init__(self, inner: LLMProvider) -> None:
         self._inner = inner
-        self.name = inner.name
+        self.name = str(inner.name)
 
     def complete(self, prompt: str, *, model: str | None = None) -> str:
         try:
-            return self._inner.complete(prompt, model=model)
+            completion = asyncio.run(self._inner.complete(user=prompt, model=model))
         except AnyLLMError as exc:
             raise LLMError(str(exc), retryable=exc.retryable, hint=exc.hint) from exc
+        return completion.text
 
     def available(self) -> bool:
         return self._inner.available()
@@ -65,4 +102,4 @@ def select_provider(registry_path: Path) -> LLMAdapter:
     return _A2kayLLMAdapter(inner)
 
 
-__all__ = ["select_provider"]
+__all__ = ["LLMAdapter", "select_provider"]

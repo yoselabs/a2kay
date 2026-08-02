@@ -12,7 +12,7 @@ from a2kay.services.llm import select_provider
 
 def test_select_provider_default_is_claude_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # no registry → default provider; force it "available"
-    monkeypatch.setattr("anyllm.claude_code_cli.shutil.which", lambda _n: "/usr/local/bin/claude")
+    monkeypatch.setattr("anyllm.providers.claude_code_cli.shutil.which", lambda _n: "/usr/local/bin/claude")
     adapter = select_provider(tmp_path / "registry.yml")
     assert adapter.name == "claude-code-cli"
 
@@ -26,6 +26,6 @@ def test_select_provider_unknown_translates_to_no_provider(tmp_path: Path) -> No
 
 
 def test_select_provider_unavailable_translates_to_no_provider(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("anyllm.claude_code_cli.shutil.which", lambda _n: None)
+    monkeypatch.setattr("anyllm.providers.claude_code_cli.shutil.which", lambda _n: None)
     with pytest.raises(NoProviderError):
         select_provider(tmp_path / "registry.yml")

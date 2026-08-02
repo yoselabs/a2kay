@@ -24,7 +24,14 @@ dependencies = [
     "rapidfuzz>=3.10,<4",
     "a2effect",
     "page-tsv",
-    "convert-md",
+    # `[documents]`, not bare: convert-md v0.3.0 moved every document engine
+    # (mammoth/markitdown/python-pptx/openpyxl/pymupdf4llm) behind this extra and kept
+    # only the light HTML path in its base deps. `services/projection.py` calls
+    # `convert()` on EVERY attachment and convert-md never raises — so a bare
+    # dependency does not fail loudly, it degrades: every PDF/docx/pptx/xlsx
+    # attachment lands as `fidelity="failed"` with an "<engine> unavailable" warning.
+    # The extra IS the attachment-projection capability, not an optimization.
+    "convert-md[documents]",
     "anyllm",
     "anyembed",
     "git-porcelain",
@@ -62,6 +69,12 @@ dev = [
     # enforces a2kay's own layering (core < services < routers < app). See
     # `[tool.importlinter]`.
     "import-linter>=2.0,<3",
+    # Fixture builders, declared explicitly. `tests/routers/test_entity_attachments.py`
+    # writes real .xlsx/.docx/.pptx to exercise the projection path; it used to reach
+    # these through convert-md's transitive closure, which silently stopped delivering
+    # them when v0.3.0 moved the engines behind `[documents]`. A test dependency the
+    # test itself does not declare is a dependency nobody owns.
+    "openpyxl>=3.1.5,<4",
 ]
 
 [build-system]
@@ -87,8 +100,8 @@ override-dependencies = ["typer>=0.25,<1"]
 a2effect = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/a2effect", tag = "a2effect-v0.1.0" }
 page-tsv = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/page-tsv", tag = "page-tsv-v0.1.0" }
 lean-wire = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/lean-wire", tag = "lean-wire-v0.1.0" }
-convert-md = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/convert-md", tag = "convert-md-v0.1.0" }
-anyllm = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/anyllm", tag = "anyllm-v0.1.0" }
+convert-md = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/convert-md", tag = "convert-md-v0.9.0" }
+anyllm = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/anyllm", tag = "anyllm-v0.6.0" }
 anyembed = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/anyembed", tag = "anyembed-v0.1.0" }
 git-porcelain = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/git-porcelain", tag = "git-porcelain-v0.1.0" }
 atomic-io = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/atomic-io", tag = "atomic-io-v0.1.0" }
