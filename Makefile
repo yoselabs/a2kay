@@ -78,3 +78,27 @@ fixture-vault:
 	@echo "Serve it fully isolated (own sidecars + lock under $(CFG)):"
 	@echo "  cd $(DEST) && A2KAY_CONFIG_HOME=$(abspath $(CFG)) uv run python -m a2kay serve"
 	@echo "Sidecars build cold from the copied markdown on first serve."
+
+guard:
+	@g=tools/hooks/forbid-local-shelf-source.py; \
+	 [ -f "$$g" ] || g="$${SHELF_HOME:-../shelf}/tools/hooks/forbid-local-shelf-source.py"; \
+	 [ -f "$$g" ] || g="$$HOME/Workspaces/shelf/tools/hooks/forbid-local-shelf-source.py"; \
+	 if [ -f "$$g" ]; then python3 "$$g" --committed; \
+	 else echo "guard: shelf clone not found (set SHELF_HOME) -- CANNOT VERIFY, not a pass" >&2; exit 2; fi
+
+spell:
+	uv run codespell packages tests tools docs catalog use-cases ledger README.md AGENTS.md CLAUDE.md
+
+# dependency hygiene per package (unused / missing / transitive). deptry reads each
+# package's own pyproject from its dir; --known-first-party (the src import name)
+# silences the src-layout self-import DEP003 noise.
+deps:
+	@for p in packages/*/; do \
+	  imp=$$(ls "$$p/src"); \
+	  echo "-- deptry $$p (first-party: $$imp)"; \
+	  ( cd "$$p" && uv run deptry . --known-first-party "$$imp" ) || exit 1; \
+	done
+
+# tests with coverage; the floor guards against REGRESSION (set just below current).
+# Substrate adapters (docling/torch/subprocess) are legitimately hard to unit-test,
+# so the floor is a rot-guard, not a vanity number. Raise it as coverage climbs.

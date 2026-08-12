@@ -105,7 +105,6 @@ Never hit GitHub to start a session or to write code — only to clone (once) or
 adopt/promote (a lazy `git pull` at that checkpoint). Never commit a local `path=`/editable shelf
 source (the commit guard blocks it).
 <!-- END SHELF RESOLVER BLOCK -->
-
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:970c3bf2 -->
 ## Beads Issue Tracker
 

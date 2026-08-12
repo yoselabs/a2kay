@@ -200,3 +200,23 @@ name = "desktop shell stays optional: the serve spine never imports the menu-bar
 type = "forbidden"
 source_modules = ["a2kay.core", "a2kay.routers", "a2kay.serve", "a2kay.__main__", "a2kay.owner_daemon", "a2kay.owner_login_item"]
 forbidden_modules = ["a2kay.menubar"]
+
+[tool.codespell]
+# bench/corpus (source PDFs, binary) + bench/outputs (raw engine output, incl.
+# scanned-page OCR text) are generated/fixture data, not authored content —
+# real typos there are the engines' problem, not this repo's.
+#
+# tests/fixtures/*.html likewise: those are pages CAPTURED VERBATIM from live
+# sites. Editing one to satisfy a spellchecker would make it a hand-written
+# approximation — the precise defect dom-schema exists to prevent — so the
+# fixture is authoritative and the linter yields to it, never the reverse.
+skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,docs/thoughts/*,packages/*/bench/corpus/*,packages/*/bench/outputs/*,packages/*/tests/fixtures/*.html"
+# doctrine/glossary coinages the dictionary flags but we mean on purpose.
+ignore-words-list = "wins,ontology,noqa,crate,ba,te,alls"
+check-filenames = ""
+
+# deptry is configured PER PACKAGE (it reads each package's own pyproject when run
+# from that dir) and invoked via `make deps` with `--known-first-party`. No root
+# [tool.deptry] block: it would never be read from the package working directory.
+
+# ── coverage — measured on every `make test`; floor enforced (no silent rot) ───

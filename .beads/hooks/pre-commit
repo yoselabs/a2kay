@@ -1,11 +1,12 @@
 #!/bin/sh
-# shelf-guard (no-local-shelf-source) — managed by the shelf installer; safe to re-run.
+# shelf-guard (no-local-shelf-source) BEGIN — managed by the shelf installer; safe to re-run.
 SHELF="${SHELF_HOME:-../shelf}"
 [ -d "$SHELF" ] || SHELF="$HOME/Workspaces/shelf"
 GUARD="$SHELF/tools/hooks/forbid-local-shelf-source.py"
-[ -f "$GUARD" ] && exec python3 "$GUARD"
-exit 0   # guard unavailable (shelf not cloned) -> do not block
-
+if [ -f "$GUARD" ]; then
+  python3 "$GUARD" || exit 1
+fi
+# shelf-guard (no-local-shelf-source) END
 # --- BEGIN BEADS INTEGRATION v1.1.2 ---
 # This section is managed by beads. Do not remove these markers.
 if command -v bd >/dev/null 2>&1; then
