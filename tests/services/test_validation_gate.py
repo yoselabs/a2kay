@@ -100,8 +100,9 @@ def test_gate_drops_warn_only_node(tmp_path: Path) -> None:
 
 
 def test_gate_warn_severity_never_returned(tmp_path: Path) -> None:
-    # A note type WITHOUT the block escalation: a missing title is warn-only, so the
-    # gate must return nothing even though validate_entity reports a warning.
+    # A note type that RELAXES required_field to warn (the default is block since
+    # 2026-08-31): a missing title is warn-only, so the gate must return nothing
+    # even though validate_entity reports a warning.
     vault = tmp_path / "vault"
     _write_note(vault, "Notes/warn.md", title=None)
     svc = ValidationService(baseline_path=vault / ".a2kay" / "validation-baseline.yml")
@@ -110,6 +111,7 @@ def test_gate_warn_severity_never_returned(tmp_path: Path) -> None:
             name="note",
             file_pattern="Notes/{slug}.md",
             fields=(FieldSpec(name="title", type="string", required=True),),
+            validation_overrides={"required_field": "warn"},
         )
     )
     assert svc.gate(["Notes/warn.md"], vault_root=vault) == []

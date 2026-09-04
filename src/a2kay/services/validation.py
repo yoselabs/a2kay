@@ -31,11 +31,40 @@ from a2kay.core.field_schema import field_schema, format_checker
 from a2kay.core.links import iter_body_wikilinks
 from a2kay.core.schema import CheckName, EntityType, Severity, infer_shape
 
+# What a kind PROMISES is enforced; what the vault has not caught up to is warned.
+# Everything here was "warn" until 2026-08-31, which made the ontology advisory:
+# an entity could violate its own kind and still be written (R186#C4). Measured
+# before flipping — `graph validate_vault` over K's 6.6k documents reported 0
+# broken refs and 0 schema findings against all 10 registered kinds, so turning
+# these two to "block" needed no backfill.
 DEFAULT_SEVERITY: dict[CheckName, Severity] = {
-    "required_field": "warn",
+    # A kind declares a field required; writing an entity without it is the
+    # ontology being wrong about its own data. Block.
+    "required_field": "block",
+    # Deliberately NOT blocking, each for its own reason:
+    #   required_relation
+    #                 — BLOCKED ON on_create_emit ORDERING, not on principle.
+    #                   `project` requires a `timeline` relation whose target is
+    #                   the companion `on_create_emit` produces, and the parent is
+    #                   validated before that companion exists — so blocking makes
+    #                   `entity.create` reject every kind that emits its own
+    #                   required target (measured 2026-08-31: 135 test failures,
+    #                   all of this shape). Blocking this needs the emit to be part
+    #                   of the same transaction as the parent write. Until then the
+    #                   check stays advisory and `graph validate_vault` is where it
+    #                   is caught.
+    #   type_coerce   — coercion already succeeded; the value is usable.
+    #   broken_ref    — a [[wikilink]] to an entity that does not exist yet is a
+    #                   supported authoring flow; `resolve_pending` promotes the
+    #                   edge when the target appears. Blocking forbids forward
+    #                   references, which is how notes actually get written.
+    #   schema_drift  — this fires when a kind changed under existing entities,
+    #                   i.e. exactly the migration case, and also on unknown
+    #                   types during bootstrap. Blocking would make a vault
+    #                   unwritable after any kind edit, until a migrator exists.
+    "required_relation": "warn",
     "type_coerce": "warn",
     "broken_ref": "warn",
-    "required_relation": "warn",
     "schema_drift": "warn",
     "frontmatter_parse": "block",  # always block, per spec
     "id_mismatch": "warn",  # path vs frontmatter id disagreement (ADR 0026); ratchet posture

@@ -284,13 +284,18 @@ def test_create_source_lands_top_level(tmp_path: Path) -> None:
     assert out.uri == "kay://entity/source/17"
 
 
-def test_create_source_missing_title_warns(tmp_path: Path) -> None:
-    """Missing required `title` is a warn-severity `required_field` finding (project-wide
-    required-field behavior — validate_entity, not a raised ValidationError)."""
+def test_create_source_missing_title_blocks(tmp_path: Path) -> None:
+    """Missing required `title` is a block-severity `required_field` finding.
+
+    Default flipped from warn to block 2026-08-31 (R186#C4): a kind that declares
+    a field required now means it. Still reported through validate_entity rather
+    than a raised ValidationError.
+    """
     _, _, ontology = _setup(tmp_path)
     validation = ValidationService(schemas=ontology.schemas)
     result = validation.validate_entity("source", {"id": "18"}, body="")
     checks = [w.check for w in result.warnings] + [e.check for e in result.errors]
     assert "required_field" in checks
-    reasons = [w.reason for w in result.warnings if w.check == "required_field"]
+    assert result.severity == "block"
+    reasons = [e.reason for e in result.errors if e.check == "required_field"]
     assert any("title" in r for r in reasons)

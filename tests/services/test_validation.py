@@ -35,21 +35,24 @@ def test_validate_entity_ok_when_all_required_present() -> None:
     assert res.severity is None
 
 
-def test_missing_required_field_warns_by_default() -> None:
+def test_missing_required_field_blocks_by_default() -> None:
+    """A kind that declares a field required means it (R186#C4, flipped 2026-08-31)."""
     svc = ValidationService()
     svc.register(_project_schema())
     res = svc.validate_entity("project", {"id": "p1", "timeline": "t1"}, body="")
-    assert res.severity == "warn"
-    assert Finding(check="required_field", reason="missing:title") in res.warnings
-    assert res.errors == ()
-
-
-def test_per_type_override_escalates_required_field_to_block() -> None:
-    svc = ValidationService()
-    svc.register(_project_schema(required_field="block"))
-    res = svc.validate_entity("project", {"id": "p1", "timeline": "t1"}, body="")
     assert res.severity == "block"
-    assert any(e.check == "required_field" for e in res.errors)
+    assert Finding(check="required_field", reason="missing:title") in res.errors
+    assert res.warnings == ()
+
+
+def test_per_type_override_relaxes_required_field_to_warn() -> None:
+    """A kind can still opt out — scratch kinds should not be unwritable."""
+    svc = ValidationService()
+    svc.register(_project_schema(required_field="warn"))
+    res = svc.validate_entity("project", {"id": "p1", "timeline": "t1"}, body="")
+    assert res.severity == "warn"
+    assert any(w.check == "required_field" for w in res.warnings)
+    assert res.errors == ()
 
 
 def test_missing_required_relation_warns() -> None:
