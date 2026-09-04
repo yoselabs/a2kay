@@ -67,3 +67,13 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 - Do not commit or push without clear authority from the active profile or the current user request.
 - If a required sync or push is blocked, stop and report the exact command and error.
 <!-- END BEADS INTEGRATION -->
+
+## Agent skills
+
+### Issue tracker
+
+Beads (`bd`) — the repo's own tracker. GitHub Issues are not used for task tracking. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context: `docs/glossary.md` carries the vocabulary, `docs/adr/` the decisions, `openspec/specs/` the behavior specs. See `docs/agents/domain.md`.
