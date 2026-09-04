@@ -239,3 +239,55 @@ def test_top_level_archive_folder_not_indexed(tmp_path: Path) -> None:
     lex = store.lex("quokkawomp", 10)
     assert lex == []
     store.close()
+
+
+# --- deferred FTS rebuild (R186#C5) -----------------------------------------
+
+
+def test_update_file_defers_the_fts_rebuild(tmp_path: Path) -> None:
+    """A write marks BM25 stale instead of rebuilding it.
+
+    The rebuild is O(corpus) — measured at 3.2s over K's ~6k documents — so
+    paying it per write made a migration batch quadratic. `lex` pays it once.
+    """
+    v = _vault(tmp_path)
+    store = SearchStore.open(tmp_path / "search.duckdb")
+    store.build(v, _schemas())
+    assert store._fts_is_dirty() is False
+    (v / "note.md").write_text("# Misc\nrare token wibblewob.\n", encoding="utf-8")
+    store.update_file(v, "note.md", _schemas())
+    assert store._fts_is_dirty() is True  # deferred, not rebuilt
+    store.lex("wibblewob", 10)
+    assert store._fts_is_dirty() is False  # the read paid for it
+    store.close()
+
+
+def test_deferred_rebuild_survives_a_reopen(tmp_path: Path) -> None:
+    """The stale marker is a row in the db, not instance state.
+
+    A crash between the write and the next read must not leave a stale BM25
+    index looking fresh.
+    """
+    v = _vault(tmp_path)
+    store = SearchStore.open(tmp_path / "search.duckdb")
+    store.build(v, _schemas())
+    (v / "note.md").write_text("# Misc\nrare token wibblewob.\n", encoding="utf-8")
+    store.update_file(v, "note.md", _schemas())
+    store.close()  # simulate the process dying before any search
+
+    reopened = SearchStore.open(tmp_path / "search.duckdb")
+    assert reopened._fts_is_dirty() is True
+    lex = reopened.lex("wibblewob", 10)
+    assert {reopened.chunk(cid)["file"] for cid, _ in lex} == {"note.md"}
+    reopened.close()
+
+
+def test_remove_file_keeps_lex_fresh_through_the_deferred_path(tmp_path: Path) -> None:
+    v = _vault(tmp_path)
+    store = SearchStore.open(tmp_path / "search.duckdb")
+    store.build(v, _schemas())
+    store.remove_file("note.md")
+    assert store._fts_is_dirty() is True
+    assert store.lex("HNSW", 10) == []
+    assert store._fts_is_dirty() is False
+    store.close()

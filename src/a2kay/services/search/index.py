@@ -89,6 +89,7 @@ class SearchStore:
 
         self._insert_rows(rows, start_cid=0)
         self._refresh_fts()
+        self._set_fts_dirty(False)
         return BuildStats(files=file_count, chunks=len(rows))
 
     # --- incremental updates (reindex-on-write) --------------------------
@@ -98,9 +99,37 @@ class SearchStore:
         return bool(row and row[0])
 
     def _refresh_fts(self) -> None:
-        # DuckDB FTS is a static index: re-run after any row change. Tokenize-only
-        # (no embedding), so cheap relative to the embed cost.
+        # DuckDB FTS is a static index: the only way to reflect a row change is to
+        # rebuild the whole thing. That is O(corpus), not O(change) — measured at
+        # 3.2s over K's ~6k documents and rising linearly — so it must NOT run per
+        # write. Callers mark the index dirty instead; `lex` rebuilds on demand.
         self._conn.execute("PRAGMA create_fts_index('search_chunks','cid','body', overwrite=1)")
+
+    # --- deferred FTS rebuild --------------------------------------------
+    #
+    # A write marks the BM25 index stale; the next lexical read rebuilds it once.
+    # The flag is a row in the same DuckDB file rather than instance state, so a
+    # crash or restart between the write and the read cannot leave a stale index
+    # looking fresh. Vector search is unaffected — `emb` is written inline per row.
+
+    def _ensure_meta(self) -> None:
+        self._conn.execute("CREATE TABLE IF NOT EXISTS search_meta(key VARCHAR PRIMARY KEY, value VARCHAR)")
+
+    def _set_fts_dirty(self, dirty: bool) -> None:
+        self._ensure_meta()
+        self._conn.execute("DELETE FROM search_meta WHERE key = 'fts_dirty'")
+        self._conn.execute("INSERT INTO search_meta VALUES ('fts_dirty', ?)", ["1" if dirty else "0"])
+
+    def _fts_is_dirty(self) -> bool:
+        self._ensure_meta()
+        row = self._conn.execute("SELECT value FROM search_meta WHERE key = 'fts_dirty'").fetchone()
+        return bool(row) and row[0] == "1"
+
+    def _ensure_fts(self) -> None:
+        """Rebuild the BM25 index if a write marked it stale. Called by `lex` only."""
+        if self._fts_is_dirty():
+            self._refresh_fts()
+            self._set_fts_dirty(False)
 
     def _next_cid(self) -> int:
         row = self._conn.execute("SELECT coalesce(max(cid), -1) FROM search_chunks").fetchone()
@@ -148,18 +177,19 @@ class SearchStore:
             return
         self._conn.execute("DELETE FROM search_chunks WHERE file = ?", [rel])
         self._insert_rows(self._chunk_rows(vault, rel, schemas), start_cid=self._next_cid())
-        self._refresh_fts()
+        self._set_fts_dirty(True)
 
     def remove_file(self, rel: str) -> None:
-        """Drop ``rel``'s chunks from the index (delete/move-away), refresh FTS."""
+        """Drop ``rel``'s chunks from the index (delete/move-away), mark FTS stale."""
         if not self._table_exists():
             return
         self._conn.execute("DELETE FROM search_chunks WHERE file = ?", [rel])
-        self._refresh_fts()
+        self._set_fts_dirty(True)
 
     # --- read paths used by query.py -------------------------------------
 
     def lex(self, query: str, n: int) -> list[tuple[int, float]]:
+        self._ensure_fts()
         rows = self._conn.execute(
             "SELECT cid, score FROM (SELECT cid, fts_main_search_chunks.match_bm25(cid, ?) AS score "
             "FROM search_chunks) WHERE score IS NOT NULL ORDER BY score DESC LIMIT ?",
