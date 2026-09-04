@@ -70,3 +70,40 @@ def test_write_is_atomic_and_creates_parents(tmp_path: Path) -> None:
 def test_dump_omits_fence_when_no_frontmatter() -> None:
     doc = fmio.Document(frontmatter={}, body="just body\n")
     assert fmio.dump(doc) == "just body\n"
+
+
+COMMENTED = """---
+# what this entity is for
+id: P136
+kind: Project  # inline note the user wrote
+tags:
+  - kb
+---
+body
+"""
+
+
+def test_roundtrip_preserves_user_comments() -> None:
+    """A comment a human wrote in their own frontmatter survives a write.
+
+    Regression: `parse` used to copy ruamel's CommentedMap into a plain dict,
+    which dropped every comment even though the module docstring promised to
+    keep them (R187#C5).
+    """
+    out = fmio.dump(fmio.parse(COMMENTED))
+    assert "# what this entity is for" in out
+    assert "# inline note the user wrote" in out
+
+
+def test_roundtrip_preserves_comments_when_a_value_changes() -> None:
+    doc = fmio.parse(COMMENTED)
+    doc.frontmatter["kind"] = "Research"
+    out = fmio.dump(doc)
+    assert "# what this entity is for" in out
+    assert "kind: Research" in out
+
+
+def test_plain_dict_frontmatter_still_dumps() -> None:
+    """Callers that build a Document from a plain dict keep working."""
+    out = fmio.dump(fmio.Document(frontmatter={"id": "P1"}, body="hi\n"))
+    assert "id: P1" in out

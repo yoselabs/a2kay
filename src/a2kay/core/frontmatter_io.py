@@ -71,7 +71,12 @@ def parse(text: str) -> Document:
     if not isinstance(parsed, dict):
         msg = "frontmatter must be a YAML mapping"
         raise FrontmatterError(msg)
-    return Document(frontmatter=dict(parsed), body=body)
+    # Return ruamel's CommentedMap as-is, NOT dict(parsed): it is a dict
+    # subclass, so every caller keeps working, and it is the only thing that
+    # carries the user's comments and key order through to `dump`. Copying it
+    # into a plain dict silently deleted every comment a human wrote in their
+    # own frontmatter on the next write.
+    return Document(frontmatter=parsed, body=body)
 
 
 def dump(doc: Document) -> str:
