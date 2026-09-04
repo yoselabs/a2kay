@@ -1,7 +1,8 @@
 # owner-daemon-supervisor Specification
 
 ## Purpose
-TBD - created by archiving change serve-owner-bridge. Update Purpose after archive.
+The shared a2kay daemon on an owner's machine is owned out-of-process by a supervisor rather than by whatever session happened to start it. The supervisor self-heals a crashed daemon, stops gracefully in teardown order, and reuses the shipped status path for health and version-skew checks; the app emits the canonical attach recipe so a client knows how to connect. The core wheel does not depend on the desktop shell, so a headless install stays headless.
+
 ## Requirements
 ### Requirement: The supervisor owns the shared daemon out-of-process
 

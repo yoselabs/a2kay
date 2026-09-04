@@ -1,7 +1,8 @@
 # primitive-shelf Specification
 
 ## Purpose
-TBD - created by archiving change add-micro-software-strategy. Update Purpose after archive.
+The discipline that decides what a2kay extracts into shared micro-software instead of hand-rolling again. A living ledger at `docs/design/primitive-shelf.md` records each candidate with a one-line "stop caring about X" description and every known call site, and is consulted before a new private helper is written. Sightings drive a rule-of-three lifecycle; bug-fix and deep-plus-reusable candidates are born immediately rather than waiting for a third; candidates whose call sites have diverged are evicted rather than forced into a false shared abstraction.
+
 ## Requirements
 ### Requirement: a living primitive-shelf ledger records candidates and their call sites
 

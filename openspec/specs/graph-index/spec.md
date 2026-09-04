@@ -1,7 +1,8 @@
 # graph-index Specification
 
 ## Purpose
-TBD - created by archiving change a2kay-foundation. Update Purpose after archive.
+The derived graph over the vault, persisted as a DuckDB sidecar: nodes classified from their paths and frontmatter, edges extracted from declared relations and explicit wikilinks only, and statements reified into fileless nodes with deterministic identity. It answers the structural questions the file tree cannot — backlinks filtered by edge origin, bounded BFS walks, broken refs with an enriched diagnosis, containment, and queryable columns like projection status and aliases. Edges carry origin, source span, and confidence, so a caller can always tell what a link was inferred from.
+
 ## Requirements
 ### Requirement: Graph index persists as DuckDB sidecar
 

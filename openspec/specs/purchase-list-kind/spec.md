@@ -1,7 +1,8 @@
 # purchase-list-kind Specification
 
 ## Purpose
-TBD - created by archiving change signal-and-purchase-list-kinds. Update Purpose after archive.
+The `purchase_list` kind, nested one level under a project or research, with its line items carried as statements rather than as a bespoke block — so items are queryable and evidence-linkable like any other claim in the vault.
+
 
 ## Requirements
 

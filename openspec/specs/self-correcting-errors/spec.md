@@ -1,7 +1,8 @@
 # self-correcting-errors Specification
 
 ## Purpose
-TBD - created by archiving change surface-hardening. Update Purpose after archive.
+Errors are written so the agent that caused them can fix them without a round trip: a wrong-input error carries its valid set, and a type-not-registered condition raises the one canonical typed error through a single path rather than a different message per call site.
+
 ## Requirements
 ### Requirement: wrong-input errors carry their valid set
 

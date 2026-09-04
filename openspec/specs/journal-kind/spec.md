@@ -1,7 +1,8 @@
 # journal-kind Specification
 
 ## Purpose
-TBD - created by archiving change register-journal-stage-kinds. Update Purpose after archive.
+The `journal` leaf type: one dated entry, id by date, filed under a year/month path. Creation is idempotent per date, so an agent writing to today's journal repeatedly appends to one entry rather than minting duplicates.
+
 ## Requirements
 ### Requirement: journal leaf type with date id and year/month path
 

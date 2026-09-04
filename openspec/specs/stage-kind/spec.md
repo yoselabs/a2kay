@@ -1,7 +1,8 @@
 # stage-kind Specification
 
 ## Purpose
-TBD - created by archiving change register-journal-stage-kinds. Update Purpose after archive.
+The `stage` container, nested one level under a project or a research: the coarse phase structure a long-running effort is divided into.
+
 ## Requirements
 ### Requirement: stage container nested one level under project or research
 

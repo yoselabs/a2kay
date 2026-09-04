@@ -1,7 +1,8 @@
 # attachment-pipeline Specification
 
 ## Purpose
-TBD - created by archiving change a2kay-foundation. Update Purpose after archive.
+Converting a stored attachment to markdown, so a binary a human dropped in becomes text an agent can read. Dispatch is opinionated per format with no configuration surface, and a conversion that is not high fidelity says so inline in the output rather than passing itself off as faithful. The conversion itself is substrate, not domain: it lives in a standalone package the shelf owns, and a2kay only dispatches to it.
+
 ## Requirements
 ### Requirement: Conversion uses opinionated per-format dispatch (no config)
 

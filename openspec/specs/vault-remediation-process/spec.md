@@ -1,7 +1,8 @@
 # vault-remediation-process Specification
 
 ## Purpose
-TBD - created by archiving change researches-remediation. Update Purpose after archive.
+The process discipline for a high-volume, human-gated remediation of an existing vault — not a code capability but the rules the campaign runs under. Every write follows the runbook's gap-class mapping, statement claims stay immutable during evidence backfill, the binary attachment pipeline is proven on a sample before batch use, remediation work is model-pinned away from the orchestrator, and completion is defined by independent QA rather than a worker's own report.
+
 
 ## Requirements
 

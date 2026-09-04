@@ -1,7 +1,8 @@
 # feedback-loop Specification
 
 ## Purpose
-TBD - created by archiving change add-feedback-loop. Update Purpose after archive.
+A `feedback` write verb on the MCP surface, so an agent that hits a rough edge can report it in the moment instead of the friction being lost. Feedback persists as indexer-skipped markdown under `.a2kay/feedback/` — not an ontology entity, never indexed, never in stats — and auto-correlates a recent audit-log window so a report arrives with the calls that produced it. Retrieval is CLI-only via `admin.feedback_list`.
+
 ## Requirements
 ### Requirement: MetaRouter exposes a `feedback` write verb on the MCP surface
 

@@ -1,7 +1,8 @@
 # audit-log Specification
 
 ## Purpose
-TBD - created by archiving change a2kay-foundation. Update Purpose after archive.
+Every router invocation is recorded to an append-only DuckDB sidecar, one database per a2kay instance and never shared across instances. The log is not derived and has no rebuild: losing it loses logging, not data. Bodies are excluded by default and sensitive verbs redact their args further, so the log stays safe to keep; its read surface is CLI-only, off the agent-facing tool set.
+
 ## Requirements
 ### Requirement: Audit log persists as DuckDB sidecar per instance
 

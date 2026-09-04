@@ -1,7 +1,8 @@
 # signal-kind Specification
 
 ## Purpose
-TBD - created by archiving change signal-and-purchase-list-kinds. Update Purpose after archive.
+The `signal` kind, nested one level under a project or research: the place a small observation lands when it is worth recording but does not yet justify a research or a decision. Supports statements like other subject kinds.
+
 
 ## Requirements
 

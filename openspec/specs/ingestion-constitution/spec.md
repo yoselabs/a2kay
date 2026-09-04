@@ -1,7 +1,8 @@
 # ingestion-constitution Specification
 
 ## Purpose
-TBD - created by archiving change ingestion-constitution. Update Purpose after archive.
+`.a2kay/constitution.md` is the home for cross-cutting ingestion judgment — the prose rules about how to read a source that no schema can express. Each top-level heading names a scope (the literal `global`, or a field name), and a read service parses the file into global plus scoped sections for whoever is ingesting. The file is indexer-skipped: never in the graph, never in search, never in stats, never an ontology entity. Bootstrap seeds it and will not overwrite a live one.
+
 ## Requirements
 ### Requirement: The ingestion constitution is a scope-keyed prose artifact
 

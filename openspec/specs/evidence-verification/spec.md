@@ -1,7 +1,8 @@
 # evidence-verification Specification
 
 ## Purpose
-TBD - created by archiving change reactive-verification. Update Purpose after archive.
+Statements that have no resolved evidence get candidate evidence proposed for them — matched graph-local first, then widened to search. A proposal is only ever a proposal: it never attaches evidence and never changes a statement's basis, it carries a reason, it survives reindex, and once dismissed it is never proposed again. Matching runs when evidence arrives with an interval backstop, and pending proposals are surfaced for triage, so the human decision stays a human decision.
+
 ## Requirements
 ### Requirement: Only statements with no resolved evidence are candidates
 

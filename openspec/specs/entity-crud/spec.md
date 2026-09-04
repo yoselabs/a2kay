@@ -1,7 +1,8 @@
 # entity-crud Specification
 
 ## Purpose
-TBD - created by archiving change a2kay-foundation. Update Purpose after archive.
+The core write path over the vault: create, read, update, delete, move, and list, with the file pattern resolved from the type's schema rather than chosen by the caller. Reads return frontmatter, body, and resolved relations; updates preserve fields nobody touched; deletes refuse when a required relation still points in; moves re-resolve the file pattern atomically. Every committed write stamps timestamps, self-declares its type in frontmatter, and publishes a `ChangeEvent`, which is what makes the rest of the system reactive.
+
 ## Requirements
 ### Requirement: Create entity resolves file pattern from schema
 

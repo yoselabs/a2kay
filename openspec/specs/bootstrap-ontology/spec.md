@@ -1,7 +1,8 @@
 # bootstrap-ontology Specification
 
 ## Purpose
-TBD - created by archiving change a2kay-foundation. Update Purpose after archive.
+The foundational types a vault has before anyone registers anything — project, research, person, note, and the structural children (timeline, artifact, scoping_doc, decision, signal, purchase_list) that hang off them. It exists so a fresh vault is immediately usable rather than empty, and so an agent meeting the vault has a shared vocabulary with a `when_to_use` trigger on every type. Everything here is a default: the bootstrap is overridable per vault.
+
 ## Requirements
 ### Requirement: Project type requires Timeline
 

@@ -1,7 +1,8 @@
 # entity-attachments Specification
 
 ## Purpose
-TBD - created by archiving change entity-attachments. Update Purpose after archive.
+An entity carries zero or more named raw attachments alongside its markdown. Attaching is by local path and guarded; the same name twice upserts rather than accumulating duplicates; and the original bytes are always kept whatever else is derived from them. Retrieval is node-scoped, named, and format-shaped, and storing a source attachment on a projecting kind is what marks that entity pending for projection.
+
 ## Requirements
 ### Requirement: An entity carries zero or more raw attachments
 

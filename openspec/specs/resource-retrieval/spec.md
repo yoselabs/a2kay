@@ -1,7 +1,8 @@
 # resource-retrieval Specification
 
 ## Purpose
-TBD - created by archiving change surface-hardening. Update Purpose after archive.
+Attachments reach a client without ever crossing the tool-call boundary as inline bytes. A `resource_link` names an attachment, `fetch_resource` resolves it to bytes under an explicit wire ceiling, and no attachment above that ceiling crosses the wire at all — so a large binary is a bounded, refusable request instead of a context blowout.
+
 ## Requirements
 ### Requirement: a resource_link names an attachment without transferring bytes
 

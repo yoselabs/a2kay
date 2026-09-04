@@ -1,7 +1,8 @@
 # ontology-packs Specification
 
 ## Purpose
-TBD - created by archiving change ontology-kernel-and-packs. Update Purpose after archive.
+A pack is a named, self-contained bundle of kinds — the unit in which an ontology ships, is installed, and is layered. `init` installs a selected pack, defaulting to `kernel`, and records the installed pack in the vault; a pack layers over its base with whole-file override winning, so a domain pack extends the kernel without forking it. Shipped kinds carry optional identity conventions, contact enrichment on Company and Person, statements support on subject kinds, and default evidence strengths that an evidence kind may override per instance.
+
 ## Requirements
 ### Requirement: A pack is a named, self-contained bundle
 

@@ -1,7 +1,8 @@
 # migration-manifest Specification
 
 ## Purpose
-TBD - created by archiving change migration-manifest-and-writer. Update Purpose after archive.
+A reviewable, git-committable plan for importing an existing corpus: a `manifest.yml` header plus one plain-text entry per source file, each carrying its source path and hash, target kind, frontmatter, clean body, relations, and action. It exists so the judgment calls of a migration are inspected before anything is written to the vault. The manifest is validated before it may be written, and re-prep is a `source_hash` delta rather than a full re-import.
+
 ## Requirements
 ### Requirement: The manifest captures one reviewable entry per source file
 

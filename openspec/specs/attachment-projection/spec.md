@@ -1,7 +1,8 @@
 # attachment-projection Specification
 
 ## Purpose
-TBD - created by archiving change attachment-projection. Update Purpose after archive.
+A kind may declare that one of its attachments projects into the entity's own body: the converted text lands in a managed region of the markdown, so the entity reads as one document instead of a stub pointing at a file. Projection state is files-canonical and queryable as a work queue — creating a projecting entity with a source attachment marks it pending, the job runtime fills the region, and a failure records status without losing the entity. A read enricher surfaces the state so a caller never has to guess whether the body is complete.
+
 ## Requirements
 ### Requirement: A kind may declare an optional projection
 

@@ -1,7 +1,8 @@
 # offline-deployment Specification
 
 ## Purpose
-TBD - created by archiving change a2kay-container. Update Purpose after archive.
+Running a2kay as a container serving MCP over HTTP with no network at run time: every ML and extension asset is baked into the image and loads offline. A missing baked asset fails loud at build or startup rather than silently degrading at first use, so an image that starts is an image that works.
+
 ## Requirements
 ### Requirement: Serves MCP over HTTP as a container
 

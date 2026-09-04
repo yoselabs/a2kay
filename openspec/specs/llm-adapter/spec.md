@@ -1,7 +1,8 @@
 # llm-adapter Specification
 
 ## Purpose
-TBD - created by archiving change a2kay-jobs. Update Purpose after archive.
+`ctx.llm` — the pluggable path from a job to a model, selected from machine-local config rather than baked into the job. Plain CRUD never requires LLM credentials, so a vault stays fully usable with no model configured at all. The claude-code-cli adapter enforces non-negotiable safety rules and the per-token API adapter retries transient failures; the adapters themselves are substrate and live in the neutral `anyllm` package.
+
 ## Requirements
 ### Requirement: ctx.llm is a pluggable adapter selected from machine-local config
 

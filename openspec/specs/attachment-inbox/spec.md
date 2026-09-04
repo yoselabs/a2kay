@@ -1,7 +1,8 @@
 # attachment-inbox Specification
 
 ## Purpose
-TBD - created by archiving change attachment-ingestion. Update Purpose after archive.
+A drop directory outside the vault is swept on an interval and its settled files are adopted into the vault as quarantined inbox files — guarded, content-hash deduplicated, never auto-linked to an entity. Adoption is deliberately the whole of it: an unlinked inbox file is surfaced for triage so a human or agent decides what it belongs to. The drop directory is configured out-of-band and is optional; without one the capability is inert.
+
 ## Requirements
 ### Requirement: A drop directory is configured out-of-band and is optional
 

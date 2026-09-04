@@ -1,7 +1,8 @@
 # surface-reconciler Specification
 
 ## Purpose
-TBD - created by archiving change a2kay-foundation. Update Purpose after archive.
+The vault is edited from outside a2kay — by a human in an editor, by git, by another tool — and the reconciler is how those edits are detected and folded back in. Under `serve` a filesystem watcher drives reconcile automatically on out-of-band edits, and reconcile fires triggers when it runs in-process, so an outside edit reaches the same reactive path an a2kay write would. Activity records the surface an edit originated from.
+
 ## Requirements
 ### Requirement: Reconciler detects and surfaces outside edits
 

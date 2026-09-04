@@ -1,7 +1,8 @@
 # owner-login-item Specification
 
 ## Purpose
-TBD - created by archiving change serve-owner-conflict-error. Update Purpose after archive.
+A login item keeps the supervisor running across login and reboot, so the always-on server is genuinely always on rather than surviving only until the next restart. It is installed and removed by a first-party CLI verb, not by hand-editing system configuration.
+
 ## Requirements
 ### Requirement: A login item keeps the supervisor running across login and reboot
 

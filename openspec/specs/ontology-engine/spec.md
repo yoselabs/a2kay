@@ -1,7 +1,8 @@
 # ontology-engine Specification
 
 ## Purpose
-TBD - created by archiving change a2kay-foundation. Update Purpose after archive.
+The type system itself: registering and updating types with full schemas, describing them from the schema rather than from hand-written docs, and enforcing what a type declares — cardinality, file pattern, parent composition, field enums, nested object sub-fields, and the `statements` opt-in. Type definitions are validated against a meta-schema on both register and load, updates preserve instance compatibility, and writes are crash-safe. `on_create_emit` auto-creates companion entities, and every type declares a `when_to_use` trigger so an agent can choose between types without asking.
+
 ## Requirements
 ### Requirement: Register entity type with full schema
 

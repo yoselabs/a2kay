@@ -1,7 +1,8 @@
 # vault-trust Specification
 
 ## Purpose
-TBD - created by archiving change a2kay-jobs. Update Purpose after archive.
+Jobs are code, and a vault can arrive from anywhere — so jobs are inert until the vault is explicitly trusted via a verb. Trust is content-hashed and recorded outside the vault, which means it cannot be granted by the vault to itself and does not survive the job content changing underneath it.
+
 ## Requirements
 ### Requirement: Jobs are inert until the vault is trusted
 

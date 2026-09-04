@@ -1,7 +1,8 @@
 # managed-region Specification
 
 ## Purpose
-TBD - created by archiving change extract-managed-region. Update Purpose after archive.
+A marker-delimited region of a markdown file that machines own and rewrite idempotently, while the human prose around it is preserved untouched. Markers appearing inside the content cannot corrupt the region, which is what makes it safe to point a generator at a file a person also edits.
+
 ## Requirements
 ### Requirement: an idempotent, prose-preserving managed region between markers
 

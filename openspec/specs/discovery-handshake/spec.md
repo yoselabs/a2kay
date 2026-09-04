@@ -1,7 +1,8 @@
 # discovery-handshake Specification
 
 ## Purpose
-TBD - created by archiving change a2kay-discovery. Update Purpose after archive.
+The `intro` verb on the MetaRouter — how an agent that has just connected learns what this vault is, what types it has, and what it should do next. The manifest is IMA-style and multi-module, enforcing progressive-disclosure token tiers so the first tier stays inside a bounded budget and deeper detail is fetched only when asked for. It degrades gracefully when a source is missing or a stub, surfaces sync health with a dirty nudge, and is self-orienting through its own tool description, so a cold agent needs no out-of-band instructions.
+
 ## Requirements
 ### Requirement: MetaRouter exposes a discovery `intro` verb
 

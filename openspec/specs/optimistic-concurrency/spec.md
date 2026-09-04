@@ -1,7 +1,8 @@
 # optimistic-concurrency Specification
 
 ## Purpose
-TBD - created by archiving change a2kay-foundation. Update Purpose after archive.
+Concurrent writes to the same entity from different sessions, resolved without locks. A read returns a content-hash version token, a write may carry it as an `if_version` precondition, and a conflict retries before falling back to writing a conflict file — so a losing write is never silently dropped and never blocks the winner.
+
 ## Requirements
 ### Requirement: Read returns a content-hash version token
 

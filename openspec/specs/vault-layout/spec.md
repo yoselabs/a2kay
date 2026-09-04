@@ -1,7 +1,8 @@
 # vault-layout Specification
 
 ## Purpose
-TBD - created by archiving change a2kay-foundation. Update Purpose after archive.
+Where things live, and what that placement means. Portable per-vault config lives in `.a2kay/` at the vault root and travels with the vault; derived data and secrets live outside it, because they are rebuildable or must not be synced. Git bootstrap files ship inside the vault, and a top-level `Archive/` folder is retained on disk but never indexed.
+
 ## Requirements
 ### Requirement: Portable vault config lives in `.a2kay/` at the vault root
 

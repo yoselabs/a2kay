@@ -1,7 +1,8 @@
 # id-links Specification
 
 ## Purpose
-TBD - created by archiving change id-link-format. Update Purpose after archive.
+How a wikilink binds to an entity. The canonical anchor is `[[type/id|name]]` — the tail of the target's `kay://entity/{type}/{id}` URI — which resolves to exactly that node regardless of what else shares its id or title. A bare id resolves only while it stays globally unambiguous, numeric ids are padding-insensitive while non-numeric ids are exact, display names resync by scan, and links inside code spans are not links at all.
+
 ## Requirements
 ### Requirement: Canonical link anchor is type/id
 

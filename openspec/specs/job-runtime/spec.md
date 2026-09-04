@@ -1,7 +1,8 @@
 # job-runtime Specification
 
 ## Purpose
-TBD - created by archiving change a2kay-jobs. Update Purpose after archive.
+Jobs are single-file scripts with declared metadata, so discovery can read what a job is and when it wants to run without executing any of its code. The runner executes a trusted job as a subprocess under resource limits, handing it an in-process `ctx` for a2kay's own verbs; under `serve`, a loopback spawner runs jobs against the live server under a minted lease. `job_status` reports the outcome of a run.
+
 ## Requirements
 ### Requirement: Jobs are single-file scripts with declared metadata
 

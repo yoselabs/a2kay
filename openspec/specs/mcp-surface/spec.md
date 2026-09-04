@@ -1,7 +1,8 @@
 # mcp-surface Specification
 
 ## Purpose
-TBD - created by archiving change lean-mcp-surface. Update Purpose after archive.
+The boundary of what a2kay exposes as MCP tools: exactly the lean set, deliberately small, because every extra tool costs an agent context and choice. `file_path` is registered only when the server and the caller share a host, and no inline byte parameter appears on any tool schema — bytes move by resource link, never through the tool call.
+
 ## Requirements
 ### Requirement: The MCP tool surface is exactly the lean set
 

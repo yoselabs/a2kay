@@ -1,7 +1,8 @@
 # validation-service Specification
 
 ## Purpose
-TBD - created by archiving change a2kay-foundation. Update Purpose after archive.
+The single DI-provided singleton that decides whether the vault is well-formed: entity validation against the type's compiled JSON Schema, reference validation with pending refs that resolve when their target is created, and whole-vault aggregation. Per-type overrides escalate a check to blocking; unknown types are accepted and flagged rather than rejected; ambiguous refs are surfaced rather than auto-resolved. A ratchet baseline grandfathers known drift so the gate can block *new* violations on dirty nodes without demanding the whole vault be clean first.
+
 ## Requirements
 ### Requirement: ValidationService is DI-provided as singleton
 

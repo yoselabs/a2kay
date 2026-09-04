@@ -1,7 +1,8 @@
 # serve-single-owner Specification
 
 ## Purpose
-TBD - created by archiving change serve-owner-conflict-error. Update Purpose after archive.
+One always-on server per owner, shared by many sessions rather than one process per client. Each request carries its own audit principal, so a shared server still produces per-caller attribution, and a newer client refuses to attach to a stale server rather than silently running against out-of-date behavior.
+
 ## Requirements
 ### Requirement: Many sessions share one always-on server
 

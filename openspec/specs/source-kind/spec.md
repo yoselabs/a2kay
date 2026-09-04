@@ -1,7 +1,8 @@
 # source-kind Specification
 
 ## Purpose
-TBD - created by archiving change source-and-decision-kinds. Update Purpose after archive.
+The `source` kind — a citation as a top-level, reusable entity rather than a line inside one document's bibliography, so the same source is evidence-linked from many owners instead of being duplicated per consumer. Source declares a default evidence strength of `corroborated`, which an individual instance may override.
+
 ## Requirements
 ### Requirement: Source type is a top-level, reusable citation
 

@@ -1,7 +1,8 @@
 # fastmcp-native-composition Specification
 
 ## Purpose
-TBD - created by archiving change sunset-a2kit-dependency. Update Purpose after archive.
+a2kay composes its MCP server directly on `fastmcp.FastMCP`, with no `a2kit.App` and no import of any `a2kit` module in `src/a2kay`. `build_components()` stays the single composition root. Substrate that came from the framework is promoted to the shelf rather than forked, leaving a2kay holding only domain, policy, and wiring — and the migration preserves the four load-bearing surfaces so consumers see no change.
+
 ## Requirements
 ### Requirement: a2kay composes on FastMCP with no a2kit dependency
 

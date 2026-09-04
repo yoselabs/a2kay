@@ -1,7 +1,8 @@
 # register-kind Specification
 
 ## Purpose
-TBD - created by archiving change register-journal-stage-kinds. Update Purpose after archive.
+The `register` container and its `register_item` leaf — the shape for a vault's running lists. A register declares its item semantics as a convention rather than an enforced enum, so a new kind of register needs no schema change.
+
 ## Requirements
 ### Requirement: register container and register_item leaf types
 

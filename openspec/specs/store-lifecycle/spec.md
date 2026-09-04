@@ -1,7 +1,8 @@
 # store-lifecycle Specification
 
 ## Purpose
-TBD - created by archiving change dry-store-lifecycle. Update Purpose after archive.
+One connection factory for every DuckDB sidecar store, so the derived stores (graph, search, audit) open the same way. Opening a store creates its parent directory, and every store supports an in-memory target, which is what makes the services testable without a filesystem.
+
 ## Requirements
 ### Requirement: opening a sidecar store creates its parent directory
 

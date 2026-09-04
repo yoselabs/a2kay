@@ -1,7 +1,8 @@
 # vault-search Specification
 
 ## Purpose
-TBD - created by archiving change a2kay-search. Update Purpose after archive.
+Agent-facing hybrid search over the vault — lexical and vector in one verb — backed by a native, self-contained index that needs no external service. Index entries are search-joinable, so a search result can be joined against the graph rather than being a dead end. Reindex rebuilds search alongside the graph, per-file incremental reindex keeps it fresh on a2kay writes, and vector search does not depend on a persisted HNSW index. The embedding backend is substrate and lives in the neutral `anyembed` package, surfacing its `(model_id, dim)` state so a dimension change is detectable rather than silently wrong.
+
 ## Requirements
 ### Requirement: Agent-facing hybrid search verb
 

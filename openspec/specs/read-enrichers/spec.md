@@ -1,7 +1,8 @@
 # read-enrichers Specification
 
 ## Purpose
-TBD - created by archiving change surface-hardening. Update Purpose after archive.
+Read responses carry a stable meta envelope that first-party, read-only, field-keyed enrichers write into, so a caller learns about an entity's attachments or projection state in the same response rather than through a second round trip. Enrichers are additive and cannot change the entity itself; the envelope shape is stable so a client can ignore enrichers it does not know.
+
 ## Requirements
 ### Requirement: read responses carry a stable meta envelope
 

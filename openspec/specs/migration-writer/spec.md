@@ -1,7 +1,8 @@
 # migration-writer Specification
 
 ## Purpose
-TBD - created by archiving change migration-manifest-and-writer. Update Purpose after archive.
+Applies a validated migration manifest to the vault: upsert keyed by `source_path`, entries whose content hash is unchanged skipped, relations resolved only after every node exists. It is resumable after a partial failure and has a dry run that reports the plan without writing, so a high-volume import can be attempted, interrupted, and continued without duplicating or corrupting what already landed.
+
 ## Requirements
 ### Requirement: The writer upserts each entry keyed by source_path
 
