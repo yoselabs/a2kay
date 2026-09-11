@@ -73,6 +73,19 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
 }
 ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
 
+# Checks that block at the GATE (`admin.sync`, `a2kay precommit`) while staying
+# warn-severity at write time. The two levels answer different questions: a write
+# asks "may this document exist", a gate asks "may this enter the KB".
+#
+#   broken_ref  — a wikilink to an entity that does not exist YET is a supported
+#                 authoring flow (the edge stays pending; `resolve_pending`
+#                 promotes it when the target appears), so blocking the write
+#                 would forbid forward references. But a dangling link must never
+#                 be committed: zero broken refs is the bar for the KB itself.
+#                 Blocking one level later keeps both. Historical ones are
+#                 grandfathered by the ratchet baseline like any other check.
+GATE_BLOCK: frozenset[CheckName] = frozenset({"broken_ref"})
+
 _YAML = YAML(typ="rt")
 _YAML.preserve_quotes = True
 _YAML.indent(mapping=2, sequence=4, offset=2)
@@ -505,7 +518,21 @@ class ValidationService:
         if type_ is None:
             return []
         result = self.validate_entity(type_, doc.frontmatter, doc.body)
-        return [e.check for e in result.errors]
+        checks: list[str] = [e.check for e in result.errors]
+        # Gate-level checks (GATE_BLOCK) run here and not in `validate_entity`, so
+        # the write path keeps its warn posture. Refs are resolved live against the
+        # graph rather than read off the pending-edge table: a per-write reindex is
+        # changed-only, so an unchanged entity's stored pending edges can be stale,
+        # and the gate must not block (or clear) on a stale row.
+        if "broken_ref" in GATE_BLOCK and self._has_unresolvable_link(type_, doc.body):
+            checks.append("broken_ref")
+        return checks
+
+    def _has_unresolvable_link(self, type_: str, body: str) -> bool:
+        """True when any body wikilink resolves to no entity (code spans excluded)."""
+        if self._ref_resolver is None:
+            return False
+        return any(self._ref_resolver.resolve(link_text, type_)[0] is None for _position, link_text in _iter_wikilinks(body))
 
     def gate(self, paths: list[str], *, vault_root: Path) -> list[GateViolation]:
         """Evaluate ``paths`` for NEW block-severity violations (D-1/D-2).

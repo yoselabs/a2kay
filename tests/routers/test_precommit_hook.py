@@ -70,6 +70,26 @@ def test_precommit_entrypoint_exits_nonzero_on_new_violation(tmp_path: Path) -> 
     assert rc != 0
 
 
+def test_precommit_entrypoint_does_not_see_refs_without_a_resolver(tmp_path: Path) -> None:
+    """The hook builds its own ValidationService with NO graph, so `broken_ref` is
+    unreachable from it — a dangling wikilink passes the hook today.
+
+    Not an oversight to fix by opening the graph here: sidecar stores open only in
+    `build_components` (test_composition_root), and a running `serve` already holds
+    those handles, so a hook that opened them would collide with the daemon. The
+    ref gate therefore lives on `admin.sync`, which runs in-process with the graph
+    already injected. Tracked as a known hole (see the broken-ref gate bead).
+    """
+    _admin, layout = _setup(tmp_path)
+    vault = layout.vault_root
+    note = vault / "Notes" / "dangling.md"
+    note.parent.mkdir(parents=True, exist_ok=True)
+    note.write_text("---\ntype: note\ntitle: Fine\n---\nSee [[project/999]].\n", encoding="utf-8")
+    _git(vault, "add", "Notes/dangling.md")
+    rc = precommit.main(vault_root=vault, config_root=layout.config_root, instance="kay-test")
+    assert rc == 0
+
+
 def test_precommit_entrypoint_passes_when_clean(tmp_path: Path) -> None:
     _admin, layout = _setup(tmp_path)
     vault = layout.vault_root
