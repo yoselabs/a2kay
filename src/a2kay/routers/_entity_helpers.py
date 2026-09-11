@@ -51,6 +51,42 @@ def is_unresolved_placeholder(value: Any) -> bool:
     return isinstance(value, str) and _PLACEHOLDER_RE.search(value) is not None
 
 
+# Escape sequences a JSON round-trip leaves behind as two literal characters.
+_ESCAPE_SEQUENCES = ("\\n", "\\t", "\\r", '\\"')
+# One mention of an escape can be prose ("use \n to break a line"); several in a
+# body that never breaks a line is the json.dumps-twice shape.
+_MIN_ESCAPES = 2
+
+
+def is_double_escaped(body: str) -> bool:
+    r"""True when ``body`` looks like it went through ``json.dumps`` one time too many.
+
+    The shape: no real newline anywhere, yet several literal ``\n`` / ``\"`` pairs —
+    a whole document collapsed onto one line with its breaks spelled out. Prose that
+    documents escape sequences is written across real lines, so it fails the first
+    half of the test and is never caught by it.
+
+    Deliberately a detector and not a repair: un-escaping would corrupt a document
+    that legitimately contains ``\n`` as text, and the engine cannot tell the two
+    apart. The caller is the only one who knows, so the caller is told.
+    """
+    if "\n" in body:
+        return False
+    return sum(body.count(seq) for seq in _ESCAPE_SEQUENCES) >= _MIN_ESCAPES
+
+
+def reject_double_escaped(body: str | None) -> None:
+    """Raise on a body that looks double-escaped; no-op otherwise."""
+    if body is not None and is_double_escaped(body):
+        raise ValidationError(
+            "double_escaped_body: the body has escape sequences but no real line breaks, "
+            "which is what a body encoded with json.dumps one time too many looks like. "
+            "Pass the text itself, not its JSON encoding. If the document really is one "
+            "line that spells out escape sequences, add a line break to it.",
+            details={"reason": "double_escaped_body"},
+        )
+
+
 def now_iso() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -362,4 +398,4 @@ class EntityHelpers:
                     self._validation.resolve_pending(EntityRef(uri=uri, type="", id=edge.target_name_text))
 
 
-__all__ = ["EntityHelpers", "is_unresolved_placeholder", "now_iso", "render"]
+__all__ = ["EntityHelpers", "is_double_escaped", "is_unresolved_placeholder", "now_iso", "reject_double_escaped", "render"]

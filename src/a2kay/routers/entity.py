@@ -34,7 +34,7 @@ from a2kay.core.typed_errors import ValidationError
 from a2kay.core.write_guard import WriteGuard, serialized_write
 from a2kay.routers import _base as verb
 from a2kay.routers._entity_attachments import AttachmentHelpers
-from a2kay.routers._entity_helpers import EntityHelpers, now_iso
+from a2kay.routers._entity_helpers import EntityHelpers, now_iso, reject_double_escaped
 from a2kay.routers.responses import (
     CreateResult,
     DeleteResult,
@@ -261,6 +261,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
         attachment_media_type: str | None = None,
         attachment_role: str = "supporting",
     ) -> CreateResult:
+        reject_double_escaped(body)
         schema = self._schema(type_)
         # Auto-mint (lean-mcp-surface D-2): when no id is supplied and the type's
         # file_pattern has an {id}/{n} placeholder, mint the next vault-global id
@@ -338,6 +339,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
         attachment_media_type: str | None = None,
         attachment_role: str = "supporting",
     ) -> WriteResult:
+        reject_double_escaped(body)
         path = self._existing_path(type_, id_)
         warnings: list[str] = []
 
@@ -400,6 +402,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
         trigger bus, or a regen job could re-fire on its own output). Still
         ``@audited`` (accountability) and ``@serialized_write`` (single-writer).
         """
+        reject_double_escaped(body)
         anchor = self._existing_path(type_, id_)
         overlay = anchor.with_name(anchor.stem + ".distilled.md")
         doc = Document(frontmatter=frontmatter or {}, body=body)
