@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -47,6 +48,8 @@ log = logging.getLogger(__name__)
 # Backstop cadence. Long on purpose: the reactive path carries the latency-sensitive
 # case, and this only exists to catch a missed event or a late projection.
 _DEFAULT_TICK_SECONDS = 300.0
+# Share of a tick one backstop slice may spend before yielding to the next tick.
+_BUDGET_FRACTION = 0.2
 
 # Entities carrying one of these props can be evidence. `strength` is the evidence
 # ladder's own marker; `attachments` means the entity holds a real document. Anything
@@ -135,6 +138,51 @@ def backstop_sweep(components: _MatcherComponents) -> int:
     return proposed
 
 
+class RotatingBackstop:
+    """The backstop, swept in time-budgeted slices that rotate through the vault.
+
+    A full sweep is O(documents), and each document's match is real work; over a
+    vault the size of K one sweep ran for hours, so the always-on service held a
+    core continuously (2026-09-12). Slicing bounds what one tick may spend, and the
+    cursor makes the next tick resume past where the last one stopped, so a
+    budget never starves the tail of the vault.
+
+    The cursor is in-memory on purpose: it is a fairness device, not state anyone
+    reads back, and a restart re-entering at the top costs nothing.
+    """
+
+    def __init__(self, components: _MatcherComponents, *, budget_seconds: float | None) -> None:
+        self._components = components
+        self._budget_seconds = budget_seconds
+        self._cursor: str | None = None
+        self.visited_uris_for_test: list[str] = []
+
+    def run_once(self) -> int:
+        """Sweep one slice; return how many proposals it made."""
+        candidates = [n.uri for n in self._components.graph.all_nodes() if n.derived_from is None]
+        candidates.sort()
+        start = 0
+        if self._cursor is not None:
+            start = next((i + 1 for i, uri in enumerate(candidates) if uri == self._cursor), 0)
+        order = candidates[start:] + candidates[:start]
+        started = time.monotonic()
+        proposed = 0
+        self.visited_uris_for_test = []
+        for uri in order:
+            if self._components.graph.proposals.proposed_evidence_for(uri):
+                continue  # already considered
+            self._cursor = uri
+            self.visited_uris_for_test.append(uri)
+            try:
+                proposed += match_one(uri, self._components)
+            except Exception:
+                log.exception("evidence matching failed for %s", uri)
+            if self._budget_seconds is not None and time.monotonic() - started >= self._budget_seconds:
+                log.debug("evidence backstop slice hit its budget after %d documents", len(self.visited_uris_for_test))
+                break
+        return proposed
+
+
 def make_evidence_matcher_service(
     components: _MatcherComponents,
     *,
@@ -158,10 +206,13 @@ def make_evidence_matcher_service(
 
     async def service(_ctx: _ServeContextLike) -> None:
         components.events.subscribe(_on_change)
+        # A slice may spend at most a fraction of the tick, so the service is idle
+        # most of the wall clock instead of holding a core between ticks.
+        backstop = RotatingBackstop(components, budget_seconds=tick_seconds * _BUDGET_FRACTION)
         while True:
             try:
                 await asyncio.sleep(tick_seconds)
-                await asyncio.to_thread(backstop_sweep, components)
+                await asyncio.to_thread(backstop.run_once)
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -170,4 +221,4 @@ def make_evidence_matcher_service(
     return service
 
 
-__all__: list[Any] = ["backstop_sweep", "make_evidence_matcher_service", "match_one"]
+__all__: list[Any] = ["RotatingBackstop", "backstop_sweep", "make_evidence_matcher_service", "match_one"]

@@ -27,6 +27,7 @@ from a2kay.core.events import ChangeEvent, ChangeEventBus
 from a2kay.core.layout import VaultLayout
 from a2kay.serve import build_serve_server
 from a2kay.services.evidence_verification_service import (
+    RotatingBackstop,
     backstop_sweep,
     make_evidence_matcher_service,
     match_one,
@@ -273,3 +274,45 @@ def test_serve_registers_the_matcher_alongside_the_other_services(tmp_path: Path
         serve_mod.make_evidence_matcher_service = original  # type: ignore[assignment]
 
     assert events == ["stopped"], "the matcher service must be started and cancelled by the lifespan"
+
+
+# --- the bounded backstop ----------------------------------------------------
+
+
+def test_a_budgeted_backstop_stops_early_and_resumes_where_it_stopped(tmp_path: Path) -> None:
+    """A full sweep is O(documents); on a real vault it ran for hours and held a core.
+
+    The service therefore sweeps in time-budgeted slices that rotate through the
+    vault, so one tick can never occupy the CPU indefinitely and no document is
+    starved — the cursor carries over to the next tick.
+    """
+    w = _world(tmp_path)
+    _subject_with_statement(w)
+    for i in range(6):
+        w.write(
+            f"Sources/doc-{i}.md",
+            f"---\ntype: source\nid: d{i}\ntitle: Doc {i}\nstrength: documented\n---\nbody {i}\n",
+        )
+    w.reindex()
+
+    backstop = RotatingBackstop(w, budget_seconds=0.0)  # every slice exhausts immediately
+    first = backstop.visited_uris_for_test
+    backstop.run_once()
+    assert backstop.visited_uris_for_test != first, "a zero budget must still make progress"
+    seen_after_one = set(backstop.visited_uris_for_test)
+    assert len(seen_after_one) == 1, "a zero budget visits exactly one document per tick"
+
+    backstop.run_once()
+    assert len(set(backstop.visited_uris_for_test)) == 1
+    assert set(backstop.visited_uris_for_test) != seen_after_one, "the next tick resumes past the first"
+
+
+def test_an_unbudgeted_backstop_still_covers_everything(tmp_path: Path) -> None:
+    w = _world(tmp_path)
+    _subject_with_statement(w)
+    w.write(
+        "Sources/acme-contract.md",
+        "---\ntype: source\nid: acme\ntitle: Acme contract\nstrength: documented\n---\nSee [[a2kay]].\n",
+    )
+    w.reindex()
+    assert RotatingBackstop(w, budget_seconds=None).run_once() == 1

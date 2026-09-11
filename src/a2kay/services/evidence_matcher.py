@@ -30,6 +30,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from a2kay.core.uri import STATEMENT_TYPE
+
 if TYPE_CHECKING:
     from a2kay.services.evidence_proposals import EvidenceProposalStore, OpenStatement
     from a2kay.services.graph_store import GraphStore
@@ -47,6 +49,9 @@ _INCOMING_BONUS = 1.0
 # FTS rows to consider per open statement. The query is the statement's content; we
 # only care whether the arriving entity is among the hits, so this need not be large.
 _LEX_ROWS = 25
+# A whole document is the query now, and BM25 tokenizes every term in it. Long
+# documents add cost without adding signal, so the query text is capped.
+_QUERY_CHARS = 4000
 
 # Hard cap on proposals persisted per arriving document, so one broadly-worded file
 # cannot flood the triage queue.
@@ -111,28 +116,38 @@ def _search_candidates(
 ) -> dict[str, Candidate]:
     """Open statements whose content lexically matches the arriving document's text.
 
-    Runs one FTS query per open statement rather than one over the document: statements
-    are derived and fileless, so they are not in the search index — the document is.
+    ONE query, with the document's text, restricted to statement chunks — not one
+    query per open statement. The old direction cost O(open statements) queries per
+    document, and the backstop runs this for every document, so a sweep was
+    O(documents x statements): measured at 614 ms per query over a real vault, one
+    sweep never finished and `serve` held two cores indefinitely (2026-09-12).
+    Statements have been indexed as their own chunks since the 2026-07-14 frontmatter
+    change, which is what makes the inversion possible; the type filter keeps the
+    statement rows from being crowded out of the top hits by body chunks.
+
     ``skip`` holds statements the graph pass already claimed, so the stronger reason
-    wins without re-querying them.
+    wins without reconsidering them.
     """
+    open_uris = {s.uri for s in opens if s.uri not in skip and s.content.strip()}
+    if not open_uris:
+        return {}
+    query = search.text_for(evidence_uri).strip()
+    if not query:
+        return {}
+    try:
+        rows = search.lex(query[:_QUERY_CHARS], _LEX_ROWS, type_=STATEMENT_TYPE)
+    except Exception:
+        return {}
     found: dict[str, Candidate] = {}
-    for stmt in opens:
-        if stmt.uri in skip or not stmt.content.strip():
-            continue
-        try:
-            rows = search.lex(stmt.content, _LEX_ROWS)
-        except Exception:
-            continue
-        for cid, score in rows:
-            chunk = search.chunk(cid)
-            if chunk and chunk.get("node_uri") == evidence_uri:
-                found[stmt.uri] = Candidate(
-                    statement_uri=stmt.uri,
-                    score=float(score),
-                    reason="search: the document's text matches this statement",
-                )
-                break
+    for cid, score in rows:
+        chunk = search.chunk(cid)
+        uri = chunk.get("node_uri") if chunk else None
+        if uri in open_uris and uri not in found:
+            found[uri] = Candidate(
+                statement_uri=uri,
+                score=float(score),
+                reason="search: the document's text matches this statement",
+            )
     return found
 
 

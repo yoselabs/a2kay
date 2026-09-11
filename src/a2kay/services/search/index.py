@@ -188,14 +188,36 @@ class SearchStore:
 
     # --- read paths used by query.py -------------------------------------
 
-    def lex(self, query: str, n: int) -> list[tuple[int, float]]:
+    def lex(self, query: str, n: int, *, type_: str | None = None) -> list[tuple[int, float]]:
+        """Top-``n`` BM25 hits, optionally restricted to chunks of one entity type.
+
+        ``type_`` exists for a caller that is looking for one kind of row and would
+        otherwise have its hits crowded out of the top ``n`` by everything else —
+        the evidence matcher wants statement chunks only, and a document-text query
+        returns mostly body chunks.
+        """
         self._ensure_fts()
+        where = "WHERE score IS NOT NULL" if type_ is None else "WHERE score IS NOT NULL AND type = ?"
+        params: list[Any] = [query, *([] if type_ is None else [type_]), n]
         rows = self._conn.execute(
-            "SELECT cid, score FROM (SELECT cid, fts_main_search_chunks.match_bm25(cid, ?) AS score "
-            "FROM search_chunks) WHERE score IS NOT NULL ORDER BY score DESC LIMIT ?",
-            [query, n],
+            f"SELECT cid, score FROM (SELECT cid, type, fts_main_search_chunks.match_bm25(cid, ?) AS score "
+            f"FROM search_chunks) {where} ORDER BY score DESC LIMIT ?",
+            params,
         ).fetchall()
         return [(r[0], r[1]) for r in rows]
+
+    def text_for(self, node_uri: str) -> str:
+        """The indexed text of one entity's own chunks, joined (statement rows excluded).
+
+        The evidence matcher queries WITH a document's text instead of once per open
+        statement, so it needs that text back out of the index rather than re-reading
+        and re-chunking the file.
+        """
+        rows = self._conn.execute(
+            "SELECT body FROM search_chunks WHERE node_uri = ? ORDER BY cid",
+            [node_uri],
+        ).fetchall()
+        return "\n".join(r[0] for r in rows if r[0])
 
     def vec(self, qemb: list[float], n: int) -> list[tuple[int, float]]:
         rows = self._conn.execute(

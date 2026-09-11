@@ -173,6 +173,38 @@ def test_an_unlinked_document_still_matches_on_its_text(tmp_path: Path) -> None:
     assert out[0].reason.startswith("search:")
 
 
+def test_the_search_pass_queries_once_per_document_not_once_per_statement(tmp_path: Path) -> None:
+    """The 2026-09-12 CPU bug: the pass cost one FTS query per OPEN STATEMENT, and the
+    backstop runs it for every document — O(documents x statements) queries per sweep.
+    At 614 ms per query over a real vault one sweep never finished, so serve held two
+    cores indefinitely. The query now goes the other way: once, with the document's
+    text, against statement chunks.
+    """
+    v = _vault(tmp_path)
+    statements = "\n".join(f"  - content: Claim {i} concerns the Zarquon retention clause" for i in range(12))
+    v.write(
+        "Projects/136-a2kay/README.md",
+        f"---\ntype: project\nid: '136'\ntitle: a2kay\nstatements:\n{statements}\n---\nbody\n",
+    )
+    v.write(
+        "Sources/dropped-file.md",
+        "---\ntype: source\nid: dropped\ntitle: Dropped\n---\nThis agreement contains a Zarquon retention clause.\n",
+    )
+    v.reindex()
+
+    search = v.search()
+    queries: list[str] = []
+    inner = search.lex
+
+    def counting_lex(query: str, n: int, **kwargs: object) -> object:
+        queries.append(query)
+        return inner(query, n, **kwargs)  # type: ignore[arg-type]
+
+    search.lex = counting_lex  # type: ignore[method-assign]
+    v.match("kay://entity/source/dropped", with_search=True)
+    assert len(queries) == 1, f"one query per document, got {len(queries)} for 12 open statements"
+
+
 def test_graph_matches_outrank_search_matches(tmp_path: Path) -> None:
     v = _vault(tmp_path)
     # One statement reachable structurally, another only by text.
