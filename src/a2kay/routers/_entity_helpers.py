@@ -41,6 +41,16 @@ def render(text: str, context: dict[str, Any]) -> str:
     return _PLACEHOLDER_RE.sub(lambda m: str(context.get(m.group(1), "")), text)
 
 
+def is_unresolved_placeholder(value: Any) -> bool:
+    """True when ``value`` is a string still carrying a ``{{ key }}`` placeholder.
+
+    A template writes its own placeholder as a field value (``title: "{{ title }}"``).
+    Such a value must never seed the render context for its own key, or the field
+    renders to its own literal text instead of to what the caller supplied.
+    """
+    return isinstance(value, str) and _PLACEHOLDER_RE.search(value) is not None
+
+
 def now_iso() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -184,6 +194,7 @@ class EntityHelpers:
         id_: str,
         frontmatter: dict[str, Any] | None,
         body: str | None,
+        params: dict[str, Any] | None = None,
     ) -> Document:
         template = self._load_template(schema)
         base_fm = dict(template.frontmatter) if template else {}
@@ -191,12 +202,23 @@ class EntityHelpers:
         merged_fm = {**base_fm, **(frontmatter or {})}
         merged_fm["type"] = type_
         merged_fm["id"] = id_  # authoritative — overrides any template placeholder
-        context = {**merged_fm, "slug": id_}
-        merged_fm = {k: render(v, context) if isinstance(v, str) else v for k, v in merged_fm.items()}
         # System-managed lifecycle timestamps (entity-crud): stamp on create. Respect an
         # incoming `created` (migration seeds real provenance from the source); `updated`
         # is always "now". These are authored only here + on update, never hand-edited.
+        # Stamped before the render so a template's `{{ now }}` resolves to this same
+        # instant rather than to blank.
         stamp = now_iso()
+        # A template field whose value is its own placeholder (`title: "{{ title }}"`)
+        # must not seed the context: it would render to its own literal text, and the
+        # required-field check accepts that, because `{{ title }}` is a non-empty
+        # string. Dropping it leaves the key unresolved, so it blanks unless the caller
+        # or a verb param supplies a real value. `params` carries the verb's own
+        # arguments (`parent`), which the caller never repeats in `frontmatter`.
+        context: dict[str, Any] = {k: v for k, v in merged_fm.items() if not is_unresolved_placeholder(v)}
+        context["slug"] = id_
+        context["now"] = stamp
+        context.update({k: v for k, v in (params or {}).items() if v is not None})
+        merged_fm = {k: render(v, context) if isinstance(v, str) else v for k, v in merged_fm.items()}
         merged_fm["created"] = merged_fm.get("created") or stamp
         merged_fm["updated"] = stamp
         # Expose the resolved timestamps to the BODY render context (entity-crud): a
@@ -340,4 +362,4 @@ class EntityHelpers:
                     self._validation.resolve_pending(EntityRef(uri=uri, type="", id=edge.target_name_text))
 
 
-__all__ = ["EntityHelpers", "now_iso", "render"]
+__all__ = ["EntityHelpers", "is_unresolved_placeholder", "now_iso", "render"]

@@ -282,7 +282,17 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
         if path.exists() or self._graph.get_node(self._uri(type_, resolved_id)) is not None:
             raise ValidationError(f"id_exists: {type_}/{resolved_id}", details={"reason": "id_exists"})
 
-        doc = self._compose_document(schema, type_=type_, id_=resolved_id, frontmatter=frontmatter, body=body)
+        doc = self._compose_document(
+            schema,
+            type_=type_,
+            id_=resolved_id,
+            frontmatter=frontmatter,
+            body=body,
+            # The verb's own params reach the template too: a caller passing
+            # `parent=` never repeats it in `frontmatter`, so `parent: "{{ parent }}"`
+            # had nothing to resolve against.
+            params={"parent": effective_parent},
+        )
         self._validate_or_raise(type_, doc)
         frontmatter_io.write(path, doc)
         if file_path is not None:
