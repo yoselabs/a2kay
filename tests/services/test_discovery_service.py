@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import os
 from typing import TYPE_CHECKING
 
@@ -13,6 +12,7 @@ from a2kay.services import discovery
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
+from tests._helpers import run
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -29,10 +29,6 @@ def _setup(tmp_path: Path) -> tuple[VaultLayout, OntologyStore, GraphStore, Enti
     validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
     entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
     return layout, ontology, graph, entity
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 # --- copilot ----------------------------------------------------------------
@@ -107,8 +103,8 @@ def test_user_stub_distilled_falls_back_to_kernel(tmp_path: Path) -> None:
 
 def test_memory_recency_orders_by_mtime(tmp_path: Path) -> None:
     layout, _o, graph, entity = _setup(tmp_path)
-    _run(entity.create(type_="project", id_="1", slug="older", frontmatter={"title": "Older"}))
-    _run(entity.create(type_="project", id_="2", slug="newer", frontmatter={"title": "Newer"}))
+    run(entity.create(type_="project", id_="1", slug="older", frontmatter={"title": "Older"}))
+    run(entity.create(type_="project", id_="2", slug="newer", frontmatter={"title": "Newer"}))
     # Floor every indexed file, then bump project 2's so it is unambiguously newest
     # (companion emits otherwise carry real-clock mtimes that dominate).
     nodes = graph.all_nodes()
@@ -125,7 +121,7 @@ def test_memory_recency_orders_by_mtime(tmp_path: Path) -> None:
 def test_memory_caps_to_max_entities(tmp_path: Path) -> None:
     layout, _o, graph, entity = _setup(tmp_path)
     for i in range(4):
-        _run(entity.create(type_="project", id_=str(i + 1), slug=f"p{i}", frontmatter={"title": f"P{i}"}))
+        run(entity.create(type_="project", id_=str(i + 1), slug=f"p{i}", frontmatter={"title": f"P{i}"}))
     section = discovery.memory_section(layout, graph, max_entities=2)
     assert section.recent_shown == 2
     assert section.recent_total >= 4
@@ -177,7 +173,7 @@ def test_where_to_look_derives_location(tmp_path: Path) -> None:
 
 def test_stats_counts_sum_to_node_total(tmp_path: Path) -> None:
     _l, _o, graph, entity = _setup(tmp_path)
-    _run(entity.create(type_="project", id_="1", slug="p", frontmatter={"title": "P"}))
+    run(entity.create(type_="project", id_="1", slug="p", frontmatter={"title": "P"}))
     section = discovery.stats_section(graph)
     assert section.nodes_total == len(graph.all_nodes())
     assert sum(kc.count for kc in section.per_type) == section.nodes_total
@@ -188,7 +184,7 @@ def test_stats_per_type_omits_zero_count_kinds(tmp_path: Path) -> None:
     """A registered-but-unused kind is in the `ontology` menu already; a `count: 0`
     row here is bytes without information (lean-stats-nonzero)."""
     _l, ontology, graph, entity = _setup(tmp_path)
-    _run(entity.create(type_="project", id_="1", slug="p", frontmatter={"title": "P"}))
+    run(entity.create(type_="project", id_="1", slug="p", frontmatter={"title": "P"}))
     section = discovery.stats_section(graph)
     # `project` plus the `timeline` it auto-emits on create — both are real nodes.
     assert {kc.type for kc in section.per_type} == {"project", "timeline"}

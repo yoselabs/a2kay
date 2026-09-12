@@ -7,7 +7,6 @@ mutates nothing. Degrades cleanly when no kernel exists.
 
 from __future__ import annotations
 
-import asyncio
 from typing import TYPE_CHECKING
 
 from a2kay.bootstrap.install import install_bootstrap
@@ -17,6 +16,7 @@ from a2kay.services import discovery
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
+from tests._helpers import run
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -35,16 +35,12 @@ def _vault(tmp_path: Path) -> tuple[VaultLayout, OntologyStore, GraphStore, Enti
     return layout, ontology, graph, entity
 
 
-def _run(coro):
-    return asyncio.run(coro)
-
-
 def test_packet_returns_full_kernel_and_signals(tmp_path: Path) -> None:
     layout, _o, graph, entity = _vault(tmp_path)
     long_body = "I am Robin. " + ("Lots of identity prose. " * 80)  # > intro truncation
-    _run(entity.create(type_="profile", id_="me", frontmatter={"title": "Robin"}, body=long_body))
+    run(entity.create(type_="profile", id_="me", frontmatter={"title": "Robin"}, body=long_body))
     # A project that links to the profile projects identity onto it.
-    _run(entity.create(type_="project", id_="1", slug="p", frontmatter={"title": "P"}, body="Owner [[me]]."))
+    run(entity.create(type_="project", id_="1", slug="p", frontmatter={"title": "P"}, body="Owner [[me]]."))
 
     out = discovery.profile_suggestion(layout, graph)
 
@@ -59,8 +55,8 @@ def test_packet_returns_full_kernel_and_signals(tmp_path: Path) -> None:
 
 def test_backlinks_are_surfaced_as_identity_projection(tmp_path: Path) -> None:
     layout, _o, graph, entity = _vault(tmp_path)
-    _run(entity.create(type_="profile", id_="me", frontmatter={"title": "Robin"}, body="me"))
-    _run(entity.create(type_="project", id_="9", slug="proj", frontmatter={"title": "Proj"}, body="See [[me]]."))
+    run(entity.create(type_="profile", id_="me", frontmatter={"title": "Robin"}, body="me"))
+    run(entity.create(type_="project", id_="9", slug="proj", frontmatter={"title": "Proj"}, body="See [[me]]."))
 
     out = discovery.profile_suggestion(layout, graph)
 
@@ -70,7 +66,7 @@ def test_backlinks_are_surfaced_as_identity_projection(tmp_path: Path) -> None:
 
 def test_assembler_mutates_nothing(tmp_path: Path) -> None:
     layout, _o, graph, entity = _vault(tmp_path)
-    _run(entity.create(type_="profile", id_="me", frontmatter={"title": "Robin"}, body="me"))
+    run(entity.create(type_="profile", id_="me", frontmatter={"title": "Robin"}, body="me"))
     kernel = layout.vault_root / "Profile" / "me.md"
     before = kernel.read_text(encoding="utf-8")
     nodes_before = len(graph.all_nodes())

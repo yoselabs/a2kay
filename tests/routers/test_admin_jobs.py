@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from typing import TYPE_CHECKING
 
 from a2kay.app import build_components
@@ -14,6 +13,7 @@ from a2kay.services.graph_store import GraphStore
 from a2kay.services.jobs.trust import TrustStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.verb_derivation import derive_descriptors
+from tests._helpers import run
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -32,10 +32,6 @@ def _setup(tmp_path: Path) -> tuple[AdminRouter, VaultLayout, GraphStore, AuditS
     return admin, layout, graph, audit
 
 
-def _run(coro):
-    return asyncio.run(coro)
-
-
 def _write_job(layout: VaultLayout, name: str, src: str) -> None:
     layout.jobs_dir.mkdir(parents=True, exist_ok=True)
     (layout.jobs_dir / f"{name}.py").write_text(src, encoding="utf-8")
@@ -45,7 +41,7 @@ def test_list_jobs_reports_valid_and_invalid(tmp_path: Path) -> None:
     admin, layout, _g, _a = _setup(tmp_path)
     _write_job(layout, "good", "__a2kay_job__ = {'name': 'good', 'needs': ['llm']}\ndef run(ctx):\n    return 1\n")
     _write_job(layout, "bad", "def run(ctx):\n    return 1\n")  # no metadata
-    out = {j.name: j for j in _run(admin.list_jobs())}
+    out = {j.name: j for j in run(admin.list_jobs())}
     assert out["good"].valid is True
     assert out["good"].needs == ["llm"]
     assert out["bad"].valid is False
@@ -56,9 +52,9 @@ def test_trust_and_untrust_toggle(tmp_path: Path) -> None:
     _write_job(layout, "j", "__a2kay_job__ = {'name': 'j'}\ndef run(ctx):\n    return 1\n")
     store = TrustStore(layout.trust_path)
     assert store.is_trusted(layout.vault_root, layout.jobs_dir) is False
-    assert _run(admin.trust_vault()).trusted is True
+    assert run(admin.trust_vault()).trusted is True
     assert store.is_trusted(layout.vault_root, layout.jobs_dir) is True
-    assert _run(admin.untrust_vault()).trusted is False
+    assert run(admin.untrust_vault()).trusted is False
     assert store.is_trusted(layout.vault_root, layout.jobs_dir) is False
 
 
@@ -72,20 +68,20 @@ def test_run_job_happy_path_no_llm_no_provider(tmp_path: Path) -> None:
         "    r = ctx.create(type_='project', id_='7', slug='j', frontmatter={'title': 'J'})\n"
         "    return {'uri': r.uri}\n",
     )
-    _run(admin.trust_vault())
+    run(admin.trust_vault())
     # Release the parent's DuckDB handles so the job subprocess can open them (single-writer).
     graph.close()
     audit.close()
-    report = _run(admin.run_job(name="mk"))
+    report = run(admin.run_job(name="mk"))
     assert report.status == "success", report.error
-    status = _run(admin.job_status(name="mk"))
+    status = run(admin.job_status(name="mk"))
     assert status.found is True
     assert status.status == "success"
 
 
 def test_job_status_unknown(tmp_path: Path) -> None:
     admin, _layout, _g, _a = _setup(tmp_path)
-    out = _run(admin.job_status(name="never-run"))
+    out = run(admin.job_status(name="never-run"))
     assert out.found is False
 
 

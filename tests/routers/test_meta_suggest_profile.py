@@ -6,7 +6,6 @@ kernel + identity signals + guidance, mutates nothing, and is on the MCP surface
 
 from __future__ import annotations
 
-import asyncio
 from typing import TYPE_CHECKING
 
 from a2kay.app import build_components
@@ -19,6 +18,7 @@ from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
 from a2kay.verb_derivation import derive_descriptors
+from tests._helpers import run
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -38,18 +38,14 @@ def _setup(tmp_path: Path) -> tuple[MetaRouter, EntityRouter, VaultLayout, Graph
     return meta, entity, layout, graph
 
 
-def _run(coro):
-    return asyncio.run(coro)
-
-
 def test_suggest_profile_returns_packet_and_mutates_nothing(tmp_path: Path) -> None:
     meta, entity, layout, graph = _setup(tmp_path)
-    _run(entity.create(type_="profile", id_="me", frontmatter={"title": "Robin"}, body="I am Robin."))
+    run(entity.create(type_="profile", id_="me", frontmatter={"title": "Robin"}, body="I am Robin."))
     kernel = layout.vault_root / "Profile" / "me.md"
     before = kernel.read_text(encoding="utf-8")
     nodes_before = len(graph.all_nodes())
 
-    out = _run(meta.suggest_profile())
+    out = run(meta.suggest_profile())
 
     assert out.has_kernel is True
     assert out.current_kernel is not None
@@ -61,7 +57,7 @@ def test_suggest_profile_returns_packet_and_mutates_nothing(tmp_path: Path) -> N
 
 def test_suggest_profile_degrades_without_a_kernel(tmp_path: Path) -> None:
     meta, *_ = _setup(tmp_path)
-    out = _run(meta.suggest_profile())
+    out = run(meta.suggest_profile())
     assert out.has_kernel is False
     assert out.current_kernel is None
     assert "entity.create" in out.guidance

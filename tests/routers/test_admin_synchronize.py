@@ -5,7 +5,6 @@ Against a REAL git repo + bare remote, with the vault wired through AdminRouter.
 
 from __future__ import annotations
 
-import asyncio
 import subprocess
 from typing import TYPE_CHECKING, Any
 
@@ -19,6 +18,7 @@ from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
 from a2kay.verb_derivation import derive_descriptors
+from tests._helpers import run
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -55,15 +55,11 @@ def _setup(tmp_path: Path) -> tuple[AdminRouter, EntityRouter, VaultLayout, Path
     return admin, entity, layout, origin
 
 
-def _run(coro):
-    return asyncio.run(coro)
-
-
 def test_full_synchronize_commits_pulls_pushes(tmp_path: Path, monkeypatch: Any) -> None:
     monkeypatch.setenv("A2KAY_SYNC_MODE", "full")
     admin, entity, _layout, origin = _setup(tmp_path)
-    _run(entity.create(type_="note", id_="orient", slug="orient", frontmatter={"title": "Orient"}))
-    out = _run(admin.synchronize(message="add orient note"))
+    run(entity.create(type_="note", id_="orient", slug="orient", frontmatter={"title": "Orient"}))
+    out = run(admin.synchronize(message="add orient note"))
     assert out.committed is True
     assert out.pushed is True
     assert out.reconciled is True
@@ -73,8 +69,8 @@ def test_full_synchronize_commits_pulls_pushes(tmp_path: Path, monkeypatch: Any)
 def test_off_mode_is_a_noop(tmp_path: Path, monkeypatch: Any) -> None:
     monkeypatch.setenv("A2KAY_SYNC_MODE", "off")
     admin, entity, _layout, _origin = _setup(tmp_path)
-    _run(entity.create(type_="note", id_="x", slug="x", frontmatter={"title": "X"}))
-    out = _run(admin.synchronize())
+    run(entity.create(type_="note", id_="x", slug="x", frontmatter={"title": "X"}))
+    out = run(admin.synchronize())
     assert out.disabled is True
     assert out.committed is False
 
@@ -82,10 +78,10 @@ def test_off_mode_is_a_noop(tmp_path: Path, monkeypatch: Any) -> None:
 def test_dry_run_reports_plan_and_mutates_nothing(tmp_path: Path, monkeypatch: Any) -> None:
     monkeypatch.setenv("A2KAY_SYNC_MODE", "full")
     admin, entity, layout, origin = _setup(tmp_path)
-    _run(entity.create(type_="note", id_="plan", slug="plan", frontmatter={"title": "Plan"}))
+    run(entity.create(type_="note", id_="plan", slug="plan", frontmatter={"title": "Plan"}))
     head_before = _git(layout.vault_root, "rev-parse", "HEAD")
     origin_before = _git(origin, "rev-parse", "HEAD")
-    out = _run(admin.synchronize(dry_run=True))
+    out = run(admin.synchronize(dry_run=True))
     assert out.dry_run is True
     assert out.committed is False
     assert any(n.type == "note" and n.id == "plan" for n in out.would_commit)
@@ -105,7 +101,7 @@ def test_synchronize_not_a_repo_raises(tmp_path: Path, monkeypatch: Any) -> None
     graph = GraphStore.open(layout.graph_db)
     admin = AdminRouter(layout=layout, ontology=ontology, graph=graph)
     try:
-        _run(admin.synchronize())
+        run(admin.synchronize())
         msg = "expected GitError"
         raise AssertionError(msg)
     except GitError:
@@ -136,7 +132,7 @@ def test_synchronize_blocks_on_out_of_band_new_violation(tmp_path: Path, monkeyp
     origin_before = _git(origin, "rev-parse", "HEAD")
 
     try:
-        _run(admin.synchronize())
+        run(admin.synchronize())
         msg = "expected SyncValidationError"
         raise AssertionError(msg)
     except SyncValidationError as exc:
@@ -159,7 +155,7 @@ def test_baseline_validation_grandfathers_and_unblocks_sync(tmp_path: Path, monk
     _break_frontmatter(layout.vault_root, "Notes/rotten.md")
 
     # Seed the baseline: accept the current messy state.
-    res = _run(admin.baseline_validation())
+    res = run(admin.baseline_validation())
     assert res.nodes == 1
     assert res.checks >= 1
     baseline_file = layout.dot_a2kay / "validation-baseline.yml"
@@ -167,7 +163,7 @@ def test_baseline_validation_grandfathers_and_unblocks_sync(tmp_path: Path, monk
     assert "Notes/rotten.md" in baseline_file.read_text(encoding="utf-8")
 
     # A sync of that same (still-broken) node is no longer blocked.
-    out = _run(admin.synchronize(message="commit grandfathered"))
+    out = run(admin.synchronize(message="commit grandfathered"))
     assert out.committed is True
     assert out.pushed is True
     assert "commit grandfathered" in _git(origin, "log", "--oneline")

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from typing import TYPE_CHECKING
 
 from a2kay.app import build_components
@@ -13,6 +12,7 @@ from a2kay.services.audit_store import AuditStore
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.verb_derivation import derive_descriptors
+from tests._helpers import run
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -31,10 +31,6 @@ def _setup(tmp_path: Path) -> tuple[AdminRouter, VaultLayout, GraphStore, AuditS
     return admin, layout, graph, audit
 
 
-def _run(coro):
-    return asyncio.run(coro)
-
-
 def _write_job(layout: VaultLayout, name: str, src: str) -> None:
     layout.jobs_dir.mkdir(parents=True, exist_ok=True)
     (layout.jobs_dir / f"{name}.py").write_text(src, encoding="utf-8")
@@ -47,11 +43,11 @@ def test_run_job_threads_args_standalone(tmp_path: Path) -> None:
         "echo",
         "__a2kay_job__ = {'name': 'echo', 'timeout_seconds': 60}\ndef run(ctx, args):\n    return {'title': args.get('title')}\n",
     )
-    _run(admin.trust_vault())
+    run(admin.trust_vault())
     # Release the parent's DuckDB handles so the job subprocess can open them.
     graph.close()
     audit.close()
-    report = _run(admin.run_job(name="echo", args={"title": "hello"}))
+    report = run(admin.run_job(name="echo", args={"title": "hello"}))
     assert report.status == "success", report.error
     assert report.result == {"title": "hello"}
 

@@ -6,7 +6,6 @@ off the agent MCP surface (agents write feedback, operators read it).
 
 from __future__ import annotations
 
-import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -18,6 +17,7 @@ from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.verb_derivation import derive_descriptors
+from tests._helpers import run
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -34,10 +34,6 @@ def _setup(tmp_path: Path) -> tuple[AdminRouter, FeedbackStore]:
     return admin, FeedbackStore(layout=layout, audit=None)
 
 
-def _run(coro):  # type: ignore[no-untyped-def]
-    return asyncio.run(coro)
-
-
 def test_feedback_list_filters_by_kind_most_recent_first(tmp_path: Path) -> None:
     admin, store = _setup(tmp_path)
     base = datetime(2026, 7, 22, 14, 0, 0, tzinfo=UTC)
@@ -48,7 +44,7 @@ def test_feedback_list_filters_by_kind_most_recent_first(tmp_path: Path) -> None
     store._clock = lambda: base + timedelta(minutes=2)
     store.write(situation="newer ux", friction="f", kind="ux", instance="kay-test", a2kay_version="0.1.0")
 
-    rows = _run(admin.feedback_list(kind="ux"))
+    rows = run(admin.feedback_list(kind="ux"))
     assert [r["situation"] for r in rows] == ["newer ux", "older ux"]
     assert all(r["kind"] == "ux" for r in rows)
     assert rows[0]["path"].startswith(".a2kay/feedback/")

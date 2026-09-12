@@ -6,7 +6,6 @@ one indexer-skipped markdown report and records one `meta.feedback` audit row.
 
 from __future__ import annotations
 
-import asyncio
 from typing import TYPE_CHECKING
 
 from a2kay.core.audit_middleware import AuditEmitter
@@ -18,6 +17,7 @@ from a2kay.services.audit_store import AuditStore
 from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
+from tests._helpers import run
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -35,14 +35,10 @@ def _setup(tmp_path: Path) -> tuple[MetaRouter, VaultLayout, AuditStore]:
     return meta, layout, audit
 
 
-def _run(coro):  # type: ignore[no-untyped-def]
-    return asyncio.run(coro)
-
-
 def test_feedback_persists_one_record_and_one_audit_row(tmp_path: Path) -> None:
     meta, layout, audit = _setup(tmp_path)
 
-    out = _run(
+    out = run(
         meta.feedback(
             situation="linking two notes",
             friction="the verb wanted full paths, not ids",
@@ -62,7 +58,7 @@ def test_feedback_persists_one_record_and_one_audit_row(tmp_path: Path) -> None:
 def test_minimal_call_defaults_kind_ux_and_omits_suggestion(tmp_path: Path) -> None:
     meta, layout, _audit = _setup(tmp_path)
 
-    out = _run(meta.feedback(situation="s", friction="f"))
+    out = run(meta.feedback(situation="s", friction="f"))
 
     assert out.kind == "ux"
     assert out.source_tool == "a2kay"

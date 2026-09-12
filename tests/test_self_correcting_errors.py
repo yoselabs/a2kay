@@ -12,7 +12,6 @@ Every byte lands under ``tmp_path`` — never the real vault.
 
 from __future__ import annotations
 
-import asyncio
 from typing import TYPE_CHECKING
 
 import pytest
@@ -24,6 +23,7 @@ from a2kay.routers.entity import EntityRouter
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore, require_type
 from a2kay.services.validation import ValidationService
+from tests._helpers import run
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -40,10 +40,6 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, OntologyStore]:
     validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
     router = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
     return router, ontology
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def _drop(tmp_path: Path, name: str, data: bytes) -> str:
@@ -91,7 +87,7 @@ def test_ontology_store_get_unknown_type_lists_registered(tmp_path: Path) -> Non
 def test_read_unregistered_type_raises_unknown_type(tmp_path: Path) -> None:
     router, ontology = _setup(tmp_path)
     with pytest.raises(UnknownTypeError) as exc:
-        _run(router.read(type_="bogus", id_="x"))
+        run(router.read(type_="bogus", id_="x"))
     assert exc.value.details["reason"] == "unknown_type"
     assert exc.value.details["registered"] == sorted(ontology.schemas)
 
@@ -100,7 +96,7 @@ def test_read_registered_type_missing_entity_raises_not_found(tmp_path: Path) ->
     router, _ontology = _setup(tmp_path)
     # ``project`` is registered; id 999 does not exist → entity-not-found, NOT UnknownTypeError.
     with pytest.raises(NotFoundError) as exc:
-        _run(router.read(type_="project", id_="999"))
+        run(router.read(type_="project", id_="999"))
     assert not isinstance(exc.value, UnknownTypeError)
 
 
@@ -109,9 +105,9 @@ def test_read_registered_type_missing_entity_raises_not_found(tmp_path: Path) ->
 
 def test_download_unknown_format_lists_allowed(tmp_path: Path) -> None:
     router, _ontology = _setup(tmp_path)
-    _run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    _run(router.update(type_="project", id_="136", file_path=_drop(tmp_path, "only.png", b"ONE")))
+    run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    run(router.update(type_="project", id_="136", file_path=_drop(tmp_path, "only.png", b"ONE")))
     with pytest.raises(ValidationError) as exc:
-        _run(router.download(type_="project", id_="136", name="only.png", format_="gzip"))
+        run(router.download(type_="project", id_="136", name="only.png", format_="gzip"))
     assert exc.value.details["reason"] == "invalid_format"
     assert exc.value.details["allowed"] == ["bytes", "link"]

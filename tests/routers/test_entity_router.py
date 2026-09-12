@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from typing import TYPE_CHECKING
 
 import pytest
@@ -14,6 +13,7 @@ from a2kay.routers.entity import EntityRouter
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
+from tests._helpers import run
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -38,13 +38,9 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, VaultLayout, OntologyStore]:
     return router, layout, ontology
 
 
-def _run(coro):
-    return asyncio.run(coro)
-
-
 def test_create_project_makes_folder_readme_and_timeline(tmp_path: Path) -> None:
     router, layout, _ = _setup(tmp_path)
-    out = _run(router.create(type_="project", id_="137", slug="example", frontmatter={"title": "Example"}))
+    out = run(router.create(type_="project", id_="137", slug="example", frontmatter={"title": "Example"}))
     vault = layout.vault_root
     assert (vault / "Projects" / "137-example" / "README.md").exists()
     assert (vault / "Projects" / "137-example" / "timeline.md").exists()
@@ -56,8 +52,8 @@ def test_create_project_makes_folder_readme_and_timeline(tmp_path: Path) -> None
 def test_create_project_seeds_a_dated_timeline_entry(tmp_path: Path) -> None:
     """D9: the companion timeline is seeded with a dated log entry, not a bare stub."""
     router, layout, _ = _setup(tmp_path)
-    out = _run(router.create(type_="project", id_="137", slug="example", frontmatter={"title": "Example"}))
-    proj = _run(router.read(type_="project", id_="137"))
+    out = run(router.create(type_="project", id_="137", slug="example", frontmatter={"title": "Example"}))
+    proj = run(router.read(type_="project", id_="137"))
     timeline_text = (layout.vault_root / "Projects" / "137-example" / "timeline.md").read_text(encoding="utf-8")
     assert "{{ created }}" not in timeline_text
     assert "- Created." not in timeline_text  # no bare, undated stub
@@ -69,8 +65,8 @@ def test_create_project_seeds_a_dated_timeline_entry(tmp_path: Path) -> None:
 def test_create_research_seeds_a_dated_timeline_entry(tmp_path: Path) -> None:
     """D9 also covers `research` containers, not just `project`."""
     router, layout, _ = _setup(tmp_path)
-    _run(router.create(type_="research", id_="159", slug="example", frontmatter={"title": "Example"}))
-    research = _run(router.read(type_="research", id_="159"))
+    run(router.create(type_="research", id_="159", slug="example", frontmatter={"title": "Example"}))
+    research = run(router.read(type_="research", id_="159"))
     timeline_text = (layout.vault_root / "Researches" / "159-example" / "timeline.md").read_text(encoding="utf-8")
     assert "{{ created }}" not in timeline_text
     assert "- Created." not in timeline_text
@@ -85,23 +81,23 @@ def test_create_rejects_content_fields_passed_via_args(tmp_path: Path) -> None:
     loud, immediate error instead."""
     router, _, _ = _setup(tmp_path)
     with pytest.raises(ValidationError) as exc:
-        _run(router.create(type_="project", id_="137", slug="example", args={"title": "Oops"}))
+        run(router.create(type_="project", id_="137", slug="example", args={"title": "Oops"}))
     assert exc.value.details["reason"] == "args_unexpected_keys"
     assert "title" in exc.value.details["keys"]
 
 
 def test_create_id_collision_fails(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
-    _run(router.create(type_="project", id_="137", slug="example", frontmatter={"title": "X"}))
+    run(router.create(type_="project", id_="137", slug="example", frontmatter={"title": "X"}))
     with pytest.raises(ValidationError) as exc:
-        _run(router.create(type_="project", id_="137", slug="other", frontmatter={"title": "Y"}))
+        run(router.create(type_="project", id_="137", slug="other", frontmatter={"title": "Y"}))
     assert exc.value.details["reason"] == "id_exists"
 
 
 def test_read_returns_version_and_backlinks(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
-    _run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    out = _run(router.read(type_="project", id_="136"))
+    run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    out = run(router.read(type_="project", id_="136"))
     assert out.frontmatter["title"] == "a2kay"
     assert len(out.version) == 64
     # The emitted timeline is contained_in the project → shows as a backlink.
@@ -111,14 +107,14 @@ def test_read_returns_version_and_backlinks(tmp_path: Path) -> None:
 def test_read_missing_is_not_found(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
     with pytest.raises(NotFoundError):
-        _run(router.read(type_="project", id_="nope"))
+        run(router.read(type_="project", id_="nope"))
 
 
 def test_update_preserves_untouched_keys(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
-    _run(router.create(type_="project", id_="1", slug="p", frontmatter={"title": "X", "status": "open", "owner": "Robin"}))
-    _run(router.update(type_="project", id_="1", frontmatter={"status": "closed"}))
-    out = _run(router.read(type_="project", id_="1"))
+    run(router.create(type_="project", id_="1", slug="p", frontmatter={"title": "X", "status": "open", "owner": "Robin"}))
+    run(router.update(type_="project", id_="1", frontmatter={"status": "closed"}))
+    out = run(router.read(type_="project", id_="1"))
     assert out.frontmatter["status"] == "closed"
     assert out.frontmatter["title"] == "X"
     assert out.frontmatter["owner"] == "Robin"
@@ -126,9 +122,9 @@ def test_update_preserves_untouched_keys(tmp_path: Path) -> None:
 
 def test_update_with_matching_if_version_succeeds(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
-    _run(router.create(type_="project", id_="1", slug="p", frontmatter={"title": "X"}))
-    read = _run(router.read(type_="project", id_="1"))
-    out = _run(router.update(type_="project", id_="1", frontmatter={"status": "done"}, if_version=read.version))
+    run(router.create(type_="project", id_="1", slug="p", frontmatter={"title": "X"}))
+    read = run(router.read(type_="project", id_="1"))
+    out = run(router.update(type_="project", id_="1", frontmatter={"status": "done"}, if_version=read.version))
     assert out.version != read.version
 
 
@@ -138,8 +134,8 @@ def _is_iso_utc(v: object) -> bool:
 
 def test_create_stamps_created_and_updated(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
-    _run(router.create(type_="note", slug="a", frontmatter={"title": "A"}))
-    fm = _run(router.read(type_="note", id_="a")).frontmatter
+    run(router.create(type_="note", slug="a", frontmatter={"title": "A"}))
+    fm = run(router.read(type_="note", id_="a")).frontmatter
     assert _is_iso_utc(fm["created"])
     assert _is_iso_utc(fm["updated"])
 
@@ -147,8 +143,8 @@ def test_create_stamps_created_and_updated(tmp_path: Path) -> None:
 def test_create_respects_incoming_created(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
     seeded = "2026-04-23T00:00:00Z"
-    _run(router.create(type_="company", id_="85", slug="fabrikam", frontmatter={"title": "Fabrikam", "created": seeded}))
-    fm = _run(router.read(type_="company", id_="85")).frontmatter
+    run(router.create(type_="company", id_="85", slug="fabrikam", frontmatter={"title": "Fabrikam", "created": seeded}))
+    fm = run(router.read(type_="company", id_="85")).frontmatter
     assert fm["created"] == seeded  # migration provenance preserved
     assert fm["updated"] != seeded  # updated is "now", not the incoming value
     assert _is_iso_utc(fm["updated"])
@@ -157,9 +153,9 @@ def test_create_respects_incoming_created(tmp_path: Path) -> None:
 def test_update_bumps_updated_preserves_created(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
     seeded = "2026-04-23T00:00:00Z"
-    _run(router.create(type_="note", slug="a", frontmatter={"title": "A", "created": seeded}))
-    _run(router.update(type_="note", id_="a", body="changed"))
-    fm = _run(router.read(type_="note", id_="a")).frontmatter
+    run(router.create(type_="note", slug="a", frontmatter={"title": "A", "created": seeded}))
+    run(router.update(type_="note", id_="a", body="changed"))
+    fm = run(router.read(type_="note", id_="a")).frontmatter
     assert fm["created"] == seeded
     assert _is_iso_utc(fm["updated"])
 
@@ -167,7 +163,7 @@ def test_update_bumps_updated_preserves_created(tmp_path: Path) -> None:
 def test_company_accepts_website_country_and_minimal(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
     # Enrichment fields land without a validation error.
-    _run(
+    run(
         router.create(
             type_="company",
             id_="78",
@@ -175,34 +171,34 @@ def test_company_accepts_website_country_and_minimal(tmp_path: Path) -> None:
             frontmatter={"title": "Contoso", "website": "https://www.contoso.example", "country": "Freedonia"},
         )
     )
-    fm = _run(router.read(type_="company", id_="78")).frontmatter
+    fm = run(router.read(type_="company", id_="78")).frontmatter
     assert fm["website"] == "https://www.contoso.example"
     assert fm["country"] == "Freedonia"
     # A minimal company (id/title/tags only) also validates clean — no create error.
-    _run(router.create(type_="company", id_="85", slug="fabrikam", frontmatter={"title": "Fabrikam", "tags": ["client"]}))
+    run(router.create(type_="company", id_="85", slug="fabrikam", frontmatter={"title": "Fabrikam", "tags": ["client"]}))
 
 
 def test_update_with_stale_if_version_conflicts(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
-    _run(router.create(type_="project", id_="1", slug="p", frontmatter={"title": "X"}))
+    run(router.create(type_="project", id_="1", slug="p", frontmatter={"title": "X"}))
     with pytest.raises(VersionConflictError):
-        _run(router.update(type_="project", id_="1", frontmatter={"status": "done"}, if_version="deadbeef" * 8))
+        run(router.update(type_="project", id_="1", frontmatter={"status": "done"}, if_version="deadbeef" * 8))
 
 
 def test_delete_blocked_by_required_relation(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
-    _run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    _run(router.create(type_="decision", id_="0001", slug="foundation", parent="136", frontmatter={"title": "Foundation", "parent": "136"}))
+    run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    run(router.create(type_="decision", id_="0001", slug="foundation", parent="136", frontmatter={"title": "Foundation", "parent": "136"}))
     with pytest.raises(ValidationError) as exc:
-        _run(router.delete(type_="project", id_="136"))
+        run(router.delete(type_="project", id_="136"))
     assert exc.value.details["reason"] == "referenced_required"
 
 
 def test_force_delete_proceeds(tmp_path: Path) -> None:
     router, layout, _ = _setup(tmp_path)
-    _run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    _run(router.create(type_="decision", id_="0001", slug="foundation", parent="136", frontmatter={"title": "F", "parent": "136"}))
-    _run(router.delete(type_="project", id_="136", force=True))
+    run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    run(router.create(type_="decision", id_="0001", slug="foundation", parent="136", frontmatter={"title": "F", "parent": "136"}))
+    run(router.delete(type_="project", id_="136", force=True))
     assert not (layout.vault_root / "Projects" / "136-a2kay" / "README.md").exists()
 
 
@@ -211,33 +207,33 @@ def test_move_is_id_preserving(tmp_path: Path) -> None:
     # parameter, and a move rewrites zero referrers (links are id-anchored, and the
     # id does not change). This replaces the old id-changing move + referrer rewrite.
     router, layout, _ = _setup(tmp_path)
-    _run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    _run(router.create(type_="decision", id_="0001", slug="foundation", parent="136", frontmatter={"title": "F"}))
+    run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    run(router.create(type_="decision", id_="0001", slug="foundation", parent="136", frontmatter={"title": "F"}))
 
-    out = _run(router.move(type_="project", id_="136"))
+    out = run(router.move(type_="project", id_="136"))
 
     vault = layout.vault_root
     # Identity + location preserved; the entity is still addressable by the same id.
     assert (vault / "Projects" / "136-a2kay" / "README.md").exists()
     assert out.uri == "kay://entity/project/136"
-    assert _run(router.read(type_="project", id_="136")).frontmatter["id"] == "136"
+    assert run(router.read(type_="project", id_="136")).frontmatter["id"] == "136"
     # MoveResult no longer carries referrer rewrites (the field is removed).
     assert not hasattr(out, "referrers_updated")
 
 
 def test_move_rejects_id_change(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
-    _run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
     # The `new_id` parameter is gone: re-identifying an entity is not a move.
     with pytest.raises(TypeError):
-        _run(router.move(type_="project", id_="136", new_id="200"))
+        run(router.move(type_="project", id_="136", new_id="200"))
 
 
 def test_list_paginates(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
     for i in range(5):
-        _run(router.create(type_="project", id_=str(100 + i), slug=f"p{i}", frontmatter={"title": f"P{i}"}))
-    page = _run(router.list_(type_="project", limit=2))
+        run(router.create(type_="project", id_=str(100 + i), slug=f"p{i}", frontmatter={"title": f"P{i}"}))
+    page = run(router.list_(type_="project", limit=2))
     assert len(page.items) == 2
     assert page.next_cursor is not None
 
@@ -245,22 +241,22 @@ def test_list_paginates(tmp_path: Path) -> None:
 def test_create_without_id_auto_mints_and_returns_it(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
     for pid in ("139", "140", "141"):
-        _run(router.create(type_="project", id_=pid, slug="p", frontmatter={"title": "P"}))
-    out = _run(router.create(type_="project", slug="new-thing", frontmatter={"title": "New"}))
+        run(router.create(type_="project", id_=pid, slug="p", frontmatter={"title": "P"}))
+    out = run(router.create(type_="project", slug="new-thing", frontmatter={"title": "New"}))
     assert out.id == "142"
     assert out.uri == "kay://entity/project/142"
 
 
 def test_create_auto_mint_increments_on_second_call(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
-    first = _run(router.create(type_="project", slug="a", frontmatter={"title": "A"}))
-    second = _run(router.create(type_="project", slug="b", frontmatter={"title": "B"}))
+    first = run(router.create(type_="project", slug="a", frontmatter={"title": "A"}))
+    second = run(router.create(type_="project", slug="b", frontmatter={"title": "B"}))
     assert int(second.id) == int(first.id) + 1
 
 
 def test_create_slug_only_kind_is_not_auto_minted(tmp_path: Path) -> None:
     router, layout, _ = _setup(tmp_path)
-    out = _run(router.create(type_="note", slug="idea", frontmatter={"title": "Idea"}))
+    out = run(router.create(type_="note", slug="idea", frontmatter={"title": "Idea"}))
     assert (layout.vault_root / "Notes" / "idea.md").exists()
     assert out.id == "idea"
 
@@ -268,7 +264,7 @@ def test_create_slug_only_kind_is_not_auto_minted(tmp_path: Path) -> None:
 def test_create_slug_only_kind_without_slug_still_errors(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
     with pytest.raises(ValidationError):
-        _run(router.create(type_="note", frontmatter={"title": "No slug"}))
+        run(router.create(type_="note", frontmatter={"title": "No slug"}))
 
 
 def test_removed_verbs_are_gone(tmp_path: Path) -> None:
@@ -282,7 +278,7 @@ def test_removed_verbs_are_gone(tmp_path: Path) -> None:
 def test_create_source_lands_top_level(tmp_path: Path) -> None:
     """source-and-decision-kinds: a citation lives top-level, not nested under a research."""
     router, layout, _ = _setup(tmp_path)
-    out = _run(router.create(type_="source", id_="17", slug="pan-yang-2024", frontmatter={"title": "Pan & Yang 2024"}))
+    out = run(router.create(type_="source", id_="17", slug="pan-yang-2024", frontmatter={"title": "Pan & Yang 2024"}))
     assert (layout.vault_root / "Sources" / "17-pan-yang-2024.md").exists()
     assert out.uri == "kay://entity/source/17"
 

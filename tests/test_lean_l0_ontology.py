@@ -17,7 +17,6 @@ what three successive raises failed to do.
 
 from __future__ import annotations
 
-import asyncio
 import json
 from typing import TYPE_CHECKING
 
@@ -29,6 +28,7 @@ from a2kay.routers.meta import MetaRouter
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
+from tests._helpers import run
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -60,16 +60,12 @@ def _setup(tmp_path: Path) -> tuple[MetaRouter, EntityRouter]:
     return meta, entity
 
 
-def _run(coro):
-    return asyncio.run(coro)
-
-
 # --- the lean type line -------------------------------------------------------
 
 
 def test_l0_type_line_is_name_trigger_and_location(tmp_path: Path) -> None:
     meta, _e = _setup(tmp_path)
-    out = _run(meta.intro(sections=["ontology"]))
+    out = run(meta.intro(sections=["ontology"]))
     assert out.ontology
     for line in out.ontology:
         assert line.name
@@ -80,7 +76,7 @@ def test_l0_type_line_is_name_trigger_and_location(tmp_path: Path) -> None:
 def test_l0_omits_write_time_structure(tmp_path: Path) -> None:
     """Choosing a kind needs the trigger; shaping it needs the structure, later."""
     meta, _e = _setup(tmp_path)
-    out = _run(meta.intro(sections=["ontology"]))
+    out = run(meta.intro(sections=["ontology"]))
     for line in out.ontology or []:
         assert line.structure is None
 
@@ -88,7 +84,7 @@ def test_l0_omits_write_time_structure(tmp_path: Path) -> None:
 def test_l1_is_a_strict_superset(tmp_path: Path) -> None:
     """Nothing leaves the manifest — it moves across a tier line (design D4)."""
     meta, _e = _setup(tmp_path)
-    out = _run(meta.intro(sections=["ontology"], detail=True))
+    out = run(meta.intro(sections=["ontology"], detail=True))
     assert out.ontology
     for line in out.ontology:
         assert line.structure is not None
@@ -101,7 +97,7 @@ def test_l1_is_a_strict_superset(tmp_path: Path) -> None:
 def test_location_on_the_type_line_matches_where_to_look(tmp_path: Path) -> None:
     """The merge must not drift from the section it replaces."""
     meta, _e = _setup(tmp_path)
-    out = _run(meta.intro(sections=["ontology", "where_to_look"], detail=True))
+    out = run(meta.intro(sections=["ontology", "where_to_look"], detail=True))
     assert out.ontology and out.where_to_look
     by_type = {w.type: w.location for w in out.where_to_look}
     assert {line.name: line.location for line in out.ontology} == by_type
@@ -112,14 +108,14 @@ def test_location_on_the_type_line_matches_where_to_look(tmp_path: Path) -> None
 
 def test_where_to_look_leaves_the_default_manifest(tmp_path: Path) -> None:
     meta, _e = _setup(tmp_path)
-    assert _run(meta.intro()).where_to_look is None
+    assert run(meta.intro()).where_to_look is None
 
 
 def test_where_to_look_is_still_returned_when_asked_for(tmp_path: Path) -> None:
     """Explicit beats default: nothing that depends on the section loses it."""
     meta, _e = _setup(tmp_path)
-    assert _run(meta.intro(sections=["where_to_look"])).where_to_look is not None
-    assert _run(meta.intro(detail=True)).where_to_look is not None
+    assert run(meta.intro(sections=["where_to_look"])).where_to_look is not None
+    assert run(meta.intro(detail=True)).where_to_look is not None
 
 
 # --- the budget ---------------------------------------------------------------
@@ -128,8 +124,8 @@ def test_where_to_look_is_still_returned_when_asked_for(tmp_path: Path) -> None:
 def _loaded_intro(tmp_path: Path):
     meta, entity = _setup(tmp_path)
     for i in range(20):
-        _run(entity.create(type_="project", id_=str(i + 1), slug=f"p{i}", frontmatter={"title": f"Project number {i}"}))
-    return _run(meta.intro())
+        run(entity.create(type_="project", id_=str(i + 1), slug=f"p{i}", frontmatter={"title": f"Project number {i}"}))
+    return run(meta.intro())
 
 
 def test_l0_manifest_fits_the_budget(tmp_path: Path) -> None:

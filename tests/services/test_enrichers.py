@@ -11,7 +11,6 @@ Every byte lands under ``tmp_path`` — never the real vault.
 
 from __future__ import annotations
 
-import asyncio
 from typing import TYPE_CHECKING
 
 from a2kay.bootstrap.install import install_bootstrap
@@ -29,6 +28,7 @@ from a2kay.services.enrichers import (
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
+from tests._helpers import run
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -45,10 +45,6 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, VaultLayout, GraphStore]:
     validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
     router = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
     return router, layout, graph
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def _drop(tmp_path: Path, name: str, data: bytes) -> str:
@@ -110,10 +106,10 @@ def test_attachments_enricher_is_a_valid_enricher() -> None:
 
 def test_read_entity_with_attachments_reports_meta(tmp_path: Path) -> None:
     router, _layout, _graph = _setup(tmp_path)
-    _run(router.create(type_="project", id_="c1", slug="call", frontmatter={"title": "Call"}))
-    _run(router.update(type_="project", id_="c1", file_path=_drop(tmp_path, "mic.wav", b"MIC")))
-    _run(router.update(type_="project", id_="c1", file_path=_drop(tmp_path, "system.wav", b"SYS")))
-    read = _run(router.read(type_="project", id_="c1"))
+    run(router.create(type_="project", id_="c1", slug="call", frontmatter={"title": "Call"}))
+    run(router.update(type_="project", id_="c1", file_path=_drop(tmp_path, "mic.wav", b"MIC")))
+    run(router.update(type_="project", id_="c1", file_path=_drop(tmp_path, "system.wav", b"SYS")))
+    read = run(router.read(type_="project", id_="c1"))
     meta = read.meta["attachments"]
     assert meta["count"] == 2
     assert meta["has_raw"] is True
@@ -122,8 +118,8 @@ def test_read_entity_with_attachments_reports_meta(tmp_path: Path) -> None:
 
 def test_read_entity_without_attachments_has_empty_meta(tmp_path: Path) -> None:
     router, _layout, _graph = _setup(tmp_path)
-    _run(router.create(type_="note", slug="ideas", frontmatter={"title": "Ideas"}))
-    read = _run(router.read(type_="note", id_="ideas"))
+    run(router.create(type_="note", slug="ideas", frontmatter={"title": "Ideas"}))
+    read = run(router.read(type_="note", id_="ideas"))
     assert read.meta == {}
 
 
@@ -163,6 +159,6 @@ def test_projection_enricher_status_only_when_no_block(tmp_path: Path) -> None:
 
 def test_non_projecting_entity_carries_no_projection_meta(tmp_path: Path) -> None:
     router, _layout, _graph = _setup(tmp_path)
-    _run(router.create(type_="note", slug="plain", frontmatter={"title": "Plain"}))
-    read = _run(router.read(type_="note", id_="plain"))
+    run(router.create(type_="note", slug="plain", frontmatter={"title": "Plain"}))
+    read = run(router.read(type_="note", id_="plain"))
     assert "projection" not in read.meta

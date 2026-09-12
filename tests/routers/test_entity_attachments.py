@@ -12,7 +12,6 @@ the server-reads-a-path ingress is what is exercised.
 
 from __future__ import annotations
 
-import asyncio
 from typing import TYPE_CHECKING
 
 import pytest
@@ -25,6 +24,7 @@ from a2kay.routers.entity import EntityRouter
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
+from tests._helpers import run
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -41,10 +41,6 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, VaultLayout]:
     validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
     router = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
     return router, layout
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def _drop(tmp_path: Path, name: str, data: bytes) -> str:
@@ -70,13 +66,13 @@ def _xlsx_bytes(tmp_path: Path) -> bytes:
 
 
 def _project(router: EntityRouter) -> None:
-    _run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
 
 
 def test_create_with_inline_attachment_stores_it(tmp_path: Path) -> None:
     router, layout = _setup(tmp_path)
     data = _xlsx_bytes(tmp_path)
-    _run(
+    run(
         router.create(
             type_="project",
             id_="136",
@@ -93,7 +89,7 @@ def test_create_with_inline_attachment_stores_it(tmp_path: Path) -> None:
 def test_download_returns_bytes(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
     data = _xlsx_bytes(tmp_path)
-    _run(
+    run(
         router.create(
             type_="project",
             id_="136",
@@ -102,7 +98,7 @@ def test_download_returns_bytes(tmp_path: Path) -> None:
             file_path=_drop(tmp_path, "estimate.xlsx", data),
         ),
     )
-    out = _run(router.download(type_="project", id_="136", name="estimate.xlsx"))
+    out = run(router.download(type_="project", id_="136", name="estimate.xlsx"))
     assert out.name == "estimate.xlsx"
     assert out.bytes == data
 
@@ -111,7 +107,7 @@ def test_download_without_attachment_errors(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
     _project(router)
     with pytest.raises(NoAttachmentError):
-        _run(router.download(type_="project", id_="136"))
+        run(router.download(type_="project", id_="136"))
 
 
 # --- mark-pending on projecting ingest (attachment-projection D-3) -----------
@@ -122,13 +118,13 @@ def _html_bytes() -> bytes:
 
 
 def _read_fm(router: EntityRouter, type_: str, id_: str) -> dict:
-    return _run(router.read(type_=type_, id_=id_)).frontmatter
+    return run(router.read(type_=type_, id_=id_)).frontmatter
 
 
 def test_create_projecting_kind_with_source_attachment_marks_pending(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
     _project(router)
-    out = _run(
+    out = run(
         router.create(
             type_="artifact",
             slug="deck",
@@ -141,13 +137,13 @@ def test_create_projecting_kind_with_source_attachment_marks_pending(tmp_path: P
     fm = _read_fm(router, "artifact", out.id or "deck")
     assert fm.get("projection_status") == "pending"
     # No conversion ran inline: the body has no converted markdown / managed region.
-    body = _run(router.read(type_="artifact", id_=out.id or "deck")).body
+    body = run(router.read(type_="artifact", id_=out.id or "deck")).body
     assert "a2kay:projection" not in body
 
 
 def test_non_projecting_kind_attachment_gets_no_status(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
-    _run(
+    run(
         router.create(
             type_="project",
             id_="136",
@@ -164,7 +160,7 @@ def test_non_projecting_kind_attachment_gets_no_status(tmp_path: Path) -> None:
 def test_update_without_new_attachment_does_not_remark_pending(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
     _project(router)
-    _run(
+    run(
         router.create(
             type_="artifact",
             slug="deck",
@@ -175,17 +171,17 @@ def test_update_without_new_attachment_does_not_remark_pending(tmp_path: Path) -
         ),
     )
     # Simulate projection having completed: flip status to done.
-    _run(router.update(type_="artifact", id_="deck", frontmatter={"projection_status": "done"}))
+    run(router.update(type_="artifact", id_="deck", frontmatter={"projection_status": "done"}))
     assert _read_fm(router, "artifact", "deck")["projection_status"] == "done"
     # A body-only update (no new source attachment) must NOT re-mark pending.
-    _run(router.update(type_="artifact", id_="deck", body="hand-written note\n"))
+    run(router.update(type_="artifact", id_="deck", body="hand-written note\n"))
     assert _read_fm(router, "artifact", "deck")["projection_status"] == "done"
 
 
 def test_update_with_new_source_attachment_remarks_pending(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
     _project(router)
-    _run(
+    run(
         router.create(
             type_="artifact",
             slug="deck",
@@ -195,9 +191,9 @@ def test_update_with_new_source_attachment_remarks_pending(tmp_path: Path) -> No
             attachment_role="source",
         ),
     )
-    _run(router.update(type_="artifact", id_="deck", frontmatter={"projection_status": "done"}))
+    run(router.update(type_="artifact", id_="deck", frontmatter={"projection_status": "done"}))
     # A replacement source attachment re-marks pending (D3 open-question: yes).
-    _run(
+    run(
         router.update(
             type_="artifact",
             id_="deck",

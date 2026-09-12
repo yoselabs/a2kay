@@ -8,7 +8,6 @@ and cannot fire a job).
 
 from __future__ import annotations
 
-import asyncio
 from typing import TYPE_CHECKING
 
 from a2kay.bootstrap.install import install_bootstrap
@@ -19,6 +18,7 @@ from a2kay.routers.meta import MetaRouter
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
+from tests._helpers import run
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -36,13 +36,9 @@ def _router(tmp_path: Path) -> tuple[MetaRouter, VaultLayout, OntologyStore, Gra
     return router, layout, ontology, graph
 
 
-def _run(coro):
-    return asyncio.run(coro)
-
-
 def test_write_context_overlay_lands_at_the_fixed_path(tmp_path: Path) -> None:
     router, layout, *_ = _router(tmp_path)
-    out = _run(router.write_context_overlay(body="Active focus: shipping discovery."))
+    out = run(router.write_context_overlay(body="Active focus: shipping discovery."))
     overlay = layout.context_distilled_path
     assert overlay.exists()
     assert frontmatter_io.read(overlay).body.strip() == "Active focus: shipping discovery."
@@ -53,13 +49,13 @@ def test_write_context_overlay_lands_at_the_fixed_path(tmp_path: Path) -> None:
 def test_write_context_overlay_needs_no_anchor_entity(tmp_path: Path) -> None:
     # A fresh vault has no entities at all; the write still succeeds.
     router, layout, *_ = _router(tmp_path)
-    _run(router.write_context_overlay(body="brief"))
+    run(router.write_context_overlay(body="brief"))
     assert layout.context_distilled_path.exists()
 
 
 def test_write_context_overlay_is_un_indexed(tmp_path: Path) -> None:
     router, layout, ontology, graph = _router(tmp_path)
-    _run(router.write_context_overlay(body="brief"))
+    run(router.write_context_overlay(body="brief"))
     # Re-index the whole vault: the overlay must produce no graph node.
     index_vault(layout.vault_root, ontology.schemas, graph)
     rel = (
