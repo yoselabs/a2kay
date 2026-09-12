@@ -91,3 +91,26 @@ def test_metadata_read_from_an_annotated_assignment(tmp_path: Path) -> None:
     assert records[0].valid is True
     assert records[0].meta is not None
     assert records[0].meta.name == "typed-job"
+
+
+def test_a_malformed_timeout_does_not_take_down_the_directory(tmp_path: Path) -> None:
+    """A bad `timeout_seconds` falls back to the default; its neighbours still list.
+
+    `_parse_job` catches only `OSError`/`SyntaxError`, and `discover` is a list
+    comprehension — so a `ValueError` out of `int()` used to escape and make the whole
+    jobs dir undiscoverable. `scheduler.tick` and `jobs_for_event` both call `discover`
+    directly, so one typo stopped every scheduled and triggered job. `"5m"` is the
+    easy typo: `schedule` one line above takes exactly that form.
+    """
+    jobs = tmp_path / "jobs"
+    for name, value in [("bad", '"5m"'), ("zero", "0"), ("neg", "-5"), ("frac", "1.5"), ("flag", "True")]:
+        _write(jobs, f"{name}.py", f'__a2kay_job__ = {{"name": "{name}", "timeout_seconds": {value}}}\ndef run(ctx):\n    return {{}}\n')
+    _write(jobs, "good.py", '__a2kay_job__ = {"name": "good", "timeout_seconds": 60}\ndef run(ctx):\n    return {}\n')
+
+    records = {r.path.stem: r for r in discover(jobs)}
+    assert len(records) == 6, "one malformed job must not hide the rest of the directory"
+    assert all(r.valid for r in records.values())
+    assert records["good"].meta is not None and records["good"].meta.timeout_seconds == 60
+    for name in ("bad", "zero", "neg", "frac", "flag"):
+        meta = records[name].meta
+        assert meta is not None and meta.timeout_seconds == 300, f"{name} should fall back to the default"

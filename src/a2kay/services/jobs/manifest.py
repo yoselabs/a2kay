@@ -17,6 +17,9 @@ from typing import Any, cast
 # each an int byte/count cap). Unknown keys are ignored (forward-compatible).
 _RESOURCE_LIMIT_KEYS = frozenset({"memory_bytes", "file_size_bytes", "nproc"})
 
+#: Wall-clock cap a job runs under when it declares none (or declares one we cannot use).
+_DEFAULT_TIMEOUT_SECONDS = 300
+
 
 @dataclass(frozen=True)
 class JobMeta:
@@ -70,7 +73,7 @@ def _parse_job(path: Path) -> JobRecord:
         triggers=_str_tuple(raw.get("triggers")),
         needs=_str_tuple(raw.get("needs")),
         llm_model=_opt_str(raw.get("llm_model")),
-        timeout_seconds=int(raw.get("timeout_seconds") or 300),
+        timeout_seconds=_positive_int(raw.get("timeout_seconds"), _DEFAULT_TIMEOUT_SECONDS),
         writes=_str_tuple(raw.get("writes")),
         requires=_str_tuple(raw.get("requires")),
         resource_limits=_resource_limits(raw.get("resource_limits")),
@@ -128,6 +131,21 @@ def _find_metadata_literal(tree: ast.Module) -> dict[str, Any] | None:
 
 def _has_run_def(tree: ast.Module) -> bool:
     return any(isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name == "run" for node in tree.body)
+
+
+def _positive_int(value: object, default: int) -> int:
+    """A recognized positive int, or ``default``. Never raises.
+
+    Same policy as :func:`_resource_limits` — a malformed or out-of-range entry is
+    dropped, not raised — because discovery is a whole-directory operation: an
+    unparseable value used to escape as a `ValueError` out of `int()` and hide every
+    other job from `scheduler.tick` and `jobs_for_event`. `bool` is excluded
+    deliberately: it is an `int` subclass, and `timeout_seconds: true` is a mistake,
+    not a one-second timeout.
+    """
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        return default
+    return value
 
 
 def _opt_str(value: object) -> str | None:
