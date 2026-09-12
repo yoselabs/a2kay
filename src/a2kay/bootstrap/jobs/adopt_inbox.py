@@ -93,7 +93,7 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 â€
 
     vault_root = Path(os.environ.get("A2KAY_VAULT", "."))
 
-    def _known_hashes():
+    def _known_hashes() -> set[str]:
         """Content hashes of every inbox_file already adopted.
 
         Read straight off disk rather than via ``ctx.list`` + N reads: the summary

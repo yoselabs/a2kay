@@ -23,7 +23,7 @@ import socket
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncGenerator
 
     from fastmcp import Client
 
@@ -55,7 +55,7 @@ def bind_loopback(host: str = LOOPBACK, port: int = 0) -> socket.socket:
 
 
 @contextlib.asynccontextmanager
-async def serve_over_tcp(app: Any, *, host: str = LOOPBACK, port: int = 0) -> AsyncIterator[str]:
+async def serve_over_tcp(app: Any, *, host: str = LOOPBACK, port: int = 0) -> AsyncGenerator[str]:
     """Serve an ASGI ``app`` over a loopback TCP socket for the ``async with`` body.
 
     Binds ``host:port`` (ephemeral when ``port=0``), runs ``uvicorn`` on it as a

@@ -21,8 +21,8 @@ Latency is measured around the wrapped function call. Result is:
 
 from __future__ import annotations
 
-import asyncio
 import functools
+import inspect
 import time
 from collections.abc import Callable
 from typing import Any, ParamSpec, TypeVar, cast
@@ -134,7 +134,7 @@ def audited(
     extra_redact = frozenset(redact)
 
     def _decorate(func: Callable[P, R]) -> Callable[P, R]:
-        if asyncio.iscoroutinefunction(func):
+        if inspect.iscoroutinefunction(func):
 
             @functools.wraps(func)
             async def _async_wrapper(*args: Any, **kwargs: Any) -> Any:

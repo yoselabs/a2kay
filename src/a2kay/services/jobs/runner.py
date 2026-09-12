@@ -238,7 +238,8 @@ def _parse_result_line(stdout: str) -> dict[str, Any] | None:
     for line in reversed(stdout.splitlines()):
         if line.startswith(RESULT_MARKER):
             try:
-                return json.loads(line[len(RESULT_MARKER) :].strip())
+                parsed = json.loads(line[len(RESULT_MARKER) :].strip())
+                return parsed if isinstance(parsed, dict) else None
             except json.JSONDecodeError:
                 return None
     return None

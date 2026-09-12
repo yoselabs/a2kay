@@ -217,7 +217,7 @@ class SearchStore:
             "SELECT body FROM search_chunks WHERE node_uri = ? ORDER BY cid",
             [node_uri],
         ).fetchall()
-        return "\n".join(r[0] for r in rows if r[0])
+        return "\n".join(str(r[0]) for r in rows if r[0])
 
     def vec(self, qemb: list[float], n: int) -> list[tuple[int, float]]:
         rows = self._conn.execute(

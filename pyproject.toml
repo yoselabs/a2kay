@@ -75,6 +75,8 @@ dev = [
     # them when v0.3.0 moved the engines behind `[documents]`. A test dependency the
     # test itself does not declare is a dependency nobody owns.
     "openpyxl>=3.1.5,<4",
+    "types-jsonschema>=4.26.0.20260518",
+    "types-croniter>=6.2.4.20260711",
 ]
 
 [build-system]
@@ -158,6 +160,30 @@ exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "raise NotImplementedE
 [tool.pyrefly]
 project-includes = ["src"]
 preset = "strict"
+
+# Opt-ins above `strict`, taken from `all` because each is about correctness, not
+# house style. What was deliberately LEFT OFF, and why:
+#   implicit-bool (346)      `if items:` is how Python is written.
+#   explicit-any (263)       frontmatter and JSON are genuinely dynamic; banning
+#                            `Any` outright buys `object` + a cast at every edge.
+#   unused-call-result (143) `list.append`, `cursor.execute` — discarding those
+#                            results is the normal, correct use.
+#   unknown-*-type (56)      29 of them sit in `cli/verbs`, `verb_derivation`,
+#                            `fastmcp_server` and `spoke_client`, whose whole job
+#                            is dispatching over verbs reflectively. `Any` is the
+#                            true type there; silencing it costs a cast per call
+#                            and buys nothing.
+#
+# Severity is spelled out rather than `= true`: `true` means "this kind's default
+# severity", and for `deprecated` and `unnecessary-type-conversion` that default is
+# `warn` — they would be found and then silently not counted.
+[tool.pyrefly.errors]
+deprecated = "error"
+untyped-import = "error"
+unnecessary-type-conversion = "error"
+unannotated-return = "error"
+no-any-return-explicit = "error"
+no-any-return-implicit = "error"
 
 # The rumps menu-bar shell imports the optional `desktop` extra (rumps/PyObjC).
 # Without that extra the import does not resolve; with it installed, any inline

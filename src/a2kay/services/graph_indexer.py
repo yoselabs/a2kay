@@ -161,7 +161,7 @@ def id_mismatches(
         if raw_fm_id in (None, ""):
             continue
         if canonical_id(raw_fm_id) != canonical_id(path_id):
-            out.append((node, str(raw_fm_id), str(path_id)))
+            out.append((node, str(raw_fm_id), path_id))
     return out
 
 

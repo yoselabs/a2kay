@@ -45,7 +45,7 @@ from a2kay.services.graph_store_schema import SCHEMA_VERSION
 from a2kay.services.graph_store_schema import migrate as _apply_schema
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
 
 def _type_id_anchor_uri(link_text: str) -> str | None:
@@ -192,7 +192,7 @@ class GraphStore:
     # --- transaction context ----------------------------------------------
 
     @contextmanager
-    def transaction(self) -> Iterator[None]:
+    def transaction(self) -> Generator[None]:
         self._conn.execute("BEGIN")
         try:
             yield

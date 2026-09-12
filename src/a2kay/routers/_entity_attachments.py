@@ -241,7 +241,7 @@ class AttachmentHelpers:
         for entry in doc.frontmatter.get("attachments") or []:
             if str(entry.get("name") or "") == name:
                 size = entry.get("size")
-                return int(size) if isinstance(size, int) else None
+                return size if isinstance(size, int) else None
         return None
 
     @staticmethod

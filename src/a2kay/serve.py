@@ -40,7 +40,7 @@ from a2kay.services.watcher import make_fs_watcher_service
 from a2kay.spoke_auth import LeaseTokenMiddleware
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Coroutine
+    from collections.abc import AsyncGenerator, Coroutine
     from pathlib import Path
 
     from fastmcp import FastMCP
@@ -83,7 +83,7 @@ def _install_sse_writer_noise_filter() -> None:
 
 
 @contextlib.asynccontextmanager
-async def _serve_internal_spoke(c: Components) -> AsyncIterator[str]:
+async def _serve_internal_spoke(c: Components) -> AsyncGenerator[str]:
     """Serve the internal ``api``-surface FastMCP over loopback TCP for the body.
 
     The internal server shares ``c``'s routers + store handles (no second DB
@@ -148,7 +148,7 @@ def build_serve_server(
     services = (make_job_trigger_service(c), make_fs_watcher_service(c), make_evidence_matcher_service(c))
 
     @contextlib.asynccontextmanager
-    async def _lifespan(_server: FastMCP) -> AsyncIterator[None]:
+    async def _lifespan(_server: FastMCP) -> AsyncGenerator[None]:
         async with contextlib.AsyncExitStack() as stack:
             internal_url = None
             if enable_spoke:
