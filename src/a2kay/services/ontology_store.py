@@ -19,18 +19,20 @@ import io
 import os
 import shutil
 from pathlib import Path
-from typing import Any, cast
 
 from atomic_io import atomic_write_text
+from pydantic import ValidationError
 from ruamel.yaml import YAML
+from ruamel.yaml.error import YAMLError
 
 from a2kay.core.meta_schema import validate_type_definition
-from a2kay.core.schema import EntityType, FieldSpec, ProjectionSpec, RelationSpec, apply_conventions
+from a2kay.core.schema import EntityType, apply_conventions
 from a2kay.core.typed_errors import (
     FilePatternCollisionError,
     TemplateMissingError,
     UnknownTypeError,
 )
+from a2kay.core.yaml_merge import merge_into
 
 _YAML = YAML(typ="rt")
 _YAML.preserve_quotes = True
@@ -154,13 +156,25 @@ class OntologyStore:
         if not self._dir.exists():
             return
         for path in sorted(self._dir.glob("*.yml")):
-            with path.open("r", encoding="utf-8") as fh:
-                raw = _YAML.load(fh)
+            # A YAML syntax error used to escape here and take the whole ontology
+            # with it — every type in the directory unloadable because one file had
+            # a bad indent. It is a finding about that file, like any other.
+            raw = self._read_document(path)
             if not isinstance(raw, dict):
+                if raw is not None or not path.read_text(encoding="utf-8").strip():
+                    continue
+                self._load_findings.append(f"{path.stem}:unparsable")
                 continue
             for reason in validate_type_definition(raw):
                 self._load_findings.append(f"{raw.get('name', path.stem)}:{reason}")
-            schema = _from_yaml(raw)
+            try:
+                schema = apply_conventions(EntityType.model_validate(raw))
+            except ValidationError as exc:
+                # One unreadable file must not take the whole ontology down with it —
+                # the same totality the frontmatter readers keep (AGENTS.md §2). It
+                # becomes a finding, next to the meta-schema's, and the walk continues.
+                self._load_findings.append(f"{raw.get('name', path.stem)}:unreadable:{exc.error_count()} error(s)")
+                continue
             self._schemas[schema.name] = schema
 
     def load_findings(self) -> list[str]:
@@ -172,9 +186,30 @@ class OntologyStore:
         # atomically — a render error never truncates the existing definition,
         # and a crash mid-write never leaves a partial `.yml` (bug: was
         # `open("w")` + dump, which truncated before rendering).
+        #
+        # The render goes THROUGH the file that is already there, so a comment a
+        # human wrote about their own type survives every `upsert`. Without this the
+        # model's plain dict replaces the document and the comments are gone — the
+        # same loss `81df908` fixed for frontmatter, which was live here until now.
+        target = self._dir / f"{schema.name}.yml"
         buf = io.StringIO()
-        _YAML.dump(_to_yaml(schema), buf)
-        atomic_write_text(self._dir / f"{schema.name}.yml", buf.getvalue())
+        _YAML.dump(merge_into(self._read_document(target), schema.model_dump(mode="json", by_alias=True)), buf)
+        atomic_write_text(target, buf.getvalue())
+
+    def _read_document(self, path: Path) -> object:
+        """The file's parsed document, or ``None`` when there is nothing to preserve.
+
+        Unreadable is the same answer as absent on purpose: a file this store cannot
+        parse has no structure worth merging into, and refusing to write would leave
+        the type unregisterable until a human fixed a file they may not have written.
+        """
+        if not path.exists():
+            return None
+        try:
+            with path.open("r", encoding="utf-8") as fh:
+                return _YAML.load(fh)
+        except YAMLError:
+            return None
 
     # --- mutations --------------------------------------------------------
 
@@ -220,127 +255,3 @@ class OntologyStore:
         if not candidate.exists():
             msg = f"template not found for type {schema.name!r}: {candidate}"
             raise TemplateMissingError(msg)
-
-
-# --- YAML <-> dataclass codec ------------------------------------------------
-
-
-def _to_yaml(schema: EntityType) -> dict[str, Any]:  # noqa: C901
-    # C901 counts thirteen `if present: emit` guards, none of them nested. That is
-    # the omit-empty serializer, one guard per optional field; a reader asking how
-    # `shape` is written reads one function. A dispatch table would trade that for a
-    # transform callable per key and read worse.
-    out: dict[str, Any] = {
-        "name": schema.name,
-        "file_pattern": schema.file_pattern,
-    }
-    if schema.template is not None:
-        out["template"] = schema.template
-    if schema.shape is not None:
-        out["shape"] = schema.shape
-    if schema.projection is not None:
-        out["projection"] = {"source_role": schema.projection.source_role}
-    # The canonical ``statements`` field is injected from the flag (statement-primitive),
-    # never authored — persist only the flag, and omit the injected field from ``fields``
-    # so the nested block lives solely in code.
-    if schema.supports_statements:
-        out["supports_statements"] = True
-    authored = [f for f in schema.fields if not (schema.supports_statements and f.name == "statements")]
-    if authored:
-        out["fields"] = [_field_to_yaml(f) for f in authored]
-    if schema.required_relations:
-        out["required_relations"] = [_relation_to_yaml(r) for r in schema.required_relations]
-    if schema.allowed_relations:
-        out["allowed_relations"] = [_relation_to_yaml(r) for r in schema.allowed_relations]
-    if schema.on_create_emit:
-        out["on_create_emit"] = list(schema.on_create_emit)
-    if schema.cardinality_per_instance is not None:
-        out["cardinality_per_instance"] = schema.cardinality_per_instance
-    if schema.validation_overrides:
-        out["validation_overrides"] = dict(schema.validation_overrides)
-    if schema.when_to_use:
-        out["when_to_use"] = schema.when_to_use
-    if schema.default_strength is not None:
-        out["default_strength"] = schema.default_strength
-    return out
-
-
-def _field_to_yaml(f: FieldSpec) -> dict[str, Any]:
-    """Serialize a FieldSpec, omitting the optional ``enum``/``fields`` when absent."""
-    out: dict[str, Any] = {"name": f.name, "type": f.type, "required": f.required}
-    if f.enum is not None:
-        out["enum"] = list(f.enum)
-    if f.fields is not None:
-        out["fields"] = [_field_to_yaml(child) for child in f.fields]
-    return out
-
-
-def _relation_to_yaml(r: RelationSpec) -> dict[str, Any]:
-    """Serialize a RelationSpec with the OKF wire key ``type`` for the target type.
-
-    The Python field is ``type_`` (``type`` is a builtin), but the persisted
-    ontology YAML uses the OKF key ``type`` so an external OKF tool reads it
-    directly. ``None`` (the "any type" wildcard) is omitted.
-    """
-    out: dict[str, Any] = {"name": r.name}
-    if r.type_ is not None:
-        out["type"] = r.type_
-    out["cardinality"] = r.cardinality
-    return out
-
-
-def _relation_from_yaml(raw: dict[str, Any]) -> RelationSpec:
-    """Deserialize a relation dict; the OKF ``type`` key maps to ``type_``."""
-    data = dict(raw)
-    type_ = data.pop("type", None)
-    return RelationSpec(name=data["name"], type_=type_, cardinality=data.get("cardinality", "0..n"))
-
-
-def _field_from_yaml(raw: dict[str, Any]) -> FieldSpec:
-    """Deserialize a field dict, coercing ``enum`` to a tuple and recursing into
-    nested ``fields`` (object / list[object] sub-fields)."""
-    data = dict(raw)
-    if data.get("enum") is not None:
-        data["enum"] = tuple(data["enum"])
-    if data.get("fields") is not None:
-        data["fields"] = tuple(_field_from_yaml(child) for child in data["fields"])
-    return FieldSpec(**data)
-
-
-def _projection_from_yaml(raw: object) -> ProjectionSpec | None:
-    """Deserialize a ``projection`` block, or ``None`` when absent/malformed.
-
-    A well-formed block is a dict; ``source_role`` defaults to ``"source"`` when
-    omitted. A malformed value (non-dict) round-trips to ``None`` (non-projecting)
-    — the meta-schema is the gate that surfaces malformed declarations as findings.
-    """
-    if not isinstance(raw, dict):
-        return None
-    block = cast("dict[str, Any]", raw)
-    source_role = block.get("source_role")
-    return ProjectionSpec(source_role=str(source_role) if source_role is not None else "source")
-
-
-def _from_yaml(raw: dict[str, Any]) -> EntityType:
-    schema = EntityType(
-        name=raw["name"],
-        file_pattern=raw["file_pattern"],
-        template=raw.get("template"),
-        shape=raw.get("shape"),
-        projection=_projection_from_yaml(raw.get("projection")),
-        fields=tuple(_field_from_yaml(f) for f in raw.get("fields") or ()),
-        required_relations=tuple(_relation_from_yaml(r) for r in raw.get("required_relations") or ()),
-        allowed_relations=tuple(_relation_from_yaml(r) for r in raw.get("allowed_relations") or ()),
-        on_create_emit=tuple(raw.get("on_create_emit") or ()),
-        cardinality_per_instance=raw.get("cardinality_per_instance"),
-        validation_overrides=dict(raw.get("validation_overrides") or {}),
-        when_to_use=str(raw.get("when_to_use") or ""),
-        supports_statements=bool(raw.get("supports_statements", False)),
-        default_strength=raw.get("default_strength"),
-    )
-    # Inject opted-in convention fields (statement-primitive) — single point for
-    # both load and register/update (which route through here via _dict_to_schema).
-    return apply_conventions(schema)
-
-
-__all__ = ["OntologyStore", "default_config_root", "ontology_dir_for"]

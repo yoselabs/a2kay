@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import dataclasses
 from typing import TYPE_CHECKING
 
 from a2kay.bootstrap.install import install_bootstrap
@@ -54,7 +53,7 @@ def test_explicit_on_create_emit_does_not_double_emit(tmp_path: Path) -> None:
     router, _layout, ontology = _setup(tmp_path)
     # Force an explicit declaration alongside the required card-1 composition.
     project = ontology.get("project")
-    ontology.upsert(dataclasses.replace(project, on_create_emit=("timeline",)))
+    ontology.upsert(project.model_copy(update={"on_create_emit": ("timeline",)}))
     router._validation.register(ontology.get("project"))
     out = asyncio.run(router.create(type_="project", id_="150", slug="ex", frontmatter={"title": "Ex"}))
     emitted_timelines = [e for e in out.emitted if "timeline.md" in e]

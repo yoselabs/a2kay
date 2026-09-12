@@ -1,4 +1,4 @@
-"""Ontology schema dataclasses — shared by ontology router, validation, and entity router.
+"""Ontology schema models — shared by ontology router, validation, and entity router.
 
 An ``EntityType`` is the canonical in-memory shape of a registered type. The
 ontology router persists these to YAML and reloads on startup; validation
@@ -6,16 +6,49 @@ consumes them; the entity router uses them to resolve file paths.
 
 Schema rules live in one place so drift between persistence, validation, and
 write paths is impossible. Per ADR 0012 D8.
+
+**These models ARE the ontology file format.** There is no separate codec: the
+wire keys, the field order, which fields are omitted when empty, and which are
+injected rather than authored are all declared here, on the model. A hand-written
+`_to_yaml`/`_from_yaml` pair used to state the same things a second time, in
+another module, in a shape only a reader could check — and the two disagreed (an
+unknown key raised `TypeError` on the way in, and `supports_statements: False`
+was dropped on the way out under a rule nothing else in the codebase used).
+AGENTS.md §2: a model is a codec.
 """
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
+
+from lean_wire import prune_dict
+from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, model_serializer
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+
+
+class _Spec(BaseModel):
+    """Base for every ontology model: frozen, alias-aware, and empty-pruning.
+
+    - ``frozen`` — a schema is read by the indexer, validation and every write path;
+      a mutation from one of them would be invisible to the others.
+    - ``populate_by_name`` — a field with a wire alias (``RelationSpec.type_`` ⇒
+      ``type``) is still constructible under its Python name in code and tests.
+    - ``extra="ignore"`` — a key the vault's YAML carries and this version does not
+      understand is dropped, not raised. The meta-schema is the gate that *reports*
+      an unrecognized shape; the reader's job is to keep walking (AGENTS.md §2).
+
+    Pruning is spelled per model rather than inherited from `lean_wire.PruneEmpty`,
+    because pydantic allows one ``model_serializer`` per class and ``EntityType``
+    needs its own for the injected ``statements`` field. `prune_dict` is the shared
+    policy either way: ``None``/``""``/``[]``/``{}`` are absent, ``0``/``False`` are
+    present values that happen to be falsy.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True, extra="ignore")
+
 
 Severity = Literal["warn", "block"]
 CheckName = Literal[
@@ -58,9 +91,13 @@ def infer_shape(file_pattern: str) -> Shape:
     return "container" if owns_folder else "leaf"
 
 
-@dataclass(frozen=True)
-class FieldSpec:
-    """Declared frontmatter field on a type."""
+class FieldSpec(_Spec):
+    """Declared frontmatter field on a type.
+
+    ``type`` and ``required`` are written even at their defaults: a field
+    declaration a human reads should say what it accepts without the reader
+    having to know what this module's defaults are.
+    """
 
     name: str
     type: str = "string"  # "string" | "int" | "list[string]" | "bool" | "datetime" | "object" | "list[object]"
@@ -72,6 +109,13 @@ class FieldSpec:
     # ``list[object]`` types, holding the object's child FieldSpecs (recursively).
     # ``None`` for every flat type — a flat field is byte-identical to before.
     fields: tuple[FieldSpec, ...] | None = None
+
+    @model_serializer(mode="wrap")
+    def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        dumped: dict[str, Any] = handler(self)
+        kept = prune_dict(dumped)
+        kept["type"], kept["required"] = dumped["type"], dumped["required"]
+        return kept
 
 
 # The single canonical ``statements`` field (statement-primitive). Defined once here;
@@ -120,17 +164,28 @@ def format_cardinality(minimum: int, maximum: int | None) -> str:
     return f"{minimum}..{'n' if maximum is None else maximum}"
 
 
-@dataclass(frozen=True)
-class RelationSpec:
-    """A named relation between this type and another."""
+class RelationSpec(_Spec):
+    """A named relation between this type and another.
+
+    The wire key for the target type is ``type``, not ``type_``: the persisted
+    ontology is Open Knowledge Format, and an external OKF tool reads that key
+    directly. ``type_`` is only the Python spelling, because ``type`` is a builtin.
+    """
 
     name: str
-    type_: str | None = None  # None means "any type"
+    # ``None`` means "any type" — the wildcard, omitted from the file entirely.
+    type_: str | None = Field(default=None, alias="type")
     cardinality: str = "0..n"  # "1", "0..1", "0..n", "1..n"
 
+    @model_serializer(mode="wrap")
+    def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        dumped: dict[str, Any] = handler(self)
+        kept = prune_dict(dumped)
+        kept["cardinality"] = dumped["cardinality"]
+        return kept
 
-@dataclass(frozen=True)
-class ProjectionSpec:
+
+class ProjectionSpec(_Spec):
     """A type's declared projection (attachment-projection D-1).
 
     Declaring a ``projection`` means entities of this type derive their body from a
@@ -144,9 +199,13 @@ class ProjectionSpec:
     source_role: str = "source"
 
 
-@dataclass(frozen=True)
-class EntityType:
-    """Full in-memory shape of an ontology type."""
+class EntityType(_Spec):
+    """Full in-memory shape of an ontology type — and the shape of its ``.yml`` file.
+
+    Declaration order IS the file's key order, so the fields below are ordered for a
+    human opening the file: identity, then shape, then what it may contain, then the
+    smaller declarations.
+    """
 
     name: str
     file_pattern: str
@@ -163,7 +222,7 @@ class EntityType:
     allowed_relations: tuple[RelationSpec, ...] = ()
     on_create_emit: tuple[str, ...] = ()
     cardinality_per_instance: int | None = None
-    validation_overrides: dict[CheckName, Severity] = field(default_factory=dict)
+    validation_overrides: dict[CheckName, Severity] = Field(default_factory=dict)
     # One-line trigger describing when an agent should reach for this type
     # (lean-ontology D-4). The meta-schema requires it non-empty on every type;
     # its sole consumer is the discovery ``intro`` verb (type menu). Defaults to
@@ -179,6 +238,28 @@ class EntityType:
     # assigned when an entity authors no ``strength`` of its own. ``None`` means the
     # kind supplies no default. Only ``artifact`` declares one today.
     default_strength: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """The file: empties dropped, and the injected ``statements`` field left out.
+
+        ``statements`` is materialized in memory from ``supports_statements`` by
+        :func:`apply_conventions`, so writing it back would persist a block nobody
+        authored and make the nested shape editable in a vault instead of in code.
+        The flag persists; the field it implies does not.
+        """
+        dumped: dict[str, Any] = handler(self)
+        if self.supports_statements:
+            dumped["fields"] = [f for f in dumped.get("fields") or () if f.get("name") != "statements"]
+        written = prune_dict(dumped)
+        # `prune_dict` answers "is this empty", and `False` is not empty — it is a
+        # value that happens to be falsy, which is exactly the distinction lean-wire
+        # exists to keep. The question here is a different one: is this flag at its
+        # default? An opt-in nobody opted into says nothing, and writing it into every
+        # type's file would be a line per file that only restates this module.
+        if not self.supports_statements:
+            written.pop("supports_statements", None)
+        return written
 
     def effective_shape(self) -> Shape:
         """The type's shape: the declared ``shape`` if set, else inferred from
@@ -232,7 +313,7 @@ def apply_conventions(schema: EntityType) -> EntityType:
     """
     if not schema.supports_statements or any(f.name == "statements" for f in schema.fields):
         return schema
-    return replace(schema, fields=(*schema.fields, STATEMENTS_FIELD))
+    return schema.model_copy(update={"fields": (*schema.fields, STATEMENTS_FIELD)})
 
 
 def valid_parents(child_type: str, schemas: Iterable[EntityType]) -> list[str]:

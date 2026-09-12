@@ -42,11 +42,14 @@ def test_interrupted_persist_leaves_prior_definition_intact(tmp_path: Path, monk
     before = target.read_text(encoding="utf-8")
     assert before.strip()  # sanity: a real definition is on disk
 
-    def boom(_schema: EntityType) -> dict:
+    def boom(*_args: object, **_kwargs: object) -> dict:
         msg = "render failed"
         raise RuntimeError(msg)
 
-    monkeypatch.setattr("a2kay.services.ontology_store._to_yaml", boom)
+    # The render is now the model's own `model_dump` — the point of the test is
+    # unchanged: `_persist` renders to a string BEFORE it touches the file, so a
+    # render that raises can never truncate the definition already on disk.
+    monkeypatch.setattr(EntityType, "model_dump", boom)
     with pytest.raises(RuntimeError, match="render failed"):
         store.upsert(_project())
 
@@ -290,3 +293,84 @@ def test_no_flag_means_no_statements_field(tmp_path: Path) -> None:
     store.upsert(EntityType(name="note", file_pattern="Notes/{slug}.md"))
     assert not any(f.name == "statements" for f in store.get("note").fields)
     assert "supports_statements" not in (tmp_path / "note.yml").read_text(encoding="utf-8")
+
+
+# --- the file stays the author's ---------------------------------------------
+# `upsert` used to dump the model's plain dict over the file, so every comment a
+# human wrote about their own type was deleted on the next write. That is the bug
+# `81df908` fixed for frontmatter; it was still live here. `core/yaml_merge` is the
+# fix, and these are its tests at the level the loss actually happened.
+
+_COMMENTED = """\
+# Notes are where anything unfiled lands.
+name: note
+file_pattern: Notes/{slug}.md   # flat — the slug is the basename
+
+when_to_use: Anything without a better home.
+fields:
+    -   name: title
+        # shown in every listing
+        type: string
+        required: true
+"""
+
+
+def _with_document(tmp_path: Path, text: str = _COMMENTED) -> OntologyStore:
+    (tmp_path / "note.yml").write_text(text, encoding="utf-8")
+    store = OntologyStore(dir_=tmp_path)
+    store.load()
+    return store
+
+
+def test_upsert_keeps_the_comments_the_author_wrote(tmp_path: Path) -> None:
+    store = _with_document(tmp_path)
+
+    store.upsert(store.get("note"))
+
+    written = (tmp_path / "note.yml").read_text(encoding="utf-8")
+    assert "# Notes are where anything unfiled lands." in written
+    assert "# flat — the slug is the basename" in written
+    assert "# shown in every listing" in written
+
+
+def test_a_changed_value_lands_without_taking_the_comments_with_it(tmp_path: Path) -> None:
+    store = _with_document(tmp_path)
+
+    store.upsert(store.get("note").model_copy(update={"when_to_use": "A thought with nowhere else to go."}))
+
+    written = (tmp_path / "note.yml").read_text(encoding="utf-8")
+    assert "A thought with nowhere else to go." in written
+    assert "# Notes are where anything unfiled lands." in written
+
+
+def test_a_first_write_has_no_document_to_preserve(tmp_path: Path) -> None:
+    store = OntologyStore(dir_=tmp_path)
+
+    store.upsert(_project())
+
+    assert "name: project" in (tmp_path / "project.yml").read_text(encoding="utf-8")
+
+
+def test_an_unparsable_file_is_replaced_rather_than_blocking_the_write(tmp_path: Path) -> None:
+    """A file this store cannot parse has no structure worth merging into, and
+    refusing to write would leave the type unregisterable until a human fixed a file
+    they may not have written."""
+    store = _with_document(tmp_path, text="name: note\n  bad: [indent\n")
+
+    store.upsert(EntityType(name="note", file_pattern="Notes/{slug}.md", when_to_use="x"))
+
+    assert "file_pattern: Notes/{slug}.md" in (tmp_path / "note.yml").read_text(encoding="utf-8")
+
+
+def test_one_unparsable_file_does_not_hide_the_others(tmp_path: Path) -> None:
+    """A YAML syntax error used to escape `load` and take the whole directory with
+    it: every type unloadable because one file had a bad indent."""
+    store = OntologyStore(dir_=tmp_path)
+    store.upsert(_project())
+    (tmp_path / "broken.yml").write_text("name: broken\n  bad: [indent\n", encoding="utf-8")
+
+    fresh = OntologyStore(dir_=tmp_path)
+    fresh.load()
+
+    assert fresh.names() == ["project"]
+    assert any("broken" in finding for finding in fresh.load_findings())

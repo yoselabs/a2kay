@@ -53,6 +53,7 @@ dependencies = [
     { name = "fastmcp" },
     { name = "git-porcelain" },
     { name = "jsonschema" },
+    { name = "lean-wire" },
     { name = "llm-wobble" },
     { name = "managed-region" },
     { name = "page-tsv" },
@@ -96,9 +97,10 @@ requires-dist = [
     { name = "fastmcp", specifier = ">=3.4,<4" },
     { name = "git-porcelain", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.1.0" },
     { name = "jsonschema", specifier = ">=4.20,<5" },
+    { name = "lean-wire", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Flean-wire&tag=lean-wire-v0.3.0" },
     { name = "llm-wobble", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fllm-wobble&tag=llm-wobble-v0.5.0" },
     { name = "managed-region", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmanaged-region&tag=managed-region-v0.1.0" },
-    { name = "page-tsv", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpage-tsv&tag=page-tsv-v0.1.0" },
+    { name = "page-tsv", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpage-tsv&tag=lean-wire-v0.3.0" },
     { name = "pydantic", specifier = ">=2,<3" },
     { name = "rapidfuzz", specifier = ">=3.10,<4" },
     { name = "ruamel-yaml", specifier = ">=0.18,<1" },
@@ -1640,8 +1642,8 @@ wheels = [
 
 [[package]]
 name = "lean-wire"
-version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Flean-wire&tag=page-tsv-v0.1.0#4d6fdb88afef10ac9451c6bece4517abb73517ae" }
+version = "0.3.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Flean-wire&tag=lean-wire-v0.3.0#762f34e7e66bbf56acfa74ddf1a50415eb0bfe7e" }
 dependencies = [
     { name = "pydantic" },
 ]
@@ -2162,8 +2164,8 @@ wheels = [
 
 [[package]]
 name = "page-tsv"
-version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpage-tsv&tag=page-tsv-v0.1.0#4d6fdb88afef10ac9451c6bece4517abb73517ae" }
+version = "0.2.1"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpage-tsv&tag=lean-wire-v0.3.0#762f34e7e66bbf56acfa74ddf1a50415eb0bfe7e" }
 dependencies = [
     { name = "lean-wire" },
     { name = "pydantic" },

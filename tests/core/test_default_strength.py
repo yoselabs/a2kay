@@ -7,7 +7,7 @@ from pathlib import Path
 from ruamel.yaml import YAML
 
 from a2kay.core.meta_schema import validate_type_definition
-from a2kay.services.ontology_store import _from_yaml, _to_yaml
+from a2kay.core.schema import EntityType
 
 _PACKS = Path(__file__).resolve().parents[2] / "src" / "a2kay" / "bootstrap" / "packs"
 _YAML = YAML(typ="safe")
@@ -29,17 +29,20 @@ def test_meta_schema_rejects_out_of_tier_default() -> None:
     assert any("default_strength" in r for r in reasons)
 
 
-def test_default_strength_round_trips_through_codec() -> None:
+def test_default_strength_round_trips() -> None:
     raw = {"name": "ev", "file_pattern": "Ev/{slug}.md", "when_to_use": "x", "default_strength": "documented"}
-    schema = _from_yaml(raw)
+
+    schema = EntityType.model_validate(raw)
+
     assert schema.default_strength == "documented"
-    assert _to_yaml(schema)["default_strength"] == "documented"
+    assert schema.model_dump(mode="json", by_alias=True)["default_strength"] == "documented"
 
 
 def test_absent_default_strength_is_none_and_omitted() -> None:
-    schema = _from_yaml({"name": "ev", "file_pattern": "Ev/{slug}.md", "when_to_use": "x"})
+    schema = EntityType.model_validate({"name": "ev", "file_pattern": "Ev/{slug}.md", "when_to_use": "x"})
+
     assert schema.default_strength is None
-    assert "default_strength" not in _to_yaml(schema)
+    assert "default_strength" not in schema.model_dump(mode="json", by_alias=True)
 
 
 def test_shipped_artifact_declares_documented_and_strength_field() -> None:

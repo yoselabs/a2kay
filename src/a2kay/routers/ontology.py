@@ -18,6 +18,10 @@ from pydantic import Field
 from a2kay.core import constitution
 from a2kay.core.audit_middleware import audited
 from a2kay.core.meta_schema import validate_type_definition
+
+# Runtime, not TYPE_CHECKING: `EntityType.model_validate` IS the reader for a type
+# definition, so the model is used here, not only named in an annotation.
+from a2kay.core.schema import EntityType, apply_conventions
 from a2kay.core.typed_errors import ValidationError
 from a2kay.routers import _base as verb
 from a2kay.routers.responses import (
@@ -31,12 +35,19 @@ from a2kay.routers.responses import (
 from a2kay.services.validation import ValidationService, schema_findings
 
 if TYPE_CHECKING:
-    from a2kay.core.schema import EntityType
     from a2kay.services.ontology_store import OntologyStore
 
 
 def _describe(schema: EntityType) -> TypeDescription:
-    """Build the schema-derived description model from an EntityType."""
+    """Build the schema-derived description model from an EntityType.
+
+    Deliberately NOT ``TypeDescription.model_validate(schema.model_dump())``, even
+    though the shapes nearly match. Two differences are the point: ``shape`` here is
+    the EFFECTIVE shape (declared, else inferred from ``file_pattern``) so a cold
+    agent never re-derives it, and ``fields`` keeps the injected ``statements``
+    entry that the written ``.yml`` deliberately omits. This is a projection to a
+    different contract for a different reader, not a codec.
+    """
     return TypeDescription(
         name=schema.name,
         file_pattern=schema.file_pattern,
@@ -131,7 +142,7 @@ class OntologyRouter(verb.Router):
         fields are passed through unchanged.
         """
         self._guard_meta_schema(definition)
-        new_schema = _dict_to_schema(definition)
+        new_schema = apply_conventions(EntityType.model_validate(definition))
         self._guard_schema_consistency(new_schema)
         self._store.upsert(new_schema)
         self._validation.register(new_schema)
@@ -142,9 +153,11 @@ class OntologyRouter(verb.Router):
     async def update(self, *, type_: Annotated[str, Field(alias="type")], patch: dict[str, Any]) -> TypeDescription:
         """Patch fields on an existing type. Full body replaces; missing keys preserved."""
         existing = self._store.get(type_)
-        merged: dict[str, Any] = {**_schema_to_dict(existing), **patch, "name": type_}
+        # The merge base is the type's WRITTEN form — the same dict the `.yml` holds —
+        # so a patch keys against what `describe` showed and what a human would edit.
+        merged: dict[str, Any] = {**existing.model_dump(mode="json", by_alias=True), **patch, "name": type_}
         self._guard_meta_schema(merged)
-        new_schema = _dict_to_schema(merged)
+        new_schema = apply_conventions(EntityType.model_validate(merged))
         self._guard_schema_consistency(new_schema)
         self._store.upsert(new_schema)
         self._validation.register(new_schema)
@@ -215,21 +228,6 @@ class OntologyRouter(verb.Router):
         delete_type,
         validate_type,
     )
-
-
-# --- codec helpers reused from OntologyStore (kept local to avoid circular) --
-
-
-def _schema_to_dict(schema: EntityType) -> dict[str, Any]:
-    from a2kay.services.ontology_store import _to_yaml  # noqa: PLC0415 — internal codec
-
-    return _to_yaml(schema)
-
-
-def _dict_to_schema(raw: dict[str, Any]) -> EntityType:
-    from a2kay.services.ontology_store import _from_yaml  # noqa: PLC0415 — internal codec
-
-    return _from_yaml(raw)
 
 
 __all__ = ["OntologyRouter"]

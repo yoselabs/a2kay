@@ -7,15 +7,15 @@ from pathlib import Path
 
 from ruamel.yaml import YAML
 
+from a2kay.core.schema import EntityType
 from a2kay.routers.ontology import _describe
-from a2kay.services.ontology_store import _from_yaml
 from a2kay.services.validation import ValidationService
 
 _ARTIFACT_YML = Path(__file__).resolve().parents[2] / "src" / "a2kay" / "bootstrap" / "packs" / "kernel" / "ontology" / "artifact.yml"
 
 
 def _artifact_schema():
-    return _from_yaml(YAML(typ="safe").load(_ARTIFACT_YML.read_text()))
+    return EntityType.model_validate(YAML(typ="safe").load(_ARTIFACT_YML.read_text()))
 
 
 def _svc() -> ValidationService:
