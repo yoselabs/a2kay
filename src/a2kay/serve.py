@@ -27,7 +27,7 @@ import contextlib
 import logging
 import os
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, cast, override
 
 from a2kay.app import _INTRO_PITCH, build_components
 from a2kay.fastmcp_server import build_internal_server, fastmcp_server_from_components
@@ -67,6 +67,7 @@ class _SseWriterNoiseFilter(logging.Filter):
 
     _MESSAGE = "Error in standalone SSE writer"
 
+    @override
     def filter(self, record: logging.LogRecord) -> bool:
         if record.getMessage() != self._MESSAGE:
             return True

@@ -120,7 +120,6 @@ class AdminRouter(verb.Router):
         # triggers (a2kay-reactive-reconcile). No bus (CLI / unit) → publish is a
         # no-op, so a standalone CLI reconcile fires nothing.
         self._events = events
-        self.audit = None  # the @audited emitter; set by app wiring
 
     @verb.read(surfaces=_CLI)
     @audited("admin.health")
@@ -436,7 +435,7 @@ class AdminRouter(verb.Router):
 
     @verb.write(surfaces=_CLI)
     @audited("admin.run_job")
-    async def run_job(self, *, name: str, args: dict | None = None) -> JobRunReport:
+    async def run_job(self, *, name: str, args: dict[str, Any] | None = None) -> JobRunReport:
         """Run a trusted job by name (refused if the vault is untrusted).
 
         ``args`` is an optional JSON object handed to the job over stdin (a job

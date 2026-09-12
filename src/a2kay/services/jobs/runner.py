@@ -81,7 +81,7 @@ def resolve_trusted_record(layout: VaultLayout, name: str) -> JobRecord:
     return record
 
 
-def _validate_args(args: dict | None) -> str | None:
+def _validate_args(args: dict[str, Any] | None) -> str | None:
     """Validate on-demand ``args`` BEFORE any spawn; return the JSON to pipe in.
 
     Args MUST be a JSON object whose serialized form fits the size cap (D-1). A
@@ -145,7 +145,7 @@ def _rlimit_preexec(limits: dict[str, int]) -> Any:
     return _apply
 
 
-def execute_job_subprocess(record: JobRecord, name: str, env: dict[str, str], *, args: dict | None = None) -> JobRunResult:
+def execute_job_subprocess(record: JobRecord, name: str, env: dict[str, str], *, args: dict[str, Any] | None = None) -> JobRunResult:
     """Spawn ``jobsdk`` for ``record`` with ``env``, enforce its timeout, parse the result.
 
     The single place the subprocess is run + parsed; callers supply the child env
@@ -197,7 +197,7 @@ def run_job(
     layout: VaultLayout,
     name: str,
     *,
-    args: dict | None = None,
+    args: dict[str, Any] | None = None,
     env_overrides: dict[str, str] | None = None,
     history: RunHistoryStore | None = None,
 ) -> JobRunResult:
@@ -234,7 +234,7 @@ def _child_env(layout: VaultLayout, env_overrides: dict[str, str] | None) -> dic
     return env
 
 
-def _parse_result_line(stdout: str) -> dict | None:
+def _parse_result_line(stdout: str) -> dict[str, Any] | None:
     for line in reversed(stdout.splitlines()):
         if line.startswith(RESULT_MARKER):
             try:

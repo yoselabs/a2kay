@@ -33,7 +33,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import duckdb
 from duckdb_sidecar import connect
@@ -585,7 +585,7 @@ class GraphStore:
         )
 
 
-def _row_to_node(row: tuple) -> Node:
+def _row_to_node(row: tuple[Any, ...]) -> Node:
     return Node(
         uri=row[0],
         type=row[1],
@@ -598,7 +598,7 @@ def _row_to_node(row: tuple) -> Node:
     )
 
 
-def _row_to_edge(row: tuple) -> Edge:
+def _row_to_edge(row: tuple[Any, ...]) -> Edge:
     return Edge(
         source_uri=row[0],
         target_uri=row[1],

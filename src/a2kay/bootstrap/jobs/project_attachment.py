@@ -21,6 +21,14 @@ Writes funnel through ``ctx.update`` (not ``write_distilled``) so the status col
 and search index stay current and the entity remains one addressable note.
 """
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from a2kay.services.jobs.ctx import JobCtx
+
+
 __a2kay_job__ = {
     "name": "project-attachment",
     "schedule": "1h",
@@ -33,7 +41,7 @@ __a2kay_job__ = {
 _SOURCE_ROLE = "source"
 
 
-def run(ctx, args):
+def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
     import os  # noqa: PLC0415 — kept local to the sandboxed job
     from pathlib import Path  # noqa: PLC0415
 
@@ -42,18 +50,18 @@ def run(ctx, args):
 
     vault_root = Path(os.environ.get("A2KAY_VAULT", "."))
 
-    def _uri_to_type_id(uri):
+    def _uri_to_type_id(uri: str) -> tuple[str | None, str | None]:
         # kay://entity/{type}/{id}
         tail = uri.rsplit("/", 2)
         return (tail[-2], tail[-1]) if len(tail) >= 2 else (None, None)
 
-    def _source_attachment_name(frontmatter):
+    def _source_attachment_name(frontmatter: dict[str, Any]) -> str | None:
         for entry in frontmatter.get("attachments") or []:
             if isinstance(entry, dict) and entry.get("role") == _SOURCE_ROLE and entry.get("name"):
                 return str(entry["name"])
         return None
 
-    def _project_one(uri):
+    def _project_one(uri: str) -> dict[str, Any]:
         type_, id_ = _uri_to_type_id(uri)
         if type_ is None or id_ is None:
             return {"uri": uri, "projected": False, "reason": "bad_uri"}

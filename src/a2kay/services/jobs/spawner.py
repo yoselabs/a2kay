@@ -16,7 +16,7 @@ passes through.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from a2kay.services.jobs.runner import _child_env, execute_job_subprocess, resolve_trusted_record
 
@@ -37,7 +37,7 @@ class JobSpawner:
         self._layout = layout
         self._leases = leases
 
-    def run(self, name: str, *, spoke_url: str, args: dict | None = None) -> JobRunResult:
+    def run(self, name: str, *, spoke_url: str, args: dict[str, Any] | None = None) -> JobRunResult:
         """Run job ``name`` looped back over the spoke at ``spoke_url``.
 
         Refuses untrusted vaults before minting or spawning. Optional ``args`` are

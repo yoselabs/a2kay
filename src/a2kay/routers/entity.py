@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, override
 
 from page_tsv import Page
 from pydantic import BaseModel, Field
@@ -114,7 +114,6 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
         # publishes a ChangeEvent after it commits, and the in-serve dispatcher
         # subscribes. No bus (CLI / unit tests) → publishing is a no-op.
         self._events = events
-        self.audit = None  # set by app wiring if audit is enabled
 
     def _publish_change(self, *, type_: str, id_: str, uri: str, op: ChangeOp, old_uri: str | None = None) -> None:
         """Publish a post-commit ChangeEvent (no-op when no bus is wired)."""
@@ -124,6 +123,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
             ChangeEvent(type_=type_, id=id_, uri=uri, op=op, instance=self._instance, at=datetime.now(UTC), old_uri=old_uri)
         )
 
+    @override
     def _search_update(self, *, changed: list[str] | None = None, removed: list[str] | None = None) -> None:
         """Keep the search index fresh on a2kay's own writes (ADR 0023 / a2kay-container).
 

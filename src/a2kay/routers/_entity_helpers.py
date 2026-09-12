@@ -24,7 +24,7 @@ from a2kay.services.ontology_store import require_type
 from a2kay.services.validation import EntityRef
 
 if TYPE_CHECKING:
-    from a2kay.core.schema import EntityType
+    from a2kay.core.schema import ChildCardinality, EntityType
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.services.validation import ValidationService
@@ -374,7 +374,7 @@ class EntityHelpers:
         if target is None:
             return []
         target_schema = self._ontology.schemas.get(target.type)
-        composition = target_schema.composition() if target_schema else {}
+        composition: dict[str, ChildCardinality] = target_schema.composition() if target_schema else {}
         referrers: list[str] = []
         for edge in self._graph.backlinks(uri):
             if edge.source_uri in referrers:

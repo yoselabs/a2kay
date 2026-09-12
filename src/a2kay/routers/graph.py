@@ -50,7 +50,6 @@ class GraphRouter(verb.Router):
         self._graph = graph
         self._validation = validation
         self._vault = vault
-        self.audit = None
 
     @verb.list_("source_uri", "edge_type", "origin", surfaces=_SPOKE)
     @audited("graph.backlinks")

@@ -65,9 +65,9 @@ def parse(text: str) -> Document:
     if body.startswith("\n"):
         body = body[1:]
 
-    parsed = _YAML.load(fm_text) if fm_text.strip() else {}
-    if parsed is None:
-        parsed = {}
+    loaded: Any = _YAML.load(fm_text) if fm_text.strip() else None
+    # Absent, blank, or an explicit `null` document all mean "no frontmatter".
+    parsed: Any = loaded if loaded is not None else {}
     if not isinstance(parsed, dict):
         msg = "frontmatter must be a YAML mapping"
         raise FrontmatterError(msg)

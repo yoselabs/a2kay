@@ -150,12 +150,14 @@ branch = false
 exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "raise NotImplementedError"]
 
 # Type checking — pyrefly, one of the five `make check` gates (AGENTS.md §1).
-# `default` is pyrefly's own recommended rigor and the honest equivalent of what
-# `ty` enforced before it. The stricter annotation-completeness family
-# (`implicit-any-*`, 77 findings) is a separate pass, tracked as its own bead
-# rather than quietly disabled here.
+# `strict` adds the annotation-completeness family on top of the default error
+# set: no bare `dict`/`tuple`, no unannotated parameter, no untyped empty
+# container, `@override` required. It is the strictest preset that stays about
+# TYPES; `all` is a style sweep (see the opt-ins below for what was worth taking
+# from it, and `[tool.pyrefly.errors]` for what was not).
 [tool.pyrefly]
 project-includes = ["src"]
+preset = "strict"
 
 # The rumps menu-bar shell imports the optional `desktop` extra (rumps/PyObjC).
 # Without that extra the import does not resolve; with it installed, any inline

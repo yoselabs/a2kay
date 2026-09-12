@@ -161,7 +161,7 @@ class AuditStore:
         return int(row[0]) if row else 0
 
 
-def _row_to_entry(row: tuple) -> AuditEntry:
+def _row_to_entry(row: tuple[Any, ...]) -> AuditEntry:
     args = row[4]
     if isinstance(args, str):
         args = json.loads(args)

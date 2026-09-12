@@ -32,7 +32,6 @@ class SearchRouter(verb.Router):
         self._layout = layout
         self._ontology = ontology
         self._store = store
-        self.audit = None  # set by app wiring if audit is enabled
 
     @verb.read(canonical_name_override="search")
     @audited("search.search")

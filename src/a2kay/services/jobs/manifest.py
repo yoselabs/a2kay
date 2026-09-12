@@ -11,7 +11,7 @@ from __future__ import annotations
 import ast
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 # Recognized keys inside a job's ``resource_limits`` override block (all optional,
 # each an int byte/count cap). Unknown keys are ignored (forward-compatible).
@@ -41,7 +41,7 @@ class JobRecord:
     meta: JobMeta | None
     valid: bool
     reason: str | None = None
-    fields: dict = field(default_factory=dict)
+    fields: dict[str, Any] = field(default_factory=dict)
 
 
 def discover(jobs_dir: Path) -> list[JobRecord]:
@@ -98,22 +98,31 @@ def _resource_limits(value: object) -> dict[str, int]:
     return out
 
 
-def _find_metadata_literal(tree: ast.Module) -> dict | None:
+def _find_metadata_literal(tree: ast.Module) -> dict[str, Any] | None:
     """Return the literal value of a top-level ``__a2kay_job__ = {...}``.
+
+    Both the bare `__a2kay_job__ = {...}` and the annotated
+    `__a2kay_job__: dict[str, Any] = {...}` are accepted — the latter is an
+    `ast.AnnAssign`, and reading only `ast.Assign` made an annotation silently
+    un-discover the job.
 
     Only a pure literal is accepted (``ast.literal_eval``); a computed value
     makes the job invalid rather than triggering evaluation.
     """
     for node in tree.body:
-        if not isinstance(node, ast.Assign):
+        if isinstance(node, ast.Assign):
+            targets, value = node.targets, node.value
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            targets, value = [node.target], node.value
+        else:
             continue
-        for target in node.targets:
+        for target in targets:
             if isinstance(target, ast.Name) and target.id == "__a2kay_job__":
                 try:
-                    value = ast.literal_eval(node.value)
+                    literal = ast.literal_eval(value)
                 except (ValueError, SyntaxError):
                     return None
-                return value if isinstance(value, dict) else None
+                return literal if isinstance(literal, dict) else None
     return None
 
 
@@ -130,7 +139,7 @@ def _str_tuple(value: object) -> tuple[str, ...]:
         return ()
     if isinstance(value, str):
         return (value,)
-    if isinstance(value, list | tuple):
+    if isinstance(value, (list, tuple)):
         return tuple(str(v) for v in value)
     return ()
 

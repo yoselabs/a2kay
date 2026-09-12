@@ -105,7 +105,7 @@ async def serve_over_tcp(app: Any, *, host: str = LOOPBACK, port: int = 0) -> As
             sock.close()
 
 
-def connect(url: str, *, headers: dict[str, str] | None = None) -> Client:
+def connect(url: str, *, headers: dict[str, str] | None = None) -> Client[Any]:
     """A FastMCP ``Client`` speaking Streamable HTTP to ``url``.
 
     ``headers`` ride every request (a2kay hangs its lease/bearer token here). The

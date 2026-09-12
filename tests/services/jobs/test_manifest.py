@@ -69,3 +69,25 @@ def test_computed_metadata_is_rejected(tmp_path: Path) -> None:
     rec = discover(jobs)[0]
     # dict(...) is a call, not a literal — literal_eval rejects it.
     assert rec.valid is False
+
+
+def test_metadata_read_from_an_annotated_assignment(tmp_path: Path) -> None:
+    """`__a2kay_job__: dict[str, Any] = {...}` is discovered like a bare assignment.
+
+    A typed manifest is an `ast.AnnAssign`, not an `ast.Assign`. Reading only the
+    latter made an annotation silently un-discover the job — a job file that looks
+    correct and never runs.
+    """
+    jobs = tmp_path / "jobs"
+    _write(
+        jobs,
+        "typed.py",
+        "from typing import Any\n"
+        '__a2kay_job__: dict[str, Any] = {"name": "typed-job", "schedule": "5m", "triggers": []}\n'
+        "def run(ctx: Any) -> dict[str, Any]:\n    return {}\n",
+    )
+    records = discover(jobs)
+    assert len(records) == 1
+    assert records[0].valid is True
+    assert records[0].meta is not None
+    assert records[0].meta.name == "typed-job"

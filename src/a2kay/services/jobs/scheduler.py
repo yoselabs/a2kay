@@ -18,7 +18,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.manifest import discover
@@ -44,7 +44,7 @@ def _utcnow() -> datetime:
 
 
 class _Spawner(Protocol):
-    def run(self, name: str, *, spoke_url: str, args: dict | None = ...) -> JobRunResult: ...
+    def run(self, name: str, *, spoke_url: str, args: dict[str, Any] | None = ...) -> JobRunResult: ...
 
 
 class _SchedulerComponents(Protocol):
@@ -142,7 +142,7 @@ class JobScheduler:
         for name in jobs_for_event(discover(self._layout.jobs_dir), event):
             self._schedule(name, loop, args=args)
 
-    def _schedule(self, name: str, loop: asyncio.AbstractEventLoop, *, args: dict | None = None) -> None:
+    def _schedule(self, name: str, loop: asyncio.AbstractEventLoop, *, args: dict[str, Any] | None = None) -> None:
         """Dispatch ``name`` once off the loop, unless it is already in flight.
 
         ``args`` (the reactive path's changed ``node_uri``) is threaded to the
@@ -161,7 +161,7 @@ class JobScheduler:
         if self._tasks:
             await asyncio.gather(*self._tasks, return_exceptions=True)
 
-    async def _dispatch(self, name: str, *, args: dict | None = None) -> None:
+    async def _dispatch(self, name: str, *, args: dict[str, Any] | None = None) -> None:
         loop = asyncio.get_running_loop()
         started = self._now()
         try:
@@ -172,7 +172,7 @@ class JobScheduler:
         finally:
             self._in_flight.discard(name)
 
-    def _run_blocking(self, name: str, args: dict | None) -> JobRunResult:
+    def _run_blocking(self, name: str, args: dict[str, Any] | None) -> JobRunResult:
         return self._spawner.run(name, spoke_url=self._spoke_url, args=args)
 
 

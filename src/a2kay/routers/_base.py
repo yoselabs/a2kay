@@ -25,6 +25,8 @@ from typing import TYPE_CHECKING, Any, TypeVar
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from a2kay.core.audit_middleware import AuditEmitter
+
 #: Attribute the decorators stamp on a verb; the sole seam `verb_derivation` reads.
 VERB_MARKER_ATTR = "_a2kay_verb"
 _SURFACES = ("mcp", "api", "cli")
@@ -107,6 +109,11 @@ class Router:
     """
 
     slug: str
+
+    #: The `@audited` emitter, injected by app wiring. Declared here so every router
+    #: shares one typed DI contract instead of six untyped `self.audit = None` lines;
+    #: `audited` reads it off `self` and no-ops when it is absent (CLI / unit tests).
+    audit: AuditEmitter | None = None
 
     def __init__(self, *_args: Any, **_kwargs: Any) -> None:
         # a2kay routers call bare super().__init__(); the base has nothing to wire.

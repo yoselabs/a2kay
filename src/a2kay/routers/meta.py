@@ -91,7 +91,6 @@ class MetaRouter(verb.Router):
         # The friction sink (feedback-loop). Optional so unit tests that don't
         # exercise feedback can omit it; app wiring always injects it.
         self._feedback = feedback
-        self.audit = None  # set by app wiring if audit is enabled
 
     @verb.read()
     @audited("meta.intro")

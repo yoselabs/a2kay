@@ -9,10 +9,18 @@ in-process DirectCtx instead. Either way ``run(ctx)`` is unchanged.
 Copy this file into a vault's jobs dir (and trust the vault) to run it.
 """
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from a2kay.services.jobs.ctx import JobCtx
+
+
 __a2kay_job__ = {"name": "loopback-proof", "timeout_seconds": 60}
 
 
-def run(ctx):
+def run(ctx: JobCtx) -> dict[str, Any]:
     type_, id_ = "project", "777"
 
     # Write: create an entity. In loopback mode this round-trips over the spoke

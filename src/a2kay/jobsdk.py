@@ -41,12 +41,12 @@ def _load_job_module(path: Path) -> Any:
     return module
 
 
-def _emit(payload: dict) -> None:
+def _emit(payload: dict[str, Any]) -> None:
     """Print the result on its own marker-prefixed line (runner parses this)."""
     print(f"{RESULT_MARKER} {json.dumps(payload)}")
 
 
-def _read_args() -> dict | None:
+def _read_args() -> dict[str, Any] | None:
     """Read the child's stdin once and parse it as the job's arguments (D-1).
 
     Arguments arrive over stdin as a single JSON object; empty/absent stdin means
@@ -83,7 +83,7 @@ def _resolve_llm(registry_path: Path, needs: list[str]) -> Any:
     return select_provider(registry_path)
 
 
-def _build_direct_ctx(meta: dict, *, instance: str, vault_root: Path, config_root: Path | None) -> JobContext:
+def _build_direct_ctx(meta: dict[str, Any], *, instance: str, vault_root: Path, config_root: Path | None) -> JobContext:
     """In-process ctx — opens the stores read-write (standalone ``admin run_job``)."""
     from a2kay.app import build_components  # noqa: PLC0415 — lazy: avoids the app→jobs→jobsdk import cycle
 
@@ -97,7 +97,7 @@ def _build_direct_ctx(meta: dict, *, instance: str, vault_root: Path, config_roo
     )
 
 
-def _build_loopback_ctx(meta: dict, *, instance: str, vault_root: Path, config_root: Path | None) -> tuple[Any, Any]:
+def _build_loopback_ctx(meta: dict[str, Any], *, instance: str, vault_root: Path, config_root: Path | None) -> tuple[Any, Any]:
     """Spoke-backed ctx — opens NO stores; funnels writes back through the core.
 
     Returns ``(ctx, spoke)`` so the caller can close the connection after the run.
@@ -113,7 +113,7 @@ def _build_loopback_ctx(meta: dict, *, instance: str, vault_root: Path, config_r
     return LoopbackCtx(spoke=spoke, llm=llm), spoke
 
 
-def run_job_file(job_path: Path, *, instance: str, vault_root: Path, config_root: Path | None) -> dict:
+def run_job_file(job_path: Path, *, instance: str, vault_root: Path, config_root: Path | None) -> dict[str, Any]:
     """Run the job's ``run(ctx)`` and return a result payload.
 
     Dual-mode: with the spoke env vars present (spawned under a live serve) the

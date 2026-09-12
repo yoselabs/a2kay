@@ -37,10 +37,14 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from a2kay.services.bibliography import collect_citations, shared_citations, to_frontmatter
 
-__a2kay_job__ = {
+if TYPE_CHECKING:
+    from a2kay.services.jobs.ctx import JobCtx
+
+__a2kay_job__: dict[str, Any] = {
     "name": "extract-shared-sources",
     "triggers": [],
     "timeout_seconds": 900,
@@ -49,7 +53,7 @@ __a2kay_job__ = {
 _DEFAULT_MIN_OWNERS = 2
 
 
-def run(ctx, args):  # job signature is untyped by contract
+def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:  # job signature is untyped by contract
     """Report (or create) `source` entities for citations more than one owner cites."""
     args = args or {}
     apply_changes = bool(args.get("apply", False))

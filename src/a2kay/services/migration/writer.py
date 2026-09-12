@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from a2kay.core import uri
 from a2kay.services.migration.provenance import build_index
@@ -34,7 +34,7 @@ class WriteReport:
         return {"created": len(self.created), "updated": len(self.updated), "skipped": len(self.skipped)}
 
 
-def _entity_frontmatter(entry: Entry) -> dict:
+def _entity_frontmatter(entry: Entry) -> dict[str, Any]:
     """The entry's frontmatter (minus the create-only ``slug``) plus provenance."""
     fm = {k: v for k, v in entry.frontmatter.items() if k != "slug"}
     fm["source_path"] = entry.source_path

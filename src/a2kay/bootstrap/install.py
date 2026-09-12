@@ -25,7 +25,7 @@ from __future__ import annotations
 import shutil
 from importlib.resources import files
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from ruamel.yaml import YAML
 
@@ -56,7 +56,7 @@ def _pack_dir(pack: str) -> Path:
     return _bootstrap_root() / "packs" / pack
 
 
-def _load_manifest(pack: str) -> dict:
+def _load_manifest(pack: str) -> dict[str, Any]:
     manifest_path = _pack_dir(pack) / "pack.yml"
     if not manifest_path.exists():
         raise ValueError(f"unknown ontology pack: {pack!r} (no {manifest_path})")

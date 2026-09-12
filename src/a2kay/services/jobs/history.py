@@ -132,7 +132,7 @@ class RunHistoryStore:
         return row[0] if row and row[0] is not None else None
 
 
-def _row_to_run(row: tuple) -> RunRow:
+def _row_to_run(row: tuple[Any, ...]) -> RunRow:
     result = row[3]
     if isinstance(result, str):
         result = json.loads(result)

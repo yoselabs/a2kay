@@ -15,6 +15,14 @@ through the one single-writer core over the spoke, so the subprocess opens no
 store and writes no vault file directly. ``ctx.llm`` stays local to the subprocess.
 """
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from a2kay.services.jobs.ctx import JobCtx
+
+
 __a2kay_job__ = {
     "name": "profile-regen",
     "schedule": "1d",
@@ -27,7 +35,7 @@ _PROFILE_TYPE = "profile"
 _PROFILE_ID = "me"
 
 
-def run(ctx):
+def run(ctx: JobCtx) -> dict[str, Any]:
     # No kernel → nothing to distill. A vault may not have a profile yet; that is
     # a clean no-op, not an error. Presence is answered by ``read`` (the lean
     # surface folded ``exists`` away): a missing kernel raises NotFoundError.

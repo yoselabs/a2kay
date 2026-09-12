@@ -16,7 +16,7 @@ registry.yml ``llm:`` shape (all optional; default provider is claude-code-cli):
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 from anyllm import AnyLLMError, build_adapter
 from anyllm.select import DEFAULT_PROVIDER
@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 _yaml = YAML(typ="safe")
 
 
-def _read_llm_config(registry_path: Path) -> dict:
+def _read_llm_config(registry_path: Path) -> dict[str, Any]:
     if not registry_path.exists():
         return {}
     data = _yaml.load(registry_path.read_text(encoding="utf-8"))

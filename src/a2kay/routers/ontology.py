@@ -71,7 +71,6 @@ class OntologyRouter(verb.Router):
         super().__init__()
         self._store = store
         self._validation = validation
-        self.audit = None  # set by app wiring if audit is enabled
 
     # --- list/describe (read) --------------------------------------------
 

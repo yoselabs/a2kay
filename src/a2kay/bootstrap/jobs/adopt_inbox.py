@@ -28,7 +28,15 @@ Two things it deliberately does NOT do:
   conflict-copies (``report (1).pdf``) that are certain to appear.
 """
 
-__a2kay_job__ = {
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from a2kay.services.jobs.ctx import JobCtx
+
+
+__a2kay_job__: dict[str, Any] = {
     "name": "adopt-inbox",
     "schedule": "2m",
     "triggers": [],
@@ -45,7 +53,7 @@ _SKIP_SUFFIXES = (".part", ".tmp", ".crdownload", ".download", ".icloud")
 _SLUG_MAX = 48
 
 
-def _slugify(text):
+def _slugify(text: str) -> str:
     """Lowercase, punctuation-collapsed slug fragment; never empty."""
     import re  # noqa: PLC0415 — kept local to the sandboxed job
 
@@ -53,7 +61,7 @@ def _slugify(text):
     return slug or "file"
 
 
-def _name_skip_reason(name):
+def _name_skip_reason(name: str) -> str | None:
     """Skip verdict from the filename alone: hidden/lock files and partial transfers."""
     if name.startswith((".", "~$")):
         return "hidden_or_lock_file"
@@ -62,7 +70,7 @@ def _name_skip_reason(name):
     return None
 
 
-def run(ctx, args):  # noqa: ARG001 — backstop-only: no triggers, so `args` is always empty
+def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 — backstop-only: no triggers, so `args` is always empty
     import hashlib  # noqa: PLC0415 — kept local to the sandboxed job
     import os  # noqa: PLC0415
     import time  # noqa: PLC0415
@@ -102,7 +110,7 @@ def run(ctx, args):  # noqa: ARG001 — backstop-only: no triggers, so `args` is
                 seen.add(str(digest))
         return seen
 
-    def _skip_reason(entry, now):
+    def _skip_reason(entry: Path, now: float) -> str | None:
         by_name = _name_skip_reason(entry.name)
         if by_name is not None:
             return by_name

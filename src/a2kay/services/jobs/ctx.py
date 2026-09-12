@@ -19,7 +19,7 @@ so ``ctx`` and its callers stay in Python names throughout.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol, TypeAlias
 
 from a2kay.core.typed_errors import NoProviderError
 from a2kay.routers.responses import (
@@ -224,4 +224,10 @@ class LoopbackCtx:
         return self._llm
 
 
-__all__ = ["JobContext", "LoopbackCtx"]
+#: What a job's ``run(ctx, ...)`` is handed. `admin run_job` builds a `JobContext`
+#: in-process; a job spawned from a live `serve` gets a `LoopbackCtx` that funnels
+#: the same calls back over the spoke. Jobs are written against the surface both
+#: share, so they annotate `ctx` with this alias rather than picking one.
+JobCtx: TypeAlias = JobContext | LoopbackCtx
+
+__all__ = ["JobContext", "JobCtx", "LoopbackCtx"]

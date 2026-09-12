@@ -161,7 +161,8 @@ async def synchronize(
 
     if dry_run:
         st = git.sync_status(vault)
-        result["would_commit"] = _dirty_nodes(vault, schemas, graph) if mode == "full" else []
+        would_commit: list[dict[str, str]] = _dirty_nodes(vault, schemas, graph) if mode == "full" else []
+        result["would_commit"] = would_commit
         result["ahead"], result["behind"] = st["ahead"], st["behind"]
         result["conflict_paused"] = st["conflict_paused"]
         return result
