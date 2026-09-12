@@ -157,11 +157,16 @@ def execute_job_subprocess(record: JobRecord, name: str, env: dict[str, str], *,
     ``record.meta`` is non-None (callers pass a record from
     :func:`resolve_trusted_record`).
     """
-    assert record.meta is not None  # guaranteed by resolve_trusted_record
+    meta = record.meta
+    if meta is None:
+        # `resolve_trusted_record` guarantees this; a caller that skipped it gets a
+        # clear failure rather than an AttributeError three lines down.
+        msg = f"job record for {record.path} has no metadata"
+        raise ValueError(msg)
     stdin_json = _validate_args(args)  # raises before any spawn on invalid args
     argv = [sys.executable, "-m", "a2kay.jobsdk", str(record.path)]
-    timeout = record.meta.timeout_seconds
-    preexec_fn = _rlimit_preexec(record.meta.resource_limits)
+    timeout = meta.timeout_seconds
+    preexec_fn = _rlimit_preexec(meta.resource_limits)
 
     started = time.monotonic()
     try:

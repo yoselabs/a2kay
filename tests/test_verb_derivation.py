@@ -13,10 +13,13 @@ router verb: the canonical `name`, the network `expose` surfaces, and the bound
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.app import Components, build_components
 from a2kay.verb_derivation import derive_descriptors
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 # The full derived surface: canonical name → the network surfaces it is exposed on
 # (`cli`-only admin/ontology verbs expose nothing). Captured from a2kit's

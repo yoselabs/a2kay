@@ -14,7 +14,7 @@ mint reached the child; the spawner then revokes it. The job never calls a
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -23,6 +23,9 @@ from a2kay.core.leases import LeaseRegistry
 from a2kay.core.typed_errors import TrustRequiredError
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 # A job that records the lease token it was handed, then returns / fails / hangs.
 _CAPTURE_TMPL = (

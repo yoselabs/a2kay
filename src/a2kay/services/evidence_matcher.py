@@ -27,6 +27,7 @@ a module; if the queue proves noisy, tighten :data:`_MAX_PROPOSALS` first.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -58,6 +59,8 @@ _QUERY_CHARS = 4000
 _MAX_PROPOSALS = 5
 
 _CONTAINED_IN = "contained_in"
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -137,6 +140,7 @@ def _search_candidates(
     try:
         rows = search.lex(query[:_QUERY_CHARS], _LEX_ROWS, type_=STATEMENT_TYPE)
     except Exception:
+        log.exception("evidence candidate search failed for %s", evidence_uri)
         return {}
     found: dict[str, Candidate] = {}
     for cid, score in rows:

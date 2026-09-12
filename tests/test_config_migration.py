@@ -8,12 +8,15 @@ regenerable, so it must move, not rebuild. These pin that move (and its guards).
 
 from __future__ import annotations
 
-from pathlib import Path
-
-import pytest
+from typing import TYPE_CHECKING
 
 from a2kay.core.layout import VaultLayout
 from a2kay.services.ontology_store import migrate_legacy_config
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    import pytest
 
 
 def test_migrates_the_legacy_a2kay_tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

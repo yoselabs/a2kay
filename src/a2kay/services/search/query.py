@@ -8,9 +8,12 @@ and graph-boost are v0.1+ (ADR 0023).
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from a2kay.services.search import embed
-from a2kay.services.search.index import SearchStore
+
+if TYPE_CHECKING:
+    from a2kay.services.search.index import SearchStore
 
 _CANDIDATES = 20
 _RRF_K = 60

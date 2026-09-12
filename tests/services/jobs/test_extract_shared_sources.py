@@ -15,8 +15,7 @@ The two behaviours worth guarding are the ones a migration gets wrong expensivel
 
 from __future__ import annotations
 
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from a2kay.bootstrap.install import install_bootstrap
 from a2kay.bootstrap.jobs import extract_shared_sources
@@ -28,6 +27,9 @@ from a2kay.services.graph_store import GraphStore
 from a2kay.services.jobs.ctx import JobContext
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 class _World:

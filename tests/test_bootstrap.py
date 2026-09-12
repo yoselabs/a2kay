@@ -8,7 +8,7 @@ These tests assert the shipped kind definitions — K-specific shapes install
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -18,6 +18,9 @@ from a2kay.core.layout import VaultLayout
 from a2kay.services.jobs.manifest import discover
 from a2kay.services.jobs.trust import TrustStore
 from a2kay.services.ontology_store import OntologyStore
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _K_KINDS = pack_kinds("k")  # kernel + k additions — "today's kind set" + company
 

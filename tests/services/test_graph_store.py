@@ -1,10 +1,13 @@
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import duckdb
 
 from a2kay.services.graph_store import SCHEMA_VERSION, Edge, GraphStore, Node
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _store() -> GraphStore:

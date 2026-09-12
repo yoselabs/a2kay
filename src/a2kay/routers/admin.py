@@ -10,8 +10,8 @@ daemon" defense).
 
 from __future__ import annotations
 
+import logging
 import os
-import re
 import shutil
 import stat
 from datetime import UTC, datetime
@@ -56,6 +56,8 @@ from a2kay.services.reconciler import reconcile as run_reconcile
 from a2kay.services.validation import GateViolation, write_baseline
 
 if TYPE_CHECKING:
+    import re
+
     from a2kay.core.layout import VaultLayout
     from a2kay.services.audit_store import AuditStore
     from a2kay.services.graph_store import GraphStore
@@ -81,6 +83,8 @@ _PRECOMMIT_HOOK = """\
 export A2KAY_VAULT
 exec python3 -m a2kay.cli.precommit
 """
+
+log = logging.getLogger(__name__)
 
 
 class AdminRouter(verb.Router):
@@ -382,7 +386,8 @@ class AdminRouter(verb.Router):
         for path in iter_indexable(self._layout.vault_root):
             try:
                 doc = frontmatter_io.read(path)
-            except (frontmatter_io.FrontmatterError, Exception):  # skip unreadable files
+            except Exception:  # noqa: BLE001 — one unreadable file must not stop the resync
+                log.debug("resync skipped %s", path, exc_info=True)
                 continue
             new_body, n = self._resync_body(doc.body)
             if n:

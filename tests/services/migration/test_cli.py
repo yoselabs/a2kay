@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
-import pytest
+from typing import TYPE_CHECKING
 
 from a2kay.cli.migrate import main
 from a2kay.services.migration.manifest import Entry, Manifest, source_hash
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    import pytest
 
 
 def _note(slug: str) -> Entry:

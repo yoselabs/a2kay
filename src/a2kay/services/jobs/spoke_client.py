@@ -92,8 +92,11 @@ class SpokeClient:
         self._client: Any = None
 
     def _run(self, coro: Coroutine[Any, Any, Any]) -> Any:
-        assert self._loop is not None
-        return self._loop.run_until_complete(coro)
+        loop = self._loop
+        if loop is None:
+            msg = "spoke client has no loop — _ensure() was not called or close() already ran"
+            raise RuntimeError(msg)
+        return loop.run_until_complete(coro)
 
     def _ensure(self) -> Any:
         if self._client is not None:
@@ -104,7 +107,7 @@ class SpokeClient:
             client = net_transport.connect(self._url, headers={SPOKE_TOKEN_HEADER: self._token})
             try:
                 loop.run_until_complete(asyncio.wait_for(client.__aenter__(), _CONNECT_TIMEOUT_S))
-            except BaseException as exc:  # a stalled handshake must not wedge the job; retry fresh
+            except BaseException as exc:  # noqa: BLE001 — a stalled handshake must not wedge the job; retry fresh
                 last = exc
                 # The half-open client/loop is unrecoverable — abandon both and retry clean.
                 with contextlib.suppress(BaseException):
@@ -144,8 +147,8 @@ class SpokeClient:
             try:
                 self._run(self._client.__aexit__(None, None, None))
             finally:
-                assert self._loop is not None
-                self._loop.close()
+                if self._loop is not None:
+                    self._loop.close()
                 self._client = None
                 self._loop = None
 

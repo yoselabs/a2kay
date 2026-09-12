@@ -15,11 +15,13 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _FROZEN_MCP_TOOLS = {
     "entity_create",

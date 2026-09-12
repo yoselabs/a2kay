@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
 
 # The per-instance spoke token header.
-SPOKE_TOKEN_HEADER = "X-A2kay-Token"
+SPOKE_TOKEN_HEADER = "X-A2kay-Token"  # noqa: S105 — the header's NAME, not a secret
 _HEADER_BYTES = SPOKE_TOKEN_HEADER.lower().encode()
 
 

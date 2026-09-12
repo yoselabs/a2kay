@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.services.migration.manifest import (
     Entry,
@@ -12,6 +12,9 @@ from a2kay.services.migration.manifest import (
     source_hash,
     validate,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _KINDS = {"note", "research", "project"}
 

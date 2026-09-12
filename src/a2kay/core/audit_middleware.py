@@ -24,10 +24,12 @@ from __future__ import annotations
 import functools
 import inspect
 import time
-from collections.abc import Callable
-from typing import Any, ParamSpec, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar, cast
 
 from a2kay.services.audit_store import AuditEntry, AuditStore
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 P = ParamSpec("P")
 R = TypeVar("R")
@@ -55,7 +57,7 @@ def _request_principal() -> str | None:
         return None
     try:
         return ctx.session_id
-    except Exception:
+    except Exception:  # noqa: BLE001
         # stdio / no-session transports expose no session id — not an error.
         return None
 

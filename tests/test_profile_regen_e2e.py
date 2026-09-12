@@ -22,8 +22,7 @@ overlay (no longer a stub), the run was recorded, and the per-run lease revoked.
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from a2kay.app import build_components
 from a2kay.services import discovery
@@ -32,6 +31,9 @@ from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
 from tests._spoke_rig import serve_spoke
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 # Fires on a clock AND on profile.updated; writes a deterministic overlay (offline).
 _E2E_JOB = (

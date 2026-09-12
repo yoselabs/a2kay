@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.core.typed_errors import NoProviderError
 from a2kay.services.llm import select_provider
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_select_provider_default_is_claude_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

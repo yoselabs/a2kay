@@ -10,9 +10,12 @@ silently invalidates the grant (direnv-style). The record lives under
 from __future__ import annotations
 
 import hashlib
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from ruamel.yaml import YAML
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _yaml = YAML(typ="safe")
 

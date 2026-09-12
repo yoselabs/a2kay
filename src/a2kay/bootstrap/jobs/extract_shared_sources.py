@@ -79,7 +79,7 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:  # job signature i
         if apply_changes:
             try:
                 ctx.create(type_="source", id_=entry.id, slug=entry.slug, frontmatter=to_frontmatter(entry))
-            except Exception as exc:  # one bad citation must not abort the run
+            except Exception as exc:  # noqa: BLE001 — one bad citation must not abort the run
                 record["error"] = str(exc)
             else:
                 record["created"] = True

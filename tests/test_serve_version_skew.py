@@ -10,8 +10,7 @@ standard ``initialize`` lifecycle (``serverInfo.version``), so "newer" is decida
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from fastmcp import Client
@@ -21,6 +20,9 @@ from a2kay.app import build_components
 from a2kay.net_transport import MCP_PATH, serve_over_tcp
 from a2kay.serve import build_serve_server
 from a2kay.serve_version import ServerVersionSkewError, build_identity, check_attach_version
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _bump(identity: str, by: int) -> str:

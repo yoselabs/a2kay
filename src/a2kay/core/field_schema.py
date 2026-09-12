@@ -59,7 +59,7 @@ _FORMAT_CHECKER = FormatChecker()
 def _is_date_time(value: object) -> bool:
     if not isinstance(value, str):
         return True  # non-strings are a `type` error, not a `format` error
-    _dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    _dt.datetime.fromisoformat(value)
     return True
 
 

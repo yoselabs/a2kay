@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core.layout import VaultLayout
@@ -29,6 +29,9 @@ from a2kay.routers.meta import MetaRouter
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 # MEASURED, not estimated. 6291 -> 4686 on an empty vault, 5125 on the loaded one this
 # test builds. The pre-implementation estimate was ~4376; it missed that pydantic

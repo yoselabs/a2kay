@@ -14,7 +14,7 @@ Driven over a real indexed vault, not hand-inserted node rows: the point is that
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core.layout import VaultLayout
@@ -22,6 +22,9 @@ from a2kay.services.evidence_proposals import DISMISSED, PENDING
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 class _Vault:

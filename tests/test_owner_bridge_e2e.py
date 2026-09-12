@@ -16,8 +16,7 @@ the static token gate) and proves:
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from fastmcp import Client
@@ -27,6 +26,9 @@ from a2kay.app import build_components
 from a2kay.net_transport import serve_over_tcp
 from a2kay.serve import build_agent_http_app, build_serve_server
 from a2kay.server_token import SERVER_TOKEN_HEADER, resolve_server_token
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _client(url: str, token: str | None) -> Client:

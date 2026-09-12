@@ -14,13 +14,15 @@ ownership conflict.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from pathlib import Path
-from typing import TypeVar
+from typing import TYPE_CHECKING, TypeVar
 
 import duckdb
 
 from a2kay.core.typed_errors import OwnerConflictError
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
 
 # Stable substring in DuckDB's lock-contention message (verified against duckdb 1.x):
 #   IO Error: Could not set lock on file "...": Conflicting lock is held in ... (PID N) ...

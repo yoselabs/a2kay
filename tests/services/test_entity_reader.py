@@ -9,13 +9,16 @@ markdown verbatim.
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.app import build_components
 from a2kay.core.typed_errors import NotFoundError, UnknownTypeError
 from a2kay.services.entity_reader import read_entity_markdown, resolve_entity_path
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _components(tmp_path: Path):

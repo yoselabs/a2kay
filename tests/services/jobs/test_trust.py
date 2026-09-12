@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.services.jobs.trust import TrustStore, jobs_hash
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _job(jobs_dir: Path, name: str, content: str) -> None:

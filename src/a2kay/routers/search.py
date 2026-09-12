@@ -17,11 +17,11 @@ from a2kay.core.audit_middleware import audited
 from a2kay.routers import _base as verb
 from a2kay.routers.responses import SearchHit
 from a2kay.services.search import search as run_search
-from a2kay.services.search.index import SearchStore
 
 if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
     from a2kay.services.ontology_store import OntologyStore
+    from a2kay.services.search.index import SearchStore
 
 
 class SearchRouter(verb.Router):

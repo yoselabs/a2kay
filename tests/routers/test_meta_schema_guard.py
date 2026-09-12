@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -11,6 +11,9 @@ from a2kay.core.typed_errors import ValidationError
 from a2kay.routers.ontology import OntologyRouter
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _router(tmp_path: Path) -> tuple[OntologyRouter, OntologyStore]:

@@ -17,7 +17,6 @@ module never re-indexes and reconcile never commits.
 from __future__ import annotations
 
 import os
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import git_porcelain as git
@@ -33,6 +32,7 @@ from a2kay.core.typed_errors import GitError, SyncConflictError, SyncValidationE
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
+    from pathlib import Path
 
     from a2kay.core.schema import EntityType
     from a2kay.core.write_guard import WriteGuard
@@ -222,7 +222,6 @@ def _push_with_retry(vault: Path, schemas: dict[str, EntityType], graph: GraphSt
     for attempt in range(_PUSH_RETRIES + 1):
         try:
             _write(vault, "push")
-            return
         except GitError as exc:
             msg = str(exc).lower()
             is_non_ff = "fast-forward" in msg or "rejected" in msg
@@ -232,6 +231,8 @@ def _push_with_retry(vault: Path, schemas: dict[str, EntityType], graph: GraphSt
             unmerged = git.unmerged_paths(vault)
             if unmerged:
                 raise _classify_conflicts(vault, unmerged, schemas, graph) from exc
+        else:
+            return
 
 
 __all__ = [

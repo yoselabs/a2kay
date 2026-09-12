@@ -16,7 +16,7 @@ pass, the design has regressed into a second source of truth for `basis`.
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core.layout import VaultLayout
@@ -25,6 +25,9 @@ from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _NOW = "2026-07-22T00:00:00+00:00"
 _STATEMENT = "Robin's employer is Acme"

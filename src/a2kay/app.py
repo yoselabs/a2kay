@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.bootstrap.install import DEFAULT_PACK, install_bootstrap
 from a2kay.core.audit_middleware import AuditEmitter
@@ -22,7 +23,6 @@ from a2kay.core.layout import VaultLayout
 from a2kay.core.leases import LeaseRegistry
 from a2kay.core.owner_lock import open_stores_or_conflict
 from a2kay.core.write_guard import WriteGuard
-from a2kay.routers._base import Router
 from a2kay.routers.admin import AdminRouter
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
@@ -37,6 +37,9 @@ from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.search.index import SearchStore
 from a2kay.services.validation import ValidationService
+
+if TYPE_CHECKING:
+    from a2kay.routers._base import Router
 
 
 @dataclass(frozen=True)

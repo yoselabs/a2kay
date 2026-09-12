@@ -10,13 +10,15 @@ existing in-process ``DirectCtx``.
 
 from __future__ import annotations
 
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import a2kay.app as app_mod
 import a2kay.services.jobs.spoke_client as spoke_client_mod
 from a2kay import jobsdk
 from a2kay.services.jobs.ctx import JobContext, LoopbackCtx
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _JOB_SRC = "__a2kay_job__ = {'name': 'probe'}\ndef run(ctx):\n    return type(ctx).__name__\n"
 

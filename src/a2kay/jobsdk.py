@@ -29,7 +29,7 @@ RESULT_MARKER = "__A2KAY_JOB_RESULT__"
 # Env vars the in-serve spawner sets to route a job back over the spoke. Their
 # presence selects LoopbackCtx (no store open) over the in-process DirectCtx.
 _SPOKE_URL_ENV = "A2KAY_SPOKE_URL"
-_SPOKE_TOKEN_ENV = "A2KAY_SPOKE_TOKEN"
+_SPOKE_TOKEN_ENV = "A2KAY_SPOKE_TOKEN"  # noqa: S105 — the env var's NAME, not a secret
 
 
 def _load_job_module(path: Path) -> Any:
@@ -63,7 +63,7 @@ def _read_args() -> dict[str, Any] | None:
         return None
     parsed = json.loads(raw)
     if not isinstance(parsed, dict):  # pragma: no cover - runner validates upstream
-        raise ValueError("job arguments must be a JSON object")
+        raise TypeError("job arguments must be a JSON object")
     return parsed
 
 
@@ -161,7 +161,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         payload = run_job_file(job_path, instance=instance, vault_root=vault_root, config_root=config_root)
-    except Exception as exc:  # any job failure is reported as a payload, never raised
+    except Exception as exc:  # noqa: BLE001 — any job failure is reported as a payload, never raised
         payload = {"status": "failed", "error": f"{type(exc).__name__}: {exc}", "traceback": traceback.format_exc()}
 
     _emit(payload)

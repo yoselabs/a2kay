@@ -9,7 +9,7 @@ and cannot fire a job).
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core import frontmatter_io
@@ -19,6 +19,9 @@ from a2kay.routers.meta import MetaRouter
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _router(tmp_path: Path) -> tuple[MetaRouter, VaultLayout, OntologyStore, GraphStore]:

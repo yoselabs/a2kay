@@ -12,10 +12,8 @@ the table from the shared vault walk.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-import duckdb
 from duckdb_sidecar import connect
 
 from a2kay.core import frontmatter_io
@@ -28,6 +26,9 @@ from a2kay.services.search.chunk import chunk_markdown
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from pathlib import Path
+
+    import duckdb
 
     from a2kay.core.schema import EntityType
 
@@ -91,7 +92,7 @@ class SearchStore:
 
         self._insert_rows(rows, start_cid=0)
         self._refresh_fts()
-        self._set_fts_dirty(False)
+        self._set_fts_dirty(dirty=False)
         return BuildStats(files=file_count, chunks=len(rows))
 
     # --- incremental updates (reindex-on-write) --------------------------
@@ -117,7 +118,7 @@ class SearchStore:
     def _ensure_meta(self) -> None:
         self._conn.execute("CREATE TABLE IF NOT EXISTS search_meta(key VARCHAR PRIMARY KEY, value VARCHAR)")
 
-    def _set_fts_dirty(self, dirty: bool) -> None:
+    def _set_fts_dirty(self, *, dirty: bool) -> None:
         self._ensure_meta()
         self._conn.execute("DELETE FROM search_meta WHERE key = 'fts_dirty'")
         self._conn.execute("INSERT INTO search_meta VALUES ('fts_dirty', ?)", ["1" if dirty else "0"])
@@ -131,7 +132,7 @@ class SearchStore:
         """Rebuild the BM25 index if a write marked it stale. Called by `lex` only."""
         if self._fts_is_dirty():
             self._refresh_fts()
-            self._set_fts_dirty(False)
+            self._set_fts_dirty(dirty=False)
 
     def _next_cid(self) -> int:
         row = self._conn.execute("SELECT coalesce(max(cid), -1) FROM search_chunks").fetchone()
@@ -150,7 +151,7 @@ class SearchStore:
         path = vault / rel
         try:
             doc = frontmatter_io.read(path)
-        except (frontmatter_io.FrontmatterError, Exception):
+        except Exception:  # noqa: BLE001
             return []
         node_uri, type_ = _resolve_node(rel, doc.frontmatter, path, schemas)
         rows = [(node_uri, type_, rel, c.line, c.text) for c in chunk_markdown(doc.body)]
@@ -164,7 +165,7 @@ class SearchStore:
             return
         vectors = embed.embed_documents([r[4] for r in rows])
         self._conn.executemany(
-            f"INSERT INTO search_chunks VALUES (?,?,?,?,?,?,?::FLOAT[{embed.EMBED_DIM}])",
+            f"INSERT INTO search_chunks VALUES (?,?,?,?,?,?,?::FLOAT[{embed.EMBED_DIM}])",  # noqa: S608 — EMBED_DIM is an int constant; the row values are `?` binds
             [(start_cid + i, *rows[i], vectors[i]) for i in range(len(rows))],
         )
 
@@ -179,14 +180,14 @@ class SearchStore:
             return
         self._conn.execute("DELETE FROM search_chunks WHERE file = ?", [rel])
         self._insert_rows(self._chunk_rows(vault, rel, schemas), start_cid=self._next_cid())
-        self._set_fts_dirty(True)
+        self._set_fts_dirty(dirty=True)
 
     def remove_file(self, rel: str) -> None:
         """Drop ``rel``'s chunks from the index (delete/move-away), mark FTS stale."""
         if not self._table_exists():
             return
         self._conn.execute("DELETE FROM search_chunks WHERE file = ?", [rel])
-        self._set_fts_dirty(True)
+        self._set_fts_dirty(dirty=True)
 
     # --- read paths used by query.py -------------------------------------
 
@@ -202,7 +203,7 @@ class SearchStore:
         where = "WHERE score IS NOT NULL" if type_ is None else "WHERE score IS NOT NULL AND type = ?"
         params: list[Any] = [query, *([] if type_ is None else [type_]), n]
         rows = self._conn.execute(
-            f"SELECT cid, score FROM (SELECT cid, type, fts_main_search_chunks.match_bm25(cid, ?) AS score "
+            f"SELECT cid, score FROM (SELECT cid, type, fts_main_search_chunks.match_bm25(cid, ?) AS score "  # noqa: S608 — `where` is one of two literals; query and limit are `?` binds
             f"FROM search_chunks) {where} ORDER BY score DESC LIMIT ?",
             params,
         ).fetchall()
@@ -223,7 +224,7 @@ class SearchStore:
 
     def vec(self, qemb: list[float], n: int) -> list[tuple[int, float]]:
         rows = self._conn.execute(
-            f"SELECT cid, array_cosine_similarity(emb, ?::FLOAT[{embed.EMBED_DIM}]) AS s FROM search_chunks ORDER BY s DESC LIMIT ?",
+            f"SELECT cid, array_cosine_similarity(emb, ?::FLOAT[{embed.EMBED_DIM}]) AS s FROM search_chunks ORDER BY s DESC LIMIT ?",  # noqa: S608 — EMBED_DIM is an int constant; the vector and limit are `?` binds
             [qemb, n],
         ).fetchall()
         return [(r[0], r[1]) for r in rows]

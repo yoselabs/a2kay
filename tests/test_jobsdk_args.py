@@ -10,10 +10,12 @@ never the environment.
 from __future__ import annotations
 
 import io
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from a2kay import jobsdk
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 # A two-arg job: echoes back the args it was handed (and their type name).
 _ARGS_JOB = "__a2kay_job__ = {'name': 'echo'}\ndef run(ctx, args):\n    return {'args': args, 'type': type(args).__name__}\n"

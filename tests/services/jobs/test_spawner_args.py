@@ -7,12 +7,15 @@ mint-before / revoke-on-exit is untouched.
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.core.layout import VaultLayout
 from a2kay.core.leases import LeaseRegistry
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _layout(tmp_path: Path) -> VaultLayout:

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -11,6 +11,9 @@ from a2kay.core.typed_errors import (
     UnknownTypeError,
 )
 from a2kay.services.ontology_store import OntologyStore, ontology_dir_for
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _project() -> EntityType:

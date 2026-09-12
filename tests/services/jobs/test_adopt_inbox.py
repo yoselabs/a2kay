@@ -13,8 +13,7 @@ from __future__ import annotations
 
 import os
 import time
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from a2kay.bootstrap.install import install_bootstrap
 from a2kay.bootstrap.jobs import adopt_inbox
@@ -29,6 +28,9 @@ from a2kay.services.graph_store import GraphStore
 from a2kay.services.jobs.ctx import JobContext
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 # Old enough to be settled without making the tests sleep.
 _SETTLED = 3600

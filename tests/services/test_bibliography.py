@@ -13,7 +13,7 @@ owner" is the filter that makes an entity earn its keep.
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.services.bibliography import (
     collect_citations,
@@ -24,6 +24,9 @@ from a2kay.services.bibliography import (
     slugify,
     to_frontmatter,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _REAL_SHAPE = """\
 # Sources

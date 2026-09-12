@@ -12,12 +12,15 @@ round-trips end to end — driven through the real FastMCP server (no a2kit App)
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from fastmcp import Client
 
 from a2kay.app import build_components
 from a2kay.fastmcp_server import fastmcp_server_from_components
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _wire_props(tmp_path: Path, tool_name: str) -> set[str]:

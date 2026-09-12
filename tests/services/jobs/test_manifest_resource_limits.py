@@ -7,9 +7,12 @@ via ``record.meta.resource_limits``.
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.services.jobs.manifest import discover
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _write(jobs_dir: Path, name: str, body: str) -> Path:

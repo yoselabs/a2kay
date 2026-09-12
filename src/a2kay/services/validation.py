@@ -16,13 +16,10 @@ the methods above — never instantiate validators directly.
 from __future__ import annotations
 
 import datetime as _dt
-from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Any, Protocol, cast
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from jsonschema import Draft202012Validator
-from jsonschema.protocols import Validator
 from ruamel.yaml import YAML
 
 from a2kay.core import file_pattern as fp
@@ -30,6 +27,12 @@ from a2kay.core import frontmatter_io
 from a2kay.core.field_schema import field_schema, format_checker
 from a2kay.core.links import iter_body_wikilinks
 from a2kay.core.schema import CheckName, EntityType, Severity, infer_shape
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Sequence
+    from pathlib import Path
+
+    from jsonschema.protocols import Validator
 
 # What a kind PROMISES is enforced; what the vault has not caught up to is warned.
 # Everything here was "warn" until 2026-08-31, which made the ontology advisory:

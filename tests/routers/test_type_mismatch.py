@@ -9,7 +9,7 @@ wins). An absent ``type:`` is not an error (the path is authoritative); an agree
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core import frontmatter_io
@@ -20,6 +20,9 @@ from a2kay.routers.graph import GraphRouter
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import DEFAULT_SEVERITY, ValidationService
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphRouter, VaultLayout]:

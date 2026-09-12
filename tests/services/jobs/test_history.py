@@ -8,10 +8,13 @@ scheduler's "is this job due?" check, so it must survive a serve restart.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.runner import JobRunResult
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _result(

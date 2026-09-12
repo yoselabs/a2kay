@@ -7,10 +7,13 @@ resolves to the existing entity (update in place) instead of creating a duplicat
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.core import frontmatter_io, uri
 from a2kay.services.graph_indexer import iter_indexable
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def build_index(vault: Path) -> dict[str, str]:

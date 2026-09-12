@@ -8,7 +8,10 @@ resolved evidence, floored at ``asserted`` when there is none.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 # Ascending: asserted < corroborated < documented. ``asserted`` is the basis floor
 # (no resolved evidence); the two stronger tiers are the authorable/declarable

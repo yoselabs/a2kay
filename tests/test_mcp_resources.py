@@ -10,9 +10,8 @@ assert the registrations + that resources are not projected as verbs.
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -20,6 +19,9 @@ from a2kay.app import Components, build_components
 from a2kay.core.typed_errors import NotFoundError, UnknownTypeError
 from a2kay.mcp_resources import register_entity_resources
 from a2kay.verb_derivation import derive_descriptors
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 class _CaptureMcp:

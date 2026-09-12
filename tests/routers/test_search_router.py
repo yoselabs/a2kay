@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.app import Components, build_components
 from a2kay.verb_derivation import derive_descriptors
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _vault(tmp_path: Path) -> Path:

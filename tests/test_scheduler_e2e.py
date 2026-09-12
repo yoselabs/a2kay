@@ -20,8 +20,7 @@ in an executor thread while the event loop keeps serving the spoke.
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from a2kay.app import build_components
 from a2kay.services.jobs.history import RunHistoryStore
@@ -29,6 +28,9 @@ from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
 from tests._spoke_rig import serve_spoke
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 # A scheduled job (due immediately: never run) whose ctx create/read/update must
 # funnel back through the core over the spoke. Written inline — it is the e2e's

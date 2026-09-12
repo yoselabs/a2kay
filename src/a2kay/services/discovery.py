@@ -13,7 +13,6 @@ L0 manifest still tells the agent more exists.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from a2kay.core import constitution as constitution_svc
@@ -48,6 +47,8 @@ from a2kay.services import sync as sync_svc
 _SYNC_NUDGE_THRESHOLD = 5
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from a2kay.core.layout import VaultLayout
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.ontology_store import OntologyStore

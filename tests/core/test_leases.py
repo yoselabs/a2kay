@@ -7,9 +7,12 @@ tokens are random/unique and never written to disk.
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.core.leases import LeaseRegistry
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_mint_resolves_to_scoped_principal() -> None:

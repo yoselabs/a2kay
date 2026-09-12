@@ -7,7 +7,7 @@ one indexer-skipped markdown report and records one `meta.feedback` audit row.
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.core.audit_middleware import AuditEmitter
 from a2kay.core.layout import VaultLayout
@@ -18,6 +18,9 @@ from a2kay.services.audit_store import AuditStore
 from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _setup(tmp_path: Path) -> tuple[MetaRouter, VaultLayout, AuditStore]:

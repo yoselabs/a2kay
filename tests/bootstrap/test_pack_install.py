@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from ruamel.yaml import YAML
 
@@ -13,6 +13,9 @@ from a2kay.bootstrap.install import (
 )
 from a2kay.core.layout import VaultLayout
 from a2kay.services.ontology_store import OntologyStore
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _KERNEL_KINDS = {
     "note",

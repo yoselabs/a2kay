@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
-import pytest
+from typing import TYPE_CHECKING
 
 from a2kay.app import build_components
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    import pytest
 
 
 def _kinds(components) -> set[str]:

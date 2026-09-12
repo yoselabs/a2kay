@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core import file_pattern as fp
@@ -24,6 +23,8 @@ from a2kay.services.ontology_store import require_type
 from a2kay.services.validation import EntityRef
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from a2kay.core.schema import ChildCardinality, EntityType
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.ontology_store import OntologyStore

@@ -13,7 +13,7 @@ Every byte lands under ``tmp_path`` — never the real vault.
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -24,6 +24,9 @@ from a2kay.routers.entity import EntityRouter
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore, require_type
 from a2kay.services.validation import ValidationService
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _setup(tmp_path: Path) -> tuple[EntityRouter, OntologyStore]:

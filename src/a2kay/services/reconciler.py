@@ -19,6 +19,7 @@ graph reflects the current vault.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -33,6 +34,8 @@ if TYPE_CHECKING:
     from a2kay.core.events import ChangeOp
     from a2kay.core.schema import EntityType
     from a2kay.services.graph_store import GraphStore
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -94,7 +97,8 @@ def scan(vault: Path, schemas: dict[str, EntityType], store: GraphStore) -> Reco
             continue
         try:
             current = version.compute_version(frontmatter_io.read(path))
-        except (frontmatter_io.FrontmatterError, Exception):  # non-conforming YAML tolerated
+        except Exception:  # noqa: BLE001 — non-conforming YAML is tolerated, not an error
+            log.debug("reconcile skipped %s", path, exc_info=True)
             continue
         if node.content_hash != current:
             report.modified.append(rel)

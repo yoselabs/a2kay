@@ -17,13 +17,15 @@ is what a real session introspects.
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastmcp import Client
 
 from a2kay.app import build_components
 from a2kay.serve import build_serve_server, is_same_host
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _FROZEN_MCP_TOOLS = {
     "entity_create",

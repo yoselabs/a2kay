@@ -32,10 +32,8 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass
-from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
-import duckdb
 from duckdb_sidecar import connect
 
 from a2kay.core import uri as kay_uri
@@ -46,6 +44,9 @@ from a2kay.services.graph_store_schema import migrate as _apply_schema
 
 if TYPE_CHECKING:
     from collections.abc import Generator
+    from pathlib import Path
+
+    import duckdb
 
 
 def _type_id_anchor_uri(link_text: str) -> str | None:
@@ -171,7 +172,7 @@ class GraphStore:
     def close(self) -> None:
         self._conn.close()
 
-    def __enter__(self) -> GraphStore:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *exc: object) -> None:

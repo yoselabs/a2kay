@@ -10,8 +10,8 @@ from __future__ import annotations
 import asyncio
 import threading
 from datetime import UTC, datetime
-from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 from a2kay.core.events import ChangeEvent, ChangeEventBus
 from a2kay.core.layout import VaultLayout
@@ -19,6 +19,9 @@ from a2kay.core.leases import LeaseRegistry
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.runner import JobRunResult
 from a2kay.services.jobs.scheduler import JobScheduler, make_job_trigger_service
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _T0 = datetime(2026, 6, 28, 9, 0, tzinfo=UTC)
 

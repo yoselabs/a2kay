@@ -11,14 +11,13 @@ sync happen in one place.
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 from pydantic import Field
 
 from a2kay.core import constitution
 from a2kay.core.audit_middleware import audited
 from a2kay.core.meta_schema import validate_type_definition
-from a2kay.core.schema import EntityType
 from a2kay.core.typed_errors import ValidationError
 from a2kay.routers import _base as verb
 from a2kay.routers.responses import (
@@ -29,8 +28,11 @@ from a2kay.routers.responses import (
     TypeDescription,
     TypeValidation,
 )
-from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService, schema_findings
+
+if TYPE_CHECKING:
+    from a2kay.core.schema import EntityType
+    from a2kay.services.ontology_store import OntologyStore
 
 
 def _describe(schema: EntityType) -> TypeDescription:

@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.core.constitution import GLOBAL_SCOPE, parse, read
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _SAMPLE = """## global
 

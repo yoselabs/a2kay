@@ -9,12 +9,15 @@ no real server, no DuckDB — so the deep supervisor logic is verified GUI-free.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.core.layout import VaultLayout
 from a2kay.owner_daemon import DaemonState, Health, OwnerDaemon, _rotate_log
 from a2kay.server_token import resolve_server_token
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
 
 
 class FakeProc:

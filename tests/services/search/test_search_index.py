@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.core.schema import EntityType
 from a2kay.core.uri import statement_uri
 from a2kay.services.search import embed
 from a2kay.services.search.index import SearchStore
 from a2kay.services.search.query import _rrf, search
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _schemas() -> dict[str, EntityType]:

@@ -5,9 +5,12 @@ as an unknown type (design D6)."""
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.app import build_components
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _run(coro):

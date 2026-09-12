@@ -13,11 +13,13 @@ from __future__ import annotations
 
 import io
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from atomic_io import atomic_write_text
 from ruamel.yaml import YAML
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 FENCE = "---"
 _YAML = YAML(typ="rt")
@@ -62,8 +64,7 @@ def parse(text: str) -> Document:
     fm_text = "".join(lines[1:closing])
     body = "".join(lines[closing + 1 :])
     # Drop one leading newline after the closing fence (cosmetic convention).
-    if body.startswith("\n"):
-        body = body[1:]
+    body = body.removeprefix("\n")
 
     loaded: Any = _YAML.load(fm_text) if fm_text.strip() else None
     # Absent, blank, or an explicit `null` document all mean "no frontmatter".

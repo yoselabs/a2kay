@@ -26,9 +26,11 @@ from __future__ import annotations
 
 import asyncio
 import functools
-from collections.abc import Awaitable, Callable
-from types import TracebackType
-from typing import Any, ParamSpec, TypeVar
+from typing import TYPE_CHECKING, Any, ParamSpec, Self, TypeVar
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+    from types import TracebackType
 
 _P = ParamSpec("_P")
 _R = TypeVar("_R")
@@ -49,7 +51,7 @@ class WriteGuard:
     def __init__(self) -> None:
         self._lock = asyncio.Lock()
 
-    async def __aenter__(self) -> WriteGuard:
+    async def __aenter__(self) -> Self:
         await self._lock.acquire()
         return self
 

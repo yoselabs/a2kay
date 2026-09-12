@@ -155,7 +155,7 @@ class OwnerDaemon:
         self.reason = None
         try:
             proc = (self._spawn_override or self._default_spawn)()
-        except Exception as exc:  # any spawn failure is a clean `down`, never a raise
+        except Exception as exc:  # noqa: BLE001 — any spawn failure is a clean `down`, never a raise
             return self._settle_down(f"spawn failed: {exc}")
         self._proc = proc
 
@@ -196,7 +196,7 @@ class OwnerDaemon:
         proc.terminate()
         try:
             proc.wait(timeout)
-        except Exception:  # a stuck child must not wedge Quit — escalate to SIGKILL
+        except Exception:  # noqa: BLE001 — a stuck child must not wedge Quit — escalate to SIGKILL
             proc.kill()
         self._proc = None
         self.reason = None
@@ -367,7 +367,7 @@ class OwnerDaemon:
 
         try:
             version = asyncio.run(_probe())
-        except Exception as exc:  # any connect/attach failure ⇒ the daemon is down
+        except Exception as exc:  # noqa: BLE001 — any connect/attach failure ⇒ the daemon is down
             return Health("down", reason=f"unreachable ({type(exc).__name__})")
         try:
             check_attach_version(build_identity(), version)

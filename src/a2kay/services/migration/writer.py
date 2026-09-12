@@ -12,13 +12,14 @@ references resolve. See ``docs/design/k-migration-readiness.md`` §3.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core import uri
 from a2kay.services.migration.provenance import build_index
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from a2kay.routers.entity import EntityRouter
     from a2kay.services.migration.manifest import Entry, Manifest
 

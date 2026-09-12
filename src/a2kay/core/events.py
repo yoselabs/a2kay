@@ -17,10 +17,12 @@ depend on it without a ``routers → jobs`` import edge.
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from datetime import datetime
 
 ChangeOp = Literal["created", "updated", "deleted", "moved"]
 

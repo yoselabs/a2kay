@@ -16,11 +16,14 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.cli.verbs import _add_verb_flags, _collect_kwargs, main
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _base(tmp_path: Path) -> list[str]:

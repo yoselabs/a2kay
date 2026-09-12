@@ -14,9 +14,8 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime
-from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastmcp import Client
 
@@ -36,6 +35,9 @@ from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.search.index import SearchStore
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 class _World:

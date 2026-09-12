@@ -9,12 +9,15 @@ and that the sink location keeps it out of every derived index.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.core.layout import VaultLayout
 from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.graph_indexer import iter_indexable
 from a2kay.services.watcher import _is_entity_md
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _write_one(tmp_path: Path) -> tuple[VaultLayout, Path]:

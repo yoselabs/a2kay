@@ -24,7 +24,6 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core import frontmatter_io
@@ -33,6 +32,7 @@ from a2kay.core.typed_errors import VersionConflictError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
 
 def _canonical_frontmatter(frontmatter: dict[str, Any]) -> str:

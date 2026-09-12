@@ -34,8 +34,8 @@ state beyond the schemas dict and the GraphStore it writes to.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from a2kay.core import file_pattern as fp
@@ -49,8 +49,11 @@ from a2kay.services.graph_store import Edge, GraphStore, Node
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
+    from pathlib import Path
 
     from a2kay.core.schema import EntityType, RelationSpec
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -203,6 +206,18 @@ def type_mismatches(
     return out
 
 
+def _identity_keys(fm: dict[str, Any]) -> tuple[str | None, tuple[str, ...]]:
+    """The kernel-identity resolution keys: ``legal_name`` + ``aliases``.
+
+    Read by presence, so they work on any kind that happens to carry them.
+    """
+    raw_legal = fm.get("legal_name")
+    legal_name = str(raw_legal) if raw_legal not in (None, "") else None
+    raw_aliases = fm.get("aliases")
+    alias_list: Sequence[object] = cast("Sequence[object]", raw_aliases) if isinstance(raw_aliases, list) else ()
+    return legal_name, tuple(str(a) for a in alias_list if a not in (None, ""))
+
+
 def index_vault(
     vault: Path,
     schemas: dict[str, EntityType],
@@ -231,10 +246,12 @@ def index_vault(
         rel = str(path.relative_to(vault))
         try:
             doc = frontmatter_io.read(path)
-        except (frontmatter_io.FrontmatterError, Exception):
+        except Exception:  # noqa: BLE001
             # Real vaults contain non-conforming YAML (Obsidian field templates,
             # legacy headers, partial edits). Skipping is the spec'd posture:
             # un-frontmattered files are warned-not-blocked per validate_vault.
+            # Logged at debug so "why is my file not indexed?" is answerable.
+            log.debug("index skipped %s", path, exc_info=True)
             continue
         ident = _identify_type(rel, doc.frontmatter, schemas)
         if ident is None:
@@ -248,13 +265,7 @@ def index_vault(
         # column. Absent → NULL (not projecting).
         raw_status = doc.frontmatter.get("projection_status")
         projection_status = str(raw_status) if raw_status not in (None, "") else None
-        # Identity resolution keys (kernel-identity): legal_name + aliases from
-        # frontmatter, read by presence so they work on any kind that carries them.
-        raw_legal = doc.frontmatter.get("legal_name")
-        legal_name = str(raw_legal) if raw_legal not in (None, "") else None
-        raw_aliases = doc.frontmatter.get("aliases")
-        raw_alias_list: Sequence[object] = cast("Sequence[object]", raw_aliases) if isinstance(raw_aliases, list) else ()
-        aliases = tuple(str(a) for a in raw_alias_list if a not in (None, ""))
+        legal_name, aliases = _identity_keys(doc.frontmatter)
         schema = schemas.get(type_)
         content_hash = version.compute_version(doc)
         # Content-hash short-circuit (perf + a DuckDB ART-index-corruption mitigation,

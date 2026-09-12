@@ -14,7 +14,7 @@ pytest-asyncio). Verbs bind by their wire alias (``type``/``id``).
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -22,6 +22,9 @@ from a2kay.app import build_components
 from a2kay.net_transport import connect
 from a2kay.spoke_auth import SPOKE_TOKEN_HEADER
 from tests._spoke_rig import serve_spoke
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_leased_job_writes_and_reads_over_the_spoke(tmp_path: Path) -> None:

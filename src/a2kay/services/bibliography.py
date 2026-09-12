@@ -32,8 +32,11 @@ from __future__ import annotations
 import hashlib
 import re
 from dataclasses import dataclass
-from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit, urlunsplit
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 # The filenames that hold bibliographies. Matched case-insensitively on the whole
 # name: a `sources/` *directory* or a `data-sources.md` note is not a bibliography.

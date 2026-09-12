@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import asyncio
 import json
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from a2kay.core.layout import VaultLayout
 from a2kay.server_token import SERVER_TOKEN_HEADER, ServerTokenMiddleware, resolve_server_token
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _layout(tmp_path: Path) -> VaultLayout:

@@ -15,8 +15,7 @@ is a CLI-only surface, not an agent-surface tool.
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
@@ -24,6 +23,9 @@ from fastmcp.client.transports import StreamableHttpTransport
 from a2kay.app import build_components
 from a2kay.net_transport import MCP_PATH, serve_over_tcp
 from a2kay.serve import build_serve_server
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 async def _create(client: Any, id_: str) -> Any:

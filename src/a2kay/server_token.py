@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 # Same header the spoke uses (:data:`a2kay.spoke_auth.SPOKE_TOKEN_HEADER`) — one auth
 # channel across a2kay's surfaces keeps the recipe simple. The surfaces are distinct
 # servers/ports, so sharing the header name is not sharing the secret.
-SERVER_TOKEN_HEADER = "X-A2kay-Token"
+SERVER_TOKEN_HEADER = "X-A2kay-Token"  # noqa: S105 — the header's NAME, not a secret
 _HEADER_BYTES = SERVER_TOKEN_HEADER.lower().encode()
 
 

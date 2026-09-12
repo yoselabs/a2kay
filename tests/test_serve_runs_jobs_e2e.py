@@ -21,9 +21,8 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from a2kay.app import build_components
 from a2kay.core.typed_errors import NotFoundError
@@ -31,6 +30,9 @@ from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.scheduler import make_job_trigger_service
 from a2kay.services.jobs.trust import TrustStore
 from tests._spoke_rig import serve_spoke
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 # Triggered by note.created; writes a *project* (distinct kind → no self-trigger).
 _TRIGGERED_JOB = (

@@ -48,7 +48,7 @@ def build_identity() -> str:
         root = Path(__file__).resolve().parent
         count = git.run_git(root, "rev-list", "--count", "HEAD").strip()
         sha = git.run_git(root, "rev-parse", "--short", "HEAD").strip()
-    except Exception:  # any git shortfall ⇒ degrade to the bare version
+    except Exception:  # noqa: BLE001 — any git shortfall ⇒ degrade to the bare version
         return base
     if not count or not sha:
         return base

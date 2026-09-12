@@ -24,13 +24,16 @@ import json
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, Self
 
-import duckdb
 from duckdb_sidecar import connect
 
 from a2kay.core.json_util import json_fallback
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    import duckdb
 
 SCHEMA_VERSION = 1
 
@@ -80,7 +83,7 @@ class AuditStore:
     def close(self) -> None:
         self._conn.close()
 
-    def __enter__(self) -> AuditStore:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *exc: object) -> None:
@@ -144,6 +147,8 @@ class AuditStore:
             clauses.append("ts <= ?")
             params.append(until)
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+
+        # strings above and every VALUE is a `?` bind — nothing here is caller text.
         sql = f"""
             SELECT ts, instance, principal, verb, args_redacted, result,
                    latency_ms, trace_id, schema_version
@@ -151,7 +156,7 @@ class AuditStore:
             {where}
             ORDER BY ts DESC
             LIMIT ?
-        """
+        """  # noqa: S608
         params.append(limit)
         rows = self._conn.execute(sql, params).fetchall()
         return [_row_to_entry(r) for r in rows]

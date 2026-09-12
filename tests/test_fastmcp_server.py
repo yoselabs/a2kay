@@ -17,13 +17,15 @@ from __future__ import annotations
 
 import asyncio
 import json
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastmcp import Client, FastMCP
 
 from a2kay.app import build_components
 from a2kay.fastmcp_server import build_internal_server, fastmcp_server_from_components
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 # The frozen agent-facing surface (design "Surface invariant"), identical to the
 # set `test_mcp_surface_invariant` freezes on the App path.

@@ -18,7 +18,6 @@ fs-watcher → reconcile; see ``services/watcher.py``.)
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, override
 
 from page_tsv import Page
@@ -48,6 +47,7 @@ from a2kay.services.enrichers import DEFAULT_ENRICHERS, EnrichContext, run_enric
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from pathlib import Path
 
     from a2kay.core.schema import EntityType
     from a2kay.services.enrichers import Enricher

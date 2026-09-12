@@ -24,16 +24,18 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import datetime
-from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
-import duckdb
 from duckdb_sidecar import connect
 
 from a2kay.core.json_util import json_fallback
 
 if TYPE_CHECKING:
+    from datetime import datetime
+    from pathlib import Path
+
+    import duckdb
+
     from a2kay.services.jobs.runner import JobRunResult
 
 SCHEMA_VERSION = 1
@@ -81,7 +83,7 @@ class RunHistoryStore:
     def close(self) -> None:
         self._conn.close()
 
-    def __enter__(self) -> RunHistoryStore:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *exc: object) -> None:

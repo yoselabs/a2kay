@@ -15,18 +15,18 @@ is the right substrate. The high-volume uniform audit log stays in DuckDB and is
 
 from __future__ import annotations
 
-import builtins
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from a2kay.core import frontmatter_io
 from a2kay.core.frontmatter_io import Document
 
 if TYPE_CHECKING:
+    import builtins
     from collections.abc import Callable
+    from pathlib import Path
 
     from a2kay.core.layout import VaultLayout
     from a2kay.services.audit_store import AuditEntry, AuditStore

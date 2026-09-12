@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.core.schema import EntityType, FieldSpec
 from a2kay.services.graph_indexer import id_mismatches, index_vault
 from a2kay.services.graph_store import GraphStore
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _schemas() -> dict[str, EntityType]:

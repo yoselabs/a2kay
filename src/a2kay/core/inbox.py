@@ -18,9 +18,12 @@ data, and the set is inbox-sized by construction.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.core import frontmatter_io
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 INBOX_KIND = "inbox_file"
 UNLINKED = "unlinked"

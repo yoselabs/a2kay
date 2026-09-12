@@ -8,7 +8,7 @@ is never returned; the baseline is read-only during evaluation.
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.core.schema import EntityType, FieldSpec
 from a2kay.services.validation import (
@@ -17,6 +17,9 @@ from a2kay.services.validation import (
     load_baseline,
     write_baseline,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _note_schema() -> EntityType:

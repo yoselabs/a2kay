@@ -7,7 +7,7 @@ goes through the loopback spoke) does not have to re-prove them.
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from convert_md import ConversionResult
 
@@ -20,6 +20,9 @@ from a2kay.services.projection import (
     render_stub_body,
     replace_region,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_render_stub_body_prepends_callout() -> None:

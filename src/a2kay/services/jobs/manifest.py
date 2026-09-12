@@ -9,10 +9,12 @@ file is never imported and its top-level code never runs.
 from __future__ import annotations
 
 import ast
-from collections.abc import Sequence
 from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from pathlib import Path
 
 # Recognized keys inside a job's ``resource_limits`` override block (all optional,
 # each an int byte/count cap). Unknown keys are ignored (forward-compatible).

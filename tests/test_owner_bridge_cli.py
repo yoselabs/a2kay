@@ -7,11 +7,14 @@ opaque ``-32000``) into a legible "start a2kay first" with the exact command.
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.__main__ import _run_owner_login_item, _run_status, _run_token
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _isolate(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

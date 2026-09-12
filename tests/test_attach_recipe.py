@@ -9,11 +9,14 @@ copied snippet pastes into `.mcp.json` and attaches with no further edits.
 from __future__ import annotations
 
 import json
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.attach_recipe import build_attach_entry, mcp_json_snippet
 from a2kay.core.layout import VaultLayout
 from a2kay.server_token import resolve_server_token
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_default_instance_entry_is_the_canonical_a2kay_http_block() -> None:

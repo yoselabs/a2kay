@@ -11,9 +11,11 @@ write paths is impossible. Per ADR 0012 D8.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 Severity = Literal["warn", "block"]
 CheckName = Literal[

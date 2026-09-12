@@ -13,10 +13,13 @@ verbs ``exists``/``next_id``/``convert`` no longer exist on any surface.
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.app import build_components
 from a2kay.verb_derivation import derive_descriptors
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 # The frozen surface (design "Surface invariant"). Canonical verb names: router
 # verbs carry a ``<slug>_`` prefix; ``search`` and ``sync`` pin a bare name via

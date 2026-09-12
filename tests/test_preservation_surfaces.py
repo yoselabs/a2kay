@@ -16,7 +16,7 @@ watchers stop before DuckDB closes — is additionally exercised e2e by
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.app import build_components
 from a2kay.core import typed_errors as te
@@ -29,6 +29,9 @@ from a2kay.services.jobs.ctx import (
 )
 from a2kay.services.jobs.scheduler import make_job_trigger_service
 from a2kay.services.watcher import make_fs_watcher_service
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 # --- A. jobsdk ctx public contract ------------------------------------------
 

@@ -19,9 +19,11 @@ vault or any synced/derived file (``job-spoke``: "tokens are not persisted").
 from __future__ import annotations
 
 import secrets
-from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping
 
 _ISSUER = "a2kay-runner"
 

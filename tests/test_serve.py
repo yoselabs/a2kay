@@ -17,8 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from anyio import ClosedResourceError
 from fastmcp import Client
@@ -30,6 +29,9 @@ from a2kay.serve import (
     _SseWriterNoiseFilter,
     build_serve_server,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _FROZEN_MCP_TOOLS = {
     "entity_create",

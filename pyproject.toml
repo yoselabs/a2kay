@@ -121,15 +121,46 @@ select = [
     "SIM", "ARG", "PERF", "RET", "TID", "PL",
     "ANN",
     "A",
+    # Correctness-leaning families added with the pyrefly strict pass. `S` because
+    # a2kay is a public repo holding a personal vault; `BLE` because a bare
+    # `except Exception` in a daemon or job path swallows the thing you needed to see;
+    # `TC` because a type-only import belongs behind `TYPE_CHECKING`; the rest are
+    # small and each finding is real.
+    "S", "BLE", "TC", "FURB", "TRY", "PYI", "FBT",
 ]
 ignore = [
     "ANN401",
     "PLR0913",
     "PLR2004",
+    # a2kay shells out by design — git, launchctl, uv, `python -m a2kay.jobsdk`.
+    # S603 fires on every list-form `subprocess` call, which is the SAFE form, and
+    # S607 would have us hardcode `/usr/bin/git`, which is wrong on a machine that
+    # is not this one. Neither is actionable here; the rest of `S` is kept.
+    "S603",
+    "S607",
+    # a2kay's typed errors carry a real message to the agent on purpose. TRY003 is
+    # the rule that says they should not.
+    "TRY003",
 ]
 
+# Pydantic resolves annotations at runtime, so its models' imports must NOT move
+# behind `TYPE_CHECKING` — the response models in `routers/responses.py` and every
+# verb signature depend on this.
+[tool.ruff.lint.flake8-type-checking]
+runtime-evaluated-base-classes = ["pydantic.BaseModel"]
+
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["ANN", "ARG", "PLR2004", "S101", "PLR0915"]
+# S101 assert / S105-S106 fake tokens / S104 the bind-all case a gate test exists to
+# exercise: all of them are what a test is for.
+"tests/**" = [
+    "ANN", "ARG", "PLR2004", "PLR0915",
+    # S101 assert / S105-S106 fake tokens / S104 the bind-all case a gate test exists
+    # to exercise: all of them are what a test is for.
+    "S101", "S104", "S105", "S106",
+    # Test scaffolding: a fake context manager returns its own class, and driving an
+    # error path means raising inside the `try` under test.
+    "PYI034", "TRY300", "TRY301", "FBT001",
+]
 # Sample + bundled jobs are standalone user-style scripts (untyped `ctx`, copied
 # into a vault's jobs dir — run by AST/exec, not imported as typed library code).
 "src/a2kay/services/jobs/samples/*.py" = ["ANN", "INP001"]

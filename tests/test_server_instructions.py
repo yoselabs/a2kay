@@ -10,11 +10,13 @@ the pitch reads no files, and discovery via `intro` works regardless.
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from a2kay.app import build_components
 from a2kay.serve import _resolve_instructions
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_default_pitch_is_populated_and_mentions_intro() -> None:
