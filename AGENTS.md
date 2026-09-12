@@ -94,13 +94,22 @@ Read the shelf's `AGENTS.md` + `constitution.md` before contributing to it.
 - **Reach for the shelf first.** Before hand-rolling a helper, wrapper, or any substrate glue, check the
   shelf (its `glossary.md` + `packages/`). If a piece already covers the need, depend on it (git+tag)
   and write less code. (This is broader than §2's local primitive shelf: that ledger is for a2kay's own
-  in-repo primitives; the shelf is the shared, cross-project repo.)
+  in-repo primitives; the shelf is the shared, cross-project repo. **The two carry different bars, and
+  conflating them is a real mistake** — `docs/design/primitive-shelf.md` runs the rule of three before
+  extracting *locally*; the shelf promotes in the moment, with no second consumer.)
 - **Adopt only if it WINS.** Take a shelf piece only when it is DEEP (hides real complexity), STABLE
   (settled API), and lighter than what you'd write. Otherwise duplicate locally — duplication beats the
   wrong abstraction. Never adopt a shallow or churning piece just to reuse.
-- **Contribute back.** When you write substrate a2kay no longer wants to care about — and a second
-  consumer would want it — promote it to the shelf (promotion-not-publication: it graduates when a 2nd
-  consumer pulls it). Improving a shelf piece improves every consumer.
+- **Promote aggressively — the opposite posture from adopt.** The moment you write a generic helper, a
+  pattern plus its safety wrapper, or an abstraction over an awkward stdlib API, home it in the shelf
+  **then**. A self-assessed "this feels reusable" is enough; **no second consumer is required**
+  (constitution Article VII, resolution 0006). Two guards, not a gate: it must be **shape-proven, not
+  shape-guessed** — the consumer may be future, the interface may not be invented — and it is answerable
+  at reconciliation. Aggressive promote plus conservative adopt is what makes the pair self-correcting.
+- **At a seam there are four directions, not one verdict.** **Adopt** (a piece fits as-is), **evolve**
+  (a piece almost fits — grow its contract to serve both; one evolving piece beats two similar ones),
+  **promote** (nothing covers it), **duplicate/skip** (evolving would distort the piece, or yours is too
+  niche). A sharp edge is normally a *feature of* a capability piece, never a piece of its own.
 - **Consider it every time** you create something new or fix a quirk: is this the product, or substrate
   the shelf should own? Prefer small, ownable pieces. Make micro-software.
 
