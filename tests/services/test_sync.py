@@ -124,8 +124,8 @@ def test_off_mode_is_a_noop(tmp_path: Path) -> None:
     out = asyncio.run(
         sync.synchronize(work, mode="off", schemas={}, graph=_StubGraph(), reconcile=_noop_reconcile, write_guard=_FakeGuard())
     )
-    assert out["disabled"] is True
-    assert out["committed"] is False
+    assert out.disabled is True
+    assert out.committed is False
 
 
 def test_full_sync_commits_pulls_pushes(tmp_path: Path) -> None:
@@ -138,8 +138,8 @@ def test_full_sync_commits_pulls_pushes(tmp_path: Path) -> None:
             work, mode="full", schemas={}, graph=_StubGraph(), reconcile=_noop_reconcile, write_guard=_FakeGuard(), message="add idea"
         )
     )
-    assert out["committed"] is True
-    assert out["pushed"] is True
+    assert out.committed is True
+    assert out.pushed is True
     # The commit reached origin.
     log = _git(origin, "log", "--oneline")
     assert "add idea" in log
@@ -153,8 +153,8 @@ def test_pull_only_never_pushes(tmp_path: Path) -> None:
     out = asyncio.run(
         sync.synchronize(work, mode="pull-only", schemas={}, graph=_StubGraph(), reconcile=_noop_reconcile, write_guard=_FakeGuard())
     )
-    assert out["committed"] is False
-    assert out["pushed"] is False
+    assert out.committed is False
+    assert out.pushed is False
     assert _git(origin, "rev-parse", "HEAD") == before  # origin untouched
 
 
@@ -239,8 +239,8 @@ def test_full_sync_with_empty_gate_commits_as_before(tmp_path: Path) -> None:
             message="add good",
         )
     )
-    assert out["committed"] is True
-    assert out["pushed"] is True
+    assert out.committed is True
+    assert out.pushed is True
     assert called == [["Notes/good.md"]]  # the gate ran over the dirty entity paths
     assert "add good" in _git(origin, "log", "--oneline")
 
@@ -303,7 +303,7 @@ def test_gate_not_called_in_dry_run(tmp_path: Path) -> None:
         )
     )
     assert called is False
-    assert out["committed"] is False
+    assert out.committed is False
 
 
 def test_push_retry_absorbs_a_diverged_remote(tmp_path: Path) -> None:

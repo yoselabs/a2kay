@@ -41,7 +41,6 @@ from a2kay.routers.responses import (
     ReconcileResult,
     ReindexResult,
     ResyncNamesResult,
-    SyncNodeRef,
     SyncResult,
     TrustResult,
 )
@@ -226,19 +225,10 @@ class AdminRouter(verb.Router):
             message=message,
             dry_run=dry_run,
         )
-        reconciled: bool = out["reconcile"] is not None
-        return SyncResult(
-            mode=out["mode"],
-            dry_run=out["dry_run"],
-            disabled=out.get("disabled", False),
-            committed=out["committed"],
-            pulled=out["pulled"],
-            pushed=out["pushed"],
-            reconciled=reconciled,
-            would_commit=[SyncNodeRef(**n) for n in out["would_commit"]],
-            ahead=out.get("ahead", 0),
-            behind=out.get("behind", 0),
-        )
+        # The service's answer and the agent-facing contract are separate models on
+        # purpose — `services/` never imports `routers/` — but they carry the same
+        # fields, so the translation is a validate, not a hand-written map.
+        return SyncResult.model_validate(out.model_dump())
 
     @verb.write(surfaces=_CLI)
     @audited("admin.baseline_validation")

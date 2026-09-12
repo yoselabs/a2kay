@@ -134,7 +134,8 @@ def test_list_types_returns_registered(tmp_path: Path) -> None:
     asyncio.run(router.register(definition=_project_schema_dict()))
     listed = asyncio.run(router.list_types())
     assert len(listed) == 1
-    assert listed[0]["name"] == "project"
+    assert listed[0].name == "project"
+    assert listed[0].has_template is False  # the fixture declares no template
 
 
 def test_register_collision_raises(tmp_path: Path) -> None:

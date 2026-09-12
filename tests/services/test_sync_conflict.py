@@ -156,7 +156,7 @@ def test_resolving_then_resyncing_completes_the_merge(tmp_path: Path) -> None:
     # Resolve the node (drop markers) the way entity.update would.
     (work / rel).write_text("---\ntype: note\n---\nMERGED\n", encoding="utf-8")
     out = asyncio.run(sync.synchronize(work, mode="full", schemas=schemas, graph=graph, reconcile=_noop_reconcile, write_guard=_Guard()))
-    assert out["pushed"] is True
+    assert out.pushed is True
     assert git_porcelain.merge_in_progress(work) is False
 
 

@@ -11,10 +11,10 @@ from __future__ import annotations
 
 import hashlib
 import re
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from pydantic import BaseModel, Field
 from ruamel.yaml import YAML
 
 _yaml = YAML(typ="safe")
@@ -41,49 +41,29 @@ def entry_slug(source_path: str) -> str:
     return f"{stem}-{suffix}" if stem else suffix
 
 
-@dataclass
-class Entry:
+class Entry(BaseModel):
+    """One source file's migration decision — the model IS the entry file's shape.
+
+    Every optional field keeps its empty value rather than being pruned: a manifest is
+    reviewed by a human, and `relations: []` says "this pass looked and found none",
+    which `validate` and the reviewer both read differently from a missing key.
+    """
+
     source_path: str
     source_hash: str
     target_kind: str
-    id: str | None
-    frontmatter: dict[str, Any]
-    clean_body: str
-    relations: list[dict[str, Any]]
-    action: str
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "source_path": self.source_path,
-            "source_hash": self.source_hash,
-            "target_kind": self.target_kind,
-            "id": self.id,
-            "frontmatter": self.frontmatter,
-            "clean_body": self.clean_body,
-            "relations": self.relations,
-            "action": self.action,
-        }
-
-    @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> Entry:
-        return cls(
-            source_path=raw["source_path"],
-            source_hash=raw["source_hash"],
-            target_kind=raw["target_kind"],
-            id=raw.get("id"),
-            frontmatter=raw.get("frontmatter") or {},
-            clean_body=raw.get("clean_body") or "",
-            relations=raw.get("relations") or [],
-            action=raw.get("action", "create"),
-        )
+    id: str | None = None
+    frontmatter: dict[str, Any] = Field(default_factory=dict)
+    clean_body: str = ""
+    relations: list[dict[str, Any]] = Field(default_factory=list)
+    action: str = "create"
 
 
-@dataclass
-class ManifestHeader:
-    source_root: str
-    ontology_pack: str
+class ManifestHeader(BaseModel):
+    source_root: str = ""
+    ontology_pack: str = ""
     created_at: str | None = None
-    counts: dict[str, int] = field(default_factory=dict)
+    counts: dict[str, int] = Field(default_factory=dict)
 
 
 class Manifest:
@@ -98,15 +78,7 @@ class Manifest:
         self.dir.mkdir(parents=True, exist_ok=True)
         path = self.dir / "manifest.yml"
         with path.open("w", encoding="utf-8") as fh:
-            _yaml.dump(
-                {
-                    "source_root": header.source_root,
-                    "ontology_pack": header.ontology_pack,
-                    "created_at": header.created_at,
-                    "counts": header.counts,
-                },
-                fh,
-            )
+            _yaml.dump(header.model_dump(mode="json"), fh)
         return path
 
     def read_header(self) -> ManifestHeader | None:
@@ -114,19 +86,14 @@ class Manifest:
         if not path.exists():
             return None
         raw: dict[str, Any] = _yaml.load(path.read_text(encoding="utf-8")) or {}
-        return ManifestHeader(
-            source_root=raw.get("source_root", ""),
-            ontology_pack=raw.get("ontology_pack", ""),
-            created_at=raw.get("created_at"),
-            counts=raw.get("counts") or {},
-        )
+        return ManifestHeader.model_validate(raw)
 
     # --- entries ---------------------------------------------------------
     def write_entry(self, entry: Entry) -> Path:
         self._entries_dir.mkdir(parents=True, exist_ok=True)
         path = self._entries_dir / f"{entry_slug(entry.source_path)}.yml"
         with path.open("w", encoding="utf-8") as fh:
-            _yaml.dump(entry.to_dict(), fh)
+            _yaml.dump(entry.model_dump(mode="json"), fh)
         return path
 
     def _entry_files(self) -> list[Path]:
@@ -135,7 +102,7 @@ class Manifest:
         return sorted(self._entries_dir.glob("*.yml"))
 
     def read_entries(self) -> list[Entry]:
-        return [Entry.from_dict(_yaml.load(p.read_text(encoding="utf-8")) or {}) for p in self._entry_files()]
+        return [Entry.model_validate(_yaml.load(p.read_text(encoding="utf-8")) or {}) for p in self._entry_files()]
 
     def read_raw_entries(self) -> list[dict[str, Any]]:
         """Entries as raw dicts (for validation before construction succeeds)."""

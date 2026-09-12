@@ -34,6 +34,19 @@ class RelationDescription(BaseModel):
     cardinality: str = "0..n"
 
 
+class TypeSummary(BaseModel):
+    """One row of `ontology.list` — the menu an agent reads before asking for a type.
+
+    A model rather than a bare dict because the list view derives its columns from
+    the row model: a dict gets whatever order it happened to be built in, and gains
+    or loses a column the moment a caller adds a key.
+    """
+
+    name: str
+    file_pattern: str
+    has_template: bool = False
+
+
 class TypeDescription(BaseModel):
     """The EntityType-derived description of a registered type (ontology.describe)."""
 

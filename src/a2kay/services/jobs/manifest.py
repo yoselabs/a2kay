@@ -12,6 +12,8 @@ import ast
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, cast
 
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
@@ -24,19 +26,69 @@ _RESOURCE_LIMIT_KEYS = frozenset({"memory_bytes", "file_size_bytes", "nproc"})
 _DEFAULT_TIMEOUT_SECONDS = 300
 
 
-@dataclass(frozen=True)
-class JobMeta:
+class JobMeta(BaseModel):
+    """A job's declared metadata — and the reader for it, which is TOTAL.
+
+    Every validator below drops a value it cannot use and falls back to the default.
+    That is not politeness: discovery is a whole-directory operation, so a value that
+    raises hides every OTHER job in the directory from `scheduler.tick` and
+    `jobs_for_event`. One job file with `timeout_seconds: "5m"` did exactly that
+    (`567297a`) — an unparseable value escaping as a `ValueError` out of `int()`.
+
+    The policy lives on the model rather than at the one call site that parses a file,
+    so a second reader of untrusted job metadata cannot forget it.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
     name: str
     schedule: str | None = None
     triggers: tuple[str, ...] = ()
     needs: tuple[str, ...] = ()
     llm_model: str | None = None
-    timeout_seconds: int = 300
+    timeout_seconds: int = _DEFAULT_TIMEOUT_SECONDS
     writes: tuple[str, ...] = ()
     requires: tuple[str, ...] = ()  # documentation only in v0.1 (no per-job deps)
     # Per-job OS resource-limit override (jobs-on-demand-args). A subset of
     # {memory_bytes, file_size_bytes, nproc}; empty means "use a2kay defaults".
-    resource_limits: dict[str, int] = field(default_factory=dict)
+    resource_limits: dict[str, int] = Field(default_factory=dict)
+
+    @field_validator("schedule", "llm_model", mode="before")
+    @classmethod
+    def _as_optional_text(cls, value: object) -> str | None:
+        return None if value is None else str(value)
+
+    @field_validator("triggers", "needs", "writes", "requires", mode="before")
+    @classmethod
+    def _as_text_sequence(cls, value: object) -> tuple[str, ...]:
+        """A bare scalar is a ONE-ITEM sequence here: a job's `triggers: "note.created"`
+        is one trigger, and an author writing it without the list syntax means that."""
+        if isinstance(value, str):
+            return (value,)
+        if isinstance(value, (list, tuple)):
+            return tuple(str(item) for item in cast("Sequence[object]", value))
+        return ()
+
+    @field_validator("timeout_seconds", mode="before")
+    @classmethod
+    def _as_positive_seconds(cls, value: object) -> int:
+        """`bool` is excluded deliberately: it is an `int` subclass, and
+        `timeout_seconds: true` is a mistake, not a one-second timeout."""
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            return _DEFAULT_TIMEOUT_SECONDS
+        return value
+
+    @field_validator("resource_limits", mode="before")
+    @classmethod
+    def _as_limits(cls, value: object) -> dict[str, int]:
+        """Recognized keys → positive ints. Unknown keys are ignored, which is what
+        lets a newer job file declare a limit this version has never heard of."""
+        if not isinstance(value, dict):
+            return {}
+        block = cast("dict[object, object]", value)
+        return {
+            key: raw for key in _RESOURCE_LIMIT_KEYS if isinstance(raw := block.get(key), int) and not isinstance(raw, bool) and raw > 0
+        }
 
 
 @dataclass(frozen=True)
@@ -69,39 +121,9 @@ def _parse_job(path: Path) -> JobRecord:
     if not _has_run_def(tree):
         return JobRecord(path=path, meta=None, valid=False, reason="missing run(ctx) entrypoint")
 
-    name = str(raw.get("name") or path.stem)
-    meta = JobMeta(
-        name=name,
-        schedule=_opt_str(raw.get("schedule")),
-        triggers=_str_tuple(raw.get("triggers")),
-        needs=_str_tuple(raw.get("needs")),
-        llm_model=_opt_str(raw.get("llm_model")),
-        timeout_seconds=_positive_int(raw.get("timeout_seconds"), _DEFAULT_TIMEOUT_SECONDS),
-        writes=_str_tuple(raw.get("writes")),
-        requires=_str_tuple(raw.get("requires")),
-        resource_limits=_resource_limits(raw.get("resource_limits")),
-    )
+    # The file name is the fallback identity, which only the caller knows.
+    meta = JobMeta.model_validate({**raw, "name": str(raw.get("name") or path.stem)})
     return JobRecord(path=path, meta=meta, valid=True, fields=raw)
-
-
-def _resource_limits(value: object) -> dict[str, int]:
-    """Validate a ``resource_limits`` block: recognized keys → positive ints.
-
-    Read statically (metadata-only discovery, no exec). A malformed value or an
-    out-of-range entry is dropped rather than raised, keeping the job listable;
-    the spawn falls back to a2kay's defaults for anything not supplied.
-    """
-    if not isinstance(value, dict):
-        return {}
-    block = cast("dict[object, object]", value)
-    out: dict[str, int] = {}
-    for key in _RESOURCE_LIMIT_KEYS:
-        raw = block.get(key)
-        if isinstance(raw, bool) or not isinstance(raw, int):
-            continue
-        if raw > 0:
-            out[key] = raw
-    return out
 
 
 def _find_metadata_literal(tree: ast.Module) -> dict[str, Any] | None:
@@ -134,35 +156,6 @@ def _find_metadata_literal(tree: ast.Module) -> dict[str, Any] | None:
 
 def _has_run_def(tree: ast.Module) -> bool:
     return any(isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name == "run" for node in tree.body)
-
-
-def _positive_int(value: object, default: int) -> int:
-    """A recognized positive int, or ``default``. Never raises.
-
-    Same policy as :func:`_resource_limits` — a malformed or out-of-range entry is
-    dropped, not raised — because discovery is a whole-directory operation: an
-    unparseable value used to escape as a `ValueError` out of `int()` and hide every
-    other job from `scheduler.tick` and `jobs_for_event`. `bool` is excluded
-    deliberately: it is an `int` subclass, and `timeout_seconds: true` is a mistake,
-    not a one-second timeout.
-    """
-    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-        return default
-    return value
-
-
-def _opt_str(value: object) -> str | None:
-    return None if value is None else str(value)
-
-
-def _str_tuple(value: object) -> tuple[str, ...]:
-    if value is None:
-        return ()
-    if isinstance(value, str):
-        return (value,)
-    if isinstance(value, (list, tuple)):
-        return tuple(str(v) for v in cast("Sequence[object]", value))
-    return ()
 
 
 __all__ = ["JobMeta", "JobRecord", "discover"]

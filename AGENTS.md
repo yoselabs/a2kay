@@ -63,7 +63,7 @@ deferral.
   (`docs/design/primitive-shelf.md`): if the pattern is already listed, increment
   its sighting count instead of writing a second copy (rule of three).
 
-The four below are code rules, not process. Each is written down because the linter
+The five below are code rules, not process. Each is written down because the linter
 that would have caught it is deliberately off, or because no linter expresses it —
 so it is on you. Each names the defect that put it here.
 
@@ -76,6 +76,9 @@ so it is on you. Each names the defect that put it here.
   so there is nothing left to re-normalize and nothing that can drift.
   `implicit-bool` is off by decision (`pyproject.toml`), so nothing checks this for
   you; re-scan with `uv run pyrefly check --error implicit-bool` if the code moves.
+  The predicate itself is `lean_wire.is_empty`, shared with the shelf's write side —
+  `None`/`""`/`[]`/`{}` are absent, `0` and `False` are present values that happen to
+  be falsy. One notion has to hold on both sides of the boundary or it is not one.
 - **A returned handle is part of the contract.** An unsubscribe callable, a return
   code, a did-anything-change flag — dropping one is a bug, not a style choice.
   `ChangeEventBus.subscribe` had its unsubscribe discarded, so every service restart
@@ -95,6 +98,20 @@ so it is on you. Each names the defect that put it here.
   manifest parser matched `ast.Assign` only, so annotating `__a2kay_job__` as
   `dict[str, Any]` — an `ast.AnnAssign` — would have made every job in the directory
   silently undiscoverable. When you parse a construct, handle each form it has.
+- **A model is a codec.** Before hand-writing serialization, name what the library
+  already guarantees. Pydantic expresses wire aliases (`Field(alias=...)`), key order
+  (declaration order), scalar conversion (`model_dump(mode="json")`), lenient reading
+  (`field_validator(mode="before")`) and a derived shape (`model_serializer`) — so
+  where it can state the shape, **the model IS the codec and the helper must not
+  exist**. `ontology_store._to_yaml`/`_from_yaml` restated what `core/schema.py`
+  already declared, and the two had already drifted: an unknown key raised `TypeError`
+  on the way in, and a flag was dropped on the way out under an omit-falsy rule
+  nothing else used. Where the library genuinely cannot — writing a model back into a
+  YAML document without deleting its author's comments — that gap is **shelf
+  substrate, not a local helper**: capitalize it (`yaml-merge`), then consume it.
+  The exception worth naming: a projection to a *different* contract for a *different*
+  reader is not a codec. `routers/ontology._describe` stays hand-written because the
+  shape it builds is deliberately not the file's.
 
 ## §3. The shelf — shared micro-software you consume
 

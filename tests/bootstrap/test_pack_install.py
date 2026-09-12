@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from ruamel.yaml import YAML
 
+from a2kay.bootstrap import install
 from a2kay.bootstrap.install import (
     install_bootstrap,
     pack_kinds,
@@ -172,3 +173,16 @@ def test_subject_kinds_support_statements(tmp_path: Path) -> None:
         assert any(f.name == "statements" for f in store.get(kind).fields), f"{kind} should support statements"
     for kind in ("note", "decision", "timeline", "artifact"):
         assert not any(f.name == "statements" for f in store.get(kind).fields), f"{kind} must not"
+
+
+def test_a_kind_name_that_is_not_a_plain_word_still_writes_valid_yaml(tmp_path: Path) -> None:
+    """The marker used to be built by string concatenation, so a kind containing `:`
+    or starting with `-` produced a file that is not YAML — and it is read back with
+    a YAML parser. Kind names come from a pack manifest, which a vault can supply."""
+    layout = _layout(tmp_path)
+    layout.dot_a2kay.mkdir(parents=True, exist_ok=True)
+
+    install._write_marker(layout, ["note", "a: b", "-leading-dash", "yes"])
+
+    loaded = YAML(typ="safe").load(layout.pack_marker.read_text(encoding="utf-8"))
+    assert loaded["installed"] == ["note", "a: b", "-leading-dash", "yes"]

@@ -59,3 +59,11 @@ def test_neither_raises_on_an_object_that_explodes_when_stringified() -> None:
 
     assert opt_str(Hostile()) is None
     assert str_seq([Hostile(), "kept"]) == ("kept",)
+
+
+@pytest.mark.parametrize("value", [[], {}, ""])
+def test_an_empty_container_reads_as_absent_too(value: object) -> None:
+    """The absence rule is `lean_wire.is_empty`, shared with the shelf's write side.
+    An author who left `aliases:` with nothing under it wrote nothing, and the local
+    rule used to disagree — `opt_str({})` returned the string `"{}"`."""
+    assert opt_str(value) is None

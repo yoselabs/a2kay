@@ -25,6 +25,7 @@ import git_porcelain as git
 # (admin/discovery routers, tests). The mechanism lives in the git_porcelain package;
 # sync.py stays the public sync surface + a2kay's error-translation seam.
 from git_porcelain import is_repo, readiness, run_git, sync_status, unmerged_paths
+from pydantic import BaseModel, Field
 
 from a2kay.core import file_pattern as fp
 from a2kay.core import uri as kay_uri
@@ -115,6 +116,32 @@ def _write(vault: Path, *args: str) -> str:
         raise GitError(str(exc), retryable=exc.retryable, hint=exc.hint) from exc
 
 
+class SyncOutcome(BaseModel):
+    """What one `synchronize` call did — the service's answer, not the wire shape.
+
+    `routers/responses.SyncResult` is the agent-facing contract and stays there;
+    this is what the service knows, and the two are deliberately separate so
+    `services/` never imports `routers/` (the same direction the gate callback
+    already respects).
+
+    Every field is set at construction. The result used to be a `dict[str, Any]`
+    seeded with nine keys and mutated across sixty lines, which is how it came to
+    carry three keys — `conflicted_nodes`, `conflicted_files`, `conflict_paused` —
+    that nothing ever wrote or read: the conflict path raises instead of returning.
+    """
+
+    mode: str
+    dry_run: bool = False
+    disabled: bool = False
+    committed: bool = False
+    pulled: bool = False
+    pushed: bool = False
+    reconciled: bool = False
+    would_commit: list[dict[str, str]] = Field(default_factory=list)
+    ahead: int = 0
+    behind: int = 0
+
+
 async def synchronize(  # noqa: C901
     vault: Path,
     *,
@@ -126,7 +153,7 @@ async def synchronize(  # noqa: C901
     gate: SyncGate | None = None,
     message: str | None = None,
     dry_run: bool = False,
-) -> dict[str, Any]:
+) -> SyncOutcome:
     """Commit → pull → reconcile → push, as one deliberate action (a2kay-sync).
 
     Conflicts raise :class:`SyncConflictError` (ours/theirs per node); the agent
@@ -141,20 +168,8 @@ async def synchronize(  # noqa: C901
         msg = "vault is not a git repository"
         raise GitError(msg, retryable=False, hint="git init the vault or set A2KAY_SYNC_MODE=off")
 
-    result: dict[str, Any] = {
-        "mode": mode,
-        "dry_run": dry_run,
-        "committed": False,
-        "pulled": False,
-        "pushed": False,
-        "reconcile": None,
-        "conflicted_nodes": [],
-        "conflicted_files": [],
-        "would_commit": [],
-    }
     if mode == "off":
-        result["disabled"] = True
-        return result
+        return SyncOutcome(mode=mode, dry_run=dry_run, disabled=True)
 
     # Resume an in-progress merge: still-markered → re-report; all clean → finish it.
     if git.merge_in_progress(vault):
@@ -167,11 +182,15 @@ async def synchronize(  # noqa: C901
 
     if dry_run:
         st = git.sync_status(vault)
-        would_commit: list[dict[str, str]] = _dirty_nodes(vault, schemas, graph) if mode == "full" else []
-        result["would_commit"] = would_commit
-        result["ahead"], result["behind"] = st["ahead"], st["behind"]
-        result["conflict_paused"] = st["conflict_paused"]
-        return result
+        return SyncOutcome(
+            mode=mode,
+            dry_run=True,
+            would_commit=_dirty_nodes(vault, schemas, graph) if mode == "full" else [],
+            ahead=st["ahead"],
+            behind=st["behind"],
+        )
+
+    committed = pulled = False
 
     if mode == "full" and not git.sync_status(vault)["clean"]:
         # Sync-gate (D-1): validate the dirty entity nodes we are about to commit
@@ -181,26 +200,29 @@ async def synchronize(  # noqa: C901
         async with write_guard:
             _write(vault, "add", "-A")
             _write(vault, "commit", "-m", message or _default_message())
-        result["committed"] = True
+        committed = True
 
     if git.has_upstream(vault):
         try:
             _write(vault, "pull", "--no-rebase", "--no-edit")
-            result["pulled"] = True
+            pulled = True
         except GitError:
             unmerged = git.unmerged_paths(vault)
             if unmerged:
                 raise _classify_conflicts(vault, unmerged, schemas, graph) from None
             raise
 
-    if result["pulled"] or result["committed"]:
-        result["reconcile"] = await reconcile()
+    # The reconcile RESULT is discarded on purpose: the caller only needs to know
+    # whether one ran, and the reconciler reports its own findings through audit.
+    reconciled = False
+    if pulled or committed:
+        await reconcile()
+        reconciled = True
 
     if mode == "full":
         _push_with_retry(vault, schemas, graph)
-        result["pushed"] = True
 
-    return result
+    return SyncOutcome(mode=mode, committed=committed, pulled=pulled, pushed=mode == "full", reconciled=reconciled)
 
 
 def _run_gate(vault: Path, schemas: dict[str, EntityType], graph: GraphStore, gate: SyncGate | None) -> None:

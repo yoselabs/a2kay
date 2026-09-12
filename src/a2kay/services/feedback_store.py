@@ -16,17 +16,20 @@ is the right substrate. The high-volume uniform audit log stays in DuckDB and is
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
+
+from lean_wire import is_empty, prune_dict
+from pydantic import BaseModel, ConfigDict, field_validator
 
 from a2kay.core import frontmatter_io
 from a2kay.core.frontmatter_io import Document
 
 if TYPE_CHECKING:
     import builtins
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
     from pathlib import Path
+    from typing import Any
 
     from a2kay.core.layout import VaultLayout
     from a2kay.services.audit_store import AuditEntry, AuditStore
@@ -39,19 +42,48 @@ _TRAIL_LIMIT = 20
 _SLUG_MAX = 48
 
 
-@dataclass(frozen=True)
-class FeedbackRecord:
-    """One persisted feedback report (what `list` returns and `write` echoes back)."""
+class FeedbackRecord(BaseModel):
+    """One persisted feedback report — and the shape of its frontmatter.
 
-    path: str  # vault-relative, e.g. ".a2kay/feedback/20260722T143012-linking-notes.md"
-    ts: str  # ISO 8601
-    kind: str
-    source_tool: str
-    situation: str
-    friction: str
+    Field order IS the frontmatter's key order: what the reporter said first, then
+    the machine context, then the timestamp. `path` is the one field that is not in
+    the file, because it IS the file.
+
+    This used to be stated three times — the frontmatter dict on the way out, the
+    record built from the same values two lines later, and the record rebuilt
+    field-by-field on the way back in. All three now come from here.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    situation: str = ""
+    friction: str = ""
     suggestion: str | None = None
+    kind: str = "ux"
+    source_tool: str = "a2kay"
     instance: str = "default"
     a2kay_version: str = ""
+    ts: str = ""  # ISO 8601
+    # vault-relative, e.g. ".a2kay/feedback/20260722T143012-linking-notes.md"
+    path: str = ""
+
+    @field_validator("situation", "friction", "suggestion", "kind", "source_tool", "instance", "a2kay_version", "ts", mode="before")
+    @classmethod
+    def _as_text(cls, value: object) -> object:
+        """Frontmatter is author-written YAML: a field can hold a date, a number, a
+        list. Reading one must never raise — this walks every file in the directory."""
+        return value if value is None or isinstance(value, str) else str(value)
+
+    @classmethod
+    def from_frontmatter(cls, *, path: str, frontmatter: Mapping[str, Any]) -> FeedbackRecord:
+        """Read a stored report. A key the author left empty falls back to its default
+        rather than becoming the string `"None"`, under the shared absence rule."""
+        present = {key: value for key, value in frontmatter.items() if not is_empty(value)}
+        return cls.model_validate({**present, "path": path})
+
+    def frontmatter(self) -> dict[str, Any]:
+        """The file's frontmatter: every field except `path`, empties dropped."""
+        return prune_dict(self.model_dump(mode="json", exclude={"path"}))
 
 
 def _slugify(text: str) -> str:
@@ -96,35 +128,20 @@ class FeedbackStore:
         directory.mkdir(parents=True, exist_ok=True)
         path = self._unique_path(directory, ts, situation or friction)
 
-        frontmatter: dict[str, object] = {
-            "situation": situation,
-            "friction": friction,
-        }
-        if suggestion:
-            frontmatter["suggestion"] = suggestion
-        frontmatter.update(
-            {
-                "kind": kind,
-                "source_tool": source_tool,
-                "instance": instance,
-                "a2kay_version": a2kay_version,
-                "ts": ts_iso,
-            }
-        )
-        body = self._render_body(situation, friction, suggestion, instance, ts)
-        frontmatter_io.write(path, Document(frontmatter=frontmatter, body=body))
-
-        return FeedbackRecord(
-            path=str(path.relative_to(self._layout.vault_root)),
-            ts=ts_iso,
-            kind=kind,
-            source_tool=source_tool,
+        record = FeedbackRecord(
             situation=situation,
             friction=friction,
             suggestion=suggestion,
+            kind=kind,
+            source_tool=source_tool,
             instance=instance,
             a2kay_version=a2kay_version,
+            ts=ts_iso,
+            path=str(path.relative_to(self._layout.vault_root)),
         )
+        body = self._render_body(situation, friction, suggestion, instance, ts)
+        frontmatter_io.write(path, Document(frontmatter=record.frontmatter(), body=body))
+        return record
 
     def list(
         self,
@@ -153,19 +170,7 @@ class FeedbackStore:
                 continue
             if since is not None and (not rec_ts or _parse_ts(rec_ts) < since):
                 continue
-            records.append(
-                FeedbackRecord(
-                    path=str(file.relative_to(self._layout.vault_root)),
-                    ts=rec_ts,
-                    kind=rec_kind,
-                    source_tool=rec_source,
-                    situation=str(fm.get("situation", "")),
-                    friction=str(fm.get("friction", "")),
-                    suggestion=(str(fm["suggestion"]) if fm.get("suggestion") else None),
-                    instance=str(fm.get("instance", "default")),
-                    a2kay_version=str(fm.get("a2kay_version", "")),
-                )
-            )
+            records.append(FeedbackRecord.from_frontmatter(path=str(file.relative_to(self._layout.vault_root)), frontmatter=fm))
         records.sort(key=lambda r: r.ts, reverse=True)
         return records
 

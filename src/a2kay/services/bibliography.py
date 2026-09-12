@@ -32,8 +32,11 @@ from __future__ import annotations
 import hashlib
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit, urlunsplit
+
+from lean_wire import prune_dict
+from pydantic import BaseModel, SerializerFunctionWrapHandler, model_serializer
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -261,27 +264,45 @@ def shared_citations(citations: list[Citation], *, min_owners: int = 2) -> list[
     return shared
 
 
-def to_frontmatter(shared: SharedCitation) -> dict[str, str]:
+class SourceFrontmatter(BaseModel):
     """The `source` entity frontmatter proposed for a shared citation.
 
-    Leaves `strength` unset so the kind's `default_strength: corroborated` applies —
-    a bibliography entry is a citation, and claiming `documented` would assert the
-    vault holds the primary record, which it does not.
+    `strength` is deliberately absent so the kind's `default_strength: corroborated`
+    applies — a bibliography entry is a citation, and claiming `documented` would
+    assert the vault holds the primary record, which it does not.
     """
-    fm: dict[str, str] = {"title": shared.title, "url": shared.url, "origin": shared.origin}
-    reviewed = next((c.reviewed for c in shared.citations if c.reviewed), None)
-    if reviewed:
-        fm["date"] = reviewed
-    note = next((c.relevance for c in shared.citations if c.relevance), None)
-    if note:
-        fm["note"] = note
-    return fm
+
+    title: str
+    url: str
+    origin: str
+    date: str | None = None
+    note: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        return prune_dict(handler(self))
+
+
+def to_frontmatter(shared: SharedCitation) -> dict[str, Any]:
+    """Propose one `source` entity's frontmatter from a citation seen in several places.
+
+    `date` and `note` are the FIRST citation in the group that supplied one — the
+    same URL cited five times is usually annotated once.
+    """
+    return SourceFrontmatter(
+        title=shared.title,
+        url=shared.url,
+        origin=shared.origin,
+        date=next((c.reviewed for c in shared.citations if c.reviewed), None),
+        note=next((c.relevance for c in shared.citations if c.relevance), None),
+    ).model_dump(mode="json")
 
 
 __all__ = [
     "BIBLIOGRAPHY_NAMES",
     "Citation",
     "SharedCitation",
+    "SourceFrontmatter",
     "collect_citations",
     "is_usable_url",
     "iter_bibliographies",

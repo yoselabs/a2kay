@@ -30,6 +30,7 @@ from a2kay.routers.responses import (
     FieldDescription,
     RelationDescription,
     TypeDescription,
+    TypeSummary,
     TypeValidation,
 )
 from a2kay.services.validation import ValidationService, schema_findings
@@ -89,14 +90,9 @@ class OntologyRouter(verb.Router):
 
     @verb.list_("name", "file_pattern", "has_template", surfaces=_CLI)
     @audited("ontology.list")
-    async def list_types(self) -> list[dict[str, Any]]:
+    async def list_types(self) -> list[TypeSummary]:
         return [
-            {
-                "name": s.name,
-                "file_pattern": s.file_pattern,
-                "has_template": s.template is not None,
-            }
-            for s in self._store.schemas.values()
+            TypeSummary(name=s.name, file_pattern=s.file_pattern, has_template=s.template is not None) for s in self._store.schemas.values()
         ]
 
     @verb.read(surfaces=_CLI)

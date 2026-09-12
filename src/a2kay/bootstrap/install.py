@@ -22,6 +22,7 @@ to refresh the pack.
 
 from __future__ import annotations
 
+import io
 import shutil
 from importlib.resources import files
 from pathlib import Path
@@ -98,13 +99,16 @@ def pack_kinds(pack: str) -> list[str]:
 
 
 def _write_marker(layout: VaultLayout, installed: list[str]) -> None:
-    lines = [f"version: {_MARKER_VERSION}"]
-    if installed:
-        lines.append("installed:")
-        lines.extend(f"  - {name}" for name in installed)
-    else:
-        lines.append("installed: []")
-    layout.pack_marker.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    """Record which kinds this vault has, through the emitter rather than by hand.
+
+    This used to build the YAML by string concatenation, which is fine until a name
+    is not a plain word: a kind containing ``:`` or starting with ``-`` produced a
+    file that is not YAML, and the marker is read back with ``YAML(typ="safe")``.
+    Kind names come from a pack manifest, which a vault can supply.
+    """
+    buf = io.StringIO()
+    _yaml.dump({"version": _MARKER_VERSION, "installed": list(installed)}, buf)
+    layout.pack_marker.write_text(buf.getvalue(), encoding="utf-8")
 
 
 def _dest_path(rel: str, dest_dirs: dict[str, Path], layout: VaultLayout) -> Path:
