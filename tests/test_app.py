@@ -4,8 +4,14 @@ import asyncio
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
+import duckdb
+import pytest
+
 from a2kay.app import build_components
+from a2kay.services.audit_store import AuditStore
+from a2kay.services.graph_store import GraphStore
 from a2kay.services.jobs.scheduler import make_job_trigger_service
+from a2kay.services.search.index import SearchStore
 from a2kay.services.validation import ValidationService
 from a2kay.services.watcher import make_fs_watcher_service
 
@@ -67,3 +73,73 @@ def test_entity_router_publishes_to_the_components_change_bus(tmp_path: Path) ->
     asyncio.run(components.entity_router.create(type_="project", id_="1", slug="p1", frontmatter={"title": "P1"}))
 
     assert seen == ["created"]
+
+
+def _is_closed(store: GraphStore | AuditStore | SearchStore) -> bool:
+    """True if `store`'s DuckDB connection has been closed.
+
+    There is no public predicate for this, and a second open of the same file in the
+    same process succeeds regardless (verified against duckdb 1.x) — so re-building is
+    NOT evidence of release. Executing on a closed connection raising
+    `ConnectionException` is the only signal available.
+    """
+    try:
+        store._conn.execute("SELECT 1")
+    except duckdb.ConnectionException:
+        return True
+    return False
+
+
+def test_close_releases_every_sidecar_handle(tmp_path: Path) -> None:
+    """`Components.close` closes all three DuckDB sidecars, and is idempotent.
+
+    The sidecars hold a process-exclusive lock across processes, so a handle nobody
+    closes keeps a second `a2kay serve` on the same vault refused for the life of this
+    one. Closing twice must stay safe — teardown runs from a `finally` that cannot know
+    what already ran.
+    """
+    c = build_components(instance="kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    assert not _is_closed(c.graph), "sanity: the store should be open before close()"
+
+    c.close()
+    for store in (c.graph, c.audit, c.search):
+        assert _is_closed(store), f"{type(store).__name__} still holds an open connection"
+
+    c.close()  # idempotent
+
+
+def test_a_failed_store_open_strands_no_handle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A failure part-way through the three opens leaks none of the earlier handles.
+
+    The opens used to run as a bare tuple, so a `SearchStore.open` failure left
+    `GraphStore` and `AuditStore` open for the life of the process. The symptom was
+    remote from the cause: the *next* `a2kay serve` on that vault refused as an owner
+    conflict, pointing at nothing in particular.
+    """
+    opened: list[GraphStore | AuditStore] = []
+    real_graph_open, real_audit_open = GraphStore.open, AuditStore.open
+
+    def _spy_graph(path: Path | str) -> GraphStore:
+        store = real_graph_open(path)
+        opened.append(store)
+        return store
+
+    def _spy_audit(path: Path | str) -> AuditStore:
+        store = real_audit_open(path)
+        opened.append(store)
+        return store
+
+    def _boom(path: Path | str) -> SearchStore:
+        msg = "search store refused to open"
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr(GraphStore, "open", _spy_graph)
+    monkeypatch.setattr(AuditStore, "open", _spy_audit)
+    monkeypatch.setattr(SearchStore, "open", _boom)
+
+    with pytest.raises(RuntimeError, match="search store refused to open"):
+        build_components(instance="kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+
+    assert len(opened) == 2, "expected graph + audit to have opened before the failure"
+    for store in opened:
+        assert _is_closed(store), f"{type(store).__name__} was stranded open"

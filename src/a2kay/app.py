@@ -11,6 +11,7 @@ harness all compose off this one `Components`; there is no framework App.
 
 from __future__ import annotations
 
+import contextlib
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -74,6 +75,18 @@ class Components:
             self.search_router,
         ]
 
+    def close(self) -> None:
+        """Close the three DuckDB sidecars, in reverse open order.
+
+        Every store's ``close`` is idempotent, so calling this twice is safe. Each
+        is closed inside its own ``suppress`` because a failure to close one must
+        not strand the other two — the whole point of this method is that nothing
+        is left open.
+        """
+        for store in (self.search, self.audit, self.graph):
+            with contextlib.suppress(Exception):
+                store.close()
+
 
 def build_components(
     instance: str = "default",
@@ -108,100 +121,113 @@ def build_components(
     # typed OwnerConflictError so the serve entrypoint refuses cleanly with a clear
     # "one session at a time" message instead of an opaque -32000. Superseded by
     # connect-or-start once the local-owner bridge lands (serve-local-owner-bridge).
-    graph, audit, search = open_stores_or_conflict(
-        lambda: (
-            GraphStore.open(layout.graph_db),
-            AuditStore.open(layout.audit_db),
-            SearchStore.open(layout.search_db),
-        ),
-        vault=layout.vault_root,
-    )
-    validation = ValidationService(
-        schemas=ontology_store.schemas,
-        ref_resolver=graph,
-        baseline_path=layout.dot_a2kay / "validation-baseline.yml",
-    )
-    # First-light index so reads have backlinks and child-creates can resolve parents.
-    # The search index is NOT built here — it lazily builds on first `search` to
-    # keep cold start fast (ADR 0023 / a2kay-search design D6).
     #
-    # Incremental (changed_only): the graph is persisted, so on a normal boot it already
-    # matches the vault and only out-of-band-edited files (content hash changed while the
-    # server was down) need reprocessing. A full re-derivation of every entity's edges on
-    # every boot is O(vault) and, once the vault grew past ~250 entities, pushed cold
-    # start past the MCP 30s handshake so the server could not reconnect. First-ever boot
-    # (empty graph) still fully indexes, since every node is absent → "changed". A forced
-    # full rebuild remains available via `admin.reindex` for corruption recovery.
-    index_vault(layout.vault_root, ontology_store.schemas, graph, changed_only=True)
+    # The three opens are staged on an ExitStack so a failure part-way through does not
+    # strand the handles already open: DuckDB's lock is process-exclusive, so a leaked
+    # GraphStore makes the NEXT `build_components` in this process fail as an owner
+    # conflict — a misleading error for what was really a SearchStore problem. The stack
+    # covers every step below that can still raise (notably `index_vault`, which walks
+    # the whole vault) and is disarmed with `pop_all` only once `Components` exists to
+    # own the handles. From there `Components.close` is the release.
+    stores = contextlib.ExitStack()
+    with stores:
+        graph, audit, search = open_stores_or_conflict(
+            lambda: (
+                stores.enter_context(contextlib.closing(GraphStore.open(layout.graph_db))),
+                stores.enter_context(contextlib.closing(AuditStore.open(layout.audit_db))),
+                stores.enter_context(contextlib.closing(SearchStore.open(layout.search_db))),
+            ),
+            vault=layout.vault_root,
+        )
+        validation = ValidationService(
+            schemas=ontology_store.schemas,
+            ref_resolver=graph,
+            baseline_path=layout.dot_a2kay / "validation-baseline.yml",
+        )
+        # First-light index so reads have backlinks and child-creates can resolve parents.
+        # The search index is NOT built here — it lazily builds on first `search` to
+        # keep cold start fast (ADR 0023 / a2kay-search design D6).
+        #
+        # Incremental (changed_only): the graph is persisted, so on a normal boot it already
+        # matches the vault and only out-of-band-edited files (content hash changed while the
+        # server was down) need reprocessing. A full re-derivation of every entity's edges on
+        # every boot is O(vault) and, once the vault grew past ~250 entities, pushed cold
+        # start past the MCP 30s handshake so the server could not reconnect. First-ever boot
+        # (empty graph) still fully indexes, since every node is absent → "changed". A forced
+        # full rebuild remains available via `admin.reindex` for corruption recovery.
+        index_vault(layout.vault_root, ontology_store.schemas, graph, changed_only=True)
 
-    emitter = AuditEmitter(store=audit, instance=instance)
-    # One process-global write guard + lease registry shared across the wiring.
-    # The guard serializes all writes at the single DuckDB handle (ADR-0029);
-    # the registry is the live set behind the spoke's TokenAuth (job-spoke).
-    write_guard = WriteGuard()
-    leases = LeaseRegistry()
-    # Post-commit change bus (change-events): the entity write path publishes to
-    # it; under serve the job-trigger service subscribes a dispatcher.
-    events = ChangeEventBus()
-    ontology_router = OntologyRouter(store=ontology_store, validation=validation)
-    entity_router = EntityRouter(
-        vault_root=layout.vault_root,
-        ontology=ontology_store,
-        validation=validation,
-        graph=graph,
-        instance=instance,
-        search=search,
-        write_guard=write_guard,
-        events=events,
-        # Read-enricher pipeline registered in package code at app build
-        # (surface-hardening D5/D6) — first-party only, never vault-supplied.
-        enrichers=DEFAULT_ENRICHERS,
-    )
-    graph_router = GraphRouter(graph=graph, validation=validation, vault=layout.vault_root)
-    admin_router = AdminRouter(
-        layout=layout,
-        ontology=ontology_store,
-        graph=graph,
-        audit=audit,
-        search=search,
-        events=events,
-        write_guard=write_guard,
-        validation=validation,
-    )
-    # Feedback sink (feedback-loop): reads a recent window of the audit log at write
-    # time and persists indexer-skipped markdown under `.a2kay/feedback/`.
-    feedback_store = FeedbackStore(layout=layout, audit=audit)
-    meta_router = MetaRouter(
-        layout=layout, ontology=ontology_store, graph=graph, write_guard=write_guard, feedback=feedback_store
-    )  # 5th of ≤6 (ADR 0015)
-    search_router = SearchRouter(layout=layout, ontology=ontology_store, store=search)  # 6th of ≤6 (ADR 0023)
+        emitter = AuditEmitter(store=audit, instance=instance)
+        # One process-global write guard + lease registry shared across the wiring.
+        # The guard serializes all writes at the single DuckDB handle (ADR-0029);
+        # the registry is the live set behind the spoke's TokenAuth (job-spoke).
+        write_guard = WriteGuard()
+        leases = LeaseRegistry()
+        # Post-commit change bus (change-events): the entity write path publishes to
+        # it; under serve the job-trigger service subscribes a dispatcher.
+        events = ChangeEventBus()
+        ontology_router = OntologyRouter(store=ontology_store, validation=validation)
+        entity_router = EntityRouter(
+            vault_root=layout.vault_root,
+            ontology=ontology_store,
+            validation=validation,
+            graph=graph,
+            instance=instance,
+            search=search,
+            write_guard=write_guard,
+            events=events,
+            # Read-enricher pipeline registered in package code at app build
+            # (surface-hardening D5/D6) — first-party only, never vault-supplied.
+            enrichers=DEFAULT_ENRICHERS,
+        )
+        graph_router = GraphRouter(graph=graph, validation=validation, vault=layout.vault_root)
+        admin_router = AdminRouter(
+            layout=layout,
+            ontology=ontology_store,
+            graph=graph,
+            audit=audit,
+            search=search,
+            events=events,
+            write_guard=write_guard,
+            validation=validation,
+        )
+        # Feedback sink (feedback-loop): reads a recent window of the audit log at write
+        # time and persists indexer-skipped markdown under `.a2kay/feedback/`.
+        feedback_store = FeedbackStore(layout=layout, audit=audit)
+        meta_router = MetaRouter(
+            layout=layout, ontology=ontology_store, graph=graph, write_guard=write_guard, feedback=feedback_store
+        )  # 5th of ≤6 (ADR 0015)
+        search_router = SearchRouter(layout=layout, ontology=ontology_store, store=search)  # 6th of ≤6 (ADR 0023)
 
-    # Wire the @audited emitter on each concrete router (ADR 0011).
-    ontology_router.audit = emitter
-    entity_router.audit = emitter
-    graph_router.audit = emitter
-    admin_router.audit = emitter
-    meta_router.audit = emitter
-    search_router.audit = emitter
+        # Wire the @audited emitter on each concrete router (ADR 0011).
+        ontology_router.audit = emitter
+        entity_router.audit = emitter
+        graph_router.audit = emitter
+        admin_router.audit = emitter
+        meta_router.audit = emitter
+        search_router.audit = emitter
 
-    return Components(
-        layout=layout,
-        ontology=ontology_store,
-        graph=graph,
-        audit=audit,
-        search=search,
-        events=events,
-        validation=validation,
-        emitter=emitter,
-        write_guard=write_guard,
-        leases=leases,
-        ontology_router=ontology_router,
-        entity_router=entity_router,
-        graph_router=graph_router,
-        admin_router=admin_router,
-        meta_router=meta_router,
-        search_router=search_router,
-    )
+        # Components now owns the handles; releasing them is `Components.close`.
+        stores.pop_all()
+
+        return Components(
+            layout=layout,
+            ontology=ontology_store,
+            graph=graph,
+            audit=audit,
+            search=search,
+            events=events,
+            validation=validation,
+            emitter=emitter,
+            write_guard=write_guard,
+            leases=leases,
+            ontology_router=ontology_router,
+            entity_router=entity_router,
+            graph_router=graph_router,
+            admin_router=admin_router,
+            meta_router=meta_router,
+            search_router=search_router,
+        )
 
 
 # Connect-time MCP server-instructions pitch (a2kay-server-instructions, ADR
