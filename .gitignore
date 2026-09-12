@@ -22,3 +22,10 @@ htmlcov/
 *.db
 .beads-credential-key
 .beads/proxieddb/
+
+# Local working files, never part of the repo. `scratchpad/` is a spike directory;
+# `.fixtures/` is `make fixture-vault`'s output (a writable copy of a real vault, so
+# it must never be committed — AGENTS.md §2, no real data in the repo).
+scratchpad/
+.fixtures/
+.pyrefly_cache/

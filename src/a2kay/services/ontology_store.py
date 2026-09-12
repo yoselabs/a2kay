@@ -24,6 +24,7 @@ from atomic_io import atomic_write_text
 from pydantic import ValidationError
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
+from yaml_merge import merge_into
 
 from a2kay.core.meta_schema import validate_type_definition
 from a2kay.core.schema import EntityType, apply_conventions
@@ -32,7 +33,6 @@ from a2kay.core.typed_errors import (
     TemplateMissingError,
     UnknownTypeError,
 )
-from a2kay.core.yaml_merge import merge_into
 
 _YAML = YAML(typ="rt")
 _YAML.preserve_quotes = True

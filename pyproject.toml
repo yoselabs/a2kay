@@ -43,6 +43,9 @@ dependencies = [
     # falsy. `PruneEmpty` applies it when a model is written; `is_empty` is the same
     # predicate for a serializer that needs it a field at a time.
     "lean-wire",
+    # Writing an ontology type back must not delete the comments its author wrote
+    # about it — the model carries values, the file on disk carries everything else.
+    "yaml-merge",
     "jsonschema>=4.20,<5",
     "croniter>=2,<7",
     "watchfiles>=0.24,<2",
@@ -125,6 +128,7 @@ atomic-io = { git = "https://github.com/yoselabs/shelf", subdirectory = "package
 duckdb-sidecar = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/duckdb-sidecar", tag = "duckdb-sidecar-v0.1.0" }
 managed-region = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/managed-region", tag = "managed-region-v0.1.0" }
 llm-wobble = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/llm-wobble", tag = "llm-wobble-v0.5.0" }
+yaml-merge = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/yaml-merge", tag = "yaml-merge-v0.1.0" }
 
 # ── shelf preset — declared differences from the shared reference ─────────────
 # The shelf's `pyproject.toml` IS the linter preset (resolution 0004). `make lint`
