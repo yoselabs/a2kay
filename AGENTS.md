@@ -51,6 +51,39 @@ deferral.
   (`docs/design/primitive-shelf.md`): if the pattern is already listed, increment
   its sighting count instead of writing a second copy (rule of three).
 
+The four below are code rules, not process. Each is written down because the linter
+that would have caught it is deliberately off, or because no linter expresses it —
+so it is on you. Each names the defect that put it here.
+
+- **One notion of absence per value.** If `x or default` picks a value, every guard
+  and call downstream must test absence the same way: `or` treats `""`, `0` and `[]`
+  as missing, `is None` does not. Mixing the two put an empty string into a relation
+  target (`services/migration/writer.py`) and let a file path and its URI disagree
+  (`routers/entity.py`). Normalize **once**, at the verb — that is where the MCP
+  signature forces the `| None` — and give the helpers below it a plain `dict`/`list`
+  so there is nothing left to re-normalize and nothing that can drift.
+  `implicit-bool` is off by decision (`pyproject.toml`), so nothing checks this for
+  you; re-scan with `uv run pyrefly check --error implicit-bool` if the code moves.
+- **A returned handle is part of the contract.** An unsubscribe callable, a return
+  code, a did-anything-change flag — dropping one is a bug, not a style choice.
+  `ChangeEventBus.subscribe` had its unsubscribe discarded, so every service restart
+  left another handler on the bus; `owner_login_item.install` discarded a `launchctl`
+  return code and reported a refused install as a success. `unused-call-result` is
+  off too (141 of its 143 findings are `parser.add_argument`), so this one is also
+  yours to hold.
+- **Two backends behind one surface return the same types.** A job's `ctx` drives the
+  routers in-process under `admin run_job` and funnels over the spoke under `serve`;
+  `run(ctx)` is written once and must work either way. `entity_list_` was left out of
+  the rehydration map on the stated grounds that a `Page` "carries no attribute
+  contract a job relies on" — two bundled jobs read `.items`, which over the spoke is
+  `dict.items`, the bound method, and not iterable. A comment asserting that nobody
+  depends on a difference is not a test: pin the contract in
+  `tests/services/jobs/test_loopback_ctx.py`.
+- **A reader over source accepts every spelling the language allows.** The job
+  manifest parser matched `ast.Assign` only, so annotating `__a2kay_job__` as
+  `dict[str, Any]` — an `ast.AnnAssign` — would have made every job in the directory
+  silently undiscoverable. When you parse a construct, handle each form it has.
+
 ## §3. The shelf — shared micro-software you consume
 
 a2kay consumes **the shelf** (`github.com/yoselabs/shelf`) — the shared home of small, ownable,

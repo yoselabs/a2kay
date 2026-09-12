@@ -4,7 +4,9 @@
 
 - **§1 Definition of Done** — `make check` green across the whole codebase, no carve-outs.
 - **§2 Conventions** — tests-first, `async def` verbs, the OpenSpec change flow, read-only real vault,
-  the local primitive-shelf ledger.
+  the local primitive-shelf ledger, plus four code rules no linter here enforces (one notion of
+  absence per value, a returned handle is part of the contract, two backends behind one surface
+  return the same types, a reader over source accepts every spelling).
 - **§3 The shelf — shared micro-software you consume.** How a2kay depends on
   [the shelf](https://github.com/yoselabs/shelf) (git + tag), co-develops locally (uncommitted path
   override), and **contributes back** (promote, don't fork). Reach for the shelf first; adopt only if
