@@ -115,7 +115,7 @@ def _write(vault: Path, *args: str) -> str:
         raise GitError(str(exc), retryable=exc.retryable, hint=exc.hint) from exc
 
 
-async def synchronize(
+async def synchronize(  # noqa: C901
     vault: Path,
     *,
     mode: str,
@@ -131,6 +131,11 @@ async def synchronize(
 
     Conflicts raise :class:`SyncConflictError` (ours/theirs per node); the agent
     resolves via ``entity.update`` and calls again to resume. ``off`` is a no-op.
+
+    C901 counts nine guards, all at one level: they are the phases named above, in
+    order. Splitting them into helpers would thread a shared mutable `result` through
+    four functions and scatter a sequence whose whole value is that you can read it
+    top to bottom.
     """
     if not git.is_repo(vault):
         raise GitError("vault is not a git repository", retryable=False, hint="git init the vault or set A2KAY_SYNC_MODE=off")

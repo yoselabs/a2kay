@@ -121,21 +121,58 @@ output-format = "concise"
 
 [tool.ruff.lint]
 select = [
-    "F", "E", "W", "I", "N", "UP", "B", "C4", "PIE", "PTH", "RUF",
-    "SIM", "ARG", "PERF", "RET", "TID", "PL",
-    "ANN",
-    "A",
-    # Correctness-leaning families added with the pyrefly strict pass. `S` because
-    # a2kay is a public repo holding a personal vault; `BLE` because a bare
-    # `except Exception` in a daemon or job path swallows the thing you needed to see;
-    # `TC` because a type-only import belongs behind `TYPE_CHECKING`; the rest are
-    # small and each finding is real.
-    "S", "BLE", "TC", "FURB", "TRY", "PYI", "FBT",
+    # The shelf's reference preset (its pyproject IS the preset — resolution 0004),
+    # adopted 2026-09-12. Two families are deliberately NOT taken; see `ignore` below.
+    # correctness & the core
+    "F",    # pyflakes — real bugs (undefined names, unused imports)
+    "E", "W",  # pycodestyle
+    "PLC", "PLE", "PLR", "PLW",  # pylint — the useful quarter of it
+    "B",    # bugbear — likely-wrong constructs
+    "BLE",  # no blind `except:` / `except Exception` swallowing
+    "TRY",  # tryceratops — exception antipatterns
+    "RSE",  # raise — no needless parens on re-raise
+    "RET",  # return-branch hygiene
+    "SIM",  # simplifiable constructs
+    "C4",   # comprehension quality
+    "C90",  # mccabe — cyclomatic complexity ceiling
+    "PIE",  # misc lints
+    "FURB", # refurb — modernizations
+    "FLY",  # f-string over str.join
+    # typing & annotations
+    "ANN",  # full annotation enforcement — everything typed
+    "UP",   # pyupgrade — modern syntax for the target version
+    "FA",   # future annotations where needed
+    "TC",   # type-checking-only imports go under TYPE_CHECKING
+    "PYI",  # stub/typing hygiene
+    # imports & structure
+    "I",    # isort
+    "TID",  # tidy-imports (no relative parent imports)
+    "ICN",  # import-convention (np, pd, …)
+    "INP",  # no implicit-namespace packages (missing __init__)
+    "A",    # flake8-builtins — the builtin-named-concept convention
+    "N",    # pep8-naming
+    "SLF",  # no private-member access across boundaries
+    # safety & correctness of effects
+    "S",    # bandit — security (subprocess, eval, tmp, etc.)
+    "DTZ",  # timezone-aware datetimes only
+    "LOG", "G",  # logging done right (no f-strings in log calls)
+    "T10",  # no leftover breakpoint()/pdb
+    "T20",  # no stray print() in library code
+    "ASYNC",# async pitfalls
+    "PTH",  # pathlib over os.path
+    "FBT",  # no boolean-trap positional args
+    "ISC",  # implicit string concat (ISC001 off — formatter owns it)
+    # docs & rot
+    "ERA",  # no commented-out code
+    "ARG",  # no unused arguments
+    "PERF", # obvious performance footguns
+    "RUF",  # ruff's own rules (RUF100 catches stale noqa)
 ]
 ignore = [
     "ANN401",
     "PLR0913",
     "PLR2004",
+    "ISC001",  # single-line implicit concat — the formatter owns this; would conflict
     # a2kay shells out by design — git, launchctl, uv, `python -m a2kay.jobsdk`.
     # S603 fires on every list-form `subprocess` call, which is the SAFE form, and
     # S607 would have us hardcode `/usr/bin/git`, which is wrong on a machine that
@@ -147,9 +184,29 @@ ignore = [
     "TRY003",
 ]
 
+# ── Deliberate divergence from the shelf's preset ─────────────────────────────
+# The shelf enables `D` (pydocstyle) and `EM` (exception messages in a variable).
+# a2kay does not, and the reason is recorded here rather than left as silent drift —
+# an undocumented difference from a shared preset is how ten repos ended up with ten
+# rule sets.
+#
+#   D   379 findings, 110 of them undocumented-public-method. a2kay's docstrings are
+#       written where they carry a decision, not on every public name; enforcing the
+#       full google convention would mean writing 379 docstrings nobody asked for.
+#       Alex's call, 2026-09-12.
+#   EM  57 findings. Its benefit is a tidier traceback. The assumption that a2kay
+#       already followed the pattern was checked and false — 7 sites do, 57 do not —
+#       so it is a new 57-site cost, not a consistency tidy-up.
+
 # Pydantic resolves annotations at runtime, so its models' imports must NOT move
 # behind `TYPE_CHECKING` — the response models in `routers/responses.py` and every
 # verb signature depend on this.
+[tool.ruff.lint.mccabe]
+# The shelf's ceiling. 10 is ruff's default and flags five functions here that are a
+# dispatch table or a linear walk with guards — long, not tangled. 12 still catches
+# the four that are genuinely doing too much.
+max-complexity = 12
+
 [tool.ruff.lint.flake8-type-checking]
 runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 
@@ -164,7 +221,15 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
     # Test scaffolding: a fake context manager returns its own class, and driving an
     # error path means raising inside the `try` under test.
     "PYI034", "TRY300", "TRY301", "FBT001",
+    # A test reaches into the private of the thing it tests — that is the job.
+    "SLF",
+    # The opt-in real-vault check prints a human report; that IS its output.
+    "T201",
 ]
+# The CLI surface: printing IS its output. `__main__` and `cli/` are the only places
+# a2kay writes to stdout on purpose; everywhere else a stray print is a leftover.
+"src/a2kay/__main__.py" = ["T201"]
+"src/a2kay/cli/*.py" = ["T201"]
 # Sample + bundled jobs are standalone user-style scripts (untyped `ctx`, copied
 # into a vault's jobs dir — run by AST/exec, not imported as typed library code).
 "src/a2kay/services/jobs/samples/*.py" = ["ANN", "INP001"]

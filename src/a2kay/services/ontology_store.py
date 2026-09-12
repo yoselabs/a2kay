@@ -223,7 +223,11 @@ class OntologyStore:
 # --- YAML <-> dataclass codec ------------------------------------------------
 
 
-def _to_yaml(schema: EntityType) -> dict[str, Any]:
+def _to_yaml(schema: EntityType) -> dict[str, Any]:  # noqa: C901
+    # C901 counts thirteen `if present: emit` guards, none of them nested. That is
+    # the omit-empty serializer, one guard per optional field; a reader asking how
+    # `shape` is written reads one function. A dispatch table would trade that for a
+    # transform callable per key and read worse.
     out: dict[str, Any] = {
         "name": schema.name,
         "file_pattern": schema.file_pattern,

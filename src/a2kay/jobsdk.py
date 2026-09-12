@@ -43,7 +43,7 @@ def _load_job_module(path: Path) -> Any:
 
 def _emit(payload: dict[str, Any]) -> None:
     """Print the result on its own marker-prefixed line (runner parses this)."""
-    print(f"{RESULT_MARKER} {json.dumps(payload)}")
+    print(f"{RESULT_MARKER} {json.dumps(payload)}")  # noqa: T201 — stdout IS the wire here
 
 
 def _read_args() -> dict[str, Any] | None:

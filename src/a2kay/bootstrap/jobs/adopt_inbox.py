@@ -30,7 +30,19 @@ Two things it deliberately does NOT do:
 
 from __future__ import annotations
 
+import hashlib
+import os
+import time
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+from a2kay.core import frontmatter_io
+from a2kay.routers._entity_attachments import (
+    _MAX_ATTACHMENT_BYTES,
+    _media_type_allowed,
+    _resolve_media_type,
+)
 
 if TYPE_CHECKING:
     from a2kay.services.jobs.ctx import JobCtx
@@ -70,20 +82,42 @@ def _name_skip_reason(name: str) -> str | None:
     return None
 
 
+def _known_hashes(vault_root: Path) -> set[str]:
+    """Content hashes of every inbox_file already adopted.
+
+    Read straight off disk rather than via ``ctx.list`` + N reads: the summary the
+    list verb returns carries no ``sha256``, and at inbox scale a glob is both
+    cheaper and simpler.
+    """
+    seen: set[str] = set()
+    for md in (vault_root / "Inbox" / "files").glob("*.md"):
+        try:
+            digest = frontmatter_io.read(md).frontmatter.get("sha256")
+        except (OSError, ValueError):
+            continue
+        if digest:
+            seen.add(str(digest))
+    return seen
+
+
+def _skip_reason(entry: Path, now: float) -> str | None:
+    """Why this directory entry is not adoptable yet, or None if it is."""
+    by_name = _name_skip_reason(entry.name)
+    if by_name is not None:
+        return by_name
+    if not entry.is_file():
+        return "not_a_file"
+    stat = entry.stat()
+    if now - stat.st_mtime < _SETTLE_SECONDS:
+        return "not_settled"
+    if stat.st_size > _MAX_ATTACHMENT_BYTES:
+        return "too_large"
+    if not _media_type_allowed(_resolve_media_type(entry.name, None)):
+        return "type_not_allowed"
+    return None
+
+
 def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 — backstop-only: no triggers, so `args` is always empty
-    import hashlib  # noqa: PLC0415 — kept local to the sandboxed job
-    import os  # noqa: PLC0415
-    import time  # noqa: PLC0415
-    from datetime import UTC, datetime  # noqa: PLC0415
-    from pathlib import Path  # noqa: PLC0415
-
-    from a2kay.core import frontmatter_io  # noqa: PLC0415
-    from a2kay.routers._entity_attachments import (  # noqa: PLC0415
-        _MAX_ATTACHMENT_BYTES,
-        _media_type_allowed,
-        _resolve_media_type,
-    )
-
     configured = os.environ.get("A2KAY_INBOX_DIR", "").strip()
     if not configured:
         return {"adopted": 0, "skipped": "no inbox configured"}
@@ -93,40 +127,8 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 �
 
     vault_root = Path(os.environ.get("A2KAY_VAULT", "."))
 
-    def _known_hashes() -> set[str]:
-        """Content hashes of every inbox_file already adopted.
-
-        Read straight off disk rather than via ``ctx.list`` + N reads: the summary
-        the list verb returns carries no ``sha256``, and at inbox scale a glob is
-        both cheaper and simpler.
-        """
-        seen = set()
-        for md in (vault_root / "Inbox" / "files").glob("*.md"):
-            try:
-                digest = frontmatter_io.read(md).frontmatter.get("sha256")
-            except (OSError, ValueError):
-                continue
-            if digest:
-                seen.add(str(digest))
-        return seen
-
-    def _skip_reason(entry: Path, now: float) -> str | None:
-        by_name = _name_skip_reason(entry.name)
-        if by_name is not None:
-            return by_name
-        if not entry.is_file():
-            return "not_a_file"
-        stat = entry.stat()
-        if now - stat.st_mtime < _SETTLE_SECONDS:
-            return "not_settled"
-        if stat.st_size > _MAX_ATTACHMENT_BYTES:
-            return "too_large"
-        if not _media_type_allowed(_resolve_media_type(entry.name, None)):
-            return "type_not_allowed"
-        return None
-
     now = time.time()
-    known = _known_hashes()
+    known = _known_hashes(vault_root)
     results = []
     adopted = 0
 

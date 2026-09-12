@@ -189,7 +189,9 @@ def main(argv: list[str] | None = None) -> int:
 
     parser, dispatch = _build_parser(components)
     ns = parser.parse_args(rest)  # argparse exits 2 on unknown/missing
-    fn, specs = dispatch[(ns._slug, ns._leaf)]
+    # argparse dests, underscored so a verb's own `slug`/`leaf` parameter cannot
+    # collide with them — not another object's private.
+    fn, specs = dispatch[(ns._slug, ns._leaf)]  # noqa: SLF001
     kwargs = _collect_kwargs(ns, specs)
     try:
         result = asyncio.run(fn(**kwargs))

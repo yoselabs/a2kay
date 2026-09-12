@@ -38,8 +38,11 @@ class Placeholder:
     width: int | None
 
 
-def _parse(pattern: str) -> list[Placeholder]:
-    """Extract placeholders from a pattern in declaration order."""
+def parse(pattern: str) -> list[Placeholder]:
+    """Extract placeholders from a pattern in declaration order, widths included.
+
+    Public because callers outside `core` need the WIDTH — `placeholders` drops it.
+    """
     found: list[Placeholder] = []
     for match in PLACEHOLDER_RE.finditer(pattern):
         name, width = match.group(1), match.group(2)
@@ -49,7 +52,7 @@ def _parse(pattern: str) -> list[Placeholder]:
 
 def placeholders(pattern: str) -> list[str]:
     """Return placeholder names in the order they appear (with duplicates)."""
-    return [p.name for p in _parse(pattern)]
+    return [p.name for p in parse(pattern)]
 
 
 def resolve(pattern: str, args: dict[str, Any]) -> str:

@@ -87,7 +87,7 @@ class EntityHelpers:
         return str(EntityURI(type=type_, id=id_))
 
     def _numeric_width(self, schema: EntityType) -> int | None:
-        for ph in fp._parse(schema.file_pattern):
+        for ph in fp.parse(schema.file_pattern):
             if ph.name in {"id", "n"} and ph.width:
                 return ph.width
         return None
