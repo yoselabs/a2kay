@@ -54,6 +54,7 @@ dependencies = [
     { name = "git-porcelain" },
     { name = "httpx" },
     { name = "jsonschema" },
+    { name = "llm-wobble" },
     { name = "managed-region" },
     { name = "page-tsv" },
     { name = "pydantic" },
@@ -97,6 +98,7 @@ requires-dist = [
     { name = "git-porcelain", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.1.0" },
     { name = "httpx", specifier = ">=0.27,<1" },
     { name = "jsonschema", specifier = ">=4.20,<5" },
+    { name = "llm-wobble", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fllm-wobble&tag=llm-wobble-v0.5.0" },
     { name = "managed-region", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmanaged-region&tag=managed-region-v0.1.0" },
     { name = "page-tsv", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpage-tsv&tag=page-tsv-v0.1.0" },
     { name = "pydantic", specifier = ">=2,<3" },
@@ -1606,6 +1608,11 @@ source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Flean
 dependencies = [
     { name = "pydantic" },
 ]
+
+[[package]]
+name = "llm-wobble"
+version = "0.5.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fllm-wobble&tag=llm-wobble-v0.5.0#5441826fa047630f962c0205fba49216119bae5b" }
 
 [[package]]
 name = "lxml"
