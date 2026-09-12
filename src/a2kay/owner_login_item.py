@@ -32,6 +32,10 @@ if TYPE_CHECKING:
 _BUNDLE_LABEL = "dev.a2kay.menubar"
 
 
+class LoginItemError(RuntimeError):
+    """launchd refused an operation the login item depends on."""
+
+
 class _LaunchctlResult(Protocol):
     returncode: int
 
@@ -143,7 +147,14 @@ def install(
     log_path.parent.mkdir(parents=True, exist_ok=True)
     plist_path = agents_dir / f"{label}.plist"
     plist_path.write_text(doc, encoding="utf-8")
-    run_launchctl(["launchctl", "bootstrap", _domain(), str(plist_path)])
+    result = run_launchctl(["launchctl", "bootstrap", _domain(), str(plist_path)])
+    if result.returncode != 0:
+        # launchd refused — the label is already loaded, or the domain rejects it.
+        # Leaving the plist behind would make `status` report installed-but-not-loaded
+        # forever, so the failed install undoes its own write.
+        plist_path.unlink(missing_ok=True)
+        msg = f"launchctl bootstrap refused {label} (exit {result.returncode})"
+        raise LoginItemError(msg)
     return plist_path
 
 
@@ -167,6 +178,7 @@ def status(*, instance: str = "default", agents_dir: Path, run_launchctl: _Launc
 
 
 __all__ = [
+    "LoginItemError",
     "LoginItemStatus",
     "default_project",
     "install",

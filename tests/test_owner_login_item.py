@@ -15,6 +15,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+import pytest
+
 from a2kay import owner_login_item as li
 
 
@@ -98,6 +100,40 @@ def test_install_status_uninstall_round_trip(tmp_path: Path) -> None:
     assert not plist.exists()
     st2 = li.status(instance="default", agents_dir=agents, run_launchctl=ctl)
     assert st2.installed is False and st2.loaded is False
+
+
+class RefusingLaunchctl(FakeLaunchctl):
+    """`launchctl bootstrap` refuses — the label is already loaded, or the domain rejects it."""
+
+    def __call__(self, cmd: list[str]) -> _Result:
+        if cmd[1] == "bootstrap":
+            self.calls.append(cmd)
+            return _Result(5, stderr="Bootstrap failed: 5: Input/output error")
+        return super().__call__(cmd)
+
+
+def test_install_reports_a_refused_bootstrap(tmp_path: Path) -> None:
+    """A non-zero `launchctl bootstrap` is a failed install, not a successful one.
+
+    `_LaunchctlResult` exists to carry `returncode` and `status` already checks it;
+    `install` discarded it, so the menu bar told the user the login item was set up
+    when launchd had refused it and nothing would start at boot.
+    """
+    agents = tmp_path / "LaunchAgents"
+    ctl = RefusingLaunchctl()
+    with pytest.raises(li.LoginItemError) as excinfo:
+        li.install(
+            instance="default",
+            vault_root=tmp_path / "vault",
+            project=tmp_path / "checkout",
+            agents_dir=agents,
+            run_launchctl=ctl,
+            uv="/abs/uv",
+            config_home=tmp_path / "config",
+        )
+    assert "5" in str(excinfo.value)
+    # The plist is cleaned up: a file on disk with nothing loaded reads as installed.
+    assert not (agents / "dev.a2kay.menubar.plist").exists()
 
 
 def test_uninstall_absent_is_a_clean_noop(tmp_path: Path) -> None:

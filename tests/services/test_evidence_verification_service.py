@@ -140,6 +140,33 @@ def _drive_service(w: _World, event: ChangeEvent) -> None:
     asyncio.run(_run())
 
 
+def test_a_cancelled_service_stops_listening(tmp_path: Path) -> None:
+    """The service releases its bus subscription when it stops.
+
+    `ChangeEventBus.subscribe` returns an unsubscribe callable; the job scheduler
+    holds and calls its one. This service dropped it, so every restart — or a second
+    serve context in one process, or two tests sharing a bus — left the previous
+    handler attached and matched each change event once per stale subscription.
+    """
+    w = _world(tmp_path)
+    matched: list[str] = []
+
+    async def _run() -> None:
+        service = make_evidence_matcher_service(w, tick_seconds=3600)
+        for _ in range(3):
+            task = asyncio.create_task(service(SimpleNamespace(internal_url=None)))
+            await asyncio.sleep(0)  # let it subscribe
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        # Three starts and three stops leave nothing behind.
+        w.events.subscribe(lambda e: matched.append(e.uri))
+        w.events.publish(_event("kay://entity/note/probe"))
+
+    asyncio.run(_run())
+    assert len(w.events._subscribers) == 1, "the service left a subscription attached after being cancelled"
+    assert matched == ["kay://entity/note/probe"]
+
+
 def _event(uri: str, op: str = "created") -> ChangeEvent:
     type_, id_ = uri.rsplit("/", 2)[-2:]
     return ChangeEvent(type_=type_, id=id_, uri=uri, op=op, instance="kay-test", at=datetime.now(UTC))  # type: ignore[arg-type]

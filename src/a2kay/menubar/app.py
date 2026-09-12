@@ -96,12 +96,17 @@ class MenuBarApp(rumps.App):
         if self._login_item_status().installed:
             owner_login_item.uninstall(instance=self._daemon.instance, agents_dir=_launchagents_dir(), run_launchctl=_launchctl)
         else:
-            owner_login_item.install(
-                instance=self._daemon.instance,
-                vault_root=self._daemon.vault_root or Path.cwd(),
-                agents_dir=_launchagents_dir(),
-                run_launchctl=_launchctl,
-            )
+            try:
+                owner_login_item.install(
+                    instance=self._daemon.instance,
+                    vault_root=self._daemon.vault_root or Path.cwd(),
+                    agents_dir=_launchagents_dir(),
+                    run_launchctl=_launchctl,
+                )
+            except owner_login_item.LoginItemError as exc:
+                # launchd refused. Say so — the menu item would otherwise flip back to
+                # "Start at login" with no explanation.
+                rumps.alert("Start at login failed", str(exc))
         self._refresh()
 
     def _on_copy_snippet(self, _sender: object) -> None:
