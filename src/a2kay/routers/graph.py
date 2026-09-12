@@ -298,7 +298,12 @@ def _ref_to_uri(ref: str | None) -> str | None:
 def _fuzzy_suggest(link_text: str, choices: dict[str, str]) -> list[dict[str, Any]]:
     if not link_text or not choices:
         return []
-    matches = process.extract(link_text, choices, scorer=fuzz.WRatio, limit=_SUGGEST_LIMIT)
+    # rapidfuzz ships `WRatio` as an overloaded function, and its own `_Scorer`
+    # protocol accepts only a plain callable — no checker can match an overload set
+    # against it. The call is rapidfuzz's documented shape; covered by the router tests.
+    matches = process.extract(  # pyrefly: ignore[no-matching-overload]
+        link_text, choices, scorer=fuzz.WRatio, limit=_SUGGEST_LIMIT
+    )
     return [{"uri": uri, "score": round(score / 100.0, 3)} for _label, score, uri in matches if score >= _SUGGEST_CUTOFF]
 
 

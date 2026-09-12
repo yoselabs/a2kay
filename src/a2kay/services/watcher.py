@@ -49,10 +49,14 @@ def _is_entity_md(_change: Change, path: str) -> bool:
 
 
 class _WatcherComponents(Protocol):
-    layout: VaultLayout
+    # Read-only members: `app.Components` is a frozen dataclass, so a read-write
+    # protocol member is not satisfied by it (and would make the protocol invariant).
+    @property
+    def layout(self) -> VaultLayout: ...
     # AdminRouter, but its `reconcile` is decorator-wrapped; we only call
     # `.reconcile()` on it, so type it loosely rather than mismatch the wrapper.
-    admin_router: Any
+    @property
+    def admin_router(self) -> Any: ...
 
 
 class _ServeContextLike(Protocol):

@@ -48,9 +48,14 @@ class _Spawner(Protocol):
 
 
 class _SchedulerComponents(Protocol):
-    layout: VaultLayout
-    leases: LeaseRegistry
-    events: ChangeEventBus
+    # Read-only members: `app.Components` is a frozen dataclass, so a read-write
+    # protocol member is not satisfied by it (and would make the protocol invariant).
+    @property
+    def layout(self) -> VaultLayout: ...
+    @property
+    def leases(self) -> LeaseRegistry: ...
+    @property
+    def events(self) -> ChangeEventBus: ...
 
 
 class _ServeContextLike(Protocol):

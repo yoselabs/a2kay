@@ -58,12 +58,16 @@ _EVIDENCE_PROP = "strength"
 
 
 class _MatcherComponents(Protocol):
-    # Attribute types match `app.Components` exactly: a protocol's mutable members are
-    # invariant, so widening either of these to `| None` makes Components un-assignable.
-    layout: VaultLayout
-    graph: GraphStore
-    search: SearchStore
-    events: ChangeEventBus
+    # Read-only members: `app.Components` is a frozen dataclass, so a read-write
+    # protocol member is not satisfied by it (and would make the protocol invariant).
+    @property
+    def layout(self) -> VaultLayout: ...
+    @property
+    def graph(self) -> GraphStore: ...
+    @property
+    def search(self) -> SearchStore: ...
+    @property
+    def events(self) -> ChangeEventBus: ...
 
 
 class _ServeContextLike(Protocol):

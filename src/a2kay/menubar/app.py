@@ -15,7 +15,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-import rumps  # ty: ignore[unresolved-import]
+import rumps
 
 from a2kay import owner_login_item
 from a2kay.menubar.state_view import menu_model

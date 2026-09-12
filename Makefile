@@ -23,7 +23,7 @@ format:
 	uv run ruff check --fix src tests
 
 typecheck:
-	uv run ty check src
+	uv run pyrefly check
 
 # Architectural layering lint (import-linter). Enforces a2kay's own import layering
 # in `pyproject.toml` `[tool.importlinter]`: core & routers never import the
@@ -33,12 +33,12 @@ archlint:
 	uv run lint-imports
 
 # Definition of Done — the full gate across the whole codebase, no carve-outs.
-# ruff (lint + format) + ty + the architectural import lint + the test suite must
+# ruff (lint + format) + pyrefly + the architectural import lint + the test suite must
 # all pass. See AGENTS.md.
 check: lint typecheck archlint test
 
 clean:
-	rm -rf .pytest_cache .ruff_cache .ty_cache .coverage htmlcov dist build
+	rm -rf .pytest_cache .ruff_cache .pyrefly_cache .coverage htmlcov dist build
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +
 
 # app — build the dev macOS menu-bar bundle (dist/a2kay.app + .dmg).

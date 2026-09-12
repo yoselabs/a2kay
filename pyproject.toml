@@ -64,7 +64,7 @@ dev = [
     "pytest>=8,<9",
     "pytest-cov>=5,<7",
     "ruff>=0.7,<1",
-    "ty>=0.0.1a8",
+    "pyrefly>=1.3,<2",
     # Architectural import-layering enforcement in the make-check DoD. import-linter
     # enforces a2kay's own layering (core < services < routers < app). See
     # `[tool.importlinter]`.
@@ -149,16 +149,23 @@ branch = false
 [tool.coverage.report]
 exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "raise NotImplementedError"]
 
-# The rumps menu-bar shell imports the optional `desktop` extra (rumps/PyObjC). Its
-# `# ty: ignore[unresolved-import]` is REQUIRED when the extra is absent (a fresh
-# `uv sync`) but reads as unused once it is installed — so silence the unused-ignore
-# check for just this thin, manual-verified shell. The pure `state_view` (the tested
-# logic) stays fully typechecked.
-[[tool.ty.overrides]]
-include = ["src/a2kay/menubar/app.py"]
+# Type checking — pyrefly, one of the five `make check` gates (AGENTS.md §1).
+# `default` is pyrefly's own recommended rigor and the honest equivalent of what
+# `ty` enforced before it. The stricter annotation-completeness family
+# (`implicit-any-*`, 77 findings) is a separate pass, tracked as its own bead
+# rather than quietly disabled here.
+[tool.pyrefly]
+project-includes = ["src"]
 
-[tool.ty.overrides.rules]
-unused-ignore-comment = "ignore"
+# The rumps menu-bar shell imports the optional `desktop` extra (rumps/PyObjC).
+# Without that extra the import does not resolve; with it installed, any inline
+# suppression reads as unused instead. Silence the import check for just this thin,
+# manually-verified shell — the pure `state_view` (the tested logic) stays checked.
+[[tool.pyrefly.sub-config]]
+matches = "src/a2kay/menubar/app.py"
+
+[tool.pyrefly.sub-config.errors]
+missing-import = false
 
 # Architectural layering — the internal import DAG for a2kay. These forbidden
 # contracts encode the invariants that actually HOLD and matter most:

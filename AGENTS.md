@@ -6,14 +6,14 @@ A task is **done** only when the full quality gate passes across the **entire
 codebase** — not just the files the task touched:
 
 ```bash
-make check    # ruff check + ruff format --check + ty + a2lint + pytest
+make check    # ruff check + ruff format --check + pyrefly + a2lint + pytest
 ```
 
 All five must be green over all of `src/` and `tests/`:
 
 1. `ruff check src tests` — lint, zero errors.
 2. `ruff format --check src tests` — every file formatted.
-3. `ty check src` — types clean.
+3. `pyrefly check` — types clean.
 4. `a2lint` — a2kit's architectural lint (static + rego + runtime).
 5. `pytest` — full suite green.
 
