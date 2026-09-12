@@ -113,7 +113,7 @@ class Manifest:
         path = self.dir / "manifest.yml"
         if not path.exists():
             return None
-        raw = _yaml.load(path.read_text(encoding="utf-8")) or {}
+        raw: dict[str, Any] = _yaml.load(path.read_text(encoding="utf-8")) or {}
         return ManifestHeader(
             source_root=raw.get("source_root", ""),
             ontology_pack=raw.get("ontology_pack", ""),

@@ -176,3 +176,29 @@ def test_llm_absent_raises_no_provider() -> None:
     except NoProviderError:
         return
     raise AssertionError("expected NoProviderError when no llm was wired")
+
+
+def test_list_rehydrates_a_page_so_dot_items_is_the_list() -> None:
+    """`ctx.list(...).items` must be the rows, over the spoke as much as in-process.
+
+    `entity_list_` was the one entity verb missing from the rehydration map, so the
+    spoke handed back the raw decoded dict and `.items` resolved to `dict.items` —
+    the bound method, which is not iterable. Both bundled jobs that sample recent
+    entities (`bootstrap/jobs/intro_regen.py`, `profile_regen.py`) read `.items`,
+    and both are schedule-driven, so the spoke is the only path they run in.
+    """
+    payload = {
+        "items": [
+            {"uri": "kay://entity/note/a", "type": "note", "id": "a", "title": "Alpha", "path": "Notes/a.md"},
+            {"uri": "kay://entity/note/b", "type": "note", "id": "b", "title": "Beta", "path": "Notes/b.md"},
+        ],
+        "next_cursor": None,
+    }
+    spoke = FakeSpoke({"entity_list_": payload})
+    ctx = LoopbackCtx(spoke=spoke)
+
+    page = ctx.list(type_="note", limit=15)
+
+    assert spoke.calls == [("entity_list_", {"type_": "note", "limit": 15, "cursor": None})]
+    assert [getattr(row, "title", None) for row in page.items] == ["Alpha", "Beta"]
+    assert page.next_cursor is None

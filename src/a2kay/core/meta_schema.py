@@ -14,12 +14,17 @@ The 10 bootstrap types are the conformance fixture: they MUST all pass.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 from jsonschema import Draft202012Validator
 
 from a2kay.core.field_schema import ALLOWED_TYPE_TOKENS
 from a2kay.core.schema import CARDINALITY_TOKENS
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from jsonschema.exceptions import ValidationError
 
 _relation_item: dict[str, Any] = {
     "type": "object",
@@ -91,6 +96,15 @@ META_SCHEMA: dict[str, Any] = {
 _META_VALIDATOR = Draft202012Validator(META_SCHEMA)
 
 
+def _error_path(err: ValidationError) -> list[str]:
+    """A json path as strings — the sort key and the label read the same thing.
+
+    `list(err.path)` mixes property names with array indices, so ordering two errors
+    could compare an `int` against a `str` and raise. Stringifying first cannot.
+    """
+    return [str(p) for p in cast("Sequence[object]", err.path)]
+
+
 def validate_type_definition(raw: dict[str, Any]) -> list[str]:
     """Return meta-schema violation reasons for a type-definition dict (empty = valid).
 
@@ -98,8 +112,8 @@ def validate_type_definition(raw: dict[str, Any]) -> list[str]:
     location (e.g. the field with a bad ``type``), suitable for a validation finding.
     """
     reasons: list[str] = []
-    for err in sorted(_META_VALIDATOR.iter_errors(raw), key=lambda e: list(e.path)):
-        loc = ".".join(str(p) for p in err.path) or "<root>"
+    for err in sorted(_META_VALIDATOR.iter_errors(raw), key=_error_path):
+        loc = ".".join(_error_path(err)) or "<root>"
         reasons.append(f"{loc}:{err.message}")
     return reasons
 

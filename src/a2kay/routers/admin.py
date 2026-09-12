@@ -222,6 +222,7 @@ class AdminRouter(verb.Router):
             message=message,
             dry_run=dry_run,
         )
+        reconciled: bool = out["reconcile"] is not None
         return SyncResult(
             mode=out["mode"],
             dry_run=out["dry_run"],
@@ -229,7 +230,7 @@ class AdminRouter(verb.Router):
             committed=out["committed"],
             pulled=out["pulled"],
             pushed=out["pushed"],
-            reconciled=out["reconcile"] is not None,
+            reconciled=reconciled,
             would_commit=[SyncNodeRef(**n) for n in out["would_commit"]],
             ahead=out.get("ahead", 0),
             behind=out.get("behind", 0),

@@ -36,7 +36,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from a2kay.core import file_pattern as fp
 from a2kay.core import frontmatter_io, version
@@ -48,7 +48,7 @@ from a2kay.services.graph_statement_index import StatementSpec, index_statement_
 from a2kay.services.graph_store import Edge, GraphStore, Node
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Sequence
 
     from a2kay.core.schema import EntityType, RelationSpec
 
@@ -253,7 +253,8 @@ def index_vault(
         raw_legal = doc.frontmatter.get("legal_name")
         legal_name = str(raw_legal) if raw_legal not in (None, "") else None
         raw_aliases = doc.frontmatter.get("aliases")
-        aliases = tuple(str(a) for a in raw_aliases if a not in (None, "")) if isinstance(raw_aliases, list) else ()
+        raw_alias_list: Sequence[object] = cast("Sequence[object]", raw_aliases) if isinstance(raw_aliases, list) else ()
+        aliases = tuple(str(a) for a in raw_alias_list if a not in (None, ""))
         schema = schemas.get(type_)
         content_hash = version.compute_version(doc)
         # Content-hash short-circuit (perf + a DuckDB ART-index-corruption mitigation,
@@ -505,7 +506,7 @@ def _coerce_ref_strings(value: Any) -> list[str]:
             if isinstance(v, str) and v:
                 out.append(v.rsplit("/", 1)[-1] if v.startswith("kay://") else v)
     elif isinstance(value, list):
-        for item in value:
+        for item in cast("Sequence[object]", value):
             out.extend(_coerce_ref_strings(item))
     return out
 

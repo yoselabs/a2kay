@@ -16,10 +16,10 @@ the methods above — never instantiate validators directly.
 from __future__ import annotations
 
 import datetime as _dt
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 from jsonschema import Draft202012Validator
 from jsonschema.protocols import Validator
@@ -124,9 +124,9 @@ def load_baseline(path: Path) -> Baseline:
     if not isinstance(raw, dict):
         return {}
     out: Baseline = {}
-    for rel, checks in raw.items():
+    for rel, checks in cast("dict[object, object]", raw).items():
         if isinstance(checks, list):
-            out[str(rel)] = tuple(str(c) for c in checks)
+            out[str(rel)] = tuple(str(c) for c in cast("Sequence[object]", checks))
     return out
 
 
@@ -356,7 +356,7 @@ def _normalize_for_jsonschema(value: Any) -> Any:
     if isinstance(value, _dt.datetime | _dt.date):
         return value.isoformat()
     if isinstance(value, list):
-        return [_normalize_for_jsonschema(v) for v in value]
+        return [_normalize_for_jsonschema(v) for v in cast("Sequence[object]", value)]
     return value
 
 

@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import mimetypes
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from a2kay.core import attachments as att
 from a2kay.core import frontmatter_io
@@ -30,7 +30,7 @@ from a2kay.core.frontmatter_io import Document
 from a2kay.core.typed_errors import AttachmentTooLargeError, NoAttachmentError, NotFoundError, ValidationError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
 # On-disk store cap. The vault's real sidecars run to ~155 MB call recordings and
 # genome VCFs, which the previous 100 MiB cap refused outright — so 1 GiB, permissive
@@ -238,9 +238,10 @@ class AttachmentHelpers:
         Read from the ``attachments`` list's ``size`` so the wire-ceiling check
         does not depend on a ``stat()`` for the common (recorded) case; falls back
         to ``None`` (→ the choke point stats the file) for legacy/unrecorded refs."""
-        for entry in doc.frontmatter.get("attachments") or []:
+        entries: Sequence[Any] = doc.frontmatter.get("attachments") or []
+        for entry in entries:
             if str(entry.get("name") or "") == name:
-                size = entry.get("size")
+                size: object = entry.get("size")
                 return size if isinstance(size, int) else None
         return None
 

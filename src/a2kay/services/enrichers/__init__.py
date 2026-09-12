@@ -15,9 +15,11 @@ first shipped enricher is :data:`ATTACHMENTS_ENRICHER`.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, cast, runtime_checkable
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from a2kay.core.frontmatter_io import Document
     from a2kay.services.graph_store import GraphStore
 
@@ -79,8 +81,8 @@ class _AttachmentsEnricher:
     fields: tuple[str, ...] = ("attachments",)
 
     def enrich(self, ctx: EnrichContext) -> dict[str, Any]:
-        entries = ctx.doc.frontmatter.get("attachments") or []
-        names = [str(e.get("name")) for e in entries if isinstance(e, dict) and e.get("name")]
+        entries: Sequence[object] = ctx.doc.frontmatter.get("attachments") or []
+        names = [str(cast("dict[str, object]", e).get("name")) for e in entries if isinstance(e, dict) and e.get("name")]
         return {"attachments": {"count": len(names), "has_raw": bool(names), "names": names}}
 
 
@@ -105,10 +107,11 @@ class _ProjectionEnricher:
         out: dict[str, Any] = {"status": str(status) if status is not None else None}
         block = fm.get("projection")
         if isinstance(block, dict):
-            if block.get("engine") is not None:
-                out["engine"] = str(block["engine"])
-            if block.get("fidelity") is not None:
-                out["fidelity"] = str(block["fidelity"])
+            projection = cast("dict[str, object]", block)
+            if projection.get("engine") is not None:
+                out["engine"] = str(projection["engine"])
+            if projection.get("fidelity") is not None:
+                out["fidelity"] = str(projection["fidelity"])
         return {"projection": out}
 
 

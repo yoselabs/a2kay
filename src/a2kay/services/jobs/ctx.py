@@ -19,9 +19,12 @@ so ``ctx`` and its callers stay in Python names throughout.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any, Protocol, TypeAlias
+from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, TypeVar, cast
+
+from page_tsv import Page
 
 from a2kay.core.typed_errors import NoProviderError
+from a2kay.routers.entity import EntitySummary
 from a2kay.routers.responses import (
     CreateResult,
     DeleteResult,
@@ -31,15 +34,25 @@ from a2kay.routers.responses import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Coroutine
+
     from a2kay.routers.entity import EntityRouter
     from a2kay.routers.graph import GraphRouter
     from a2kay.routers.meta import MetaRouter
     from a2kay.services.llm import LLMAdapter
 
 
-def _run(coro: Any) -> Any:
-    """Drive an async router method to completion from sync job code."""
-    return asyncio.run(coro)
+_T = TypeVar("_T")
+
+
+def _run(awaitable: Awaitable[_T]) -> _T:
+    """Drive an async router method to completion from sync job code.
+
+    Typed `Awaitable` because `@audited` / `@serialized_write` widen their wrapper's
+    annotation to that; at runtime every one of them is still a coroutine, which is
+    what `asyncio.run` requires.
+    """
+    return asyncio.run(cast("Coroutine[Any, Any, _T]", awaitable))
 
 
 class GraphFacade:
@@ -78,22 +91,22 @@ class JobContext:
 
     # --- entity surface (delegates to EntityRouter — validated + logged) ----
 
-    def read(self, *, type_: str, id_: str) -> Any:
+    def read(self, *, type_: str, id_: str) -> EntityRead:
         return _run(self._entity.read(type_=type_, id_=id_))
 
-    def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> Any:
+    def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> Page[EntitySummary]:
         return _run(self._entity.list_(type_=type_, limit=limit, cursor=cursor))
 
-    def create(self, **kwargs: Any) -> Any:
+    def create(self, **kwargs: Any) -> CreateResult:
         return _run(self._entity.create(**kwargs))
 
-    def update(self, **kwargs: Any) -> Any:
+    def update(self, **kwargs: Any) -> WriteResult:
         return _run(self._entity.update(**kwargs))
 
-    def delete(self, **kwargs: Any) -> Any:
+    def delete(self, **kwargs: Any) -> DeleteResult:
         return _run(self._entity.delete(**kwargs))
 
-    def move(self, **kwargs: Any) -> Any:
+    def move(self, **kwargs: Any) -> MoveResult:
         return _run(self._entity.move(**kwargs))
 
     def write_distilled(self, **kwargs: Any) -> Any:
@@ -130,10 +143,14 @@ class SpokeClient(Protocol):
 # Canonical verb → response model. Re-hydrating the decoded JSON into the same
 # model ``JobContext`` returns keeps a job's ``run(ctx)`` byte-for-byte identical
 # across both backends (e.g. ``ctx.read(...).frontmatter["title"]`` still works).
-# Unmapped verbs (``entity_list_``, every ``graph_*``) return the decoded result
-# as-is — their list/Page shapes carry no attribute contract a job relies on.
+# Every entity verb is mapped, so `ctx.<verb>()` returns the same model whichever
+# backend is behind it. `entity_list_` was once left out on the grounds that a Page
+# "carries no attribute contract a job relies on" — but a job reads `.items`, and on
+# a raw decoded dict that is `dict.items`, the bound method, which is not iterable.
+# The `graph_*` verbs stay unmapped: `ctx.graph` is a separate facade.
 _RESPONSE_MODELS: dict[str, Any] = {
     "entity_read": EntityRead,
+    "entity_list_": Page[EntitySummary],
     "entity_create": CreateResult,
     "entity_update": WriteResult,
     "entity_delete": DeleteResult,
@@ -187,27 +204,28 @@ class LoopbackCtx:
         self._llm = llm
 
     def _call(self, name: str, **kwargs: Any) -> Any:
+        """Invoke `name` over the spoke, rehydrated into its response model."""
         return _rehydrate(name, self._spoke.invoke(name, **kwargs))
 
     # --- entity surface (same signatures as JobContext) ---------------------
 
-    def read(self, *, type_: str, id_: str) -> Any:
-        return self._call("entity_read", type_=type_, id_=id_)
+    def read(self, *, type_: str, id_: str) -> EntityRead:
+        return cast("EntityRead", self._call("entity_read", type_=type_, id_=id_))
 
-    def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> Any:
-        return self._call("entity_list_", type_=type_, limit=limit, cursor=cursor)
+    def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> Page[EntitySummary]:
+        return cast("Page[EntitySummary]", self._call("entity_list_", type_=type_, limit=limit, cursor=cursor))
 
-    def create(self, **kwargs: Any) -> Any:
-        return self._call("entity_create", **kwargs)
+    def create(self, **kwargs: Any) -> CreateResult:
+        return cast("CreateResult", self._call("entity_create", **kwargs))
 
-    def update(self, **kwargs: Any) -> Any:
-        return self._call("entity_update", **kwargs)
+    def update(self, **kwargs: Any) -> WriteResult:
+        return cast("WriteResult", self._call("entity_update", **kwargs))
 
-    def delete(self, **kwargs: Any) -> Any:
-        return self._call("entity_delete", **kwargs)
+    def delete(self, **kwargs: Any) -> DeleteResult:
+        return cast("DeleteResult", self._call("entity_delete", **kwargs))
 
-    def move(self, **kwargs: Any) -> Any:
-        return self._call("entity_move", **kwargs)
+    def move(self, **kwargs: Any) -> MoveResult:
+        return cast("MoveResult", self._call("entity_move", **kwargs))
 
     def write_distilled(self, **kwargs: Any) -> Any:
         return self._call("entity_write_distilled", **kwargs)

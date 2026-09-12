@@ -163,16 +163,16 @@ preset = "strict"
 
 # Opt-ins above `strict`, taken from `all` because each is about correctness, not
 # house style. What was deliberately LEFT OFF, and why:
-#   implicit-bool (346)      `if items:` is how Python is written.
 #   explicit-any (263)       frontmatter and JSON are genuinely dynamic; banning
 #                            `Any` outright buys `object` + a cast at every edge.
-#   unused-call-result (143) `list.append`, `cursor.execute` — discarding those
-#                            results is the normal, correct use.
-#   unknown-*-type (56)      29 of them sit in `cli/verbs`, `verb_derivation`,
-#                            `fastmcp_server` and `spoke_client`, whose whole job
-#                            is dispatching over verbs reflectively. `Any` is the
-#                            true type there; silencing it costs a cast per call
-#                            and buys nothing.
+#
+# `implicit-bool` (346) and `unused-call-result` (143) were SCANNED rather than
+# enforced — a rule earns a gate when a violation is a defect, and for these two it
+# usually is not: `if items:` is how Python is written, and discarding the result of
+# `list.append` or `cursor.execute` is their normal use. Reading the findings once
+# was still worth it. It turned up three real defects (`567297a`, `2897d1a`) out of
+# 232 sites; the rest are correct as written. Re-run the scan with
+# `uv run pyrefly check --error implicit-bool` if the code moves enough to warrant it.
 #
 # Severity is spelled out rather than `= true`: `true` means "this kind's default
 # severity", and for `deprecated` and `unnecessary-type-conversion` that default is
@@ -184,6 +184,16 @@ unnecessary-type-conversion = "error"
 unannotated-return = "error"
 no-any-return-explicit = "error"
 no-any-return-implicit = "error"
+unknown-argument-type = "error"
+unknown-variable-type = "error"
+# A suppression that outlives the thing it suppressed is worse than no suppression:
+# it reads as a known exception and is really a stale comment. This makes one fail.
+unused-ignore = "error"
+
+# Considered and rejected — spelled out rather than left to the preset's default, so
+# the next reader sees a decision instead of an omission. See the scan note above.
+implicit-bool = false
+unused-call-result = false
 
 # The rumps menu-bar shell imports the optional `desktop` extra (rumps/PyObjC).
 # Without that extra the import does not resolve; with it installed, any inline
@@ -194,6 +204,38 @@ matches = "src/a2kay/menubar/app.py"
 
 [tool.pyrefly.sub-config.errors]
 missing-import = false
+
+# Reflective verb dispatch: these four modules exist to walk a router's verbs and
+# call them by name, so the argument they pass genuinely has no static type. A cast
+# per call site would state a type nobody checked. This is a permanent exemption with
+# a reason, not a ratchet — the other 27 `unknown-*` sites across the tree are fixed.
+[[tool.pyrefly.sub-config]]
+matches = "src/a2kay/cli/verbs.py"
+
+[tool.pyrefly.sub-config.errors]
+unknown-argument-type = false
+unknown-variable-type = false
+
+[[tool.pyrefly.sub-config]]
+matches = "src/a2kay/verb_derivation.py"
+
+[tool.pyrefly.sub-config.errors]
+unknown-argument-type = false
+unknown-variable-type = false
+
+[[tool.pyrefly.sub-config]]
+matches = "src/a2kay/fastmcp_server.py"
+
+[tool.pyrefly.sub-config.errors]
+unknown-argument-type = false
+unknown-variable-type = false
+
+[[tool.pyrefly.sub-config]]
+matches = "src/a2kay/services/jobs/spoke_client.py"
+
+[tool.pyrefly.sub-config.errors]
+unknown-argument-type = false
+unknown-variable-type = false
 
 # Architectural layering — the internal import DAG for a2kay. These forbidden
 # contracts encode the invariants that actually HOLD and matter most:

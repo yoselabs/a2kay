@@ -20,7 +20,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import socket
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -79,7 +79,7 @@ async def serve_over_tcp(app: Any, *, host: str = LOOPBACK, port: int = 0) -> As
         AppStatus.should_exit = False
 
     sock = bind_loopback(host, port)
-    bound_port = sock.getsockname()[1]
+    bound_port = int(cast("tuple[Any, ...]", sock.getsockname())[1])
     config = uvicorn.Config(app, log_level="warning", lifespan="on")
     server = uvicorn.Server(config)
     task = asyncio.create_task(server.serve(sockets=[sock]))

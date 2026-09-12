@@ -9,6 +9,7 @@ file is never imported and its top-level code never runs.
 from __future__ import annotations
 
 import ast
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
@@ -158,7 +159,7 @@ def _str_tuple(value: object) -> tuple[str, ...]:
     if isinstance(value, str):
         return (value,)
     if isinstance(value, (list, tuple)):
-        return tuple(str(v) for v in value)
+        return tuple(str(v) for v in cast("Sequence[object]", value))
     return ()
 
 

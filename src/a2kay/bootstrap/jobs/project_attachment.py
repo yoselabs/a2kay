@@ -23,9 +23,11 @@ and search index stay current and the entity remains one addressable note.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from a2kay.services.jobs.ctx import JobCtx
 
 
@@ -56,8 +58,12 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
         return (tail[-2], tail[-1]) if len(tail) >= 2 else (None, None)
 
     def _source_attachment_name(frontmatter: dict[str, Any]) -> str | None:
-        for entry in frontmatter.get("attachments") or []:
-            if isinstance(entry, dict) and entry.get("role") == _SOURCE_ROLE and entry.get("name"):
+        entries: Sequence[object] = frontmatter.get("attachments") or []
+        for raw in entries:
+            if not isinstance(raw, dict):
+                continue
+            entry = cast("dict[str, object]", raw)
+            if entry.get("role") == _SOURCE_ROLE and entry.get("name"):
                 return str(entry["name"])
         return None
 
@@ -105,5 +111,7 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
         return {"mode": "reactive", "results": [_project_one(node_uri)]}
 
     # Backstop sweep: re-project every entity still stuck pending (crash recovery).
-    pending = [row["uri"] for row in (ctx.graph.pending() or []) if isinstance(row, dict) and row.get("uri")]
+    rows: Sequence[object] = ctx.graph.pending() or []
+    queued = [cast("dict[str, object]", r) for r in rows if isinstance(r, dict)]
+    pending: list[str] = [str(row["uri"]) for row in queued if row.get("uri")]
     return {"mode": "backstop", "results": [_project_one(u) for u in pending]}

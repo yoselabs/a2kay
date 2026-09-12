@@ -253,7 +253,7 @@ class OwnerDaemon:
         if len(self._restart_times) >= self.restart_budget:
             return self._settle_down(f"restart budget exhausted: {len(self._restart_times)} in {self.restart_window:g}s")
         self._restart_times.append(now)
-        self._backoff_until = now + min(self.restart_base * 2 ** (len(self._restart_times) - 1), self.restart_cap)
+        self._backoff_until = now + min(self.restart_base * 2.0 ** (len(self._restart_times) - 1), self.restart_cap)
         self.start()  # respawn; records its own up/down/conflict
         return self.state
 
