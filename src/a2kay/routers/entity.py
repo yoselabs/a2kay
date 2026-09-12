@@ -47,6 +47,8 @@ from a2kay.routers.responses import (
 from a2kay.services.enrichers import DEFAULT_ENRICHERS, EnrichContext, run_enrichers
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from a2kay.core.schema import EntityType
     from a2kay.services.enrichers import Enricher
     from a2kay.services.graph_store import GraphStore
@@ -124,16 +126,16 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
         )
 
     @override
-    def _search_update(self, *, changed: list[str] | None = None, removed: list[str] | None = None) -> None:
+    def _search_update(self, *, changed: Sequence[str] = (), removed: Sequence[str] = ()) -> None:
         """Keep the search index fresh on a2kay's own writes (ADR 0023 / a2kay-container).
 
         No-op when no SearchStore is wired (e.g. unit tests) or before the index
         is built (the file is on disk; the lazy/full build picks it up)."""
         if self._search is None:
             return
-        for rel in removed or []:
+        for rel in removed:
             self._search.remove_file(rel)
-        for rel in changed or []:
+        for rel in changed:
             self._search.update_file(self._vault, rel, self._ontology.schemas)
 
     def _mark_pending_if_projecting(self, path: Path, schema: EntityType, *, attachment_role: str) -> None:
@@ -275,9 +277,13 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
         resolved_id = minted_id or slug
         if not resolved_id:
             raise ValidationError("create requires id or slug")
-        effective_parent = parent or (args or {}).get("parent") or (frontmatter or {}).get("parent")
+        # Normalized once, here at the verb: the helpers below take plain dicts, so
+        # neither of them can disagree with this one about what an absent value means.
+        fm: dict[str, Any] = frontmatter or {}
+        extra: dict[str, Any] = args or {}
+        effective_parent = parent or extra.get("parent") or fm.get("parent")
         self._check_composition_or_raise(child_type=type_, parent_ref=effective_parent)
-        resolve_args = self._build_args(schema, id_=minted_id, slug=slug, parent=parent, extra=args)
+        resolve_args = self._build_args(schema, id_=minted_id, slug=slug, parent=parent, extra=extra)
         path = self._path_for(schema, resolve_args)
         # An id collision is by (type, id) — independent of slug, which may differ.
         if path.exists() or self._graph.get_node(self._uri(type_, resolved_id)) is not None:
@@ -287,7 +293,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
             schema,
             type_=type_,
             id_=resolved_id,
-            frontmatter=frontmatter,
+            frontmatter=fm,
             body=body,
             # The verb's own params reach the template too: a caller passing
             # `parent=` never repeats it in `frontmatter`, so `parent: "{{ parent }}"`

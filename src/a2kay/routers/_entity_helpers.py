@@ -120,7 +120,7 @@ class EntityHelpers:
         id_: str | None = None,
         slug: str | None = None,
         parent: str | None = None,
-        extra: dict[str, Any] | None = None,
+        extra: dict[str, Any],
     ) -> dict[str, Any]:
         needed = set(fp.placeholders(schema.file_pattern))
         if extra:
@@ -228,14 +228,14 @@ class EntityHelpers:
         *,
         type_: str,
         id_: str,
-        frontmatter: dict[str, Any] | None,
+        frontmatter: dict[str, Any],
         body: str | None,
-        params: dict[str, Any] | None = None,
+        params: dict[str, Any],
     ) -> Document:
         template = self._load_template(schema)
         base_fm = dict(template.frontmatter) if template else {}
         base_body = template.body if template else ""
-        merged_fm = {**base_fm, **(frontmatter or {})}
+        merged_fm = {**base_fm, **frontmatter}
         merged_fm["type"] = type_
         merged_fm["id"] = id_  # authoritative — overrides any template placeholder
         # System-managed lifecycle timestamps (entity-crud): stamp on create. Respect an
@@ -253,7 +253,7 @@ class EntityHelpers:
         context: dict[str, Any] = {k: v for k, v in merged_fm.items() if not is_unresolved_placeholder(v)}
         context["slug"] = id_
         context["now"] = stamp
-        context.update({k: v for k, v in (params or {}).items() if v is not None})
+        context.update({k: v for k, v in params.items() if v is not None})
         merged_fm = {k: render(v, context) if isinstance(v, str) else v for k, v in merged_fm.items()}
         merged_fm["created"] = merged_fm.get("created") or stamp
         merged_fm["updated"] = stamp
@@ -301,7 +301,7 @@ class EntityHelpers:
             comp_path = self._path_for(comp_schema, {"parent_path": parent_path_rel, "id": parent_dir.name, "slug": parent_dir.name})
             if comp_path.exists():
                 continue
-            comp_doc = self._compose_document(comp_schema, type_=companion_type, id_=parent_dir.name, frontmatter=None, body=None)
+            comp_doc = self._compose_document(comp_schema, type_=companion_type, id_=parent_dir.name, frontmatter={}, body=None, params={})
             frontmatter_io.write(comp_path, comp_doc)
             emitted.append(str(comp_path.relative_to(self._vault)))
         return emitted
