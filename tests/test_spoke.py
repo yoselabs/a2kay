@@ -26,6 +26,8 @@ from tests._spoke_rig import serve_spoke
 if TYPE_CHECKING:
     from pathlib import Path
 
+pytestmark = pytest.mark.net
+
 
 def test_leased_job_writes_and_reads_over_the_spoke(tmp_path: Path) -> None:
     c = build_components("spoke-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")

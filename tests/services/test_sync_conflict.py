@@ -18,6 +18,8 @@ import pytest
 from a2kay.core.typed_errors import SyncConflictError
 from a2kay.services import sync
 
+pytestmark = pytest.mark.git
+
 
 def _git(cwd: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True).stdout

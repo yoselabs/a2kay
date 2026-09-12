@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any
 
+import pytest
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
@@ -29,6 +30,8 @@ from a2kay.serve import build_serve_server
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+pytestmark = pytest.mark.net
 
 
 async def _create(client: Any, id_: str, title: str) -> Any:

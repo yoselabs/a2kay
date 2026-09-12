@@ -18,6 +18,8 @@ from a2kay.core.typed_errors import SyncValidationError
 from a2kay.services import sync
 from a2kay.services.validation import GateViolation
 
+pytestmark = pytest.mark.git
+
 
 def _git(cwd: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True).stdout

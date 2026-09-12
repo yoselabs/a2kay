@@ -287,6 +287,20 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
+# `--strict-markers` with no `markers` declared meant the suite could not be sliced at
+# all: every test ran in one lane, so there was no way to say "skip the 26s model load"
+# or to name the tests a promoted module would have to keep proving against real
+# substrate. The shelf's PROMOTE step requires that lane to travel WITH the promotion
+# (a skip-forbidden real-substrate gate, not a TODO), and a2kay could not express one.
+#
+# Nothing is excluded from the default run: `addopts` carries no `-m`, so `make check`
+# still executes every marked test. These name a slice; they do not carve one out
+# (AGENTS.md §1). Run one with `uv run pytest -m model`, or skip it with `-m "not model"`.
+markers = [
+    "model: loads a real embedding model (~26s for the first). tests/services/search/test_search_index.py",
+    "git: shells out to a real `git` binary — init, commit, a bare remote, push",
+    "net: binds a real loopback TCP port and speaks MCP over it (the spoke rig)",
+]
 
 [tool.coverage.run]
 source = ["src/a2kay"]

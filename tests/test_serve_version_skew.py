@@ -24,6 +24,8 @@ from a2kay.serve_version import ServerVersionSkewError, build_identity, check_at
 if TYPE_CHECKING:
     from pathlib import Path
 
+pytestmark = pytest.mark.net
+
 
 def _bump(identity: str, by: int) -> str:
     """``identity`` with its git commit count shifted by ``by`` (a synthetic build)."""

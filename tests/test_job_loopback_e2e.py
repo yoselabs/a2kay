@@ -21,11 +21,15 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 import a2kay
 from a2kay.app import build_components
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
 from tests._spoke_rig import serve_spoke
+
+pytestmark = pytest.mark.net
 
 _SAMPLE_JOB = Path(a2kay.__file__).parent / "services" / "jobs" / "samples" / "loopback_proof.py"
 

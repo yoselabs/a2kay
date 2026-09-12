@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from a2kay.core.schema import EntityType
 from a2kay.core.uri import statement_uri
 from a2kay.services.search import embed
@@ -12,6 +14,8 @@ from a2kay.services.search.query import _rrf, search
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+pytestmark = pytest.mark.model
 
 
 def _schemas() -> dict[str, EntityType]:

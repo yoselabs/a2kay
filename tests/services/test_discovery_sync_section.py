@@ -6,6 +6,8 @@ import asyncio
 import subprocess
 from typing import TYPE_CHECKING
 
+import pytest
+
 from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core.layout import VaultLayout
 from a2kay.core.write_guard import WriteGuard
@@ -16,6 +18,8 @@ from a2kay.services.ontology_store import OntologyStore
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+pytestmark = pytest.mark.git
 
 
 def _git(cwd: Path, *args: str) -> str:

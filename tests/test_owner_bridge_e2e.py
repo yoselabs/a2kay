@@ -30,6 +30,8 @@ from a2kay.server_token import SERVER_TOKEN_HEADER, resolve_server_token
 if TYPE_CHECKING:
     from pathlib import Path
 
+pytestmark = pytest.mark.net
+
 
 def _client(url: str, token: str | None) -> Client:
     headers = {SERVER_TOKEN_HEADER: token} if token is not None else {}

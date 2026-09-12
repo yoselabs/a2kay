@@ -22,6 +22,8 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any
 
+import pytest
+
 from a2kay.app import build_components
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.scheduler import JobScheduler
@@ -31,6 +33,8 @@ from tests._spoke_rig import serve_spoke
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+pytestmark = pytest.mark.net
 
 # A scheduled job (due immediately: never run) whose ctx create/read/update must
 # funnel back through the core over the spoke. Written inline — it is the e2e's

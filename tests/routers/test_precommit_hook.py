@@ -14,6 +14,8 @@ import stat
 import subprocess
 from typing import TYPE_CHECKING
 
+import pytest
+
 from a2kay.bootstrap.install import install_bootstrap
 from a2kay.cli import precommit
 from a2kay.core.layout import VaultLayout
@@ -24,6 +26,8 @@ from a2kay.services.validation import ValidationService
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+pytestmark = pytest.mark.git
 
 
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
