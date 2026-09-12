@@ -15,7 +15,6 @@ is the right substrate. The high-volume uniform audit log stays in DuckDB and is
 
 from __future__ import annotations
 
-import re
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -24,6 +23,7 @@ from pydantic import BaseModel, ConfigDict, field_validator
 
 from a2kay.core import frontmatter_io
 from a2kay.core.frontmatter_io import Document
+from a2kay.core.slug import slugify
 
 if TYPE_CHECKING:
     import builtins
@@ -38,8 +38,6 @@ if TYPE_CHECKING:
 # smaller, gives the complaint a bounded trail without dragging in unrelated history.
 _TRAIL_WINDOW_SECONDS = 120.0
 _TRAIL_LIMIT = 20
-
-_SLUG_MAX = 48
 
 
 class FeedbackRecord(BaseModel):
@@ -84,12 +82,6 @@ class FeedbackRecord(BaseModel):
     def frontmatter(self) -> dict[str, Any]:
         """The file's frontmatter: every field except `path`, empties dropped."""
         return prune_dict(self.model_dump(mode="json", exclude={"path"}))
-
-
-def _slugify(text: str) -> str:
-    """A short, filesystem-safe slug for the filename (identity is the ts, not this)."""
-    slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
-    return (slug[:_SLUG_MAX].rstrip("-")) or "feedback"
 
 
 class FeedbackStore:
@@ -177,7 +169,7 @@ class FeedbackStore:
     # -- internals ---------------------------------------------------------
 
     def _unique_path(self, directory: Path, ts: datetime, slug_source: str) -> Path:
-        base = f"{ts.strftime('%Y%m%dT%H%M%S')}-{_slugify(slug_source)}"
+        base = f"{ts.strftime('%Y%m%dT%H%M%S')}-{slugify(slug_source, fallback='feedback')}"
         candidate = directory / f"{base}.md"
         suffix = 1
         while candidate.exists():

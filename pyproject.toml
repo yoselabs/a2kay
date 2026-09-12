@@ -19,6 +19,11 @@ dependencies = [
     "pydantic>=2,<3",
     "ruamel.yaml>=0.18,<1",
     "rapidfuzz>=3.10,<4",
+    # Transliteration for `core/slug`: without it a non-Latin title collapses to
+    # nothing and every such note collides on the fallback slug. ISC-licensed and
+    # dependency-free — `python-slugify`'s transliterator is Artistic/GPL-dual,
+    # which is the wrong fit under Apache-2.0.
+    "anyascii>=0.3.2,<1",
     "a2effect",
     "page-tsv",
     # `[documents]`, not bare: convert-md v0.3.0 moved every document engine

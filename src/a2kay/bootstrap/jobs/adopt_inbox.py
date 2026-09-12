@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core import frontmatter_io
+from a2kay.core.slug import slugify
 from a2kay.routers._entity_attachments import (
     _MAX_ATTACHMENT_BYTES,
     _media_type_allowed,
@@ -61,16 +62,6 @@ _SETTLE_SECONDS = 30.0
 # Partial transfers and cloud placeholders. An `.icloud` file is a stub pointing at
 # bytes that have not been downloaded — adopting it would store the stub.
 _SKIP_SUFFIXES = (".part", ".tmp", ".crdownload", ".download", ".icloud")
-
-_SLUG_MAX = 48
-
-
-def _slugify(text: str) -> str:
-    """Lowercase, punctuation-collapsed slug fragment; never empty."""
-    import re  # noqa: PLC0415 — kept local to the sandboxed job
-
-    slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:_SLUG_MAX].strip("-")
-    return slug or "file"
 
 
 def _name_skip_reason(name: str) -> str | None:
@@ -145,7 +136,7 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 �
 
         # Slug carries the digest so it is stable across sweeps and cannot collide
         # with a different file that happens to share a name.
-        slug = f"{digest[:12]}-{_slugify(Path(entry.name).stem)}"
+        slug = f"{digest[:12]}-{slugify(Path(entry.name).stem, fallback='file')}"
         ctx.create(
             type_="inbox_file",
             slug=slug,

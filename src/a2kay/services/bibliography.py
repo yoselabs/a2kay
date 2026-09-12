@@ -38,6 +38,10 @@ from urllib.parse import urlsplit, urlunsplit
 from lean_wire import prune_dict
 from pydantic import BaseModel, SerializerFunctionWrapHandler, model_serializer
 
+# Re-exported: `slugify` was defined here and callers import it from this module.
+# It is one convention for the whole repo now (`core/slug`), not this module's own.
+from a2kay.core.slug import slugify
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -53,7 +57,6 @@ _FIELD = re.compile(r"^\s*[-*]\s+\*\*(?P<key>[^:*]+):?\*\*:?\s*(?P<value>.*?)\s*
 # the author added by hand, not part of the date.
 _TRAILING_PAREN = re.compile(r"\s*\([^)]*\)\s*$")
 
-_SLUG_MAX = 48
 _ID_HASH_CHARS = 8
 
 
@@ -99,12 +102,6 @@ class SharedCitation:
     def origin(self) -> str:
         """The citation's host, which is what `source.origin` means in practice."""
         return urlsplit(self.url).netloc.removeprefix("www.")
-
-
-def slugify(text: str) -> str:
-    """Lowercase, hyphenated, ASCII-ish — the vault's filename convention."""
-    cleaned = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
-    return (cleaned[:_SLUG_MAX].rstrip("-") or "untitled").strip("-")
 
 
 def normalize_url(raw: str) -> str:

@@ -17,8 +17,14 @@ from typing import Any
 from pydantic import BaseModel, Field
 from ruamel.yaml import YAML
 
+from a2kay.core.slug import slugify
+
 _yaml = YAML(typ="safe")
 _yaml.default_flow_style = False
+
+#: Longer than the vault default: a manifest entry is named after a whole source
+#: PATH, and 48 characters cuts most of them before the filename.
+_STEM_MAX = 60
 
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _REQUIRED_FIELDS = ("source_path", "source_hash", "target_kind", "clean_body", "action")
@@ -36,7 +42,7 @@ def entry_slug(source_path: str) -> str:
     The source_path is the identity; the slug only names the file. A short hash
     suffix disambiguates two source paths that sanitize to the same stem.
     """
-    stem = re.sub(r"[^A-Za-z0-9]+", "-", source_path).strip("-").lower()[:60]
+    stem = slugify(source_path, max_length=_STEM_MAX, fallback="")
     suffix = hashlib.sha256(source_path.encode("utf-8")).hexdigest()[:8]
     return f"{stem}-{suffix}" if stem else suffix
 
