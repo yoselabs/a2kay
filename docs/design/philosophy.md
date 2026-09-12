@@ -137,7 +137,7 @@ knowledge must be reachable from work that lives elsewhere.
 
 ```
   Does the surface have a filesystem?
-   ├─ YES (Claude Code): open your WORKSPACE (the Northwind repo, the deck).
+   ├─ YES (Claude Code): open your WORKSPACE (a client repo, a deck).
    │        a2kay rides as an attached MCP server — knowledge on tap.
    │        "Open the vault folder" = rare maintenance mode only.
    │
@@ -164,8 +164,8 @@ remote-exposure is a load-bearing item, not a nicety.
 
 ## 7. Deployment stance
 
-- **Multi-instance, single-writer-ish per instance.** You, Robin, friends, the
-  public, Northwind (~30 people) = separate deployments. One human per vault, plus
+- **Multi-instance, single-writer-ish per instance.** You, a partner, friends, the
+  public, a client team (~30 people) = separate deployments. One human per vault, plus
   the vault's own jobs/watcher.
 - **The concurrency machinery is therefore justified — but by
   job-vs-human-vs-watcher *inside one vault*, not by multiple users.** `if_version`,
@@ -176,7 +176,7 @@ remote-exposure is a load-bearing item, not a nicety.
   because of jobs + watcher + Obsidian.)
 - **a2kay as a productizable pattern.** It is the reference implementation of
   "typed, files-canonical, MCP-native knowledge/workflow server" — reusable for
-  P125 (public release) and for the Northwind Account Assistant substrate. So it
+  a public release and for a client-facing account-assistant substrate. So it
   earns its keep even if personal use stays modest.
 
 ---
