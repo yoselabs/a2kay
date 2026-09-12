@@ -41,6 +41,7 @@ from typing import TYPE_CHECKING, Any, cast
 from a2kay.core import file_pattern as fp
 from a2kay.core import frontmatter_io, version
 from a2kay.core.basis import KNOWN_STRENGTHS
+from a2kay.core.coerce import opt_str, str_seq
 from a2kay.core.links import canonical_id, iter_body_wikilinks
 from a2kay.core.uri import STATEMENT_TYPE, EntityURI
 from a2kay.services.graph_edge_rules import emit_relation_edge, wikilink_anchor
@@ -211,11 +212,7 @@ def _identity_keys(fm: dict[str, Any]) -> tuple[str | None, tuple[str, ...]]:
 
     Read by presence, so they work on any kind that happens to carry them.
     """
-    raw_legal = fm.get("legal_name")
-    legal_name = str(raw_legal) if raw_legal not in (None, "") else None
-    raw_aliases = fm.get("aliases")
-    alias_list: Sequence[object] = cast("Sequence[object]", raw_aliases) if isinstance(raw_aliases, list) else ()
-    return legal_name, tuple(str(a) for a in alias_list if a not in (None, ""))
+    return opt_str(fm.get("legal_name")), str_seq(fm.get("aliases"))
 
 
 def index_vault(
@@ -263,8 +260,7 @@ def index_vault(
         # Project the frontmatter projection_status into the node row (attachment-
         # projection D-2): the files-canonical status becomes the queryable queue
         # column. Absent → NULL (not projecting).
-        raw_status = doc.frontmatter.get("projection_status")
-        projection_status = str(raw_status) if raw_status not in (None, "") else None
+        projection_status = opt_str(doc.frontmatter.get("projection_status"))
         legal_name, aliases = _identity_keys(doc.frontmatter)
         schema = schemas.get(type_)
         content_hash = version.compute_version(doc)

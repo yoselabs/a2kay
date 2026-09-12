@@ -12,11 +12,12 @@ the table from the shared vault walk.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from duckdb_sidecar import connect
 
 from a2kay.core import frontmatter_io
+from a2kay.core.coerce import opt_str, str_seq
 from a2kay.core.typed_errors import SearchAssetMissingError
 from a2kay.core.uri import STATEMENT_TYPE
 from a2kay.services.graph_indexer import _entity_uri, _id_for, _identify_type, iter_indexable
@@ -25,7 +26,6 @@ from a2kay.services.search import embed
 from a2kay.services.search.chunk import chunk_markdown
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
     from pathlib import Path
 
     import duckdb
@@ -255,10 +255,9 @@ def _frontmatter_chunk_rows(
     rows: list[tuple[str | None, str | None, str, int, str]] = []
     if schema is not None and schema.supports_statements:
         rows.extend((spec.uri, STATEMENT_TYPE, rel, 1, spec.content) for spec in statement_specs(node_uri, fm))
-    title = fm.get("title")
-    raw_aliases = fm.get("aliases")
-    aliases = [str(a) for a in cast("Sequence[object]", raw_aliases) if a not in (None, "")] if isinstance(raw_aliases, list) else []
-    identity_text = "\n".join([str(title), *aliases]) if title not in (None, "") else "\n".join(aliases)
+    title = opt_str(fm.get("title"))
+    aliases = str_seq(fm.get("aliases"))
+    identity_text = "\n".join([title, *aliases] if title is not None else aliases)
     if identity_text.strip():
         rows.append((node_uri, type_, rel, 1, identity_text))
     return rows

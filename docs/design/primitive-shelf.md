@@ -36,6 +36,7 @@ a2kay imports them like any other dependency. The `import` column is what a call
 | `atomic-write` | `from atomic_io import atomic_write_text` | partial writes / crash-torn files (tempfile → fsync → `os.replace`) | `core/frontmatter_io.py:write` · `services/ontology_store.py:_persist` |
 | `DuckDBSidecar` | `from duckdb_sidecar import connect` | DuckDB connect boilerplate (target normalize · mkdir parent · `":memory:"` passthrough) | `services/graph_store.py:open` · `services/audit_store.py:open` · `services/search/index.py:open` · `services/jobs/history.py:open` |
 | `managed-region` | `from managed_region import replace_region` | idempotent, prose-preserving machine-owned block between markers (direnv/terraform pattern) | `services/projection.py:replace_region` |
+| `frontmatter-coerce` | `from a2kay.core.coerce import opt_str, str_seq` | a malformed frontmatter value taking down a whole-vault walk — it is dropped, never raised | `services/graph_indexer.py:_identity_keys` (×2) · `services/graph_indexer.py:index_vault` · `services/search/index.py:_identity_rows` (×2) |
 
 `atomic-write` was **born now** (bug ① — `ontology_store._persist` truncated a type definition on a
 mid-write crash) and has since reached 2 confirmed sites. `DuckDBSidecar` was promoted from the
