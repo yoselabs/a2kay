@@ -152,7 +152,10 @@ is forward work, and it clusters into three tracks:
   FastMCP tool-result envelope. Do it in the a2kit dev context. Safety (1 MiB
   ceiling + resource_link) is fully met without it; the hint is a display nicety.
 
-- **a2kit app-declared default `internal_uds`** (substrate, from serve-runs-jobs).
+- **~~a2kit app-declared default `internal_uds`~~ — MOOT** (2026-09-11). a2kit is gone
+  (`fastmcp-native-composition`); a2kay binds the spoke itself, so there is no
+  substrate affordance left to ask for. Original item below for context.
+  (substrate, from serve-runs-jobs).
   a2kit's `internal_uds` is a serve-invocation flag only — no App/runtime field is
   read as a default. So the shipped Docker image enables the job runtime via the
   CMD `--internal-uds`, but a bare local `a2kay serve` still needs the flag. Clean
@@ -161,8 +164,12 @@ is forward work, and it clusters into three tracks:
   service requires it. Then `a2kay serve` runs a2kay's jobs flag-free everywhere.
   Do it in the a2kit dev context.
 
-- **Local operator sessions run jobs-inert** (found 2026-07-10, researches-remediation
-  pilot). The `.claude.json` MCP entry launches `a2kay serve --transport stdio
+- **~~Local operator sessions run jobs-inert~~ — DONE** (resolved by
+  `fastmcp-native-composition`, confirmed 2026-09-11). `serve()` now passes
+  `enable_spoke=True` unconditionally and the internal spoke binds its own ephemeral
+  loopback port, so there is no `--internal-uds` flag left to forget: jobs and
+  projection run on a plain `a2kay serve`. Original finding below for context.
+  (found 2026-07-10, researches-remediation pilot). The `.claude.json` MCP entry launches `a2kay serve --transport stdio
   --no-code-mode` with no `--internal-uds`, so the job-trigger service is inert:
   `artifact.created/updated` never fires `project-attachment`, and entities sit at
   `projection_status: pending` forever in interactive sessions. Until the a2kit
