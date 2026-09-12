@@ -51,10 +51,13 @@ def open_stores_or_conflict(open_stores: Callable[[], T], *, vault: Path) -> T:
     except duckdb.IOException as exc:
         if _LOCK_SIGNATURE not in str(exc):
             raise
-        raise OwnerConflictError(
+        msg = (
             f"a2kay is already serving vault {vault} in another session "
             "(that process holds the write lock). Only one session per vault is "
-            "supported until multi-session (local-owner) serving lands.",
+            "supported until multi-session (local-owner) serving lands."
+        )
+        raise OwnerConflictError(
+            msg,
             hint="Close the other a2kay session, or wait for it to exit, then retry.",
             details={"reason": "owner_conflict", "vault": str(vault)},
             cause=exc,

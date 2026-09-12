@@ -32,7 +32,8 @@ def _wire_props(tmp_path: Path, tool_name: str) -> set[str]:
             for t in await client.list_tools():
                 if t.name == tool_name:
                     return set(t.inputSchema.get("properties", {}))
-        raise AssertionError(f"no such MCP tool: {tool_name}")
+        msg = f"no such MCP tool: {tool_name}"
+        raise AssertionError(msg)
 
     return asyncio.run(_run())
 

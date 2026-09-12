@@ -51,7 +51,8 @@ def test_open_stores_or_conflict_passes_through_unrelated_failure() -> None:
     """Spec scenario: an unrelated startup failure keeps its own real error."""
 
     def opener() -> None:
-        raise duckdb.IOException("IO Error: file is corrupt")
+        msg = "IO Error: file is corrupt"
+        raise duckdb.IOException(msg)
 
     with pytest.raises(duckdb.IOException) as ei:
         open_stores_or_conflict(opener, vault=Path("/vault"))

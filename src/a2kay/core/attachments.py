@@ -48,11 +48,13 @@ def parse_attachment_uri(uri: str) -> tuple[str, str, str]:
     Raises ``ValidationError`` (``invalid_resource_uri``) for a wrong scheme or a
     path that is not exactly ``type/id/name`` — the guard runs before any lookup."""
     if not uri.startswith(_ATTACHMENT_URI_SCHEME):
-        raise ValidationError(f"invalid_resource_uri: {uri!r}", details={"reason": "invalid_resource_uri"})
+        msg = f"invalid_resource_uri: {uri!r}"
+        raise ValidationError(msg, details={"reason": "invalid_resource_uri"})
     rest = uri[len(_ATTACHMENT_URI_SCHEME) :]
     parts = rest.split("/")
     if len(parts) != 3 or not all(parts):
-        raise ValidationError(f"invalid_resource_uri: {uri!r}", details={"reason": "invalid_resource_uri"})
+        msg = f"invalid_resource_uri: {uri!r}"
+        raise ValidationError(msg, details={"reason": "invalid_resource_uri"})
     type_, id_, name = parts
     return type_, id_, name
 
@@ -66,15 +68,18 @@ def safe_attachment_name(name: str) -> str:
     basename otherwise.
     """
     if not name or name in {".", ".."}:
-        raise ValidationError(f"invalid_attachment_name: {name!r}", details={"reason": "invalid_attachment_name"})
+        msg = f"invalid_attachment_name: {name!r}"
+        raise ValidationError(msg, details={"reason": "invalid_attachment_name"})
     # Any separator (``/`` on posix, ``\`` on Windows, or the platform sep) makes
     # this a path, not a name. Reject rather than silently taking the basename, so
     # a caller's intent to write elsewhere is refused loudly.
     if "/" in name or "\\" in name or os.sep in name or (os.altsep and os.altsep in name):
-        raise ValidationError(f"invalid_attachment_name: {name!r}", details={"reason": "invalid_attachment_name"})
+        msg = f"invalid_attachment_name: {name!r}"
+        raise ValidationError(msg, details={"reason": "invalid_attachment_name"})
     base = Path(name).name
     if not base or base in {".", ".."}:
-        raise ValidationError(f"invalid_attachment_name: {name!r}", details={"reason": "invalid_attachment_name"})
+        msg = f"invalid_attachment_name: {name!r}"
+        raise ValidationError(msg, details={"reason": "invalid_attachment_name"})
     return base
 
 
@@ -106,8 +111,9 @@ def resolve_within(root: Path, ref: str | Path) -> Path:
     candidate = Path(ref)
     resolved = (candidate if candidate.is_absolute() else (root_resolved / candidate)).resolve()
     if not resolved.is_relative_to(root_resolved):
+        msg = f"attachment_out_of_bounds: {ref!r} escapes {root_resolved}"
         raise ValidationError(
-            f"attachment_out_of_bounds: {ref!r} escapes {root_resolved}",
+            msg,
             details={"reason": "attachment_out_of_bounds"},
         )
     return resolved

@@ -19,8 +19,9 @@ from a2kay.core.typed_errors import OwnerConflictError
 
 def test_cli_refuses_on_owner_conflict(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     def _raise(*_a: object, **_k: object) -> None:
+        msg = "a2kay is already serving vault /v in another session."
         raise OwnerConflictError(
-            "a2kay is already serving vault /v in another session.",
+            msg,
             details={"reason": "owner_conflict", "vault": "/v"},
         )
 
@@ -38,7 +39,8 @@ def test_cli_does_not_swallow_unrelated_errors(monkeypatch: pytest.MonkeyPatch) 
     """A non-conflict startup failure keeps its real error, not a clean exit."""
 
     def _raise(*_a: object, **_k: object) -> None:
-        raise RuntimeError("some unrelated boot failure")
+        msg = "some unrelated boot failure"
+        raise RuntimeError(msg)
 
     monkeypatch.setattr(verbs, "build_components", _raise)
 

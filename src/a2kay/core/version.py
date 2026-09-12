@@ -141,8 +141,9 @@ def write_with_precondition(
     intended = merge(current)
     cpath = conflict_path(path, who=who, when_iso=when_iso)
     frontmatter_io.write(cpath, intended)
+    msg = f"version conflict on {path.name}"
     raise VersionConflictError(
-        f"version conflict on {path.name}",
+        msg,
         retryable=True,
         hint="re-read the entity and retry with the fresh version, or pass force=true",
         details={

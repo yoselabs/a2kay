@@ -68,7 +68,8 @@ def _resolve_uv(uv: str | None) -> str:
     """An absolute ``uv`` path — launchd runs with a minimal PATH, so a bare name fails."""
     resolved = uv or shutil.which("uv")
     if resolved is None:
-        raise RuntimeError("uv not found on PATH — install uv or pass --uv <path>")
+        msg = "uv not found on PATH — install uv or pass --uv <path>"
+        raise RuntimeError(msg)
     return resolved
 
 

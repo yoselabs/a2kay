@@ -108,14 +108,16 @@ class AttachmentHelpers:
         """
         src = Path(file_path)
         if not src.is_file():
+            msg = f"attachment_not_a_file: {file_path}"
             raise ValidationError(
-                f"attachment_not_a_file: {file_path}",
+                msg,
                 details={"reason": "attachment_not_a_file"},
             )
         size = src.stat().st_size
         if size > _MAX_ATTACHMENT_BYTES:
+            msg = f"attachment_too_large: {size} > {_MAX_ATTACHMENT_BYTES}"
             raise ValidationError(
-                f"attachment_too_large: {size} > {_MAX_ATTACHMENT_BYTES}",
+                msg,
                 details={"reason": "attachment_too_large"},
             )
         return src.read_bytes(), src.name
@@ -141,14 +143,16 @@ class AttachmentHelpers:
         """
         name = att.safe_attachment_name(attachment_name)
         if len(file) > _MAX_ATTACHMENT_BYTES:
+            msg = f"attachment_too_large: {len(file)} > {_MAX_ATTACHMENT_BYTES}"
             raise ValidationError(
-                f"attachment_too_large: {len(file)} > {_MAX_ATTACHMENT_BYTES}",
+                msg,
                 details={"reason": "attachment_too_large"},
             )
         resolved_media_type = _resolve_media_type(name, media_type)
         if not _media_type_allowed(resolved_media_type):
+            msg = f"attachment_type_not_allowed: {resolved_media_type}"
             raise ValidationError(
-                f"attachment_type_not_allowed: {resolved_media_type}",
+                msg,
                 details={"reason": "attachment_type_not_allowed"},
             )
         store_dir = self._attachments_dir(entity_path)
@@ -202,15 +206,18 @@ class AttachmentHelpers:
             candidates.append((Path(legacy_ref).name, legacy_abs, None))
 
         if not candidates:
-            raise NoAttachmentError(f"no_attachment: {type_}/{id_}", details={"reason": "no_attachment"})
+            msg = f"no_attachment: {type_}/{id_}"
+            raise NoAttachmentError(msg, details={"reason": "no_attachment"})
         if name is not None:
             for cand in candidates:
                 if cand[0] == name:
                     return cand
-            raise NoAttachmentError(f"no_attachment: {type_}/{id_} name={name!r}", details={"reason": "no_attachment"})
+            msg = f"no_attachment: {type_}/{id_} name={name!r}"
+            raise NoAttachmentError(msg, details={"reason": "no_attachment"})
         if len(candidates) > 1:
+            msg = f"ambiguous_attachment: {type_}/{id_} has {len(candidates)} attachments"
             raise ValidationError(
-                f"ambiguous_attachment: {type_}/{id_} has {len(candidates)} attachments",
+                msg,
                 details={"reason": "ambiguous_attachment"},
             )
         return candidates[0]
@@ -228,7 +235,8 @@ class AttachmentHelpers:
         chosen_name, ref, media_type = self._select_attachment(type_, id_, doc, path, name)
         bin_path = att.resolve_within(self._vault, ref)
         if not bin_path.is_file():
-            raise NotFoundError(f"attachment binary missing: {ref}")
+            msg = f"attachment binary missing: {ref}"
+            raise NotFoundError(msg)
         return chosen_name, bin_path, media_type, att.attachment_uri(type_, id_, chosen_name), self._stored_size(doc, chosen_name)
 
     @staticmethod
@@ -261,8 +269,9 @@ class AttachmentHelpers:
         """
         size = bin_path.stat().st_size
         if size > WIRE_BYTES_LIMIT:
+            msg = f"attachment_too_large_for_wire: {size} > {WIRE_BYTES_LIMIT}"
             raise AttachmentTooLargeError(
-                f"attachment_too_large_for_wire: {size} > {WIRE_BYTES_LIMIT}",
+                msg,
                 details={
                     "reason": "attachment_too_large_for_wire",
                     "size": size,

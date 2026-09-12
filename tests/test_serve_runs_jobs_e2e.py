@@ -113,7 +113,8 @@ def test_untrusted_vault_runs_the_scheduler_but_executes_nothing(tmp_path: Path)
     # The job was dispatched but refused before spawning: no project, no history row.
     with contextlib.suppress(NotFoundError):
         asyncio.run(components.entity_router.read(type_="project", id_="787"))
-        raise AssertionError("untrusted vault executed a job — trust gate breached")
+        msg = "untrusted vault executed a job — trust gate breached"
+        raise AssertionError(msg)
     history = RunHistoryStore.open(layout.runs_db)
     row = history.last("serve-proof")
     history.close()

@@ -34,7 +34,8 @@ def test_loopback_mode_builds_loopbackctx_without_opening_stores(tmp_path: Path,
 
     # Fail loudly if the harness ever opens the stores in loopback mode.
     def _boom(*_a: Any, **_k: Any) -> Any:
-        raise AssertionError("build_components must NOT be called in loopback mode")
+        msg = "build_components must NOT be called in loopback mode"
+        raise AssertionError(msg)
 
     monkeypatch.setattr(app_mod, "build_components", _boom)
 

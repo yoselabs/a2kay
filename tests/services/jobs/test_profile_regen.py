@@ -63,7 +63,8 @@ class _FakeCtx:
 
     def read(self, *, type_: str, id_: str) -> _Read:
         if self._kernel is None:
-            raise NotFoundError("profile kernel not found")
+            msg = "profile kernel not found"
+            raise NotFoundError(msg)
         return _Read(self._kernel)
 
     def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> _Page:

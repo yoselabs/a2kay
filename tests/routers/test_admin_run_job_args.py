@@ -63,4 +63,5 @@ def test_run_job_still_cli_only(tmp_path: Path) -> None:
             assert "mcp" not in d.expose, "run_job must not be on the MCP agent surface"
             assert "api" not in d.expose, "run_job must not be on the HTTP API surface"
             return
-    raise AssertionError("run_job verb not found")
+    msg = "run_job verb not found"
+    raise AssertionError(msg)

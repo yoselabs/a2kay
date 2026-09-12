@@ -49,7 +49,8 @@ def bind_loopback(host: str = LOOPBACK, port: int = 0) -> socket.socket:
         sock.bind((host, port))
     except OSError as exc:
         sock.close()
-        raise NetTransportError(f"cannot bind TCP at {host}:{port}: {exc}") from exc
+        msg = f"cannot bind TCP at {host}:{port}: {exc}"
+        raise NetTransportError(msg) from exc
     sock.listen(16)
     return sock
 
@@ -87,7 +88,8 @@ async def serve_over_tcp(app: Any, *, host: str = LOOPBACK, port: int = 0) -> As
         while not server.started:
             if task.done():
                 task.result()  # surface a startup failure instead of hanging
-                raise NetTransportError("TCP server exited during startup")
+                msg = "TCP server exited during startup"
+                raise NetTransportError(msg)
             await asyncio.sleep(0.02)
         yield f"http://{host}:{bound_port}{MCP_PATH}"
     finally:

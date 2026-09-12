@@ -43,7 +43,8 @@ def test_interrupted_persist_leaves_prior_definition_intact(tmp_path: Path, monk
     assert before.strip()  # sanity: a real definition is on disk
 
     def boom(_schema: EntityType) -> dict:
-        raise RuntimeError("render failed")
+        msg = "render failed"
+        raise RuntimeError(msg)
 
     monkeypatch.setattr("a2kay.services.ontology_store._to_yaml", boom)
     with pytest.raises(RuntimeError, match="render failed"):

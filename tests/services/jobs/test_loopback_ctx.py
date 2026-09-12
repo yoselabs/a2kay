@@ -175,7 +175,8 @@ def test_llm_absent_raises_no_provider() -> None:
         _ = ctx.llm
     except NoProviderError:
         return
-    raise AssertionError("expected NoProviderError when no llm was wired")
+    msg = "expected NoProviderError when no llm was wired"
+    raise AssertionError(msg)
 
 
 def test_list_rehydrates_a_page_so_dot_items_is_the_list() -> None:

@@ -30,7 +30,8 @@ class _Stub:
     @audited("entity.read")
     def read_missing(self, *, type_: str, id_: str) -> dict[str, Any]:
         del type_
-        raise NotFoundError(f"missing {id_}")
+        msg = f"missing {id_}"
+        raise NotFoundError(msg)
 
 
 def _emitter() -> tuple[AuditEmitter, AuditStore]:
@@ -133,7 +134,8 @@ def test_validation_error_kind_propagates() -> None:
         @audited("entity.create")
         def create(self, *, type_: str) -> Any:
             del type_
-            raise ValidationError("block")
+            msg = "block"
+            raise ValidationError(msg)
 
     with pytest.raises(ValidationError):
         _BlockStub(em).create(type_="project")

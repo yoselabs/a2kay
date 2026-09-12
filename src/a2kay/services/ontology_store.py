@@ -48,8 +48,9 @@ def require_type(schemas: dict[str, EntityType], type_: str) -> EntityType:
     """
     schema = schemas.get(type_)
     if schema is None:
+        msg = f"unknown_type: {type_}"
         raise UnknownTypeError(
-            f"unknown_type: {type_}",
+            msg,
             details={"reason": "unknown_type", "type": type_, "registered": sorted(schemas)},
         )
     return schema
@@ -217,7 +218,8 @@ class OntologyStore:
         if not candidate.is_absolute():
             candidate = self._dir.parent / "templates" / schema.template
         if not candidate.exists():
-            raise TemplateMissingError(f"template not found for type {schema.name!r}: {candidate}")
+            msg = f"template not found for type {schema.name!r}: {candidate}"
+            raise TemplateMissingError(msg)
 
 
 # --- YAML <-> dataclass codec ------------------------------------------------

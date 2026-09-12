@@ -59,7 +59,8 @@ def _find(layout: VaultLayout, name: str) -> JobRecord:
     for record in discover(layout.jobs_dir):
         if record.path.stem == name or (record.meta and record.meta.name == name):
             return record
-    raise JobError(f"job not found: {name}", retryable=False, hint="see `a2kay admin list_jobs`")
+    msg = f"job not found: {name}"
+    raise JobError(msg, retryable=False, hint="see `a2kay admin list_jobs`")
 
 
 def resolve_trusted_record(layout: VaultLayout, name: str) -> JobRecord:
@@ -70,14 +71,16 @@ def resolve_trusted_record(layout: VaultLayout, name: str) -> JobRecord:
     """
     trust = TrustStore(layout.trust_path)
     if not trust.is_trusted(layout.vault_root, layout.jobs_dir):
+        msg = f"vault not trusted for jobs: {layout.vault_root}"
         raise TrustRequiredError(
-            f"vault not trusted for jobs: {layout.vault_root}",
+            msg,
             retryable=False,
             hint="review the jobs, then run `a2kay admin trust_vault`",
         )
     record = _find(layout, name)
     if not record.valid or record.meta is None:
-        raise JobError(f"job invalid: {record.reason}", retryable=False)
+        msg = f"job invalid: {record.reason}"
+        raise JobError(msg, retryable=False)
     return record
 
 
@@ -91,22 +94,25 @@ def _validate_args(args: dict[str, Any] | None) -> str | None:
     if args is None:
         return None
     if not isinstance(args, dict):
+        msg = f"job args must be a JSON object, got {type(args).__name__}"
         raise ValidationError(
-            f"job args must be a JSON object, got {type(args).__name__}",
+            msg,
             retryable=False,
             details={"reason": "job_args_invalid"},
         )
     try:
         encoded = json.dumps(args)
     except (TypeError, ValueError) as exc:
+        msg = "job args are not JSON-serializable"
         raise ValidationError(
-            "job args are not JSON-serializable",
+            msg,
             retryable=False,
             details={"reason": "job_args_invalid"},
         ) from exc
     if len(encoded.encode("utf-8")) > _MAX_ARGS_BYTES:
+        msg = f"job args exceed the {_MAX_ARGS_BYTES}-byte cap"
         raise ValidationError(
-            f"job args exceed the {_MAX_ARGS_BYTES}-byte cap",
+            msg,
             retryable=False,
             details={"reason": "job_args_invalid"},
         )

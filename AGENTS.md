@@ -6,16 +6,28 @@ A task is **done** only when the full quality gate passes across the **entire
 codebase** — not just the files the task touched:
 
 ```bash
-make check    # ruff check + ruff format --check + pyrefly + a2lint + pytest
+make check    # guard preset lint typecheck archlint spell deps test
 ```
 
-All five must be green over all of `src/` and `tests/`:
+The shelf's gate (resolution 0004 — its `pyproject.toml` IS the linter preset)
+plus a2kay's own `archlint`. All of it must be green over all of `src/` and
+`tests/`:
 
-1. `ruff check src tests` — lint, zero errors.
-2. `ruff format --check src tests` — every file formatted.
-3. `pyrefly check` — types clean.
-4. `a2lint` — a2kit's architectural lint (static + rego + runtime).
-5. `pytest` — full suite green.
+1. `guard` — no committed local shelf source (`[tool.uv.sources]` `path=`).
+2. `preset` — this repo's ruff/pyrefly config still matches the shelf's, or
+   declares every difference with its reason in `[tool.shelf-preset]`.
+3. `ruff check src tests` — lint, zero errors.
+4. `ruff format --check src tests` — every file formatted.
+5. `pyrefly check` — types clean.
+6. `lint-imports` — the import-layering contracts in `[tool.importlinter]`.
+7. `codespell` — typos in code, docstrings, specs and docs.
+8. `deptry` — no declared-but-unused or used-but-undeclared dependency.
+9. `pytest` — full suite green.
+
+A commit hook runs the fast half of this (ruff over the staged Python, plus the
+preset check when `pyproject.toml` is staged). The hook is feedback; **the gate
+is the enforcement** — a hook is per-clone and anything claiming `core.hooksPath`
+can disable it silently.
 
 **No carve-outs.** "Pre-existing drift", "unrelated file", "that's a separate
 change", or "only my files are clean" do **not** satisfy Done. If `make check`

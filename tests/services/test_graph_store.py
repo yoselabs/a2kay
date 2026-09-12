@@ -219,7 +219,8 @@ def test_transaction_rolls_back_on_error() -> None:
         try:
             with store.transaction():
                 store.upsert_node(Node(uri="kay://entity/note/n2", type="note", id="n2"))
-                raise RuntimeError("boom")
+                msg = "boom"
+                raise RuntimeError(msg)
         except RuntimeError:
             pass
         assert store.get_node("kay://entity/note/n2") is None

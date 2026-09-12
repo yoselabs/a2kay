@@ -95,7 +95,8 @@ def test_start_success_transitions_to_up() -> None:
 
 def test_spawn_failure_settles_down_without_raising() -> None:
     def boom() -> FakeProc:
-        raise OSError("no exec")
+        msg = "no exec"
+        raise OSError(msg)
 
     d = OwnerDaemon(
         instance="default",

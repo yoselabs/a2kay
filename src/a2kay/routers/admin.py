@@ -343,7 +343,8 @@ class AdminRouter(verb.Router):
     async def profile_get(self) -> ProfileResult:
         path = self._layout.vault_root / "Profile" / "me.md"
         if not path.exists():
-            raise NotFoundError("profile kernel not found: Profile/me.md")
+            msg = "profile kernel not found: Profile/me.md"
+            raise NotFoundError(msg)
         doc = frontmatter_io.read(path)
         return ProfileResult(frontmatter=doc.frontmatter, body=doc.body)
 

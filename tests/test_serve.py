@@ -152,7 +152,8 @@ def test_sse_writer_noise_filter_drops_only_the_benign_close_race() -> None:
     assert f.filter(benign) is False  # the benign close race is suppressed
 
     try:
-        raise RuntimeError("boom")
+        msg = "boom"
+        raise RuntimeError(msg)
     except RuntimeError as exc:
         real = _sse_record("Error in standalone SSE writer", exc)  # same msg, real cause
     assert f.filter(real) is True  # a non-benign cause is never hidden

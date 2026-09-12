@@ -208,7 +208,8 @@ class MetaRouter(verb.Router):
         write does not re-index or publish a change event.
         """
         if self._feedback is None:  # unwired unit context — nothing to persist
-            raise RuntimeError("feedback store is not wired on this MetaRouter")
+            msg = "feedback store is not wired on this MetaRouter"
+            raise RuntimeError(msg)
         record = self._feedback.write(
             situation=situation,
             friction=friction,

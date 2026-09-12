@@ -18,9 +18,6 @@ dependencies = [
     "duckdb>=1.1,<2",
     "pydantic>=2,<3",
     "ruamel.yaml>=0.18,<1",
-    "python-frontmatter>=1.1,<2",
-    "httpx>=0.27,<1",
-    "typer>=0.25,<1",
     "rapidfuzz>=3.10,<4",
     "a2effect",
     "page-tsv",
@@ -72,6 +69,10 @@ dev = [
     # enforces a2kay's own layering (core < services < routers < app). See
     # `[tool.importlinter]`.
     "import-linter>=2.0,<3",
+    # The shelf's gate, adopted whole: a typo in a docstring is a typo in the docs,
+    # and a dependency nobody imports is one nobody maintains.
+    "codespell>=2.3,<3",
+    "deptry>=0.20,<1",
     # Fixture builders, declared explicitly. `tests/routers/test_entity_attachments.py`
     # writes real .xlsx/.docx/.pptx to exercise the projection path; it used to reach
     # these through convert-md's transitive closure, which silently stopped delivering
@@ -114,6 +115,34 @@ duckdb-sidecar = { git = "https://github.com/yoselabs/shelf", subdirectory = "pa
 managed-region = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/managed-region", tag = "managed-region-v0.1.0" }
 llm-wobble = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/llm-wobble", tag = "llm-wobble-v0.5.0" }
 
+# ── shelf preset — declared differences from the shared reference ─────────────
+# The shelf's `pyproject.toml` IS the linter preset (resolution 0004). `make lint`
+# runs the shelf's `tools/preset_drift.py`, which fails on any difference from it that
+# is not listed here. An empty list means "identical". Every entry needs a reason:
+# divergence is a local choice made on purpose, and an undocumented one is how ten
+# repos ended up with ten rule sets.
+[tool.shelf-preset]
+ruff-select-omitted = []
+ruff-select-extra = []
+ruff-ignore-omitted = []
+ruff-ignore-extra = []
+pyrefly-errors-omitted = []
+# Reflective verb dispatch (cli/verbs.py, verb_derivation.py, fastmcp_server.py,
+# services/jobs/spoke_client.py) walks a router's verbs and calls them by name, so the
+# argument genuinely has no static type. a2kay enforces these two kinds and exempts
+# those four files; the shelf has no such surface and does not enable them.
+pyrefly-errors-extra = ["unknown-argument-type", "unknown-variable-type"]
+# Scanned rather than enforced, with the findings recorded at [tool.pyrefly.errors].
+pyrefly-errors-disabled = ["implicit-bool", "unused-call-result"]
+# a2kay-98d — the shelf typechecks its tests; a2kay's read 207 errors at that bar.
+pyrefly-includes-omitted = ["tests"]
+# import-linter contracts (the layer DAG, spine isolation). No shelf equivalent: the
+# shelf's architectural rules are authored in Rego.
+make-targets-extra = ["archlint", "app", "clean", "dev", "fixture-vault"]
+# The shelf's own: `catalog`/`advisory` maintain its ledger, `bootstrap-verify`
+# onboards consumers, `sync`/`test-browser` serve packages a2kay does not have.
+make-targets-omitted = ["catalog", "advisory", "bootstrap-verify", "sync", "test-browser"]
+
 [tool.ruff]
 target-version = "py311"
 line-length = 140
@@ -122,13 +151,15 @@ output-format = "concise"
 [tool.ruff.lint]
 select = [
     # The shelf's reference preset (its pyproject IS the preset — resolution 0004),
-    # adopted 2026-09-12. Two families are deliberately NOT taken; see `ignore` below.
+    # adopted 2026-09-12, whole. `tools/preset_drift.py` fails the gate on any
+    # difference from it that is not declared in `[tool.shelf-preset]` below.
     # correctness & the core
     "F",    # pyflakes — real bugs (undefined names, unused imports)
     "E", "W",  # pycodestyle
     "PLC", "PLE", "PLR", "PLW",  # pylint — the useful quarter of it
     "B",    # bugbear — likely-wrong constructs
     "BLE",  # no blind `except:` / `except Exception` swallowing
+    "EM",   # the exception message lives in a variable, not inline in `raise`
     "TRY",  # tryceratops — exception antipatterns
     "RSE",  # raise — no needless parens on re-raise
     "RET",  # return-branch hygiene
@@ -163,6 +194,9 @@ select = [
     "FBT",  # no boolean-trap positional args
     "ISC",  # implicit string concat (ISC001 off — formatter owns it)
     # docs & rot
+    # `D` (pydocstyle) is the one family neither repo takes: docstrings are written
+    # where they carry a decision, not on every public name. Dropped from the shelf
+    # too on the same call, so this is parity and not a local exception.
     "ERA",  # no commented-out code
     "ARG",  # no unused arguments
     "PERF", # obvious performance footguns
@@ -179,35 +213,26 @@ ignore = [
     # is not this one. Neither is actionable here; the rest of `S` is kept.
     "S603",
     "S607",
-    # a2kay's typed errors carry a real message to the agent on purpose. TRY003 is
-    # the rule that says they should not.
+    # a2kay's typed errors carry a real message to the agent on purpose. TRY003 says
+    # they should not. `EM` covers the part of this that is real — the message goes in
+    # a variable so the traceback stays readable — and TRY003 over-fires on the rest.
     "TRY003",
 ]
 
-# ── Deliberate divergence from the shelf's preset ─────────────────────────────
-# The shelf enables `D` (pydocstyle) and `EM` (exception messages in a variable).
-# a2kay does not, and the reason is recorded here rather than left as silent drift —
-# an undocumented difference from a shared preset is how ten repos ended up with ten
-# rule sets.
-#
-#   D   379 findings, 110 of them undocumented-public-method. a2kay's docstrings are
-#       written where they carry a decision, not on every public name; enforcing the
-#       full google convention would mean writing 379 docstrings nobody asked for.
-#       Alex's call, 2026-09-12.
-#   EM  57 findings. Its benefit is a tidier traceback. The assumption that a2kay
-#       already followed the pattern was checked and false — 7 sites do, 57 do not —
-#       so it is a new 57-site cost, not a consistency tidy-up.
-
-# Pydantic resolves annotations at runtime, so its models' imports must NOT move
-# behind `TYPE_CHECKING` — the response models in `routers/responses.py` and every
-# verb signature depend on this.
 [tool.ruff.lint.mccabe]
 # The shelf's ceiling. 10 is ruff's default and flags five functions here that are a
 # dispatch table or a linear walk with guards — long, not tangled. 12 still catches
 # the four that are genuinely doing too much.
 max-complexity = 12
 
+[tool.ruff.lint.flake8-builtins]
+# `types` is a stdlib module name, and A005 fires on any module that shares one. A
+# local `types.py` naming a layer's own types is the clearer name, not a shadowing bug.
+builtins-allowed-modules = ["types"]
+
 [tool.ruff.lint.flake8-type-checking]
+# Pydantic resolves field annotations at runtime, so a model's imports must NOT move
+# behind `TYPE_CHECKING` — `routers/responses.py` and every verb signature depend on it.
 runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 
 [tool.ruff.lint.per-file-ignores]
@@ -223,6 +248,8 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
     "PYI034", "TRY300", "TRY301", "FBT001",
     # A test reaches into the private of the thing it tests — that is the job.
     "SLF",
+    # A test directory is not a package; the shelf relaxes this in the same place.
+    "INP",
     # The opt-in real-vault check prints a human report; that IS its output.
     "T201",
 ]
@@ -258,8 +285,13 @@ exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "raise NotImplementedE
 # TYPES; `all` is a style sweep (see the opt-ins below for what was worth taking
 # from it, and `[tool.pyrefly.errors]` for what was not).
 [tool.pyrefly]
-project-includes = ["src"]
+# `tests` is NOT included yet — see `[tool.shelf-preset]` and bead a2kay-98d. The shelf
+# typechecks its tests under a lighter bar; a2kay at that same bar reads 207 errors,
+# dominated by 128 `bad-argument-type` from test doubles standing in for real
+# signatures. That is a judgment pass over 207 sites, not a config line.
+project-includes = ["src"]  # see [tool.shelf-preset]: a2kay-98d
 preset = "strict"
+project-excludes = ["**/__pycache__", "**/.[!/.]*"]
 
 # Opt-ins above `strict`, taken from `all` because each is about correctness, not
 # house style. What was deliberately LEFT OFF, and why:
@@ -289,6 +321,11 @@ unknown-variable-type = "error"
 # A suppression that outlives the thing it suppressed is worse than no suppression:
 # it reads as a known exception and is really a stale comment. This makes one fail.
 unused-ignore = "error"
+unused-type-ignore = "error"
+# A comparison whose answer the types already decide is a typo, not a check.
+unnecessary-comparison = "error"
+# A subclass that forgets `super().__init__()` half-builds itself.
+missing-super-call = "error"
 
 # Considered and rejected — spelled out rather than left to the preset's default, so
 # the next reader sees a decision instead of an omission. See the scan note above.
@@ -379,17 +416,15 @@ source_modules = ["a2kay.core", "a2kay.routers", "a2kay.serve", "a2kay.__main__"
 forbidden_modules = ["a2kay.menubar"]
 
 [tool.codespell]
-# bench/corpus (source PDFs, binary) + bench/outputs (raw engine output, incl.
-# scanned-page OCR text) are generated/fixture data, not authored content —
-# real typos there are the engines' problem, not this repo's.
-#
-# tests/fixtures/*.html likewise: those are pages CAPTURED VERBATIM from live
-# sites. Editing one to satisfy a spellchecker would make it a hand-written
-# approximation — the precise defect dom-schema exists to prevent — so the
-# fixture is authoritative and the linter yields to it, never the reverse.
-skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,docs/thoughts/*,packages/*/bench/corpus/*,packages/*/bench/outputs/*,packages/*/tests/fixtures/*.html"
+# The shelf's block, with its `packages/*` skips dropped — a2kay has no `packages/`.
+# `openspec/changes/archive` is a record of what WAS decided; correcting a typo in an
+# archived change would edit history to make a linter happy.
+skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,.beads,dist,htmlcov,.fixtures,openspec/changes/archive/*"
 # doctrine/glossary coinages the dictionary flags but we mean on purpose.
-ignore-words-list = "wins,ontology,noqa,crate,ba,te,alls"
+# `unparseable` is the spelling a2kay uses throughout for "we could not parse this";
+# codespell prefers `unparsable`. `ect` is a fixture slug (see a2kay-*: it should not
+# be a real company's name, and that is a separate fix).
+ignore-words-list = "wins,ontology,noqa,crate,ba,te,alls,ist,nd,fo,strat,unparseable,ect"
 check-filenames = ""
 
 # deptry is configured PER PACKAGE (it reads each package's own pyproject when run
@@ -397,3 +432,4 @@ check-filenames = ""
 # [tool.deptry] block: it would never be read from the package working directory.
 
 # ── coverage — measured on every `make test`; floor enforced (no silent rot) ───
+

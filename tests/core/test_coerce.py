@@ -54,7 +54,8 @@ def test_neither_raises_on_an_object_that_explodes_when_stringified() -> None:
 
     class Hostile:
         def __str__(self) -> str:
-            raise RuntimeError("boom")
+            msg = "boom"
+            raise RuntimeError(msg)
 
     assert opt_str(Hostile()) is None
     assert str_seq([Hostile(), "kept"]) == ("kept",)

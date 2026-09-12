@@ -1,15 +1,20 @@
-.PHONY: bootstrap test cov lint format typecheck archlint check clean dev fixture-vault
+.PHONY: bootstrap test cov lint format typecheck archlint guard preset spell deps check clean dev fixture-vault
 
 bootstrap:
 	uv sync
 
 dev: bootstrap
 
+# The suite plus the coverage floor, which guards against REGRESSION — set below the
+# current 93%, not at it, so a legitimate refactor is not blocked by a percentage point.
+# Coverage via `coverage run -m pytest` (NOT the pytest-cov plugin): pytest-cov's early
+# instrumentation breaks duckdb's lazy C-extension import; this path does not.
 test:
-	uv run pytest
+	COVERAGE_CORE=sysmon uv run coverage run -m pytest -q -p no:cov
+	uv run coverage report --fail-under=90
 
-# Coverage via `coverage run -m pytest` (NOT the pytest-cov plugin): pytest-cov's
-# early instrumentation breaks duckdb's lazy C-extension import; this path does not.
+# The same run, scoped to the two layers worth reading a report about, with no floor.
+# `make test` is the gate; this is for looking.
 cov:
 	uv run coverage run --source=src/a2kay/routers,src/a2kay/services -m pytest -q -p no:cov
 	uv run coverage report
@@ -33,9 +38,9 @@ archlint:
 	uv run lint-imports
 
 # Definition of Done — the full gate across the whole codebase, no carve-outs.
-# ruff (lint + format) + pyrefly + the architectural import lint + the test suite must
-# all pass. See AGENTS.md.
-check: lint typecheck archlint test
+# The shelf's gate (`guard lint typecheck spell deps test`) plus a2kay's own `archlint`.
+# Fast, deterministic tools first; tests last. See AGENTS.md §1.
+check: guard preset lint typecheck archlint spell deps test
 
 clean:
 	rm -rf .pytest_cache .ruff_cache .pyrefly_cache .coverage htmlcov dist build
@@ -86,19 +91,25 @@ guard:
 	 if [ -f "$$g" ]; then python3 "$$g" --committed; \
 	 else echo "guard: shelf clone not found (set SHELF_HOME) -- CANNOT VERIFY, not a pass" >&2; exit 2; fi
 
+# Typos across code, docstrings, specs and docs. Config (skips + the words we mean on
+# purpose) is `[tool.codespell]`.
 spell:
-	uv run codespell packages tests tools docs catalog use-cases ledger README.md AGENTS.md CLAUDE.md
+	uv run codespell src tests docs openspec README.md AGENTS.md CLAUDE.md Makefile
 
-# dependency hygiene per package (unused / missing / transitive). deptry reads each
-# package's own pyproject from its dir; --known-first-party (the src import name)
-# silences the src-layout self-import DEP003 noise.
+# Dependency hygiene: declared-but-unused, used-but-undeclared, and used-via-transitive.
+# The shelf runs this per package; a2kay is one package, so it runs once over `src`.
+# --known-first-party silences the src-layout self-import DEP003 noise. It found three
+# dead declarations on its first run (python-frontmatter, httpx, typer), which is the
+# whole point: a dependency nobody imports is one nobody maintains.
 deps:
-	@for p in packages/*/; do \
-	  imp=$$(ls "$$p/src"); \
-	  echo "-- deptry $$p (first-party: $$imp)"; \
-	  ( cd "$$p" && uv run deptry . --known-first-party "$$imp" ) || exit 1; \
-	done
+	uv run deptry src --known-first-party a2kay
 
-# tests with coverage; the floor guards against REGRESSION (set just below current).
-# Substrate adapters (docling/torch/subprocess) are legitimately hard to unit-test,
-# so the floor is a rot-guard, not a vanity number. Raise it as coverage climbs.
+# The linter preset, as a gate. Copied verbatim from the shelf: it resolves the shelf
+# clone itself, and fails on any difference from the shared preset not declared, with a
+# reason, in `[tool.shelf-preset]`. Exit 2 (guard not found) is never a pass.
+preset:
+	@g=tools/preset_drift.py; \
+	 [ -f "$$g" ] || g="$${SHELF_HOME:-../shelf}/tools/preset_drift.py"; \
+	 [ -f "$$g" ] || g="$$HOME/Workspaces/shelf/tools/preset_drift.py"; \
+	 if [ -f "$$g" ]; then python3 "$$g" --repo .; \
+	 else echo "preset: shelf clone not found (set SHELF_HOME) -- CANNOT VERIFY, not a pass" >&2; exit 2; fi

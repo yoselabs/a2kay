@@ -138,7 +138,8 @@ async def synchronize(  # noqa: C901
     top to bottom.
     """
     if not git.is_repo(vault):
-        raise GitError("vault is not a git repository", retryable=False, hint="git init the vault or set A2KAY_SYNC_MODE=off")
+        msg = "vault is not a git repository"
+        raise GitError(msg, retryable=False, hint="git init the vault or set A2KAY_SYNC_MODE=off")
 
     result: dict[str, Any] = {
         "mode": mode,
@@ -215,8 +216,9 @@ def _run_gate(vault: Path, schemas: dict[str, EntityType], graph: GraphStore, ga
         return
     violations = gate(dirty_paths)
     if violations:
+        msg = "sync blocked: new block-severity validation violations; fix the node(s) or edit the baseline"
         raise SyncValidationError(
-            "sync blocked: new block-severity validation violations; fix the node(s) or edit the baseline",
+            msg,
             retryable=False,
             details={"violations": [{"path": v.path, "check": v.check} for v in violations]},
         )

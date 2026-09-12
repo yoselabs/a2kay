@@ -28,4 +28,5 @@ def test_subclass_of_root(cls: type[Exception]) -> None:
 
 def test_raises_and_message_preserved() -> None:
     with pytest.raises(te.NotFoundError, match="missing"):
-        raise te.NotFoundError("missing")
+        msg = "missing"
+        raise te.NotFoundError(msg)

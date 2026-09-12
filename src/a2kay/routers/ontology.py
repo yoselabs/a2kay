@@ -164,8 +164,9 @@ class OntologyRouter(verb.Router):
         this invariant cannot be weakened by a vault."""
         reasons = validate_type_definition(definition)
         if reasons:
+            msg = f"malformed_schema: {reasons[0]}"
             raise ValidationError(
-                f"malformed_schema: {reasons[0]}",
+                msg,
                 details={"reason": "malformed_schema", "violations": reasons},
             )
 
@@ -185,8 +186,9 @@ class OntologyRouter(verb.Router):
         offending = [f for f in schema_findings(candidate) if f.type_ == new_schema.name and f.check == "pattern_cardinality_mismatch"]
         if offending:
             first = offending[0]
+            msg = f"{first.check}: {first.reason}"
             raise ValidationError(
-                f"{first.check}: {first.reason}",
+                msg,
                 details={"reason": "pattern_cardinality_mismatch", "check": first.check},
             )
 

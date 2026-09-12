@@ -77,12 +77,13 @@ def check_attach_version(client_identity: str, server_identity: str | None) -> N
     if client_n is None or server_n is None:
         return
     if client_n > server_n:
-        raise ServerVersionSkewError(
+        msg = (
             f"this client is a2kay {client_identity} but the running server is "
             f"{server_identity} — the server predates your code. Restart the a2kay "
             f"server to pick up your changes (it is not auto-restarted because other "
             f"sessions may be attached to it)."
         )
+        raise ServerVersionSkewError(msg)
 
 
 __all__ = ["ServerVersionSkewError", "build_identity", "check_attach_version"]

@@ -106,7 +106,8 @@ def test_synchronize_not_a_repo_raises(tmp_path: Path, monkeypatch: Any) -> None
     admin = AdminRouter(layout=layout, ontology=ontology, graph=graph)
     try:
         _run(admin.synchronize())
-        raise AssertionError("expected GitError")
+        msg = "expected GitError"
+        raise AssertionError(msg)
     except GitError:
         pass
 
@@ -136,7 +137,8 @@ def test_synchronize_blocks_on_out_of_band_new_violation(tmp_path: Path, monkeyp
 
     try:
         _run(admin.synchronize())
-        raise AssertionError("expected SyncValidationError")
+        msg = "expected SyncValidationError"
+        raise AssertionError(msg)
     except SyncValidationError as exc:
         pairs = {(v["path"], v["check"]) for v in exc.details["violations"]}
         assert ("Notes/rotten.md", "frontmatter_parse") in pairs

@@ -57,11 +57,14 @@ def is_unresolved_placeholder(value: Any) -> bool:
 def reject_double_escaped(body: str | None) -> None:
     """Raise on a body that looks double-escaped; no-op otherwise."""
     if body is not None and is_double_escaped(body):
-        raise ValidationError(
+        msg = (
             "double_escaped_body: the body has escape sequences but no real line breaks, "
             "which is what a body encoded with json.dumps one time too many looks like. "
             "Pass the text itself, not its JSON encoding. If the document really is one "
-            "line that spells out escape sequences, add a line break to it.",
+            "line that spells out escape sequences, add a line break to it."
+        )
+        raise ValidationError(
+            msg,
             details={"reason": "double_escaped_body"},
         )
 
@@ -110,10 +113,13 @@ class EntityHelpers:
             # writing a corrupted document with no error at all.
             unexpected = set(extra) - needed - {"parent"}
             if unexpected:
-                raise ValidationError(
+                msg = (
                     f"args_unexpected_keys: {sorted(unexpected)} — args fills file_pattern "
                     "placeholders (id/slug/parent_path/...), not entity content; put content "
-                    "fields in frontmatter instead",
+                    "fields in frontmatter instead"
+                )
+                raise ValidationError(
+                    msg,
                     details={"reason": "args_unexpected_keys", "keys": sorted(unexpected)},
                 )
         args: dict[str, Any] = {}
@@ -165,8 +171,9 @@ class EntityHelpers:
             return
         comp = parent_schema.composition()
         if child_type not in comp:
+            msg = f"child_type_not_permitted: {child_type} under {parent_node.type}"
             raise ValidationError(
-                f"child_type_not_permitted: {child_type} under {parent_node.type}",
+                msg,
                 details={"reason": "child_type_not_permitted", "parent_type": parent_node.type},
             )
         _mn, mx, _rel = comp[child_type]
@@ -174,20 +181,24 @@ class EntityHelpers:
         # nested container must never count against this parent) — one-level only,
         # never the transitive default (graph-index D-D).
         if mx == 1 and any(n.type == child_type for n in self._graph.contains(uri, transitive=False)):
+            msg = f"cardinality_per_parent_exceeded: {child_type} under {parent_node.type}"
             raise ValidationError(
-                f"cardinality_per_parent_exceeded: {child_type} under {parent_node.type}",
+                msg,
                 details={"reason": "cardinality_per_parent_exceeded", "parent_type": parent_node.type},
             )
 
     def _resolve_parent_path(self, parent: str | None) -> str:
         if not parent:
-            raise ValidationError("this type requires a parent (file_pattern uses {parent_path})")
+            msg = "this type requires a parent (file_pattern uses {parent_path})"
+            raise ValidationError(msg)
         uri, _candidates = self._graph.resolve(parent, source_type="unknown")
         if uri is None:
-            raise NotFoundError(f"parent not found or ambiguous: {parent}")
+            msg = f"parent not found or ambiguous: {parent}"
+            raise NotFoundError(msg)
         node = self._graph.get_node(uri)
         if node is None or node.path is None:
-            raise NotFoundError(f"parent has no indexed path: {parent}")
+            msg = f"parent has no indexed path: {parent}"
+            raise NotFoundError(msg)
         return str((self._vault / node.path).parent.relative_to(self._vault))
 
     def _path_for(self, schema: EntityType, args: dict[str, Any]) -> Path:

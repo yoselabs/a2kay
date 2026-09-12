@@ -35,7 +35,8 @@ _SPOKE_TOKEN_ENV = "A2KAY_SPOKE_TOKEN"  # noqa: S105 — the env var's NAME, not
 def _load_job_module(path: Path) -> Any:
     spec = importlib.util.spec_from_file_location(f"a2kay_job_{path.stem}", path)
     if spec is None or spec.loader is None:  # pragma: no cover - defensive
-        raise ImportError(f"cannot load job module: {path}")
+        msg = f"cannot load job module: {path}"
+        raise ImportError(msg)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -63,7 +64,8 @@ def _read_args() -> dict[str, Any] | None:
         return None
     parsed = json.loads(raw)
     if not isinstance(parsed, dict):  # pragma: no cover - runner validates upstream
-        raise TypeError("job arguments must be a JSON object")
+        msg = "job arguments must be a JSON object"
+        raise TypeError(msg)
     return parsed
 
 

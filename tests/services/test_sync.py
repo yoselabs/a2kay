@@ -206,7 +206,8 @@ def test_full_sync_with_new_violation_raises_and_commits_nothing(tmp_path: Path)
                 gate=gate,
             )
         )
-        raise AssertionError("expected SyncValidationError")
+        msg = "expected SyncValidationError"
+        raise AssertionError(msg)
     except SyncValidationError as exc:
         assert exc.details["violations"] == [{"path": "Notes/bad.md", "check": "required_field"}]
 

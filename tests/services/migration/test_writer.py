@@ -111,7 +111,8 @@ def test_resume_after_partial_failure(tmp_path: Path) -> None:
     async def flaky_create(**kw):
         calls["n"] += 1
         if calls["n"] == 2:  # fail the second create
-            raise RuntimeError("boom")
+            msg = "boom"
+            raise RuntimeError(msg)
         return await real_create(**kw)
 
     c.entity_router.create = flaky_create  # type: ignore[method-assign]

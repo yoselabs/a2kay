@@ -276,7 +276,8 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
             minted_id = self._mint_id(schema)
         resolved_id = minted_id or slug
         if not resolved_id:
-            raise ValidationError("create requires id or slug")
+            msg = "create requires id or slug"
+            raise ValidationError(msg)
         # Normalized once, here at the verb: the helpers below take plain dicts, so
         # neither of them can disagree with this one about what an absent value means.
         fm: dict[str, Any] = frontmatter or {}
@@ -287,7 +288,8 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
         path = self._path_for(schema, resolve_args)
         # An id collision is by (type, id) — independent of slug, which may differ.
         if path.exists() or self._graph.get_node(self._uri(type_, resolved_id)) is not None:
-            raise ValidationError(f"id_exists: {type_}/{resolved_id}", details={"reason": "id_exists"})
+            msg = f"id_exists: {type_}/{resolved_id}"
+            raise ValidationError(msg, details={"reason": "id_exists"})
 
         doc = self._compose_document(
             schema,
@@ -436,15 +438,17 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
 
         required_referrers = self._required_referrers(uri)
         if required_referrers and not force:
+            msg = f"referenced_required: {type_}/{id_}"
             raise ValidationError(
-                f"referenced_required: {type_}/{id_}",
+                msg,
                 details={"reason": "referenced_required", "referrers": required_referrers},
             )
         if if_version is not None and not force:
             current = version.version_of_file(path)
             if current != if_version:
+                msg = f"version_mismatch on delete {type_}/{id_}"
                 raise ValidationError(
-                    f"version_mismatch on delete {type_}/{id_}",
+                    msg,
                     details={"reason": "version_conflict", "expected": if_version, "actual": current},
                 )
         rel = str(path.relative_to(self._vault))
@@ -477,8 +481,9 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
         if if_version is not None and not force:
             current = version.version_of_file(old_path)
             if current != if_version:
+                msg = f"version_mismatch on move {type_}/{id_}"
                 raise ValidationError(
-                    f"version_mismatch on move {type_}/{id_}",
+                    msg,
                     details={"reason": "version_conflict", "expected": if_version, "actual": current},
                 )
         old_rel = str(old_path.relative_to(self._vault))
@@ -525,8 +530,9 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
         returns a durable ``kay://attachment/...`` resource_link, no bytes (F1).
         """
         if format_ not in {"bytes", "link"}:
+            msg = f"unknown download format: {format_!r}"
             raise ValidationError(
-                f"unknown download format: {format_!r}",
+                msg,
                 details={"reason": "invalid_format", "allowed": ["bytes", "link"]},
             )
         chosen_name, bin_path, media_type, uri, stored_size = self._locate_attachment(type_, id_, name)

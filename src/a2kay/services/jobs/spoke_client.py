@@ -70,11 +70,12 @@ def check_version(client_version: str, server_version: str | None) -> None:
     if server_version is None:
         return
     if client_version.split(".", maxsplit=1)[0] != server_version.split(".")[0]:
-        raise JobVersionError(
+        msg = (
             f"this job runs under a2kay {client_version} but the serve process is "
             f"{server_version} (incompatible major version) — run the job under a "
             f"matching a2kay or upgrade the serve process."
         )
+        raise JobVersionError(msg)
 
 
 class SpokeClient:
@@ -117,10 +118,11 @@ class SpokeClient:
             self._client = client
             check_version(_client_version(), _server_version(client))
             return self._client
-        raise JobSpokeError(
+        msg = (
             f"could not open the a2kay spoke session at {self._url} after "
             f"{_CONNECT_ATTEMPTS} attempts ({_CONNECT_TIMEOUT_S:g}s each): {last}"
         )
+        raise JobSpokeError(msg)
 
     def invoke(self, name: str, **kwargs: Any) -> Any:
         """Call verb ``name`` over the spoke; return its decoded result (a dict/list).

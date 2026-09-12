@@ -38,7 +38,8 @@ def resolve_entity_path(vault: Path, schemas: dict[str, EntityType], graph: Grap
         candidate = vault / fp.resolve(schema.file_pattern, {"id": id_, "slug": id_, "n": id_})
         if candidate.exists():
             return candidate
-    raise NotFoundError(f"not_found: {type_}/{id_}")
+    msg = f"not_found: {type_}/{id_}"
+    raise NotFoundError(msg)
 
 
 def read_entity_markdown(vault: Path, schemas: dict[str, EntityType], graph: GraphStore, type_: str, id_: str) -> str:

@@ -59,7 +59,8 @@ def _pack_dir(pack: str) -> Path:
 def _load_manifest(pack: str) -> dict[str, Any]:
     manifest_path = _pack_dir(pack) / "pack.yml"
     if not manifest_path.exists():
-        raise ValueError(f"unknown ontology pack: {pack!r} (no {manifest_path})")
+        msg = f"unknown ontology pack: {pack!r} (no {manifest_path})"
+        raise ValueError(msg)
     return _yaml.load(manifest_path.read_text(encoding="utf-8")) or {}
 
 
@@ -74,7 +75,8 @@ def resolve_pack_chain(pack: str) -> list[str]:
     current: str | None = pack
     while current is not None:
         if current in seen:
-            raise ValueError(f"cyclic pack extends chain at {current!r}")
+            msg = f"cyclic pack extends chain at {current!r}"
+            raise ValueError(msg)
         seen.add(current)
         manifest = _load_manifest(current)
         chain.append(current)

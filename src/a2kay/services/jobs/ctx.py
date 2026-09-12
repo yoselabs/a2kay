@@ -120,7 +120,8 @@ class JobContext:
     @property
     def llm(self) -> LLMAdapter:
         if self._llm is None:
-            raise NoProviderError("this job did not declare needs=['llm'] or no provider is configured")
+            msg = "this job did not declare needs=['llm'] or no provider is configured"
+            raise NoProviderError(msg)
         return self._llm
 
 
@@ -238,7 +239,8 @@ class LoopbackCtx:
     @property
     def llm(self) -> LLMAdapter:
         if self._llm is None:
-            raise NoProviderError("this job did not declare needs=['llm'] or no provider is configured")
+            msg = "this job did not declare needs=['llm'] or no provider is configured"
+            raise NoProviderError(msg)
         return self._llm
 
 
