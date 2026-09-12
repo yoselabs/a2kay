@@ -172,12 +172,12 @@ def test_company_accepts_website_country_and_minimal(tmp_path: Path) -> None:
             type_="company",
             id_="78",
             slug="contoso",
-            frontmatter={"title": "Contoso", "website": "https://www.contoso.example", "country": "Kazakhstan"},
+            frontmatter={"title": "Contoso", "website": "https://www.contoso.example", "country": "Freedonia"},
         )
     )
     fm = _run(router.read(type_="company", id_="78")).frontmatter
     assert fm["website"] == "https://www.contoso.example"
-    assert fm["country"] == "Kazakhstan"
+    assert fm["country"] == "Freedonia"
     # A minimal company (id/title/tags only) also validates clean — no create error.
     _run(router.create(type_="company", id_="85", slug="fabrikam", frontmatter={"title": "Fabrikam", "tags": ["client"]}))
 

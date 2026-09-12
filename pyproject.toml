@@ -437,9 +437,8 @@ forbidden_modules = ["a2kay.menubar"]
 skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,.beads,dist,htmlcov,.fixtures,openspec/changes/archive/*"
 # doctrine/glossary coinages the dictionary flags but we mean on purpose.
 # `unparseable` is the spelling a2kay uses throughout for "we could not parse this";
-# codespell prefers `unparsable`. `ect` is a fixture slug (see a2kay-*: it should not
-# be a real company's name, and that is a separate fix).
-ignore-words-list = "wins,ontology,noqa,crate,ba,te,alls,ist,nd,fo,strat,unparseable,ect"
+# codespell prefers `unparsable`.
+ignore-words-list = "wins,ontology,noqa,crate,ba,te,alls,ist,nd,fo,strat,unparseable"
 check-filenames = ""
 
 # deptry is configured PER PACKAGE (it reads each package's own pyproject when run

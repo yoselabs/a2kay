@@ -98,7 +98,7 @@ The `k` pack's `company` kind SHALL declare optional `website` (`string`) and `c
 
 #### Scenario: Company accepts website and country
 
-- **WHEN** `entity.create(type="company", id="078", slug="contoso", frontmatter={"title": "Contoso", "website": "https://www.contoso.example", "country": "Kazakhstan"})` is called
+- **WHEN** `entity.create(type="company", id="078", slug="contoso", frontmatter={"title": "Contoso", "website": "https://www.contoso.example", "country": "Freedonia"})` is called
 - **THEN** the entity is written with `website` and `country`
 - **AND** no validation finding is raised
 

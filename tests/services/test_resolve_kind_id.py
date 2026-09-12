@@ -70,7 +70,9 @@ def test_alias_resolves_to_its_entity() -> None:
 
 def test_legal_name_resolves_to_its_entity() -> None:
     with GraphStore.open(":memory:") as store:
-        store.upsert_node(Node(uri="kay://entity/company/078", type="company", id="078", title="Contoso", legal_name="Contoso Holdings LLP"))
+        store.upsert_node(
+            Node(uri="kay://entity/company/078", type="company", id="078", title="Contoso", legal_name="Contoso Holdings LLP")
+        )
         uri, _ = store.resolve("Contoso Holdings LLP", source_type="unknown")
         assert uri == "kay://entity/company/078"
 
