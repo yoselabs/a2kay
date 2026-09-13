@@ -19,20 +19,21 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any
 
-from a2kay.bootstrap.install import install_bootstrap
-from a2kay.core.layout import VaultLayout
 from a2kay.core.write_guard import WriteGuard
 from a2kay.routers._base import VERB_MARKER_ATTR
 from a2kay.routers.admin import AdminRouter
 from a2kay.routers.graph import GraphRouter
 from a2kay.routers.meta import MetaRouter
 from a2kay.services.graph_indexer import index_vault
-from a2kay.services.graph_store import GraphStore
-from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
+from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from a2kay.core.layout import VaultLayout
+    from a2kay.services.graph_store import GraphStore
+    from a2kay.services.ontology_store import OntologyStore
 
 _NOW = "2026-07-22T00:00:00+00:00"
 
@@ -69,13 +70,9 @@ class _World:
 
 
 def _world(tmp_path: Path) -> _World:
-    layout = VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
-    layout.scaffold_config()
-    layout.ensure_derived()
-    install_bootstrap(layout, pack="k")
-    ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
-    ontology.load()
-    return _World(layout, GraphStore.open(layout.graph_db), ontology)
+    v = build_vault(tmp_path)
+    layout, ontology = v.layout, v.ontology
+    return _World(layout, v.graph, ontology)
 
 
 def _seed(w: _World, *, statements: int = 1) -> list[str]:

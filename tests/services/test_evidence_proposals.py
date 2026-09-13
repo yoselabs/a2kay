@@ -16,15 +16,16 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.bootstrap.install import install_bootstrap
-from a2kay.core.layout import VaultLayout
 from a2kay.services.evidence_proposals import DISMISSED, PENDING
 from a2kay.services.graph_indexer import index_vault
-from a2kay.services.graph_store import GraphStore
-from a2kay.services.ontology_store import OntologyStore
+from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from a2kay.core.layout import VaultLayout
+    from a2kay.services.graph_store import GraphStore
+    from a2kay.services.ontology_store import OntologyStore
 
 
 class _Vault:
@@ -48,13 +49,9 @@ class _Vault:
 
 
 def _vault(tmp_path: Path) -> _Vault:
-    layout = VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
-    layout.scaffold_config()
-    layout.ensure_derived()
-    install_bootstrap(layout, pack="k")
-    ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
-    ontology.load()
-    return _Vault(layout, GraphStore.open(layout.graph_db), ontology)
+    v = build_vault(tmp_path)
+    layout, ontology = v.layout, v.ontology
+    return _Vault(layout, v.graph, ontology)
 
 
 def _seed(v: _Vault, *, with_evidence: bool = False) -> None:

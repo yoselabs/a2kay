@@ -21,9 +21,7 @@ from fastmcp import Client
 
 import a2kay.serve as serve_mod
 from a2kay.app import build_components
-from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core.events import ChangeEvent, ChangeEventBus
-from a2kay.core.layout import VaultLayout
 from a2kay.serve import build_serve_server
 from a2kay.services.evidence_verification_service import (
     RotatingBackstop,
@@ -32,12 +30,15 @@ from a2kay.services.evidence_verification_service import (
     match_one,
 )
 from a2kay.services.graph_indexer import index_vault
-from a2kay.services.graph_store import GraphStore
-from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.search.index import SearchStore
+from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from a2kay.core.layout import VaultLayout
+    from a2kay.services.graph_store import GraphStore
+    from a2kay.services.ontology_store import OntologyStore
 
 
 class _World:
@@ -67,13 +68,9 @@ class _World:
 
 
 def _world(tmp_path: Path) -> _World:
-    layout = VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
-    layout.scaffold_config()
-    layout.ensure_derived()
-    install_bootstrap(layout, pack="k")
-    ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
-    ontology.load()
-    return _World(layout, GraphStore.open(layout.graph_db), ontology)
+    v = build_vault(tmp_path)
+    layout, ontology = v.layout, v.ontology
+    return _World(layout, v.graph, ontology)
 
 
 def _subject_with_statement(w: _World) -> None:

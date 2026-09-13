@@ -20,15 +20,12 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from a2kay.bootstrap.install import install_bootstrap
-from a2kay.core.layout import VaultLayout
 from a2kay.core.write_guard import WriteGuard
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.meta import MetaRouter
-from a2kay.services.graph_store import GraphStore
-from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
 from tests._helpers import run
+from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -47,13 +44,8 @@ _MENU_SHARE = 0.65
 
 
 def _setup(tmp_path: Path) -> tuple[MetaRouter, EntityRouter]:
-    layout = VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
-    layout.scaffold_config()
-    layout.ensure_derived()
-    install_bootstrap(layout, pack="k")
-    ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
-    ontology.load()
-    graph = GraphStore.open(layout.graph_db)
+    v = build_vault(tmp_path)
+    layout, ontology, graph = v.layout, v.ontology, v.graph
     validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
     entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
     meta = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_guard=WriteGuard())

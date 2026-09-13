@@ -13,9 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core.frontmatter_io import Document
-from a2kay.core.layout import VaultLayout
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.enrichers import (
     ATTACHMENTS_ENRICHER,
@@ -25,23 +23,20 @@ from a2kay.services.enrichers import (
     Enricher,
     run_enrichers,
 )
-from a2kay.services.graph_store import GraphStore
-from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
 from tests._helpers import run
+from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.core.layout import VaultLayout
+    from a2kay.services.graph_store import GraphStore
+
 
 def _setup(tmp_path: Path) -> tuple[EntityRouter, VaultLayout, GraphStore]:
-    layout = VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
-    layout.scaffold_config()
-    layout.ensure_derived()
-    install_bootstrap(layout, pack="k")
-    ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
-    ontology.load()
-    graph = GraphStore.open(layout.graph_db)
+    v = build_vault(tmp_path)
+    layout, ontology, graph = v.layout, v.ontology, v.graph
     validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
     router = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
     return router, layout, graph

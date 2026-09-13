@@ -5,28 +5,23 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.app import build_components
-from a2kay.bootstrap.install import install_bootstrap
-from a2kay.core.layout import VaultLayout
 from a2kay.routers.admin import AdminRouter
 from a2kay.services.audit_store import AuditStore
-from a2kay.services.graph_store import GraphStore
 from a2kay.services.jobs.trust import TrustStore
-from a2kay.services.ontology_store import OntologyStore
 from a2kay.verb_derivation import derive_descriptors
 from tests._helpers import run
+from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.core.layout import VaultLayout
+    from a2kay.services.graph_store import GraphStore
+
 
 def _setup(tmp_path: Path) -> tuple[AdminRouter, VaultLayout, GraphStore, AuditStore]:
-    layout = VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
-    layout.scaffold_config()
-    layout.ensure_derived()
-    install_bootstrap(layout, pack="k")
-    ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
-    ontology.load()
-    graph = GraphStore.open(layout.graph_db)
+    v = build_vault(tmp_path)
+    layout, ontology, graph = v.layout, v.ontology, v.graph
     audit = AuditStore.open(layout.audit_db)
     admin = AdminRouter(layout=layout, ontology=ontology, graph=graph, audit=audit)
     return admin, layout, graph, audit

@@ -6,31 +6,25 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core.audit_middleware import AuditEmitter
 from a2kay.core.events import ChangeEvent, ChangeEventBus
-from a2kay.core.layout import VaultLayout
 from a2kay.core.typed_errors import NotFoundError
 from a2kay.routers.admin import AdminRouter
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.audit_store import AuditStore
-from a2kay.services.graph_store import GraphStore
-from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
 from tests._helpers import run
+from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.core.layout import VaultLayout
+
 
 def _setup(tmp_path: Path, *, events: ChangeEventBus | None = None) -> tuple[AdminRouter, EntityRouter, VaultLayout]:
-    layout = VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
-    layout.scaffold_config()
-    layout.ensure_derived()
-    install_bootstrap(layout, pack="k")
-    ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
-    ontology.load()
-    graph = GraphStore.open(layout.graph_db)
+    v = build_vault(tmp_path)
+    layout, ontology, graph = v.layout, v.ontology, v.graph
     audit = AuditStore.open(layout.audit_db)
     validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
     emitter = AuditEmitter(store=audit, instance="kay-test")
