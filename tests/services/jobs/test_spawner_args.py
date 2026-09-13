@@ -13,6 +13,7 @@ from a2kay.core.layout import VaultLayout
 from a2kay.core.leases import LeaseRegistry
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
+from tests._helpers import write_job
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -20,11 +21,6 @@ if TYPE_CHECKING:
 
 def _layout(tmp_path: Path) -> VaultLayout:
     return VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
-
-
-def _write_job(layout: VaultLayout, name: str, src: str) -> None:
-    layout.jobs_dir.mkdir(parents=True, exist_ok=True)
-    (layout.jobs_dir / f"{name}.py").write_text(src, encoding="utf-8")
 
 
 def _trust(layout: VaultLayout) -> None:
@@ -35,7 +31,7 @@ def test_spawner_delivers_args_to_the_job_over_stdin(tmp_path: Path) -> None:
     # The job reads its args and echoes them; no ctx call, so the lazy spoke
     # client never connects (mirrors the other spawner tests).
     layout = _layout(tmp_path)
-    _write_job(
+    write_job(
         layout,
         "echo",
         "__a2kay_job__ = {'name': 'echo', 'timeout_seconds': 60}\ndef run(ctx, args):\n    return {'got': args}\n",
@@ -52,7 +48,7 @@ def test_spawner_delivers_args_to_the_job_over_stdin(tmp_path: Path) -> None:
 def test_lease_still_revoked_on_exit_with_args(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     sentinel = tmp_path / "token.txt"
-    _write_job(
+    write_job(
         layout,
         "cap",
         "import os\n"

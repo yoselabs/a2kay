@@ -8,7 +8,7 @@ from a2kay.app import build_components
 from a2kay.routers.admin import AdminRouter
 from a2kay.services.audit_store import AuditStore
 from a2kay.verb_derivation import derive_descriptors
-from tests._helpers import run
+from tests._helpers import run, write_job
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -26,14 +26,9 @@ def _setup(tmp_path: Path) -> tuple[AdminRouter, VaultLayout, GraphStore, AuditS
     return admin, layout, graph, audit
 
 
-def _write_job(layout: VaultLayout, name: str, src: str) -> None:
-    layout.jobs_dir.mkdir(parents=True, exist_ok=True)
-    (layout.jobs_dir / f"{name}.py").write_text(src, encoding="utf-8")
-
-
 def test_run_job_threads_args_standalone(tmp_path: Path) -> None:
     admin, layout, graph, audit = _setup(tmp_path)
-    _write_job(
+    write_job(
         layout,
         "echo",
         "__a2kay_job__ = {'name': 'echo', 'timeout_seconds': 60}\ndef run(ctx, args):\n    return {'title': args.get('title')}\n",

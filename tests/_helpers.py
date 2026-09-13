@@ -12,6 +12,9 @@ from typing import TYPE_CHECKING, Any, TypeVar
 
 if TYPE_CHECKING:
     from collections.abc import Coroutine
+    from pathlib import Path
+
+    from a2kay.core.layout import VaultLayout
 
 T = TypeVar("T")
 
@@ -28,3 +31,16 @@ def run(coro: Coroutine[Any, Any, T]) -> T:
     runtime.
     """
     return asyncio.run(coro)
+
+
+def write_job(layout: VaultLayout, name: str, src: str) -> Path:
+    """Write `src` as the job `name` in this vault's jobs directory.
+
+    Five modules defined this, byte-identical. The jobs directory is created here
+    because `install_bootstrap` does not make one: a vault with no jobs is the
+    normal case, and `discover` treats an absent directory as empty.
+    """
+    layout.jobs_dir.mkdir(parents=True, exist_ok=True)
+    path = layout.jobs_dir / f"{name}.py"
+    path.write_text(src, encoding="utf-8")
+    return path

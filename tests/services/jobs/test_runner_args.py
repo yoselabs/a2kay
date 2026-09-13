@@ -18,6 +18,7 @@ from a2kay.core.typed_errors import ValidationError
 from a2kay.services.jobs import run_job
 from a2kay.services.jobs.runner import _MAX_ARGS_BYTES
 from a2kay.services.jobs.trust import TrustStore
+from tests._helpers import write_job
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -27,18 +28,13 @@ def _layout(tmp_path: Path) -> VaultLayout:
     return VaultLayout.resolve("kay-test", tmp_path / "vault", tmp_path / "config")
 
 
-def _write_job(layout: VaultLayout, name: str, src: str) -> None:
-    layout.jobs_dir.mkdir(parents=True, exist_ok=True)
-    (layout.jobs_dir / f"{name}.py").write_text(src, encoding="utf-8")
-
-
 def _trust(layout: VaultLayout) -> None:
     TrustStore(layout.trust_path).grant(layout.vault_root, layout.jobs_dir)
 
 
 def test_args_reach_the_child_over_stdin(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
-    _write_job(
+    write_job(
         layout,
         "echo",
         "__a2kay_job__ = {'name': 'echo', 'timeout_seconds': 60}\ndef run(ctx, args):\n    return {'got': args}\n",
@@ -52,7 +48,7 @@ def test_args_reach_the_child_over_stdin(tmp_path: Path) -> None:
 def test_non_dict_args_are_refused_before_spawning(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     sentinel = tmp_path / "RAN"
-    _write_job(
+    write_job(
         layout,
         "j",
         f"from pathlib import Path\n__a2kay_job__ = {{'name': 'j', 'timeout_seconds': 60}}\n"
@@ -67,7 +63,7 @@ def test_non_dict_args_are_refused_before_spawning(tmp_path: Path) -> None:
 def test_oversized_args_are_refused_before_spawning(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     sentinel = tmp_path / "RAN"
-    _write_job(
+    write_job(
         layout,
         "j",
         f"from pathlib import Path\n__a2kay_job__ = {{'name': 'j', 'timeout_seconds': 60}}\n"
@@ -82,7 +78,7 @@ def test_oversized_args_are_refused_before_spawning(tmp_path: Path) -> None:
 
 def test_standalone_path_still_works_with_no_args(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
-    _write_job(
+    write_job(
         layout,
         "plain",
         "__a2kay_job__ = {'name': 'plain', 'timeout_seconds': 60}\ndef run(ctx):\n    return 'ok'\n",
@@ -97,7 +93,7 @@ def test_job_observes_its_configured_rlimits(tmp_path: Path) -> None:
     # A job reads its own getrlimit and reports the soft caps; they must match the
     # per-job resource_limits override the runner applied via preexec_fn.
     layout = _layout(tmp_path)
-    _write_job(
+    write_job(
         layout,
         "limits",
         # A distinctly non-default file-size cap (100 MiB, ≠ the 512 MiB default)
@@ -127,7 +123,7 @@ def test_job_exceeding_file_size_limit_fails_cleanly(tmp_path: Path) -> None:
     # The cap (16 MiB) is comfortably above DirectCtx's DuckDB scaffolding writes
     # yet far below the 64 MiB file the job attempts.
     layout = _layout(tmp_path)
-    _write_job(
+    write_job(
         layout,
         "fatfile",
         "__a2kay_job__ = {\n"
@@ -144,7 +140,7 @@ def test_job_exceeding_file_size_limit_fails_cleanly(tmp_path: Path) -> None:
     )
     # Both jobs written BEFORE trust — adding a job after grant would rehash the
     # jobs dir and invalidate the grant.
-    _write_job(
+    write_job(
         layout,
         "after",
         "__a2kay_job__ = {'name': 'after', 'timeout_seconds': 60}\ndef run(ctx):\n    return 'alive'\n",
