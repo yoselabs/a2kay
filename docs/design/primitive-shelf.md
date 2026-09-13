@@ -24,40 +24,82 @@ eviction:  sat at count≥2 while the uses DIVERGED → drop it (coincidence, no
 Recording **call sites** is load-bearing: promotion refactors every site at once, and eviction needs
 both sightings side by side to see that the shared core is trivial.
 
+**This ledger only works if it is read.** The 2026-09-13 substrate audit
+(`docs/design/substrate-audit-2026-09.md`) found `slugify` at **four** independent
+implementations, none of them recorded here — the rule of three fired twice over and nothing
+caught it, because nobody consulted the file the convention tells them to consult. That is the
+ledger's own failure mode, written down so the next reader sees it. (Consolidated the same day
+into `core/slug`; the duplication also *hid a defect* — see that module's docstring — which is
+the argument for the rule that is not about tidiness.)
+
 ---
 
 ## PROMOTED (extracted, shipped)
 
-All three have left a2kay: they are shelf packages now, pinned by git tag in `pyproject.toml`, and
-a2kay imports them like any other dependency. The `import` column is what a call site actually reads.
+Extracted to one place and consumed from there. Most are shelf packages, pinned by git tag in
+`pyproject.toml` and imported like any other dependency; `slugify` is the exception — it is a
+**local** extraction. The `import` column says which is which: a bare package name is on the
+shelf, `a2kay.core.*` is here.
+
+The reason `slugify` stays local is **build-vs-adopt, not ownership**. This file said until
+2026-09-13 that it encodes "a2kay's own filename convention" — that does not survive shelf
+resolution 0010, which says define a capability generically and let the consumer *weight* it,
+never *scope* it. After the extraction the a2kay-specific part is two default values
+(`max_length=48`, `fallback="untitled"`), and both are already parameters; nothing a2kay-shaped
+remains in the function body. The argument that holds is simpler: **`python-slugify` already
+owns this capability**, so a shelf package would be a worse version of a dependency anyone can
+take. What *is* worth carrying to a second project is the licence finding — `anyascii` is ISC
+and dependency-free where `python-slugify`'s transliterator is Artistic/GPL-dual, which is the
+wrong fit under Apache-2.0.
 
 | primitive | import | stop caring about | call sites |
 |---|---|---|---|
 | `atomic-write` | `from atomic_io import atomic_write_text` | partial writes / crash-torn files (tempfile → fsync → `os.replace`) | `core/frontmatter_io.py:write` · `services/ontology_store.py:_persist` |
 | `DuckDBSidecar` | `from duckdb_sidecar import connect` | DuckDB connect boilerplate (target normalize · mkdir parent · `":memory:"` passthrough) | `services/graph_store.py:open` · `services/audit_store.py:open` · `services/search/index.py:open` · `services/jobs/history.py:open` |
 | `managed-region` | `from managed_region import replace_region` | idempotent, prose-preserving machine-owned block between markers (direnv/terraform pattern) | `services/projection.py:replace_region` |
-| `frontmatter-coerce` | `from a2kay.core.coerce import opt_str, str_seq` | a malformed frontmatter value taking down a whole-vault walk — it is dropped, never raised | `services/graph_indexer.py:_identity_keys` (×2) · `services/graph_indexer.py:index_vault` · `services/search/index.py:_identity_rows` (×2) |
+| `slugify` (local) | `from a2kay.core.slug import slugify` | four copies of one filename convention — the length cap and the empty-input fallback are parameters, not forks | `services/bibliography.py` · `services/feedback_store.py` · `bootstrap/jobs/adopt_inbox.py` · `services/migration/manifest.py` |
+| `yaml-merge` | `from yaml_merge import merge_into` | writing a model back into a YAML document without deleting its author's comments | `services/ontology_store.py` |
 
 `atomic-write` was **born now** (bug ① — `ontology_store._persist` truncated a type definition on a
 mid-write crash) and has since reached 2 confirmed sites. `DuckDBSidecar` was promoted from the
 design's "thin helper" slot with 4 confirmed call sites (the four sidecar stores' `open`).
 
-This section said, until 2026-09-12, that all three "ride inline in `a2kay.core`" and "graduate to
-`packages/` only on a real second consumer". Both halves were wrong: they had already graduated, and
-the second-consumer rule is not the shelf's — Article VII promotes in the moment, with no second
-consumer required. The rule of three above governs extraction **inside a2kay**; it is not the bar for
-reaching the shelf.
+**The rest of the shelf a2kay already consumes**, which this table used to omit while claiming to be
+the complete "left a2kay" set: `page-tsv`, `git-porcelain`, `anyllm`, `anyembed`, `convert-md`,
+`llm-wobble`, `lean-wire`, `a2effect`. They arrived by adoption rather than promotion, which is why
+they were never listed — but a reader asking "what does a2kay no longer own?" needs them here.
 
-## BORN NOW (extract on first real use — not yet built)
+This section said, until 2026-09-12, that the first three "ride inline in `a2kay.core`" and
+"graduate to `packages/` only on a real second consumer". Both halves were wrong: they had already
+graduated, and the second-consumer rule is not the shelf's — Article VII promotes in the moment,
+with no second consumer required. The rule of three above governs extraction **inside a2kay**; it is
+not the bar for reaching the shelf.
 
-*(empty — `atomic-write` and `managed-region` both graduated to PROMOTED.)*
+## PROMOTE-REVIEW (count ≥ 3 — extract next)
+
+| primitive | count | stop caring about | call sites |
+|---|---|---|---|
+| `frontmatter-coerce` | 5 | a malformed frontmatter value taking down a whole-vault walk — it is dropped, never raised | `services/graph_indexer.py:_identity_keys` (×2) · `graph_indexer.index_vault` · `services/search/index.py:_identity_rows` (×2) |
+| `derived-path` | **5** | "is this path machine-written?" — the predicate behind the indexer skip, the event-free rule and the sync exclusion | `services/reconciler.py:78` · `graph_indexer.iter_indexable` · `services/migration/provenance.py` · `services/discovery.py:_is_stub` · `routers/entity.py:390-420` |
+| `capture-run` | 3 | `subprocess.run(capture_output=True, text=True, check=False)`, character-identical | `menubar/app.py:34` · `__main__.py:161` · `owner_login_item.py:110` |
+| `lazy` | 3 | hand-rolled lazy-init (`if self._x is None: …`) — **deletes into `functools.cached_property` rather than promoting** | `owner_daemon.py:316` · `services/jobs/spoke_client.py:102` · `services/search/embed.py:24` |
+
+`frontmatter-coerce` sits here, **not** in PROMOTED where this file used to list it: it still lives
+at `a2kay.core.coerce` and has never left the repo. Its correct destination is an EVOLVE of
+`lean-wire`, whose `is_empty` it is already built on. Two further sightings reimplement it without
+importing it — `services/jobs/manifest.py:56-59` (`_as_optional_text` ≡ `opt_str`) and `:61-70`
+(`_as_text_sequence` ≡ `str_seq`).
 
 ## SHELVED (count = 2 — watched, not extracted)
 
 | primitive | stop caring about | call sites | note |
 |---|---|---|---|
 | `eventlog` | append-only DuckDB + JSON payload log | `services/audit_store.py` · `services/jobs/history` | folds into the `DuckDBSidecar` helper (dry-store-lifecycle change) |
-| `json-coerce` | `Path`→str / `datetime`→isoformat for JSON columns | `services/audit_store.py` · `services/jobs/history` | very tiny — may never clear the deep-module bar; watch for a 3rd, divergent site |
+| `clock` | an injectable "now" so a test need not freeze the world | `services/jobs/scheduler.py:42` (a function) · `services/feedback_store.py:103` (a default-arg lambda) | two spellings of one thing |
+| `offset-cursor` | encode/decode an offset cursor and compute `next` | `routers/entity.py:196,212` · `routers/graph.py:181,196` | divergent has-more test; both do `int(cursor)` on caller text, so a malformed cursor is a 500 |
+| `truncate` | collapse whitespace and cut to width | `services/search/query.py:40` · `services/discovery.py:59` | **deletes into `textwrap.shorten`**, which also handles the placeholder and does not cut mid-word |
+| `monotonic-stopwatch` | `time.monotonic()` start/stop → elapsed ms | `services/jobs/runner.py:177` · `core/audit_middleware.py` · `services/evidence_verification_service.py:172` | at 3, but `time.perf_counter` is the whole primitive |
+| `log-denoise` | drop exactly one benign third-party ERROR record, pass everything else | `serve.py:56-82` · `net_transport.py:69-80` | both are "someone else's library misbehaves in-process" |
 
 ## WATCH (count = 1 — one sighting, noted so the 2nd is recognized)
 
@@ -66,14 +108,21 @@ reaching the shelf.
 | `rank-fusion` | reciprocal rank fusion (k=60) | `services/search/query.py` |
 | `procrun` | subprocess + timeout + rlimit + sentinel-marked stdout | `services/jobs/runner.py` (tangled with trust — see `dirtrust`) |
 | `redact` | payload field redaction | `services/audit_middleware` |
+| `settle` | mtime quiescence — "the file is still being written" | `bootstrap/jobs/adopt_inbox.py:111` (a second, independent debounce from `watcher.py`'s) |
+| `restart-budget` | capped backoff + a rolling failure window (systemd's `StartLimitBurst`) | `owner_daemon.py:249-256` |
+| `temp-git-repo` | a throwaway git repo, optionally with a bare remote wired up (test-side) | `tests/services/test_sync.py:22,33` + 4 more, byte-identical |
+| `scripted-callable` | a fake clock / scripted probe that yields queued values then repeats the last (test-side) | `tests/test_owner_daemon.py:49,64` |
 
-## EVICTED (coincidence — do not re-shelve)
+## EVICTED (coincidence, or the library already did it — do not re-shelve)
 
 | primitive | reason |
 |---|---|
 | `canonhash` | `version.py` and `dirtrust` both hash, but canonicalize **differently** (file vs. dir). The shared core is just `hashlib`; the value is the per-use canonicalization, which diverges. Unifying would abstract the trivial part and fight the valuable part. |
+| `schema-builder` | **The 67 `EntityType(...)` literals across 13 test modules are test *data*, not scaffolding.** The 2026-09-13 audit proposed an `a_project(**overrides)` builder; checking the sites refuted it. The four `_schemas()` helpers are nested subsets, not copies — `test_id_authority` omits relations *because* it is about ids, `test_search_index` sets `supports_statements=True` *because* it is about statements, `test_reconciler` declares one kind *because* that is its whole world. The three `_project()` helpers differ on exactly the axis their test asserts. Only one literal repeats byte-for-byte (`EntityType(name="note", file_pattern="Notes/{slug}.md")`, 6×) and even that must stay: `routers/test_composition_validation.py:135-141` asserts the *contrast* between it and a `shape="leaf"` twin, so naming one half would hide the difference under test. A builder with defaults would either carry the union — wrong for every caller — or need so many overrides that each site says what the literal already says. |
+| `json-coerce` | **pydantic already ships it.** `pydantic_core.to_json` / `to_jsonable_python` handles `Path`, `datetime`, `UUID`, `Decimal`, `set`, `Enum` and dataclasses correctly, where `core/json_util.py:json_fallback` turns a `set` into the string `"{1, 2}"`. Evicted rather than promoted: AGENTS.md §2 says a model is a codec and the helper must not exist. `services/validation.py:352` looks like a third sighting and is **not** — it normalizes ruamel-parsed dates *before validation*, a different question, and folding them would repeat the `canonhash` mistake. |
 
 ---
 
 *The `canonhash` eviction earned the shelf its keep on day one: writing down both sightings is exactly
-what exposed that the common part is trivial and the valuable part diverges.*
+what exposed that the common part is trivial and the valuable part diverges. The `slugify` omission,
+found 2026-09-13, is the counter-lesson: a ledger nobody reads catches nothing.*
