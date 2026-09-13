@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from lean_wire import is_empty
+
 from a2kay.core import frontmatter_io, uri
 from a2kay.services.graph_indexer import iter_indexable
 
@@ -32,7 +34,7 @@ def build_index(vault: Path) -> dict[str, str]:
         source_path = doc.frontmatter.get("source_path")
         type_ = doc.frontmatter.get("type")
         id_ = doc.frontmatter.get("id")
-        if not source_path or not type_ or id_ in (None, ""):
+        if is_empty(source_path) or is_empty(type_) or is_empty(id_):
             continue
         try:
             entity_uri = str(uri.build(str(type_), str(id_)))

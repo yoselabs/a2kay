@@ -14,6 +14,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from lean_wire import is_empty
 from pydantic import BaseModel, Field
 from ruamel.yaml import YAML
 
@@ -123,7 +124,7 @@ def validate(manifest_dir: Path, *, known_kinds: set[str]) -> list[str]:
     for raw in manifest.read_raw_entries():
         sp = raw.get("source_path", "<unknown>")
         errors.extend(
-            f"entry {sp}: missing required field {field_name!r}" for field_name in _REQUIRED_FIELDS if raw.get(field_name) in (None, "")
+            f"entry {sp}: missing required field {field_name!r}" for field_name in _REQUIRED_FIELDS if is_empty(raw.get(field_name))
         )
         kind = raw.get("target_kind")
         if kind is not None and kind not in known_kinds:

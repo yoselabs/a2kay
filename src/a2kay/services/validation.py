@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from jsonschema import Draft202012Validator
+from lean_wire import is_empty
 from ruamel.yaml import YAML
 
 from a2kay.core import file_pattern as fp
@@ -345,7 +346,7 @@ def _check_required_relations(schema: EntityType, frontmatter: dict[str, Any]) -
     return [
         ("required_relation", f"missing:{rel.name}")
         for rel in schema.required_relations
-        if rel.name not in frontmatter or frontmatter[rel.name] in (None, "", [], {})
+        if rel.name not in frontmatter or is_empty(frontmatter[rel.name])
     ]
 
 

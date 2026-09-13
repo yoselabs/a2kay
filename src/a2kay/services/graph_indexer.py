@@ -38,6 +38,8 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
+from lean_wire import is_empty
+
 from a2kay.core import file_pattern as fp
 from a2kay.core import frontmatter_io, version
 from a2kay.core.basis import KNOWN_STRENGTHS
@@ -123,7 +125,7 @@ def _id_for(captures: dict[str, str], fm: dict[str, Any], path: Path) -> str:
     its unpadded integer form, so a folder ``085-x`` and ``id: 85`` are one identity.
     """
     for source in (captures.get("id"), fm.get("id"), captures.get("slug")):
-        if source not in (None, ""):
+        if not is_empty(source):
             return canonical_id(source)
     return canonical_id(path.stem)
 
@@ -162,7 +164,7 @@ def id_mismatches(
         except (OSError, ValueError):
             continue
         raw_fm_id = fm.get("id")
-        if raw_fm_id in (None, ""):
+        if is_empty(raw_fm_id):
             continue
         if canonical_id(raw_fm_id) != canonical_id(path_id):
             out.append((node, str(raw_fm_id), path_id))
@@ -195,7 +197,7 @@ def type_mismatches(
         except (OSError, ValueError):
             continue
         declared = fm.get("type")
-        if declared in (None, ""):
+        if is_empty(declared):
             continue
         fm_without_hint = {k: v for k, v in fm.items() if k != "type"}
         identified = fp.identify_type(node.path, fm_without_hint, schemas)
@@ -473,7 +475,7 @@ def _frontmatter_props(fm: dict[str, Any]) -> tuple[tuple[str, str], ...]:
                 props.append((key, text))
         elif isinstance(value, list):
             for item in value:
-                if isinstance(item, _PROP_SCALARS) and item not in (None, ""):
+                if isinstance(item, _PROP_SCALARS) and not is_empty(item):
                     text = str(item).strip()
                     if text:
                         props.append((key, text))

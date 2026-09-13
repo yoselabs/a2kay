@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.core.schema import EntityType, FieldSpec, RelationSpec
-from a2kay.core.uri import statement_uri
+from a2kay.core.uri import parse, statement_uri
 from a2kay.services.graph_indexer import _identify_type, _iter_md_files, id_mismatches, index_vault, iter_indexable, type_mismatches
 from a2kay.services.graph_store import GraphStore
 
@@ -798,3 +798,37 @@ def test_adding_artifact_evidence_upgrades_basis_past_a_sources_corroborated_flo
         )
         index_vault(tmp_path, _reify_schemas(), store)
         assert _basis_of(store, "employer") == "documented"
+
+
+def test_a_list_valued_id_falls_through_to_the_slug(tmp_path: Path) -> None:
+    """`id: []` is nothing written, so identity falls to the next source.
+
+    It used to read as *present* — `[] not in (None, "")` is True, because that is an
+    equality against two literals and `[]` equals neither. `canonical_id([])` then
+    returned the text `"[]"`, and the indexer minted `kay://entity/note/[]`: a URI
+    a2kay's own `uri.parse` rejects, so the node it had just written was unreachable
+    by every verb that resolves a URI.
+
+    One notion of absence (AGENTS.md §2) is `lean_wire.is_empty`, and under it the
+    empty list is nothing, so the slug wins as it would for a missing `id`.
+    """
+    _write(tmp_path / "Notes" / "alpha.md", "type: note\nid: []\ntitle: Bad")
+    with GraphStore.open(":memory:") as graph:
+        index_vault(tmp_path, _schemas(), graph)
+        uris = [n.uri for n in graph.all_nodes()]
+    assert uris == ["kay://entity/note/alpha"]
+    parse(uris[0])  # the point of the fix: it round-trips
+
+
+def test_a_zero_id_is_a_value_not_an_absence(tmp_path: Path) -> None:
+    """`0` is falsy and present — the case that makes `if not source` the wrong fix.
+
+    The guard rail on the guard rail: unifying these seven sites on truthiness would
+    have been shorter and would have silently re-keyed every `id: 0` entity onto its
+    slug.
+    """
+    _write(tmp_path / "Notes" / "gamma.md", "type: note\nid: 0\ntitle: Zero")
+    with GraphStore.open(":memory:") as graph:
+        index_vault(tmp_path, _schemas(), graph)
+        uris = [n.uri for n in graph.all_nodes()]
+    assert uris == ["kay://entity/note/0"]
