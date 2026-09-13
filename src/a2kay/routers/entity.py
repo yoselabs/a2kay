@@ -20,6 +20,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Annotated, Any, override
 
+from lean_wire import is_empty
 from page_tsv import Page
 from pydantic import BaseModel, Field
 
@@ -271,7 +272,12 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
         # creates cannot collide. A slug may still accompany it (it fills {slug}).
         # Slug-only types (no {id}/{n}) are never minted and still require a slug
         # (the error below).
-        minted_id = id_
+        # `is_empty`, not `is None`: an agent that sends `id: ""` means the same thing
+        # as one that omits it, and the guard used to disagree — `"" is None` is False,
+        # so nothing minted, `{id}` rendered empty, and the path came out
+        # `Projects/-alpha/README.md` with a leading hyphen while the URI said `alpha`.
+        # One notion of absence per value (AGENTS.md §2), normalized once, here.
+        minted_id = None if is_empty(id_) else id_
         if minted_id is None and self._has_numeric_id_placeholder(schema):
             minted_id = self._mint_id(schema)
         resolved_id = minted_id or slug

@@ -293,3 +293,25 @@ def test_create_source_missing_title_blocks(tmp_path: Path) -> None:
     assert result.severity == "block"
     reasons = [e.reason for e in result.errors if e.check == "required_field"]
     assert any("title" in r for r in reasons)
+
+
+def test_an_empty_id_mints_exactly_as_an_absent_one(tmp_path: Path) -> None:
+    """`id=""` and no id at all are the same request, and used to diverge.
+
+    The mint guard was `minted_id is None`, so an empty string fell past it: nothing
+    minted, `{id}` rendered as empty, and `Projects/{id}-{slug}/README.md` produced
+    `Projects/-alpha/README.md` — a leading hyphen — while the URI carried `alpha`.
+    Path and URI disagreed about the same entity.
+
+    This needs the `k` pack specifically. Under the default `kernel` pack `project`
+    is `Projects/{slug}/README.md`, which has no `{id}` to mint into, so both inputs
+    look identical and the bug is invisible — which is how it survived one probe
+    already.
+    """
+    router, _, _ = _setup(tmp_path)
+    minted = run(router.create(type_="project", slug="alpha", frontmatter={"title": "A"}))
+    other, _, _ = _setup(tmp_path / "second")
+    empty = run(other.create(type_="project", id_="", slug="alpha", frontmatter={"title": "A"}))
+
+    assert (empty.uri, empty.path) == (minted.uri, minted.path)
+    assert empty.path == "Projects/1-alpha/README.md"
