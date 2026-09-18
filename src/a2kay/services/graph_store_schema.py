@@ -16,9 +16,27 @@ from duckdb_sidecar import rename_column
 if TYPE_CHECKING:
     import duckdb
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
-_SCHEMA_SQL = """
+# The edge table + its indexes, named so the v12 rebuild recreates exactly what
+# `_SCHEMA_SQL` declares rather than a hand-copied twin that can drift.
+_EDGE_DDL = """CREATE TABLE IF NOT EXISTS edge (
+    source_uri        TEXT NOT NULL,
+    target_uri        TEXT,
+    edge_type         TEXT NOT NULL,
+    origin            TEXT NOT NULL,
+    source_span       TEXT,
+    confidence        REAL DEFAULT 1.0,
+    target_name_text  TEXT,
+    authored          TEXT,
+    UNIQUE (source_uri, edge_type, target_uri, target_name_text)
+);
+
+CREATE INDEX IF NOT EXISTS edge_by_target ON edge(target_uri);
+CREATE INDEX IF NOT EXISTS edge_by_pending ON edge(target_name_text);
+"""
+
+_SCHEMA_SQL = f"""
 CREATE TABLE IF NOT EXISTS schema_meta (
     schema_version INTEGER PRIMARY KEY
 );
@@ -63,20 +81,7 @@ CREATE INDEX IF NOT EXISTS node_prop_by_kv ON node_prop(key, value);
 -- edge keyed by (source, type, target-or-pending-name) so pending and
 -- resolved variants of the same logical edge can coexist briefly during
 -- promotion. Duplicates of (source, type, target) are deduped.
-CREATE TABLE IF NOT EXISTS edge (
-    source_uri        TEXT NOT NULL,
-    target_uri        TEXT,
-    edge_type         TEXT NOT NULL,
-    origin            TEXT NOT NULL,
-    source_span       TEXT,
-    confidence        REAL DEFAULT 1.0,
-    target_name_text  TEXT,
-    authored          TEXT,
-    UNIQUE (source_uri, edge_type, target_uri, target_name_text)
-);
-
-CREATE INDEX IF NOT EXISTS edge_by_target ON edge(target_uri);
-CREATE INDEX IF NOT EXISTS edge_by_pending ON edge(target_name_text);
+{_EDGE_DDL}
 
 -- Proposed evidence links awaiting a human (evidence-verification D1). A proposal is
 -- a guess, not knowledge: it lives here rather than in the vault so it never pollutes
@@ -182,6 +187,37 @@ def migrate(conn: duckdb.DuckDBPyConnection) -> None:
     # gains the empty table and accrues proposals as evidence arrives. Note this is the
     # first table here that is NOT rebuildable from files: a dismissal is a human
     # decision with no on-disk source, so it must never be dropped by a reindex.
+    # v11 → v12 (body-links-are-mentions): a body `[[link]]` is a MENTION, not a
+    # relation, and `wikilink` was doing double duty — it is also the `origin`/
+    # `authored` value meaning "spelled as a link", which is true of frontmatter
+    # refs too. `edge_type` now names the kind of claim only. Rewritten in place
+    # rather than left to a reindex: the rows are correct, only their label was
+    # ambiguous, and a caller filtering `edge_type` must not see a mixed table in
+    # between.
+    #
+    # Rebuilt, NOT updated. `edge_type` is a column of edge's UNIQUE constraint,
+    # which DuckDB backs with an ART index, and an UPDATE therefore deletes and
+    # reinserts every touched index entry. Measured against the real 2441-node
+    # vault, that raises `FATAL Error: Failed to delete all rows from index. Only
+    # deleted 257 out of 599 rows` — the index had already accumulated damage from
+    # ordinary reindex churn (the hazard duckdb-sidecar's README documents), and a
+    # FATAL poisons the connection rather than raising something recoverable. A
+    # CTAS + swap never touches the index at all. It also cannot hit a uniqueness
+    # collision: nothing emitted `mention` before this version.
+    legacy = conn.execute("SELECT count(*) FROM edge WHERE edge_type = 'wikilink'").fetchone()
+    if legacy is not None and legacy[0]:
+        conn.execute("""
+            CREATE OR REPLACE TABLE edge_v12 AS
+            SELECT source_uri, target_uri,
+                   CASE WHEN edge_type = 'wikilink' THEN 'mention' ELSE edge_type END AS edge_type,
+                   origin, source_span, confidence, target_name_text, authored
+            FROM edge
+        """)
+        conn.execute("DROP TABLE edge")
+        conn.execute(_EDGE_DDL)
+        conn.execute("INSERT INTO edge SELECT * FROM edge_v12")
+        conn.execute("DROP TABLE edge_v12")
+
     row = conn.execute("SELECT schema_version FROM schema_meta").fetchone()
     if row is None:
         conn.execute("INSERT INTO schema_meta (schema_version) VALUES (?)", [SCHEMA_VERSION])

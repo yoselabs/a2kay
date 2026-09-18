@@ -15,7 +15,10 @@ Schema v1 (see openspec/.../graph-index/spec.md):
          target_name_text TEXT NULL, authored TEXT NULL,
          PRIMARY KEY (source_uri, edge_type, COALESCE(target_uri, ''), COALESCE(target_name_text, '')))``
 
-``origin`` ∈ {``frontmatter_ref``, ``wikilink``, ``pending``, ``contained_in``, ``derived``}.
+``origin`` ∈ {``frontmatter_ref``, ``wikilink``, ``pending``, ``contained_in``, ``derived``}
+— how a reference was SPELLED. ``edge_type`` is the orthogonal axis, naming the
+KIND of claim: a declared relation's name, a structural relation, or ``mention``
+for a body link. ``wikilink`` is never an ``edge_type`` (schema v12).
 ``target_uri`` is NULL while ``origin == 'pending'`` and ``target_name_text``
 holds the unresolved link text. When ``resolve_pending`` matches, the row is
 updated to ``origin='wikilink'`` (or ``frontmatter_ref``) with ``target_uri``

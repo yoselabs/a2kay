@@ -23,6 +23,11 @@ Walks the vault, parses each `.md` file's frontmatter + body, and emits:
     ``_frontmatter_props``).
   - Statement sub-fields (``link``/``evidence``/``attributed_to``) follow the
     same wikilink-only rule via ``STATEMENT_RELATIONS`` (D-B).
+  - **Body mention** — a ``[[…]]`` written in the document body, outside code.
+    ``edge_type='mention'``, because prose naming something is a weaker claim
+    than a declared relation and the storage says so. ``origin``/``authored``
+    still carry ``wikilink``: those name how the reference was SPELLED, an axis
+    a frontmatter ref shares, which is why ``wikilink`` is not an ``edge_type``.
 
 Two-pass scan keeps things simple: pass 1 creates all nodes, pass 2 resolves
 edges against the now-populated node table. Idempotent: re-running over an
@@ -424,7 +429,7 @@ def _index_edges_for(
                 Edge(
                     source_uri=uri,
                     target_uri=target_uri,
-                    edge_type="wikilink",
+                    edge_type="mention",
                     origin="wikilink",
                     source_span=str(link.span[0]),
                     authored="wikilink",
@@ -436,7 +441,7 @@ def _index_edges_for(
                 Edge(
                     source_uri=uri,
                     target_uri=None,
-                    edge_type="wikilink",
+                    edge_type="mention",
                     origin="pending",
                     source_span=str(link.span[0]),
                     target_name_text=link_text,

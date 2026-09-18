@@ -23,9 +23,11 @@ Vault ─ the .md corpus; the single source of truth
   Graph ─ a derived, rebuildable index (a *Store*)
        ├─ Node ─ an Entity's projection into the graph       Node (runtime)
        └─ Edge ─ a Relation *materialized*                    Edge (runtime)
-            │      classified by edge_type ∈ {contained_in, wikilink, frontmatter_ref}
+            │      edge_type = the KIND of claim (a relation name,
+            │                   contained_in, has_statement, or mention)
+            │      origin    = how it was SPELLED (wikilink, frontmatter_ref, pending)
             ├─ ref ─ a frontmatter reference, pre-resolution
-            ├─ wikilink ─ a [[...]] in body prose
+            ├─ mention ─ a [[...]] in body prose
             └─ backlink ─ an inbound Edge, seen from the target
   Validation
        ├─ Check ─ the *rule* identifier                       CheckName
@@ -100,8 +102,10 @@ A [Relation](#relation) **materialized** in the graph — an actual arc between 
 **edge**. Code: `Edge`, the `edge` table, `WalkEdge`, `proposed_edges`.
 
 ### edge_type
-The **edge classifier** — the mechanism by which an edge exists: `contained_in` (structural
-parent→child), `wikilink` (`[[...]]` in prose), or `frontmatter_ref` (a typed reference). Canonical:
+The **edge classifier** — the KIND of claim an edge makes: a declared relation's name
+(`about`, `supported_by`), a structural relation (`contained_in`, `has_statement`), or
+[`mention`](#mention) for a body link. How the reference was *spelled* is the separate
+[`origin`](#wikilink)/`authored` axis, so `wikilink` is never an `edge_type`. Canonical:
 **`edge_type`**. This is a *different axis* from [Type](#type) (which classifies entities), but it is
 still a classifier and so uses the same word: in A2K, **every classifier is a `type`**. There is no
 `edge_kind`.
@@ -110,9 +114,18 @@ still a classifier and so uses the same word: in A2K, **every classifier is a `t
 A frontmatter **reference** to another entity, before it is resolved to a URI. Canonical: **ref**.
 Code: `frontmatter_ref`, `BrokenRef`. A ref is one origin of an [Edge](#edge).
 
+### mention
+A `[[...]]` link written in body prose. Canonical: **mention**. Code: `edge_type="mention"`.
+An [Edge](#edge), but a weaker claim than a declared relation — prose naming something,
+not the schema asserting it — so it never blocks the gate. A dangling one is reported by
+`validate_vault` and `graph.broken_refs()`, never refused.
+
 ### wikilink
-A `[[...]]` link in body prose. Canonical: **wikilink**. Code: `WIKILINK_RE`, `edge_type="wikilink"`.
-Another origin of an [Edge](#edge).
+The `[[anchor|name]]` *spelling*, wherever it appears — body prose or a frontmatter value.
+Canonical: **wikilink**. Code: `any_markdown.WIKILINK_RE`, `origin="wikilink"`,
+`authored="wikilink"`. Note this is an axis of its own: a frontmatter `about` authored as
+`[[project/136]]` is a relation (`edge_type="about"`) spelled as a wikilink
+(`origin="wikilink"`). `wikilink` is never an `edge_type`.
 
 ### backlink
 An inbound [Edge](#edge), viewed from its target. A *view*, not a stored kind. Canonical: **backlink**.
