@@ -61,3 +61,19 @@ def parse(s: str) -> EntityURI:
         msg = f"not a kay entity URI: {s!r}"
         raise URIError(msg)
     return EntityURI(type=match["type_"], id=match["id"])
+
+
+def canonical_id(raw: object) -> str:
+    """Canonical identity form of an id — numeric ids are padding-insensitive.
+
+    User decision (2026-07-04): a2kay's numeric ids are incremental integers, so
+    an all-digit id collapses to its unpadded integer form (``"085"`` → ``"85"``).
+    A folder's zero-padding (``Projects/085-x``) and the frontmatter's bare integer
+    (``id: 85``) are therefore the **same** identity, and both ``[[85]]`` and
+    ``[[085]]`` resolve to it. A non-numeric id — a slug (``"morgan"``) or a
+    letter-prefixed id (``"P095"``) — is returned exact: a letter-bearing id is a
+    distinct, non-standard identity, surfaced by ``id_mismatches`` rather than
+    silently equated to a bare number.
+    """
+    s = str(raw).strip()
+    return str(int(s)) if s.isdigit() else s

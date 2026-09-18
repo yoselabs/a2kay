@@ -18,11 +18,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from any_markdown import Markdown, WikiLink
+
 from a2kay.core import frontmatter_io
 from a2kay.core.audit_middleware import audited
 from a2kay.core.events import ChangeEvent, ChangeEventBus, ChangeOp
 from a2kay.core.frontmatter_io import Document
-from a2kay.core.links import WIKILINK_RE
 from a2kay.core.typed_errors import NotFoundError
 from a2kay.core.write_guard import WriteGuard
 from a2kay.routers import _base as verb
@@ -55,8 +56,6 @@ from a2kay.services.reconciler import reconcile as run_reconcile
 from a2kay.services.validation import GateViolation, write_baseline
 
 if TYPE_CHECKING:
-    import re
-
     from a2kay.core.layout import VaultLayout
     from a2kay.services.audit_store import AuditStore
     from a2kay.services.graph_store import GraphStore
@@ -388,24 +387,28 @@ class AdminRouter(verb.Router):
         return ResyncNamesResult(links_updated=links_updated, files_changed=files_changed)
 
     def _resync_body(self, body: str) -> tuple[str, int]:
-        """Rewrite stale ``[[anchor|name]]`` display names in ``body``; return (new_body, count)."""
+        """Rewrite stale ``[[anchor|name]]`` display names in ``body``; return (new_body, count).
+
+        Rewrites through ``any_markdown``, the same scan the indexer and validation
+        read with, so a ``[[anchor|name]]`` written inside backticks or a fence stays
+        verbatim — it is documentation of the syntax, not a link to keep in sync.
+        """
         count = 0
 
-        def repl(match: re.Match[str]) -> str:
+        def repl(link: WikiLink) -> str:
             nonlocal count
-            anchor, name = match.group(1).strip(), match.group(2)
-            if name is None:  # no display name → nothing to resync
-                return match.group(0)
-            uri, _candidates = self._graph.resolve(anchor, source_type="unknown")
+            if link.name is None:  # no display name → nothing to resync
+                return link.text
+            uri, _candidates = self._graph.resolve(link.anchor, source_type="unknown")
             if uri is None:
-                return match.group(0)
+                return link.text
             node = self._graph.get_node(uri)
-            if node is None or not node.title or node.title == name:
-                return match.group(0)
+            if node is None or not node.title or node.title == link.name:
+                return link.text
             count += 1
-            return f"[[{match.group(1)}|{node.title}]]"
+            return f"[[{link.anchor}|{node.title}]]"
 
-        return WIKILINK_RE.sub(repl, body), count
+        return Markdown(body).replace_wikilinks(repl).text, count
 
     # --- jobs (ADR 0018, CLI-only) ---------------------------------------
 

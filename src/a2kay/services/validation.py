@@ -19,6 +19,7 @@ import datetime as _dt
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
+from any_markdown import Markdown
 from jsonschema import Draft202012Validator
 from lean_wire import is_empty
 from ruamel.yaml import YAML
@@ -26,7 +27,6 @@ from ruamel.yaml import YAML
 from a2kay.core import file_pattern as fp
 from a2kay.core import frontmatter_io
 from a2kay.core.field_schema import field_schema, format_checker
-from a2kay.core.links import iter_body_wikilinks
 from a2kay.core.schema import CheckName, EntityType, Severity, infer_shape
 
 if TYPE_CHECKING:
@@ -674,9 +674,9 @@ class ValidationService:
 
 def _iter_wikilinks(body: str) -> Iterable[tuple[int, str]]:
     """Yield ``(position, link_text)`` for each wikilink in ``body`` (shared grammar,
-    skipping code-span examples via ``iter_body_wikilinks``)."""
-    for match in iter_body_wikilinks(body):
-        yield match.start(), match.group(1).strip()
+    skipping code-span examples via ``any_markdown``)."""
+    for link in Markdown(body).wikilinks:
+        yield link.span[0], link.anchor
 
 
 __all__ = [

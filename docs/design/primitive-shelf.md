@@ -75,6 +75,23 @@ row in the file rather than instance state. Recorded here because the next audit
 comments at `graph_indexer.py:267` and `search/index.py:105` and should know they were already
 promoted, as knowledge.
 
+| `any-markdown` | `from any_markdown import Markdown, anchor_of, parse_one` | where markdown hides its code — reading a `[[wikilink]]` that is really a syntax example, and rewriting one inside backticks | `services/graph_indexer.py` (edge extraction) · `services/validation.py:_iter_wikilinks` (gate + report) · `services/graph_edge_rules.py:wikilink_anchor` · `routers/admin.py:_resync_body` (the write path) |
+
+`any-markdown` retired `core/links.py` on 2026-09-18, under the shelf's resolution 0015 — an
+ergonomics gap is a promotion trigger. Nothing here was broken and no library was fought: wikilinks
+are not CommonMark, so none extracts them, and a2kay hand-rolled the block scan around them and
+handed `re.Match` objects to five call sites. The package found two silent defects in that scan
+(a four-space indented code block was never skipped; a short closing fence closed a longer one) and
+established that the naive repair is worse than the bug, because "four spaces means code" breaks
+indented list continuations, which carry real links — this vault has three. The block grammar is
+now markdown-it-py's.
+
+`canonical_id` did **not** go with it. That numeric ids are padding-insensitive is a2kay's identity
+rule (the 2026-07-04 decision, ADR 0030), so it moved to `core/uri.py` beside the scheme it serves —
+which also retired the deferred import and `# avoid a module-level cycle` noqa in `routers/graph.py`.
+Recorded because the next audit will see `wikilink_anchor` still in `graph_edge_rules.py` and should
+know it is a2kay's own two-line helper over `parse_one`, not a missed extraction.
+
 | `async-scope` (`[asgi]`) | `from async_scope.asgi import serve_asgi` | serving an ASGI app on a loopback port and having it actually close — three failures a2kay had learned and kept as comments, one of which it had never fixed | `mcp_endpoint.serve_mcp` (which is now the path and the client, nothing else) |
 
 `async-scope` retired `net_transport.py` on 2026-09-18. The audit had listed that file as a package

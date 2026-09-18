@@ -16,7 +16,7 @@ from rapidfuzz import fuzz, process
 
 from a2kay.core.audit_middleware import audited
 from a2kay.core.inbox import INBOX_KIND, UNLINKED, unlinked_inbox_files
-from a2kay.core.uri import STATEMENT_TYPE, EntityURI
+from a2kay.core.uri import STATEMENT_TYPE, EntityURI, canonical_id
 from a2kay.routers import _base as verb
 from a2kay.routers.entity import EntitySummary
 from a2kay.routers.responses import BrokenRefRow, SchemaFindingRow, ValidateVaultReport, WalkEdge, WalkResult
@@ -288,8 +288,6 @@ def _ref_to_uri(ref: str | None) -> str | None:
     """
     if ref is None:
         return None
-    from a2kay.core.links import canonical_id  # noqa: PLC0415 — avoid a module-level cycle
-
     type_, _, id_ = ref.partition("/")
     return str(EntityURI(type=type_, id=canonical_id(id_)))
 

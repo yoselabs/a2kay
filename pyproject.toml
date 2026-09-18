@@ -50,6 +50,7 @@ dependencies = [
     "lean-wire",
     # Writing an ontology type back must not delete the comments its author wrote
     # about it — the model carries values, the file on disk carries everything else.
+    "any-markdown",
     "yaml-merge",
     "jsonschema>=4.20,<5",
     "croniter>=2,<7",
@@ -140,6 +141,7 @@ duckdb-sidecar = { git = "https://github.com/yoselabs/shelf", subdirectory = "pa
 managed-region = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/managed-region", tag = "managed-region-v0.1.0" }
 llm-wobble = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/llm-wobble", tag = "llm-wobble-v0.5.0" }
 yaml-merge = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/yaml-merge", tag = "yaml-merge-v0.1.0" }
+any-markdown = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-markdown", tag = "any-markdown-v0.1.0" }
 async-scope = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/async-scope", tag = "async-scope-v0.2.0" }
 
 # ── shelf preset — declared differences from the shared reference ─────────────

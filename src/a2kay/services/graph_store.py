@@ -37,7 +37,7 @@ from typing import TYPE_CHECKING, Any, Self
 from duckdb_sidecar import connect
 
 from a2kay.core import uri as kay_uri
-from a2kay.core.links import canonical_id
+from a2kay.core.uri import canonical_id
 from a2kay.services.evidence_proposals import EvidenceProposalStore
 from a2kay.services.graph_store_schema import SCHEMA_VERSION
 from a2kay.services.graph_store_schema import migrate as _apply_schema

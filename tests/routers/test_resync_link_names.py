@@ -83,3 +83,18 @@ def test_validate_vault_no_mismatch_when_ids_agree(tmp_path: Path) -> None:
     run(admin.reindex())
     report = run(graph_router.validate_vault())
     assert [f for f in report.schema_findings if f.check == "id_mismatch"] == []
+
+
+def test_resync_leaves_a_code_span_example_alone(tmp_path: Path) -> None:
+    # A [[anchor|name]] inside `code` or a fence is documentation of the syntax, not a link.
+    admin, entity, _, layout = _setup(tmp_path)
+    run(entity.create(type_="project", id_="199", slug="solo", frontmatter={"title": "Real Title"}))
+    body = "Write `[[project/199|Stale]]` to link.\n\n```\n[[project/199|Stale]]\n```\n\nLive: [[project/199|Stale]]\n"
+    run(entity.create(type_="note", slug="n1", frontmatter={"title": "N"}, body=body))
+    run(admin.reindex())
+
+    result = run(admin.resync_link_names())
+    assert result.links_updated == 1  # only the prose link, not the two examples
+    text = (layout.vault_root / "Notes" / "n1.md").read_text(encoding="utf-8")
+    assert text.count("[[project/199|Stale]]") == 2  # both examples preserved verbatim
+    assert "Live: [[project/199|Real Title]]" in text

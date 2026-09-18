@@ -12,7 +12,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.core.links import WIKILINK_RE, link_anchor
+from any_markdown import parse_one
+
 from a2kay.services.graph_store import Edge
 
 if TYPE_CHECKING:
@@ -25,10 +26,8 @@ def wikilink_anchor(raw: str) -> str | None:
     merely a string containing one. Returns ``None`` for a bare value, so a caller can
     branch on "explicit wikilink" vs "everything else" with one call.
     """
-    text = raw.strip()
-    if WIKILINK_RE.fullmatch(text) is None:
-        return None
-    return link_anchor(text)
+    link = parse_one(raw)
+    return None if link is None else link.anchor
 
 
 def emit_relation_edge(

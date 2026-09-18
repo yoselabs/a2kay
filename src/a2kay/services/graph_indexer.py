@@ -38,14 +38,14 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
+from any_markdown import Markdown
 from lean_wire import is_empty
 
 from a2kay.core import file_pattern as fp
 from a2kay.core import frontmatter_io, version
 from a2kay.core.basis import KNOWN_STRENGTHS
 from a2kay.core.coerce import opt_str, str_seq
-from a2kay.core.links import canonical_id, iter_body_wikilinks
-from a2kay.core.uri import STATEMENT_TYPE, EntityURI
+from a2kay.core.uri import STATEMENT_TYPE, EntityURI, canonical_id
 from a2kay.services.graph_edge_rules import emit_relation_edge, wikilink_anchor
 from a2kay.services.graph_statement_index import StatementSpec, index_statement_edges, statement_specs
 from a2kay.services.graph_store import Edge, GraphStore, Node
@@ -416,8 +416,8 @@ def _index_edges_for(
             edges += e
             pending += p
 
-    for match in iter_body_wikilinks(body):
-        link_text = match.group(1).strip()
+    for link in Markdown(body).wikilinks:
+        link_text = link.anchor
         target_uri, _candidates = store.resolve(link_text, source_type="unknown")
         if target_uri:
             store.upsert_edge(
@@ -426,7 +426,7 @@ def _index_edges_for(
                     target_uri=target_uri,
                     edge_type="wikilink",
                     origin="wikilink",
-                    source_span=str(match.start()),
+                    source_span=str(link.span[0]),
                     authored="wikilink",
                 ),
             )
@@ -438,7 +438,7 @@ def _index_edges_for(
                     target_uri=None,
                     edge_type="wikilink",
                     origin="pending",
-                    source_span=str(match.start()),
+                    source_span=str(link.span[0]),
                     target_name_text=link_text,
                     authored="wikilink",
                 ),
