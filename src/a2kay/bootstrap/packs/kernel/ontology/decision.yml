@@ -3,6 +3,7 @@ file_pattern: "{parent_path}/decisions/{n:04}-{slug}.md"
 template: decision.md
 when_to_use: A choice made and its consequences.
 shape: leaf
+body: expected
 fields:
   - name: title
     type: string

@@ -3,6 +3,7 @@ file_pattern: "{parent_path}/scoping/{slug}.md"
 template: scoping_doc.md
 when_to_use: Scope or brief for a project/research.
 shape: leaf
+body: expected
 fields:
   - name: title
     type: string

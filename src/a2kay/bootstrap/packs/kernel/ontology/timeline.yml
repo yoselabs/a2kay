@@ -3,6 +3,7 @@ file_pattern: "{parent_path}/timeline.md"
 template: timeline.md
 when_to_use: Activity log of a project/research.
 shape: leaf
+body: expected
 fields:
   - name: title
     type: string

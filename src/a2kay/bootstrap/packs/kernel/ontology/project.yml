@@ -3,6 +3,7 @@ file_pattern: Projects/{slug}/README.md
 template: project.md
 when_to_use: A delivery with lifecycle and decisions.
 shape: container
+body: expected
 fields:
   - name: id
     type: string

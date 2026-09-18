@@ -5,6 +5,7 @@ when_to_use: >-
   One stable-id item inside a register — a hypothesis, health problem, lead,
   or risk with a mutable status and an append-only body.
 shape: leaf
+body: expected
 supports_statements: true
 fields:
   - name: title

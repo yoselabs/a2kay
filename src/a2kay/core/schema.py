@@ -23,7 +23,7 @@ import re
 from typing import TYPE_CHECKING, Any, Literal
 
 from lean_wire import prune_dict
-from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, model_serializer
+from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, model_serializer, model_validator
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -53,6 +53,7 @@ class _Spec(BaseModel):
 Severity = Literal["warn", "block"]
 CheckName = Literal[
     "required_field",
+    "body_policy",
     "type_coerce",
     "broken_ref",
     "required_relation",
@@ -62,6 +63,13 @@ CheckName = Literal[
     "type_mismatch",
     "schema_shape_mismatch",
 ]
+
+#: What a type's markdown body is FOR. a2kay's rows are markdown files —
+#: frontmatter is the typed row, the body a text column — and until a type says
+#: what that column means for it, nothing can be checked and no template can be
+#: held to it. ``derived`` is resolved from ``projection``, never declared: see
+#: :attr:`EntityType.body_policy`.
+BodyPolicy = Literal["optional", "expected", "none", "derived"]
 
 # A type's file shape (D7 / shape-and-convert): a ``leaf`` is a flat file whose
 # basename carries the node id/slug; a ``container`` is a per-node folder holding
@@ -217,6 +225,11 @@ class EntityType(_Spec):
     # the type is non-projecting (behaves exactly as before). Mirrors the optional
     # ``shape``: presence is the opt-in.
     projection: ProjectionSpec | None = None
+    #: What this type's body is for — see :data:`BodyPolicy`. ``derived`` is not
+    #: settable here; a type with a ``projection`` already has a machine-written
+    #: body, so declaring both is refused rather than left to disagree. Read the
+    #: effective value from :attr:`body_policy`, never from this field.
+    body: BodyPolicy | None = None
     fields: tuple[FieldSpec, ...] = ()
     required_relations: tuple[RelationSpec, ...] = ()
     allowed_relations: tuple[RelationSpec, ...] = ()
@@ -260,6 +273,27 @@ class EntityType(_Spec):
         if not self.supports_statements:
             written.pop("supports_statements", None)
         return written
+
+    @model_validator(mode="after")
+    def _body_and_projection_cannot_disagree(self) -> EntityType:
+        """A projected body is already machine-written; saying so twice invites drift."""
+        if self.projection is not None and self.body is not None:
+            msg = f"{self.name}: a type with a projection already derives its body — remove `body: {self.body}`"
+            raise ValueError(msg)
+        return self
+
+    @property
+    def body_policy(self) -> BodyPolicy:
+        """What this type's body is for, resolved.
+
+        ``derived`` is read off ``projection`` rather than declared, so the two can
+        never disagree — the constructor refuses a type that declares both. An
+        undeclared, unprojected type is ``optional``: it asserts nothing, which is
+        what every ontology written before this policy existed meant.
+        """
+        if self.projection is not None:
+            return "derived"
+        return self.body or "optional"
 
     def effective_shape(self) -> Shape:
         """The type's shape: the declared ``shape`` if set, else inferred from

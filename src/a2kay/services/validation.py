@@ -57,6 +57,11 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     #                   of the same transaction as the parent write. Until then the
     #                   check stays advisory and `graph validate_vault` is where it
     #                   is caught.
+    #   body_policy   — a body that contradicts its type says the author and the
+    #                   schema disagree about what the type is FOR, which is a
+    #                   conversation, not a refusal. Blocking an empty `expected`
+    #                   body would also refuse the first save of a document someone
+    #                   is about to write. A type that means it can escalate.
     #   type_coerce   — coercion already succeeded; the value is usable.
     #   broken_ref    — a [[wikilink]] to an entity that does not exist yet is a
     #                   supported authoring flow; `resolve_pending` promotes the
@@ -66,6 +71,7 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     #                   i.e. exactly the migration case, and also on unknown
     #                   types during bootstrap. Blocking would make a vault
     #                   unwritable after any kind edit, until a migrator exists.
+    "body_policy": "warn",
     "required_relation": "warn",
     "type_coerce": "warn",
     "broken_ref": "warn",
@@ -553,7 +559,6 @@ class ValidationService:
         frontmatter: dict[str, Any],
         body: str,
     ) -> ValidationResult:
-        del body  # reserved for body-level checks (Group 9 conversion fidelity, etc.)
         schema = self._schemas.get(type_)
         warnings: list[Finding] = []
         errors: list[Finding] = []
@@ -572,6 +577,7 @@ class ValidationService:
             *_check_required_fields(schema, frontmatter),
             *_check_required_relations(schema, frontmatter),
             *_check_field_types(self._field_validator(schema), frontmatter),
+            *_check_body_policy(schema, body),
         ]
         for check, reason in findings:
             if _severity_for(check, schema) == "block":
@@ -661,6 +667,21 @@ class ValidationService:
 
 
 # --- helpers ------------------------------------------------------------------
+
+
+def _check_body_policy(schema: EntityType, body: str) -> Iterable[tuple[CheckName, str]]:
+    """Whether the body agrees with what the type says its body is for.
+
+    Only the two policies that assert something are checked. ``optional`` asserts
+    nothing by definition, and ``derived`` asserts nothing because the projection
+    converter writes that body — its content is not the author's to answer for.
+    """
+    policy = schema.body_policy
+    written = bool(body.strip())
+    if policy == "none" and written:
+        yield "body_policy", "body:none — this type is described by its frontmatter, but a body was written"
+    elif policy == "expected" and not written:
+        yield "body_policy", "body:expected — this type's content belongs in its body, which is empty"
 
 
 def _iter_wikilinks(body: str) -> Iterable[tuple[int, str]]:

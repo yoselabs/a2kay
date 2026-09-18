@@ -6,6 +6,7 @@ when_to_use: >-
   are the UTC date YYYY-MM-DD; creating a second entry for the same date is a
   hard error (idempotent by construction).
 shape: leaf
+body: expected
 supports_statements: true
 fields:
   - name: title

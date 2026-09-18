@@ -6,6 +6,7 @@ when_to_use: >-
   kind (hypotheses, health problems, leads, risks) — declares item_kind and
   status_vocab as convention, not an enforced enum.
 shape: container
+body: expected
 fields:
   - name: title
     type: string

@@ -3,6 +3,7 @@ file_pattern: Researches/{slug}/README.md
 template: research.md
 when_to_use: Investigating a question or comparing options.
 shape: container
+body: expected
 fields:
   - name: id
     type: string
