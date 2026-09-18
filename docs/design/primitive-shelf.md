@@ -75,6 +75,19 @@ row in the file rather than instance state. Recorded here because the next audit
 comments at `graph_indexer.py:267` and `search/index.py:105` and should know they were already
 promoted, as knowledge.
 
+| `async-scope` (`[asgi]`) | `from async_scope.asgi import serve_asgi` | serving an ASGI app on a loopback port and having it actually close — three failures a2kay had learned and kept as comments, one of which it had never fixed | `mcp_endpoint.serve_mcp` (which is now the path and the client, nothing else) |
+
+`async-scope` retired `net_transport.py` on 2026-09-18. The audit had listed that file as a package
+of its own and that was wrong on both counts: what generalizes in it is not TCP transport but what
+happens when a server refuses to shut down, and `async-scope` was already the package about a scope
+closing cleanly. Two of the three lessons were a2kay's, dated and paid for — the sse-starlette global
+nothing resets, and the graceful drain that never finishes. The third was found *during* the
+extraction and had been live here since the file was written: uvicorn reports a failed lifespan as
+`SystemExit`, which asyncio re-raises into the event loop, so the caller's `except` never runs and it
+sees a `CancelledError` with the real cause only in the log. The extraction also corrected a belief
+this repo held — `force_exit` does not get `serve()` to return while a handler holds an open
+response, so every such teardown had been paying the full five-second timeout.
+
 **The rest of the shelf a2kay already consumes**, which this table used to omit while claiming to be
 the complete "left a2kay" set: `page-tsv`, `git-porcelain`, `anyllm`, `anyembed`, `convert-md`,
 `llm-wobble`, `lean-wire`, `a2effect`. They arrived by adoption rather than promotion, which is why

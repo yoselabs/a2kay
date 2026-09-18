@@ -15,7 +15,7 @@ Two serve-time concerns are handled here:
 The **internal spoke** is co-resident here (sunset): when ``enable_spoke`` is
 set, the serve lifespan binds a2kay's own internal FastMCP server
 (:func:`~a2kay.fastmcp_server.build_internal_server`, the wider ``api`` surface)
-over a loopback-TCP port via :mod:`a2kay.net_transport`, gated by the lease-token
+over a loopback-TCP port via :mod:`a2kay.mcp_endpoint`, gated by the lease-token
 middleware, and hands that URL to the job scheduler so spawned loopback jobs
 funnel back through the one single-writer core.
 """
@@ -31,8 +31,8 @@ from typing import TYPE_CHECKING, Any, cast, override
 
 from a2kay.app import _INTRO_PITCH, build_components
 from a2kay.fastmcp_server import build_internal_server, fastmcp_server_from_components
+from a2kay.mcp_endpoint import MCP_PATH, serve_mcp
 from a2kay.mcp_resources import register_entity_resources
-from a2kay.net_transport import MCP_PATH, serve_over_tcp
 from a2kay.server_token import ServerTokenMiddleware, resolve_server_token
 from a2kay.services.evidence_verification_service import make_evidence_matcher_service
 from a2kay.services.jobs.scheduler import make_job_trigger_service
@@ -96,12 +96,12 @@ async def _serve_internal_spoke(c: Components) -> AsyncGenerator[str]:
         # short-lived sync request→response client that never needs server-pushed
         # messages. SSE responses on this path are also poisonable by
         # sse-starlette's never-reset ``AppStatus.should_exit`` global (see
-        # ``net_transport.serve_over_tcp``), so a plain JSON reply is both simpler
+        # ``mcp_endpoint.serve_mcp``), so a plain JSON reply is both simpler
         # and immune.
         internal.http_app(path=MCP_PATH, host_origin_protection=False, json_response=True),
         c.leases,
     )
-    async with serve_over_tcp(app) as url:
+    async with serve_mcp(app) as url:
         yield url
 
 
@@ -183,7 +183,7 @@ def build_agent_http_app(server: FastMCP, token: str) -> Any:
     """The agent-surface ASGI app: FastMCP Streamable HTTP behind the static token gate.
 
     Shared by :func:`serve` (run under uvicorn on a fixed port) and the owner-bridge
-    e2e (run under ``serve_over_tcp``), so both drive the *same* wired surface. The
+    e2e (run under ``serve_mcp``), so both drive the *same* wired surface. The
     server's own ``http_app`` carries the serve lifespan (spoke + services + Invariant-D
     teardown); ``host_origin_protection`` is left on (its default) for the agent surface.
     """

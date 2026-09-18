@@ -3,7 +3,7 @@
 The internal ``api``-surface FastMCP server shares the caller's ``Components``
 (one store handle) and is gated by the lease-token middleware over the same
 ``c.leases`` a job's lease is minted against — the exact stack ``serve.py``
-co-resides. Serve it with ``a2kay.net_transport.serve_over_tcp``.
+co-resides. Serve it with ``a2kay.mcp_endpoint.serve_mcp``.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import contextlib
 from typing import TYPE_CHECKING, Any
 
 from a2kay.fastmcp_server import build_internal_server
-from a2kay.net_transport import MCP_PATH, serve_over_tcp
+from a2kay.mcp_endpoint import MCP_PATH, serve_mcp
 from a2kay.spoke_auth import LeaseTokenMiddleware
 
 if TYPE_CHECKING:
@@ -33,5 +33,5 @@ def spoke_app(c: Any) -> Any:
 @contextlib.asynccontextmanager
 async def serve_spoke(c: Any) -> AsyncIterator[str]:
     """Serve the internal spoke on an ephemeral loopback port; yield its URL."""
-    async with serve_over_tcp(spoke_app(c)) as url:
+    async with serve_mcp(spoke_app(c)) as url:
         yield url

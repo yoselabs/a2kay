@@ -71,7 +71,7 @@ class _FakeClient:
 
 
 def _client_with(monkeypatch: pytest.MonkeyPatch, fake: _FakeClient) -> SpokeClient:
-    monkeypatch.setattr(sc.net_transport, "connect", lambda *_a, **_k: fake)
+    monkeypatch.setattr(sc.mcp_endpoint, "connect", lambda *_a, **_k: fake)
     return SpokeClient("http://spoke/mcp/", "tok")
 
 

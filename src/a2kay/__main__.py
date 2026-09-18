@@ -103,7 +103,7 @@ def _run_status(argv: list[str]) -> None:
     from pathlib import Path  # noqa: PLC0415
 
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
-    from a2kay.net_transport import connect  # noqa: PLC0415
+    from a2kay.mcp_endpoint import connect  # noqa: PLC0415
     from a2kay.serve_version import ServerVersionSkewError, build_identity, check_attach_version  # noqa: PLC0415
     from a2kay.server_token import SERVER_TOKEN_HEADER, resolve_server_token  # noqa: PLC0415
 

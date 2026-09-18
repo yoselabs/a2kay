@@ -2,7 +2,7 @@
 
 A **synchronous** ``invoke(name, **kwargs)``
 facade (v0.1 jobs are sync) over an async ``fastmcp.Client`` speaking MCP over
-the internal loopback-TCP endpoint (:mod:`a2kay.net_transport`). Presents exactly
+the internal loopback-TCP endpoint (:mod:`a2kay.mcp_endpoint`). Presents exactly
 the :class:`~a2kay.services.jobs.ctx.SpokeClient` Protocol :class:`LoopbackCtx`
 depends on, so the transport swap is invisible behind the job ``ctx`` (Invariant
 A).
@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 
-from a2kay import net_transport
+from a2kay import mcp_endpoint
 from a2kay.spoke_auth import SPOKE_TOKEN_HEADER
 
 if TYPE_CHECKING:
@@ -105,7 +105,7 @@ class SpokeClient:
         last: BaseException | None = None
         for _ in range(_CONNECT_ATTEMPTS):
             loop = asyncio.new_event_loop()
-            client = net_transport.connect(self._url, headers={SPOKE_TOKEN_HEADER: self._token})
+            client = mcp_endpoint.connect(self._url, headers={SPOKE_TOKEN_HEADER: self._token})
             try:
                 loop.run_until_complete(asyncio.wait_for(client.__aenter__(), _CONNECT_TIMEOUT_S))
             except BaseException as exc:  # noqa: BLE001 — a stalled handshake must not wedge the job; retry fresh

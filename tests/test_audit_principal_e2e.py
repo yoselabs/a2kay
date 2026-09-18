@@ -22,7 +22,7 @@ from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
 from a2kay.app import build_components
-from a2kay.net_transport import MCP_PATH, serve_over_tcp
+from a2kay.mcp_endpoint import MCP_PATH, serve_mcp
 from a2kay.serve import build_serve_server
 
 if TYPE_CHECKING:
@@ -44,7 +44,7 @@ def test_concurrent_sessions_carry_distinct_principals(tmp_path: Path) -> None:
     principals: set[str | None] = set()
 
     async def scenario() -> None:
-        async with serve_over_tcp(server.http_app(path=MCP_PATH)) as url:
+        async with serve_mcp(server.http_app(path=MCP_PATH)) as url:
             ca = Client(StreamableHttpTransport(url))
             cb = Client(StreamableHttpTransport(url))
             async with ca, cb:

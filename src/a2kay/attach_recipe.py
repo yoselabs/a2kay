@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from a2kay.net_transport import LOOPBACK, MCP_PATH
+from a2kay.mcp_endpoint import LOOPBACK, MCP_PATH
 from a2kay.server_token import SERVER_TOKEN_HEADER
 
 if TYPE_CHECKING:

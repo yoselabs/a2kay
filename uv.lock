@@ -46,6 +46,7 @@ dependencies = [
     { name = "anyascii" },
     { name = "anyembed" },
     { name = "anyllm" },
+    { name = "async-scope", extra = ["asgi"] },
     { name = "atomic-io" },
     { name = "convert-md", extra = ["documents"] },
     { name = "croniter" },
@@ -61,7 +62,6 @@ dependencies = [
     { name = "pydantic" },
     { name = "rapidfuzz" },
     { name = "ruamel-yaml" },
-    { name = "sse-starlette" },
     { name = "uvicorn" },
     { name = "watchfiles" },
     { name = "yaml-merge" },
@@ -92,6 +92,7 @@ requires-dist = [
     { name = "anyascii", specifier = ">=0.3.2,<1" },
     { name = "anyembed", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyembed&tag=anyembed-v0.1.0" },
     { name = "anyllm", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyllm&tag=anyllm-v0.6.0" },
+    { name = "async-scope", extras = ["asgi"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasync-scope&tag=async-scope-v0.2.0" },
     { name = "atomic-io", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fatomic-io&tag=atomic-io-v0.1.0" },
     { name = "convert-md", extras = ["documents"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fconvert-md&tag=convert-md-v0.9.0" },
     { name = "croniter", specifier = ">=2,<7" },
@@ -108,7 +109,6 @@ requires-dist = [
     { name = "rapidfuzz", specifier = ">=3.10,<4" },
     { name = "ruamel-yaml", specifier = ">=0.18,<1" },
     { name = "rumps", marker = "extra == 'desktop'", specifier = ">=0.4,<1" },
-    { name = "sse-starlette", specifier = ">=2,<4" },
     { name = "uvicorn", specifier = ">=0.30,<1" },
     { name = "watchfiles", specifier = ">=0.24,<2" },
     { name = "yaml-merge", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fyaml-merge&tag=yaml-merge-v0.1.0" },
@@ -195,6 +195,16 @@ wheels = [
 name = "anyllm"
 version = "0.6.0"
 source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyllm&tag=anyllm-v0.6.0#037ae879d4f9ef5b3bff9281a51fa6f0c9c82c94" }
+
+[[package]]
+name = "async-scope"
+version = "0.2.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasync-scope&tag=async-scope-v0.2.0#afc392fd244a7758b1130cf4303611c7fa1d3f30" }
+
+[package.optional-dependencies]
+asgi = [
+    { name = "uvicorn" },
+]
 
 [[package]]
 name = "atomic-io"

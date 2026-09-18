@@ -25,7 +25,7 @@ from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
 from a2kay.app import build_components
-from a2kay.net_transport import MCP_PATH, serve_over_tcp
+from a2kay.mcp_endpoint import MCP_PATH, serve_mcp
 from a2kay.serve import build_serve_server
 
 if TYPE_CHECKING:
@@ -47,7 +47,7 @@ def test_two_concurrent_clients_share_one_serve_process(tmp_path: Path) -> None:
     server = build_serve_server(c, transport="http", enable_spoke=False)
 
     async def scenario() -> None:
-        async with serve_over_tcp(server.http_app(path=MCP_PATH)) as url:
+        async with serve_mcp(server.http_app(path=MCP_PATH)) as url:
             # Two independent MCP clients = the two Claude Code sessions.
             ca = Client(StreamableHttpTransport(url))
             cb = Client(StreamableHttpTransport(url))

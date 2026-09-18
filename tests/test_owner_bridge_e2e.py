@@ -23,7 +23,7 @@ from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
 from a2kay.app import build_components
-from a2kay.net_transport import serve_over_tcp
+from a2kay.mcp_endpoint import serve_mcp
 from a2kay.serve import build_agent_http_app, build_serve_server
 from a2kay.server_token import SERVER_TOKEN_HEADER, resolve_server_token
 
@@ -51,7 +51,7 @@ def test_two_sessions_one_token_gated_server(tmp_path: Path) -> None:
     server = build_serve_server(c, transport="http", enable_spoke=False)
 
     async def scenario() -> None:
-        async with serve_over_tcp(build_agent_http_app(server, token)) as url:
+        async with serve_mcp(build_agent_http_app(server, token)) as url:
             # A session without the token cannot attach — the gate refuses it (401).
             with pytest.raises(Exception):  # noqa: B017 — any attach failure is a refusal
                 async with _client(url, None):

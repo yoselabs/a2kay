@@ -352,7 +352,7 @@ class OwnerDaemon:
     def _default_probe(self) -> Health:
         import asyncio  # noqa: PLC0415
 
-        from a2kay.net_transport import MCP_PATH, connect  # noqa: PLC0415
+        from a2kay.mcp_endpoint import MCP_PATH, connect  # noqa: PLC0415
         from a2kay.serve_version import ServerVersionSkewError, build_identity, check_attach_version  # noqa: PLC0415
         from a2kay.server_token import SERVER_TOKEN_HEADER, resolve_server_token  # noqa: PLC0415
 
