@@ -250,11 +250,18 @@ def index_vault(
         rel = str(path.relative_to(vault))
         try:
             doc = frontmatter_io.read(path)
-        except Exception:  # noqa: BLE001
+        except (ValueError, OSError):
             # Real vaults contain non-conforming YAML (Obsidian field templates,
             # legacy headers, partial edits). Skipping is the spec'd posture:
             # un-frontmattered files are warned-not-blocked per validate_vault.
             # Logged at debug so "why is my file not indexed?" is answerable.
+            #
+            # ValueError covers both families that legitimately occur: a
+            # FrontmatterError (a ValueError) from an unparseable document, and a
+            # UnicodeDecodeError (also a ValueError) from a binary file wearing an
+            # .md name. It was `except Exception` only because malformed YAML had
+            # no typed error to catch until a2kay-wtj — anything outside these two
+            # is a bug in the indexer and must surface rather than lose a file.
             log.debug("index skipped %s", path, exc_info=True)
             continue
         ident = _identify_type(rel, doc.frontmatter, schemas)

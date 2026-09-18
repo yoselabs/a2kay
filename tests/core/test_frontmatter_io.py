@@ -110,3 +110,51 @@ def test_plain_dict_frontmatter_still_dumps() -> None:
     """Callers that build a Document from a plain dict keep working."""
     out = fmio.dump(fmio.Document(frontmatter={"id": "P1"}, body="hi\n"))
     assert "id: P1" in out
+
+
+# --- malformed YAML is a FrontmatterError, not a parser exception (a2kay-wtj) ---
+#
+# `FrontmatterError` covered the two cases this module detects itself — an
+# unclosed fence and a non-mapping document — but the load itself was unguarded,
+# so the commonest malformation escaped as a raw ruamel error. Only 4 of 32 call
+# sites catch FrontmatterError, and those 4 are precisely the ones meant to keep
+# going past one bad file: the gate, the vault walk, feedback, and provenance.
+# A single broken file crashed `a2kay precommit` with a parser traceback.
+
+
+@pytest.mark.parametrize(
+    ("label", "fm"),
+    [
+        ("unclosed flow sequence", "title: [unclosed\n"),
+        ("tab indentation", "a:\n\tb: 1\n"),
+        ("duplicate key", "a: 1\na: 2\n"),
+        ("undefined anchor", "a: *nope\n"),
+        ("colon inside a plain scalar", "a: b: c\n"),
+        ("unclosed quote", "a: 'oops\n"),
+    ],
+)
+def test_malformed_yaml_raises_frontmatter_error(label: str, fm: str) -> None:
+    with pytest.raises(fmio.FrontmatterError):
+        fmio.parse(f"---\n{fm}---\nbody\n")
+
+
+def test_the_error_keeps_the_parsers_own_explanation() -> None:
+    with pytest.raises(fmio.FrontmatterError) as caught:
+        fmio.parse("---\ntitle: [unclosed\n---\nbody\n")
+    # The caller's report is only useful if it says where and why.
+    assert "line" in str(caught.value).lower()
+
+
+def test_the_error_is_chained_to_the_parser_error() -> None:
+    from ruamel.yaml.error import YAMLError  # noqa: PLC0415 — the cause's type is the assertion
+
+    with pytest.raises(fmio.FrontmatterError) as caught:
+        fmio.parse("---\ntitle: [unclosed\n---\nbody\n")
+    assert isinstance(caught.value.__cause__, YAMLError)
+
+
+def test_read_of_a_malformed_file_raises_frontmatter_error(tmp_path: Path) -> None:
+    path = tmp_path / "broken.md"
+    path.write_text("---\ntitle: [unclosed\n---\nbody\n", encoding="utf-8")
+    with pytest.raises(fmio.FrontmatterError):
+        fmio.read(path)

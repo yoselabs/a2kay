@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 from atomic_io import atomic_write_text
 from ruamel.yaml import YAML
+from ruamel.yaml.error import YAMLError
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -36,7 +37,17 @@ class Document:
 
 
 class FrontmatterError(ValueError):
-    """Raised when frontmatter is malformed (unclosed fence, non-mapping)."""
+    """Raised when frontmatter is malformed.
+
+    Three causes, and the third is the common one: an unclosed fence, a document
+    that is not a YAML mapping, and YAML the parser cannot read at all. That last
+    case used to escape as ruamel's own ``YAMLError`` — which meant the four call
+    sites built to survive one bad file (the gate, the vault walk, feedback,
+    provenance) all caught ``FrontmatterError`` and none of them caught the
+    failure that actually happens, so a single broken file took down a whole-vault
+    operation. The parser's message and position are preserved, and the original
+    is kept as ``__cause__``.
+    """
 
 
 def read(path: Path) -> Document:
@@ -66,7 +77,13 @@ def parse(text: str) -> Document:
     # Drop one leading newline after the closing fence (cosmetic convention).
     body = body.removeprefix("\n")
 
-    loaded: Any = _YAML.load(fm_text) if fm_text.strip() else None
+    try:
+        loaded: Any = _YAML.load(fm_text) if fm_text.strip() else None
+    except YAMLError as exc:
+        # `exc` carries the mark (line/column) and the parser's explanation; keep
+        # both, since a report naming only "malformed" cannot be acted on.
+        msg = f"malformed frontmatter YAML: {exc}"
+        raise FrontmatterError(msg) from exc
     # Absent, blank, or an explicit `null` document all mean "no frontmatter".
     parsed: Any = loaded if loaded is not None else {}
     if not isinstance(parsed, dict):

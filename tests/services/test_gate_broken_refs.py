@@ -95,10 +95,28 @@ def test_no_check_blocks_at_the_gate_that_does_not_block_at_write(tmp_path: Path
 
 
 def test_the_frontmatter_parse_block_is_untouched(tmp_path: Path) -> None:
-    # ALWAYS_BLOCK is a different set and keeps working. Uses the non-mapping path,
-    # not malformed YAML: a ruamel ParserError escapes frontmatter_io unwrapped
-    # today and crashes the gate rather than blocking it (a2kay-wtj).
+    # ALWAYS_BLOCK is a different set and keeps working.
     router, layout, validation = _setup(tmp_path)
     _project_with_body(router, "fine")
     (layout.vault_root / _README).write_text("---\njust a scalar\n---\nbody\n", encoding="utf-8")
     assert [v.check for v in validation.gate([_README], vault_root=layout.vault_root)] == ["frontmatter_parse"]
+
+
+def test_malformed_yaml_blocks_the_gate_instead_of_crashing_it(tmp_path: Path) -> None:
+    # a2kay-wtj: the load was unguarded, so a ruamel ParserError escaped
+    # frontmatter_io and took down `a2kay precommit` on the first bad file.
+    router, layout, validation = _setup(tmp_path)
+    _project_with_body(router, "fine")
+    (layout.vault_root / _README).write_text("---\ntitle: [unclosed\n---\nbody\n", encoding="utf-8")
+    assert [v.check for v in validation.gate([_README], vault_root=layout.vault_root)] == ["frontmatter_parse"]
+
+
+def test_one_malformed_file_does_not_stop_the_gate_reaching_the_others(tmp_path: Path) -> None:
+    router, layout, validation = _setup(tmp_path)
+    _project_with_body(router, "fine")
+    asyncio.run(router.create(type_="project", id_="303", slug="second", frontmatter={"title": "Second"}))
+    (layout.vault_root / _README).write_text("---\ntitle: [unclosed\n---\nbody\n", encoding="utf-8")
+    second = "Projects/303-second/README.md"
+    (layout.vault_root / second).write_text("---\n\tbad: indent\n---\nbody\n", encoding="utf-8")
+    violations = validation.gate([_README, second], vault_root=layout.vault_root)
+    assert sorted((v.path, v.check) for v in violations) == [(_README, "frontmatter_parse"), (second, "frontmatter_parse")]

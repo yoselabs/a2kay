@@ -6,6 +6,7 @@ from a2kay.core.schema import EntityType, FieldSpec, RelationSpec
 from a2kay.core.uri import parse, statement_uri
 from a2kay.services.graph_indexer import _identify_type, _iter_md_files, id_mismatches, index_vault, iter_indexable, type_mismatches
 from a2kay.services.graph_store import GraphStore
+from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -832,3 +833,24 @@ def test_a_zero_id_is_a_value_not_an_absence(tmp_path: Path) -> None:
         index_vault(tmp_path, _schemas(), graph)
         uris = [n.uri for n in graph.all_nodes()]
     assert uris == ["kay://entity/note/0"]
+
+
+def test_a_malformed_file_is_skipped_and_the_rest_of_the_vault_indexes(tmp_path: Path) -> None:
+    """One unreadable file must not cost the whole vault (a2kay-wtj).
+
+    The catch here was `except Exception`, written before malformed YAML had a
+    typed error to catch — so it had to be broad enough for ruamel's own. Now that
+    `frontmatter_io` raises `FrontmatterError`, the catch narrows to the two real
+    families: a document that cannot be parsed, and a file that cannot be read
+    (a binary or non-UTF-8 file carrying an .md name). Anything else is a bug and
+    should surface, not be swallowed by the vault walk.
+    """
+    v = build_vault(tmp_path)
+    v.write("Notes/good.md", "---\ntype: note\ntitle: Good\n---\nbody\n")
+    v.write("Notes/bad-yaml.md", "---\ntitle: [unclosed\n---\nbody\n")
+    v.write("Notes/tabbed.md", "---\na:\n\tb: 1\n---\nbody\n")
+    (v.root / "Notes" / "binary.md").write_bytes(b"---\n\xff\xfe\x00bad\n---\n")
+    v.reindex()
+    uris = [r[0] for r in v.graph._conn.execute("SELECT uri FROM node WHERE uri LIKE '%note/%'").fetchall()]
+    assert any(u.endswith("note/good") for u in uris)
+    assert not any("bad-yaml" in u or "tabbed" in u or "binary" in u for u in uris)
