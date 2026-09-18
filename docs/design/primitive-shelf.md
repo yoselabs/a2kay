@@ -55,14 +55,25 @@ wrong fit under Apache-2.0.
 | primitive | import | stop caring about | call sites |
 |---|---|---|---|
 | `atomic-write` | `from atomic_io import atomic_write_text` | partial writes / crash-torn files (tempfile → fsync → `os.replace`) | `core/frontmatter_io.py:write` · `services/ontology_store.py:_persist` |
-| `DuckDBSidecar` | `from duckdb_sidecar import connect` | DuckDB connect boilerplate (target normalize · mkdir parent · `":memory:"` passthrough) | `services/graph_store.py:open` · `services/audit_store.py:open` · `services/search/index.py:open` · `services/jobs/history.py:open` |
+| `duckdb-sidecar` | `from duckdb_sidecar import connect, is_lock_conflict, rename_column` | DuckDB connect boilerplate (target normalize · mkdir parent · `":memory:"` passthrough), **and since v0.2.0** the two hazards that follow an open connection: telling a second writer's `IOException` from a missing file's, and the drop-rename-recreate dance a column rename needs while an index exists | `services/graph_store.py:open` · `services/audit_store.py:open` · `services/search/index.py:open` · `services/jobs/history.py:open` · `core/owner_lock.py` · `services/graph_store_schema.py:migrate` (×3) |
 | `managed-region` | `from managed_region import replace_region` | idempotent, prose-preserving machine-owned block between markers (direnv/terraform pattern) | `services/projection.py:replace_region` |
 | `slugify` (local) | `from a2kay.core.slug import slugify` | four copies of one filename convention — the length cap and the empty-input fallback are parameters, not forks | `services/bibliography.py` · `services/feedback_store.py` · `bootstrap/jobs/adopt_inbox.py` · `services/migration/manifest.py` |
 | `yaml-merge` | `from yaml_merge import merge_into` | writing a model back into a YAML document without deleting its author's comments | `services/ontology_store.py` |
 
 `atomic-write` was **born now** (bug ① — `ontology_store._persist` truncated a type definition on a
-mid-write crash) and has since reached 2 confirmed sites. `DuckDBSidecar` was promoted from the
-design's "thin helper" slot with 4 confirmed call sites (the four sidecar stores' `open`).
+mid-write crash) and has since reached 2 confirmed sites. `duckdb-sidecar` was promoted from the
+design's "thin helper" slot with 4 confirmed call sites (the four sidecar stores' `open`), and
+**evolved rather than siblinged** on 2026-09-18 (shelf resolution 0007) when the substrate audit
+found four DuckDB findings sitting in a2kay comments — every one learned from a failure rather than
+from the documentation, which is resolution 0012's promotion trigger. Two had a code shape and left:
+`is_lock_conflict` (a2kay was string-matching a vendor message privately, so a reworded one would
+have broken it in silence) and `rename_column`. Two did not and stayed as README rules, because they
+belong to a writer the package does not have — the ART-index corruption under upsert churn, with its
+counterintuitive negative twin that adding a secondary index to a small table makes it no faster
+*and* corruptible; and the static FTS index whose rebuild is O(corpus) and whose stale flag must be a
+row in the file rather than instance state. Recorded here because the next audit will re-find the
+comments at `graph_indexer.py:267` and `search/index.py:105` and should know they were already
+promoted, as knowledge.
 
 **The rest of the shelf a2kay already consumes**, which this table used to omit while claiming to be
 the complete "left a2kay" set: `page-tsv`, `git-porcelain`, `anyllm`, `anyembed`, `convert-md`,

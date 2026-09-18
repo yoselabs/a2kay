@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from duckdb_sidecar import rename_column
+
 if TYPE_CHECKING:
     import duckdb
 
@@ -126,25 +128,24 @@ def migrate(conn: duckdb.DuckDBPyConnection) -> None:
     # history — ``kind`` (pre-okf), the okf-type-rename spelling, and now
     # ``type`` (type-identifier-convention). Both historical guards land the
     # column directly on ``type`` so any already-indexed rows survive without a
-    # full re-scan. The node table has no secondary index on this column, so
-    # (unlike the edge rename below) no index drop/recreate is needed.
-    if "kind" in cols and "type" not in cols:
-        conn.execute("ALTER TABLE node RENAME COLUMN kind TO type")
-    if "entity_type" in cols and "type" not in cols:
-        conn.execute("ALTER TABLE node RENAME COLUMN entity_type TO type")
+    # full re-scan.
+    #
     # v3 → v4 (okf-type-rename): the edge classifier column ``edge_kind`` →
-    # ``edge_type``. Guarded in-place RENAME, mirroring the node rename above:
-    # preserves any already-indexed edge rows without a full re-scan. DuckDB
-    # refuses to rename a column while secondary indexes exist on the table, so
-    # the two edge indexes are dropped first and re-created (IF NOT EXISTS,
-    # identical to ``_SCHEMA_SQL``) after the rename.
+    # ``edge_type``, the same shape one table over.
+    #
+    # All three go through the shelf's ``rename_column`` rather than a bare ALTER:
+    # DuckDB refuses to rename a column while any secondary index exists on the
+    # table, so the table's indexes have to be dropped and rebuilt around the
+    # rename. That used to be spelled out here for ``edge`` (which has two) and
+    # skipped for ``node`` (which then had none) — a distinction that stopped being
+    # true the moment ``node_by_derived_from`` was added below, and which the guard
+    # above it has been silently carrying since. ``rename_column`` reads the real
+    # index set, so neither table depends on a comment staying accurate; it returns
+    # False when there is nothing to rename, which is every already-migrated vault.
+    rename_column(conn, table="node", old="kind", new="type")
+    rename_column(conn, table="node", old="entity_type", new="type")
+    rename_column(conn, table="edge", old="edge_kind", new="edge_type")
     edge_cols = {r[1] for r in conn.execute("PRAGMA table_info('edge')").fetchall()}
-    if "edge_kind" in edge_cols and "edge_type" not in edge_cols:
-        conn.execute("DROP INDEX IF EXISTS edge_by_target")
-        conn.execute("DROP INDEX IF EXISTS edge_by_pending")
-        conn.execute("ALTER TABLE edge RENAME COLUMN edge_kind TO edge_type")
-        conn.execute("CREATE INDEX IF NOT EXISTS edge_by_target ON edge(target_uri)")
-        conn.execute("CREATE INDEX IF NOT EXISTS edge_by_pending ON edge(target_name_text)")
     # v7 → v8 (reify-statements D3): add the nullable derived_from column — the
     # owner URI a derived (fileless statement) node was projected from; NULL for
     # file-backed nodes. Guarded ADD COLUMN mirrors the content_hash/projection_status

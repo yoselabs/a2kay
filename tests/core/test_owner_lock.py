@@ -1,9 +1,12 @@
 """Owner-conflict classification (serve-single-owner: refuse a second owner cleanly).
 
 Two levels:
-- fast unit tests over the classifier with synthetic exceptions (both spec scenarios);
+- fast unit tests over the translation, driving it with synthetic exceptions;
 - one real integration test where a *second process* holds the DuckDB write lock, so
   the genuine ``duckdb.IOException`` is translated to ``OwnerConflictError``.
+
+Whether a given exception *is* the lock conflict is `duckdb_sidecar.is_lock_conflict`
+and is tested there, against a second interpreter rather than a hand-built exception.
 """
 
 from __future__ import annotations
@@ -16,22 +19,10 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from a2kay.core.owner_lock import is_owner_conflict, open_stores_or_conflict
+from a2kay.core.owner_lock import open_stores_or_conflict
 from a2kay.core.typed_errors import OwnerConflictError
 
 _LOCK_MSG = 'IO Error: Could not set lock on file "/x/graph.duckdb": Conflicting lock is held in /usr/bin/python (PID 123) by user x.'
-
-
-def test_is_owner_conflict_true_on_lock_signature() -> None:
-    assert is_owner_conflict(duckdb.IOException(_LOCK_MSG)) is True
-
-
-def test_is_owner_conflict_false_on_other_io_error() -> None:
-    assert is_owner_conflict(duckdb.IOException("IO Error: No such file or directory")) is False
-
-
-def test_is_owner_conflict_false_on_non_duckdb_error() -> None:
-    assert is_owner_conflict(ValueError("nope")) is False
 
 
 def test_open_stores_or_conflict_translates_lock_error() -> None:
