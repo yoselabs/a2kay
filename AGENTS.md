@@ -139,6 +139,15 @@ Read the shelf's `AGENTS.md` + `constitution.md` before contributing to it.
   (a piece almost fits — grow its contract to serve both; one evolving piece beats two similar ones),
   **promote** (nothing covers it), **duplicate/skip** (evolving would distort the piece, or yours is too
   niche). A sharp edge is normally a *feature of* a capability piece, never a piece of its own.
+- **Three things fire this, not one.** Substrate glue you are about to write; a bug whose root cause
+  was a *dependency's* behaviour (a sharp edge); and — the quiet one nothing used to catch — a
+  dependency that was **correct and merely verbose**, where you wrote the expression and thought
+  *"why isn't this a method?"* (shelf resolution 0015). "Stop caring about X" includes how much you
+  must type to use X. On that third trigger: extract the **thing** the domain has — a type the
+  consumer holds, owning its lazy reading and its derived values — not a drawer of functions over
+  the library's own type; **wrap, don't inherit**; and name it `any-<domain>` (`any-markdown`),
+  never `<lib>-extra`. One library underneath earns the `any-` prefix as well as five; fusing two to
+  take the better half of each is a `composite`.
 - **Consider it every time** you create something new or fix a quirk: is this the product, or substrate
   the shelf should own? Prefer small, ownable pieces. Make micro-software.
 
@@ -164,6 +173,12 @@ construction. Consume/onboard setup: the shelf's `docs/consuming-the-shelf.md`.
 This project consumes **the shelf** (`github.com/yoselabs/shelf`) — shared, ownable,
 contract-guaranteed software pieces, pinned in `pyproject.toml` by git tag. Reach for it before
 hand-rolling substrate; adopt only if **DEEP · STABLE · WINS**; contribute back by *promotion*.
+
+**Three things fire the loop**, not one: substrate glue you are about to write; a bug whose root
+cause was a *dependency's* behaviour; and — the quiet one — a dependency that worked fine and was
+merely **verbose**, where you wrote an expression and thought "why isn't this a method?". "Stop
+caring about X" includes how much you must type to use X. Promote the **thing** a domain has (a type
+the consumer holds), name it `any-<domain>`, never `<lib>-extra`.
 
 **Full behaviour = the shelf loop.** Resolve it **once per session, lazily** — the first time you
 consider adopting or promoting substrate, never at startup:
