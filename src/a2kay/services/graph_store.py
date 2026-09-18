@@ -496,6 +496,69 @@ class GraphStore:
         ).fetchall()
         return [_row_to_edge(r) for r in rows]
 
+    def mention_clusters(self, min_sources: int = 5) -> list[dict[str, Any]]:
+        """Body mentions grouped by node type pair, minus what is already modelled.
+
+        Finds the relations the schema has no field for. An author with nowhere to
+        put a fact writes it in a sentence, so a `(source type, target type)` pair
+        that recurs across many entities — each naming exactly ONE target — is a
+        `1`/`0..1` relation in disguise. Ordinary prose cross-referencing has the
+        same frequency but names several targets per source, which is why both
+        ratios are returned and neither is collapsed into a score: telling those
+        apart is a schema judgement, and this only says where to look.
+
+        A pair that already has a typed edge between the same two entities is
+        excluded — it IS modelled, and the body link is just restating it.
+        `contained_in` and `has_statement` do not count as modelled: both are
+        derived (from the path, and from reification), never authored, so a child
+        mentioning its own parent is still a candidate.
+        """
+        rows = self._conn.execute(
+            """
+            WITH population AS (
+                SELECT type, count(*) AS n FROM node GROUP BY type
+            ),
+            per_source AS (
+                SELECT s.type AS source_type, t.type AS target_type,
+                       m.source_uri, count(*) AS mentions
+                FROM edge m
+                JOIN node s ON s.uri = m.source_uri
+                JOIN node t ON t.uri = m.target_uri
+                WHERE m.edge_type = 'mention' AND m.target_uri IS NOT NULL
+                  AND NOT EXISTS (
+                      SELECT 1 FROM edge typed
+                      WHERE typed.source_uri = m.source_uri
+                        AND typed.target_uri = m.target_uri
+                        AND typed.edge_type NOT IN ('mention', 'contained_in', 'has_statement')
+                  )
+                GROUP BY s.type, t.type, m.source_uri
+            )
+            SELECT p.source_type, p.target_type,
+                   count(*) AS sources, population.n AS of_type,
+                   round(count(*) * 1.0 / population.n, 2) AS coverage,
+                   sum(p.mentions) AS mentions,
+                   round(sum(p.mentions) * 1.0 / count(*), 2) AS per_source
+            FROM per_source p
+            JOIN population ON population.type = p.source_type
+            GROUP BY p.source_type, p.target_type, population.n
+            HAVING count(*) >= ?
+            ORDER BY coverage DESC, per_source ASC, p.source_type, p.target_type
+            """,
+            [min_sources],
+        ).fetchall()
+        return [
+            {
+                "source_type": r[0],
+                "target_type": r[1],
+                "sources": int(r[2]),
+                "of_type": int(r[3]),
+                "coverage": float(r[4]),
+                "mentions": int(r[5]),
+                "per_source": float(r[6]),
+            }
+            for r in rows
+        ]
+
     # --- RefResolver protocol (consumed by ValidationService) -------------
 
     def resolve(self, link_text: str, source_type: str) -> tuple[str | None, list[tuple[str, float]]]:

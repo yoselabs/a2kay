@@ -245,6 +245,24 @@ class BrokenRefRow(BaseModel):
     reason: str = "not_found"
 
 
+class MentionClusterRow(BaseModel):
+    """One `(source type, target type)` pair that recurs in prose but is not modelled.
+
+    `coverage` is how much of the source type does it; `per_source` is how many
+    targets each one names. Both are reported because a missing field is the
+    combination — high coverage with `per_source` near 1 — and either alone
+    describes ordinary prose just as well.
+    """
+
+    source_type: str
+    target_type: str
+    sources: int
+    of_type: int
+    coverage: float
+    mentions: int
+    per_source: float
+
+
 class SchemaFindingRow(BaseModel):
     type: str
     check: str

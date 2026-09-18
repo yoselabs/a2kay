@@ -114,6 +114,22 @@ class GraphRouter(verb.Router):
             if e.edge_type == "contained_in"
         ]
 
+    @verb.list_("source_type", "target_type", "sources", "of_type", "coverage", "mentions", "per_source", surfaces=_CLI)
+    @audited("graph.mention_clusters")
+    async def mention_clusters(self, *, min_sources: int = 5) -> list[dict[str, Any]]:
+        """Report `(source type, target type)` pairs written in prose but never declared.
+
+        The schema question the vault answers by itself: where authors keep naming
+        something in a sentence, there is probably a field missing. A pair whose
+        `coverage` is high and whose `per_source` is near 1 is a `1`/`0..1` relation
+        with nowhere to live; the same coverage with several targets per source is
+        just prose. Both numbers are returned and neither is scored — which of the
+        two a cluster is, is a schema decision for a human.
+
+        CLI-only and read-only: it never warns, never blocks, and writes nothing.
+        """
+        return self._graph.mention_clusters(min_sources=min_sources)
+
     @verb.read(surfaces=_SPOKE)
     @audited("graph.walk")
     async def walk(
