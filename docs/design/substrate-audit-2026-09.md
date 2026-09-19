@@ -586,6 +586,14 @@ Worth designing, not yet worth promoting. The **validation ratchet** — four go
 `betterer`, `mypy-baseline` and SonarQube's "new code period" are dense prior art; gate on a
 PyPI check and reject outright if `mypy-baseline`'s core generalizes.
 
+> **Resolved 2026-09-19 (a2kay-oeh): rejected, on both counts.** The PyPI check was run.
+> `mypy-baseline` 0.7.4 does not generalize — its `Error` is constructed only from a mypy
+> stdout line by regex, its baseline is cleaned text lines matched by exact `list.remove()`,
+> and its filter is a CLI `Command` over stdin, so there is no `(subject, check)` primitive to
+> adopt. `betterer` is npm-only. Promotion is refused separately, on size: stripped of the
+> check table and its reasoning, the layer is ~25 lines. See the EVICTED row `findings-policy`
+> in `primitive-shelf.md`.
+
 ## Lens 3 — sharp edges
 
 Resolution 0012: *a dependency that is correct, documented, and correctly used, which still hurt
