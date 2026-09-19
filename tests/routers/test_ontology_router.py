@@ -8,7 +8,7 @@ import pytest
 from a2kay.core.typed_errors import FilePatternCollisionError, UnknownTypeError
 from a2kay.routers.ontology import OntologyRouter
 from a2kay.services.ontology_store import OntologyStore
-from a2kay.services.validation import ValidationService
+from a2kay.services.validation import Entity, ValidationService
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -124,7 +124,7 @@ def test_register_syncs_with_validation_service(tmp_path: Path) -> None:
     router, _store, validation = _build(tmp_path)
     asyncio.run(router.register(definition=_project_schema_dict()))
     # validate against the kind we just registered
-    result = validation.validate_entity("project", {"id": "p1", "timeline": "kay://entity/timeline/t1"}, body="")
+    result = validation.validate_entity(Entity(type="project", frontmatter={"id": "p1", "timeline": "kay://entity/timeline/t1"}, body=""))
     assert result.is_ok or result.severity == "warn"
     assert validation.schema_for("project") is not None
 

@@ -22,7 +22,7 @@ from a2kay.core.uri import EntityURI
 from a2kay.services.entity_reader import resolve_entity_path
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.ontology_store import require_type
-from a2kay.services.validation import EntityRef
+from a2kay.services.validation import Entity
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -297,7 +297,7 @@ class EntityHelpers:
         return emitted
 
     def _validate_or_raise(self, type_: str, doc: Document) -> None:
-        result = self._validation.validate_entity(type_=type_, frontmatter=doc.frontmatter, body=doc.body)
+        result = self._validation.validate_entity(Entity.from_document(type_, doc))
         if result.is_block:
             reason = result.errors[0].reason if result.errors else "validation_block"
             raise ValidationError(f"{result.errors[0].check}:{reason}" if result.errors else reason, details={"reason": reason})
@@ -385,7 +385,7 @@ class EntityHelpers:
             if edge.target_name_text:
                 uri, _ = self._graph.resolve(edge.target_name_text, source_type="unknown")
                 if uri:
-                    self._validation.resolve_pending(EntityRef(uri=uri, type="", id=edge.target_name_text))
+                    self._validation.resolve_pending(edge.target_name_text, uri)
 
 
 __all__ = ["EntityHelpers", "is_unresolved_placeholder", "now_iso", "reject_double_escaped", "render"]

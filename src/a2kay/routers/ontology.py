@@ -33,7 +33,7 @@ from a2kay.routers.responses import (
     TypeSummary,
     TypeValidation,
 )
-from a2kay.services.validation import ValidationService, schema_findings
+from a2kay.services.validation import Entity, ValidationService, schema_findings
 
 if TYPE_CHECKING:
     from a2kay.services.ontology_store import OntologyStore
@@ -209,7 +209,7 @@ class OntologyRouter(verb.Router):
         self, *, type_: Annotated[str, Field(alias="type")], frontmatter: dict[str, Any], body: str = ""
     ) -> TypeValidation:
         """Validate a frontmatter+body pair against the type's schema (no write)."""
-        result = self._validation.validate_entity(type_=type_, frontmatter=frontmatter, body=body)
+        result = self._validation.validate_entity(Entity(type=type_, frontmatter=frontmatter, body=body))
         return TypeValidation(
             severity=result.severity,
             warnings=[CheckEntry(check=w.check, reason=w.reason) for w in result.warnings],

@@ -35,6 +35,8 @@ if TYPE_CHECKING:
 
     from jsonschema.protocols import Validator
 
+    from a2kay.core.frontmatter_io import Document
+
 # What a kind PROMISES is enforced; what the vault has not caught up to is warned.
 # Everything here was "warn" until 2026-08-31, which made the ontology advisory:
 # an entity could violate its own kind and still be written (R186#C4). Measured
@@ -191,13 +193,34 @@ class BrokenRef:
 
 
 @dataclass(frozen=True)
-class EntityRef:
-    """Minimal entity shape consumed by validate_refs / resolve_pending."""
+class Entity:
+    """The thing being validated, however it arrived.
 
-    uri: str
+    a2kay's rows are markdown files, but the file is only one way to obtain one:
+    ``entity.create`` takes a frontmatter+body payload straight off the MCP wire
+    and validates it before anything is written. Both paths converge here, so
+    this is the unit — not a file, not a payload, and not three loose arguments.
+
+    ``uri`` is absent until the entity has been written, which is why it is the
+    one optional part: a create validates before it has an address. Replaces
+    three partial spellings — a loose ``(type, frontmatter, body)`` triple, an
+    ``EntityRef`` with no frontmatter, and a ``Document`` with no type.
+    """
+
     type: str
-    id: str
+    frontmatter: dict[str, Any] = field(default_factory=dict)
     body: str = ""
+    uri: str | None = None
+
+    @classmethod
+    def from_document(cls, type_: str, doc: Document, *, uri: str | None = None) -> Entity:
+        """The parsed file, plus the type the file itself could not tell you.
+
+        Parsing markdown yields frontmatter and body; which TYPE they are is a
+        question only the path and the schemas can answer, which is why
+        ``Document`` does not carry one and this is a separate step.
+        """
+        return cls(type=type_, frontmatter=doc.frontmatter, body=doc.body, uri=uri)
 
 
 class RefResolver(Protocol):
@@ -529,7 +552,7 @@ class ValidationService:
         type_ = self._resolve_type(rel_path, doc.frontmatter)
         if type_ is None:
             return []
-        result = self.validate_entity(type_, doc.frontmatter, doc.body)
+        result = self.validate_entity(Entity.from_document(type_, doc))
         checks: list[str] = [e.check for e in result.errors]
         # GATE_BLOCK is empty: no check blocks at the gate that does not already
         # block at write time. Kept as the seam a future gate-only check would use.
@@ -553,12 +576,8 @@ class ValidationService:
 
     # --- validate_entity ---------------------------------------------------
 
-    def validate_entity(
-        self,
-        type_: str,
-        frontmatter: dict[str, Any],
-        body: str,
-    ) -> ValidationResult:
+    def validate_entity(self, entity: Entity) -> ValidationResult:
+        type_, frontmatter, body = entity.type, entity.frontmatter, entity.body
         schema = self._schemas.get(type_)
         warnings: list[Finding] = []
         errors: list[Finding] = []
@@ -596,7 +615,10 @@ class ValidationService:
 
     # --- validate_refs -----------------------------------------------------
 
-    def validate_refs(self, entity: EntityRef) -> list[BrokenRef]:
+    def validate_refs(self, entity: Entity) -> list[BrokenRef]:
+        if entity.uri is None:
+            msg = "validate_refs needs a written entity: a broken-ref finding names its source uri"
+            raise ValueError(msg)
         if self._ref_resolver is None:
             return []
         broken: list[BrokenRef] = []
@@ -618,39 +640,43 @@ class ValidationService:
 
     # --- resolve_pending ---------------------------------------------------
 
-    def resolve_pending(self, target: EntityRef) -> int:
-        """Promote pending edges that match ``target``'s id or slug.
+    def resolve_pending(self, key: str, target_uri: str) -> int:
+        """Bind pending edges whose unresolved link text is ``key`` to ``target_uri``.
+
+        Takes the two things it reads. It used to be handed a whole ``EntityRef``
+        and used only its ``id`` and ``uri``, so the caller filled the rest with
+        ``type=""`` — an empty string standing in for "unknown", which is the
+        absence spelling AGENTS.md section 2 forbids.
 
         Returns the number of promoted edges. Group 4's resolver implementation
         decides what counts as a "match" (id, slug, display_name, etc.).
         """
         if self._ref_resolver is None:
             return 0
-        match_keys = {target.id}
         promoted = 0
-        for key in match_keys:
-            for source_uri in self._ref_resolver.list_pending_for(key):
-                self._ref_resolver.promote_pending(source_uri, key, target.uri)
-                promoted += 1
+        for source_uri in self._ref_resolver.list_pending_for(key):
+            self._ref_resolver.promote_pending(source_uri, key, target_uri)
+            promoted += 1
         return promoted
 
     # --- validate_vault ----------------------------------------------------
 
-    def validate_vault(
-        self,
-        entities: Iterable[tuple[str, dict[str, Any], str]],
-        refs: Iterable[EntityRef] = (),
-    ) -> VaultReport:
-        """Aggregate over ``entities`` (type, frontmatter, body triples).
+    def validate_vault(self, entities: Iterable[Entity]) -> VaultReport:
+        """Aggregate schema and ref checks over ``entities``.
 
-        ``refs`` is a separate iterable because ref-checks need the body +
-        URI; callers pass both views to amortize the vault scan.
+        One iterable, not two. It used to take `(type, frontmatter, body)` triples
+        for the schema checks plus a parallel `refs` list for the link checks,
+        because no single shape carried both frontmatter and a uri. `Entity` does,
+        so a caller walks the vault once and builds one list. An entity with no
+        uri is skipped by the ref pass rather than refused — it has no address to
+        report a broken link against.
         """
         report = VaultReport()
-        for type_, fm, body in entities:
-            result = self.validate_entity(type_, fm, body)
+        for entity in entities:
+            result = self.validate_entity(entity)
+            fm = entity.frontmatter
             id_ = str(fm.get("id", "?"))
-            uri_key = f"kay://entity/{type_}/{id_}"
+            uri_key = entity.uri or f"kay://entity/{entity.type}/{id_}"
             if result.warnings or result.errors:
                 report.by_entity[uri_key] = list(result.warnings) + [Finding(check=e.check, reason=e.reason) for e in result.errors]
             for w in result.warnings:
@@ -658,7 +684,9 @@ class ValidationService:
             for e in result.errors:
                 report.summary[e.check] = report.summary.get(e.check, 0) + 1
 
-        for entity in refs:
+        for entity in entities:
+            if entity.uri is None:
+                continue
             broken = self.validate_refs(entity)
             report.broken_refs.extend(broken)
             if broken:
@@ -697,7 +725,7 @@ __all__ = [
     "DEFAULT_SEVERITY",
     "Baseline",
     "BrokenRef",
-    "EntityRef",
+    "Entity",
     "Finding",
     "GateViolation",
     "RefResolver",

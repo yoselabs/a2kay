@@ -9,7 +9,7 @@ from ruamel.yaml import YAML
 
 from a2kay.core.schema import EntityType
 from a2kay.routers.ontology import _describe
-from a2kay.services.validation import ValidationService
+from a2kay.services.validation import Entity, ValidationService
 
 _ARTIFACT_YML = Path(__file__).resolve().parents[2] / "src" / "a2kay" / "bootstrap" / "packs" / "kernel" / "ontology" / "artifact.yml"
 
@@ -31,19 +31,19 @@ def _reasons(result, check: str) -> list[str]:
 
 
 def test_out_of_tier_strength_is_rejected() -> None:
-    r = _svc().validate_entity("artifact", {"title": "X", "strength": "authoritative"}, "")
+    r = _svc().validate_entity(Entity(type="artifact", frontmatter={"title": "X", "strength": "authoritative"}, body=""))
     assert "type_coerce" in _checks(r)
     assert any("strength" in reason for reason in _reasons(r, "type_coerce"))
 
 
 def test_in_tier_strength_validates_clean() -> None:
     for tier in ("corroborated", "documented"):
-        r = _svc().validate_entity("artifact", {"title": "X", "strength": tier}, "")
+        r = _svc().validate_entity(Entity(type="artifact", frontmatter={"title": "X", "strength": tier}, body=""))
         assert "type_coerce" not in _checks(r)
 
 
 def test_absent_strength_validates_clean() -> None:
-    r = _svc().validate_entity("artifact", {"title": "X"}, "")
+    r = _svc().validate_entity(Entity(type="artifact", frontmatter={"title": "X"}, body=""))
     assert "type_coerce" not in _checks(r)
 
 

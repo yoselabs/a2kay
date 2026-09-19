@@ -8,7 +8,7 @@ import pytest
 
 from a2kay.core.typed_errors import NotFoundError, ValidationError, VersionConflictError
 from a2kay.routers.entity import EntityRouter
-from a2kay.services.validation import ValidationService
+from a2kay.services.validation import Entity, ValidationService
 from tests._helpers import run
 from tests.conftest import build_vault
 
@@ -287,7 +287,7 @@ def test_create_source_missing_title_blocks(tmp_path: Path) -> None:
     """
     _, _, ontology = _setup(tmp_path)
     validation = ValidationService(schemas=ontology.schemas)
-    result = validation.validate_entity("source", {"id": "18"}, body="")
+    result = validation.validate_entity(Entity(type="source", frontmatter={"id": "18"}, body=""))
     checks = [w.check for w in result.warnings] + [e.check for e in result.errors]
     assert "required_field" in checks
     assert result.severity == "block"

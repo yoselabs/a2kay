@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime
 
 from a2kay.core.schema import EntityType, FieldSpec, apply_conventions
-from a2kay.services.validation import ValidationService
+from a2kay.services.validation import Entity, ValidationService
 
 
 def _svc() -> ValidationService:
@@ -31,29 +31,27 @@ def _reasons(result, check: str) -> list[str]:
 
 
 def test_wrong_datetime_warns_type_coerce() -> None:
-    r = _svc().validate_entity("project", {"title": "X", "created": "banana"}, "")
+    r = _svc().validate_entity(Entity(type="project", frontmatter={"title": "X", "created": "banana"}, body=""))
     assert r.severity == "warn"
     assert "type_coerce" in _checks(r)
     assert any("created" in reason for reason in _reasons(r, "type_coerce"))
 
 
 def test_scalar_for_list_field_warns() -> None:
-    r = _svc().validate_entity("project", {"title": "X", "tags": "notalist"}, "")
+    r = _svc().validate_entity(Entity(type="project", frontmatter={"title": "X", "tags": "notalist"}, body=""))
     assert "type_coerce" in _checks(r)
     assert any("tags" in reason for reason in _reasons(r, "type_coerce"))
 
 
 def test_enum_violation_warns() -> None:
-    r = _svc().validate_entity("project", {"title": "X", "status": "bogus"}, "")
+    r = _svc().validate_entity(Entity(type="project", frontmatter={"title": "X", "status": "bogus"}, body=""))
     assert "type_coerce" in _checks(r)
     assert any("status" in reason for reason in _reasons(r, "type_coerce"))
 
 
 def test_valid_frontmatter_passes() -> None:
     r = _svc().validate_entity(
-        "project",
-        {"title": "X", "created": "2026-04-27T10:00:00Z", "tags": ["a", "b"], "status": "active"},
-        "",
+        Entity(type="project", frontmatter={"title": "X", "created": "2026-04-27T10:00:00Z", "tags": ["a", "b"], "status": "active"}),
     )
     assert r.severity is None
     assert "type_coerce" not in _checks(r)
@@ -62,7 +60,7 @@ def test_valid_frontmatter_passes() -> None:
 def test_bare_date_object_is_normalized_not_flagged() -> None:
     # ruamel parses `created: 2026-04-27` into a datetime.date; on disk it is a
     # string, so it must not be flagged as a type error (Change 2 task 6.1/6.2).
-    r = _svc().validate_entity("project", {"title": "X", "created": datetime.date(2026, 4, 27)}, "")
+    r = _svc().validate_entity(Entity(type="project", frontmatter={"title": "X", "created": datetime.date(2026, 4, 27)}, body=""))
     assert "type_coerce" not in _checks(r)
 
 
@@ -78,13 +76,13 @@ def test_numeric_id_is_not_flagged() -> None:
             ),
         },
     )
-    r = svc.validate_entity("project", {"id": 136, "title": "a2kay"}, "")
+    r = svc.validate_entity(Entity(type="project", frontmatter={"id": 136, "title": "a2kay"}, body=""))
     assert "type_coerce" not in _checks(r)
 
 
 def test_missing_required_field_still_warns_required_field_only() -> None:
     # Presence stays owned by required_field; the type pass must not double-report.
-    r = _svc().validate_entity("project", {"created": "2026-04-27"}, "")
+    r = _svc().validate_entity(Entity(type="project", frontmatter={"created": "2026-04-27"}, body=""))
     assert "required_field" in _checks(r)
     assert _reasons(r, "required_field") == ["missing:title"]
     # No spurious type_coerce for the absent field.
@@ -114,7 +112,7 @@ def _svc_statements() -> ValidationService:
 
 
 def test_nested_missing_required_subfield_warns_type_coerce() -> None:
-    r = _svc_statements().validate_entity("company", {"statements": [{"link": "[[x]]"}]}, "")
+    r = _svc_statements().validate_entity(Entity(type="company", frontmatter={"statements": [{"link": "[[x]]"}]}, body=""))
     assert r.severity == "warn"
     assert "type_coerce" in _checks(r)
     assert any("statements" in reason for reason in _reasons(r, "type_coerce"))
@@ -122,7 +120,7 @@ def test_nested_missing_required_subfield_warns_type_coerce() -> None:
 
 def test_nested_wellformed_value_is_clean() -> None:
     fm = {"statements": [{"content": "Robin's employer", "link": "[[Robin]]", "evidence": ["[[scan]]"]}]}
-    r = _svc_statements().validate_entity("company", fm, "")
+    r = _svc_statements().validate_entity(Entity(type="company", frontmatter=fm, body=""))
     assert r.severity is None
 
 
@@ -136,17 +134,17 @@ def _svc_supports_statements() -> ValidationService:
 
 def test_statements_wellformed_is_clean() -> None:
     fm = {"statements": [{"content": "Fabrikam is a Acme client", "link": "[[fabrikam]]", "evidence": ["[[scan]]"]}]}
-    assert _svc_supports_statements().validate_entity("company", fm, "").severity is None
+    assert _svc_supports_statements().validate_entity(Entity(type="company", frontmatter=fm, body="")).severity is None
 
 
 def test_statements_missing_content_warns() -> None:
-    r = _svc_supports_statements().validate_entity("company", {"statements": [{"link": "[[x]]"}]}, "")
+    r = _svc_supports_statements().validate_entity(Entity(type="company", frontmatter={"statements": [{"link": "[[x]]"}]}, body=""))
     assert r.severity == "warn"
     assert "type_coerce" in _checks(r)
 
 
 def test_no_statements_is_clean() -> None:
-    assert _svc_supports_statements().validate_entity("company", {"title": "X"}, "").severity is None
+    assert _svc_supports_statements().validate_entity(Entity(type="company", frontmatter={"title": "X"}, body="")).severity is None
 
 
 def test_statements_attributed_to_validates_alongside_evidence() -> None:
@@ -159,4 +157,4 @@ def test_statements_attributed_to_validates_alongside_evidence() -> None:
             },
         ],
     }
-    assert _svc_supports_statements().validate_entity("company", fm, "").severity is None
+    assert _svc_supports_statements().validate_entity(Entity(type="company", frontmatter=fm, body="")).severity is None
