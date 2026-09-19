@@ -36,7 +36,11 @@ _PLACEHOLDER_RE = re.compile(r"\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}")
 
 # A UTC date id/slug (journal-kind D-B): matched to derive {yyyy}/{mm} pattern args
 # from an id like "2026-07-14" without any core file_pattern change.
-_DATE_ID_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
+# A YYYY-MM-DD *prefix*, not a whole id (call-kind): `journal` is identified by the
+# date alone, `call` by the recording's UTC start instant (`2026-08-20_16-30-33Z`).
+# Both thread into the same dated folder. The trailing guard keeps `2026-08-201`
+# from reading as a date with a stray digit.
+_DATE_ID_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?![0-9-])")
 
 
 def render(text: str, context: dict[str, Any]) -> str:

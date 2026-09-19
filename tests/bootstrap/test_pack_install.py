@@ -34,6 +34,7 @@ _KERNEL_KINDS = {
     "journal",
     "stage",
     "inbox_file",
+    "call",
 }
 _K_ADDS = {"scoping_doc", "profile", "company"}
 

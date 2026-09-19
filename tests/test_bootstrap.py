@@ -158,11 +158,11 @@ def test_idempotent_install_skips_existing(tmp_path: Path) -> None:
     first = install_bootstrap(layout, pack="k")
     # 18 ontology (kernel's 15 + k's 3 additions) + 18 templates (same split) + 5
     # bundled jobs + 1 constitution seed = 42 for the k chain.
-    assert len(first["copied"]) == 42
+    assert len(first["copied"]) == 44
     assert first["skipped"] == []
     second = install_bootstrap(layout, pack="k")
     assert second["copied"] == []
-    assert len(second["skipped"]) == 42
+    assert len(second["skipped"]) == 44
 
 
 def test_bootstrap_seeds_constitution(tmp_path: Path) -> None:

@@ -19,3 +19,4 @@ kinds:
   - journal
   - stage
   - inbox_file
+  - call

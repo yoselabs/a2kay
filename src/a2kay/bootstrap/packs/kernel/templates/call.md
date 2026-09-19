@@ -1,0 +1,4 @@
+---
+type: call
+title: "{{ title }}"
+---

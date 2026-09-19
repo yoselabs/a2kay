@@ -1,0 +1,121 @@
+"""Tests for the `call` kernel kind (call-kind spec).
+
+A call is a recorded conversation retained as a fact: it stands alone with no parent,
+its transcript is its body, and the projects it names are references rather than children.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import pytest
+
+from a2kay.core.file_pattern import PatternError
+from a2kay.routers.entity import EntityRouter
+from a2kay.services.validation import Entity, ValidationService
+from tests._helpers import run
+from tests.conftest import Vault, build_vault
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+TRANSCRIPT = "[00:00] me: morning\n\n[00:04] others: morning\n"
+
+
+def _setup(tmp_path: Path, *, pack: str = "k") -> tuple[EntityRouter, ValidationService, Vault]:
+    v = build_vault(tmp_path, pack=pack)
+    validation = ValidationService(schemas=v.ontology.schemas, ref_resolver=v.graph)
+    entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
+    return entity, validation, v
+
+
+# --- identity and path --------------------------------------------------------
+
+
+def test_a_call_needs_no_parent_and_lands_under_its_month(tmp_path: Path) -> None:
+    # The whole reason `call` exists: 315 of K's 586 calls name no project, so a kind
+    # that required a parent could not hold them.
+    entity, _, v = _setup(tmp_path)
+    run(entity.create(type_="call", id_="2026-08-20_16-30-33Z", frontmatter={"title": "Intro call"}, body=TRANSCRIPT))
+    assert (v.layout.vault_root / "Calls" / "2026" / "08" / "2026-08-20_16-30-33Z.md").exists()
+
+
+def test_the_same_recording_cannot_mint_a_second_entity(tmp_path: Path) -> None:
+    # Identity is the instant, so a re-import resolves rather than duplicating.
+    entity, _, _v = _setup(tmp_path)
+    run(entity.create(type_="call", id_="2026-08-20_16-30-33Z", frontmatter={"title": "Intro call"}, body=TRANSCRIPT))
+    try:
+        run(entity.create(type_="call", id_="2026-08-20_16-30-33Z", frontmatter={"title": "Intro call"}, body=TRANSCRIPT))
+    except Exception as exc:  # noqa: BLE001 — the message is the assertion
+        assert "id_exists" in str(exc)
+    else:
+        msg = "a second create for the same instant should have been refused"
+        raise AssertionError(msg)
+
+
+# --- the transcript is the content --------------------------------------------
+
+
+def test_an_empty_transcript_is_reported(tmp_path: Path) -> None:
+    _, validation, _v = _setup(tmp_path)
+    result = validation.validate_entity(Entity(type="call", frontmatter={"title": "Intro call"}, body=""))
+    assert any(f.check == "body_policy" for f in (*result.warnings, *result.errors))
+
+
+def test_a_transcript_satisfies_the_policy(tmp_path: Path) -> None:
+    _, validation, _v = _setup(tmp_path)
+    result = validation.validate_entity(Entity(type="call", frontmatter={"title": "Intro call"}, body=TRANSCRIPT))
+    assert not [f for f in (*result.warnings, *result.errors) if f.check == "body_policy"]
+
+
+# --- references are not children ----------------------------------------------
+
+
+def test_nothing_is_a_child_of_a_call(tmp_path: Path) -> None:
+    # A declared relation is composition. A call refers to a project; it does not
+    # contain one, so `composition()` must stay empty.
+    _, _, v = _setup(tmp_path, pack="kernel")
+    assert v.ontology.schemas["call"].composition() == {}
+
+
+def test_a_named_project_becomes_an_authored_edge(tmp_path: Path) -> None:
+    entity, _, v = _setup(tmp_path)
+    run(entity.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    run(
+        entity.create(
+            type_="call",
+            id_="2026-08-20_16-30-33Z",
+            frontmatter={"title": "Intro call", "projects": ["[[136-a2kay]]"]},
+            body=TRANSCRIPT,
+        ),
+    )
+    edges = [e for e in v.graph.outgoing("kay://entity/call/2026-08-20_16-30-33Z") if e.edge_type != "contained_in"]
+    assert [(e.edge_type, e.origin) for e in edges] == [("references", "wikilink")]
+
+
+# --- the pack ------------------------------------------------------------------
+
+
+def test_the_k_pack_inherits_call_from_the_kernel(tmp_path: Path) -> None:
+    _, _, v = _setup(tmp_path)
+    assert "call" in v.ontology.schemas
+
+
+# --- the date prefix -----------------------------------------------------------
+
+
+def test_a_date_only_id_still_threads_into_its_month(tmp_path: Path) -> None:
+    # `journal` is identified by the date alone and must resolve exactly as before
+    # the rule widened from a whole-id match to a prefix.
+    entity, _, v = _setup(tmp_path)
+    run(entity.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    run(entity.create(type_="journal", parent="136", id_="2026-08-20"))
+    assert (v.layout.vault_root / "Projects" / "136-a2kay" / "journal" / "2026" / "08" / "2026-08-20.md").exists()
+
+
+def test_a_date_with_a_stray_digit_derives_nothing(tmp_path: Path) -> None:
+    # `2026-08-201` is not a date, and must not read as one with a digit left over.
+    entity, _, _v = _setup(tmp_path)
+    with pytest.raises(PatternError, match="yyyy"):
+        run(entity.create(type_="call", id_="2026-08-201", frontmatter={"title": "Not a date"}, body=TRANSCRIPT))
