@@ -36,9 +36,14 @@ class WriteReport:
 
 
 def _entity_frontmatter(entry: Entry) -> dict[str, Any]:
-    """The entry's frontmatter (minus the create-only ``slug``) plus provenance."""
+    """The entry's frontmatter (minus the create-only ``slug``) plus provenance.
+
+    Stamps ``k_source``, the name the vault and migration-runbook D10 use. It wrote
+    ``source_path`` until 2026-09-19 — a spelling no vault entity carried, which is
+    what left :func:`build_index` blind to 229 already-migrated entities.
+    """
     fm = {k: v for k, v in entry.frontmatter.items() if k != "slug"}
-    fm["source_path"] = entry.source_path
+    fm["k_source"] = entry.source_path
     fm["source_hash"] = entry.source_hash
     return fm
 

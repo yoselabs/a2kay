@@ -1,8 +1,16 @@
-"""Provenance index: map each migrated entity's ``source_path`` to its entity uri.
+"""Provenance index: map each migrated entity's K source to its entity uri.
 
 Built once per writer invocation by scanning the vault's frontmatter. It is what
-lets the writer *upsert* — a manifest entry whose ``source_path`` is already present
+lets the writer *upsert* — a manifest entry whose source is already present
 resolves to the existing entity (update in place) instead of creating a duplicate.
+
+The field is ``k_source`` (migration-runbook D10). This module read ``source_path``
+until 2026-09-19, a name no vault entity has ever carried: measured against the live
+vault, 229 entities were stamped ``k_source`` and 0 ``source_path``, so the index
+came back empty and every already-migrated entity looked new to the writer. A second
+pass would have created 229 duplicates. ``source_path`` is still accepted on read —
+a reader over source accepts every spelling (AGENTS.md section 2) — but ``k_source``
+is the name, and the writer stamps only that.
 """
 
 from __future__ import annotations
@@ -19,11 +27,10 @@ if TYPE_CHECKING:
 
 
 def build_index(vault: Path) -> dict[str, str]:
-    """Return ``{source_path: entity_uri}`` for every provenance-stamped entity.
+    """Return ``{k_source: entity_uri}`` for every provenance-stamped entity.
 
     Skips ``.a2kay/`` config and ``*.distilled.md`` overlays (via ``iter_indexable``).
-    Entities without a ``source_path`` — or without a well-formed ``type``/``id`` —
-    are absent.
+    Entities without a source — or without a well-formed ``type``/``id`` — are absent.
     """
     index: dict[str, str] = {}
     for path in iter_indexable(vault):
@@ -31,16 +38,18 @@ def build_index(vault: Path) -> dict[str, str]:
             doc = frontmatter_io.read(path)
         except (frontmatter_io.FrontmatterError, OSError):
             continue
-        source_path = doc.frontmatter.get("source_path")
+        source = doc.frontmatter.get("k_source")
+        if is_empty(source):
+            source = doc.frontmatter.get("source_path")  # legacy spelling, read-only
         type_ = doc.frontmatter.get("type")
         id_ = doc.frontmatter.get("id")
-        if is_empty(source_path) or is_empty(type_) or is_empty(id_):
+        if is_empty(source) or is_empty(type_) or is_empty(id_):
             continue
         try:
             entity_uri = str(uri.build(str(type_), str(id_)))
         except uri.URIError:
             continue
-        index[str(source_path)] = entity_uri
+        index[str(source)] = entity_uri
     return index
 
 

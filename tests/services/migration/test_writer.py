@@ -70,8 +70,11 @@ def test_provenance_is_stamped(tmp_path: Path) -> None:
     e = _note_entry("a")
     run(write_manifest(_manifest(tmp_path, [e]), c.entity_router, c.layout.vault_root))
     doc = frontmatter_io.read(c.layout.vault_root / "Notes" / "a.md")
-    assert doc.frontmatter["source_path"] == e.source_path
+    # `k_source` is the vault's name for this (migration-runbook D10). It was
+    # stamped `source_path` until 2026-09-19, which no vault entity carried.
+    assert doc.frontmatter["k_source"] == e.source_path
     assert doc.frontmatter["source_hash"] == e.source_hash
+    assert "source_path" not in doc.frontmatter
 
 
 def test_edited_source_updates_in_place(tmp_path: Path) -> None:
