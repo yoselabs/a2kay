@@ -10,8 +10,10 @@ silently invalidates the grant (direnv-style). The record lives under
 from __future__ import annotations
 
 import hashlib
+import io
 from typing import TYPE_CHECKING
 
+from atomic_io import atomic_write_text
 from ruamel.yaml import YAML
 
 if TYPE_CHECKING:
@@ -51,8 +53,11 @@ class TrustStore:
 
     def _save(self, data: dict[str, str]) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        with self._path.open("w", encoding="utf-8") as fh:
-            _yaml.dump(data, fh)
+        # Atomic: a torn write to the trust store leaves a vault that was granted
+        # looking untrusted, so its jobs stop running until someone grants it again.
+        buf = io.StringIO()
+        _yaml.dump(data, buf)
+        atomic_write_text(self._path, buf.getvalue())
 
     def grant(self, vault_root: Path, jobs_dir: Path) -> None:
         data = self._load()

@@ -47,8 +47,6 @@ class JobMeta(BaseModel):
     needs: tuple[str, ...] = ()
     llm_model: str | None = None
     timeout_seconds: int = _DEFAULT_TIMEOUT_SECONDS
-    writes: tuple[str, ...] = ()
-    requires: tuple[str, ...] = ()  # documentation only in v0.1 (no per-job deps)
     # Per-job OS resource-limit override (jobs-on-demand-args). A subset of
     # {memory_bytes, file_size_bytes, nproc}; empty means "use a2kay defaults".
     resource_limits: dict[str, int] = Field(default_factory=dict)
@@ -58,7 +56,7 @@ class JobMeta(BaseModel):
     def _as_optional_text(cls, value: object) -> str | None:
         return None if value is None else str(value)
 
-    @field_validator("triggers", "needs", "writes", "requires", mode="before")
+    @field_validator("triggers", "needs", mode="before")
     @classmethod
     def _as_text_sequence(cls, value: object) -> tuple[str, ...]:
         """A bare scalar is a ONE-ITEM sequence here: a job's `triggers: "note.created"`

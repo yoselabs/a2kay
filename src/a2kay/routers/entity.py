@@ -74,7 +74,6 @@ class EntitySummary(BaseModel):
 # CLI-only surface (lean-mcp-surface D-4). ``surfaces=("cli",)`` mounts a verb on
 # the CLI ONLY — off the MCP agent surface AND off the HTTP API. The verb + its
 # behavior stay; only its MCP visibility is removed (internal callers unaffected).
-_CLI: tuple[str, ...] = ("cli",)
 
 # CLI + internal-spoke surface. Demoted off the agent MCP surface (the lean-surface
 # freeze pins MCP only), but kept on the HTTP ``api`` surface so in-process loopback

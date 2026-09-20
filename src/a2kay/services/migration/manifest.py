@@ -10,10 +10,12 @@ without touching the rest. See ``docs/design/k-migration-readiness.md`` §3.
 from __future__ import annotations
 
 import hashlib
+import io
 import re
 from pathlib import Path
 from typing import Any
 
+from atomic_io import atomic_write_text
 from lean_wire import is_empty
 from pydantic import BaseModel, Field
 from ruamel.yaml import YAML
@@ -21,6 +23,16 @@ from ruamel.yaml import YAML
 from a2kay.core.slug import slugify
 
 _yaml = YAML(typ="safe")
+
+
+def _dump_atomic(path: Path, payload: dict[str, Any]) -> None:
+    """Render, then write atomically. The manifest is the migration's own record of
+    what it did; a torn write is a half-truth about a run that already happened."""
+    buf = io.StringIO()
+    _yaml.dump(payload, buf)
+    atomic_write_text(path, buf.getvalue())
+
+
 _yaml.default_flow_style = False
 
 #: Longer than the vault default: a manifest entry is named after a whole source
@@ -84,8 +96,7 @@ class Manifest:
     def write_header(self, header: ManifestHeader) -> Path:
         self.dir.mkdir(parents=True, exist_ok=True)
         path = self.dir / "manifest.yml"
-        with path.open("w", encoding="utf-8") as fh:
-            _yaml.dump(header.model_dump(mode="json"), fh)
+        _dump_atomic(path, header.model_dump(mode="json"))
         return path
 
     def read_header(self) -> ManifestHeader | None:
@@ -99,8 +110,7 @@ class Manifest:
     def write_entry(self, entry: Entry) -> Path:
         self._entries_dir.mkdir(parents=True, exist_ok=True)
         path = self._entries_dir / f"{entry_slug(entry.source_path)}.yml"
-        with path.open("w", encoding="utf-8") as fh:
-            _yaml.dump(entry.model_dump(mode="json"), fh)
+        _dump_atomic(path, entry.model_dump(mode="json"))
         return path
 
     def _entry_files(self) -> list[Path]:

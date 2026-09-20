@@ -63,11 +63,6 @@ def test_walk_returns_neighbors(tmp_path: Path) -> None:
     assert len(result.nodes) >= 2  # at least the timeline + decision neighbors
 
 
-def test_proposed_edges_empty(tmp_path: Path) -> None:
-    _, graph = _setup(tmp_path)
-    assert run(graph.proposed_edges()) == []
-
-
 # --- query (lean-mcp-surface D-1): folds list_/contains/backlinks/outgoing ---
 
 

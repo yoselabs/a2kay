@@ -15,6 +15,14 @@ through the one single-writer core over the spoke, so the subprocess opens no
 store and writes no vault file directly. ``ctx.llm`` stays local to the subprocess.
 """
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from a2kay.services.jobs.ctx import JobCtx
+
+
 __a2kay_job__ = {
     "name": "profile-regen",
     "schedule": "1d",
@@ -23,26 +31,29 @@ __a2kay_job__ = {
     "timeout_seconds": 300,
 }
 
-_PROFILE_KIND = "profile"
+_PROFILE_TYPE = "profile"
 _PROFILE_ID = "me"
 
 
-def run(ctx):
+def run(ctx: JobCtx) -> dict[str, Any]:
     # No kernel → nothing to distill. A vault may not have a profile yet; that is
-    # a clean no-op, not an error.
-    if not ctx.exists(kind=_PROFILE_KIND, id=_PROFILE_ID).exists:
-        return {"distilled": False, "reason": "no_kernel"}
+    # a clean no-op, not an error. Presence is answered by ``read`` (the lean
+    # surface folded ``exists`` away): a missing kernel raises NotFoundError.
+    from a2kay.core.typed_errors import NotFoundError  # noqa: PLC0415 — kept local to the job
 
-    kernel = ctx.read(kind=_PROFILE_KIND, id=_PROFILE_ID)
+    try:
+        kernel = ctx.read(type_=_PROFILE_TYPE, id_=_PROFILE_ID)
+    except NotFoundError:
+        return {"distilled": False, "reason": "no_kernel"}
     kernel_body = kernel.body or ""
 
     # Backlinks project identity (Masui's user-page intent): the entities that
     # reference the profile reveal what the user works on.
-    backlinks = ctx.graph.backlinks(kind=_PROFILE_KIND, id=_PROFILE_ID)
-    links_summary = "\n".join(f"- {b['source_uri']} ({b['edge_kind']})" for b in backlinks) or "(none yet)"
+    backlinks = ctx.graph.backlinks(type_=_PROFILE_TYPE, id_=_PROFILE_ID)
+    links_summary = "\n".join(f"- {b['source_uri']} ({b['edge_type']})" for b in backlinks) or "(none yet)"
 
-    # Recent activity: a light sample of the highest-volume kind for freshness.
-    recent_titles = [t for t in (getattr(i, "title", None) for i in ctx.list(kind="note", limit=10).items) if t]
+    # Recent activity: a light sample of the highest-volume type for freshness.
+    recent_titles = [t for t in (getattr(i, "title", None) for i in ctx.list(type_="note", limit=10).items) if t]
     recent_summary = "\n".join(f"- {t}" for t in recent_titles) or "(none yet)"
 
     prompt = (
@@ -58,7 +69,7 @@ def run(ctx):
     )
     narrative = ctx.llm.complete(prompt).strip()
 
-    ctx.write_distilled(kind=_PROFILE_KIND, id=_PROFILE_ID, body=narrative)
+    ctx.write_distilled(type_=_PROFILE_TYPE, id_=_PROFILE_ID, body=narrative)
 
     return {
         "distilled": True,

@@ -99,7 +99,7 @@ An [Entity](#entity)'s projection into the Graph. Canonical: **node**. Code: `No
 
 ### Edge
 A [Relation](#relation) **materialized** in the graph — an actual arc between two nodes. Canonical:
-**edge**. Code: `Edge`, the `edge` table, `WalkEdge`, `proposed_edges`.
+**edge**. Code: `Edge`, the `edge` table, `WalkEdge`, `edge_type`.
 
 ### edge_type
 The **edge classifier** — the KIND of claim an edge makes: a declared relation's name

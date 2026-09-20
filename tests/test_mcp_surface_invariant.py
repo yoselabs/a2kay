@@ -88,7 +88,7 @@ _DEMOTED = {
     "graph_contains",
     "graph_contained_in",
     "graph_walk",
-    "graph_proposed_edges",
+    "graph_mention_clusters",
     "graph_pending",
     "meta_suggest_profile",
     "meta_write_context_overlay",

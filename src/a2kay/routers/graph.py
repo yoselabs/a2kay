@@ -2,8 +2,7 @@
 
 All verbs read the DuckDB sidecar; none mutate the vault. Broken-ref diagnosis
 is enriched with RapidFuzz suggestions (the only place fuzzy matching lives —
-the resolver layer stays exact-id per ADR 0006). ``proposed_edges`` reserves
-the v0.2+ NER namespace and returns ``[]`` today.
+the resolver layer stays exact-id per ADR 0006).
 """
 
 from __future__ import annotations
@@ -20,7 +19,7 @@ from a2kay.core.inbox import INBOX_KIND, UNLINKED, unlinked_inbox_files
 from a2kay.core.uri import STATEMENT_TYPE, EntityURI, canonical_id
 from a2kay.routers import _base as verb
 from a2kay.routers.entity import EntitySummary
-from a2kay.routers.responses import BrokenRefRow, SchemaFindingRow, ValidateVaultReport, WalkEdge, WalkResult
+from a2kay.routers.responses import BrokenRefRow, MentionClusterRow, SchemaFindingRow, ValidateVaultReport, WalkEdge, WalkResult
 from a2kay.services.graph_indexer import id_mismatches, type_mismatches
 
 if TYPE_CHECKING:
@@ -117,7 +116,7 @@ class GraphRouter(verb.Router):
 
     @verb.list_("source_type", "target_type", "sources", "of_type", "coverage", "mentions", "per_source", surfaces=_CLI)
     @audited("graph.mention_clusters")
-    async def mention_clusters(self, *, min_sources: int = 5) -> list[dict[str, Any]]:
+    async def mention_clusters(self, *, min_sources: int = 5) -> list[MentionClusterRow]:
         """Report `(source type, target type)` pairs written in prose but never declared.
 
         The schema question the vault answers by itself: where authors keep naming
@@ -129,7 +128,7 @@ class GraphRouter(verb.Router):
 
         CLI-only and read-only: it never warns, never blocks, and writes nothing.
         """
-        return self._graph.mention_clusters(min_sources=min_sources)
+        return [MentionClusterRow(**row) for row in self._graph.mention_clusters(min_sources=min_sources)]
 
     @verb.read(surfaces=_SPOKE)
     @audited("graph.walk")
@@ -274,11 +273,6 @@ class GraphRouter(verb.Router):
             summary[row.check] = summary.get(row.check, 0) + 1
         return ValidateVaultReport(broken_refs=rows, schema_findings=finding_rows, summary=summary)
 
-    @verb.list_("source_uri", "target_uri", "edge_type", surfaces=_CLI)
-    @audited("graph.proposed_edges")
-    async def proposed_edges(self) -> list[dict[str, Any]]:
-        return []  # reserved for v0.2+ NER
-
     @verb.list_("uri", surfaces=_SPOKE)
     @audited("graph.pending")
     async def pending(self) -> list[dict[str, Any]]:
@@ -291,7 +285,7 @@ class GraphRouter(verb.Router):
         """
         return [{"uri": u} for u in self._graph.pending()]
 
-    tools = (query, validate_vault, backlinks, broken_refs, contains, contained_in, walk, proposed_edges, pending)
+    tools = (query, validate_vault, backlinks, broken_refs, contains, contained_in, walk, mention_clusters, pending)
 
 
 def _ref_to_uri(ref: str | None) -> str | None:

@@ -113,7 +113,9 @@ def test_the_verb_returns_the_same_rows_as_the_store(tmp_path: Path) -> None:
         _note(v, f"n{n}", f"Owned by [[person/{n}]].")
     v.reindex()
     router = GraphRouter(graph=v.graph, validation=v.validation(), vault=v.root)
-    assert run(router.mention_clusters(min_sources=5)) == v.graph.mention_clusters(min_sources=5)
+    # The verb returns typed rows (MentionClusterRow); the store returns the raw
+    # dicts they are built from. Same data, one of them checked.
+    assert [r.model_dump() for r in run(router.mention_clusters(min_sources=5))] == v.graph.mention_clusters(min_sources=5)
 
 
 def test_the_verb_defaults_to_suppressing_the_tail(tmp_path: Path) -> None:

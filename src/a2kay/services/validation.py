@@ -16,10 +16,12 @@ the methods above — never instantiate validators directly.
 from __future__ import annotations
 
 import datetime as _dt
+import io
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from any_markdown import Markdown
+from atomic_io import atomic_write_text
 from jsonschema import Draft202012Validator
 from lean_wire import is_empty
 from ruamel.yaml import YAML
@@ -151,8 +153,12 @@ def write_baseline(path: Path, mapping: dict[str, list[str]]) -> None:
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     ordered = {rel: list(mapping[rel]) for rel in sorted(mapping)}
-    with path.open("w", encoding="utf-8") as fh:
-        _YAML.dump(ordered, fh)
+    # Rendered fully, then written atomically. This file is the RATCHET: a torn
+    # write loses the grandfathered findings, which un-grandfathers the whole vault
+    # and turns every pre-existing warning into a gate failure at once.
+    buf = io.StringIO()
+    _YAML.dump(ordered, buf)
+    atomic_write_text(path, buf.getvalue())
 
 
 @dataclass(frozen=True)

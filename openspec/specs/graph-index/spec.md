@@ -120,14 +120,26 @@ The system SHALL, on `graph.walk(start, steps?, edge_filter?)`, traverse outgoin
 - **WHEN** `graph.walk(start="project:P136")` is called
 - **THEN** the response contains 5 unique neighbor nodes and 5 edges
 
-### Requirement: Proposed edges endpoint exists empty in v0.1
+### Requirement: The graph reports mention clusters, and reserves no empty namespace
 
-The system SHALL expose `graph.proposed_edges()` returning an empty list in v0.1. The endpoint reserves the namespace for v0.2+ NER outputs. Calling it does NOT error; it simply returns `[]`.
+The system SHALL expose `graph.mention_clusters(min_sources)` on the CLI surface, returning
+each `(source type, target type)` pair written in prose but never declared as a relation,
+with both `coverage` (how much of the source type names a target) and `per_source` (how many
+targets each one names). Neither is collapsed into a score: which of the two a cluster is —
+a missing field, or ordinary prose — is a schema decision for a human.
 
-#### Scenario: Proposed edges empty in v0.1
+The system SHALL NOT expose an endpoint that exists only to reserve a name. `graph.proposed_edges()`
+did: it returned `[]` unconditionally behind a mounted CLI verb, so the one thing a caller could
+learn from it was that it had nothing to say. A v0.2+ NER surface will be specified when it
+computes something, and a name costs nothing to add then. Its removal is CLI-only — the verb was
+never on the agent MCP surface.
 
-- **WHEN** `graph.proposed_edges()` is called on a freshly built a2kay
-- **THEN** the response is `[]`
+#### Scenario: A pair written in prose but never declared
+
+- **GIVEN** more than `min_sources` notes whose prose names a person, and no declared relation from `note` to `person`
+- **WHEN** `graph.mention_clusters()` is called
+- **THEN** the response carries a row for `(note, person)` with its `coverage` and `per_source`
+- **AND** neither number is scored or thresholded into a recommendation
 
 ### Requirement: Entity classification extracts id/slug non-greedily
 

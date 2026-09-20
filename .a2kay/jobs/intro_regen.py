@@ -15,6 +15,14 @@ back through the one single-writer core over the spoke, so the subprocess opens 
 and writes no vault file directly. ``ctx.llm`` stays local to the subprocess.
 """
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from a2kay.services.jobs.ctx import JobCtx
+
+
 __a2kay_job__ = {
     "name": "intro-regen",
     "schedule": "1d",
@@ -23,10 +31,10 @@ __a2kay_job__ = {
 }
 
 
-def run(ctx):
-    # A light sample of recent activity: the highest-volume kind is a good proxy
+def run(ctx: JobCtx) -> dict[str, Any]:
+    # A light sample of recent activity: the highest-volume type is a good proxy
     # for "what the user is working on" (mirrors profile-regen's freshness sample).
-    recent_titles = [t for t in (getattr(i, "title", None) for i in ctx.list(kind="note", limit=15).items) if t]
+    recent_titles = [t for t in (getattr(i, "title", None) for i in ctx.list(type_="note", limit=15).items) if t]
 
     # Nothing to summarize → a clean no-op, not an error (a fresh vault is valid).
     if not recent_titles:
