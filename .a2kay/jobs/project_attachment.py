@@ -1,0 +1,101 @@
+"""project-attachment — fills a projecting entity's body from its raw attachment.
+
+The projection job (attachment-projection D4). It runs in the sandboxed job
+runtime — never on the write path — and is wired two ways:
+
+- **reactive:** triggered on a projecting kind's create/update (``artifact.created``
+  / ``artifact.updated``); the change-bus passes the changed ``node_uri`` as args,
+  so the job projects exactly the entity that changed.
+- **backstop:** a ``schedule`` sweep re-projects any entity left ``pending`` (a
+  crash between mark-pending and completion), enumerated via ``ctx.graph.pending()``.
+
+For each target it: reads the entity, checks it is still ``projection_status:
+pending`` (idempotent guard — a ``done`` entity is a clean no-op, which also breaks
+the self-trigger loop its own ``ctx.update`` would otherwise cause), locates the
+source attachment on disk (read-only), runs the opinionated converter through the
+``project`` seam, writes the converted markdown into the machine-exclusive managed
+body region via ``ctx.update`` (the INDEXED path → reindex updates the status
+column), and sets ``projection_status`` to ``done`` (or ``failed`` + the reason).
+
+Writes funnel through ``ctx.update`` (not ``write_distilled``) so the status column
+and search index stay current and the entity remains one addressable note.
+"""
+
+__a2kay_job__ = {
+    "name": "project-attachment",
+    "schedule": "1h",
+    "triggers": ["artifact.created", "artifact.updated"],
+    "timeout_seconds": 300,
+}
+
+# The attachment role that feeds the body. Mirrors ProjectionSpec.source_role's
+# default; the mark-pending write only fires for this role, so the job matches it.
+_SOURCE_ROLE = "source"
+
+
+def run(ctx, args):
+    import os  # noqa: PLC0415 — kept local to the sandboxed job
+    from pathlib import Path  # noqa: PLC0415
+
+    from a2kay.core.attachments import attachments_dir  # noqa: PLC0415
+    from a2kay.services.projection import project, render_region, replace_region  # noqa: PLC0415
+
+    vault_root = Path(os.environ.get("A2KAY_VAULT", "."))
+
+    def _uri_to_type_id(uri):
+        # kay://entity/{type}/{id}
+        tail = uri.rsplit("/", 2)
+        return (tail[-2], tail[-1]) if len(tail) >= 2 else (None, None)
+
+    def _source_attachment_name(frontmatter):
+        for entry in frontmatter.get("attachments") or []:
+            if isinstance(entry, dict) and entry.get("role") == _SOURCE_ROLE and entry.get("name"):
+                return str(entry["name"])
+        return None
+
+    def _project_one(uri):
+        type_, id_ = _uri_to_type_id(uri)
+        if type_ is None or id_ is None:
+            return {"uri": uri, "projected": False, "reason": "bad_uri"}
+        entity = ctx.read(type_=type_, id_=id_)
+        # Idempotent guard: only a pending entity is projected. A done/failed/absent
+        # status is a clean no-op — this is also what stops the self-trigger loop the
+        # job's own ctx.update would otherwise cause.
+        if entity.frontmatter.get("projection_status") != "pending":
+            return {"uri": uri, "projected": False, "reason": "not_pending"}
+        name = _source_attachment_name(entity.frontmatter)
+        if name is None:
+            ctx.update(type_=type_, id_=id_, frontmatter={"projection_status": "failed", "projection": {"reason": "no_source_attachment"}})
+            return {"uri": uri, "projected": False, "reason": "no_source_attachment"}
+        attachment_path = attachments_dir(vault_root / entity.path) / name
+        if not attachment_path.is_file():
+            ctx.update(type_=type_, id_=id_, frontmatter={"projection_status": "failed", "projection": {"reason": "attachment_missing"}})
+            return {"uri": uri, "projected": False, "reason": "attachment_missing"}
+
+        result = project(attachment_path)
+        new_body = replace_region(entity.body or "", render_region(result))
+        status = "failed" if result.fidelity == "failed" else "done"
+        ctx.update(
+            type_=type_,
+            id_=id_,
+            body=new_body,
+            frontmatter={
+                "projection_status": status,
+                "projection": {
+                    "engine": result.engine,
+                    "fidelity": result.fidelity,
+                    "lost": list(result.lost),
+                    "warnings": list(result.warnings),
+                },
+            },
+        )
+        return {"uri": uri, "projected": True, "status": status, "engine": result.engine, "fidelity": result.fidelity}
+
+    # Reactive path: the change-bus handed us the changed node's uri.
+    node_uri = args.get("node_uri") if isinstance(args, dict) else None
+    if node_uri:
+        return {"mode": "reactive", "results": [_project_one(node_uri)]}
+
+    # Backstop sweep: re-project every entity still stuck pending (crash recovery).
+    pending = [row["uri"] for row in (ctx.graph.pending() or []) if isinstance(row, dict) and row.get("uri")]
+    return {"mode": "backstop", "results": [_project_one(u) for u in pending]}

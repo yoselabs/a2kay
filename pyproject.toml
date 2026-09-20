@@ -290,6 +290,10 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 # into a vault's jobs dir — run by AST/exec, not imported as typed library code).
 "src/a2kay/services/jobs/samples/*.py" = ["ANN", "INP001"]
 "src/a2kay/bootstrap/jobs/*.py" = ["ANN", "INP001"]
+# This repo's own vault jobs, same shape: `.a2kay/` IS a vault's jobs dir, and these
+# are run by the sandboxed job runtime, never imported. `make check` lints `src tests`
+# and so never saw them; the pre-commit hook lints whatever is staged and did.
+".a2kay/jobs/*.py" = ["ANN", "INP001"]
 # The rumps menu-bar shell: callback signatures (`sender`) are framework-dictated.
 "src/a2kay/menubar/app.py" = ["ARG002"]
 
