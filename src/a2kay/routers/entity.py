@@ -502,7 +502,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
         new_path = self._path_for(schema, new_args)
 
         uri = self._uri(type_, id_)
-        self._relocate(old_path, new_path)
+        self._relocate(schema, old_path, new_path)
         # A move re-resolves the path, so the path-inferred type can change. Rewrite
         # the declared ``type:`` frontmatter to the new path-inferred type so the
         # OKF-readable declaration stays consistent and never trips ``type_mismatch``.

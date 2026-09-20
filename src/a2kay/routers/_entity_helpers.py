@@ -340,14 +340,21 @@ class EntityHelpers:
         updated = {**doc.frontmatter, "type": inferred_type}
         frontmatter_io.write(new_path, doc.with_frontmatter(updated))
 
-    def _relocate(self, old_path: Path, new_path: Path) -> None:
-        """Move ``old_path`` to ``new_path``, renaming the owning directory for
-        folder-rooted entities so nested children travel with it. Cross-device
-        renames fall back to copy+delete.
+    def _relocate(self, schema: EntityType, old_path: Path, new_path: Path) -> None:
+        """Move ``old_path`` to ``new_path``, moving the owning directory for a
+        container so nested children travel with it. Cross-device renames fall
+        back to copy+delete.
+
+        What moves is decided by the type's shape, never by the two paths. The
+        filename test this replaced — ``old_path.name == new_path.name and
+        old_dir != new_dir`` — is always true under ``move``, which is
+        id-preserving, so a ``{parent_path}``-rooted LEAF looked folder-rooted and
+        the directory it merely shares with its siblings was moved instead of the
+        file. ``effective_shape`` reads the declared ``shape`` or infers it from
+        ``file_pattern``, and ``{parent_path}`` never makes a container: it is the
+        parent's path, not this node's identity.
         """
-        old_dir, new_dir = old_path.parent, new_path.parent
-        folder_rooted = old_path.name == new_path.name and old_dir != new_dir
-        src, dst = (old_dir, new_dir) if folder_rooted else (old_path, new_path)
+        src, dst = (old_path.parent, new_path.parent) if schema.effective_shape() == "container" else (old_path, new_path)
         dst.parent.mkdir(parents=True, exist_ok=True)
         try:
             src.replace(dst)
