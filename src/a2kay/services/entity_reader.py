@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from a2kay.core import file_pattern as fp
 from a2kay.core.typed_errors import NotFoundError
-from a2kay.core.uri import EntityURI
+from a2kay.core.uri import EntityURI, canonical_id
 from a2kay.services.ontology_store import require_type
 
 if TYPE_CHECKING:
@@ -29,7 +29,9 @@ def resolve_entity_path(vault: Path, schemas: dict[str, EntityType], graph: Grap
     set) and ``NotFoundError`` for a registered type whose file is missing.
     """
     schema = require_type(schemas, type_)
-    node = graph.get_node(str(EntityURI(type=type_, id=id_)))
+    # Canonical, per ADR 0032: the node table is keyed on the unpadded form, so a
+    # padded id (`0036`) must resolve to the same node as `36`.
+    node = graph.get_node(str(EntityURI(type=type_, id=canonical_id(id_))))
     if node is not None and node.path is not None:
         path = vault / node.path
         if path.exists():

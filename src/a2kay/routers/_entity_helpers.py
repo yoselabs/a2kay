@@ -18,7 +18,7 @@ from a2kay.core import file_pattern as fp
 from a2kay.core import frontmatter_io
 from a2kay.core.frontmatter_io import Document
 from a2kay.core.typed_errors import NotFoundError, ValidationError
-from a2kay.core.uri import EntityURI
+from a2kay.core.uri import EntityURI, canonical_id
 from a2kay.services.entity_reader import resolve_entity_path
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.ontology_store import require_type
@@ -91,13 +91,17 @@ class EntityHelpers:
         return require_type(self._ontology.schemas, type_)
 
     def _uri(self, type_: str, id_: str) -> str:
-        return str(EntityURI(type=type_, id=id_))
+        """The entity URI for ``(type, id)`` — canonical, always.
 
-    def _numeric_width(self, schema: EntityType) -> int | None:
-        for ph in fp.parse(schema.file_pattern):
-            if ph.name in {"id", "n"} and ph.width:
-                return ph.width
-        return None
+        ``canonical_id`` here is not belt-and-braces: ADR 0032 makes numeric ids
+        padding-insensitive *everywhere*, and the indexer already honours it
+        (:func:`~a2kay.services.graph_indexer._id_for`). Building the URI from the raw
+        value let a padded id (`{n:04}` mints ``0042``, or a caller simply passes
+        ``"0042"``) name a node the graph does not contain — so ``create`` returned a
+        dangling URI and the graph half of its id-collision guard could never fire.
+        Every read verb reaches this too, so ``read(type="adr", id="0036")`` resolves.
+        """
+        return str(EntityURI(type=type_, id=canonical_id(id_)))
 
     def _build_args(
         self,

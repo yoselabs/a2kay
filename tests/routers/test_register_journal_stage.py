@@ -48,16 +48,19 @@ def test_register_item_nested_with_stable_ordinals_never_reused(tmp_path: Path) 
     _make_project(entity)
     run(entity.create(type_="register", parent="136", slug="risks", frontmatter={"title": "Risks"}))
     first = run(entity.create(type_="register_item", parent="register/risks", slug="scope-creep", frontmatter={"title": "Scope creep"}))
-    assert (layout.vault_root / "Projects" / "136-a2kay" / "registers" / "risks" / f"{first.id}-scope-creep.md").exists()
+    # The FILENAME carries the pattern's zero-padding ({n:04}); the id does not.
+    # Identity is canonical (ADR 0032), so `first.id` is "1" and the file is "0001-".
+    assert (layout.vault_root / "Projects" / "136-a2kay" / "registers" / "risks" / "0001-scope-creep.md").exists()
     second = run(
         entity.create(type_="register_item", parent="register/risks", slug="vendor-lockin", frontmatter={"title": "Vendor lock-in"})
     )
     assert int(second.id) == int(first.id) + 1
 
     # Deleting the first item never frees its ordinal for reuse (never-reused ids).
-    # `delete`/`read` resolve by the graph's CANONICAL numeric id (ADR 0032), which is
-    # padding-insensitive — the zero-padded `.id` from `create` must be unpadded here.
-    run(entity.delete(type_="register_item", id_=str(int(first.id))))
+    # `create` returns the CANONICAL id (ADR 0032), so it is handed straight back to
+    # `delete` — this used to need an explicit unpad, because minting returned the
+    # padded spelling and nothing else in the system agreed with it.
+    run(entity.delete(type_="register_item", id_=first.id))
     third = run(
         entity.create(type_="register_item", parent="register/risks", slug="budget-overrun", frontmatter={"title": "Budget overrun"})
     )
@@ -85,7 +88,7 @@ def test_register_item_out_of_vocab_status_validates_clean(tmp_path: Path) -> No
             frontmatter={"title": "AI adoption", "status": "parked"},
         )
     )
-    read = run(entity.read(type_="register_item", id_=str(int(out.id))))
+    read = run(entity.read(type_="register_item", id_=out.id))
     assert read.frontmatter["status"] == "parked"
 
 
@@ -141,9 +144,12 @@ def test_decision_nests_inside_a_stage(tmp_path: Path) -> None:
     run(entity.create(type_="project", id_="134", slug="Globex Analytics-presale", frontmatter={"title": "Globex Analytics presale"}))
     run(entity.create(type_="stage", parent="134", slug="02-poc-pitch", frontmatter={"title": "PoC pitch"}))
     out = run(entity.create(type_="decision", parent="stage/02-poc-pitch", slug="scope", frontmatter={"title": "Scope"}))
-    assert (
-        layout.vault_root / "Projects" / "134-Globex Analytics-presale" / "stages" / "02-poc-pitch" / "decisions" / f"{out.id}-scope.md"
-    ).exists()
+    # Padding is the file_pattern's ({n:04}), never the id's — see ADR 0032. The
+    # returned path carries the padded filename; the returned id is canonical.
+    rel = "Projects/134-Globex Analytics-presale/stages/02-poc-pitch/decisions/0001-scope.md"
+    assert out.path == rel
+    assert out.id == "1"
+    assert (layout.vault_root / rel).exists()
 
 
 def test_stage_in_stage_rejected(tmp_path: Path) -> None:

@@ -31,6 +31,7 @@ from a2kay.core.audit_middleware import audited
 from a2kay.core.events import ChangeEvent, ChangeEventBus, ChangeOp
 from a2kay.core.frontmatter_io import Document
 from a2kay.core.typed_errors import ValidationError
+from a2kay.core.uri import canonical_id
 from a2kay.core.write_guard import WriteGuard, serialized_write
 from a2kay.routers import _base as verb
 from a2kay.routers._entity_attachments import AttachmentHelpers
@@ -226,12 +227,15 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
     def _mint_id(self, schema: EntityType) -> str:
         """Mint the next vault-global id for a numeric type (folds the old ``next_id``).
 
-        ``max(existing numeric id/n for this type across the whole vault) + 1``,
-        formatted to the placeholder width. Ids are vault-global, never per-parent
-        (§7 item 8). Called only inside the ``@serialized_write`` guard, so no
-        reservation is needed and concurrent creates cannot collide.
+        ``max(existing numeric id/n for this type across the whole vault) + 1``, in
+        **canonical** (unpadded) form — ADR 0032. The zero-padding a ``{n:04}`` pattern
+        wants is applied by :func:`a2kay.core.file_pattern.resolve`, which formats the
+        placeholder to its declared width, so minting a padded value here only ever
+        produced an id that disagreed with the one the indexer derived. Ids are
+        vault-global, never per-parent (§7 item 8). Called only inside the
+        ``@serialized_write`` guard, so no reservation is needed and concurrent creates
+        cannot collide.
         """
-        width = self._numeric_width(schema)
         highest = 0
         for p in self._vault.rglob("*.md"):
             rel = str(p.relative_to(self._vault))
@@ -241,8 +245,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
             raw = captures.get("id") or captures.get("n")
             if raw and raw.isdigit():
                 highest = max(highest, int(raw))
-        nxt = highest + 1
-        return format(nxt, f"0{width}d") if width else str(nxt)
+        return str(highest + 1)
 
     # --- writes -----------------------------------------------------------
 
@@ -277,7 +280,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
         # so nothing minted, `{id}` rendered empty, and the path came out
         # `Projects/-alpha/README.md` with a leading hyphen while the URI said `alpha`.
         # One notion of absence per value (AGENTS.md §2), normalized once, here.
-        minted_id = None if is_empty(id_) else id_
+        minted_id = None if is_empty(id_) else canonical_id(id_)
         if minted_id is None and self._has_numeric_id_placeholder(schema):
             minted_id = self._mint_id(schema)
         resolved_id = minted_id or slug
