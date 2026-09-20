@@ -14,6 +14,7 @@ from page_tsv import Page
 from pydantic import Field
 from rapidfuzz import fuzz, process
 
+from a2kay.core import cursor as cursor_codec
 from a2kay.core.audit_middleware import audited
 from a2kay.core.inbox import INBOX_KIND, UNLINKED, unlinked_inbox_files
 from a2kay.core.uri import STATEMENT_TYPE, EntityURI, canonical_id
@@ -194,7 +195,6 @@ class GraphRouter(verb.Router):
         parent_uri = _ref_to_uri(parent)
         backlinks_uri = _ref_to_uri(backlinks_of)
         outgoing_uri = _ref_to_uri(outgoing_of)
-        start = int(cursor) if cursor else 0
         # Fetch one extra row to decide whether a next page exists.
         nodes = self._graph.query_nodes(
             type_=type_,
@@ -204,12 +204,12 @@ class GraphRouter(verb.Router):
             where=where,
             transitive=transitive,
             limit=limit + 1,
-            offset=start,
+            after_uri=cursor_codec.decode(cursor),
         )
         has_more = len(nodes) > limit
         window = nodes[:limit]
         items = [EntitySummary(uri=n.uri, type=n.type, id=n.id, title=n.title, path=n.path or "") for n in window]
-        next_cursor = str(start + limit) if has_more else None
+        next_cursor = cursor_codec.encode(window[-1].uri) if has_more and window else None
         return Page(items=items, next_cursor=next_cursor)
 
     @verb.read()

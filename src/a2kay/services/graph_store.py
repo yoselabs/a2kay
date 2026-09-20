@@ -343,7 +343,7 @@ class GraphStore:
         a same-typed grandchild against this parent). Delegates to :meth:`query_nodes`
         (no SQL duplication); ``_UNBOUNDED_LIMIT`` stands in for "no limit".
         """
-        return self.query_nodes(parent_uri=parent_uri, transitive=transitive, limit=_UNBOUNDED_LIMIT, offset=0)
+        return self.query_nodes(parent_uri=parent_uri, transitive=transitive, limit=_UNBOUNDED_LIMIT)
 
     def query_nodes(
         self,
@@ -354,7 +354,7 @@ class GraphStore:
         outgoing_of: str | None = None,
         where: dict[str, str] | None = None,
         limit: int,
-        offset: int,
+        after_uri: str | None = None,
         transitive: bool = True,
     ) -> list[Node]:
         """Structured node query folding ``list_``/``contains``/``backlinks``/``outgoing``.
@@ -371,6 +371,12 @@ class GraphStore:
 
         ``parent_uri`` defaults to the same transitive rollup as :meth:`contains` (D-D);
         pass ``transitive=False`` for direct children only. Ignored without ``parent_uri``.
+
+        Pagination is KEYSET, not offset: ``after_uri`` resumes after the last uri the
+        previous page returned, which the ``ORDER BY n.uri`` makes total. An offset
+        shifts under any concurrent write — a row inserted before the window makes the
+        next page repeat one row and drop another — and this store is written by the
+        verbs, the jobs and the fs-watcher while a reader pages through it.
         """
         select = "SELECT n.uri, n.type, n.id, n.title, n.path, n.content_hash, n.projection_status, n.derived_from FROM node n"
         cte = ""
@@ -414,13 +420,17 @@ class GraphStore:
                 params.append(field_name)
                 params.append(value)
 
+        if after_uri is not None:
+            clauses.append("n.uri > ?")
+            params.append(after_uri)
+
         sql = cte + select
         if joins:
             sql += " " + " ".join(joins)
         if clauses:
             sql += " WHERE " + " AND ".join(clauses)
-        sql += " ORDER BY n.uri LIMIT ? OFFSET ?"
-        rows = self._conn.execute(sql, [*cte_params, *params, limit, offset]).fetchall()
+        sql += " ORDER BY n.uri LIMIT ?"
+        rows = self._conn.execute(sql, [*cte_params, *params, limit]).fetchall()
         return [_row_to_node(r) for r in rows]
 
     # --- edges -------------------------------------------------------------

@@ -17,6 +17,7 @@ fs-watcher → reconcile; see ``services/watcher.py``.)
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Annotated, Any
 
@@ -25,6 +26,7 @@ from page_tsv import Page
 from pydantic import BaseModel, Field
 
 from a2kay.core import attachments as att
+from a2kay.core import cursor as cursor_codec
 from a2kay.core import file_pattern as fp
 from a2kay.core import frontmatter_io, version
 from a2kay.core.audit_middleware import audited
@@ -181,14 +183,19 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
     @audited("entity.list")
     async def list_(self, *, type_: Annotated[str, Field(alias="type")], limit: int = 50, cursor: str | None = None) -> Page[EntitySummary]:
         schema = self._schema(type_)
-        matches = sorted(
-            (p for p in self._vault.rglob("*.md") if fp.reverse_match(schema.file_pattern, str(p.relative_to(self._vault))) is not None),
-            key=str,
-        )
-        start = int(cursor) if cursor else 0
-        window = matches[start : start + limit]
+        # Sorted on the VAULT-RELATIVE path, which is also what the cursor keys on:
+        # sorting the absolute paths happens to agree only because they share a prefix.
+        all_rels = (str(path.relative_to(self._vault)) for path in self._vault.rglob("*.md"))
+        rels = sorted(rel for rel in all_rels if fp.reverse_match(schema.file_pattern, rel) is not None)
+        # Keyset, not offset: an offset shifts under any concurrent write — a file
+        # created before the open cursor made the next page repeat one entry and drop
+        # another off the end.
+        after = cursor_codec.decode(cursor)
+        start = bisect_right(rels, after) if after is not None else 0
+        window = rels[start : start + limit]
         items: list[EntitySummary] = []
-        for p in window:
+        for rel in window:
+            p = self._vault / rel
             doc = frontmatter_io.read(p)
             id_ = str(doc.frontmatter.get("id") or p.stem)
             title = doc.frontmatter.get("title")
@@ -198,10 +205,10 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
                     type=type_,
                     id=id_,
                     title=str(title) if title is not None else None,
-                    path=str(p.relative_to(self._vault)),
+                    path=rel,
                 ),
             )
-        next_cursor = str(start + limit) if start + limit < len(matches) else None
+        next_cursor = cursor_codec.encode(window[-1]) if start + limit < len(rels) else None
         return Page(items=items, next_cursor=next_cursor)
 
     def _has_numeric_id_placeholder(self, schema: EntityType) -> bool:

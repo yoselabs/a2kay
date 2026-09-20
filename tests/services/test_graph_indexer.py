@@ -279,7 +279,7 @@ def test_projection_status_frontmatter_indexed_and_queryable(tmp_path: Path) -> 
     _write(tmp_path / "Notes" / "plain.md", "type: note", "body")
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _schemas(), store)
-        rows = store.query_nodes(where={"projection_status": "pending"}, limit=50, offset=0)
+        rows = store.query_nodes(where={"projection_status": "pending"}, limit=50)
         assert {n.uri for n in rows} == {"kay://entity/note/pending"}
         plain = store.get_node("kay://entity/note/plain")
         assert plain is not None
@@ -341,7 +341,7 @@ def test_undeclared_bare_value_is_a_property_not_an_edge(tmp_path: Path) -> None
         out = store.outgoing("kay://entity/person/robin")
         assert not any(e.edge_type == "mood" for e in out)
         assert out == []  # no relations declared, no company to resolve against
-        rows = store.query_nodes(where={"mood": "cautious"}, limit=50, offset=0)
+        rows = store.query_nodes(where={"mood": "cautious"}, limit=50)
         assert {n.id for n in rows} == {"robin"}
 
 
@@ -644,7 +644,7 @@ def test_statement_is_reachable_by_backlinks_of_its_about_target(tmp_path: Path)
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _reify_schemas(), store)
         # query folds backlinks: the about edge makes the statement a backlink of robin.
-        rows = store.query_nodes(backlinks_of="kay://entity/note/robin", limit=50, offset=0)
+        rows = store.query_nodes(backlinks_of="kay://entity/note/robin", limit=50)
         assert _stmt_uri("employer") in {n.uri for n in rows}
 
 
@@ -657,7 +657,7 @@ def test_statement_attributed_to_emits_an_edge_distinct_from_evidence(tmp_path: 
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _reify_schemas(), store)
         # attributed_to resolves to a real edge (backlinks_of surfaces the statement)...
-        rows = store.query_nodes(backlinks_of="kay://entity/note/robin", limit=50, offset=0)
+        rows = store.query_nodes(backlinks_of="kay://entity/note/robin", limit=50)
         assert _stmt_uri("employer") in {n.uri for n in rows}
         # ...but is attribution, not evidence: it never feeds the basis ladder.
         assert _basis_of(store, "employer") == "asserted"
@@ -670,7 +670,7 @@ def test_scalar_frontmatter_field_becomes_queryable_property(tmp_path: Path) -> 
     _write(tmp_path / "Notes" / "n.md", "id: n\nkind: note\ncountry: Kazakhstan\n")
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _schemas(), store)
-        rows = store.query_nodes(where={"country": "Kazakhstan"}, limit=50, offset=0)
+        rows = store.query_nodes(where={"country": "Kazakhstan"}, limit=50)
         assert {n.id for n in rows} == {"n"}
 
 
@@ -678,7 +678,7 @@ def test_list_frontmatter_field_matches_any_member(tmp_path: Path) -> None:
     _write(tmp_path / "Notes" / "n.md", "id: n\nkind: note\ntags:\n  - alpha\n  - beta\n")
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _schemas(), store)
-        assert {n.id for n in store.query_nodes(where={"tags": "beta"}, limit=50, offset=0)} == {"n"}
+        assert {n.id for n in store.query_nodes(where={"tags": "beta"}, limit=50)} == {"n"}
 
 
 def test_structural_fields_are_not_stored_as_properties(tmp_path: Path) -> None:
@@ -697,7 +697,7 @@ def test_kind_default_strength_is_queryable(tmp_path: Path) -> None:
     _write(tmp_path / "Artifacts" / "scan.md", "id: scan\ntype: artifact\n")
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _reify_schemas(), store)
-        rows = store.query_nodes(where={"strength": "documented"}, limit=50, offset=0)
+        rows = store.query_nodes(where={"strength": "documented"}, limit=50)
         assert {n.id for n in rows} == {"scan"}
 
 
@@ -705,8 +705,8 @@ def test_authored_strength_overrides_default(tmp_path: Path) -> None:
     _write(tmp_path / "Artifacts" / "scan.md", "id: scan\ntype: artifact\nstrength: corroborated\n")
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _reify_schemas(), store)
-        assert {n.id for n in store.query_nodes(where={"strength": "corroborated"}, limit=50, offset=0)} == {"scan"}
-        assert store.query_nodes(where={"strength": "documented"}, limit=50, offset=0) == []
+        assert {n.id for n in store.query_nodes(where={"strength": "corroborated"}, limit=50)} == {"scan"}
+        assert store.query_nodes(where={"strength": "documented"}, limit=50) == []
 
 
 def test_documented_evidence_yields_documented_basis(tmp_path: Path) -> None:
@@ -764,7 +764,7 @@ def test_source_kind_default_strength_is_corroborated(tmp_path: Path) -> None:
     _write(tmp_path / "Sources" / "paper.md", "id: paper\ntype: source\n")
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _reify_schemas(), store)
-        rows = store.query_nodes(where={"strength": "corroborated"}, limit=50, offset=0)
+        rows = store.query_nodes(where={"strength": "corroborated"}, limit=50)
         assert {n.id for n in rows} == {"paper"}
 
 

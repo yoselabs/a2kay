@@ -254,7 +254,7 @@ def _seed_query_fixture(store: GraphStore) -> None:
 def test_query_by_type_folds_list() -> None:
     with _store() as store:
         _seed_query_fixture(store)
-        rows = store.query_nodes(type_="decision", limit=50, offset=0)
+        rows = store.query_nodes(type_="decision", limit=50)
         assert {n.id for n in rows} == {"1", "2", "3"}
         assert all(n.type == "decision" for n in rows)
 
@@ -262,7 +262,7 @@ def test_query_by_type_folds_list() -> None:
 def test_query_by_parent_folds_contains() -> None:
     with _store() as store:
         _seed_query_fixture(store)
-        rows = store.query_nodes(parent_uri="kay://entity/project/136", limit=50, offset=0)
+        rows = store.query_nodes(parent_uri="kay://entity/project/136", limit=50)
         assert {n.id for n in rows} == {"1", "2", "3"}
         assert all(n.type == "decision" for n in rows)
 
@@ -270,7 +270,7 @@ def test_query_by_parent_folds_contains() -> None:
 def test_query_by_backlinks_of_folds_backlinks() -> None:
     with _store() as store:
         _seed_query_fixture(store)
-        rows = store.query_nodes(backlinks_of="kay://entity/project/136", limit=50, offset=0)
+        rows = store.query_nodes(backlinks_of="kay://entity/project/136", limit=50)
         # source nodes of edges into the project: the three Decisions + note n1.
         assert {n.uri for n in rows} == {
             "kay://entity/decision/1",
@@ -284,21 +284,21 @@ def test_query_by_outgoing_of_folds_outgoing() -> None:
     with _store() as store:
         _seed_query_fixture(store)
         # target nodes of edges FROM decision/1 → its parent project.
-        rows = store.query_nodes(outgoing_of="kay://entity/decision/1", limit=50, offset=0)
+        rows = store.query_nodes(outgoing_of="kay://entity/decision/1", limit=50)
         assert {n.uri for n in rows} == {"kay://entity/project/136"}
 
 
 def test_query_where_whitelisted_field_filters() -> None:
     with _store() as store:
         _seed_query_fixture(store)
-        rows = store.query_nodes(where={"title": "Note One"}, limit=50, offset=0)
+        rows = store.query_nodes(where={"title": "Note One"}, limit=50)
         assert {n.uri for n in rows} == {"kay://entity/note/n1"}
 
 
 def test_query_where_combines_with_and() -> None:
     with _store() as store:
         _seed_query_fixture(store)
-        rows = store.query_nodes(type_="decision", where={"id": "2"}, limit=50, offset=0)
+        rows = store.query_nodes(type_="decision", where={"id": "2"}, limit=50)
         assert {n.uri for n in rows} == {"kay://entity/decision/2"}
 
 
@@ -307,7 +307,7 @@ def test_query_unknown_where_field_matches_nothing() -> None:
     carries it, matches nothing instead of raising."""
     with _store() as store:
         _seed_query_fixture(store)
-        rows = store.query_nodes(where={"secret": "x"}, limit=50, offset=0)
+        rows = store.query_nodes(where={"secret": "x"}, limit=50)
         assert rows == []
 
 
@@ -315,22 +315,22 @@ def test_query_where_filters_by_generic_property() -> None:
     with _store() as store:
         store.upsert_node(Node(uri="kay://entity/company/1", type="company", id="1", title="Acme", props=(("country", "Kazakhstan"),)))
         store.upsert_node(Node(uri="kay://entity/company/2", type="company", id="2", title="Zephyr", props=(("country", "Turkey"),)))
-        rows = store.query_nodes(where={"country": "Kazakhstan"}, limit=50, offset=0)
+        rows = store.query_nodes(where={"country": "Kazakhstan"}, limit=50)
         assert {n.id for n in rows} == {"1"}
 
 
 def test_query_where_generic_property_matches_list_member() -> None:
     with _store() as store:
         store.upsert_node(Node(uri="kay://entity/note/n1", type="note", id="n1", title="N", props=(("tags", "a"), ("tags", "b"))))
-        assert {n.id for n in store.query_nodes(where={"tags": "b"}, limit=50, offset=0)} == {"n1"}
-        assert store.query_nodes(where={"tags": "z"}, limit=50, offset=0) == []
+        assert {n.id for n in store.query_nodes(where={"tags": "b"}, limit=50)} == {"n1"}
+        assert store.query_nodes(where={"tags": "z"}, limit=50) == []
 
 
 def test_query_where_combines_structural_and_generic() -> None:
     with _store() as store:
         store.upsert_node(Node(uri="kay://entity/company/1", type="company", id="1", title="A", props=(("country", "Turkey"),)))
         store.upsert_node(Node(uri="kay://entity/person/2", type="person", id="2", title="B", props=(("country", "Turkey"),)))
-        rows = store.query_nodes(type_="company", where={"country": "Turkey"}, limit=50, offset=0)
+        rows = store.query_nodes(type_="company", where={"country": "Turkey"}, limit=50)
         assert {n.id for n in rows} == {"1"}
 
 
@@ -362,14 +362,27 @@ def test_delete_node_sweeps_props() -> None:
         assert store.props_for(uri) == []
 
 
-def test_query_paginates_via_limit_offset() -> None:
+def test_query_paginates_by_keyset() -> None:
     with _store() as store:
         _seed_query_fixture(store)
-        page1 = store.query_nodes(type_="decision", limit=2, offset=0)
-        page2 = store.query_nodes(type_="decision", limit=2, offset=2)
+        page1 = store.query_nodes(type_="decision", limit=2)
+        page2 = store.query_nodes(type_="decision", limit=2, after_uri=page1[-1].uri)
         assert len(page1) == 2
         assert len(page2) == 1
         assert {n.id for n in page1} | {n.id for n in page2} == {"1", "2", "3"}
+
+
+def test_a_row_inserted_before_the_cursor_does_not_shift_the_next_page() -> None:
+    """What an OFFSET could not do: page 2 repeated page 1's last row and dropped
+    one off the end whenever anything wrote between the two calls."""
+    with _store() as store:
+        _seed_query_fixture(store)
+        page1 = store.query_nodes(type_="decision", limit=2)
+        store.upsert_node(Node(uri="kay://entity/decision/0", type="decision", id="0", title="Zeroth"))
+
+        page2 = store.query_nodes(type_="decision", limit=2, after_uri=page1[-1].uri)
+
+        assert {n.id for n in page1} & {n.id for n in page2} == set()
 
 
 # --- transitive containment (graph-index D-D) -------------------------------
@@ -419,21 +432,21 @@ def test_contains_transitive_reaches_three_level_register_item() -> None:
 def test_query_nodes_parent_transitive_by_default_matches_contains() -> None:
     with _store() as store:
         project, stage, register, item, decision = _seed_transitive_containment_fixture(store)
-        rows = store.query_nodes(parent_uri=project, limit=50, offset=0)
+        rows = store.query_nodes(parent_uri=project, limit=50)
         assert {n.uri for n in rows} == {stage, register, item, decision}
 
 
 def test_query_nodes_parent_one_level_opt_out() -> None:
     with _store() as store:
         project, stage, _register, _item, _decision = _seed_transitive_containment_fixture(store)
-        rows = store.query_nodes(parent_uri=project, transitive=False, limit=50, offset=0)
+        rows = store.query_nodes(parent_uri=project, transitive=False, limit=50)
         assert {n.uri for n in rows} == {stage}
 
 
 def test_query_nodes_parent_transitive_combines_with_type_filter() -> None:
     with _store() as store:
         project, _stage, _register, item, _decision = _seed_transitive_containment_fixture(store)
-        rows = store.query_nodes(parent_uri=project, type_="register_item", limit=50, offset=0)
+        rows = store.query_nodes(parent_uri=project, type_="register_item", limit=50)
         assert {n.uri for n in rows} == {item}
 
 
@@ -555,7 +568,7 @@ def test_projection_status_indexed_and_queryable() -> None:
             Node(uri="kay://entity/artifact/1", type="artifact", id="1", title="Deck", path="Artifacts/1.md", projection_status="pending"),
         )
         store.upsert_node(Node(uri="kay://entity/note/n1", type="note", id="n1", title="N", path="Notes/n1.md"))
-        rows = store.query_nodes(where={"projection_status": "pending"}, limit=50, offset=0)
+        rows = store.query_nodes(where={"projection_status": "pending"}, limit=50)
         assert {n.uri for n in rows} == {"kay://entity/artifact/1"}
         assert rows[0].projection_status == "pending"
 
@@ -565,12 +578,12 @@ def test_projection_status_query_reflects_completion() -> None:
         store.upsert_node(
             Node(uri="kay://entity/artifact/1", type="artifact", id="1", path="Artifacts/1.md", projection_status="pending"),
         )
-        assert len(store.query_nodes(where={"projection_status": "pending"}, limit=50, offset=0)) == 1
+        assert len(store.query_nodes(where={"projection_status": "pending"}, limit=50)) == 1
         # Re-upsert as done → no longer in the pending queue.
         store.upsert_node(
             Node(uri="kay://entity/artifact/1", type="artifact", id="1", path="Artifacts/1.md", projection_status="done"),
         )
-        assert store.query_nodes(where={"projection_status": "pending"}, limit=50, offset=0) == []
+        assert store.query_nodes(where={"projection_status": "pending"}, limit=50) == []
 
 
 def test_pending_lists_pending_uris() -> None:
