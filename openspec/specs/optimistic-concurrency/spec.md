@@ -53,3 +53,25 @@ The system SHALL, when an `if_version` precondition fails, re-read the current e
 - **THEN** the precondition is skipped and the write overwrites the canonical file
 - **AND** no conflict file is created
 
+
+### Requirement: Non-content writes answer a stale precondition the same way
+
+`entity.delete` and `entity.move` accept `if_version` but change a file's existence or
+location rather than its content, so there is no intended document to merge and nothing
+to park beside the canonical file. The system SHALL, when their precondition fails,
+return the same `version_conflict` typed error as `entity.update` — the same error kind
+and the same retryable flag — with `details` carrying the expected and actual versions
+and no `conflict_path`. The system SHALL NOT retry: there is no fresher base to re-merge
+against.
+
+This is stated because the two verbs once hand-rolled the check and returned an `input`
+error instead, so a client matching on the error type got a different answer depending on
+which verb it had called.
+
+#### Scenario: A stale precondition on delete or move
+
+- **GIVEN** `entity.read` returned `version="abc…"` and another writer has since saved
+- **WHEN** `entity.delete(..., if_version="abc…")` or `entity.move(..., if_version="abc…")` is called
+- **THEN** the call returns `version_conflict` with `details={expected, actual}`
+- **AND** the entity is neither deleted nor moved
+- **AND** no conflict file is created

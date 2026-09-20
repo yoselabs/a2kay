@@ -439,14 +439,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
                 msg,
                 details={"reason": "referenced_required", "referrers": required_referrers},
             )
-        if if_version is not None and not force:
-            current = version.version_of_file(path)
-            if current != if_version:
-                msg = f"version_mismatch on delete {type_}/{id_}"
-                raise ValidationError(
-                    msg,
-                    details={"reason": "version_conflict", "expected": if_version, "actual": current},
-                )
+        version.check_precondition(path, if_version, force=force)
         rel = str(path.relative_to(self._vault))
         path.unlink()
         self._refresh(removed=[rel])
@@ -473,14 +466,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
         # refs AND wikilinks, which the removed referrer-rewrite never did.
         schema = self._schema(type_)
         old_path = self._existing_path(type_, id_)
-        if if_version is not None and not force:
-            current = version.version_of_file(old_path)
-            if current != if_version:
-                msg = f"version_mismatch on move {type_}/{id_}"
-                raise ValidationError(
-                    msg,
-                    details={"reason": "version_conflict", "expected": if_version, "actual": current},
-                )
+        version.check_precondition(old_path, if_version, force=force)
         old_rel = str(old_path.relative_to(self._vault))
         old_captures = fp.reverse_match(schema.file_pattern, old_rel) or {}
         new_args = {**old_captures, "id": id_, "n": id_}  # id preserved; only the location may change

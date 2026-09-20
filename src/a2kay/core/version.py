@@ -89,6 +89,42 @@ class WriteOutcome:
     version: str  # new canonical version after the write
 
 
+_STALE_HINT = "re-read the entity and retry with the fresh version, or pass force=true"
+
+
+def check_precondition(path: Path, if_version: str | None, *, force: bool = False) -> None:
+    """Raise unless the file at ``path`` is still at ``if_version`` (ADR 0020).
+
+    The read-only half of the precondition, for the verbs that change a file's
+    existence or location rather than its content — ``delete`` and ``move``. They
+    have no intended document to merge, so :func:`write_with_precondition` does not
+    fit; what they share with it is the *answer*, and that is what this makes one
+    thing: the same error type, the same ``policy`` kind on the wire envelope, and
+    the same ``retryable`` flag a self-correcting client reads. Both verbs used to
+    hand-roll the check and raise a ``ValidationError`` (kind ``input``, not
+    retryable) whose message said ``version_mismatch`` while its ``details`` said
+    ``version_conflict`` — so a client matching on the error type got a different
+    answer depending on which verb it had called, and the optimistic-concurrency
+    spec names all three as returning ``version_conflict``.
+
+    No conflict file, and no retry: there is no caller content to park beside the
+    canonical file, and nothing to re-merge against a fresher base. ``details``
+    therefore carries ``expected``/``actual`` and no ``conflict_path``.
+    """
+    if force or if_version is None:
+        return
+    current = version_of_file(path)
+    if current == if_version:
+        return
+    msg = f"version conflict on {path.name}"
+    raise VersionConflictError(
+        msg,
+        retryable=True,
+        hint=_STALE_HINT,
+        details={"expected": if_version, "actual": current},
+    )
+
+
 def write_with_precondition(
     path: Path,
     *,
@@ -145,7 +181,7 @@ def write_with_precondition(
     raise VersionConflictError(
         msg,
         retryable=True,
-        hint="re-read the entity and retry with the fresh version, or pass force=true",
+        hint=_STALE_HINT,
         details={
             "conflict_path": str(cpath),
             "expected": if_version,
@@ -158,6 +194,7 @@ def write_with_precondition(
 __all__ = [
     "WriteOutcome",
     "canonicalize",
+    "check_precondition",
     "compute_version",
     "conflict_path",
     "version_of_file",
