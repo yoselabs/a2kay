@@ -30,7 +30,7 @@ from a2kay.core.field_schema import field_schema, format_checker
 from a2kay.core.schema import CheckName, EntityType, Severity, infer_shape
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
     from pathlib import Path
 
     from jsonschema.protocols import Validator
@@ -386,12 +386,24 @@ def _normalize_for_jsonschema(value: Any) -> Any:
 
     ruamel parses ``date: 2026-04-27`` into a Python ``date``/``datetime``; on disk the
     value is an ISO string, so it must be validated as one (else every real ADR date
-    false-fails a ``datetime``→string check). Lists are normalized element-wise.
+    false-fails a ``datetime``→string check).
+
+    Containers recurse — BOTH of them. This used to descend into ``list`` and not into
+    ``dict``, so a date one level down (a ``datetime`` sub-field of an ``object`` or
+    ``list[object]`` field, nested-field-validation) reached jsonschema as a raw
+    ``date`` and false-failed ``type: string``. ruamel parses a date wherever it
+    appears, so the normalizer has to reach wherever ruamel does.
     """
     if isinstance(value, _dt.datetime | _dt.date):
         return value.isoformat()
     if isinstance(value, list):
         return [_normalize_for_jsonschema(v) for v in cast("Sequence[object]", value)]
+    if isinstance(value, dict):
+        # A key is a string in YAML frontmatter, so only values need normalizing.
+        # ruamel's CommentedMap is a dict subclass and lands here too; the result is a
+        # plain dict, which is right — this value is on its way to jsonschema, never
+        # back to disk.
+        return {k: _normalize_for_jsonschema(v) for k, v in cast("Mapping[str, object]", value).items()}
     return value
 
 

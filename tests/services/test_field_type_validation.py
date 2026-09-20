@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 
+from a2kay.core import frontmatter_io
 from a2kay.core.schema import EntityType, FieldSpec, apply_conventions
 from a2kay.services.validation import Entity, ValidationService
 
@@ -122,6 +123,74 @@ def test_nested_wellformed_value_is_clean() -> None:
     fm = {"statements": [{"content": "Robin's employer", "link": "[[Robin]]", "evidence": ["[[scan]]"]}]}
     r = _svc_statements().validate_entity(Entity(type="company", frontmatter=fm, body=""))
     assert r.severity is None
+
+
+def _svc_nested_date() -> ValidationService:
+    """A ``datetime`` sub-field inside an ``object`` — where the normalizer stopped."""
+    schema = EntityType(
+        name="company",
+        file_pattern="Companies/{id}-{slug}/README.md",
+        fields=(
+            FieldSpec(
+                name="founding",
+                type="object",
+                fields=(FieldSpec(name="on", type="datetime"), FieldSpec(name="where", type="string")),
+            ),
+            FieldSpec(
+                name="rounds",
+                type="list[object]",
+                fields=(FieldSpec(name="closed", type="datetime"),),
+            ),
+        ),
+    )
+    return ValidationService(schemas={"company": schema})
+
+
+def test_a_date_inside_an_object_field_is_normalized_not_flagged() -> None:
+    # ruamel parses `on: 2026-04-27` into a datetime.date wherever it appears, but
+    # _normalize_for_jsonschema recursed into `list` and not into `dict` — so a date
+    # one level down reached jsonschema as a raw date and false-failed `type: string`.
+    fm = {"founding": {"on": datetime.date(2026, 4, 27), "where": "Almaty"}}
+    r = _svc_nested_date().validate_entity(Entity(type="company", frontmatter=fm, body=""))
+    assert "type_coerce" not in _checks(r), _reasons(r, "type_coerce")
+
+
+def test_a_date_inside_a_list_of_objects_is_normalized_not_flagged() -> None:
+    fm = {"rounds": [{"closed": datetime.date(2026, 4, 27)}, {"closed": datetime.datetime(2026, 5, 1, 9, 30, tzinfo=datetime.UTC)}]}
+    r = _svc_nested_date().validate_entity(Entity(type="company", frontmatter=fm, body=""))
+    assert "type_coerce" not in _checks(r), _reasons(r, "type_coerce")
+
+
+def test_every_spelling_ruamel_produces_survives_a_real_round_trip() -> None:
+    """The four Python types a ``datetime`` sub-field can actually arrive as.
+
+    Parsed by the project's own loader, not hand-built, because which type ruamel
+    hands back depends on how the author spelled the value: a bare date is a
+    ``datetime.date``, a timestamp is ruamel's ``TimeStamp``, and a quoted one is a
+    ``DoubleQuotedScalarString``. All of them appear in a real vault.
+    """
+    doc = frontmatter_io.parse(
+        "---\n"
+        "founding:\n"
+        "  on: 2026-04-27\n"
+        "  where: Almaty\n"
+        "rounds:\n"
+        "  - closed: 2026-05-01T09:30:00Z\n"
+        '  - closed: "2026-06-01"\n'
+        "---\n"
+        "body\n"
+    )
+    r = _svc_nested_date().validate_entity(Entity(type="company", frontmatter=doc.frontmatter, body=doc.body))
+    assert "type_coerce" not in _checks(r), _reasons(r, "type_coerce")
+
+
+def test_a_date_two_levels_down_is_normalized() -> None:
+    """The recursion has to be general, not one extra level of special case."""
+    fm = {"rounds": [{"closed": [datetime.date(2026, 4, 27)]}]}
+    r = _svc_nested_date().validate_entity(Entity(type="company", frontmatter=fm, body=""))
+    # `closed` is declared a datetime, not a list, so the LIST is the violation —
+    # but never the date inside it.
+    assert not any("date(" in reason or "datetime.date" in reason for reason in _reasons(r, "type_coerce"))
 
 
 # --- statement primitive (statement-primitive) --------------------------------
