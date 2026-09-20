@@ -6,7 +6,7 @@ entity's own directory, record ``{name, media_type, size, role}`` in its
 ``attachments`` frontmatter, and pick + boundary-check an attachment on download.
 
 ``AttachmentHelpers`` is a mixin: it relies on the attributes/methods the
-concrete ``EntityRouter`` provides (``_vault``, ``_search_update``), declared
+concrete ``EntityRouter`` provides (``_vault``, ``_refresh``), declared
 below for typing.
 
 Bytes enter only by a path the server reads itself (``_read_ingest_file``, fed by
@@ -83,11 +83,11 @@ class AttachmentHelpers:
     """Raw-attachment store/record/select helpers shared by EntityRouter's verbs."""
 
     # Provided by the concrete EntityRouter (declared here for the mixin's types).
-    # ``_search_update`` is annotated (not defined) so the mixin type-checks without
+    # ``_refresh`` is annotated (not defined) so the mixin type-checks without
     # redeclaring the concrete method (which would be a private-name collision).
     _vault: Path
     if TYPE_CHECKING:
-        _search_update: Callable[..., None]
+        _refresh: Callable[..., None]
         _existing_path: Callable[[str, str], Path]
 
     @staticmethod
@@ -178,7 +178,7 @@ class AttachmentHelpers:
             entries.append(entry)
         new_fm = {**doc.frontmatter, "attachments": entries}
         frontmatter_io.write(entity_path, doc.with_frontmatter(new_fm))
-        self._search_update(changed=[str(entity_path.relative_to(self._vault))])
+        self._refresh(changed=[str(entity_path.relative_to(self._vault))])
 
     def _select_attachment(self, type_: str, id_: str, doc: Document, path: Path, name: str | None) -> tuple[str, str, str | None]:
         """Pick one attachment ref (vault-relative) + its name/media_type.

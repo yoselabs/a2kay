@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from a2kay.core.schema import EntityType
 from a2kay.core.surface import UNKNOWN, detect_surface
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
+from a2kay.services.indexes import IndexSet
 from a2kay.services.reconciler import reconcile, scan
 
 if TYPE_CHECKING:
@@ -16,6 +18,18 @@ if TYPE_CHECKING:
 
 def _schemas() -> dict[str, EntityType]:
     return {"note": EntityType(name="note", file_pattern="Notes/{slug}.md")}
+
+
+@dataclass
+class _Types:
+    """The narrowest ``SchemaSource``: these tests have no ``OntologyStore``."""
+
+    schemas: dict[str, EntityType]
+
+
+def _indexes(vault: Path, schemas: dict[str, EntityType], store: GraphStore) -> IndexSet:
+    """Graph only — no ``SearchStore`` here, so no search index is registered."""
+    return IndexSet.of(vault, _Types(schemas), store, None)
 
 
 def _write(path: Path, body: str) -> None:
@@ -31,7 +45,7 @@ def test_created_file_is_reported_and_indexed(tmp_path: Path) -> None:
         report = scan(tmp_path, schemas, store)
         assert "Notes/idea.md" in report.created
 
-        reconcile(tmp_path, schemas, store)
+        reconcile(tmp_path, schemas, store, _indexes(tmp_path, schemas, store))
         assert store.get_node("kay://entity/note/idea") is not None
 
 
@@ -66,7 +80,7 @@ def test_deleted_file_detected_and_pruned(tmp_path: Path) -> None:
         index_vault(tmp_path, schemas, store)
         assert store.get_node("kay://entity/note/gone") is not None
         note.unlink()
-        report = reconcile(tmp_path, schemas, store)
+        report = reconcile(tmp_path, schemas, store, _indexes(tmp_path, schemas, store))
         assert "Notes/gone.md" in report.deleted
         assert store.get_node("kay://entity/note/gone") is None
 
@@ -97,7 +111,7 @@ def test_deleting_owner_sweeps_its_reified_statement_nodes(tmp_path: Path) -> No
         owner_uri = "kay://entity/company/acme"
 
         path.unlink()
-        reconcile(tmp_path, schemas, store)
+        reconcile(tmp_path, schemas, store, _indexes(tmp_path, schemas, store))
 
         assert store.get_node(owner_uri) is None
         assert [n for n in store.all_nodes() if n.type == "statement"] == []
@@ -142,7 +156,7 @@ def test_reconcile_emits_created_event(tmp_path: Path) -> None:
         _write(tmp_path / "Notes" / "idea.md", "obsidian created me\n")
         collected, on_change = _emit_collector()
 
-        reconcile(tmp_path, schemas, store, on_change=on_change)
+        reconcile(tmp_path, schemas, store, _indexes(tmp_path, schemas, store), on_change=on_change)
 
         assert ("note", "idea", "kay://entity/note/idea", "created") in collected
 
@@ -156,7 +170,7 @@ def test_reconcile_emits_modified_as_updated_event(tmp_path: Path) -> None:
         _write(note, "v2 changed\n")
         collected, on_change = _emit_collector()
 
-        reconcile(tmp_path, schemas, store, on_change=on_change)
+        reconcile(tmp_path, schemas, store, _indexes(tmp_path, schemas, store), on_change=on_change)
 
         assert ("note", "a", "kay://entity/note/a", "updated") in collected
 
@@ -170,7 +184,7 @@ def test_reconcile_emits_deleted_event_with_identity_before_prune(tmp_path: Path
         note.unlink()
         collected, on_change = _emit_collector()
 
-        reconcile(tmp_path, schemas, store, on_change=on_change)
+        reconcile(tmp_path, schemas, store, _indexes(tmp_path, schemas, store), on_change=on_change)
 
         # The deleted event carries the vanished entity's identity (captured pre-prune)...
         assert ("note", "gone", "kay://entity/note/gone", "deleted") in collected
@@ -186,7 +200,7 @@ def test_reconcile_emits_nothing_for_orphans(tmp_path: Path) -> None:
     with GraphStore.open(":memory:") as store:
         collected, on_change = _emit_collector()
 
-        reconcile(tmp_path, schemas, store, on_change=on_change)
+        reconcile(tmp_path, schemas, store, _indexes(tmp_path, schemas, store), on_change=on_change)
 
         assert collected == []
 
@@ -196,5 +210,5 @@ def test_reconcile_without_callback_is_unchanged(tmp_path: Path) -> None:
     _write(tmp_path / "Notes" / "idea.md", "x\n")
     with GraphStore.open(":memory:") as store:
         # Back-compat: no on_change kwarg still reconciles + indexes.
-        reconcile(tmp_path, schemas, store)
+        reconcile(tmp_path, schemas, store, _indexes(tmp_path, schemas, store))
         assert store.get_node("kay://entity/note/idea") is not None

@@ -20,15 +20,16 @@ from a2kay.core.frontmatter_io import Document
 from a2kay.core.typed_errors import NotFoundError, ValidationError
 from a2kay.core.uri import EntityURI, canonical_id
 from a2kay.services.entity_reader import resolve_entity_path
-from a2kay.services.graph_indexer import index_vault
 from a2kay.services.ontology_store import require_type
 from a2kay.services.validation import Entity
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from a2kay.core.schema import ChildCardinality, EntityType
     from a2kay.services.graph_store import GraphStore
+    from a2kay.services.indexes import IndexSet
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.services.validation import ValidationService
 
@@ -85,6 +86,7 @@ class EntityHelpers:
     _ontology: OntologyStore
     _validation: ValidationService
     _graph: GraphStore
+    _indexes: IndexSet
     _instance: str
 
     def _schema(self, type_: str) -> EntityType:
@@ -391,13 +393,18 @@ class EntityHelpers:
                 referrers.append(edge.source_uri)
         return referrers
 
-    def _reindex(self) -> None:
-        # Per-write reindex uses the incremental hot path (incremental-reindex): only
-        # entities whose content actually changed are re-derived, instead of churning
-        # every entity's edges on every single write (O(vault) per write → O(n^2) per
-        # batch, and the source of the DuckDB ART-index corruption seen in bulk writes).
-        # Full re-derivation stays on admin.reindex / reconcile (changed_only=False).
-        index_vault(self._vault, self._ontology.schemas, self._graph, changed_only=True)
+    def _refresh(self, *, changed: Sequence[str] = (), removed: Sequence[str] = ()) -> None:
+        """Bring every derived model up to date after a write, then retry pending refs.
+
+        One call, so a verb cannot refresh the graph and forget search (or the
+        reverse — ``projection_status`` is a node column, and the writers that only
+        touched search left the projection queue blind). ``IndexSet`` decides which
+        models exist; this only names the paths the write touched.
+        """
+        self._indexes.apply(changed=changed, removed=removed)
+        # A just-indexed entity may be the target a stored link was waiting for, so
+        # re-attempt the unresolved ones. Not indexing — it needs the validator — so
+        # it stays here rather than behind ``Index``.
         for edge in self._graph.broken_refs():
             if edge.target_name_text:
                 uri, _ = self._graph.resolve(edge.target_name_text, source_type="unknown")

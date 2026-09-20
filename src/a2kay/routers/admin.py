@@ -47,7 +47,8 @@ from a2kay.routers.responses import (
 )
 from a2kay.services import sync as sync_svc
 from a2kay.services.feedback_store import FeedbackStore
-from a2kay.services.graph_indexer import index_vault, iter_indexable
+from a2kay.services.graph_indexer import iter_indexable
+from a2kay.services.indexes import IndexSet
 from a2kay.services.jobs import discover as discover_jobs
 from a2kay.services.jobs import run_job as run_job_svc
 from a2kay.services.jobs.history import RunHistoryStore
@@ -106,6 +107,7 @@ class AdminRouter(verb.Router):
         self._graph = graph
         self._audit_store = audit
         self._search = search
+        self._indexes = IndexSet.of(layout.vault_root, ontology, graph, search)
         # The single ValidationService instance (ADR 0006/0008). The sync-gate
         # (two-gate-validation D-1) is built from it in ``synchronize``; the
         # baseline-seed verb (D-3) reuses it to compute current block violations.
@@ -155,17 +157,19 @@ class AdminRouter(verb.Router):
     @audited("admin.reindex")
     async def reindex(self) -> ReindexResult:
         before = len(self._graph.all_nodes())
-        stats = index_vault(self._layout.vault_root, self._ontology.schemas, self._graph)
-        # Co-build the search index in the same pass (ADR 0023): graph + search
-        # stay consistent from one reindex.
-        if self._search is not None:
-            self._search.build(self._layout.vault_root, self._ontology.schemas)
+        # Every derived model, rebuilt in one pass (ADR 0023). Graph and search stay
+        # consistent because one call reaches both, not because two calls happen to
+        # sit next to each other here.
+        self._indexes.rebuild()
+        # A full rebuild re-derives everything, so the counts ARE the totals: it
+        # upserted every node it now holds and every edge it now holds.
+        after = len(self._graph.all_nodes())
         return ReindexResult(
             nodes_before=before,
-            nodes_after=len(self._graph.all_nodes()),
-            nodes_upserted=stats.nodes_upserted,
-            edges_upserted=stats.edges_upserted,
-            pending_edges=stats.pending_edges,
+            nodes_after=after,
+            nodes_upserted=after,
+            edges_upserted=self._graph.edge_count(),
+            pending_edges=len(self._graph.pending_edges()),
         )
 
     @verb.write(surfaces=_CLI)
@@ -181,7 +185,7 @@ class AdminRouter(verb.Router):
             if self._events is not None:
                 self._events.publish(ChangeEvent(type_=type_, id=id_, uri=uri, op=op, instance=self._layout.instance, at=datetime.now(UTC)))
 
-        report = run_reconcile(self._layout.vault_root, self._ontology.schemas, self._graph, on_change=emit)
+        report = run_reconcile(self._layout.vault_root, self._ontology.schemas, self._graph, self._indexes, on_change=emit)
         return ReconcileResult(
             created=report.created,
             modified=report.modified,

@@ -46,7 +46,7 @@ from a2kay.services.graph_store_schema import SCHEMA_VERSION
 from a2kay.services.graph_store_schema import migrate as _apply_schema
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Generator, Sequence
     from pathlib import Path
 
     import duckdb
@@ -305,6 +305,22 @@ class GraphStore:
         ).fetchall()
         return [_row_to_node(r) for r in rows]
 
+    def nodes_at_paths(self, rels: Sequence[str]) -> list[Node]:
+        """The nodes whose ``path`` is one of ``rels`` (vault-relative), in no order.
+
+        A lookup rather than a scan: pruning a deleted file used to mean walking
+        :meth:`all_nodes` and filtering in Python, which every delete on the write
+        path would pay in full.
+        """
+        if not rels:
+            return []
+        placeholders = ", ".join("?" for _ in rels)
+        rows = self._conn.execute(
+            f"SELECT uri, type, id, title, path, content_hash, projection_status, derived_from FROM node WHERE path IN ({placeholders})",  # noqa: S608 — placeholders only, values are bound
+            list(rels),
+        ).fetchall()
+        return [_row_to_node(r) for r in rows]
+
     def pending(self) -> list[str]:
         """The uris of every entity currently ``projection_status = 'pending'``.
 
@@ -432,6 +448,10 @@ class GraphStore:
                 edge.authored,
             ],
         )
+
+    def edge_count(self) -> int:
+        """How many edges the graph holds."""
+        return int(self._conn.execute("SELECT count(*) FROM edge").fetchone()[0])  # type: ignore[index]
 
     def delete_edges_from(self, source_uri: str) -> None:
         """Remove every edge originating from ``source_uri`` — used before

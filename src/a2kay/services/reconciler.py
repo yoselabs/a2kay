@@ -25,7 +25,6 @@ from typing import TYPE_CHECKING
 
 from a2kay.core import file_pattern as fp
 from a2kay.core import frontmatter_io, version
-from a2kay.services.graph_indexer import index_vault
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -34,6 +33,7 @@ if TYPE_CHECKING:
     from a2kay.core.events import ChangeOp
     from a2kay.core.schema import EntityType
     from a2kay.services.graph_store import GraphStore
+    from a2kay.services.indexes import IndexSet
 
 log = logging.getLogger(__name__)
 
@@ -114,13 +114,19 @@ def reconcile(
     vault: Path,
     schemas: dict[str, EntityType],
     store: GraphStore,
+    indexes: IndexSet,
     *,
     on_change: Callable[[str, str, str, ChangeOp], None] | None = None,
 ) -> ReconcileReport:
-    """Scan, then re-index so the graph reflects the current vault.
+    """Scan, then refresh every derived model so it reflects the current vault.
 
-    Orphans are reported but NOT moved. Deletions are reflected by re-index
-    (their nodes drop out); created/modified files get indexed in.
+    Orphans are reported but NOT moved. Deleted files have their nodes pruned;
+    created/modified files are re-derived.
+
+    Refreshing goes through ``indexes`` rather than calling the graph indexer
+    directly. The fs-watcher drives this on every debounced out-of-band edit, and
+    re-deriving only the graph here left an Obsidian or ``git pull`` edit's search
+    chunks and embeddings stale indefinitely.
 
     When ``on_change`` is given it is called once per created/modified/deleted
     divergence (NOT orphans) as ``on_change(type, id, uri, op)`` with the op
@@ -131,27 +137,12 @@ def reconcile(
     triggers; the reconciler itself stays decoupled from the bus.
     """
     report = scan(vault, schemas, store)
-    # Prune nodes whose files vanished (index_vault only upserts, never deletes).
-    deleted_set = set(report.deleted)
-    for node in store.all_nodes():
-        if node.path in deleted_set:
-            if on_change is not None:
-                on_change(node.type, node.id, node.uri, "deleted")
-            store.delete_edges_from(node.uri)
-            # Sweep the node's reified statement nodes too (reify-statements D7): they are
-            # fileless and derived, so once the owner's file is gone no reindex can reach
-            # them — the delete path must prune them (and their about/supported_by edges +
-            # basis props) explicitly, or they orphan.
-            store.delete_derived_from(node.uri)
-            store.delete_node(node.uri)
-    # Incremental (changed_only): deletions were just pruned above; the remaining
-    # divergences are out-of-band content edits, which changed_only re-indexes
-    # (their content hash differs) while skipping the untouched majority. A full
-    # re-derivation here was O(vault^2) — every fs-watcher event (and each of the
-    # server's own writes, which the watcher also sees) re-derived every entity's
-    # edges, which at thousands of nodes pinned every core. Explicit whole-graph
-    # rebuilds stay available via admin.reindex (changed_only=False).
-    index_vault(vault, schemas, store, changed_only=True)
+    # Read a deleted entity's identity BEFORE the refresh prunes its node — after it,
+    # there is nothing left to name in the event.
+    if on_change is not None:
+        for node in store.nodes_at_paths(report.deleted):
+            on_change(node.type, node.id, node.uri, "deleted")
+    indexes.apply(changed=[*report.created, *report.modified], removed=report.deleted)
 
     if on_change is not None:
         by_path = {n.path: n for n in store.all_nodes() if n.path}

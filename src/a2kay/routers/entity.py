@@ -18,7 +18,7 @@ fs-watcher → reconcile; see ``services/watcher.py``.)
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Annotated, Any, override
+from typing import TYPE_CHECKING, Annotated, Any
 
 from lean_wire import is_empty
 from page_tsv import Page
@@ -46,9 +46,9 @@ from a2kay.routers.responses import (
     WriteResult,
 )
 from a2kay.services.enrichers import DEFAULT_ENRICHERS, EnrichContext, run_enrichers
+from a2kay.services.indexes import IndexSet
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
     from pathlib import Path
 
     from a2kay.core.schema import EntityType
@@ -106,6 +106,9 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
         self._graph = graph
         self._instance = instance
         self._search = search
+        # The derived read models, refreshed as one (see services/indexes). A verb
+        # names the paths it touched; which models exist is decided here, once.
+        self._indexes = IndexSet.of(vault_root, ontology, graph, search)
         # First-party read-enricher pipeline (surface-hardening D). Package-registered
         # only — never vault-supplied. Defaults to the built-in set so standalone
         # construction (unit tests) still enriches; app wiring passes it explicitly.
@@ -127,19 +130,6 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
             ChangeEvent(type_=type_, id=id_, uri=uri, op=op, instance=self._instance, at=datetime.now(UTC), old_uri=old_uri)
         )
 
-    @override
-    def _search_update(self, *, changed: Sequence[str] = (), removed: Sequence[str] = ()) -> None:
-        """Keep the search index fresh on a2kay's own writes (ADR 0023 / a2kay-container).
-
-        No-op when no SearchStore is wired (e.g. unit tests) or before the index
-        is built (the file is on disk; the lazy/full build picks it up)."""
-        if self._search is None:
-            return
-        for rel in removed:
-            self._search.remove_file(rel)
-        for rel in changed:
-            self._search.update_file(self._vault, rel, self._ontology.schemas)
-
     def _mark_pending_if_projecting(self, path: Path, schema: EntityType, *, attachment_role: str) -> None:
         """Set ``projection_status: pending`` when a NEW source attachment lands on a
         projecting kind (attachment-projection D-3).
@@ -160,7 +150,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
             return
         new_fm = {**doc.frontmatter, "projection_status": "pending"}
         frontmatter_io.write(path, doc.with_frontmatter(new_fm))
-        self._search_update(changed=[str(path.relative_to(self._vault))])
+        self._refresh(changed=[str(path.relative_to(self._vault))])
 
     # --- reads ------------------------------------------------------------
 
@@ -325,8 +315,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
             self._mark_pending_if_projecting(path, schema, attachment_role=attachment_role)
 
         emitted = self._emit_companions(schema, parent_dir=path.parent)
-        self._reindex()
-        self._search_update(changed=[str(path.relative_to(self._vault))])
+        self._refresh(changed=[str(path.relative_to(self._vault))])
         uri = self._uri(type_, resolved_id)
         self._publish_change(type_=type_, id_=resolved_id, uri=uri, op="created")
         return CreateResult(
@@ -388,8 +377,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
             )
             self._mark_pending_if_projecting(path, self._schema(type_), attachment_role=attachment_role)
             result_version = version.version_of_file(path)
-        self._reindex()
-        self._search_update(changed=[str(path.relative_to(self._vault))])
+        self._refresh(changed=[str(path.relative_to(self._vault))])
         uri = self._uri(type_, id_)
         self._publish_change(type_=type_, id_=id_, uri=uri, op="updated")
         return WriteResult(uri=uri, path=str(path.relative_to(self._vault)), version=result_version, warnings=warnings)
@@ -412,11 +400,11 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
         file's stem plus ``.distilled.md`` (e.g. ``me.md`` → ``me.distilled.md``),
         so it can only ever append the suffix and never clobber the kernel.
 
-        Deliberately diverges from the create/update post-commit shape: overlays
-        are indexer-skipped, so this does NOT re-index, does NOT touch search, and
-        does NOT publish a ChangeEvent (a distilled write must never reach the
-        trigger bus, or a regen job could re-fire on its own output). Still
-        ``@audited`` (accountability) and ``@serialized_write`` (single-writer).
+        Deliberately diverges from the create/update post-commit shape: overlays are
+        indexer-skipped, so this does not refresh the derived models and does not
+        publish a ChangeEvent (a distilled write must never reach the trigger bus, or
+        a regen job could re-fire on its own output). Still ``@audited``
+        (accountability) and ``@serialized_write`` (single-writer).
         """
         reject_double_escaped(body)
         anchor = self._existing_path(type_, id_)
@@ -461,8 +449,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
                 )
         rel = str(path.relative_to(self._vault))
         path.unlink()
-        self._reindex()
-        self._search_update(removed=[rel])
+        self._refresh(removed=[rel])
         self._publish_change(type_=type_, id_=id_, uri=uri, op="deleted")
         return DeleteResult(deleted=uri, dangling_referrers=required_referrers)
 
@@ -509,8 +496,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
         # Path-inference stays authoritative (read/index derive from the path); this
         # only keeps the stored mirror in sync.
         self._rewrite_declared_type(new_path)
-        self._reindex()
-        self._search_update(removed=[old_rel], changed=[str(new_path.relative_to(self._vault))])
+        self._refresh(removed=[old_rel], changed=[str(new_path.relative_to(self._vault))])
         self._publish_change(type_=type_, id_=id_, uri=uri, op="moved", old_uri=uri)
         return MoveResult(
             uri=uri,
