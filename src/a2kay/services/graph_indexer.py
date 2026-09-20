@@ -331,19 +331,32 @@ def index_vault(
         # orphan, then upsert one fileless node per well-formed entry.
         stmt_specs: list[StatementSpec] = []
         if schema is not None and schema.supports_statements:
-            store.delete_derived_from(uri)
-            stmt_specs = statement_specs(uri, doc.frontmatter)
-            for spec in stmt_specs:
-                stmt_id = spec.uri.rsplit("/", 1)[-1]
-                store.upsert_node(Node(uri=spec.uri, type=STATEMENT_TYPE, id=stmt_id, title=spec.content, path=None, derived_from=uri))
+            # Sweep-then-emit is only safe as one unit. On autocommit the DELETE landed
+            # alone, so a failure before the upserts left the owner with no statement
+            # nodes at all — and `changed_only` never revisits it, because the content
+            # hash is unchanged. See the pass 2 comment below.
+            with store.transaction():
+                store.delete_derived_from(uri)
+                stmt_specs = statement_specs(uri, doc.frontmatter)
+                for spec in stmt_specs:
+                    stmt_id = spec.uri.rsplit("/", 1)[-1]
+                    store.upsert_node(Node(uri=spec.uri, type=STATEMENT_TYPE, id=stmt_id, title=spec.content, path=None, derived_from=uri))
         relation_names = schema.relation_names() if schema is not None else {}
         discovered.append((uri, captures, doc.frontmatter, doc.body, stmt_specs, relation_names))
 
     edges_upserted = 0
     pending_edges = 0
     for uri, captures, fm, body, stmt_specs, relation_names in discovered:
-        store.delete_edges_from(uri)
-        e, p = _index_edges_for(uri, captures, fm, body, stmt_specs, relation_names, store)
+        # One entity's edges are re-derived as one unit. Deleting and re-emitting on
+        # autocommit meant a crash between them committed the DELETE by itself: the
+        # entity was left with ZERO outgoing edges, and nothing ever noticed, because
+        # the next `changed_only` pass reads an unchanged content hash and skips the
+        # file forever. Per entity rather than per batch so a redo after a crash costs
+        # one entity; the transaction is cheap at this granularity (measured: no
+        # difference on a full vault reindex).
+        with store.transaction():
+            store.delete_edges_from(uri)
+            e, p = _index_edges_for(uri, captures, fm, body, stmt_specs, relation_names, store)
         edges_upserted += e
         pending_edges += p
 
