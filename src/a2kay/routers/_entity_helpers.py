@@ -261,7 +261,9 @@ class EntityHelpers:
         # frontmatter-field context above predates the stamp and must not be reused.
         body_context = {**context, "created": merged_fm["created"], "updated": merged_fm["updated"]}
         rendered_body = render(base_body if body is None else body, body_context)
-        return Document(frontmatter=merged_fm, body=rendered_body)
+        # Through the template document, so a comment a human wrote in a template
+        # reaches every entity made from it — which is why it was written there.
+        return (template or Document(frontmatter={}, body="")).with_frontmatter(merged_fm, body=rendered_body)
 
     def _load_template(self, schema: EntityType) -> Document | None:
         if not schema.template:
@@ -336,7 +338,7 @@ class EntityHelpers:
         if doc.frontmatter.get("type") == inferred_type:
             return
         updated = {**doc.frontmatter, "type": inferred_type}
-        frontmatter_io.write(new_path, Document(frontmatter=updated, body=doc.body))
+        frontmatter_io.write(new_path, doc.with_frontmatter(updated))
 
     def _relocate(self, old_path: Path, new_path: Path) -> None:
         """Move ``old_path`` to ``new_path``, renaming the owning directory for

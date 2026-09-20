@@ -13,13 +13,15 @@ from __future__ import annotations
 
 import io
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from atomic_io import atomic_write_text
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
+from yaml_merge import merge_into
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
 FENCE = "---"
@@ -34,6 +36,23 @@ class Document:
     # contract (the no-dict-str-any lint is disabled for this reason).
     frontmatter: dict[str, Any]
     body: str
+
+    def with_frontmatter(self, frontmatter: Mapping[str, Any], *, body: str | None = None) -> Document:
+        """This document with its frontmatter replaced, keeping its comments.
+
+        ``frontmatter`` is the COMPLETE new mapping, never a patch: a key it omits
+        is removed. ``self.frontmatter`` donates the comments and nothing else, so
+        the right argument is the ``{**doc.frontmatter, "k": v}`` payload a caller
+        already builds, and ``{"k": v}`` would truncate the document.
+
+        Every write path goes through this instead of constructing ``Document``
+        from the payload directly. A plain dict does not carry ruamel's comment
+        attachments, so spreading the parsed map into one dropped the leading
+        document comment and every per-key trailing comment — the loss ``parse``
+        returns a ``CommentedMap`` un-copied to avoid, defeated one step later.
+        """
+        merged = cast("dict[str, Any]", merge_into(self.frontmatter, frontmatter))
+        return Document(frontmatter=merged, body=self.body if body is None else body)
 
 
 class FrontmatterError(ValueError):

@@ -159,7 +159,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
         if doc.frontmatter.get("projection_status") == "pending":
             return
         new_fm = {**doc.frontmatter, "projection_status": "pending"}
-        frontmatter_io.write(path, Document(frontmatter=new_fm, body=doc.body))
+        frontmatter_io.write(path, doc.with_frontmatter(new_fm))
         self._search_update(changed=[str(path.relative_to(self._vault))])
 
     # --- reads ------------------------------------------------------------
@@ -364,8 +364,7 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
             new_fm = {**current.frontmatter, **(frontmatter or {})}
             # System-managed timestamp (entity-crud): bump `updated`, preserve `created`.
             new_fm["updated"] = now_iso()
-            new_body = current.body if body is None else body
-            merged = Document(frontmatter=new_fm, body=new_body)
+            merged = current.with_frontmatter(new_fm, body=body)
             self._validate_or_raise(type_, merged)
             return merged
 

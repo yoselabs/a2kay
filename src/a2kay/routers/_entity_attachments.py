@@ -26,11 +26,12 @@ from typing import TYPE_CHECKING, Any
 from a2kay.core import attachments as att
 from a2kay.core import frontmatter_io
 from a2kay.core.attachments import WIRE_BYTES_LIMIT
-from a2kay.core.frontmatter_io import Document
 from a2kay.core.typed_errors import AttachmentTooLargeError, NoAttachmentError, NotFoundError, ValidationError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
+
+    from a2kay.core.frontmatter_io import Document
 
 # On-disk store cap. The vault's real sidecars run to ~155 MB call recordings and
 # genome VCFs, which the previous 100 MiB cap refused outright — so 1 GiB, permissive
@@ -176,7 +177,7 @@ class AttachmentHelpers:
         else:
             entries.append(entry)
         new_fm = {**doc.frontmatter, "attachments": entries}
-        frontmatter_io.write(entity_path, Document(frontmatter=new_fm, body=doc.body))
+        frontmatter_io.write(entity_path, doc.with_frontmatter(new_fm))
         self._search_update(changed=[str(entity_path.relative_to(self._vault))])
 
     def _select_attachment(self, type_: str, id_: str, doc: Document, path: Path, name: str | None) -> tuple[str, str, str | None]:
