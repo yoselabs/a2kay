@@ -346,8 +346,7 @@ def index_vault(
         discovered.append((uri, captures, doc.frontmatter, doc.body, stmt_specs, relation_names))
 
     edges_upserted = 0
-    containment: list[tuple[str, str]] = []
-    for uri, captures, fm, body, stmt_specs, relation_names in discovered:
+    for uri, _captures, fm, body, stmt_specs, relation_names in discovered:
         # One entity's edges are re-derived as one unit. Deleting and re-emitting on
         # autocommit meant a crash between them committed the DELETE by itself: the
         # entity was left with ZERO outgoing edges, and nothing ever noticed, because
@@ -358,9 +357,6 @@ def index_vault(
         with store.transaction():
             store.delete_edges_from(uri)
             edges_upserted += _index_edges_for(uri, fm, body, stmt_specs, relation_names, store)
-        parent_path = captures.get("parent_path")
-        if parent_path:
-            containment.append((uri, parent_path))
 
     # --- bind, once, after the walk -----------------------------------------
     # Extraction above emitted every reference pending, keyed on the text as authored,
@@ -376,11 +372,39 @@ def index_vault(
     # (~2.6 s median at 2,500 notes, both before and after). Those scans ran over a few
     # hundred pending rows, which is nothing beside reading 2,500 files — the walk is
     # the cost, and `a2kay-bwn` is the issue about the walk.
-    edges_upserted += store.bind_containment(containment)
+    edges_upserted += _bind_containment(store, schemas)
     store.bind_all_pending()
     derive_statement_basis(store)
 
     return IndexStats(nodes_upserted=nodes_upserted, edges_upserted=edges_upserted, pending_edges=len(store.pending_edges()))
+
+
+def _bind_containment(store: GraphStore, schemas: dict[str, EntityType]) -> int:
+    """Bind ``contained_in`` for every node that still lacks it.
+
+    Asked of the whole graph rather than of the entities just walked, and that is the
+    fix rather than a convenience: a child is indexed once and then skipped by the
+    content-hash check, so the moment its parent appears is precisely a moment the
+    child is not being walked. Driving this off the walk left the child unbound
+    forever, and a full rebuild disagreed with an incremental one.
+
+    Normally the candidate list is empty, or holds only the nodes that genuinely have
+    no container (a top-level project, a loose note) — those cost one reverse-match
+    each and bind nothing.
+    """
+    container_types = [name for name, schema in schemas.items() if schema.effective_shape() == "container"]
+    if not container_types:
+        return 0
+    pairs: list[tuple[str, str]] = []
+    for uri, type_, rel in store.nodes_missing_containment():
+        schema = schemas.get(type_)
+        if schema is None or "{parent_path}" not in schema.file_pattern:
+            continue
+        captures = fp.reverse_match(schema.file_pattern, rel)
+        parent_path = (captures or {}).get("parent_path")
+        if parent_path:
+            pairs.append((uri, parent_path))
+    return store.bind_containment(pairs, container_types)
 
 
 def _index_edges_for(

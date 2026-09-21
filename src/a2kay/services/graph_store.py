@@ -54,7 +54,7 @@ from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS, SCHEMA_VERSION
 from a2kay.services.graph_store_schema import migrate as _apply_schema
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Iterable, Mapping, Sequence
+    from collections.abc import Collection, Generator, Iterable, Mapping, Sequence
     from pathlib import Path
 
     import duckdb
@@ -684,16 +684,39 @@ class GraphStore:
         ).fetchall()
         return [r[0] for r in rows]
 
-    def find_node_under_path(self, rel_path_prefix: str) -> str | None:
-        """Return the URI of any node whose ``path`` is under ``rel_path_prefix/`` (best-effort, first match).
+    def container_at_path(self, rel_path_prefix: str, container_types: Collection[str]) -> str | None:
+        """The container entity that OWNS the directory ``rel_path_prefix``, if indexed.
 
-        Used by GraphIndexer to resolve ``contained_in`` edges from a child to
-        its parent when the child's file_pattern carries a ``{parent_path}``
-        capture (e.g., ADRs under a project).
+        The parent of a child whose ``file_pattern`` carries a ``{parent_path}``
+        capture. Two conditions, and both were missing from the ``path LIKE
+        '<prefix>/%' LIMIT 1`` this replaces:
+
+        - **Directly inside.** The old pattern matched at any depth, so a child at
+          ``Projects/alpha/decisions/pick.md`` matched its own parent prefix and was
+          bound ``contained_in`` ITSELF whenever its parent had not been indexed yet —
+          and stayed that way, because its content hash never changes and no later
+          pass re-derives it.
+        - **A container.** Every entity directly inside the directory was a candidate,
+          including the leaf companions the kernel auto-emits (a ``timeline`` sits
+          beside every project's ``README.md``). ``README.md`` won on ASCII order, and
+          ``LIMIT 1`` has no ``ORDER BY`` to make even that a rule.
+
+        ``container_types`` comes from the ontology, where shape is declared
+        (``EntityType.effective_shape``) — asked, rather than inferred from a filename
+        convention. Ordered, so the answer does not depend on scan order.
         """
+        if not container_types:
+            return None
+        placeholders = ", ".join("?" for _ in container_types)
         rows = self._conn.execute(
-            "SELECT uri FROM node WHERE path LIKE ? LIMIT 1",
-            [f"{rel_path_prefix}/%"],
+            f"""
+            SELECT uri FROM node
+            WHERE path LIKE ?
+              AND strpos(substr(path, ?), '/') = 0
+              AND type IN ({placeholders})
+            ORDER BY path LIMIT 1
+            """,  # noqa: S608 — placeholders only; every value binds
+            [f"{rel_path_prefix}/%", len(rel_path_prefix) + 2, *container_types],
         ).fetchall()
         return str(rows[0][0]) if rows else None
 
@@ -729,7 +752,26 @@ class GraphStore:
                 bindings[text] = uri
         return self.bind_pending(bindings)
 
-    def bind_containment(self, pairs: Iterable[tuple[str, str]]) -> int:
+    def nodes_missing_containment(self) -> list[tuple[str, str, str]]:
+        """``(uri, type, path)`` for every file-backed node with no ``contained_in`` edge.
+
+        A child is indexed once and then skipped forever by the content-hash check, so
+        the moment its parent appears is a moment the child is NOT being walked. The
+        walk alone can therefore never bind it. This is asked after every walk instead;
+        the answer is normally empty, and a node that legitimately has no container
+        (a top-level project, a loose note) stays in it harmlessly — it is a candidate
+        list, not a defect list.
+        """
+        rows = self._conn.execute(
+            """
+            SELECT n.uri, n.type, n.path FROM node n
+            WHERE n.path IS NOT NULL AND n.derived_from IS NULL
+              AND NOT EXISTS (SELECT 1 FROM edge e WHERE e.source_uri = n.uri AND e.edge_type = 'contained_in')
+            """,
+        ).fetchall()
+        return [(r[0], r[1], r[2]) for r in rows]
+
+    def bind_containment(self, pairs: Iterable[tuple[str, str]], container_types: Collection[str]) -> int:
         """Emit a ``contained_in`` edge for each ``(child_uri, parent_path)``. Returns the count.
 
         Containment resolves by PATH, not by link text, so it cannot ride the pending
@@ -737,14 +779,16 @@ class GraphStore:
         column. It is still a lookup against other entities' rows, so it runs here,
         after the walk, rather than inside extraction. Distinct paths are looked up
         once: a project's twenty children all name the same parent.
+
+        A child whose parent is not indexed yet gets NO edge, rather than a wrong one.
         """
         bound = 0
         cache: dict[str, str | None] = {}
         for child_uri, parent_path in pairs:
             if parent_path not in cache:
-                cache[parent_path] = self.find_node_under_path(parent_path)
+                cache[parent_path] = self.container_at_path(parent_path, container_types)
             parent_uri = cache[parent_path]
-            if parent_uri is not None:
+            if parent_uri is not None and parent_uri != child_uri:
                 self.upsert_edge(Edge(source_uri=child_uri, target_uri=parent_uri, edge_type="contained_in", origin="contained_in"))
                 bound += 1
         return bound

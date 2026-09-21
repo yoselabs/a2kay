@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 # WRITE (upsert_edge, set_prop) and must not read.
 _READS = (
     "resolve",
-    "find_node_under_path",
+    "container_at_path",
     "get_node",
     "all_nodes",
     "props_for",
