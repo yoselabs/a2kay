@@ -1,4 +1,4 @@
-"""Provenance index: map each migrated entity's K source to its entity uri.
+"""Provenance index: map each K source to the entities migrated from it.
 
 Built once per writer invocation by scanning the vault's frontmatter. It is what
 lets the writer *upsert* — a manifest entry whose source is already present
@@ -26,13 +26,20 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-def build_index(vault: Path) -> dict[str, str]:
-    """Return ``{k_source: entity_uri}`` for every provenance-stamped entity.
+def build_index(vault: Path) -> dict[str, list[str]]:
+    """Return ``{k_source: [entity_uri, ...]}`` for every provenance-stamped entity.
+
+    A LIST per source, because the relation genuinely is one-to-many: six K sources
+    fanned out under an earlier hand pass — a register of rows correctly became one
+    ``register_item`` per row — and 44 entities sit under one. This returned a plain
+    ``dict[str, str]`` until then, so it silently kept whichever entity it saw last
+    and the writer resolved an upsert to an arbitrary sibling. Sorted, so a caller
+    reporting the collision names the same entities every run.
 
     Skips ``.a2kay/`` config and ``*.distilled.md`` overlays (via ``iter_indexable``).
     Entities without a source — or without a well-formed ``type``/``id`` — are absent.
     """
-    index: dict[str, str] = {}
+    index: dict[str, list[str]] = {}
     for path in iter_indexable(vault):
         try:
             doc = frontmatter_io.read(path)
@@ -49,8 +56,8 @@ def build_index(vault: Path) -> dict[str, str]:
             entity_uri = str(uri.build(str(type_), str(id_)))
         except uri.URIError:
             continue
-        index[str(source)] = entity_uri
-    return index
+        index.setdefault(str(source), []).append(entity_uri)
+    return {source: sorted(uris) for source, uris in index.items()}
 
 
 __all__ = ["build_index"]

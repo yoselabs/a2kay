@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core import uri
+from a2kay.core.typed_errors import ValidationError
 from a2kay.services.migration.provenance import build_index
 
 if TYPE_CHECKING:
@@ -48,6 +49,50 @@ def _entity_frontmatter(entry: Entry) -> dict[str, Any]:
     return fm
 
 
+def _one_entity_for(source_path: str, index: dict[str, list[str]]) -> str | None:
+    """The single entity migrated from ``source_path``, or ``None`` if it is new.
+
+    Never guesses. The writer has always been one entry in, one entity out — it has
+    never split a file — but an earlier hand pass did, so six K sources carry more than
+    one entity and the source path alone cannot say which of them an entry means.
+    Picking one is what silently updated the wrong file. Making the source unique is
+    not the answer either: ``k_source`` is provenance, and a register of rows genuinely
+    IS one source and many entities.
+
+    :func:`_refuse_ambiguous_sources` has already run, so reaching the raise here means
+    an index that changed under the writer mid-run.
+    """
+    uris = index.get(source_path) or []
+    if len(uris) <= 1:
+        return uris[0] if uris else None
+    raise _ambiguous(source_path, uris)
+
+
+def _ambiguous(source_path: str, uris: list[str]) -> ValidationError:
+    msg = f"{source_path} was migrated into {len(uris)} entities; an entry cannot name which"
+    return ValidationError(
+        msg,
+        hint="address those entities directly, or narrow the manifest entry to one of them",
+        details={"reason": "ambiguous_source", "source": source_path, "entities": uris},
+    )
+
+
+def _refuse_ambiguous_sources(entries: list[Entry], index: dict[str, list[str]]) -> None:
+    """Check every source the run will touch BEFORE it writes anything.
+
+    Up front rather than per entry, so an ambiguous source in entry 40 does not leave
+    entries 1..39 committed — and so a ``dry_run`` finds it, which is what a dry run is
+    for. Relation targets are checked too: they resolve through the same index, and a
+    relation pointing at a fanned-out source would otherwise wire a list of uris into a
+    field expecting one.
+    """
+    for entry in entries:
+        for source in (entry.source_path, *(str(rel["target"]) for rel in entry.relations if rel.get("target"))):
+            uris = index.get(source) or []
+            if len(uris) > 1:
+                raise _ambiguous(source, uris)
+
+
 async def write_manifest(
     manifest: Manifest,
     entity_router: EntityRouter,
@@ -67,8 +112,9 @@ async def write_manifest(
     needs_relations: list[Entry] = []
 
     entries = [e for e in manifest.read_entries() if e.action != "skip"]
+    _refuse_ambiguous_sources(entries, index)
     for entry in entries:
-        existing = index.get(entry.source_path)
+        existing = _one_entity_for(entry.source_path, index)
         if existing is not None:
             resolved[entry.source_path] = existing
             parsed = uri.parse(existing)
@@ -111,7 +157,7 @@ async def write_manifest(
 async def _wire_relations(
     entries: list[Entry],
     resolved: dict[str, str | None],
-    index: dict[str, str],
+    index: dict[str, list[str]],
     entity_router: EntityRouter,
 ) -> None:
     """Second pass: resolve each entry's relation targets (by source_path) to uris and
@@ -123,7 +169,7 @@ async def _wire_relations(
         parsed = uri.parse(self_uri)
         rel_fm: dict[str, list[str]] = {}
         for rel in entry.relations:
-            target = resolved.get(rel["target"]) or index.get(rel["target"])
+            target = resolved.get(rel["target"]) or _one_entity_for(str(rel["target"]), index)
             if target is None:
                 continue
             rel_fm.setdefault(rel["name"], []).append(target)

@@ -108,6 +108,19 @@ class Manifest:
 
     # --- entries ---------------------------------------------------------
     def write_entry(self, entry: Entry) -> Path:
+        """Write one entry file, replacing any entry already held for that source.
+
+        ONE entry per source path, by construction: :func:`entry_slug` names the file
+        after the source alone. Overwriting is the point — re-running the prep pass over
+        a changed source must replace its decision, which is what makes manifest
+        generation replayable.
+
+        The cost is that a fan-out (a2kay-37t: one K source that became several
+        entities) is not expressible here at all, and cannot be detected here either —
+        a second entry for one source is byte-identical in shape to a regenerated one.
+        The writer refuses such a source instead, before it writes anything, where the
+        vault can be consulted for how many entities actually carry it.
+        """
         self._entries_dir.mkdir(parents=True, exist_ok=True)
         path = self._entries_dir / f"{entry_slug(entry.source_path)}.yml"
         _dump_atomic(path, entry.model_dump(mode="json"))

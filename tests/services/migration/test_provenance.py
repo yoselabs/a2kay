@@ -1,4 +1,7 @@
-"""Provenance index: k_source -> entity uri, one pass over vault frontmatter.
+"""Provenance index: k_source -> the entities migrated from it, one pass over frontmatter.
+
+A LIST per source: six K sources fanned out under an earlier hand pass, and a plain
+`dict[str, str]` silently kept whichever entity it saw last (a2kay-37t).
 
 The vault's provenance field is `k_source` (migration-runbook D10), and 229 of
 a2kay-vault's entities carry it. This module used to read `source_path`, which
@@ -30,8 +33,8 @@ def test_index_maps_source_path_to_uri(tmp_path: Path) -> None:
     _write(vault, "Notes/b.md", "type: note\nid: b\nsource_path: Inbox/two.md")
     index = build_index(vault)
     assert index == {
-        "Inbox/one.md": "kay://entity/note/a",
-        "Inbox/two.md": "kay://entity/note/b",
+        "Inbox/one.md": ["kay://entity/note/a"],
+        "Inbox/two.md": ["kay://entity/note/b"],
     }
 
 
@@ -40,7 +43,7 @@ def test_entities_without_source_path_are_absent(tmp_path: Path) -> None:
     _write(vault, "Notes/a.md", "type: note\nid: a\nsource_path: Inbox/one.md")
     _write(vault, "Notes/plain.md", "type: note\nid: plain")  # no provenance
     index = build_index(vault)
-    assert index == {"Inbox/one.md": "kay://entity/note/a"}
+    assert index == {"Inbox/one.md": ["kay://entity/note/a"]}
 
 
 def test_index_skips_config_and_overlays(tmp_path: Path) -> None:
@@ -49,21 +52,21 @@ def test_index_skips_config_and_overlays(tmp_path: Path) -> None:
     _write(vault, ".a2kay/templates/note.md", "type: note\nid: tpl\nsource_path: bogus.md")
     _write(vault, "Notes/a.distilled.md", "type: note\nid: over\nsource_path: bogus2.md")
     index = build_index(vault)
-    assert index == {"Inbox/one.md": "kay://entity/note/a"}
+    assert index == {"Inbox/one.md": ["kay://entity/note/a"]}
 
 
 def test_index_maps_k_source_to_uri(tmp_path: Path) -> None:
     # The field the vault and the runbook actually use.
     vault = tmp_path / "v"
     _write(vault, "Notes/a.md", "type: note\nid: a\nk_source: Projects/146-Pied Piper Hotels-payments")
-    assert build_index(vault) == {"Projects/146-Pied Piper Hotels-payments": "kay://entity/note/a"}
+    assert build_index(vault) == {"Projects/146-Pied Piper Hotels-payments": ["kay://entity/note/a"]}
 
 
 def test_k_source_wins_when_an_entity_somehow_carries_both(tmp_path: Path) -> None:
     vault = tmp_path / "v"
     _write(vault, "Notes/a.md", "type: note\nid: a\nk_source: Real/one.md\nsource_path: Legacy/one.md")
     index = build_index(vault)
-    assert index["Real/one.md"] == "kay://entity/note/a"
+    assert index["Real/one.md"] == ["kay://entity/note/a"]
     assert "Legacy/one.md" not in index
 
 
