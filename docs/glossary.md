@@ -46,9 +46,20 @@ Code: `vault_root`, `VaultLayout`, `validate_vault`, `trust_vault`.
 
 ### Entity
 The domain object as the agent and user see it: one addressable note, identified by its **path**
-(path-as-identity, ADR 0032). Canonical: **entity**. Code: `EntityURI`, `EntityRead`, `EntityRef`,
-the `entity` router. An entity is *projected* into the graph as a [Node](#node) — same object, different
-layer; do not use "node" on the public/entity surface or "entity" inside the graph internals.
+(path-as-identity, ADR 0032). Canonical: **entity**. Code: `Entity` (`core/entity.py`), `EntityURI`,
+`EntityRead`, the `entity` router. An entity is *projected* into the graph as a [Node](#node) — same
+object, different layer; do not use "node" on the public/entity surface or "entity" inside the graph
+internals.
+
+`Entity` is the **frozen model that crosses a layer**: `type`, `id`, `uri`, `path`, `version`,
+`frontmatter`, `body`. Only the first five are typed — a2kay constructs them, so no user value
+reaches a validator through them; `frontmatter` stays open, which is what keeps reads total. `title`
+is a property over `frontmatter`, never a second copy of it.
+
+`frontmatter` is annotated with a pass-through validator so a ruamel `CommentedMap` survives the
+model: an entity read from a file still carries that file's comments, and `to_document()` is safe to
+write back. Pydantic's ordinary `dict` validation rebuilds the mapping and would drop them. Comments
+stop at the wire, where they should — `EntityRead.frontmatter` is a plain `dict[str, Any]`.
 
 ### Type
 An entity's **OKF classifier** — what kind of thing it is (`project`, `research`, `person`, …).
@@ -178,9 +189,58 @@ It is *not* the entity [Type](#type). Canonical (upstream): **`kind` (effect cat
 ## Storage & registry
 
 ### Store
-A **derived, backing sidecar** for the Vault: `GraphStore`, `OntologyStore`, `SearchStore`,
-`AuditStore`, `TrustStore`. A Store is rebuildable from the Vault; it is never the source of truth.
-Canonical suffix: **`*Store`**. Distinct from [Vault](#vault) (the source) and "repo" (the git sense).
+The module that **owns one category of persistence**. Canonical suffix: **`*Store`**. Distinct from
+[Vault](#vault) (the corpus itself) and from "repo" (the git sense).
+
+Two kinds, and the difference matters:
+
+- **Derived sidecars**, rebuildable from the Vault and never the source of truth: `GraphStore`,
+  `SearchStore`, `AuditStore`, `TrustStore`.
+- **Owners of source files**, which are the only writer for their category: `EntityStore` (entity
+  markdown and attachments), `OntologyStore` (type YAML), `FeedbackStore` (feedback markdown).
+
+This entry used to define a Store as derived-only. That was never true of `OntologyStore`, which
+writes the type definitions it serves.
+
+### derived file
+A file **a2kay wrote as a view of something else** — today the `*.distilled.md` overlay (ADR 0016).
+Canonical: **derived**. Three properties travel together and all three are load-bearing: it is
+indexer-skipped, **event-free**, and never synced. Event-free is the one that keeps getting lost —
+publish a change for a regenerating job's own output and its trigger fires it again, on itself.
+Code: `core/vault_paths.is_derived`, `derived_sibling`.
+
+Distinct from **archived** (`Archive/` at the vault root): retained in the working tree and in git,
+excluded from every derived index, and the user's content rather than a2kay's. Distinct again from
+a2kay's **config tree** (`.a2kay/`), which is never vault content. Code: `is_archived`, `is_config`,
+and `is_indexable` for the walk all three compose into.
+
+### declared location
+Where a type's entities live is stated **once**, by that type's `file_pattern`, and resolved from the
+ontology — never spelled in code. Code: `services/ontology_store.declared_path`, `profile_kernel_path`,
+`inbox_dir_path`. A vault whose pack registers no `profile` kind still has an identity kernel, so a
+single fallback exists (`PROFILE_KERNEL_FALLBACK`, `core.inbox.INBOX_DIR`) and lives in one module.
+`tests/services/test_declared_locations.py` fails any module that spells one instead of asking.
+
+### Retrieval
+The **metadata read path** — every question the derived indexes already hold, answered without
+opening a document. Code: `Retrieval` (`services/retrieval.py`). Backs `entity.list`, `graph.query`,
+`graph.broken_refs` and `search`.
+
+It holds the [GraphStore](#store) and SearchStore and **no vault root**: a module with no path cannot
+read a file by accident, which is what makes the split from [EntityStore](#entitystore) real rather
+than a naming convention. Fuzzy matching lives here and only here — the resolver layer stays exact-id
+(ADR 0006, ADR 0030), so a suggestion is something a human reads, never something a2kay binds on.
+
+### EntityStore
+The **repository over the vault's entity files** — every document read and every write, and the only
+module that holds a `Path` for an entity. Code: `EntityStore` (the Protocol), `VaultEntityStore`,
+`MemoryEntityStore`.
+
+Above it, an entity is addressed by [EntityURI](#entityuri) alone; `path` is a value the store
+*returns* and never one a caller supplies. A write names the keys it changes (`set` / `unset` /
+`body`) rather than assembling a frontmatter mapping — `Document.with_frontmatter` deletes every key
+it is not handed, comments included, so a patch interface is what keeps a caller from silently
+truncating a file. A write that changes nothing writes nothing and reports `changed=False`.
 
 ### Ontology
 The **whole type system** — the set of all registered [EntityType](#entitytype)s. Canonical:

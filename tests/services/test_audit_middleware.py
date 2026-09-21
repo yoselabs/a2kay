@@ -5,8 +5,8 @@ from typing import Any
 
 import pytest
 
-from a2kay.core.audit_middleware import AuditEmitter, audited
 from a2kay.core.typed_errors import NotFoundError, ValidationError
+from a2kay.services.audit_middleware import AuditEmitter, audited
 from a2kay.services.audit_store import AuditStore
 
 

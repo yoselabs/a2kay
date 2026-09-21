@@ -179,3 +179,16 @@ def test_supports_statements_flag_accepted() -> None:
 def test_supports_statements_non_boolean_rejected() -> None:
     reasons = validate_type_definition({"name": "bad", "file_pattern": "Bad/{slug}.md", "when_to_use": "x", "supports_statements": "yes"})
     assert reasons and any("supports_statements" in r for r in reasons)
+
+
+def test_body_is_a_reserved_field_name() -> None:
+    """A type declaring a frontmatter field named `body` would give one entity two.
+
+    `EntityType.body` already holds a POLICY for the body (optional | expected | none |
+    derived), so the body is a declared slot; a same-named frontmatter field leaves
+    nothing deciding which one a reader gets.
+    """
+    base = {"name": "t", "file_pattern": "T/{id}.md", "when_to_use": "x"}
+    reasons = validate_type_definition({**base, "fields": [{"name": "body", "type": "string"}]})
+    assert any("reserved name" in r for r in reasons), reasons
+    assert validate_type_definition({**base, "fields": [{"name": "title", "type": "string"}]}) == []

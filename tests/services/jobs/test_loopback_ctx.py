@@ -13,8 +13,8 @@ from __future__ import annotations
 from typing import Any
 
 from a2kay.core.typed_errors import NoProviderError
-from a2kay.routers.responses import CreateResult, EntityRead
 from a2kay.services.jobs.ctx import JobContext, LoopbackCtx
+from a2kay.wire.models import CreateResult, EntityRead
 
 
 class FakeSpoke:

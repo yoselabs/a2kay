@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Annotated, Any
 from pydantic import Field
 
 from a2kay.core import constitution
-from a2kay.core.audit_middleware import audited
+from a2kay.core.entity import Entity
 from a2kay.core.meta_schema import validate_type_definition
 
 # Runtime, not TYPE_CHECKING: `EntityType.model_validate` IS the reader for a type
@@ -24,7 +24,9 @@ from a2kay.core.meta_schema import validate_type_definition
 from a2kay.core.schema import EntityType, apply_conventions
 from a2kay.core.typed_errors import ValidationError
 from a2kay.routers import _base as verb
-from a2kay.routers.responses import (
+from a2kay.services.audit_middleware import audited
+from a2kay.services.validation import ValidationService, schema_findings
+from a2kay.wire.models import (
     CheckEntry,
     DeletedType,
     FieldDescription,
@@ -33,7 +35,6 @@ from a2kay.routers.responses import (
     TypeSummary,
     TypeValidation,
 )
-from a2kay.services.validation import Entity, ValidationService, schema_findings
 
 if TYPE_CHECKING:
     from a2kay.services.ontology_store import OntologyStore

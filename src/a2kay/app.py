@@ -18,7 +18,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from a2kay.bootstrap.install import DEFAULT_PACK, install_bootstrap
-from a2kay.core.audit_middleware import AuditEmitter
 from a2kay.core.events import ChangeEventBus
 from a2kay.core.layout import VaultLayout
 from a2kay.core.leases import LeaseRegistry
@@ -30,12 +29,15 @@ from a2kay.routers.graph import GraphRouter
 from a2kay.routers.meta import MetaRouter
 from a2kay.routers.ontology import OntologyRouter
 from a2kay.routers.search import SearchRouter
+from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
 from a2kay.services.enrichers import DEFAULT_ENRICHERS
 from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
+from a2kay.services.indexes import IndexSet
 from a2kay.services.ontology_store import OntologyStore
+from a2kay.services.retrieval import Retrieval
 from a2kay.services.search.index import SearchStore
 from a2kay.services.validation import ValidationService
 
@@ -167,6 +169,10 @@ def build_components(
         # it; under serve the job-trigger service subscribes a dispatcher.
         events = ChangeEventBus()
         ontology_router = OntologyRouter(store=ontology_store, validation=validation)
+        # One Retrieval, shared. The metadata read path is a single thing — three routers
+        # asking the same index, with one cursor encoding and one search-build decision
+        # between them — so it is composed here like every other shared handle.
+        retrieval = Retrieval(graph=graph, search=search, indexes=IndexSet.of(layout.vault_root, ontology_store, graph, search))
         entity_router = EntityRouter(
             vault_root=layout.vault_root,
             ontology=ontology_store,
@@ -179,8 +185,9 @@ def build_components(
             # Read-enricher pipeline registered in package code at app build
             # (surface-hardening D5/D6) — first-party only, never vault-supplied.
             enrichers=DEFAULT_ENRICHERS,
+            retrieval=retrieval,
         )
-        graph_router = GraphRouter(graph=graph, validation=validation, vault=layout.vault_root)
+        graph_router = GraphRouter(graph=graph, validation=validation, vault=layout.vault_root, retrieval=retrieval)
         admin_router = AdminRouter(
             layout=layout,
             ontology=ontology_store,
@@ -197,7 +204,9 @@ def build_components(
         meta_router = MetaRouter(
             layout=layout, ontology=ontology_store, graph=graph, write_guard=write_guard, feedback=feedback_store
         )  # 5th of ≤6 (ADR 0015)
-        search_router = SearchRouter(layout=layout, ontology=ontology_store, store=search)  # 6th of ≤6 (ADR 0023)
+        search_router = SearchRouter(
+            layout=layout, ontology=ontology_store, store=search, graph=graph, retrieval=retrieval
+        )  # 6th of ≤6 (ADR 0023)
 
         # Wire the @audited emitter on each concrete router (ADR 0011).
         ontology_router.audit = emitter

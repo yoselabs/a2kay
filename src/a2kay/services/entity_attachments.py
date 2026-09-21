@@ -1,13 +1,19 @@
-"""Raw-attachment helpers for :class:`a2kay.routers.entity.EntityRouter`.
+"""Raw attachment bytes — stored, selected, and boundary-checked.
 
-Split out of ``entity.py`` (module SLOC budget) — the generic ``0..N`` raw
-attachment model (entity-attachments, D-1/D-2/D-3): store bytes under the
-entity's own directory, record ``{name, media_type, size, role}`` in its
-``attachments`` frontmatter, and pick + boundary-check an attachment on download.
+Internal to :class:`~a2kay.services.entity_store.EntityStore`; not part of its interface.
+The generic ``0..N`` raw attachment model (entity-attachments, D-1/D-2/D-3): store bytes
+under the entity's own directory, describe them as ``{name, media_type, size, role}``,
+and pick + boundary-check one on download.
 
-``AttachmentHelpers`` is a mixin: it relies on the attributes/methods the
-concrete ``EntityRouter`` provides (``_vault``, ``_refresh``), declared
-below for typing.
+Attachments live inside the entity store rather than beside it because their location is
+derived from the entity's own file shape (``README.md`` → ``{dir}/attachments/``, else
+``{stem}.attachments/``). Splitting them out would export that rule back above the store,
+which is the coupling the store exists to remove.
+
+This module writes **bytes**, never documents. Recording an attachment in the entity's
+``attachments`` frontmatter is a write like any other and belongs to the store, so
+:meth:`AttachmentStore.store` returns the entry it wants recorded and the store merges
+it. That is what removed this module's old back-reference to the router's ``_refresh``.
 
 Bytes enter only by a path the server reads itself (``_read_ingest_file``, fed by
 ``create``/``update``'s ``file_path``) or by an internal caller handing ``_attach``
@@ -23,13 +29,14 @@ import mimetypes
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from pydantic import BaseModel, ConfigDict
+
 from a2kay.core import attachments as att
-from a2kay.core import frontmatter_io
 from a2kay.core.attachments import WIRE_BYTES_LIMIT
 from a2kay.core.typed_errors import AttachmentTooLargeError, NoAttachmentError, NotFoundError, ValidationError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Sequence
 
     from a2kay.core.frontmatter_io import Document
 
@@ -79,19 +86,25 @@ def _media_type_allowed(media_type: str) -> bool:
     return media_type in _ALLOWED_MEDIA_TYPES or media_type.startswith(_ALLOWED_MEDIA_PREFIXES)
 
 
-class AttachmentHelpers:
-    """Raw-attachment store/record/select helpers shared by EntityRouter's verbs."""
+class Attachment(BaseModel):
+    """One stored attachment, as the entity's frontmatter records it."""
 
-    # Provided by the concrete EntityRouter (declared here for the mixin's types).
-    # ``_refresh`` is annotated (not defined) so the mixin type-checks without
-    # redeclaring the concrete method (which would be a private-name collision).
-    _vault: Path
-    if TYPE_CHECKING:
-        _refresh: Callable[..., None]
-        _existing_path: Callable[[str, str], Path]
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    media_type: str
+    size: int
+    role: str
+
+
+class AttachmentStore:
+    """Raw attachment bytes under one vault."""
+
+    def __init__(self, vault: Path) -> None:
+        self._vault = vault
 
     @staticmethod
-    def _read_ingest_file(file_path: str) -> tuple[bytes, str]:
+    def read_ingest_file(file_path: str) -> tuple[bytes, str]:
         """Read a local file for ingest; return ``(bytes, default_attachment_name)``.
 
         Both guards fire BEFORE the file is opened, which is the whole point
@@ -123,7 +136,7 @@ class AttachmentHelpers:
             )
         return src.read_bytes(), src.name
 
-    def _attachments_dir(self, entity_path: Path) -> Path:
+    def dir_for(self, entity_path: Path) -> Path:
         """Directory that holds an entity's raw attachments (D-1).
 
         Thin wrapper over the shared :func:`a2kay.core.attachments.attachments_dir`
@@ -131,16 +144,20 @@ class AttachmentHelpers:
         """
         return att.attachments_dir(entity_path)
 
-    def _attach(self, entity_path: Path, *, file: bytes, attachment_name: str, media_type: str | None, role: str) -> None:
-        """Store ``file`` as a raw attachment of the entity at ``entity_path`` and
-        record ``{name, media_type, size, role}`` in its ``attachments`` frontmatter.
+    def store(self, entity_path: Path, *, file: bytes, attachment_name: str, media_type: str | None, role: str) -> Attachment:
+        """Write ``file`` under the entity's attachments directory and describe it.
 
-        Every guard fires BEFORE any byte is written: the name is sanitized to a
-        bare basename (``invalid_attachment_name``); the payload is size-capped
+        Every guard fires BEFORE any byte is written: the name is sanitized to a bare
+        basename (``invalid_attachment_name``); the payload is size-capped
         (``attachment_too_large``); its media type is allowlist-checked
-        (``attachment_type_not_allowed``); and the computed storage path is asserted
-        to be inside the entity's attachments directory (``attachment_out_of_bounds``)
+        (``attachment_type_not_allowed``); and the computed storage path is asserted to
+        be inside the entity's attachments directory (``attachment_out_of_bounds``)
         before the directory is even created. No conversion, no stub.
+
+        Returns the entry the entity's ``attachments`` frontmatter should carry. It does
+        NOT write that frontmatter: recording an attachment is a document write, and
+        every document write in a2kay goes through the entity store, which also decides
+        when the derived indexes are refreshed.
         """
         name = att.safe_attachment_name(attachment_name)
         if len(file) > _MAX_ATTACHMENT_BYTES:
@@ -156,31 +173,33 @@ class AttachmentHelpers:
                 msg,
                 details={"reason": "attachment_type_not_allowed"},
             )
-        store_dir = self._attachments_dir(entity_path)
+        store_dir = self.dir_for(entity_path)
         # Assert-within the entity's attachments dir before touching the filesystem.
         target = att.resolve_within(store_dir, name)
         store_dir.mkdir(parents=True, exist_ok=True)
         target.write_bytes(file)
+        return Attachment(name=name, media_type=resolved_media_type, size=len(file), role=role)
 
-        doc = frontmatter_io.read(entity_path)
-        entries = list(doc.frontmatter.get("attachments") or [])
-        entry = {"name": name, "media_type": resolved_media_type, "size": len(file), "role": role}
-        # Upsert by name, in place. Appending blindly poisons the entity: a second
-        # entry under one name makes `_select_attachment` see two candidates, so every
-        # name-less `download` afterwards fails `ambiguous_attachment`. Idempotent
-        # re-ingest is also a precondition for the adopt-sweep, which re-sees each
-        # file on every tick.
-        for i, existing in enumerate(entries):
-            if str(existing.get("name") or "") == name:
-                entries[i] = entry
+    @staticmethod
+    def record(existing: Sequence[Any] | None, entry: Attachment) -> list[dict[str, Any]]:
+        """The entity's new ``attachments`` list, with ``entry`` upserted by name.
+
+        Upsert, never append. Appending blindly poisons the entity: a second entry under
+        one name makes :meth:`select` see two candidates, so every name-less ``download``
+        afterwards fails ``ambiguous_attachment``. Idempotent re-ingest is also a
+        precondition for the adopt-sweep, which re-sees each file on every tick.
+        """
+        entries: list[dict[str, Any]] = [dict(e) for e in (existing or []) if isinstance(e, dict)]
+        payload = entry.model_dump()
+        for i, present in enumerate(entries):
+            if str(present.get("name") or "") == entry.name:
+                entries[i] = payload
                 break
         else:
-            entries.append(entry)
-        new_fm = {**doc.frontmatter, "attachments": entries}
-        frontmatter_io.write(entity_path, doc.with_frontmatter(new_fm))
-        self._refresh(changed=[str(entity_path.relative_to(self._vault))])
+            entries.append(payload)
+        return entries
 
-    def _select_attachment(self, type_: str, id_: str, doc: Document, path: Path, name: str | None) -> tuple[str, str, str | None]:
+    def select(self, type_: str, id_: str, doc: Document, path: Path, name: str | None) -> tuple[str, str, str | None]:
         """Pick one attachment ref (vault-relative) + its name/media_type.
 
         Reads the new ``attachments`` list; folds in the legacy single
@@ -189,7 +208,7 @@ class AttachmentHelpers:
         Returns ``(name, ref, media_type)``; the ref is not yet boundary-checked —
         the caller does that via ``resolve_within(vault_root, ref)``.
         """
-        store_dir = self._attachments_dir(path)
+        store_dir = self.dir_for(path)
         candidates: list[tuple[str, str, str | None]] = []
         for entry in doc.frontmatter.get("attachments") or []:
             att_name = str(entry.get("name") or "")
@@ -223,25 +242,23 @@ class AttachmentHelpers:
             )
         return candidates[0]
 
-    def _locate_attachment(self, type_: str, id_: str, name: str | None) -> tuple[str, Path, str | None, str, int | None]:
+    def locate(self, type_: str, id_: str, doc: Document, path: Path, name: str | None) -> tuple[str, Path, str | None, str, int | None]:
         """Resolve + boundary-check one attachment; the shared path for both retrieval verbs.
 
         Returns ``(chosen_name, bin_path, media_type, uri, stored_size)``. The
         ``resolve_within`` vault-boundary check runs BEFORE any read (refusing an
         escaping ref with ``attachment_out_of_bounds``); a missing binary raises
-        ``NotFoundError``. Shared by ``download`` and ``fetch_resource`` so the
-        boundary check and ceiling live on one code path (surface-hardening F1)."""
-        path = self._existing_path(type_, id_)
-        doc = frontmatter_io.read(path)
-        chosen_name, ref, media_type = self._select_attachment(type_, id_, doc, path, name)
+        ``NotFoundError``. Shared by ``download`` and ``fetch_resource`` so the boundary
+        check and ceiling live on one code path (surface-hardening F1)."""
+        chosen_name, ref, media_type = self.select(type_, id_, doc, path, name)
         bin_path = att.resolve_within(self._vault, ref)
         if not bin_path.is_file():
             msg = f"attachment binary missing: {ref}"
             raise NotFoundError(msg)
-        return chosen_name, bin_path, media_type, att.attachment_uri(type_, id_, chosen_name), self._stored_size(doc, chosen_name)
+        return chosen_name, bin_path, media_type, att.attachment_uri(type_, id_, chosen_name), self.stored_size(doc, chosen_name)
 
     @staticmethod
-    def _stored_size(doc: Document, name: str) -> int | None:
+    def stored_size(doc: Document, name: str) -> int | None:
         """The recorded byte size of attachment ``name`` from frontmatter, if present.
 
         Read from the ``attachments`` list's ``size`` so the wire-ceiling check
@@ -255,7 +272,7 @@ class AttachmentHelpers:
         return None
 
     @staticmethod
-    def _bytes_or_refuse(bin_path: Path, *, uri: str) -> bytes:
+    def bytes_or_refuse(bin_path: Path, *, uri: str) -> bytes:
         """Read ``bin_path``'s bytes, or refuse if over the 1 MiB wire ceiling.
 
         The single byte-emitting choke point (surface-hardening F1 / D3): both
@@ -284,4 +301,4 @@ class AttachmentHelpers:
         return bin_path.read_bytes()
 
 
-__all__ = ["_MAX_ATTACHMENT_BYTES", "AttachmentHelpers"]
+__all__ = ["_MAX_ATTACHMENT_BYTES", "Attachment", "AttachmentStore"]

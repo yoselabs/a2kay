@@ -26,6 +26,8 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from watchfiles import awatch
 
+from a2kay.core import vault_paths
+
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
@@ -43,7 +45,9 @@ _DEFAULT_DEBOUNCE_MS = 1600
 
 def _is_entity_md(_change: Change, path: str) -> bool:
     """watchfiles filter: only out-of-band-relevant entity ``.md`` files."""
-    if not path.endswith(".md") or path.endswith(".distilled.md"):
+    # `path` here is ABSOLUTE, so only the name-shaped rules apply: `is_config` keys on
+    # dot-DIRECTORIES and would exclude every vault that happens to live under one.
+    if not path.endswith(".md") or vault_paths.is_derived(path):
         return False
     return "/.a2kay/" not in path.replace("\\", "/")
 

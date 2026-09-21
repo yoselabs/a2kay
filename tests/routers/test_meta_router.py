@@ -6,10 +6,10 @@ import inspect
 from typing import TYPE_CHECKING
 
 from a2kay.app import build_components
-from a2kay.core.audit_middleware import AuditEmitter
 from a2kay.core.write_guard import WriteGuard
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.meta import MetaRouter
+from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.validation import ValidationService

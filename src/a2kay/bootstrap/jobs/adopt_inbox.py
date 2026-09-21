@@ -38,8 +38,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core import frontmatter_io
+from a2kay.core.inbox import INBOX_DIR
 from a2kay.core.slug import slugify
-from a2kay.routers._entity_attachments import (
+from a2kay.services.entity_attachments import (
     _MAX_ATTACHMENT_BYTES,
     _media_type_allowed,
     _resolve_media_type,
@@ -73,15 +74,19 @@ def _name_skip_reason(name: str) -> str | None:
     return None
 
 
-def _known_hashes(vault_root: Path) -> set[str]:
+def _known_hashes(vault_root: Path, inbox_dir: str) -> set[str]:
     """Content hashes of every inbox_file already adopted.
 
-    Read straight off disk rather than via ``ctx.list`` + N reads: the summary the
-    list verb returns carries no ``sha256``, and at inbox scale a glob is both
-    cheaper and simpler.
+    Read straight off disk rather than via ``ctx.list`` + N reads: the summary the list
+    verb returns carries no ``sha256``, and at inbox scale a glob is both cheaper and
+    simpler.
+
+    ``inbox_dir`` is passed in rather than spelled here: it comes from the ``inbox_file``
+    kind's own ``file_pattern``, so moving the inbox is an ontology edit and not a code
+    change.
     """
     seen: set[str] = set()
-    for md in (vault_root / "Inbox" / "files").glob("*.md"):
+    for md in (vault_root / inbox_dir).glob("*.md"):
         try:
             digest = frontmatter_io.read(md).frontmatter.get("sha256")
         except (OSError, ValueError):
@@ -119,7 +124,7 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 â€
     vault_root = Path(os.environ.get("A2KAY_VAULT", "."))
 
     now = time.time()
-    known = _known_hashes(vault_root)
+    known = _known_hashes(vault_root, INBOX_DIR)
     results = []
     adopted = 0
 

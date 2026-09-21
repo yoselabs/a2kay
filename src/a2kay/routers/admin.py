@@ -21,13 +21,24 @@ from typing import TYPE_CHECKING, Any
 from any_markdown import Markdown, WikiLink
 
 from a2kay.core import frontmatter_io
-from a2kay.core.audit_middleware import audited
 from a2kay.core.events import ChangeEvent, ChangeEventBus, ChangeOp
 from a2kay.core.frontmatter_io import Document
 from a2kay.core.typed_errors import NotFoundError
 from a2kay.core.write_guard import WriteGuard
 from a2kay.routers import _base as verb
-from a2kay.routers.responses import (
+from a2kay.services import sync as sync_svc
+from a2kay.services.audit_middleware import audited
+from a2kay.services.feedback_store import FeedbackStore
+from a2kay.services.graph_indexer import iter_indexable
+from a2kay.services.indexes import IndexSet
+from a2kay.services.jobs import discover as discover_jobs
+from a2kay.services.jobs import run_job as run_job_svc
+from a2kay.services.jobs.history import RunHistoryStore
+from a2kay.services.jobs.trust import TrustStore
+from a2kay.services.ontology_store import profile_kernel_path
+from a2kay.services.reconciler import reconcile as run_reconcile
+from a2kay.services.validation import GateViolation, write_baseline
+from a2kay.wire.models import (
     BaselineResult,
     DismissResult,
     ExportResult,
@@ -45,16 +56,6 @@ from a2kay.routers.responses import (
     SyncResult,
     TrustResult,
 )
-from a2kay.services import sync as sync_svc
-from a2kay.services.feedback_store import FeedbackStore
-from a2kay.services.graph_indexer import iter_indexable
-from a2kay.services.indexes import IndexSet
-from a2kay.services.jobs import discover as discover_jobs
-from a2kay.services.jobs import run_job as run_job_svc
-from a2kay.services.jobs.history import RunHistoryStore
-from a2kay.services.jobs.trust import TrustStore
-from a2kay.services.reconciler import reconcile as run_reconcile
-from a2kay.services.validation import GateViolation, write_baseline
 
 if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
@@ -334,9 +335,10 @@ class AdminRouter(verb.Router):
     @verb.read(surfaces=_CLI)
     @audited("admin.profile_get")
     async def profile_get(self) -> ProfileResult:
-        path = self._layout.vault_root / "Profile" / "me.md"
+        rel = profile_kernel_path(self._ontology.schemas)
+        path = self._layout.vault_root / rel
         if not path.exists():
-            msg = "profile kernel not found: Profile/me.md"
+            msg = f"profile kernel not found: {rel}"
             raise NotFoundError(msg)
         doc = frontmatter_io.read(path)
         return ProfileResult(frontmatter=doc.frontmatter, body=doc.body)
@@ -344,12 +346,14 @@ class AdminRouter(verb.Router):
     @verb.write(surfaces=_CLI)
     @audited("admin.profile_set", redact=("body",))
     async def profile_set(self, *, body: str, frontmatter: dict[str, Any] | None = None) -> ProfileSetResult:
-        path = self._layout.vault_root / "Profile" / "me.md"
+        rel = profile_kernel_path(self._ontology.schemas)
+        path = self._layout.vault_root / rel
         existing = frontmatter_io.read(path) if path.exists() else Document(frontmatter={"type": "profile"}, body="")
         new_fm = {**existing.frontmatter, **(frontmatter or {})}
         new_fm.setdefault("type", "profile")
+        path.parent.mkdir(parents=True, exist_ok=True)
         frontmatter_io.write(path, Document(frontmatter=new_fm, body=body))
-        return ProfileSetResult(path="Profile/me.md", written=True)
+        return ProfileSetResult(path=rel, written=True)
 
     @verb.write(surfaces=_CLI)
     @audited("admin.export_vault")

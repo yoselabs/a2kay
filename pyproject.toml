@@ -261,8 +261,18 @@ builtins-allowed-modules = ["types"]
 
 [tool.ruff.lint.flake8-type-checking]
 # Pydantic resolves field annotations at runtime, so a model's imports must NOT move
-# behind `TYPE_CHECKING` — `routers/responses.py` and every verb signature depend on it.
+# behind `TYPE_CHECKING` — `a2kay/wire/models.py` and every verb signature depend on it.
 runtime-evaluated-base-classes = ["pydantic.BaseModel"]
+# So does verb derivation: FastMCP builds each tool's output model from the verb's RETURN
+# annotation at import time, so a return type behind `TYPE_CHECKING` is a `NameError` when
+# the server starts, not a type-checker complaint. Ruff cannot see that from the signature
+# — it has to be told which decorators mean "these annotations are evaluated".
+runtime-evaluated-decorators = [
+    "a2kay.routers._base.read",
+    "a2kay.routers._base.write",
+    "a2kay.routers._base.list_",
+    "a2kay.services.audit_middleware.audited",
+]
 
 [tool.ruff.lint.per-file-ignores]
 # S101 assert / S105-S106 fake tokens / S104 the bind-all case a gate test exists to
@@ -438,6 +448,103 @@ unknown-variable-type = false
 # __init__) import the spine by design.
 [tool.importlinter]
 root_package = "a2kay"
+
+[[tool.importlinter.contracts]]
+# The stack, stated. Everything below this line was folklore until 2026-09-21, when
+# running the contract for the first time broke in nine edges — six of which were one
+# misplaced module (`routers/responses.py`, 706 lines of pure pydantic that three
+# service modules reached UP into the router package to get). That file is now
+# `a2kay.wire`, a layer of its own below `services`, which is what lets a service name
+# a verb's return type without depending on verbs.
+name = "the stack: app > routers > services > wire > core"
+type = "layers"
+layers = [
+    "a2kay.app",
+    "a2kay.routers",
+    "a2kay.services",
+    "a2kay.wire",
+    "a2kay.core",
+]
+# Three edges survive, each named rather than silently allowed:
+#
+#  1-2. `jobs.ctx` and `migration.writer` hold router CLASSES under `TYPE_CHECKING`.
+#       Both are facades over the verbs, sitting one package below the verbs they
+#       wrap. The honest fix is to move `services/jobs/ctx.py` above `routers`, which
+#       touches the job-facing surface — filed as its own change, not done here.
+#  3.   The jobsdk subprocess bridge (runner → jobsdk → app), already sanctioned by
+#       the spine-isolation contract below for the same reason.
+ignore_imports = [
+    "a2kay.services.jobs.ctx -> a2kay.routers.entity",
+    "a2kay.services.jobs.ctx -> a2kay.routers.graph",
+    "a2kay.services.jobs.ctx -> a2kay.routers.meta",
+    "a2kay.services.migration.writer -> a2kay.routers.entity",
+    "a2kay.jobsdk -> a2kay.app",
+]
+
+[[tool.importlinter.contracts]]
+# Markdown file I/O stays behind whoever owns the document. Today nothing owns it —
+# fifteen modules read and write `.md` directly, six of them routers — which is the
+# coupling the `a2kay-641` sequence exists to remove: a store nobody is forced to go
+# through is optional, and an optional store gets bypassed.
+#
+# As of `a2kay-641.2` the store exists, and the six entity-write entries are gone.
+#
+# THE IGNORE LIST IS THE ALLOWLIST, and it is how the migration stays honest. It names
+# every direct importer as of this contract's introduction, so the contract is kept
+# from its first commit. Each later change DELETES its own entries. A module that
+# should have been migrated and was not still has its line here, and the line says
+# which change should have removed it.
+#
+# `allow_indirect_imports` keeps this about DIRECT readers: a router calling a service
+# that reads a file is not a router reading a file.
+name = "markdown I/O has one owner: frontmatter_io is not a general import"
+type = "forbidden"
+source_modules = [
+    "a2kay.routers",
+    "a2kay.services",
+    "a2kay.bootstrap",
+]
+forbidden_modules = ["a2kay.core.frontmatter_io"]
+allow_indirect_imports = true
+ignore_imports = [
+    # THE OWNER. `EntityStore`, its internals, and its second adapter are what this
+    # contract exists to funnel everything else through. Not an exemption — the
+    # destination. The memory adapter keeps entities as parsed `Document`s so that a
+    # comment-preservation test against it means the same thing as against disk.
+    "a2kay.services.entity_store -> a2kay.core.frontmatter_io",
+    "a2kay.services.entity_compose -> a2kay.core.frontmatter_io",
+    "a2kay.services.entity_attachments -> a2kay.core.frontmatter_io",
+    "a2kay.services.entity_store_memory -> a2kay.core.frontmatter_io",
+    # PERMANENT — walking files IS the job. An indexer that went through the store to
+    # read the vault would be asking the store to hand it back the files it is indexing.
+    "a2kay.services.graph_indexer -> a2kay.core.frontmatter_io",
+    "a2kay.services.search.index -> a2kay.core.frontmatter_io",
+    "a2kay.services.reconciler -> a2kay.core.frontmatter_io",
+    # PERMANENT — not entities. The entity store covers entities and their templates;
+    # ontology, feedback, inbox and config keep the owners they have, or the store
+    # becomes file I/O re-wrapping file I/O. `meta.write_context_overlay` writes
+    # `.a2kay/context.distilled.md`, which is anchored on no entity at all.
+    "a2kay.services.feedback_store -> a2kay.core.frontmatter_io",
+    "a2kay.routers.meta -> a2kay.core.frontmatter_io",
+    # PERMANENT — the pre-commit gate walks the paths it was handed and checks each
+    # file's own content. Same shape as the indexer: the walk IS the job.
+    "a2kay.services.validation -> a2kay.core.frontmatter_io",
+    # a2kay-641.9 — a genuine DOCUMENT read that should go through `EntityStore.get`.
+    # It reads an indexed entity's `attachments`, which the graph cannot answer because
+    # the list is nested and generic property extraction skips nested values.
+    "a2kay.services.evidence_verification_service -> a2kay.core.frontmatter_io",
+    # PERMANENT — walkers and sweeps, same shape as the indexer. `routers.admin` reads
+    # every indexable file for `resync_link_names` and reads the identity kernel, which is
+    # config a vault has whether or not its pack registers a `profile` kind;
+    # `discovery` reads the kernel plus the config tree; `adopt_inbox` sweeps the inbox
+    # directory; `migration.provenance` walks `iter_indexable`. None of them spells a
+    # location any more — `a2kay-641.4` moved those to the ontology — and a test greps
+    # for regressions (`tests/services/test_declared_locations.py`).
+    "a2kay.routers.admin -> a2kay.core.frontmatter_io",
+    "a2kay.services.discovery -> a2kay.core.frontmatter_io",
+    "a2kay.bootstrap.jobs.adopt_inbox -> a2kay.core.frontmatter_io",
+    "a2kay.services.migration.provenance -> a2kay.core.frontmatter_io",
+]
 
 [[tool.importlinter.contracts]]
 name = "spine isolation: core & routers never import the composition root (a2kay.app)"

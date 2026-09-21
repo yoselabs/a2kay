@@ -8,15 +8,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.core.audit_middleware import AuditEmitter
 from a2kay.core.layout import VaultLayout
 from a2kay.core.write_guard import WriteGuard
 from a2kay.routers.meta import MetaRouter
-from a2kay.routers.responses import FeedbackResult
+from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
 from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
+from a2kay.wire.models import FeedbackResult
 from tests._helpers import run
 
 if TYPE_CHECKING:

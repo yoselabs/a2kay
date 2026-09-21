@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from a2kay.core.entity import Entity
 from a2kay.core.frontmatter_io import Document
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.enrichers import (
@@ -70,13 +71,13 @@ def test_enricher_runs_only_when_field_present(tmp_path: Path) -> None:
 
     # No attachments field → the probe does not run, contributes nothing.
     doc = Document(frontmatter={"type": "note", "id": "x", "title": "X"}, body="")
-    ctx = EnrichContext(type_="note", id_="x", doc=doc, graph=graph, uri="kay://entity/note/x")
+    ctx = EnrichContext(entity=Entity.from_document("note", doc, id="x", uri="kay://entity/note/x"), graph=graph)
     assert run_enrichers(ctx, [_Probe()]) == {}
     assert ran == []
 
     # With the field present → it runs and its output lands under meta.
     doc2 = Document(frontmatter={"type": "note", "id": "y", "attachments": []}, body="")
-    ctx2 = EnrichContext(type_="note", id_="y", doc=doc2, graph=graph, uri="kay://entity/note/y")
+    ctx2 = EnrichContext(entity=Entity.from_document("note", doc2, id="y", uri="kay://entity/note/y"), graph=graph)
     assert run_enrichers(ctx2, [_Probe()]) == {"probe": True}
     assert ran == ["yes"]
 
@@ -85,7 +86,7 @@ def test_pipeline_hands_no_writer(tmp_path: Path) -> None:
     # Purity by construction: EnrichContext exposes only read views, never a writer.
     _router, _layout, graph = _setup(tmp_path)
     doc = Document(frontmatter={"type": "note", "id": "x"}, body="")
-    ctx = EnrichContext(type_="note", id_="x", doc=doc, graph=graph, uri="kay://entity/note/x")
+    ctx = EnrichContext(entity=Entity.from_document("note", doc, id="x", uri="kay://entity/note/x"), graph=graph)
     for attr in ("write", "update", "writer", "router", "_vault"):
         assert not hasattr(ctx, attr), f"EnrichContext must not expose {attr}"
 
@@ -139,7 +140,7 @@ def test_projection_enricher_reports_status_engine_fidelity(tmp_path: Path) -> N
         },
         body="",
     )
-    ctx = EnrichContext(type_="artifact", id_="d1", doc=doc, graph=graph, uri="kay://entity/artifact/d1")
+    ctx = EnrichContext(entity=Entity.from_document("artifact", doc, id="d1", uri="kay://entity/artifact/d1"), graph=graph)
     meta = run_enrichers(ctx, DEFAULT_ENRICHERS)
     assert meta["projection"] == {"status": "done", "engine": "trafilatura@1", "fidelity": "high"}
 
@@ -147,7 +148,7 @@ def test_projection_enricher_reports_status_engine_fidelity(tmp_path: Path) -> N
 def test_projection_enricher_status_only_when_no_block(tmp_path: Path) -> None:
     _router, _layout, graph = _setup(tmp_path)
     doc = Document(frontmatter={"type": "artifact", "id": "p1", "projection_status": "pending"}, body="")
-    ctx = EnrichContext(type_="artifact", id_="p1", doc=doc, graph=graph, uri="kay://entity/artifact/p1")
+    ctx = EnrichContext(entity=Entity.from_document("artifact", doc, id="p1", uri="kay://entity/artifact/p1"), graph=graph)
     meta = run_enrichers(ctx, DEFAULT_ENRICHERS)
     assert meta["projection"] == {"status": "pending"}
 

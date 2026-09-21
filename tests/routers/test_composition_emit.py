@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from a2kay.services.ontology_store import OntologyStore
 
 
-def _setup(tmp_path: Path) -> tuple[EntityRouter, VaultLayout, OntologyStore]:
+def _setup(tmp_path: Path) -> tuple[EntityRouter, VaultLayout, OntologyStore, ValidationService]:
     v = build_vault(tmp_path)
     layout, ontology, graph = v.layout, v.ontology, v.graph
     validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
@@ -27,11 +27,11 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, VaultLayout, OntologyStore]:
         graph=graph,
         instance="kay-test",
     )
-    return router, layout, ontology
+    return router, layout, ontology, validation
 
 
 def test_project_emits_timeline_from_composition_without_declaration(tmp_path: Path) -> None:
-    router, layout, ontology = _setup(tmp_path)
+    router, layout, ontology, _validation = _setup(tmp_path)
     assert ontology.get("project").on_create_emit == ()  # not hand-declared
     out = asyncio.run(router.create(type_="project", id_="137", slug="ex", frontmatter={"title": "Ex"}))
     assert (layout.vault_root / "Projects" / "137-ex" / "timeline.md").exists()
@@ -39,24 +39,24 @@ def test_project_emits_timeline_from_composition_without_declaration(tmp_path: P
 
 
 def test_research_emits_timeline_from_composition(tmp_path: Path) -> None:
-    router, layout, _ = _setup(tmp_path)
+    router, layout, _ontology, _validation = _setup(tmp_path)
     asyncio.run(router.create(type_="research", id_="141", slug="ex", frontmatter={"title": "Ex"}))
     assert (layout.vault_root / "Researches" / "141-ex" / "timeline.md").exists()
 
 
 def test_explicit_on_create_emit_does_not_double_emit(tmp_path: Path) -> None:
-    router, _layout, ontology = _setup(tmp_path)
+    router, _layout, ontology, validation = _setup(tmp_path)
     # Force an explicit declaration alongside the required card-1 composition.
     project = ontology.get("project")
     ontology.upsert(project.model_copy(update={"on_create_emit": ("timeline",)}))
-    router._validation.register(ontology.get("project"))
+    validation.register(ontology.get("project"))
     out = asyncio.run(router.create(type_="project", id_="150", slug="ex", frontmatter={"title": "Ex"}))
     emitted_timelines = [e for e in out.emitted if "timeline.md" in e]
     assert len(emitted_timelines) == 1  # exactly one, no duplicate
 
 
 def test_no_transitive_emit_cascade(tmp_path: Path) -> None:
-    router, layout, _ = _setup(tmp_path)
+    router, layout, _ontology, _validation = _setup(tmp_path)
     asyncio.run(router.create(type_="project", id_="160", slug="ex", frontmatter={"title": "Ex"}))
     # timeline has no companions of its own → nothing nested under the emitted timeline.
     timeline = layout.vault_root / "Projects" / "160-ex" / "timeline.md"

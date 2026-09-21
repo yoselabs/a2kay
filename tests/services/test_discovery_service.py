@@ -63,7 +63,7 @@ def _write_profile(layout: VaultLayout, name: str, body: str) -> None:
 
 def test_user_none_when_no_profile(tmp_path: Path) -> None:
     layout, *_ = _setup(tmp_path)
-    section = discovery.user_section(layout)
+    section = discovery.user_section(layout, {})
     assert section.text is None
     assert section.source is None
 
@@ -71,7 +71,7 @@ def test_user_none_when_no_profile(tmp_path: Path) -> None:
 def test_user_falls_back_to_kernel(tmp_path: Path) -> None:
     layout, *_ = _setup(tmp_path)
     _write_profile(layout, "me.md", "I am Robin, an architect.")
-    section = discovery.user_section(layout)
+    section = discovery.user_section(layout, {})
     assert section.source == "me.md"
     assert "Robin" in (section.text or "")
 
@@ -80,7 +80,7 @@ def test_user_prefers_real_distilled_overlay(tmp_path: Path) -> None:
     layout, *_ = _setup(tmp_path)
     _write_profile(layout, "me.md", "kernel body")
     _write_profile(layout, "me.distilled.md", "Distilled: Robin, architect, builds a2kit and Kay.")
-    section = discovery.user_section(layout)
+    section = discovery.user_section(layout, {})
     assert section.source == "me.distilled.md"
     assert "Distilled" in (section.text or "")
 
@@ -90,7 +90,7 @@ def test_user_stub_distilled_falls_back_to_kernel(tmp_path: Path) -> None:
     _write_profile(layout, "me.md", "kernel body")
     # a near-empty / comment-only distilled file is a stub
     (layout.vault_root / "Profile" / "me.distilled.md").write_text("---\ntype: profile\n---\n<!-- regen pending -->\n", encoding="utf-8")
-    section = discovery.user_section(layout)
+    section = discovery.user_section(layout, {})
     assert section.source == "me.md"
 
 

@@ -115,7 +115,33 @@ def validate_type_definition(raw: dict[str, Any]) -> list[str]:
     for err in sorted(_META_VALIDATOR.iter_errors(raw), key=_error_path):
         loc = ".".join(_error_path(err)) or "<root>"
         reasons.append(f"{loc}:{err.message}")
+    reasons.extend(_reserved_field_reasons(raw))
     return reasons
 
 
-__all__ = ["META_SCHEMA", "validate_type_definition"]
+#: Frontmatter field names an entity type may not declare. ``body`` is the entity's one
+#: unstructured-content field, and ``EntityType.body`` already holds a POLICY for it
+#: (optional | expected | none | derived). A frontmatter field of the same name would give
+#: one entity two bodies, with nothing deciding which one a reader gets.
+RESERVED_FIELD_NAMES: frozenset[str] = frozenset({"body"})
+
+
+def _reserved_field_reasons(raw: dict[str, Any]) -> list[str]:
+    """Reasons for any declared field whose name a2kay reserves.
+
+    Expressed here rather than in the JSON meta-schema because the reservation is about
+    what the WORD means to a2kay, not about the shape of the document — JSON Schema would
+    state it as a `not`/`propertyNames` clause whose error message says nothing useful.
+    """
+    fields = raw.get("fields")
+    if not isinstance(fields, list):
+        return []
+    reasons: list[str] = []
+    for i, item in enumerate(fields):
+        name = item.get("name") if isinstance(item, dict) else None
+        if isinstance(name, str) and name in RESERVED_FIELD_NAMES:
+            reasons.append(f"fields.{i}.name:'{name}' is a reserved name — it is the entity's body, not a frontmatter field")
+    return reasons
+
+
+__all__ = ["META_SCHEMA", "RESERVED_FIELD_NAMES", "validate_type_definition"]

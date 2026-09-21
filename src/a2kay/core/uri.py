@@ -34,6 +34,19 @@ class EntityURI:
         return f"{SCHEME}://entity/{self.type}/{self.id}"
 
 
+def ref(type_: str, id_: object) -> EntityURI:
+    """The canonical address of ``(type, id)`` — the one way to name an entity.
+
+    Canonicalizes the id on construction (ADR 0032), so a padded ``0042`` and a bare
+    ``42`` name the same entity from the moment the value enters a2kay. Four sites each
+    used to remember :func:`canonical_id` separately, and one of them did not: ``create``
+    built its result uri from the raw value, so a ``{n:04}`` type returned a uri naming a
+    node the graph did not contain — and the graph half of create's own id-collision
+    guard could therefore never fire.
+    """
+    return EntityURI(type=type_, id=canonical_id(id_))
+
+
 def build(type_: str, id_: str) -> EntityURI:
     """Construct an entity URI; raises ``URIError`` on bad inputs."""
     candidate = f"{SCHEME}://entity/{type_}/{id_}"

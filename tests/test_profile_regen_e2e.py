@@ -84,7 +84,7 @@ def test_profile_regen_fires_via_schedule_and_trigger_and_writes_the_overlay(tmp
                 assert "DISTILLED OVERLAY" in overlay.read_text(encoding="utf-8")
 
                 # discovery now reads the real overlay, not the kernel.
-                user = discovery.user_section(layout)
+                user = discovery.user_section(layout, components.ontology.schemas)
                 assert user.source == "me.distilled.md"
                 assert "DISTILLED OVERLAY" in (user.text or "")
 

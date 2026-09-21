@@ -13,6 +13,10 @@ Redaction rules (default + per-verb opt-in):
   to extend the drop list.
 - Filenames, types, ids, and slugs are kept (the spec calls them out as safe).
 
+It lives in ``services`` rather than ``core`` because it constructs an ``AuditEntry``
+and writes it to the ``AuditStore``: it is a service that happens to be spelled as a
+decorator, and while it sat in ``core`` it was the substrate importing a store.
+
 Latency is measured around the wrapped function call. Result is:
 - ``ok``                — function returned normally
 - ``warn:<class_name>`` — function returned a ValidationResult with warnings

@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast, runtime_checkable
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from a2kay.core.frontmatter_io import Document
+    from a2kay.core.entity import Entity
     from a2kay.services.graph_store import GraphStore
 
 
@@ -28,17 +28,18 @@ if TYPE_CHECKING:
 class EnrichContext:
     """The read-only view handed to every enricher (surface-hardening D5).
 
-    Carries what an enricher may read — the already-read entity ``doc`` (frontmatter
-    + body), the ``graph`` store for read-only lookups, and the entity's identity —
-    and deliberately **no writer**. Frozen so an enricher cannot mutate the context
-    itself. Purity is by construction: there is no write path to reach from here.
+    Carries what an enricher may read — the already-read :class:`~a2kay.core.entity.Entity`
+    and the ``graph`` store for read-only lookups — and deliberately **no writer**. Frozen
+    so an enricher cannot mutate the context itself. Purity is by construction: there is
+    no write path to reach from here.
+
+    It used to carry ``type_``, ``id_``, ``uri`` and a ``Document`` as four loose fields,
+    which is the entity spelled out one field at a time. ``Entity`` carries all four, so
+    an enricher reads one thing and the read verb passes one thing.
     """
 
-    type_: str
-    id_: str
-    doc: Document
+    entity: Entity
     graph: GraphStore
-    uri: str
 
 
 @runtime_checkable
@@ -61,7 +62,7 @@ def run_enrichers(ctx: EnrichContext, enrichers: list[Enricher]) -> dict[str, An
     ``meta`` envelope (later enrichers win on a key collision). Pure: reads the
     context, writes nothing. Returns ``{}`` when nothing contributes.
     """
-    present = set(ctx.doc.frontmatter)
+    present = set(ctx.entity.frontmatter)
     meta: dict[str, Any] = {}
     for enricher in enrichers:
         if present.intersection(enricher.fields):
@@ -81,7 +82,7 @@ class _AttachmentsEnricher:
     fields: tuple[str, ...] = ("attachments",)
 
     def enrich(self, ctx: EnrichContext) -> dict[str, Any]:
-        entries: Sequence[object] = ctx.doc.frontmatter.get("attachments") or []
+        entries: Sequence[object] = ctx.entity.frontmatter.get("attachments") or []
         names = [str(cast("dict[str, object]", e).get("name")) for e in entries if isinstance(e, dict) and e.get("name")]
         return {"attachments": {"count": len(names), "has_raw": bool(names), "names": names}}
 
@@ -102,7 +103,7 @@ class _ProjectionEnricher:
     fields: tuple[str, ...] = ("projection_status",)
 
     def enrich(self, ctx: EnrichContext) -> dict[str, Any]:
-        fm = ctx.doc.frontmatter
+        fm = ctx.entity.frontmatter
         status = fm.get("projection_status")
         out: dict[str, Any] = {"status": str(status) if status is not None else None}
         block = fm.get("projection")

@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from a2kay.core.config_home import migrate_legacy_config
 from a2kay.core.layout import VaultLayout
-from a2kay.services.ontology_store import migrate_legacy_config
 
 if TYPE_CHECKING:
     from pathlib import Path

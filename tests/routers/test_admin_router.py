@@ -6,11 +6,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.audit_middleware import AuditEmitter
 from a2kay.core.events import ChangeEvent, ChangeEventBus
 from a2kay.core.typed_errors import NotFoundError
 from a2kay.routers.admin import AdminRouter
 from a2kay.routers.entity import EntityRouter
+from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
 from a2kay.services.validation import ValidationService
 from tests._helpers import run

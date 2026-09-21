@@ -1,8 +1,10 @@
-"""GraphRouter — read-only queries over the derived graph index.
+"""GraphRouter — the MCP verbs over :class:`~a2kay.services.retrieval.Retrieval`.
 
-All verbs read the DuckDB sidecar; none mutate the vault. Broken-ref diagnosis
-is enriched with RapidFuzz suggestions (the only place fuzzy matching lives —
-the resolver layer stays exact-id per ADR 0006).
+All verbs read the derived index; none mutate the vault, and none open a file. The router
+knows the wire — which arguments an agent may send and what shape comes back — while the
+query itself, its keyset cursor, and the RapidFuzz suggestion pass on broken refs belong
+to ``Retrieval``. Fuzzy matching lives there and only there; the resolver layer stays
+exact-id per ADR 0006.
 """
 
 from __future__ import annotations
@@ -11,16 +13,22 @@ from typing import TYPE_CHECKING, Annotated, Any
 
 from page_tsv import Page
 from pydantic import Field
-from rapidfuzz import fuzz, process
 
-from a2kay.core import cursor as cursor_codec
-from a2kay.core.audit_middleware import audited
 from a2kay.core.inbox import INBOX_KIND, UNLINKED, unlinked_inbox_files
-from a2kay.core.uri import STATEMENT_TYPE, EntityURI, canonical_id
+from a2kay.core.uri import STATEMENT_TYPE
 from a2kay.routers import _base as verb
-from a2kay.routers.entity import EntitySummary
-from a2kay.routers.responses import BrokenRefRow, MentionClusterRow, SchemaFindingRow, ValidateVaultReport, WalkEdge, WalkResult
+from a2kay.services.audit_middleware import audited
 from a2kay.services.graph_indexer import id_mismatches, type_mismatches
+from a2kay.services.retrieval import Retrieval
+from a2kay.wire.models import (
+    BrokenRefRow,
+    EntitySummary,
+    MentionClusterRow,
+    SchemaFindingRow,
+    ValidateVaultReport,
+    WalkEdge,
+    WalkResult,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -45,11 +53,19 @@ _SPOKE: tuple[str, ...] = ("cli", "api")
 class GraphRouter(verb.Router):
     slug = "graph"
 
-    def __init__(self, *, graph: GraphStore, validation: ValidationService, vault: Path) -> None:
+    def __init__(
+        self,
+        *,
+        graph: GraphStore,
+        validation: ValidationService,
+        vault: Path,
+        retrieval: Retrieval | None = None,
+    ) -> None:
         super().__init__()
         self._graph = graph
         self._validation = validation
         self._vault = vault
+        self._retrieval = retrieval or Retrieval(graph=graph)
 
     @verb.list_("source_uri", "edge_type", "origin", surfaces=_SPOKE)
     @audited("graph.backlinks")
@@ -65,21 +81,7 @@ class GraphRouter(verb.Router):
     @verb.list_("source_uri", "link_text", "reason", "suggested_targets", surfaces=_SPOKE)
     @audited("graph.broken_refs")
     async def broken_refs(self) -> list[dict[str, Any]]:
-        nodes = self._graph.all_nodes()
-        choices = {n.uri: (n.title or n.id) for n in nodes}
-        out: list[dict[str, Any]] = []
-        for edge in self._graph.broken_refs():
-            link_text = edge.target_name_text or ""
-            suggestions = _fuzzy_suggest(link_text, choices)
-            out.append(
-                {
-                    "source_uri": edge.source_uri,
-                    "link_text": link_text,
-                    "reason": "not_found",
-                    "suggested_targets": suggestions,
-                },
-            )
-        return out
+        return self._retrieval.broken_refs()
 
     @verb.list_("source_uri", "type", "id", "title", "path", surfaces=_CLI)
     @audited("graph.contains")
@@ -191,25 +193,16 @@ class GraphRouter(verb.Router):
         nested inside a stage is reachable from the top project/research. Pass
         ``transitive=False`` for direct children only.
         """
-        parent_uri = _ref_to_uri(parent)
-        backlinks_uri = _ref_to_uri(backlinks_of)
-        outgoing_uri = _ref_to_uri(outgoing_of)
-        # Fetch one extra row to decide whether a next page exists.
-        nodes = self._graph.query_nodes(
+        return self._retrieval.page(
             type_=type_,
-            parent_uri=parent_uri,
-            backlinks_of=backlinks_uri,
-            outgoing_of=outgoing_uri,
+            parent=parent,
+            backlinks_of=backlinks_of,
+            outgoing_of=outgoing_of,
             where=where,
+            limit=limit,
+            cursor=cursor,
             transitive=transitive,
-            limit=limit + 1,
-            after_uri=cursor_codec.decode(cursor),
         )
-        has_more = len(nodes) > limit
-        window = nodes[:limit]
-        items = [EntitySummary(uri=n.uri, type=n.type, id=n.id, title=n.title, path=n.path or "") for n in window]
-        next_cursor = cursor_codec.encode(window[-1].uri) if has_more and window else None
-        return Page(items=items, next_cursor=next_cursor)
 
     @verb.read()
     @audited("graph.validate_vault")
@@ -286,32 +279,6 @@ class GraphRouter(verb.Router):
         return [{"uri": u} for u in self._graph.pending()]
 
     tools = (query, validate_vault, backlinks, broken_refs, contains, contained_in, walk, mention_clusters, pending)
-
-
-def _ref_to_uri(ref: str | None) -> str | None:
-    """Resolve a ``type/id`` entity ref to its canonical node URI, or ``None``.
-
-    Mirrors how the graph verbs build ``kay://entity/{type}/{id}`` URIs, but the id
-    is canonicalized (padding-insensitive) so ``project/0136`` and ``project/136``
-    both bind the same node. A ref lacking a ``type/id`` shape raises ``URIError``
-    from :func:`EntityURI`, surfacing as an input error.
-    """
-    if ref is None:
-        return None
-    type_, _, id_ = ref.partition("/")
-    return str(EntityURI(type=type_, id=canonical_id(id_)))
-
-
-def _fuzzy_suggest(link_text: str, choices: dict[str, str]) -> list[dict[str, Any]]:
-    if not link_text or not choices:
-        return []
-    # rapidfuzz ships `WRatio` as an overloaded function, and its own `_Scorer`
-    # protocol accepts only a plain callable — no checker can match an overload set
-    # against it. The call is rapidfuzz's documented shape; covered by the router tests.
-    matches = process.extract(  # pyrefly: ignore[no-matching-overload]
-        link_text, choices, scorer=fuzz.WRatio, limit=_SUGGEST_LIMIT
-    )
-    return [{"uri": uri, "score": round(score / 100.0, 3)} for _label, score, uri in matches if score >= _SUGGEST_CUTOFF]
 
 
 __all__ = ["GraphRouter"]

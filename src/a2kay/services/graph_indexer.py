@@ -47,7 +47,7 @@ from any_markdown import Markdown
 from lean_wire import is_empty
 
 from a2kay.core import file_pattern as fp
-from a2kay.core import frontmatter_io, version
+from a2kay.core import frontmatter_io, vault_paths, version
 from a2kay.core.basis import KNOWN_STRENGTHS
 from a2kay.core.coerce import opt_str, str_seq
 from a2kay.core.uri import STATEMENT_TYPE, EntityURI, canonical_id
@@ -93,24 +93,14 @@ def _iter_md_files(vault: Path, paths: Collection[str] | None = None) -> Iterabl
     """
     candidates = (vault / rel for rel in sorted(paths)) if paths is not None else vault.rglob("*.md")
     for path in candidates:
-        if not path.is_file() or path.suffix != ".md":
+        if not path.is_file():
             continue
-        rel = path.relative_to(vault)
-        # Dot-dirs are config/scaffolding, never vault content: skip `.a2kay/`
-        # (portable config, templates, prompt), `.git/`, etc.
-        if any(part.startswith(".") for part in rel.parts[:-1]):
-            continue
-        # Distilled overlays (ADR 0016) are agent-regenerated views, never
-        # entities: skip any `*.distilled.md` so they make no nodes or edges.
-        if path.name.endswith(".distilled.md"):
-            continue
-        # Top-level `Archive/` (D7, vault-layout) is retained-but-never-indexed: content
-        # placed there stays in the working tree/git but is excluded from every derived
-        # index. Keys on the FIRST path segment only, so a folder legitimately named
-        # `archive` deeper in the tree (e.g. `Researches/159/archive/`) is unaffected.
-        if rel.parts[0] == "Archive":
-            continue
-        yield path
+        # One predicate, stated in `core/vault_paths`: markdown, not a derived overlay
+        # (ADR 0016), not a2kay's own config tree, not retained-but-excluded `Archive/`
+        # (vault-layout D7). Four other modules ask the same question; they used to each
+        # answer it their own way, which is how the three rules drifted apart.
+        if vault_paths.is_indexable(path.relative_to(vault)):
+            yield path
 
 
 def iter_indexable(vault: Path) -> Iterable[Path]:

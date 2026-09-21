@@ -21,8 +21,9 @@ import pytest
 
 from a2kay.core.attachments import WIRE_BYTES_LIMIT
 from a2kay.core.typed_errors import NoAttachmentError, ValidationError
-from a2kay.routers._entity_attachments import _MAX_ATTACHMENT_BYTES
+from a2kay.core.uri import ref as entity_ref
 from a2kay.routers.entity import EntityRouter
+from a2kay.services.entity_attachments import _MAX_ATTACHMENT_BYTES
 from a2kay.services.validation import ValidationService
 from tests._helpers import run
 from tests.conftest import build_vault
@@ -239,15 +240,15 @@ def test_download_format_link_returns_resource_link(tmp_path: Path) -> None:
     assert out.bytes == b""
 
 
-# --- Group 5: _attach upserts by name (attachment-ingestion §7) -------------
+# --- Group 5: attach upserts by name (attachment-ingestion §7) --------------
 #
-# `_attach` is the internal byte sink every ingress feeds; these drive it directly
-# rather than through a verb, because the upsert is `_attach`'s own contract and
-# must hold no matter which ingress (file_path, adopt-sweep) called it.
+# `EntityStore.attach` is the byte sink every ingress feeds; these drive it directly
+# rather than through a verb, because the upsert is the store's own contract and must
+# hold no matter which ingress (file_path, adopt-sweep) called it.
 
 
-def _entity_path(router: EntityRouter, type_: str, id_: str) -> Path:
-    return router._existing_path(type_, id_)
+def _attach(router: EntityRouter, type_: str, id_: str, *, data: bytes, name: str, role: str) -> None:
+    router._store.attach(entity_ref(type_, id_), data=data, name=name, media_type=None, role=role)
 
 
 def test_attaching_the_same_name_twice_upserts(tmp_path: Path) -> None:
@@ -258,10 +259,9 @@ def test_attaching_the_same_name_twice_upserts(tmp_path: Path) -> None:
     """
     router, layout = _setup(tmp_path)
     run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    path = _entity_path(router, "project", "136")
 
-    router._attach(path, file=b"V1", attachment_name="report.pdf", media_type=None, role="supporting")
-    router._attach(path, file=b"VERSION-2", attachment_name="report.pdf", media_type=None, role="source")
+    _attach(router, "project", "136", data=b"V1", name="report.pdf", role="supporting")
+    _attach(router, "project", "136", data=b"VERSION-2", name="report.pdf", role="source")
 
     atts = _read_fm(router, "project", "136")["attachments"]
     assert len(atts) == 1, f"expected one entry after upsert, got {[a['name'] for a in atts]}"
@@ -286,9 +286,8 @@ def test_repeated_ingestion_of_one_file_is_idempotent(tmp_path: Path) -> None:
     """
     router, layout = _setup(tmp_path)
     run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    path = _entity_path(router, "project", "136")
     for _ in range(3):
-        router._attach(path, file=b"SAME", attachment_name="scan.png", media_type=None, role="supporting")
+        _attach(router, "project", "136", data=b"SAME", name="scan.png", role="supporting")
 
     atts = _read_fm(router, "project", "136")["attachments"]
     assert len(atts) == 1
@@ -300,10 +299,9 @@ def test_repeated_ingestion_of_one_file_is_idempotent(tmp_path: Path) -> None:
 def test_upsert_preserves_the_order_of_other_attachments(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
     run(router.create(type_="project", id_="c1", slug="call", frontmatter={"title": "Call"}))
-    path = _entity_path(router, "project", "c1")
-    router._attach(path, file=b"A", attachment_name="mic.wav", media_type=None, role="supporting")
-    router._attach(path, file=b"BB", attachment_name="system.wav", media_type=None, role="supporting")
-    router._attach(path, file=b"CCC", attachment_name="mic.wav", media_type=None, role="supporting")
+    _attach(router, "project", "c1", data=b"A", name="mic.wav", role="supporting")
+    _attach(router, "project", "c1", data=b"BB", name="system.wav", role="supporting")
+    _attach(router, "project", "c1", data=b"CCC", name="mic.wav", role="supporting")
 
     atts = _read_fm(router, "project", "c1")["attachments"]
     assert [a["name"] for a in atts] == ["mic.wav", "system.wav"], "upsert must not reorder"

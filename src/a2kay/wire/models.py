@@ -1,7 +1,14 @@
-"""Pydantic response models for router verbs.
+"""The wire contract: what a verb returns, named once.
 
-Typed returns give MCP clients richer tool-output schemas than raw dicts. Models
-live here, shared across routers, so each router module stays focused on verbs.
+Typed returns give MCP clients richer tool-output schemas than raw dicts. These models
+live BELOW the verb layer, not beside it, because more than the routers have to name
+the shape a verb returns: the job runtime declares them to rehydrate a subprocess
+result, and `services/discovery.py` and `services/sync.py` build them directly. While
+they lived in `routers/`, a service could only name a verb's return type by importing
+the verb — six upward imports for models that depend on nothing but pydantic.
+
+Nothing here imports an a2kay module at all — pydantic and typing only. That is what
+lets `services` name a verb's return type without depending on verbs; keep it that way.
 
 The two ``frontmatter`` fields carry arbitrary vault YAML — their ``dict[str, Any]``
 looseness is the contract (same justification as ``frontmatter_io.Document``);
@@ -89,6 +96,16 @@ class TypeValidation(BaseModel):
 # --- entity -----------------------------------------------------------------
 
 
+class EntitySummary(BaseModel):
+    """Scalar row for ``entity.list`` and ``graph.query`` — opts items into page-tsv encoding."""
+
+    uri: str
+    type: str
+    id: str
+    title: str | None = None
+    path: str
+
+
 class EntityRead(BaseModel):
     uri: str
     type: str
@@ -118,9 +135,18 @@ class CreateResult(BaseModel):
 
 
 class WriteResult(BaseModel):
+    """What a write returns. ``changed`` is part of the contract, not a convenience.
+
+    An agent re-sending content it already sent is ordinary, and without this flag it is
+    indistinguishable from a real edit — the caller cannot tell whether its write did
+    anything, so neither can anything it reports to. A returned handle that cannot say
+    whether it changed something is incomplete (AGENTS.md §2).
+    """
+
     uri: str
     path: str
     version: str
+    changed: bool = True
     warnings: list[str] = []
 
 
@@ -413,7 +439,10 @@ class UserSection(BaseModel):
     """Who the user is, from the profile kernel (+ distilled overlay when real)."""
 
     text: str | None = None
-    source: str | None = None  # "me.distilled.md" | "me.md" | None
+    # The FILENAME the text came from — the regenerated overlay when it has one, else
+    # the hand-written kernel. A name, not a path: which file it is, is the ontology's
+    # answer, and the reader only needs to know which of the two it got.
+    source: str | None = None
 
 
 class RecentEntity(BaseModel):

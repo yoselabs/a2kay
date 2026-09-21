@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any, TypeVar
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from a2kay.core.audit_middleware import AuditEmitter
+    from a2kay.services.audit_middleware import AuditEmitter
 
 #: Attribute the decorators stamp on a verb; the sole seam `verb_derivation` reads.
 VERB_MARKER_ATTR = "_a2kay_verb"

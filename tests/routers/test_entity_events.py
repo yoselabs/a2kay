@@ -90,3 +90,25 @@ def test_no_bus_is_a_noop(tmp_path: Path) -> None:
     # No events bus wired → create still succeeds.
     result = run(router.create(type_="project", id_="1", slug="p1", frontmatter={"title": "P1"}))
     assert result.uri == "kay://entity/project/1"
+
+
+def test_an_unchanged_update_publishes_nothing_and_reports_no_change(tmp_path: Path) -> None:
+    """An agent re-sending its own output is not an edit.
+
+    Before the store, an identical `entity.update` rewrote the file, re-derived every
+    index and published an `updated` event — which a job trigger could fire on, letting a
+    regen job re-run on content it had just written itself. The verb also had no way to
+    tell its caller that nothing happened.
+    """
+    router, seen = _router(tmp_path)
+    run(router.create(type_="project", id_="1", slug="p1", frontmatter={"title": "P1"}))
+    seen.clear()
+    first = run(router.update(type_="project", id_="1", frontmatter={"status": "open"}))
+    assert first.changed is True
+    assert [e.op for e in seen] == ["updated"]
+
+    seen.clear()
+    again = run(router.update(type_="project", id_="1", frontmatter={"status": "open"}))
+    assert again.changed is False
+    assert seen == []
+    assert again.version == first.version, "an unchanged write must not bump the version"

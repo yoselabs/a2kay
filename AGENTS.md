@@ -63,7 +63,7 @@ deferral.
   (`docs/design/primitive-shelf.md`): if the pattern is already listed, increment
   its sighting count instead of writing a second copy (rule of three).
 
-The five below are code rules, not process. Each is written down because the linter
+The six below are code rules, not process. Each is written down because the linter
 that would have caught it is deliberately off, or because no linter expresses it —
 so it is on you. Each names the defect that put it here.
 
@@ -112,6 +112,17 @@ so it is on you. Each names the defect that put it here.
   The exception worth naming: a projection to a *different* contract for a *different*
   reader is not a codec. `routers/ontology._describe` stays hand-written because the
   shape it builds is deliberately not the file's.
+- **Each layer returns the abstraction built for its own consumers.** Not the one it
+  happens to hold. `EntityStore` holds a `frontmatter_io.Document` — that is
+  `frontmatter_io`'s abstraction, and it carries ruamel comment attachments a pydantic
+  model cannot — and returns an `Entity`, which is the domain's. The read enrichers used
+  to take `type_`, `id_`, `uri` and a `Document` as four loose arguments, which is an
+  entity spelled out one field at a time; they now take one `Entity`.
+  This is what makes a layer worth having: a caller learns the abstraction, not the
+  storage. It is also the test for whether a boundary is real — if a module returns the
+  thing it was handed, nothing happens at that boundary and the module is a pass-through.
+  The corollary above still holds: a projection to a *different* contract for a
+  *different* reader is not a codec, and `EntityRead` on the wire is not `Entity`.
 
 ## §3. The shelf — shared micro-software you consume
 

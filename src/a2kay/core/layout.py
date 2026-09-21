@@ -14,8 +14,11 @@ Two homes, deliberately split:
   machine-local secret (tokens).
 
 A fresh vault is also made git-ready: ``.gitignore`` + ``.gitattributes`` are
-written so ``git init`` works out of the box. v0.1 is bring-your-own-git — we
-write these files but run no git commands.
+written so ``git init`` works out of the box. Writing them is all this module does
+with git — but a2kay as a whole is not bring-your-own-git: ``services/sync.py``
+commits, pulls, resolves merge stages and pushes. That path is opt-in and reached
+only through ``admin.synchronize``; ``A2KAY_SYNC_MODE`` decides whether it runs, and
+defaults to ``off``.
 
 Every path a2kay touches resolves through a ``VaultLayout`` so the split is
 enforced by construction, never duplicated per call site.
@@ -26,7 +29,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from a2kay.services.ontology_store import default_config_root, migrate_legacy_config
+from a2kay.core import vault_paths
+from a2kay.core.config_home import default_config_root, migrate_legacy_config
 
 # Derived/machine-local artifacts that must never be committed to the vault.
 _GITIGNORE_CONTENT = """\
@@ -111,7 +115,7 @@ class VaultLayout:
     @property
     def context_distilled_path(self) -> Path:
         """Distilled active-context overlay surfaced by `meta.intro` (ADR 0015/0016)."""
-        return self.dot_a2kay / "context.distilled.md"
+        return self.dot_a2kay / ("context" + vault_paths.DERIVED_SUFFIX)
 
     @property
     def constitution_path(self) -> Path:
@@ -228,7 +232,8 @@ class VaultLayout:
     def ensure_git_files(self) -> list[str]:
         """Write ``.gitignore`` + ``.gitattributes`` into the vault if absent.
 
-        v0.1 runs no git commands — it only makes the vault git-ready.
+        Makes the vault git-ready; runs no git commands itself. The commands live in
+        ``services/sync.py``, behind ``A2KAY_SYNC_MODE`` (default ``off``).
         """
         written: list[str] = []
         if not self.gitignore_path.exists():

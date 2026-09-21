@@ -19,9 +19,9 @@ from typing import TYPE_CHECKING, Any
 
 from a2kay.bootstrap.install import install_bootstrap
 from a2kay.bootstrap.jobs import extract_shared_sources
-from a2kay.core.audit_middleware import AuditEmitter
 from a2kay.core.layout import VaultLayout
 from a2kay.routers.entity import EntityRouter
+from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.jobs.ctx import JobContext

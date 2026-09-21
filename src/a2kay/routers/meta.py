@@ -17,12 +17,12 @@ from importlib.metadata import version as _pkg_version
 from typing import TYPE_CHECKING
 
 from a2kay.core import frontmatter_io, version
-from a2kay.core.audit_middleware import audited
 from a2kay.core.frontmatter_io import Document
 from a2kay.core.write_guard import serialized_write
 from a2kay.routers import _base as verb
-from a2kay.routers.responses import ContextOverlayResult, FeedbackResult, IntroResult, ProfileSuggestResult
 from a2kay.services import discovery
+from a2kay.services.audit_middleware import audited
+from a2kay.wire.models import ContextOverlayResult, FeedbackResult, IntroResult, ProfileSuggestResult
 
 if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
@@ -118,7 +118,7 @@ class MetaRouter(verb.Router):
         if "copilot" in wanted:
             result.copilot = discovery.copilot_section(self._layout, detail=detail)
         if "user" in wanted:
-            result.user = discovery.user_section(self._layout, detail=detail)
+            result.user = discovery.user_section(self._layout, self._ontology.schemas, detail=detail)
         if "memory" in wanted:
             result.memory = discovery.memory_section(self._layout, self._graph, max_entities=cap, detail=detail)
         if "skills" in wanted:
@@ -146,7 +146,7 @@ class MetaRouter(verb.Router):
     @verb.read(surfaces=_CLI)
     @audited("meta.suggest_profile")
     async def suggest_profile(self) -> ProfileSuggestResult:
-        """Propose an update to your profile kernel (`Profile/me.md`) from observed activity.
+        """Propose an update to your profile kernel from observed activity.
 
         Returns a NON-MUTATING proposal packet: your current full kernel, the
         entities projecting your identity (backlinks), recent activity, and a
@@ -156,7 +156,7 @@ class MetaRouter(verb.Router):
         mutates the kernel — the overlay (`me.distilled.md`) is auto-regenerated;
         the kernel stays human-gated (ADR 0016).
         """
-        return discovery.profile_suggestion(self._layout, self._graph)
+        return discovery.profile_suggestion(self._layout, self._graph, self._ontology.schemas)
 
     @verb.write(surfaces=_SPOKE)
     @audited("meta.write_context_overlay")

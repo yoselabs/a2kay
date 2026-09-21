@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import a2kay.core.audit_middleware as audit_mw
+import a2kay.services.audit_middleware as audit_mw
 import a2kay.services.audit_store as audit_store_mod
 from a2kay.services.audit_store import SCHEMA_VERSION, AuditEntry, AuditStore
 

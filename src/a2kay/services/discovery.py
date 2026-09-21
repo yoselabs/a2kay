@@ -16,11 +16,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.core import constitution as constitution_svc
-from a2kay.core import frontmatter_io
+from a2kay.core import frontmatter_io, vault_paths
 from a2kay.core import uri as kay_uri
 from a2kay.core.inbox import unlinked_inbox_files
 from a2kay.core.schema import format_cardinality
-from a2kay.routers.responses import (
+from a2kay.services import sync as sync_svc
+from a2kay.services.ontology_store import profile_kernel_path
+from a2kay.wire.models import (
     ConstitutionSection,
     CopilotSection,
     EvidenceProposalLine,
@@ -42,7 +44,6 @@ from a2kay.routers.responses import (
     VerificationSection,
     WhereLine,
 )
-from a2kay.services import sync as sync_svc
 
 _SYNC_NUDGE_THRESHOLD = 5
 
@@ -50,6 +51,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.core.layout import VaultLayout
+    from a2kay.core.schema import EntityType
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.ontology_store import OntologyStore
 
@@ -100,16 +102,22 @@ def copilot_section(layout: VaultLayout, *, detail: bool = False) -> CopilotSect
     return CopilotSection(text=_truncate(path.read_text(encoding="utf-8"), detail=detail))
 
 
-def user_section(layout: VaultLayout, *, detail: bool = False) -> UserSection:
-    profile_dir = layout.vault_root / "Profile"
-    distilled = profile_dir / "me.distilled.md"
-    kernel = profile_dir / "me.md"
+def user_section(layout: VaultLayout, schemas: dict[str, EntityType], *, detail: bool = False) -> UserSection:
+    """The identity kernel's body, preferring its regenerated overlay.
+
+    Where the kernel lives is asked for, never spelled: `profile_kernel_path` reads the
+    `profile` kind's own `file_pattern`, and falls back to the declared default on a vault
+    whose pack does not register that kind.
+    """
+    rel = profile_kernel_path(schemas)
+    kernel = layout.vault_root / rel
+    distilled = layout.vault_root / vault_paths.derived_sibling(rel)
     if distilled.exists() and not _is_stub(distilled):
         doc = frontmatter_io.read(distilled)
-        return UserSection(text=_truncate(doc.body, detail=detail), source="me.distilled.md")
+        return UserSection(text=_truncate(doc.body, detail=detail), source=distilled.name)
     if kernel.exists():
         doc = frontmatter_io.read(kernel)
-        return UserSection(text=_truncate(doc.body, detail=detail), source="me.md")
+        return UserSection(text=_truncate(doc.body, detail=detail), source=kernel.name)
     return UserSection(text=None, source=None)
 
 
@@ -255,7 +263,9 @@ _SUGGEST_GUIDANCE_NO_KERNEL = (
 )
 
 
-def profile_suggestion(layout: VaultLayout, graph: GraphStore, *, max_backlinks: int = 10, max_recent: int = 5) -> ProfileSuggestResult:
+def profile_suggestion(
+    layout: VaultLayout, graph: GraphStore, schemas: dict[str, EntityType], *, max_backlinks: int = 10, max_recent: int = 5
+) -> ProfileSuggestResult:
     """Assemble the non-mutating profile-kernel-edit proposal packet (ADR 0016).
 
     Deterministic (no LLM): the current full kernel body plus identity signals —
@@ -263,7 +273,8 @@ def profile_suggestion(layout: VaultLayout, graph: GraphStore, *, max_backlinks:
     a staleness read. The agent drafts the edit and applies it via ``entity.update``;
     this never mutates the kernel. Degrades cleanly when the kernel is absent.
     """
-    kernel = layout.vault_root / "Profile" / "me.md"
+    kernel_rel = profile_kernel_path(schemas)
+    kernel = layout.vault_root / kernel_rel
     has_kernel = kernel.exists() and bool(frontmatter_io.read(kernel).body.strip())
     current_kernel = frontmatter_io.read(kernel).body if has_kernel else None
 
@@ -286,7 +297,7 @@ def profile_suggestion(layout: VaultLayout, graph: GraphStore, *, max_backlinks:
     type_counts = [TypeCount(type=k, count=c) for k, c in sorted(counts.items())]
 
     # Staleness: entities touched since the kernel was last hand-edited.
-    kernel_mtime = _path_mtime(layout.vault_root, "Profile/me.md")
+    kernel_mtime = _path_mtime(layout.vault_root, kernel_rel)
     touched_since = sum(1 for n in nodes if _path_mtime(layout.vault_root, n.path) > kernel_mtime)
     staleness = ProfileStaleness(
         entities_touched_since_kernel=touched_since,

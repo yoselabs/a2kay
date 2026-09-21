@@ -9,9 +9,9 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from a2kay.core.audit_middleware import AuditEmitter
 from a2kay.core.layout import VaultLayout
 from a2kay.routers.admin import AdminRouter
+from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
 from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.graph_store import GraphStore

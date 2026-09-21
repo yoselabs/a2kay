@@ -40,7 +40,7 @@ def test_validation_service_is_shared_across_routers(tmp_path: Path) -> None:
     c = build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
 
     assert isinstance(c.validation, ValidationService)
-    assert c.entity_router._validation is c.validation
+    assert c.entity_router._store._validation is c.validation
     assert c.graph_router._validation is c.validation
 
 

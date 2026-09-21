@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 
 from a2kay.app import build_components
 from a2kay.core import typed_errors as te
-from a2kay.core.audit_middleware import _result_label
+from a2kay.services.audit_middleware import _result_label
 from a2kay.services.jobs.ctx import (
     GraphFacade,
     JobContext,

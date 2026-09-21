@@ -3,8 +3,9 @@
 One agent-facing ``search`` verb: keyword (BM25) + semantic (vector cosine)
 fused by RRF, returning ranked chunks with graph-joinable ``node_uri`` plus
 ``file``/``line`` so a caller can find-then-read. The index lives in its own
-``search.duckdb`` (derived data); first call lazily builds it if empty so cold
-start stays fast. This is the 6th top-level router (≤6 cap).
+``search.duckdb`` (derived data); a cold index is built on first use — a decision that
+belongs to ``IndexSet``, reached through ``Retrieval``, so this is not a third place that
+knows how to build one. This is the 6th top-level router (≤6 cap).
 """
 
 from __future__ import annotations
@@ -13,13 +14,15 @@ from typing import TYPE_CHECKING
 
 from page_tsv import Page
 
-from a2kay.core.audit_middleware import audited
 from a2kay.routers import _base as verb
-from a2kay.routers.responses import SearchHit
-from a2kay.services.search import search as run_search
+from a2kay.services.audit_middleware import audited
+from a2kay.services.indexes import IndexSet
+from a2kay.services.retrieval import Retrieval
+from a2kay.wire.models import SearchHit
 
 if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
+    from a2kay.services.graph_store import GraphStore
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.services.search.index import SearchStore
 
@@ -27,11 +30,21 @@ if TYPE_CHECKING:
 class SearchRouter(verb.Router):
     slug = "search"
 
-    def __init__(self, *, layout: VaultLayout, ontology: OntologyStore, store: SearchStore) -> None:
+    def __init__(
+        self,
+        *,
+        layout: VaultLayout,
+        ontology: OntologyStore,
+        store: SearchStore,
+        graph: GraphStore,
+        retrieval: Retrieval | None = None,
+    ) -> None:
         super().__init__()
-        self._layout = layout
-        self._ontology = ontology
-        self._store = store
+        self._retrieval = retrieval or Retrieval(
+            graph=graph,
+            search=store,
+            indexes=IndexSet.of(layout.vault_root, ontology, graph, store),
+        )
 
     @verb.read(canonical_name_override="search")
     @audited("search.search")
@@ -43,9 +56,7 @@ class SearchRouter(verb.Router):
         graph (use ``graph.backlinks`` / ``entity.read`` to go deeper). ``scope``
         is reserved for subgraph-restricted search (best-effort in v0.1).
         """
-        if self._store.is_empty():
-            self._store.build(self._layout.vault_root, self._ontology.schemas)
-        hits = run_search(self._store, query, limit)
+        hits = self._retrieval.search(query, limit)
         items = [SearchHit(node_uri=h.node_uri, type=h.type, file=h.file, line=h.line, snippet=h.snippet, score=h.score) for h in hits]
         return Page(items=items, next_cursor=None)
 

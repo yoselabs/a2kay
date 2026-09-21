@@ -28,6 +28,7 @@ from ruamel.yaml import YAML
 
 from a2kay.core import file_pattern as fp
 from a2kay.core import frontmatter_io
+from a2kay.core.entity import Entity
 from a2kay.core.field_schema import field_schema, format_checker
 from a2kay.core.schema import CheckName, EntityType, Severity, infer_shape
 
@@ -37,7 +38,6 @@ if TYPE_CHECKING:
 
     from jsonschema.protocols import Validator
 
-    from a2kay.core.frontmatter_io import Document
 
 # What a kind PROMISES is enforced; what the vault has not caught up to is warned.
 # Everything here was "warn" until 2026-08-31, which made the ontology advisory:
@@ -196,37 +196,6 @@ class BrokenRef:
     position: int
     reason: BrokenRefReason
     suggested_targets: tuple[str, ...] = ()
-
-
-@dataclass(frozen=True)
-class Entity:
-    """The thing being validated, however it arrived.
-
-    a2kay's rows are markdown files, but the file is only one way to obtain one:
-    ``entity.create`` takes a frontmatter+body payload straight off the MCP wire
-    and validates it before anything is written. Both paths converge here, so
-    this is the unit — not a file, not a payload, and not three loose arguments.
-
-    ``uri`` is absent until the entity has been written, which is why it is the
-    one optional part: a create validates before it has an address. Replaces
-    three partial spellings — a loose ``(type, frontmatter, body)`` triple, an
-    ``EntityRef`` with no frontmatter, and a ``Document`` with no type.
-    """
-
-    type: str
-    frontmatter: dict[str, Any] = field(default_factory=dict)
-    body: str = ""
-    uri: str | None = None
-
-    @classmethod
-    def from_document(cls, type_: str, doc: Document, *, uri: str | None = None) -> Entity:
-        """The parsed file, plus the type the file itself could not tell you.
-
-        Parsing markdown yields frontmatter and body; which TYPE they are is a
-        question only the path and the schemas can answer, which is why
-        ``Document`` does not carry one and this is a separate step.
-        """
-        return cls(type=type_, frontmatter=doc.frontmatter, body=doc.body, uri=uri)
 
 
 class RefResolver(Protocol):

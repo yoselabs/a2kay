@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.core.audit_middleware import audited
+from a2kay.services.audit_middleware import audited
 from a2kay.services.entity_reader import read_entity_markdown
 from a2kay.services.ontology_store import require_type
 
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
     from fastmcp import FastMCP
 
-    from a2kay.core.audit_middleware import AuditEmitter
+    from a2kay.services.audit_middleware import AuditEmitter
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.ontology_store import OntologyStore
 

@@ -24,11 +24,11 @@ from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, TypeVar, cast
 from page_tsv import Page
 
 from a2kay.core.typed_errors import NoProviderError
-from a2kay.routers.entity import EntitySummary
-from a2kay.routers.responses import (
+from a2kay.wire.models import (
     CreateResult,
     DeleteResult,
     EntityRead,
+    EntitySummary,
     MoveResult,
     WriteResult,
 )
