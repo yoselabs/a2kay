@@ -57,7 +57,7 @@ from a2kay.services.graph_store import Edge, GraphStore, Node
 from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Sequence
+    from collections.abc import Callable, Collection, Iterable, Sequence
     from pathlib import Path
 
     from a2kay.core.schema import EntityType, RelationSpec
@@ -82,9 +82,18 @@ def _entity_uri(type_: str, id_: str) -> str:
     return str(EntityURI(type=type_, id=id_))
 
 
-def _iter_md_files(vault: Path) -> Iterable[Path]:
-    for path in vault.rglob("*.md"):
-        if not path.is_file():
+def _iter_md_files(vault: Path, paths: Collection[str] | None = None) -> Iterable[Path]:
+    """Every indexable `.md` under ``vault`` — or only ``paths`` when the caller knows.
+
+    ``paths`` are vault-relative. A caller that just wrote a file knows exactly which
+    one changed, and walking the whole vault to rediscover that is O(vault) disk reads
+    and frontmatter parses per O(1) edit. Every exclusion below still applies, so a
+    caller cannot smuggle an `Archive/` file or a distilled overlay into the index by
+    naming it.
+    """
+    candidates = (vault / rel for rel in sorted(paths)) if paths is not None else vault.rglob("*.md")
+    for path in candidates:
+        if not path.is_file() or path.suffix != ".md":
             continue
         rel = path.relative_to(vault)
         # Dot-dirs are config/scaffolding, never vault content: skip `.a2kay/`
@@ -229,6 +238,7 @@ def index_vault(
     store: GraphStore,
     *,
     changed_only: bool = False,
+    paths: Collection[str] | None = None,
 ) -> IndexStats:
     """Two-pass index of ``vault`` into ``store``.
 
@@ -247,7 +257,7 @@ def index_vault(
     nodes_upserted = 0
 
     discovered: list[tuple[str, dict[str, str], dict[str, Any], str, list[StatementSpec], dict[str, RelationSpec]]] = []
-    for path in _iter_md_files(vault):
+    for path in _iter_md_files(vault, paths):
         rel = str(path.relative_to(vault))
         try:
             doc = frontmatter_io.read(path)
@@ -393,12 +403,13 @@ def _bind_containment(store: GraphStore, schemas: dict[str, EntityType]) -> int:
     each and bind nothing.
     """
     container_types = [name for name, schema in schemas.items() if schema.effective_shape() == "container"]
-    if not container_types:
+    nestable_types = [name for name, schema in schemas.items() if "{parent_path}" in schema.file_pattern]
+    if not container_types or not nestable_types:
         return 0
     pairs: list[tuple[str, str]] = []
-    for uri, type_, rel in store.nodes_missing_containment():
+    for uri, type_, rel in store.nodes_missing_containment(nestable_types):
         schema = schemas.get(type_)
-        if schema is None or "{parent_path}" not in schema.file_pattern:
+        if schema is None:
             continue
         captures = fp.reverse_match(schema.file_pattern, rel)
         parent_path = (captures or {}).get("parent_path")

@@ -1,0 +1,61 @@
+"""A verb names every file it wrote, because indexing now believes it.
+
+``Index.apply(changed, removed)`` used to be a hint — the graph re-walked the whole
+vault and found its own changed set, so a caller that under-reported cost nothing
+but time. It is now a COMPLETE statement: the walk is scoped to those paths. A file
+written but not named is a file no index knows about, with no error anywhere.
+
+Two verbs write more than the file they were asked for, and both under-reported:
+
+- ``create`` auto-emits companions (a ``timeline`` beside every project).
+- ``move`` on a CONTAINER relocates the whole directory, so every descendant's
+  indexed path stops existing.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from a2kay.routers.entity import EntityRouter
+from a2kay.services.validation import ValidationService
+from tests._helpers import run
+from tests.conftest import build_vault
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from a2kay.services.graph_store import GraphStore
+
+
+def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphStore, Path]:
+    v = build_vault(tmp_path, pack="kernel")
+    validation = ValidationService(schemas=v.ontology.schemas, ref_resolver=v.graph)
+    entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
+    return entity, v.graph, v.layout.vault_root
+
+
+def test_create_indexes_the_companions_it_emitted(tmp_path: Path) -> None:
+    entity, graph, root = _setup(tmp_path)
+    out = run(entity.create(type_="project", id_="alpha", slug="alpha", frontmatter={"title": "Alpha"}))
+
+    assert out.emitted, "precondition: this type auto-emits a companion"
+    for rel in out.emitted:
+        assert (root / rel).exists(), rel
+        node = next((n for n in graph.all_nodes() if n.path == rel), None)
+        assert node is not None, f"{rel} was written and never indexed"
+
+
+def test_moving_a_container_reindexes_its_descendants(tmp_path: Path) -> None:
+    entity, graph, _root = _setup(tmp_path)
+    run(entity.create(type_="project", id_="alpha", slug="alpha", frontmatter={"title": "Alpha"}))
+    run(entity.create(type_="project", id_="beta", slug="beta", frontmatter={"title": "Beta"}))
+    run(entity.create(type_="stage", id_="poc", slug="poc", parent="project/alpha", frontmatter={"title": "PoC"}))
+    run(entity.create(type_="decision", id_="1", slug="pick", parent="stage/poc", frontmatter={"title": "Pick"}))
+
+    run(entity.move(type_="stage", id_="poc", new_parent="project/beta"))
+
+    stale = [n.path for n in graph.all_nodes() if n.path and n.path.startswith("Projects/alpha/stages/")]
+    assert stale == [], f"nodes still indexed at paths that no longer exist: {stale}"
+    decision = graph.get_node("kay://entity/decision/1")
+    assert decision is not None
+    assert decision.path == "Projects/beta/stages/poc/decisions/0001-pick.md", decision.path

@@ -54,10 +54,10 @@ class SchemaSource(Protocol):
 class Index(Protocol):
     """One read model derived from the vault.
 
-    ``changed`` and ``removed`` are vault-relative paths and describe what the
-    caller touched, never what the model must do about it: an implementation is
-    free to re-derive more (the graph re-scans by content hash and reads
-    ``changed`` only as a hint) but never less.
+    ``changed`` and ``removed`` are vault-relative paths, and they are a COMPLETE
+    statement of what moved — not a hint. A model may re-derive more, never less, and
+    anything it cannot scope stays whole-graph. A caller that does not know what
+    changed calls :meth:`rebuild` instead.
     """
 
     def apply(self, *, changed: Sequence[str] = (), removed: Sequence[str] = ()) -> None:
@@ -77,11 +77,7 @@ class GraphIndex:
         self._ontology = ontology
         self._store = store
 
-    def apply(self, *, changed: Sequence[str] = (), removed: Sequence[str] = ()) -> None:  # noqa: ARG002 — `changed` is a hint this model does not need
-        # `changed` is ignored on purpose: the graph finds its own changed set by
-        # comparing content hashes, so it re-derives exactly the entities that
-        # differ whether or not the caller knew which ones those were. Trusting the
-        # caller's list instead would miss an entity changed out of band.
+    def apply(self, *, changed: Sequence[str] = (), removed: Sequence[str] = ()) -> None:
         for node in self._store.nodes_at_paths(removed):
             self._store.delete_edges_from(node.uri)
             # Reified statement nodes are fileless and derived (reify-statements D7):
@@ -89,11 +85,20 @@ class GraphIndex:
             # delete path must prune them explicitly or they orphan.
             self._store.delete_derived_from(node.uri)
             self._store.delete_node(node.uri)
-        # Incremental (incremental-reindex): an entity byte-identical to what is
-        # indexed keeps its node AND its edges and is skipped. Re-deriving every
-        # entity's edges on every write was O(vault) per write, O(n^2) per batch, and
-        # the source of the DuckDB ART-index corruption seen in bulk writes.
-        index_vault(self._vault, self._ontology.schemas, self._store, changed_only=True)
+        # Scoped to what the caller touched: `changed` and `removed` are a COMPLETE
+        # statement of what moved, so re-walking the vault to rediscover it was
+        # O(vault) disk reads and frontmatter parses per O(1) edit. Every caller can
+        # make that statement — a verb knows the file it just wrote, and `reconcile`
+        # scans for divergence before calling. A caller that cannot must rebuild.
+        #
+        # Safe only because binding no longer rides the walk: `index_vault` resolves
+        # every pending row and every unbound containment across the WHOLE graph after
+        # it, so an entity that is not walked still gains the inbound links and the
+        # parent that the walked one now satisfies.
+        #
+        # `changed_only` still applies on top: an entity byte-identical to what is
+        # indexed keeps its node AND its edges and is skipped even when named.
+        index_vault(self._vault, self._ontology.schemas, self._store, changed_only=True, paths=[*changed, *removed])
 
     def rebuild(self) -> None:
         index_vault(self._vault, self._ontology.schemas, self._store)

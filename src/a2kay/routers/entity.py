@@ -321,7 +321,10 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
             self._mark_pending_if_projecting(path, schema, attachment_role=attachment_role)
 
         emitted = self._emit_companions(schema, parent_dir=path.parent)
-        self._refresh(changed=[str(path.relative_to(self._vault))])
+        # Every file this verb wrote, not just the one it was asked for: `_refresh`
+        # takes a COMPLETE statement of what moved, and a companion left out of it is
+        # a file on disk that no index knows about.
+        self._refresh(changed=[str(path.relative_to(self._vault)), *emitted])
         uri = self._uri(type_, resolved_id)
         self._publish_change(type_=type_, id_=resolved_id, uri=uri, op="created")
         return CreateResult(
@@ -481,6 +484,10 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
         new_path = self._path_for(schema, new_args)
 
         uri = self._uri(type_, id_)
+        is_container = schema.effective_shape() == "container"
+        old_descendants: list[str] = (
+            [str(p.relative_to(self._vault)) for p in sorted(old_path.parent.rglob("*.md"))] if is_container else []
+        )
         self._relocate(schema, old_path, new_path)
         # A move re-resolves the path, so the path-inferred type can change. Rewrite
         # the declared ``type:`` frontmatter to the new path-inferred type so the
@@ -488,7 +495,11 @@ class EntityRouter(AttachmentHelpers, EntityHelpers, verb.Router):
         # Path-inference stays authoritative (read/index derive from the path); this
         # only keeps the stored mirror in sync.
         self._rewrite_declared_type(new_path)
-        self._refresh(removed=[old_rel], changed=[str(new_path.relative_to(self._vault))])
+        # A container carries its whole directory (`_relocate` moves the folder), so
+        # every descendant's path changed too — naming only the container's own file
+        # would leave every child indexed at a path that no longer exists.
+        moved: list[str] = [str(p.relative_to(self._vault)) for p in sorted(new_path.parent.rglob("*.md"))] if is_container else []
+        self._refresh(removed=[old_rel, *old_descendants], changed=[str(new_path.relative_to(self._vault)), *moved])
         self._publish_change(type_=type_, id_=id_, uri=uri, op="moved", old_uri=uri)
         return MoveResult(
             uri=uri,

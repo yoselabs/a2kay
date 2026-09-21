@@ -752,22 +752,31 @@ class GraphStore:
                 bindings[text] = uri
         return self.bind_pending(bindings)
 
-    def nodes_missing_containment(self) -> list[tuple[str, str, str]]:
-        """``(uri, type, path)`` for every file-backed node with no ``contained_in`` edge.
+    def nodes_missing_containment(self, nestable_types: Collection[str]) -> list[tuple[str, str, str]]:
+        """``(uri, type, path)`` for every file-backed node of a NESTABLE type with no
+        ``contained_in`` edge.
 
         A child is indexed once and then skipped forever by the content-hash check, so
         the moment its parent appears is a moment the child is NOT being walked. The
-        walk alone can therefore never bind it. This is asked after every walk instead;
-        the answer is normally empty, and a node that legitimately has no container
-        (a top-level project, a loose note) stays in it harmlessly — it is a candidate
-        list, not a defect list.
+        walk alone can therefore never bind it. This is asked after every walk instead.
+
+        ``nestable_types`` are the types whose ``file_pattern`` carries a
+        ``{parent_path}`` — without that filter a flat vault returns EVERY node on
+        every write, since a top-level entity has no container and never will, and the
+        per-write cost grows with the vault again. With it the answer is normally
+        empty: a nestable node binds on its first index and drops out.
         """
+        if not nestable_types:
+            return []
+        placeholders = ", ".join("?" for _ in nestable_types)
         rows = self._conn.execute(
-            """
+            f"""
             SELECT n.uri, n.type, n.path FROM node n
             WHERE n.path IS NOT NULL AND n.derived_from IS NULL
+              AND n.type IN ({placeholders})
               AND NOT EXISTS (SELECT 1 FROM edge e WHERE e.source_uri = n.uri AND e.edge_type = 'contained_in')
-            """,
+            """,  # noqa: S608 — placeholders only; every value binds
+            list(nestable_types),
         ).fetchall()
         return [(r[0], r[1], r[2]) for r in rows]
 
