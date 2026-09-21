@@ -13,7 +13,15 @@ Schema v1 (see openspec/.../graph-index/spec.md):
 - ``edge(source_uri TEXT, target_uri TEXT NULL, edge_type TEXT,
          origin TEXT, source_span TEXT, confidence REAL,
          target_name_text TEXT NULL, authored TEXT NULL,
-         PRIMARY KEY (source_uri, edge_type, COALESCE(target_uri, ''), COALESCE(target_name_text, '')))``
+         UNIQUE (source_uri, edge_type, target_uri, target_name_text))``
+
+An edge's IDENTITY is those four columns with an absent target counted as equal to
+another absent target, and :meth:`GraphStore.upsert_edge` is what enforces it. The
+table's ``UNIQUE`` does not: SQL counts NULLs as distinct, so it catches only a row
+that carries BOTH a ``target_uri`` and a ``target_name_text`` — a resolved-from-
+pending edge. This docstring used to describe a ``COALESCE``d primary key, which is
+the right identity and was never what the DDL said; the rule now lives in the one
+method every writer goes through.
 
 ``origin`` ∈ {``frontmatter_ref``, ``wikilink``, ``pending``, ``contained_in``, ``derived``}
 — how a reference was SPELLED. ``edge_type`` is the orthogonal axis, naming the
@@ -436,16 +444,46 @@ class GraphStore:
     # --- edges -------------------------------------------------------------
 
     def upsert_edge(self, edge: Edge) -> None:
+        """Insert ``edge``, or refresh the row that already carries its identity.
+
+        Identity is ``(source_uri, edge_type, target_uri, target_name_text)`` with an
+        absent target counted as EQUAL to another absent target. That is the whole
+        reason this is an explicit update-then-insert rather than ``ON CONFLICT``: SQL
+        counts NULLs as distinct in a UNIQUE constraint, so an ``ON CONFLICT`` naming
+        those four columns never fired for a bound edge (``target_name_text`` NULL) or
+        a pending one (``target_uri`` NULL) — only for a row that had been resolved and
+        so carried both. Calling this twice with the same edge inserted two rows.
+
+        It was never a live bug because ``graph_indexer.index_vault`` deletes a node's
+        edges before re-emitting them, so idempotency came from the DELETE. Any caller
+        that upserts without deleting first — which is where the indexer is going —
+        would have silently duplicated.
+
+        The obvious fix is not available: DuckDB enforces a ``UNIQUE`` index over
+        ``COALESCE`` expressions but cannot infer ``ON CONFLICT`` from one ("Non-column
+        index element not supported yet"), and widening the real constraint means
+        rebuilding this table, which the v12 experience says its ART index will not
+        take. Writes are serialized on one connection (ADR 0029), so update-then-insert
+        has no race to lose.
+        """
+        mutable = [edge.origin, edge.source_span, edge.confidence, edge.authored]
+        identity = [edge.source_uri, edge.edge_type, edge.target_uri, edge.target_name_text]
+        updated = self._conn.execute(
+            """
+            UPDATE edge SET origin = ?, source_span = ?, confidence = ?, authored = ?
+            WHERE source_uri = ? AND edge_type = ?
+              AND COALESCE(target_uri, '') = COALESCE(?, '')
+              AND COALESCE(target_name_text, '') = COALESCE(?, '')
+            """,
+            [*mutable, *identity],
+        ).fetchone()
+        if updated is not None and updated[0]:
+            return
         self._conn.execute(
             """
             INSERT INTO edge (source_uri, target_uri, edge_type, origin,
                               source_span, confidence, target_name_text, authored)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT (source_uri, edge_type, target_uri, target_name_text) DO UPDATE SET
-                origin = excluded.origin,
-                source_span = excluded.source_span,
-                confidence = excluded.confidence,
-                authored = excluded.authored
             """,
             [
                 edge.source_uri,
