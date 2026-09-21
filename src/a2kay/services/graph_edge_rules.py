@@ -1,5 +1,9 @@
 """Shared edge-emission primitives for the graph indexer's edge rule.
 
+Nothing here reads the store to decide what to emit. Extraction sees one entity's
+file and emits rows keyed on the raw text it found; binding those rows to targets is
+``index_vault``'s job, once, after the whole walk.
+
 Split out of ``graph_indexer.py`` (AK014 500-SLOC) because both the top-level
 frontmatter loop (``graph_indexer._index_edges_for``) and the statement sub-field
 loop (``graph_statement_index.index_statement_edges``) need the identical
@@ -37,23 +41,21 @@ def emit_relation_edge(
     ref_text: str,
     *,
     authored: str,
-) -> tuple[int, int, str | None]:
-    """Resolve ``ref_text`` and upsert one edge (bound or pending), recording ``authored``
-    (generic-edge-extraction D-C) on every path. A wikilink-authored bound edge is
-    ``origin='wikilink'``; a bare declared-relation bound edge is ``origin='frontmatter_ref'``
-    — the same axis :meth:`GraphStore.promote_pending` uses to bind later. Returns
-    ``(edges_upserted, pending_edges, target_uri)`` — the target is ``None`` when pending,
-    letting callers (statement evidence) collect only resolved targets.
+) -> None:
+    """Emit one edge for ``ref_text``, PENDING, recording ``authored``
+    (generic-edge-extraction D-C).
+
+    It does not resolve, and that is the rule rather than an omission: extraction is
+    a pure function of ONE entity's file. Resolving here made a unit's output depend
+    on what other units had already derived, so the same vault produced a different
+    graph depending on the order it was walked in — measured, not supposed: a
+    statement whose evidence was written after it kept ``basis: asserted`` forever,
+    because the later reindex that bound the evidence had no reason to revisit the
+    basis. ``index_vault`` binds every pending row once, after the walk.
     """
-    target_uri, _candidates = store.resolve(ref_text, source_type="unknown")
-    if target_uri:
-        origin = "wikilink" if authored == "wikilink" else "frontmatter_ref"
-        store.upsert_edge(Edge(source_uri=source_uri, target_uri=target_uri, edge_type=edge_type, origin=origin, authored=authored))
-        return 1, 0, target_uri
     store.upsert_edge(
         Edge(source_uri=source_uri, target_uri=None, edge_type=edge_type, origin="pending", target_name_text=ref_text, authored=authored),
     )
-    return 0, 1, None
 
 
 __all__ = ["emit_relation_edge", "wikilink_anchor"]

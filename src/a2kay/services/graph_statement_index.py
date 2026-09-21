@@ -82,20 +82,19 @@ def statement_specs(subject_uri: str, fm: dict[str, Any]) -> list[StatementSpec]
     return list(specs.values())
 
 
-def _strength_of(store: GraphStore, uri: str) -> str | None:
-    """The ``strength`` property currently indexed for ``uri`` (or ``None``)."""
-    return dict(store.props_for(uri)).get("strength")
-
-
 def index_statement_edges(subject_uri: str, spec: StatementSpec, store: GraphStore) -> tuple[int, int]:
     """Emit a statement's edges (reify-statements D2, generic-edge-extraction D-B):
     ``has_statement`` (subject→stmt, structural, always) plus ``about``/``supported_by``/
     ``attributed_to`` (stmt→target) for each sub-value authored as an explicit
-    ``[[wikilink]]`` — a bare sub-value is a statement property, never an edge. Wikilink
-    edges resolve through the shared resolve/pending path so a not-yet-existing target
-    auto-binds on a later index. Also derives the statement's ``basis``
-    (evidence-strength-and-basis D4) from the strengths of its resolved ``supported_by``
-    targets. Returns ``(edges_upserted, pending_edges)``."""
+    ``[[wikilink]]`` — a bare sub-value is a statement property, never an edge.
+
+    Emits, never resolves: every sub-value edge goes out pending, and ``index_vault``
+    binds them all after the walk. ``basis`` goes with them — it is derived from the
+    STRENGTH of each bound evidence target, so computing it here read another entity's
+    derived property mid-walk, and got the wrong answer whenever the evidence had not
+    been indexed yet. See :func:`derive_statement_basis`.
+
+    Returns ``(edges_upserted, pending_edges)``."""
     edges = 1
     pending = 0
     store.upsert_edge(Edge(source_uri=subject_uri, target_uri=spec.uri, edge_type="has_statement", origin="derived"))
@@ -104,20 +103,28 @@ def index_statement_edges(subject_uri: str, spec: StatementSpec, store: GraphSto
         *([(spec.attributed_to, STATEMENT_RELATIONS["attributed_to"])] if spec.attributed_to else []),
         *[(ev, STATEMENT_RELATIONS["evidence"]) for ev in spec.evidence],
     ]
-    resolved_evidence: list[str] = []
     for raw_value, edge_type in sub_values:
         anchor = wikilink_anchor(raw_value)
         if anchor is None:
             continue  # bare provenance: a statement property, never an edge
-        e, p, target_uri = emit_relation_edge(store, spec.uri, edge_type, anchor, authored="wikilink")
-        edges += e
-        pending += p
-        if edge_type == "supported_by" and target_uri:
-            resolved_evidence.append(target_uri)
-    # Basis = strongest strength over resolved evidence, floor asserted (D4). Pending
-    # evidence contributes nothing; a later reindex that resolves it upgrades the basis.
-    store.set_prop(spec.uri, "basis", basis_from_strengths(_strength_of(store, t) for t in resolved_evidence))
+        emit_relation_edge(store, spec.uri, edge_type, anchor, authored="wikilink")
+        pending += 1
     return edges, pending
 
 
-__all__ = ["STATEMENT_RELATIONS", "StatementSpec", "index_statement_edges", "statement_specs"]
+def derive_statement_basis(store: GraphStore) -> None:
+    """Recompute every statement's ``basis`` from its BOUND evidence (D4).
+
+    Runs after binding, over all statements, because that is the only point at which
+    the answer is knowable: basis is the strongest ``strength`` among a statement's
+    resolved ``supported_by`` targets, floored at ``asserted``. Derived during the walk
+    it was a function of walk ORDER — a statement whose evidence file came later in the
+    vault kept ``asserted`` forever, since the reindex that bound the evidence had no
+    reason to revisit the basis. Every statement is rewritten, including those with no
+    evidence, so a basis never survives the evidence it was derived from.
+    """
+    for uri, strengths in store.evidence_strengths_by_statement().items():
+        store.set_prop(uri, "basis", basis_from_strengths(strengths))
+
+
+__all__ = ["STATEMENT_RELATIONS", "StatementSpec", "derive_statement_basis", "index_statement_edges", "statement_specs"]

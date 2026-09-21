@@ -394,22 +394,19 @@ class EntityHelpers:
         return referrers
 
     def _refresh(self, *, changed: Sequence[str] = (), removed: Sequence[str] = ()) -> None:
-        """Bring every derived model up to date after a write, then retry pending refs.
+        """Bring every derived model up to date after a write.
 
         One call, so a verb cannot refresh the graph and forget search (or the
         reverse — ``projection_status`` is a node column, and the writers that only
         touched search left the projection queue blind). ``IndexSet`` decides which
         models exist; this only names the paths the write touched.
+
+        It used to follow that with its own sweep over ``broken_refs``, resolving each
+        row, to bind links that the just-written entity now satisfies. That was the
+        second of two full pending scans per write; indexing binds every pending row
+        itself now, at the end of its walk.
         """
         self._indexes.apply(changed=changed, removed=removed)
-        # A just-indexed entity may be the target a stored link was waiting for, so
-        # re-attempt the unresolved ones. Not indexing — it needs the validator — so
-        # it stays here rather than behind ``Index``.
-        for edge in self._graph.broken_refs():
-            if edge.target_name_text:
-                uri, _ = self._graph.resolve(edge.target_name_text, source_type="unknown")
-                if uri:
-                    self._validation.resolve_pending(edge.target_name_text, uri)
 
 
 __all__ = ["EntityHelpers", "is_unresolved_placeholder", "now_iso", "reject_double_escaped", "render"]

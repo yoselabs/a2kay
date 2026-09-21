@@ -1,0 +1,111 @@
+"""Extraction reads nothing about any other entity.
+
+The rule `a2kay-i7v` establishes, held mechanically rather than by review:
+``_index_edges_for`` sees one entity's frontmatter and body and emits rows. Every
+reference goes out pending, keyed on the text as authored; binding happens once
+after the whole walk. That is what makes an incremental pass equal a full rebuild —
+a unit that reads other units' derived state produces a different answer depending
+on the order the vault was walked in.
+
+The issue proposed a fourth import-linter contract. A contract cannot express this:
+``graph_indexer`` legitimately imports ``graph_store`` for ``Edge`` and ``Node``, and
+what must not happen is a CALL, not an import. So the guard is a store that refuses
+to be read — which is strictly stronger, because it also catches a read reached
+through a helper in another module.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+from a2kay.services.graph_indexer import _index_edges_for
+from a2kay.services.graph_statement_index import statement_specs
+
+if TYPE_CHECKING:
+    from a2kay.services.graph_store import Edge
+
+# Everything on GraphStore that answers a question about the graph. Extraction may
+# WRITE (upsert_edge, set_prop) and must not read.
+_READS = (
+    "resolve",
+    "find_node_under_path",
+    "get_node",
+    "all_nodes",
+    "props_for",
+    "backlinks",
+    "outgoing",
+    "pending_edges",
+    "broken_refs",
+    "query_nodes",
+    "contains",
+    "list_pending_for",
+    "pending",
+    "nodes_at_paths",
+    "resolution_keys_for",
+    "pending_link_texts",
+    "evidence_strengths_by_statement",
+)
+
+
+class _ReadRefusedError(AssertionError):
+    """Raised the moment extraction asks the graph a question."""
+
+
+class _WriteOnlyStore:
+    """A store that accepts writes and refuses every read."""
+
+    def __init__(self) -> None:
+        self.edges: list[Edge] = []
+        self.props: list[tuple[str, str, str]] = []
+
+    def upsert_edge(self, edge: Edge) -> None:
+        self.edges.append(edge)
+
+    def set_prop(self, node_uri: str, key: str, value: str) -> None:
+        self.props.append((node_uri, key, value))
+
+    def __getattr__(self, name: str) -> Any:
+        if name in _READS:
+            msg = f"extraction called GraphStore.{name}() — it must read nothing about other entities"
+            raise _ReadRefusedError(msg)
+        msg = f"unexpected GraphStore.{name}() during extraction"
+        raise _ReadRefusedError(msg)
+
+
+_FRONTMATTER: dict[str, Any] = {
+    "id": "acme",
+    "type": "company",
+    "title": "Acme Corp",
+    "employer": "robin",  # a bare declared-relation value
+    "website": "[[some-source]]",  # an undeclared field authored as a wikilink
+    "statements": [{"content": "Acme employs Robin.", "link": "[[robin]]", "evidence": ["[[scan]]"]}],
+}
+_BODY = "Body names [[robin]] and [[a-ghost]].\n"
+
+
+def test_extraction_emits_without_reading_the_graph() -> None:
+    from a2kay.core.schema import RelationSpec  # noqa: PLC0415
+
+    store = _WriteOnlyStore()
+    uri = "kay://entity/company/acme"
+    specs = statement_specs(uri, _FRONTMATTER)
+    assert specs, "precondition: the fixture has a statement to reify"
+
+    emitted = _index_edges_for(uri, _FRONTMATTER, _BODY, specs, {"employer": RelationSpec(name="employer", type="person")}, store)  # type: ignore[arg-type]
+
+    assert emitted == len(store.edges)
+    # Every reference left pending, keyed on the text as authored — nothing bound.
+    refs = [e for e in store.edges if e.edge_type != "has_statement"]
+    assert refs, "precondition: the fixture emits reference edges"
+    assert all(e.target_uri is None and e.origin == "pending" and e.target_name_text for e in refs), refs
+    assert {e.target_name_text for e in refs} == {"robin", "some-source", "scan", "a-ghost"}
+
+
+def test_the_guard_itself_catches_a_read() -> None:
+    """Without this the test above passes just as well against a store double whose
+    read methods silently return None."""
+    store = _WriteOnlyStore()
+    with pytest.raises(_ReadRefusedError):
+        store.resolve("robin", source_type="unknown")  # type: ignore[attr-defined]

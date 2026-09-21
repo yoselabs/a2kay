@@ -52,7 +52,7 @@ from a2kay.core.basis import KNOWN_STRENGTHS
 from a2kay.core.coerce import opt_str, str_seq
 from a2kay.core.uri import STATEMENT_TYPE, EntityURI, canonical_id
 from a2kay.services.graph_edge_rules import emit_relation_edge, wikilink_anchor
-from a2kay.services.graph_statement_index import StatementSpec, index_statement_edges, statement_specs
+from a2kay.services.graph_statement_index import StatementSpec, derive_statement_basis, index_statement_edges, statement_specs
 from a2kay.services.graph_store import Edge, GraphStore, Node
 
 if TYPE_CHECKING:
@@ -345,7 +345,7 @@ def index_vault(
         discovered.append((uri, captures, doc.frontmatter, doc.body, stmt_specs, relation_names))
 
     edges_upserted = 0
-    pending_edges = 0
+    containment: list[tuple[str, str]] = []
     for uri, captures, fm, body, stmt_specs, relation_names in discovered:
         # One entity's edges are re-derived as one unit. Deleting and re-emitting on
         # autocommit meant a crash between them committed the DELETE by itself: the
@@ -356,47 +356,47 @@ def index_vault(
         # difference on a full vault reindex).
         with store.transaction():
             store.delete_edges_from(uri)
-            e, p = _index_edges_for(uri, captures, fm, body, stmt_specs, relation_names, store)
-        edges_upserted += e
-        pending_edges += p
+            edges_upserted += _index_edges_for(uri, fm, body, stmt_specs, relation_names, store)
+        parent_path = captures.get("parent_path")
+        if parent_path:
+            containment.append((uri, parent_path))
 
-    if changed_only and discovered:
-        _promote_inbound_pending(store, {uri for uri, *_ in discovered})
+    # --- bind, once, after the walk -----------------------------------------
+    # Extraction above emitted every reference pending, keyed on the text as authored,
+    # and read nothing about any other entity. Everything that needs the rest of the
+    # graph happens here, in this order: containment (a path lookup), then link
+    # resolution, then the statement basis — which is derived from the STRENGTH of
+    # bound evidence and so cannot be known until the binding is done.
+    #
+    # This also replaces two full pending scans per write, each running `resolve` per
+    # ROW: one here after pass 2, and a second sweep over `broken_refs` in the entity
+    # router. `bind_all_pending` resolves per distinct TEXT and binds in one statement.
+    # Measured, and it is NOT why this was worth doing: per-write cost is unchanged
+    # (~2.6 s median at 2,500 notes, both before and after). Those scans ran over a few
+    # hundred pending rows, which is nothing beside reading 2,500 files — the walk is
+    # the cost, and `a2kay-bwn` is the issue about the walk.
+    edges_upserted += store.bind_containment(containment)
+    store.bind_all_pending()
+    derive_statement_basis(store)
 
-    return IndexStats(nodes_upserted=nodes_upserted, edges_upserted=edges_upserted, pending_edges=pending_edges)
-
-
-def _promote_inbound_pending(store: GraphStore, changed_uris: set[str]) -> None:
-    """Bind pending edges that now resolve to a just-changed entity (incremental-reindex).
-
-    In ``changed_only`` mode the other entities' edges were not re-derived, so a
-    pre-existing pending edge naming a just-changed entity would stay unresolved. Re-check
-    every pending edge against the changed set and promote those that now resolve —
-    mirroring what a full pass 2 does for the inbound direction. Sources from
-    :meth:`GraphStore.pending_edges` (unfiltered), NOT :meth:`GraphStore.broken_refs`
-    (generic-edge-extraction narrowed the latter to wikilink-authored rows only): a
-    bare declared-relation pending edge (``authored='ref'``) must still auto-promote
-    here even though it is never reported as a broken ref.
-    """
-    for edge in store.pending_edges():
-        name = edge.target_name_text
-        if not name:
-            continue
-        target_uri, _candidates = store.resolve(name, source_type="unknown")
-        if target_uri in changed_uris:
-            store.promote_pending(edge.source_uri, name, target_uri)
+    return IndexStats(nodes_upserted=nodes_upserted, edges_upserted=edges_upserted, pending_edges=len(store.pending_edges()))
 
 
 def _index_edges_for(
     uri: str,
-    captures: dict[str, str],
     fm: dict[str, Any],
     body: str,
     stmt_specs: list[StatementSpec],
     relation_names: dict[str, RelationSpec],
     store: GraphStore,
-) -> tuple[int, int]:
-    """Emit edges for a single entity. Returns ``(edges_upserted, pending_edges)``.
+) -> int:
+    """Emit one entity's edges. Returns how many were emitted.
+
+    A pure function of THIS entity's file: it reads nothing about any other entity,
+    and every reference goes out pending, keyed on the text as authored.
+    ``index_vault`` binds them once after the walk. That is what makes an incremental
+    pass equal a full rebuild — resolving here made a unit's output depend on which
+    units had already been walked.
 
     The edge rule (generic-edge-extraction D-A): a frontmatter value becomes an edge
     only when it is authored as an explicit ``[[wikilink]]`` (any field, declared or
@@ -408,22 +408,13 @@ def _index_edges_for(
     ``_frontmatter_props`` (unaffected by this rule, D-A task 2.4).
     """
     edges = 0
-    pending = 0
 
     # Statement reification edges (reify-statements D2). ``statements`` is skipped by
     # the generic frontmatter-ref loop below (it is not a ref field); its edges run
     # off the reified statement node instead.
     for spec in stmt_specs:
         e, p = index_statement_edges(uri, spec, store)
-        edges += e
-        pending += p
-
-    parent_path = captures.get("parent_path")
-    if parent_path:
-        parent_uri = _find_uri_for_path(store, parent_path)
-        if parent_uri:
-            store.upsert_edge(Edge(source_uri=uri, target_uri=parent_uri, edge_type="contained_in", origin="contained_in"))
-            edges += 1
+        edges += e + p
 
     for field_name, value in fm.items():
         if value is None:
@@ -433,44 +424,28 @@ def _index_edges_for(
             anchor = wikilink_anchor(ref_text)
             if anchor is not None:
                 edge_type = relation.name if relation is not None else "references"
-                e, p, _t = emit_relation_edge(store, uri, edge_type, anchor, authored="wikilink")
+                emit_relation_edge(store, uri, edge_type, anchor, authored="wikilink")
             elif relation is not None:
-                e, p, _t = emit_relation_edge(store, uri, relation.name, ref_text, authored="ref")
+                emit_relation_edge(store, uri, relation.name, ref_text, authored="ref")
             else:
                 continue  # bare, undeclared: a node_prop only, never an edge
-            edges += e
-            pending += p
+            edges += 1
 
     for link in Markdown(body).wikilinks:
-        link_text = link.anchor
-        target_uri, _candidates = store.resolve(link_text, source_type="unknown")
-        if target_uri:
-            store.upsert_edge(
-                Edge(
-                    source_uri=uri,
-                    target_uri=target_uri,
-                    edge_type="mention",
-                    origin="wikilink",
-                    source_span=str(link.span[0]),
-                    authored="wikilink",
-                ),
-            )
-            edges += 1
-        else:
-            store.upsert_edge(
-                Edge(
-                    source_uri=uri,
-                    target_uri=None,
-                    edge_type="mention",
-                    origin="pending",
-                    source_span=str(link.span[0]),
-                    target_name_text=link_text,
-                    authored="wikilink",
-                ),
-            )
-            pending += 1
+        store.upsert_edge(
+            Edge(
+                source_uri=uri,
+                target_uri=None,
+                edge_type="mention",
+                origin="pending",
+                source_span=str(link.span[0]),
+                target_name_text=link.anchor,
+                authored="wikilink",
+            ),
+        )
+        edges += 1
 
-    return edges, pending
+    return edges
 
 
 # Frontmatter fields NOT projected into node_prop (generic-node-properties D3): the
@@ -543,15 +518,6 @@ def _coerce_ref_strings(value: Any) -> list[str]:
         for item in cast("Sequence[object]", value):
             out.extend(_coerce_ref_strings(item))
     return out
-
-
-def _find_uri_for_path(store: GraphStore, rel_path_prefix: str) -> str | None:
-    """Best-effort: find a node whose ``path`` is under ``rel_path_prefix``.
-
-    For ``parent_path="Projects/136-a2kay"`` we want the node at
-    ``Projects/136-a2kay/README.md``.
-    """
-    return store.find_node_under_path(rel_path_prefix)
 
 
 __all__ = ["IndexStats", "id_mismatches", "index_vault", "type_mismatches"]

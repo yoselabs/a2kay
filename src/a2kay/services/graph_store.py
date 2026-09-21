@@ -54,7 +54,7 @@ from a2kay.services.graph_store_schema import SCHEMA_VERSION
 from a2kay.services.graph_store_schema import migrate as _apply_schema
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Sequence
+    from collections.abc import Generator, Iterable, Mapping, Sequence
     from pathlib import Path
 
     import duckdb
@@ -533,7 +533,7 @@ class GraphStore:
     def pending_edges(self) -> list[Edge]:
         """Every pending edge, unfiltered by authorship.
 
-        Internal promotion machinery (``GraphIndexer._promote_inbound_pending``, the
+        Internal promotion machinery (:meth:`bind_all_pending`, the
         incremental-reindex inbound-pending sweep) needs the full pending set — a bare
         declared-relation pending edge (``authored='ref'``) must still auto-promote when
         its target is later created, even though it is never reported as a broken ref.
@@ -696,6 +696,106 @@ class GraphStore:
             [f"{rel_path_prefix}/%"],
         ).fetchall()
         return str(rows[0][0]) if rows else None
+
+    def pending_link_texts(self) -> list[str]:
+        """Every DISTINCT unresolved link text currently waiting for a target.
+
+        Distinct, and that is the point: resolution is per TEXT, not per row, so a
+        name written in forty places is resolved once. The loops this replaced ran
+        :meth:`resolve` per pending ROW, twice per write.
+        """
+        rows = self._conn.execute(
+            "SELECT DISTINCT target_name_text FROM edge WHERE target_uri IS NULL AND target_name_text IS NOT NULL",
+        ).fetchall()
+        return [r[0] for r in rows]
+
+    def bind_all_pending(self) -> int:
+        """Resolve every pending edge that can be resolved, and bind it. Returns the count.
+
+        The whole resolution step, owned by the store. Extraction emits rows keyed on
+        raw text and calls this once after the walk, so it never reaches for
+        :meth:`resolve` itself — which is the rule that makes a unit's output a
+        function of its own file and nothing else.
+
+        Per distinct TEXT, not per row: a name written in forty places resolves once.
+        :meth:`resolve` stays the single implementation of what a match is (the
+        type/id anchor, then the canonical-id / title / node_key union, binding only
+        on exactly one — ADR 0030), so the rule is not respelled in SQL.
+        """
+        bindings = {}
+        for text in self.pending_link_texts():
+            uri, _candidates = self.resolve(text, source_type="unknown")
+            if uri:
+                bindings[text] = uri
+        return self.bind_pending(bindings)
+
+    def bind_containment(self, pairs: Iterable[tuple[str, str]]) -> int:
+        """Emit a ``contained_in`` edge for each ``(child_uri, parent_path)``. Returns the count.
+
+        Containment resolves by PATH, not by link text, so it cannot ride the pending
+        table — a ``target_name_text`` holding a path would be a second meaning for one
+        column. It is still a lookup against other entities' rows, so it runs here,
+        after the walk, rather than inside extraction. Distinct paths are looked up
+        once: a project's twenty children all name the same parent.
+        """
+        bound = 0
+        cache: dict[str, str | None] = {}
+        for child_uri, parent_path in pairs:
+            if parent_path not in cache:
+                cache[parent_path] = self.find_node_under_path(parent_path)
+            parent_uri = cache[parent_path]
+            if parent_uri is not None:
+                self.upsert_edge(Edge(source_uri=child_uri, target_uri=parent_uri, edge_type="contained_in", origin="contained_in"))
+                bound += 1
+        return bound
+
+    def bind_pending(self, bindings: Mapping[str, str]) -> int:
+        """Bind every pending edge whose text is a key of ``bindings`` — one statement.
+
+        The bound ``origin`` is keyed off ``authored`` exactly as
+        :meth:`promote_pending` does, for one edge or for all of them.
+        """
+        if not bindings:
+            return 0
+        pairs = list(bindings.items())
+        values = ", ".join("(?, ?)" for _ in pairs)
+        params = [p for pair in pairs for p in pair]
+        row = self._conn.execute(
+            f"""
+            UPDATE edge
+            SET target_uri = v.uri,
+                target_name_text = NULL,
+                origin = CASE WHEN edge.authored = 'ref' THEN 'frontmatter_ref' ELSE 'wikilink' END
+            FROM (VALUES {values}) AS v(txt, uri)
+            WHERE edge.target_uri IS NULL AND edge.target_name_text = v.txt
+            """,  # noqa: S608 — `values` is only ?-placeholders; every value binds
+            params,
+        ).fetchone()
+        return int(row[0]) if row else 0
+
+    def evidence_strengths_by_statement(self) -> dict[str, list[str | None]]:
+        """For every statement node, the ``strength`` of each BOUND ``supported_by`` target.
+
+        One query in place of a ``props_for`` call per evidence target during the walk.
+        A statement with no bound evidence is present with an empty list, so the caller
+        can floor its basis rather than leaving a stale one behind.
+        """
+        rows = self._conn.execute(
+            """
+            SELECT n.uri, p.value
+            FROM node n
+            LEFT JOIN edge e ON e.source_uri = n.uri AND e.edge_type = 'supported_by' AND e.target_uri IS NOT NULL
+            LEFT JOIN node_prop p ON p.node_uri = e.target_uri AND p.key = 'strength'
+            WHERE n.type = ? AND n.derived_from IS NOT NULL
+            """,
+            [kay_uri.STATEMENT_TYPE],
+        ).fetchall()
+        out: dict[str, list[str | None]] = {}
+        for uri, strength in rows:
+            out.setdefault(uri, [])
+            if strength is not None:
+                out[uri].append(strength)
+        return out
 
     def promote_pending(self, source_uri: str, link_text: str, target_uri: str) -> None:
         """Bind a pending edge to a just-resolved ``target_uri``.
