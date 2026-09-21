@@ -31,15 +31,15 @@ import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
-from a2kay.core import frontmatter_io
+from a2kay.core.typed_errors import NotFoundError
+from a2kay.core.uri import parse as parse_uri
 from a2kay.services.evidence_matcher import match_evidence
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
-    from pathlib import Path
 
     from a2kay.core.events import ChangeEvent, ChangeEventBus
-    from a2kay.core.layout import VaultLayout
+    from a2kay.services.entity_store import EntityStore
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.search.index import SearchStore
 
@@ -61,35 +61,36 @@ class _MatcherComponents(Protocol):
     # Read-only members: `app.Components` is a frozen dataclass, so a read-write
     # protocol member is not satisfied by it (and would make the protocol invariant).
     @property
-    def layout(self) -> VaultLayout: ...
-    @property
     def graph(self) -> GraphStore: ...
     @property
     def search(self) -> SearchStore: ...
     @property
     def events(self) -> ChangeEventBus: ...
+    @property
+    def entity_store(self) -> EntityStore: ...
 
 
 class _ServeContextLike(Protocol):
     internal_url: str | None
 
 
-def _has_attachment(node_path: str | None, vault_root: Path) -> bool:
-    """Whether the entity's file records an ``attachments`` list.
+def _has_attachment(uri: str, store: EntityStore) -> bool:
+    """Whether the entity's document records an ``attachments`` list.
 
-    Read off disk rather than the graph: ``attachments`` is a list of *dicts*, and the
+    A DOCUMENT read, not a graph read: ``attachments`` is a list of *dicts*, and the
     indexer's generic property extraction deliberately skips nested values, so it never
     reaches ``node_prop``. Deliberately NOT keyed on ``projection_status`` — that is set
     only for projecting kinds, and ``inbox_file`` (the drop-folder case this feature
     exists for) does not project.
+
+    A missing or unreadable entity is not evidence: this runs on every change event and
+    on a backstop sweep over a graph that can name a node whose file has since gone.
     """
-    if not node_path:
-        return False
     try:
-        fm = frontmatter_io.read(vault_root / node_path).frontmatter
-    except (OSError, ValueError):
+        entity = store.get(parse_uri(uri))
+    except (NotFoundError, OSError, ValueError):
         return False
-    return bool(fm.get("attachments"))
+    return bool(entity.frontmatter.get("attachments"))
 
 
 def _is_evidence(uri: str, components: _MatcherComponents) -> bool:
@@ -101,8 +102,7 @@ def _is_evidence(uri: str, components: _MatcherComponents) -> bool:
     """
     if dict(components.graph.props_for(uri)).get(_EVIDENCE_PROP):
         return True
-    node = components.graph.get_node(uri)
-    return node is not None and _has_attachment(node.path, components.layout.vault_root)
+    return _has_attachment(uri, components.entity_store)
 
 
 def match_one(uri: str, components: _MatcherComponents) -> int:

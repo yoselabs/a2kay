@@ -32,6 +32,7 @@ from a2kay.routers.search import SearchRouter
 from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
 from a2kay.services.enrichers import DEFAULT_ENRICHERS
+from a2kay.services.entity_store import VaultEntityStore
 from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
@@ -56,6 +57,7 @@ class Components:
     search: SearchStore
     events: ChangeEventBus
     validation: ValidationService
+    entity_store: VaultEntityStore
     emitter: AuditEmitter
     write_guard: WriteGuard
     leases: LeaseRegistry
@@ -173,6 +175,19 @@ def build_components(
         # asking the same index, with one cursor encoding and one search-build decision
         # between them — so it is composed here like every other shared handle.
         retrieval = Retrieval(graph=graph, search=search, indexes=IndexSet.of(layout.vault_root, ontology_store, graph, search))
+        # One EntityStore, shared. Documents and every write go through it, and it owns
+        # the write guard's critical section — so a second one would be a second writer
+        # and a second index refresher. The evidence matcher reads documents through it
+        # too, which is why it is a Components member and not a router-private handle.
+        entity_store = VaultEntityStore(
+            vault_root=layout.vault_root,
+            ontology=ontology_store,
+            validation=validation,
+            graph=graph,
+            instance=instance,
+            search=search,
+            write_guard=write_guard,
+        )
         entity_router = EntityRouter(
             vault_root=layout.vault_root,
             ontology=ontology_store,
@@ -182,6 +197,7 @@ def build_components(
             search=search,
             write_guard=write_guard,
             events=events,
+            store=entity_store,
             # Read-enricher pipeline registered in package code at app build
             # (surface-hardening D5/D6) — first-party only, never vault-supplied.
             enrichers=DEFAULT_ENRICHERS,
@@ -227,6 +243,7 @@ def build_components(
             search=search,
             events=events,
             validation=validation,
+            entity_store=entity_store,
             emitter=emitter,
             write_guard=write_guard,
             leases=leases,

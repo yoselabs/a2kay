@@ -23,6 +23,7 @@ import a2kay.serve as serve_mod
 from a2kay.app import build_components
 from a2kay.core.events import ChangeEvent, ChangeEventBus
 from a2kay.serve import build_serve_server
+from a2kay.services.entity_store import VaultEntityStore
 from a2kay.services.evidence_verification_service import (
     RotatingBackstop,
     backstop_sweep,
@@ -39,15 +40,23 @@ if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.ontology_store import OntologyStore
+    from a2kay.services.validation import ValidationService
 
 
 class _World:
-    def __init__(self, layout: VaultLayout, graph: GraphStore, ontology: OntologyStore) -> None:
+    def __init__(
+        self,
+        layout: VaultLayout,
+        graph: GraphStore,
+        ontology: OntologyStore,
+        validation: ValidationService,
+    ) -> None:
         self.layout = layout
         self.graph = graph
         self.ontology = ontology
         self.search: SearchStore | None = None
         self.events = ChangeEventBus()
+        self.entity_store = VaultEntityStore(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph)
 
     def write(self, rel: str, text: str) -> Path:
         p = self.layout.vault_root / rel
@@ -70,7 +79,7 @@ class _World:
 def _world(tmp_path: Path) -> _World:
     v = build_vault(tmp_path)
     layout, ontology = v.layout, v.ontology
-    return _World(layout, v.graph, ontology)
+    return _World(layout, v.graph, ontology, v.validation)
 
 
 def _subject_with_statement(w: _World) -> None:

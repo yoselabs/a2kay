@@ -529,10 +529,6 @@ ignore_imports = [
     # PERMANENT — the pre-commit gate walks the paths it was handed and checks each
     # file's own content. Same shape as the indexer: the walk IS the job.
     "a2kay.services.validation -> a2kay.core.frontmatter_io",
-    # a2kay-641.9 — a genuine DOCUMENT read that should go through `EntityStore.get`.
-    # It reads an indexed entity's `attachments`, which the graph cannot answer because
-    # the list is nested and generic property extraction skips nested values.
-    "a2kay.services.evidence_verification_service -> a2kay.core.frontmatter_io",
     # PERMANENT — walkers and sweeps, same shape as the indexer. `routers.admin` reads
     # every indexable file for `resync_link_names` and reads the identity kernel, which is
     # config a vault has whether or not its pack registers a `profile` kind;
