@@ -4,6 +4,7 @@
 Where things live, and what that placement means. Portable per-vault config lives in `.a2kay/` at the vault root and travels with the vault; derived data and secrets live outside it, because they are rebuildable or must not be synced. Git bootstrap files ship inside the vault, and a top-level `Archive/` folder is retained on disk but never indexed.
 
 ## Requirements
+
 ### Requirement: Portable vault config lives in `.a2kay/` at the vault root
 
 The system SHALL keep all portable, user-evolved configuration inside a `.a2kay/` directory at the vault root, so that cloning or syncing the vault to another device carries the ontology, templates, skills, jobs, and discovery pitch with it. The directory layout SHALL be:
@@ -43,7 +44,9 @@ The system SHALL store derived and machine-local data under `$A2KIT_CONFIG_HOME/
 
 ### Requirement: Git bootstrap files ship in the vault
 
-The system SHALL, when installing into a fresh vault, write a `.gitignore` and `.gitattributes` at the vault root so the vault is git-ready out of the box. `.gitignore` SHALL exclude derived/machine-local paths that could leak in (e.g. `*.duckdb`, conversion cache) if a user relocates derived data into the vault. `.gitattributes` SHALL mark binary attachment paths (`raw/`, `artifacts/`) appropriately so diffs stay readable. v0.1 is bring-your-own-git: the system writes these files but does not run git commands.
+The system SHALL, when installing into a fresh vault, write a `.gitignore` and `.gitattributes` at the vault root so the vault is git-ready out of the box. `.gitignore` SHALL exclude derived/machine-local paths that could leak in (e.g. `*.duckdb`, conversion cache) if a user relocates derived data into the vault. `.gitattributes` SHALL mark binary attachment paths (`raw/`, `artifacts/`) appropriately so diffs stay readable.
+
+Writing these files SHALL run no git commands. The system SHALL NOT be described as bring-your-own-git: `admin.synchronize` commits, pulls, resolves merge stages and pushes. That path SHALL be opt-in, gated by `A2KAY_SYNC_MODE`, which SHALL default to `off`.
 
 #### Scenario: Fresh vault is git-ready
 
@@ -51,6 +54,18 @@ The system SHALL, when installing into a fresh vault, write a `.gitignore` and `
 - **WHEN** the user runs `git init` in the vault
 - **THEN** a `.gitignore` and `.gitattributes` already exist at the root
 - **AND** `*.duckdb` is ignored
+
+#### Scenario: Installing touches no repository
+
+- **GIVEN** a fresh vault that is already a git repository with a clean working tree
+- **WHEN** a2kay writes its bootstrap files
+- **THEN** no commit is created and no remote is contacted
+
+#### Scenario: Synchronization is off unless asked for
+
+- **GIVEN** an installation with `A2KAY_SYNC_MODE` unset
+- **WHEN** `admin.synchronize` is invoked
+- **THEN** it runs no git command, because the mode resolves to `off`
 
 ### Requirement: A top-level `Archive/` folder is retained but never indexed
 
@@ -75,3 +90,56 @@ not git-ignored); it is durable, user-owned content the engine simply does not i
 - **WHEN** the vault is indexed
 - **THEN** it is indexed normally (only the vault-root `Archive/` is excluded)
 
+### Requirement: An entity's location is declared once, in its type
+
+No module SHALL spell the filesystem location of an entity. Where a type's entities live
+is declared by that type's `file_pattern`, and code that needs the location SHALL resolve
+it from the ontology.
+
+Where a vault's pack does not register the type at all — an identity kernel on a vault
+with no `profile` kind is the real case — a single declared fallback SHALL provide the
+answer. That fallback SHALL exist in exactly one module.
+
+#### Scenario: Moving a type in the ontology moves the code with it
+
+- **GIVEN** a registered `profile` type whose `file_pattern` places its kernel at one path
+- **WHEN** the type's `file_pattern` is changed
+- **THEN** every reader of the kernel resolves the new location, with no code change
+
+#### Scenario: A vault without the type still finds its kernel
+
+- **GIVEN** a vault built from a pack that registers no `profile` type
+- **WHEN** the kernel's location is resolved
+- **THEN** the single declared fallback answers, and the kernel is readable
+
+### Requirement: Derived, config and archived files are one statement each
+
+The system SHALL state in one place which files are derived (machine-written siblings),
+which are a2kay's own config tree, and which are retained-but-excluded. The three SHALL be
+separately answerable, because they mean different things: a derived file is a2kay's own
+output, an archived file is the user's, deliberately parked.
+
+A derived file SHALL be excluded from every derived index, SHALL produce no change event
+— so a regenerating job cannot fire itself on its own output — and SHALL NOT be
+synchronized.
+
+The archived exclusion SHALL key on the first path segment only, so a directory named
+`archive` deeper in the tree is ordinary content.
+
+#### Scenario: A derived file produces no event
+
+- **GIVEN** a job that writes an entity's derived overlay
+- **WHEN** the overlay is written
+- **THEN** no change event is published, and the job's own trigger does not fire again
+
+#### Scenario: A nested archive folder is ordinary content
+
+- **GIVEN** an entity at a path containing a lower-case `archive` directory below the top level
+- **WHEN** the vault is indexed
+- **THEN** that entity is indexed normally
+
+#### Scenario: Every walker agrees on what is indexable
+
+- **GIVEN** the graph index, the reconciler and the filesystem watcher
+- **WHEN** each decides whether a path is vault content
+- **THEN** all three consult the same statement of the rules

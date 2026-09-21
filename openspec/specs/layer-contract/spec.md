@@ -1,0 +1,94 @@
+# layer-contract Specification
+
+## Purpose
+Keeps a2kay's own modules in a stated order, so that where a piece of code belongs
+is a question with an answer rather than a matter of taste. Two rules carry it: the
+import direction between layers (`app` > `routers` > `services` > `wire` > `core`),
+and a named allowlist for the few modules permitted to read and write markdown
+directly. Both are checked by import-linter on every `make check`, and every
+exception is written down beside its reason rather than tolerated silently.
+
+## Requirements
+
+### Requirement: The layer stack is declared and enforced
+
+The system SHALL declare its internal layers as an ordered, enforced contract:
+`a2kay.app` above `a2kay.routers` above `a2kay.services` above `a2kay.wire` above
+`a2kay.core`. A module SHALL import only from its own layer or below.
+
+Every exception SHALL be named individually, with the reason written beside it. A layer
+crossing that is deliberate is a decision and SHALL read as one; a layer crossing that is
+accidental SHALL fail the gate.
+
+#### Scenario: The contract runs as part of the gate
+
+- **GIVEN** the repository at any commit
+- **WHEN** the architecture lint runs
+- **THEN** the layers contract is evaluated, and it is kept
+
+#### Scenario: A new upward import fails
+
+- **GIVEN** a module in `a2kay.services`
+- **WHEN** it is edited to import from `a2kay.routers` without a named exception
+- **THEN** the architecture lint reports a broken contract
+
+### Requirement: Wire models sit below the layer that serves them
+
+Response and summary models SHALL live in `a2kay.wire`, not in a verb module. A model
+returned by a verb SHALL be importable by anything that has to name the shape a verb
+returns, without importing the verb.
+
+A verb module SHALL NOT be the declaration site of a model another layer needs.
+
+#### Scenario: A service names what a verb returns
+
+- **GIVEN** the job runtime, which must declare the types the entity verbs return
+- **WHEN** it imports those models
+- **THEN** it imports them from `a2kay.wire` and imports no router module to do so
+
+### Requirement: Config-home resolution is substrate
+
+Resolving a2kay's config base directory, and the one-time relocation of the legacy config
+tree, SHALL live in `a2kay.core`. The vault layout SHALL resolve its config root without
+importing any service.
+
+#### Scenario: The vault layout resolves its derived tree
+
+- **GIVEN** a vault layout being constructed with no explicit config root
+- **WHEN** it resolves the default
+- **THEN** it reads the config home from `a2kay.core`, and imports no service module
+
+### Requirement: Markdown file I/O is reachable only from a declared allowlist
+
+`a2kay.core.frontmatter_io` SHALL be forbidden to `a2kay.routers`, `a2kay.services` and
+`a2kay.bootstrap`, except from modules named in an explicit allowlist carried by the
+contract.
+
+The allowlist SHALL name every current importer at the time the contract is introduced, so
+that the contract is kept from the first commit. Removing a module from the allowlist SHALL
+be the step that migrates it, so no module can be left behind silently.
+
+#### Scenario: The allowlist admits exactly today's importers
+
+- **GIVEN** the contract as introduced
+- **WHEN** the architecture lint runs
+- **THEN** the contract is kept, and every allowlist entry corresponds to a real importer
+
+#### Scenario: A new direct reader is refused
+
+- **GIVEN** a router module not on the allowlist
+- **WHEN** it is edited to import `frontmatter_io`
+- **THEN** the architecture lint reports a broken contract
+
+### Requirement: Documentation states what the code does about git
+
+Module documentation SHALL NOT state that a2kay runs no git commands. The synchronize path
+commits, pulls, resolves merge stages and pushes; documentation SHALL say so, and SHALL name
+the setting that decides whether it runs.
+
+#### Scenario: A reader asks whether a2kay touches git
+
+- **GIVEN** the vault layout module's documentation
+- **WHEN** it describes the git-ready files it writes
+- **THEN** it states that synchronization is a separate opt-in path that does run git, and
+  names the environment variable that enables it
