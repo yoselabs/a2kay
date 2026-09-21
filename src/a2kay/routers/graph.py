@@ -214,7 +214,7 @@ class GraphRouter(verb.Router):
         # Folder↔frontmatter id mismatches (ADR 0032): the folder/path id is
         # authoritative, so a disagreeing frontmatter id is flagged for cleanup.
         # Severity honors per-type overrides.
-        for node, fm_id, path_id in id_mismatches(self._graph.all_nodes(), self._validation.schema_for, self._vault):
+        for node, fm_id, path_id in id_mismatches(self._graph.all_nodes(), self._validation.schema_for):
             finding_rows.append(
                 SchemaFindingRow(
                     type=node.type,
@@ -226,7 +226,7 @@ class GraphRouter(verb.Router):
         # Declared-``type:``↔path-inferred type disagreements (okf-type-rename): the
         # path is authoritative, so a disagreeing frontmatter ``type`` is flagged for
         # cleanup (path wins). Absent ``type:`` is never a mismatch. Mirrors id_mismatch.
-        for node, fm_type, path_type in type_mismatches(self._graph.all_nodes(), self._validation.schemas(), self._vault):
+        for node, fm_type, path_type in type_mismatches(self._graph.all_nodes(), self._validation.schemas()):
             finding_rows.append(
                 SchemaFindingRow(
                     type=path_type,

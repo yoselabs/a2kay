@@ -139,12 +139,36 @@ def test_v9_index_migrates_authored_column_in_place(tmp_path: Path) -> None:
     _seed_v9_db_without_authored(db)
 
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 12
+        assert store.schema_version == SCHEMA_VERSION == 13
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('edge')").fetchall()}
         assert "authored" in cols
         broken = store.broken_refs()
         assert len(broken) == 1
         assert broken[0].target_name_text == "globex"
+
+
+def test_v12_index_gains_declared_columns_and_is_forced_to_re_derive(tmp_path: Path) -> None:
+    """The v12→v13 migration clears ``content_hash`` so the next index pass re-derives.
+
+    Every other guarded ADD COLUMN here leaves existing rows NULL, because NULL is a real
+    value for those columns. For ``declared_id``/``declared_type`` it is not: NULL means
+    "the file declared none", so leaving it would make an un-migrated row indistinguishable
+    from a file with no ``id:`` — and `validate_vault` would report zero mismatches on an
+    upgraded vault rather than failing. Boot re-indexes with ``changed_only=True``, and a
+    NULL content_hash is what makes every node count as changed.
+    """
+    db = tmp_path / "graph.duckdb"
+    _seed_v9_db_without_authored(db)  # a node row carrying neither declared column
+    duckdb.connect(str(db)).execute("UPDATE node SET content_hash = 'abc123'").close()
+
+    with GraphStore.open(db) as store:
+        assert store.schema_version == SCHEMA_VERSION
+        cols = {r[1] for r in store._conn.execute("PRAGMA table_info('node')").fetchall()}
+        assert {"declared_id", "declared_type"} <= cols
+        node = store.get_node("kay://entity/note/n1")
+        assert node is not None
+        assert node.declared_id is None
+        assert node.content_hash is None, "a stale hash would let changed_only skip the re-derive"
 
 
 def test_resolve_exact_id_returns_uri() -> None:
@@ -493,7 +517,7 @@ def test_legacy_edge_kind_column_migrates_in_place_to_edge_type(tmp_path: Path) 
     _seed_legacy_edge_kind_db(db)
 
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 12
+        assert store.schema_version == SCHEMA_VERSION == 13
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('edge')").fetchall()}
         assert "edge_type" in cols
         assert "edge_kind" not in cols
@@ -547,7 +571,7 @@ def test_legacy_entity_type_column_migrates_in_place_to_type(tmp_path: Path) -> 
     _seed_legacy_entity_type_node_db(db)
 
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 12
+        assert store.schema_version == SCHEMA_VERSION == 13
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('node')").fetchall()}
         assert "type" in cols
         assert "entity_type" not in cols
@@ -628,7 +652,7 @@ def test_v5_index_migrates_projection_status_in_place(tmp_path: Path) -> None:
     _seed_v5_db_without_projection_status(db)
 
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 12
+        assert store.schema_version == SCHEMA_VERSION == 13
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('node')").fetchall()}
         assert "projection_status" in cols
         nodes = store.all_nodes()
@@ -662,7 +686,7 @@ def test_v7_index_migrates_derived_from_in_place(tmp_path: Path) -> None:
     db = tmp_path / "graph.duckdb"
     _seed_v7_db_without_derived_from(db)
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 12
+        assert store.schema_version == SCHEMA_VERSION == 13
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('node')").fetchall()}
         assert "derived_from" in cols
         nodes = store.all_nodes()

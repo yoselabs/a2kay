@@ -85,7 +85,7 @@ def test_numeric_padding_is_one_identity(tmp_path: Path) -> None:
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, schemas, store)
         assert store.get_node("kay://entity/project/85") is not None
-        assert id_mismatches(store.all_nodes(), schemas.get, tmp_path) == []
+        assert id_mismatches(store.all_nodes(), schemas.get) == []
 
 
 def test_genuine_number_drift_is_a_mismatch(tmp_path: Path) -> None:
@@ -96,7 +96,7 @@ def test_genuine_number_drift_is_a_mismatch(tmp_path: Path) -> None:
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, schemas, store)
         assert store.get_node("kay://entity/project/52") is not None
-        mismatches = id_mismatches(store.all_nodes(), schemas.get, tmp_path)
+        mismatches = id_mismatches(store.all_nodes(), schemas.get)
         assert len(mismatches) == 1
         node, fm_id, path_id = mismatches[0]
         assert node.id == "52"

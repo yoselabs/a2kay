@@ -631,8 +631,8 @@ def test_id_and_type_mismatches_skip_statement_nodes(tmp_path: Path) -> None:
         nodes = store.all_nodes()
         assert any(n.type == "statement" for n in nodes)  # a statement node exists
         # Neither mismatch check pulls in statement nodes (no registered schema).
-        assert all(n.type != "statement" for n, _, _ in id_mismatches(nodes, schemas.get, tmp_path))
-        assert all(n.type != "statement" for n, _, _ in type_mismatches(nodes, schemas, tmp_path))
+        assert all(n.type != "statement" for n, _, _ in id_mismatches(nodes, schemas.get))
+        assert all(n.type != "statement" for n, _, _ in type_mismatches(nodes, schemas))
 
 
 def test_statement_is_reachable_by_backlinks_of_its_about_target(tmp_path: Path) -> None:

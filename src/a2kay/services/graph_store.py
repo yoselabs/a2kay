@@ -143,6 +143,35 @@ class Node:
     # element. Folded into ``node_prop`` on upsert like ``aliases`` into ``node_key``;
     # NOT round-tripped on read.
     props: tuple[tuple[str, str], ...] = ()
+    # What the FILE declared, beside the resolved ``id``/``type`` above. The path is
+    # authoritative for both (ADR 0032, okf-type-rename), so a disagreement is a
+    # ``validate_vault`` finding — and finding it used to mean re-opening every indexed
+    # file to recover a value extraction had already parsed. ``None`` means the file
+    # declared none, which is not a mismatch.
+    declared_id: str | None = None
+    declared_type: str | None = None
+
+
+#: The ``node`` table's columns, in table order, named exactly as :class:`Node`'s fields.
+#: One list, because every SELECT and the upsert derive their SQL from it: it used to be
+#: written out at five call sites, which is four places a new column can reach the table
+#: and never the model. ``Node``'s remaining fields (``legal_name``, ``aliases``,
+#: ``props``) are deliberately absent — they fold into ``node_key``/``node_prop`` rather
+#: than becoming columns, and are not round-tripped on read.
+_NODE_COLUMN_NAMES: tuple[str, ...] = (
+    "uri",
+    "type",
+    "id",
+    "title",
+    "path",
+    "content_hash",
+    "projection_status",
+    "derived_from",
+    "declared_id",
+    "declared_type",
+)
+_NODE_COLUMNS = ", ".join(_NODE_COLUMN_NAMES)
+_NODE_COLUMNS_N = ", ".join(f"n.{c}" for c in _NODE_COLUMN_NAMES)
 
 
 @dataclass(frozen=True)
@@ -218,19 +247,13 @@ class GraphStore:
 
     def upsert_node(self, node: Node) -> None:
         self._conn.execute(
-            """
-            INSERT INTO node (uri, type, id, title, path, content_hash, projection_status, derived_from)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            f"""
+            INSERT INTO node ({_NODE_COLUMNS})
+            VALUES ({", ".join("?" * len(_NODE_COLUMN_NAMES))})
             ON CONFLICT (uri) DO UPDATE SET
-                type = excluded.type,
-                id = excluded.id,
-                title = excluded.title,
-                path = excluded.path,
-                content_hash = excluded.content_hash,
-                projection_status = excluded.projection_status,
-                derived_from = excluded.derived_from
-            """,
-            [node.uri, node.type, node.id, node.title, node.path, node.content_hash, node.projection_status, node.derived_from],
+                {", ".join(f"{c} = excluded.{c}" for c in _NODE_COLUMN_NAMES if c != "uri")}
+            """,  # noqa: S608 — every interpolated name is from _NODE_COLUMN_NAMES; values bind
+            [getattr(node, c) for c in _NODE_COLUMN_NAMES],
         )
         # Rebuild this node's resolution keys (replace-all keeps the index in lockstep
         # with the frontmatter on every reindex). aliases + legal_name are equal
@@ -267,7 +290,7 @@ class GraphStore:
 
     def get_node(self, uri: str) -> Node | None:
         row = self._conn.execute(
-            "SELECT uri, type, id, title, path, content_hash, projection_status, derived_from FROM node WHERE uri = ?",
+            f"SELECT {_NODE_COLUMNS} FROM node WHERE uri = ?",  # noqa: S608 — a fixed column list, no caller input
             [uri],
         ).fetchone()
         if row is None:
@@ -309,7 +332,7 @@ class GraphStore:
 
     def all_nodes(self) -> list[Node]:
         rows = self._conn.execute(
-            "SELECT uri, type, id, title, path, content_hash, projection_status, derived_from FROM node",
+            f"SELECT {_NODE_COLUMNS} FROM node",  # noqa: S608 — a fixed column list, no caller input
         ).fetchall()
         return [_row_to_node(r) for r in rows]
 
@@ -324,7 +347,7 @@ class GraphStore:
             return []
         placeholders = ", ".join("?" for _ in rels)
         rows = self._conn.execute(
-            f"SELECT uri, type, id, title, path, content_hash, projection_status, derived_from FROM node WHERE path IN ({placeholders})",  # noqa: S608 — placeholders only, values are bound
+            f"SELECT {_NODE_COLUMNS} FROM node WHERE path IN ({placeholders})",  # noqa: S608 — placeholders only, values are bound
             list(rels),
         ).fetchall()
         return [_row_to_node(r) for r in rows]
@@ -402,7 +425,7 @@ class GraphStore:
         one row and drop another — and this store is written by the verbs, the jobs and the
         fs-watcher while a reader pages through it.
         """
-        select = "SELECT n.uri, n.type, n.id, n.title, n.path, n.content_hash, n.projection_status, n.derived_from FROM node n"
+        select = f"SELECT {_NODE_COLUMNS_N} FROM node n"  # noqa: S608 — a fixed column list, no caller input
         cte = ""
         joins: list[str] = []
         clauses: list[str] = []
@@ -890,16 +913,13 @@ class GraphStore:
 
 
 def _row_to_node(row: tuple[Any, ...]) -> Node:
-    return Node(
-        uri=row[0],
-        type=row[1],
-        id=row[2],
-        title=row[3],
-        path=row[4],
-        content_hash=row[5] if len(row) > 5 else None,
-        projection_status=row[6] if len(row) > 6 else None,
-        derived_from=row[7] if len(row) > 7 else None,
-    )
+    """A ``node`` row, selected as :data:`_NODE_COLUMN_NAMES`, back into a :class:`Node`.
+
+    Positional, so every SELECT here goes through that one column list. It used to be
+    spelled out at each of the five call sites, which is four chances for a new column to
+    reach the table and never the model.
+    """
+    return Node(**dict(zip(_NODE_COLUMN_NAMES, row, strict=True)))
 
 
 def _row_to_edge(row: tuple[Any, ...]) -> Edge:

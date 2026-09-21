@@ -138,15 +138,17 @@ def _id_for(captures: dict[str, str], fm: dict[str, Any], path: Path) -> str:
 def id_mismatches(
     nodes: Iterable[Node],
     schema_for: Callable[[str], EntityType | None],
-    vault_root: Path,
 ) -> list[tuple[Node, str, str]]:
-    """Nodes whose raw frontmatter ``id`` disagrees with their folder/path id.
+    """Nodes whose declared frontmatter ``id`` disagrees with their folder/path id.
 
-    Returns ``(node, frontmatter_id, path_id)`` triples. Identity is now the
-    **folder/path** id (ADR 0032), so ``node.id`` already equals the path id — the
-    check therefore re-reads each node's frontmatter to recover the raw ``id`` field
-    and compares it against the path-captured id. ``schema_for`` maps a type name to
-    its schema (``None`` → skip). ``vault_root`` roots the frontmatter re-read.
+    Returns ``(node, frontmatter_id, path_id)`` triples. Identity is the **folder/path**
+    id (ADR 0032), so ``node.id`` already holds the resolved answer and ``declared_id``
+    holds what the file said — indexing parsed both. ``schema_for`` maps a type name to
+    its schema (``None`` → skip).
+
+    Opens no file. It used to re-read every indexed node to recover ``declared_id``,
+    which is a second parse of what extraction already had, O(vault) disk reads per
+    ``validate_vault`` call (a2kay-641.7).
 
     Comparison is on the canonical id form, so a padding-only difference
     (``85`` vs ``085``) is **not** a mismatch — only a genuine number drift
@@ -156,7 +158,7 @@ def id_mismatches(
     out: list[tuple[Node, str, str]] = []
     for node in nodes:
         schema = schema_for(node.type)
-        if schema is None or not node.path:
+        if schema is None or not node.path or is_empty(node.declared_id):
             continue
         captures = fp.reverse_match(schema.file_pattern, node.path)
         if captures is None:
@@ -164,54 +166,52 @@ def id_mismatches(
         path_id = captures.get("id")
         if not path_id:
             continue
-        try:
-            fm = frontmatter_io.read(vault_root / node.path).frontmatter
-        except (OSError, ValueError):
-            continue
-        raw_fm_id = fm.get("id")
-        if is_empty(raw_fm_id):
-            continue
-        if canonical_id(raw_fm_id) != canonical_id(path_id):
-            out.append((node, str(raw_fm_id), path_id))
+        declared = str(node.declared_id)
+        if canonical_id(declared) != canonical_id(path_id):
+            out.append((node, declared, path_id))
     return out
 
 
 def type_mismatches(
     nodes: Iterable[Node],
     schemas: dict[str, EntityType],
-    vault_root: Path,
 ) -> list[tuple[Node, str, str]]:
     """Nodes whose declared frontmatter ``type`` disagrees with their path-inferred type.
 
     Returns ``(node, frontmatter_type, path_type)`` triples (okf-type-rename). The
     path stays authoritative: the declared ``type:`` is an OKF-readable mirror, so a
     disagreement is a ``type_mismatch`` finding flagged for cleanup (the path wins).
-    Each node's frontmatter is re-read to recover the raw ``type`` field; the
-    path-inferred type is computed purely from the path (the stored ``type`` hint is
-    dropped so a stale declaration cannot bias identification onto its own value).
+
+    ``declared_type`` is what the file said, recorded at index time. The path-inferred
+    type is recomputed here from the path ALONE — an empty mapping, not the node's
+    frontmatter — because :func:`fp.identify_type` trusts a declared ``type`` first, and
+    feeding a stale declaration back in would let it identify onto its own value. That
+    empty mapping is also why this needs no file: ``identify_type`` reads no other key.
 
     Absent ``type:`` is **not** a mismatch (the path is authoritative; a hand-authored
     file simply has not declared its type). Mirrors :func:`id_mismatches`.
     """
     out: list[tuple[Node, str, str]] = []
     for node in nodes:
-        if not node.path:
+        if not node.path or is_empty(node.declared_type):
             continue
-        try:
-            fm = frontmatter_io.read(vault_root / node.path).frontmatter
-        except (OSError, ValueError):
-            continue
-        declared = fm.get("type")
-        if is_empty(declared):
-            continue
-        fm_without_hint = {k: v for k, v in fm.items() if k != "type"}
-        identified = fp.identify_type(node.path, fm_without_hint, schemas)
+        identified = fp.identify_type(node.path, {}, schemas)
         if identified is None:
             continue
         path_type = identified[0]
-        if str(declared) != path_type:
-            out.append((node, str(declared), path_type))
+        declared = str(node.declared_type)
+        if declared != path_type:
+            out.append((node, declared, path_type))
     return out
+
+
+def _declared(value: Any) -> str | None:
+    """A frontmatter field's own spelling, as stored beside the resolved value.
+
+    ``None`` when the file declared nothing — one notion of absence, so a mismatch check
+    can tell "no declaration" from "a declaration that happens to be empty text".
+    """
+    return None if is_empty(value) else str(value)
 
 
 def _identity_keys(fm: dict[str, Any]) -> tuple[str | None, tuple[str, ...]]:
@@ -316,6 +316,12 @@ def index_vault(
                     legal_name=legal_name,
                     aliases=aliases,
                     props=_frontmatter_props(doc.frontmatter),
+                    # What the file itself said, beside the resolved answers above. The
+                    # path wins for both (ADR 0032, okf-type-rename); keeping the
+                    # declared spelling is what lets `validate_vault` report the
+                    # disagreement without re-parsing the file it just parsed.
+                    declared_id=_declared(doc.frontmatter.get("id")),
+                    declared_type=_declared(doc.frontmatter.get("type")),
                 ),
             )
             nodes_upserted += 1

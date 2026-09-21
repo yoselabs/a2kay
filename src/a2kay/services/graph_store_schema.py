@@ -16,7 +16,7 @@ from duckdb_sidecar import rename_column
 if TYPE_CHECKING:
     import duckdb
 
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 
 # The edge table + its indexes, named so the v12 rebuild recreates exactly what
 # `_SCHEMA_SQL` declares rather than a hand-copied twin that can drift.
@@ -38,6 +38,12 @@ SCHEMA_VERSION = 12
 # ``graph.query(where={"created": …})`` match. Adding one here would silently break
 # that query — no error, just nothing found.
 NODE_FIELD_COLUMNS: frozenset[str] = frozenset({"type", "id", "title", "path", "projection_status"})
+
+# And NOT ``declared_id`` / ``declared_type``. Those hold what the FILE said, beside the
+# columns holding what a2kay resolved — the pair `validate_vault` compares. They are
+# spelled differently from their frontmatter keys precisely so they are not the column
+# `where={"id": …}` filters on (that still means the resolved id, which is identity) and
+# not a key `_PROP_SKIP_FIELDS` drops.
 
 _EDGE_DDL = """CREATE TABLE IF NOT EXISTS edge (
     source_uri        TEXT NOT NULL,
@@ -68,7 +74,14 @@ CREATE TABLE IF NOT EXISTS node (
     path              TEXT,
     content_hash      TEXT,
     projection_status TEXT,
-    derived_from      TEXT
+    derived_from      TEXT,
+    -- What the FILE declared, beside what a2kay resolved (a2kay-641.7). The path is
+    -- authoritative for both id (ADR 0032) and type (okf-type-rename), so ``id`` and
+    -- ``type`` above hold the resolved answer; these hold the frontmatter's own spelling
+    -- so ``validate_vault`` can compare the two without re-opening every indexed file.
+    -- NULL means the file declared none, which is not a mismatch.
+    declared_id       TEXT,
+    declared_type     TEXT
 );
 
 -- Resolution keys (kernel-identity): one row per non-structural string that
@@ -236,6 +249,22 @@ def migrate(conn: duckdb.DuckDBPyConnection) -> None:
         conn.execute(_EDGE_DDL)
         conn.execute("INSERT INTO edge SELECT * FROM edge_v12")
         conn.execute("DROP TABLE edge_v12")
+
+    # v12 → v13 (a2kay-641.7): the frontmatter's own ``id:`` and ``type:`` spellings,
+    # stored beside the resolved ones. `validate_vault` used to recover them by re-reading
+    # every indexed node file — a second parse of what extraction already had and threw
+    # away, O(vault) disk reads per call.
+    #
+    # Unlike every guarded ADD COLUMN above, this one BACKFILLS, by clearing content_hash
+    # so the next index pass treats every node as changed. The others could leave NULL
+    # because NULL was a real value there (not projecting, not derived). Here NULL means
+    # "the file declared no id", so leaving it would make "not yet re-indexed" and "no
+    # declared id" the same value — and `validate_vault` would quietly report zero
+    # mismatches on an upgraded vault instead of failing. One boot pays a full re-derive.
+    if "declared_id" not in cols:
+        conn.execute("ALTER TABLE node ADD COLUMN declared_id TEXT")
+        conn.execute("ALTER TABLE node ADD COLUMN declared_type TEXT")
+        conn.execute("UPDATE node SET content_hash = NULL")
 
     row = conn.execute("SELECT schema_version FROM schema_meta").fetchone()
     if row is None:
