@@ -203,6 +203,13 @@ because removing its exemption is part of the step that migrates it.
 - **Delete `entity_list_`** — possible once change 3's differential test proves it
   identical, and once `ctx.graph` is rehydrated. Separate change; touching a job-facing
   surface while also moving storage is two arguments at once.
+  **Done 2026-09-21 (a2kay-641.5).** `ctx.graph.query` is rehydrated and `ctx.list` is a
+  name over it. Two properties of the narrower verb went with it, both deliberately:
+  path ordering (`graph.query` keys its cursor on uri) and the `UnknownTypeError` an
+  unregistered type raised. The error is not reinstated on `graph.query`, whose contract
+  is that a filter matching nothing returns nothing — `where` on an unknown key already
+  works that way, and a `type` that raised while a `where` key did not would be the
+  inconsistency.
 - **Caching in the store** — designed later; nothing built for it now.
 - **Splitting `EntityType` into a domain half and a `VaultPlacement` half** — observable
   only once something other than a `Path` crosses between layers, so it follows change 2.

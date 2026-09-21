@@ -43,7 +43,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Literal, Self
+from typing import TYPE_CHECKING, Any, Self
 
 from duckdb_sidecar import connect
 
@@ -380,7 +380,6 @@ class GraphStore:
         limit: int,
         after_uri: str | None = None,
         transitive: bool = True,
-        order_by: Literal["uri", "path"] = "uri",
     ) -> list[Node]:
         """Structured node query folding ``list_``/``contains``/``backlinks``/``outgoing``.
 
@@ -397,17 +396,11 @@ class GraphStore:
         ``parent_uri`` defaults to the same transitive rollup as :meth:`contains` (D-D);
         pass ``transitive=False`` for direct children only. Ignored without ``parent_uri``.
 
-        Pagination is KEYSET, not offset: ``after_uri`` resumes after the last key the
+        Pagination is KEYSET, not offset: ``after_uri`` resumes after the last uri the
         previous page returned, which the ``ORDER BY`` makes total. An offset shifts under
         any concurrent write — a row inserted before the window makes the next page repeat
         one row and drop another — and this store is written by the verbs, the jobs and the
         fs-watcher while a reader pages through it.
-
-        ``order_by`` picks which column is that key. ``uri`` is the default and what
-        ``graph.query`` uses. ``path`` exists for ``entity.list``, whose cursor has always
-        been a vault-relative path because it walked the filesystem in path order: ordering
-        the rows the same way is what lets that verb move onto the index without breaking a
-        cursor a caller is already holding. ``path`` is a node column, so it costs nothing.
         """
         select = "SELECT n.uri, n.type, n.id, n.title, n.path, n.content_hash, n.projection_status, n.derived_from FROM node n"
         cte = ""
@@ -451,9 +444,8 @@ class GraphStore:
                 params.append(field_name)
                 params.append(value)
 
-        key = "n.path" if order_by == "path" else "n.uri"
         if after_uri is not None:
-            clauses.append(f"{key} > ?")
+            clauses.append("n.uri > ?")
             params.append(after_uri)
 
         sql = cte + select
@@ -461,7 +453,7 @@ class GraphStore:
             sql += " " + " ".join(joins)
         if clauses:
             sql += " WHERE " + " AND ".join(clauses)
-        sql += f" ORDER BY {key} LIMIT ?"
+        sql += " ORDER BY n.uri LIMIT ?"
         rows = self._conn.execute(sql, [*cte_params, *params, limit]).fetchall()
         return [_row_to_node(r) for r in rows]
 

@@ -48,7 +48,6 @@ _GOLDEN: dict[str, list[str]] = {
     "entity_delete": ["mcp", "api"],
     "entity_download": ["mcp", "api"],
     "entity_fetch_resource": ["mcp", "api"],
-    "entity_list_": ["api"],
     "entity_move": ["mcp", "api"],
     "entity_read": ["mcp", "api"],
     "entity_update": ["mcp", "api"],

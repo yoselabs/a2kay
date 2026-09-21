@@ -55,7 +55,7 @@ def derive_descriptors(router: Any) -> list[VerbDescriptor]:
     * ``name`` = the decorator's ``canonical_name_override`` if set, else
       ``f"{router.slug}_{leaf}"`` — a2kay verbs always live under a router, so the
       slug is always applied absent an override. ``leaf`` is the Python method name,
-      so ``list_`` derives ``entity_list_`` (trailing underscore preserved).
+      and a trailing underscore is preserved (``list_`` would derive ``entity_list_``).
     * ``expose`` = the mounted network surfaces minus ``cli``, in the fixed
       ``mcp, api`` order (the marker's ``expose`` is already emitted in
       ``mcp, api, cli`` order, so filtering preserves it). a2kay's

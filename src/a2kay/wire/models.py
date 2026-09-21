@@ -97,7 +97,7 @@ class TypeValidation(BaseModel):
 
 
 class EntitySummary(BaseModel):
-    """Scalar row for ``entity.list`` and ``graph.query`` — opts items into page-tsv encoding."""
+    """Scalar row for ``graph.query`` — opts items into page-tsv encoding."""
 
     uri: str
     type: str

@@ -224,15 +224,6 @@ def test_move_rejects_id_change(tmp_path: Path) -> None:
         run(router.move(type_="project", id_="136", new_id="200"))
 
 
-def test_list_paginates(tmp_path: Path) -> None:
-    router, _, _ = _setup(tmp_path)
-    for i in range(5):
-        run(router.create(type_="project", id_=str(100 + i), slug=f"p{i}", frontmatter={"title": f"P{i}"}))
-    page = run(router.list_(type_="project", limit=2))
-    assert len(page.items) == 2
-    assert page.next_cursor is not None
-
-
 def test_create_without_id_auto_mints_and_returns_it(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
     for pid in ("139", "140", "141"):

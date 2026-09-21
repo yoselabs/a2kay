@@ -171,9 +171,10 @@ def build_components(
         # it; under serve the job-trigger service subscribes a dispatcher.
         events = ChangeEventBus()
         ontology_router = OntologyRouter(store=ontology_store, validation=validation)
-        # One Retrieval, shared. The metadata read path is a single thing — three routers
-        # asking the same index, with one cursor encoding and one search-build decision
-        # between them — so it is composed here like every other shared handle.
+        # One Retrieval, shared. The metadata read path is a single thing — the graph and
+        # search routers asking the same index, with one cursor encoding and one
+        # search-build decision between them — so it is composed here like every other
+        # shared handle.
         retrieval = Retrieval(graph=graph, search=search, indexes=IndexSet.of(layout.vault_root, ontology_store, graph, search))
         # One EntityStore, shared. Documents and every write go through it, and it owns
         # the write guard's critical section — so a second one would be a second writer
@@ -201,7 +202,6 @@ def build_components(
             # Read-enricher pipeline registered in package code at app build
             # (surface-hardening D5/D6) — first-party only, never vault-supplied.
             enrichers=DEFAULT_ENRICHERS,
-            retrieval=retrieval,
         )
         graph_router = GraphRouter(graph=graph, validation=validation, vault=layout.vault_root, retrieval=retrieval)
         admin_router = AdminRouter(

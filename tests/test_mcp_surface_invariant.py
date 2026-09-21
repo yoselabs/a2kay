@@ -81,7 +81,6 @@ def test_mcp_surface_maps_to_exactly_the_thirteen_leaves(tmp_path: Path) -> None
 
 # Every demoted operator verb is absent from the agent MCP surface.
 _DEMOTED = {
-    "entity_list_",
     "entity_write_distilled",
     "graph_backlinks",
     "graph_broken_refs",
@@ -106,7 +105,6 @@ _DEMOTED = {
 # transport keeps working; they are STILL absent from the agent MCP surface. Every
 # other demoted verb is fully CLI-only (off both remote surfaces).
 _SPOKE_CALLABLE = {
-    "entity_list_",
     "entity_write_distilled",
     "graph_backlinks",
     "graph_broken_refs",

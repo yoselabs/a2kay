@@ -223,8 +223,9 @@ single fallback exists (`PROFILE_KERNEL_FALLBACK`, `core.inbox.INBOX_DIR`) and l
 
 ### Retrieval
 The **metadata read path** — every question the derived indexes already hold, answered without
-opening a document. Code: `Retrieval` (`services/retrieval.py`). Backs `entity.list`, `graph.query`,
-`graph.broken_refs` and `search`.
+opening a document. Code: `Retrieval` (`services/retrieval.py`). Backs `graph.query`,
+`graph.broken_refs` and `search`. It also backed `entity.list` until that verb was deleted
+for being a narrower spelling of `graph.query` over the same index rows.
 
 It holds the [GraphStore](#store) and SearchStore and **no vault root**: a module with no path cannot
 read a file by accident, which is what makes the split from [EntityStore](#entitystore) real rather

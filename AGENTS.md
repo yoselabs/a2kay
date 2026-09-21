@@ -88,10 +88,10 @@ so it is on you. Each names the defect that put it here.
   yours to hold.
 - **Two backends behind one surface return the same types.** A job's `ctx` drives the
   routers in-process under `admin run_job` and funnels over the spoke under `serve`;
-  `run(ctx)` is written once and must work either way. `entity_list_` was left out of
-  the rehydration map on the stated grounds that a `Page` "carries no attribute
-  contract a job relies on" — two bundled jobs read `.items`, which over the spoke is
-  `dict.items`, the bound method, and not iterable. A comment asserting that nobody
+  `run(ctx)` is written once and must work either way. The `Page`-returning verb was
+  left out of the rehydration map on the stated grounds that a `Page` "carries no
+  attribute contract a job relies on" — two bundled jobs read `.items`, which over the
+  spoke is `dict.items`, the bound method, and not iterable. A comment asserting that nobody
   depends on a difference is not a test: pin the contract in
   `tests/services/jobs/test_loopback_ctx.py`.
 - **A reader over source accepts every spelling the language allows.** The job

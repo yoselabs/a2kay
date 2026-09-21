@@ -25,7 +25,6 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Annotated, Any
 
 from lean_wire import is_empty
-from page_tsv import Page
 from pydantic import Field
 
 from a2kay.core import attachments as att
@@ -39,13 +38,11 @@ from a2kay.routers._entity_helpers import EntityHelpers, reject_double_escaped
 from a2kay.services.audit_middleware import audited
 from a2kay.services.enrichers import DEFAULT_ENRICHERS, EnrichContext, run_enrichers
 from a2kay.services.entity_store import VaultEntityStore
-from a2kay.services.retrieval import Retrieval
 from a2kay.wire.models import (
     CreateResult,
     DeleteResult,
     DownloadResult,
     EntityRead,
-    EntitySummary,
     MoveResult,
     ResourceLink,
     WriteResult,
@@ -92,7 +89,6 @@ class EntityRouter(EntityHelpers, verb.Router):
         events: ChangeEventBus | None = None,
         enrichers: list[Enricher] | None = None,
         store: EntityStore | None = None,
-        retrieval: Retrieval | None = None,
     ) -> None:
         super().__init__()
         self._vault = vault_root
@@ -111,9 +107,6 @@ class EntityRouter(EntityHelpers, verb.Router):
             search=search,
             write_guard=write_guard,
         )
-        # Metadata reads that never open a file — `list_` is the only verb here that
-        # wants one, and it wants nothing the index does not already hold.
-        self._retrieval = retrieval or Retrieval(graph=graph, search=search)
         # First-party read-enricher pipeline (surface-hardening D). Package-registered
         # only — never vault-supplied. Defaults to the built-in set so standalone
         # construction (unit tests) still enriches; app wiring passes it explicitly.
@@ -153,24 +146,6 @@ class EntityRouter(EntityHelpers, verb.Router):
             outgoing=[e.target_uri for e in self._graph.outgoing(uri) if e.target_uri],
             meta=meta,
         )
-
-    @verb.read(surfaces=_SPOKE)
-    @audited("entity.list")
-    async def list_(self, *, type_: Annotated[str, Field(alias="type")], limit: int = 50, cursor: str | None = None) -> Page[EntitySummary]:
-        """One page of a type's entities, from the index.
-
-        Every field returned is a ``node`` column, and this used to answer by walking
-        every ``.md`` in the vault and parsing the frontmatter of each row it kept —
-        O(vault) disk reads per page. Ordering is by vault-relative path, the same order
-        the walk produced, so a cursor issued by the old implementation still resumes in
-        the right place.
-
-        ``graph.query`` is a strict superset of this verb and will replace it
-        (`a2kay-641.5`); it cannot yet, because `ctx.list()` is in the job rehydration map
-        and the `graph_*` verbs deliberately are not.
-        """
-        self._schema(type_)  # unregistered type is an error, not an empty page
-        return self._retrieval.list_by_type(type_, limit=limit, cursor=cursor)
 
     # --- writes -----------------------------------------------------------
 
@@ -390,7 +365,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         found = self._store.read_attachment(entity_ref(type_, id_), name)
         return DownloadResult(filename=found.filename, name=found.name, bytes=found.data, media_type=found.media_type)
 
-    tools = (read, create, update, delete, move, list_, write_distilled, download, fetch_resource)
+    tools = (read, create, update, delete, move, write_distilled, download, fetch_resource)
 
 
 __all__ = ["EntityRouter"]

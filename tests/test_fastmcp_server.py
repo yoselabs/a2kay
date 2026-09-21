@@ -71,7 +71,6 @@ def test_mcp_surface_is_exactly_the_frozen_thirteen(tmp_path: Path) -> None:
 # internal ``api`` surface must expose all of them (sunset Phase 5).
 _LOOPBACK_VERBS = {
     "entity_read",
-    "entity_list_",
     "entity_create",
     "entity_update",
     "entity_delete",
@@ -82,6 +81,8 @@ _LOOPBACK_VERBS = {
     "graph_broken_refs",
     "graph_walk",
     "graph_pending",
+    # `ctx.list` and `ctx.graph.query` are the same verb now (a2kay-641.5).
+    "graph_query",
 }
 
 

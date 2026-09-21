@@ -13,7 +13,7 @@ attachment upsert-by-name, and the write scope's mutual exclusion.
 **What it deliberately is not.** It derives no index. The graph and search sidecars are
 built by walking files, so an in-memory vault has nothing for them to walk — and faking
 that would mean a second indexer that could disagree with the real one. A test that needs
-backlinks, containment, ``entity.list`` or parent resolution still wants a real vault;
+backlinks, containment, ``graph.query`` or parent resolution still wants a real vault;
 one that needs a document written and read back does not.
 
 Nothing about a document is stored as bytes: entities are kept as the

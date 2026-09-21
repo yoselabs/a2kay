@@ -182,11 +182,14 @@ def test_llm_absent_raises_no_provider() -> None:
 def test_list_rehydrates_a_page_so_dot_items_is_the_list() -> None:
     """`ctx.list(...).items` must be the rows, over the spoke as much as in-process.
 
-    `entity_list_` was the one entity verb missing from the rehydration map, so the
-    spoke handed back the raw decoded dict and `.items` resolved to `dict.items` —
-    the bound method, which is not iterable. Both bundled jobs that sample recent
-    entities (`bootstrap/jobs/intro_regen.py`, `profile_regen.py`) read `.items`,
-    and both are schedule-driven, so the spoke is the only path they run in.
+    The Page-returning verb was once missing from the rehydration map, so the spoke
+    handed back the raw decoded dict and `.items` resolved to `dict.items` — the bound
+    method, which is not iterable. Both bundled jobs that sample recent entities
+    (`bootstrap/jobs/intro_regen.py`, `profile_regen.py`) read `.items`, and both are
+    schedule-driven, so the spoke is the only path they run in.
+
+    `ctx.list` reaches `graph_query` now: the `entity.list` verb it used to call was a
+    narrower spelling of the same index query (a2kay-641.5).
     """
     payload = {
         "items": [
@@ -195,11 +198,11 @@ def test_list_rehydrates_a_page_so_dot_items_is_the_list() -> None:
         ],
         "next_cursor": None,
     }
-    spoke = FakeSpoke({"entity_list_": payload})
+    spoke = FakeSpoke({"graph_query": payload})
     ctx = LoopbackCtx(spoke=spoke)
 
     page = ctx.list(type_="note", limit=15)
 
-    assert spoke.calls == [("entity_list_", {"type_": "note", "limit": 15, "cursor": None})]
+    assert spoke.calls == [("graph_query", {"type_": "note", "limit": 15, "cursor": None})]
     assert [getattr(row, "title", None) for row in page.items] == ["Alpha", "Beta"]
     assert page.next_cursor is None

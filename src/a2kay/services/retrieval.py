@@ -4,10 +4,11 @@ The other half of the split :class:`~a2kay.services.entity_store.EntityStore` ma
 store opens documents; this answers every question the derived indexes already hold, and
 opening a file to answer one of them is the defect it exists to remove.
 
-``entity.list`` is the case that named it. Every field it returns — uri, type, id, title,
+``entity.list`` is the case that named it. Every field it returned — uri, type, id, title,
 path — is a ``node`` column, and it was answering by walking every ``.md`` in the vault
-and parsing the frontmatter of each row it kept. That is O(vault) disk reads and YAML
-parses for a query the index answers with one statement.
+and parsing the frontmatter of each row it kept: O(vault) disk reads and YAML parses for a
+query the index answers with one statement. That verb is now gone — ``graph.query`` took
+the same rows with filters the narrower spelling never offered (a2kay-641.5).
 
 **What moved here from the routers.** The graph and search stores themselves (a router
 held both), cursor encoding (a wire module encoding a database key), and the RapidFuzz
@@ -26,7 +27,7 @@ file by accident.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any
 
 from page_tsv import Page
 from rapidfuzz import fuzz, process
@@ -81,7 +82,6 @@ class Retrieval:
         limit: int = 50,
         cursor: str | None = None,
         transitive: bool = True,
-        order_by: Literal["uri", "path"] = "uri",
     ) -> Page[EntitySummary]:
         """One page of nodes, keyset-paginated.
 
@@ -99,24 +99,14 @@ class Retrieval:
             transitive=transitive,
             limit=limit + 1,
             after_uri=cursor_codec.decode(cursor),
-            order_by=order_by,
         )
         has_more = len(nodes) > limit
         window = nodes[:limit]
         next_cursor = None
         if has_more and window:
             last = window[-1]
-            next_cursor = cursor_codec.encode((last.path or "") if order_by == "path" else last.uri)
+            next_cursor = cursor_codec.encode(last.uri)
         return Page(items=[_summary(n) for n in window], next_cursor=next_cursor)
-
-    def list_by_type(self, type_: str, *, limit: int = 50, cursor: str | None = None) -> Page[EntitySummary]:
-        """``entity.list``'s query: one type, ordered by path.
-
-        Path order, not uri order, because that verb walked the filesystem in path order
-        and its cursor has always been a vault-relative path. Ordering the index the same
-        way is what lets the verb move here without breaking a cursor a caller is holding.
-        """
-        return self.page(type_=type_, limit=limit, cursor=cursor, order_by="path")
 
     # --- diagnosis ---------------------------------------------------------
 

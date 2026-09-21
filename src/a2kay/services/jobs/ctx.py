@@ -59,6 +59,15 @@ class GraphFacade:
     def __init__(self, graph_router: GraphRouter) -> None:
         self._g = graph_router
 
+    def query(self, **kwargs: Any) -> Page[EntitySummary]:
+        """The structured graph read — `type`, `parent`, `backlinks_of`, `where`.
+
+        The only `ctx.graph` call that returns a model rather than raw rows, because
+        it is the one a job iterates: `.items` on a decoded dict is `dict.items`, the
+        bound method, which is not iterable.
+        """
+        return _run(self._g.query(**kwargs))
+
     def backlinks(self, *, type_: str, id_: str, origin: str | None = None) -> Any:
         return _run(self._g.backlinks(type_=type_, id_=id_, origin=origin))
 
@@ -95,7 +104,13 @@ class JobContext:
         return _run(self._entity.read(type_=type_, id_=id_))
 
     def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> Page[EntitySummary]:
-        return _run(self._entity.list_(type_=type_, limit=limit, cursor=cursor))
+        """One page of a type's entities. A thin name over ``ctx.graph.query``.
+
+        There is no `entity.list` verb behind this any more: `graph.query` answered the
+        same question from the same index rows, with filters this signature does not
+        offer, so the second verb was a narrower spelling of the first.
+        """
+        return self.graph.query(type_=type_, limit=limit, cursor=cursor)
 
     def create(self, **kwargs: Any) -> CreateResult:
         return _run(self._entity.create(**kwargs))
@@ -145,13 +160,13 @@ class SpokeClient(Protocol):
 # model ``JobContext`` returns keeps a job's ``run(ctx)`` byte-for-byte identical
 # across both backends (e.g. ``ctx.read(...).frontmatter["title"]`` still works).
 # Every entity verb is mapped, so `ctx.<verb>()` returns the same model whichever
-# backend is behind it. `entity_list_` was once left out on the grounds that a Page
-# "carries no attribute contract a job relies on" — but a job reads `.items`, and on
-# a raw decoded dict that is `dict.items`, the bound method, which is not iterable.
-# The `graph_*` verbs stay unmapped: `ctx.graph` is a separate facade.
+# backend is behind it. A Page is mapped for the same reason: a job reads `.items`, and
+# on a raw decoded dict that is `dict.items`, the bound method, which is not iterable.
+# `graph_query` is the one `graph_*` verb here, because it is the one that returns a Page
+# — the rest of `ctx.graph` hands back raw rows a job indexes by key.
 _RESPONSE_MODELS: dict[str, Any] = {
     "entity_read": EntityRead,
-    "entity_list_": Page[EntitySummary],
+    "graph_query": Page[EntitySummary],
     "entity_create": CreateResult,
     "entity_update": WriteResult,
     "entity_delete": DeleteResult,
@@ -171,6 +186,9 @@ class LoopbackGraphFacade:
 
     def __init__(self, spoke: SpokeClient) -> None:
         self._spoke = spoke
+
+    def query(self, **kwargs: Any) -> Page[EntitySummary]:
+        return cast("Page[EntitySummary]", _rehydrate("graph_query", self._spoke.invoke("graph_query", **kwargs)))
 
     def backlinks(self, *, type_: str, id_: str, origin: str | None = None) -> Any:
         return self._spoke.invoke("graph_backlinks", type_=type_, id_=id_, origin=origin)
@@ -214,7 +232,7 @@ class LoopbackCtx:
         return cast("EntityRead", self._call("entity_read", type_=type_, id_=id_))
 
     def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> Page[EntitySummary]:
-        return cast("Page[EntitySummary]", self._call("entity_list_", type_=type_, limit=limit, cursor=cursor))
+        return self.graph.query(type_=type_, limit=limit, cursor=cursor)
 
     def create(self, **kwargs: Any) -> CreateResult:
         return cast("CreateResult", self._call("entity_create", **kwargs))
