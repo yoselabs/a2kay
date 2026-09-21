@@ -20,6 +20,25 @@ SCHEMA_VERSION = 12
 
 # The edge table + its indexes, named so the v12 rebuild recreates exactly what
 # `_SCHEMA_SQL` declares rather than a hand-copied twin that can drift.
+# The ``node`` columns that MIRROR a frontmatter key — declared once, because three
+# things need the same answer and used to spell it out separately: this DDL, what
+# ``graph.query(where=…)`` may filter on structurally
+# (``graph_store._QUERY_WHERE_FIELDS``), and what the indexer must NOT re-project as a
+# generic property (``graph_indexer._PROP_SKIP_FIELDS``) — a key already held as a
+# column would otherwise be queryable by two different paths with two different
+# spellings of the same value.
+#
+# NOT every column: ``uri``, ``content_hash`` and ``derived_from`` are derived by the
+# indexer and correspond to no frontmatter key, so they are neither filterable as an
+# authored field nor at risk of being double-projected.
+#
+# And NOT "the fields a2kay manages". ``created``, ``updated``, ``attachments`` and
+# ``projection`` are system-managed too, and they are deliberately absent: they reach
+# ``node_prop`` as ordinary properties, which is what makes
+# ``graph.query(where={"created": …})`` match. Adding one here would silently break
+# that query — no error, just nothing found.
+NODE_FIELD_COLUMNS: frozenset[str] = frozenset({"type", "id", "title", "path", "projection_status"})
+
 _EDGE_DDL = """CREATE TABLE IF NOT EXISTS edge (
     source_uri        TEXT NOT NULL,
     target_uri        TEXT,

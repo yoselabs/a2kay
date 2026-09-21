@@ -54,6 +54,7 @@ from a2kay.core.uri import STATEMENT_TYPE, EntityURI, canonical_id
 from a2kay.services.graph_edge_rules import emit_relation_edge, wikilink_anchor
 from a2kay.services.graph_statement_index import StatementSpec, derive_statement_basis, index_statement_edges, statement_specs
 from a2kay.services.graph_store import Edge, GraphStore, Node
+from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
@@ -452,7 +453,7 @@ def _index_edges_for(
 # structural fields already held as node columns, and the nested ``statements`` block
 # (reified separately, not a scalar). Every other scalar/list-of-scalar field becomes a
 # generic queryable property.
-_PROP_SKIP_FIELDS = frozenset({"id", "type", "title", "path", "projection_status", "statements"})
+_PROP_SKIP_FIELDS = NODE_FIELD_COLUMNS | {"statements"}
 
 _PROP_SCALARS = (str, int, float, bool)
 

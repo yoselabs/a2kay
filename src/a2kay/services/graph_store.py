@@ -50,7 +50,7 @@ from duckdb_sidecar import connect
 from a2kay.core import uri as kay_uri
 from a2kay.core.uri import canonical_id
 from a2kay.services.evidence_proposals import EvidenceProposalStore
-from a2kay.services.graph_store_schema import SCHEMA_VERSION
+from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS, SCHEMA_VERSION
 from a2kay.services.graph_store_schema import migrate as _apply_schema
 
 if TYPE_CHECKING:
@@ -86,7 +86,7 @@ def _type_id_anchor_uri(link_text: str) -> str | None:
 #: ``graph.query(where={projection_status: "pending"})``. Each key is also the physical
 #: node column name. Any ``where`` key NOT in this set filters generically via
 #: ``node_prop`` (generic-node-properties D4) — new ontology fields never extend this set.
-_QUERY_WHERE_FIELDS: frozenset[str] = frozenset({"type", "id", "title", "path", "projection_status"})
+_QUERY_WHERE_FIELDS: frozenset[str] = NODE_FIELD_COLUMNS
 
 #: Depth bound for the transitive ``contained_in`` descent (graph-index D-D): real
 #: containment is shallow (project → stage → register → item = 3); this is a safety
