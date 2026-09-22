@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 
 from llm_wobble import is_double_escaped
 
+from a2kay.core.schema import valid_parents
 from a2kay.core.typed_errors import ValidationError
 from a2kay.core.uri import ref as entity_ref
 from a2kay.services.ontology_store import require_type
@@ -68,9 +69,9 @@ class EntityHelpers:
         """Block a child create the parent's composition does not permit (ADR 0027 D-6).
 
         No-op when there is no parent (top-level types). When the parent resolves, the
-        child type MUST appear in the parent's composition (``child_type_not_permitted``)
-        and, for a card-1 child, the parent MUST NOT already contain one
-        (``cardinality_per_parent_exceeded``). Runs before the store's path/id-collision
+        child type MUST appear in the parent's composition (``child_type_not_permitted``,
+        whose ``details`` name the parents that WOULD accept it) and, for a card-1 child,
+        the parent MUST NOT already contain one (``cardinality_per_parent_exceeded``). Runs before the store's path/id-collision
         check so a second card-1 child reports the cardinality reason rather than a
         generic path clash.
         """
@@ -87,10 +88,20 @@ class EntityHelpers:
             return
         comp = parent_schema.composition()
         if child_type not in comp:
-            msg = f"child_type_not_permitted: {child_type} under {parent_node.type}"
+            # Self-correcting, like `UnknownTypeError`'s `registered` set (surface-hardening
+            # F4): the refusal names where this child CAN go, so an agent retries from the
+            # error alone instead of guessing or asking. Parents are derived from the other
+            # types' compositions — a child never declares its own (ADR 0027 D-2).
+            allowed = valid_parents(child_type, self._ontology.schemas.values())
+            where = f"a {child_type} goes under: {', '.join(allowed)}" if allowed else f"no registered type composes {child_type}"
+            msg = f"child_type_not_permitted: {child_type} under {parent_node.type} — {where}"
             raise ValidationError(
                 msg,
-                details={"reason": "child_type_not_permitted", "parent_type": parent_node.type},
+                details={
+                    "reason": "child_type_not_permitted",
+                    "parent_type": parent_node.type,
+                    "valid_parents": allowed,
+                },
             )
         _mn, mx, _rel = comp[child_type]
         # Cardinality is a DIRECT-child count (a grandchild of the same type under a

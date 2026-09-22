@@ -205,6 +205,36 @@ def test_child_type_not_permitted_rejected(tmp_path: Path) -> None:
     assert exc.value.details["reason"] == "child_type_not_permitted"
 
 
+def test_the_refusal_names_where_the_child_can_go(tmp_path: Path) -> None:
+    """Self-correcting, like `UnknownTypeError`'s `registered` set (a2kay-ryi).
+
+    A refusal that only says no makes an agent guess. `decision` is composed by
+    `project`, `research` and `stage`, and neither the child nor the rejected parent
+    declares that — it is read off every other type's composition (ADR 0027 D-2).
+    """
+    entity, ontology_router, _, _layout = _setup(tmp_path)
+    asyncio.run(ontology_router.register(definition={"name": "box", "file_pattern": "Boxes/{id}/README.md", "when_to_use": "x"}))
+    asyncio.run(entity.create(type_="box", id_="b1", frontmatter={"title": "B"}))
+    with pytest.raises(ValidationError) as exc:
+        asyncio.run(entity.create(type_="decision", parent="b1", slug="x", frontmatter={"title": "X"}, args={"n": 1}))
+    assert exc.value.details["valid_parents"] == ["project", "research", "stage"]
+    assert "project, research, stage" in str(exc.value)
+
+
+def test_a_child_no_type_composes_says_so(tmp_path: Path) -> None:
+    """An empty `valid_parents` is a different answer from a wrong parent, and says so."""
+    entity, ontology_router, _, _layout = _setup(tmp_path)
+    asyncio.run(ontology_router.register(definition={"name": "box", "file_pattern": "Boxes/{id}/README.md", "when_to_use": "x"}))
+    asyncio.run(
+        ontology_router.register(definition={"name": "orphan", "file_pattern": "{parent_path}/orphans/{slug}.md", "when_to_use": "x"})
+    )
+    asyncio.run(entity.create(type_="box", id_="b1", frontmatter={"title": "B"}))
+    with pytest.raises(ValidationError) as exc:
+        asyncio.run(entity.create(type_="orphan", parent="b1", slug="x", frontmatter={"title": "X"}))
+    assert exc.value.details["valid_parents"] == []
+    assert "no registered type composes orphan" in str(exc.value)
+
+
 def test_second_card1_child_rejected(tmp_path: Path) -> None:
     entity, _, _, _layout = _setup(tmp_path)
     # project auto-emits its required card-1 timeline

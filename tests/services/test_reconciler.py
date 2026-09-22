@@ -1,4 +1,4 @@
-"""Tests for the reconciler divergence scan + surface detection (ADR 0022)."""
+"""Tests for the reconciler divergence scan."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from a2kay.core.schema import EntityType
-from a2kay.core.surface import UNKNOWN, detect_surface
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.indexes import IndexSet
@@ -125,18 +124,6 @@ def test_a2kay_config_tree_is_skipped(tmp_path: Path) -> None:
     with GraphStore.open(":memory:") as store:
         report = scan(tmp_path, schemas, store)
         assert not any(p.startswith(".a2kay/") for p in report.orphan)
-
-
-def test_detect_surface_unknown_when_absent() -> None:
-    assert detect_surface(None) == UNKNOWN
-    assert detect_surface("") == UNKNOWN
-
-
-def test_detect_surface_maps_known_hints() -> None:
-    assert detect_surface("claude.ai") == "claude.ai"
-    assert detect_surface("stdio") == "claude-code"
-    # Unrecognized hint passes through (never collapsed to unknown).
-    assert detect_surface("my-custom-client") == "my-custom-client"
 
 
 def _emit_collector() -> tuple[list, object]:

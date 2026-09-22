@@ -461,6 +461,11 @@ a typed `run()`, `write_entity()`, `write_job()`, a schema builder — delete **
 - **`core/schema.py:319` `valid_parents` has zero production callers.** 7 LOC, documented as
   "design D-2", sole caller `tests/core/test_schema_composition.py:60`. A second dead function
   after `core/surface.py`. Its test asserts it works; nothing asserts it is *used*.
+  **Resolved 2026-09-22 (a2kay-ryi).** `core/surface.py` deleted — it never reached the audit
+  row it was written for, so nothing recorded a surface either way. `valid_parents` WIRED
+  instead: `child_type_not_permitted` now names the parents that would accept the child, the
+  same self-correcting shape `UnknownTypeError` already used for its `registered` set. The
+  function was not dead so much as never plugged into the error that wanted it.
 - **Nine private `src/` functions are imported by tests** — `_rrf`, `_identify_type`,
   `_rotate_log`, `_resolve_instructions`, `_subcommand`, `_add_verb_flags`, `_collect_kwargs`,
   `_describe`, `_is_entity_md`. Each is behaviour worth testing with no public name: either
