@@ -162,11 +162,6 @@ def test_ontology_lists_each_type_once(tmp_path: Path) -> None:
     assert all(line.when_to_use for line in lines)
 
 
-def test_where_to_look_derives_location(tmp_path: Path) -> None:
-    assert discovery._location_from_pattern("Projects/{id}/README.md") == "Projects/"
-    assert discovery._location_from_pattern("Notes/{slug}.md") == "Notes/"
-
-
 def test_stats_counts_sum_to_node_total(tmp_path: Path) -> None:
     _l, _o, graph, entity = _setup(tmp_path)
     run(entity.create(type_="project", id_="1", slug="p", frontmatter={"title": "P"}))

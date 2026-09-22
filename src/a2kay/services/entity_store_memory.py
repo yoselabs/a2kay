@@ -27,7 +27,6 @@ import contextlib
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, override
 
-from a2kay.core import file_pattern as fp
 from a2kay.core import version
 from a2kay.core.entity import Entity
 from a2kay.core.frontmatter_io import Document
@@ -146,7 +145,7 @@ class MemoryEntityStore:
     ) -> CreateOutcome:
         schema = self._schema(type_)
         minted = id_
-        if minted is None and {"id", "n"} & frozenset(fp.placeholders(schema.file_pattern)):
+        if minted is None and schema.placement.mints_numeric_id:
             self._minted[type_] = self._minted.get(type_, 0) + 1
             minted = str(self._minted[type_])
         resolved_id = minted or slug
@@ -304,7 +303,7 @@ class MemoryEntityStore:
         can assert on placement without a vault existing."""
         resolved = {"id": id_, "n": id_, "slug": slug or id_, **dict(args)}
         try:
-            return fp.resolve(schema.file_pattern, resolved)
+            return schema.placement.path_for(resolved)
         except (KeyError, ValueError):
             return f"{schema.name}/{id_}.md"
 

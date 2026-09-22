@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.core import file_pattern as fp
 from a2kay.core.typed_errors import NotFoundError
 from a2kay.core.uri import EntityURI, canonical_id
 from a2kay.services.ontology_store import require_type
@@ -36,8 +35,8 @@ def resolve_entity_path(vault: Path, schemas: dict[str, EntityType], graph: Grap
         path = vault / node.path
         if path.exists():
             return path
-    if "parent_path" not in set(fp.placeholders(schema.file_pattern)):
-        candidate = vault / fp.resolve(schema.file_pattern, {"id": id_, "slug": id_, "n": id_})
+    if not schema.placement.needs_parent:
+        candidate = vault / schema.placement.path_for({"id": id_, "slug": id_, "n": id_})
         if candidate.exists():
             return candidate
     msg = f"not_found: {type_}/{id_}"

@@ -27,7 +27,6 @@ import git_porcelain as git
 from git_porcelain import is_repo, readiness, run_git, sync_status, unmerged_paths
 from pydantic import BaseModel, Field
 
-from a2kay.core import file_pattern as fp
 from a2kay.core import uri as kay_uri
 from a2kay.core.typed_errors import GitError, SyncConflictError, SyncValidationError
 
@@ -63,7 +62,7 @@ def path_to_node(rel: str, schemas: dict[str, EntityType], graph: GraphStore) ->
         if n.path == rel:
             return {"type": n.type, "id": n.id, "uri": n.uri}
     for name, schema in schemas.items():
-        caps = fp.reverse_match(schema.file_pattern, rel)
+        caps = schema.placement.match(rel)
         if caps is not None:
             eid = caps.get("id", "")
             return {"type": name, "id": eid, "uri": str(kay_uri.build(name, eid)) if eid else ""}

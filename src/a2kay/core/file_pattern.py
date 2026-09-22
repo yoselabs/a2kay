@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -80,8 +81,13 @@ def resolve(pattern: str, args: dict[str, Any]) -> str:
     return PLACEHOLDER_RE.sub(_sub, pattern)
 
 
+@lru_cache(maxsize=512)
 def _to_regex(pattern: str) -> re.Pattern[str]:
     """Compile ``pattern`` to a regex that captures each placeholder.
+
+    Cached: patterns come from the loaded ontology, so the set is small and fixed for a
+    process, while ``reverse_match`` runs once per file per candidate type on every
+    index pass. Recompiling there was the largest avoidable cost in the walk.
 
     Literal segments are escaped; placeholders become named groups.
     Placeholder naming convention:

@@ -213,6 +213,11 @@ because removing its exemption is part of the step that migrates it.
 - **Caching in the store** — designed later; nothing built for it now.
 - **Splitting `EntityType` into a domain half and a `VaultPlacement` half** — observable
   only once something other than a `Path` crosses between layers, so it follows change 2.
+  **Done 2026-09-22 (a2kay-641.6).** `VaultPlacement` is derived from the authored
+  `file_pattern` + `shape` rather than becoming a nested `placement:` block: the ontology
+  `.yml` is unchanged, since a format migration of every pack and every vault would buy
+  nothing a property does not. `template` stayed on `EntityType` — it is what a new entity
+  starts as, not where it goes.
 - **`owner/` and `mcp/` packages** for the nine orphan top-level modules — imports only,
   any time.
 - **The generated verb surface** — already deferred in `docs/design/architecture-2026-09.md`

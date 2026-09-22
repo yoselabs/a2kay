@@ -1,4 +1,4 @@
-"""Where an entity's bytes go — every `file_pattern` question, answered in one place.
+"""Where an entity's bytes go — a type's :class:`VaultPlacement`, against a real vault.
 
 Internal to :class:`~a2kay.services.entity_store.EntityStore`; not part of its interface.
 Nothing above the store calls this, and nothing above the store holds a ``Path``.
@@ -15,6 +15,12 @@ arguments into a location:
 
 Minting lives here too, because "the next id" is a question about what the pattern's
 numeric slot already holds.
+
+The pattern arithmetic itself is not here: a type's
+:class:`~a2kay.core.vault_placement.VaultPlacement` answers what the pattern demands and
+what a path fills, knowing nothing of a vault root or a graph. This adds the two things
+that need both — a real directory to resolve against, and the index to ask where an
+entity actually is.
 """
 
 from __future__ import annotations
@@ -22,8 +28,8 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any
 
-from a2kay.core import file_pattern as fp
 from a2kay.core.typed_errors import NotFoundError, ValidationError
+from a2kay.core.vault_placement import PARENT_PATH
 from a2kay.services.entity_reader import resolve_entity_path
 
 if TYPE_CHECKING:
@@ -53,7 +59,7 @@ class EntityPlacement:
     # --- resolution -------------------------------------------------------
 
     def path_for(self, schema: EntityType, args: dict[str, Any]) -> Path:
-        return self._vault / fp.resolve(schema.file_pattern, args)
+        return self._vault / schema.placement.path_for(args)
 
     def existing_path(self, type_: str, id_: str) -> Path:
         """The on-disk file for ``(type, id)`` — graph node first, pattern as fallback.
@@ -93,7 +99,7 @@ class EntityPlacement:
         parent: str | None = None,
         extra: dict[str, Any],
     ) -> dict[str, Any]:
-        needed = set(fp.placeholders(schema.file_pattern))
+        needed = set(schema.placement.placeholders)
         if extra:
             # `args` fills file_pattern placeholders only (id/slug/parent_path/etc, or
             # the `parent` fallback below) — entity *content* fields (title, status, ...)
@@ -124,7 +130,7 @@ class EntityPlacement:
             args["slug"] = id_
         if extra:
             args.update(extra)
-        if "parent_path" in needed:
+        if PARENT_PATH in needed:
             args["parent_path"] = self.resolve_parent_path(parent or (extra or {}).get("parent"))
         # Date-derived placeholders (journal-kind D-B): {yyyy}/{mm} thread from a
         # YYYY-MM-DD id/slug — no core file_pattern change, just args the pattern
@@ -138,17 +144,6 @@ class EntityPlacement:
         return args
 
     # --- minting ----------------------------------------------------------
-
-    @staticmethod
-    def mints_numeric_id(schema: EntityType) -> bool:
-        """True when the type's file_pattern carries an ``{id}`` or ``{n}`` slot.
-
-        Only such types auto-mint (lean-mcp-surface D-2); the minted value is a
-        vault-global numeric ordinal. A slug-only type (e.g. ``Notes/{slug}.md``) has no
-        ``{id}``/``{n}`` placeholder and keeps requiring a slug. Width is independent:
-        ``{id}`` mints ``str(n)``, ``{id:04}`` mints a zero-padded id.
-        """
-        return bool({"id", "n"} & set(fp.placeholders(schema.file_pattern)))
 
     def mint_id(self, type_: str) -> str:
         """The next vault-global id for a numeric type (folds the old ``next_id``).
@@ -181,11 +176,11 @@ class EntityPlacement:
         test this replaced — ``old_path.name == new_path.name and old_dir != new_dir`` —
         is always true under ``move``, which is id-preserving, so a ``{parent_path}``-rooted
         LEAF looked folder-rooted and the directory it merely shares with its siblings was
-        moved instead of the file. ``effective_shape`` reads the declared ``shape`` or
-        infers it from ``file_pattern``, and ``{parent_path}`` never makes a container: it
-        is the parent's path, not this node's identity.
+        moved instead of the file. ``placement.is_container`` reads the declared ``shape``
+        or infers it from ``file_pattern``, and ``{parent_path}`` never makes a container:
+        it is the parent's path, not this node's identity.
         """
-        src, dst = (old_path.parent, new_path.parent) if schema.effective_shape() == "container" else (old_path, new_path)
+        src, dst = (old_path.parent, new_path.parent) if schema.placement.is_container else (old_path, new_path)
         dst.parent.mkdir(parents=True, exist_ok=True)
         try:
             src.replace(dst)

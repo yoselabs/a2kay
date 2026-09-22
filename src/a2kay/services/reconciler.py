@@ -23,7 +23,6 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from a2kay.core import file_pattern as fp
 from a2kay.core import frontmatter_io, vault_paths, version
 from a2kay.services.ontology_store import profile_kernel_path
 
@@ -58,7 +57,7 @@ class ReconcileReport:
 
 def _identify(rel: str, schemas: dict[str, EntityType]) -> bool:
     """True if ``rel`` matches any registered file_pattern."""
-    return any(fp.reverse_match(s.file_pattern, rel) is not None for s in schemas.values())
+    return any(s.placement.match(rel) is not None for s in schemas.values())
 
 
 def scan(vault: Path, schemas: dict[str, EntityType], store: GraphStore) -> ReconcileReport:

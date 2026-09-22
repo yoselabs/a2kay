@@ -272,7 +272,7 @@ class VaultEntityStore:
         # Auto-mint (lean-mcp-surface D-2) when no id is supplied and the pattern has an
         # {id}/{n} slot. Inside the write scope, so no reservation is needed.
         minted = id_
-        if minted is None and self._placement.mints_numeric_id(schema):
+        if minted is None and schema.placement.mints_numeric_id:
             minted = self._placement.mint_id(type_)
         resolved_id = minted or slug
         if not resolved_id:
@@ -365,15 +365,13 @@ class VaultEntityStore:
         old_path = self._placement.existing_path(ref.type, ref.id)
         version.check_precondition(old_path, if_version, force=force)
         old_rel = self._placement.rel(old_path)
-        from a2kay.core import file_pattern as fp  # noqa: PLC0415 — placement detail, not an interface
-
-        old_captures = fp.reverse_match(schema.file_pattern, old_rel) or {}
+        old_captures = schema.placement.match(old_rel) or {}
         new_args = {**old_captures, "id": ref.id, "n": ref.id}  # id preserved; only the location may change
         if new_parent is not None:
             new_args["parent_path"] = self._placement.resolve_parent_path(new_parent)
         new_path = self._placement.path_for(schema, new_args)
 
-        is_container = schema.effective_shape() == "container"
+        is_container = schema.placement.is_container
         old_descendants = [self._placement.rel(p) for p in sorted(old_path.parent.rglob("*.md"))] if is_container else []
         self._placement.relocate(schema, old_path, new_path)
         self._rewrite_declared_type(new_path)

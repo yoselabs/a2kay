@@ -82,7 +82,8 @@ identity) and [title](#naming-conventions-identity-vs-display-vs-surface) (an en
 
 ### EntityType
 The **ontology definition of a Type**: its file pattern, fields, relations, shape, and trigger. One
-`EntityType` *is* one Type's schema. Canonical class: **`EntityType`**. When code holds such an object
+`EntityType` *is* one Type's schema. The "where" half of it has its own name —
+[VaultPlacement](#vaultplacement) — reached as `schema.placement`. Canonical class: **`EntityType`**. When code holds such an object
 in a local it may be called `schema` (an `EntityType` object) — distinct from `type` (the classifier
 value; `type_` as a Python param) and from the [meta-schema](#meta-schema) (the JSON Schema that
 validates a type *definition*). These three — `EntityType` / `type` / `meta_schema` — are a deliberate
@@ -220,6 +221,24 @@ ontology — never spelled in code. Code: `services/ontology_store.declared_path
 `inbox_dir_path`. A vault whose pack registers no `profile` kind still has an identity kernel, so a
 single fallback exists (`PROFILE_KERNEL_FALLBACK`, `core.inbox.INBOX_DIR`) and lives in one module.
 `tests/services/test_declared_locations.py` fails any module that spells one instead of asking.
+
+### VaultPlacement
+**Where one type's entities live**, as a thing rather than a pattern string. Code: `VaultPlacement`
+(`core/vault_placement.py`), reached as `schema.placement`. Answers `path_for` (placeholders → a
+vault-relative path), `match` (a path → the placeholders it filled, or `None`), `needs_parent`,
+`mints_numeric_id`, `is_container`, `directory_hint`.
+
+It exists because those questions used to be asked in terms of a pattern's *spelling*: fifteen call
+sites in eight modules paired `schema.file_pattern` with `core.file_pattern` by hand, and two of them
+wrote `"{parent_path}" in schema.file_pattern` — a substring test standing in for "does this type nest
+under a parent". A caller holding a placement imports no resolver.
+
+It holds no vault root and touches no filesystem; every path it returns is vault-relative. Adding a
+real directory and the index is [EntityPlacement](#entitystore)'s job (`services/entity_placement.py`).
+
+**The ontology file format is unchanged.** `file_pattern` and `shape` remain authored keys on
+`EntityType`, which *is* the `.yml`; `placement` derives from them. A `template` is deliberately not
+placement — it is what a new entity starts as, which is composition, not location.
 
 ### Retrieval
 The **metadata read path** — every question the derived indexes already hold, answered without

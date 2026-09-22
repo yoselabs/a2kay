@@ -30,13 +30,15 @@ from a2kay.core import file_pattern as fp
 from a2kay.core import frontmatter_io
 from a2kay.core.entity import Entity
 from a2kay.core.field_schema import field_schema, format_checker
-from a2kay.core.schema import CheckName, EntityType, Severity, infer_shape
+from a2kay.core.vault_placement import infer_shape
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
     from pathlib import Path
 
     from jsonschema.protocols import Validator
+
+    from a2kay.core.schema import CheckName, EntityType, Severity
 
 
 # What a kind PROMISES is enforced; what the vault has not caught up to is warned.

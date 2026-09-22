@@ -2,7 +2,9 @@
 
 An ``EntityType`` is the canonical in-memory shape of a registered type. The
 ontology router persists these to YAML and reloads on startup; validation
-consumes them; the entity router uses them to resolve file paths.
+consumes them; the entity router uses them to resolve file paths — through
+:attr:`EntityType.placement`, which is the half of a type that answers "where"
+(:mod:`a2kay.core.vault_placement`).
 
 Schema rules live in one place so drift between persistence, validation, and
 write paths is impossible. Per ADR 0012 D8.
@@ -19,11 +21,12 @@ AGENTS.md §2: a model is a codec.
 
 from __future__ import annotations
 
-import re
 from typing import TYPE_CHECKING, Any, Literal
 
 from lean_wire import prune_dict
 from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, model_serializer, model_validator
+
+from a2kay.core.vault_placement import Shape, VaultPlacement, infer_shape
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -70,33 +73,6 @@ CheckName = Literal[
 #: held to it. ``derived`` is resolved from ``projection``, never declared: see
 #: :attr:`EntityType.body_policy`.
 BodyPolicy = Literal["optional", "expected", "none", "derived"]
-
-# A type's file shape (D7 / shape-and-convert): a ``leaf`` is a flat file whose
-# basename carries the node id/slug; a ``container`` is a per-node folder holding
-# a ``README.md`` plus any children.
-Shape = Literal["leaf", "container"]
-
-# This node's OWN identity placeholders: ``{id}`` or ``{slug}``. ``{parent_path}``
-# is the *parent's* path (never this node's identity) and ``{n}`` is an ordinal
-# counter, so neither marks a node's own folder.
-_OWN_ID_RE = re.compile(r"\{(?:id|slug)(?:[:!][^}]*)?\}")
-
-
-def infer_shape(file_pattern: str) -> Shape:
-    """Infer a type's shape from its ``file_pattern`` (D-1).
-
-    A node is a ``container`` iff it **owns its own folder** — i.e. one of its own
-    identity placeholders (``{id}`` or ``{slug}``) appears in a *directory* segment
-    of the pattern (``Projects/{id}-{slug}/README.md``, ``People/{id}-{slug}/README.md``).
-    Otherwise it is a ``leaf`` — a flat file, whether its id/slug lives in the
-    basename (``Notes/{slug}.md``, ``…/decisions/{n:04}-{slug}.md``) or it is a
-    parent-nested singleton with no own placeholder at all (``{parent_path}/timeline.md``,
-    ``Profile/me.md``). ``{parent_path}`` never makes a container: it is the
-    parent's path, not this node's identity.
-    """
-    directory_segments = file_pattern.split("/")[:-1]
-    owns_folder = any(_OWN_ID_RE.search(seg) for seg in directory_segments)
-    return "container" if owns_folder else "leaf"
 
 
 class FieldSpec(_Spec):
@@ -301,6 +277,17 @@ class EntityType(_Spec):
         accessor so declaration and inference never diverge.
         """
         return self.shape if self.shape is not None else infer_shape(self.file_pattern)
+
+    @property
+    def placement(self) -> VaultPlacement:
+        """Where this type's entities live — see :class:`VaultPlacement`.
+
+        Derived from the authored ``file_pattern`` and ``shape``, not a second copy of
+        them: the ontology file stays exactly as it was, and everything that used to
+        pair ``schema.file_pattern`` with ``core.file_pattern`` by hand asks this
+        instead.
+        """
+        return VaultPlacement(pattern=self.file_pattern, shape=self.effective_shape())
 
     def relation_names(self) -> dict[str, RelationSpec]:
         """Declared relations of this kind, keyed by ``RelationSpec.name`` (generic-edge-extraction).

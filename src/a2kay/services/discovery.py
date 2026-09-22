@@ -171,7 +171,7 @@ def ontology_section(ontology: OntologyStore, *, detail: bool = False) -> list[T
     """
     lines: list[TypeLine] = []
     for s in ontology.schemas.values():
-        line = TypeLine(name=s.name, when_to_use=s.when_to_use, location=_location_from_pattern(s.file_pattern))
+        line = TypeLine(name=s.name, when_to_use=s.when_to_use, location=s.placement.directory_hint())
         if detail:
             line.structure = TypeStructure(
                 shape=s.effective_shape(),
@@ -183,7 +183,7 @@ def ontology_section(ontology: OntologyStore, *, detail: bool = False) -> list[T
 
 
 def where_to_look_section(ontology: OntologyStore) -> list[WhereLine]:
-    return [WhereLine(type=s.name, location=_location_from_pattern(s.file_pattern)) for s in ontology.schemas.values()]
+    return [WhereLine(type=s.name, location=s.placement.directory_hint()) for s in ontology.schemas.values()]
 
 
 def inbox_section(layout: VaultLayout, *, max_entities: int = 5) -> InboxSection:
@@ -240,16 +240,6 @@ def stats_section(graph: GraphStore) -> StatsSection:
         counts[n.type] = counts.get(n.type, 0) + 1
     per_type = [TypeCount(type=k, count=c) for k, c in sorted(counts.items())]
     return StatsSection(nodes_total=len(nodes), per_type=per_type, broken_refs=len(graph.broken_refs()))
-
-
-def _location_from_pattern(file_pattern: str) -> str:
-    """Reduce a file_pattern to a human "where" hint.
-
-    e.g. ``Projects/{id}/README.md`` → ``Projects/`` ; a flat
-    ``Notes/{slug}.md`` → ``Notes/``. Falls back to the pattern itself.
-    """
-    head = file_pattern.split("{", 1)[0].rstrip("/")
-    return f"{head}/" if head else file_pattern
 
 
 _SUGGEST_GUIDANCE_WITH_KERNEL = (

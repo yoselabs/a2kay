@@ -160,7 +160,7 @@ def id_mismatches(
         schema = schema_for(node.type)
         if schema is None or not node.path or is_empty(node.declared_id):
             continue
-        captures = fp.reverse_match(schema.file_pattern, node.path)
+        captures = schema.placement.match(node.path)
         if captures is None:
             continue
         path_id = captures.get("id")
@@ -398,8 +398,8 @@ def _bind_containment(store: GraphStore, schemas: dict[str, EntityType]) -> int:
     no container (a top-level project, a loose note) — those cost one reverse-match
     each and bind nothing.
     """
-    container_types = [name for name, schema in schemas.items() if schema.effective_shape() == "container"]
-    nestable_types = [name for name, schema in schemas.items() if "{parent_path}" in schema.file_pattern]
+    container_types = [name for name, schema in schemas.items() if schema.placement.is_container]
+    nestable_types = [name for name, schema in schemas.items() if schema.placement.needs_parent]
     if not container_types or not nestable_types:
         return 0
     pairs: list[tuple[str, str]] = []
@@ -407,7 +407,7 @@ def _bind_containment(store: GraphStore, schemas: dict[str, EntityType]) -> int:
         schema = schemas.get(type_)
         if schema is None:
             continue
-        captures = fp.reverse_match(schema.file_pattern, rel)
+        captures = schema.placement.match(rel)
         parent_path = (captures or {}).get("parent_path")
         if parent_path:
             pairs.append((uri, parent_path))

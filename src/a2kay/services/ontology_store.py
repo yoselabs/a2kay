@@ -24,7 +24,6 @@ from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 from yaml_merge import merge_into
 
-from a2kay.core import file_pattern as fp
 from a2kay.core.config_home import default_config_root
 from a2kay.core.inbox import INBOX_DIR
 from a2kay.core.meta_schema import validate_type_definition
@@ -82,7 +81,7 @@ def declared_path(schemas: dict[str, EntityType], type_: str, *, id_: str) -> st
     schema = schemas.get(type_)
     if schema is None:
         return None
-    return fp.resolve(schema.file_pattern, {"id": id_, "n": id_, "slug": id_})
+    return schema.placement.path_for({"id": id_, "n": id_, "slug": id_})
 
 
 def profile_kernel_path(schemas: dict[str, EntityType]) -> str:
