@@ -16,8 +16,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from a2kay.mcp_endpoint import LOOPBACK, MCP_PATH
-from a2kay.server_token import SERVER_TOKEN_HEADER
+from a2kay.mcp.endpoint import LOOPBACK, MCP_PATH
+from a2kay.owner.token import SERVER_TOKEN_HEADER
 
 if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
@@ -68,7 +68,7 @@ def mcp_json_snippet(
         from pathlib import Path  # noqa: PLC0415
 
         from a2kay.core.layout import VaultLayout  # noqa: PLC0415
-        from a2kay.server_token import resolve_server_token  # noqa: PLC0415
+        from a2kay.owner.token import resolve_server_token  # noqa: PLC0415
 
         layout = layout or VaultLayout.resolve(instance, Path.cwd())
         token = resolve_server_token(layout)

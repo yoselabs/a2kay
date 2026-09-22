@@ -156,7 +156,7 @@ ruff-select-extra = []
 ruff-ignore-omitted = []
 ruff-ignore-extra = []
 pyrefly-errors-omitted = []
-# Reflective verb dispatch (cli/verbs.py, verb_derivation.py, fastmcp_server.py,
+# Reflective verb dispatch (cli/verbs.py, verb_derivation.py, mcp/server.py,
 # services/jobs/spoke_client.py) walks a router's verbs and calls them by name, so the
 # argument genuinely has no static type. a2kay enforces these two kinds and exempts
 # those four files; the shelf has no such surface and does not enable them.
@@ -418,7 +418,7 @@ unknown-argument-type = false
 unknown-variable-type = false
 
 [[tool.pyrefly.sub-config]]
-matches = "src/a2kay/fastmcp_server.py"
+matches = "src/a2kay/mcp/server.py"
 
 [tool.pyrefly.sub-config.errors]
 unknown-argument-type = false
@@ -562,7 +562,7 @@ forbidden_modules = ["a2kay.routers"]
 [[tool.importlinter.contracts]]
 name = "desktop shell stays optional: the serve spine never imports the menu-bar app"
 type = "forbidden"
-source_modules = ["a2kay.core", "a2kay.routers", "a2kay.serve", "a2kay.__main__", "a2kay.owner_daemon", "a2kay.owner_login_item"]
+source_modules = ["a2kay.core", "a2kay.routers", "a2kay.serve", "a2kay.__main__", "a2kay.owner"]
 forbidden_modules = ["a2kay.menubar"]
 
 [tool.codespell]

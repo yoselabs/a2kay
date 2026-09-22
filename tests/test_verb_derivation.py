@@ -1,6 +1,6 @@
 """a2kay-native verb derivation (sunset-a2kit-dependency Phase 6a).
 
-`fastmcp_server._descriptors_for` composes the FastMCP server off three fields per
+`mcp.server._descriptors_for` composes the FastMCP server off three fields per
 router verb: the canonical `name`, the network `expose` surfaces, and the bound
 `fn`. Phase 6a replaces a2kit's `_build_descriptors` with a2kay's own
 `derive_descriptors` over the routers' `tools` tuples. These tests pin:

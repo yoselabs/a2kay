@@ -1,6 +1,6 @@
 """macOS menu-bar shell over the owner-daemon supervisor (serve-owner-bridge §3).
 
-A thin `rumps.App`: it owns an :class:`~a2kay.owner_daemon.OwnerDaemon`, maps the
+A thin `rumps.App`: it owns an :class:`~a2kay.owner.daemon.OwnerDaemon`, maps the
 daemon's state to the menu-bar icon via :func:`~a2kay.menubar.state_view.menu_model`,
 and routes menu clicks to supervisor calls. No lifecycle or recipe logic lives here —
 that is the supervisor's job (and its tests). rumps/PyObjC is a **desktop-only extra**
@@ -17,9 +17,9 @@ from pathlib import Path
 
 import rumps
 
-from a2kay import owner_login_item
 from a2kay.menubar.state_view import menu_model
-from a2kay.owner_daemon import OwnerDaemon
+from a2kay.owner import login_item as owner_login_item
+from a2kay.owner.daemon import OwnerDaemon
 
 
 def _pbcopy(text: str) -> None:

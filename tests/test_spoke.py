@@ -2,7 +2,7 @@
 
 Sunset re-homed the spoke off a2kit and then off UDS: the internal ``api``-surface
 FastMCP server (:func:`build_internal_server`) is served over a loopback-TCP port
-by :mod:`a2kay.mcp_endpoint`, gated by the lease-token middleware. A leased caller
+by :mod:`a2kay.mcp.endpoint`, gated by the lease-token middleware. A leased caller
 writes via ``entity_create`` over the socket and a later ``entity_read`` sees the
 write — one shared store handle; a tokenless / revoked caller is refused (the
 spoke is not the public edge).
@@ -19,8 +19,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.app import build_components
-from a2kay.mcp_endpoint import connect
-from a2kay.spoke_auth import SPOKE_TOKEN_HEADER
+from a2kay.mcp.endpoint import connect
+from a2kay.mcp.spoke_auth import SPOKE_TOKEN_HEADER
 from tests._spoke_rig import serve_spoke
 
 if TYPE_CHECKING:

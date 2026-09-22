@@ -219,7 +219,9 @@ because removing its exemption is part of the step that migrates it.
   nothing a property does not. `template` stayed on `EntityType` — it is what a new entity
   starts as, not where it goes.
 - **`owner/` and `mcp/` packages** for the nine orphan top-level modules — imports only,
-  any time.
+  any time. **Done 2026-09-22 (a2kay-641.8).** Exactly those nine;
+  `verb_derivation.py` stays at the top level, because it serves the CLI surface as much
+  as the MCP one and filing it under either would misstate who it is for.
 - **The generated verb surface** — already deferred in `docs/design/architecture-2026-09.md`
   with the trigger *"the ctx divergence bites a second time"*. Not reopened. Noted only
   that the restatement count is eight, not two, and that `cli/verbs.py` is a fully

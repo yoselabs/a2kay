@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 from fastmcp import Client
 
 from a2kay.app import build_components
-from a2kay.fastmcp_server import fastmcp_server_from_components
+from a2kay.mcp.server import fastmcp_server_from_components
 
 if TYPE_CHECKING:
     from pathlib import Path

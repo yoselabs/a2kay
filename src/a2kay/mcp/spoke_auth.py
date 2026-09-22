@@ -2,7 +2,7 @@
 
 The internal spoke authenticates first-party callers against a2kay's
 :class:`~a2kay.core.leases.LeaseRegistry`, as a plain ASGI middleware wrapping the
-internal FastMCP app (:func:`a2kay.fastmcp_server.build_internal_server`).
+internal FastMCP app (:func:`a2kay.mcp.server.build_internal_server`).
 
 Why a2kay owns this (not the ``uds-transport`` shelf): the token is a **lease**,
 not a static secret. Resolution is per-request against the live set, so revoking

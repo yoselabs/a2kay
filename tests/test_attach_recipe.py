@@ -11,9 +11,9 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from a2kay.attach_recipe import build_attach_entry, mcp_json_snippet
 from a2kay.core.layout import VaultLayout
-from a2kay.server_token import resolve_server_token
+from a2kay.owner.attach_recipe import build_attach_entry, mcp_json_snippet
+from a2kay.owner.token import resolve_server_token
 
 if TYPE_CHECKING:
     from pathlib import Path

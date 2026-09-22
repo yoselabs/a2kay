@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from a2kay.owner_daemon import DaemonState
+from a2kay.owner.daemon import DaemonState
 
 # The menu-bar title glyph per state — a glance tells you the daemon's health.
 _GLYPHS = {

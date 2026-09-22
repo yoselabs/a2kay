@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 from a2kay.menubar.state_view import menu_model
-from a2kay.owner_daemon import DaemonState
+from a2kay.owner.daemon import DaemonState
 
 
 def test_up_shows_the_filled_glyph_and_an_enabled_restart() -> None:
@@ -58,7 +58,7 @@ def test_serve_spine_imports_without_the_desktop_shell() -> None:
     code = (
         "import sys\n"
         "import a2kay.__main__\n"
-        "import a2kay.owner_daemon\n"
+        "import a2kay.owner.daemon\n"
         "import a2kay.menubar.state_view\n"
         "assert 'rumps' not in sys.modules, sorted(m for m in sys.modules if 'rumps' in m)\n"
         "assert 'a2kay.menubar.app' not in sys.modules\n"

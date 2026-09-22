@@ -2,7 +2,7 @@
 
 The always-on server binds loopback TCP so many Claude Code sessions can attach to one
 process (one DuckDB writer). Loopback is reachable by any same-host process, so — unlike
-the job spoke's per-lease token (:mod:`a2kay.spoke_auth`) or a 0700 UDS's unix perms — the
+the job spoke's per-lease token (:mod:`a2kay.mcp.spoke_auth`) or a 0700 UDS's unix perms — the
 agent surface needs its own secret. This mints a **stable** per-instance token to a 0600
 file under the instance's derived root and reuses it across restarts, so the ``.mcp.json``
 recipe can reference ``${A2KAY_TOKEN}`` once and survive a server bounce. ``host_origin_protection``
@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     Send = Callable[[MutableMapping[str, object]], Awaitable[None]]
     ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
 
-# Same header the spoke uses (:data:`a2kay.spoke_auth.SPOKE_TOKEN_HEADER`) — one auth
+# Same header the spoke uses (:data:`a2kay.mcp.spoke_auth.SPOKE_TOKEN_HEADER`) — one auth
 # channel across a2kay's surfaces keeps the recipe simple. The surfaces are distinct
 # servers/ports, so sharing the header name is not sharing the secret.
 SERVER_TOKEN_HEADER = "X-A2kay-Token"  # noqa: S105 — the header's NAME, not a secret

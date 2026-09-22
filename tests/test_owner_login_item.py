@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from a2kay import owner_login_item as li
+from a2kay.owner import login_item as li
 
 
 @dataclass
@@ -146,7 +146,7 @@ def test_module_imports_without_the_desktop_extra() -> None:
     # effect (it is only ever a subprocess command string).
     code = (
         "import sys\n"
-        "import a2kay.owner_login_item\n"
+        "import a2kay.owner.login_item\n"
         "assert 'rumps' not in sys.modules, sorted(m for m in sys.modules if 'rumps' in m)\n"
         "assert 'a2kay.menubar.app' not in sys.modules\n"
     )

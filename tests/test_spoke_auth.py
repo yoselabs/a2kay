@@ -15,7 +15,7 @@ import asyncio
 import httpx
 
 from a2kay.core.leases import LeaseRegistry
-from a2kay.spoke_auth import SPOKE_TOKEN_HEADER, LeaseTokenMiddleware
+from a2kay.mcp.spoke_auth import SPOKE_TOKEN_HEADER, LeaseTokenMiddleware
 
 
 async def _ok_app(scope: dict, receive: object, send: object) -> None:

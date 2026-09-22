@@ -3,7 +3,7 @@
 The internal ``api``-surface FastMCP server shares the caller's ``Components``
 (one store handle) and is gated by the lease-token middleware over the same
 ``c.leases`` a job's lease is minted against — the exact stack ``serve.py``
-co-resides. Serve it with ``a2kay.mcp_endpoint.serve_mcp``.
+co-resides. Serve it with ``a2kay.mcp.endpoint.serve_mcp``.
 """
 
 from __future__ import annotations
@@ -11,9 +11,9 @@ from __future__ import annotations
 import contextlib
 from typing import TYPE_CHECKING, Any
 
-from a2kay.fastmcp_server import build_internal_server
-from a2kay.mcp_endpoint import MCP_PATH, serve_mcp
-from a2kay.spoke_auth import LeaseTokenMiddleware
+from a2kay.mcp.endpoint import MCP_PATH, serve_mcp
+from a2kay.mcp.server import build_internal_server
+from a2kay.mcp.spoke_auth import LeaseTokenMiddleware
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator

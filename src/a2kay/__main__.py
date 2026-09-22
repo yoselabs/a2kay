@@ -61,7 +61,7 @@ def _run_token() -> None:
     from pathlib import Path  # noqa: PLC0415
 
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
-    from a2kay.server_token import resolve_server_token  # noqa: PLC0415
+    from a2kay.owner.token import resolve_server_token  # noqa: PLC0415
 
     print(resolve_server_token(VaultLayout.resolve("default", Path.cwd())))
 
@@ -77,8 +77,8 @@ def _run_snippet(argv: list[str]) -> None:
     import argparse  # noqa: PLC0415
     from pathlib import Path  # noqa: PLC0415
 
-    from a2kay.attach_recipe import mcp_json_snippet  # noqa: PLC0415
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
+    from a2kay.owner.attach_recipe import mcp_json_snippet  # noqa: PLC0415
 
     parser = argparse.ArgumentParser(prog="a2kay snippet", add_help=False)
     parser.add_argument("--host", default="127.0.0.1")
@@ -103,9 +103,9 @@ def _run_status(argv: list[str]) -> None:
     from pathlib import Path  # noqa: PLC0415
 
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
-    from a2kay.mcp_endpoint import connect  # noqa: PLC0415
-    from a2kay.serve_version import ServerVersionSkewError, build_identity, check_attach_version  # noqa: PLC0415
-    from a2kay.server_token import SERVER_TOKEN_HEADER, resolve_server_token  # noqa: PLC0415
+    from a2kay.mcp.endpoint import connect  # noqa: PLC0415
+    from a2kay.owner.token import SERVER_TOKEN_HEADER, resolve_server_token  # noqa: PLC0415
+    from a2kay.owner.version import ServerVersionSkewError, build_identity, check_attach_version  # noqa: PLC0415
 
     parser = argparse.ArgumentParser(prog="a2kay status", add_help=False)
     parser.add_argument("--host", default="127.0.0.1")
@@ -147,7 +147,7 @@ def _run_owner_login_item(argv: list[str]) -> None:
     """
     from pathlib import Path  # noqa: PLC0415
 
-    from a2kay import owner_login_item as li  # noqa: PLC0415 — only this verb pays for it
+    from a2kay.owner import login_item as li  # noqa: PLC0415 — only this verb pays for it
 
     parser = argparse.ArgumentParser(prog="a2kay owner-login-item", add_help=False)
     parser.add_argument("action", choices=["install", "uninstall", "status"])

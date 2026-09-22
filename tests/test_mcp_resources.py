@@ -17,7 +17,7 @@ import pytest
 
 from a2kay.app import Components, build_components
 from a2kay.core.typed_errors import NotFoundError, UnknownTypeError
-from a2kay.mcp_resources import register_entity_resources
+from a2kay.mcp.resources import register_entity_resources
 from a2kay.verb_derivation import derive_descriptors
 
 if TYPE_CHECKING:
