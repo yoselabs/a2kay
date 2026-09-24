@@ -19,15 +19,18 @@ read-only; they introduce no new write path. Content resolution is the shared
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Protocol, TypeVar
+from typing import TYPE_CHECKING
+
+from fastmcp.resources import ResourceContent
 
 from a2kay.services.audit_middleware import audited
 from a2kay.services.entity_reader import read_entity_markdown
 from a2kay.services.ontology_store import require_type
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
     from pathlib import Path
+
+    from fastmcp import FastMCP
 
     from a2kay.services.audit_middleware import AuditEmitter
     from a2kay.services.graph_store import GraphStore
@@ -86,29 +89,21 @@ def _render_browse(type_: str, ontology: OntologyStore, graph: GraphStore) -> st
     return "\n".join(lines) + "\n"
 
 
-_H = TypeVar("_H", bound="Callable[..., Any]")
+def _markdown(text: str) -> list[ResourceContent]:
+    """``text`` labelled ``text/markdown`` on the wire.
 
-
-class ResourceHost(Protocol):
-    """What this module needs of a server: the one decorator it calls.
-
-    Not :class:`fastmcp.FastMCP`. The docstring below already said "any object exposing
-    the ``.resource(...)`` decorator" while the annotation said otherwise, and the
-    annotation is the half a checker reads — so the test's capture double, which is
-    exactly that object, was a type error for being what the docstring asked for.
+    Returning a bare ``str`` is not enough for a resource TEMPLATE: FastMCP labels the
+    read ``text/plain`` whatever the registration's ``mime_type`` says, so a client
+    listing ``text/markdown`` read back ``text/plain``. A fixed-URI resource keeps its
+    type; a templated one does not (fastmcp 3.4.4).
     """
-
-    def resource(self, *, uri: str, name: str, mime_type: str) -> Callable[[_H], _H]: ...
+    return [ResourceContent(content=text, mime_type="text/markdown")]
 
 
 def register_entity_resources(
-    mcp: ResourceHost, *, vault: Path, ontology: OntologyStore, graph: GraphStore, audit: AuditEmitter | None = None
+    mcp: FastMCP, *, vault: Path, ontology: OntologyStore, graph: GraphStore, audit: AuditEmitter | None = None
 ) -> None:
     """Install the entity content + index resources on the ``mcp`` surface.
-
-    ``mcp`` is anything exposing the FastMCP
-    ``.resource(uri=…, name=…, mime_type=…)`` decorator — the serve path passes the real
-    ``fastmcp.FastMCP``.
 
     Each read emits one read-side activity record via ``@audited`` (reusing the
     verb machinery) when ``audit`` is wired; without it, recording is a no-op
@@ -118,18 +113,18 @@ def register_entity_resources(
 
     @mcp.resource(uri=_ENTITY_TEMPLATE, name="entity", mime_type="text/markdown")
     @audited("resource.entity.read", emitter=audit)
-    async def _entity_resource(type_: str, id_: str) -> str:
-        return read_entity_markdown(vault, ontology.schemas, graph, type_, id_)
+    async def _entity_resource(type_: str, id_: str) -> list[ResourceContent]:
+        return _markdown(read_entity_markdown(vault, ontology.schemas, graph, type_, id_))
 
     @mcp.resource(uri=_ENTITY_BROWSE, name="entity-browse", mime_type="text/markdown")
     @audited("resource.entity.browse", emitter=audit)
-    async def _entity_browse(type_: str) -> str:
-        return _render_browse(type_, ontology, graph)
+    async def _entity_browse(type_: str) -> list[ResourceContent]:
+        return _markdown(_render_browse(type_, ontology, graph))
 
     @mcp.resource(uri=_ENTITY_INDEX, name="entity-index", mime_type="text/markdown")
     @audited("resource.entity.index", emitter=audit)
-    async def _entity_index() -> str:
-        return _render_index(ontology, graph)
+    async def _entity_index() -> list[ResourceContent]:
+        return _markdown(_render_index(ontology, graph))
 
 
 __all__ = ["register_entity_resources"]
