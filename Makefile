@@ -1,4 +1,4 @@
-.PHONY: bootstrap test cov lint format typecheck archlint guard preset spell deps check clean dev fixture-vault
+.PHONY: bootstrap test test-fast cov lint format typecheck archlint guard preset spell deps check clean dev fixture-vault
 
 bootstrap:
 	uv sync
@@ -12,6 +12,13 @@ dev: bootstrap
 test:
 	COVERAGE_CORE=sysmon uv run coverage run -m pytest -q -p no:cov
 	uv run coverage report --fail-under=90
+
+# The inner loop: the whole suite across every core, no coverage (~50s against ~300s).
+# Not the gate and not part of `check` — coverage needs one process, and pytest-xdist
+# with coverage means parallel data files plus a combine step, reopening the duckdb
+# import hazard above. Iterate here; finish on `make check`.
+test-fast:
+	uv run pytest -n auto -q -p no:cov
 
 # The same run, scoped to the two layers worth reading a report about, with no floor.
 # `make test` is the gate; this is for looking.

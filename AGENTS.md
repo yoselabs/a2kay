@@ -9,6 +9,9 @@ codebase** — not just the files the task touched:
 make check    # guard preset lint typecheck archlint spell deps test
 ```
 
+While iterating, `make test-fast` runs the same suite on every core without coverage
+(~50 s against ~300 s). It is the inner loop, never the gate: Done is `make check`.
+
 The shelf's gate (resolution 0004 — its `pyproject.toml` IS the linter preset)
 plus a2kay's own `archlint`. All of it must be green over all of `src/` and
 `tests/`:
