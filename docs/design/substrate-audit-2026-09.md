@@ -344,7 +344,7 @@ test. Two got an answer the finding did not propose:
 - **11 (`BaseException`)** keeps the catch — it re-raises, and the `finally` must still record
   the outcome. Only the LABEL was wrong: a non-`Exception` now reads `cancelled:CancelledError`.
 
-Still open: **9** (no global concurrency cap) and **10** (`layout.py` bare `write_text`).
+Still open: **9** (no global concurrency cap) as `a2kay-atf`, **10** (`layout.py` bare `write_text`) as `a2kay-872`.
 
 1. **`routers/admin.py:318`** — `datetime.fromisoformat(since)` **unguarded**. A malformed
    `since` escapes the verb as a raw `ValueError`. `services/feedback_store.py:222-227` already
