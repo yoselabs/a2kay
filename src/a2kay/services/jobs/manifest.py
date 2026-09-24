@@ -3,20 +3,25 @@
 ``list_jobs`` must work on an untrusted vault so an operator can review what is
 there before granting trust. So metadata is read by statically parsing each
 ``.a2kay/jobs/*.py`` for the ``__a2kay_job__`` literal and a ``run`` def — the
-file is never imported and its top-level code never runs.
+file is never imported and its top-level code never runs. The reading is
+``plugin_surface.describe_directory``; what the literal means is ``JobMeta`` here.
 """
 
 from __future__ import annotations
 
-import ast
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, cast
 
+from plugin_surface import describe_directory
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from a2kay.core.coerce import opt_str
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
+
+    from plugin_surface import Described
 
 # Recognized keys inside a job's ``resource_limits`` override block (all optional,
 # each an int byte/count cap). Unknown keys are ignored (forward-compatible).
@@ -54,7 +59,8 @@ class JobMeta(BaseModel):
     @field_validator("schedule", "llm_model", mode="before")
     @classmethod
     def _as_optional_text(cls, value: object) -> str | None:
-        return None if value is None else str(value)
+        """`schedule: ""` wrote nothing, same as leaving the key out (`opt_str`)."""
+        return opt_str(value)
 
     @field_validator("triggers", "needs", mode="before")
     @classmethod
@@ -102,58 +108,21 @@ class JobRecord:
 
 def discover(jobs_dir: Path) -> list[JobRecord]:
     """Enumerate ``jobs_dir/*.py`` and parse each by AST. Missing dir → []."""
-    if not jobs_dir.exists():
-        return []
-    return [_parse_job(path) for path in sorted(jobs_dir.glob("*.py"))]
+    return [_record(d) for d in describe_directory(jobs_dir, declaration="__a2kay_job__")]
 
 
-def _parse_job(path: Path) -> JobRecord:
-    try:
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    except (OSError, SyntaxError) as exc:
-        return JobRecord(path=path, meta=None, valid=False, reason=f"unparseable: {exc}")
-
-    raw = _find_metadata_literal(tree)
+def _record(described: Described) -> JobRecord:
+    path, raw = described.path, described.declaration
+    if described.problem in ("unreadable", "unparsable"):
+        return JobRecord(path=path, meta=None, valid=False, reason=f"unparseable: {described.detail}")
     if raw is None:
         return JobRecord(path=path, meta=None, valid=False, reason="missing __a2kay_job__ dict literal")
-    if not _has_run_def(tree):
+    if "run" not in described.functions:
         return JobRecord(path=path, meta=None, valid=False, reason="missing run(ctx) entrypoint")
 
     # The file name is the fallback identity, which only the caller knows.
     meta = JobMeta.model_validate({**raw, "name": str(raw.get("name") or path.stem)})
     return JobRecord(path=path, meta=meta, valid=True, fields=raw)
-
-
-def _find_metadata_literal(tree: ast.Module) -> dict[str, Any] | None:
-    """Return the literal value of a top-level ``__a2kay_job__ = {...}``.
-
-    Both the bare `__a2kay_job__ = {...}` and the annotated
-    `__a2kay_job__: dict[str, Any] = {...}` are accepted — the latter is an
-    `ast.AnnAssign`, and reading only `ast.Assign` made an annotation silently
-    un-discover the job.
-
-    Only a pure literal is accepted (``ast.literal_eval``); a computed value
-    makes the job invalid rather than triggering evaluation.
-    """
-    for node in tree.body:
-        if isinstance(node, ast.Assign):
-            targets, value = node.targets, node.value
-        elif isinstance(node, ast.AnnAssign) and node.value is not None:
-            targets, value = [node.target], node.value
-        else:
-            continue
-        for target in targets:
-            if isinstance(target, ast.Name) and target.id == "__a2kay_job__":
-                try:
-                    literal = ast.literal_eval(value)
-                except (ValueError, SyntaxError):
-                    return None
-                return literal if isinstance(literal, dict) else None
-    return None
-
-
-def _has_run_def(tree: ast.Module) -> bool:
-    return any(isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name == "run" for node in tree.body)
 
 
 __all__ = ["JobMeta", "JobRecord", "discover"]

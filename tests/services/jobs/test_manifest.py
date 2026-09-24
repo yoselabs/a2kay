@@ -99,7 +99,7 @@ def test_metadata_read_from_an_annotated_assignment(tmp_path: Path) -> None:
 def test_a_malformed_timeout_does_not_take_down_the_directory(tmp_path: Path) -> None:
     """A bad `timeout_seconds` falls back to the default; its neighbours still list.
 
-    `_parse_job` catches only `OSError`/`SyntaxError`, and `discover` is a list
+    The file reader caught only `OSError`/`SyntaxError`, and `discover` is a list
     comprehension — so a `ValueError` out of `int()` used to escape and make the whole
     jobs dir undiscoverable. `scheduler.tick` and `jobs_for_event` both call `discover`
     directly, so one typo stopped every scheduled and triggered job. `"5m"` is the
@@ -117,3 +117,25 @@ def test_a_malformed_timeout_does_not_take_down_the_directory(tmp_path: Path) ->
     for name in ("bad", "zero", "neg", "frac", "flag"):
         meta = records[name].meta
         assert meta is not None and meta.timeout_seconds == 300, f"{name} should fall back to the default"
+
+
+def test_an_empty_schedule_or_model_is_no_value(tmp_path: Path) -> None:
+    """`""` is "wrote nothing" (`opt_str`), same as leaving the key out — not a
+    schedule or model name that happens to be empty."""
+    jobs = tmp_path / "jobs"
+    _write(jobs, "j.py", '__a2kay_job__ = {"schedule": "", "llm_model": ""}\ndef run(ctx):\n    return {}\n')
+    (record,) = discover(jobs)
+    assert record.meta is not None
+    assert record.meta.schedule is None
+    assert record.meta.llm_model is None
+
+
+def test_an_unreadable_file_is_listed_as_invalid(tmp_path: Path) -> None:
+    jobs = tmp_path / "jobs"
+    jobs.mkdir()
+    (jobs / "bad.py").write_bytes(b"\xff\xfe\x00")
+    _write(jobs, "good.py", '__a2kay_job__ = {"name": "good"}\ndef run(ctx):\n    return {}\n')
+    records = {r.path.stem: r for r in discover(jobs)}
+    assert records["good"].valid
+    assert not records["bad"].valid
+    assert records["bad"].reason is not None and records["bad"].reason.startswith("unparseable:")

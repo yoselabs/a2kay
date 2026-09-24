@@ -126,10 +126,20 @@ not the bar for reaching the shelf.
 | `lazy` | 3 | hand-rolled lazy-init (`if self._x is None: …`) — **deletes into `functools.cached_property` rather than promoting** | `owner_daemon.py:316` · `services/jobs/spoke_client.py:102` · `services/search/embed.py:24` |
 
 `frontmatter-coerce` sits here, **not** in PROMOTED where this file used to list it: it still lives
-at `a2kay.core.coerce` and has never left the repo. Its correct destination is an EVOLVE of
-`lean-wire`, whose `is_empty` it is already built on. Two further sightings reimplement it without
-importing it — `services/jobs/manifest.py:56-59` (`_as_optional_text` ≡ `opt_str`) and `:61-70`
-(`_as_text_sequence` ≡ `str_seq`).
+at `a2kay.core.coerce` and has never left the repo.
+
+**Not promoted, decided 2026-09-24 (a2kay-vli).** The proposed home was an EVOLVE of `lean-wire`,
+on the grounds that `opt_str` is built on its `is_empty`. Two reasons against:
+
+- `lean-wire`'s capability is *agent-facing wire payloads* — what a model reads. `opt_str` reads
+  untrusted frontmatter. Resolution 0008's test (read the name cold, does it say what you get)
+  fails: nobody looks in `lean-wire` for a total YAML-value reader. Sharing `is_empty` already keeps
+  the two notions of absence identical, since `opt_str` imports it; co-location adds nothing.
+- The two "further sightings" this file listed were not sightings. `services/jobs/manifest.py`'s
+  `_as_text_sequence` differs on purpose (a bare scalar is a one-item sequence: `triggers:
+  "note.created"` is one trigger), as `coerce.py`'s own docstring says. `_as_optional_text` did
+  differ by accident — it kept `""` as a value — and now calls `opt_str`. Real count: 1 module,
+  5 call sites, 1 consumer.
 
 ## SHELVED (count = 2 — watched, not extracted)
 

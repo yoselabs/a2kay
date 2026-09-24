@@ -64,6 +64,9 @@ dependencies = [
     # and takes the event loop with it. `sse-starlette` is no longer declared here:
     # nothing in a2kay imports it now that the reset moved into the package.
     "async-scope[asgi]",
+    # Lists a vault's job files by parsing them, never importing, so `list_jobs` works
+    # on a vault nobody has trusted yet. One bad file is a value, not an exception.
+    "plugin-surface",
 ]
 
 # Desktop-only extra: the macOS menu-bar shell. NOT a core runtime dep — `a2kay
@@ -143,6 +146,7 @@ managed-region = { git = "https://github.com/yoselabs/shelf", subdirectory = "pa
 llm-wobble = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/llm-wobble", tag = "llm-wobble-v0.5.0" }
 yaml-merge = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/yaml-merge", tag = "yaml-merge-v0.1.0" }
 any-markdown = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-markdown", tag = "any-markdown-v0.1.0" }
+plugin-surface = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/plugin-surface", tag = "plugin-surface-v0.2.0" }
 async-scope = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/async-scope", tag = "async-scope-v0.2.0" }
 
 # ── shelf preset — declared differences from the shared reference ─────────────
