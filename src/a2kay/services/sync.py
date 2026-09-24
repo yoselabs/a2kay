@@ -63,15 +63,17 @@ class SyncNode(Protocol):
 
 
 class NodeSource(Protocol):
-    """The slice of the graph sync needs — every indexed node, once.
+    """The slice of the graph sync needs — the nodes at some paths.
 
     Named rather than typed as :class:`~a2kay.services.graph_store.GraphStore`, which
-    is a DuckDB handle with a 35-method surface. Sync reads ONE of them, to turn a
-    conflicted path back into an entity identity; declaring the whole store said this
-    module needs a database when it needs a list.
+    is a DuckDB handle with a 35-method surface. Sync reads ONE of them, to turn dirty
+    or conflicted paths back into entity identities.
+
+    A lookup, not ``all_nodes``: this used to scan every node in the graph once per
+    dirty path, so a sync of N changed files in a vault of M entities built N times M rows.
     """
 
-    def all_nodes(self) -> Sequence[SyncNode]: ...
+    def nodes_at_paths(self, rels: Sequence[str]) -> Sequence[SyncNode]: ...
 
 
 def current_mode() -> str:
@@ -82,9 +84,17 @@ def current_mode() -> str:
 
 def path_to_node(rel: str, schemas: dict[str, EntityType], graph: NodeSource) -> dict[str, str] | None:
     """Resolve a vault-relative path to a node identity (graph first, pattern fallback)."""
-    for n in graph.all_nodes():
-        if n.path == rel:
-            return {"type": n.type, "id": n.id, "uri": n.uri}
+    return paths_to_nodes([rel], schemas, graph)[rel]
+
+
+def paths_to_nodes(rels: Sequence[str], schemas: dict[str, EntityType], graph: NodeSource) -> dict[str, dict[str, str] | None]:
+    """:func:`path_to_node` for many paths, with one graph lookup for all of them."""
+    indexed = {n.path: {"type": n.type, "id": n.id, "uri": n.uri} for n in graph.nodes_at_paths(rels)}
+    return {rel: indexed.get(rel) or _node_from_pattern(rel, schemas) for rel in rels}
+
+
+def _node_from_pattern(rel: str, schemas: dict[str, EntityType]) -> dict[str, str] | None:
+    """An unindexed path's identity, read off whichever type's placement matches it."""
     for name, schema in schemas.items():
         caps = schema.placement.match(rel)
         if caps is not None:
@@ -96,8 +106,9 @@ def path_to_node(rel: str, schemas: dict[str, EntityType], graph: NodeSource) ->
 def _classify_conflicts(vault: Path, paths: list[str], schemas: dict[str, EntityType], graph: NodeSource) -> SyncConflictError:
     nodes: list[dict[str, Any]] = []
     files: list[str] = []
+    resolved = paths_to_nodes(paths, schemas, graph)
     for rel in paths:
-        node = path_to_node(rel, schemas, graph)
+        node = resolved[rel]
         if node is None:
             files.append(rel)
         else:
@@ -110,7 +121,7 @@ def _classify_conflicts(vault: Path, paths: list[str], schemas: dict[str, Entity
 
 
 def _dirty_nodes(vault: Path, schemas: dict[str, EntityType], graph: NodeSource) -> list[dict[str, str]]:
-    return [n for n in (path_to_node(r, schemas, graph) for r in git.dirty_rels(vault)) if n is not None]
+    return [n for n in paths_to_nodes(git.dirty_rels(vault), schemas, graph).values() if n is not None]
 
 
 def _dirty_entity_paths(vault: Path, schemas: dict[str, EntityType], graph: NodeSource) -> list[str]:
@@ -119,7 +130,7 @@ def _dirty_entity_paths(vault: Path, schemas: dict[str, EntityType], graph: Node
     The sync-gate evaluates exactly these (non-entity dirt — attachments, config —
     is never gated). Path identity is what the gate needs; node identity is not.
     """
-    return [r for r in git.dirty_rels(vault) if path_to_node(r, schemas, graph) is not None]
+    return [r for r, n in paths_to_nodes(git.dirty_rels(vault), schemas, graph).items() if n is not None]
 
 
 def _default_message() -> str:
@@ -294,6 +305,7 @@ __all__ = [
     "current_mode",
     "is_repo",
     "path_to_node",
+    "paths_to_nodes",
     "readiness",
     "run_git",
     "sync_status",

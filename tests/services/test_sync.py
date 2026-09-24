@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, override
 
 import git_porcelain
 import pytest
@@ -17,6 +17,9 @@ import pytest
 from a2kay.core.typed_errors import SyncValidationError
 from a2kay.services import sync
 from a2kay.services.validation import GateViolation
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 pytestmark = pytest.mark.git
 
@@ -161,7 +164,7 @@ def test_pull_only_never_pushes(tmp_path: Path) -> None:
 
 
 class _StubGraph:
-    def all_nodes(self) -> list[Any]:
+    def nodes_at_paths(self, rels: Sequence[str]) -> list[Any]:
         return []
 
 
@@ -179,8 +182,8 @@ class _GraphWithNode:
     def __init__(self, *paths: str) -> None:
         self._nodes = [_NodeStub(p) for p in paths]
 
-    def all_nodes(self) -> list[Any]:
-        return list(self._nodes)
+    def nodes_at_paths(self, rels: Sequence[str]) -> list[Any]:
+        return [n for n in self._nodes if n.path in rels]
 
 
 # --- sync-gate (two-gate-validation) ------------------------------------------
@@ -329,3 +332,23 @@ def test_push_retry_absorbs_a_diverged_remote(tmp_path: Path) -> None:
 
     log = _git(origin, "log", "--oneline")
     assert "ours" in log and "theirs" in log
+
+
+class _CountingGraph(_GraphWithNode):
+    def __init__(self, *paths: str) -> None:
+        super().__init__(*paths)
+        self.lookups = 0
+
+    @override
+    def nodes_at_paths(self, rels: Sequence[str]) -> list[Any]:
+        self.lookups += 1
+        return super().nodes_at_paths(rels)
+
+
+def test_many_paths_cost_one_graph_lookup() -> None:
+    """Resolving N paths is one graph query, not a scan of every node per path."""
+    graph = _CountingGraph("Notes/a.md", "Notes/b.md")
+    got = sync.paths_to_nodes(["Notes/a.md", "Notes/b.md", "loose.txt"], {}, graph)
+    assert graph.lookups == 1
+    assert got["Notes/a.md"] == {"type": "note", "id": "a", "uri": "kay://entity/note/a"}
+    assert got["loose.txt"] is None

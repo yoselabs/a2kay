@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import git_porcelain
 import pytest
@@ -18,6 +18,9 @@ import pytest
 from a2kay.core.schema import EntityType
 from a2kay.core.typed_errors import SyncConflictError
 from a2kay.services import sync
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 pytestmark = pytest.mark.git
 
@@ -64,8 +67,8 @@ class _Graph:
     def __init__(self, rels: list[str]) -> None:
         self._nodes = [_Node(r) for r in rels]
 
-    def all_nodes(self) -> list[_Node]:
-        return self._nodes
+    def nodes_at_paths(self, rels: Sequence[str]) -> list[_Node]:
+        return [n for n in self._nodes if n.path in rels]
 
 
 def _conflicting_clones(tmp_path: Path, rel: str, base: str, ours: str, theirs: str) -> Path:
