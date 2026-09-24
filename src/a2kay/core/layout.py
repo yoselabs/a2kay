@@ -29,6 +29,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from atomic_io import atomic_write_text
+
 from a2kay.core import vault_paths
 from a2kay.core.config_home import default_config_root, migrate_legacy_config
 
@@ -225,7 +227,7 @@ class VaultLayout:
                 created.append(f".a2kay/{sub}/")
         if not self.prompt_path.exists():
             self.prompt_path.parent.mkdir(parents=True, exist_ok=True)
-            self.prompt_path.write_text(_PROMPT_STUB, encoding="utf-8")
+            atomic_write_text(self.prompt_path, _PROMPT_STUB)
             created.append(".a2kay/prompt.md")
         return created
 
@@ -234,13 +236,16 @@ class VaultLayout:
 
         Makes the vault git-ready; runs no git commands itself. The commands live in
         ``services/sync.py``, behind ``A2KAY_SYNC_MODE`` (default ``off``).
+
+        Atomic, like every other vault write (``frontmatter_io``). "If absent" makes
+        that matter more here, not less: a torn file exists, so it is never rewritten.
         """
         written: list[str] = []
         if not self.gitignore_path.exists():
-            self.gitignore_path.write_text(_GITIGNORE_CONTENT, encoding="utf-8")
+            atomic_write_text(self.gitignore_path, _GITIGNORE_CONTENT)
             written.append(".gitignore")
         if not self.gitattributes_path.exists():
-            self.gitattributes_path.write_text(_GITATTRIBUTES_CONTENT, encoding="utf-8")
+            atomic_write_text(self.gitattributes_path, _GITATTRIBUTES_CONTENT)
             written.append(".gitattributes")
         return written
 
