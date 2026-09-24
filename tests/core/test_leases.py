@@ -66,3 +66,32 @@ def test_registry_holds_no_filesystem_state(tmp_path: Path) -> None:
     reg.revoke(token)
     after = set(tmp_path.rglob("*"))
     assert before == after
+
+
+def test_resolve_compares_in_constant_time() -> None:
+    """The lease token is a secret, and it is compared the way the agent-surface token
+    already was (a2kay-z4c).
+
+    `dict.get` hashes and then short-circuits on the first differing byte, so its timing
+    leaks how much of a guess is right. Same secret, same threat model, two answers —
+    that drift is what this closes. The behaviour must be unchanged either way.
+    """
+    reg = LeaseRegistry()
+    token = reg.mint(scopes={"jobs"}, subject="job:x")
+
+    assert reg.resolve(token) is not None
+    assert reg.resolve(token[:-1] + ("a" if token[-1] != "a" else "b")) is None
+    assert reg.resolve("") is None
+    assert reg.resolve(token + "x") is None, "a valid prefix is not a valid token"
+
+
+def test_resolve_finds_the_right_lease_among_several() -> None:
+    reg = LeaseRegistry()
+    first = reg.mint(scopes={"jobs"}, subject="job:first")
+    second = reg.mint(scopes={"jobs"}, subject="job:second")
+
+    assert reg.resolve(second) is not None
+    assert reg.resolve(second).subject == "job:second"  # type: ignore[union-attr]
+    reg.revoke(second)
+    assert reg.resolve(second) is None
+    assert reg.resolve(first) is not None, "revoking one lease must not disturb another"

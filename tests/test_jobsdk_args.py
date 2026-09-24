@@ -23,6 +23,12 @@ _ARGS_JOB = "__a2kay_job__ = {'name': 'echo'}\ndef run(ctx, args):\n    return {
 # A one-arg job: must be called run(ctx) untouched even if args are piped in.
 _LEGACY_JOB = "__a2kay_job__ = {'name': 'legacy'}\ndef run(ctx):\n    return 'no-args'\n"
 
+# The same opt-in, spelled with *args (a2kay-z4c). Python allows it; the reader must too.
+_VAR_ARGS_JOB = "__a2kay_job__ = {'name': 'star'}\ndef run(ctx, *args):\n    return {'args': args[0] if args else None}\n"
+
+# `*args` alone, with no `ctx` before it — still two positional slots available.
+_ONLY_VAR_ARGS_JOB = "__a2kay_job__ = {'name': 'onlystar'}\ndef run(*args):\n    return {'count': len(args)}\n"
+
 
 def _write(tmp_path: Path, name: str, src: str) -> Path:
     p = tmp_path / f"{name}.py"
@@ -65,6 +71,27 @@ def test_legacy_one_arg_job_is_unchanged_without_args(tmp_path: Path, monkeypatc
     payload = _run_standalone(monkeypatch, job, tmp_path, "")
     assert payload["status"] == "success", payload
     assert payload["result"] == "no-args"
+
+
+def test_a_star_args_job_receives_its_args(tmp_path: Path, monkeypatch: Any) -> None:
+    """`def run(ctx, *args)` is the same opt-in, spelled differently (a2kay-z4c).
+
+    The signature reader counted only POSITIONAL_ONLY and POSITIONAL_OR_KEYWORD, so this
+    job reported "wants no args", ran, and had its arguments dropped — success status,
+    no warning, no argument. AGENTS.md §2: a reader over source accepts every spelling
+    the language allows.
+    """
+    job = _write(tmp_path, "star", _VAR_ARGS_JOB)
+    payload = _run_standalone(monkeypatch, job, tmp_path, '{"path": "raw/x.pdf"}')
+    assert payload["status"] == "success", payload
+    assert payload["result"]["args"] == {"path": "raw/x.pdf"}
+
+
+def test_a_bare_star_args_job_receives_its_args(tmp_path: Path, monkeypatch: Any) -> None:
+    job = _write(tmp_path, "onlystar", _ONLY_VAR_ARGS_JOB)
+    payload = _run_standalone(monkeypatch, job, tmp_path, '{"k": 1}')
+    assert payload["status"] == "success", payload
+    assert payload["result"]["count"] == 2, "ctx AND args, both through *args"
 
 
 def test_args_come_from_stdin_not_the_environment(tmp_path: Path, monkeypatch: Any) -> None:

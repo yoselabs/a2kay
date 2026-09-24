@@ -205,11 +205,10 @@ def make_job_trigger_service(
             spoke_url=spoke_url,
             tick_seconds=tick_seconds,
         )
-        unsubscribe = components.events.subscribe(scheduler.on_change)
         try:
-            await scheduler.run_forever()
+            with components.events.subscribed(scheduler.on_change):
+                await scheduler.run_forever()
         finally:
-            unsubscribe()
             await scheduler.drain()
             history.close()
 

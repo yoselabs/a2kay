@@ -115,3 +115,21 @@ def test_reverse_match_is_case_insensitive_on_literals() -> None:
 def test_resolve_keeps_canonical_casing() -> None:
     # Forward resolve is unchanged by the case-insensitive read path.
     assert fp.resolve("People/{id}-{slug}/README.md", {"id": "114", "slug": "gregg"}) == "People/114-gregg/README.md"
+
+
+def test_the_compiled_pattern_is_reused_across_calls() -> None:
+    """`reverse_match` compiles the pattern, and it runs once per file per candidate
+    type on every index pass (a2kay-z4c).
+
+    Patterns come from the loaded ontology, so the set is small and fixed for a process;
+    recompiling per call made vault indexing O(files x types) regex constructions.
+    """
+    fp._to_regex.cache_clear()
+    pattern = "Projects/{id}-{slug}/README.md"
+    for i in range(50):
+        fp.reverse_match(pattern, f"Projects/{i}-x/README.md")
+
+    info = fp._to_regex.cache_info()
+    assert info.currsize == 1, "one pattern, one compiled regex"
+    assert info.misses == 1
+    assert info.hits == 49

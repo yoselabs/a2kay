@@ -209,14 +209,14 @@ def make_evidence_matcher_service(
             log.exception("evidence matching failed for %s", event.uri)
 
     async def service(_ctx: _ServeContextLike) -> None:
-        # Hold the unsubscribe and release it on the way out, as the job scheduler
-        # does: a dropped handle leaves the handler attached after cancellation, and
-        # a second start on the same bus then matches every event twice.
-        unsubscribe = components.events.subscribe(_on_change)
+        # Scoped, as the job scheduler is: a dropped handle leaves the handler attached
+        # after cancellation, and a second start on the same bus then matches every
+        # event twice.
+        #
         # A slice may spend at most a fraction of the tick, so the service is idle
         # most of the wall clock instead of holding a core between ticks.
         backstop = RotatingBackstop(components, budget_seconds=tick_seconds * _BUDGET_FRACTION)
-        try:
+        with components.events.subscribed(_on_change):
             while True:
                 try:
                     await asyncio.sleep(tick_seconds)
@@ -225,8 +225,6 @@ def make_evidence_matcher_service(
                     raise
                 except Exception:
                     log.exception("evidence matcher backstop tick failed")
-        finally:
-            unsubscribe()
 
     return service
 

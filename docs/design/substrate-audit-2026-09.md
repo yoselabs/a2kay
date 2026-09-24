@@ -333,6 +333,19 @@ evaporate into `cached_property`, `textwrap.shorten` and `perf_counter`.
 
 Filed separately; listed here so the audit's cost is visible.
 
+**Status 2026-09-24 (a2kay-z4c, a2kay-lp3).** 1-8 and 11 are fixed, each with a regression
+test. Two got an answer the finding did not propose:
+
+- **5 (strong references)** stays strong, deliberately. A weak bus would collect the ordinary
+  spelling — `bus.subscribe(lambda e: ...)`, or a bound method of an object the caller does not
+  otherwise keep — and silently stop delivering. Missed events with no error is the worse
+  failure, and the one a caller cannot see. `blinker`'s `connected_to` was the half worth
+  taking: `ChangeEventBus.subscribed` is that context manager, and both serve services use it.
+- **11 (`BaseException`)** keeps the catch — it re-raises, and the `finally` must still record
+  the outcome. Only the LABEL was wrong: a non-`Exception` now reads `cancelled:CancelledError`.
+
+Still open: **9** (no global concurrency cap) and **10** (`layout.py` bare `write_text`).
+
 1. **`routers/admin.py:318`** — `datetime.fromisoformat(since)` **unguarded**. A malformed
    `since` escapes the verb as a raw `ValueError`. `services/feedback_store.py:222-227` already
    guards the identical parse and `admin.py` did not learn it. Same class as the `567297a`

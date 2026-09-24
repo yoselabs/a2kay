@@ -33,6 +33,14 @@ class _Stub:
         msg = f"missing {id_}"
         raise NotFoundError(msg)
 
+    @audited("entity.read")
+    async def read_cancelled(self) -> dict[str, Any]:
+        raise asyncio.CancelledError
+
+    @audited("admin.reindex")
+    def interrupted(self) -> None:
+        raise KeyboardInterrupt
+
 
 def _emitter() -> tuple[AuditEmitter, AuditStore]:
     store = AuditStore.open(":memory:")
@@ -61,6 +69,31 @@ def test_failed_call_still_logs_with_error_label() -> None:
     assert rows[0].verb == "entity.read"
     assert rows[0].result.startswith("error:input:")  # NotFoundError.kind == 'input'
     assert "NotFoundError" in rows[0].result
+
+
+def test_a_cancelled_verb_is_not_logged_as_a_bug() -> None:
+    """`asyncio.CancelledError` derives from BaseException, not Exception (a2kay-z4c).
+
+    `_result_label` fell through to `getattr(type(raised), "kind", ...)`, found none, and
+    lowercased the class name — so every verb cancelled at serve shutdown left an audit
+    row reading `error:bug:CancelledError`. A cancellation is an outcome, not a defect,
+    and an audit log that calls it one teaches its reader to ignore `error:bug:`.
+    """
+    em, store = _emitter()
+    stub = _Stub(em)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(stub.read_cancelled())
+    rows = store.query()
+    assert len(rows) == 1, "a cancelled verb is still recorded"
+    assert rows[0].result == "cancelled:CancelledError"
+
+
+def test_a_keyboard_interrupt_is_recorded_the_same_way() -> None:
+    em, store = _emitter()
+    stub = _Stub(em)
+    with pytest.raises(KeyboardInterrupt):
+        stub.interrupted()
+    assert store.query()[0].result == "cancelled:KeyboardInterrupt"
 
 
 def test_body_and_frontmatter_redacted_by_default() -> None:

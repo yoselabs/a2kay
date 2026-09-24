@@ -67,6 +67,11 @@ def _request_principal() -> str | None:
 
 
 def _result_label(value: Any, raised: BaseException | None) -> str:
+    if raised is not None and not isinstance(raised, Exception):
+        # `asyncio.CancelledError`, `KeyboardInterrupt`, `SystemExit` derive from
+        # BaseException, not Exception. Labelling one `error:bug:CancelledError` reads
+        # as an a2kay defect in the audit log; a cancelled verb is an outcome, not a bug.
+        return f"cancelled:{type(raised).__name__}"
     if raised is not None:
         # a2effect AppError subclasses expose ``kind`` as a class attribute.
         kind = getattr(type(raised), "kind", None) or type(raised).__name__.lower()

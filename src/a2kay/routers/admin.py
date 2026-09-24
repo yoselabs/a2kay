@@ -23,7 +23,7 @@ from any_markdown import Markdown, WikiLink
 from a2kay.core import frontmatter_io
 from a2kay.core.events import ChangeEvent, ChangeEventBus, ChangeOp
 from a2kay.core.frontmatter_io import Document
-from a2kay.core.typed_errors import NotFoundError
+from a2kay.core.typed_errors import NotFoundError, ValidationError
 from a2kay.core.write_guard import WriteGuard
 from a2kay.routers import _base as verb
 from a2kay.services import sync as sync_svc
@@ -85,6 +85,28 @@ exec python3 -m a2kay.cli.precommit
 """
 
 log = logging.getLogger(__name__)
+
+
+def _parse_since(since: str | None) -> datetime | None:
+    """``since`` off the wire as a datetime, or a typed input error.
+
+    ``datetime.fromisoformat`` raises a bare ``ValueError``, which reaches the caller as
+    ``kind="bug"`` — a 500 for a mistyped timestamp. This is caller input, so it is an
+    input error, and the message says what shape was wanted.
+
+    Deliberately NOT the lenient parse ``feedback_store._parse_ts`` does. That one reads
+    a timestamp out of a FILE and floors an unreadable one to ``datetime.min``, because a
+    reader over stored data must stay total — one bad file must not hide the rest. A
+    filter argument has no such duty: silently widening it to "everything" would answer a
+    question the caller did not ask.
+    """
+    if not since:
+        return None
+    try:
+        return datetime.fromisoformat(since)
+    except ValueError as exc:
+        msg = f"bad_since: {since!r} is not an ISO 8601 timestamp (e.g. 2026-09-24 or 2026-09-24T10:00:00Z)"
+        raise ValidationError(msg, details={"reason": "bad_since", "since": since}) from exc
 
 
 class AdminRouter(verb.Router):
@@ -319,7 +341,7 @@ class AdminRouter(verb.Router):
         surface (agents *write* feedback, they don't consume it here). Read-only;
         never mutates. Filter by `kind`, `source_tool`, and an ISO `since` timestamp.
         """
-        since_dt = datetime.fromisoformat(since) if since else None
+        since_dt = _parse_since(since)
         store = FeedbackStore(layout=self._layout)
         return [
             {

@@ -9,7 +9,10 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+import pytest
+
 from a2kay.core.layout import VaultLayout
+from a2kay.core.typed_errors import ValidationError
 from a2kay.routers.admin import AdminRouter
 from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
@@ -58,3 +61,38 @@ def test_feedback_list_is_cli_only_off_the_mcp_surface(tmp_path: Path) -> None:
     # off both the agent MCP surface and the internal HTTP api.
     assert "mcp" not in tool.expose
     assert tool.expose == ()
+
+
+def test_a_malformed_since_is_an_input_error_not_a_bug(tmp_path: Path) -> None:
+    """`datetime.fromisoformat` was called unguarded on caller text (a2kay-z4c).
+
+    A bare `ValueError` reaches the wire as `kind="bug"` — a 500 for a mistyped
+    timestamp, with nothing telling the caller what shape was wanted.
+    """
+    admin, _store = _setup(tmp_path)
+    with pytest.raises(ValidationError) as exc:
+        run(admin.feedback_list(since="last tuesday"))
+    assert exc.value.kind == "input"
+    assert exc.value.details["reason"] == "bad_since"
+    assert "ISO 8601" in str(exc.value)
+
+
+def test_an_absent_since_still_means_no_filter(tmp_path: Path) -> None:
+    """The refusal must not have turned "unset" into an error — it is one notion of
+    absence, and `None` is the one that means everything."""
+    admin, store = _setup(tmp_path)
+    store.write(situation="s", friction="f", kind="ux", instance="kay-test", a2kay_version="0.1.0")
+    assert len(run(admin.feedback_list())) == 1
+    assert len(run(admin.feedback_list(since=""))) == 1
+
+
+def test_a_well_formed_since_filters(tmp_path: Path) -> None:
+    admin, store = _setup(tmp_path)
+    base = datetime(2026, 7, 22, 14, 0, 0, tzinfo=UTC)
+    store._clock = lambda: base
+    store.write(situation="old", friction="f", kind="ux", instance="kay-test", a2kay_version="0.1.0")
+    store._clock = lambda: base + timedelta(days=2)
+    store.write(situation="new", friction="f", kind="ux", instance="kay-test", a2kay_version="0.1.0")
+
+    rows = run(admin.feedback_list(since=(base + timedelta(days=1)).isoformat()))
+    assert [r["situation"] for r in rows] == ["new"]

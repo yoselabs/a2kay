@@ -9,6 +9,7 @@ graph-join. Distilled overlays are excluded upstream (see ``iter_indexable``).
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
 from dataclasses import dataclass
 
 _HEADING_RE = re.compile(r"^#{1,6}\s", re.MULTILINE)
@@ -22,7 +23,22 @@ class Chunk:
     text: str
 
 
-def _windows(segment: str, base_offset: int, full_text: str) -> list[Chunk]:
+def _line_starts(text: str) -> list[int]:
+    """Offset of each line's first character, ascending — the index a bisect reads.
+
+    Built once per document. Each chunk used to recover its line with
+    ``full_text.count("\n", 0, abs_start)``, which rescans the document from the top
+    per chunk: O(document x chunks), and chunks grow with the document.
+    """
+    starts = [0]
+    idx = text.find("\n")
+    while idx != -1:
+        starts.append(idx + 1)
+        idx = text.find("\n", idx + 1)
+    return starts
+
+
+def _windows(segment: str, base_offset: int, line_starts: list[int]) -> list[Chunk]:
     chunks: list[Chunk] = []
     start = 0
     n = len(segment)
@@ -30,8 +46,8 @@ def _windows(segment: str, base_offset: int, full_text: str) -> list[Chunk]:
         end = min(start + CHUNK_CHARS, n)
         piece = segment[start:end].strip()
         if piece:
-            abs_start = base_offset + start
-            line = full_text.count("\n", 0, abs_start) + 1
+            # 1-indexed: the count of line starts at or before this offset.
+            line = bisect_right(line_starts, base_offset + start)
             chunks.append(Chunk(line=line, text=piece))
         if end == n:
             break
@@ -52,7 +68,8 @@ def chunk_markdown(text: str) -> list[Chunk]:
         nxt = bounds[i + 1] if i + 1 < len(bounds) else len(text)
         spans.append((b, nxt))
 
+    line_starts = _line_starts(text)
     out: list[Chunk] = []
     for s, e in spans:
-        out.extend(_windows(text[s:e], s, text))
+        out.extend(_windows(text[s:e], s, line_starts))
     return out

@@ -15,55 +15,61 @@ from __future__ import annotations
 
 from typing import ClassVar
 
-from a2effect import AppError
+from a2effect import AppError, ErrorKind
 
 
 class A2KayError(AppError):
-    """Root of every a2kay-raised typed error."""
+    """Root of every a2kay-raised typed error.
 
-    kind: ClassVar[str] = "bug"
+    ``kind`` is narrowed from the base's ``ClassVar[str]`` to a2effect's ``ErrorKind``
+    literal. The base is deliberately open — ``a2effect.register_error_kind`` lets a
+    consumer add one — but a2kay registers none, so for a2kay the open annotation only
+    meant a ``kind`` with a typo in it type-checked here and failed at dispatch instead.
+    """
+
+    kind: ClassVar[ErrorKind] = "bug"
 
 
 class NotFoundError(A2KayError):
     """Entity, type, or attachment was not found."""
 
-    kind: ClassVar[str] = "input"
+    kind: ClassVar[ErrorKind] = "input"
 
 
 class ValidationError(A2KayError):
     """validate_entity returned severity=block."""
 
-    kind: ClassVar[str] = "input"
+    kind: ClassVar[ErrorKind] = "input"
 
 
 class CardinalityError(A2KayError):
     """A cardinality rule (per_instance / per_parent) was violated."""
 
-    kind: ClassVar[str] = "policy"
+    kind: ClassVar[ErrorKind] = "policy"
 
 
 class FilePatternCollisionError(A2KayError):
     """Two types resolved to the same file_pattern."""
 
-    kind: ClassVar[str] = "policy"
+    kind: ClassVar[ErrorKind] = "policy"
 
 
 class TemplateMissingError(A2KayError):
     """Bootstrap template referenced by a type does not exist."""
 
-    kind: ClassVar[str] = "infra"
+    kind: ClassVar[ErrorKind] = "infra"
 
 
 class NoAttachmentError(A2KayError):
     """Stub entity has no `attachment` field — download impossible."""
 
-    kind: ClassVar[str] = "input"
+    kind: ClassVar[ErrorKind] = "input"
 
 
 class ConversionFailedError(A2KayError):
     """ConversionEngine returned fidelity=failed and caller asked to fail hard."""
 
-    kind: ClassVar[str] = "infra"
+    kind: ClassVar[ErrorKind] = "infra"
 
 
 class UnknownTypeError(A2KayError):
@@ -74,7 +80,7 @@ class UnknownTypeError(A2KayError):
     from the error alone. Raised through the single `require_type` helper. Distinct
     from `NotFoundError` (a registered type but no such entity id)."""
 
-    kind: ClassVar[str] = "input"
+    kind: ClassVar[ErrorKind] = "input"
 
 
 class AttachmentTooLargeError(A2KayError):
@@ -86,7 +92,7 @@ class AttachmentTooLargeError(A2KayError):
     `download(format="bytes")` and `fetch_resource` route bytes through the single
     choke point that raises this — no over-ceiling binary ever crosses the wire."""
 
-    kind: ClassVar[str] = "policy"
+    kind: ClassVar[ErrorKind] = "policy"
 
 
 class VersionConflictError(A2KayError):
@@ -97,32 +103,32 @@ class VersionConflictError(A2KayError):
     and reissue with the fresh version (or ``force=True``).
     """
 
-    kind: ClassVar[str] = "policy"
+    kind: ClassVar[ErrorKind] = "policy"
 
 
 class TrustRequiredError(A2KayError):
     """A job was asked to run from a vault that is not trusted on this machine."""
 
-    kind: ClassVar[str] = "policy"
+    kind: ClassVar[ErrorKind] = "policy"
 
 
 class JobError(A2KayError):
     """A job failed to run, timed out, or its file/metadata is invalid."""
 
-    kind: ClassVar[str] = "infra"
+    kind: ClassVar[ErrorKind] = "infra"
 
 
 class LLMError(A2KayError):
     """An LLM provider failed (auth/credit exhaustion, bad output, or missing)."""
 
-    kind: ClassVar[str] = "infra"
+    kind: ClassVar[ErrorKind] = "infra"
 
 
 class GitError(A2KayError):
     """A git operation failed: binary missing, not a repository, not configured,
     or a nonzero git exit (the message carries git's trimmed stderr)."""
 
-    kind: ClassVar[str] = "infra"
+    kind: ClassVar[ErrorKind] = "infra"
 
 
 class SyncConflictError(A2KayError):
@@ -130,7 +136,7 @@ class SyncConflictError(A2KayError):
     (each {type, id, uri, ours, theirs}) and ``conflicted_files`` (non-entity
     paths) so the agent can judge both sides and resolve via ``entity.update``."""
 
-    kind: ClassVar[str] = "policy"
+    kind: ClassVar[ErrorKind] = "policy"
 
 
 class SyncValidationError(A2KayError):
@@ -139,20 +145,20 @@ class SyncValidationError(A2KayError):
     ``{path, check}``) so the caller can name the offending node/check. Nothing is
     committed; there is no force path — fix the node or edit the baseline."""
 
-    kind: ClassVar[str] = "policy"
+    kind: ClassVar[ErrorKind] = "policy"
 
 
 class NoProviderError(A2KayError):
     """A job needs an LLM but no provider is configured."""
 
-    kind: ClassVar[str] = "input"
+    kind: ClassVar[ErrorKind] = "input"
 
 
 class SearchAssetMissingError(A2KayError):
     """A bundled search asset (embedding model or DuckDB fts extension) could
     not be loaded offline. We fail loud rather than attempt a network fetch."""
 
-    kind: ClassVar[str] = "infra"
+    kind: ClassVar[ErrorKind] = "infra"
 
 
 class OwnerConflictError(A2KayError):
@@ -167,4 +173,4 @@ class OwnerConflictError(A2KayError):
     ``vault`` path. Distinct from a generic infra failure by that reason tag; the
     original DuckDB error is chained as the cause."""
 
-    kind: ClassVar[str] = "infra"
+    kind: ClassVar[ErrorKind] = "infra"

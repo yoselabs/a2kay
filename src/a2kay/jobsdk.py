@@ -69,11 +69,21 @@ def _read_args() -> dict[str, Any] | None:
     return parsed
 
 
+_POSITIONAL_KINDS = (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+
+
 def _accepts_args(run_fn: Any) -> bool:
-    """True when ``run`` declares a second positional parameter (opt-in, D-2)."""
+    """True when ``run`` can take a second positional argument (opt-in, D-2).
+
+    ``*args`` counts. Counting only the two named positional kinds meant
+    ``def run(ctx, *args)`` reported False and had its arguments silently dropped —
+    a job that declared it wanted them, ran, and got none, with no error anywhere.
+    AGENTS.md §2: a reader over source accepts every spelling the language allows.
+    """
     params = list(inspect.signature(run_fn).parameters.values())
-    positional = [p for p in params if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)]
-    return len(positional) >= 2
+    if any(p.kind is inspect.Parameter.VAR_POSITIONAL for p in params):
+        return True
+    return len([p for p in params if p.kind in _POSITIONAL_KINDS]) >= 2
 
 
 def _resolve_llm(registry_path: Path, needs: list[str]) -> Any:

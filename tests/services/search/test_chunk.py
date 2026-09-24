@@ -31,3 +31,29 @@ def test_long_section_produces_overlapping_windows_with_growing_lines() -> None:
     # windows are bounded by CHUNK_CHARS and lines are non-decreasing
     assert all(len(c.text) <= CHUNK_CHARS for c in chunks)
     assert [c.line for c in chunks] == sorted(c.line for c in chunks)
+
+
+def test_every_chunk_reports_the_line_its_text_starts_on() -> None:
+    """The line number is what turns a hit into `file:line`, so it has to be exact.
+
+    Computed from a line-start index built once per document (a2kay-z4c); it used to be
+    `full_text.count("\n", 0, offset)` per chunk, rescanning the document from the top
+    each time. This pins the answer against the document itself, so the faster
+    derivation cannot drift from the slower one it replaced.
+    """
+    sections = [f"## Section {i}\n" + "\n".join(f"body line {i}.{j}" for j in range(120)) for i in range(6)]
+    text = "\n\n".join(sections) + "\n"
+    lines = text.split("\n")
+
+    chunks = chunk_markdown(text)
+    assert len(chunks) > 6, "sections long enough to window, or this proves nothing"
+    for chunk in chunks:
+        first = chunk.text.split("\n", 1)[0]
+        assert lines[chunk.line - 1].endswith(first) or lines[chunk.line - 1] == first, (
+            f"chunk claims line {chunk.line} ({lines[chunk.line - 1]!r}) but starts {first!r}"
+        )
+
+
+def test_a_document_with_no_newlines_is_all_line_1() -> None:
+    chunks = chunk_markdown("x" * (CHUNK_CHARS * 3))
+    assert {c.line for c in chunks} == {1}
