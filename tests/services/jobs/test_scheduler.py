@@ -255,3 +255,110 @@ def test_event_does_not_double_fire_in_flight_job(tmp_path: Path) -> None:
     asyncio.run(go())
     assert spawner.calls == ["on-project"]  # fired once despite two matching events
     history.close()
+
+
+class _ConcurrencyProbe:
+    """Records the high-water mark of jobs running at once, and holds them there.
+
+    Each run blocks until ``release`` is set, so every dispatch that gets a worker is
+    still holding it when the next one tries — which is what makes the peak the real
+    bound and not a scheduling accident.
+    """
+
+    def __init__(self, release: threading.Event) -> None:
+        self._release = release
+        self._lock = threading.Lock()
+        self.live = 0
+        self.peak = 0
+
+    def run(self, name: str, *, spoke_url: str, args: dict | None = None) -> JobRunResult:
+        del spoke_url, args
+        with self._lock:
+            self.live += 1
+            self.peak = max(self.peak, self.live)
+        self._release.wait(timeout=10)
+        with self._lock:
+            self.live -= 1
+        return JobRunResult(name=name, status="success", duration_ms=1, result=None)
+
+
+def test_six_due_jobs_never_exceed_the_concurrency_cap(tmp_path: Path) -> None:
+    """Six distinct jobs coming due on one tick is the ordinary case, not a pathology:
+    a vault whose jobs all say `1h` fires them together. Each is a subprocess the runner
+    caps at 2 GiB of address space (a2kay-atf)."""
+    layout = _layout(tmp_path)
+    for i in range(6):
+        _write_job(layout, f"job{i}", schedule="30s")
+    history = RunHistoryStore.open(layout.runs_db)
+    release = threading.Event()
+    probe = _ConcurrencyProbe(release)
+
+    async def go() -> None:
+        sched = JobScheduler(
+            layout=layout, spawner=probe, history=history, spoke_url="http://spoke/mcp/", now=lambda: _T0, max_concurrent=2
+        )
+        await sched.tick()
+        # Let the cap saturate — `await`, because the dispatch tasks only start when the
+        # loop yields, and a blocking wait here would deadlock against them.
+        for _ in range(100):
+            await asyncio.sleep(0.02)
+            if probe.live >= 2:
+                break
+        assert probe.live == 2, f"expected the cap saturated, {probe.live} running"
+        # Give any third dispatch a chance to slip through before declaring the bound.
+        await asyncio.sleep(0.2)
+        assert probe.peak == 2, f"cap is 2, {probe.peak} ran at once"
+        release.set()
+        await sched.drain()
+        sched.close()
+
+    asyncio.run(go())
+
+    assert probe.peak == 2, "the bound must hold for the whole tick, not just its start"
+    history.close()
+
+
+def test_a_job_that_waits_for_a_slot_still_runs(tmp_path: Path) -> None:
+    """Queued, not dropped. Skipping a job that lost the race would let a busy vault
+    starve one indefinitely while the others cycle."""
+    layout = _layout(tmp_path)
+    for i in range(5):
+        _write_job(layout, f"job{i}", schedule="30s")
+    history = RunHistoryStore.open(layout.runs_db)
+    release = threading.Event()
+    release.set()  # never block — every dispatch completes at once
+    probe = _ConcurrencyProbe(release)
+
+    async def go() -> None:
+        sched = JobScheduler(
+            layout=layout, spawner=probe, history=history, spoke_url="http://spoke/mcp/", now=lambda: _T0, max_concurrent=1
+        )
+        await sched.tick()
+        await sched.drain()
+        sched.close()
+
+    asyncio.run(go())
+
+    assert probe.peak == 1
+    assert all(history.last(f"job{i}") is not None for i in range(5)), "every due job ran, one at a time"
+    history.close()
+
+
+def test_jobs_run_on_the_schedulers_own_pool_not_the_default_one(tmp_path: Path) -> None:
+    """`asyncio.to_thread` hands out the default executor's threads, and the evidence
+    matcher's backstop uses it. A job burst must not be able to occupy those."""
+    layout = _layout(tmp_path)
+    _write_job(layout, "digest", schedule="30s")
+    history = RunHistoryStore.open(layout.runs_db)
+    spawner = _StubSpawner()
+
+    async def go() -> None:
+        sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url="http://spoke/mcp/", now=lambda: _T0)
+        await sched.tick()
+        await sched.drain()
+        sched.close()
+
+    asyncio.run(go())
+
+    assert spawner.threads[0].name.startswith("a2kay-job")
+    history.close()

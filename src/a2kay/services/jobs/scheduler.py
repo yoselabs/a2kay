@@ -8,6 +8,16 @@ executor) so the blocking subprocess never stalls the spoke. A job already in
 flight is skipped until it completes (no stacked runs). Each completed run is
 appended to the durable :class:`RunHistoryStore`.
 
+**Concurrency is bounded by the scheduler's own executor**, not by the default
+one. The in-flight set suppresses a job overlapping ITSELF, which says nothing
+about how many DISTINCT jobs run at once — and jobs come due in batches, because
+a vault whose jobs all say ``1h`` fires them on the same tick. Each dispatch is a
+subprocess the runner caps at 2 GiB of address space, so an unbounded batch is a
+memory event, not a slow one. Owning the pool also keeps jobs off
+``asyncio.to_thread``'s shared default executor, which the evidence matcher's
+backstop uses: a burst of jobs used to be able to occupy every default worker and
+stall it.
+
 The scheduler owns no autonomous trigger beyond the clock: it returns at once
 when no internal spoke is bound, so a plain ``serve`` (or any CLI verb) fires
 nothing.
@@ -17,6 +27,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -37,6 +48,20 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 _DEFAULT_TICK_SECONDS = 30.0
+
+#: How many job subprocesses may run at once, across BOTH trigger paths.
+#:
+#: Two, because the cost is memory rather than CPU: ``runner._DEFAULT_MEM_BYTES``
+#: gives each child a 2 GiB ``RLIMIT_AS``, deliberately generous for docling's baked
+#: models, so the bound is what a host can hold rather than what it can keep busy.
+#: The previous bound was the default thread pool's ``min(32, cpu + 4)``, which is
+#: sized for waiting on IO and says nothing about either.
+#:
+#: Jobs QUEUE at this line, they are not dropped: a due job that loses the race runs
+#: when a slot frees, and stays in the in-flight set meanwhile so the next tick does
+#: not schedule it again. Skipping instead would let a busy vault starve one job
+#: indefinitely while others cycle.
+_DEFAULT_MAX_CONCURRENT_JOBS = 2
 
 
 def _utcnow() -> datetime:
@@ -85,6 +110,7 @@ class JobScheduler:
         spoke_url: str,
         now: Callable[[], datetime] | None = None,
         tick_seconds: float = _DEFAULT_TICK_SECONDS,
+        max_concurrent: int = _DEFAULT_MAX_CONCURRENT_JOBS,
     ) -> None:
         self._layout = layout
         self._spawner = spawner
@@ -94,6 +120,11 @@ class JobScheduler:
         self._tick_seconds = tick_seconds
         self._in_flight: set[str] = set()
         self._tasks: set[asyncio.Task[None]] = set()
+        # The cap IS this pool. A counter beside the default executor would be a second
+        # thing to keep in step with `_in_flight`, and would still leave jobs competing
+        # for the threads `asyncio.to_thread` hands out process-wide. Threads are created
+        # on demand, so an unused scheduler costs none.
+        self._executor = ThreadPoolExecutor(max_workers=max(1, max_concurrent), thread_name_prefix="a2kay-job")
 
     async def run_forever(self) -> None:
         """Tick, then sleep, forever — cancelled on serve shutdown."""
@@ -157,15 +188,23 @@ class JobScheduler:
         task.add_done_callback(self._tasks.discard)
 
     async def drain(self) -> None:
-        """Await all in-flight dispatch tasks (graceful shutdown / test sync)."""
+        """Await all in-flight dispatch tasks (graceful shutdown / test sync).
+
+        Includes the ones still queued for a worker: a dispatch task exists from the
+        moment it is scheduled, and awaiting it awaits the slot as well as the run.
+        """
         if self._tasks:
             await asyncio.gather(*self._tasks, return_exceptions=True)
+
+    def close(self) -> None:
+        """Release the job executor. Call after :meth:`drain`, never instead of it."""
+        self._executor.shutdown(wait=False)
 
     async def _dispatch(self, name: str, *, args: dict[str, Any] | None = None) -> None:
         loop = asyncio.get_running_loop()
         started = self._now()
         try:
-            result = await loop.run_in_executor(None, self._run_blocking, name, args)
+            result = await loop.run_in_executor(self._executor, self._run_blocking, name, args)
             self._history.record(result, started_at=started, finished_at=self._now())
         except Exception:
             log.exception("scheduled job %s failed to dispatch", name)
@@ -189,7 +228,8 @@ def make_job_trigger_service(
     run-history handle (single writer for the serve process), builds a loopback
     :class:`JobSpawner`, subscribes the scheduler's ``on_change`` to the change
     bus (event triggers), and runs the time poll loop for the lifetime of serve.
-    Time and event triggers share one history handle, spawner, and in-flight set.
+    Time and event triggers share one history handle, spawner, in-flight set and job
+    executor — so the concurrency cap is over both, not one each.
     """
 
     async def service(ctx: _ServeContextLike) -> None:
@@ -210,6 +250,7 @@ def make_job_trigger_service(
                 await scheduler.run_forever()
         finally:
             await scheduler.drain()
+            scheduler.close()
             history.close()
 
     return service

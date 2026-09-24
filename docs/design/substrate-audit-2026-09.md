@@ -344,7 +344,16 @@ test. Two got an answer the finding did not propose:
 - **11 (`BaseException`)** keeps the catch — it re-raises, and the `finally` must still record
   the outcome. Only the LABEL was wrong: a non-`Exception` now reads `cancelled:CancelledError`.
 
-Still open: **9** (no global concurrency cap) as `a2kay-atf`, **10** (`layout.py` bare `write_text`) as `a2kay-872`.
+**9** is fixed too (`a2kay-atf`, 2026-09-24): the scheduler owns a bounded
+`ThreadPoolExecutor` rather than counting against the default one, so the cap IS the pool
+and covers both the schedule-poll and change-trigger paths. Two workers, because the cost
+is memory — each child carries a 2 GiB `RLIMIT_AS` — and the old bound, the default pool's
+`min(32, cpu + 4)`, is sized for waiting on IO. Jobs queue at the line rather than being
+dropped. A second defect fell out with it: `asyncio.to_thread` hands out the default
+executor's threads and the evidence backstop uses them, so a job burst could occupy every
+one and stall the matcher.
+
+Still open: **10** (`layout.py` bare `write_text`) as `a2kay-872`.
 
 1. **`routers/admin.py:318`** — `datetime.fromisoformat(since)` **unguarded**. A malformed
    `since` escapes the verb as a raw `ValueError`. `services/feedback_store.py:222-227` already
