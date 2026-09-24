@@ -4,6 +4,7 @@
 The type system itself: registering and updating types with full schemas, describing them from the schema rather than from hand-written docs, and enforcing what a type declares — cardinality, file pattern, parent composition, field enums, nested object sub-fields, and the `statements` opt-in. Type definitions are validated against a meta-schema on both register and load, updates preserve instance compatibility, and writes are crash-safe. `on_create_emit` auto-creates companion entities, and every type declares a `when_to_use` trigger so an agent can choose between types without asking.
 
 ## Requirements
+
 ### Requirement: Register entity type with full schema
 
 The system SHALL allow registering an entity type via `ontology.register(...)` with a schema containing: `type` (kebab-case identifier), `file_pattern` (path template with `{id}`, `{slug}`, `{parent}` placeholders), `template` (path to a .md skeleton file), `required_relations`, `allowed_relations`, `on_create_emit`, `validation_overrides`, and `cardinality_per_instance` (default: unbounded). The schema SHALL NOT include `cardinality_per_instance_per_parent`; per-parent child counts are expressed by the parent's composition (a required card-1 relation) and enforced by the child-create referential check.
@@ -320,3 +321,30 @@ The system SHALL persist `supports_statements: true` to a kind's yml and SHALL N
 - **THEN** meta-schema validation passes
 - **AND** a non-boolean `supports_statements` is rejected
 
+### Requirement: A type declares what its body is for
+
+An `EntityType` SHALL carry a `body` policy declaring the role of the markdown body for entities of that type: `optional` (default — a body may exist and nothing is asserted about it), `expected` (the body carries the type's content), or `none` (the type is fully described by its frontmatter, and a body is an authoring mistake).
+
+The policy SHALL be a property of the type beside `projection`, never an entry in `fields`: a `FieldSpec` names a frontmatter key, and a `body` key would be a second spelling of the file's own text.
+
+A fourth mode, `derived`, SHALL NOT be declarable. A type carrying a `projection` has a machine-written body by definition, so its effective policy SHALL be resolved as `derived` from the presence of `projection` rather than declared a second time. Declaring `body` on a type that also declares `projection` SHALL be a schema-load error, so the two can never disagree.
+
+Omitting `body` SHALL leave the type at `optional`, so every ontology written before this policy existed remains valid and asserts nothing new.
+
+#### Scenario: An undeclared type is optional
+
+- **GIVEN** an ontology type with no `body` key and no `projection`
+- **WHEN** its schema is loaded
+- **THEN** its effective body policy is `optional`
+
+#### Scenario: A projected type is derived
+
+- **GIVEN** a type declaring `projection` with no `body` key
+- **WHEN** its schema is loaded
+- **THEN** its effective body policy is `derived`
+
+#### Scenario: Declaring both is refused
+
+- **GIVEN** a type declaring both `projection` and `body: expected`
+- **WHEN** its schema is loaded
+- **THEN** a schema error names the type and says the projection already determines its body

@@ -4,6 +4,7 @@
 The derived graph over the vault, persisted as a DuckDB sidecar: nodes classified from their paths and frontmatter, edges extracted from declared relations and explicit wikilinks only, and statements reified into fileless nodes with deterministic identity. It answers the structural questions the file tree cannot — backlinks filtered by edge origin, bounded BFS walks, broken refs with an enriched diagnosis, containment, and queryable columns like projection status and aliases. Edges carry origin, source span, and confidence, so a caller can always tell what a link was inferred from.
 
 ## Requirements
+
 ### Requirement: Graph index persists as DuckDB sidecar
 
 The system SHALL maintain a derived graph index in a DuckDB sidecar file at `$A2KIT_CONFIG_HOME/a2kay/<instance>/graph.duckdb`. The index is derived from vault frontmatter and body parse; it is fully rebuildable from files via `admin.reindex`. No graph data is canonical — files always are.
@@ -16,19 +17,35 @@ The system SHALL maintain a derived graph index in a DuckDB sidecar file at `$A2
 
 ### Requirement: Edges carry origin, source_span, and confidence
 
-The system SHALL store every graph edge with these fields: `origin` (one of `wikilink`, `frontmatter_ref`, `pending`; reserves `extracted`, `proposed` for v0.2+), `source_span` (file path + start_char + end_char), `confidence` (float 0..1 or null; null for explicit links), `source_node`, `target_node` (nullable when pending), `edge_type` (e.g., `contains`, `references`, `of`, `attachment_of`).
+The system SHALL store every graph edge with these fields: `origin` (one of `wikilink`, `frontmatter_ref`, `pending`; reserves `extracted`, `proposed` for v0.2+), `source_span` (file path + start_char + end_char), `confidence` (float 0..1 or null; null for explicit links), `source_node`, `target_node` (nullable when pending), `edge_type`.
+
+`edge_type` names the **kind of claim**: a declared relation's name (`about`, `supported_by`, `attributed_to`, `references`), a structural relation (`contains`, `contained_in`, `of`, `attachment_of`, `has_statement`), or `mention` for a link written in the document body. `origin` and `authored` separately name **how the reference was spelled**, where `wikilink` means it was authored as `[[…]]`. The two axes are independent: a frontmatter relation authored as `[[…]]` has a relation name for `edge_type` and `wikilink` for `origin`. `wikilink` SHALL NOT be used as an `edge_type`.
 
 #### Scenario: Wikilink edge populated
 
 - **GIVEN** ADR-0001 body contains `[[a2kit]]` at char offset 1234..1241
 - **WHEN** the vault is indexed
-- **THEN** an edge exists with `source_node=adr:0001`, `target_node=a2kit`, `origin=wikilink`, `source_span={file: "…/0001.md", start_char: 1234, end_char: 1241}`, `confidence=null`
+- **THEN** an edge exists with `source_node=adr:0001`, `target_node=a2kit`, `edge_type=mention`, `origin=wikilink`, `source_span={file: "…/0001.md", start_char: 1234, end_char: 1241}`, `confidence=null`
 
 #### Scenario: Pending ref records target name
 
 - **GIVEN** ADR-0001 body contains `[[Globex]]` and no entity with id `globex` exists
 - **WHEN** the vault is indexed
-- **THEN** an edge exists with `source_node=adr:0001`, `target_node=null`, `origin=pending`, `target_name_text="Globex"`
+- **THEN** an edge exists with `source_node=adr:0001`, `target_node=null`, `edge_type=mention`, `origin=pending`, `target_name_text="Globex"`
+
+#### Scenario: A declared relation keeps its relation name even when spelled as a link
+
+- **GIVEN** a statement whose `about` field is authored as `[[project/136]]`
+- **WHEN** the vault is indexed
+- **THEN** the edge has `edge_type=about` and `origin=wikilink`
+- **AND** no edge for it has `edge_type=mention`
+
+#### Scenario: Stored wikilink edge types are migrated
+
+- **GIVEN** a graph database written before this change, holding edges with `edge_type='wikilink'`
+- **WHEN** the store opens and runs its schema migration
+- **THEN** every such row has `edge_type='mention'`
+- **AND** running the migration a second time changes nothing
 
 ### Requirement: Backlinks query filterable by edge origin
 
@@ -599,3 +616,41 @@ deeper in the tree is still indexed.
 - **WHEN** the vault is walked for indexing
 - **THEN** the file is included (only a vault-root `Archive/` is skipped)
 
+### Requirement: Mention clusters surface relations the schema has no field for
+
+The system SHALL, on `graph.mention_clusters(min_sources?)`, return body-mention edges grouped by `(source type, target type)`, excluding any pair of entities that already has a typed edge between them. `contained_in` and `has_statement` do not count as typed for this purpose: both are structural projections, not a relation an author declared.
+
+Each row SHALL carry `source_type`, `target_type`, `sources` (distinct mentioning entities), `of_type` (entities of the source type in the vault), `coverage` (`sources / of_type`), `mentions`, and `per_source` (`mentions / sources`). Rows with fewer than `min_sources` distinct sources (default 5) SHALL be omitted. Rows SHALL be ordered by `coverage` descending, then `per_source` ascending.
+
+The two ratios are reported separately and SHALL NOT be combined into a single score: a missing field shows as high coverage with `per_source` near 1 (most entities of the type name exactly one target), while ordinary prose cross-referencing shows as many targets per source. Which of the two a cluster is remains a human judgement, and this verb informs it rather than making it.
+
+#### Scenario: A one-to-one relation written in prose is surfaced
+
+- **GIVEN** 10 `register_item` entities exist and 6 of them each mention exactly one `person` in their body
+- **AND** no `register_item` declares a relation to a `person`
+- **WHEN** `graph.mention_clusters(min_sources=5)` is called
+- **THEN** a row exists with `source_type=register_item`, `target_type=person`, `sources=6`, `of_type=10`, `coverage=0.6`, `per_source=1.0`
+
+#### Scenario: An already-modelled pair is not reported
+
+- **GIVEN** a note whose body mentions `[[project/136]]` and whose frontmatter also declares `about: [[project/136]]`
+- **WHEN** `graph.mention_clusters` is called
+- **THEN** that mention does not contribute to any row
+
+#### Scenario: Containment does not count as already-modelled
+
+- **GIVEN** a child entity whose body mentions its own parent, with no declared relation between them
+- **WHEN** `graph.mention_clusters` is called
+- **THEN** that mention still contributes, because `contained_in` is derived from the path rather than authored
+
+#### Scenario: The long tail is suppressed
+
+- **GIVEN** a `(source type, target type)` pair with 2 distinct mentioning entities
+- **WHEN** `graph.mention_clusters(min_sources=5)` is called
+- **THEN** no row for that pair is returned
+
+#### Scenario: An unresolved mention has no target type and is excluded
+
+- **GIVEN** a body mention of a name that resolves to no entity, stored with `origin='pending'`
+- **WHEN** `graph.mention_clusters` is called
+- **THEN** it contributes to no row

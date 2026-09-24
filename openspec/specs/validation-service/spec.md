@@ -4,6 +4,7 @@
 The single DI-provided singleton that decides whether the vault is well-formed: entity validation against the type's compiled JSON Schema, reference validation with pending refs that resolve when their target is created, and whole-vault aggregation. Per-type overrides escalate a check to blocking; unknown types are accepted and flagged rather than rejected; ambiguous refs are surfaced rather than auto-resolved. A ratchet baseline grandfathers known drift so the gate can block *new* violations on dirty nodes without demanding the whole vault be clean first.
 
 ## Requirements
+
 ### Requirement: ValidationService is DI-provided as singleton
 
 The system SHALL provide exactly one instance of `ValidationService` per `a2kit.App` via `app.provide(ValidationService)`. `EntityRouter` and `GraphRouter` MUST receive the same instance through their constructors. No router may instantiate a private validator.
@@ -233,11 +234,26 @@ The system SHALL persist a ratchet baseline in the vault at `.a2kay/validation-b
 
 The system SHALL expose gate evaluation that, given a set of relative entity paths, reads each node from disk, runs `validate_entity`, keeps only block-severity results, and returns those whose `(path, check)` is not grandfathered by the baseline. Warn-severity results SHALL NOT be returned by the gate. The evaluation SHALL read the on-disk file (not a cached index) so an out-of-band edit is seen.
 
+An unresolved `[[wikilink]]` in a document **body** SHALL NOT be a gate violation. A body link is a mention — prose naming something — not a declared relation, and the store does not constrain a free-text column. Such a link SHALL still be reported as a warn-severity `broken_ref` by `validate_vault` and returned by `graph.broken_refs()`, with its position and suggested targets, so it remains visible without being a commit failure. This also makes an imported vault usable: a migrated Obsidian vault carries body links to notes that were never migrated, and each of those is a report line, not a blocker.
+
 #### Scenario: Only block-severity, non-baselined violations are returned
 
 - **GIVEN** a dirty node with one warn-severity finding and one new block-severity finding
 - **WHEN** the gate evaluates it
 - **THEN** only the block-severity finding is returned as a new violation
+
+#### Scenario: A dangling body mention does not block
+
+- **GIVEN** a node whose body contains `[[nothing-by-this-name]]`, resolving to no entity
+- **AND** no baseline entry for that node
+- **WHEN** the gate evaluates it
+- **THEN** no violation is returned
+
+#### Scenario: The same dangling mention is still reported
+
+- **GIVEN** that same node
+- **WHEN** `validate_vault` runs
+- **THEN** the report contains a warn-severity `broken_ref` naming the link, its position, and any suggested targets
 
 ### Requirement: Operator can seed and re-tighten the baseline
 
@@ -301,3 +317,72 @@ The system SHALL support two additional field type tokens — `object` and `list
 - **WHEN** an entity sets `contact` to `{email: "a@b.c", note: "extra"}`
 - **THEN** no finding is raised for the undeclared `note`
 
+### Requirement: A body that contradicts its type's policy is a finding
+
+The system SHALL emit a `body_policy` finding from `validate_entity` when an entity's body contradicts its type's effective body policy: a non-empty body on a `none` type, or an empty body on an `expected` type. A body consisting only of whitespace SHALL count as empty.
+
+`body_policy` SHALL default to warn severity and SHALL be escalatable per type through `validation_overrides`, like any other check. It SHALL NOT block at the gate.
+
+An `optional` policy SHALL produce no finding in either direction. A `derived` policy SHALL likewise produce none: the body is written by the projection converter, so its content is not the author's to answer for.
+
+#### Scenario: A body on a type that declares none
+
+- **GIVEN** a type declaring `body: none` and an entity of that type whose body is `Some prose.`
+- **WHEN** the entity is validated
+- **THEN** the result carries a warn-severity `body_policy` finding
+
+#### Scenario: A whitespace body on a type that expects one
+
+- **GIVEN** a type declaring `body: expected` and an entity whose body is `"\n   \n"`
+- **WHEN** the entity is validated
+- **THEN** the result carries a warn-severity `body_policy` finding
+
+#### Scenario: An optional type asserts nothing
+
+- **GIVEN** a type with no declared `body` policy
+- **WHEN** an entity of that type is validated with a body, and again without one
+- **THEN** neither result carries a `body_policy` finding
+
+#### Scenario: A projected type asserts nothing
+
+- **GIVEN** a type declaring `projection` and an entity of that type with an empty body
+- **WHEN** the entity is validated
+- **THEN** the result carries no `body_policy` finding
+
+#### Scenario: A type escalates the check to block
+
+- **GIVEN** a type declaring `body: none` and `validation_overrides={"body_policy": "block"}`
+- **WHEN** an entity of that type is validated with a body
+- **THEN** the result has `severity=block`
+
+### Requirement: One named unit is what gets validated
+
+The system SHALL validate a single named unit carrying `type`, `frontmatter`, `body` and an optional `uri`, and `validate_entity`, `validate_refs` and `validate_vault` SHALL all take it. A markdown file and an MCP payload SHALL produce the same unit: the file is one way to obtain it, never a separate path.
+
+`uri` SHALL be optional, because an entity is validated on the write path *before* it has been written and therefore before it has an address. `validate_refs` SHALL refuse a unit with no `uri`, since a broken-reference finding names the source it was found in.
+
+The markdown parse result SHALL NOT carry a type. Which type a frontmatter+body pair belongs to is answerable only from the path and the registered schemas, so naming the type is a separate step taken by whoever knows it.
+
+#### Scenario: A payload is validated before it is written
+
+- **GIVEN** a frontmatter+body payload arriving over MCP for a type, with no uri
+- **WHEN** it is validated
+- **THEN** the schema checks run and no uri is required
+
+#### Scenario: A parsed file becomes the same unit
+
+- **GIVEN** a markdown file parsed into frontmatter and body, and the type inferred from its path
+- **WHEN** the two are combined into the validated unit
+- **THEN** it is the same shape the MCP payload produced, and the same checks apply
+
+#### Scenario: Reference checks need a written entity
+
+- **GIVEN** a unit with a body containing an unresolved `[[link]]` and no uri
+- **WHEN** reference validation is attempted
+- **THEN** it is refused with an error naming the missing uri
+
+#### Scenario: Whole-vault validation walks one iterable
+
+- **GIVEN** a vault walk producing units, some with uris and some without
+- **WHEN** `validate_vault` runs
+- **THEN** every unit gets the schema checks, and only those with a uri get the reference checks
