@@ -8,25 +8,19 @@ returns terse counts. A vault with no kernel is a clean no-op.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, override
+
+from page_tsv import Page
 
 from a2kay.bootstrap.jobs import profile_regen
 from a2kay.core.typed_errors import NotFoundError
+from a2kay.wire.models import EntityRead, EntitySummary, WriteResult
+from tests._helpers import FakeCtxBase
 
 
-class _Read:
-    def __init__(self, body: str) -> None:
-        self.body = body
-
-
-class _Item:
-    def __init__(self, title: str) -> None:
-        self.title = title
-
-
-class _Page:
-    def __init__(self, items: list[_Item]) -> None:
-        self.items = items
+def _Read(body: str) -> EntityRead:  # noqa: N802 — reads as the class it replaced
+    """The wire model the real `ctx.read` returns — see `test_project_attachment`."""
+    return EntityRead(uri="kay://entity/profile/me", type="profile", id="me", path="Profile/me.md", frontmatter={}, body=body, version="v1")
 
 
 class _GraphFacade:
@@ -52,7 +46,7 @@ class _StubLLM:
         return True
 
 
-class _FakeCtx:
+class _FakeCtx(FakeCtxBase):
     def __init__(self, *, kernel: str | None, backlinks: list[dict[str, Any]], notes: list[str], llm_out: str) -> None:
         self._kernel = kernel
         self.graph = _GraphFacade(backlinks)
@@ -61,20 +55,29 @@ class _FakeCtx:
         self.written: list[dict[str, Any]] = []
         self.updated: list[dict[str, Any]] = []
 
-    def read(self, *, type_: str, id_: str) -> _Read:
+    @override
+    def read(self, *, type_: str, id_: str) -> EntityRead:
         if self._kernel is None:
             msg = "profile kernel not found"
             raise NotFoundError(msg)
         return _Read(self._kernel)
 
-    def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> _Page:
-        return _Page([_Item(t) for t in self._notes])
+    @override
+    def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> Page[EntitySummary]:
+        items = [
+            EntitySummary(uri=f"kay://entity/note/{i}", type="note", id=str(i), title=t, path=f"Notes/{i}.md")
+            for i, t in enumerate(self._notes)
+        ]
+        return Page(items=items, next_cursor=None)
 
+    @override
     def write_distilled(self, **kwargs: Any) -> None:
         self.written.append(kwargs)
 
-    def update(self, **kwargs: Any) -> None:  # pragma: no cover - must never be called
+    @override
+    def update(self, **kwargs: Any) -> WriteResult:  # pragma: no cover - must never be called
         self.updated.append(kwargs)
+        return WriteResult(uri="kay://entity/profile/me", path="Profile/me.md", version="v2")
 
 
 def test_regen_distills_and_writes_the_overlay_without_touching_the_kernel() -> None:

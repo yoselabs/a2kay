@@ -99,6 +99,7 @@ dev = [
     # them when v0.3.0 moved the engines behind `[documents]`. A test dependency the
     # test itself does not declare is a dependency nobody owns.
     "openpyxl>=3.1.5,<4",
+    "types-openpyxl>=3.1.5.20260827",
     "types-jsonschema>=4.26.0.20260518",
     "types-croniter>=6.2.4.20260711",
 ]
@@ -163,8 +164,7 @@ pyrefly-errors-omitted = []
 pyrefly-errors-extra = ["unknown-argument-type", "unknown-variable-type"]
 # Scanned rather than enforced, with the findings recorded at [tool.pyrefly.errors].
 pyrefly-errors-disabled = ["implicit-bool", "unused-call-result"]
-# a2kay-98d — the shelf typechecks its tests; a2kay's read 207 errors at that bar.
-pyrefly-includes-omitted = ["tests"]
+pyrefly-includes-omitted = []
 # import-linter contracts (the layer DAG, spine isolation). No shelf equivalent: the
 # shelf's architectural rules are authored in Rego.
 make-targets-extra = ["archlint", "app", "clean", "dev", "fixture-vault"]
@@ -342,11 +342,13 @@ exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "raise NotImplementedE
 # TYPES; `all` is a style sweep (see the opt-ins below for what was worth taking
 # from it, and `[tool.pyrefly.errors]` for what was not).
 [tool.pyrefly]
-# `tests` is NOT included yet — see `[tool.shelf-preset]` and bead a2kay-98d. The shelf
-# typechecks its tests under a lighter bar; a2kay at that same bar reads 207 errors,
-# dominated by 128 `bad-argument-type` from test doubles standing in for real
-# signatures. That is a judgment pass over 207 sites, not a config line.
-project-includes = ["src"]  # see [tool.shelf-preset]: a2kay-98d
+project-includes = ["src", "tests"]
+# `src` FIRST: with only the repo root on the path, `src/a2kay/x.py` is ALSO reachable as
+# `src.a2kay.x`, and pyrefly then holds two modules for one file — a `JobRunResult` that
+# is not assignable to itself. The root is here so `tests` is a package (the suite does
+# `from tests.conftest import ...`, which pytest makes work by putting the rootdir on
+# `sys.path`); a checker has to be told the same thing.
+search-path = ["src", "."]
 preset = "strict"
 project-excludes = ["**/__pycache__", "**/.[!/.]*"]
 
@@ -582,3 +584,27 @@ check-filenames = ""
 
 # ── coverage — measured on every `make test`; floor enforced (no silent rot) ───
 
+# Tests get the lighter bar, exactly as they do in ruff's per-file-ignores: a fixture
+# `lambda` and a throwaway helper carry their meaning in the assertion around them, and
+# annotating them buys nothing. What tests KEEP is every check about whether the code
+# under test is being CALLED correctly — bad-argument-type, missing-attribute,
+# not-iterable, bad-return — which is most of what a type checker is for here, and what
+# turned up a lossy `serialized_write` annotation, four overstated parameter types, a
+# Protocol two stubs did not actually satisfy, and an assertion that asserted nothing.
+[[tool.pyrefly.sub-config]]
+matches = "tests/**"
+
+[tool.pyrefly.sub-config.errors]
+implicit-any-parameter = false
+implicit-any-type-argument = false
+implicit-any-lambda = false
+implicit-any-attribute = false
+implicit-any-empty-container = false
+unannotated-return = false
+# a2kay's two extra kinds, off HERE only. They are on for `src` because of the
+# reflective verb dispatch they catch there. In tests they fire on indexing a
+# `dict[str, Any]` — a JSON Schema's `["properties"]["x"]`, a frontmatter key — which is
+# the same dynamism `explicit-any` is deliberately not enforced for. The shelf probed
+# them over its own tests and found the same: 41 findings, none a defect.
+unknown-argument-type = false
+unknown-variable-type = false

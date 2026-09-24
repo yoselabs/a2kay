@@ -88,10 +88,9 @@ class _NoResolver:
         del link_text, source_type
         return None, []
 
-    def list_pending_for(self, key: str) -> list[str]:
-        del key
+    def list_pending_for(self, target_name_text: str) -> list[str]:
+        del target_name_text
         return []
 
-    def promote_pending(self, source_uri: str, key: str, target_uri: str) -> int:
-        del source_uri, key, target_uri
-        return 0
+    def promote_pending(self, source_uri: str, link_text: str, target_uri: str) -> None:
+        del source_uri, link_text, target_uri

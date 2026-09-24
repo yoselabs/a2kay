@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -32,6 +32,24 @@ def _vault(tmp_path: Path) -> Path:
     )
     (v / "note.md").write_text("# Misc\nDuckDB ships a VSS extension for HNSW cosine vector search.\n", encoding="utf-8")
     return v
+
+
+def _chunk(store: SearchStore, chunk_id: int) -> dict[str, Any]:
+    """The chunk a `lex`/`vec` hit just named. Asserts rather than indexing `None`.
+
+    `SearchStore.chunk` is Optional because a chunk can be gone; every id here came
+    from a query against the same open store one line earlier, so absence is a test
+    failure and should read as one rather than as a TypeError.
+    """
+    row = store.chunk(chunk_id)
+    assert row is not None, f"chunk {chunk_id} vanished between the query and the read"
+    return row
+
+
+def _count(store: SearchStore, sql: str) -> int:
+    row = store._conn.execute(sql).fetchone()
+    assert row is not None
+    return int(row[0])
 
 
 def test_embed_shape_and_query_prefix() -> None:
@@ -71,7 +89,7 @@ def test_lex_leg_finds_exact_term(tmp_path: Path) -> None:
     store.build(_vault(tmp_path), _schemas())
     # 'HNSW' is a rare exact token only in note.md — BM25 leg must surface it.
     lex = store.lex("HNSW", 10)
-    files = {store.chunk(cid)["file"] for cid, _ in lex}
+    files = {_chunk(store, cid)["file"] for cid, _ in lex}
     assert "note.md" in files
     store.close()
 
@@ -93,7 +111,7 @@ def test_update_file_makes_new_content_searchable_without_touching_others(tmp_pa
     v = _vault(tmp_path)
     store = SearchStore.open(tmp_path / "search.duckdb")
     store.build(v, _schemas())
-    note_chunks_before = store._conn.execute("SELECT count(*) FROM search_chunks WHERE file='note.md'").fetchone()[0]
+    note_chunks_before = _count(store, "SELECT count(*) FROM search_chunks WHERE file='note.md'")
 
     # edit the project README with a distinctive new term, then incrementally update
     (v / "Projects" / "7-rate-limiter" / "README.md").write_text(
@@ -105,7 +123,7 @@ def test_update_file_makes_new_content_searchable_without_touching_others(tmp_pa
     hits = search(store, "zorptastic leaky bucket", limit=3)
     assert any(h.file.endswith("README.md") for h in hits)
     # unrelated file untouched
-    note_chunks_after = store._conn.execute("SELECT count(*) FROM search_chunks WHERE file='note.md'").fetchone()[0]
+    note_chunks_after = _count(store, "SELECT count(*) FROM search_chunks WHERE file='note.md'")
     assert note_chunks_after == note_chunks_before
     store.close()
 
@@ -117,7 +135,7 @@ def test_update_file_keeps_lex_leg_fresh(tmp_path: Path) -> None:
     (v / "note.md").write_text("# Misc\nA brand new rare token wibblewob appears here.\n", encoding="utf-8")
     store.update_file(v, "note.md", _schemas())
     lex = store.lex("wibblewob", 10)
-    assert {store.chunk(cid)["file"] for cid, _ in lex} == {"note.md"}
+    assert {_chunk(store, cid)["file"] for cid, _ in lex} == {"note.md"}
     store.close()
 
 
@@ -184,7 +202,7 @@ def test_statement_content_is_searchable_and_joins_to_statement_node(tmp_path: P
     store = SearchStore.open(tmp_path / "search.duckdb")
     store.build(v, _schemas())
     lex = store.lex("Robin employer Acme", 10)
-    node_uris = {store.chunk(cid)["node_uri"] for cid, _ in lex}
+    node_uris = {_chunk(store, cid)["node_uri"] for cid, _ in lex}
     assert statement_uri("kay://entity/project/7", "Robin's employer is Acme") in node_uris
     store.close()
 
@@ -203,7 +221,7 @@ def test_title_and_aliases_are_searchable(tmp_path: Path) -> None:
     store = SearchStore.open(tmp_path / "search.duckdb")
     store.build(v, _schemas())
     lex = store.lex("Zorptastic Governor", 10)
-    node_uris = {store.chunk(cid)["node_uri"] for cid, _ in lex}
+    node_uris = {_chunk(store, cid)["node_uri"] for cid, _ in lex}
     assert "kay://entity/project/7" in node_uris
     store.close()
 
@@ -231,7 +249,7 @@ def test_update_file_emits_statement_and_title_chunks(tmp_path: Path) -> None:
     )
     store.update_file(v, "Projects/7-rate-limiter/README.md", _schemas())
     lex = store.lex("Robin employer Acme", 10)
-    node_uris = {store.chunk(cid)["node_uri"] for cid, _ in lex}
+    node_uris = {_chunk(store, cid)["node_uri"] for cid, _ in lex}
     assert statement_uri("kay://entity/project/7", "Robin's employer is Acme") in node_uris
     store.close()
 
@@ -285,7 +303,7 @@ def test_deferred_rebuild_survives_a_reopen(tmp_path: Path) -> None:
     reopened = SearchStore.open(tmp_path / "search.duckdb")
     assert reopened._fts_is_dirty() is True
     lex = reopened.lex("wibblewob", 10)
-    assert {reopened.chunk(cid)["file"] for cid, _ in lex} == {"note.md"}
+    assert {_chunk(reopened, cid)["file"] for cid, _ in lex} == {"note.md"}
     reopened.close()
 
 

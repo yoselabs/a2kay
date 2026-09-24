@@ -55,8 +55,8 @@ if TYPE_CHECKING:
     from a2kay.services.enrichers import Enricher
     from a2kay.services.entity_store import EntityStore
     from a2kay.services.graph_store import GraphStore
+    from a2kay.services.indexes import SearchWriter
     from a2kay.services.ontology_store import OntologyStore
-    from a2kay.services.search.index import SearchStore
     from a2kay.services.validation import ValidationService
 
 
@@ -84,7 +84,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         validation: ValidationService,
         graph: GraphStore,
         instance: str = "default",
-        search: SearchStore | None = None,
+        search: SearchWriter | None = None,
         write_guard: WriteGuard | None = None,
         events: ChangeEventBus | None = None,
         enrichers: list[Enricher] | None = None,

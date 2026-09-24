@@ -36,7 +36,7 @@ from a2kay.core.uri import parse as parse_uri
 from a2kay.services.evidence_matcher import match_evidence
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Callable, Coroutine
 
     from a2kay.core.events import ChangeEvent, ChangeEventBus
     from a2kay.services.entity_store import EntityStore
@@ -191,7 +191,7 @@ def make_evidence_matcher_service(
     components: _MatcherComponents,
     *,
     tick_seconds: float = _DEFAULT_TICK_SECONDS,
-) -> Callable[[_ServeContextLike], Awaitable[None]]:
+) -> Callable[[_ServeContextLike], Coroutine[Any, Any, None]]:
     """Build the on-serve evidence-matcher service. Returns ``async def service(ctx)``.
 
     Subscribes to the change bus for the reactive path, then runs the backstop poll for

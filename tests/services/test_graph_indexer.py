@@ -188,7 +188,9 @@ def test_reindex_only_upserts_the_changed_node(tmp_path: Path) -> None:
         _write(tmp_path / "Notes" / "b.md", "id: b\nkind: note\ntitle: Renamed\n")
         second = index_vault(tmp_path, _schemas(), store)
         assert second.nodes_upserted == 1
-        assert store.get_node("kay://entity/note/b").title == "Renamed"
+        renamed = store.get_node("kay://entity/note/b")
+        assert renamed is not None
+        assert renamed.title == "Renamed"
         assert store.get_node("kay://entity/note/a") is not None
 
 

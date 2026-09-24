@@ -44,3 +44,67 @@ def write_job(layout: VaultLayout, name: str, src: str) -> Path:
     path = layout.jobs_dir / f"{name}.py"
     path.write_text(src, encoding="utf-8")
     return path
+
+
+def structured(result: object) -> dict[str, Any]:
+    """A tool call's `structured_content`, asserted present.
+
+    FastMCP types it Optional because a tool may return unstructured text; every
+    a2kay verb returns a model, so a `None` here is a verb that stopped doing that —
+    a test failure worth reading, rather than the `NoneType is not subscriptable`
+    the caller would otherwise get two lines later.
+    """
+    content = getattr(result, "structured_content", None)
+    assert isinstance(content, dict), f"expected structured content, got {content!r}"
+    return content
+
+
+def one_row(conn: Any, sql: str, params: list[Any] | None = None) -> tuple[Any, ...]:
+    """`conn.execute(...).fetchone()`, asserted present.
+
+    A count query always returns a row, so `fetchone()`'s Optional is about the
+    queries that do not — and a test that indexes it blind reports a TypeError
+    instead of the query that came back empty.
+    """
+    row: tuple[Any, ...] | None = conn.execute(sql, params or []).fetchone()
+    assert row is not None, f"query returned no row: {sql}"
+    return row
+
+
+class FakeCtxBase:
+    """The whole `JobCtx` surface, every method refusing. Override what your job uses.
+
+    `JobCtx` is a Protocol over the surface both backends share, so a double must
+    present that surface — not the three methods one job happens to call. Refusing
+    rather than returning a default is the point: a job that starts calling `create`
+    fails in the test that stands in for it, instead of silently getting `None`.
+    """
+
+    # Annotations, not properties: a subclass assigns these in `__init__`, and a
+    # property with no setter would refuse that.
+    graph: Any
+    llm: Any
+
+    def read(self, *, type_: str, id_: str) -> Any:
+        raise NotImplementedError
+
+    def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> Any:
+        raise NotImplementedError
+
+    def create(self, **kwargs: Any) -> Any:
+        raise NotImplementedError
+
+    def update(self, **kwargs: Any) -> Any:
+        raise NotImplementedError
+
+    def delete(self, **kwargs: Any) -> Any:
+        raise NotImplementedError
+
+    def move(self, **kwargs: Any) -> Any:
+        raise NotImplementedError
+
+    def write_distilled(self, **kwargs: Any) -> Any:
+        raise NotImplementedError
+
+    def write_context_overlay(self, **kwargs: Any) -> Any:
+        raise NotImplementedError

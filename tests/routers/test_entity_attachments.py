@@ -52,6 +52,7 @@ def _drop(tmp_path: Path, name: str, data: bytes) -> str:
 def _xlsx_bytes(tmp_path: Path) -> bytes:
     wb = Workbook()
     ws = wb.active
+    assert ws is not None
     ws.append(["name", "value"])
     ws.append(["alpha", 42])
     p = tmp_path / "_fixture.xlsx"

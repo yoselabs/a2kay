@@ -250,7 +250,7 @@ def test_full_sync_with_empty_gate_commits_as_before(tmp_path: Path) -> None:
 def test_gate_not_called_in_pull_only_mode(tmp_path: Path) -> None:
     work, _ = _clone_with_remote(tmp_path)
     (work / "local.md").write_text("local\n", encoding="utf-8")
-    called = False
+    called: bool = False  # annotated: a `nonlocal` write from the callback below is invisible to the checker
 
     def gate(paths: list[str]) -> list[GateViolation]:
         nonlocal called
@@ -268,7 +268,7 @@ def test_gate_not_called_in_pull_only_mode(tmp_path: Path) -> None:
 def test_gate_not_called_in_off_mode(tmp_path: Path) -> None:
     work, _ = _clone_with_remote(tmp_path)
     (work / "dirty.md").write_text("y\n", encoding="utf-8")
-    called = False
+    called: bool = False  # annotated: a `nonlocal` write from the callback below is invisible to the checker
 
     def gate(paths: list[str]) -> list[GateViolation]:
         nonlocal called
@@ -285,7 +285,7 @@ def test_gate_not_called_in_dry_run(tmp_path: Path) -> None:
     work, _ = _clone_with_remote(tmp_path)
     (work / "Notes").mkdir()
     (work / "Notes" / "x.md").write_text("x\n", encoding="utf-8")
-    called = False
+    called: bool = False  # annotated: a `nonlocal` write from the callback below is invisible to the checker
 
     def gate(paths: list[str]) -> list[GateViolation]:
         nonlocal called

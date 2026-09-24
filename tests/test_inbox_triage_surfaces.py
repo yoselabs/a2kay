@@ -133,6 +133,7 @@ def test_intro_reports_total_beyond_the_shown_cap(tmp_path: Path) -> None:
     for i in range(7):
         w.add_inbox_file(f"f{i}", title=f"f{i}.png", adopted_at=f"2026-07-2{i}T10:00:00+00:00", media_type="image/png")
     section = asyncio.run(w.meta.intro(sections=["inbox"], max_entities_per_section=2)).inbox
+    assert section is not None
     assert (section.shown, section.total) == (2, 7), "a truncated manifest still says more is waiting"
 
 

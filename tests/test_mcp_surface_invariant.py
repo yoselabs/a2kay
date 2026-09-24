@@ -16,7 +16,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.app import build_components
-from a2kay.verb_derivation import derive_descriptors
+from a2kay.verb_derivation import VerbDescriptor, derive_descriptors
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -58,7 +58,7 @@ _FROZEN_LEAVES = {
 }
 
 
-def _tools(tmp_path: Path) -> list[tuple[str, object]]:
+def _tools(tmp_path: Path) -> list[tuple[str, VerbDescriptor]]:
     """Every verb as ``(router-slug, VerbDescriptor)`` — a2kay's own registry."""
     c = build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     return [(router.slug, d) for router in c.routers for d in derive_descriptors(router)]

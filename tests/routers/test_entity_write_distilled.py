@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.core.layout import VaultLayout
+    from a2kay.core.schema import EntityType
     from a2kay.services.graph_store import GraphStore
 
 
@@ -34,13 +35,15 @@ class _SearchSpy:
         self.updated: list[str] = []
         self.removed: list[str] = []
 
-    def build(self, *_a, **_k) -> None:  # pragma: no cover - unused here
-        pass
+    def build(self, vault: Path, schemas: dict[str, EntityType]) -> object:  # pragma: no cover - unused here
+        del vault, schemas
+        return None
 
-    def update_file(self, _vault, rel, _schemas) -> None:
+    def update_file(self, vault: Path, rel: str, schemas: dict[str, EntityType]) -> None:
+        del vault, schemas
         self.updated.append(rel)
 
-    def remove_file(self, rel) -> None:  # pragma: no cover - unused here
+    def remove_file(self, rel: str) -> None:  # pragma: no cover - unused here
         self.removed.append(rel)
 
 

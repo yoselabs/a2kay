@@ -29,7 +29,7 @@ import functools
 from typing import TYPE_CHECKING, Any, ParamSpec, Self, TypeVar
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Callable, Coroutine
     from types import TracebackType
 
 _P = ParamSpec("_P")
@@ -64,7 +64,7 @@ class WriteGuard:
         self._lock.release()
 
 
-def serialized_write(func: Callable[_P, Awaitable[_R]]) -> Callable[_P, Awaitable[_R]]:
+def serialized_write(func: Callable[_P, Coroutine[Any, Any, _R]]) -> Callable[_P, Coroutine[Any, Any, _R]]:
     """Wrap a write verb so its whole body runs under the router's ``WriteGuard``.
 
     Applied as the **innermost** decorator (directly above ``async def``, below
@@ -75,6 +75,12 @@ def serialized_write(func: Callable[_P, Awaitable[_R]]) -> Callable[_P, Awaitabl
     keyword-only parameters.
 
     The decorated method's ``self`` MUST carry a ``_write_guard`` attribute.
+
+    Typed over ``Coroutine``, not ``Awaitable``. The wrapper is an ``async def``, so a
+    coroutine is what it really returns, and the looser annotation was lossy in the one
+    direction that matters: ``asyncio.run`` accepts only a coroutine, so every caller
+    driving a decorated verb — the whole test suite, and ``jobs.ctx`` — had to cast the
+    truth back in.
     """
 
     @functools.wraps(func)

@@ -50,7 +50,7 @@ class _FakeResult:
         self.data = data
         self.is_error = is_error
         self.content = [SimpleNamespace(text=prose)] if prose is not None else []
-        self.structured_content = {"error": {"kind": "_Boom"}} if is_error else None
+        self.structured_content: dict[str, Any] | None = {"error": {"kind": "_Boom"}} if is_error else None
 
 
 class _FakeClient:

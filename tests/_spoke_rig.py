@@ -16,7 +16,7 @@ from a2kay.mcp.server import build_internal_server
 from a2kay.mcp.spoke_auth import LeaseTokenMiddleware
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncGenerator
 
 
 def spoke_app(c: Any) -> Any:
@@ -31,7 +31,7 @@ def spoke_app(c: Any) -> Any:
 
 
 @contextlib.asynccontextmanager
-async def serve_spoke(c: Any) -> AsyncIterator[str]:
+async def serve_spoke(c: Any) -> AsyncGenerator[str]:
     """Serve the internal spoke on an ephemeral loopback port; yield its URL."""
     async with serve_mcp(spoke_app(c)) as url:
         yield url

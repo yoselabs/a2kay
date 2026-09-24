@@ -13,20 +13,24 @@ model download. Every byte lands under ``tmp_path``.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, override
 
 from a2kay.bootstrap.jobs import project_attachment
 from a2kay.services.projection import PROJECTION_END, PROJECTION_START
+from a2kay.wire.models import EntityRead, WriteResult
+from tests._helpers import FakeCtxBase
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 
-class _Read:
-    def __init__(self, *, path: str, body: str, frontmatter: dict[str, Any]) -> None:
-        self.path = path
-        self.body = body
-        self.frontmatter = frontmatter
+def _Read(*, path: str, body: str, frontmatter: dict[str, Any]) -> EntityRead:  # noqa: N802 — reads as the class it replaced
+    """The wire model the real `ctx.read` returns, not a shape with three attributes.
+
+    A double that returns its own type is a double the checker cannot compare against
+    the thing it stands in for — and `JobCtx` is a Protocol precisely so it can."""
+    uri = f"kay://entity/{path}"
+    return EntityRead(uri=uri, type="artifact", id=path, path=path, frontmatter=frontmatter, body=body, version="v1")
 
 
 class _GraphFacade:
@@ -37,10 +41,10 @@ class _GraphFacade:
         return self._pending
 
 
-class _FakeCtx:
+class _FakeCtx(FakeCtxBase):
     """Records reads/updates; ``read`` reflects the latest update's frontmatter/body."""
 
-    def __init__(self, entities: dict[str, _Read], pending: list[dict[str, Any]] | None = None) -> None:
+    def __init__(self, entities: dict[str, EntityRead], pending: list[dict[str, Any]] | None = None) -> None:
         self._entities = entities
         self.graph = _GraphFacade(pending or [])
         self.updated: list[dict[str, Any]] = []
@@ -48,10 +52,12 @@ class _FakeCtx:
     def _key(self, type_: str, id_: str) -> str:
         return f"kay://entity/{type_}/{id_}"
 
-    def read(self, *, type_: str, id_: str) -> _Read:
+    @override
+    def read(self, *, type_: str, id_: str) -> EntityRead:
         return self._entities[self._key(type_, id_)]
 
-    def update(self, **kwargs: Any) -> None:
+    @override
+    def update(self, **kwargs: Any) -> WriteResult:
         self.updated.append(kwargs)
         # Reflect the write back so a re-read sees the new status/body (self-trigger).
         key = self._key(kwargs["type_"], kwargs["id_"])
@@ -59,9 +65,10 @@ class _FakeCtx:
         fm = {**entity.frontmatter, **(kwargs.get("frontmatter") or {})}
         body = entity.body if kwargs.get("body") is None else kwargs["body"]
         self._entities[key] = _Read(path=entity.path, body=body, frontmatter=fm)
+        return WriteResult(uri=key, path=entity.path, version="v2")
 
 
-def _vault_with_artifact(tmp_path: Path, attachment_name: str, attachment_bytes: bytes) -> tuple[Path, str, _Read]:
+def _vault_with_artifact(tmp_path: Path, attachment_name: str, attachment_bytes: bytes) -> tuple[Path, str, EntityRead]:
     """Lay out an artifact entity + its source attachment on disk under tmp_path."""
     vault = tmp_path / "vault"
     entity_rel = "Projects/136-a2kay/artifacts/deck.md"

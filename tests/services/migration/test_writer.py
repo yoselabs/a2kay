@@ -114,12 +114,12 @@ def test_resume_after_partial_failure(tmp_path: Path) -> None:
             raise RuntimeError(msg)
         return await real_create(**kw)
 
-    c.entity_router.create = flaky_create  # type: ignore[method-assign]
+    c.entity_router.create = flaky_create
     with pytest.raises(RuntimeError):
         run(write_manifest(m, c.entity_router, c.layout.vault_root))
     assert _count_notes(c.layout.vault_root) == 1  # only the first committed
 
-    c.entity_router.create = real_create  # type: ignore[method-assign]
+    c.entity_router.create = real_create
     report = run(write_manifest(m, c.entity_router, c.layout.vault_root))
     assert _count_notes(c.layout.vault_root) == 3  # resumed to completion
     assert len(report.skipped) == 1 and len(report.created) == 2

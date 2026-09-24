@@ -12,7 +12,10 @@ from a2kay.services.indexes import IndexSet
 from a2kay.services.reconciler import reconcile, scan
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
+
+    from a2kay.core.events import ChangeOp
 
 
 def _schemas() -> dict[str, EntityType]:
@@ -126,11 +129,11 @@ def test_a2kay_config_tree_is_skipped(tmp_path: Path) -> None:
         assert not any(p.startswith(".a2kay/") for p in report.orphan)
 
 
-def _emit_collector() -> tuple[list, object]:
+def _emit_collector() -> tuple[list[tuple[str, str, str, str]], Callable[[str, str, str, ChangeOp], None]]:
     """Returns (collected, callback) where callback(type_, id_, uri, op) appends a tuple."""
     collected: list[tuple[str, str, str, str]] = []
 
-    def on_change(type_: str, id_: str, uri: str, op: str) -> None:
+    def on_change(type_: str, id_: str, uri: str, op: ChangeOp) -> None:
         collected.append((type_, id_, uri, op))
 
     return collected, on_change

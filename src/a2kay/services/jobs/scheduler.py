@@ -38,7 +38,7 @@ from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.triggers import jobs_for_event
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Coroutine
 
     from a2kay.core.events import ChangeEvent, ChangeEventBus
     from a2kay.core.layout import VaultLayout
@@ -219,7 +219,7 @@ def make_job_trigger_service(
     components: _SchedulerComponents,
     *,
     tick_seconds: float = _DEFAULT_TICK_SECONDS,
-) -> Callable[[_ServeContextLike], object]:
+) -> Callable[[_ServeContextLike], Coroutine[Any, Any, None]]:
     """Build the one on-serve job-trigger service registered on the App (serve-only).
 
     Returns ``async def service(ctx)``. It returns immediately when no internal

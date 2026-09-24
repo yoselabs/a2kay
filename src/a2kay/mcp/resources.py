@@ -19,16 +19,15 @@ read-only; they introduce no new write path. Content resolution is the shared
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 
 from a2kay.services.audit_middleware import audited
 from a2kay.services.entity_reader import read_entity_markdown
 from a2kay.services.ontology_store import require_type
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
-
-    from fastmcp import FastMCP
 
     from a2kay.services.audit_middleware import AuditEmitter
     from a2kay.services.graph_store import GraphStore
@@ -87,13 +86,29 @@ def _render_browse(type_: str, ontology: OntologyStore, graph: GraphStore) -> st
     return "\n".join(lines) + "\n"
 
 
-def register_entity_resources(
-    mcp: FastMCP, *, vault: Path, ontology: OntologyStore, graph: GraphStore, audit: AuditEmitter | None = None
-) -> None:
-    """Install the entity content + index resources on the FastMCP ``mcp`` surface.
+_H = TypeVar("_H", bound="Callable[..., Any]")
 
-    ``mcp`` is a plain ``fastmcp.FastMCP`` exposing the
-    ``.resource(uri=…, name=…, mime_type=…)`` decorator.
+
+class ResourceHost(Protocol):
+    """What this module needs of a server: the one decorator it calls.
+
+    Not :class:`fastmcp.FastMCP`. The docstring below already said "any object exposing
+    the ``.resource(...)`` decorator" while the annotation said otherwise, and the
+    annotation is the half a checker reads — so the test's capture double, which is
+    exactly that object, was a type error for being what the docstring asked for.
+    """
+
+    def resource(self, *, uri: str, name: str, mime_type: str) -> Callable[[_H], _H]: ...
+
+
+def register_entity_resources(
+    mcp: ResourceHost, *, vault: Path, ontology: OntologyStore, graph: GraphStore, audit: AuditEmitter | None = None
+) -> None:
+    """Install the entity content + index resources on the ``mcp`` surface.
+
+    ``mcp`` is anything exposing the FastMCP
+    ``.resource(uri=…, name=…, mime_type=…)`` decorator — the serve path passes the real
+    ``fastmcp.FastMCP``.
 
     Each read emits one read-side activity record via ``@audited`` (reusing the
     verb machinery) when ``audit`` is wired; without it, recording is a no-op

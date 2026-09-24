@@ -19,7 +19,7 @@ so ``ctx`` and its callers stay in Python names throughout.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Protocol, TypeVar, cast
 
 from page_tsv import Page
 
@@ -262,10 +262,56 @@ class LoopbackCtx:
         return self._llm
 
 
-#: What a job's ``run(ctx, ...)`` is handed. `admin run_job` builds a `JobContext`
-#: in-process; a job spawned from a live `serve` gets a `LoopbackCtx` that funnels
-#: the same calls back over the spoke. Jobs are written against the surface both
-#: share, so they annotate `ctx` with this alias rather than picking one.
-JobCtx: TypeAlias = JobContext | LoopbackCtx
+class GraphFacadeLike(Protocol):
+    """``ctx.graph`` — the four graph reads a job may make.
 
-__all__ = ["JobContext", "JobCtx", "LoopbackCtx"]
+    Rows, not models: :class:`GraphFacade` returns what the router returned and
+    :class:`LoopbackGraphFacade` returns what the spoke decoded, and the two agree on
+    shape rather than type. ``query`` is the exception and is rehydrated, because a job
+    iterates its ``.items``.
+    """
+
+    def query(self, **kwargs: Any) -> Page[EntitySummary]: ...
+    def backlinks(self, *, type_: str, id_: str, origin: str | None = ...) -> list[dict[str, Any]]: ...
+    def broken_refs(self) -> list[dict[str, Any]]: ...
+    def walk(self, *, type_: str, id_: str, steps: int = ...) -> Any: ...
+    def pending(self) -> list[dict[str, Any]]: ...
+
+
+class JobCtx(Protocol):
+    """What a job's ``run(ctx, ...)`` is handed — the surface, not the backends.
+
+    ``admin run_job`` builds a :class:`JobContext` in-process; a job spawned from a live
+    ``serve`` gets a :class:`LoopbackCtx` that funnels the same calls back over the
+    spoke. A job is written against what they share.
+
+    A Protocol rather than ``JobContext | LoopbackCtx``. The union named the two
+    implementations, which is the opposite of what a job depends on: it made the surface
+    unspellable except by listing its backends, so a test double of the same surface was
+    a type error no matter how faithful it was, and every job test paid a cast. AGENTS.md
+    §2 — two backends behind one surface — is about the surface existing.
+
+    ``llm`` is a property that RAISES unless the job declared ``needs: ["llm"]``, which
+    is why it is read-only here: a job asks for it, it never supplies one.
+    """
+
+    @property
+    def graph(self) -> GraphFacadeLike:
+        """Read-only: a Protocol's read-WRITE attribute is invariant, so declaring this
+        assignable would refuse `JobContext.graph: GraphFacade` for being a subtype."""
+        ...
+
+    def read(self, *, type_: str, id_: str) -> EntityRead: ...
+    def list(self, *, type_: str, limit: int = ..., cursor: str | None = ...) -> Page[EntitySummary]: ...
+    def create(self, **kwargs: Any) -> CreateResult: ...
+    def update(self, **kwargs: Any) -> WriteResult: ...
+    def delete(self, **kwargs: Any) -> DeleteResult: ...
+    def move(self, **kwargs: Any) -> MoveResult: ...
+    def write_distilled(self, **kwargs: Any) -> Any: ...
+    def write_context_overlay(self, **kwargs: Any) -> Any: ...
+
+    @property
+    def llm(self) -> LLMAdapter: ...
+
+
+__all__ = ["GraphFacadeLike", "JobContext", "JobCtx", "LoopbackCtx"]

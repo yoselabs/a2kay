@@ -38,6 +38,7 @@ def test_held_token_never_expires() -> None:
     reg = LeaseRegistry()
     token = reg.mint(scopes={"jobs"}, subject="job:long")
     first = reg.resolve(token)
+    assert first is not None
     for _ in range(1000):
         again = reg.resolve(token)
         assert again is not None

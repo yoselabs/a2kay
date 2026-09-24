@@ -10,6 +10,8 @@ Reads a2kay's own verb-marker surface metadata off each router's ``tools`` tuple
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any
+
 from a2kay.routers._base import VERB_MARKER_ATTR
 from a2kay.routers.admin import AdminRouter
 from a2kay.routers.entity import EntityRouter
@@ -18,13 +20,17 @@ from a2kay.routers.meta import MetaRouter
 from a2kay.routers.ontology import OntologyRouter
 from a2kay.routers.search import SearchRouter
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 _ROUTERS = (EntityRouter, GraphRouter, MetaRouter, OntologyRouter, SearchRouter, AdminRouter)
 
 
-def _tool_name(fn: object) -> str:
+def _tool_name(fn: Callable[..., Any]) -> str:
     """The canonical leaf command name: the marker's override, else the method name."""
     marker = getattr(fn, VERB_MARKER_ATTR)
-    return marker.canonical_name_override or fn.__name__
+    name: str = marker.canonical_name_override or fn.__name__
+    return name
 
 
 _EXPECTED_MCP = frozenset(

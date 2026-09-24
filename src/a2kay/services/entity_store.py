@@ -43,7 +43,7 @@ from a2kay.core.uri import ref as entity_ref
 from a2kay.services.entity_attachments import Attachment, AttachmentStore
 from a2kay.services.entity_compose import EntityComposer, now_iso
 from a2kay.services.entity_placement import EntityPlacement
-from a2kay.services.indexes import IndexSet
+from a2kay.services.indexes import IndexSet, SearchWriter
 from a2kay.services.ontology_store import require_type
 
 if TYPE_CHECKING:
@@ -56,7 +56,6 @@ if TYPE_CHECKING:
     from a2kay.core.write_guard import WriteGuard
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.ontology_store import OntologyStore
-    from a2kay.services.search.index import SearchStore
     from a2kay.services.validation import ValidationService
 
 # The body is the entity's one unstructured-content field, and `EntityType.body` already
@@ -191,7 +190,7 @@ class VaultEntityStore:
         validation: ValidationService,
         graph: GraphStore,
         instance: str = "default",
-        search: SearchStore | None = None,
+        search: SearchWriter | None = None,
         write_guard: WriteGuard | None = None,
     ) -> None:
         from a2kay.core.write_guard import WriteGuard as _WriteGuard  # noqa: PLC0415 — avoids a core→services cycle at import time

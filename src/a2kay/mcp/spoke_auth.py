@@ -17,14 +17,10 @@ import json
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Iterable, MutableMapping
+    from collections.abc import Iterable
 
     from a2kay.core.leases import LeaseRegistry
-
-    Scope = MutableMapping[str, object]
-    Receive = Callable[[], Awaitable[MutableMapping[str, object]]]
-    Send = Callable[[MutableMapping[str, object]], Awaitable[None]]
-    ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
+    from a2kay.mcp.asgi import ASGIApp, Receive, Scope, Send
 
 # The per-instance spoke token header.
 SPOKE_TOKEN_HEADER = "X-A2kay-Token"  # noqa: S105 — the header's NAME, not a secret

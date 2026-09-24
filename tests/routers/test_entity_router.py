@@ -221,7 +221,7 @@ def test_move_rejects_id_change(tmp_path: Path) -> None:
     run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
     # The `new_id` parameter is gone: re-identifying an entity is not a move.
     with pytest.raises(TypeError):
-        run(router.move(type_="project", id_="136", new_id="200"))
+        run(router.move(type_="project", id_="136", new_id="200"))  # type: ignore[unexpected-keyword] — the point: it is gone
 
 
 def test_create_without_id_auto_mints_and_returns_it(tmp_path: Path) -> None:

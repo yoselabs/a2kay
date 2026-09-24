@@ -15,6 +15,7 @@ from __future__ import annotations
 import ast
 import tomllib
 from pathlib import Path
+from typing import Any
 
 REPO = Path(__file__).resolve().parents[1]
 SRC = REPO / "src"
@@ -22,12 +23,13 @@ TARGET = "a2kay.core.frontmatter_io"
 GUARDED = ("a2kay.routers", "a2kay.services", "a2kay.bootstrap")
 
 
-def _contracts() -> list[dict]:
+def _contracts() -> list[dict[str, Any]]:
     data = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
-    return data["tool"]["importlinter"]["contracts"]
+    contracts: list[dict[str, Any]] = data["tool"]["importlinter"]["contracts"]
+    return contracts
 
 
-def _contract(fragment: str) -> dict:
+def _contract(fragment: str) -> dict[str, Any]:
     matches = [c for c in _contracts() if fragment in c["name"]]
     assert len(matches) == 1, f"expected exactly one contract naming {fragment!r}, found {len(matches)}"
     return matches[0]

@@ -90,4 +90,5 @@ def test_fn_is_bound_to_its_router(tmp_path: Path) -> None:
     c = _components(tmp_path)
     for router in c.routers:
         for d in derive_descriptors(router):
-            assert d.fn.__self__ is router  # closes over this router's stores
+            # A bound method, which is the point: `fn` closes over this router's stores.
+            assert getattr(d.fn, "__self__", None) is router

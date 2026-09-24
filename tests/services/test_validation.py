@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from a2kay.core.schema import EntityType, FieldSpec, RelationSpec
+from typing import cast
+
+from a2kay.core.schema import CheckName, EntityType, FieldSpec, RelationSpec, Severity
 from a2kay.services.validation import (
     BrokenRef,
     Entity,
@@ -10,7 +12,7 @@ from a2kay.services.validation import (
 )
 
 
-def _project_schema(**overrides) -> EntityType:
+def _project_schema(**overrides: Severity) -> EntityType:
     return EntityType(
         name="project",
         file_pattern="Projects/{id}-{slug}/README.md",
@@ -19,7 +21,7 @@ def _project_schema(**overrides) -> EntityType:
             FieldSpec(name="title", type="string", required=True),
         ),
         required_relations=(RelationSpec(name="timeline", type_="timeline", cardinality="1"),),
-        validation_overrides=overrides,
+        validation_overrides=cast("dict[CheckName, Severity]", overrides),
     )
 
 
@@ -75,8 +77,8 @@ class _StubResolver:
         self.pending: dict[str, list[str]] = {}
         self.promoted: list[tuple[str, str, str]] = []
 
-    def resolve(self, link_text: str, source_kind: str) -> tuple[str | None, list[tuple[str, float]]]:
-        del source_kind
+    def resolve(self, link_text: str, source_type: str) -> tuple[str | None, list[tuple[str, float]]]:
+        del source_type
         if link_text in self.known:
             return self.known[link_text], []
         return None, self.candidates.get(link_text, [])

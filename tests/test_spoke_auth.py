@@ -11,18 +11,23 @@ in-memory via ``httpx.ASGITransport`` against a trivial inner app.
 from __future__ import annotations
 
 import asyncio
+from typing import TYPE_CHECKING
 
 import httpx
 
 from a2kay.core.leases import LeaseRegistry
 from a2kay.mcp.spoke_auth import SPOKE_TOKEN_HEADER, LeaseTokenMiddleware
 
+if TYPE_CHECKING:
+    from a2kay.mcp.asgi import Receive, Scope, Send
 
-async def _ok_app(scope: dict, receive: object, send: object) -> None:
+
+async def _ok_app(scope: Scope, receive: Receive, send: Send) -> None:
     """Trivial inner ASGI app: 200 for any http request."""
+    del receive
     assert scope["type"] == "http"
-    await send({"type": "http.response.start", "status": 200, "headers": []})  # type: ignore[operator]
-    await send({"type": "http.response.body", "body": b"ok"})  # type: ignore[operator]
+    await send({"type": "http.response.start", "status": 200, "headers": []})
+    await send({"type": "http.response.body", "body": b"ok"})
 
 
 def _status(app: object, headers: dict[str, str]) -> int:

@@ -27,6 +27,7 @@ from fastmcp.client.transports import StreamableHttpTransport
 from a2kay.app import build_components
 from a2kay.mcp.endpoint import MCP_PATH, serve_mcp
 from a2kay.serve import build_serve_server
+from tests._helpers import structured
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -60,7 +61,7 @@ def test_two_concurrent_clients_share_one_serve_process(tmp_path: Path) -> None:
                     ca.call_tool("entity_read", {"type": "project", "id": "502"}),
                     cb.call_tool("entity_read", {"type": "project", "id": "501"}),
                 )
-                assert ra.structured_content["id"] == "502"
-                assert rb.structured_content["id"] == "501"
+                assert structured(ra)["id"] == "502"
+                assert structured(rb)["id"] == "501"
 
     asyncio.run(scenario())

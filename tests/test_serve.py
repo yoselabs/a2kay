@@ -67,7 +67,7 @@ def test_serve_server_serves_tools_and_entity_resources(tmp_path: Path) -> None:
             tools = {t.name for t in await client.list_tools()}
             resources = {str(r.uri) for r in await client.list_resources()}
             index = await client.read_resource("kay://entity")
-            index_text = index[0].text if index else ""
+            index_text = getattr(index[0], "text", "") if index else ""
             return tools, resources, index_text
 
     tools, resources, index_text = asyncio.run(_drive())

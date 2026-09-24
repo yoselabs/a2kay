@@ -26,6 +26,7 @@ from a2kay.app import build_components
 from a2kay.mcp.endpoint import serve_mcp
 from a2kay.owner.token import SERVER_TOKEN_HEADER, resolve_server_token
 from a2kay.serve import build_agent_http_app, build_serve_server
+from tests._helpers import structured
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -68,8 +69,8 @@ def test_two_sessions_one_token_gated_server(tmp_path: Path) -> None:
                     ca.call_tool("entity_read", {"type": "project", "id": "602"}),
                     cb.call_tool("entity_read", {"type": "project", "id": "601"}),
                 )
-                assert ra.structured_content["id"] == "602"
-                assert rb.structured_content["id"] == "601"
+                assert structured(ra)["id"] == "602"
+                assert structured(rb)["id"] == "601"
 
             # Each write is attributed to its own session — two distinct, non-null principals.
             principals = {e.principal for e in c.audit.query(verb="entity.create")}

@@ -73,6 +73,7 @@ def test_parses_the_real_bibliography_shape() -> None:
     assert first.url == "https://anthropic.com/engineering/writing-tools-for-agents"
     assert first.kind == "article"
     assert first.published == "2025-09"
+    assert first.relevance is not None
     assert first.relevance.startswith("Tool naming")
     assert first.section == "Anthropic Official"
     assert first.owner_path == "Researches/120-mcp"

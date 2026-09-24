@@ -27,7 +27,7 @@ import contextlib
 import logging
 import os
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any, cast, override
+from typing import TYPE_CHECKING, Any, override
 
 from a2kay.app import _INTRO_PITCH, build_components
 from a2kay.mcp.endpoint import MCP_PATH, serve_mcp
@@ -40,7 +40,7 @@ from a2kay.services.jobs.scheduler import make_job_trigger_service
 from a2kay.services.watcher import make_fs_watcher_service
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Coroutine
+    from collections.abc import AsyncGenerator
     from pathlib import Path
 
     from fastmcp import FastMCP
@@ -154,9 +154,10 @@ def build_serve_server(
             if enable_spoke:
                 internal_url = await stack.enter_async_context(_serve_internal_spoke(c))
             ctx = SimpleNamespace(internal_url=internal_url, transport=transport)
-            # Each service factory returns ``async def service(ctx)``; the scheduler's
-            # public annotation is the loose ``object``, so cast to the coroutine it is.
-            tasks = [asyncio.create_task(cast("Coroutine[Any, Any, None]", svc(ctx))) for svc in services]
+            # Each service factory returns ``async def service(ctx)``, and now says so:
+            # the scheduler's factory used to be annotated ``-> object``, which this cast
+            # existed to undo (a2kay-98d).
+            tasks = [asyncio.create_task(svc(ctx)) for svc in services]
             try:
                 yield
             finally:

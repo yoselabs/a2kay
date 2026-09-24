@@ -107,7 +107,8 @@ def test_memory_recency_orders_by_mtime(tmp_path: Path) -> None:
     for n in nodes:
         if n.path:
             os.utime(layout.vault_root / n.path, (1000, 1000))
-    target = next(n for n in nodes if n.id.startswith("2"))
+    target = next(n for n in nodes if n.id.startswith("2") and n.path)
+    assert target.path is not None
     os.utime(layout.vault_root / target.path, (5000, 5000))
     section = discovery.memory_section(layout, graph, max_entities=5)
     assert section.recent[0].id.startswith("2")

@@ -108,4 +108,4 @@ def test_the_guard_itself_catches_a_read() -> None:
     read methods silently return None."""
     store = _WriteOnlyStore()
     with pytest.raises(_ReadRefusedError):
-        store.resolve("robin", source_type="unknown")  # type: ignore[attr-defined]
+        store.resolve("robin", source_type="unknown")

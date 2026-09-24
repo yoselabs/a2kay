@@ -229,14 +229,17 @@ def test_install_bundles_profile_regen_job_present_but_untrusted(tmp_path: Path)
     records = {r.meta.name: r for r in discover(layout.jobs_dir) if r.valid and r.meta is not None}
     assert "profile-regen" in records
     pr = records["profile-regen"].meta
+    assert pr is not None
     assert pr.schedule == "1d"
     assert pr.triggers == ("profile.updated",)
     assert "intro-regen" in records
     ir = records["intro-regen"].meta
+    assert ir is not None
     assert ir.schedule == "1d"
     assert not ir.triggers
     assert "project-attachment" in records
     pa = records["project-attachment"].meta
+    assert pa is not None
     assert pa.schedule == "1h"
     assert pa.triggers == ("artifact.created", "artifact.updated")
     assert TrustStore(layout.trust_path).is_trusted(layout.vault_root, layout.jobs_dir) is False

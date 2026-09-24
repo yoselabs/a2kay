@@ -21,6 +21,7 @@ import pytest
 from a2kay.app import build_components
 from a2kay.mcp.endpoint import connect
 from a2kay.mcp.spoke_auth import SPOKE_TOKEN_HEADER
+from tests._helpers import structured
 from tests._spoke_rig import serve_spoke
 
 if TYPE_CHECKING:
@@ -42,7 +43,7 @@ def test_leased_job_writes_and_reads_over_the_spoke(tmp_path: Path) -> None:
             assert not wrote.is_error, wrote.content
             # A read over the spoke reflects the write — one shared store handle.
             read = await client.call_tool("entity_read", {"type": "project", "id": "200"})
-            assert read.structured_content["id"] == "200"
+            assert structured(read)["id"] == "200"
 
     asyncio.run(scenario())
 

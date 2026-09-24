@@ -11,7 +11,7 @@ Every byte lands under ``tmp_path`` — never the real vault.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from a2kay.core.entity import Entity
 from a2kay.core.frontmatter_io import Document
@@ -63,9 +63,9 @@ def test_enricher_runs_only_when_field_present(tmp_path: Path) -> None:
     ran: list[str] = []
 
     class _Probe:
-        fields = ("attachments",)
+        fields: tuple[str, ...] = ("attachments",)
 
-        def enrich(self, ctx: EnrichContext) -> dict:
+        def enrich(self, ctx: EnrichContext) -> dict[str, Any]:
             ran.append("yes")
             return {"probe": True}
 

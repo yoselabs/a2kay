@@ -35,7 +35,6 @@ if TYPE_CHECKING:
 
     from a2kay.core.schema import EntityType
     from a2kay.services.graph_store import GraphStore
-    from a2kay.services.search.index import SearchStore
 
 
 class SchemaSource(Protocol):
@@ -104,10 +103,24 @@ class GraphIndex:
         index_vault(self._vault, self._ontology.schemas, self._store)
 
 
+class SearchWriter(Protocol):
+    """The three writes the search sidecar takes — what deriving an index needs of it.
+
+    Not :class:`~a2kay.services.search.index.SearchStore`, which also reads (``lex``,
+    ``vec``, ``chunk``, ``is_empty``) and owns a DuckDB handle. Only ``Retrieval`` needs
+    the reading half; the write path needs these three, and saying so is what lets a
+    test drive it with a spy instead of a real index on disk.
+    """
+
+    def build(self, vault: Path, schemas: dict[str, EntityType]) -> object: ...  # the real store returns BuildStats; this path ignores it
+    def update_file(self, vault: Path, rel: str, schemas: dict[str, EntityType]) -> None: ...
+    def remove_file(self, rel: str) -> None: ...
+
+
 class SearchIndex:
     """The lexical + vector chunks, derived from the vault's bodies."""
 
-    def __init__(self, vault: Path, ontology: SchemaSource, store: SearchStore) -> None:
+    def __init__(self, vault: Path, ontology: SchemaSource, store: SearchWriter) -> None:
         self._vault = vault
         self._ontology = ontology
         self._store = store
@@ -133,7 +146,7 @@ class IndexSet:
         self._indexes = indexes
 
     @classmethod
-    def of(cls, vault: Path, ontology: SchemaSource, graph: GraphStore, search: SearchStore | None) -> IndexSet:
+    def of(cls, vault: Path, ontology: SchemaSource, graph: GraphStore, search: SearchWriter | None) -> IndexSet:
         """The models a2kay derives. ``search`` is optional — the CLI and most unit
         tests run without a ``SearchStore``, and an absent model is simply not
         registered rather than special-cased at every call site."""

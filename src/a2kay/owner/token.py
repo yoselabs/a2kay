@@ -17,15 +17,11 @@ import secrets
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Iterable, MutableMapping
+    from collections.abc import Iterable
     from pathlib import Path
 
     from a2kay.core.layout import VaultLayout
-
-    Scope = MutableMapping[str, object]
-    Receive = Callable[[], Awaitable[MutableMapping[str, object]]]
-    Send = Callable[[MutableMapping[str, object]], Awaitable[None]]
-    ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
+    from a2kay.mcp.asgi import ASGIApp, Receive, Scope, Send
 
 # Same header the spoke uses (:data:`a2kay.mcp.spoke_auth.SPOKE_TOKEN_HEADER`) — one auth
 # channel across a2kay's surfaces keeps the recipe simple. The surfaces are distinct

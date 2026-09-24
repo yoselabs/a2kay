@@ -16,6 +16,7 @@ from a2kay.core.layout import VaultLayout
 from a2kay.owner.token import SERVER_TOKEN_HEADER, ServerTokenMiddleware, resolve_server_token
 
 if TYPE_CHECKING:
+    from collections.abc import MutableMapping
     from pathlib import Path
 
 
@@ -54,12 +55,12 @@ async def _drive(mw: ServerTokenMiddleware, headers: list[tuple[bytes, bytes]]) 
     """Run one HTTP request through the middleware; return the response status."""
     status = {"code": 0}
 
-    async def receive() -> dict[str, Any]:
+    async def receive() -> MutableMapping[str, object]:
         return {"type": "http.request", "body": b"", "more_body": False}
 
-    async def send(msg: dict[str, Any]) -> None:
+    async def send(msg: MutableMapping[str, object]) -> None:
         if msg["type"] == "http.response.start":
-            status["code"] = msg["status"]
+            status["code"] = int(str(msg["status"]))
 
     await mw({"type": "http", "headers": headers}, receive, send)
     return status["code"]
@@ -92,10 +93,10 @@ def test_gate_passes_lifespan_scope_through(tmp_path: Path) -> None:
     inner = _Recorder()
     mw = ServerTokenMiddleware(inner, token)
 
-    async def receive() -> dict[str, Any]:
+    async def receive() -> MutableMapping[str, object]:
         return {"type": "lifespan.startup"}
 
-    async def send(_msg: dict[str, Any]) -> None:
+    async def send(_msg: MutableMapping[str, object]) -> None:
         return None
 
     asyncio.run(mw({"type": "lifespan"}, receive, send))
@@ -108,12 +109,14 @@ def test_deny_body_is_json(tmp_path: Path) -> None:
     mw = ServerTokenMiddleware(_Recorder(), token)
     bodies: list[bytes] = []
 
-    async def receive() -> dict[str, Any]:
+    async def receive() -> MutableMapping[str, object]:
         return {"type": "http.request", "body": b"", "more_body": False}
 
-    async def send(msg: dict[str, Any]) -> None:
+    async def send(msg: MutableMapping[str, object]) -> None:
         if msg["type"] == "http.response.body":
-            bodies.append(msg["body"])
+            body = msg["body"]
+            assert isinstance(body, bytes)
+            bodies.append(body)
 
     asyncio.run(mw({"type": "http", "headers": []}, receive, send))
     assert json.loads(b"".join(bodies).decode())["error"]  # a legible JSON error

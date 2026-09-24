@@ -27,6 +27,7 @@ def test_path_for_fills_the_pattern() -> None:
 
 def test_match_is_the_inverse_of_path_for() -> None:
     captures = _CONTAINER.match("Projects/136-a2kay/README.md")
+    assert captures is not None
     assert captures == {"id": "136", "slug": "a2kay"}
     assert _CONTAINER.path_for(captures) == "Projects/136-a2kay/README.md"
 

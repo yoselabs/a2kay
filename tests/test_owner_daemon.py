@@ -299,7 +299,7 @@ def test_supervise_never_restarts_an_owner_conflict(tmp_path: Path) -> None:
     assert d.start() is DaemonState.conflict
     after_start = len(spawned)
     for t in (0.0, 5.0, 100.0):
-        d._clock = MutClock(t)  # type: ignore[assignment]
+        d._clock = MutClock(t)
         assert d.supervise() is DaemonState.conflict
     assert len(spawned) == after_start  # a respawn could never win the lock — none attempted
 

@@ -10,9 +10,13 @@ returns, so ``.frontmatter["title"]`` and attribute access both keep working.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 from a2kay.core.typed_errors import NoProviderError
+
+if TYPE_CHECKING:
+    from a2kay.services.llm import LLMAdapter
+
 from a2kay.services.jobs.ctx import JobContext, LoopbackCtx
 from a2kay.wire.models import CreateResult, EntityRead
 
@@ -161,7 +165,7 @@ def test_graph_facade_routes_to_graph_verbs() -> None:
 
 
 def test_llm_is_local_and_unaffected_by_the_spoke() -> None:
-    sentinel = object()
+    sentinel = cast("LLMAdapter", object())  # ctx never touches it; it must arrive unchanged
     spoke = FakeSpoke()
     ctx = LoopbackCtx(spoke=spoke, llm=sentinel)
 

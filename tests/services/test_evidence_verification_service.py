@@ -54,7 +54,7 @@ class _World:
         self.layout = layout
         self.graph = graph
         self.ontology = ontology
-        self.search: SearchStore | None = None
+        self._search: SearchStore | None = None
         self.events = ChangeEventBus()
         self.entity_store = VaultEntityStore(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph)
 
@@ -67,10 +67,21 @@ class _World:
     def reindex(self) -> None:
         index_vault(self.layout.vault_root, self.ontology.schemas, self.graph)
 
+    @property
+    def search(self) -> SearchStore:
+        """Opened on first read, built by :meth:`build_search`.
+
+        Not `SearchStore | None`: `_MatcherComponents.search` is not optional, and a
+        double looser than the thing it stands in for is a double that cannot catch the
+        mismatch it exists to catch. The store opens empty, which is what every test
+        that never calls `build_search` was relying on.
+        """
+        if self._search is None:
+            self._search = SearchStore.open(self.layout.search_db)
+        return self._search
+
     def build_search(self) -> None:
-        store = SearchStore.open(self.layout.search_db)
-        store.build(self.layout.vault_root, self.ontology.schemas)
-        self.search = store
+        self.search.build(self.layout.vault_root, self.ontology.schemas)
 
     def pending(self) -> int:
         return self.graph.proposals.pending_count()
@@ -79,7 +90,7 @@ class _World:
 def _world(tmp_path: Path) -> _World:
     v = build_vault(tmp_path)
     layout, ontology = v.layout, v.ontology
-    return _World(layout, v.graph, ontology, v.validation)
+    return _World(layout, v.graph, ontology, v.validation())
 
 
 def _subject_with_statement(w: _World) -> None:
@@ -306,7 +317,7 @@ def test_serve_registers_the_matcher_alongside_the_other_services(tmp_path: Path
 
         asyncio.run(_session())
     finally:
-        serve_mod.make_evidence_matcher_service = original  # type: ignore[assignment]
+        serve_mod.make_evidence_matcher_service = original
 
     assert events == ["stopped"], "the matcher service must be started and cancelled by the lifespan"
 

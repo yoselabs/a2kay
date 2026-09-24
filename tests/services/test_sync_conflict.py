@@ -15,6 +15,7 @@ from typing import Any
 import git_porcelain
 import pytest
 
+from a2kay.core.schema import EntityType
 from a2kay.core.typed_errors import SyncConflictError
 from a2kay.services import sync
 
@@ -44,8 +45,10 @@ class _Guard:
         return None
 
 
-class _StubSchema:
-    file_pattern = "Notes/{id}.md"
+def _note_schema() -> EntityType:
+    """The real type, not a one-attribute shape: `synchronize` reads `placement`, which
+    an object carrying a bare `file_pattern` string does not have."""
+    return EntityType(name="note", file_pattern="Notes/{id}.md", when_to_use="x")
 
 
 class _Node:
@@ -116,7 +119,7 @@ def test_body_conflict_reports_node_with_ours_theirs(tmp_path: Path) -> None:
     with pytest.raises(SyncConflictError) as ei:
         asyncio.run(
             sync.synchronize(
-                work, mode="full", schemas={"note": _StubSchema()}, graph=graph, reconcile=_noop_reconcile, write_guard=_Guard()
+                work, mode="full", schemas={"note": _note_schema()}, graph=graph, reconcile=_noop_reconcile, write_guard=_Guard()
             )
         )
     nodes = ei.value.details["conflicted_nodes"]
@@ -138,7 +141,7 @@ def test_frontmatter_conflict_still_yields_clean_versions(tmp_path: Path) -> Non
     with pytest.raises(SyncConflictError) as ei:
         asyncio.run(
             sync.synchronize(
-                work, mode="full", schemas={"note": _StubSchema()}, graph=graph, reconcile=_noop_reconcile, write_guard=_Guard()
+                work, mode="full", schemas={"note": _note_schema()}, graph=graph, reconcile=_noop_reconcile, write_guard=_Guard()
             )
         )
     nodes = ei.value.details["conflicted_nodes"]
@@ -152,7 +155,7 @@ def test_resolving_then_resyncing_completes_the_merge(tmp_path: Path) -> None:
         tmp_path, rel, base="---\ntype: note\n---\nbase\n", ours="---\ntype: note\n---\nOURS\n", theirs="---\ntype: note\n---\nTHEIRS\n"
     )
     graph = _Graph([rel])
-    schemas = {"note": _StubSchema()}
+    schemas = {"note": _note_schema()}
     with pytest.raises(SyncConflictError):
         asyncio.run(sync.synchronize(work, mode="full", schemas=schemas, graph=graph, reconcile=_noop_reconcile, write_guard=_Guard()))
     # Resolve the node (drop markers) the way entity.update would.
@@ -168,7 +171,7 @@ def test_unresolved_conflict_stays_paused(tmp_path: Path) -> None:
         tmp_path, rel, base="---\ntype: note\n---\nbase\n", ours="---\ntype: note\n---\nOURS\n", theirs="---\ntype: note\n---\nTHEIRS\n"
     )
     graph = _Graph([rel])
-    schemas = {"note": _StubSchema()}
+    schemas = {"note": _note_schema()}
     with pytest.raises(SyncConflictError):
         asyncio.run(sync.synchronize(work, mode="full", schemas=schemas, graph=graph, reconcile=_noop_reconcile, write_guard=_Guard()))
     # Markers still present → a second sync re-reports, does not push.

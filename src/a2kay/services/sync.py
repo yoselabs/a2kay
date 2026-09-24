@@ -17,7 +17,7 @@ module never re-indexes and reconcile never commits.
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 import git_porcelain as git
 
@@ -31,12 +31,11 @@ from a2kay.core import uri as kay_uri
 from a2kay.core.typed_errors import GitError, SyncConflictError, SyncValidationError
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Sequence
+    from contextlib import AbstractAsyncContextManager
     from pathlib import Path
 
     from a2kay.core.schema import EntityType
-    from a2kay.core.write_guard import WriteGuard
-    from a2kay.services.graph_store import GraphStore
     from a2kay.services.validation import GateViolation
 
     # The sync-gate (two-gate-validation D-1): an injected callback that, given the
@@ -50,13 +49,38 @@ _VALID_MODES = ("off", "pull-only", "full")
 _PUSH_RETRIES = 2
 
 
+class SyncNode(Protocol):
+    """What this module reads off an indexed node: where it is, and who it is."""
+
+    @property
+    def path(self) -> str | None: ...
+    @property
+    def type(self) -> str: ...
+    @property
+    def id(self) -> str: ...
+    @property
+    def uri(self) -> str: ...
+
+
+class NodeSource(Protocol):
+    """The slice of the graph sync needs — every indexed node, once.
+
+    Named rather than typed as :class:`~a2kay.services.graph_store.GraphStore`, which
+    is a DuckDB handle with a 35-method surface. Sync reads ONE of them, to turn a
+    conflicted path back into an entity identity; declaring the whole store said this
+    module needs a database when it needs a list.
+    """
+
+    def all_nodes(self) -> Sequence[SyncNode]: ...
+
+
 def current_mode() -> str:
     """Sync mode from ``A2KAY_SYNC_MODE`` (default ``off``)."""
     mode = os.environ.get("A2KAY_SYNC_MODE", "off").strip().lower()
     return mode if mode in _VALID_MODES else "off"
 
 
-def path_to_node(rel: str, schemas: dict[str, EntityType], graph: GraphStore) -> dict[str, str] | None:
+def path_to_node(rel: str, schemas: dict[str, EntityType], graph: NodeSource) -> dict[str, str] | None:
     """Resolve a vault-relative path to a node identity (graph first, pattern fallback)."""
     for n in graph.all_nodes():
         if n.path == rel:
@@ -69,7 +93,7 @@ def path_to_node(rel: str, schemas: dict[str, EntityType], graph: GraphStore) ->
     return None
 
 
-def _classify_conflicts(vault: Path, paths: list[str], schemas: dict[str, EntityType], graph: GraphStore) -> SyncConflictError:
+def _classify_conflicts(vault: Path, paths: list[str], schemas: dict[str, EntityType], graph: NodeSource) -> SyncConflictError:
     nodes: list[dict[str, Any]] = []
     files: list[str] = []
     for rel in paths:
@@ -85,11 +109,11 @@ def _classify_conflicts(vault: Path, paths: list[str], schemas: dict[str, Entity
     )
 
 
-def _dirty_nodes(vault: Path, schemas: dict[str, EntityType], graph: GraphStore) -> list[dict[str, str]]:
+def _dirty_nodes(vault: Path, schemas: dict[str, EntityType], graph: NodeSource) -> list[dict[str, str]]:
     return [n for n in (path_to_node(r, schemas, graph) for r in git.dirty_rels(vault)) if n is not None]
 
 
-def _dirty_entity_paths(vault: Path, schemas: dict[str, EntityType], graph: GraphStore) -> list[str]:
+def _dirty_entity_paths(vault: Path, schemas: dict[str, EntityType], graph: NodeSource) -> list[str]:
     """Vault-relative paths of dirty files that resolve to an entity node.
 
     The sync-gate evaluates exactly these (non-entity dirt — attachments, config —
@@ -146,9 +170,12 @@ async def synchronize(  # noqa: C901
     *,
     mode: str,
     schemas: dict[str, EntityType],
-    graph: GraphStore,
+    graph: NodeSource,
     reconcile: Callable[[], Awaitable[Any]],
-    write_guard: WriteGuard,
+    # The write serialization this enters (ADR 0029). Spelled as the stdlib async
+    # context-manager type rather than naming `WriteGuard`, for the same reason as
+    # `NodeSource`: `synchronize` does `async with write_guard` and nothing else.
+    write_guard: AbstractAsyncContextManager[Any],
     gate: SyncGate | None = None,
     message: str | None = None,
     dry_run: bool = False,
@@ -224,7 +251,7 @@ async def synchronize(  # noqa: C901
     return SyncOutcome(mode=mode, committed=committed, pulled=pulled, pushed=mode == "full", reconciled=reconciled)
 
 
-def _run_gate(vault: Path, schemas: dict[str, EntityType], graph: GraphStore, gate: SyncGate | None) -> None:
+def _run_gate(vault: Path, schemas: dict[str, EntityType], graph: NodeSource, gate: SyncGate | None) -> None:
     """Run the sync-gate over the dirty entity paths; raise on any new violation (D-1).
 
     No gate injected or no dirty entity nodes → nothing to gate. A non-empty result
@@ -245,7 +272,7 @@ def _run_gate(vault: Path, schemas: dict[str, EntityType], graph: GraphStore, ga
         )
 
 
-def _push_with_retry(vault: Path, schemas: dict[str, EntityType], graph: GraphStore) -> None:
+def _push_with_retry(vault: Path, schemas: dict[str, EntityType], graph: NodeSource) -> None:
     """Push; on a non-fast-forward rejection re-pull + re-push, bounded."""
     for attempt in range(_PUSH_RETRIES + 1):
         try:

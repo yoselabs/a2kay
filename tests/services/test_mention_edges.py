@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from a2kay.services.graph_store import Edge, GraphStore
 from a2kay.services.graph_store_schema import migrate
+from tests._helpers import one_row
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -51,7 +52,7 @@ def test_an_unresolved_body_link_is_a_pending_mention(tmp_path: Path) -> None:
 def test_nothing_is_stored_with_the_wikilink_edge_type(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     _note(v, "See [[nobody-here]] and [[also-gone]].\n")
-    count = v.graph._conn.execute("SELECT count(*) FROM edge WHERE edge_type = 'wikilink'").fetchone()
+    count = one_row(v.graph._conn, "SELECT count(*) FROM edge WHERE edge_type = 'wikilink'")
     assert count[0] == 0
 
 

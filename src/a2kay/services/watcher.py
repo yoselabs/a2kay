@@ -29,7 +29,7 @@ from watchfiles import awatch
 from a2kay.core import vault_paths
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Callable, Coroutine
 
     from watchfiles import Change
 
@@ -71,7 +71,7 @@ def make_fs_watcher_service(
     components: _WatcherComponents,
     *,
     debounce_ms: int = _DEFAULT_DEBOUNCE_MS,
-) -> Callable[[_ServeContextLike], Awaitable[None]]:
+) -> Callable[[_ServeContextLike], Coroutine[Any, Any, None]]:
     """Build the on-serve FS-watcher service (one of the ``serve_services``).
 
     Returns ``async def service(ctx)``. It watches ``layout.vault_root`` for entity

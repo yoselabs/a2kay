@@ -92,8 +92,11 @@ def test_ontology_section_surfaces_shape(tmp_path: Path) -> None:
     out = run(meta.intro(sections=["ontology"], detail=True))
     assert out.ontology is not None
     by_name = {k.name: k for k in out.ontology}
-    assert by_name["project"].structure.shape == "container"
-    assert by_name["decision"].structure.shape == "leaf"
+    project, decision = by_name["project"].structure, by_name["decision"].structure
+    assert project is not None
+    assert decision is not None
+    assert project.shape == "container"
+    assert decision.shape == "leaf"
 
 
 def test_stats_sum_to_node_total_and_broken_refs(tmp_path: Path) -> None:

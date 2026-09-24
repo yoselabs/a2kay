@@ -25,6 +25,7 @@ from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
+from tests._helpers import one_row
 
 VAULT = Path(os.environ.get("KAY_VAULT", "")).expanduser() if os.environ.get("KAY_VAULT") else None
 SKIP_REASON = "KAY_VAULT env var not set — opt-in real-vault check"
@@ -53,7 +54,7 @@ def test_bootstrap_indexes_real_vault_without_crashing(tmp_path: Path) -> None:
 
     with GraphStore.open(":memory:") as gs:
         stats = index_vault(VAULT, schemas, gs)
-        counts = {t: gs._conn.execute("SELECT count(*) FROM node WHERE type = ?", [t]).fetchone()[0] for t in schemas}
+        counts = {t: one_row(gs._conn, "SELECT count(*) FROM node WHERE type = ?", [t])[0] for t in schemas}
         pending = len(gs.broken_refs())
 
     assert counts["project"] > 0, f"no projects detected; counts={counts}"
@@ -78,8 +79,8 @@ def test_read_real_entity_carries_meta_envelope_read_only(tmp_path: Path) -> Non
     schemas = store.schemas
     with GraphStore.open(":memory:") as gs:
         index_vault(VAULT, schemas, gs)
-        nodes_before = gs._conn.execute("SELECT count(*) FROM node").fetchone()[0]
-        edges_before = gs._conn.execute("SELECT count(*) FROM edge").fetchone()[0]
+        nodes_before = one_row(gs._conn, "SELECT count(*) FROM node")[0]
+        edges_before = one_row(gs._conn, "SELECT count(*) FROM edge")[0]
         # Pick any indexed entity as the known read target.
         row = gs._conn.execute("SELECT type, id FROM node LIMIT 1").fetchone()
         assert row is not None, "real vault indexed no nodes"
@@ -88,7 +89,7 @@ def test_read_real_entity_carries_meta_envelope_read_only(tmp_path: Path) -> Non
         router = EntityRouter(vault_root=VAULT, ontology=store, validation=validation, graph=gs, instance="kay-demo")
         read = asyncio.run(router.read(type_=type_, id_=id_))
         assert isinstance(read.meta, dict), "read response must carry a meta envelope"
-        nodes_after = gs._conn.execute("SELECT count(*) FROM node").fetchone()[0]
-        edges_after = gs._conn.execute("SELECT count(*) FROM edge").fetchone()[0]
+        nodes_after = one_row(gs._conn, "SELECT count(*) FROM node")[0]
+        edges_after = one_row(gs._conn, "SELECT count(*) FROM edge")[0]
     assert (nodes_before, edges_before) == (nodes_after, edges_after), "read must not mutate the graph"
     print(f"\nreal-vault read: ({type_}/{id_}) meta_keys={sorted(read.meta)} nodes={nodes_after} edges={edges_after}")
