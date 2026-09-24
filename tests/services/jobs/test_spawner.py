@@ -10,11 +10,15 @@ These tests don't stand up a real spoke (that's the e2e). The spawned job reads
 its lease token out of the env and writes it to a sentinel file, proving the
 mint reached the child; the spawner then revokes it. The job never calls a
 ``ctx`` method, so the lazy spoke client never tries to connect.
+
+The TIMEOUT test is the exception and does not read that sentinel: a job killed at
+one second may not have got as far as writing it, which is a property of how loaded
+the machine is rather than of the code. It asks the registry what was minted instead.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import pytest
 
@@ -25,6 +29,7 @@ from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from pathlib import Path
 
 # A job that records the lease token it was handed, then returns / fails / hangs.
@@ -82,19 +87,43 @@ def test_lease_is_revoked_when_the_job_fails(tmp_path: Path) -> None:
     assert leases.resolve(handed) is None  # revoked despite the failure
 
 
+class _RecordingRegistry(LeaseRegistry):
+    """A registry that remembers what it minted, so a test can ask about a revoked token.
+
+    The timeout test cannot read the token back off the child: its whole premise is a
+    job killed at 1s, and under load the interpreter has not finished starting by then,
+    so the sentinel the child writes may not exist yet (a2kay-kjd — this failed a full
+    `make check` twice, both times on a run past 13 minutes). What the test is ABOUT is
+    the lease lifecycle, which the registry knows without asking the child at all.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.minted: list[str] = []
+
+    @override
+    def mint(self, *, scopes: Iterable[str], subject: str) -> str:
+        token = super().mint(scopes=scopes, subject=subject)
+        self.minted.append(token)
+        return token
+
+
 def test_lease_is_revoked_when_the_job_times_out(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     sentinel = tmp_path / "token.txt"
     _write_job(layout, "slow", tail="import time; time.sleep(30)", timeout=1, sentinel=sentinel)
     _trust(layout)
-    leases = LeaseRegistry()
+    leases = _RecordingRegistry()
 
     result = JobSpawner(layout, leases).run("slow", spoke_url="http://spoke/mcp/")
 
     assert result.status == "timed-out"
-    handed = sentinel.read_text().strip()
-    assert leases.resolve(handed) is None  # revoked despite the timeout
-    assert leases.resolve  # registry still usable
+    assert len(leases.minted) == 1, "the spawner mints exactly one lease per run"
+    assert leases.resolve(leases.minted[0]) is None  # revoked despite the timeout
+    # ...and the registry is still usable, which `assert leases.resolve` did not check:
+    # a bound method is always truthy, so that line asserted nothing (a2kay-98d).
+    fresh = leases.mint(scopes={"jobs"}, subject="job:next")
+    assert leases.resolve(fresh) is not None
 
 
 def test_untrusted_vault_is_refused_before_minting_or_spawning(tmp_path: Path) -> None:
