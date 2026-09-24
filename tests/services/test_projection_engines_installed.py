@@ -14,24 +14,19 @@ loss, discoverable only by noticing that projections stopped containing text.
 
 WHAT THIS CATCHES
 -----------------
-Exactly one class of defect, but the class that hides best: **a declared engine is
-not installed**. It is engine-list-agnostic on purpose — it walks whatever fallback
-chain convert-md declares for each format and only inspects *why* conversion
-failed. An engine that is present but chokes on the junk probe reports
-``"<engine> failed on ..."``; an engine that is missing reports
-``"<engine> unavailable: No module named ..."``. Only the second is a packaging
-defect, and only the second fails this test.
+A declared engine that is not installed, a format with no engine chain, and a
+legacy format with no LibreOffice. That check is convert-md's own
+``missing_engines`` since v0.10.0; it started as a probe here that converted a junk
+file per format and grepped the warnings for "unavailable", which depended on the
+text of convert-md's error messages.
 
 WHAT IT DOES NOT CATCH
 ----------------------
 - Behavioural drift in an engine that still imports (worse markdown, dropped
-  tables, a fidelity grade that shifted). Same blind spot the rest of the suite has.
-- Anything at all while the shelf pins are frozen. This test runs against the
-  pinned convert-md, so it goes green until someone bumps the pin. It converts a
-  silent production degradation into a loud red test **at the moment of upgrade**,
-  which is the only moment it could have been cheap to fix. Catching drift *before*
-  the bump needs a reverse-dependency run against shelf HEAD, which lives outside
-  this repo.
+  tables, a fidelity grade that shifted). ``test_xlsx_projection_produces_content``
+  covers one format end to end.
+- Anything while the shelf pin is frozen. It goes red at the moment someone bumps
+  the pin, which is the only moment the fix is cheap.
 
 HOW IT IS ARMED
 ---------------
@@ -46,6 +41,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
+from convert_md import missing_engines
 
 from a2kay.services.projection import project
 
@@ -57,27 +53,10 @@ if TYPE_CHECKING:
 DOCUMENT_FORMATS = (".pdf", ".docx", ".pptx", ".xlsx")
 
 
-@pytest.mark.parametrize("suffix", DOCUMENT_FORMATS)
-def test_document_engine_chain_is_installed(tmp_path: Path, suffix: str) -> None:
-    """Every declared document format has an engine chain whose libraries import.
-
-    Probes with a deliberately invalid file: a *present* engine fails on content
-    (``"... failed on ..."``); an *absent* engine fails on import
-    (``"... unavailable: ..."``). Only the latter is a dependency defect.
-    """
-    probe = tmp_path / f"probe{suffix}"
-    probe.write_bytes(b"not a real document")
-
-    result = project(probe)
-
-    unsupported = [w for w in result.warnings if w.startswith("unsupported_format")]
-    assert not unsupported, f"convert-md no longer declares an engine chain for {suffix}: {unsupported}"
-
-    unavailable = [w for w in result.warnings if "unavailable" in w]
-    assert not unavailable, (
-        f"{suffix} attachments cannot be converted — an engine library is missing: {unavailable}. "
-        "a2kay must depend on `convert-md[documents]`; convert-md never raises, so this degrades "
-        "silently to fidelity='failed' in production instead of failing at install time."
+def test_document_engine_chains_are_installed() -> None:
+    assert missing_engines(DOCUMENT_FORMATS) == {}, (
+        "a2kay must depend on `convert-md[documents]`: convert-md never raises, so a missing "
+        "engine degrades silently to fidelity='failed' in production instead of failing here."
     )
 
 

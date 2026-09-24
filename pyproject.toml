@@ -55,6 +55,8 @@ dependencies = [
     "jsonschema>=4.20,<5",
     "croniter>=2,<7",
     "watchfiles>=0.24,<2",
+    # >=3.4: on 3.3.x `ToolResult(is_error=True)` raises TypeError, which crashed every
+    # typed-error response and wedged the next write on the held lock (6b07d33).
     "fastmcp>=3.4,<4",
     # Still direct: `serve.py` runs `uvicorn.run` itself for the plain HTTP serve.
     "uvicorn>=0.30,<1",
@@ -136,7 +138,7 @@ a2effect = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages
 # current releases (lean-wire 0.3.0, page-tsv 0.2.1).
 page-tsv = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/page-tsv", tag = "lean-wire-v0.3.0" }
 lean-wire = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/lean-wire", tag = "lean-wire-v0.3.0" }
-convert-md = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/convert-md", tag = "convert-md-v0.9.0" }
+convert-md = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/convert-md", tag = "convert-md-v0.10.0" }
 anyllm = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/anyllm", tag = "anyllm-v0.6.0" }
 anyembed = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/anyembed", tag = "anyembed-v0.1.0" }
 git-porcelain = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/git-porcelain", tag = "git-porcelain-v0.1.0" }
