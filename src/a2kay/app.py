@@ -123,8 +123,9 @@ def build_components(
     # A second process on this vault cannot open the read-write DuckDB sidecars
     # (DuckDB holds a process-exclusive lock). Translate that specific failure into a
     # typed OwnerConflictError so the serve entrypoint refuses cleanly with a clear
-    # "one session at a time" message instead of an opaque -32000. Superseded by
-    # connect-or-start once the local-owner bridge lands (serve-local-owner-bridge).
+    # "one session at a time" message instead of an opaque -32000. Clients normally
+    # never reach this: the local-owner bridge (a2kay.owner) connects them to the
+    # running serve. This is the refusal for a process that opens the stores anyway.
     #
     # The three opens are staged on an ExitStack so a failure part-way through does not
     # strand the handles already open: DuckDB's lock is process-exclusive, so a leaked

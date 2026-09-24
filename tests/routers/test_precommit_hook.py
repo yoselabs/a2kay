@@ -77,15 +77,13 @@ def test_precommit_entrypoint_exits_nonzero_on_new_violation(tmp_path: Path) -> 
     assert rc != 0
 
 
-def test_precommit_entrypoint_does_not_see_refs_without_a_resolver(tmp_path: Path) -> None:
-    """The hook builds its own ValidationService with NO graph, so `broken_ref` is
-    unreachable from it — a dangling wikilink passes the hook today.
+def test_precommit_lets_a_dangling_mention_through(tmp_path: Path) -> None:
+    """A `[[link]]` to a missing entity does not block the hook — by design.
 
-    Not an oversight to fix by opening the graph here: sidecar stores open only in
-    `build_components` (test_composition_root), and a running `serve` already holds
-    those handles, so a hook that opened them would collide with the daemon. The
-    ref gate therefore lives on `admin.sync`, which runs in-process with the graph
-    already injected. Tracked as a known hole (see the broken-ref gate bead).
+    A body link is a mention, not a foreign key, and no gate blocks on one
+    (`GATE_BLOCK` is empty since 003fc8f). `validate_vault` and
+    `graph.broken_refs()` report it instead. So the hook needs no ref resolver,
+    and therefore opens no sidecar.
     """
     _admin, layout = _setup(tmp_path)
     vault = layout.vault_root

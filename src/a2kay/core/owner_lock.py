@@ -1,7 +1,8 @@
 """Owner-conflict detection for the single-owner serve invariant.
 
-Until the local-owner bridge lands (see the ``serve-local-owner-bridge`` change),
-one process per vault may hold the DuckDB write locks. When a second process opens
+One process per vault holds the DuckDB write locks. The local-owner bridge
+(``a2kay.owner``) lets many clients share that one ``serve``; it does not lift the
+lock, so a second process that opens the stores still fails. When a second process opens
 the stores, DuckDB raises an ``IOException`` — the same class it raises for a
 missing file or a corrupt header — and the shelf's
 :func:`duckdb_sidecar.is_lock_conflict` is what separates the two. This module
