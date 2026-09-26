@@ -181,3 +181,18 @@ def test_second_stage_under_same_project_is_not_blocked_by_transitive_rollup(tmp
     run(entity.create(type_="stage", parent="134", slug="03-close", frontmatter={"title": "Close"}))
     children = run(graph.contains(type_="project", id_="134", transitive=False))
     assert {c["id"] for c in children if c["type"] == "stage"} == {"02-poc-pitch", "03-close"}
+
+
+def test_a_padded_id_reads_the_same_node_as_its_bare_form(tmp_path: Path) -> None:
+    """ADR 0032: numeric ids are padding-insensitive everywhere, the four
+    (type, id) read verbs included — `085` and `85` are one entity."""
+    entity, graph = _setup(tmp_path)
+    run(entity.create(type_="project", id_="85", slug="acme", frontmatter={"title": "Acme"}))
+    run(entity.create(type_="decision", id_="0001", slug="one", parent="85", frontmatter={"title": "One", "parent": "85"}))
+
+    assert run(graph.backlinks(type_="project", id_="085")) == run(graph.backlinks(type_="project", id_="85")) != []
+    assert run(graph.contains(type_="project", id_="085")) == run(graph.contains(type_="project", id_="85")) != []
+    assert run(graph.contained_in(type_="decision", id_="0001")) == run(graph.contained_in(type_="decision", id_="1")) != []
+    padded, bare = run(graph.walk(type_="project", id_="085")), run(graph.walk(type_="project", id_="85"))
+    assert padded.nodes == bare.nodes
+    assert len(bare.nodes) >= 2

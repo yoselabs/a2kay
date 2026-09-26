@@ -352,3 +352,13 @@ def test_many_paths_cost_one_graph_lookup() -> None:
     assert graph.lookups == 1
     assert got["Notes/a.md"] == {"type": "note", "id": "a", "uri": "kay://entity/note/a"}
     assert got["loose.txt"] is None
+
+
+def test_an_unindexed_padded_path_names_the_canonical_entity() -> None:
+    """A dirty file the graph has not indexed yet gets the same identity the indexer
+    would give it: `Projects/085-acme` is project 85 (ADR 0032), not project 085."""
+    from a2kay.core.schema import EntityType  # noqa: PLC0415 — only this test builds a schema
+
+    schemas = {"project": EntityType(name="project", file_pattern="Projects/{id}-{slug}/README.md")}
+    got = sync.paths_to_nodes(["Projects/085-acme/README.md"], schemas, _StubGraph())
+    assert got["Projects/085-acme/README.md"] == {"type": "project", "id": "85", "uri": "kay://entity/project/85"}

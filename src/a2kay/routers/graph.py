@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Annotated, Any
 from page_tsv import Page
 from pydantic import Field
 
+from a2kay.core import uri as kay_uri
 from a2kay.core.inbox import INBOX_KIND, UNLINKED, unlinked_inbox_files
 from a2kay.core.uri import STATEMENT_TYPE
 from a2kay.routers import _base as verb
@@ -72,7 +73,7 @@ class GraphRouter(verb.Router):
     async def backlinks(
         self, *, type_: Annotated[str, Field(alias="type")], id_: Annotated[str, Field(alias="id")], origin: str | None = None
     ) -> list[dict[str, Any]]:
-        uri = f"kay://entity/{type_}/{id_}"
+        uri = str(kay_uri.ref(type_, id_))
         edges = self._graph.backlinks(uri)
         if origin is not None:
             edges = [e for e in edges if e.origin == origin]
@@ -98,7 +99,7 @@ class GraphRouter(verb.Router):
         or a ``register`` under a stage). Pass ``transitive=False`` for direct
         children only.
         """
-        uri = f"kay://entity/{type_}/{id_}"
+        uri = str(kay_uri.ref(type_, id_))
         return [
             {"source_uri": n.uri, "type": n.type, "id": n.id, "title": n.title, "path": n.path}
             for n in self._graph.contains(uri, transitive=transitive)
@@ -109,7 +110,7 @@ class GraphRouter(verb.Router):
     async def contained_in(
         self, *, type_: Annotated[str, Field(alias="type")], id_: Annotated[str, Field(alias="id")]
     ) -> list[dict[str, Any]]:
-        uri = f"kay://entity/{type_}/{id_}"
+        uri = str(kay_uri.ref(type_, id_))
         return [
             {"target_uri": e.target_uri, "edge_type": e.edge_type, "origin": e.origin}
             for e in self._graph.outgoing(uri)
@@ -142,7 +143,7 @@ class GraphRouter(verb.Router):
         steps: int = 1,
         edge_filter: list[str] | None = None,
     ) -> WalkResult:
-        start = f"kay://entity/{type_}/{id_}"
+        start = str(kay_uri.ref(type_, id_))
         visited: set[str] = {start}
         edges_seen: list[WalkEdge] = []
         frontier = [start]

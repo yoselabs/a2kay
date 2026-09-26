@@ -98,8 +98,8 @@ def _node_from_pattern(rel: str, schemas: dict[str, EntityType]) -> dict[str, st
     for name, schema in schemas.items():
         caps = schema.placement.match(rel)
         if caps is not None:
-            eid = caps.get("id", "")
-            return {"type": name, "id": eid, "uri": str(kay_uri.build(name, eid)) if eid else ""}
+            eid = kay_uri.canonical_id(caps["id"]) if caps.get("id") else ""
+            return {"type": name, "id": eid, "uri": str(kay_uri.ref(name, eid)) if eid else ""}
     return None
 
 
