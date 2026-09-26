@@ -200,8 +200,8 @@ def test_l0_stays_bounded_with_pending_evidence_proposals(tmp_path: Path) -> Non
     meta, entity, layout, ontology, graph = _setup(tmp_path)
     for i in range(20):
         run(entity.create(type_="project", id_=str(i + 1), slug=f"p{i}", frontmatter={"title": f"Project number {i}"}))
-    (layout.vault_root / "Projects" / "1-p0" / "README.md").write_text(
-        "---\ntype: project\nid: '1'\ntitle: Project number 0\nstatements:\n  - content: A fact awaiting proof\n---\n",
+    (layout.vault_root / "Projects" / "001-p0" / "README.md").write_text(
+        "---\ntype: project\ntitle: Project number 0\nstatements:\n  - content: A fact awaiting proof\n---\n",
         encoding="utf-8",
     )
     index_vault(layout.vault_root, ontology.schemas, graph)

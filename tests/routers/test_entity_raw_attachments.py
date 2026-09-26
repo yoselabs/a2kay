@@ -23,7 +23,7 @@ from a2kay.core.attachments import WIRE_BYTES_LIMIT
 from a2kay.core.typed_errors import NoAttachmentError, ValidationError
 from a2kay.core.uri import ref as entity_ref
 from a2kay.routers.entity import EntityRouter
-from a2kay.services.entity_attachments import _MAX_ATTACHMENT_BYTES
+from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES
 from a2kay.services.validation import ValidationService
 from tests._helpers import run
 from tests.conftest import build_vault
@@ -83,10 +83,10 @@ def test_leaf_entity_stores_attachment_in_sibling_dir(tmp_path: Path) -> None:
 
 def test_multiple_attachments_accumulate(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
-    run(router.create(type_="project", id_="c1", slug="call", frontmatter={"title": "Call"}))
-    run(router.update(type_="project", id_="c1", file_path=_drop(tmp_path, "mic.wav", b"aaa")))
-    run(router.update(type_="project", id_="c1", file_path=_drop(tmp_path, "system.wav", b"bbbb")))
-    atts = _read_fm(router, "project", "c1")["attachments"]
+    run(router.create(type_="project", id_="101", slug="call", frontmatter={"title": "Call"}))
+    run(router.update(type_="project", id_="101", file_path=_drop(tmp_path, "mic.wav", b"aaa")))
+    run(router.update(type_="project", id_="101", file_path=_drop(tmp_path, "system.wav", b"bbbb")))
+    atts = _read_fm(router, "project", "101")["attachments"]
     assert [a["name"] for a in atts] == ["mic.wav", "system.wav"]
     assert [a["size"] for a in atts] == [3, 4]
 
@@ -186,10 +186,10 @@ def test_disallowed_type_rejected(tmp_path: Path) -> None:
 
 def test_download_named_attachment(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
-    run(router.create(type_="project", id_="c1", slug="call", frontmatter={"title": "Call"}))
-    run(router.update(type_="project", id_="c1", file_path=_drop(tmp_path, "mic.wav", b"MIC")))
-    run(router.update(type_="project", id_="c1", file_path=_drop(tmp_path, "system.wav", b"SYS")))
-    out = run(router.download(type_="project", id_="c1", name="mic.wav"))
+    run(router.create(type_="project", id_="101", slug="call", frontmatter={"title": "Call"}))
+    run(router.update(type_="project", id_="101", file_path=_drop(tmp_path, "mic.wav", b"MIC")))
+    run(router.update(type_="project", id_="101", file_path=_drop(tmp_path, "system.wav", b"SYS")))
+    out = run(router.download(type_="project", id_="101", name="mic.wav"))
     assert out.bytes == b"MIC"
     assert out.name == "mic.wav"
     assert out.filename == "mic.wav"
@@ -205,11 +205,11 @@ def test_download_sole_attachment_without_name(tmp_path: Path) -> None:
 
 def test_download_ambiguous_without_name_fails(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
-    run(router.create(type_="project", id_="c1", slug="call", frontmatter={"title": "Call"}))
-    run(router.update(type_="project", id_="c1", file_path=_drop(tmp_path, "mic.wav", b"MIC")))
-    run(router.update(type_="project", id_="c1", file_path=_drop(tmp_path, "system.wav", b"SYS")))
+    run(router.create(type_="project", id_="101", slug="call", frontmatter={"title": "Call"}))
+    run(router.update(type_="project", id_="101", file_path=_drop(tmp_path, "mic.wav", b"MIC")))
+    run(router.update(type_="project", id_="101", file_path=_drop(tmp_path, "system.wav", b"SYS")))
     with pytest.raises(ValidationError) as exc:
-        run(router.download(type_="project", id_="c1"))
+        run(router.download(type_="project", id_="101"))
     assert exc.value.details["reason"] == "ambiguous_attachment"
 
 
@@ -298,12 +298,12 @@ def test_repeated_ingestion_of_one_file_is_idempotent(tmp_path: Path) -> None:
 
 def test_upsert_preserves_the_order_of_other_attachments(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
-    run(router.create(type_="project", id_="c1", slug="call", frontmatter={"title": "Call"}))
-    _attach(router, "project", "c1", data=b"A", name="mic.wav", role="supporting")
-    _attach(router, "project", "c1", data=b"BB", name="system.wav", role="supporting")
-    _attach(router, "project", "c1", data=b"CCC", name="mic.wav", role="supporting")
+    run(router.create(type_="project", id_="101", slug="call", frontmatter={"title": "Call"}))
+    _attach(router, "project", "101", data=b"A", name="mic.wav", role="supporting")
+    _attach(router, "project", "101", data=b"BB", name="system.wav", role="supporting")
+    _attach(router, "project", "101", data=b"CCC", name="mic.wav", role="supporting")
 
-    atts = _read_fm(router, "project", "c1")["attachments"]
+    atts = _read_fm(router, "project", "101")["attachments"]
     assert [a["name"] for a in atts] == ["mic.wav", "system.wav"], "upsert must not reorder"
     assert [a["size"] for a in atts] == [3, 2]
 

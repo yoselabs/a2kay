@@ -35,7 +35,7 @@ def _cluster(rows: list[dict[str, object]], source: str, target: str) -> dict[st
 def test_a_one_to_one_relation_written_in_prose_is_surfaced(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     for n in range(6):
-        v.write(f"People/{n}-p{n}/README.md", f"---\ntype: person\ntitle: P{n}\n---\n")
+        v.write(f"People/{n:03}-p{n}/README.md", f"---\ntype: person\ntitle: P{n}\n---\n")
     for n in range(6):
         _note(v, f"n{n}", f"Owned by [[person/{n}]].")
     for n in range(6, 10):
@@ -52,7 +52,7 @@ def test_a_one_to_one_relation_written_in_prose_is_surfaced(tmp_path: Path) -> N
 def test_prose_cross_referencing_shows_many_targets_per_source(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     for n in range(10):
-        v.write(f"People/{n}-p{n}/README.md", f"---\ntype: person\ntitle: P{n}\n---\n")
+        v.write(f"People/{n:03}-p{n}/README.md", f"---\ntype: person\ntitle: P{n}\n---\n")
     for n in range(5):
         _note(v, f"n{n}", " ".join(f"[[person/{k}]]" for k in range(4)))
     v.reindex()
@@ -64,7 +64,7 @@ def test_prose_cross_referencing_shows_many_targets_per_source(tmp_path: Path) -
 def test_an_already_modelled_pair_is_not_reported(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     for n in range(6):
-        v.write(f"People/{n}-p{n}/README.md", f"---\ntype: person\ntitle: P{n}\n---\n")
+        v.write(f"People/{n:03}-p{n}/README.md", f"---\ntype: person\ntitle: P{n}\n---\n")
         _note(v, f"n{n}", f"Owned by [[person/{n}]].", extra=f"about: '[[person/{n}]]'\n")
     v.reindex()
     assert _cluster(v.graph.mention_clusters(min_sources=5), "note", "person") is None
@@ -73,7 +73,7 @@ def test_an_already_modelled_pair_is_not_reported(tmp_path: Path) -> None:
 def test_the_long_tail_is_suppressed(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     for n in range(2):
-        v.write(f"People/{n}-p{n}/README.md", f"---\ntype: person\ntitle: P{n}\n---\n")
+        v.write(f"People/{n:03}-p{n}/README.md", f"---\ntype: person\ntitle: P{n}\n---\n")
         _note(v, f"n{n}", f"Owned by [[person/{n}]].")
     v.reindex()
     assert _cluster(v.graph.mention_clusters(min_sources=5), "note", "person") is None
@@ -91,8 +91,8 @@ def test_an_unresolved_mention_contributes_to_nothing(tmp_path: Path) -> None:
 def test_rows_are_ordered_so_the_missing_field_shape_rises(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     for n in range(8):
-        v.write(f"People/{n}-p{n}/README.md", f"---\ntype: person\ntitle: P{n}\n---\n")
-        v.write(f"Companies/{n}-c{n}/README.md", f"---\ntype: company\ntitle: C{n}\n---\n")
+        v.write(f"People/{n:03}-p{n}/README.md", f"---\ntype: person\ntitle: P{n}\n---\n")
+        v.write(f"Companies/{n:03}-c{n}/README.md", f"---\ntype: company\ntitle: C{n}\n---\n")
     # every note names exactly one person (a field), and some name many companies (prose)
     for n in range(8):
         body = f"Owned by [[person/{n}]]. " + (" ".join(f"[[company/{k}]]" for k in range(4)) if n < 5 else "")
@@ -109,7 +109,7 @@ def test_the_verb_returns_the_same_rows_as_the_store(tmp_path: Path) -> None:
 
     v = build_vault(tmp_path)
     for n in range(6):
-        v.write(f"People/{n}-p{n}/README.md", f"---\ntype: person\ntitle: P{n}\n---\n")
+        v.write(f"People/{n:03}-p{n}/README.md", f"---\ntype: person\ntitle: P{n}\n---\n")
         _note(v, f"n{n}", f"Owned by [[person/{n}]].")
     v.reindex()
     router = GraphRouter(graph=v.graph, validation=v.validation(), vault=v.root)
@@ -124,7 +124,7 @@ def test_the_verb_defaults_to_suppressing_the_tail(tmp_path: Path) -> None:
 
     v = build_vault(tmp_path)
     for n in range(3):
-        v.write(f"People/{n}-p{n}/README.md", f"---\ntype: person\ntitle: P{n}\n---\n")
+        v.write(f"People/{n:03}-p{n}/README.md", f"---\ntype: person\ntitle: P{n}\n---\n")
         _note(v, f"n{n}", f"Owned by [[person/{n}]].")
     v.reindex()
     router = GraphRouter(graph=v.graph, validation=v.validation(), vault=v.root)

@@ -19,6 +19,7 @@ from a2kay.core.inbox import INBOX_KIND, UNLINKED, unlinked_inbox_files
 from a2kay.core.uri import STATEMENT_TYPE
 from a2kay.routers import _base as verb
 from a2kay.services.audit_middleware import audited
+from a2kay.services.files.identity import position_clashes
 from a2kay.services.graph_indexer import id_mismatches, type_mismatches
 from a2kay.services.retrieval import Retrieval
 from a2kay.wire.models import (
@@ -234,6 +235,19 @@ class GraphRouter(verb.Router):
                     check="type_mismatch",
                     reason=f"{node.uri}: frontmatter_type={fm_type} path_type={path_type} (path wins)",
                     severity=self._validation.severity_for("type_mismatch", node.type),
+                ),
+            )
+        # Two files sharing a `{n}` in one folder (ADR 0036). a2kay mints the highest
+        # position plus one, so only a hand rename produces this; both entities stay
+        # addressable by id, which is why it is reported and never blocks.
+        located = [(n.type, n.path) for n in self._graph.all_nodes() if n.path]
+        for type_, position, paths in position_clashes(located, self._validation.schemas()):
+            finding_rows.append(
+                SchemaFindingRow(
+                    type=type_,
+                    check="duplicate_position",
+                    reason=f"{', '.join(paths)}: share position {position} in one folder",
+                    severity=self._validation.severity_for("duplicate_position", type_),
                 ),
             )
         # Files adopted from the drop folder that are still quarantined

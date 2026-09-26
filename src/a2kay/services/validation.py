@@ -26,11 +26,11 @@ from jsonschema import Draft202012Validator
 from lean_wire import is_empty
 from ruamel.yaml import YAML
 
-from a2kay.core import file_pattern as fp
 from a2kay.core import frontmatter_io
 from a2kay.core.entity import Entity
 from a2kay.core.field_schema import field_schema, format_checker
 from a2kay.core.vault_placement import infer_shape
+from a2kay.services.files.identity import type_of
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -85,6 +85,7 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "frontmatter_parse": "block",  # always block, per spec
     "id_mismatch": "warn",  # path vs frontmatter id disagreement (ADR 0026); ratchet posture
     "type_mismatch": "warn",  # path vs frontmatter type disagreement (okf-type-rename); mirrors id_mismatch
+    "duplicate_position": "warn",  # two files share a {n} in one folder (ADR 0036): a naming problem, never a block
     "schema_shape_mismatch": "warn",  # declared shape ≠ file_pattern's implied shape (D-2); authoring error
 }
 ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
@@ -504,15 +505,14 @@ class ValidationService:
     def _resolve_type(self, rel_path: str, frontmatter: dict[str, Any]) -> str | None:
         """Resolve a vault-relative path + frontmatter to a type name.
 
-        Uses the shared ``file_pattern.identify_type`` rule (the single source of
-        truth the indexer and search index also use, so the gate can never drift
-        from them). When no pattern matches, fall back to a declared frontmatter
+        Uses the file storage's rule (:func:`type_of` — the one the indexer and search
+        index also use, so the gate can never drift from them). When no pattern matches, fall back to a declared frontmatter
         ``type`` so the gate can still validate an off-pattern file that names a
         known type.
         """
-        identified = fp.identify_type(rel_path, frontmatter, self._schemas)
+        identified = type_of(rel_path, frontmatter, self._schemas)
         if identified is not None:
-            return identified[0]
+            return identified
         declared = frontmatter.get("type")
         return declared if isinstance(declared, str) else None
 

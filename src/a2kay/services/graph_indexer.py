@@ -46,11 +46,11 @@ from typing import TYPE_CHECKING, Any, cast
 from any_markdown import Markdown
 from lean_wire import is_empty
 
-from a2kay.core import file_pattern as fp
-from a2kay.core import frontmatter_io, vault_paths, version
 from a2kay.core.basis import KNOWN_STRENGTHS
 from a2kay.core.coerce import opt_str, str_seq
-from a2kay.core.uri import STATEMENT_TYPE, EntityURI, canonical_id
+from a2kay.core.uri import STATEMENT_TYPE, canonical_id
+from a2kay.services.files.identity import type_of
+from a2kay.services.files.walk import iter_entities
 from a2kay.services.graph_edge_rules import emit_relation_edge, wikilink_anchor
 from a2kay.services.graph_statement_index import StatementSpec, derive_statement_basis, index_statement_edges, statement_specs
 from a2kay.services.graph_store import Edge, GraphStore, Node
@@ -70,69 +70,6 @@ class IndexStats:
     nodes_upserted: int
     edges_upserted: int
     pending_edges: int
-
-
-# Path→type identification lives in ``core/file_pattern`` (the single source of
-# truth for entity paths) so the indexer, the search index, and the validation
-# sync-gate cannot drift. Re-exported here under its historical name.
-_identify_type = fp.identify_type
-
-
-def _entity_uri(type_: str, id_: str) -> str:
-    return str(EntityURI(type=type_, id=id_))
-
-
-def _iter_md_files(vault: Path, paths: Collection[str] | None = None) -> Iterable[Path]:
-    """Every indexable `.md` under ``vault`` — or only ``paths`` when the caller knows.
-
-    ``paths`` are vault-relative. A caller that just wrote a file knows exactly which
-    one changed, and walking the whole vault to rediscover that is O(vault) disk reads
-    and frontmatter parses per O(1) edit. Every exclusion below still applies, so a
-    caller cannot smuggle an `Archive/` file or a distilled overlay into the index by
-    naming it.
-    """
-    candidates = (vault / rel for rel in sorted(paths)) if paths is not None else vault.rglob("*.md")
-    for path in candidates:
-        if not path.is_file():
-            continue
-        # One predicate, stated in `core/vault_paths`: markdown, not a derived overlay
-        # (ADR 0016), not a2kay's own config tree, not retained-but-excluded `Archive/`
-        # (vault-layout D7). Four other modules ask the same question; they used to each
-        # answer it their own way, which is how the three rules drifted apart.
-        if vault_paths.is_indexable(path.relative_to(vault)):
-            yield path
-
-
-def iter_indexable(vault: Path) -> Iterable[Path]:
-    """Public alias for the shared vault walk (graph + search build the same set)."""
-    return _iter_md_files(vault)
-
-
-def _id_for(captures: dict[str, str], fm: dict[str, Any], path: Path) -> str:
-    """Derive the entity id for graph indexing.
-
-    Preference order (ADR 0032 — the **folder/path id is authoritative**):
-    1. ``id`` capture from the file_pattern (the folder/name)
-    2. ``id`` frontmatter field
-    3. ``slug`` capture
-    4. file stem
-
-    Path-first: the folder name (``074-Gekko Capital``) is the clean, human-navigated
-    source of truth in practice; the frontmatter ``id`` is a secondary, re-syncable
-    field that can drift. A slug rename keeps the ``{id}`` prefix, so identity (and
-    id-anchored links) survive the common edit; only a deliberate renumber changes
-    identity (which it should). When the file_pattern captures no ``{id}`` (a type
-    keyed by slug/path only), identity falls through to the frontmatter id, then the
-    slug. A folder-vs-frontmatter disagreement is surfaced by :func:`id_mismatches`
-    (validate_vault) — the folder wins, the frontmatter is flagged for cleanup.
-
-    The chosen source is canonicalized (:func:`canonical_id`): a numeric id keys on
-    its unpadded integer form, so a folder ``085-x`` and ``id: 85`` are one identity.
-    """
-    for source in (captures.get("id"), fm.get("id"), captures.get("slug")):
-        if not is_empty(source):
-            return canonical_id(source)
-    return canonical_id(path.stem)
 
 
 def id_mismatches(
@@ -184,9 +121,9 @@ def type_mismatches(
 
     ``declared_type`` is what the file said, recorded at index time. The path-inferred
     type is recomputed here from the path ALONE — an empty mapping, not the node's
-    frontmatter — because :func:`fp.identify_type` trusts a declared ``type`` first, and
+    frontmatter — because :func:`type_of` trusts a declared ``type`` first, and
     feeding a stale declaration back in would let it identify onto its own value. That
-    empty mapping is also why this needs no file: ``identify_type`` reads no other key.
+    empty mapping is also why this needs no file: ``type_of`` reads no other key.
 
     Absent ``type:`` is **not** a mismatch (the path is authoritative; a hand-authored
     file simply has not declared its type). Mirrors :func:`id_mismatches`.
@@ -195,10 +132,9 @@ def type_mismatches(
     for node in nodes:
         if not node.path or is_empty(node.declared_type):
             continue
-        identified = fp.identify_type(node.path, {}, schemas)
-        if identified is None:
+        path_type = type_of(node.path, {}, schemas)
+        if path_type is None:
             continue
-        path_type = identified[0]
         declared = str(node.declared_type)
         if declared != path_type:
             out.append((node, declared, path_type))
@@ -246,39 +182,21 @@ def index_vault(
     """
     nodes_upserted = 0
 
-    discovered: list[tuple[str, dict[str, str], dict[str, Any], str, list[StatementSpec], dict[str, RelationSpec]]] = []
-    for path in _iter_md_files(vault, paths):
-        rel = str(path.relative_to(vault))
-        try:
-            doc = frontmatter_io.read(path)
-        except (ValueError, OSError):
-            # Real vaults contain non-conforming YAML (Obsidian field templates,
-            # legacy headers, partial edits). Skipping is the spec'd posture:
-            # un-frontmattered files are warned-not-blocked per validate_vault.
-            # Logged at debug so "why is my file not indexed?" is answerable.
-            #
-            # ValueError covers both families that legitimately occur: a
-            # FrontmatterError (a ValueError) from an unparseable document, and a
-            # UnicodeDecodeError (also a ValueError) from a binary file wearing an
-            # .md name. It was `except Exception` only because malformed YAML had
-            # no typed error to catch until a2kay-wtj — anything outside these two
-            # is a bug in the indexer and must surface rather than lose a file.
-            log.debug("index skipped %s", path, exc_info=True)
-            continue
-        ident = _identify_type(rel, doc.frontmatter, schemas)
-        if ident is None:
-            continue
-        type_, captures = ident
-        id_ = _id_for(captures, doc.frontmatter, path)
-        uri = _entity_uri(type_, id_)
-        title = doc.frontmatter.get("title")
+    discovered: list[tuple[str, dict[str, Any], str, list[StatementSpec], dict[str, RelationSpec]]] = []
+    # Which entity each file is, and reading it totally, is the file storage's job
+    # (ADR 0036): an unreadable file or one no kind places costs only itself.
+    for entity in iter_entities(vault, schemas, paths):
+        rel = cast("str", entity.path)
+        uri = cast("str", entity.uri)
+        type_, id_ = entity.type, entity.id
+        title = entity.frontmatter.get("title")
         # Project the frontmatter projection_status into the node row (attachment-
         # projection D-2): the files-canonical status becomes the queryable queue
         # column. Absent → NULL (not projecting).
-        projection_status = opt_str(doc.frontmatter.get("projection_status"))
-        legal_name, aliases = _identity_keys(doc.frontmatter)
+        projection_status = opt_str(entity.frontmatter.get("projection_status"))
+        legal_name, aliases = _identity_keys(entity.frontmatter)
         schema = schemas.get(type_)
-        content_hash = version.compute_version(doc)
+        content_hash = entity.version
         # Content-hash short-circuit (perf + a DuckDB ART-index-corruption mitigation,
         # observed 2026-07-09 during the K→a2kay bulk migration): the owner-level
         # upsert_node does a full DELETE+INSERT cycle against node_prop for *every*
@@ -315,13 +233,13 @@ def index_vault(
                     projection_status=projection_status,
                     legal_name=legal_name,
                     aliases=aliases,
-                    props=_frontmatter_props(doc.frontmatter),
+                    props=_frontmatter_props(entity.frontmatter),
                     # What the file itself said, beside the resolved answers above. The
                     # path wins for both (ADR 0032, okf-type-rename); keeping the
                     # declared spelling is what lets `validate_vault` report the
                     # disagreement without re-parsing the file it just parsed.
-                    declared_id=_declared(doc.frontmatter.get("id")),
-                    declared_type=_declared(doc.frontmatter.get("type")),
+                    declared_id=_declared(entity.frontmatter.get("id")),
+                    declared_type=_declared(entity.frontmatter.get("type")),
                 ),
             )
             nodes_upserted += 1
@@ -329,7 +247,7 @@ def index_vault(
             # effective tier (authored, else kind default) and store it as the queryable
             # ``strength`` property, so a kind default surfaces even though it was never
             # authored. Overrides the raw auto-projected value from upsert_node.
-            strength = _effective_strength(doc.frontmatter, schema)
+            strength = _effective_strength(entity.frontmatter, schema)
             if strength:
                 store.set_prop(uri, "strength", strength)
         # Reify statements (reify-statements D7): only kinds that opt in
@@ -344,15 +262,15 @@ def index_vault(
             # hash is unchanged. See the pass 2 comment below.
             with store.transaction():
                 store.delete_derived_from(uri)
-                stmt_specs = statement_specs(uri, doc.frontmatter)
+                stmt_specs = statement_specs(uri, entity.frontmatter)
                 for spec in stmt_specs:
                     stmt_id = spec.uri.rsplit("/", 1)[-1]
                     store.upsert_node(Node(uri=spec.uri, type=STATEMENT_TYPE, id=stmt_id, title=spec.content, path=None, derived_from=uri))
         relation_names = schema.relation_names() if schema is not None else {}
-        discovered.append((uri, captures, doc.frontmatter, doc.body, stmt_specs, relation_names))
+        discovered.append((uri, entity.frontmatter, entity.body, stmt_specs, relation_names))
 
     edges_upserted = 0
-    for uri, _captures, fm, body, stmt_specs, relation_names in discovered:
+    for uri, fm, body, stmt_specs, relation_names in discovered:
         # One entity's edges are re-derived as one unit. Deleting and re-emitting on
         # autocommit meant a crash between them committed the DELETE by itself: the
         # entity was left with ZERO outgoing edges, and nothing ever noticed, because

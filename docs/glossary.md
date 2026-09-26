@@ -234,7 +234,7 @@ wrote `"{parent_path}" in schema.file_pattern` — a substring test standing in 
 under a parent". A caller holding a placement imports no resolver.
 
 It holds no vault root and touches no filesystem; every path it returns is vault-relative. Adding a
-real directory and the index is [EntityPlacement](#entitystore)'s job (`services/entity_placement.py`).
+real directory and the index is the [file storage](#file-storage)'s job (`services/files/placement.py`).
 
 **The ontology file format is unchanged.** `file_pattern` and `shape` remain authored keys on
 `EntityType`, which *is* the `.yml`; `placement` derives from them. A `template` is deliberately not
@@ -261,6 +261,30 @@ Above it, an entity is addressed by [EntityURI](#entityuri) alone; `path` is a v
 `body`) rather than assembling a frontmatter mapping — `Document.with_frontmatter` deletes every key
 it is not handed, comments included, so a patch interface is what keeps a caller from silently
 truncating a file. A write that changes nothing writes nothing and reports `changed=False`.
+
+### file storage
+**The store that keeps entities as markdown files**, and the only code that knows how an entity looks
+on disk (ADR 0036). Code: `a2kay.services.files`. It works in two directions:
+
+- **render** — an entity → its folder, file name, zero-padding, [position](#position), and the
+  frontmatter written for it;
+- **parse** — a file → which entity it is (type, id, uri), by one rule for every reader.
+
+The domain entity is `type · id · parent · fields · body`; none of the above is domain data. A kind's
+`file_pattern` and `shape` stay in its ontology file as that kind's storage configuration, and only
+the file storage reads them. Code that walks the vault (indexer, search, sync, reconciler, validation)
+asks the file storage what each file is instead of matching patterns itself.
+
+The id is written **once**: in the name when the pattern has an `{id}` slot, otherwise in frontmatter.
+`type:` is the exception and stays in frontmatter too, because readers outside a2kay know a file's kind
+only through it.
+
+### position
+**A file's number among its siblings in one folder** — the `{n}` in `decisions/{n:04}-{slug}.md`.
+Minted as the highest `{n}` in the folder plus one; never reused; a moved entity takes the next number
+in its new folder. It is a [file storage](#file-storage) naming detail and **never an identity**: the
+entity's [id](#id) is minted vault-wide and written in frontmatter. `0003` means "the third decision
+in this project"; `decision/3` is unrelated. Avoid: ordinal, counter, `n` as a name for the id.
 
 ### Ontology
 The **whole type system** — the set of all registered [EntityType](#entitytype)s. Canonical:

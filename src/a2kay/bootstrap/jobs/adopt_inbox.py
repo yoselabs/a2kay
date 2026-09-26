@@ -40,7 +40,7 @@ from typing import TYPE_CHECKING, Any
 from a2kay.core import frontmatter_io
 from a2kay.core.inbox import INBOX_DIR
 from a2kay.core.slug import slugify
-from a2kay.services.entity_attachments import (
+from a2kay.services.files.attachments import (
     _MAX_ATTACHMENT_BYTES,
     _media_type_allowed,
     _resolve_media_type,

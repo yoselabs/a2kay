@@ -23,13 +23,13 @@ import a2kay.serve as serve_mod
 from a2kay.app import build_components
 from a2kay.core.events import ChangeEvent, ChangeEventBus
 from a2kay.serve import build_serve_server
-from a2kay.services.entity_store import VaultEntityStore
 from a2kay.services.evidence_verification_service import (
     RotatingBackstop,
     backstop_sweep,
     make_evidence_matcher_service,
     match_one,
 )
+from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.search.index import SearchStore
 from tests.conftest import build_vault

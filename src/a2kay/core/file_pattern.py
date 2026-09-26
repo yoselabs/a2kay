@@ -19,12 +19,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
-
-    from a2kay.core.schema import EntityType
+from typing import Any
 
 PLACEHOLDER_RE = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_]*)(?::(\d+))?\}")
 
@@ -91,7 +86,10 @@ def _to_regex(pattern: str) -> re.Pattern[str]:
 
     Literal segments are escaped; placeholders become named groups.
     Placeholder naming convention:
-    - ``{name:N}`` (integer width) → exactly N digits
+    - ``{name:N}`` (integer width) → at least N digits: ``resolve`` pads to N and never
+      truncates, so id 1000 under ``{id:03}`` is written ``1000`` and must read back.
+      Fewer than N does not match, which keeps a loose pattern such as
+      ``{parent_path}/{n:04}-{slug}.md`` from claiming every ``12-notes.md`` it sees
     - ``{*_path}`` (name ends in ``_path``) → multi-segment, may span ``/``
     - else → single path segment (no ``/``), captured **lazily**
 
@@ -109,7 +107,7 @@ def _to_regex(pattern: str) -> re.Pattern[str]:
         parts.append(re.escape(pattern[last : match.start()]))
         name, width = match.group(1), match.group(2)
         if width:
-            parts.append(rf"(?P<{name}>\d{{{int(width)}}})")
+            parts.append(rf"(?P<{name}>\d{{{int(width)},}})")
         elif name.endswith("_path"):
             parts.append(rf"(?P<{name}>.+?)")
         else:
@@ -140,35 +138,3 @@ def pattern_specificity(pattern: str) -> int:
     deterministically.
     """
     return len(PLACEHOLDER_RE.sub("", pattern))
-
-
-def identify_type(
-    rel_path: str,
-    frontmatter: Mapping[str, Any],
-    schemas: Mapping[str, EntityType],
-) -> tuple[str, dict[str, str]] | None:
-    """Return ``(type_name, captures)`` for a vault-relative path, or ``None``.
-
-    The single deterministic path→type rule shared by the indexer, the search
-    index, and the validation sync-gate (kept here so it cannot drift between
-    copies). Trust frontmatter ``type`` first when its ``file_pattern`` matches
-    (lets users move files between types by editing frontmatter without renaming).
-    When frontmatter does not decide, pick among ALL matching patterns: most
-    specific (greatest literal-char count) wins, ties broken by type name. Never
-    depends on schema registration (dict) order.
-    """
-    declared = frontmatter.get("type")
-    if isinstance(declared, str) and declared in schemas:
-        match = reverse_match(schemas[declared].file_pattern, rel_path)
-        if match is not None:
-            return declared, match
-
-    candidates: list[tuple[int, str, dict[str, str]]] = []
-    for name, schema in schemas.items():
-        match = reverse_match(schema.file_pattern, rel_path)
-        if match is not None:
-            candidates.append((pattern_specificity(schema.file_pattern), name, match))
-    if not candidates:
-        return None
-    _, name, match = min(candidates, key=lambda c: (-c[0], c[1]))
-    return name, match

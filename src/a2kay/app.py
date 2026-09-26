@@ -32,8 +32,8 @@ from a2kay.routers.search import SearchRouter
 from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
 from a2kay.services.enrichers import DEFAULT_ENRICHERS
-from a2kay.services.entity_store import VaultEntityStore
 from a2kay.services.feedback_store import FeedbackStore
+from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.indexes import IndexSet

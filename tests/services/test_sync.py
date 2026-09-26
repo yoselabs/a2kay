@@ -169,7 +169,7 @@ class _StubGraph:
 
 
 class _NodeStub:
-    """A minimal graph node whose ``path`` lets ``path_to_node`` resolve it as an entity."""
+    """A minimal graph node whose ``path`` lets ``paths_to_nodes`` resolve it as an entity."""
 
     def __init__(self, path: str) -> None:
         self.path = path
@@ -348,7 +348,7 @@ class _CountingGraph(_GraphWithNode):
 def test_many_paths_cost_one_graph_lookup() -> None:
     """Resolving N paths is one graph query, not a scan of every node per path."""
     graph = _CountingGraph("Notes/a.md", "Notes/b.md")
-    got = sync.paths_to_nodes(["Notes/a.md", "Notes/b.md", "loose.txt"], {}, graph)
+    got = sync.paths_to_nodes(Path("/nonexistent"), ["Notes/a.md", "Notes/b.md", "loose.txt"], {}, graph)
     assert graph.lookups == 1
     assert got["Notes/a.md"] == {"type": "note", "id": "a", "uri": "kay://entity/note/a"}
     assert got["loose.txt"] is None
@@ -360,5 +360,18 @@ def test_an_unindexed_padded_path_names_the_canonical_entity() -> None:
     from a2kay.core.schema import EntityType  # noqa: PLC0415 — only this test builds a schema
 
     schemas = {"project": EntityType(name="project", file_pattern="Projects/{id}-{slug}/README.md")}
-    got = sync.paths_to_nodes(["Projects/085-acme/README.md"], schemas, _StubGraph())
+    got = sync.paths_to_nodes(Path("/nonexistent"), ["Projects/085-acme/README.md"], schemas, _StubGraph())
     assert got["Projects/085-acme/README.md"] == {"type": "project", "id": "85", "uri": "kay://entity/project/85"}
+
+
+def test_an_unindexed_file_on_disk_is_named_by_its_frontmatter_too(tmp_path: Path) -> None:
+    """Sync reads the file the graph has not seen, so a slug-named entity whose id lives
+    in frontmatter gets the id the indexer would give it — not its slug (ADR 0036)."""
+    from a2kay.core.schema import EntityType  # noqa: PLC0415 — only these tests build a schema
+
+    (tmp_path / "Notes").mkdir()
+    (tmp_path / "Notes" / "price-ideas.md").write_text("---\ntype: note\nid: pricing-ideas\n---\n")
+    schemas = {"note": EntityType(name="note", file_pattern="Notes/{slug}.md")}
+    got = sync.paths_to_nodes(tmp_path, ["Notes/price-ideas.md", "Notes/gone.md"], schemas, _StubGraph())
+    assert got["Notes/price-ideas.md"] == {"type": "note", "id": "pricing-ideas", "uri": "kay://entity/note/pricing-ideas"}
+    assert got["Notes/gone.md"] == {"type": "note", "id": "gone", "uri": "kay://entity/note/gone"}

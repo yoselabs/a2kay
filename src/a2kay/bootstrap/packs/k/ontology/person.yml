@@ -1,12 +1,9 @@
 name: person
-file_pattern: People/{id}-{slug}/README.md
+file_pattern: People/{id:03}-{slug}/README.md
 template: person.md
 when_to_use: A person you collaborate with.
 shape: container
 fields:
-  - name: id
-    type: string
-    required: true
   - name: title
     type: string
     required: true

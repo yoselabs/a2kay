@@ -61,7 +61,15 @@ def main(argv: list[str] | None = None) -> int:
     if errors:
         print(f"refusing to write an invalid manifest ({len(errors)} error(s)); run `validate`", file=sys.stderr)
         return 1
-    report = asyncio.run(write_manifest(manifest, components.entity_router, components.layout.vault_root, dry_run=args.dry_run))
+    report = asyncio.run(
+        write_manifest(
+            manifest,
+            components.entity_router,
+            components.layout.vault_root,
+            components.ontology.schemas,
+            dry_run=args.dry_run,
+        )
+    )
     label = "DRY-RUN plan" if args.dry_run else "wrote"
     c = report.counts
     print(f"{label}: {c['created']} create, {c['updated']} update, {c['skipped']} skip")

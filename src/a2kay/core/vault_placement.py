@@ -25,7 +25,7 @@ derives this from those keys.
 
 **``template`` is deliberately not here.** A template is what a new entity STARTS AS,
 which is composition, not location — it is read once during create and never again, and
-by a module (``entity_compose``) that asks no placement question.
+by a module (``services.files.compose``) that asks no placement question.
 
 ``Shape`` and :func:`infer_shape` live here rather than in ``core.schema`` because shape
 IS a placement fact: a type is a container when it owns its own folder, which is a

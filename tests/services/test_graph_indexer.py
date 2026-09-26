@@ -4,7 +4,8 @@ from typing import TYPE_CHECKING
 
 from a2kay.core.schema import EntityType, FieldSpec, RelationSpec
 from a2kay.core.uri import parse, statement_uri
-from a2kay.services.graph_indexer import _identify_type, _iter_md_files, id_mismatches, index_vault, iter_indexable, type_mismatches
+from a2kay.services.files.walk import iter_indexable
+from a2kay.services.graph_indexer import id_mismatches, index_vault, type_mismatches
 from a2kay.services.graph_store import GraphStore
 from tests.conftest import build_vault
 
@@ -236,7 +237,7 @@ def test_shared_walk_skips_top_level_archive_but_indexes_deep_archive_named_fold
     _write(tmp_path / "Researches" / "159" / "archive" / "appendix.md", "id: appendix\nkind: note\n")
     _write(tmp_path / "Notes" / "me.md", "id: me\nkind: note\n")
 
-    walked = {str(p.relative_to(tmp_path)) for p in _iter_md_files(tmp_path)}
+    walked = {str(p.relative_to(tmp_path)) for p in iter_indexable(tmp_path)}
     assert "Archive/legacy/plan.md" not in walked
     assert "Researches/159/archive/appendix.md" in walked
     assert "Notes/me.md" in walked
@@ -255,22 +256,6 @@ def test_top_level_archive_folder_never_yields_a_graph_node(tmp_path: Path) -> N
         assert stats.nodes_upserted == 1
         assert store.get_node("kay://entity/note/me") is not None
         assert store.get_node("kay://entity/misc/plan") is None
-
-
-def test_identify_type_is_deterministic_most_specific(tmp_path: Path) -> None:
-    # Bug E: two patterns both match `Items/7-thing.md` and there is no deciding
-    # frontmatter `type`. The more specific pattern (more literal chars) must win
-    # regardless of schema registration (dict) order.
-    loose = EntityType(name="loose", file_pattern="Items/{slug}.md")  # 'Items/.md' = 9 literal chars
-    tight = EntityType(name="tight", file_pattern="Items/{id}-{slug}.md")  # 'Items/-.md' = 10 literal chars
-    path = "Items/7-thing.md"
-
-    for schemas in ({"loose": loose, "tight": tight}, {"tight": tight, "loose": loose}):
-        result = _identify_type(path, {}, schemas)
-        assert result is not None
-        type_name, captures = result
-        assert type_name == "tight"
-        assert captures == {"id": "7", "slug": "thing"}
 
 
 def test_projection_status_frontmatter_indexed_and_queryable(tmp_path: Path) -> None:

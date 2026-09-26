@@ -7,9 +7,39 @@ import pytest
 from a2kay.core import uri
 
 
-def test_build_and_str_roundtrip() -> None:
-    u = uri.build("project", "P136")
+def test_ref_and_str_roundtrip() -> None:
+    u = uri.ref("project", "P136")
     assert str(u) == "kay://entity/project/P136"
+
+
+def test_an_address_canonicalizes_its_id_when_built() -> None:
+    """ADR 0032, held by construction: no code path can hold a padded numeric id."""
+    assert uri.EntityURI(type="project", id="085") == uri.EntityURI(type="project", id="85")
+    assert str(uri.EntityURI(type="project", id="085")) == "kay://entity/project/85"
+    assert str(uri.parse("kay://entity/project/085")) == "kay://entity/project/85"
+    assert str(uri.ref("project", 85)) == "kay://entity/project/85"
+
+
+@pytest.mark.parametrize(
+    ("type_", "id_"),
+    [
+        ("Project", "85"),  # uppercase type
+        ("", "85"),
+        ("project", ""),
+        ("project", "a/b"),  # a slash would change the address shape
+        ("project", "?"),
+    ],
+)
+def test_a_malformed_address_is_refused_where_it_is_built(type_: str, id_: str) -> None:
+    with pytest.raises(uri.URIError):
+        uri.EntityURI(type=type_, id=id_)
+
+
+def test_a_malformed_address_is_an_input_error() -> None:
+    """A bad type or id off the wire is the caller's mistake, not a bug."""
+    with pytest.raises(uri.URIError) as exc:
+        uri.ref("Project", "85")
+    assert exc.value.kind == "input"
 
 
 def test_parse_extracts_type_and_id() -> None:
@@ -35,7 +65,7 @@ def test_parse_rejects_bad_input(bad: str) -> None:
 
 
 def test_dataclass_is_frozen() -> None:
-    u = uri.build("note", "n1")
+    u = uri.ref("note", "n1")
     with pytest.raises(FrozenInstanceError):
         u.type = "other"  # type: ignore[misc]
 
@@ -94,7 +124,8 @@ def test_prefixed_id_not_equal_to_bare_number() -> None:
     assert uri.canonical_id("P095") != uri.canonical_id("095")
 
 
-def test_canonical_id_feeds_the_uri_builder() -> None:
-    # Why it moved next to the scheme: every builder call canonicalizes first, so
-    # Projects/085-x and a frontmatter `id: 85` address one node.
-    assert str(uri.build("project", uri.canonical_id("085"))) == "kay://entity/project/85"
+def test_an_all_digit_statement_digest_is_still_stable() -> None:
+    # A statement id is a hex digest; about 1 in 2,000 is all digits and loses its
+    # leading zeros on construction. Every constructor takes that path, so it is stable.
+    held = uri.EntityURI(type=uri.STATEMENT_TYPE, id="0123456789012345")
+    assert uri.parse(str(held)) == held

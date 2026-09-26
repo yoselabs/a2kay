@@ -19,8 +19,8 @@ import pytest
 from a2kay.core import frontmatter_io
 from a2kay.core.typed_errors import VersionConflictError
 from a2kay.core.uri import ref as entity_ref
-from a2kay.services.entity_store import VaultEntityStore
 from a2kay.services.entity_store_memory import MemoryEntityStore
+from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.validation import ValidationService
 from a2kay.wire.models import EntityRead
 from tests.conftest import build_vault
@@ -197,9 +197,9 @@ def test_minting_refuses_rather_than_clobbers_an_unindexed_file(tmp_path: Path) 
     )
     _new(store, "1")
     # A second project on disk that no index has ever seen.
-    stray = v.layout.vault_root / "Projects" / "2-stray" / "README.md"
+    stray = v.layout.vault_root / "Projects" / "002-stray" / "README.md"
     stray.parent.mkdir(parents=True, exist_ok=True)
-    frontmatter_io.write(stray, frontmatter_io.parse("---\nid: '2'\ntype: project\ntitle: Stray\n---\n"))
+    frontmatter_io.write(stray, frontmatter_io.parse("---\ntype: project\ntitle: Stray\n---\n"))
     v.graph.delete_node(str(entity_ref("project", "2")))
 
     with pytest.raises(Exception, match="id_exists"):

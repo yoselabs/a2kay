@@ -19,14 +19,16 @@ from typing import TYPE_CHECKING
 
 from lean_wire import is_empty
 
-from a2kay.core import frontmatter_io, uri
-from a2kay.services.graph_indexer import iter_indexable
+from a2kay.services.files.walk import iter_entities
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
+    from a2kay.core.schema import EntityType
 
-def build_index(vault: Path) -> dict[str, list[str]]:
+
+def build_index(vault: Path, schemas: Mapping[str, EntityType]) -> dict[str, list[str]]:
     """Return ``{k_source: [entity_uri, ...]}`` for every provenance-stamped entity.
 
     A LIST per source, because the relation genuinely is one-to-many: six K sources
@@ -36,27 +38,20 @@ def build_index(vault: Path) -> dict[str, list[str]]:
     and the writer resolved an upsert to an arbitrary sibling. Sorted, so a caller
     reporting the collision names the same entities every run.
 
-    Skips ``.a2kay/`` config and ``*.distilled.md`` overlays (via ``iter_indexable``).
-    Entities without a source — or without a well-formed ``type``/``id`` — are absent.
+    The entity's address is the file storage's answer for the file (ADR 0036), not its
+    frontmatter ``type``/``id``: a numbered kind no longer writes ``id:``, and where an
+    old file still carries one that disagrees, the folder is the identity (ADR 0032).
+    Skips ``.a2kay/`` config and ``*.distilled.md`` overlays, as every walk does.
+    Entities without a source are absent.
     """
     index: dict[str, list[str]] = {}
-    for path in iter_indexable(vault):
-        try:
-            doc = frontmatter_io.read(path)
-        except (frontmatter_io.FrontmatterError, OSError):
-            continue
-        source = doc.frontmatter.get("k_source")
+    for entity in iter_entities(vault, schemas):
+        source = entity.frontmatter.get("k_source")
         if is_empty(source):
-            source = doc.frontmatter.get("source_path")  # legacy spelling, read-only
-        type_ = doc.frontmatter.get("type")
-        id_ = doc.frontmatter.get("id")
-        if is_empty(source) or is_empty(type_) or is_empty(id_):
+            source = entity.frontmatter.get("source_path")  # legacy spelling, read-only
+        if is_empty(source) or entity.uri is None:
             continue
-        try:
-            entity_uri = str(uri.build(str(type_), str(id_)))
-        except uri.URIError:
-            continue
-        index.setdefault(str(source), []).append(entity_uri)
+        index.setdefault(str(source), []).append(entity.uri)
     return {source: sorted(uris) for source, uris in index.items()}
 
 

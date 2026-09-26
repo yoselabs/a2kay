@@ -29,6 +29,8 @@ from pydantic import BaseModel, Field
 
 from a2kay.core import uri as kay_uri
 from a2kay.core.typed_errors import GitError, SyncConflictError, SyncValidationError
+from a2kay.services.files import identity as files_identity
+from a2kay.services.files import walk as files_walk
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Sequence
@@ -82,31 +84,33 @@ def current_mode() -> str:
     return mode if mode in _VALID_MODES else "off"
 
 
-def path_to_node(rel: str, schemas: dict[str, EntityType], graph: NodeSource) -> dict[str, str] | None:
-    """Resolve a vault-relative path to a node identity (graph first, pattern fallback)."""
-    return paths_to_nodes([rel], schemas, graph)[rel]
+def paths_to_nodes(vault: Path, rels: Sequence[str], schemas: dict[str, EntityType], graph: NodeSource) -> dict[str, dict[str, str] | None]:
+    """The entity each vault-relative path belongs to, or ``None`` for non-entity dirt.
 
-
-def paths_to_nodes(rels: Sequence[str], schemas: dict[str, EntityType], graph: NodeSource) -> dict[str, dict[str, str] | None]:
-    """:func:`path_to_node` for many paths, with one graph lookup for all of them."""
+    The graph answers for indexed paths in one lookup. A path it has not indexed yet is
+    asked of the file storage, so sync and the indexer name a file the same way (ADR
+    0036): read with its frontmatter when the file is there, by its path alone when it
+    is gone or unreadable (a deleted or conflicted file).
+    """
     indexed = {n.path: {"type": n.type, "id": n.id, "uri": n.uri} for n in graph.nodes_at_paths(rels)}
-    return {rel: indexed.get(rel) or _node_from_pattern(rel, schemas) for rel in rels}
+    return {rel: indexed.get(rel) or _unindexed(vault, rel, schemas) for rel in rels}
 
 
-def _node_from_pattern(rel: str, schemas: dict[str, EntityType]) -> dict[str, str] | None:
-    """An unindexed path's identity, read off whichever type's placement matches it."""
-    for name, schema in schemas.items():
-        caps = schema.placement.match(rel)
-        if caps is not None:
-            eid = kay_uri.canonical_id(caps["id"]) if caps.get("id") else ""
-            return {"type": name, "id": eid, "uri": str(kay_uri.ref(name, eid)) if eid else ""}
-    return None
+def _unindexed(vault: Path, rel: str, schemas: dict[str, EntityType]) -> dict[str, str] | None:
+    entity = files_walk.read_entity(vault, rel, schemas)
+    if entity is not None:
+        return {"type": entity.type, "id": entity.id, "uri": str(entity.uri)}
+    try:
+        found = files_identity.identify(rel, {}, schemas)
+    except kay_uri.URIError:
+        return None
+    return None if found is None else {"type": found.type, "id": found.id, "uri": str(found.uri)}
 
 
 def _classify_conflicts(vault: Path, paths: list[str], schemas: dict[str, EntityType], graph: NodeSource) -> SyncConflictError:
     nodes: list[dict[str, Any]] = []
     files: list[str] = []
-    resolved = paths_to_nodes(paths, schemas, graph)
+    resolved = paths_to_nodes(vault, paths, schemas, graph)
     for rel in paths:
         node = resolved[rel]
         if node is None:
@@ -121,7 +125,7 @@ def _classify_conflicts(vault: Path, paths: list[str], schemas: dict[str, Entity
 
 
 def _dirty_nodes(vault: Path, schemas: dict[str, EntityType], graph: NodeSource) -> list[dict[str, str]]:
-    return [n for n in paths_to_nodes(git.dirty_rels(vault), schemas, graph).values() if n is not None]
+    return [n for n in paths_to_nodes(vault, git.dirty_rels(vault), schemas, graph).values() if n is not None]
 
 
 def _dirty_entity_paths(vault: Path, schemas: dict[str, EntityType], graph: NodeSource) -> list[str]:
@@ -130,7 +134,7 @@ def _dirty_entity_paths(vault: Path, schemas: dict[str, EntityType], graph: Node
     The sync-gate evaluates exactly these (non-entity dirt — attachments, config —
     is never gated). Path identity is what the gate needs; node identity is not.
     """
-    return [r for r, n in paths_to_nodes(git.dirty_rels(vault), schemas, graph).items() if n is not None]
+    return [r for r, n in paths_to_nodes(vault, git.dirty_rels(vault), schemas, graph).items() if n is not None]
 
 
 def _default_message() -> str:
@@ -304,7 +308,6 @@ def _push_with_retry(vault: Path, schemas: dict[str, EntityType], graph: NodeSou
 __all__ = [
     "current_mode",
     "is_repo",
-    "path_to_node",
     "paths_to_nodes",
     "readiness",
     "run_git",

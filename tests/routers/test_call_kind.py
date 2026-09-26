@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.file_pattern import PatternError
+from a2kay.core.typed_errors import ValidationError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import Entity, ValidationService
 from tests._helpers import run
@@ -117,5 +117,7 @@ def test_a_date_only_id_still_threads_into_its_month(tmp_path: Path) -> None:
 def test_a_date_with_a_stray_digit_derives_nothing(tmp_path: Path) -> None:
     # `2026-08-201` is not a date, and must not read as one with a digit left over.
     entity, _, _v = _setup(tmp_path)
-    with pytest.raises(PatternError, match="yyyy"):
+    # A value the pattern cannot take is the caller's input error, named (ADR 0036).
+    with pytest.raises(ValidationError, match="yyyy") as exc:
         run(entity.create(type_="call", id_="2026-08-201", frontmatter={"title": "Not a date"}, body=TRANSCRIPT))
+    assert exc.value.details["reason"] == "placement_arg_invalid"

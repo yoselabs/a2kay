@@ -102,10 +102,10 @@ def test_attachments_enricher_is_a_valid_enricher() -> None:
 
 def test_read_entity_with_attachments_reports_meta(tmp_path: Path) -> None:
     router, _layout, _graph = _setup(tmp_path)
-    run(router.create(type_="project", id_="c1", slug="call", frontmatter={"title": "Call"}))
-    run(router.update(type_="project", id_="c1", file_path=_drop(tmp_path, "mic.wav", b"MIC")))
-    run(router.update(type_="project", id_="c1", file_path=_drop(tmp_path, "system.wav", b"SYS")))
-    read = run(router.read(type_="project", id_="c1"))
+    run(router.create(type_="project", id_="101", slug="call", frontmatter={"title": "Call"}))
+    run(router.update(type_="project", id_="101", file_path=_drop(tmp_path, "mic.wav", b"MIC")))
+    run(router.update(type_="project", id_="101", file_path=_drop(tmp_path, "system.wav", b"SYS")))
+    read = run(router.read(type_="project", id_="101"))
     meta = read.meta["attachments"]
     assert meta["count"] == 2
     assert meta["has_raw"] is True

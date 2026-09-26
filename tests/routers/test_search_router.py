@@ -14,10 +14,10 @@ if TYPE_CHECKING:
 
 def _vault(tmp_path: Path) -> Path:
     v = tmp_path / "vault"
-    proj = v / "Projects" / "7-rate-limiter"
+    proj = v / "Projects" / "007-rate-limiter"
     proj.mkdir(parents=True)
     (proj / "README.md").write_text(
-        "---\nkind: project\nid: 7\ntitle: Rate Limiter\n---\n# Rate Limiter\n"
+        "---\nkind: project\ntitle: Rate Limiter\n---\n# Rate Limiter\n"
         "The token bucket algorithm handles burst traffic by refilling tokens at a fixed rate.\n",
         encoding="utf-8",
     )

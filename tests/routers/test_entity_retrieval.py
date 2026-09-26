@@ -53,12 +53,12 @@ def _drop(tmp_path: Path, name: str, data: bytes) -> str:
 
 def test_download_link_returns_resource_link(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
-    run(router.create(type_="project", id_="c1", slug="call", frontmatter={"title": "Call"}))
-    run(router.update(type_="project", id_="c1", file_path=_drop(tmp_path, "mic.wav", b"MIC")))
-    out = run(router.download(type_="project", id_="c1", name="mic.wav", format_="link"))
+    run(router.create(type_="project", id_="101", slug="call", frontmatter={"title": "Call"}))
+    run(router.update(type_="project", id_="101", file_path=_drop(tmp_path, "mic.wav", b"MIC")))
+    out = run(router.download(type_="project", id_="101", name="mic.wav", format_="link"))
     assert out.bytes == b""
     assert out.link is not None
-    assert out.link.uri == "kay://attachment/project/c1/mic.wav"
+    assert out.link.uri == "kay://attachment/project/101/mic.wav"
     assert out.link.name == "mic.wav"
     assert out.link.size == 3
     assert out.link.media_type is not None
@@ -67,10 +67,10 @@ def test_download_link_returns_resource_link(tmp_path: Path) -> None:
 def test_download_link_works_over_ceiling(tmp_path: Path) -> None:
     # A link is a durable handle even when the bytes exceed the wire ceiling.
     router, _ = _setup(tmp_path)
-    run(router.create(type_="project", id_="big", slug="big", frontmatter={"title": "Big"}))
+    run(router.create(type_="project", id_="102", slug="big", frontmatter={"title": "Big"}))
     big = b"x" * (WIRE_BYTES_LIMIT + 10)
-    run(router.update(type_="project", id_="big", file_path=_drop(tmp_path, "huge.wav", big)))
-    out = run(router.download(type_="project", id_="big", name="huge.wav", format_="link"))
+    run(router.update(type_="project", id_="102", file_path=_drop(tmp_path, "huge.wav", big)))
+    out = run(router.download(type_="project", id_="102", name="huge.wav", format_="link"))
     assert out.link is not None
     assert out.link.size == WIRE_BYTES_LIMIT + 10
     assert out.bytes == b""
@@ -81,25 +81,25 @@ def test_download_link_works_over_ceiling(tmp_path: Path) -> None:
 
 def test_download_bytes_over_ceiling_refused(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
-    run(router.create(type_="project", id_="big", slug="big", frontmatter={"title": "Big"}))
+    run(router.create(type_="project", id_="102", slug="big", frontmatter={"title": "Big"}))
     big = b"x" * (WIRE_BYTES_LIMIT + 10)
-    run(router.update(type_="project", id_="big", file_path=_drop(tmp_path, "huge.wav", big)))
+    run(router.update(type_="project", id_="102", file_path=_drop(tmp_path, "huge.wav", big)))
     with pytest.raises(AttachmentTooLargeError) as exc:
-        run(router.download(type_="project", id_="big", name="huge.wav", format_="bytes"))
+        run(router.download(type_="project", id_="102", name="huge.wav", format_="bytes"))
     d = exc.value.details
     assert d["reason"] == "attachment_too_large_for_wire"
     assert d["size"] == WIRE_BYTES_LIMIT + 10
     assert d["limit"] == WIRE_BYTES_LIMIT
-    assert d["uri"] == "kay://attachment/project/big/huge.wav"
+    assert d["uri"] == "kay://attachment/project/102/huge.wav"
     assert "link" in d["hint"]
 
 
 def test_download_bytes_at_ceiling_ok(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
-    run(router.create(type_="project", id_="ok", slug="ok", frontmatter={"title": "OK"}))
+    run(router.create(type_="project", id_="103", slug="ok", frontmatter={"title": "OK"}))
     payload = b"y" * WIRE_BYTES_LIMIT
-    run(router.update(type_="project", id_="ok", file_path=_drop(tmp_path, "edge.wav", payload)))
-    out = run(router.download(type_="project", id_="ok", name="edge.wav", format_="bytes"))
+    run(router.update(type_="project", id_="103", file_path=_drop(tmp_path, "edge.wav", payload)))
+    out = run(router.download(type_="project", id_="103", name="edge.wav", format_="bytes"))
     assert out.bytes == payload
 
 
@@ -108,30 +108,30 @@ def test_download_bytes_at_ceiling_ok(tmp_path: Path) -> None:
 
 def test_fetch_resource_returns_bytes(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
-    run(router.create(type_="project", id_="c1", slug="call", frontmatter={"title": "Call"}))
-    run(router.update(type_="project", id_="c1", file_path=_drop(tmp_path, "mic.wav", b"MIC")))
-    out = run(router.fetch_resource(uri="kay://attachment/project/c1/mic.wav"))
+    run(router.create(type_="project", id_="101", slug="call", frontmatter={"title": "Call"}))
+    run(router.update(type_="project", id_="101", file_path=_drop(tmp_path, "mic.wav", b"MIC")))
+    out = run(router.fetch_resource(uri="kay://attachment/project/101/mic.wav"))
     assert out.bytes == b"MIC"
     assert out.name == "mic.wav"
 
 
 def test_fetch_resource_over_ceiling_refused(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
-    run(router.create(type_="project", id_="big", slug="big", frontmatter={"title": "Big"}))
+    run(router.create(type_="project", id_="102", slug="big", frontmatter={"title": "Big"}))
     big = b"x" * (WIRE_BYTES_LIMIT + 10)
-    run(router.update(type_="project", id_="big", file_path=_drop(tmp_path, "huge.wav", big)))
+    run(router.update(type_="project", id_="102", file_path=_drop(tmp_path, "huge.wav", big)))
     with pytest.raises(AttachmentTooLargeError) as exc:
-        run(router.fetch_resource(uri="kay://attachment/project/big/huge.wav"))
+        run(router.fetch_resource(uri="kay://attachment/project/102/huge.wav"))
     assert exc.value.details["reason"] == "attachment_too_large_for_wire"
 
 
 def test_fetch_resource_escaping_uri_refused(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
-    run(router.create(type_="project", id_="c1", slug="call", frontmatter={"title": "Call"}))
+    run(router.create(type_="project", id_="101", slug="call", frontmatter={"title": "Call"}))
     # A hostile legacy `attachment` ref escaping the vault must be refused BEFORE any read.
-    run(router.update(type_="project", id_="c1", frontmatter={"attachment": "../../../../etc/passwd"}))
+    run(router.update(type_="project", id_="101", frontmatter={"attachment": "../../../../etc/passwd"}))
     with pytest.raises(ValidationError) as exc:
-        run(router.fetch_resource(uri="kay://attachment/project/c1/passwd"))
+        run(router.fetch_resource(uri="kay://attachment/project/101/passwd"))
     # Either a bad-name/out-of-bounds refusal — never a leak.
     assert exc.value.details["reason"] in {"attachment_out_of_bounds", "no_attachment"}
 
@@ -139,5 +139,5 @@ def test_fetch_resource_escaping_uri_refused(tmp_path: Path) -> None:
 def test_fetch_resource_bad_scheme_refused(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
     with pytest.raises(ValidationError) as exc:
-        run(router.fetch_resource(uri="kay://entity/project/c1"))
+        run(router.fetch_resource(uri="kay://entity/project/101"))
     assert exc.value.details["reason"] == "invalid_resource_uri"

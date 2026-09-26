@@ -50,7 +50,7 @@ def test_stale_if_version_writes_conflict_file(tmp_path: Path) -> None:
     read = run(entity.read(type_="project", id_="1"))
 
     # Simulate an external (Obsidian) edit landing after our read.
-    readme = vault / "Projects" / "1-p" / "README.md"
+    readme = vault / "Projects" / "001-p" / "README.md"
     doc = frontmatter_io.read(readme)
     frontmatter_io.write(readme, Document(frontmatter={**doc.frontmatter, "status": "edited-elsewhere"}, body=doc.body))
     canonical_before = readme.read_text(encoding="utf-8")
@@ -60,7 +60,7 @@ def test_stale_if_version_writes_conflict_file(tmp_path: Path) -> None:
 
     # Canonical preserved; a conflict file sits beside it.
     assert readme.read_text(encoding="utf-8") == canonical_before
-    conflicts = list((vault / "Projects" / "1-p").glob("README.conflict.*.md"))
+    conflicts = list((vault / "Projects" / "001-p").glob("README.conflict.*.md"))
     assert conflicts, "expected a conflict file"
 
 

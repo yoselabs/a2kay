@@ -128,6 +128,6 @@ def test_export_vault_snapshots_files(tmp_path: Path) -> None:
     run(entity.create(type_="project", id_="1", slug="p", frontmatter={"title": "P"}))
     out = run(admin.export_vault(dest=str(tmp_path / "snapshot")))
     assert out.files_copied >= 1
-    assert (tmp_path / "snapshot" / "Projects" / "1-p" / "README.md").exists()
+    assert (tmp_path / "snapshot" / "Projects" / "001-p" / "README.md").exists()
     # `.a2kay/` config is excluded from the export.
     assert not (tmp_path / "snapshot" / ".a2kay").exists()

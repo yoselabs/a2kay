@@ -56,7 +56,7 @@ def test_trusted_job_creates_validated_entity(tmp_path: Path) -> None:
     assert result.status == "success", result.error
     assert result.result["uri"].endswith("project/42")
     # The entity file was actually written through the validated path.
-    assert (layout.vault_root / "Projects" / "42-from-job" / "README.md").exists()
+    assert (layout.vault_root / "Projects" / "042-from-job" / "README.md").exists()
     # The run was recorded durably: a fresh store handle (a later serve process)
     # over the same file still sees the outcome.
     store = RunHistoryStore.open(layout.runs_db)

@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from jsonschema import Draft202012Validator
 
+from a2kay.core import file_pattern as fp
 from a2kay.core.field_schema import ALLOWED_TYPE_TOKENS
 from a2kay.core.schema import CARDINALITY_TOKENS
 
@@ -116,7 +117,26 @@ def validate_type_definition(raw: dict[str, Any]) -> list[str]:
         loc = ".".join(_error_path(err)) or "<root>"
         reasons.append(f"{loc}:{err.message}")
     reasons.extend(_reserved_field_reasons(raw))
+    reasons.extend(_position_reasons(raw))
     return reasons
+
+
+def _position_reasons(raw: dict[str, Any]) -> list[str]:
+    """A ``{n}`` needs a ``{parent_path}`` (ADR 0036).
+
+    ``{n}`` is a file's position among its siblings in one parent's folder. With no
+    parent there is no folder to count within, and the number would quietly become a
+    vault-wide counter — the id under another name.
+    """
+    pattern = raw.get("file_pattern")
+    if not isinstance(pattern, str):
+        return []
+    names = set(fp.placeholders(pattern))
+    if "n" in names and "parent_path" not in names:
+        return [
+            f"file_pattern:ordinal_without_parent — {{n}} is a position inside a parent's folder, and {pattern!r} has no {{parent_path}}"
+        ]
+    return []
 
 
 #: Frontmatter field names an entity type may not declare. ``body`` is the entity's one

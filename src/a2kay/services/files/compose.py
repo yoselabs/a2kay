@@ -82,7 +82,14 @@ class EntityComposer:
         base_body = template.body if template else ""
         merged_fm = {**base_fm, **frontmatter}
         merged_fm["type"] = type_
-        merged_fm["id"] = id_  # authoritative — overrides any template placeholder
+        # The id is written once (ADR 0036). A kind whose name has an `{id}` slot holds
+        # its id there, so frontmatter carries none — a template's `id:` line included,
+        # or the two copies would be free to drift (11 of 283 had, in the real vault).
+        # Any other kind's frontmatter is the only place its id exists.
+        if "id" in schema.placement.placeholders:
+            merged_fm.pop("id", None)
+        else:
+            merged_fm["id"] = id_  # authoritative — overrides any template placeholder
         # System-managed lifecycle timestamps (entity-crud): stamp on create. Respect an
         # incoming `created` (migration seeds real provenance from the source); `updated`
         # is always "now". These are authored only here + on update, never hand-edited.
@@ -97,6 +104,7 @@ class EntityComposer:
         # arguments (`parent`), which the caller never repeats in `frontmatter`.
         context: dict[str, Any] = {k: v for k, v in merged_fm.items() if not is_unresolved_placeholder(v)}
         context["slug"] = id_
+        context["id"] = id_  # a body can still say `# P{{ id }}` when frontmatter holds no id
         context["now"] = stamp
         context.update({k: v for k, v in params.items() if v is not None})
         merged_fm = {k: render(v, context) if isinstance(v, str) else v for k, v in merged_fm.items()}

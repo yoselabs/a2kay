@@ -37,7 +37,7 @@ from a2kay.routers import _base as verb
 from a2kay.routers._entity_helpers import EntityHelpers, reject_double_escaped
 from a2kay.services.audit_middleware import audited
 from a2kay.services.enrichers import DEFAULT_ENRICHERS, EnrichContext, run_enrichers
-from a2kay.services.entity_store import VaultEntityStore
+from a2kay.services.files.store import VaultEntityStore
 from a2kay.wire.models import (
     CreateResult,
     DeleteResult,

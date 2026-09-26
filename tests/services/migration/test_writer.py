@@ -48,7 +48,7 @@ def _count_notes(vault: Path) -> int:
 def test_fresh_vault_creates_all(tmp_path: Path) -> None:
     c = _components(tmp_path)
     m = _manifest(tmp_path, [_note_entry("a"), _note_entry("b"), _note_entry("c")])
-    report = run(write_manifest(m, c.entity_router, c.layout.vault_root))
+    report = run(write_manifest(m, c.entity_router, c.layout.vault_root, c.ontology.schemas))
     assert len(report.created) == 3
     assert report.updated == [] and report.skipped == []
     assert _count_notes(c.layout.vault_root) == 3
@@ -57,9 +57,9 @@ def test_fresh_vault_creates_all(tmp_path: Path) -> None:
 def test_second_run_creates_no_dupes(tmp_path: Path) -> None:
     c = _components(tmp_path)
     m = _manifest(tmp_path, [_note_entry("a"), _note_entry("b")])
-    run(write_manifest(m, c.entity_router, c.layout.vault_root))
+    run(write_manifest(m, c.entity_router, c.layout.vault_root, c.ontology.schemas))
     before = _count_notes(c.layout.vault_root)
-    report = run(write_manifest(m, c.entity_router, c.layout.vault_root))
+    report = run(write_manifest(m, c.entity_router, c.layout.vault_root, c.ontology.schemas))
     assert _count_notes(c.layout.vault_root) == before  # no new entities
     assert report.created == []
     assert len(report.skipped) == 2  # unchanged source_hash → skip
@@ -68,7 +68,7 @@ def test_second_run_creates_no_dupes(tmp_path: Path) -> None:
 def test_provenance_is_stamped(tmp_path: Path) -> None:
     c = _components(tmp_path)
     e = _note_entry("a")
-    run(write_manifest(_manifest(tmp_path, [e]), c.entity_router, c.layout.vault_root))
+    run(write_manifest(_manifest(tmp_path, [e]), c.entity_router, c.layout.vault_root, c.ontology.schemas))
     doc = frontmatter_io.read(c.layout.vault_root / "Notes" / "a.md")
     # `k_source` is the vault's name for this (migration-runbook D10). It was
     # stamped `source_path` until 2026-09-19, which no vault entity carried.
@@ -80,10 +80,10 @@ def test_provenance_is_stamped(tmp_path: Path) -> None:
 def test_edited_source_updates_in_place(tmp_path: Path) -> None:
     c = _components(tmp_path)
     m = _manifest(tmp_path, [_note_entry("a", body="first")])
-    run(write_manifest(m, c.entity_router, c.layout.vault_root))
+    run(write_manifest(m, c.entity_router, c.layout.vault_root, c.ontology.schemas))
     # New manifest for the same source_path, changed body+hash.
     m2 = _manifest(tmp_path / "r2", [_note_entry("a", body="second")])
-    report = run(write_manifest(m2, c.entity_router, c.layout.vault_root))
+    report = run(write_manifest(m2, c.entity_router, c.layout.vault_root, c.ontology.schemas))
     assert len(report.updated) == 1 and report.created == []
     assert _count_notes(c.layout.vault_root) == 1  # updated in place, no dupe
     doc = frontmatter_io.read(c.layout.vault_root / "Notes" / "a.md")
@@ -93,10 +93,10 @@ def test_edited_source_updates_in_place(tmp_path: Path) -> None:
 def test_all_skip_run_publishes_no_change(tmp_path: Path) -> None:
     c = _components(tmp_path)
     m = _manifest(tmp_path, [_note_entry("a")])
-    run(write_manifest(m, c.entity_router, c.layout.vault_root))
+    run(write_manifest(m, c.entity_router, c.layout.vault_root, c.ontology.schemas))
     seen: list = []
     c.events.subscribe(seen.append)
-    report = run(write_manifest(m, c.entity_router, c.layout.vault_root))
+    report = run(write_manifest(m, c.entity_router, c.layout.vault_root, c.ontology.schemas))
     assert report.skipped == ["Inbox/a.md"]
     assert seen == []  # no writes → no ChangeEvent
 
@@ -116,11 +116,11 @@ def test_resume_after_partial_failure(tmp_path: Path) -> None:
 
     c.entity_router.create = flaky_create
     with pytest.raises(RuntimeError):
-        run(write_manifest(m, c.entity_router, c.layout.vault_root))
+        run(write_manifest(m, c.entity_router, c.layout.vault_root, c.ontology.schemas))
     assert _count_notes(c.layout.vault_root) == 1  # only the first committed
 
     c.entity_router.create = real_create
-    report = run(write_manifest(m, c.entity_router, c.layout.vault_root))
+    report = run(write_manifest(m, c.entity_router, c.layout.vault_root, c.ontology.schemas))
     assert _count_notes(c.layout.vault_root) == 3  # resumed to completion
     assert len(report.skipped) == 1 and len(report.created) == 2
 
@@ -128,7 +128,7 @@ def test_resume_after_partial_failure(tmp_path: Path) -> None:
 def test_dry_run_writes_nothing(tmp_path: Path) -> None:
     c = _components(tmp_path)
     m = _manifest(tmp_path, [_note_entry("a"), _note_entry("b")])
-    report = run(write_manifest(m, c.entity_router, c.layout.vault_root, dry_run=True))
+    report = run(write_manifest(m, c.entity_router, c.layout.vault_root, c.ontology.schemas, dry_run=True))
     assert len(report.created) == 2
     assert _count_notes(c.layout.vault_root) == 0  # nothing written
 
@@ -136,8 +136,8 @@ def test_dry_run_writes_nothing(tmp_path: Path) -> None:
 def test_dry_run_after_real_run_is_all_skip(tmp_path: Path) -> None:
     c = _components(tmp_path)
     m = _manifest(tmp_path, [_note_entry("a"), _note_entry("b")])
-    run(write_manifest(m, c.entity_router, c.layout.vault_root))
-    report = run(write_manifest(m, c.entity_router, c.layout.vault_root, dry_run=True))
+    run(write_manifest(m, c.entity_router, c.layout.vault_root, c.ontology.schemas))
+    report = run(write_manifest(m, c.entity_router, c.layout.vault_root, c.ontology.schemas, dry_run=True))
     assert len(report.skipped) == 2 and report.created == [] and report.updated == []
 
 
@@ -148,7 +148,7 @@ def test_relations_wire_after_all_nodes_exist(tmp_path: Path) -> None:
     a.relations = [{"name": "see_also", "target": "Inbox/beta.md"}]
     b = _note_entry("beta")
     m = _manifest(tmp_path, [a, b])
-    report = run(write_manifest(m, c.entity_router, c.layout.vault_root))
+    report = run(write_manifest(m, c.entity_router, c.layout.vault_root, c.ontology.schemas))
     assert len(report.created) == 2
     # Both entities exist; the forward-referenced target resolved to a real uri.
     doc = frontmatter_io.read(c.layout.vault_root / "Notes" / "alpha.md")

@@ -209,7 +209,7 @@ def test_force_install_overwrites(tmp_path: Path) -> None:
     yml = layout.ontology_dir / "project.yml"
     yml.write_text("name: project\nfile_pattern: BAD\n", encoding="utf-8")
     install_bootstrap(layout, pack="k", force=True)
-    assert "Projects/{id}-{slug}/README.md" in yml.read_text(encoding="utf-8")
+    assert "Projects/{id:03}-{slug}/README.md" in yml.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("type_", _K_KINDS)

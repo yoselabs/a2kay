@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core import frontmatter_io
+from a2kay.core.schema import EntityType
 from a2kay.core.typed_errors import ValidationError
 from a2kay.services.migration.manifest import Manifest
 from a2kay.services.migration.provenance import build_index
@@ -49,7 +50,7 @@ def _seed_fanned_out(vault: Path, n: int) -> None:
 def test_build_index_reports_every_entity_for_a_source(tmp_path: Path) -> None:
     vault = tmp_path / "v"
     _seed_fanned_out(vault, 3)
-    index = build_index(vault)
+    index = build_index(vault, {"note": EntityType(name="note", file_pattern="Notes/{slug}.md")})
     assert sorted(index[_SOURCE]) == [
         "kay://entity/note/row0",
         "kay://entity/note/row1",
@@ -63,7 +64,7 @@ def test_the_writer_refuses_a_fanned_out_source_and_names_it(tmp_path: Path) -> 
     entry = _note_entry("row0", body="edited", src=_SOURCE)
 
     with pytest.raises(ValidationError) as exc:
-        run(write_manifest(_manifest(tmp_path, [entry]), c.entity_router, c.layout.vault_root))
+        run(write_manifest(_manifest(tmp_path, [entry]), c.entity_router, c.layout.vault_root, c.ontology.schemas))
 
     assert exc.value.details["reason"] == "ambiguous_source"
     assert exc.value.details["source"] == _SOURCE
@@ -75,7 +76,15 @@ def test_a_dry_run_refuses_it_too(tmp_path: Path) -> None:
     c = _components(tmp_path)
     _seed_fanned_out(c.layout.vault_root, 3)
     with pytest.raises(ValidationError):
-        run(write_manifest(_manifest(tmp_path, [_note_entry("row0", src=_SOURCE)]), c.entity_router, c.layout.vault_root, dry_run=True))
+        run(
+            write_manifest(
+                _manifest(tmp_path, [_note_entry("row0", src=_SOURCE)]),
+                c.entity_router,
+                c.layout.vault_root,
+                c.ontology.schemas,
+                dry_run=True,
+            )
+        )
 
 
 def test_nothing_is_written_when_a_source_is_ambiguous(tmp_path: Path) -> None:
@@ -85,7 +94,11 @@ def test_nothing_is_written_when_a_source_is_ambiguous(tmp_path: Path) -> None:
     before = (vault / "Notes" / "row0.md").read_text()
 
     with pytest.raises(ValidationError):
-        run(write_manifest(_manifest(tmp_path, [_note_entry("row0", body="edited", src=_SOURCE)]), c.entity_router, vault))
+        run(
+            write_manifest(
+                _manifest(tmp_path, [_note_entry("row0", body="edited", src=_SOURCE)]), c.entity_router, vault, c.ontology.schemas
+            )
+        )
 
     assert (vault / "Notes" / "row0.md").read_text() == before
 
@@ -95,9 +108,9 @@ def test_one_source_one_entity_still_upserts(tmp_path: Path) -> None:
     c = _components(tmp_path)
     vault = c.layout.vault_root
     entry = _note_entry("solo")
-    run(write_manifest(_manifest(tmp_path, [entry]), c.entity_router, vault))
+    run(write_manifest(_manifest(tmp_path, [entry]), c.entity_router, vault, c.ontology.schemas))
     again = _note_entry("solo", body="revised")
-    report = run(write_manifest(_manifest(tmp_path, [again]), c.entity_router, vault))
+    report = run(write_manifest(_manifest(tmp_path, [again]), c.entity_router, vault, c.ontology.schemas))
     assert report.counts["updated"] == 1
     assert "revised" in frontmatter_io.read(vault / "Notes" / "solo.md").body
 

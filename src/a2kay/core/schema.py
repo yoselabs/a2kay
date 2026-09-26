@@ -65,6 +65,7 @@ CheckName = Literal[
     "id_mismatch",
     "type_mismatch",
     "schema_shape_mismatch",
+    "duplicate_position",
 ]
 
 #: What a type's markdown body is FOR. a2kay's rows are markdown files —

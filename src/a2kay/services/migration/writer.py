@@ -19,8 +19,10 @@ from a2kay.core.typed_errors import ValidationError
 from a2kay.services.migration.provenance import build_index
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
+    from a2kay.core.schema import EntityType
     from a2kay.routers.entity import EntityRouter
     from a2kay.services.migration.manifest import Entry, Manifest
 
@@ -97,6 +99,7 @@ async def write_manifest(
     manifest: Manifest,
     entity_router: EntityRouter,
     vault: Path,
+    schemas: Mapping[str, EntityType],
     *,
     dry_run: bool = False,
 ) -> WriteReport:
@@ -106,7 +109,7 @@ async def write_manifest(
     propagates. Re-running skips the already-written entries (their ``source_hash``
     matches) and retries from the failure — the run is resumable off the same manifest.
     """
-    index = build_index(vault)
+    index = build_index(vault, schemas)
     report = WriteReport()
     resolved: dict[str, str | None] = {}  # source_path -> uri (existing or newly created)
     needs_relations: list[Entry] = []

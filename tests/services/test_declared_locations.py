@@ -11,7 +11,7 @@ import ast
 import re
 from pathlib import Path
 
-from a2kay.services.ontology_store import (
+from a2kay.services.files.placement import (
     PROFILE_KERNEL_FALLBACK,
     declared_path,
     inbox_dir_path,
@@ -22,7 +22,7 @@ from tests.conftest import build_vault
 SRC = Path(__file__).resolve().parents[2] / "src" / "a2kay"
 
 #: Modules that may name the default, because they ARE the default's one home.
-_SPELLING_OWNERS = {"services/ontology_store.py", "core/inbox.py"}
+_SPELLING_OWNERS = {"services/files/placement.py", "core/inbox.py"}
 
 
 def test_the_kernel_location_comes_from_the_ontology(tmp_path: Path) -> None:

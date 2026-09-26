@@ -147,12 +147,12 @@ def test_browse_excludes_other_types(tmp_path: Path) -> None:
     mcp, c = _resources(tmp_path)
     asyncio.run(c.entity_router.create(type_="note", id_="kept", slug="kept", body="a"))
     # Seed a person so a non-note entity exists; it must not appear in the note listing.
-    asyncio.run(c.entity_router.create(type_="person", id_="alice", slug="alice", frontmatter={"title": "Alice"}))
+    asyncio.run(c.entity_router.create(type_="person", id_="301", slug="alice", frontmatter={"title": "Alice"}))
 
     out = _read(mcp, "kay://entity/note")
     assert "kept" in out
     assert "alice" not in out
-    assert "kay://entity/person/alice" not in out
+    assert "kay://entity/person/301" not in out
 
 
 def test_browse_empty_type_lists_nothing(tmp_path: Path) -> None:

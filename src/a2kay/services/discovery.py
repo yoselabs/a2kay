@@ -21,7 +21,7 @@ from a2kay.core import uri as kay_uri
 from a2kay.core.inbox import unlinked_inbox_files
 from a2kay.core.schema import format_cardinality
 from a2kay.services import sync as sync_svc
-from a2kay.services.ontology_store import profile_kernel_path
+from a2kay.services.files.placement import profile_kernel_path
 from a2kay.wire.models import (
     ConstitutionSection,
     CopilotSection,
@@ -269,7 +269,7 @@ def profile_suggestion(
     current_kernel = frontmatter_io.read(kernel).body if has_kernel else None
 
     # Backlinks to the profile = the entities projecting the user's identity.
-    profile_uri = str(kay_uri.build("profile", "me"))
+    profile_uri = str(kay_uri.ref("profile", "me"))
     edges = graph.backlinks(profile_uri)
     identity_backlinks: list[ProfileBacklink] = []
     for edge in edges[:max_backlinks]:

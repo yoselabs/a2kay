@@ -16,11 +16,11 @@ from typing import TYPE_CHECKING, Any
 
 from duckdb_sidecar import connect
 
-from a2kay.core import frontmatter_io
 from a2kay.core.coerce import opt_str, str_seq
 from a2kay.core.typed_errors import SearchAssetMissingError
-from a2kay.core.uri import STATEMENT_TYPE
-from a2kay.services.graph_indexer import _entity_uri, _id_for, _identify_type, iter_indexable
+from a2kay.core.uri import STATEMENT_TYPE, URIError
+from a2kay.services.files.identity import identify
+from a2kay.services.files.walk import iter_indexable, read_document
 from a2kay.services.graph_statement_index import statement_specs
 from a2kay.services.search import embed
 from a2kay.services.search.chunk import chunk_markdown
@@ -148,12 +148,10 @@ class SearchStore:
         route through here), so an a2kay-written entity's statements are immediately
         searchable either way.
         """
-        path = vault / rel
-        try:
-            doc = frontmatter_io.read(path)
-        except Exception:  # noqa: BLE001
+        doc = read_document(vault, rel)
+        if doc is None:
             return []
-        node_uri, type_ = _resolve_node(rel, doc.frontmatter, path, schemas)
+        node_uri, type_ = _resolve_node(rel, doc.frontmatter, schemas)
         rows = [(node_uri, type_, rel, c.line, c.text) for c in chunk_markdown(doc.body)]
         if node_uri is not None:
             schema = schemas.get(type_) if type_ else None
@@ -263,10 +261,14 @@ def _frontmatter_chunk_rows(
     return rows
 
 
-def _resolve_node(rel: str, fm: dict[str, Any], path: Path, schemas: dict[str, EntityType]) -> tuple[str | None, str | None]:
-    """Entity ``node_uri`` + type for a path, or ``(None, None)`` for non-entity content."""
-    ident = _identify_type(rel, fm, schemas)
-    if ident is None:
+def _resolve_node(rel: str, fm: dict[str, Any], schemas: dict[str, EntityType]) -> tuple[str | None, str | None]:
+    """Entity ``node_uri`` + type for a path, or ``(None, None)`` for non-entity content.
+
+    Non-entity markdown is still searchable — its chunks carry no ``node_uri`` — so this
+    asks the file storage's rule directly rather than reading the file as an entity.
+    """
+    try:
+        found = identify(rel, fm, schemas)
+    except URIError:
         return None, None
-    type_, captures = ident
-    return _entity_uri(type_, _id_for(captures, fm, path)), type_
+    return (None, None) if found is None else (str(found.uri), found.type)

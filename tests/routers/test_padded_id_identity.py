@@ -2,7 +2,7 @@
 
 ADR 0032: "Numeric ids are padding-insensitive **everywhere**: node identity,
 ``[[kind/id]]`` / bare ``[[id]]`` resolution, and the mismatch check." The indexer
-honoured that (``graph_indexer._id_for`` canonicalizes); the entity router did not
+honoured that (the file storage's ``identify`` canonicalizes); the entity router did not
 (``_entity_helpers._uri`` built the URI from the raw value), so a padded id produced
 a ``CreateResult.uri`` naming a node the graph does not contain, and the graph half
 of ``create``'s id-collision guard could never fire.

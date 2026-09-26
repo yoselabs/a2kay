@@ -133,3 +133,16 @@ def test_the_compiled_pattern_is_reused_across_calls() -> None:
     assert info.currsize == 1, "one pattern, one compiled regex"
     assert info.misses == 1
     assert info.hits == 49
+
+
+def test_a_width_is_a_minimum_both_ways() -> None:
+    """`{id:03}` writes at least three digits, so it reads at least three: project 1000
+    must read back once the ids outgrow the width. Fewer digits still do not match —
+    that is what keeps a loose pattern like `{parent_path}/{n:04}-{slug}.md` from
+    claiming every `12-notes.md` in a project."""
+    pattern = "Projects/{id:03}-{slug}/README.md"
+    assert fp.resolve(pattern, {"id": 85, "slug": "acme"}) == "Projects/085-acme/README.md"
+    assert fp.resolve(pattern, {"id": 1000, "slug": "big"}) == "Projects/1000-big/README.md"
+    assert fp.reverse_match(pattern, "Projects/085-acme/README.md") == {"id": "085", "slug": "acme"}
+    assert fp.reverse_match(pattern, "Projects/1000-big/README.md") == {"id": "1000", "slug": "big"}
+    assert fp.reverse_match(pattern, "Projects/85-acme/README.md") is None

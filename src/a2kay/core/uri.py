@@ -11,6 +11,12 @@ from __future__ import annotations
 import hashlib
 import re
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, ClassVar
+
+from a2kay.core.typed_errors import A2KayError
+
+if TYPE_CHECKING:
+    from a2effect import ErrorKind
 
 SCHEME = "kay"
 
@@ -18,39 +24,69 @@ SCHEME = "kay"
 #: registered ontology kind — it has no file_pattern and is projected by the
 #: indexer, never authored.
 STATEMENT_TYPE = "statement"
-_URI_RE = re.compile(r"^kay://entity/(?P<type_>[a-z][a-z0-9_]*)/(?P<id>[A-Za-z0-9._-]+)$")
+_TYPE_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_URI_RE = re.compile(r"^kay://entity/(?P<type_>[^/]+)/(?P<id>[^/]*)$")
 
 
-class URIError(ValueError):
-    """Raised when a string is not a valid kay:// URI."""
+class URIError(A2KayError, ValueError):
+    """Raised when a type or id cannot form a kay:// address.
+
+    ``input``: the value came from a caller — a verb's ``type``/``id`` or a link's
+    anchor — so a bad one is the caller's mistake, not a bug. Still a ``ValueError``,
+    so a reader that skips unaddressable text keeps catching it.
+    """
+
+    kind: ClassVar[ErrorKind] = "input"
 
 
 @dataclass(frozen=True)
 class EntityURI:
+    """The address of one entity, canonical from the moment it exists (ADR 0032).
+
+    Construction checks both parts against the ``kay://`` grammar and canonicalizes the
+    id, so a padded ``085`` and a bare ``85`` are the same value and a malformed type is
+    refused where it enters. Five construction sites used to each remember
+    :func:`canonical_id` separately, and three did not.
+    """
+
     type: str
     id: str
+
+    def __post_init__(self) -> None:
+        if not _TYPE_RE.match(self.type):
+            msg = f"not a kay entity type: {self.type!r}"
+            raise URIError(msg)
+        canonical = canonical_id(self.id)
+        if not _ID_RE.match(canonical):
+            msg = f"not a kay entity id: {self.id!r}"
+            raise URIError(msg)
+        object.__setattr__(self, "id", canonical)
 
     def __str__(self) -> str:
         return f"{SCHEME}://entity/{self.type}/{self.id}"
 
 
 def ref(type_: str, id_: object) -> EntityURI:
-    """The canonical address of ``(type, id)`` — the one way to name an entity.
+    """The address of ``(type, id)`` for an id that may not be a string yet.
 
-    Canonicalizes the id on construction (ADR 0032), so a padded ``0042`` and a bare
-    ``42`` name the same entity from the moment the value enters a2kay. Four sites each
-    used to remember :func:`canonical_id` separately, and one of them did not: ``create``
-    built its result uri from the raw value, so a ``{n:04}`` type returned a uri naming a
-    node the graph did not contain — and the graph half of create's own id-collision
-    guard could therefore never fire.
+    Frontmatter ``id: 85`` parses as an ``int``; :class:`EntityURI` takes the string.
+    Canonicalizing and checking happen in the constructor either way.
     """
-    return EntityURI(type=type_, id=canonical_id(id_))
+    return EntityURI(type=type_, id=str(id_))
 
 
-def build(type_: str, id_: str) -> EntityURI:
-    """Construct an entity URI; raises ``URIError`` on bad inputs."""
-    candidate = f"{SCHEME}://entity/{type_}/{id_}"
-    return parse(candidate)
+def parse_anchor(text: str) -> EntityURI:
+    """The address a ``type/id`` link anchor names (``research/0152`` → research 152).
+
+    The anchor is the tail of the entity uri, so the same grammar decides: a bare id, an
+    uppercase type or an id with a second slash raises :class:`URIError`.
+    """
+    type_, sep, id_ = text.partition("/")
+    if not sep:
+        msg = f"not a type/id anchor: {text!r}"
+        raise URIError(msg)
+    return EntityURI(type=type_, id=id_)
 
 
 def statement_uri(subject_uri: str, content: str) -> str:
@@ -73,7 +109,7 @@ def parse(s: str) -> EntityURI:
     if not match:
         msg = f"not a kay entity URI: {s!r}"
         raise URIError(msg)
-    return EntityURI(type=match["type_"], id=match["id"])
+    return EntityURI(type=match["type_"], id=match["id"])  # checks both parts
 
 
 def canonical_id(raw: object) -> str:

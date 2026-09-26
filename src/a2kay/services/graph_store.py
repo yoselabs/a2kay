@@ -63,18 +63,13 @@ if TYPE_CHECKING:
 def _type_id_anchor_uri(link_text: str) -> str | None:
     """Return the ``kay://`` URI for a ``type/id`` anchor, or ``None``.
 
-    ``"research/152"`` → ``"kay://entity/research/152"``. Returns ``None`` when
-    ``link_text`` is not a valid ``type/id`` shape (no slash, an uppercase/invalid
-    type, or an id containing a slash), so bare ids and slash-bearing titles never
-    get misread as anchors — the ``kay://`` grammar (lowercase type, slash-free id)
-    does the validating. The id part is canonicalized, so ``research/0152`` and
-    ``research/152`` both bind to the same node (numeric ids are padding-insensitive).
+    ``"research/152"`` → ``"kay://entity/research/152"``. ``None`` when the text is not
+    an anchor (no slash, an uppercase type, a second slash), so bare ids and
+    slash-bearing titles are never misread as one; :func:`kay_uri.parse_anchor` holds
+    the grammar and canonicalizes the id.
     """
-    if "/" not in link_text:
-        return None
-    type_, _, id_ = link_text.partition("/")
     try:
-        return str(kay_uri.build(type_, canonical_id(id_)))
+        return str(kay_uri.parse_anchor(link_text))
     except kay_uri.URIError:
         return None
 

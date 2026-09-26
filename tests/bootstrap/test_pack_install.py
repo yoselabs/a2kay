@@ -78,11 +78,11 @@ def test_k_pack_layers_over_kernel(tmp_path: Path) -> None:
     assert kinds >= _K_ADDS
     store = OntologyStore(dir_=layout.ontology_dir)
     store.load()
-    # k overrides research/project with the Robin convention (required id, K paths).
-    assert store.get("research").file_pattern == "Researches/{id}-{slug}/readme.md"
-    assert store.get("project").file_pattern == "Projects/{id}-{slug}/README.md"
-    research_id = next(f for f in store.get("research").fields if f.name == "id")
-    assert research_id.required is True
+    # k overrides research/project with the Robin convention (padded numeric id, K paths).
+    assert store.get("research").file_pattern == "Researches/{id:03}-{slug}/readme.md"
+    assert store.get("project").file_pattern == "Projects/{id:03}-{slug}/README.md"
+    # The folder holds the id, so the numbered kind declares no frontmatter id field.
+    assert not any(f.name == "id" for f in store.get("research").fields)
 
 
 def test_kernel_kinds_declare_identity_conventions(tmp_path: Path) -> None:

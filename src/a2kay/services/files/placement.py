@@ -26,11 +26,16 @@ entity actually is.
 from __future__ import annotations
 
 import re
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any
 
+from a2kay.core import file_pattern as fp
+from a2kay.core.file_pattern import PatternError
+from a2kay.core.inbox import INBOX_DIR
 from a2kay.core.typed_errors import NotFoundError, ValidationError
+from a2kay.core.uri import EntityURI
 from a2kay.core.vault_placement import PARENT_PATH
-from a2kay.services.entity_reader import resolve_entity_path
+from a2kay.services.ontology_store import require_type
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -59,7 +64,16 @@ class EntityPlacement:
     # --- resolution -------------------------------------------------------
 
     def path_for(self, schema: EntityType, args: dict[str, Any]) -> Path:
-        return self._vault / schema.placement.path_for(args)
+        """The file an entity with ``args`` is written to.
+
+        A value the pattern cannot take — a word where ``{id:03}`` needs a number — is
+        the caller's input error, named, never a crash from the pattern engine.
+        """
+        try:
+            return self._vault / schema.placement.path_for(args)
+        except PatternError as exc:
+            msg = f"placement_arg_invalid: {schema.name} is placed at {schema.placement.pattern}; {exc}"
+            raise ValidationError(msg, details={"reason": "placement_arg_invalid", "type": schema.name}) from exc
 
     def existing_path(self, type_: str, id_: str) -> Path:
         """The on-disk file for ``(type, id)`` — graph node first, pattern as fallback.
@@ -120,7 +134,6 @@ class EntityPlacement:
         args: dict[str, Any] = {}
         if id_ is not None:
             args["id"] = id_
-            args.setdefault("n", id_)
         if slug is not None:
             args["slug"] = slug
         elif id_ is not None and "slug" in needed and not ({"id", "n"} & needed):
@@ -141,7 +154,33 @@ class EntityPlacement:
             if match:
                 args.setdefault("yyyy", match.group(1))
                 args.setdefault("mm", match.group(2))
+        if "n" in needed and "n" not in args:
+            args["n"] = self.next_position(schema, args)
         return args
+
+    # --- positions (ADR 0036) --------------------------------------------
+
+    def next_position(self, schema: EntityType, args: dict[str, Any]) -> int:
+        """The ``{n}`` a new file takes in its folder: the highest already there, plus one.
+
+        A position counts siblings in ONE folder, so decisions number from 1 in every
+        project; it is never the entity's id, which is minted vault-wide. The highest
+        rather than the count, so a deleted number is never reused and a link written
+        as "decision 3 of this project" never silently changes what it names.
+
+        ``args`` must already hold the placeholders ahead of ``{n}`` (``parent_path``):
+        they name the folder. A folder that does not exist yet has no siblings.
+        """
+        segments = schema.placement.pattern.split("/")
+        at = next(i for i, segment in enumerate(segments) if "n" in fp.placeholders(segment))
+        folder = self._vault / fp.resolve("/".join(segments[:at]), args) if at else self._vault
+        highest = 0
+        if folder.is_dir():
+            for entry in folder.iterdir():
+                captured = (fp.reverse_match(segments[at], entry.name) or {}).get("n")
+                if captured is not None:
+                    highest = max(highest, int(captured))
+        return highest + 1
 
     # --- minting ----------------------------------------------------------
 
@@ -195,4 +234,102 @@ class EntityPlacement:
                 src.unlink()
 
 
-__all__ = ["EntityPlacement"]
+# --- where a declared entity lives, when the index cannot be asked ---------
+
+
+#: The profile kernel's location when no ``profile`` type is registered.
+#:
+#: The kernel is ADR-0016 identity config that a vault has whether or not its pack
+#: declares a ``profile`` kind — the ``kernel`` pack does not. This is the ONE place that
+#: spelling exists; seven call sites used to carry their own copy, while the ``k`` pack's
+#: own ``profile.yml`` already declared ``file_pattern: Profile/me.md`` and was ignored.
+PROFILE_KERNEL_FALLBACK = "Profile/me.md"
+
+
+def declared_path(schemas: dict[str, EntityType], type_: str, *, id_: str) -> str | None:
+    """The vault-relative path an entity of ``type_`` with ``id_`` would occupy.
+
+    ``None`` when the type is not registered — which is a real state, not an error: a
+    vault built from the ``kernel`` pack has an identity kernel and no ``profile`` kind.
+    Callers pair this with the fallback constant above.
+
+    Asking the ontology is the whole point. The type's ``file_pattern`` is the single
+    declaration of where its entities live, and code that spells the path instead is a
+    second declaration that cannot be edited by the person who owns the first.
+    """
+    schema = schemas.get(type_)
+    if schema is None or "n" in schema.placement.placeholders:
+        # A `{n}` is a position among siblings (ADR 0036): it cannot be derived from an id.
+        return None
+    try:
+        return schema.placement.path_for({"id": id_, "slug": id_})
+    except PatternError:
+        return None  # an id this kind's pattern cannot place names no file
+
+
+def profile_kernel_path(schemas: dict[str, EntityType]) -> str:
+    """Where the identity kernel lives — declared if the ``profile`` kind is registered."""
+    return declared_path(schemas, "profile", id_="me") or PROFILE_KERNEL_FALLBACK
+
+
+def inbox_dir_path(schemas: dict[str, EntityType]) -> str:
+    """The directory adopted inbox files land in, from ``inbox_file``'s own pattern."""
+    declared = declared_path(schemas, "inbox_file", id_="x")
+    return str(PurePosixPath(declared).parent) if declared else INBOX_DIR
+
+
+# --- one file for (type, id): shared by the store's reads and the MCP resource ---
+#
+# `EntityStore.get` parses the file this names and the ``kay://entity/{type}/{id}``
+# resource returns it verbatim; one resolver keeps the two from drifting onto different
+# files (a2kay-mcp-resources).
+
+
+def resolve_entity_path(vault: Path, schemas: dict[str, EntityType], graph: GraphStore, type_: str, id_: str) -> Path:
+    """Resolve ``(type, id)`` to its file via the graph node, else by file pattern.
+
+    Raises ``UnknownTypeError`` for an unregistered type (with the registered
+    set) and ``NotFoundError`` for a registered type whose file is missing.
+    """
+    schema = require_type(schemas, type_)
+    node = graph.get_node(str(EntityURI(type=type_, id=id_)))  # canonical by construction
+    if node is not None and node.path is not None:
+        path = vault / node.path
+        if path.exists():
+            return path
+    if not schema.placement.needs_parent:
+        candidate = _guessed_path(vault, schema, id_)
+        if candidate is not None and candidate.exists():
+            return candidate
+    msg = f"not_found: {type_}/{id_}"
+    raise NotFoundError(msg)
+
+
+def _guessed_path(vault: Path, schema: EntityType, id_: str) -> Path | None:
+    """Where an unindexed entity would be if its pattern needs nothing but the id.
+
+    ``None`` when it cannot be guessed: a ``{n}`` is a position, not an id (ADR 0036),
+    and an id the pattern cannot take (a word under ``{id:03}``) names no file.
+    """
+    if "n" in schema.placement.placeholders:
+        return None
+    try:
+        return vault / schema.placement.path_for({"id": id_, "slug": id_})
+    except PatternError:
+        return None
+
+
+def read_entity_markdown(vault: Path, schemas: dict[str, EntityType], graph: GraphStore, type_: str, id_: str) -> str:
+    """Return the entity's canonical on-disk markdown (verbatim file content)."""
+    return resolve_entity_path(vault, schemas, graph, type_, id_).read_text(encoding="utf-8")
+
+
+__all__ = [
+    "PROFILE_KERNEL_FALLBACK",
+    "EntityPlacement",
+    "declared_path",
+    "inbox_dir_path",
+    "profile_kernel_path",
+    "read_entity_markdown",
+    "resolve_entity_path",
+]

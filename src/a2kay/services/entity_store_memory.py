@@ -28,13 +28,14 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, override
 
 from a2kay.core import version
+from a2kay.core.attachments import attachment_uri
 from a2kay.core.entity import Entity
 from a2kay.core.frontmatter_io import Document
 from a2kay.core.typed_errors import NotFoundError, ValidationError, VersionConflictError
 from a2kay.core.uri import ref as entity_ref
-from a2kay.services.entity_attachments import Attachment
-from a2kay.services.entity_compose import EntityComposer, now_iso
 from a2kay.services.entity_store import AttachmentBytes, AttachmentRef, CreateOutcome, MoveOutcome, SaveOutcome
+from a2kay.services.files.attachments import Attachment
+from a2kay.services.files.compose import EntityComposer, now_iso
 from a2kay.services.ontology_store import require_type
 
 if TYPE_CHECKING:
@@ -273,7 +274,7 @@ class MemoryEntityStore:
         return AttachmentRef(
             name=chosen,
             media_type=None,
-            uri=f"kay://attachment/{ref.type}/{ref.id}/{chosen}",
+            uri=attachment_uri(ref.type, ref.id, chosen),
             filename=chosen,
             size=len(data),
         )

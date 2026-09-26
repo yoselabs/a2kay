@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 from fastmcp.resources import ResourceContent
 
 from a2kay.services.audit_middleware import audited
-from a2kay.services.entity_reader import read_entity_markdown
+from a2kay.services.files.placement import read_entity_markdown
 from a2kay.services.ontology_store import require_type
 
 if TYPE_CHECKING:

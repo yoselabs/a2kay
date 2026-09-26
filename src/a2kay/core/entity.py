@@ -42,7 +42,7 @@ from typing import Annotated, Any
 from pydantic import BaseModel, ConfigDict, PlainValidator
 
 from a2kay.core.frontmatter_io import Document
-from a2kay.core.uri import EntityURI, canonical_id
+from a2kay.core.uri import EntityURI
 
 #: Frontmatter as parsed, handed through pydantic untouched.
 #:
@@ -84,7 +84,7 @@ class Entity(BaseModel):
     @property
     def ref(self) -> EntityURI:
         """This entity's ``(type, id)`` address, canonical per ADR 0032."""
-        return EntityURI(type=self.type, id=canonical_id(self.id))
+        return EntityURI(type=self.type, id=self.id)
 
     @classmethod
     def from_document(cls, type_: str, doc: Document, **fields: Any) -> Entity:

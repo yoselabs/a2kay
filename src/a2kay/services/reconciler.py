@@ -19,12 +19,13 @@ graph reflects the current vault.
 
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from a2kay.core import frontmatter_io, vault_paths, version
-from a2kay.services.ontology_store import profile_kernel_path
+from a2kay.core import version
+from a2kay.services.files.identity import type_of
+from a2kay.services.files.placement import profile_kernel_path
+from a2kay.services.files.walk import iter_indexable, read_document
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -34,8 +35,6 @@ if TYPE_CHECKING:
     from a2kay.core.schema import EntityType
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.indexes import IndexSet
-
-log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -55,9 +54,9 @@ class ReconcileReport:
         }
 
 
-def _identify(rel: str, schemas: dict[str, EntityType]) -> bool:
-    """True if ``rel`` matches any registered file_pattern."""
-    return any(s.placement.match(rel) is not None for s in schemas.values())
+def _placed(rel: str, schemas: dict[str, EntityType]) -> bool:
+    """True if a registered kind places a file at ``rel`` (by its path alone)."""
+    return type_of(rel, {}, schemas) is not None
 
 
 def scan(vault: Path, schemas: dict[str, EntityType], store: GraphStore) -> ReconcileReport:
@@ -68,19 +67,15 @@ def scan(vault: Path, schemas: dict[str, EntityType], store: GraphStore) -> Reco
     seen_paths: set[str] = set()
 
     identity_kernel = profile_kernel_path(schemas)
-    for path in vault.rglob("*.md"):
-        if not path.is_file():
-            continue
+    for path in iter_indexable(vault):
         rel = str(path.relative_to(vault))
-        if not vault_paths.is_indexable(rel):
-            continue
         seen_paths.add(rel)
 
-        if not _identify(rel, schemas):
+        if not _placed(rel, schemas):
             # The identity kernel (ADR 0016) is identity config read by
             # `admin.profile_get`, not browsable content. On a kernel-only vault
             # (no `profile` kind) it must not be flagged as an orphan; where the kind IS
-            # registered, `_identify` matches its declared pattern and this branch is
+            # registered, `_placed` matches its declared pattern and this branch is
             # never reached. Either way the location is asked for, never spelled.
             if rel == identity_kernel:
                 continue
@@ -91,12 +86,10 @@ def scan(vault: Path, schemas: dict[str, EntityType], store: GraphStore) -> Reco
         if node is None:
             report.created.append(rel)
             continue
-        try:
-            current = version.compute_version(frontmatter_io.read(path))
-        except Exception:  # noqa: BLE001 — non-conforming YAML is tolerated, not an error
-            log.debug("reconcile skipped %s", path, exc_info=True)
+        doc = read_document(vault, rel)  # non-conforming YAML is tolerated, not an error
+        if doc is None:
             continue
-        if node.content_hash != current:
+        if node.content_hash != version.compute_version(doc):
             report.modified.append(rel)
 
     for indexed_path in indexed_by_path:

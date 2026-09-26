@@ -88,8 +88,8 @@ def test_write_distilled_derives_sibling_from_the_entity_file_stem(tmp_path: Pat
 
     run(router.write_distilled(type_="project", id_="9", body="distilled project view"))
 
-    # project file is Projects/9-proj/README.md → overlay is README.distilled.md beside it.
-    overlay = layout.vault_root / "Projects" / "9-proj" / "README.distilled.md"
+    # project file is Projects/009-proj/README.md → overlay is README.distilled.md beside it.
+    overlay = layout.vault_root / "Projects" / "009-proj" / "README.distilled.md"
     assert overlay.exists()
     assert "distilled project view" in overlay.read_text(encoding="utf-8")
 

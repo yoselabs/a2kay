@@ -16,7 +16,7 @@ file_pattern), collisions raise; never silently win.
 from __future__ import annotations
 
 import io
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 from atomic_io import atomic_write_text
 from pydantic import ValidationError
@@ -25,7 +25,6 @@ from ruamel.yaml.error import YAMLError
 from yaml_merge import merge_into
 
 from a2kay.core.config_home import default_config_root
-from a2kay.core.inbox import INBOX_DIR
 from a2kay.core.meta_schema import validate_type_definition
 from a2kay.core.schema import EntityType, apply_conventions
 from a2kay.core.typed_errors import (
@@ -56,43 +55,6 @@ def require_type(schemas: dict[str, EntityType], type_: str) -> EntityType:
             details={"reason": "unknown_type", "type": type_, "registered": sorted(schemas)},
         )
     return schema
-
-
-#: The profile kernel's location when no ``profile`` type is registered.
-#:
-#: The kernel is ADR-0016 identity config that a vault has whether or not its pack
-#: declares a ``profile`` kind — the ``kernel`` pack does not. This is the ONE place that
-#: spelling exists; seven call sites used to carry their own copy, while the ``k`` pack's
-#: own ``profile.yml`` already declared ``file_pattern: Profile/me.md`` and was ignored.
-PROFILE_KERNEL_FALLBACK = "Profile/me.md"
-
-
-def declared_path(schemas: dict[str, EntityType], type_: str, *, id_: str) -> str | None:
-    """The vault-relative path an entity of ``type_`` with ``id_`` would occupy.
-
-    ``None`` when the type is not registered — which is a real state, not an error: a
-    vault built from the ``kernel`` pack has an identity kernel and no ``profile`` kind.
-    Callers pair this with the fallback constant above.
-
-    Asking the ontology is the whole point. The type's ``file_pattern`` is the single
-    declaration of where its entities live, and code that spells the path instead is a
-    second declaration that cannot be edited by the person who owns the first.
-    """
-    schema = schemas.get(type_)
-    if schema is None:
-        return None
-    return schema.placement.path_for({"id": id_, "n": id_, "slug": id_})
-
-
-def profile_kernel_path(schemas: dict[str, EntityType]) -> str:
-    """Where the identity kernel lives — declared if the ``profile`` kind is registered."""
-    return declared_path(schemas, "profile", id_="me") or PROFILE_KERNEL_FALLBACK
-
-
-def inbox_dir_path(schemas: dict[str, EntityType]) -> str:
-    """The directory adopted inbox files land in, from ``inbox_file``'s own pattern."""
-    declared = declared_path(schemas, "inbox_file", id_="x")
-    return str(PurePosixPath(declared).parent) if declared else INBOX_DIR
 
 
 def ontology_dir_for(instance: str, root: Path | None = None) -> Path:

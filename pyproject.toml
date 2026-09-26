@@ -519,19 +519,18 @@ source_modules = [
 forbidden_modules = ["a2kay.core.frontmatter_io"]
 allow_indirect_imports = true
 ignore_imports = [
-    # THE OWNER. `EntityStore`, its internals, and its second adapter are what this
-    # contract exists to funnel everything else through. Not an exemption — the
-    # destination. The memory adapter keeps entities as parsed `Document`s so that a
-    # comment-preservation test against it means the same thing as against disk.
-    "a2kay.services.entity_store -> a2kay.core.frontmatter_io",
-    "a2kay.services.entity_compose -> a2kay.core.frontmatter_io",
-    "a2kay.services.entity_attachments -> a2kay.core.frontmatter_io",
+    # THE OWNER. The file storage (`a2kay.services.files`, ADR 0036) and the entity
+    # store's second adapter are what this contract funnels everything else through.
+    # Not an exemption — the destination. `files.walk` is the one read every walker
+    # shares: the indexer, search, the reconciler and migration provenance take
+    # entities from it and no longer parse a file themselves. The memory adapter keeps
+    # entities as parsed `Document`s so that a comment-preservation test against it
+    # means the same thing as against disk.
+    "a2kay.services.files.store -> a2kay.core.frontmatter_io",
+    "a2kay.services.files.compose -> a2kay.core.frontmatter_io",
+    "a2kay.services.files.attachments -> a2kay.core.frontmatter_io",
+    "a2kay.services.files.walk -> a2kay.core.frontmatter_io",
     "a2kay.services.entity_store_memory -> a2kay.core.frontmatter_io",
-    # PERMANENT — walking files IS the job. An indexer that went through the store to
-    # read the vault would be asking the store to hand it back the files it is indexing.
-    "a2kay.services.graph_indexer -> a2kay.core.frontmatter_io",
-    "a2kay.services.search.index -> a2kay.core.frontmatter_io",
-    "a2kay.services.reconciler -> a2kay.core.frontmatter_io",
     # PERMANENT — not entities. The entity store covers entities and their templates;
     # ontology, feedback, inbox and config keep the owners they have, or the store
     # becomes file I/O re-wrapping file I/O. `meta.write_context_overlay` writes
@@ -545,14 +544,37 @@ ignore_imports = [
     # every indexable file for `resync_link_names` and reads the identity kernel, which is
     # config a vault has whether or not its pack registers a `profile` kind;
     # `discovery` reads the kernel plus the config tree; `adopt_inbox` sweeps the inbox
-    # directory; `migration.provenance` walks `iter_indexable`. None of them spells a
+    # directory. None of them spells a
     # location any more — `a2kay-641.4` moved those to the ontology — and a test greps
     # for regressions (`tests/services/test_declared_locations.py`).
     "a2kay.routers.admin -> a2kay.core.frontmatter_io",
     "a2kay.services.discovery -> a2kay.core.frontmatter_io",
     "a2kay.bootstrap.jobs.adopt_inbox -> a2kay.core.frontmatter_io",
-    "a2kay.services.migration.provenance -> a2kay.core.frontmatter_io",
 ]
+
+[[tool.importlinter.contracts]]
+# How an entity looks on disk is the file storage's rendering (ADR 0036). The pattern
+# engine that turns a kind's `file_pattern` into paths and back is read by the file
+# storage and by `core` itself (`vault_placement` wraps it, `meta_schema` refuses a `{n}`
+# with no parent) — nowhere else. Five modules used to answer "which entity is this
+# file?" for themselves, and they disagreed.
+name = "file layout has one reader: only the file storage imports the pattern engine"
+type = "forbidden"
+source_modules = [
+    "a2kay.app",
+    "a2kay.routers",
+    "a2kay.services",
+    "a2kay.wire",
+    "a2kay.bootstrap",
+    "a2kay.cli",
+    "a2kay.mcp",
+    "a2kay.owner",
+    "a2kay.serve",
+    "a2kay.jobsdk",
+]
+forbidden_modules = ["a2kay.core.file_pattern"]
+allow_indirect_imports = true
+ignore_imports = ["a2kay.services.files.placement -> a2kay.core.file_pattern"]
 
 [[tool.importlinter.contracts]]
 name = "spine isolation: core & routers never import the composition root (a2kay.app)"

@@ -33,7 +33,7 @@ from page_tsv import Page
 from rapidfuzz import fuzz, process
 
 from a2kay.core import cursor as cursor_codec
-from a2kay.core.uri import EntityURI, canonical_id
+from a2kay.core.uri import parse_anchor
 from a2kay.wire.models import EntitySummary
 
 if TYPE_CHECKING:
@@ -51,12 +51,11 @@ def ref_to_uri(ref: str | None) -> str | None:
 
     The id is canonicalized (padding-insensitive) so ``project/0136`` and ``project/136``
     both bind the same node. A ref lacking a ``type/id`` shape raises ``URIError`` from
-    :class:`EntityURI`, surfacing as an input error.
+    :func:`parse_anchor`, surfacing as an input error.
     """
     if ref is None:
         return None
-    type_, _, id_ = ref.partition("/")
-    return str(EntityURI(type=type_, id=canonical_id(id_)))
+    return str(parse_anchor(ref))
 
 
 class Retrieval:

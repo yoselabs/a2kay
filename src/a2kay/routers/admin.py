@@ -29,13 +29,13 @@ from a2kay.routers import _base as verb
 from a2kay.services import sync as sync_svc
 from a2kay.services.audit_middleware import audited
 from a2kay.services.feedback_store import FeedbackStore
-from a2kay.services.graph_indexer import iter_indexable
+from a2kay.services.files.placement import profile_kernel_path
+from a2kay.services.files.walk import iter_indexable
 from a2kay.services.indexes import IndexSet
 from a2kay.services.jobs import discover as discover_jobs
 from a2kay.services.jobs import run_job as run_job_svc
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.trust import TrustStore
-from a2kay.services.ontology_store import profile_kernel_path
 from a2kay.services.reconciler import reconcile as run_reconcile
 from a2kay.services.validation import GateViolation, write_baseline
 from a2kay.wire.models import (

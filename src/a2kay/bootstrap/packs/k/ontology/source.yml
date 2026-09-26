@@ -5,9 +5,6 @@ when_to_use: A citation used as evidence.
 shape: leaf
 default_strength: corroborated
 fields:
-  - name: id
-    type: string
-    required: true
   - name: title
     type: string
     required: true

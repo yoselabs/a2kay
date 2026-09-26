@@ -211,7 +211,7 @@ def test_move_is_id_preserving(tmp_path: Path) -> None:
     # Identity + location preserved; the entity is still addressable by the same id.
     assert (vault / "Projects" / "136-a2kay" / "README.md").exists()
     assert out.uri == "kay://entity/project/136"
-    assert run(router.read(type_="project", id_="136")).frontmatter["id"] == "136"
+    assert run(router.read(type_="project", id_="136")).id == "136"
     # MoveResult no longer carries referrer rewrites (the field is removed).
     assert not hasattr(out, "referrers_updated")
 
@@ -305,4 +305,4 @@ def test_an_empty_id_mints_exactly_as_an_absent_one(tmp_path: Path) -> None:
     empty = run(other.create(type_="project", id_="", slug="alpha", frontmatter={"title": "A"}))
 
     assert (empty.uri, empty.path) == (minted.uri, minted.path)
-    assert empty.path == "Projects/1-alpha/README.md"
+    assert empty.path == "Projects/001-alpha/README.md"

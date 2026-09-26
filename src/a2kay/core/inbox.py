@@ -30,7 +30,7 @@ UNLINKED = "unlinked"
 
 #: Where adopted inbox files land, as the `inbox_file` kind declares it
 #: (`Inbox/files/{slug}.md`). This module is `core` and cannot import a service, so it
-#: carries the declared default; `a2kay.services.ontology_store.inbox_dir_path` derives
+#: carries the declared default; `a2kay.services.files.placement.inbox_dir_path` derives
 #: the same answer from the kind's own `file_pattern` for callers that hold the schemas.
 #: One spelling, two readers — not two spellings.
 INBOX_DIR = "Inbox/files"

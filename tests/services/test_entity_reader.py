@@ -15,7 +15,7 @@ import pytest
 
 from a2kay.app import build_components
 from a2kay.core.typed_errors import NotFoundError, UnknownTypeError
-from a2kay.services.entity_reader import read_entity_markdown, resolve_entity_path
+from a2kay.services.files.placement import read_entity_markdown, resolve_entity_path
 
 if TYPE_CHECKING:
     from pathlib import Path
