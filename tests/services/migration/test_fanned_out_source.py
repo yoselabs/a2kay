@@ -21,12 +21,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from a2kay.cli.migration_writer import write_manifest
 from a2kay.core import frontmatter_io
 from a2kay.core.schema import EntityType
 from a2kay.core.typed_errors import ValidationError
 from a2kay.services.migration.manifest import Manifest
 from a2kay.services.migration.provenance import build_index
-from a2kay.services.migration.writer import write_manifest
 from tests._helpers import run
 from tests.services.migration.test_writer import _components, _manifest, _note_entry
 

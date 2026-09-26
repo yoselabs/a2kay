@@ -21,6 +21,8 @@ from typing import TYPE_CHECKING, Any
 from a2kay.services.jobs.runner import _child_env, execute_job_subprocess, resolve_trusted_record
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Collection
+
     from a2kay.core.layout import VaultLayout
     from a2kay.core.leases import LeaseRegistry
     from a2kay.services.jobs.runner import JobRunResult
@@ -33,9 +35,10 @@ _JOB_SCOPES = frozenset({"jobs"})
 class JobSpawner:
     """Spawns trusted jobs as loopback subprocesses under a per-run lease."""
 
-    def __init__(self, layout: VaultLayout, leases: LeaseRegistry) -> None:
+    def __init__(self, layout: VaultLayout, leases: LeaseRegistry, *, registered: Callable[[], Collection[str]] | None = None) -> None:
         self._layout = layout
         self._leases = leases
+        self._registered = registered
 
     def run(self, name: str, *, spoke_url: str, args: dict[str, Any] | None = None) -> JobRunResult:
         """Run job ``name`` looped back over the spoke at ``spoke_url``.
@@ -46,7 +49,8 @@ class JobSpawner:
         subprocess starts and revoked in ``finally``, so it never outlives the run
         regardless of outcome.
         """
-        record = resolve_trusted_record(self._layout, name)
+        registered = self._registered() if self._registered is not None else None
+        record = resolve_trusted_record(self._layout, name, registered=registered)
         token = self._leases.mint(scopes=_JOB_SCOPES, subject=f"job:{name}")
         try:
             env = _child_env(

@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.app import build_components
+from a2kay.cli.migration_writer import write_manifest
 from a2kay.core import frontmatter_io
 from a2kay.services.migration.manifest import Entry, Manifest, source_hash
-from a2kay.services.migration.writer import write_manifest
 from tests._helpers import run
 
 if TYPE_CHECKING:

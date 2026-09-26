@@ -477,19 +477,19 @@ layers = [
     "a2kay.wire",
     "a2kay.core",
 ]
-# Three edges survive, each named rather than silently allowed:
+# Two edges survive, each named rather than silently allowed:
 #
-#  1-2. `jobs.ctx` and `migration.writer` hold router CLASSES under `TYPE_CHECKING`.
-#       Both are facades over the verbs, sitting one package below the verbs they
-#       wrap. The honest fix is to move `services/jobs/ctx.py` above `routers`, which
-#       touches the job-facing surface — filed as its own change, not done here.
-#  3.   The jobsdk subprocess bridge (runner → jobsdk → app), already sanctioned by
+#  1.   `jobs.ctx` holds router CLASSES under `TYPE_CHECKING`. It is a facade over the
+#       verbs, sitting one package below the verbs it wraps. The honest fix is to move
+#       `services/jobs/ctx.py` above `routers`, which touches the job-facing surface —
+#       its own change. (The migration writer had the same edge until it moved to
+#       `cli/`, beside the other verb clients — ADR 0037's change.)
+#  2.   The jobsdk subprocess bridge (runner → jobsdk → app), already sanctioned by
 #       the spine-isolation contract below for the same reason.
 ignore_imports = [
     "a2kay.services.jobs.ctx -> a2kay.routers.entity",
     "a2kay.services.jobs.ctx -> a2kay.routers.graph",
     "a2kay.services.jobs.ctx -> a2kay.routers.meta",
-    "a2kay.services.migration.writer -> a2kay.routers.entity",
     "a2kay.jobsdk -> a2kay.app",
 ]
 
@@ -540,16 +540,13 @@ ignore_imports = [
     # PERMANENT — the pre-commit gate walks the paths it was handed and checks each
     # file's own content. Same shape as the indexer: the walk IS the job.
     "a2kay.services.validation -> a2kay.core.frontmatter_io",
-    # PERMANENT — walkers and sweeps, same shape as the indexer. `routers.admin` reads
-    # every indexable file for `resync_link_names` and reads the identity kernel, which is
-    # config a vault has whether or not its pack registers a `profile` kind;
-    # `discovery` reads the kernel plus the config tree; `adopt_inbox` sweeps the inbox
-    # directory. None of them spells a
+    # PERMANENT — `discovery` reads the kernel's derived overlay, the context overlay and
+    # the config tree, none of them entities. (`routers.admin` was here until a2kay-foc:
+    # its kernel and link-name writes go through the store. `adopt_inbox` was here until
+    # ADR 0037: it asks the index whether a drop was adopted.) It does not spell a
     # location any more — `a2kay-641.4` moved those to the ontology — and a test greps
     # for regressions (`tests/services/test_declared_locations.py`).
-    "a2kay.routers.admin -> a2kay.core.frontmatter_io",
     "a2kay.services.discovery -> a2kay.core.frontmatter_io",
-    "a2kay.bootstrap.jobs.adopt_inbox -> a2kay.core.frontmatter_io",
 ]
 
 [[tool.importlinter.contracts]]

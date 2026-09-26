@@ -138,7 +138,7 @@ class MetaRouter(verb.Router):
         if "constitution" in wanted:
             result.constitution = discovery.constitution_section(self._layout, detail=detail)
         if "inbox" in wanted:
-            result.inbox = discovery.inbox_section(self._layout, max_entities=cap)
+            result.inbox = discovery.inbox_section(self._layout, self._graph, self._ontology.schemas, max_entities=cap)
         if "verification" in wanted:
             result.verification = discovery.verification_section(self._graph, max_entities=cap, detail=detail)
         return result

@@ -16,6 +16,7 @@ file_pattern), collisions raise; never silently win.
 from __future__ import annotations
 
 import io
+from importlib.resources import files
 from pathlib import Path
 
 from atomic_io import atomic_write_text
@@ -32,6 +33,7 @@ from a2kay.core.typed_errors import (
     TemplateMissingError,
     UnknownTypeError,
 )
+from a2kay.core.typed_errors import ValidationError as A2KayValidationError
 
 _YAML = YAML(typ="rt")
 _YAML.preserve_quotes = True
@@ -55,6 +57,16 @@ def require_type(schemas: dict[str, EntityType], type_: str) -> EntityType:
             details={"reason": "unknown_type", "type": type_, "registered": sorted(schemas)},
         )
     return schema
+
+
+#: Kinds the engine itself names (ADR 0037). Packaged with a2kay, registered on every
+#: vault, overridable, never deletable. `statement` is not here: it is a derived node,
+#: never a file kind.
+CORE_KINDS: frozenset[str] = frozenset({"profile"})
+
+
+def _core_ontology_dir() -> Path:
+    return Path(str(files("a2kay.bootstrap"))) / "core" / "ontology"
 
 
 def ontology_dir_for(instance: str, root: Path | None = None) -> Path:
@@ -97,36 +109,45 @@ class OntologyStore:
     # --- IO ---------------------------------------------------------------
 
     def load(self) -> None:
-        """Populate from `<dir>/*.yml`. Missing dir → empty registry.
+        """Populate from `<dir>/*.yml`, then add every core kind the vault did not define.
 
         A vault type that violates the meta-schema is still loaded (best-effort) but
         recorded in :meth:`load_findings` rather than silently accepted (Change 2 D-3).
+
+        Core kinds (ADR 0037) are the ones the engine itself names. They register whether
+        or not the vault's pack installed them, and a vault definition of one wins — so a
+        vault can move its kernel, but can never be without one.
         """
         self._schemas.clear()
         self._load_findings.clear()
-        if not self._dir.exists():
+        if self._dir.exists():
+            for path in sorted(self._dir.glob("*.yml")):
+                self._load_file(path)
+        for path in sorted(_core_ontology_dir().glob("*.yml")):
+            if path.stem not in self._schemas:
+                self._load_file(path)
+
+    def _load_file(self, path: Path) -> None:
+        # A YAML syntax error used to escape here and take the whole ontology with it —
+        # every type in the directory unloadable because one file had a bad indent. It is
+        # a finding about that file, like any other.
+        raw = self._read_document(path)
+        if not isinstance(raw, dict):
+            if raw is not None or not path.read_text(encoding="utf-8").strip():
+                return
+            self._load_findings.append(f"{path.stem}:unparsable")
             return
-        for path in sorted(self._dir.glob("*.yml")):
-            # A YAML syntax error used to escape here and take the whole ontology
-            # with it — every type in the directory unloadable because one file had
-            # a bad indent. It is a finding about that file, like any other.
-            raw = self._read_document(path)
-            if not isinstance(raw, dict):
-                if raw is not None or not path.read_text(encoding="utf-8").strip():
-                    continue
-                self._load_findings.append(f"{path.stem}:unparsable")
-                continue
-            for reason in validate_type_definition(raw):
-                self._load_findings.append(f"{raw.get('name', path.stem)}:{reason}")
-            try:
-                schema = apply_conventions(EntityType.model_validate(raw))
-            except ValidationError as exc:
-                # One unreadable file must not take the whole ontology down with it —
-                # the same totality the frontmatter readers keep (AGENTS.md §2). It
-                # becomes a finding, next to the meta-schema's, and the walk continues.
-                self._load_findings.append(f"{raw.get('name', path.stem)}:unreadable:{exc.error_count()} error(s)")
-                continue
-            self._schemas[schema.name] = schema
+        for reason in validate_type_definition(raw):
+            self._load_findings.append(f"{raw.get('name', path.stem)}:{reason}")
+        try:
+            schema = apply_conventions(EntityType.model_validate(raw))
+        except ValidationError as exc:
+            # One unreadable file must not take the whole ontology down with it — the same
+            # totality the frontmatter readers keep (AGENTS.md §2). It becomes a finding,
+            # next to the meta-schema's, and the walk continues.
+            self._load_findings.append(f"{raw.get('name', path.stem)}:unreadable:{exc.error_count()} error(s)")
+            return
+        self._schemas[schema.name] = schema
 
     def load_findings(self) -> list[str]:
         """Meta-schema violations found during the last :meth:`load` (empty when clean)."""
@@ -176,6 +197,9 @@ class OntologyStore:
 
     def delete(self, type_: str) -> None:
         require_type(self._schemas, type_)
+        if type_ in CORE_KINDS:
+            msg = f"core_kind: {type_} is a kind a2kay itself depends on; override its definition, never delete it"
+            raise A2KayValidationError(msg, details={"reason": "core_kind", "type": type_})
         del self._schemas[type_]
         target = self._dir / f"{type_}.yml"
         if target.exists():

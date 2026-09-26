@@ -17,34 +17,35 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any
 
-from a2kay.core.inbox import unlinked_inbox_files
 from a2kay.core.write_guard import WriteGuard
 from a2kay.routers.graph import GraphRouter
 from a2kay.routers.meta import MetaRouter
+from a2kay.services.files.dropped import unlinked_drops
 from a2kay.services.validation import ValidationService
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.layout import VaultLayout
+    from tests.conftest import Vault
 
 
 class _World:
-    def __init__(self, layout: VaultLayout, meta: MetaRouter, graph_router: GraphRouter) -> None:
-        self.layout = layout
+    def __init__(self, v: Vault, meta: MetaRouter, graph_router: GraphRouter) -> None:
+        self.v = v
+        self.layout = v.layout
         self.meta = meta
         self.graph_router = graph_router
 
     def add_inbox_file(
         self, slug: str, *, title: str, status: str = "unlinked", adopted_at: str, media_type: str, origin_path: str | None = None
     ) -> Path:
-        p = self.layout.vault_root / "Inbox" / "files" / f"{slug}.md"
+        p = self.layout.vault_root / "Drops" / f"{slug}.md"
         p.parent.mkdir(parents=True, exist_ok=True)
         origin_line = f"origin_path: '{origin_path}'\n" if origin_path is not None else ""
         p.write_text(
             "---\n"
-            "type: inbox_file\n"
+            "type: dropped_file\n"
             f"id: {slug}\n"
             f'title: "{title}"\n'
             f"status: {status}\n"
@@ -58,6 +59,7 @@ class _World:
             "---\n",
             encoding="utf-8",
         )
+        self.v.reindex()  # the index enumerates unlinked drops; a hand-written one needs it
         return p
 
     def intro_inbox(self) -> Any:
@@ -74,7 +76,7 @@ def _world(tmp_path: Path) -> _World:
     validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
     meta = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_guard=WriteGuard())
     graph_router = GraphRouter(graph=graph, validation=validation, vault=layout.vault_root)
-    return _World(layout, meta, graph_router)
+    return _World(v, meta, graph_router)
 
 
 # --- the shared scan ---------------------------------------------------------
@@ -83,7 +85,7 @@ def _world(tmp_path: Path) -> _World:
 def test_no_inbox_directory_is_not_an_error(tmp_path: Path) -> None:
     """The normal state for a vault whose owner never configured a drop folder."""
     w = _world(tmp_path)
-    assert unlinked_inbox_files(w.layout.vault_root) == []
+    assert unlinked_drops(w.layout.vault_root, w.v.graph, w.v.ontology.schemas) == []
     assert w.intro_inbox().total == 0
     _report, findings = w.findings()
     assert findings == []
@@ -103,7 +105,7 @@ def test_intro_lists_the_unlinked_files(tmp_path: Path) -> None:
     assert section.shown == 3
     assert [f.title for f in section.files] == ["KDL-panel.pdf", "IMG_01.png", "genome.vcf"], "oldest adoption first"
     assert [f.media_type for f in section.files] == ["application/pdf", "image/png", "text/plain"]
-    assert section.files[0].path == "Inbox/files/aaa-panel.md"
+    assert section.files[0].path == "Drops/aaa-panel.md"
 
 
 def test_intro_pairs_each_file_with_its_origin_path(tmp_path: Path) -> None:
@@ -164,7 +166,7 @@ def test_validate_vault_reports_one_finding_per_unlinked_file(tmp_path: Path) ->
 
     report, findings = w.findings()
     assert len(findings) == 2
-    assert {f.type for f in findings} == {"inbox_file"}
+    assert {f.type for f in findings} == {"dropped_file"}
     assert {f.severity for f in findings} == {"info"}, "a pending decision, not a vault defect"
     assert "a.pdf" in findings[0].reason
     # The summary auto-derives from row.check, so the new check needed no summary code.
@@ -178,6 +180,16 @@ def test_validate_vault_stops_reporting_a_triaged_file(tmp_path: Path) -> None:
     assert len(findings) == 1
 
     p.write_text(p.read_text(encoding="utf-8").replace("status: unlinked", "status: linked"), encoding="utf-8")
+    w.v.reindex()  # an out-of-band edit reaches the index through the watcher; the nag reads the index
     report, findings = w.findings()
     assert findings == []
     assert "unlinked_inbox" not in report.summary
+
+
+def test_no_dropped_file_kind_means_no_nag(tmp_path: Path) -> None:
+    """The drop folder is optional (ADR 0037): a vault without the kind reports nothing,
+    even if a file of that type is lying around."""
+    w = _world(tmp_path)
+    w.add_inbox_file("aaa", title="a.pdf", adopted_at="2026-07-20T10:00:00+00:00", media_type="application/pdf")
+    w.v.ontology.delete("dropped_file")  # a vault whose pack has no drop kind
+    assert unlinked_drops(w.layout.vault_root, w.v.graph, w.v.ontology.schemas) == []

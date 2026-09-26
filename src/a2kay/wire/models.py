@@ -360,6 +360,9 @@ class ExportResult(BaseModel):
 class ResyncNamesResult(BaseModel):
     links_updated: int
     files_changed: int
+    #: Markdown with stale link names that no kind places — left alone, because there is
+    #: no store to write it through (ADR 0037).
+    skipped_non_entity: int = 0
 
 
 # --- jobs (admin.* job verbs) -----------------------------------------------
@@ -372,6 +375,9 @@ class JobSummary(BaseModel):
     schedule: str | None = None
     triggers: list[str] = []
     needs: list[str] = []
+    #: Kinds the job declares that this vault does not register; the job will not run
+    #: until they are (ADR 0037).
+    missing_kinds: list[str] = []
     llm_model: str | None = None
     timeout_seconds: int = 300
 

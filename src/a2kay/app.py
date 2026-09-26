@@ -204,7 +204,9 @@ def build_components(
             # (surface-hardening D5/D6) — first-party only, never vault-supplied.
             enrichers=DEFAULT_ENRICHERS,
         )
-        graph_router = GraphRouter(graph=graph, validation=validation, vault=layout.vault_root, retrieval=retrieval)
+        graph_router = GraphRouter(
+            graph=graph, validation=validation, vault=layout.vault_root, retrieval=retrieval, jobs_dir=layout.jobs_dir
+        )
         admin_router = AdminRouter(
             layout=layout,
             ontology=ontology_store,
@@ -214,6 +216,7 @@ def build_components(
             events=events,
             write_guard=write_guard,
             validation=validation,
+            store=entity_store,
         )
         # Feedback sink (feedback-loop): reads a recent window of the audit log at write
         # time and persists indexer-skipped markdown under `.a2kay/feedback/`.

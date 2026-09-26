@@ -12,8 +12,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from a2kay.services.jobs.manifest import missing_kinds
+
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Collection, Iterable
 
     from a2kay.core.events import ChangeEvent
     from a2kay.services.jobs.manifest import JobRecord
@@ -34,11 +36,17 @@ def trigger_matches(trigger: str, event: ChangeEvent) -> bool:
     return type_ok and op_ok
 
 
-def jobs_for_event(records: Iterable[JobRecord], event: ChangeEvent) -> list[str]:
-    """Names of valid jobs with at least one trigger matching ``event``."""
+def jobs_for_event(records: Iterable[JobRecord], event: ChangeEvent, *, registered: Collection[str] | None = None) -> list[str]:
+    """Names of valid jobs with at least one trigger matching ``event``.
+
+    With ``registered`` (the vault's kinds), a job declaring a kind the vault lacks is
+    left out (ADR 0037); ``None`` skips that check.
+    """
     fired: list[str] = []
     for record in records:
         if not record.valid or record.meta is None:
+            continue
+        if registered is not None and missing_kinds(record.meta, registered):
             continue
         if any(trigger_matches(t, event) for t in record.meta.triggers):
             fired.append(record.meta.name)

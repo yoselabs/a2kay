@@ -116,9 +116,9 @@ def test_an_entity_with_an_evidence_strength_is_matched(tmp_path: Path) -> None:
 
 
 def test_an_entity_carrying_an_attachment_is_matched(tmp_path: Path) -> None:
-    """The drop-folder case: an inbox_file has no `strength`, only bytes.
+    """The drop-folder case: an dropped_file has no `strength`, only bytes.
 
-    This is why the filter cannot key on `projection_status` — `inbox_file` does not
+    This is why the filter cannot key on `projection_status` — `dropped_file` does not
     project, so that check would skip the very entities the feature exists for.
     """
     w = _world(tmp_path)

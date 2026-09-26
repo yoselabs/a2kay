@@ -33,10 +33,12 @@ _KERNEL_KINDS = {
     "register_item",
     "journal",
     "stage",
-    "inbox_file",
+    "dropped_file",
     "call",
 }
-_K_ADDS = {"scoping_doc", "profile", "company"}
+_K_ADDS = {"scoping_doc", "company"}
+#: Installed on every vault whatever the pack (ADR 0037).
+_CORE = {"profile"}
 
 
 def _layout(tmp_path: Path, instance: str = "kay-test") -> VaultLayout:
@@ -53,8 +55,8 @@ def test_default_pack_is_kernel_only(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     install_bootstrap(layout)
     kinds = _installed_kinds(layout)
-    assert kinds == _KERNEL_KINDS
-    assert _K_ADDS.isdisjoint(kinds), "kernel must not ship scoping_doc/profile/company"
+    assert kinds == _KERNEL_KINDS | _CORE
+    assert _K_ADDS.isdisjoint(kinds), "kernel must not ship scoping_doc/company"
 
 
 def test_kernel_project_and_research_are_slug_soft(tmp_path: Path) -> None:
@@ -108,15 +110,16 @@ def test_company_declares_enrichment_fields(tmp_path: Path) -> None:
     assert {"aliases", "legal_name", "website"} <= person
 
 
-def test_clean_slate_installs_zero_kinds(tmp_path: Path) -> None:
+def test_clean_slate_installs_only_the_core_kinds(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     result = install_bootstrap(layout, pack="none")
-    assert result == {"copied": [], "skipped": []}
-    assert list(layout.ontology_dir.glob("*.yml")) == []
-    # The vault still loads an empty ontology store (a power user builds via register).
+    assert result == {"copied": ["ontology/profile.yml", "templates/profile.md"], "skipped": []}
+    assert {p.stem for p in layout.ontology_dir.glob("*.yml")} == _CORE
+    # No pack jobs either: a power user builds the rest via register.
+    assert list(layout.jobs_dir.glob("*.py")) == []
     store = OntologyStore(dir_=layout.ontology_dir)
     store.load()
-    assert store.names() == []
+    assert set(store.names()) == _CORE
 
 
 def test_preexisting_user_file_not_clobbered(tmp_path: Path) -> None:

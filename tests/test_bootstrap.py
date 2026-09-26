@@ -22,7 +22,7 @@ from a2kay.services.ontology_store import OntologyStore
 if TYPE_CHECKING:
     from pathlib import Path
 
-_K_KINDS = pack_kinds("k")  # kernel + k additions — "today's kind set" + company
+_K_KINDS = [*pack_kinds("k"), "profile"]  # kernel + k additions + the core kind (ADR 0037)
 
 
 def _layout(tmp_path: Path, instance: str = "kay-test") -> VaultLayout:

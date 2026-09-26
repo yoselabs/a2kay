@@ -46,6 +46,7 @@ if TYPE_CHECKING:
 
 __a2kay_job__: dict[str, Any] = {
     "name": "extract-shared-sources",
+    "kinds": ["source"],
     "triggers": [],
     "timeout_seconds": 900,
 }

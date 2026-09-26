@@ -25,10 +25,12 @@ from typing import TYPE_CHECKING, Any
 from a2kay.core.typed_errors import JobError, TrustRequiredError, ValidationError
 from a2kay.jobsdk import RESULT_MARKER
 from a2kay.services.jobs.history import RunHistoryStore
-from a2kay.services.jobs.manifest import JobRecord, discover
+from a2kay.services.jobs.manifest import JobRecord, discover, missing_kinds
 from a2kay.services.jobs.trust import TrustStore
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from a2kay.core.layout import VaultLayout
 
 # Args cap: the serialized JSON object handed to a job over stdin (D-1). 64 KiB is
@@ -63,8 +65,11 @@ def _find(layout: VaultLayout, name: str) -> JobRecord:
     raise JobError(msg, retryable=False, hint="see `a2kay admin list_jobs`")
 
 
-def resolve_trusted_record(layout: VaultLayout, name: str) -> JobRecord:
+def resolve_trusted_record(layout: VaultLayout, name: str, *, registered: Collection[str] | None = None) -> JobRecord:
     """Refuse untrusted vaults, then resolve a valid job record by name.
+
+    With ``registered`` (the vault's kinds), a job declaring a kind the vault lacks is
+    refused before anything spawns (ADR 0037); ``None`` skips that check.
 
     Shared by ``run_job`` (in-process) and the in-serve ``JobSpawner`` (loopback)
     so both gate on trust *before* spawning and validate the record identically.
@@ -81,6 +86,10 @@ def resolve_trusted_record(layout: VaultLayout, name: str) -> JobRecord:
     if not record.valid or record.meta is None:
         msg = f"job invalid: {record.reason}"
         raise JobError(msg, retryable=False)
+    missing = missing_kinds(record.meta, registered) if registered is not None else ()
+    if missing:
+        msg = f"job_kinds_missing: {record.meta.name} needs {', '.join(missing)}, which this vault does not register"
+        raise ValidationError(msg, details={"reason": "job_kinds_missing", "job": record.meta.name, "missing": list(missing)})
     return record
 
 
@@ -211,15 +220,17 @@ def run_job(
     args: dict[str, Any] | None = None,
     env_overrides: dict[str, str] | None = None,
     history: RunHistoryStore | None = None,
+    registered: Collection[str] | None = None,
 ) -> JobRunResult:
     """Run a trusted job by name, enforcing its timeout. Refuses untrusted vaults.
 
     Records the outcome to ``history`` if given (the caller's shared single-writer
     handle), else opens its own handle on ``layout.runs_db`` for the standalone
     path. Passing the shared handle avoids two read-write DuckDB connections to
-    the same file in one process.
+    the same file in one process. ``registered`` is the vault's kinds, for the
+    missing-kind refusal (ADR 0037).
     """
-    record = resolve_trusted_record(layout, name)
+    record = resolve_trusted_record(layout, name, registered=registered)
     env = _child_env(layout, env_overrides)
 
     started_at = datetime.now(UTC)

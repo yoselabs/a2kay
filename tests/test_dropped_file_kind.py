@@ -1,6 +1,6 @@
-"""The `inbox_file` quarantine kind (attachment-inbox, design D7).
+"""The `dropped_file` quarantine kind (attachment-inbox, design D7).
 
-An adopted drop-directory file lands as an `inbox_file` with `status: unlinked` —
+An adopted drop-directory file lands as a `dropped_file` with `status: unlinked` —
 a holding pen, never an evidence kind and never auto-linked to a real entity. It
 carries no `projection` block on purpose: an adopted file is not yet *known* to be
 a projecting artifact, and the user's triage is what decides that.
@@ -31,14 +31,14 @@ def _ontology(tmp_path: Path, *, pack: str) -> OntologyStore:
     return store
 
 
-def test_inbox_file_kind_is_registered_by_the_kernel_pack(tmp_path: Path) -> None:
-    schema = _ontology(tmp_path, pack="kernel").schemas["inbox_file"]
+def test_dropped_file_kind_is_registered_by_the_kernel_pack(tmp_path: Path) -> None:
+    schema = _ontology(tmp_path, pack="kernel").schemas["dropped_file"]
     assert schema.shape == "leaf", "leaf, so the adopted bytes land in a sibling {stem}.attachments/"
     assert schema.projection is None, "a quarantined file is not yet known to be projecting"
 
 
-def test_inbox_file_declares_the_quarantine_fields(tmp_path: Path) -> None:
-    schema = _ontology(tmp_path, pack="kernel").schemas["inbox_file"]
+def test_dropped_file_declares_the_quarantine_fields(tmp_path: Path) -> None:
+    schema = _ontology(tmp_path, pack="kernel").schemas["dropped_file"]
     fields = {f.name: f for f in schema.fields}
     for name in ("title", "status", "sha256", "origin_path", "adopted_at"):
         assert name in fields, f"missing {name}"
@@ -50,4 +50,4 @@ def test_inbox_file_declares_the_quarantine_fields(tmp_path: Path) -> None:
 
 def test_the_k_pack_inherits_the_kind(tmp_path: Path) -> None:
     """`k` extends `kernel`, so kernel placement covers both packs."""
-    assert "inbox_file" in _ontology(tmp_path, pack="k").schemas
+    assert "dropped_file" in _ontology(tmp_path, pack="k").schemas

@@ -26,12 +26,10 @@ entity actually is.
 from __future__ import annotations
 
 import re
-from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core import file_pattern as fp
 from a2kay.core.file_pattern import PatternError
-from a2kay.core.inbox import INBOX_DIR
 from a2kay.core.typed_errors import NotFoundError, ValidationError
 from a2kay.core.uri import EntityURI
 from a2kay.core.vault_placement import PARENT_PATH
@@ -237,21 +235,11 @@ class EntityPlacement:
 # --- where a declared entity lives, when the index cannot be asked ---------
 
 
-#: The profile kernel's location when no ``profile`` type is registered.
-#:
-#: The kernel is ADR-0016 identity config that a vault has whether or not its pack
-#: declares a ``profile`` kind — the ``kernel`` pack does not. This is the ONE place that
-#: spelling exists; seven call sites used to carry their own copy, while the ``k`` pack's
-#: own ``profile.yml`` already declared ``file_pattern: Profile/me.md`` and was ignored.
-PROFILE_KERNEL_FALLBACK = "Profile/me.md"
-
-
 def declared_path(schemas: dict[str, EntityType], type_: str, *, id_: str) -> str | None:
     """The vault-relative path an entity of ``type_`` with ``id_`` would occupy.
 
-    ``None`` when the type is not registered — which is a real state, not an error: a
-    vault built from the ``kernel`` pack has an identity kernel and no ``profile`` kind.
-    Callers pair this with the fallback constant above.
+    ``None`` when the type is not registered, or when its path cannot be derived from an
+    id alone (a ``{n}`` position, or an id the pattern cannot take).
 
     Asking the ontology is the whole point. The type's ``file_pattern`` is the single
     declaration of where its entities live, and code that spells the path instead is a
@@ -268,14 +256,18 @@ def declared_path(schemas: dict[str, EntityType], type_: str, *, id_: str) -> st
 
 
 def profile_kernel_path(schemas: dict[str, EntityType]) -> str:
-    """Where the identity kernel lives — declared if the ``profile`` kind is registered."""
-    return declared_path(schemas, "profile", id_="me") or PROFILE_KERNEL_FALLBACK
+    """Where the identity kernel lives, as the ``profile`` kind places it.
 
-
-def inbox_dir_path(schemas: dict[str, EntityType]) -> str:
-    """The directory adopted inbox files land in, from ``inbox_file``'s own pattern."""
-    declared = declared_path(schemas, "inbox_file", id_="x")
-    return str(PurePosixPath(declared).parent) if declared else INBOX_DIR
+    ``profile`` is a core kind (ADR 0037), registered on every vault, so there is no
+    fallback: a vault may move its kernel, never lose the kind. An unloaded ontology is
+    the one way to reach the raise, and it is a bug.
+    """
+    placed = declared_path(schemas, "profile", id_="me")
+    if placed is None:
+        require_type(schemas, "profile")
+        msg = "profile_kernel_unplaceable: the profile kind's file_pattern cannot place id 'me'"
+        raise ValidationError(msg, details={"reason": "profile_kernel_unplaceable"})
+    return placed
 
 
 # --- one file for (type, id): shared by the store's reads and the MCP resource ---
@@ -325,10 +317,8 @@ def read_entity_markdown(vault: Path, schemas: dict[str, EntityType], graph: Gra
 
 
 __all__ = [
-    "PROFILE_KERNEL_FALLBACK",
     "EntityPlacement",
     "declared_path",
-    "inbox_dir_path",
     "profile_kernel_path",
     "read_entity_markdown",
     "resolve_entity_path",

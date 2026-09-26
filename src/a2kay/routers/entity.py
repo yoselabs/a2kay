@@ -21,7 +21,6 @@ and re-indexes, and per-call locking would let another writer land between any t
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Annotated, Any
 
 from lean_wire import is_empty
@@ -29,7 +28,7 @@ from pydantic import Field
 
 from a2kay.core import attachments as att
 from a2kay.core import vault_paths
-from a2kay.core.events import ChangeEvent, ChangeEventBus, ChangeOp
+from a2kay.core.events import ChangeEventBus, publish_change
 from a2kay.core.typed_errors import ValidationError
 from a2kay.core.uri import canonical_id
 from a2kay.core.uri import ref as entity_ref
@@ -116,14 +115,6 @@ class EntityRouter(EntityHelpers, verb.Router):
         # subscribes. No bus (CLI / unit tests) → publishing is a no-op.
         self._events = events
 
-    def _publish_change(self, *, type_: str, id_: str, uri: str, op: ChangeOp, old_uri: str | None = None) -> None:
-        """Publish a post-commit ChangeEvent (no-op when no bus is wired)."""
-        if self._events is None:
-            return
-        self._events.publish(
-            ChangeEvent(type_=type_, id=id_, uri=uri, op=op, instance=self._instance, at=datetime.now(UTC), old_uri=old_uri)
-        )
-
     # --- reads ------------------------------------------------------------
 
     @verb.read()
@@ -193,7 +184,7 @@ class EntityRouter(EntityHelpers, verb.Router):
                 # caller is handed must be the one on disk now, not before.
                 entity = self._store.get(entity.ref)
         uri = entity.uri or str(entity.ref)
-        self._publish_change(type_=type_, id_=entity.id, uri=uri, op="created")
+        publish_change(self._events, entity.ref, "created", instance=self._instance)
         return CreateResult(
             uri=uri,
             id=entity.id,
@@ -237,7 +228,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         # An unchanged write is not a change: no event, so a trigger cannot re-fire on
         # an agent's identical resend of its own output.
         if changed:
-            self._publish_change(type_=type_, id_=entity.id, uri=str(ref), op="updated")
+            publish_change(self._events, ref, "updated", instance=self._instance)
         return WriteResult(uri=str(ref), path=entity.path or "", version=entity.version or "", changed=changed, warnings=[])
 
     @verb.write(surfaces=_SPOKE)
@@ -290,7 +281,7 @@ class EntityRouter(EntityHelpers, verb.Router):
                     details={"reason": "referenced_required", "referrers": required_referrers},
                 )
             self._store.remove(ref, if_version=if_version, force=force)
-        self._publish_change(type_=type_, id_=ref.id, uri=uri, op="deleted")
+        publish_change(self._events, ref, "deleted", instance=self._instance)
         return DeleteResult(deleted=uri, dangling_referrers=required_referrers)
 
     @verb.write()
@@ -314,7 +305,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         async with self._store.write():
             outcome = self._store.move(ref, new_parent=new_parent, if_version=if_version, force=force)
         uri = str(ref)
-        self._publish_change(type_=type_, id_=ref.id, uri=uri, op="moved", old_uri=uri)
+        publish_change(self._events, ref, "moved", instance=self._instance, old_uri=uri)
         return MoveResult(uri=uri, old_path=outcome.old_path, new_path=outcome.entity.path or "")
 
     # --- attachments (entity-attachments) ---------------------------------

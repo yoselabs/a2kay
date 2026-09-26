@@ -28,6 +28,7 @@ __a2kay_job__ = {
     "schedule": "1d",
     "triggers": ["profile.updated"],
     "needs": ["llm"],
+    "kinds": ["note"],
     "timeout_seconds": 300,
 }
 

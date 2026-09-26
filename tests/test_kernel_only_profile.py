@@ -1,6 +1,5 @@
-"""Identity plumbing is path-based: a kernel-only vault (no `profile` kind) still
-serves `intro` with a hand-written `Profile/me.md`, and reconcile does not flag it
-as an unknown type (design D6)."""
+"""A kernel-only vault serves `intro` from a hand-written `Profile/me.md`, and reconcile
+does not flag it: `profile` is a core kind, registered whatever the pack (ADR 0037)."""
 
 from __future__ import annotations
 
@@ -15,7 +14,7 @@ if TYPE_CHECKING:
 
 def _kernel_vault_with_identity(tmp_path: Path):
     c = build_components("kernel-id", vault_root=tmp_path / "v", config_root=tmp_path / "c")
-    assert "profile" not in set(c.ontology.names()), "kernel must not register profile"
+    assert "profile" in set(c.ontology.names()), "profile is a core kind on every vault"
     me = c.layout.vault_root / "Profile" / "me.md"
     me.parent.mkdir(parents=True, exist_ok=True)
     me.write_text("---\ntype: profile\ntitle: Robin\n---\nStaff engineer.\n", encoding="utf-8")
@@ -25,7 +24,7 @@ def _kernel_vault_with_identity(tmp_path: Path):
 def test_intro_works_on_kernel_only_vault_with_handwritten_profile(tmp_path: Path) -> None:
     c = _kernel_vault_with_identity(tmp_path)
     out = run(c.meta_router.intro())
-    # intro assembles from the file by path; a kernel vault (no profile kind) still works.
+    # intro assembles from the kernel; a kernel-pack vault still has one.
     assert out is not None
     assert out.ontology is not None  # kernel kinds are advertised
 

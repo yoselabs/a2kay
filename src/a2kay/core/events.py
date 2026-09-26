@@ -18,11 +18,13 @@ from __future__ import annotations
 
 import contextlib
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
-    from datetime import datetime
+
+    from a2kay.core.uri import EntityURI
 
 ChangeOp = Literal["created", "updated", "deleted", "moved"]
 
@@ -95,4 +97,23 @@ class ChangeEventBus:
             callback(event)
 
 
-__all__ = ["ChangeEvent", "ChangeEventBus", "ChangeOp"]
+def publish_change(
+    bus: ChangeEventBus | None,
+    ref: EntityURI,
+    op: ChangeOp,
+    *,
+    instance: str,
+    old_uri: str | None = None,
+) -> None:
+    """Publish that ``ref`` was ``op``-ed, now. A no-op when no bus is wired (CLI, tests).
+
+    The one way to build a :class:`ChangeEvent`. Its ``type_``, ``id`` and ``uri`` are one
+    address spelled three times; taking the address once is what keeps them agreeing, and
+    every writer — the entity verbs, the admin writes, reconcile's divergence — goes here.
+    """
+    if bus is None:
+        return
+    bus.publish(ChangeEvent(type_=ref.type, id=ref.id, uri=str(ref), op=op, instance=instance, at=datetime.now(UTC), old_uri=old_uri))
+
+
+__all__ = ["ChangeEvent", "ChangeEventBus", "ChangeOp", "publish_change"]

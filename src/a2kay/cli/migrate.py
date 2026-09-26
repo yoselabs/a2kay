@@ -20,8 +20,8 @@ import sys
 from pathlib import Path
 
 from a2kay.app import build_components
+from a2kay.cli.migration_writer import write_manifest
 from a2kay.services.migration.manifest import Manifest, validate
-from a2kay.services.migration.writer import write_manifest
 
 
 def _add_common(sub: argparse.ArgumentParser) -> None:

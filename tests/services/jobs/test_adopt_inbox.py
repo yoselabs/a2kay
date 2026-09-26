@@ -17,11 +17,12 @@ from typing import TYPE_CHECKING, Any
 
 from a2kay.bootstrap.jobs import adopt_inbox
 from a2kay.core import frontmatter_io
-from a2kay.core.inbox import unlinked_inbox_files
 from a2kay.routers.entity import EntityRouter
+from a2kay.routers.graph import GraphRouter
 from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
 from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES
+from a2kay.services.files.dropped import unlinked_drops
 from a2kay.services.jobs.ctx import JobContext
 from a2kay.services.validation import ValidationService
 from tests.conftest import build_vault
@@ -29,12 +30,15 @@ from tests.conftest import build_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from tests.conftest import Vault
+
 # Old enough to be settled without making the tests sleep.
 _SETTLED = 3600
 
 
 class _World:
-    def __init__(self, ctx: JobContext, vault: Path, inbox: Path, audit: AuditStore, router: EntityRouter) -> None:
+    def __init__(self, ctx: JobContext, vault: Path, inbox: Path, audit: AuditStore, router: EntityRouter, v: Vault) -> None:
+        self.v = v
         self.ctx = ctx
         self.vault = vault
         self.inbox = inbox
@@ -45,7 +49,7 @@ class _World:
         return adopt_inbox.run(self.ctx, {})
 
     def adopted(self) -> list[Path]:
-        return sorted((self.vault / "Inbox" / "files").glob("*.md"))
+        return sorted((self.vault / "Drops").glob("*.md"))
 
     def drop(self, name: str, data: bytes, *, age_seconds: int = _SETTLED) -> Path:
         p = self.inbox / name
@@ -63,7 +67,8 @@ def _world(tmp_path: Path, monkeypatch: Any, *, inbox: str | None = "inbox") -> 
     validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
     router = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
     router.audit = AuditEmitter(store=audit, instance="kay-test")
-    ctx = JobContext(entity_router=router, graph_router=object(), meta_router=object())  # type: ignore[arg-type]
+    graph_router = GraphRouter(graph=graph, validation=validation, vault=layout.vault_root)
+    ctx = JobContext(entity_router=router, graph_router=graph_router, meta_router=object())  # type: ignore[arg-type]
 
     monkeypatch.setenv("A2KAY_VAULT", str(layout.vault_root))
     inbox_dir = tmp_path / inbox if inbox else None
@@ -72,7 +77,7 @@ def _world(tmp_path: Path, monkeypatch: Any, *, inbox: str | None = "inbox") -> 
         monkeypatch.setenv("A2KAY_INBOX_DIR", str(inbox_dir))
     else:
         monkeypatch.delenv("A2KAY_INBOX_DIR", raising=False)
-    return _World(ctx, layout.vault_root, inbox_dir or tmp_path / "absent", audit, router)
+    return _World(ctx, layout.vault_root, inbox_dir or tmp_path / "absent", audit, router, v)
 
 
 # --- configuration is optional ----------------------------------------------
@@ -156,7 +161,7 @@ def test_adoption_quarantines_the_file_and_touches_nothing_else(tmp_path: Path, 
     # The receipt contract crosses a boundary: the sweep WRITES `origin_path`, the triage
     # scan READS it (inbox-adoption-receipt). Pin the exact key here so a rename on either
     # side can't leave both unit halves green while the chain is broken.
-    (entry,) = unlinked_inbox_files(w.vault)
+    (entry,) = unlinked_drops(w.vault, w.v.graph, w.v.ontology.schemas)
     assert entry.origin_path == str(src)
 
     # The bytes rode in as the entity's attachment.

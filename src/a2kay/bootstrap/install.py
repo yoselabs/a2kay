@@ -131,8 +131,8 @@ def install_bootstrap(
 
     Returns ``{"copied": [...], "skipped": [...]}`` of relative paths under
     ``.a2kay/``. A synced ``.a2kay/`` is authoritative: files present before this
-    run are skipped unless ``force=True``. ``pack="none"`` installs nothing (still
-    writes the marker).
+    run are skipped unless ``force=True``. ``pack="none"`` installs only the core kinds
+    (still writes the marker).
     """
     target_ontology = layout.ontology_dir
     target_templates = layout.templates_dir
@@ -140,16 +140,13 @@ def install_bootstrap(
     for d in (target_ontology, target_templates, target_jobs):
         d.mkdir(parents=True, exist_ok=True)
 
-    if pack == NONE_PACK:
-        _write_marker(layout, [])
-        return {"copied": [], "skipped": []}
+    chain: list[str] = [] if pack == NONE_PACK else resolve_pack_chain(pack)
 
-    chain = resolve_pack_chain(pack)
-
-    # Build dest->src plan across the chain; later packs override earlier ones.
+    # Build dest->src plan across the chain; later packs override earlier ones. Core
+    # kinds come first, for every pack including `none` (ADR 0037): the vault is then
+    # self-describing to a reader that is not a2kay, and a pack may still override one.
     plan: dict[str, Path] = {}
-    for name in chain:
-        pack_dir = _pack_dir(name)
+    for pack_dir in [_bootstrap_root() / "core", *(_pack_dir(name) for name in chain)]:
         for yml in sorted((pack_dir / "ontology").glob("*.yml")):
             plan[f"ontology/{yml.name}"] = yml
         tpl_dir = pack_dir / "templates"
@@ -163,7 +160,7 @@ def install_bootstrap(
         if const_seed.exists():
             plan["constitution.md"] = const_seed
     jobs_src = _bootstrap_root() / "jobs"
-    for job in BOOTSTRAP_JOB_NAMES:
+    for job in BOOTSTRAP_JOB_NAMES if chain else ():
         plan[f"jobs/{job}.py"] = jobs_src / f"{job}.py"
 
     dest_dirs = {"ontology": target_ontology, "templates": target_templates, "jobs": target_jobs}

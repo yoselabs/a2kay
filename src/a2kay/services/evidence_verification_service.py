@@ -80,7 +80,7 @@ def _has_attachment(uri: str, store: EntityStore) -> bool:
     A DOCUMENT read, not a graph read: ``attachments`` is a list of *dicts*, and the
     indexer's generic property extraction deliberately skips nested values, so it never
     reaches ``node_prop``. Deliberately NOT keyed on ``projection_status`` — that is set
-    only for projecting kinds, and ``inbox_file`` (the drop-folder case this feature
+    only for projecting kinds, and ``dropped_file`` (the drop-folder case this feature
     exists for) does not project.
 
     A missing or unreadable entity is not evidence: this runs on every change event and

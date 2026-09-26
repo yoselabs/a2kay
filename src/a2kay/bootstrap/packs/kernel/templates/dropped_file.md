@@ -1,5 +1,5 @@
 ---
-type: inbox_file
+type: dropped_file
 title: "{{ title }}"
 status: unlinked
 ---

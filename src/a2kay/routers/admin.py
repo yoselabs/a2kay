@@ -14,30 +14,31 @@ import logging
 import os
 import shutil
 import stat
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from any_markdown import Markdown, WikiLink
 
-from a2kay.core import frontmatter_io
-from a2kay.core.events import ChangeEvent, ChangeEventBus, ChangeOp
-from a2kay.core.frontmatter_io import Document
-from a2kay.core.typed_errors import NotFoundError, ValidationError
+from a2kay.core.events import ChangeEventBus, ChangeOp, publish_change
+from a2kay.core.typed_errors import ValidationError
+from a2kay.core.uri import EntityURI
+from a2kay.core.uri import ref as entity_ref
 from a2kay.core.write_guard import WriteGuard
 from a2kay.routers import _base as verb
 from a2kay.services import sync as sync_svc
 from a2kay.services.audit_middleware import audited
 from a2kay.services.feedback_store import FeedbackStore
-from a2kay.services.files.placement import profile_kernel_path
-from a2kay.services.files.walk import iter_indexable
+from a2kay.services.files.store import VaultEntityStore
+from a2kay.services.files.walk import entity_of, iter_indexable, read_document
 from a2kay.services.indexes import IndexSet
 from a2kay.services.jobs import discover as discover_jobs
 from a2kay.services.jobs import run_job as run_job_svc
 from a2kay.services.jobs.history import RunHistoryStore
+from a2kay.services.jobs.manifest import missing_kinds
 from a2kay.services.jobs.trust import TrustStore
 from a2kay.services.reconciler import reconcile as run_reconcile
-from a2kay.services.validation import GateViolation, write_baseline
+from a2kay.services.validation import GateViolation, ValidationService, write_baseline
 from a2kay.wire.models import (
     BaselineResult,
     DismissResult,
@@ -60,10 +61,13 @@ from a2kay.wire.models import (
 if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
     from a2kay.services.audit_store import AuditStore
+    from a2kay.services.entity_store import EntityStore
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.services.search.index import SearchStore
-    from a2kay.services.validation import ValidationService
+
+#: The identity kernel: the one `profile` entity (ADR 0016, ADR 0037).
+_KERNEL = entity_ref("profile", "me")
 
 # Operator verbs: CLI-only. `surfaces=("cli",)` is the operator surface — off the
 # MCP (claude.ai agent) surface AND off the HTTP API.
@@ -123,6 +127,7 @@ class AdminRouter(verb.Router):
         events: ChangeEventBus | None = None,
         write_guard: WriteGuard | None = None,
         validation: ValidationService | None = None,
+        store: EntityStore | None = None,
     ) -> None:
         super().__init__()
         self._layout = layout
@@ -147,6 +152,20 @@ class AdminRouter(verb.Router):
         # triggers (a2kay-reactive-reconcile). No bus (CLI / unit) → publish is a
         # no-op, so a standalone CLI reconcile fires nothing.
         self._events = events
+        # The entity store, for the admin verbs that change an entity (`profile_set`,
+        # `resync_link_names`): the same single-writer scope, validation and reindex as
+        # every entity write (a2kay-foc). The store, not `EntityRouter`: `@audited` has no
+        # notion of nesting, so a nested `entity.update` would log the profile body the
+        # audit-log spec forbids `profile_set` to log.
+        self._store: EntityStore = store or VaultEntityStore(
+            vault_root=layout.vault_root,
+            ontology=ontology,
+            validation=validation or ValidationService(schemas=ontology.schemas, ref_resolver=graph),
+            graph=graph,
+            instance=layout.instance,
+            search=search,
+            write_guard=self._write_guard,
+        )
 
     @verb.read(surfaces=_CLI)
     @audited("admin.health")
@@ -204,9 +223,8 @@ class AdminRouter(verb.Router):
         # divergence events reach the in-serve trigger dispatcher
         # (a2kay-reactive-reconcile). A standalone CLI reconcile has no dispatcher, so
         # its events fire nothing.
-        def emit(type_: str, id_: str, uri: str, op: ChangeOp) -> None:
-            if self._events is not None:
-                self._events.publish(ChangeEvent(type_=type_, id=id_, uri=uri, op=op, instance=self._layout.instance, at=datetime.now(UTC)))
+        def emit(type_: str, id_: str, _uri: str, op: ChangeOp) -> None:
+            publish_change(self._events, entity_ref(type_, id_), op, instance=self._layout.instance)
 
         report = run_reconcile(self._layout.vault_root, self._ontology.schemas, self._graph, self._indexes, on_change=emit)
         return ReconcileResult(
@@ -357,25 +375,29 @@ class AdminRouter(verb.Router):
     @verb.read(surfaces=_CLI)
     @audited("admin.profile_get")
     async def profile_get(self) -> ProfileResult:
-        rel = profile_kernel_path(self._ontology.schemas)
-        path = self._layout.vault_root / rel
-        if not path.exists():
-            msg = f"profile kernel not found: {rel}"
-            raise NotFoundError(msg)
-        doc = frontmatter_io.read(path)
-        return ProfileResult(frontmatter=doc.frontmatter, body=doc.body)
+        kernel = self._store.get(_KERNEL)
+        return ProfileResult(frontmatter=dict(kernel.frontmatter), body=kernel.body)
 
     @verb.write(surfaces=_CLI)
     @audited("admin.profile_set", redact=("body",))
     async def profile_set(self, *, body: str, frontmatter: dict[str, Any] | None = None) -> ProfileSetResult:
-        rel = profile_kernel_path(self._ontology.schemas)
-        path = self._layout.vault_root / rel
-        existing = frontmatter_io.read(path) if path.exists() else Document(frontmatter={"type": "profile"}, body="")
-        new_fm = {**existing.frontmatter, **(frontmatter or {})}
-        new_fm.setdefault("type", "profile")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        frontmatter_io.write(path, Document(frontmatter=new_fm, body=body))
-        return ProfileSetResult(path=rel, written=True)
+        """Write the identity kernel — an entity write like any other (a2kay-foc).
+
+        `profile` is a core kind (ADR 0037), so the kernel is always an entity: the write
+        takes the store's lock, is validated and reindexed, and publishes
+        `profile.created`/`profile.updated`, which is what `profile-regen` listens for.
+        A body and frontmatter identical to what is there change nothing and say so.
+        """
+        fields = frontmatter or {}
+        async with self._store.write():
+            if self._store.exists(_KERNEL):
+                saved = self._store.save(_KERNEL, set=fields, body=body)
+                entity, op, changed = saved.entity, "updated", saved.changed
+            else:
+                entity, op, changed = self._store.create("profile", id_=_KERNEL.id, set=fields, body=body).entity, "created", True
+        if changed:
+            publish_change(self._events, _KERNEL, op, instance=self._layout.instance)
+        return ProfileSetResult(path=entity.path or "", written=changed)
 
     @verb.write(surfaces=_CLI)
     @audited("admin.export_vault")
@@ -402,19 +424,30 @@ class AdminRouter(verb.Router):
         Idempotent: a second run over already-synced names updates nothing.
         """
         links_updated = 0
-        files_changed = 0
-        for path in iter_indexable(self._layout.vault_root):
-            try:
-                doc = frontmatter_io.read(path)
-            except Exception:  # noqa: BLE001 — one unreadable file must not stop the resync
-                log.debug("resync skipped %s", path, exc_info=True)
-                continue
-            new_body, n = self._resync_body(doc.body)
-            if n:
-                frontmatter_io.write(path, Document(frontmatter=doc.frontmatter, body=new_body))
+        changed: list[EntityURI] = []
+        skipped_non_entity = 0
+        vault = self._layout.vault_root
+        async with self._store.write():
+            for path in iter_indexable(vault):
+                rel = str(path.relative_to(vault))
+                doc = read_document(vault, rel)  # one unreadable file must not stop the resync
+                if doc is None:
+                    continue
+                new_body, n = self._resync_body(doc.body)
+                if not n:
+                    continue
+                entity = entity_of(rel, doc, self._ontology.schemas)
+                if entity is None:
+                    # Markdown no kind places has no store to write through; rewriting it
+                    # here would be a write behind the store's back. Counted, left alone.
+                    skipped_non_entity += 1
+                    continue
+                self._store.save(entity.ref, body=new_body)
                 links_updated += n
-                files_changed += 1
-        return ResyncNamesResult(links_updated=links_updated, files_changed=files_changed)
+                changed.append(entity.ref)
+        for ref in changed:
+            publish_change(self._events, ref, "updated", instance=self._layout.instance)
+        return ResyncNamesResult(links_updated=links_updated, files_changed=len(changed), skipped_non_entity=skipped_non_entity)
 
     def _resync_body(self, body: str) -> tuple[str, int]:
         """Rewrite stale ``[[anchor|name]]`` display names in ``body``; return (new_body, count).
@@ -442,7 +475,7 @@ class AdminRouter(verb.Router):
 
     # --- jobs (ADR 0018, CLI-only) ---------------------------------------
 
-    @verb.list_("name", "valid", "schedule", "needs", surfaces=_CLI)
+    @verb.list_("name", "valid", "schedule", "needs", "missing_kinds", surfaces=_CLI)
     @audited("admin.list_jobs")
     async def list_jobs(self) -> list[JobSummary]:
         """List jobs in `.a2kay/jobs/` (metadata via AST — never executes them)."""
@@ -457,6 +490,7 @@ class AdminRouter(verb.Router):
                     schedule=m.schedule if m else None,
                     triggers=list(m.triggers) if m else [],
                     needs=list(m.needs) if m else [],
+                    missing_kinds=list(missing_kinds(m, self._ontology.names())) if m else [],
                     llm_model=m.llm_model if m else None,
                     timeout_seconds=m.timeout_seconds if m else 300,
                 )
@@ -472,7 +506,7 @@ class AdminRouter(verb.Router):
         must declare ``run(ctx, args)`` to receive it); it is validated + size-
         capped by the service before the subprocess is spawned. CLI-only (D-4).
         """
-        r = run_job_svc(self._layout, name, args=args)
+        r = run_job_svc(self._layout, name, args=args, registered=self._ontology.names())
         return JobRunReport(name=r.name, status=r.status, duration_ms=r.duration_ms, result=r.result, error=r.error)
 
     @verb.read(surfaces=_CLI)

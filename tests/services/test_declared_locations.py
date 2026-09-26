@@ -12,9 +12,7 @@ import re
 from pathlib import Path
 
 from a2kay.services.files.placement import (
-    PROFILE_KERNEL_FALLBACK,
     declared_path,
-    inbox_dir_path,
     profile_kernel_path,
 )
 from tests.conftest import build_vault
@@ -22,7 +20,7 @@ from tests.conftest import build_vault
 SRC = Path(__file__).resolve().parents[2] / "src" / "a2kay"
 
 #: Modules that may name the default, because they ARE the default's one home.
-_SPELLING_OWNERS = {"services/files/placement.py", "core/inbox.py"}
+_SPELLING_OWNERS: set[str] = set()
 
 
 def test_the_kernel_location_comes_from_the_ontology(tmp_path: Path) -> None:
@@ -33,19 +31,6 @@ def test_the_kernel_location_comes_from_the_ontology(tmp_path: Path) -> None:
     profile = v.ontology.get("profile")
     v.ontology.upsert(profile.model_copy(update={"file_pattern": "Identity/{id}.md"}))
     assert profile_kernel_path(v.ontology.schemas) == "Identity/me.md"
-
-
-def test_an_unregistered_profile_kind_falls_back(tmp_path: Path) -> None:
-    """A `kernel`-pack vault has an identity kernel and no `profile` kind. That is a real
-    state, not an error — so the fallback exists, in exactly one place."""
-    v = build_vault(tmp_path, pack="kernel")
-    assert "profile" not in v.ontology.schemas
-    assert profile_kernel_path(v.ontology.schemas) == PROFILE_KERNEL_FALLBACK
-
-
-def test_the_inbox_directory_comes_from_its_kind(tmp_path: Path) -> None:
-    v = build_vault(tmp_path, pack="kernel")
-    assert inbox_dir_path(v.ontology.schemas) == "Inbox/files"
 
 
 def test_declared_path_is_none_for_an_unregistered_type(tmp_path: Path) -> None:
@@ -79,7 +64,7 @@ def test_no_module_spells_a_declared_location() -> None:
     Without it the seven copies come back one at a time, each of them locally reasonable,
     and the ontology's own `file_pattern` goes back to being decoration.
     """
-    pattern = re.compile(r"Profile/me\.md|Inbox/files")
+    pattern = re.compile(r"Profile/me\.md|Drops/")
     offenders = sorted(
         str(path.relative_to(SRC))
         for path in SRC.rglob("*.py")

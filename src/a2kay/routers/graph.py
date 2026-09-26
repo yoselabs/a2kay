@@ -15,12 +15,14 @@ from page_tsv import Page
 from pydantic import Field
 
 from a2kay.core import uri as kay_uri
-from a2kay.core.inbox import INBOX_KIND, UNLINKED, unlinked_inbox_files
 from a2kay.core.uri import STATEMENT_TYPE
 from a2kay.routers import _base as verb
 from a2kay.services.audit_middleware import audited
+from a2kay.services.files.dropped import DROPPED_KIND, UNLINKED, unlinked_drops
 from a2kay.services.files.identity import position_clashes
 from a2kay.services.graph_indexer import id_mismatches, type_mismatches
+from a2kay.services.jobs.manifest import discover as discover_jobs
+from a2kay.services.jobs.manifest import missing_kinds
 from a2kay.services.retrieval import Retrieval
 from a2kay.wire.models import (
     BrokenRefRow,
@@ -62,11 +64,14 @@ class GraphRouter(verb.Router):
         validation: ValidationService,
         vault: Path,
         retrieval: Retrieval | None = None,
+        jobs_dir: Path | None = None,
     ) -> None:
         super().__init__()
         self._graph = graph
         self._validation = validation
         self._vault = vault
+        # For the `job_kinds_missing` finding (ADR 0037); `None` reports no jobs.
+        self._jobs_dir = jobs_dir
         self._retrieval = retrieval or Retrieval(graph=graph)
 
     @verb.list_("source_uri", "edge_type", "origin", surfaces=_SPOKE)
@@ -257,13 +262,27 @@ class GraphRouter(verb.Router):
         # decision for the user, not a defect in the vault.
         finding_rows.extend(
             SchemaFindingRow(
-                type=INBOX_KIND,
+                type=DROPPED_KIND,
                 check="unlinked_inbox",
                 reason=f"{entry.path}: {entry.title} awaits triage (status={UNLINKED})",
                 severity="info",
             )
-            for entry in unlinked_inbox_files(self._vault)
+            for entry in unlinked_drops(self._vault, self._graph, self._validation.schemas())
         )
+        # A job that declares a kind this vault does not register never runs (ADR 0037).
+        # `info`: the vault is valid; the job is waiting for a kind someone may add.
+        registered = set(self._validation.schemas())
+        for record in discover_jobs(self._jobs_dir) if self._jobs_dir is not None else ():
+            missing = missing_kinds(record.meta, registered) if record.meta is not None else ()
+            if missing:
+                finding_rows.append(
+                    SchemaFindingRow(
+                        type="job",
+                        check="job_kinds_missing",
+                        reason=f"{record.path.name}: needs {', '.join(missing)}, not registered — the job is skipped",
+                        severity="info",
+                    ),
+                )
         # Proposed evidence awaiting a decision (evidence-verification D4). `info`,
         # like `unlinked_inbox`: a pending proposal is a queue to drain, not a defect
         # — the vault is perfectly valid with statements that stay merely asserted.

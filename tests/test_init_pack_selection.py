@@ -34,10 +34,11 @@ def test_default_init_installs_kernel_only(tmp_path: Path) -> None:
         "register_item",
         "journal",
         "stage",
-        "inbox_file",
+        "dropped_file",
         "call",
+        "profile",  # a core kind, on every vault (ADR 0037)
     } == kinds
-    assert "scoping_doc" not in kinds and "profile" not in kinds
+    assert "scoping_doc" not in kinds and "company" not in kinds
 
 
 def test_pack_k_installs_layered_set(tmp_path: Path) -> None:
@@ -46,17 +47,17 @@ def test_pack_k_installs_layered_set(tmp_path: Path) -> None:
     assert {"scoping_doc", "profile", "company"} <= kinds
 
 
-def test_clean_slate_boots_with_zero_kinds(tmp_path: Path) -> None:
+def test_clean_slate_boots_with_only_the_core_kinds(tmp_path: Path) -> None:
     c = build_components("k-none", vault_root=tmp_path / "v", config_root=tmp_path / "c", pack="none")
-    assert _kinds(c) == set()
-    # The vault still booted: routers + stores wired against an empty ontology.
+    assert _kinds(c) == {"profile"}
+    # The vault still booted: routers + stores wired against the core ontology.
     assert c.entity_router is not None
 
 
 def test_env_var_selects_pack(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("A2KAY_PACK", "k")
     c = build_components("k-env", vault_root=tmp_path / "v", config_root=tmp_path / "c")
-    assert "profile" in _kinds(c)
+    assert "company" in _kinds(c)
 
 
 def test_marker_wins_over_reselection(tmp_path: Path) -> None:

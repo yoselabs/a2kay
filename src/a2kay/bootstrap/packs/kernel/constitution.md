@@ -24,9 +24,9 @@
   really is the primary record. Never raise strength to signal that you believe something
   strongly — that is the same mistake as folding confidence into basis, one scope down.
 - **A dropped file is not evidence yet.** Files adopted from the drop folder land as
-  `inbox_file` with `status: unlinked` — quarantine, not a citation. Triaging one means
+  `dropped_file` with `status: unlinked` — quarantine, not a citation. Triaging one means
   creating the real entity (usually an `artifact`, since you hold the file) and linking it.
-  Nothing should be evidence-linked while it is still an `inbox_file`.
+  Nothing should be evidence-linked while it is still a `dropped_file`.
 
 ## statements
 

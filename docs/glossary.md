@@ -279,6 +279,20 @@ The id is written **once**: in the name when the pattern has an `{id}` slot, oth
 `type:` is the exception and stays in frontmatter too, because readers outside a2kay know a file's kind
 only through it.
 
+### core kind
+**A kind the engine itself depends on by name**, so every vault has it (ADR 0037). Packaged with
+a2kay (`a2kay.bootstrap.core`), registered on every vault whatever pack was installed, overridable
+by the vault's own definition, and never deletable (`delete_type` refuses with `core_kind`). Today:
+`profile`, the identity kernel. Code: `CORE_KINDS`. Not a core kind: a kind only a bundled job
+needs — the job declares it instead (`__a2kay_job__["kinds"]`) and is skipped while it is missing.
+
+### dropped_file
+**The quarantine card for a file that arrived through the drop folder** (formerly `inbox_file`;
+ADR 0037). The `adopt-inbox` job turns each settled file in `A2KAY_INBOX_DIR` into one, at
+`Drops/{slug}.md` with the bytes attached and `status: unlinked`, and never links it to a real
+entity; `intro` and `validate_vault` nag until someone does. The drop folder is an inbox; the card
+is not the user's own inbox of notes. Optional: a vault without the kind has no drop surfaces.
+
 ### position
 **A file's number among its siblings in one folder** — the `{n}` in `decisions/{n:04}-{slug}.md`.
 Minted as the highest `{n}` in the folder plus one; never reused; a moved entity takes the next number

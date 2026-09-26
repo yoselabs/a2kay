@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from a2kay.core.coerce import opt_str
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
     from pathlib import Path
 
     from plugin_surface import Described
@@ -50,6 +50,9 @@ class JobMeta(BaseModel):
     schedule: str | None = None
     triggers: tuple[str, ...] = ()
     needs: tuple[str, ...] = ()
+    #: The ontology kinds the job reads or writes by name (ADR 0037). A job whose kinds
+    #: are not all registered is skipped and reported, never started to fail mid-run.
+    kinds: tuple[str, ...] = ()
     llm_model: str | None = None
     timeout_seconds: int = _DEFAULT_TIMEOUT_SECONDS
     # Per-job OS resource-limit override (jobs-on-demand-args). A subset of
@@ -62,7 +65,7 @@ class JobMeta(BaseModel):
         """`schedule: ""` wrote nothing, same as leaving the key out (`opt_str`)."""
         return opt_str(value)
 
-    @field_validator("triggers", "needs", mode="before")
+    @field_validator("triggers", "needs", "kinds", mode="before")
     @classmethod
     def _as_text_sequence(cls, value: object) -> tuple[str, ...]:
         """A bare scalar is a ONE-ITEM sequence here: a job's `triggers: "note.created"`
@@ -106,6 +109,11 @@ class JobRecord:
     fields: dict[str, Any] = field(default_factory=dict)
 
 
+def missing_kinds(meta: JobMeta, registered: Collection[str]) -> tuple[str, ...]:
+    """The kinds ``meta`` declares that the vault does not register, in declared order."""
+    return tuple(kind for kind in meta.kinds if kind not in registered)
+
+
 def discover(jobs_dir: Path) -> list[JobRecord]:
     """Enumerate ``jobs_dir/*.py`` and parse each by AST. Missing dir → []."""
     return [_record(d) for d in describe_directory(jobs_dir, declaration="__a2kay_job__")]
@@ -125,4 +133,4 @@ def _record(described: Described) -> JobRecord:
     return JobRecord(path=path, meta=meta, valid=True, fields=raw)
 
 
-__all__ = ["JobMeta", "JobRecord", "discover"]
+__all__ = ["JobMeta", "JobRecord", "discover", "missing_kinds"]

@@ -32,13 +32,13 @@ def _vault(tmp_path: Path) -> tuple[VaultLayout, OntologyStore, GraphStore, Enti
 
 
 def test_packet_returns_full_kernel_and_signals(tmp_path: Path) -> None:
-    layout, _o, graph, entity = _vault(tmp_path)
+    layout, ontology, graph, entity = _vault(tmp_path)
     long_body = "I am Robin. " + ("Lots of identity prose. " * 80)  # > intro truncation
     run(entity.create(type_="profile", id_="me", frontmatter={"title": "Robin"}, body=long_body))
     # A project that links to the profile projects identity onto it.
     run(entity.create(type_="project", id_="1", slug="p", frontmatter={"title": "P"}, body="Owner [[me]]."))
 
-    out = discovery.profile_suggestion(layout, graph, {})
+    out = discovery.profile_suggestion(layout, graph, ontology.schemas)
 
     assert out.has_kernel is True
     assert out.current_kernel is not None
@@ -50,33 +50,33 @@ def test_packet_returns_full_kernel_and_signals(tmp_path: Path) -> None:
 
 
 def test_backlinks_are_surfaced_as_identity_projection(tmp_path: Path) -> None:
-    layout, _o, graph, entity = _vault(tmp_path)
+    layout, ontology, graph, entity = _vault(tmp_path)
     run(entity.create(type_="profile", id_="me", frontmatter={"title": "Robin"}, body="me"))
     run(entity.create(type_="project", id_="9", slug="proj", frontmatter={"title": "Proj"}, body="See [[me]]."))
 
-    out = discovery.profile_suggestion(layout, graph, {})
+    out = discovery.profile_suggestion(layout, graph, ontology.schemas)
 
     assert out.backlinks_total >= 1
     assert any(b.type == "project" and b.id == "9" for b in out.identity_backlinks)
 
 
 def test_assembler_mutates_nothing(tmp_path: Path) -> None:
-    layout, _o, graph, entity = _vault(tmp_path)
+    layout, ontology, graph, entity = _vault(tmp_path)
     run(entity.create(type_="profile", id_="me", frontmatter={"title": "Robin"}, body="me"))
     kernel = layout.vault_root / "Profile" / "me.md"
     before = kernel.read_text(encoding="utf-8")
     nodes_before = len(graph.all_nodes())
 
-    discovery.profile_suggestion(layout, graph, {})
+    discovery.profile_suggestion(layout, graph, ontology.schemas)
 
     assert kernel.read_text(encoding="utf-8") == before
     assert len(graph.all_nodes()) == nodes_before
 
 
 def test_no_kernel_degrades_cleanly(tmp_path: Path) -> None:
-    layout, _o, graph, _e = _vault(tmp_path)
+    layout, ontology, graph, _e = _vault(tmp_path)
 
-    out = discovery.profile_suggestion(layout, graph, {})
+    out = discovery.profile_suggestion(layout, graph, ontology.schemas)
 
     assert out.has_kernel is False
     assert out.current_kernel is None

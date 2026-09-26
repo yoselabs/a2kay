@@ -13,7 +13,7 @@ Per settled file it: skips partial-transfer and placeholder names, waits out a
 settle interval (a file still syncing is not yet a file), re-imposes the ingest
 guards (``is_file`` / size cap / media-type allowlist) because a synced folder is
 an untrusted ingress, content-hash-dedups against what it has already adopted, and
-creates a **quarantined ``inbox_file`` entity** (``status: unlinked``) carrying the
+creates a **quarantined ``dropped_file`` entity** (``status: unlinked``) carrying the
 bytes as its attachment.
 
 Two things it deliberately does NOT do:
@@ -37,14 +37,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from a2kay.core import frontmatter_io
-from a2kay.core.inbox import INBOX_DIR
 from a2kay.core.slug import slugify
 from a2kay.services.files.attachments import (
     _MAX_ATTACHMENT_BYTES,
     _media_type_allowed,
     _resolve_media_type,
 )
+from a2kay.services.files.dropped import DROPPED_KIND
 
 if TYPE_CHECKING:
     from a2kay.services.jobs.ctx import JobCtx
@@ -52,6 +51,7 @@ if TYPE_CHECKING:
 
 __a2kay_job__: dict[str, Any] = {
     "name": "adopt-inbox",
+    "kinds": ["dropped_file"],
     "schedule": "2m",
     "triggers": [],
     "timeout_seconds": 300,
@@ -74,26 +74,14 @@ def _name_skip_reason(name: str) -> str | None:
     return None
 
 
-def _known_hashes(vault_root: Path, inbox_dir: str) -> set[str]:
-    """Content hashes of every inbox_file already adopted.
+def _already_adopted(ctx: JobCtx, digest: str) -> bool:
+    """Whether a ``dropped_file`` with this content hash exists.
 
-    Read straight off disk rather than via ``ctx.list`` + N reads: the summary the list
-    verb returns carries no ``sha256``, and at inbox scale a glob is both cheaper and
-    simpler.
-
-    ``inbox_dir`` is passed in rather than spelled here: it comes from the ``inbox_file``
-    kind's own ``file_pattern``, so moving the inbox is an ontology edit and not a code
-    change.
+    Asked of the index (``sha256`` is a frontmatter key the graph holds), so the job
+    needs neither the folder drops live in â€” that is the kind's ``file_pattern`` â€” nor a
+    markdown parser.
     """
-    seen: set[str] = set()
-    for md in (vault_root / inbox_dir).glob("*.md"):
-        try:
-            digest = frontmatter_io.read(md).frontmatter.get("sha256")
-        except (OSError, ValueError):
-            continue
-        if digest:
-            seen.add(str(digest))
-    return seen
+    return bool(ctx.graph.query(type_=DROPPED_KIND, where={"sha256": digest}, limit=1).items)
 
 
 def _skip_reason(entry: Path, now: float) -> str | None:
@@ -121,10 +109,8 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 â€
     if not inbox_dir.is_dir():
         return {"adopted": 0, "skipped": "no inbox configured"}
 
-    vault_root = Path(os.environ.get("A2KAY_VAULT", "."))
-
     now = time.time()
-    known = _known_hashes(vault_root, INBOX_DIR)
+    known: set[str] = set()  # adopted during THIS sweep, before the index would say so
     results = []
     adopted = 0
 
@@ -135,7 +121,7 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 â€
             continue
 
         digest = hashlib.sha256(entry.read_bytes()).hexdigest()
-        if digest in known:
+        if digest in known or _already_adopted(ctx, digest):
             results.append({"name": entry.name, "adopted": False, "reason": "already_adopted"})
             continue
 
@@ -143,7 +129,7 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 â€
         # with a different file that happens to share a name.
         slug = f"{digest[:12]}-{slugify(Path(entry.name).stem, fallback='file')}"
         ctx.create(
-            type_="inbox_file",
+            type_=DROPPED_KIND,
             slug=slug,
             frontmatter={
                 "title": entry.name,

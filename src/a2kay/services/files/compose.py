@@ -14,14 +14,14 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
+from importlib.resources import files
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core import frontmatter_io
 from a2kay.core.frontmatter_io import Document
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from a2kay.core.schema import EntityType
     from a2kay.services.ontology_store import OntologyStore
 
@@ -47,6 +47,10 @@ def now_iso() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+#: Packaged templates of the core kinds (ADR 0037).
+_CORE_TEMPLATES = Path(str(files("a2kay.bootstrap"))) / "core" / "templates"
+
+
 class EntityComposer:
     """Turns a create's arguments into the document that will be written."""
 
@@ -63,9 +67,12 @@ class EntityComposer:
         if self._vault is None or not schema.template:
             return None
         tpl_path = self._vault / ".a2kay" / "templates" / schema.template
-        if not tpl_path.exists():
-            return None
-        return frontmatter_io.read(tpl_path)
+        if tpl_path.exists():
+            return frontmatter_io.read(tpl_path)
+        # A core kind (ADR 0037) exists on every vault, so its template must too: a vault
+        # installed with no pack, or one that deleted the file, still gets the packaged one.
+        packaged = _CORE_TEMPLATES / schema.template
+        return frontmatter_io.read(packaged) if packaged.exists() else None
 
     def compose(
         self,

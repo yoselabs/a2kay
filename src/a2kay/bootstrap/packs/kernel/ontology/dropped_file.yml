@@ -1,6 +1,6 @@
-name: inbox_file
-file_pattern: Inbox/files/{slug}.md
-template: inbox_file.md
+name: dropped_file
+file_pattern: Drops/{slug}.md
+template: dropped_file.md
 when_to_use: >-
   A file adopted from the drop folder, awaiting classification. Never create by
   hand; ask the user what it is, then link it and set status.

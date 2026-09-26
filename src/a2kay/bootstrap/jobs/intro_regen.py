@@ -27,6 +27,7 @@ __a2kay_job__ = {
     "name": "intro-regen",
     "schedule": "1d",
     "needs": ["llm"],
+    "kinds": ["note"],
     "timeout_seconds": 300,
 }
 

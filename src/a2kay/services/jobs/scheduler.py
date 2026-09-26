@@ -32,13 +32,13 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
 from a2kay.services.jobs.history import RunHistoryStore
-from a2kay.services.jobs.manifest import discover
+from a2kay.services.jobs.manifest import discover, missing_kinds
 from a2kay.services.jobs.schedule import schedule_is_due
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.triggers import jobs_for_event
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Coroutine
+    from collections.abc import Callable, Collection, Coroutine
 
     from a2kay.core.events import ChangeEvent, ChangeEventBus
     from a2kay.core.layout import VaultLayout
@@ -72,11 +72,19 @@ class _Spawner(Protocol):
     def run(self, name: str, *, spoke_url: str, args: dict[str, Any] | None = ...) -> JobRunResult: ...
 
 
+class _Kinds(Protocol):
+    """The ontology, as much of it as dispatch needs: which kinds the vault registers."""
+
+    def names(self) -> list[str]: ...
+
+
 class _SchedulerComponents(Protocol):
     # Read-only members: `app.Components` is a frozen dataclass, so a read-write
     # protocol member is not satisfied by it (and would make the protocol invariant).
     @property
     def layout(self) -> VaultLayout: ...
+    @property
+    def ontology(self) -> _Kinds: ...
     @property
     def leases(self) -> LeaseRegistry: ...
     @property
@@ -111,8 +119,12 @@ class JobScheduler:
         now: Callable[[], datetime] | None = None,
         tick_seconds: float = _DEFAULT_TICK_SECONDS,
         max_concurrent: int = _DEFAULT_MAX_CONCURRENT_JOBS,
+        registered: Callable[[], Collection[str]] | None = None,
     ) -> None:
         self._layout = layout
+        # The vault's kinds, asked at each dispatch because a register can add one while
+        # serve runs. A job declaring a kind the vault lacks is skipped (ADR 0037).
+        self._registered = registered
         self._spawner = spawner
         self._history = history
         self._spoke_url = spoke_url
@@ -136,9 +148,12 @@ class JobScheduler:
         """Dispatch every due, not-already-running job once."""
         loop = asyncio.get_running_loop()
         now = self._now()
+        registered = self._registered() if self._registered is not None else None
         for record in discover(self._layout.jobs_dir):
             meta = record.meta
             if not record.valid or meta is None or meta.schedule is None:
+                continue
+            if registered is not None and missing_kinds(meta, registered):
                 continue
             name = meta.name
             if name in self._in_flight:
@@ -170,7 +185,8 @@ class JobScheduler:
         # ``args["node_uri"]`` to act on exactly the entity that changed (JSON over
         # STDIN, well under 64 KiB). A one-arg ``run(ctx)`` job ignores it.
         args = {"node_uri": event.uri}
-        for name in jobs_for_event(discover(self._layout.jobs_dir), event):
+        registered = self._registered() if self._registered is not None else None
+        for name in jobs_for_event(discover(self._layout.jobs_dir), event, registered=registered):
             self._schedule(name, loop, args=args)
 
     def _schedule(self, name: str, loop: asyncio.AbstractEventLoop, *, args: dict[str, Any] | None = None) -> None:
@@ -237,13 +253,14 @@ def make_job_trigger_service(
         if spoke_url is None:
             return
         history = RunHistoryStore.open(components.layout.runs_db)
-        spawner = JobSpawner(components.layout, components.leases)
+        spawner = JobSpawner(components.layout, components.leases, registered=components.ontology.names)
         scheduler = JobScheduler(
             layout=components.layout,
             spawner=spawner,
             history=history,
             spoke_url=spoke_url,
             tick_seconds=tick_seconds,
+            registered=components.ontology.names,
         )
         try:
             with components.events.subscribed(scheduler.on_change):

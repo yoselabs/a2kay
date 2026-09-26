@@ -24,7 +24,6 @@ from typing import TYPE_CHECKING
 
 from a2kay.core import version
 from a2kay.services.files.identity import type_of
-from a2kay.services.files.placement import profile_kernel_path
 from a2kay.services.files.walk import iter_indexable, read_document
 
 if TYPE_CHECKING:
@@ -66,19 +65,11 @@ def scan(vault: Path, schemas: dict[str, EntityType], store: GraphStore) -> Reco
     indexed_by_path = {n.path: n for n in store.all_nodes() if n.path}
     seen_paths: set[str] = set()
 
-    identity_kernel = profile_kernel_path(schemas)
     for path in iter_indexable(vault):
         rel = str(path.relative_to(vault))
         seen_paths.add(rel)
 
         if not _placed(rel, schemas):
-            # The identity kernel (ADR 0016) is identity config read by
-            # `admin.profile_get`, not browsable content. On a kernel-only vault
-            # (no `profile` kind) it must not be flagged as an orphan; where the kind IS
-            # registered, `_placed` matches its declared pattern and this branch is
-            # never reached. Either way the location is asked for, never spelled.
-            if rel == identity_kernel:
-                continue
             report.orphan.append(rel)
             continue
 
