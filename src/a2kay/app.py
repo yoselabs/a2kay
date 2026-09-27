@@ -217,6 +217,9 @@ def build_components(
             jobs_dir=layout.jobs_dir,
             proposals=proposals,
         )
+        # Feedback sink (feedback-loop): reads a recent window of the audit log at write
+        # time and persists indexer-skipped markdown under `.a2kay/feedback/`.
+        feedback_store = FeedbackStore(layout=layout, audit=audit)
         admin_router = AdminRouter(
             layout=layout,
             ontology=ontology_store,
@@ -228,10 +231,8 @@ def build_components(
             validation=validation,
             store=entity_store,
             proposals=proposals,
+            feedback=feedback_store,
         )
-        # Feedback sink (feedback-loop): reads a recent window of the audit log at write
-        # time and persists indexer-skipped markdown under `.a2kay/feedback/`.
-        feedback_store = FeedbackStore(layout=layout, audit=audit)
         meta_router = MetaRouter(
             layout=layout, ontology=ontology_store, graph=graph, write_guard=write_guard, feedback=feedback_store, proposals=proposals
         )  # 5th of ≤6 (ADR 0015)

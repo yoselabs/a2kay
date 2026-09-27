@@ -76,7 +76,7 @@ row in the file rather than instance state. Recorded here because the next audit
 comments at `graph_indexer.py:267` and `search/index.py:105` and should know they were already
 promoted, as knowledge.
 
-| `any-markdown` | `from any_markdown import Markdown, anchor_of, parse_one` | where markdown hides its code — reading a `[[wikilink]]` that is really a syntax example, and rewriting one inside backticks | `services/graph_indexer.py` (edge extraction) · `services/validation.py:_iter_wikilinks` (gate + report) · `services/graph_edge_rules.py:wikilink_anchor` · `routers/admin.py:_resync_body` (the write path) |
+| `any-markdown` | `from any_markdown import Markdown, anchor_of, parse_one` | where markdown hides its code — reading a `[[wikilink]]` that is really a syntax example, and rewriting one inside backticks | `services/graph_indexer.py` (edge extraction) · `services/validation.py:_iter_wikilinks` (gate + report) · `services/graph_edge_rules.py:wikilink_anchor` · `services/link_names.py:_resync_body` (the write path) |
 
 `any-markdown` retired `core/links.py` on 2026-09-18, under the shelf's resolution 0015 — an
 ergonomics gap is a promotion trigger. Nothing here was broken and no library was fought: wikilinks

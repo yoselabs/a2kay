@@ -17,6 +17,8 @@ module never re-indexes and reconcile never commits.
 from __future__ import annotations
 
 import os
+import stat
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 import git_porcelain as git
@@ -25,17 +27,16 @@ import git_porcelain as git
 # (admin/discovery routers, tests). The mechanism lives in the git_porcelain package;
 # sync.py stays the public sync surface + a2kay's error-translation seam.
 from git_porcelain import is_repo, readiness, run_git, sync_status, unmerged_paths
-from pydantic import BaseModel, Field
 
 from a2kay.core import uri as kay_uri
 from a2kay.core.typed_errors import GitError, SyncConflictError, SyncValidationError
 from a2kay.services.files import identity as files_identity
 from a2kay.services.files import walk as files_walk
+from a2kay.wire.models import SyncNodeRef, SyncResult
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Sequence
     from contextlib import AbstractAsyncContextManager
-    from pathlib import Path
 
     from a2kay.core.schema import EntityType
     from a2kay.services.validation import GateViolation
@@ -48,6 +49,21 @@ if TYPE_CHECKING:
     SyncGate = Callable[[list[str]], list[GateViolation]]
 
 _VALID_MODES = ("off", "pull-only", "full")
+
+# POSIX-sh pre-commit hook (two-gate-validation D-4). It sets A2KAY_VAULT to the
+# repo root (unless the operator overrode it) and shells to the a2kay gate
+# entrypoint, which validates the staged files and exits non-zero on a new
+# block-severity violation. Kept minimal + portable; a platform without sh simply
+# relies on `synchronize` as the gate.
+_PRECOMMIT_HOOK = """\
+#!/bin/sh
+# a2kay pre-commit gate (two-gate-validation). Installed by
+# `a2kay admin install-precommit-hook`. Blocks a commit that introduces a NEW
+# block-severity validation violation (one not in .a2kay/validation-baseline.yml).
+: "${A2KAY_VAULT:=$(git rev-parse --show-toplevel)}"
+export A2KAY_VAULT
+exec python3 -m a2kay.cli.precommit
+"""
 _PUSH_RETRIES = 2
 
 
@@ -154,32 +170,6 @@ def _write(vault: Path, *args: str) -> str:
         raise GitError(str(exc), retryable=exc.retryable, hint=exc.hint) from exc
 
 
-class SyncOutcome(BaseModel):
-    """What one `synchronize` call did — the service's answer, not the wire shape.
-
-    `routers/responses.SyncResult` is the agent-facing contract and stays there;
-    this is what the service knows, and the two are deliberately separate so
-    `services/` never imports `routers/` (the same direction the gate callback
-    already respects).
-
-    Every field is set at construction. The result used to be a `dict[str, Any]`
-    seeded with nine keys and mutated across sixty lines, which is how it came to
-    carry three keys — `conflicted_nodes`, `conflicted_files`, `conflict_paused` —
-    that nothing ever wrote or read: the conflict path raises instead of returning.
-    """
-
-    mode: str
-    dry_run: bool = False
-    disabled: bool = False
-    committed: bool = False
-    pulled: bool = False
-    pushed: bool = False
-    reconciled: bool = False
-    would_commit: list[dict[str, str]] = Field(default_factory=list)
-    ahead: int = 0
-    behind: int = 0
-
-
 async def synchronize(  # noqa: C901
     vault: Path,
     *,
@@ -194,7 +184,7 @@ async def synchronize(  # noqa: C901
     gate: SyncGate | None = None,
     message: str | None = None,
     dry_run: bool = False,
-) -> SyncOutcome:
+) -> SyncResult:
     """Commit → pull → reconcile → push, as one deliberate action (a2kay-sync).
 
     Conflicts raise :class:`SyncConflictError` (ours/theirs per node); the agent
@@ -210,7 +200,7 @@ async def synchronize(  # noqa: C901
         raise GitError(msg, retryable=False, hint="git init the vault or set A2KAY_SYNC_MODE=off")
 
     if mode == "off":
-        return SyncOutcome(mode=mode, dry_run=dry_run, disabled=True)
+        return SyncResult(mode=mode, dry_run=dry_run, disabled=True)
 
     # Resume an in-progress merge: still-markered → re-report; all clean → finish it.
     if git.merge_in_progress(vault):
@@ -223,10 +213,10 @@ async def synchronize(  # noqa: C901
 
     if dry_run:
         st = git.sync_status(vault)
-        return SyncOutcome(
+        return SyncResult(
             mode=mode,
             dry_run=True,
-            would_commit=_dirty_nodes(vault, schemas, graph) if mode == "full" else [],
+            would_commit=[SyncNodeRef(**n) for n in _dirty_nodes(vault, schemas, graph)] if mode == "full" else [],
             ahead=st["ahead"],
             behind=st["behind"],
         )
@@ -263,7 +253,7 @@ async def synchronize(  # noqa: C901
     if mode == "full":
         _push_with_retry(vault, schemas, graph)
 
-    return SyncOutcome(mode=mode, committed=committed, pulled=pulled, pushed=mode == "full", reconciled=reconciled)
+    return SyncResult(mode=mode, committed=committed, pulled=pulled, pushed=mode == "full", reconciled=reconciled)
 
 
 def _run_gate(vault: Path, schemas: dict[str, EntityType], graph: NodeSource, gate: SyncGate | None) -> None:
@@ -305,8 +295,23 @@ def _push_with_retry(vault: Path, schemas: dict[str, EntityType], graph: NodeSou
             return
 
 
+def install_precommit_hook(vault: Path) -> Path:
+    """Write the executable ``pre-commit`` gate into the vault repo's hooks folder (D-4).
+
+    The only code that writes into ``.git/``, and only when an operator asks for it.
+    Returns the hook's path."""
+    git_dir = Path(git.run_git(vault, "rev-parse", "--git-dir", check=False).strip())
+    hooks_dir = (git_dir if git_dir.is_absolute() else vault / git_dir) / "hooks"
+    hooks_dir.mkdir(parents=True, exist_ok=True)
+    hook = hooks_dir / "pre-commit"
+    hook.write_text(_PRECOMMIT_HOOK, encoding="utf-8")
+    hook.chmod(hook.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return hook
+
+
 __all__ = [
     "current_mode",
+    "install_precommit_hook",
     "is_repo",
     "paths_to_nodes",
     "readiness",

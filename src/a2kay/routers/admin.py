@@ -12,26 +12,22 @@ from __future__ import annotations
 
 import logging
 import os
-import shutil
-import stat
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from any_markdown import Markdown, WikiLink
-
 from a2kay.core.events import ChangeEventBus, ChangeOp, publish_change
 from a2kay.core.typed_errors import ValidationError
-from a2kay.core.uri import EntityURI
 from a2kay.core.uri import ref as entity_ref
 from a2kay.core.write_guard import WriteGuard
 from a2kay.routers import _base as verb
+from a2kay.services import link_names
 from a2kay.services import sync as sync_svc
 from a2kay.services.audit_middleware import audited
 from a2kay.services.evidence_proposals import EvidenceProposalStore
 from a2kay.services.feedback_store import FeedbackStore
+from a2kay.services.files.export import copy_vault
 from a2kay.services.files.store import VaultEntityStore
-from a2kay.services.files.walk import entity_of, iter_indexable, read_document
 from a2kay.services.indexes import IndexSet
 from a2kay.services.jobs import discover as discover_jobs
 from a2kay.services.jobs import run_job as run_job_svc
@@ -39,7 +35,7 @@ from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.manifest import missing_kinds
 from a2kay.services.jobs.trust import TrustStore
 from a2kay.services.reconciler import reconcile as run_reconcile
-from a2kay.services.validation import GateViolation, ValidationService, write_baseline
+from a2kay.services.validation import GateViolation, ValidationService
 from a2kay.wire.models import (
     BaselineResult,
     DismissResult,
@@ -73,21 +69,6 @@ _KERNEL = entity_ref("profile", "me")
 # Operator verbs: CLI-only. `surfaces=("cli",)` is the operator surface — off the
 # MCP (claude.ai agent) surface AND off the HTTP API.
 _CLI: tuple[str, ...] = ("cli",)
-
-# POSIX-sh pre-commit hook (two-gate-validation D-4). It sets A2KAY_VAULT to the
-# repo root (unless the operator overrode it) and shells to the a2kay gate
-# entrypoint, which validates the staged files and exits non-zero on a new
-# block-severity violation. Kept minimal + portable; a platform without sh simply
-# relies on `synchronize` as the gate.
-_PRECOMMIT_HOOK = """\
-#!/bin/sh
-# a2kay pre-commit gate (two-gate-validation). Installed by
-# `a2kay admin install-precommit-hook`. Blocks a commit that introduces a NEW
-# block-severity validation violation (one not in .a2kay/validation-baseline.yml).
-: "${A2KAY_VAULT:=$(git rev-parse --show-toplevel)}"
-export A2KAY_VAULT
-exec python3 -m a2kay.cli.precommit
-"""
 
 log = logging.getLogger(__name__)
 
@@ -130,6 +111,7 @@ class AdminRouter(verb.Router):
         validation: ValidationService | None = None,
         store: EntityStore | None = None,
         proposals: EvidenceProposalStore | None = None,
+        feedback: FeedbackStore | None = None,
     ) -> None:
         super().__init__()
         self._layout = layout
@@ -139,6 +121,8 @@ class AdminRouter(verb.Router):
         # D1); the store over it is built by `app` and passed in (architecture review 4).
         self._proposals = proposals or EvidenceProposalStore(graph.connection())
         self._audit_store = audit
+        # The one feedback store, built by `app`; only this readback when unwired.
+        self._feedback = feedback or FeedbackStore(layout=layout)
         self._search = search
         self._indexes = IndexSet.of(layout.vault_root, ontology, graph, search)
         # The single ValidationService instance (ADR 0006/0008). The sync-gate
@@ -263,7 +247,7 @@ class AdminRouter(verb.Router):
             def gate(paths: list[str]) -> list[GateViolation]:
                 return validation.gate(paths, vault_root=vault_root)
 
-        out = await sync_svc.synchronize(
+        return await sync_svc.synchronize(
             self._layout.vault_root,
             mode=sync_svc.current_mode(),
             schemas=self._ontology.schemas,
@@ -274,10 +258,6 @@ class AdminRouter(verb.Router):
             message=message,
             dry_run=dry_run,
         )
-        # The service's answer and the agent-facing contract are separate models on
-        # purpose — `services/` never imports `routers/` — but they carry the same
-        # fields, so the translation is a validate, not a hand-written map.
-        return SyncResult.model_validate(out.model_dump())
 
     @verb.write(surfaces=_CLI)
     @audited("admin.baseline_validation")
@@ -290,15 +270,10 @@ class AdminRouter(verb.Router):
         entries that no longer apply. An operator act, never an agent act.
         """
         vault = self._layout.vault_root
+        baseline_path = self._layout.validation_baseline
         mapping: dict[str, list[str]] = {}
         if self._validation is not None:
-            for path in iter_indexable(vault):
-                rel = str(path.relative_to(vault))
-                checks = self._validation.block_checks(rel, vault)
-                if checks:
-                    mapping[rel] = checks
-        baseline_path = self._layout.validation_baseline
-        write_baseline(baseline_path, mapping)
+            mapping = self._validation.seed_baseline(vault, baseline_path)
         return BaselineResult(
             path=str(baseline_path.relative_to(vault)) if baseline_path.is_relative_to(vault) else str(baseline_path),
             nodes=len(mapping),
@@ -315,14 +290,7 @@ class AdminRouter(verb.Router):
         outside ``synchronize`` is also caught locally. This is the ONLY verb that
         writes into ``.git/``; a2kay never touches it implicitly.
         """
-        vault = self._layout.vault_root
-        git_dir = sync_svc.run_git(vault, "rev-parse", "--git-dir", check=False).strip()
-        base = Path(git_dir)
-        hooks_dir = (base if base.is_absolute() else vault / base) / "hooks"
-        hooks_dir.mkdir(parents=True, exist_ok=True)
-        hook = hooks_dir / "pre-commit"
-        hook.write_text(_PRECOMMIT_HOOK, encoding="utf-8")
-        hook.chmod(hook.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        sync_svc.install_precommit_hook(self._layout.vault_root)
         return PrecommitHookResult(path=".git/hooks/pre-commit", installed=True)
 
     @verb.list_("ts", "verb", "principal", "result", "latency_ms", surfaces=_CLI)
@@ -365,7 +333,6 @@ class AdminRouter(verb.Router):
         never mutates. Filter by `kind`, `source_tool`, and an ISO `since` timestamp.
         """
         since_dt = _parse_since(since)
-        store = FeedbackStore(layout=self._layout)
         return [
             {
                 "ts": r.ts,
@@ -374,7 +341,7 @@ class AdminRouter(verb.Router):
                 "situation": r.situation,
                 "path": r.path,
             }
-            for r in store.list(kind=kind, source_tool=source_tool, since=since_dt)
+            for r in self._feedback.list(kind=kind, source_tool=source_tool, since=since_dt)
         ]
 
     @verb.read(surfaces=_CLI)
@@ -407,14 +374,9 @@ class AdminRouter(verb.Router):
     @verb.write(surfaces=_CLI)
     @audited("admin.export_vault")
     async def export_vault(self, *, dest: str) -> ExportResult:
-        """Copy the vault to a plain-folder snapshot (exit-cost defense, S5).
-
-        NOTE: this is a plain filesystem snapshot, NOT the rejected OKF path-link
-        "export" (ADR 0030 dropped that entirely). Links stay id-anchored in the
-        copy; nothing is projected or rewritten. This verb stays.
-        """
+        """Copy the vault to a plain-folder snapshot (exit-cost defense, S5; see ``files.export``)."""
         target = Path(dest) if "/" in dest else self._layout.vault_root.parent / dest
-        count = _copy_vault(self._layout, target)
+        count = copy_vault(self._layout, target)
         return ExportResult(dest=str(target), files_copied=count)
 
     @verb.write(surfaces=_CLI)
@@ -428,55 +390,10 @@ class AdminRouter(verb.Router):
         a broken link, so this is maintenance (CLI-only), never on the write path.
         Idempotent: a second run over already-synced names updates nothing.
         """
-        links_updated = 0
-        changed: list[EntityURI] = []
-        skipped_non_entity = 0
-        vault = self._layout.vault_root
-        async with self._store.write():
-            for path in iter_indexable(vault):
-                rel = str(path.relative_to(vault))
-                doc = read_document(vault, rel)  # one unreadable file must not stop the resync
-                if doc is None:
-                    continue
-                new_body, n = self._resync_body(doc.body)
-                if not n:
-                    continue
-                entity = entity_of(rel, doc, self._ontology.schemas)
-                if entity is None:
-                    # Markdown no kind places has no store to write through; rewriting it
-                    # here would be a write behind the store's back. Counted, left alone.
-                    skipped_non_entity += 1
-                    continue
-                self._store.save(entity.ref, body=new_body)
-                links_updated += n
-                changed.append(entity.ref)
-        for ref in changed:
+        out = await link_names.resync_link_names(self._store, self._graph, self._ontology.schemas, self._layout.vault_root)
+        for ref in out.changed:
             publish_change(self._events, ref, "updated", instance=self._layout.instance)
-        return ResyncNamesResult(links_updated=links_updated, files_changed=len(changed), skipped_non_entity=skipped_non_entity)
-
-    def _resync_body(self, body: str) -> tuple[str, int]:
-        """Rewrite stale ``[[anchor|name]]`` display names in ``body``; return (new_body, count).
-
-        Rewrites through ``any_markdown``, the same scan the indexer and validation
-        read with, so a ``[[anchor|name]]`` written inside backticks or a fence stays
-        verbatim — it is documentation of the syntax, not a link to keep in sync.
-        """
-        count = 0
-
-        def repl(link: WikiLink) -> str:
-            nonlocal count
-            if link.name is None:  # no display name → nothing to resync
-                return link.text
-            uri, _candidates = self._graph.resolve(link.anchor, source_type="unknown")
-            if uri is None:
-                return link.text
-            node = self._graph.get_node(uri)
-            if node is None or not node.title or node.title == link.name:
-                return link.text
-            count += 1
-            return f"[[{link.anchor}|{node.title}]]"
-
-        return Markdown(body).replace_wikilinks(repl).text, count
+        return ResyncNamesResult(links_updated=out.links_updated, files_changed=len(out.changed), skipped_non_entity=out.skipped_non_entity)
 
     # --- jobs (ADR 0018, CLI-only) ---------------------------------------
 
@@ -603,24 +520,6 @@ class AdminRouter(verb.Router):
 
 def _writable(path: Path) -> bool:
     return os.access(path, os.W_OK)
-
-
-def _copy_vault(layout: VaultLayout, dest: Path) -> int:
-    """Copy the vault markdown + attachments to ``dest``, skipping a2kay's own config."""
-    count = 0
-    vault = layout.vault_root
-    for src in vault.rglob("*"):
-        rel = src.relative_to(vault)
-        if src == layout.dot_a2kay or layout.dot_a2kay in src.parents:
-            continue
-        out = dest / rel
-        if src.is_dir():
-            out.mkdir(parents=True, exist_ok=True)
-        else:
-            out.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, out)
-            count += 1
-    return count
 
 
 __all__ = ["AdminRouter"]

@@ -33,6 +33,7 @@ from a2kay.core.uri import URIError
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.vault_placement import infer_shape
 from a2kay.services.files.identity import type_of
+from a2kay.services.files.walk import iter_indexable
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -572,11 +573,25 @@ class ValidationService:
     def block_checks(self, rel_path: str, vault_root: Path) -> list[str]:
         """Block-severity check names for a single on-disk node, NO baseline filter.
 
-        Public seed primitive (D-3): ``baseline_validation`` maps every vault path
+        Public seed primitive (D-3): :meth:`seed_baseline` maps every vault path
         to this, recording the *current* block violations. The gate (D-2) subtracts
         the baseline on top; this returns the raw set.
         """
         return self._block_checks_for_path(rel_path, vault_root)
+
+    def seed_baseline(self, vault_root: Path, path: Path) -> dict[str, list[str]]:
+        """Seed or re-tighten the ratchet (D-3): every current block violation, written to ``path``.
+
+        Overwrites the file, so a re-run after a cleanup drops entries that no longer apply.
+        Returns the ``path -> checks`` map written."""
+        mapping: dict[str, list[str]] = {}
+        for file in iter_indexable(vault_root):
+            rel = str(file.relative_to(vault_root))
+            checks = self.block_checks(rel, vault_root)
+            if checks:
+                mapping[rel] = checks
+        write_baseline(path, mapping)
+        return mapping
 
     def _block_checks_for_path(self, rel_path: str, vault_root: Path) -> list[str]:
         """Block-severity check names for a single on-disk node (no baseline filter).
