@@ -22,6 +22,9 @@ fields:
   - name: country
     type: string
     required: false
+  - name: statements
+    type: list[statement]
+    required: false
 allowed_relations:
   - name: timeline
     type: timeline
@@ -29,4 +32,3 @@ allowed_relations:
   - name: artifact
     type: artifact
     cardinality: 0..n
-supports_statements: true

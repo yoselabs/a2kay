@@ -5,8 +5,8 @@ file and emits rows keyed on the raw text it found; binding those rows to target
 ``index_vault``'s job, once, after the whole walk.
 
 Split out of ``graph_indexer.py`` (AK014 500-SLOC) because both the top-level
-frontmatter loop (``graph_indexer._index_edges_for``) and the statement sub-field
-loop (``graph_statement_index.index_statement_edges``) need the identical
+frontmatter loop (``graph_indexer._index_edges_for``) and the inline-item link
+loop (``graph_inline_index.emit_link``) need the identical
 "is this value an explicit wikilink, else resolve-or-pend" primitives
 (generic-edge-extraction D-A/D-B). Package-private to the graph-indexer family —
 not part of the public service surface.
@@ -49,9 +49,9 @@ def emit_relation_edge(
     a pure function of ONE entity's file. Resolving here made a unit's output depend
     on what other units had already derived, so the same vault produced a different
     graph depending on the order it was walked in — measured, not supposed: a
-    statement whose evidence was written after it kept ``basis: asserted`` forever,
-    because the later reindex that bound the evidence had no reason to revisit the
-    basis. ``index_vault`` binds every pending row once, after the walk.
+    claim whose evidence was written after it stayed unbacked forever, because the
+    later reindex that bound the evidence had no reason to revisit the claim.
+    ``index_vault`` binds every pending row once, after the walk.
     """
     store.upsert_edge(
         Edge(source_uri=source_uri, target_uri=None, edge_type=edge_type, origin="pending", target_name_text=ref_text, authored=authored),

@@ -51,9 +51,10 @@ class SchemaSuggestions:
 
         A pair that already has a typed edge between the same two entities is
         excluded — it IS modelled, and the body link is just restating it.
-        `contained_in` and `has_statement` do not count as modelled: both are
-        derived (from the path, and from reification), never authored, so a child
-        mentioning its own parent is still a candidate.
+        `contained_in` and an owner's edge to its inline items do not count as
+        modelled: both are derived (from the path, and from the owner's own
+        frontmatter), never authored, so a child mentioning its own parent is still
+        a candidate.
         """
         rows = self._conn.execute(
             """
@@ -71,7 +72,8 @@ class SchemaSuggestions:
                       SELECT 1 FROM edge typed
                       WHERE typed.source_uri = m.source_uri
                         AND typed.target_uri = m.target_uri
-                        AND typed.edge_type NOT IN ('mention', 'contained_in', 'has_statement')
+                        AND typed.edge_type NOT IN ('mention', 'contained_in')
+                        AND typed.origin <> 'derived'
                   )
                 GROUP BY s.type, t.type, m.source_uri
             )

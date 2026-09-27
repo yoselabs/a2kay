@@ -30,6 +30,12 @@
 
 ## statements
 
+- **A claim's basis is the strongest `strength` among its `evidence`.** Read it off the
+  entities its `evidence` links reach: `documented` beats `corroborated`, and a claim with
+  no evidence (or none that exists yet) is `asserted`. a2kay stores no basis — work it
+  out when you read the claim, and say which it is when you repeat the claim.
+- **Write links as `[[target]]`.** `link`, `evidence` and `attributed_to` are links; a
+  bare name is refused.
 - **Confidence never becomes basis.** A source's stated confidence (high / medium / low)
   is say-so, not proof. `basis` derives only from resolved `evidence`
   (asserted < corroborated < documented). Fold a confidence signal into the `content`

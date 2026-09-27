@@ -16,7 +16,7 @@ from duckdb_sidecar import rename_column
 if TYPE_CHECKING:
     import duckdb
 
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 
 # The edge table + its indexes, named so the v12 rebuild recreates exactly what
 # `_SCHEMA_SQL` declares rather than a hand-copied twin that can drift.
@@ -267,6 +267,14 @@ def migrate(conn: duckdb.DuckDBPyConnection) -> None:
         conn.execute("UPDATE node SET content_hash = NULL")
 
     row = conn.execute("SELECT schema_version FROM schema_meta").fetchone()
+    # v13 → v14 (ADR 0038): edges are named after the field that declares them
+    # (`has_statement` → `statements`, `about` → `link`, `supported_by` → `evidence`) and
+    # the graph no longer stores a `basis`. Nothing here can rename those rows correctly
+    # — the new names come from each vault's ontology — so clear content_hash and let
+    # the next index pass re-derive every entity, as v13 did. Re-deriving an owner
+    # sweeps its old item nodes, with their `basis`, and all its old edges.
+    if row is not None and int(row[0]) < 14:
+        conn.execute("UPDATE node SET content_hash = NULL")
     if row is None:
         conn.execute("INSERT INTO schema_meta (schema_version) VALUES (?)", [SCHEMA_VERSION])
     elif int(row[0]) < SCHEMA_VERSION:

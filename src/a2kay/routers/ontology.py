@@ -21,7 +21,7 @@ from a2kay.core.meta_schema import validate_type_definition
 
 # Runtime, not TYPE_CHECKING: `EntityType.model_validate` IS the reader for a type
 # definition, so the model is used here, not only named in an annotation.
-from a2kay.core.schema import EntityType, apply_conventions
+from a2kay.core.schema import EntityType
 from a2kay.core.typed_errors import ValidationError
 from a2kay.routers import _base as verb
 from a2kay.services.audit_middleware import audited
@@ -44,11 +44,10 @@ def _describe(schema: EntityType) -> TypeDescription:
     """Build the schema-derived description model from an EntityType.
 
     Deliberately NOT ``TypeDescription.model_validate(schema.model_dump())``, even
-    though the shapes nearly match. Two differences are the point: ``shape`` here is
+    though the shapes nearly match. The difference is the point: ``shape`` here is
     the EFFECTIVE shape (declared, else inferred from ``file_pattern``) so a cold
-    agent never re-derives it, and ``fields`` keeps the injected ``statements``
-    entry that the written ``.yml`` deliberately omits. This is a projection to a
-    different contract for a different reader, not a codec.
+    agent never re-derives it. This is a projection to a different contract for a
+    different reader, not a codec.
     """
     return TypeDescription(
         name=schema.name,
@@ -60,7 +59,8 @@ def _describe(schema: EntityType) -> TypeDescription:
                 name=f.name,
                 type=f.type,
                 required=f.required,
-                enum=list(f.enum) if f.enum is not None else None,
+                enum=list(f.allowed_values) if f.allowed_values is not None else None,
+                default=f.default,
             )
             for f in schema.fields
         ],
@@ -139,11 +139,9 @@ class OntologyRouter(verb.Router):
         fields are passed through unchanged.
         """
         self._guard_meta_schema(definition)
-        new_schema = apply_conventions(EntityType.model_validate(definition))
+        new_schema = EntityType.model_validate(definition)
         self._guard_schema_consistency(new_schema)
-        self._store.upsert(new_schema)
-        self._validation.register(new_schema)
-        return _describe(new_schema)
+        return self._upsert(new_schema)
 
     @verb.write(surfaces=_CLI)
     @audited("ontology.update")
@@ -154,11 +152,9 @@ class OntologyRouter(verb.Router):
         # so a patch keys against what `describe` showed and what a human would edit.
         merged: dict[str, Any] = {**existing.model_dump(mode="json", by_alias=True), **patch, "name": type_}
         self._guard_meta_schema(merged)
-        new_schema = apply_conventions(EntityType.model_validate(merged))
+        new_schema = EntityType.model_validate(merged)
         self._guard_schema_consistency(new_schema)
-        self._store.upsert(new_schema)
-        self._validation.register(new_schema)
-        return _describe(new_schema)
+        return self._upsert(new_schema)
 
     @verb.write(surfaces=_CLI)
     @audited("ontology.delete")
@@ -166,6 +162,14 @@ class OntologyRouter(verb.Router):
         self._store.delete(type_)
         self._validation.deregister(type_)
         return DeletedType(deleted=type_)
+
+    def _upsert(self, schema: EntityType) -> TypeDescription:
+        """Store the type, then register and describe what the store holds — the type
+        with its inline-kind fields expanded, which is what validation must check."""
+        self._store.upsert(schema)
+        stored = self._store.get(schema.name)
+        self._validation.register(stored)
+        return _describe(stored)
 
     def _guard_meta_schema(self, definition: dict[str, Any]) -> None:
         """Block a register/update whose type definition violates the meta-schema

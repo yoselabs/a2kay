@@ -13,7 +13,7 @@ authors not to do:
 
 So this promotes only the citations a **second owner** already reached for. That second
 citer is the evidence that the source is a thing worth finding again, and it is also
-where a shared `source` starts earning its keep: `basis` can accrue on it, and the
+where a shared `source` starts earning its keep: claims can cite it as evidence, and the
 evidence matcher has a real target to propose.
 
 **Dry-run by default.** It reports what it would create and writes nothing until called

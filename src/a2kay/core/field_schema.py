@@ -28,6 +28,9 @@ from typing import TYPE_CHECKING, Any
 
 from jsonschema import FormatChecker
 
+from a2kay.core.field_types import parse as parse_field_type
+from a2kay.core.field_types import type_token_error
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
@@ -43,12 +46,10 @@ _TYPE_MAP: dict[str, dict[str, Any]] = {
     "list[string]": {"type": "array", "items": {"type": "string"}},
 }
 
-# ``object`` / ``list[object]`` (nested-field-validation) are not static fragments —
-# their schema depends on sub-fields, so ``_property_schema`` special-cases them to
-# recurse. They are allowed tokens (meta-schema accepts them) but absent from _TYPE_MAP.
-_NESTED_TYPE_TOKENS: frozenset[str] = frozenset({"object", "list[object]"})
-
-ALLOWED_TYPE_TOKENS: frozenset[str] = frozenset(_TYPE_MAP) | _NESTED_TYPE_TOKENS
+# The plain tokens the table above covers, plus the two nested ones. Links, inline kinds
+# and ordered enums are a grammar rather than a set (ADR 0038): see
+# :mod:`a2kay.core.field_types`, which the meta-schema asks through `type_token_error`.
+ALLOWED_TYPE_TOKENS: frozenset[str] = frozenset(_TYPE_MAP) | frozenset({"object", "list[object]"})
 
 # A single shared checker: the built-in ``date`` checker + our own ``date-time`` (the
 # built-in requires an optional package and is otherwise a no-op that accepts anything).
@@ -72,14 +73,26 @@ def _property_schema(field: FieldSpec) -> dict[str, Any]:
     # Nested types (nested-field-validation) recurse through field_schema over their
     # sub-fields. A nested type with no declared sub-fields compiles to an open object
     # (unconstrained) rather than erroring — lenient, matching the permissive posture.
-    if field.type == "object":
-        return field_schema(field.fields) if field.fields else {"type": "object"}
-    if field.type == "list[object]":
-        items = field_schema(field.fields) if field.fields else {"type": "object"}
-        return {"type": "array", "items": items}
-    base = dict(_TYPE_MAP.get(field.type, {"type": "string"}))
-    if field.enum:
-        base["enum"] = list(field.enum)
+    # A `list[<inline kind>]` field carries its inline kind's fields once the ontology
+    # has loaded, so it compiles the same way.
+    parsed = parse_field_type(field.type)
+    if parsed is None:
+        base = {"type": "string"}
+    elif parsed.scalar == "object" or parsed.node_kind is not None:
+        base = field_schema(field.fields) if field.fields else {"type": "object"}
+    elif parsed.link_target is not None:
+        # A link is a string here; whether it is written `[[…]]` is `link_format`'s
+        # finding, which blocks, not a `type_coerce` one, which warns.
+        base = {"type": "string"}
+    elif parsed.enum_order is not None:
+        base = {"type": "string"}
+    else:
+        base = dict(_TYPE_MAP[parsed.scalar or "string"])
+    if parsed is not None and parsed.is_list:
+        return {"type": "array", "items": base}
+    values = field.allowed_values
+    if values:
+        base = {**base, "enum": list(values)}
     return base
 
 
@@ -101,4 +114,4 @@ def field_schema(fields: Iterable[FieldSpec]) -> dict[str, Any]:
     return schema
 
 
-__all__ = ["ALLOWED_TYPE_TOKENS", "field_schema", "format_checker"]
+__all__ = ["ALLOWED_TYPE_TOKENS", "field_schema", "format_checker", "type_token_error"]

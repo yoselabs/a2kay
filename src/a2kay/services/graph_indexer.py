@@ -4,7 +4,7 @@ Walks the vault, parses each `.md` file's frontmatter + body, and emits:
 
 - one node row per entity (resolved via ``file_pattern`` → type, id, title)
 - one edge row per outgoing reference. A frontmatter field value becomes an edge
-  in exactly two cases (generic-edge-extraction D-A) — no other:
+  in the cases below and no other (generic-edge-extraction D-A, ADR 0038):
   - ``edge_type='contained_in'`` from child → parent, derived from the file's
     own path (the ``parent_path`` capture of its ``file_pattern`` match) —
     never from a frontmatter field.
@@ -21,8 +21,12 @@ Walks the vault, parses each `.md` file's frontmatter + body, and emits:
   - A bare value in a field that is **neither** a declared relation **nor** an
     explicit wikilink is never an edge — only a ``node_prop`` (see
     ``_frontmatter_props``).
-  - Statement sub-fields (``link``/``evidence``/``attributed_to``) follow the
-    same wikilink-only rule via ``STATEMENT_RELATIONS`` (D-B).
+  - **Declared link field** (ADR 0038) — the field is declared ``link[…]`` or
+    ``list[link[…]]``. ``edge_type`` is the field name; a ``[[x]]`` value is
+    ``authored='wikilink'``, a bare one ``authored='ref'``.
+  - **Inline items** — each item of a ``list[<inline kind>]`` field is a node owned by
+    the entity, with an owner → item edge named after the field and its own link
+    fields as edges (``graph_inline_index``).
   - **Body mention** — a ``[[…]]`` written in the document body, outside code.
     ``edge_type='mention'``, because prose naming something is a weaker claim
     than a declared relation and the storage says so. ``origin``/``authored``
@@ -46,13 +50,12 @@ from typing import TYPE_CHECKING, Any, cast
 from any_markdown import Markdown
 from lean_wire import is_empty
 
-from a2kay.core.basis import KNOWN_STRENGTHS
 from a2kay.core.coerce import opt_str, str_seq
-from a2kay.core.uri import STATEMENT_TYPE, canonical_id
+from a2kay.core.uri import canonical_id
 from a2kay.services.files.identity import type_of
 from a2kay.services.files.walk import iter_entities
 from a2kay.services.graph_edge_rules import emit_relation_edge, wikilink_anchor
-from a2kay.services.graph_statement_index import StatementSpec, derive_statement_basis, index_statement_edges, statement_specs
+from a2kay.services.graph_inline_index import InlineItem, emit_link, index_item_edges, inline_fields, inline_items
 from a2kay.services.graph_store import Edge, GraphStore, GraphWrites, Node
 from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS
 
@@ -60,7 +63,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Sequence
     from pathlib import Path
 
-    from a2kay.core.schema import EntityType, RelationSpec
+    from a2kay.core.schema import EntityType, FieldSpec, RelationSpec
 
 log = logging.getLogger(__name__)
 
@@ -182,7 +185,7 @@ def index_vault(
     """
     nodes_upserted = 0
 
-    discovered: list[tuple[str, dict[str, Any], str, list[StatementSpec], dict[str, RelationSpec]]] = []
+    discovered: list[tuple[str, dict[str, Any], str, list[InlineItem], EntityType | None]] = []
     # Which entity each file is, and reading it totally, is the file storage's job
     # (ADR 0036): an unreadable file or one no kind places costs only itself.
     for entity in iter_entities(vault, schemas, paths):
@@ -204,11 +207,11 @@ def index_vault(
         # that alone is enough index churn per single-entity write to trip a DuckDB
         # "failed to delete all rows from index" corruption. A file whose content is
         # byte-identical to what's already indexed has nothing to gain from redoing
-        # that (by far the largest) part of the churn — skip it. Statement
-        # reification stays unconditional below: it's owner-scoped (a handful of
-        # rows, not the whole vault) and pass 2's edge processing always re-derives
-        # every statement's edges, so skipping reification here would just leave
-        # pass 2 re-inserting duplicate edges against stale statement nodes.
+        # that (by far the largest) part of the churn — skip it. Inline-item
+        # indexing stays unconditional below: it's owner-scoped (a handful of rows,
+        # not the whole vault) and pass 2's edge processing always re-derives every
+        # item's edges, so skipping the items here would just leave pass 2
+        # re-inserting duplicate edges against stale item nodes.
         existing = store.get_node(uri)
         # Path must match too, not just content: a slug/filename rename leaves the
         # frontmatter+body (and so content_hash) untouched but must still update the
@@ -216,7 +219,7 @@ def index_vault(
         unchanged = existing is not None and existing.content_hash == content_hash and existing.path == rel
         # Hot-path skip (incremental-reindex): on a per-write reindex an unchanged
         # entity already has a current node and current edges, so skip all of pass 1
-        # (upsert, strength, statement reification) AND pass 2 (edge re-derivation) for
+        # (upsert, defaults, inline items) AND pass 2 (edge re-derivation) for
         # it. Inbound pending edges that now resolve to a changed entity are promoted
         # after pass 2. Full reindex leaves this off and re-derives everything.
         if unchanged and changed_only:
@@ -243,34 +246,39 @@ def index_vault(
                 ),
             )
             nodes_upserted += 1
-            # Canonicalize evidence strength (evidence-strength-and-basis D3): resolve the
-            # effective tier (authored, else kind default) and store it as the queryable
-            # ``strength`` property, so a kind default surfaces even though it was never
-            # authored. Overrides the raw auto-projected value from upsert_node.
-            strength = _effective_strength(entity.frontmatter, schema)
-            if strength:
-                store.set_prop(uri, "strength", strength)
-        # Reify statements (reify-statements D7): only kinds that opt in
-        # (supports_statements) own derived statement nodes. Sweep the prior
-        # projection first (owner-scoped), so an edited/removed statement leaves no
-        # orphan, then upsert one fileless node per well-formed entry.
-        stmt_specs: list[StatementSpec] = []
-        if schema is not None and schema.supports_statements:
+            # A field's declared default (ADR 0038) is what the graph records when the
+            # entity leaves the field out, so a kind default is queryable although it
+            # was never authored. An authored value is already a property.
+            for name, value in _defaults(entity.frontmatter, schema):
+                store.set_prop(uri, name, value)
+        # Inline items (ADR 0038): only kinds with a `list[<inline kind>]` field own
+        # derived nodes. Sweep the prior projection first (owner-scoped), so an edited or
+        # removed item leaves no orphan, then upsert one fileless node per item.
+        items: list[InlineItem] = []
+        if inline_fields(schema):
             # Sweep-then-emit is only safe as one unit. On autocommit the DELETE landed
-            # alone, so a failure before the upserts left the owner with no statement
-            # nodes at all — and `changed_only` never revisits it, because the content
-            # hash is unchanged. See the pass 2 comment below.
+            # alone, so a failure before the upserts left the owner with no item nodes
+            # at all — and `changed_only` never revisits it, because the content hash is
+            # unchanged. See the pass 2 comment below.
             with store.transaction():
                 store.delete_derived_from(uri)
-                stmt_specs = statement_specs(uri, entity.frontmatter)
-                for spec in stmt_specs:
-                    stmt_id = spec.uri.rsplit("/", 1)[-1]
-                    store.upsert_node(Node(uri=spec.uri, type=STATEMENT_TYPE, id=stmt_id, title=spec.content, path=None, derived_from=uri))
-        relation_names = schema.relation_names() if schema is not None else {}
-        discovered.append((uri, entity.frontmatter, entity.body, stmt_specs, relation_names))
+                items = inline_items(uri, schema, entity.frontmatter)
+                for item in items:
+                    store.upsert_node(
+                        Node(
+                            uri=item.uri,
+                            type=item.kind,
+                            id=item.uri.rsplit("/", 1)[-1],
+                            title=item.title,
+                            path=None,
+                            derived_from=uri,
+                            props=_frontmatter_props(dict(item.values)),
+                        ),
+                    )
+        discovered.append((uri, entity.frontmatter, entity.body, items, schema))
 
     edges_upserted = 0
-    for uri, fm, body, stmt_specs, relation_names in discovered:
+    for uri, fm, body, items, schema in discovered:
         # One entity's edges are re-derived as one unit. Deleting and re-emitting on
         # autocommit meant a crash between them committed the DELETE by itself: the
         # entity was left with ZERO outgoing edges, and nothing ever noticed, because
@@ -280,14 +288,13 @@ def index_vault(
         # difference on a full vault reindex).
         with store.transaction():
             store.delete_edges_from(uri)
-            edges_upserted += _index_edges_for(uri, fm, body, stmt_specs, relation_names, store)
+            edges_upserted += _index_edges_for(uri, fm, body, items, schema, store)
 
     # --- bind, once, after the walk -----------------------------------------
     # Extraction above emitted every reference pending, keyed on the text as authored,
     # and read nothing about any other entity. Everything that needs the rest of the
     # graph happens here, in this order: containment (a path lookup), then link
-    # resolution, then the statement basis — which is derived from the STRENGTH of
-    # bound evidence and so cannot be known until the binding is done.
+    # resolution.
     #
     # This also replaces two full pending scans per write, each running `resolve` per
     # ROW: one here after pass 2, and a second sweep over `broken_refs` in the entity
@@ -298,7 +305,6 @@ def index_vault(
     # the cost, and `a2kay-bwn` is the issue about the walk.
     edges_upserted += _bind_containment(store, schemas)
     store.bind_all_pending()
-    derive_statement_basis(store)
 
     return IndexStats(nodes_upserted=nodes_upserted, edges_upserted=edges_upserted, pending_edges=len(store.pending_edges()))
 
@@ -336,8 +342,8 @@ def _index_edges_for(
     uri: str,
     fm: dict[str, Any],
     body: str,
-    stmt_specs: list[StatementSpec],
-    relation_names: dict[str, RelationSpec],
+    items: list[InlineItem],
+    schema: EntityType | None,
     store: GraphWrites,
 ) -> int:
     """Emit one entity's edges. Returns how many were emitted.
@@ -348,26 +354,32 @@ def _index_edges_for(
     pass equal a full rebuild — resolving here made a unit's output depend on which
     units had already been walked.
 
-    The edge rule (generic-edge-extraction D-A): a frontmatter value becomes an edge
-    only when it is authored as an explicit ``[[wikilink]]`` (any field, declared or
-    not — ``edge_type`` is the relation name when the field is declared, else
-    ``references``), or the field name matches one of ``relation_names`` (the kind's
-    declared relations) and the value is a bare ref string (``edge_type`` = that
-    relation's name). Everything else — a bare value in an undeclared, non-wikilink
-    field — is never an edge candidate; it is still projected as a ``node_prop`` by
-    ``_frontmatter_props`` (unaffected by this rule, D-A task 2.4).
+    The edge rule: a frontmatter value becomes an edge when its field is a declared
+    link field (ADR 0038; ``edge_type`` = the field name), when it is authored as an
+    explicit ``[[wikilink]]`` (any field — ``edge_type`` is the relation name when the
+    field is a declared relation, else ``references``), or when the field name matches
+    one of the kind's declared relations and the value is a bare ref string
+    (``edge_type`` = that relation's name). Everything else — a bare value in an
+    undeclared field — is never an edge; it is still projected as a ``node_prop`` by
+    ``_frontmatter_props``. An inline-kind field's items are indexed by
+    ``graph_inline_index``, never read here as refs.
     """
     edges = 0
+    for item in items:
+        edges += index_item_edges(uri, item, store)
 
-    # Statement reification edges (reify-statements D2). ``statements`` is skipped by
-    # the generic frontmatter-ref loop below (it is not a ref field); its edges run
-    # off the reified statement node instead.
-    for spec in stmt_specs:
-        e, p = index_statement_edges(uri, spec, store)
-        edges += e + p
-
+    fields: dict[str, FieldSpec] = {f.name: f for f in schema.fields} if schema is not None else {}
+    relation_names: dict[str, RelationSpec] = schema.relation_names() if schema is not None else {}
     for field_name, value in fm.items():
         if value is None:
+            continue
+        spec = fields.get(field_name)
+        if spec is not None and spec.node_kind is not None:
+            continue  # its items are nodes, indexed above
+        if spec is not None and spec.link_target is not None:
+            for ref_text in _coerce_ref_strings(value):
+                emit_link(store, uri, field_name, ref_text)
+                edges += 1
             continue
         relation = relation_names.get(field_name)
         for ref_text in _coerce_ref_strings(value):
@@ -399,10 +411,9 @@ def _index_edges_for(
 
 
 # Frontmatter fields NOT projected into node_prop (generic-node-properties D3): the
-# structural fields already held as node columns, and the nested ``statements`` block
-# (reified separately, not a scalar). Every other scalar/list-of-scalar field becomes a
-# generic queryable property.
-_PROP_SKIP_FIELDS = NODE_FIELD_COLUMNS | {"statements"}
+# structural fields already held as node columns. An inline-kind field's items are
+# nested objects, which the projection skips; each item is a node with its own props.
+_PROP_SKIP_FIELDS = NODE_FIELD_COLUMNS
 
 _PROP_SCALARS = (str, int, float, bool)
 
@@ -410,10 +421,10 @@ _PROP_SCALARS = (str, int, float, bool)
 def _frontmatter_props(fm: dict[str, Any]) -> tuple[tuple[str, str], ...]:
     """Project a node's scalar/list-of-scalar frontmatter into ``(key, value)`` prop pairs.
 
-    Skips structural fields and ``statements`` (D3), ``None``/empty values, and nested
-    objects. A list field is expanded to one pair per scalar element, so a membership
-    filter (``where={tags: "x"}``) matches. Values are stringified (the prop store is
-    text, matching the query wire).
+    Skips structural fields, ``None``/empty values, and nested objects. A list field is
+    expanded to one pair per scalar element, so a membership filter
+    (``where={tags: "x"}``) matches. Values are stringified (the prop store is text,
+    matching the query wire).
     """
     props: list[tuple[str, str]] = []
     for key, value in fm.items():
@@ -432,19 +443,11 @@ def _frontmatter_props(fm: dict[str, Any]) -> tuple[tuple[str, str], ...]:
     return tuple(props)
 
 
-def _effective_strength(fm: dict[str, Any], schema: EntityType | None) -> str | None:
-    """A node's effective evidence strength (evidence-strength-and-basis D3).
-
-    Authored ``strength`` wins when it is a known tier; else the kind's
-    ``default_strength`` if declared; else none. Canonicalizes a kind default into a
-    value the indexer can store as a queryable ``strength`` property.
-    """
-    authored = fm.get("strength")
-    if isinstance(authored, str) and authored.strip() in KNOWN_STRENGTHS:
-        return authored.strip()
-    if schema is not None and schema.default_strength in KNOWN_STRENGTHS:
-        return schema.default_strength
-    return None
+def _defaults(fm: dict[str, Any], schema: EntityType | None) -> list[tuple[str, str]]:
+    """``(field, default)`` for each field with a declared default the entity left out."""
+    if schema is None:
+        return []
+    return [(f.name, str(f.default)) for f in schema.fields if f.default is not None and is_empty(fm.get(f.name))]
 
 
 def _coerce_ref_strings(value: Any) -> list[str]:

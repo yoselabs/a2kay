@@ -1,0 +1,121 @@
+"""Inline kinds: stored inside their owner's frontmatter, declared in YAML (ADR 0038)."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import pytest
+
+from a2kay.core.meta_schema import validate_type_definition
+from a2kay.core.schema import EntityType, FieldSpec
+from a2kay.core.typed_errors import ValidationError
+from a2kay.services.ontology_store import CORE_KINDS, OntologyStore
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+_PERSON = (
+    "name: person\nfile_pattern: People/{slug}/README.md\nwhen_to_use: A person.\n"
+    "fields:\n  - name: statements\n    type: list[statement]\n"
+)
+
+
+def _store(tmp_path: Path, *files: tuple[str, str]) -> OntologyStore:
+    for name, text in files:
+        (tmp_path / f"{name}.yml").write_text(text, encoding="utf-8")
+    store = OntologyStore(dir_=tmp_path)
+    store.load()
+    return store
+
+
+def test_statement_is_a_core_inline_kind(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    assert "statement" in CORE_KINDS
+    statement = store.inline_kinds["statement"]
+    assert statement.key == "content"
+    assert {f.name for f in statement.fields} == {"id", "content", "link", "evidence", "attributed_to"}
+    assert "statement" not in store.schemas  # never a file kind
+
+
+def test_owning_field_carries_the_inline_kind_fields(tmp_path: Path) -> None:
+    store = _store(tmp_path, ("person", _PERSON))
+    field = next(f for f in store.get("person").fields if f.name == "statements")
+    assert field.node_kind == "statement"
+    assert field.item_key == "content"
+    assert {f.name for f in field.fields or ()} == {"id", "content", "link", "evidence", "attributed_to"}
+
+
+def test_the_expansion_is_not_written_back(tmp_path: Path) -> None:
+    store = _store(tmp_path, ("person", _PERSON))
+    store.upsert(store.get("person"))
+    text = (tmp_path / "person.yml").read_text(encoding="utf-8")
+    assert "type: list[statement]" in text
+    assert "evidence" not in text
+    assert "content" not in text
+
+
+def test_a_vault_may_override_the_inline_kind(tmp_path: Path) -> None:
+    claim = (
+        "name: statement\nstorage: inline\nkey: text\nwhen_to_use: A claim.\n"
+        "fields:\n  - name: text\n    type: string\n    required: true\n"
+    )
+    store = _store(tmp_path, ("statement", claim), ("person", _PERSON))
+    field = next(f for f in store.get("person").fields if f.name == "statements")
+    assert field.item_key == "text"
+
+
+def test_an_unknown_inline_kind_is_a_load_finding(tmp_path: Path) -> None:
+    store = _store(tmp_path, ("person", _PERSON.replace("list[statement]", "list[claim]")))
+    assert any("claim" in f for f in store.load_findings())
+
+
+def test_upserting_a_field_of_an_unknown_inline_kind_is_refused(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    kind = EntityType(name="note", file_pattern="Notes/{slug}.md", fields=(FieldSpec(name="claims", type="list[claim]"),))
+    with pytest.raises(ValidationError) as exc:
+        store.upsert(kind)
+    assert exc.value.details["reason"] == "unknown_inline_kind"
+
+
+def test_meta_schema_accepts_an_inline_kind_without_a_file_pattern() -> None:
+    raw = {"name": "claim", "storage": "inline", "key": "text", "when_to_use": "x", "fields": [{"name": "text"}]}
+    assert validate_type_definition(raw) == []
+
+
+def test_meta_schema_requires_the_key_to_be_a_field() -> None:
+    raw = {"name": "claim", "storage": "inline", "key": "nope", "when_to_use": "x", "fields": [{"name": "text"}]}
+    assert any("key" in r for r in validate_type_definition(raw))
+
+
+def test_meta_schema_accepts_the_new_field_grammar() -> None:
+    raw = {
+        "name": "person",
+        "file_pattern": "People/{slug}/README.md",
+        "when_to_use": "x",
+        "fields": [
+            {"name": "employer", "type": "list[link[company]]"},
+            {"name": "statements", "type": "list[statement]"},
+            {"name": "strength", "type": "enum[asserted < documented]", "default": "documented"},
+        ],
+    }
+    assert validate_type_definition(raw) == []
+
+
+def test_meta_schema_names_a_malformed_type() -> None:
+    raw = {"name": "t", "file_pattern": "T/{slug}.md", "when_to_use": "x", "fields": [{"name": "f", "type": "link[]"}]}
+    assert any("link[]" in r for r in validate_type_definition(raw))
+
+
+def test_meta_schema_refuses_a_default_outside_the_enum() -> None:
+    raw = {"name": "t", "file_pattern": "T/{slug}.md", "when_to_use": "x", "fields": [{"name": "s", "type": "enum[a < b]", "default": "c"}]}
+    assert any("default" in r for r in validate_type_definition(raw))
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "replacement"),
+    [("supports_statements", True, "list[statement]"), ("default_strength", "documented", "default")],
+)
+def test_the_old_claim_keys_name_their_replacement(key: str, value: object, replacement: str) -> None:
+    raw = {"name": "t", "file_pattern": "T/{slug}.md", "when_to_use": "x", key: value}
+    reasons = validate_type_definition(raw)
+    assert any(key in r and replacement in r for r in reasons), reasons

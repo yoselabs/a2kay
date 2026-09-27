@@ -3,10 +3,10 @@
 The substrate under reactive verification. Two concerns, one module because they are
 one question — *what is still unproven, and what might prove it*:
 
-* :func:`EvidenceProposalStore.open_statements` — reified statement nodes whose derived
-  ``basis`` is ``asserted``, i.e. nothing resolved to support them. Only these are
-  matching candidates: ``basis`` is best-evidence-wins, so further evidence at the same
-  or a lower tier would change nothing.
+* :func:`EvidenceProposalStore.open_statements` — statement nodes with no ``evidence``
+  edge bound to an entity whose ``strength`` is above ``asserted``, i.e. nothing backs
+  them. Only these are matching candidates: the strongest evidence decides how well a
+  claim is backed, so more evidence for a backed claim would change nothing.
 * the ``evidence_proposal`` table — a match awaiting a human.
 
 Two properties of the table are load-bearing and easy to break by analogy with its
@@ -17,13 +17,19 @@ neighbours:
    decision with no on-disk source. Dropping it on re-scan would resurrect every
    rejected match forever.
 2. **Reads join to ``node``, so orphans disappear.** A statement's uri is a hash of its
-   ``content``, so editing the content *is* an identity change. Joining on read is what
+   ``id``, else its ``content``, so editing the content of a statement without an ``id``
+   *is* an identity change. Joining on read is what
    retires proposals against the statement that no longer exists — no migration, no
    sweep, no orphan rows to reason about.
 
 Lives beside ``graph_store`` rather than inside it: that module is already over the
 AK014 500-SLOC budget, and this is a self-contained concern with its own table — the
-same split ``graph_store_schema`` and ``graph_statement_index`` took.
+same split ``graph_store_schema`` took.
+
+This is the one module (with the matcher) that names the claim ontology's words — the
+``statement`` kind, its ``evidence`` field, the ``strength`` field of what it links to.
+The engine does not (ADR 0038); this feature moves to a pack job once a job can reach
+search and a queue.
 """
 
 from __future__ import annotations
@@ -31,18 +37,26 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from a2kay.core.uri import STATEMENT_TYPE
-
 if TYPE_CHECKING:
     import duckdb
 
 PENDING = "pending"
 DISMISSED = "dismissed"
 
-# The basis tier that marks a statement unproven. Mirrors ``core.basis.STRENGTH_TIERS[0]``
-# as data rather than importing it, because this is a *query predicate* over what the
-# indexer wrote, not a re-derivation of the ladder.
-_OPEN_BASIS = "asserted"
+#: The kernel pack's claim kind (ADR 0038: the pack's word, not the engine's).
+STATEMENT_KIND = "statement"
+
+# A statement node `n` is open when none of its `evidence` edges is bound to an entity
+# whose `strength` is above `asserted` — the pack's evidence field and its weakest tier.
+# One predicate, so the candidate list and the queue agree.
+_OPEN = """
+    n.type = ? AND n.derived_from IS NOT NULL
+    AND NOT EXISTS (
+        SELECT 1 FROM edge e
+        JOIN node_prop p ON p.node_uri = e.target_uri AND p.key = 'strength' AND p.value <> 'asserted'
+        WHERE e.source_uri = n.uri AND e.edge_type = 'evidence' AND e.target_uri IS NOT NULL
+    )
+"""
 
 
 @dataclass(frozen=True)
@@ -86,21 +100,20 @@ class EvidenceProposalStore:
     # --- candidates ---------------------------------------------------------
 
     def open_statements(self) -> list[OpenStatement]:
-        """Every reified statement whose derived ``basis`` is ``asserted``.
+        """Every statement nothing backs yet (see ``_OPEN``).
 
         A statement node carries its ``content`` as ``title`` and its subject as
         ``derived_from`` (set by the indexer at reification), so this needs no second
         lookup. Ordered by uri for a stable sweep.
         """
         rows = self._conn.execute(
-            """
+            f"""
             SELECT n.uri, n.title, n.derived_from
             FROM node n
-            JOIN node_prop p ON p.node_uri = n.uri AND p.key = 'basis' AND p.value = ?
-            WHERE n.type = ? AND n.derived_from IS NOT NULL
+            WHERE {_OPEN}
             ORDER BY n.uri
-            """,
-            [_OPEN_BASIS, STATEMENT_TYPE],
+            """,  # noqa: S608 -- `_OPEN` is a module constant; values are `?` binds
+            [STATEMENT_KIND],
         ).fetchall()
         return [OpenStatement(uri=r[0], content=r[1] or "", subject_uri=r[2]) for r in rows]
 
@@ -136,24 +149,22 @@ class EvidenceProposalStore:
 
         * to ``node`` — a proposal whose statement no longer exists (its ``content``
           was edited, so its hash-derived uri changed) does not come back;
-        * to the ``basis`` prop — a proposal against a statement that is no longer
+        * to the open predicate — a proposal against a statement that is no longer
           open does not come back either. That is what makes *accepting* a proposal
-          an ordinary ``entity.update``: appending the evidence ref lifts ``basis``
-          off ``asserted`` at the next index, and the queue drains itself. Note it
-          drains for *any* accepted evidence, not only the proposed one — ``basis``
-          is best-evidence-wins, so a second proposal at the same tier would change
-          nothing about the statement.
+          an ordinary ``entity.update``: appending the evidence ref binds a backing
+          edge at the next index, and the queue drains itself. Note it drains for
+          *any* accepted evidence, not only the proposed one — the strongest evidence
+          wins, so a second proposal would change nothing about the statement.
         """
-        sql = """
+        sql = f"""
             SELECT ep.statement_uri, ep.evidence_uri, ep.score, ep.reason, ep.status, ep.created_at,
                    n.title, n.derived_from
             FROM evidence_proposal ep
             JOIN node n ON n.uri = ep.statement_uri
-            JOIN node_prop p ON p.node_uri = n.uri AND p.key = 'basis' AND p.value = ?
-            WHERE ep.status = ?
+            WHERE ep.status = ? AND {_OPEN}
             ORDER BY ep.score DESC, ep.statement_uri, ep.evidence_uri
-        """
-        params: list[object] = [_OPEN_BASIS, PENDING]
+        """  # noqa: S608 -- `_OPEN` is a module constant; values are `?` binds
+        params: list[object] = [PENDING, STATEMENT_KIND]
         if limit is not None:
             sql += " LIMIT ?"
             params.append(limit)
@@ -174,13 +185,12 @@ class EvidenceProposalStore:
     def pending_count(self) -> int:
         """Size of the queue :meth:`pending` returns — same joins, so they agree."""
         row = self._conn.execute(
-            """
+            f"""
             SELECT count(*) FROM evidence_proposal ep
             JOIN node n ON n.uri = ep.statement_uri
-            JOIN node_prop p ON p.node_uri = n.uri AND p.key = 'basis' AND p.value = ?
-            WHERE ep.status = ?
-            """,
-            [_OPEN_BASIS, PENDING],
+            WHERE ep.status = ? AND {_OPEN}
+            """,  # noqa: S608 -- `_OPEN` is a module constant; values are `?` binds
+            [PENDING, STATEMENT_KIND],
         ).fetchone()
         return int(row[0]) if row else 0
 
@@ -210,4 +220,4 @@ class EvidenceProposalStore:
         return {r[0] for r in rows}
 
 
-__all__ = ["DISMISSED", "PENDING", "EvidenceProposal", "EvidenceProposalStore", "OpenStatement"]
+__all__ = ["DISMISSED", "PENDING", "STATEMENT_KIND", "EvidenceProposal", "EvidenceProposalStore", "OpenStatement"]

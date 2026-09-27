@@ -33,6 +33,7 @@ class FieldDescription(BaseModel):
     type: str = "string"
     required: bool = False
     enum: list[str] | None = None
+    default: str | int | bool | None = None
 
 
 class RelationDescription(BaseModel):
@@ -606,7 +607,7 @@ class VerificationSection(BaseModel):
 
     The matcher proposes on arrival and never writes to the vault, so this prompt
     (with `validate_vault`'s `pending_evidence` findings) is what turns a match
-    into a resolved `supported_by`. Accepting is an ordinary `entity.update` that
+    into a resolved `evidence` link. Accepting is an ordinary `entity.update` that
     appends the ref — there is deliberately no accept verb.
 
     Tiered: at L0 `proposals` is empty and only `total` is populated (a count is

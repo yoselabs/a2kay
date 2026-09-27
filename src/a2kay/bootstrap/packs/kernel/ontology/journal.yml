@@ -7,7 +7,6 @@ when_to_use: >-
   hard error (idempotent by construction).
 shape: leaf
 body: expected
-supports_statements: true
 fields:
   - name: title
     type: string
@@ -20,4 +19,7 @@ fields:
     required: false
   - name: legal_name
     type: string
+    required: false
+  - name: statements
+    type: list[statement]
     required: false

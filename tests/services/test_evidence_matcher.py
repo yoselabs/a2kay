@@ -278,7 +278,7 @@ def test_a_dismissed_pair_is_not_re_proposed(tmp_path: Path) -> None:
 
 
 def test_matching_writes_nothing_to_the_vault(tmp_path: Path) -> None:
-    """D3: a proposal never attaches evidence and never moves basis, at any score."""
+    """D3: a proposal never attaches evidence, at any score."""
     v = _vault(tmp_path)
     _project_with_statement(v)
     subject = v.write(
@@ -296,4 +296,3 @@ def test_matching_writes_nothing_to_the_vault(tmp_path: Path) -> None:
     assert subject.exists()
     still_open = EvidenceProposalStore(v.graph.connection()).open_statements()
     assert [s.uri for s in still_open] == [stmt_before.uri], "the statement is still open"
-    assert v.graph.props_for(stmt_before.uri)["basis"] == ["asserted"]

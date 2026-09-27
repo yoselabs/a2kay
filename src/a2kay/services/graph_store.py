@@ -311,12 +311,13 @@ class GraphStore:
     def delete_derived_from(self, subject_uri: str) -> None:
         """Drop every node derived from ``subject_uri`` and those nodes' outgoing edges.
 
-        Owner-scoped cleanup (reify-statements D3): a subject's reified statement nodes
-        are re-projected from its frontmatter each index, so before re-deriving we sweep
-        the prior projection — the derived nodes AND the edges that originate at them
-        (``about``/``supported_by``), which the subject-scoped ``delete_edges_from`` cannot
-        reach. This keeps an edited or removed statement from leaving an orphan node or
-        edge on a live index (the full-rebuild path is already clean).
+        Owner-scoped cleanup (reify-statements D3, ADR 0038): a subject's inline-item
+        nodes are re-projected from its frontmatter each index, so before re-deriving we
+        sweep the prior projection — the derived nodes AND the edges that originate at
+        them (an item's own link fields), which the subject-scoped
+        ``delete_edges_from`` cannot reach. This keeps an edited or removed item from
+        leaving an orphan node or edge on a live index (the full-rebuild path is
+        already clean).
         """
         self._conn.execute(
             "DELETE FROM edge WHERE source_uri IN (SELECT uri FROM node WHERE derived_from = ?)",

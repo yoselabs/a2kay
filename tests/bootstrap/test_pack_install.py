@@ -39,6 +39,8 @@ _KERNEL_KINDS = {
 _K_ADDS = {"scoping_doc", "company"}
 #: Installed on every vault whatever the pack (ADR 0037).
 _CORE = {"profile"}
+# Core kinds stored inline in their owner (ADR 0038): a definition file, never a file kind.
+_CORE_INLINE = {"statement"}
 
 
 def _layout(tmp_path: Path, instance: str = "kay-test") -> VaultLayout:
@@ -113,13 +115,14 @@ def test_company_declares_enrichment_fields(tmp_path: Path) -> None:
 def test_clean_slate_installs_only_the_core_kinds(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     result = install_bootstrap(layout, pack="none")
-    assert result == {"copied": ["ontology/profile.yml", "templates/profile.md"], "skipped": []}
-    assert {p.stem for p in layout.ontology_dir.glob("*.yml")} == _CORE
+    assert result == {"copied": ["ontology/profile.yml", "ontology/statement.yml", "templates/profile.md"], "skipped": []}
+    assert {p.stem for p in layout.ontology_dir.glob("*.yml")} == _CORE | _CORE_INLINE
     # No pack jobs either: a power user builds the rest via register.
     assert list(layout.jobs_dir.glob("*.py")) == []
     store = OntologyStore(dir_=layout.ontology_dir)
     store.load()
     assert set(store.names()) == _CORE
+    assert set(store.inline_kinds) == _CORE_INLINE
 
 
 def test_preexisting_user_file_not_clobbered(tmp_path: Path) -> None:

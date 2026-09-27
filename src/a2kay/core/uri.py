@@ -20,10 +20,6 @@ if TYPE_CHECKING:
 
 SCHEME = "kay"
 
-#: The derived-node type for a reified statement (reify-statements D5). Not a
-#: registered ontology kind — it has no file_pattern and is projected by the
-#: indexer, never authored.
-STATEMENT_TYPE = "statement"
 _TYPE_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 _ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 _URI_RE = re.compile(r"^kay://entity/(?P<type_>[^/]+)/(?P<id>[^/]*)$")
@@ -89,18 +85,18 @@ def parse_anchor(text: str) -> EntityURI:
     return EntityURI(type=type_, id=id_)
 
 
-def statement_uri(subject_uri: str, content: str) -> str:
-    """Deterministic URI for a statement reified from ``subject_uri``'s frontmatter.
+def inline_uri(kind: str, owner_uri: str, identity: str) -> str:
+    """Deterministic URI for an item stored inline in ``owner_uri``'s frontmatter (ADR 0038).
 
-    Identity is a pure function of ``(subject_uri, content)`` (reify-statements D8),
-    so a re-projection over an unchanged subject yields the identical URI — no orphan,
-    no duplicate — while an edited ``content`` yields a new identity (the old node is
-    swept by owner-scoped cleanup). ``content`` is normalized (stripped) before hashing,
-    matching the human identity of the statement; the digest is the leading 16 hex chars
-    of SHA-256 (URI-safe, collision-negligible at claim volume).
+    ``identity`` is the item's ``id`` when it authors one, else its key value (see
+    ``graph_inline_index``). A pure function of owner and identity, so re-indexing an
+    unchanged owner yields the same URI — no orphan, no duplicate — and a changed
+    identity yields a new one (the old node is swept with its owner's). ``identity`` is
+    stripped before hashing; the digest is the leading 16 hex chars of SHA-256
+    (URI-safe, collision-negligible at item volume).
     """
-    digest = hashlib.sha256(f"{subject_uri}\n{content.strip()}".encode()).hexdigest()[:16]
-    return str(EntityURI(type=STATEMENT_TYPE, id=digest))
+    digest = hashlib.sha256(f"{owner_uri}\n{identity.strip()}".encode()).hexdigest()[:16]
+    return str(EntityURI(type=kind, id=digest))
 
 
 def parse(s: str) -> EntityURI:

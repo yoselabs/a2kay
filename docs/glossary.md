@@ -24,7 +24,7 @@ Vault ─ the .md corpus; the single source of truth
        ├─ Node ─ an Entity's projection into the graph       Node (runtime)
        └─ Edge ─ a Relation *materialized*                    Edge (runtime)
             │      edge_type = the KIND of claim (a relation name,
-            │                   contained_in, has_statement, or mention)
+            │                   contained_in, a field name, or mention)
             │      origin    = how it was SPELLED (wikilink, frontmatter_ref, pending)
             ├─ ref ─ a frontmatter reference, pre-resolution
             ├─ mention ─ a [[...]] in body prose
@@ -96,7 +96,8 @@ A typed frontmatter slot declared on an [EntityType](#entitytype). Canonical: **
 ### Relation
 A **declared** ontology arc from one Type to another (design-time intent). Canonical: **relation**.
 Code: `RelationSpec`, `RelationDescription`, `required_relations` / `allowed_relations`. A relation is
-*materialized* at runtime as an [Edge](#edge).
+*materialized* at runtime as an [Edge](#edge). In both packs every relation is a folder child a
+kind may hold (project → decision); a link written in frontmatter is a [link field](#link-field).
 
 ---
 
@@ -114,9 +115,9 @@ A [Relation](#relation) **materialized** in the graph — an actual arc between 
 **edge**. Code: `Edge`, the `edge` table, `WalkEdge`, `edge_type`.
 
 ### edge_type
-The **edge classifier** — the KIND of claim an edge makes: a declared relation's name
-(`about`, `supported_by`), a structural relation (`contained_in`, `has_statement`), or
-[`mention`](#mention) for a body link. How the reference was *spelled* is the separate
+The **edge classifier** — the KIND of claim an edge makes: the name of the field or
+relation that declares it (`employer`, `evidence`, `statements`), `contained_in` for folder
+nesting, or [`mention`](#mention) for a body link. How the reference was *spelled* is the separate
 [`origin`](#wikilink)/`authored` axis, so `wikilink` is never an `edge_type`. Canonical:
 **`edge_type`**. This is a *different axis* from [Type](#type) (which classifies entities), but it is
 still a classifier and so uses the same word: in A2K, **every classifier is a `type`**. There is no
@@ -283,8 +284,27 @@ only through it.
 **A kind the engine itself depends on by name**, so every vault has it (ADR 0037). Packaged with
 a2kay (`a2kay.bootstrap.core`), registered on every vault whatever pack was installed, overridable
 by the vault's own definition, and never deletable (`delete_type` refuses with `core_kind`). Today:
-`profile`, the identity kernel. Code: `CORE_KINDS`. Not a core kind: a kind only a bundled job
+`profile`, the identity kernel, and `statement`, stored [inline](#inline-kind). Code: `CORE_KINDS`. Not a core kind: a kind only a bundled job
 needs — the job declares it instead (`__a2kay_job__["kinds"]`) and is skipped while it is missing.
+
+### link field
+**A field whose values are edges** (ADR 0038): declared `link[<kind>]`, `link[any]` or
+`list[link[…]]`. Each value is written `[[target]]` — a bare value is refused on write
+(`link_format`), and a target of a kind the field does not take is refused too
+(`link_target`). The edge is named after the field. Code: `FieldSpec.link_target`.
+
+### inline kind
+**A kind whose instances live inside another entity's frontmatter**, never in a file of
+their own (ADR 0038): `storage: inline`, plus a `key` field that titles each item and, when
+the item has no `id`, gives it its identity. A field of another kind holds them as
+`list[<inline kind>]`; each item is indexed as a node owned by that entity. Code:
+`InlineKind`, `OntologyStore.inline_kinds`. Today: `statement`.
+
+### statement
+**A claim about the entity that holds it**, and a core [inline kind](#inline-kind): `content`
+(the key), `link`, `evidence`, `attributed_to`, optional `id`. Its **basis** — how well it is
+backed — is the strongest `strength` among the entities its `evidence` reaches, `asserted`
+when none. a2kay stores no basis; the reader works it out (ADR 0038).
 
 ### dropped_file
 **The quarantine card for a file that arrived through the drop folder** (formerly `inbox_file`;

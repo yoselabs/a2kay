@@ -5,8 +5,9 @@ from __future__ import annotations
 import datetime
 
 from a2kay.core import frontmatter_io
-from a2kay.core.schema import EntityType, FieldSpec, apply_conventions
+from a2kay.core.schema import EntityType, FieldSpec
 from a2kay.services.validation import Entity, ValidationService
+from tests._helpers import statements_field
 
 
 def _svc() -> ValidationService:
@@ -193,11 +194,11 @@ def test_a_date_two_levels_down_is_normalized() -> None:
     assert not any("date(" in reason or "datetime.date" in reason for reason in _reasons(r, "type_coerce"))
 
 
-# --- statement primitive (statement-primitive) --------------------------------
+# --- statements, the core inline kind (ADR 0038) --------------------------------
 
 
 def _svc_supports_statements() -> ValidationService:
-    schema = apply_conventions(EntityType(name="company", file_pattern="Companies/{id}-{slug}/README.md", supports_statements=True))
+    schema = EntityType(name="company", file_pattern="Companies/{id}-{slug}/README.md", fields=(statements_field(),))
     return ValidationService(schemas={"company": schema})
 
 

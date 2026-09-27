@@ -1,7 +1,7 @@
 """On-serve evidence matching: a document arrives → what might it prove?
 
-The trigger half of reactive verification (evidence-verification D6). A statement's
-``basis`` floors at ``asserted`` until evidence resolves; this is what notices that a
+The trigger half of reactive verification (evidence-verification D6). A statement stays
+unbacked until evidence resolves; this is what notices that a
 freshly filed document might be that evidence, and queues a proposal for the user.
 
 **Why a service and not a job.** The obvious home was a bootstrap job beside

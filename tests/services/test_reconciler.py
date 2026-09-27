@@ -10,6 +10,7 @@ from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.indexes import IndexSet
 from a2kay.services.reconciler import reconcile, scan
+from tests._helpers import statements_field
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -97,7 +98,7 @@ def test_deleting_owner_sweeps_its_reified_statement_nodes(tmp_path: Path) -> No
     company = EntityType(
         name="company",
         file_pattern="Companies/{slug}/README.md",
-        supports_statements=True,
+        fields=(statements_field(),),
     )
     schemas = {"company": company}
     path = tmp_path / "Companies" / "acme" / "README.md"

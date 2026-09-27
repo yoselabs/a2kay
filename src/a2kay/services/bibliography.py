@@ -264,7 +264,7 @@ def shared_citations(citations: list[Citation], *, min_owners: int = 2) -> list[
 class SourceFrontmatter(BaseModel):
     """The `source` entity frontmatter proposed for a shared citation.
 
-    `strength` is deliberately absent so the kind's `default_strength: corroborated`
+    `strength` is deliberately absent so the kind's `strength` default (`corroborated`)
     applies — a bibliography entry is a citation, and claiming `documented` would
     assert the vault holds the primary record, which it does not.
     """

@@ -21,6 +21,7 @@ from a2kay.core.schema import EntityType
 from a2kay.services.graph_indexer import _PROP_SKIP_FIELDS, index_vault
 from a2kay.services.graph_store import _QUERY_WHERE_FIELDS, GraphStore
 from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS
+from tests._helpers import statements_field
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -37,9 +38,9 @@ _EXPECTED_PROPS = frozenset({"created", "updated", "status", "tags", "strength"}
 
 def test_both_field_lists_derive_from_the_node_columns() -> None:
     assert _QUERY_WHERE_FIELDS == NODE_FIELD_COLUMNS
-    # The only key skipped that is NOT a column: `statements` is reified into its own
-    # nodes, so projecting the raw block as a property would duplicate it as text.
-    assert {"statements"} == _PROP_SKIP_FIELDS - NODE_FIELD_COLUMNS
+    # Nothing else is skipped: an inline-kind field's items are nested objects, which
+    # the projection leaves out anyway, and each item is a node with its own props.
+    assert _PROP_SKIP_FIELDS == NODE_FIELD_COLUMNS
 
 
 def test_every_declared_column_is_a_real_node_column() -> None:
@@ -51,7 +52,7 @@ def test_every_declared_column_is_a_real_node_column() -> None:
 def test_the_keys_reaching_node_prop_are_exactly_these(tmp_path: Path) -> None:
     """The wire contract. `created`/`updated` in particular must keep arriving, or
     `graph.query(where={"created": ...})` stops matching with no error anywhere."""
-    schemas = {"note": EntityType(name="note", file_pattern="Notes/{slug}.md", supports_statements=True)}
+    schemas = {"note": EntityType(name="note", file_pattern="Notes/{slug}.md", fields=(statements_field(),))}
     note = tmp_path / "Notes" / "n1.md"
     note.parent.mkdir(parents=True)
     note.write_text(

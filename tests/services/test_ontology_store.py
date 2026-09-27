@@ -267,34 +267,6 @@ def test_flat_field_has_no_nested_fields(tmp_path: Path) -> None:
     assert fresh.get("note").fields[0].fields is None
 
 
-def test_supports_statements_injects_field_and_round_trips(tmp_path: Path) -> None:
-    """statement-primitive: the flag injects the canonical field; yml persists only the flag."""
-    store = OntologyStore(dir_=tmp_path)
-    store.upsert(EntityType(name="company", file_pattern="Companies/{id}-{slug}/README.md", supports_statements=True))
-
-    # injected in memory
-    stmt = next((f for f in store.get("company").fields if f.name == "statements"), None)
-    assert stmt is not None and stmt.type == "list[object]"
-    assert any(sf.name == "content" and sf.required for sf in (stmt.fields or ()))
-
-    # persisted as flag, NOT as a nested block
-    ytext = (tmp_path / "company.yml").read_text(encoding="utf-8")
-    assert "supports_statements: true" in ytext
-    assert "evidence" not in ytext  # the nested shape lives only in code
-
-    # reload re-injects
-    fresh = OntologyStore(dir_=tmp_path)
-    fresh.load()
-    assert any(f.name == "statements" for f in fresh.get("company").fields)
-
-
-def test_no_flag_means_no_statements_field(tmp_path: Path) -> None:
-    store = OntologyStore(dir_=tmp_path)
-    store.upsert(EntityType(name="note", file_pattern="Notes/{slug}.md"))
-    assert not any(f.name == "statements" for f in store.get("note").fields)
-    assert "supports_statements" not in (tmp_path / "note.yml").read_text(encoding="utf-8")
-
-
 # --- the file stays the author's ---------------------------------------------
 # `upsert` used to dump the model's plain dict over the file, so every comment a
 # human wrote about their own type was deleted on the next write. That is the bug

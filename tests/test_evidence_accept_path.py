@@ -1,16 +1,16 @@
 """Accepting a proposal is an ordinary write (evidence-verification D5).
 
-The one test that pins the whole feature's shape. There is no accept verb, no
-basis-mutation path, and no "apply proposal" code — a human appends the evidence
-ref to the statement with `entity.update`, and everything else follows from the
-derivations that already shipped:
+The one test that pins the whole feature's shape. There is no accept verb and no
+"apply proposal" code — a human appends the evidence ref to the statement with
+`entity.update`, and everything else follows from the derivations that already
+shipped:
 
-    entity.update  →  reindex  →  supported_by resolves  →  basis lifts off
-                                  `asserted`  →  the statement stops being open
+    entity.update  →  reindex  →  the evidence link binds to a documented
+                                  source  →  the statement stops being open
                                   →  the proposal leaves the pending queue
 
 Which means the queue drains itself. If this test ever needs an accept verb to
-pass, the design has regressed into a second source of truth for `basis`.
+pass, the design has regressed into a second source of truth for what backs a claim.
 """
 
 from __future__ import annotations
@@ -67,7 +67,7 @@ def test_appending_the_evidence_ref_drains_the_proposal(tmp_path: Path) -> None:
     assert EvidenceProposalStore(graph.connection()).pending_count() == 1
 
     # The accept: an ordinary entity.update appending the evidence ref. No verb
-    # named for proposals is involved, and nothing writes `basis`.
+    # named for proposals is involved.
     read = asyncio.run(entity.read(type_="project", id_="136"))
     statements = [dict(s) for s in read.frontmatter["statements"]]
     statements[0]["evidence"] = ["[[acme]]"]
@@ -82,8 +82,8 @@ def test_appending_the_evidence_ref_drains_the_proposal(tmp_path: Path) -> None:
     assert EvidenceProposalStore(graph.connection()).pending_count() == 0
     assert EvidenceProposalStore(graph.connection()).pending() == []
 
-    props = {k: v[0] for k, v in graph.props_for(stmt.uri).items()}
-    assert props["basis"] == "documented"
+    (evidence,) = [e for e in graph.outgoing(stmt.uri) if e.edge_type == "evidence"]
+    assert evidence.target_uri == "kay://entity/source/acme"
 
     # And the proposal row survives — it was accepted, not dismissed, and the
     # matcher must still refuse to re-offer the pair if the statement reopens.

@@ -7,10 +7,10 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from a2kay.core.schema import EntityType
-from a2kay.core.uri import statement_uri
 from a2kay.services.search import embed
 from a2kay.services.search.index import SearchStore
 from a2kay.services.search.query import _rrf, search
+from tests._helpers import claim_uri, statements_field
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -19,7 +19,7 @@ pytestmark = pytest.mark.model
 
 
 def _schemas() -> dict[str, EntityType]:
-    return {"project": EntityType(name="project", file_pattern="Projects/{id}-{slug}/README.md", supports_statements=True)}
+    return {"project": EntityType(name="project", file_pattern="Projects/{id}-{slug}/README.md", fields=(statements_field(),))}
 
 
 def _vault(tmp_path: Path) -> Path:
@@ -203,7 +203,7 @@ def test_statement_content_is_searchable_and_joins_to_statement_node(tmp_path: P
     store.build(v, _schemas())
     lex = store.lex("Robin employer Acme", 10)
     node_uris = {_chunk(store, cid)["node_uri"] for cid, _ in lex}
-    assert statement_uri("kay://entity/project/7", "Robin's employer is Acme") in node_uris
+    assert claim_uri("kay://entity/project/7", "Robin's employer is Acme") in node_uris
     store.close()
 
 
@@ -250,7 +250,7 @@ def test_update_file_emits_statement_and_title_chunks(tmp_path: Path) -> None:
     store.update_file(v, "Projects/7-rate-limiter/README.md", _schemas())
     lex = store.lex("Robin employer Acme", 10)
     node_uris = {_chunk(store, cid)["node_uri"] for cid, _ in lex}
-    assert statement_uri("kay://entity/project/7", "Robin's employer is Acme") in node_uris
+    assert claim_uri("kay://entity/project/7", "Robin's employer is Acme") in node_uris
     store.close()
 
 

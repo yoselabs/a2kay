@@ -16,10 +16,9 @@ from page_tsv import Page
 from pydantic import Field
 
 from a2kay.core import uri as kay_uri
-from a2kay.core.uri import STATEMENT_TYPE
 from a2kay.routers import _base as verb
 from a2kay.services.audit_middleware import audited
-from a2kay.services.evidence_proposals import EvidenceProposalStore
+from a2kay.services.evidence_proposals import STATEMENT_KIND, EvidenceProposalStore
 from a2kay.services.files.dropped import DROPPED_KIND, UNLINKED, unlinked_drops
 from a2kay.services.files.identity import position_clashes
 from a2kay.services.graph_indexer import id_mismatches, type_mismatches
@@ -297,7 +296,7 @@ class GraphRouter(verb.Router):
         # — the vault is perfectly valid with statements that stay merely asserted.
         finding_rows.extend(
             SchemaFindingRow(
-                type=STATEMENT_TYPE,
+                type=STATEMENT_KIND,
                 check="pending_evidence",
                 reason=f"{p.statement_content!r} may be supported by {p.evidence_uri} ({p.reason})",
                 severity="info",

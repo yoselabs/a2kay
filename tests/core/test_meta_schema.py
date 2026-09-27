@@ -128,7 +128,7 @@ def test_all_bootstrap_types_pass_the_meta_schema() -> None:
     yml_files = sorted([*_PACKS.glob("*/ontology/*.yml"), *(_PACKS.parent / "core").glob("ontology/*.yml")])
     # kernel (16) + k (6 overrides/additions) + the core `profile` (ADR 0037) = 23
     # shipped kind definitions.
-    assert len(yml_files) == 23, f"expected 23 shipped kind files, found {len(yml_files)}"
+    assert len(yml_files) == 24, f"expected 24 shipped kind files, found {len(yml_files)}"
     for path in yml_files:
         raw = _YAML.load(path.read_text(encoding="utf-8"))
         assert validate_type_definition(raw) == [], f"{path.name} failed the meta-schema"
@@ -167,16 +167,7 @@ def test_nested_bad_subfield_token_rejected() -> None:
     assert reasons and any("flurb" in r for r in reasons)
 
 
-def test_supports_statements_flag_accepted() -> None:
-    assert (
-        validate_type_definition(
-            {"name": "company", "file_pattern": "Companies/{id}-{slug}/README.md", "when_to_use": "x", "supports_statements": True}
-        )
-        == []
-    )
-
-
-def test_supports_statements_non_boolean_rejected() -> None:
+def test_supports_statements_is_reported_whatever_its_value() -> None:
     reasons = validate_type_definition({"name": "bad", "file_pattern": "Bad/{slug}.md", "when_to_use": "x", "supports_statements": "yes"})
     assert reasons and any("supports_statements" in r for r in reasons)
 

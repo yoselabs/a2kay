@@ -7,8 +7,8 @@ routes to it, over a fixture that carries every construct the indexer derives:
 
   a declared relation · a bare declared-relation value · a body wikilink ·
   a forward reference (the target is written later in the walk) · a nested
-  parent (contained_in by path) · a statement with evidence, so `basis` is
-  derived from another entity's `strength`
+  parent (contained_in by path) · a statement with evidence (an inline item
+  node, and a link from it to another entity) · a field default
 
 The three routes:
 
@@ -29,6 +29,7 @@ import pytest
 from a2kay.core.schema import EntityType, FieldSpec, RelationSpec
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
+from tests._helpers import statements_field
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -41,10 +42,11 @@ def _schemas() -> dict[str, EntityType]:
             name="company",
             file_pattern="Companies/{slug}/README.md",
             shape="container",
-            supports_statements=True,
-            default_strength="documented",
             allowed_relations=(RelationSpec(name="employer", type="person"),),
-            fields=(FieldSpec(name="strength", type="string"),),
+            fields=(
+                FieldSpec(name="strength", type="enum[asserted < corroborated < documented]", default="documented"),
+                statements_field(),
+            ),
         ),
         "note": EntityType(name="note", file_pattern="Notes/{slug}.md"),
         "decision": EntityType(name="decision", file_pattern="{parent_path}/decisions/{slug}.md"),
@@ -129,10 +131,10 @@ def test_the_fixture_actually_derives_something(tmp_path: Path) -> None:
     snap = _full(tmp_path / "v")
     assert len(snap["nodes"]) >= 6, snap["nodes"]
     edge_types = {e[1] for e in snap["edges"]}
-    assert {"mention", "employer", "contained_in", "has_statement", "about", "supported_by"} <= edge_types, edge_types
+    assert {"mention", "employer", "contained_in", "statements", "link", "evidence"} <= edge_types, edge_types
     assert ("kay://entity/note/alpha", "mention", "None", "pending", "ghost", "wikilink") in snap["edges"], "the unresolvable link"
-    basis = [p for p in snap["props"] if p[1] == "basis"]
-    assert basis and basis[0][2] == "documented", basis
+    defaulted = [p for p in snap["props"] if p[0] == "kay://entity/company/acme" and p[1] == "strength"]
+    assert defaulted and defaulted[0][2] == "documented", defaulted
 
 
 @pytest.mark.parametrize("route", [_incremental, _twice], ids=["incremental", "twice"])

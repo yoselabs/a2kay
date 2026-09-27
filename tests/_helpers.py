@@ -8,11 +8,15 @@ subdirectory.
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar
+
+from a2kay.core.schema import FieldSpec
+from a2kay.core.uri import inline_uri
+from a2kay.services.ontology_store import OntologyStore
 
 if TYPE_CHECKING:
     from collections.abc import Coroutine
-    from pathlib import Path
 
     from a2kay.core.layout import VaultLayout
 
@@ -108,3 +112,21 @@ class FakeCtxBase:
 
     def write_context_overlay(self, **kwargs: Any) -> Any:
         raise NotImplementedError
+
+
+def statements_field() -> FieldSpec:
+    """`statements: list[statement]`, expanded the way a loaded ontology expands it.
+
+    For tests that build an `EntityType` by hand rather than loading one: the core
+    `statement` kind's fields and key come from its shipped definition, so a test never
+    restates them.
+    """
+    store = OntologyStore(dir_=Path("/nonexistent-a2kay-ontology"))
+    store.load()
+    statement = store.inline_kinds["statement"]
+    return FieldSpec(name="statements", type="list[statement]", fields=statement.fields, item_key=statement.key)
+
+
+def claim_uri(owner_uri: str, content: str) -> str:
+    """The node uri of a statement with no `id`, on ``owner_uri``."""
+    return inline_uri("statement", owner_uri, content)

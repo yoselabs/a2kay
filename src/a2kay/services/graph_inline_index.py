@@ -1,0 +1,112 @@
+"""Inline items and link fields, indexed from what the ontology declares (ADR 0038).
+
+A ``list[<inline kind>]`` field holds items stored in the owner's own frontmatter. Each
+well-formed item becomes a node of that kind, owned by the entity (``derived_from``), with
+an edge named after the field from owner to item. A link field — the entity's own or an
+item's — becomes one edge per value, named after the field.
+
+Nothing here names a kind or a field. What is a claim, what is evidence and how strong it
+is are the ontology's words; this module knows only "a list of inline items" and "a link".
+
+Emits, never resolves: every link goes out pending and ``index_vault`` binds them after
+the walk, like every other reference.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, cast
+
+from a2kay.core.uri import inline_uri
+from a2kay.services.graph_edge_rules import emit_relation_edge, wikilink_anchor
+from a2kay.services.graph_store import Edge
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping, Sequence
+
+    from a2kay.core.schema import EntityType, FieldSpec
+    from a2kay.services.graph_store import GraphWrites
+
+
+@dataclass(frozen=True)
+class InlineItem:
+    """One well-formed item of an inline-kind field, ready to index."""
+
+    uri: str
+    kind: str
+    field: FieldSpec
+    title: str
+    values: Mapping[str, Any]
+
+
+def inline_fields(schema: EntityType | None) -> tuple[FieldSpec, ...]:
+    """The kind's ``list[<inline kind>]`` fields that the ontology has expanded."""
+    if schema is None:
+        return ()
+    return tuple(f for f in schema.fields if f.node_kind is not None and f.item_key is not None)
+
+
+def inline_items(owner_uri: str, schema: EntityType | None, fm: Mapping[str, Any]) -> list[InlineItem]:
+    """Every well-formed inline item in ``fm``, one per identity.
+
+    Defensive by design: a non-list field, a non-mapping item, or an item without a
+    non-empty key value is skipped — validation already reports these; the indexer must
+    never stop the walk on one malformed item. Identity is the item's ``id`` when it has
+    one, else its key value, so two items with the same identity collapse to one node.
+    """
+    items: dict[str, InlineItem] = {}
+    for spec in inline_fields(schema):
+        kind, key = cast("str", spec.node_kind), cast("str", spec.item_key)
+        raw = fm.get(spec.name)
+        if not isinstance(raw, list):
+            continue
+        for entry in cast("Sequence[object]", raw):
+            if not isinstance(entry, dict):
+                continue
+            values = cast("Mapping[str, Any]", entry)
+            title = values.get(key)
+            if not isinstance(title, str) or not title.strip():
+                continue
+            authored_id = values.get("id")
+            identity = f"#{authored_id}" if isinstance(authored_id, str | int) and str(authored_id).strip() else title
+            uri = inline_uri(kind, owner_uri, identity)
+            items[uri] = InlineItem(uri=uri, kind=kind, field=spec, title=title.strip(), values=values)
+    return list(items.values())
+
+
+def link_values(fields: Iterable[FieldSpec], values: Mapping[str, Any]) -> Iterable[tuple[str, str]]:
+    """``(field name, value)`` for every string written into one of ``fields``' link fields."""
+    for spec in fields:
+        if spec.link_target is None:
+            continue
+        raw = values.get(spec.name)
+        entries: list[object] = list(cast("Sequence[object]", raw)) if isinstance(raw, list) else [raw]
+        for entry in entries:
+            if isinstance(entry, str) and entry.strip():
+                yield spec.name, entry.strip()
+
+
+def emit_link(store: GraphWrites, source_uri: str, field_name: str, value: str) -> None:
+    """One pending edge named after the field. A value written ``[[x]]`` is a wikilink;
+    a bare value — refused on write, but an old file may hold one — is a ref, which binds
+    the same way and is never reported as broken."""
+    anchor = wikilink_anchor(value)
+    if anchor is not None:
+        emit_relation_edge(store, source_uri, field_name, anchor, authored="wikilink")
+    else:
+        emit_relation_edge(store, source_uri, field_name, value, authored="ref")
+
+
+def index_item_edges(owner_uri: str, item: InlineItem, store: GraphWrites) -> int:
+    """The owner → item edge, then one edge per value of the item's link fields.
+
+    Returns how many edges were emitted."""
+    store.upsert_edge(Edge(source_uri=owner_uri, target_uri=item.uri, edge_type=item.field.name, origin="derived"))
+    emitted = 1
+    for field_name, value in link_values(item.field.fields or (), item.values):
+        emit_link(store, item.uri, field_name, value)
+        emitted += 1
+    return emitted
+
+
+__all__ = ["InlineItem", "emit_link", "index_item_edges", "inline_fields", "inline_items", "link_values"]

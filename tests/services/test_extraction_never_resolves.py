@@ -21,7 +21,8 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from a2kay.services.graph_indexer import _index_edges_for
-from a2kay.services.graph_statement_index import statement_specs
+from a2kay.services.graph_inline_index import inline_items
+from tests._helpers import statements_field
 
 if TYPE_CHECKING:
     from a2kay.services.graph_store import Edge
@@ -81,18 +82,24 @@ _BODY = "Body names [[robin]] and [[a-ghost]].\n"
 
 
 def test_extraction_emits_without_reading_the_graph() -> None:
-    from a2kay.core.schema import RelationSpec  # noqa: PLC0415
+    from a2kay.core.schema import EntityType, RelationSpec  # noqa: PLC0415
 
     store = _WriteOnlyStore()
     uri = "kay://entity/company/acme"
-    specs = statement_specs(uri, _FRONTMATTER)
-    assert specs, "precondition: the fixture has a statement to reify"
+    schema = EntityType(
+        name="company",
+        file_pattern="Companies/{slug}/README.md",
+        fields=(statements_field(),),
+        allowed_relations=(RelationSpec(name="employer", type="person"),),
+    )
+    items = inline_items(uri, schema, _FRONTMATTER)
+    assert items, "precondition: the fixture has a statement to index"
 
-    emitted = _index_edges_for(uri, _FRONTMATTER, _BODY, specs, {"employer": RelationSpec(name="employer", type="person")}, store)
+    emitted = _index_edges_for(uri, _FRONTMATTER, _BODY, items, schema, store)
 
     assert emitted == len(store.edges)
     # Every reference left pending, keyed on the text as authored — nothing bound.
-    refs = [e for e in store.edges if e.edge_type != "has_statement"]
+    refs = [e for e in store.edges if e.edge_type != "statements"]
     assert refs, "precondition: the fixture emits reference edges"
     assert all(e.target_uri is None and e.origin == "pending" and e.target_name_text for e in refs), refs
     assert {e.target_name_text for e in refs} == {"robin", "some-source", "scan", "a-ghost"}

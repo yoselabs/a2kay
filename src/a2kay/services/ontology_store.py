@@ -27,7 +27,7 @@ from yaml_merge import merge_into
 
 from a2kay.core.config_home import default_config_root
 from a2kay.core.meta_schema import validate_type_definition
-from a2kay.core.schema import EntityType, apply_conventions
+from a2kay.core.schema import EntityType, InlineKind, expand_inline_fields
 from a2kay.core.typed_errors import (
     FilePatternCollisionError,
     TemplateMissingError,
@@ -60,9 +60,9 @@ def require_type(schemas: dict[str, EntityType], type_: str) -> EntityType:
 
 
 #: Kinds the engine itself names (ADR 0037). Packaged with a2kay, registered on every
-#: vault, overridable, never deletable. `statement` is not here: it is a derived node,
-#: never a file kind.
-CORE_KINDS: frozenset[str] = frozenset({"profile"})
+#: vault, overridable, never deletable. `statement` is an inline kind (ADR 0038): it has
+#: no file of its own, so it is in `inline_kinds`, never in `schemas`.
+CORE_KINDS: frozenset[str] = frozenset({"profile", "statement"})
 
 
 def _core_ontology_dir() -> Path:
@@ -85,6 +85,7 @@ class OntologyStore:
         self._dir = dir_
         self._vault = vault
         self._schemas: dict[str, EntityType] = {}
+        self._inline: dict[str, InlineKind] = {}
         self._load_findings: list[str] = []
 
     @classmethod
@@ -94,6 +95,11 @@ class OntologyStore:
     @property
     def schemas(self) -> dict[str, EntityType]:
         return dict(self._schemas)
+
+    @property
+    def inline_kinds(self) -> dict[str, InlineKind]:
+        """Kinds stored inside their owner's frontmatter (ADR 0038), by name."""
+        return dict(self._inline)
 
     @property
     def vault(self) -> Path | None:
@@ -117,15 +123,23 @@ class OntologyStore:
         Core kinds (ADR 0037) are the ones the engine itself names. They register whether
         or not the vault's pack installed them, and a vault definition of one wins — so a
         vault can move its kernel, but can never be without one.
+
+        Inline kinds load first so every file kind's ``list[<inline kind>]`` field can be
+        expanded with the one that wins, whichever directory it came from.
         """
         self._schemas.clear()
+        self._inline.clear()
         self._load_findings.clear()
         if self._dir.exists():
             for path in sorted(self._dir.glob("*.yml")):
                 self._load_file(path)
         for path in sorted(_core_ontology_dir().glob("*.yml")):
-            if path.stem not in self._schemas:
+            if path.stem not in self._schemas and path.stem not in self._inline:
                 self._load_file(path)
+        for name, schema in list(self._schemas.items()):
+            expanded, missing = expand_inline_fields(schema, self._inline)
+            self._load_findings.extend(f"{name}:unknown_inline_kind:{kind}" for kind in missing)
+            self._schemas[name] = expanded
 
     def _load_file(self, path: Path) -> None:
         # A YAML syntax error used to escape here and take the whole ontology with it —
@@ -140,7 +154,11 @@ class OntologyStore:
         for reason in validate_type_definition(raw):
             self._load_findings.append(f"{raw.get('name', path.stem)}:{reason}")
         try:
-            schema = apply_conventions(EntityType.model_validate(raw))
+            if raw.get("storage") == "inline":
+                inline = InlineKind.model_validate(raw)
+                self._inline[inline.name] = inline
+                return
+            schema = EntityType.model_validate(raw)
         except ValidationError as exc:
             # One unreadable file must not take the whole ontology down with it — the same
             # totality the frontmatter readers keep (AGENTS.md §2). It becomes a finding,
@@ -187,9 +205,13 @@ class OntologyStore:
 
     def upsert(self, schema: EntityType) -> None:
         """Register or replace ``schema``. Enforces file_pattern + template rules."""
-        # Normalize convention fields (statement-primitive) so a directly-constructed
-        # schema is stored with the same effective shape as a loaded one. Idempotent.
-        schema = apply_conventions(schema)
+        # Expand inline-kind fields so a directly-constructed schema is stored with the
+        # same effective shape as a loaded one. A field naming an inline kind that does
+        # not exist is refused: the type would validate none of its items.
+        schema, missing = expand_inline_fields(schema, self._inline)
+        if missing:
+            msg = f"unknown_inline_kind: {schema.name} has a field of inline kind {missing[0]!r}, which is not defined"
+            raise A2KayValidationError(msg, details={"reason": "unknown_inline_kind", "type": schema.name, "inline_kind": missing[0]})
         self._check_file_pattern_unique(schema)
         self._check_template_exists(schema)
         self._schemas[schema.name] = schema

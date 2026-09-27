@@ -19,7 +19,7 @@ import io
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
-from any_markdown import Markdown
+from any_markdown import Markdown, parse_one
 from atomic_io import atomic_write_text
 from jsonschema import Draft202012Validator
 from lean_wire import is_empty
@@ -28,6 +28,8 @@ from ruamel.yaml import YAML
 from a2kay.core import frontmatter_io
 from a2kay.core.entity import Entity
 from a2kay.core.field_schema import field_schema, format_checker
+from a2kay.core.uri import URIError
+from a2kay.core.uri import parse as parse_uri
 from a2kay.core.vault_placement import infer_shape
 from a2kay.services.files.identity import type_of
 
@@ -37,7 +39,7 @@ if TYPE_CHECKING:
 
     from jsonschema.protocols import Validator
 
-    from a2kay.core.schema import CheckName, EntityType, Severity
+    from a2kay.core.schema import CheckName, EntityType, FieldSpec, Severity
 
 
 # What a kind PROMISES is enforced; what the vault has not caught up to is warned.
@@ -86,6 +88,13 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "type_mismatch": "warn",  # path vs frontmatter type disagreement (okf-type-rename); mirrors id_mismatch
     "duplicate_position": "warn",  # two files share a {n} in one folder (ADR 0036): a naming problem, never a block
     "schema_shape_mismatch": "warn",  # declared shape ≠ file_pattern's implied shape (D-2); authoring error
+    # A link field is the ontology saying "this is an edge" (ADR 0038). A bare value is
+    # invisible to Obsidian and, when it names nothing, waits silently instead of showing
+    # as a broken link; a link to a kind the field does not take is a wrong edge. Both
+    # are refused. A link to nothing yet is not: a forward reference is how notes get
+    # written, and `broken_ref` already reports it.
+    "link_format": "block",
+    "link_target": "block",
 }
 ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
 
@@ -401,6 +410,51 @@ def _check_field_types(validator: Validator, frontmatter: dict[str, Any]) -> lis
     return out
 
 
+def _link_values(fields: Iterable[FieldSpec], values: Mapping[str, Any], path: str = "") -> Iterable[tuple[str, FieldSpec, str]]:
+    """Every value written into a link field, with where it was written.
+
+    Descends into the items of an inline-kind field, whose own link fields are links
+    too. A value that is not a string is `type_coerce`'s to report, not this walk's.
+    """
+    for spec in fields:
+        raw = values.get(spec.name)
+        if raw is None:
+            continue
+        where = f"{path}{spec.name}"
+        items: list[object] = list(cast("Sequence[object]", raw)) if isinstance(raw, list) else [raw]
+        if spec.link_target is not None:
+            for item in items:
+                if isinstance(item, str) and item.strip():
+                    yield where, spec, item
+        elif spec.node_kind is not None and spec.fields:
+            for i, item in enumerate(items):
+                if isinstance(item, dict):
+                    yield from _link_values(spec.fields, cast("Mapping[str, Any]", item), f"{where}.{i}.")
+
+
+def _check_links(schema: EntityType, frontmatter: Mapping[str, Any], resolver: RefResolver | None) -> list[tuple[CheckName, str]]:
+    """``link_format`` for a link not written ``[[…]]``; ``link_target`` for one that
+    resolves to a kind its field does not take (ADR 0038). An unresolved link is neither."""
+    out: list[tuple[CheckName, str]] = []
+    for where, spec, value in _link_values(schema.fields, frontmatter):
+        link = parse_one(value)
+        if link is None:
+            out.append(("link_format", f"{where}:write [[{value.strip()}]] — a link field holds wikilinks"))
+            continue
+        if resolver is None or spec.link_target in (None, "any"):
+            continue
+        uri, _ = resolver.resolve(link.anchor, schema.name)
+        if uri is None:
+            continue
+        try:
+            target_kind = parse_uri(uri).type
+        except URIError:
+            continue
+        if target_kind != spec.link_target:
+            out.append(("link_target", f"{where}:takes a {spec.link_target}, got a {target_kind} ({value})"))
+    return out
+
+
 def _aggregate_severity(*severities: Severity | None) -> Severity | None:
     """`block` wins; then `warn`; else None."""
     if any(s == "block" for s in severities):
@@ -576,6 +630,7 @@ class ValidationService:
             *_check_required_fields(schema, frontmatter),
             *_check_required_relations(schema, frontmatter),
             *_check_field_types(self._field_validator(schema), frontmatter),
+            *_check_links(schema, frontmatter, self._ref_resolver),
             *_check_body_policy(schema, body),
         ]
         for check, reason in findings:

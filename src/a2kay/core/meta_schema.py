@@ -19,7 +19,8 @@ from typing import TYPE_CHECKING, Any, cast
 from jsonschema import Draft202012Validator
 
 from a2kay.core import file_pattern as fp
-from a2kay.core.field_schema import ALLOWED_TYPE_TOKENS
+from a2kay.core.field_types import parse as parse_field_type
+from a2kay.core.field_types import type_token_error
 from a2kay.core.schema import CARDINALITY_TOKENS
 
 if TYPE_CHECKING:
@@ -45,9 +46,12 @@ _field_item: dict[str, Any] = {
     "required": ["name"],
     "properties": {
         "name": {"type": "string"},
-        # ``type`` is optional (FieldSpec defaults to "string"); when present it
-        # MUST be an allowed token (now including ``object`` / ``list[object]``).
-        "type": {"enum": sorted(ALLOWED_TYPE_TOKENS)},
+        # ``type`` is optional (FieldSpec defaults to "string"). Its grammar (links,
+        # inline kinds, ordered enums — ADR 0038) is checked by `_field_reasons`, which
+        # names the malformed token; a JSON Schema pattern could only say "no match".
+        "type": {"type": "string"},
+        # What the graph records when an entity leaves the field out (ADR 0038).
+        "default": {"type": ["string", "integer", "boolean"]},
         "required": {"type": "boolean"},
         "enum": {"type": "array", "minItems": 1},
         # Nested sub-fields for object / list[object] types; each item is itself a
@@ -59,7 +63,12 @@ _field_item: dict[str, Any] = {
 META_SCHEMA: dict[str, Any] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
-    "required": ["name", "file_pattern", "when_to_use"],
+    "required": ["name", "when_to_use"],
+    # A kind stored inline in its owner's frontmatter has no file, so no pattern; it
+    # names the field that titles its items instead (ADR 0038).
+    "if": {"properties": {"storage": {"const": "inline"}}, "required": ["storage"]},
+    "then": {"required": ["key"]},
+    "else": {"required": ["file_pattern"]},
     "$defs": {"field": _field_item},
     "properties": {
         "name": {"type": "string"},
@@ -70,13 +79,8 @@ META_SCHEMA: dict[str, Any] = {
         # Optional declared file shape (shape-and-convert). When present it MUST be
         # a known token; absence means "infer from file_pattern".
         "shape": {"enum": ["leaf", "container"]},
-        # Opt-in to the canonical statements field (statement-primitive). Boolean flag;
-        # the ontology store injects the field, so no nested block is declared here.
-        "supports_statements": {"type": "boolean"},
-        # Optional default evidence strength (evidence-strength-and-basis). When
-        # present it MUST be one of the two evidence tiers; the floor ``asserted`` is
-        # a derived basis value, not a declarable default.
-        "default_strength": {"enum": ["corroborated", "documented"]},
+        "storage": {"enum": ["inline"]},
+        "key": {"type": "string", "minLength": 1},
         # Optional projection declaration (attachment-projection D-1). When present
         # it MUST be a well-formed object; the only recognized property is the
         # optional string ``source_role`` (the attachment role that feeds the body).
@@ -118,7 +122,53 @@ def validate_type_definition(raw: dict[str, Any]) -> list[str]:
         reasons.append(f"{loc}:{err.message}")
     reasons.extend(_reserved_field_reasons(raw))
     reasons.extend(_position_reasons(raw))
+    reasons.extend(_field_reasons(raw.get("fields"), "fields"))
+    reasons.extend(_key_reasons(raw))
+    reasons.extend(_replaced_key_reasons(raw))
     return reasons
+
+
+#: Keys a type definition used to carry, and what replaced each (ADR 0038).
+REPLACED_KEYS: dict[str, str] = {
+    "supports_statements": "declare a field `statements` of type `list[statement]`",
+    "default_strength": "declare a `strength` field with a `default`",
+}
+
+
+def _replaced_key_reasons(raw: dict[str, Any]) -> list[str]:
+    return [f"{key}:replaced — {instead}" for key, instead in REPLACED_KEYS.items() if key in raw]
+
+
+def _field_reasons(fields: object, path: str) -> list[str]:
+    """Each field's type is in the grammar, and its default is a value it accepts."""
+    if not isinstance(fields, list):
+        return []
+    reasons: list[str] = []
+    for i, item in enumerate(cast("list[object]", fields)):
+        if not isinstance(item, dict):
+            continue
+        field = cast("dict[str, Any]", item)
+        token = field.get("type", "string")
+        if isinstance(token, str) and (error := type_token_error(token)):
+            reasons.append(f"{path}.{i}.type:{error}")
+        parsed = parse_field_type(token) if isinstance(token, str) else None
+        values: list[object] = list((parsed.enum_order if parsed else None) or field.get("enum") or [])
+        default = field.get("default")
+        if default is not None and values and default not in values:
+            reasons.append(f"{path}.{i}.default:{default!r} is not one of the field's values {values}")
+        reasons.extend(_field_reasons(field.get("fields"), f"{path}.{i}.fields"))
+    return reasons
+
+
+def _key_reasons(raw: dict[str, Any]) -> list[str]:
+    """An inline kind's ``key`` names one of its own fields."""
+    key = raw.get("key")
+    if raw.get("storage") != "inline" or not isinstance(key, str):
+        return []
+    names = {f.get("name") for f in raw.get("fields") or () if isinstance(f, dict)}
+    if key in names:
+        return []
+    return [f"key:{key!r} is not a field of {raw.get('name')!r} — the key titles each item, so it must be one"]
 
 
 def _position_reasons(raw: dict[str, Any]) -> list[str]:

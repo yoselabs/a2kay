@@ -14,8 +14,8 @@ wire keys, the field order, which fields are omitted when empty, and which are
 injected rather than authored are all declared here, on the model. A hand-written
 `_to_yaml`/`_from_yaml` pair used to state the same things a second time, in
 another module, in a shape only a reader could check — and the two disagreed (an
-unknown key raised `TypeError` on the way in, and `supports_statements: False`
-was dropped on the way out under a rule nothing else in the codebase used).
+unknown key raised `TypeError` on the way in, and a `False` flag was dropped on
+the way out under a rule nothing else in the codebase used).
 AGENTS.md §2: a model is a codec.
 """
 
@@ -26,10 +26,13 @@ from typing import TYPE_CHECKING, Any, Literal
 from lean_wire import prune_dict
 from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, model_serializer, model_validator
 
+from a2kay.core.field_types import parse as parse_field_type
 from a2kay.core.vault_placement import Shape, VaultPlacement, infer_shape
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Mapping
+
+    from a2kay.core.field_types import FieldType
 
 
 class _Spec(BaseModel):
@@ -44,8 +47,8 @@ class _Spec(BaseModel):
       an unrecognized shape; the reader's job is to keep walking (AGENTS.md §2).
 
     Pruning is spelled per model rather than inherited from `lean_wire.PruneEmpty`,
-    because pydantic allows one ``model_serializer`` per class and ``EntityType``
-    needs its own for the injected ``statements`` field. `prune_dict` is the shared
+    because pydantic allows one ``model_serializer`` per class and ``FieldSpec``
+    needs its own to drop an inline kind's expansion. `prune_dict` is the shared
     policy either way: ``None``/``""``/``[]``/``{}`` are absent, ``0``/``False`` are
     present values that happen to be falsy.
     """
@@ -66,6 +69,8 @@ CheckName = Literal[
     "type_mismatch",
     "schema_shape_mismatch",
     "duplicate_position",
+    "link_format",
+    "link_target",
 ]
 
 #: What a type's markdown body is FOR. a2kay's rows are markdown files —
@@ -82,41 +87,68 @@ class FieldSpec(_Spec):
     ``type`` and ``required`` are written even at their defaults: a field
     declaration a human reads should say what it accepts without the reader
     having to know what this module's defaults are.
+
+    ``type`` is kept as authored; what it means (a link, an inline kind, an ordered
+    enum) is read through the properties below, parsed by :mod:`a2kay.core.field_types`.
     """
 
     name: str
-    type: str = "string"  # "string" | "int" | "list[string]" | "bool" | "datetime" | "object" | "list[object]"
+    type: str = "string"  # see a2kay.core.field_types for the grammar
     required: bool = False
     # Optional value constraint (Change 2): allowed values, compiled to a JSON
     # Schema ``enum``. Absent (``None``) means unconstrained by value.
     enum: tuple[str, ...] | None = None
-    # Nested sub-fields (nested-field-validation): present only for ``object`` /
-    # ``list[object]`` types, holding the object's child FieldSpecs (recursively).
-    # ``None`` for every flat type — a flat field is byte-identical to before.
+    # What the graph records for an entity that leaves the field out (ADR 0038). Never
+    # written into the entity's file.
+    default: str | int | bool | None = None
+    # Nested sub-fields: authored for ``object`` / ``list[object]``; for
+    # ``list[<inline kind>]`` filled in memory from the inline kind when the ontology
+    # loads, and never written back. ``None`` for every flat type.
     fields: tuple[FieldSpec, ...] | None = None
+    # The inline kind's ``key`` (ADR 0038): the item field that titles each item and,
+    # without an ``id``, gives it its identity. In memory only, set with ``fields``.
+    item_key: str | None = Field(default=None, exclude=True)
+
+    @property
+    def _parsed(self) -> FieldType | None:
+        return parse_field_type(self.type)
+
+    @property
+    def is_list(self) -> bool:
+        parsed = self._parsed
+        return parsed is not None and parsed.is_list
+
+    @property
+    def link_target(self) -> str | None:
+        """The kind a link field points at (``"any"`` for every kind), else ``None``."""
+        parsed = self._parsed
+        return parsed.link_target if parsed is not None else None
+
+    @property
+    def node_kind(self) -> str | None:
+        """The inline kind each item of a ``list[<inline kind>]`` field is, else ``None``."""
+        parsed = self._parsed
+        return parsed.node_kind if parsed is not None else None
+
+    @property
+    def enum_order(self) -> tuple[str, ...] | None:
+        """An ordered enum's values, weakest first, else ``None``."""
+        parsed = self._parsed
+        return parsed.enum_order if parsed is not None else None
+
+    @property
+    def allowed_values(self) -> tuple[str, ...] | None:
+        """The values the field accepts, from ``enum[a < b]`` or ``enum:``; ``None`` if any."""
+        return self.enum_order or self.enum
 
     @model_serializer(mode="wrap")
     def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         dumped: dict[str, Any] = handler(self)
+        if self.node_kind is not None:
+            dumped.pop("fields", None)  # the inline kind's, filled in at load
         kept = prune_dict(dumped)
         kept["type"], kept["required"] = dumped["type"], dumped["required"]
         return kept
-
-
-# The single canonical ``statements`` field (statement-primitive). Defined once here;
-# kinds opt in with ``supports_statements`` and the ontology store injects it. The
-# nested shape lives ONLY in this constant so it evolves in one place (step 4 edits it).
-STATEMENTS_FIELD: FieldSpec = FieldSpec(
-    name="statements",
-    type="list[object]",
-    required=False,
-    fields=(
-        FieldSpec(name="content", type="string", required=True),
-        FieldSpec(name="link", type="string"),
-        FieldSpec(name="evidence", type="list[string]"),
-        FieldSpec(name="attributed_to", type="string"),
-    ),
-)
 
 
 # Composition value: (min, max, relation_name). ``max`` is ``None`` when unbounded.
@@ -219,36 +251,11 @@ class EntityType(_Spec):
     # ``""`` so programmatic construction does not break; a registered/loaded type
     # must declare it.
     when_to_use: str = ""
-    # Opt-in to the canonical ``statements`` field (statement-primitive). When true,
-    # the ontology store injects ``STATEMENTS_FIELD`` into ``fields`` at load/register;
-    # the yml carries only this flag, never the nested block.
-    supports_statements: bool = False
-    # Optional default evidence strength for entities of this kind
-    # (evidence-strength-and-basis D6): a known tier (``corroborated``/``documented``)
-    # assigned when an entity authors no ``strength`` of its own. ``None`` means the
-    # kind supplies no default. Only ``artifact`` declares one today.
-    default_strength: str | None = None
 
     @model_serializer(mode="wrap")
     def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        """The file: empties dropped, and the injected ``statements`` field left out.
-
-        ``statements`` is materialized in memory from ``supports_statements`` by
-        :func:`apply_conventions`, so writing it back would persist a block nobody
-        authored and make the nested shape editable in a vault instead of in code.
-        The flag persists; the field it implies does not.
-        """
-        dumped: dict[str, Any] = handler(self)
-        if self.supports_statements:
-            dumped["fields"] = [f for f in dumped.get("fields") or () if f.get("name") != "statements"]
-        written = prune_dict(dumped)
-        # `prune_dict` answers "is this empty", and `False` is not empty — it is a
-        # value that happens to be falsy, which is exactly the distinction lean-wire
-        # exists to keep. The question here is a different one: is this flag at its
-        # default? An opt-in nobody opted into says nothing, and writing it into every
-        # type's file would be a line per file that only restates this module.
-        if not self.supports_statements:
-            written.pop("supports_statements", None)
+        """The file: empties dropped (see :class:`_Spec`)."""
+        written: dict[str, Any] = prune_dict(handler(self))
         return written
 
     @model_validator(mode="after")
@@ -324,18 +331,46 @@ class EntityType(_Spec):
         return out
 
 
-def apply_conventions(schema: EntityType) -> EntityType:
-    """Inject convention fields a kind opts into (statement-primitive).
+class InlineKind(_Spec):
+    """A kind stored inside its owner's frontmatter, never in a file of its own (ADR 0038).
 
-    When ``supports_statements`` is set, append the canonical ``STATEMENTS_FIELD``
-    unless the kind already declares a ``statements`` field (then the authored one
-    wins — no double injection). Frozen-safe: returns a new EntityType, never mutates.
-    Idempotent — the presence guard makes a second call a no-op. Called by the ontology
-    codec so both load and register/update materialize the same effective schema.
+    A field of another kind declares ``type: list[<name>]``; each item of that field is
+    one of these, indexed as a node owned by the entity. ``key`` names the item field
+    that titles each item and, when the item has no ``id``, gives it its identity.
     """
-    if not schema.supports_statements or any(f.name == "statements" for f in schema.fields):
-        return schema
-    return schema.model_copy(update={"fields": (*schema.fields, STATEMENTS_FIELD)})
+
+    name: str
+    storage: Literal["inline"] = "inline"
+    key: str
+    when_to_use: str = ""
+    fields: tuple[FieldSpec, ...] = ()
+
+    @model_serializer(mode="wrap")
+    def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        written: dict[str, Any] = prune_dict(handler(self))
+        return written
+
+
+def expand_inline_fields(schema: EntityType, inline_kinds: Mapping[str, InlineKind]) -> tuple[EntityType, list[str]]:
+    """Give each ``list[<inline kind>]`` field its inline kind's fields and key.
+
+    Returns the expanded schema and the names of inline kinds it refers to that are not
+    defined. The expansion is in memory only: :class:`FieldSpec` drops it when written.
+    """
+    missing: list[str] = []
+    fields: list[FieldSpec] = []
+    for f in schema.fields:
+        kind = f.node_kind
+        if kind is None:
+            fields.append(f)
+            continue
+        inline = inline_kinds.get(kind)
+        if inline is None:
+            missing.append(kind)
+            fields.append(f)
+            continue
+        fields.append(f.model_copy(update={"fields": inline.fields, "item_key": inline.key}))
+    return schema.model_copy(update={"fields": tuple(fields)}), missing
 
 
 def valid_parents(child_type: str, schemas: Iterable[EntityType]) -> list[str]:

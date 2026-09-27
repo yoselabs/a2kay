@@ -50,4 +50,4 @@ def test_absent_strength_validates_clean() -> None:
 def test_allowed_strengths_discoverable_via_describe() -> None:
     desc = _describe(_artifact_schema())
     strength = next(f for f in desc.fields if f.name == "strength")
-    assert strength.enum == ["corroborated", "documented"]
+    assert strength.enum == ["asserted", "corroborated", "documented"]

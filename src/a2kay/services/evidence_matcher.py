@@ -1,9 +1,8 @@
 """Match an arriving document to the open statements it might support.
 
-The join reactive verification is made of (evidence-verification D2). A statement's
-``basis`` floors at ``asserted`` until evidence resolves, and nothing ever raised it
-because doing so required a human to recall that a document they just filed proves
-something they wrote earlier. This turns evidence *arrival* into that prompt.
+The join reactive verification is made of (evidence-verification D2). A statement stays
+unbacked until evidence resolves, and nothing ever backed it because doing so required
+a human to recall that a document they just filed proves something they wrote earlier. This turns evidence *arrival* into that prompt.
 
 Two passes, unioned, ranked, capped:
 
@@ -17,9 +16,9 @@ Two passes, unioned, ranked, capped:
 Graph hits always outrank search hits (:data:`_GRAPH_BASE` sits above any BM25 score),
 because a structural connection is a stronger signal of relevance than word overlap.
 
-The matcher **only proposes**. It never writes ``evidence`` and never moves ``basis`` —
-see D3: letting a fuzzy text match silently promote a statement from ``asserted`` to
-``documented`` is the exact failure the derived-basis model exists to prevent.
+The matcher **only proposes**. It never writes ``evidence`` — see D3: letting a fuzzy
+text match silently back a claim with a document is the exact failure the proposal
+queue exists to prevent.
 
 Scoring is constants, not configuration. A knob nobody turns is worse than a number in
 a module; if the queue proves noisy, tighten :data:`_MAX_PROPOSALS` first.
@@ -31,7 +30,7 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from a2kay.core.uri import STATEMENT_TYPE
+from a2kay.services.evidence_proposals import STATEMENT_KIND
 
 if TYPE_CHECKING:
     from a2kay.services.evidence_proposals import EvidenceProposalStore, OpenStatement
@@ -138,7 +137,7 @@ def _search_candidates(
     if not query:
         return {}
     try:
-        rows = search.lex(query[:_QUERY_CHARS], _LEX_ROWS, type_=STATEMENT_TYPE)
+        rows = search.lex(query[:_QUERY_CHARS], _LEX_ROWS, type_=STATEMENT_KIND)
     except Exception:
         log.exception("evidence candidate search failed for %s", evidence_uri)
         return {}

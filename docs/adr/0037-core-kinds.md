@@ -1,7 +1,7 @@
 # ADR 0037 — Core kinds: what the engine names, it ships
 
 **Date:** 2026-09-27
-**Status:** Accepted (Alex, architecture grilling session, candidate 2)
+**Status:** Accepted (Alex, architecture grilling session, candidate 2). §2 amended by ADR 0038: `statement` is a core kind, stored inline.
 **Y-statement:** In the context of engine code that names kinds (`profile` in discovery, `profile_regen`, `admin` and the reconciler; `inbox_file` in the drop-folder sweep and two nag checks; `note` and `source` in bundled jobs) while a vault can be installed with `pack="none"` and `ontology.delete_type` removes any kind, facing a fallback path constant, a reconciler exception and an admin config-write branch that exist only because `profile` might be missing — and an intro that tells agents to `entity.create(type="profile")` on vaults where that fails — we decided that **a kind the engine itself depends on is a core kind: packaged in code, registered on every vault whatever its pack, overridable but never deletable**, that **`profile` is the only core kind**, that **a bundled job declares the kinds it needs** and is skipped (and reported) when one is missing rather than failing mid-run, and that **`inbox_file` is renamed `dropped_file`** (folder `Drops/`), accepting one packaged kind definition and a rename that existing vaults take in the supervised migration, because a fallback for a kind that might not exist is a second answer that drifts, and a job-scoped dependency is not an engine dependency.
 
 ## Context

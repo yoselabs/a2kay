@@ -5,15 +5,14 @@ when_to_use: A produced deliverable (doc/deck) with a projected body.
 shape: leaf
 projection:
   source_role: source
-default_strength: documented
 fields:
   - name: title
     type: string
     required: false
   - name: strength
-    type: string
+    type: enum[asserted < corroborated < documented]
     required: false
-    enum: [corroborated, documented]
+    default: documented
   - name: aliases
     type: list[string]
     required: false

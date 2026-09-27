@@ -18,10 +18,10 @@ from duckdb_sidecar import connect
 
 from a2kay.core.coerce import opt_str, str_seq
 from a2kay.core.typed_errors import SearchAssetMissingError
-from a2kay.core.uri import STATEMENT_TYPE, URIError
+from a2kay.core.uri import URIError
 from a2kay.services.files.identity import identify
 from a2kay.services.files.walk import iter_indexable, read_document
-from a2kay.services.graph_statement_index import statement_specs
+from a2kay.services.graph_inline_index import inline_items
 from a2kay.services.search import embed
 from a2kay.services.search.chunk import chunk_markdown
 
@@ -142,11 +142,11 @@ class SearchStore:
         """(node_uri, type_, file, line, text) rows for one file, or [] if unreadable/empty.
 
         Body chunks first, then — for a file that resolves as an entity (Round 5) —
-        frontmatter chunks: one per reified statement (carrying the statement's own
-        `node_uri`) and a title/aliases identity chunk (the entity's own `node_uri`).
-        Shared by both the full build and the incremental `update_file` path (both
-        route through here), so an a2kay-written entity's statements are immediately
-        searchable either way.
+        frontmatter chunks: one per inline item (carrying the item's own `node_uri`)
+        and a title/aliases identity chunk (the entity's own `node_uri`). Shared by
+        both the full build and the incremental `update_file` path (both route
+        through here), so an a2kay-written entity's items are immediately searchable
+        either way.
         """
         doc = read_document(vault, rel)
         if doc is None:
@@ -194,7 +194,7 @@ class SearchStore:
 
         ``type_`` exists for a caller that is looking for one kind of row and would
         otherwise have its hits crowded out of the top ``n`` by everything else —
-        the evidence matcher wants statement chunks only, and a document-text query
+        the evidence matcher wants claim chunks only, and a document-text query
         returns mostly body chunks.
         """
         self._ensure_fts()
@@ -208,7 +208,7 @@ class SearchStore:
         return [(r[0], r[1]) for r in rows]
 
     def text_for(self, node_uri: str) -> str:
-        """The indexed text of one entity's own chunks, joined (statement rows excluded).
+        """The indexed text of one entity's own chunks, joined (inline-item rows excluded).
 
         The evidence matcher queries WITH a document's text instead of once per open
         statement, so it needs that text back out of the index rather than re-reading
@@ -243,16 +243,15 @@ def _frontmatter_chunk_rows(
 ) -> list[tuple[str | None, str | None, str, int, str]]:
     """Round 5 frontmatter chunks for one already-resolved entity.
 
-    Statement chunks reuse the graph indexer's own parser (``statement_specs`` from
-    ``graph_statement_index`` — the single parse rule, not duplicated here) and are
-    gated on ``schema.supports_statements`` so a search hit never joins to a
-    statement node the graph indexer itself would never reify. The identity chunk
-    (title + aliases) has no such gate — every resolved entity has a title.
+    Inline-item chunks reuse the graph indexer's own parser (``inline_items`` from
+    ``graph_inline_index`` — the single parse rule, not duplicated here), so a
+    search hit never joins to an item node the graph indexer itself would not make.
+    Each chunk is the item's key value, typed with its inline kind. The identity
+    chunk (title + aliases) is written for every resolved entity.
     ``line`` is the frontmatter line (1): these rows join by ``node_uri``, not line.
     """
     rows: list[tuple[str | None, str | None, str, int, str]] = []
-    if schema is not None and schema.supports_statements:
-        rows.extend((spec.uri, STATEMENT_TYPE, rel, 1, spec.content) for spec in statement_specs(node_uri, fm))
+    rows.extend((item.uri, item.kind, rel, 1, item.title) for item in inline_items(node_uri, schema, fm))
     title = opt_str(fm.get("title"))
     aliases = str_seq(fm.get("aliases"))
     identity_text = "\n".join([title, *aliases] if title is not None else aliases)

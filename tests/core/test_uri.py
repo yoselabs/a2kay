@@ -70,24 +70,24 @@ def test_dataclass_is_frozen() -> None:
         u.type = "other"  # type: ignore[misc]
 
 
-def test_statement_uri_is_deterministic_and_valid() -> None:
+def test_inline_uri_is_deterministic_and_valid() -> None:
     subj = "kay://entity/company/1"
-    a = uri.statement_uri(subj, "Robin's employer")
-    b = uri.statement_uri(subj, "Robin's employer")
+    a = uri.inline_uri("statement", subj, "Robin's employer")
+    b = uri.inline_uri("statement", subj, "Robin's employer")
     assert a == b  # deterministic over (subject, content)
     parsed = uri.parse(a)  # a well-formed kay:// URI
-    assert parsed.type == uri.STATEMENT_TYPE
+    assert parsed.type == "statement"
 
 
-def test_statement_uri_normalizes_whitespace() -> None:
+def test_inline_uri_normalizes_whitespace() -> None:
     subj = "kay://entity/company/1"
-    assert uri.statement_uri(subj, "  a claim  ") == uri.statement_uri(subj, "a claim")
+    assert uri.inline_uri("statement", subj, "  a claim  ") == uri.inline_uri("statement", subj, "a claim")
 
 
-def test_statement_uri_varies_by_subject_and_content() -> None:
-    a = uri.statement_uri("kay://entity/company/1", "a claim")
-    assert a != uri.statement_uri("kay://entity/company/2", "a claim")  # subject differs
-    assert a != uri.statement_uri("kay://entity/company/1", "another claim")  # content differs
+def test_inline_uri_varies_by_subject_and_content() -> None:
+    a = uri.inline_uri("statement", "kay://entity/company/1", "a claim")
+    assert a != uri.inline_uri("statement", "kay://entity/company/2", "a claim")  # subject differs
+    assert a != uri.inline_uri("statement", "kay://entity/company/1", "another claim")  # content differs
 
 
 # --- canonical_id — numeric ids are padding-insensitive (change 5, id-link-format).
@@ -124,8 +124,8 @@ def test_prefixed_id_not_equal_to_bare_number() -> None:
     assert uri.canonical_id("P095") != uri.canonical_id("095")
 
 
-def test_an_all_digit_statement_digest_is_still_stable() -> None:
+def test_an_all_digit_inline_digest_is_still_stable() -> None:
     # A statement id is a hex digest; about 1 in 2,000 is all digits and loses its
     # leading zeros on construction. Every constructor takes that path, so it is stable.
-    held = uri.EntityURI(type=uri.STATEMENT_TYPE, id="0123456789012345")
+    held = uri.EntityURI(type="statement", id="0123456789012345")
     assert uri.parse(str(held)) == held

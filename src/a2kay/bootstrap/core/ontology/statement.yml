@@ -1,0 +1,22 @@
+name: statement
+storage: inline
+key: content
+when_to_use: >-
+  A claim about the entity that holds it. Backed by its evidence: the strongest
+  `strength` among the evidence wins, and a claim with none is asserted.
+fields:
+  - name: id
+    type: string
+    required: false
+  - name: content
+    type: string
+    required: true
+  - name: link
+    type: link[any]
+    required: false
+  - name: evidence
+    type: list[link[any]]
+    required: false
+  - name: attributed_to
+    type: link[any]
+    required: false

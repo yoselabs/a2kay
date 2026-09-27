@@ -17,6 +17,9 @@ fields:
   - name: legal_name
     type: string
     required: false
+  - name: statements
+    type: list[statement]
+    required: false
 required_relations:
   - name: timeline
     type: timeline
@@ -46,4 +49,3 @@ allowed_relations:
   - name: journal
     type: journal
     cardinality: 0..n
-supports_statements: true

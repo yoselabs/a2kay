@@ -3,10 +3,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.core.schema import EntityType, FieldSpec, RelationSpec
-from a2kay.core.uri import parse, statement_uri
+from a2kay.core.uri import parse
 from a2kay.services.files.walk import iter_indexable
 from a2kay.services.graph_indexer import id_mismatches, index_vault, type_mismatches
 from a2kay.services.graph_store import GraphStore
+from tests._helpers import claim_uri, statements_field
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -434,43 +435,36 @@ def test_list_field_declared_relation_emits_one_edge_per_wikilink_element(tmp_pa
         }
 
 
-# --- statement reification (reify-statements) ---------------------------------
+# --- inline statements (ADR 0038) ---------------------------------
 
 _COMPANY_SUBJECT = "kay://entity/company/1"
 
 
 def _reify_schemas() -> dict[str, EntityType]:
-    """Schemas with a statement-supporting company kind, note targets, an artifact
-    evidence kind that defaults to ``documented`` strength, and a source evidence
-    kind that defaults to ``corroborated`` strength (source-and-decision-kinds)."""
+    """Schemas with a company kind holding statements, note targets, an artifact
+    evidence kind whose strength defaults to ``documented``, and a source evidence
+    kind whose strength defaults to ``corroborated`` (source-and-decision-kinds)."""
     schemas = _schemas()
     schemas["company"] = EntityType(
         name="company",
         file_pattern="Companies/{id}-{slug}/README.md",
-        fields=(FieldSpec(name="id", required=True), FieldSpec(name="title")),
-        supports_statements=True,
+        fields=(FieldSpec(name="id", required=True), FieldSpec(name="title"), statements_field()),
     )
     schemas["artifact"] = EntityType(
         name="artifact",
         file_pattern="Artifacts/{slug}.md",
-        fields=(FieldSpec(name="strength"),),
-        default_strength="documented",
+        fields=(FieldSpec(name="strength", type="enum[asserted < corroborated < documented]", default="documented"),),
     )
     schemas["source"] = EntityType(
         name="source",
         file_pattern="Sources/{slug}.md",
-        fields=(FieldSpec(name="strength"),),
-        default_strength="corroborated",
+        fields=(FieldSpec(name="strength", type="enum[asserted < corroborated < documented]", default="corroborated"),),
     )
     return schemas
 
 
-def _basis_of(store: GraphStore, content: str) -> str | None:
-    return next(iter(store.props_for(_stmt_uri(content)).get("basis", [])), None)
-
-
 def _stmt_uri(content: str, subject: str = _COMPANY_SUBJECT) -> str:
-    return statement_uri(subject, content)
+    return claim_uri(subject, content)
 
 
 def _company(id_: str = "1", slug: str = "acme", *, statements: str, title: str = "Acme") -> str:
@@ -495,15 +489,15 @@ def test_statement_reifies_all_three_edge_kinds(tmp_path: Path) -> None:
         assert node.title == "employer"
         assert node.path is None
         assert node.derived_from == _COMPANY_SUBJECT
-        # has_statement subject → stmt, origin derived
-        hs = [e for e in store.outgoing(_COMPANY_SUBJECT) if e.edge_type == "has_statement"]
+        # statements: subject → stmt, origin derived
+        hs = [e for e in store.outgoing(_COMPANY_SUBJECT) if e.edge_type == "statements"]
         assert len(hs) == 1
         assert hs[0].target_uri == stmt
         assert hs[0].origin == "derived"
-        # about stmt → robin, supported_by stmt → scan
+        # link: stmt → robin, evidence: stmt → scan
         out = {(e.edge_type, e.target_uri) for e in store.outgoing(stmt)}
-        assert ("about", "kay://entity/note/robin") in out
-        assert ("supported_by", "kay://entity/note/scan") in out
+        assert ("link", "kay://entity/note/robin") in out
+        assert ("evidence", "kay://entity/note/scan") in out
 
 
 def test_statement_missing_evidence_is_pending_then_promotes(tmp_path: Path) -> None:
@@ -516,21 +510,21 @@ def test_statement_missing_evidence_is_pending_then_promotes(tmp_path: Path) -> 
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _reify_schemas(), store)
         stmt = _stmt_uri("paid monthly")
-        pending = [e for e in store.outgoing(stmt) if e.edge_type == "supported_by"]
+        pending = [e for e in store.outgoing(stmt) if e.edge_type == "evidence"]
         assert len(pending) == 1
         assert pending[0].origin == "pending"
         assert pending[0].target_uri is None
         assert pending[0].target_name_text == "future-invoice"
 
-        # The evidence entity later lands; a re-index resolves the supported_by edge.
+        # The evidence entity later lands; a re-index resolves the evidence edge.
         _write(tmp_path / "Notes" / "future-invoice.md", "id: future-invoice\nkind: note\n")
         index_vault(tmp_path, _reify_schemas(), store)
-        bound = [e for e in store.outgoing(stmt) if e.edge_type == "supported_by"]
+        bound = [e for e in store.outgoing(stmt) if e.edge_type == "evidence"]
         assert len(bound) == 1
         assert bound[0].target_uri == "kay://entity/note/future-invoice"
 
 
-def test_bare_statement_emits_only_has_statement(tmp_path: Path) -> None:
+def test_bare_statement_emits_only_the_owner_edge(tmp_path: Path) -> None:
     _write(
         tmp_path / "Companies" / "1-acme" / "README.md",
         _company(statements="statements:\n  - content: a lone claim\n"),
@@ -539,16 +533,18 @@ def test_bare_statement_emits_only_has_statement(tmp_path: Path) -> None:
         index_vault(tmp_path, _reify_schemas(), store)
         stmt = _stmt_uri("a lone claim")
         assert store.get_node(stmt) is not None
-        assert store.outgoing(stmt) == []  # no about / supported_by
+        assert store.outgoing(stmt) == []  # no link / evidence
         incoming = store.backlinks(stmt)
         assert len(incoming) == 1
-        assert incoming[0].edge_type == "has_statement"
+        assert incoming[0].edge_type == "statements"
 
 
-def test_bare_evidence_and_attributed_to_are_never_broken_refs(tmp_path: Path) -> None:
-    """generic-edge-extraction MODIFIED "Broken refs": a bare (non-wikilink) evidence
-    string or attributed_to name is a statement property, not an edge, so it can never
-    surface in broken_refs — the false-positive class the change deletes."""
+def test_bare_evidence_in_an_old_file_is_a_ref_never_a_broken_ref(tmp_path: Path) -> None:
+    """A bare link value is refused on write (ADR 0038), but an old file may hold one.
+
+    The reader accepts it: it is an edge authored as a ref, which binds when a target
+    appears and is never reported as broken — the false-positive class
+    generic-edge-extraction deleted stays deleted."""
     _write(
         tmp_path / "Companies" / "1-acme" / "README.md",
         _company(
@@ -558,8 +554,54 @@ def test_bare_evidence_and_attributed_to_are_never_broken_refs(tmp_path: Path) -
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _reify_schemas(), store)
         stmt = _stmt_uri("employer")
-        assert store.outgoing(stmt) == []  # no about / supported_by / attributed_to
+        out = {(e.edge_type, e.authored, e.target_name_text) for e in store.outgoing(stmt)}
+        assert out == {("evidence", "ref", "quarterly report p.4"), ("attributed_to", "ref", "Robin Vale")}
         assert store.broken_refs() == []
+
+
+def test_an_authored_id_keeps_a_statement_through_a_reword(tmp_path: Path) -> None:
+    path = tmp_path / "Companies" / "1-acme" / "README.md"
+    _write(path, _company(statements="statements:\n  - id: s-turkish\n    content: Robin speaks Turkish\n"))
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _reify_schemas(), store)
+        before = _statement_nodes_of(store, _COMPANY_SUBJECT)
+        _write(path, _company(statements="statements:\n  - id: s-turkish\n    content: Robin speaks fluent Turkish\n"))
+        index_vault(tmp_path, _reify_schemas(), store)
+        after = _statement_nodes_of(store, _COMPANY_SUBJECT)
+        assert after == before
+        node = store.get_node(after[0])
+        assert node is not None and node.title == "Robin speaks fluent Turkish"
+
+
+def test_the_graph_stores_no_basis(tmp_path: Path) -> None:
+    """How well a claim is backed is its reader's to work out (ADR 0038)."""
+    _write(tmp_path / "Artifacts" / "scan.md", "id: scan\ntype: artifact\n")
+    _write(
+        tmp_path / "Companies" / "1-acme" / "README.md",
+        _company(statements="statements:\n  - content: employer\n    evidence:\n      - '[[scan]]'\n"),
+    )
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _reify_schemas(), store)
+        stmt = _stmt_uri("employer")
+        assert "basis" not in store.props_for(stmt)
+        # What a reader needs is one hop away: the evidence and its strength.
+        (edge,) = [e for e in store.outgoing(stmt) if e.edge_type == "evidence"]
+        assert store.props_for(edge.target_uri or "")["strength"] == ["documented"]
+
+
+def test_a_declared_link_field_is_an_edge_named_after_the_field(tmp_path: Path) -> None:
+    schemas = _reify_schemas()
+    schemas["note"] = EntityType(
+        name="note",
+        file_pattern="Notes/{slug}.md",
+        fields=(FieldSpec(name="employer", type="list[link[company]]"),),
+    )
+    _write(tmp_path / "Companies" / "1-acme" / "README.md", _company(statements=""))
+    _write(tmp_path / "Notes" / "robin.md", "id: robin\ntype: note\nemployer:\n  - '[[Acme]]'\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, schemas, store)
+        out = {(e.edge_type, e.target_uri, e.authored) for e in store.outgoing("kay://entity/note/robin")}
+        assert ("employer", _COMPANY_SUBJECT, "wikilink") in out
 
 
 def _statement_nodes_of(store: GraphStore, subject: str) -> list[str]:
@@ -583,7 +625,7 @@ def test_removing_a_statement_sweeps_its_node_and_edges(tmp_path: Path) -> None:
         remaining = _statement_nodes_of(store, _COMPANY_SUBJECT)
         assert remaining == [_stmt_uri("second")]
         assert store.get_node(removed) is None
-        # The removed statement's about edge is gone (no orphan edge).
+        # The removed statement's link edge is gone (no orphan edge).
         assert store.outgoing(removed) == []
 
 
@@ -632,7 +674,7 @@ def test_id_and_type_mismatches_skip_statement_nodes(tmp_path: Path) -> None:
         assert all(n.type != "statement" for n, _, _ in type_mismatches(nodes, schemas))
 
 
-def test_statement_is_reachable_by_backlinks_of_its_about_target(tmp_path: Path) -> None:
+def test_statement_is_reachable_by_backlinks_of_its_link_target(tmp_path: Path) -> None:
     _write(tmp_path / "Notes" / "robin.md", "id: robin\nkind: note\n")
     _write(
         tmp_path / "Companies" / "1-acme" / "README.md",
@@ -640,7 +682,7 @@ def test_statement_is_reachable_by_backlinks_of_its_about_target(tmp_path: Path)
     )
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _reify_schemas(), store)
-        # query folds backlinks: the about edge makes the statement a backlink of robin.
+        # query folds backlinks: the link edge makes the statement a backlink of robin.
         rows = store.query_nodes(backlinks_of="kay://entity/note/robin", limit=50)
         assert _stmt_uri("employer") in {n.uri for n in rows}
 
@@ -656,8 +698,8 @@ def test_statement_attributed_to_emits_an_edge_distinct_from_evidence(tmp_path: 
         # attributed_to resolves to a real edge (backlinks_of surfaces the statement)...
         rows = store.query_nodes(backlinks_of="kay://entity/note/robin", limit=50)
         assert _stmt_uri("employer") in {n.uri for n in rows}
-        # ...but is attribution, not evidence: it never feeds the basis ladder.
-        assert _basis_of(store, "employer") == "asserted"
+        # ...but is attribution, not evidence.
+        assert {e.edge_type for e in store.outgoing(_stmt_uri("employer"))} == {"attributed_to"}
 
 
 # --- generic node properties (generic-node-properties) ----------------------
@@ -687,7 +729,7 @@ def test_structural_fields_are_not_stored_as_properties(tmp_path: Path) -> None:
         assert keys.isdisjoint({"id", "type", "title", "path"})
 
 
-# --- evidence strength + derived basis (evidence-strength-and-basis) ---------
+# --- field defaults (ADR 0038) ---------
 
 
 def test_kind_default_strength_is_queryable(tmp_path: Path) -> None:
@@ -706,96 +748,12 @@ def test_authored_strength_overrides_default(tmp_path: Path) -> None:
         assert store.query_nodes(where={"strength": "documented"}, limit=50) == []
 
 
-def test_documented_evidence_yields_documented_basis(tmp_path: Path) -> None:
-    _write(tmp_path / "Artifacts" / "scan.md", "id: scan\ntype: artifact\n")
-    _write(
-        tmp_path / "Companies" / "1-acme" / "README.md",
-        _company(statements="statements:\n  - content: employer\n    evidence:\n      - '[[scan]]'\n"),
-    )
-    with GraphStore.open(":memory:") as store:
-        index_vault(tmp_path, _reify_schemas(), store)
-        assert _basis_of(store, "employer") == "documented"
-
-
-def test_strongest_evidence_wins(tmp_path: Path) -> None:
-    _write(tmp_path / "Artifacts" / "scan.md", "id: scan\ntype: artifact\n")  # documented (default)
-    _write(tmp_path / "Artifacts" / "hearsay.md", "id: hearsay\ntype: artifact\nstrength: corroborated\n")
-    _write(
-        tmp_path / "Companies" / "1-acme" / "README.md",
-        _company(statements="statements:\n  - content: employer\n    evidence:\n      - '[[hearsay]]'\n      - '[[scan]]'\n"),
-    )
-    with GraphStore.open(":memory:") as store:
-        index_vault(tmp_path, _reify_schemas(), store)
-        assert _basis_of(store, "employer") == "documented"
-
-
-def test_no_resolved_evidence_floors_at_asserted(tmp_path: Path) -> None:
-    _write(
-        tmp_path / "Companies" / "1-acme" / "README.md",
-        _company(
-            statements=(
-                "statements:\n  - content: no evidence\n  - content: pending evidence\n    evidence:\n      - '[[future-invoice]]'\n"
-            ),
-        ),
-    )
-    with GraphStore.open(":memory:") as store:
-        index_vault(tmp_path, _reify_schemas(), store)
-        assert _basis_of(store, "no evidence") == "asserted"
-        assert _basis_of(store, "pending evidence") == "asserted"
-
-
-def test_basis_upgrades_when_evidence_resolves_on_reindex(tmp_path: Path) -> None:
-    _write(
-        tmp_path / "Companies" / "1-acme" / "README.md",
-        _company(statements="statements:\n  - content: employer\n    evidence:\n      - '[[scan]]'\n"),
-    )
-    with GraphStore.open(":memory:") as store:
-        index_vault(tmp_path, _reify_schemas(), store)
-        assert _basis_of(store, "employer") == "asserted"  # evidence not yet present
-        _write(tmp_path / "Artifacts" / "scan.md", "id: scan\ntype: artifact\n")
-        index_vault(tmp_path, _reify_schemas(), store)
-        assert _basis_of(store, "employer") == "documented"
-
-
 def test_source_kind_default_strength_is_corroborated(tmp_path: Path) -> None:
     _write(tmp_path / "Sources" / "paper.md", "id: paper\ntype: source\n")
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _reify_schemas(), store)
         rows = store.query_nodes(where={"strength": "corroborated"}, limit=50)
         assert {n.id for n in rows} == {"paper"}
-
-
-def test_source_only_evidence_yields_corroborated_basis(tmp_path: Path) -> None:
-    _write(tmp_path / "Sources" / "paper.md", "id: paper\ntype: source\n")
-    _write(
-        tmp_path / "Companies" / "1-acme" / "README.md",
-        _company(statements="statements:\n  - content: employer\n    evidence:\n      - '[[paper]]'\n"),
-    )
-    with GraphStore.open(":memory:") as store:
-        index_vault(tmp_path, _reify_schemas(), store)
-        assert _basis_of(store, "employer") == "corroborated"
-
-
-def test_adding_artifact_evidence_upgrades_basis_past_a_sources_corroborated_floor(tmp_path: Path) -> None:
-    """A citation-only source caps basis at corroborated; once the same claim also cites an
-    ingested artifact, best-evidence-wins upgrades basis to documented on the next reindex —
-    the source link is never rewritten (source-and-decision-kinds)."""
-    _write(tmp_path / "Sources" / "paper.md", "id: paper\ntype: source\n")
-    _write(
-        tmp_path / "Companies" / "1-acme" / "README.md",
-        _company(statements="statements:\n  - content: employer\n    evidence:\n      - '[[paper]]'\n"),
-    )
-    with GraphStore.open(":memory:") as store:
-        index_vault(tmp_path, _reify_schemas(), store)
-        assert _basis_of(store, "employer") == "corroborated"
-
-        _write(tmp_path / "Artifacts" / "scan.md", "id: scan\ntype: artifact\n")
-        _write(
-            tmp_path / "Companies" / "1-acme" / "README.md",
-            _company(statements="statements:\n  - content: employer\n    evidence:\n      - '[[paper]]'\n      - '[[scan]]'\n"),
-        )
-        index_vault(tmp_path, _reify_schemas(), store)
-        assert _basis_of(store, "employer") == "documented"
 
 
 def test_a_list_valued_id_falls_through_to_the_slug(tmp_path: Path) -> None:
