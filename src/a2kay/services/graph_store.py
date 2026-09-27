@@ -10,30 +10,18 @@ Schema v1 (see openspec/.../graph-index/spec.md):
 - ``node_key(node_uri TEXT, key TEXT)`` — generic resolution-key index (each
   alias + legal_name); keyed by string, not field name, so new identity strings
   never require a schema change (kernel-identity).
-- ``edge(source_uri TEXT, target_uri TEXT NULL, edge_type TEXT,
-         origin TEXT, source_span TEXT, confidence REAL,
-         target_name_text TEXT NULL, authored TEXT NULL,
-         UNIQUE (source_uri, edge_type, target_uri, target_name_text))``
+- ``edge(source_uri, edge_type, key, text, origin, target_uri NULL, source_span,
+         UNIQUE (source_uri, edge_type, key))`` — one row per reference as written
+  (edge-lifecycle; the DDL in ``graph_store_schema`` says what each column holds).
 
-An edge's IDENTITY is those four columns with an absent target counted as equal to
-another absent target, and :meth:`GraphStore.upsert_edge` is what enforces it. The
-table's ``UNIQUE`` does not: SQL counts NULLs as distinct, so it catches only a row
-that carries BOTH a ``target_uri`` and a ``target_name_text`` — a resolved-from-
-pending edge. This docstring used to describe a ``COALESCE``d primary key, which is
-the right identity and was never what the DDL said; the rule now lives in the one
-method every writer goes through.
-
-``origin`` ∈ {``frontmatter_ref``, ``wikilink``, ``pending``, ``contained_in``, ``derived``}
-— how a reference was SPELLED. ``edge_type`` is the orthogonal axis, naming the
-KIND of claim: a declared relation's name, a structural relation, or ``mention``
-for a body link. ``wikilink`` is never an ``edge_type`` (schema v12).
-``target_uri`` is NULL while ``origin == 'pending'`` and ``target_name_text``
-holds the unresolved link text. When ``bind_all_pending`` matches, the row is
-updated to ``origin='wikilink'`` (or ``frontmatter_ref``) with ``target_uri``
-populated. ``authored`` (generic-edge-extraction D-C) ∈ {``wikilink``, ``ref``,
-``NULL``} records whether the source text was an explicit ``[[wikilink]]`` or a
-bare declared-relation value; :meth:`GraphStore.broken_refs` reports only
-``origin='pending' AND authored='wikilink'`` rows.
+``edge_type`` names the kind of claim: a declared field or relation, ``contained_in``
+for folder nesting, ``mention`` for a body link, ``references`` for a ``[[x]]`` in an
+undeclared field. ``origin`` says how the edge was made and never changes. The only
+thing binding does is set ``target_uri``; the only thing unbinding does is clear it.
+What a reference binds to is a function of its ``key``, the kinds its field accepts and
+the graph as it is now, so a node that appears, disappears or changes what it answers
+to (:func:`a2kay.core.uri.node_keys`) unbinds every reference that could now bind
+differently, and the pass's :meth:`GraphStore.bind_all_pending` binds them again.
 
 This module owns the schema, the migration, and the read/write API consumed
 by ``GraphIndexer`` and ``ValidationService.set_ref_resolver(graph_store)``.
@@ -43,12 +31,11 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Protocol, Self
+from typing import TYPE_CHECKING, Any, Literal, Protocol, Self, cast
 
 from duckdb_sidecar import connect
 
-from a2kay.core import uri as kay_uri
-from a2kay.core.uri import canonical_id
+from a2kay.core.uri import node_keys, resolution_key
 from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS, SCHEMA_VERSION
 from a2kay.services.graph_store_schema import migrate as _apply_schema
 
@@ -57,20 +44,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     import duckdb
-
-
-def _type_id_anchor_uri(link_text: str) -> str | None:
-    """Return the ``kay://`` URI for a ``type/id`` anchor, or ``None``.
-
-    ``"research/152"`` → ``"kay://entity/research/152"``. ``None`` when the text is not
-    an anchor (no slash, an uppercase type, a second slash), so bare ids and
-    slash-bearing titles are never misread as one; :func:`kay_uri.parse_anchor` holds
-    the grammar and canonicalizes the id.
-    """
-    try:
-        return str(kay_uri.parse_anchor(link_text))
-    except kay_uri.URIError:
-        return None
 
 
 #: Structural node columns a ``query`` ``where`` filter targets directly on the column
@@ -168,21 +141,36 @@ _NODE_COLUMNS = ", ".join(_NODE_COLUMN_NAMES)
 _NODE_COLUMNS_N = ", ".join(f"n.{c}" for c in _NODE_COLUMN_NAMES)
 
 
+#: How an edge was made, set once (edge-lifecycle): written ``[[x]]``, a bare name in a
+#: declared field, the folder path, or an owner's own inline item.
+Origin = Literal["wikilink", "frontmatter_ref", "contained_in", "derived"]
+#: The origins a person wrote. Only these wait for a target and get bound by name; the
+#: other two are made already bound, from the path or the owner.
+AUTHORED: tuple[Origin, ...] = ("wikilink", "frontmatter_ref")
+
+#: Edge types the engine itself names. Every other edge type is a field or relation name
+#: from the ontology (ADR 0038).
+CONTAINED_IN = "contained_in"
+MENTION = "mention"
+REFERENCES = "references"
+
+
 @dataclass(frozen=True)
 class Edge:
+    """One reference as written, and what it is bound to (``None`` while it waits)."""
+
     source_uri: str
-    target_uri: str | None
     edge_type: str
-    origin: str
+    key: str
+    text: str
+    origin: Origin
+    target_uri: str | None = None
     source_span: str | None = None
-    confidence: float = 1.0
-    target_name_text: str | None = None
-    # Authorship marker (generic-edge-extraction D-C): ``'wikilink'`` when the source
-    # text was an explicit ``[[wikilink]]``, ``'ref'`` when it was a bare declared-
-    # relation value. ``None`` for edges predating the marker (pre-migration rows) or
-    # constructed without it. Only ``authored='wikilink'`` pending edges are reported
-    # by :meth:`GraphStore.broken_refs`.
-    authored: str | None = None
+
+
+_EDGE_COLUMNS = "source_uri, edge_type, key, text, origin, target_uri, source_span"
+#: `origin IN (...)` for the authored origins, spelled once for the SQL below.
+_AUTHORED_SQL = "(" + ", ".join(f"'{o}'" for o in AUTHORED) + ")"
 
 
 class GraphStore:
@@ -196,6 +184,14 @@ class GraphStore:
 
     def __init__(self, conn: duckdb.DuckDBPyConnection) -> None:
         self._conn = conn
+        # Nodes whose keys changed since the last bind, and every key they gained or
+        # lost. Unbound in one statement at the start of `bind_all_pending` rather than
+        # one per node: an index pass upserts every node it walks, and a statement per
+        # node scanned the edge table that many times (a full index of a 1,900-note
+        # vault went from 30 s to 84 s). Nothing reads bindings between the walk and the
+        # bind that follows it.
+        self._changed_nodes: set[str] = set()
+        self._changed_keys: set[str] = set()
 
     @classmethod
     def open(cls, path: Path | str) -> GraphStore:
@@ -249,13 +245,21 @@ class GraphStore:
             """,  # noqa: S608 — every interpolated name is from _NODE_COLUMN_NAMES; values bind
             [getattr(node, c) for c in _NODE_COLUMN_NAMES],
         )
-        # Rebuild this node's resolution keys (replace-all keeps the index in lockstep
-        # with the frontmatter on every reindex). aliases + legal_name are equal
-        # citizens here — both resolve; their canonical home stays the frontmatter.
-        self._conn.execute("DELETE FROM node_key WHERE node_uri = ?", [node.uri])
-        keys = [*node.aliases, *([node.legal_name] if node.legal_name else [])]
-        for key in dict.fromkeys(k for k in keys if k):  # dedupe, drop empties
-            self._conn.execute("INSERT INTO node_key (node_uri, key) VALUES (?, ?)", [node.uri, key])
+        # What this node answers to (edge-lifecycle). Rewritten only when it changed: the
+        # keys are an ART index, and the unchanged case is every re-index of a file whose
+        # body moved and whose names did not. A derived node answers to nothing — an
+        # inline item is never a link target.
+        keys = frozenset() if node.derived_from else node_keys(node.type, node.id, node.title, node.aliases, node.legal_name)
+        old = self._keys_of(node.uri)
+        if keys != old:
+            self._conn.execute("DELETE FROM node_key WHERE node_uri = ?", [node.uri])
+            for key in sorted(keys):
+                self._conn.execute("INSERT INTO node_key (node_uri, key) VALUES (?, ?)", [node.uri, key])
+            # A reference naming any key this node gained or lost may now bind
+            # differently — to it, to nothing (a namesake makes it ambiguous), or to
+            # something else. Unbound by the next bind step, which binds it again.
+            self._changed_nodes.add(node.uri)
+            self._changed_keys |= keys | old
         # Rebuild this node's generic properties (generic-node-properties), same replace-all
         # lifecycle as node_key so filtering stays in lockstep with the frontmatter.
         self._conn.execute("DELETE FROM node_prop WHERE node_uri = ?", [node.uri])
@@ -266,8 +270,8 @@ class GraphStore:
         """Set a single generic property (generic-node-properties D5).
 
         Replaces the node's rows for ``key`` with one ``(key, value)`` — the write path
-        for a derived value that is not an authored frontmatter field (e.g. a computed
-        ``basis``), callable after the initial upsert.
+        for a value the entity did not author (a field's declared ``default``, ADR 0038),
+        callable after the initial upsert.
         """
         self._conn.execute("DELETE FROM node_prop WHERE node_uri = ? AND key = ?", [node_uri, key])
         self._conn.execute("INSERT INTO node_prop (node_uri, key, value) VALUES (?, ?, ?)", [node_uri, key, value])
@@ -303,7 +307,34 @@ class GraphStore:
             return None
         return _row_to_node(row)
 
+    def _keys_of(self, uri: str) -> frozenset[str]:
+        return frozenset(r[0] for r in self._conn.execute("SELECT key FROM node_key WHERE node_uri = ?", [uri]).fetchall())
+
+    def _unbind(self, *, targets: Collection[str], keys: Collection[str]) -> None:
+        """Clear the target of every written reference bound to one of ``targets`` or
+        naming one of ``keys``. They wait again, and :meth:`bind_all_pending` decides."""
+        if not targets and not keys:
+            return
+        target_list = ", ".join("?" for _ in targets) or "NULL"
+        key_list = ", ".join("?" for _ in keys) or "NULL"
+        self._conn.execute(
+            f"""
+            UPDATE edge SET target_uri = NULL
+            WHERE origin IN {_AUTHORED_SQL} AND target_uri IS NOT NULL
+              AND (target_uri IN ({target_list}) OR key IN ({key_list}))
+            """,  # noqa: S608 — constants and placeholders only; every value binds
+            [*targets, *keys],
+        )
+
     def delete_node(self, uri: str) -> None:
+        """Delete a node, and leave nothing pointing at it (edge-lifecycle).
+
+        A written reference to it waits again (and may bind to a namesake that is now
+        the only match); a structural edge to it — a child's ``contained_in``, which a
+        new parent re-derives from the path — is dropped.
+        """
+        self._unbind(targets=[uri], keys=self._keys_of(uri))
+        self._conn.execute("DELETE FROM edge WHERE target_uri = ?", [uri])
         self._conn.execute("DELETE FROM node WHERE uri = ?", [uri])
         self._conn.execute("DELETE FROM node_key WHERE node_uri = ?", [uri])
         self._conn.execute("DELETE FROM node_prop WHERE node_uri = ?", [uri])
@@ -429,23 +460,22 @@ class GraphStore:
         cte_params: list[str | int] = []
         params: list[str] = []
 
-        # Exactly one of parent/backlinks_of/outgoing_of drives a JOIN (mutually
-        # exclusive edge shapes; first-set wins deterministically).
+        # Exactly one of parent/backlinks_of/outgoing_of applies (mutually exclusive edge
+        # shapes; first-set wins deterministically).
         if parent_uri is not None and transitive:
             cte = _DESCENDANTS_CTE
             cte_params = [parent_uri, _MAX_CONTAINMENT_DEPTH]
             joins.append("JOIN (SELECT DISTINCT uri FROM descendants) desc_t ON n.uri = desc_t.uri")
+        # EXISTS rather than a JOIN: a node linked twice — two spellings of one target,
+        # `[[Acme]]` and `[[Acme Co]]` — is still one node in the answer (edge-lifecycle).
         elif parent_uri is not None:
-            joins.append("JOIN edge e ON n.uri = e.source_uri")
-            clauses.append("e.target_uri = ? AND e.edge_type = 'contained_in'")
+            clauses.append("EXISTS (SELECT 1 FROM edge e WHERE e.source_uri = n.uri AND e.target_uri = ? AND e.edge_type = 'contained_in')")
             params.append(parent_uri)
         elif backlinks_of is not None:
-            joins.append("JOIN edge e ON n.uri = e.source_uri")
-            clauses.append("e.target_uri = ?")
+            clauses.append("EXISTS (SELECT 1 FROM edge e WHERE e.source_uri = n.uri AND e.target_uri = ?)")
             params.append(backlinks_of)
         elif outgoing_of is not None:
-            joins.append("JOIN edge e ON n.uri = e.target_uri")
-            clauses.append("e.source_uri = ?")
+            clauses.append("EXISTS (SELECT 1 FROM edge e WHERE e.target_uri = n.uri AND e.source_uri = ?)")
             params.append(outgoing_of)
 
         if type_ is not None:
@@ -480,57 +510,21 @@ class GraphStore:
     # --- edges -------------------------------------------------------------
 
     def upsert_edge(self, edge: Edge) -> None:
-        """Insert ``edge``, or refresh the row that already carries its identity.
+        """Insert ``edge``, or keep the row that already has its identity.
 
-        Identity is ``(source_uri, edge_type, target_uri, target_name_text)`` with an
-        absent target counted as EQUAL to another absent target. That is the whole
-        reason this is an explicit update-then-insert rather than ``ON CONFLICT``: SQL
-        counts NULLs as distinct in a UNIQUE constraint, so an ``ON CONFLICT`` naming
-        those four columns never fired for a bound edge (``target_name_text`` NULL) or
-        a pending one (``target_uri`` NULL) — only for a row that had been resolved and
-        so carried both. Calling this twice with the same edge inserted two rows.
-
-        It was never a live bug because ``graph_indexer.index_vault`` deletes a node's
-        edges before re-emitting them, so idempotency came from the DELETE. Any caller
-        that upserts without deleting first — which is where the indexer is going —
-        would have silently duplicated.
-
-        The obvious fix is not available: DuckDB enforces a ``UNIQUE`` index over
-        ``COALESCE`` expressions but cannot infer ``ON CONFLICT`` from one ("Non-column
-        index element not supported yet"), and widening the real constraint means
-        rebuilding this table, which the v12 experience says its ART index will not
-        take. Writes are serialized on one connection (ADR 0029), so update-then-insert
-        has no race to lose.
+        Identity is ``(source_uri, edge_type, key)``, every part set, so ``ON CONFLICT``
+        finds it exactly (edge-lifecycle). The same name written twice in one body is one
+        row, and the first place it was written stays its span; a target already bound
+        is kept unless this emit carries one.
         """
-        mutable = [edge.origin, edge.source_span, edge.confidence, edge.authored]
-        identity = [edge.source_uri, edge.edge_type, edge.target_uri, edge.target_name_text]
-        updated = self._conn.execute(
-            """
-            UPDATE edge SET origin = ?, source_span = ?, confidence = ?, authored = ?
-            WHERE source_uri = ? AND edge_type = ?
-              AND COALESCE(target_uri, '') = COALESCE(?, '')
-              AND COALESCE(target_name_text, '') = COALESCE(?, '')
-            """,
-            [*mutable, *identity],
-        ).fetchone()
-        if updated is not None and updated[0]:
-            return
         self._conn.execute(
-            """
-            INSERT INTO edge (source_uri, target_uri, edge_type, origin,
-                              source_span, confidence, target_name_text, authored)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            [
-                edge.source_uri,
-                edge.target_uri,
-                edge.edge_type,
-                edge.origin,
-                edge.source_span,
-                edge.confidence,
-                edge.target_name_text,
-                edge.authored,
-            ],
+            f"""
+            INSERT INTO edge ({_EDGE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (source_uri, edge_type, key) DO UPDATE SET
+                target_uri = COALESCE(excluded.target_uri, target_uri),
+                source_span = COALESCE(source_span, excluded.source_span)
+            """,  # noqa: S608 — a fixed column list; every value binds
+            [edge.source_uri, edge.edge_type, edge.key, edge.text, edge.origin, edge.target_uri, edge.source_span],
         )
 
     def edge_count(self) -> int:
@@ -542,113 +536,70 @@ class GraphStore:
         re-indexing a single entity to drop stale links."""
         self._conn.execute("DELETE FROM edge WHERE source_uri = ?", [source_uri])
 
-    def backlinks(self, target_uri: str) -> list[Edge]:
+    def _edges(self, where: str, params: Sequence[object] = ()) -> list[Edge]:
         rows = self._conn.execute(
-            """
-            SELECT source_uri, target_uri, edge_type, origin,
-                   source_span, confidence, target_name_text, authored
-            FROM edge
-            WHERE target_uri = ?
-            """,
-            [target_uri],
+            f"SELECT {_EDGE_COLUMNS} FROM edge WHERE {where} ORDER BY source_uri, edge_type, key",  # noqa: S608 — callers pass fixed predicates; values bind
+            list(params),
         ).fetchall()
         return [_row_to_edge(r) for r in rows]
+
+    def backlinks(self, target_uri: str) -> list[Edge]:
+        return self._edges("target_uri = ?", [target_uri])
 
     def outgoing(self, source_uri: str) -> list[Edge]:
-        rows = self._conn.execute(
-            """
-            SELECT source_uri, target_uri, edge_type, origin,
-                   source_span, confidence, target_name_text, authored
-            FROM edge
-            WHERE source_uri = ?
-            """,
-            [source_uri],
-        ).fetchall()
-        return [_row_to_edge(r) for r in rows]
+        return self._edges("source_uri = ?", [source_uri])
 
     def pending_edges(self) -> list[Edge]:
-        """Every pending edge, unfiltered by authorship.
+        """Every written reference still waiting for a target, however it was spelled.
 
-        Internal promotion machinery (:meth:`bind_all_pending`, the
-        incremental-reindex inbound-pending sweep) needs the full pending set — a bare
-        declared-relation pending edge (``authored='ref'``) must still auto-promote when
-        its target is later created, even though it is never reported as a broken ref.
-        Callers that want the reportable subset use :meth:`broken_refs`.
+        A bare name in a declared field waits here too — it binds when its target is
+        created — though it is never reported as broken; :meth:`broken_refs` is the
+        reportable subset.
         """
-        rows = self._conn.execute(
-            """
-            SELECT source_uri, target_uri, edge_type, origin,
-                   source_span, confidence, target_name_text, authored
-            FROM edge
-            WHERE origin = 'pending'
-            """,
-        ).fetchall()
-        return [_row_to_edge(r) for r in rows]
+        return self._edges(f"target_uri IS NULL AND origin IN {_AUTHORED_SQL}")
 
     def broken_refs(self) -> list[Edge]:
-        """Pending edges that were authored as explicit ``[[wikilinks]]`` (generic-
-        edge-extraction, MODIFIED "Broken refs"). A bare declared-relation pending
-        edge (``authored='ref'``) is a not-yet-created target, not a broken link —
-        excluded here so it never renders as one."""
-        rows = self._conn.execute(
-            """
-            SELECT source_uri, target_uri, edge_type, origin,
-                   source_span, confidence, target_name_text, authored
-            FROM edge
-            WHERE origin = 'pending' AND authored = 'wikilink'
-            """,
-        ).fetchall()
-        return [_row_to_edge(r) for r in rows]
+        """Waiting references written as ``[[wikilinks]]`` (generic-edge-extraction,
+        MODIFIED "Broken refs"). A bare name waiting for its target is a forward
+        reference, not a broken link, so it is left out."""
+        return self._edges("target_uri IS NULL AND origin = 'wikilink'")
 
     # --- RefResolver protocol (consumed by ValidationService) -------------
 
-    def resolve(self, link_text: str, source_type: str) -> tuple[str | None, list[tuple[str, float]]]:
+    def resolve(
+        self,
+        link_text: str,
+        source_type: str,
+        *,
+        kinds: Collection[str] | None = None,
+    ) -> tuple[str | None, list[tuple[str, float]]]:
         """Resolve ``link_text`` to a node URI.
 
-        Two forms (ADR 0030):
-
-        1. **Canonical ``type/id`` anchor** — when ``link_text`` parses as a valid
-           ``type/id`` (the tail of a ``kay://entity/{type}/{id}`` URI), bind
-           directly to that node when it exists. This is unambiguous by
-           construction even when a bare id collides across types (project 152 vs
-           research 152). A ``type/id``-shaped ref whose node does not exist falls
-           through to the bare match (so an unregistered-type prefix behaves like a
-           plain ref).
-        2. **Bare ``id``/``title``** — the id match is on the canonical numeric
-           form (so ``[[085]]`` binds a node whose id is ``85``); the title match
-           stays literal. Resolves only when exactly one node matches. More than
-           one → ambiguous → caller leaves it pending (never auto-bound, per ADR 0006).
+        The text is normalized by :func:`~a2kay.core.uri.resolution_key` and matched
+        against ``node_key``, which holds every key a node answers to, normalized by the
+        same function (``type/id``, id, title, aliases, legal name — ADR 0030). A
+        ``type/id`` anchor is therefore unambiguous across types, and ``[[085]]`` binds
+        id 85. ``kinds`` narrows the candidates to those types (a ``link[company]``
+        field looks only among companies). Resolves only when exactly one node matches;
+        more than one is ambiguous and stays waiting (ADR 0006). Derived nodes answer to
+        no key, so an inline item is never a match.
 
         Returns ``(uri, candidates)``; ``candidates`` is non-empty only on ambiguity.
         """
-        del source_type  # reserved for type-scoped resolution in v0.2+
-        anchor_uri = _type_id_anchor_uri(link_text)
-        if anchor_uri is not None:
-            row = self._conn.execute("SELECT uri FROM node WHERE uri = ?", [anchor_uri]).fetchone()
-            if row is not None:
-                return row[0], []
-            # Valid-shaped anchor with no such node: fall through to the bare match
-            # (covers an unregistered-type prefix that is really a plain ref/title).
-        # Resolution keys (kernel-identity): id (canonical numeric form), title, and
-        # any node_key (each alias + legal_name). A node matched by more than one key
-        # still counts once (UNION dedupes); more than one distinct node → ambiguous.
-        # Derived nodes (reify-statements D4) are excluded: a statement node whose title
-        # is its content must never satisfy a [[wikilink]] — it is a target of authored
-        # edges, never a resolution destination.
-        rows = self._conn.execute(
-            """
-            SELECT uri FROM node WHERE derived_from IS NULL AND (id = ? OR title = ?)
-            UNION
-            SELECT node_uri FROM node_key WHERE key = ?
-            """,
-            [canonical_id(link_text), link_text, link_text],
-        ).fetchall()
-        uris = [r[0] for r in rows]
+        del source_type  # the scope arrives as `kinds`; kept for the RefResolver protocol
+        return self._resolve_key(resolution_key(link_text), kinds)
+
+    def _resolve_key(self, key: str, kinds: Collection[str] | None) -> tuple[str | None, list[tuple[str, float]]]:
+        sql = "SELECT DISTINCT k.node_uri FROM node_key k"
+        params: list[str] = []
+        if kinds:
+            sql += f" JOIN node n ON n.uri = k.node_uri AND n.type IN ({', '.join('?' for _ in kinds)})"
+            params.extend(kinds)
+        sql += " WHERE k.key = ? ORDER BY k.node_uri"
+        uris = [r[0] for r in self._conn.execute(sql, [*params, key]).fetchall()]
         if len(uris) == 1:
             return uris[0], []
-        if len(uris) > 1:
-            return None, [(u, 1.0) for u in uris]  # ambiguous → caller leaves pending
-        return None, []
+        return None, [(u, 1.0) for u in uris]
 
     def _container_at_path(self, rel_path_prefix: str, container_types: Collection[str]) -> str | None:
         """The container entity that OWNS the directory ``rel_path_prefix``, if indexed.
@@ -686,37 +637,35 @@ class GraphStore:
         ).fetchall()
         return str(rows[0][0]) if rows else None
 
-    def _pending_link_texts(self) -> list[str]:
-        """Every DISTINCT unresolved link text currently waiting for a target.
+    def bind_all_pending(self, scopes: Mapping[tuple[str, str], Collection[str]] | None = None) -> int:
+        """Bind every waiting reference that now has exactly one match. Returns the count.
 
-        Distinct, and that is the point: resolution is per TEXT, not per row, so a
-        name written in forty places is resolved once. The loops this replaced ran
-        :meth:`resolve` per pending ROW, twice per write.
-        """
-        rows = self._conn.execute(
-            "SELECT DISTINCT target_name_text FROM edge WHERE target_uri IS NULL AND target_name_text IS NOT NULL",
-        ).fetchall()
-        return [r[0] for r in rows]
-
-    def bind_all_pending(self) -> int:
-        """Resolve every pending edge that can be resolved, and bind it. Returns the count.
-
-        The whole resolution step, owned by the store. Extraction emits rows keyed on
-        raw text and calls this once after the walk, so it never reaches for
-        :meth:`resolve` itself — which is the rule that makes a unit's output a
+        The whole resolution step, owned by the store. Extraction emits rows keyed on the
+        text as written and this runs once after the walk, so a unit's output is a
         function of its own file and nothing else.
 
-        Per distinct TEXT, not per row: a name written in forty places resolves once.
-        :meth:`resolve` stays the single implementation of what a match is (the
-        type/id anchor, then the canonical-id / title / node_key union, binding only
-        on exactly one — ADR 0030), so the rule is not respelled in SQL.
+        ``scopes`` maps ``(source kind, edge_type)`` to the kinds that field accepts —
+        built from the ontology by the indexer, so the store imports none. A pair with no
+        scope (a body mention, an undeclared field, ``link[any]``) looks in every kind.
+        Resolution runs once per distinct ``(source kind, edge_type, key)``: a name
+        written in forty places resolves once.
         """
-        bindings = {}
-        for text in self._pending_link_texts():
-            uri, _candidates = self.resolve(text, source_type="unknown")
+        self._unbind(targets=sorted(self._changed_nodes), keys=sorted(self._changed_keys))
+        self._changed_nodes.clear()
+        self._changed_keys.clear()
+        groups = self._conn.execute(
+            f"""
+            SELECT DISTINCT n.type, e.edge_type, e.key
+            FROM edge e JOIN node n ON n.uri = e.source_uri
+            WHERE e.target_uri IS NULL AND e.origin IN {_AUTHORED_SQL}
+            """,  # noqa: S608 — a constant predicate only
+        ).fetchall()
+        bindings: list[tuple[str, str, str, str]] = []
+        for source_type, edge_type, key in groups:
+            uri, _candidates = self._resolve_key(key, (scopes or {}).get((source_type, edge_type)))
             if uri:
-                bindings[text] = uri
-        return self._bind_pending(bindings)
+                bindings.append((source_type, edge_type, key, uri))
+        return self._bind(bindings)
 
     def nodes_missing_containment(self, nestable_types: Collection[str]) -> list[tuple[str, str, str]]:
         """``(uri, type, path)`` for every file-backed node of a NESTABLE type with no
@@ -749,11 +698,11 @@ class GraphStore:
     def bind_containment(self, pairs: Iterable[tuple[str, str]], container_types: Collection[str]) -> int:
         """Emit a ``contained_in`` edge for each ``(child_uri, parent_path)``. Returns the count.
 
-        Containment resolves by PATH, not by link text, so it cannot ride the pending
-        table — a ``target_name_text`` holding a path would be a second meaning for one
-        column. It is still a lookup against other entities' rows, so it runs here,
-        after the walk, rather than inside extraction. Distinct paths are looked up
-        once: a project's twenty children all name the same parent.
+        Containment resolves by PATH, not by name, so it is not a waiting reference: the
+        row is written already bound, with the parent's path as its key. It is still a
+        lookup against other entities' rows, so it runs here, after the walk, rather than
+        inside extraction. Distinct paths are looked up once: a project's twenty children
+        all name the same parent.
 
         A child whose parent is not indexed yet gets NO edge, rather than a wrong one.
         """
@@ -764,34 +713,34 @@ class GraphStore:
                 cache[parent_path] = self._container_at_path(parent_path, container_types)
             parent_uri = cache[parent_path]
             if parent_uri is not None and parent_uri != child_uri:
-                self.upsert_edge(Edge(source_uri=child_uri, target_uri=parent_uri, edge_type="contained_in", origin="contained_in"))
+                self.upsert_edge(
+                    Edge(
+                        source_uri=child_uri,
+                        edge_type=CONTAINED_IN,
+                        key=parent_path,
+                        text=parent_path,
+                        origin="contained_in",
+                        target_uri=parent_uri,
+                    ),
+                )
                 bound += 1
         return bound
 
-    def _bind_pending(self, bindings: Mapping[str, str]) -> int:
-        """Bind every pending edge whose text is a key of ``bindings`` — one statement.
-
-        The bound ``origin`` is keyed off ``authored`` (generic-edge-extraction D-C), not
-        ``edge_type``: edge_type is the relation name for a declared relation, so it no
-        longer tells a wikilink-authored edge from a bare declared-relation one.
-        ``authored='ref'`` → ``frontmatter_ref``; anything else (``'wikilink'``, or legacy
-        ``NULL`` rows) → ``wikilink``. ``authored`` itself survives the binding.
-        """
+    def _bind(self, bindings: Sequence[tuple[str, str, str, str]]) -> int:
+        """Set the target of every waiting ``(source kind, edge_type, key)`` row — one
+        statement. Only ``target_uri`` changes; how the reference was written stays."""
         if not bindings:
             return 0
-        pairs = list(bindings.items())
-        values = ", ".join("(?, ?)" for _ in pairs)
-        params = [p for pair in pairs for p in pair]
+        values = ", ".join("(?, ?, ?, ?)" for _ in bindings)
         row = self._conn.execute(
             f"""
-            UPDATE edge
-            SET target_uri = v.uri,
-                target_name_text = NULL,
-                origin = CASE WHEN edge.authored = 'ref' THEN 'frontmatter_ref' ELSE 'wikilink' END
-            FROM (VALUES {values}) AS v(txt, uri)
-            WHERE edge.target_uri IS NULL AND edge.target_name_text = v.txt
-            """,  # noqa: S608 — `values` is only ?-placeholders; every value binds
-            params,
+            UPDATE edge SET target_uri = v.uri
+            FROM (VALUES {values}) AS v(source_type, edge_type, key, uri), node n
+            WHERE edge.target_uri IS NULL AND edge.origin IN {_AUTHORED_SQL}
+              AND n.uri = edge.source_uri AND n.type = v.source_type
+              AND edge.edge_type = v.edge_type AND edge.key = v.key
+            """,  # noqa: S608 — placeholders and constants only; every value binds
+            [value for binding in bindings for value in binding],
         ).fetchone()
         return int(row[0]) if row else 0
 
@@ -807,15 +756,15 @@ def _row_to_node(row: tuple[Any, ...]) -> Node:
 
 
 def _row_to_edge(row: tuple[Any, ...]) -> Edge:
+    source_uri, edge_type, key, text, origin, target_uri, source_span = row
     return Edge(
-        source_uri=row[0],
-        target_uri=row[1],
-        edge_type=row[2],
-        origin=row[3],
-        source_span=row[4],
-        confidence=float(row[5]) if row[5] is not None else 1.0,
-        target_name_text=row[6],
-        authored=row[7] if len(row) > 7 else None,
+        source_uri=source_uri,
+        edge_type=edge_type,
+        key=key,
+        text=text,
+        origin=cast("Origin", origin),
+        target_uri=target_uri,
+        source_span=source_span,
     )
 
 
@@ -849,7 +798,9 @@ class GraphReads(Protocol):
     def pending(self) -> list[str]: ...
     def pending_edges(self) -> list[Edge]: ...
     def broken_refs(self) -> list[Edge]: ...
-    def resolve(self, link_text: str, source_type: str) -> tuple[str | None, list[tuple[str, float]]]: ...
+    def resolve(
+        self, link_text: str, source_type: str, *, kinds: Collection[str] | None = None
+    ) -> tuple[str | None, list[tuple[str, float]]]: ...
     def props_for(self, uri: str) -> dict[str, list[str]]: ...
     def edge_count(self) -> int: ...
     def max_numeric_id(self, type_: str) -> int: ...
@@ -868,4 +819,16 @@ class GraphWrites(Protocol):
     def set_prop(self, node_uri: str, key: str, value: str) -> None: ...
 
 
-__all__ = ["SCHEMA_VERSION", "Edge", "GraphReads", "GraphStore", "GraphWrites", "Node"]
+__all__ = [
+    "AUTHORED",
+    "CONTAINED_IN",
+    "MENTION",
+    "REFERENCES",
+    "SCHEMA_VERSION",
+    "Edge",
+    "GraphReads",
+    "GraphStore",
+    "GraphWrites",
+    "Node",
+    "Origin",
+]

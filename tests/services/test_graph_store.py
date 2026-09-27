@@ -43,7 +43,7 @@ def test_edge_upsert_and_backlinks() -> None:
         b = "kay://entity/timeline/t1"
         store.upsert_node(Node(uri=a, type="project", id="p1"))
         store.upsert_node(Node(uri=b, type="timeline", id="t1"))
-        store.upsert_edge(Edge(source_uri=a, target_uri=b, edge_type="frontmatter_ref", origin="frontmatter_ref"))
+        store.upsert_edge(Edge(source_uri=a, edge_type="frontmatter_ref", key=b, text=b, origin="frontmatter_ref", target_uri=b))
         back = store.backlinks(b)
         assert len(back) == 1
         assert back[0].source_uri == a
@@ -53,19 +53,12 @@ def test_pending_edge_listed_under_broken_refs() -> None:
     with _store() as store:
         store.upsert_node(Node(uri="kay://entity/note/n1", type="note", id="n1"))
         store.upsert_edge(
-            Edge(
-                source_uri="kay://entity/note/n1",
-                target_uri=None,
-                edge_type="mention",
-                origin="pending",
-                target_name_text="Globex",
-                authored="wikilink",
-            ),
+            Edge(source_uri="kay://entity/note/n1", edge_type="mention", key="Globex", text="Globex", origin="wikilink"),
         )
         broken = store.broken_refs()
         assert len(broken) == 1
-        assert broken[0].target_name_text == "Globex"
-        assert broken[0].origin == "pending"
+        assert broken[0].text == "Globex"
+        assert broken[0].target_uri is None
 
 
 # --- authorship marker (generic-edge-extraction D-C) -------------------------
@@ -78,26 +71,9 @@ def test_pending_bare_declared_relation_is_not_a_broken_ref() -> None:
     with _store() as store:
         store.upsert_node(Node(uri="kay://entity/person/1", type="person", id="1"))
         store.upsert_edge(
-            Edge(
-                source_uri="kay://entity/person/1",
-                target_uri=None,
-                edge_type="employer",
-                origin="pending",
-                target_name_text="acme",
-                authored="ref",
-            ),
+            Edge(source_uri="kay://entity/person/1", edge_type="employer", key="acme", text="acme", origin="frontmatter_ref"),
         )
         assert store.broken_refs() == []
-
-
-def test_authored_defaults_to_null_when_unset() -> None:
-    with _store() as store:
-        store.upsert_node(Node(uri="kay://entity/note/n1", type="note", id="n1"))
-        store.upsert_edge(
-            Edge(source_uri="kay://entity/note/n1", target_uri=None, edge_type="mention", origin="pending", target_name_text="x"),
-        )
-        rows = store._conn.execute("SELECT authored FROM edge WHERE source_uri = ?", ["kay://entity/note/n1"]).fetchall()
-        assert rows == [(None,)]
 
 
 def _seed_v9_db_without_authored(path: Path) -> None:
@@ -132,19 +108,22 @@ def _seed_v9_db_without_authored(path: Path) -> None:
     conn.close()
 
 
-def test_v9_index_migrates_authored_column_in_place(tmp_path: Path) -> None:
-    """Opening a pre-v10 DB adds ``authored`` in place (existing pending rows default
-    to 'wikilink', preserving today's genuine broken refs), no rebuild."""
+def test_an_old_edge_table_is_rebuilt_and_every_node_re_derives(tmp_path: Path) -> None:
+    """v15 (edge-lifecycle): the old rows cannot be converted — their text was dropped on
+    binding — and need not be, because every edge is derived. The table is recreated
+    empty in the new shape, and a cleared content_hash makes the next pass refill it."""
     db = tmp_path / "graph.duckdb"
     _seed_v9_db_without_authored(db)
+    duckdb.connect(str(db)).execute("UPDATE node SET content_hash = 'abc123'").close()
 
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 14
-        cols = {r[1] for r in store._conn.execute("PRAGMA table_info('edge')").fetchall()}
-        assert "authored" in cols
-        broken = store.broken_refs()
-        assert len(broken) == 1
-        assert broken[0].target_name_text == "globex"
+        assert store.schema_version == SCHEMA_VERSION == 15
+        cols = [r[1] for r in store._conn.execute("PRAGMA table_info('edge')").fetchall()]
+        assert cols == ["source_uri", "edge_type", "key", "text", "origin", "target_uri", "source_span"]
+        assert store.edge_count() == 0
+        node = store.get_node("kay://entity/note/n1")
+        assert node is not None
+        assert node.content_hash is None
 
 
 def test_v12_index_gains_declared_columns_and_is_forced_to_re_derive(tmp_path: Path) -> None:
@@ -192,14 +171,7 @@ def test_promote_pending_updates_row() -> None:
     with _store() as store:
         store.upsert_node(Node(uri="kay://entity/note/n1", type="note", id="n1"))
         store.upsert_edge(
-            Edge(
-                source_uri="kay://entity/note/n1",
-                target_uri=None,
-                edge_type="mention",
-                origin="pending",
-                target_name_text="Globex",
-                authored="wikilink",
-            ),
+            Edge(source_uri="kay://entity/note/n1", edge_type="mention", key="Globex", text="Globex", origin="wikilink"),
         )
         store.upsert_node(Node(uri="kay://entity/company/globex", type="company", id="Globex"))
         store.bind_all_pending()
@@ -207,26 +179,18 @@ def test_promote_pending_updates_row() -> None:
         assert store.broken_refs() == []
         outgoing = store.outgoing("kay://entity/note/n1")
         assert any(e.target_uri == "kay://entity/company/globex" and e.origin == "wikilink" for e in outgoing)
-        # authorship survives the pending→bound promotion (generic-edge-extraction D-C).
+        # Binding sets the target and nothing else: how it was written survives.
         promoted = next(e for e in outgoing if e.target_uri == "kay://entity/company/globex")
-        assert promoted.authored == "wikilink"
+        assert (promoted.key, promoted.text) == ("Globex", "Globex")
 
 
 def test_promote_pending_of_a_bare_ref_lands_origin_frontmatter_ref() -> None:
-    """A declared-relation value authored bare (`authored='ref'`) promotes to a bound
-    `frontmatter_ref` edge, not `wikilink` — the CASE in the binding keys off
-    authorship, not `edge_type`, since edge_type is now the relation name."""
+    """A declared-relation value written bare stays a `frontmatter_ref` edge once bound:
+    `origin` is set when the edge is made and binding never changes it."""
     with _store() as store:
         store.upsert_node(Node(uri="kay://entity/person/1", type="person", id="1"))
         store.upsert_edge(
-            Edge(
-                source_uri="kay://entity/person/1",
-                target_uri=None,
-                edge_type="employer",
-                origin="pending",
-                target_name_text="acme",
-                authored="ref",
-            ),
+            Edge(source_uri="kay://entity/person/1", edge_type="employer", key="acme", text="acme", origin="frontmatter_ref"),
         )
         store.upsert_node(Node(uri="kay://entity/company/acme", type="company", id="acme"))
         store.bind_all_pending()
@@ -234,7 +198,6 @@ def test_promote_pending_of_a_bare_ref_lands_origin_frontmatter_ref() -> None:
         bound = next(e for e in outgoing if e.target_uri == "kay://entity/company/acme")
         assert bound.origin == "frontmatter_ref"
         assert bound.edge_type == "employer"
-        assert bound.authored == "ref"
 
 
 def test_transaction_rolls_back_on_error() -> None:
@@ -268,11 +231,22 @@ def _seed_query_fixture(store: GraphStore) -> None:
         child = f"kay://entity/decision/{i}"
         store.upsert_node(Node(uri=child, type="decision", id=str(i), title=f"Decision {i}", path=f"Projects/136-a2kay/decisions/{i}.md"))
         # a child → parent contained_in edge, matching the indexer's shape.
-        store.upsert_edge(Edge(source_uri=child, target_uri=parent, edge_type="contained_in", origin="contained_in"))
+        store.upsert_edge(
+            Edge(source_uri=child, edge_type="contained_in", key=parent, text=parent, origin="contained_in", target_uri=parent)
+        )
     # two notes, one of which links to the project (backlink source).
     store.upsert_node(Node(uri="kay://entity/note/n1", type="note", id="n1", title="Note One", path="Notes/n1.md"))
     store.upsert_node(Node(uri="kay://entity/note/n2", type="note", id="n2", title="Note Two", path="Notes/n2.md"))
-    store.upsert_edge(Edge(source_uri="kay://entity/note/n1", target_uri=parent, edge_type="frontmatter_ref", origin="frontmatter_ref"))
+    store.upsert_edge(
+        Edge(
+            source_uri="kay://entity/note/n1",
+            edge_type="frontmatter_ref",
+            key=parent,
+            text=parent,
+            origin="frontmatter_ref",
+            target_uri=parent,
+        )
+    )
 
 
 def test_query_by_type_folds_list() -> None:
@@ -425,10 +399,14 @@ def _seed_transitive_containment_fixture(store: GraphStore) -> tuple[str, str, s
     store.upsert_node(Node(uri=register, type="register", id="risks", title="Risks"))
     store.upsert_node(Node(uri=item, type="register_item", id="1", title="Scope creep"))
     store.upsert_node(Node(uri=decision, type="decision", id="1", title="Scope"))
-    store.upsert_edge(Edge(source_uri=stage, target_uri=project, edge_type="contained_in", origin="contained_in"))
-    store.upsert_edge(Edge(source_uri=register, target_uri=stage, edge_type="contained_in", origin="contained_in"))
-    store.upsert_edge(Edge(source_uri=item, target_uri=register, edge_type="contained_in", origin="contained_in"))
-    store.upsert_edge(Edge(source_uri=decision, target_uri=stage, edge_type="contained_in", origin="contained_in"))
+    store.upsert_edge(
+        Edge(source_uri=stage, edge_type="contained_in", key=project, text=project, origin="contained_in", target_uri=project)
+    )
+    store.upsert_edge(Edge(source_uri=register, edge_type="contained_in", key=stage, text=stage, origin="contained_in", target_uri=stage))
+    store.upsert_edge(
+        Edge(source_uri=item, edge_type="contained_in", key=register, text=register, origin="contained_in", target_uri=register)
+    )
+    store.upsert_edge(Edge(source_uri=decision, edge_type="contained_in", key=stage, text=stage, origin="contained_in", target_uri=stage))
     return project, stage, register, item, decision
 
 
@@ -509,23 +487,19 @@ def _seed_legacy_edge_kind_db(path: Path) -> None:
     conn.close()
 
 
-def test_legacy_edge_kind_column_migrates_in_place_to_edge_type(tmp_path: Path) -> None:
-    """Opening a legacy DB renames ``edge_kind`` → ``edge_type`` (and the node
-    ``entity_type`` → ``type``) in place, no rebuild: the pre-existing rows survive,
-    columns are renamed, and the version bumps to the current SCHEMA_VERSION."""
+def test_a_legacy_edge_kind_table_is_rebuilt(tmp_path: Path) -> None:
+    """Opening a legacy DB renames the node ``entity_type`` → ``type`` in place, and
+    rebuilds the edge table in the current shape (v15): nodes survive, edges re-derive."""
     db = tmp_path / "graph.duckdb"
     _seed_legacy_edge_kind_db(db)
 
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 14
+        assert store.schema_version == SCHEMA_VERSION == 15
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('edge')").fetchall()}
-        assert "edge_type" in cols
+        assert {"edge_type", "key"} <= cols
         assert "edge_kind" not in cols
-        # Node/edge counts are identical to the pre-migration seed (in-place, no rebuild).
         assert len(store.all_nodes()) == 2
-        back = store.backlinks("kay://entity/project/p1")
-        assert len(back) == 1
-        assert back[0].edge_type == "contained_in"
+        assert store.edge_count() == 0
 
 
 # --- migration: node entity_type → type (type-identifier-convention, v4 → v5) -
@@ -564,23 +538,19 @@ def _seed_legacy_entity_type_node_db(path: Path) -> None:
 
 
 def test_legacy_entity_type_column_migrates_in_place_to_type(tmp_path: Path) -> None:
-    """Opening a v4 DB renames the node ``entity_type`` → ``type`` column in place
-    (no rebuild): the pre-existing rows survive with the same node/edge counts, the
-    column is renamed, and the version bumps to the current SCHEMA_VERSION."""
+    """Opening a v4 DB renames the node ``entity_type`` → ``type`` column in place:
+    the node rows survive and the version bumps to current. Edges are rebuilt (v15)."""
     db = tmp_path / "graph.duckdb"
     _seed_legacy_entity_type_node_db(db)
 
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 14
+        assert store.schema_version == SCHEMA_VERSION == 15
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('node')").fetchall()}
         assert "type" in cols
         assert "entity_type" not in cols
-        # Node/edge counts identical to the pre-migration seed (in-place, no rebuild).
         nodes = store.all_nodes()
         assert len(nodes) == 2
         assert {n.type for n in nodes} == {"project", "timeline"}
-        back = store.backlinks("kay://entity/project/p1")
-        assert len(back) == 1
 
 
 # --- migration + queue: projection_status column (v5 → v6) -------------------
@@ -652,7 +622,7 @@ def test_v5_index_migrates_projection_status_in_place(tmp_path: Path) -> None:
     _seed_v5_db_without_projection_status(db)
 
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 14
+        assert store.schema_version == SCHEMA_VERSION == 15
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('node')").fetchall()}
         assert "projection_status" in cols
         nodes = store.all_nodes()
@@ -686,7 +656,7 @@ def test_v7_index_migrates_derived_from_in_place(tmp_path: Path) -> None:
     db = tmp_path / "graph.duckdb"
     _seed_v7_db_without_derived_from(db)
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 14
+        assert store.schema_version == SCHEMA_VERSION == 15
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('node')").fetchall()}
         assert "derived_from" in cols
         nodes = store.all_nodes()
@@ -711,13 +681,13 @@ def test_delete_derived_from_removes_nodes_and_their_edges() -> None:
         stmt = "kay://entity/statement/abc"
         store.upsert_node(Node(uri=subj, type="company", id="1", title="Acme"))
         store.upsert_node(Node(uri=stmt, type="statement", id="abc", title="a claim", derived_from=subj))
-        store.upsert_edge(Edge(source_uri=subj, target_uri=stmt, edge_type="has_statement", origin="derived"))
-        store.upsert_edge(Edge(source_uri=stmt, target_uri=subj, edge_type="about", origin="frontmatter_ref"))
+        store.upsert_edge(Edge(source_uri=subj, edge_type="statements", key=stmt, text=stmt, origin="derived", target_uri=stmt))
+        store.upsert_edge(Edge(source_uri=stmt, edge_type="link", key=subj, text=subj, origin="frontmatter_ref", target_uri=subj))
 
         store.delete_derived_from(subj)
 
         assert store.get_node(stmt) is None
-        # The statement's outgoing edge is gone; the subject-owned has_statement edge is
+        # The statement's outgoing edge is gone; the subject's own `statements` edge is
         # not touched here (the indexer clears it via delete_edges_from).
         assert store.outgoing(stmt) == []
         assert store.get_node(subj) is not None

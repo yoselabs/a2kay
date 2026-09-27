@@ -101,8 +101,8 @@ def test_extraction_emits_without_reading_the_graph() -> None:
     # Every reference left pending, keyed on the text as authored — nothing bound.
     refs = [e for e in store.edges if e.edge_type != "statements"]
     assert refs, "precondition: the fixture emits reference edges"
-    assert all(e.target_uri is None and e.origin == "pending" and e.target_name_text for e in refs), refs
-    assert {e.target_name_text for e in refs} == {"robin", "some-source", "scan", "a-ghost"}
+    assert all(e.target_uri is None and e.origin in ("wikilink", "frontmatter_ref") and e.text for e in refs), refs
+    assert {e.text for e in refs} == {"robin", "some-source", "scan", "a-ghost"}
 
 
 def test_the_guard_itself_catches_a_read() -> None:

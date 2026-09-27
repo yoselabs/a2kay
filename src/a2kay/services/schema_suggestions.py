@@ -63,7 +63,7 @@ class SchemaSuggestions:
             ),
             per_source AS (
                 SELECT s.type AS source_type, t.type AS target_type,
-                       m.source_uri, count(*) AS mentions
+                       m.source_uri, count(DISTINCT m.target_uri) AS mentions  -- two spellings of one target are one
                 FROM edge m
                 JOIN node s ON s.uri = m.source_uri
                 JOIN node t ON t.uri = m.target_uri

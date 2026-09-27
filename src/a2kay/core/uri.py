@@ -16,6 +16,8 @@ from typing import TYPE_CHECKING, ClassVar
 from a2kay.core.typed_errors import A2KayError
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from a2effect import ErrorKind
 
 SCHEME = "kay"
@@ -122,3 +124,31 @@ def canonical_id(raw: object) -> str:
     """
     s = str(raw).strip()
     return str(int(s)) if s.isdigit() else s
+
+
+def resolution_key(text: str) -> str:
+    """The form a link's text is matched in (edge-lifecycle).
+
+    One normalizer, used for what a link NAMES and for what a node ANSWERS TO
+    (:func:`node_keys`), so resolving a link and unbinding it when a target changes can
+    never disagree about whether a text matches:
+
+    - a ``type/id`` anchor → its canonical ``type/id`` (``person/012`` → ``person/12``);
+    - an all-digit id → unpadded (``085`` → ``85``);
+    - anything else → the stripped text, literally.
+    """
+    stripped = text.strip()
+    try:
+        anchor = parse_anchor(stripped)
+    except URIError:
+        return canonical_id(stripped)
+    return f"{anchor.type}/{anchor.id}"
+
+
+def node_keys(type_: str, id_: str, title: str | None, aliases: Iterable[str] = (), legal_name: str | None = None) -> frozenset[str]:
+    """Every key a node answers to: its ``type/id``, its id, title, aliases and legal name.
+
+    Each goes through :func:`resolution_key`, the same function a link's text does.
+    """
+    raw = [f"{type_}/{id_}", id_, title, *aliases, legal_name]
+    return frozenset(resolution_key(r) for r in raw if isinstance(r, str) and r.strip())

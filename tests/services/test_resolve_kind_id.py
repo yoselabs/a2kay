@@ -107,7 +107,7 @@ def test_aliases_replace_on_reupsert() -> None:
         store.upsert_node(Node(uri=uri_, type="company", id="4", title="X", aliases=("new",)))
         assert [
             r[0] for r in store.connection().execute("SELECT key FROM node_key WHERE node_uri = ? ORDER BY key", [uri_]).fetchall()
-        ] == ["new"]  # replace-all, no stale rows
+        ] == ["4", "X", "company/4", "new"]  # replace-all, no stale rows
         assert store.resolve("old", source_type="unknown")[0] is None
 
 

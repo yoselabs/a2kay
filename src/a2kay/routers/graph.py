@@ -22,6 +22,7 @@ from a2kay.services.evidence_proposals import STATEMENT_KIND, EvidenceProposalSt
 from a2kay.services.files.dropped import DROPPED_KIND, UNLINKED, unlinked_drops
 from a2kay.services.files.identity import position_clashes
 from a2kay.services.graph_indexer import id_mismatches, type_mismatches
+from a2kay.services.graph_store import CONTAINED_IN
 from a2kay.services.jobs.manifest import discover as discover_jobs
 from a2kay.services.jobs.manifest import missing_kinds
 from a2kay.services.retrieval import Retrieval
@@ -91,7 +92,10 @@ class GraphRouter(verb.Router):
         edges = self._graph.backlinks(uri)
         if origin is not None:
             edges = [e for e in edges if e.origin == origin]
-        return [{"source_uri": e.source_uri, "edge_type": e.edge_type, "origin": e.origin} for e in edges]
+        # One row per (source, edge_type, origin): two spellings of this entity in one
+        # note — `[[Acme]]`, `[[Acme Co]]` — are two stored references and one backlink.
+        seen = dict.fromkeys((e.source_uri, e.edge_type, e.origin) for e in edges)
+        return [{"source_uri": s, "edge_type": t, "origin": o} for s, t, o in seen]
 
     @verb.list_("source_uri", "link_text", "reason", "suggested_targets", surfaces=_SPOKE)
     @audited("graph.broken_refs")
@@ -128,7 +132,7 @@ class GraphRouter(verb.Router):
         return [
             {"target_uri": e.target_uri, "edge_type": e.edge_type, "origin": e.origin}
             for e in self._graph.outgoing(uri)
-            if e.edge_type == "contained_in"
+            if e.edge_type == CONTAINED_IN
         ]
 
     @verb.list_("source_type", "target_type", "sources", "of_type", "coverage", "mentions", "per_source", surfaces=_CLI)
@@ -170,7 +174,9 @@ class GraphRouter(verb.Router):
                     neighbor = e.target_uri if e.source_uri == node_uri else e.source_uri
                     if neighbor is None:
                         continue
-                    edges_seen.append(WalkEdge(source_uri=e.source_uri, target_uri=e.target_uri, edge_type=e.edge_type))
+                    walked = WalkEdge(source_uri=e.source_uri, target_uri=e.target_uri, edge_type=e.edge_type)
+                    if walked not in edges_seen:  # two spellings of one link are one edge walked
+                        edges_seen.append(walked)
                     if neighbor not in visited:
                         visited.add(neighbor)
                         next_frontier.append(neighbor)
@@ -223,7 +229,7 @@ class GraphRouter(verb.Router):
     @audited("graph.validate_vault")
     async def validate_vault(self) -> ValidateVaultReport:
         broken = self._graph.broken_refs()
-        rows = [BrokenRefRow(source_uri=e.source_uri, link_text=e.target_name_text, reason="not_found") for e in broken]
+        rows = [BrokenRefRow(source_uri=e.source_uri, link_text=e.text, reason="not_found") for e in broken]
         findings = self._validation.schema_consistency_findings()
         finding_rows = [SchemaFindingRow(type=f.type_, check=f.check, reason=f.reason, severity="warn") for f in findings]
         # Folder↔frontmatter id mismatches (ADR 0032): the folder/path id is

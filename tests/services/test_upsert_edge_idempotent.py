@@ -1,21 +1,10 @@
-"""``upsert_edge`` twice with the same edge is once — including a bound one.
+"""``upsert_edge`` twice with the same reference is once (edge-lifecycle).
 
-The statement said ``ON CONFLICT (source_uri, edge_type, target_uri,
-target_name_text)``. A BOUND edge has ``target_name_text`` NULL, and SQL counts
-NULLs as distinct in a UNIQUE constraint, so the clause never fired for the common
-case: the second call inserted a second row. Verified against DuckDB directly, not
-assumed.
-
-It was never a live bug, for a reason that is itself the risk:
-``graph_indexer.index_vault`` calls ``delete_edges_from(uri)`` before re-emitting a
-node's edges, so reindex idempotency came from the DELETE and not from the upsert.
-``a2kay-i7v`` stops extraction from deleting first, which turns this from latent
-into live on the day it lands — which is why it goes first.
-
-The docstring at the top of ``graph_store`` claimed the key was
-``PRIMARY KEY (source_uri, edge_type, COALESCE(target_uri, ''),
-COALESCE(target_name_text, ''))``. The DDL has a plain UNIQUE with no COALESCE, so
-the docstring described an intent the schema never implemented.
+Identity is ``(source_uri, edge_type, key)`` with every part set, so the UNIQUE
+constraint is exact and ``ON CONFLICT`` finds the row. The old identity put
+``target_uri`` and ``target_name_text`` in the key, one of them always NULL, and SQL
+counts NULLs as distinct — so a second upsert inserted a second row, and binding two
+spellings of one target produced two identical edges.
 """
 
 from __future__ import annotations
@@ -43,20 +32,19 @@ def _store() -> GraphStore:
 
 
 def _bound(**over: object) -> Edge:
-    base: dict[str, object] = {"source_uri": _SRC, "target_uri": _TGT, "edge_type": "mention", "origin": "wikilink", "authored": "wikilink"}
+    base: dict[str, object] = {
+        "source_uri": _SRC,
+        "edge_type": "mention",
+        "key": "Robin",
+        "text": "Robin",
+        "origin": "wikilink",
+        "target_uri": _TGT,
+    }
     return Edge(**{**base, **over})  # type: ignore[arg-type]
 
 
 def _pending(**over: object) -> Edge:
-    base: dict[str, object] = {
-        "source_uri": _SRC,
-        "target_uri": None,
-        "edge_type": "mention",
-        "origin": "pending",
-        "target_name_text": "Robin",
-        "authored": "wikilink",
-    }
-    return Edge(**{**base, **over})  # type: ignore[arg-type]
+    return _bound(target_uri=None, **over)
 
 
 @pytest.mark.parametrize("make", [_bound, _pending], ids=["bound", "pending"])
@@ -67,16 +55,20 @@ def test_upserting_the_same_edge_twice_yields_one_row(make) -> None:
         assert store.edge_count() == 1
 
 
-@pytest.mark.parametrize("make", [_bound, _pending], ids=["bound", "pending"])
-def test_the_second_upsert_refreshes_the_mutable_columns(make) -> None:
+def test_the_first_place_a_name_was_written_is_kept() -> None:
     with _store() as store:
-        store.upsert_edge(make(confidence=0.5, source_span="first", origin="pending"))
-        store.upsert_edge(make(confidence=0.9, source_span="second"))
-        edges = store.outgoing(_SRC) or store.pending_edges()
-        assert len(edges) == 1
-        # The column is REAL (float32), so compare as one.
-        assert edges[0].confidence == pytest.approx(0.9, abs=1e-6)
-        assert edges[0].source_span == "second"
+        store.upsert_edge(_pending(source_span="10"))
+        store.upsert_edge(_pending(source_span="42"))
+        (edge,) = store.outgoing(_SRC)
+        assert edge.source_span == "10"
+
+
+def test_a_waiting_emit_does_not_unbind_a_bound_row() -> None:
+    with _store() as store:
+        store.upsert_edge(_bound())
+        store.upsert_edge(_pending())
+        (edge,) = store.outgoing(_SRC)
+        assert edge.target_uri == _TGT
 
 
 def test_a_different_edge_type_is_a_different_edge() -> None:
@@ -88,10 +80,10 @@ def test_a_different_edge_type_is_a_different_edge() -> None:
         assert store.edge_count() == 2
 
 
-def test_a_bound_edge_and_a_pending_one_are_different_edges() -> None:
+def test_two_spellings_of_one_target_are_two_rows() -> None:
     with _store() as store:
         store.upsert_edge(_bound())
-        store.upsert_edge(_pending())
+        store.upsert_edge(_bound(key="Robin Vale", text="Robin Vale"))
         assert store.edge_count() == 2
 
 

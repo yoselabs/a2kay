@@ -11,27 +11,31 @@ Walks the vault, parses each `.md` file's frontmatter + body, and emits:
   - **Explicit wikilink** — the value (or any list element) is authored as
     ``[[…]]``. ``edge_type`` is the field's declared relation name when the
     field matches one of the kind's declared relations, else ``references``.
-    Resolved → ``origin='wikilink'``; unresolved → ``origin='pending'``,
-    ``authored='wikilink'`` (reported by ``broken_refs``).
+    ``origin='wikilink'``; while it waits for a target it is reported by
+    ``broken_refs``.
   - **Declared-relation bare value** — the field name matches a relation the
     kind declares (``allowed_relations``/``required_relations``) and the value
-    is a bare id/name string. ``edge_type`` is that relation's name. Resolved
-    → ``origin='frontmatter_ref'``; unresolved → ``origin='pending'``,
-    ``authored='ref'`` (promotes on target creation, never reported as broken).
+    is a bare id/name string. ``edge_type`` is that relation's name,
+    ``origin='frontmatter_ref'``: it binds when its target is created and is never
+    reported as broken.
   - A bare value in a field that is **neither** a declared relation **nor** an
     explicit wikilink is never an edge — only a ``node_prop`` (see
     ``_frontmatter_props``).
   - **Declared link field** (ADR 0038) — the field is declared ``link[…]`` or
     ``list[link[…]]``. ``edge_type`` is the field name; a ``[[x]]`` value is
-    ``authored='wikilink'``, a bare one ``authored='ref'``.
+    ``origin='wikilink'``, a bare one ``origin='frontmatter_ref'``.
   - **Inline items** — each item of a ``list[<inline kind>]`` field is a node owned by
     the entity, with an owner → item edge named after the field and its own link
     fields as edges (``graph_inline_index``).
   - **Body mention** — a ``[[…]]`` written in the document body, outside code.
     ``edge_type='mention'``, because prose naming something is a weaker claim
-    than a declared relation and the storage says so. ``origin``/``authored``
-    still carry ``wikilink``: those name how the reference was SPELLED, an axis
-    a frontmatter ref shares, which is why ``wikilink`` is not an ``edge_type``.
+    than a declared relation and the storage says so. ``origin`` still says
+    ``wikilink``: it names how the edge was made, an axis a frontmatter ref shares,
+    which is why ``wikilink`` is not an ``edge_type``.
+
+Every written reference is emitted waiting for a target and keyed by what it names
+(``core.uri.resolution_key``); ``GraphStore.bind_all_pending`` binds them after the
+walk, scoped by :func:`link_scopes` (edge-lifecycle).
 
 Two-pass scan keeps things simple: pass 1 creates all nodes, pass 2 resolves
 edges against the now-populated node table. Idempotent: re-running over an
@@ -54,13 +58,13 @@ from a2kay.core.coerce import opt_str, str_seq
 from a2kay.core.uri import canonical_id
 from a2kay.services.files.identity import type_of
 from a2kay.services.files.walk import iter_entities
-from a2kay.services.graph_edge_rules import emit_relation_edge, wikilink_anchor
+from a2kay.services.graph_edge_rules import emit_ref, wikilink_anchor
 from a2kay.services.graph_inline_index import InlineItem, emit_link, index_item_edges, inline_fields, inline_items
-from a2kay.services.graph_store import Edge, GraphStore, GraphWrites, Node
+from a2kay.services.graph_store import MENTION, REFERENCES, GraphStore, GraphWrites, Node
 from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterable, Sequence
+    from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
     from pathlib import Path
 
     from a2kay.core.schema import EntityType, FieldSpec, RelationSpec
@@ -304,9 +308,31 @@ def index_vault(
     # hundred pending rows, which is nothing beside reading 2,500 files — the walk is
     # the cost, and `a2kay-bwn` is the issue about the walk.
     edges_upserted += _bind_containment(store, schemas)
-    store.bind_all_pending()
+    store.bind_all_pending(link_scopes(schemas))
 
     return IndexStats(nodes_upserted=nodes_upserted, edges_upserted=edges_upserted, pending_edges=len(store.pending_edges()))
+
+
+def link_scopes(schemas: Mapping[str, EntityType]) -> dict[tuple[str, str], frozenset[str]]:
+    """``(source kind, edge_type)`` → the kinds that link may bind to (edge-lifecycle).
+
+    From the ontology: a ``link[company]`` field, the same field inside an inline kind's
+    items, and a relation naming a target type. ``link[any]``, a body mention and an
+    undeclared field have no entry, so they look in every kind.
+    """
+    scopes: dict[tuple[str, str], frozenset[str]] = {}
+    for schema in schemas.values():
+        for rel in (*schema.allowed_relations, *schema.required_relations):
+            if rel.type_ is not None:
+                scopes[schema.name, rel.name] = frozenset({rel.type_})
+        for spec in schema.fields:
+            if spec.link_target not in (None, "any"):
+                scopes[schema.name, spec.name] = frozenset({cast("str", spec.link_target)})
+            if spec.node_kind is not None:
+                for sub in spec.fields or ():
+                    if sub.link_target not in (None, "any"):
+                        scopes[spec.node_kind, sub.name] = frozenset({cast("str", sub.link_target)})
+    return scopes
 
 
 def _bind_containment(store: GraphStore, schemas: dict[str, EntityType]) -> int:
@@ -385,26 +411,16 @@ def _index_edges_for(
         for ref_text in _coerce_ref_strings(value):
             anchor = wikilink_anchor(ref_text)
             if anchor is not None:
-                edge_type = relation.name if relation is not None else "references"
-                emit_relation_edge(store, uri, edge_type, anchor, authored="wikilink")
+                edge_type = relation.name if relation is not None else REFERENCES
+                emit_ref(store, uri, edge_type, anchor, origin="wikilink")
             elif relation is not None:
-                emit_relation_edge(store, uri, relation.name, ref_text, authored="ref")
+                emit_ref(store, uri, relation.name, ref_text, origin="frontmatter_ref")
             else:
                 continue  # bare, undeclared: a node_prop only, never an edge
             edges += 1
 
     for link in Markdown(body).wikilinks:
-        store.upsert_edge(
-            Edge(
-                source_uri=uri,
-                target_uri=None,
-                edge_type="mention",
-                origin="pending",
-                source_span=str(link.span[0]),
-                target_name_text=link.anchor,
-                authored="wikilink",
-            ),
-        )
+        emit_ref(store, uri, MENTION, link.anchor, origin="wikilink", source_span=str(link.span[0]))
         edges += 1
 
     return edges

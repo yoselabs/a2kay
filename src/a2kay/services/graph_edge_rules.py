@@ -18,10 +18,11 @@ from typing import TYPE_CHECKING
 
 from any_markdown import parse_one
 
+from a2kay.core.uri import resolution_key
 from a2kay.services.graph_store import Edge
 
 if TYPE_CHECKING:
-    from a2kay.services.graph_store import GraphWrites
+    from a2kay.services.graph_store import GraphWrites, Origin
 
 
 def wikilink_anchor(raw: str) -> str | None:
@@ -34,16 +35,16 @@ def wikilink_anchor(raw: str) -> str | None:
     return None if link is None else link.anchor
 
 
-def emit_relation_edge(
+def emit_ref(
     store: GraphWrites,
     source_uri: str,
     edge_type: str,
-    ref_text: str,
+    text: str,
     *,
-    authored: str,
+    origin: Origin,
+    source_span: str | None = None,
 ) -> None:
-    """Emit one edge for ``ref_text``, PENDING, recording ``authored``
-    (generic-edge-extraction D-C).
+    """Emit one written reference, WAITING for a target (edge-lifecycle).
 
     It does not resolve, and that is the rule rather than an omission: extraction is
     a pure function of ONE entity's file. Resolving here made a unit's output depend
@@ -51,11 +52,11 @@ def emit_relation_edge(
     graph depending on the order it was walked in — measured, not supposed: a
     claim whose evidence was written after it stayed unbacked forever, because the
     later reindex that bound the evidence had no reason to revisit the claim.
-    ``index_vault`` binds every pending row once, after the walk.
+    ``index_vault`` binds every waiting row once, after the walk.
     """
     store.upsert_edge(
-        Edge(source_uri=source_uri, target_uri=None, edge_type=edge_type, origin="pending", target_name_text=ref_text, authored=authored),
+        Edge(source_uri=source_uri, edge_type=edge_type, key=resolution_key(text), text=text, origin=origin, source_span=source_span),
     )
 
 
-__all__ = ["emit_relation_edge", "wikilink_anchor"]
+__all__ = ["emit_ref", "wikilink_anchor"]

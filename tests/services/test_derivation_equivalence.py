@@ -93,7 +93,7 @@ def _snapshot(store: GraphStore) -> dict[str, Any]:
     uris = [n.uri for n in store.all_nodes()]
     nodes = sorted(tuple(str(f) for f in (n.uri, n.type, n.id, n.title, n.path, n.derived_from)) for n in store.all_nodes())
     edges = sorted(
-        tuple(str(f) for f in (e.source_uri, e.edge_type, e.target_uri, e.origin, e.target_name_text, e.authored))
+        tuple(str(f) for f in (e.source_uri, e.edge_type, e.key, e.text, e.origin, e.target_uri))
         for uri in uris
         for e in store.outgoing(uri)
     )
@@ -132,7 +132,7 @@ def test_the_fixture_actually_derives_something(tmp_path: Path) -> None:
     assert len(snap["nodes"]) >= 6, snap["nodes"]
     edge_types = {e[1] for e in snap["edges"]}
     assert {"mention", "employer", "contained_in", "statements", "link", "evidence"} <= edge_types, edge_types
-    assert ("kay://entity/note/alpha", "mention", "None", "pending", "ghost", "wikilink") in snap["edges"], "the unresolvable link"
+    assert ("kay://entity/note/alpha", "mention", "ghost", "ghost", "wikilink", "None") in snap["edges"], "the unresolvable link"
     defaulted = [p for p in snap["props"] if p[0] == "kay://entity/company/acme" and p[1] == "strength"]
     assert defaulted and defaulted[0][2] == "documented", defaulted
 

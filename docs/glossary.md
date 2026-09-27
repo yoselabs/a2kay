@@ -25,7 +25,8 @@ Vault ─ the .md corpus; the single source of truth
        └─ Edge ─ a Relation *materialized*                    Edge (runtime)
             │      edge_type = the KIND of claim (a relation name,
             │                   contained_in, a field name, or mention)
-            │      origin    = how it was SPELLED (wikilink, frontmatter_ref, pending)
+            │      origin    = how it was MADE (wikilink, frontmatter_ref, contained_in, derived)
+            │      key       = what it names, as resolution compares it; target empty = waiting
             ├─ ref ─ a frontmatter reference, pre-resolution
             ├─ mention ─ a [[...]] in body prose
             └─ backlink ─ an inbound Edge, seen from the target
@@ -117,8 +118,8 @@ A [Relation](#relation) **materialized** in the graph — an actual arc between 
 ### edge_type
 The **edge classifier** — the KIND of claim an edge makes: the name of the field or
 relation that declares it (`employer`, `evidence`, `statements`), `contained_in` for folder
-nesting, or [`mention`](#mention) for a body link. How the reference was *spelled* is the separate
-[`origin`](#wikilink)/`authored` axis, so `wikilink` is never an `edge_type`. Canonical:
+nesting, or [`mention`](#mention) for a body link. How the edge was *made* is the separate
+[`origin`](#origin) axis, so `wikilink` is never an `edge_type`. Canonical:
 **`edge_type`**. This is a *different axis* from [Type](#type) (which classifies entities), but it is
 still a classifier and so uses the same word: in A2K, **every classifier is a `type`**. There is no
 `edge_kind`.
@@ -135,10 +136,22 @@ not the schema asserting it — so it never blocks the gate. A dangling one is r
 
 ### wikilink
 The `[[anchor|name]]` *spelling*, wherever it appears — body prose or a frontmatter value.
-Canonical: **wikilink**. Code: `any_markdown.WIKILINK_RE`, `origin="wikilink"`,
-`authored="wikilink"`. Note this is an axis of its own: a frontmatter `about` authored as
+Canonical: **wikilink**. Code: `any_markdown.WIKILINK_RE`, `origin="wikilink"`. Note this is an axis of its own: a frontmatter `about` authored as
 `[[project/136]]` is a relation (`edge_type="about"`) spelled as a wikilink
 (`origin="wikilink"`). `wikilink` is never an `edge_type`.
+
+### origin
+**How an edge was made**, set once and never changed (edge-lifecycle): `wikilink` (written
+`[[x]]`), `frontmatter_ref` (a bare name in a declared field), `contained_in` (the folder path)
+or `derived` (an owner's own inline item). Whether the edge has found its target is a separate
+fact: its `target_uri` is empty while it waits. Code: `graph_store.Origin`.
+
+### resolution key
+**What a reference names, in the form it is matched in** (edge-lifecycle): a `type/id` anchor
+canonicalized (`person/012` → `person/12`), an all-digit id unpadded (`085` → `85`), anything else
+literal. The same function gives every key a node answers to — its `type/id`, id, title,
+aliases and legal name (`node_key`) — so binding a reference and unbinding it when a target
+changes cannot disagree. Code: `core.uri.resolution_key`, `node_keys`.
 
 ### backlink
 An inbound [Edge](#edge), viewed from its target. A *view*, not a stored kind. Canonical: **backlink**.

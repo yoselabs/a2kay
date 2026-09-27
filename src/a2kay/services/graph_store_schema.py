@@ -16,7 +16,7 @@ from duckdb_sidecar import rename_column
 if TYPE_CHECKING:
     import duckdb
 
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 
 # The edge table + its indexes, named so the v12 rebuild recreates exactly what
 # `_SCHEMA_SQL` declares rather than a hand-copied twin that can drift.
@@ -45,20 +45,31 @@ NODE_FIELD_COLUMNS: frozenset[str] = frozenset({"type", "id", "title", "path", "
 # `where={"id": …}` filters on (that still means the resolved id, which is identity) and
 # not a key `_PROP_SKIP_FIELDS` drops.
 
+# One row per reference as written (edge-lifecycle). Identity is (source, edge_type,
+# key): every part set, so the UNIQUE constraint is exact — no NULL in it counting as
+# distinct from another NULL. `target_uri` is NULL while the reference waits for a
+# target; binding and unbinding only ever set or clear it.
+#
+#   key     what the reference names, in the form resolution compares
+#           (`core.uri.resolution_key`); for `contained_in` the parent's path, for an
+#           owner → inline item edge the item's identity
+#   text    the reference as written (`broken_refs` reports it); equals `key` for
+#           structural rows
+#   origin  how the edge was made, set once: `wikilink` (written [[x]]),
+#           `frontmatter_ref` (a bare name in a declared field), `contained_in` (the
+#           folder path), `derived` (owner → its inline item)
 _EDGE_DDL = """CREATE TABLE IF NOT EXISTS edge (
-    source_uri        TEXT NOT NULL,
-    target_uri        TEXT,
-    edge_type         TEXT NOT NULL,
-    origin            TEXT NOT NULL,
-    source_span       TEXT,
-    confidence        REAL DEFAULT 1.0,
-    target_name_text  TEXT,
-    authored          TEXT,
-    UNIQUE (source_uri, edge_type, target_uri, target_name_text)
+    source_uri   TEXT NOT NULL,
+    edge_type    TEXT NOT NULL,
+    key          TEXT NOT NULL,
+    text         TEXT NOT NULL,
+    origin       TEXT NOT NULL,
+    target_uri   TEXT,
+    source_span  TEXT,
+    UNIQUE (source_uri, edge_type, key)
 );
 
 CREATE INDEX IF NOT EXISTS edge_by_target ON edge(target_uri);
-CREATE INDEX IF NOT EXISTS edge_by_pending ON edge(target_name_text);
 """
 
 _SCHEMA_SQL = f"""
@@ -110,9 +121,6 @@ CREATE TABLE IF NOT EXISTS node_prop (
 );
 CREATE INDEX IF NOT EXISTS node_prop_by_kv ON node_prop(key, value);
 
--- edge keyed by (source, type, target-or-pending-name) so pending and
--- resolved variants of the same logical edge can coexist briefly during
--- promotion. Duplicates of (source, type, target) are deduped.
 {_EDGE_DDL}
 
 -- Proposed evidence links awaiting a human (evidence-verification D1). A proposal is
@@ -167,10 +175,7 @@ def migrate(conn: duckdb.DuckDBPyConnection) -> None:
     # column directly on ``type`` so any already-indexed rows survive without a
     # full re-scan.
     #
-    # v3 → v4 (okf-type-rename): the edge classifier column ``edge_kind`` →
-    # ``edge_type``, the same shape one table over.
-    #
-    # All three go through the shelf's ``rename_column`` rather than a bare ALTER:
+    # Both go through the shelf's ``rename_column`` rather than a bare ALTER:
     # DuckDB refuses to rename a column while any secondary index exists on the
     # table, so the table's indexes have to be dropped and rebuilt around the
     # rename. That used to be spelled out here for ``edge`` (which has two) and
@@ -181,8 +186,8 @@ def migrate(conn: duckdb.DuckDBPyConnection) -> None:
     # False when there is nothing to rename, which is every already-migrated vault.
     rename_column(conn, table="node", old="kind", new="type")
     rename_column(conn, table="node", old="entity_type", new="type")
-    rename_column(conn, table="edge", old="edge_kind", new="edge_type")
-    edge_cols = {r[1] for r in conn.execute("PRAGMA table_info('edge')").fetchall()}
+    # v3 → v4 renamed the edge's `edge_kind` → `edge_type` the same way; superseded by
+    # v15 below, which rebuilds the edge table.
     # v7 → v8 (reify-statements D3): add the nullable derived_from column — the
     # owner URI a derived (fileless statement) node was projected from; NULL for
     # file-backed nodes. Guarded ADD COLUMN mirrors the content_hash/projection_status
@@ -204,52 +209,8 @@ def migrate(conn: duckdb.DuckDBPyConnection) -> None:
     # (IF NOT EXISTS). It is rebuildable from files, so an existing index gains the
     # empty table and repopulates on the next reindex — no in-place data migration,
     # mirroring node_key's introduction. Only the version bump records it.
-    # v9 → v10 (generic-edge-extraction D-C): add the nullable edge.authored column
-    # (``'wikilink' | 'ref'``), recording whether a pending edge's source text was an
-    # explicit `[[wikilink]]` or a bare declared-relation value — the axis
-    # ``broken_refs`` filters on. Guarded ADD COLUMN mirrors the content_hash/
-    # projection_status/derived_from precedents. Existing rows default to
-    # ``'wikilink'`` on upgrade so today's genuine broken refs are preserved until
-    # the next full reindex re-derives authorship precisely.
-    if "authored" not in edge_cols:
-        conn.execute("ALTER TABLE edge ADD COLUMN authored TEXT")
-        conn.execute("UPDATE edge SET authored = 'wikilink' WHERE authored IS NULL")
-    # v10 → v11 (evidence-verification D1): the evidence_proposal table is created by
-    # _SCHEMA_SQL (IF NOT EXISTS). Purely additive with no backfill — an existing index
-    # gains the empty table and accrues proposals as evidence arrives. Note this is the
-    # first table here that is NOT rebuildable from files: a dismissal is a human
-    # decision with no on-disk source, so it must never be dropped by a reindex.
-    # v11 → v12 (body-links-are-mentions): a body `[[link]]` is a MENTION, not a
-    # relation, and `wikilink` was doing double duty — it is also the `origin`/
-    # `authored` value meaning "spelled as a link", which is true of frontmatter
-    # refs too. `edge_type` now names the kind of claim only. Rewritten in place
-    # rather than left to a reindex: the rows are correct, only their label was
-    # ambiguous, and a caller filtering `edge_type` must not see a mixed table in
-    # between.
-    #
-    # Rebuilt, NOT updated. `edge_type` is a column of edge's UNIQUE constraint,
-    # which DuckDB backs with an ART index, and an UPDATE therefore deletes and
-    # reinserts every touched index entry. Measured against the real 2441-node
-    # vault, that raises `FATAL Error: Failed to delete all rows from index. Only
-    # deleted 257 out of 599 rows` — the index had already accumulated damage from
-    # ordinary reindex churn (the hazard duckdb-sidecar's README documents), and a
-    # FATAL poisons the connection rather than raising something recoverable. A
-    # CTAS + swap never touches the index at all. It also cannot hit a uniqueness
-    # collision: nothing emitted `mention` before this version.
-    legacy = conn.execute("SELECT count(*) FROM edge WHERE edge_type = 'wikilink'").fetchone()
-    if legacy is not None and legacy[0]:
-        conn.execute("""
-            CREATE OR REPLACE TABLE edge_v12 AS
-            SELECT source_uri, target_uri,
-                   CASE WHEN edge_type = 'wikilink' THEN 'mention' ELSE edge_type END AS edge_type,
-                   origin, source_span, confidence, target_name_text, authored
-            FROM edge
-        """)
-        conn.execute("DROP TABLE edge")
-        conn.execute(_EDGE_DDL)
-        conn.execute("INSERT INTO edge SELECT * FROM edge_v12")
-        conn.execute("DROP TABLE edge_v12")
-
+    # v9 → v10, v11 → v12: `authored` was added to edge and `wikilink` edge types were
+    # renamed `mention`, both in place. Superseded by v15, which rebuilds the table.
     # v12 → v13 (a2kay-641.7): the frontmatter's own ``id:`` and ``type:`` spellings,
     # stored beside the resolved ones. `validate_vault` used to recover them by re-reading
     # every indexed node file — a second parse of what extraction already had and threw
@@ -264,6 +225,21 @@ def migrate(conn: duckdb.DuckDBPyConnection) -> None:
     if "declared_id" not in cols:
         conn.execute("ALTER TABLE node ADD COLUMN declared_id TEXT")
         conn.execute("ALTER TABLE node ADD COLUMN declared_type TEXT")
+        conn.execute("UPDATE node SET content_hash = NULL")
+
+    # v14 → v15 (edge-lifecycle): one row per reference as written, keyed by
+    # (source, edge_type, key), with `origin` fixed at creation and `target_uri` the only
+    # thing binding changes. The old table's identity had NULLs in its UNIQUE key and
+    # dropped the text on binding, so its rows cannot be converted — and they need not
+    # be: every edge is derived. The table is DROPPED and recreated rather than altered
+    # (DuckDB refuses ALTER on a table with secondary indexes, and v12 showed its ART
+    # index will not take a mass UPDATE), and clearing content_hash makes the next index
+    # pass re-derive every entity, which refills it and rebuilds `node_key` with every
+    # key a node answers to.
+    edge_cols = {r[1] for r in conn.execute("PRAGMA table_info('edge')").fetchall()}
+    if "key" not in edge_cols:
+        conn.execute("DROP TABLE edge")
+        conn.execute(_EDGE_DDL)
         conn.execute("UPDATE node SET content_hash = NULL")
 
     row = conn.execute("SELECT schema_version FROM schema_meta").fetchone()

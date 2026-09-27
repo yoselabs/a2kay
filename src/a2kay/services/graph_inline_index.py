@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 from a2kay.core.uri import inline_uri
-from a2kay.services.graph_edge_rules import emit_relation_edge, wikilink_anchor
+from a2kay.services.graph_edge_rules import emit_ref, wikilink_anchor
 from a2kay.services.graph_store import Edge
 
 if TYPE_CHECKING:
@@ -37,6 +37,9 @@ class InlineItem:
     field: FieldSpec
     title: str
     values: Mapping[str, Any]
+    #: What the item is known by on its owner: ``#<id>`` when it authors one, else its
+    #: key value. Its uri hashes this, and the owner → item edge is keyed by it.
+    identity: str
 
 
 def inline_fields(schema: EntityType | None) -> tuple[FieldSpec, ...]:
@@ -69,8 +72,9 @@ def inline_items(owner_uri: str, schema: EntityType | None, fm: Mapping[str, Any
                 continue
             authored_id = values.get("id")
             identity = f"#{authored_id}" if isinstance(authored_id, str | int) and str(authored_id).strip() else title
+            identity = identity.strip()
             uri = inline_uri(kind, owner_uri, identity)
-            items[uri] = InlineItem(uri=uri, kind=kind, field=spec, title=title.strip(), values=values)
+            items[uri] = InlineItem(uri=uri, kind=kind, field=spec, title=title.strip(), values=values, identity=identity)
     return list(items.values())
 
 
@@ -87,21 +91,23 @@ def link_values(fields: Iterable[FieldSpec], values: Mapping[str, Any]) -> Itera
 
 
 def emit_link(store: GraphWrites, source_uri: str, field_name: str, value: str) -> None:
-    """One pending edge named after the field. A value written ``[[x]]`` is a wikilink;
-    a bare value — refused on write, but an old file may hold one — is a ref, which binds
-    the same way and is never reported as broken."""
+    """One waiting edge named after the field. A value written ``[[x]]`` is a wikilink;
+    a bare value — refused on write, but an old file may hold one — is a
+    ``frontmatter_ref``, which binds the same way and is never reported as broken."""
     anchor = wikilink_anchor(value)
     if anchor is not None:
-        emit_relation_edge(store, source_uri, field_name, anchor, authored="wikilink")
+        emit_ref(store, source_uri, field_name, anchor, origin="wikilink")
     else:
-        emit_relation_edge(store, source_uri, field_name, value, authored="ref")
+        emit_ref(store, source_uri, field_name, value, origin="frontmatter_ref")
 
 
 def index_item_edges(owner_uri: str, item: InlineItem, store: GraphWrites) -> int:
     """The owner → item edge, then one edge per value of the item's link fields.
 
     Returns how many edges were emitted."""
-    store.upsert_edge(Edge(source_uri=owner_uri, target_uri=item.uri, edge_type=item.field.name, origin="derived"))
+    store.upsert_edge(
+        Edge(source_uri=owner_uri, edge_type=item.field.name, key=item.identity, text=item.identity, origin="derived", target_uri=item.uri),
+    )
     emitted = 1
     for field_name, value in link_values(item.field.fields or (), item.values):
         emit_link(store, item.uri, field_name, value)

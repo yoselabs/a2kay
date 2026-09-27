@@ -84,7 +84,7 @@ def test_index_simple_vault_creates_nodes_and_edges(tmp_path: Path) -> None:
         assert decision is not None
         # Wikilink [[globex]] is unresolved → pending
         pending = store.broken_refs()
-        assert any(e.target_name_text == "globex" for e in pending)
+        assert any(e.text == "globex" for e in pending)
 
 
 def test_indexing_is_idempotent(tmp_path: Path) -> None:
@@ -146,7 +146,7 @@ def test_changed_only_promotes_inbound_pending_and_skips_unchanged(tmp_path: Pat
 
 
 def test_changed_only_promotes_a_bare_declared_relation_pending_edge(tmp_path: Path) -> None:
-    """`_promote_inbound_pending` must promote authored='ref' pending edges too, not
+    """`_promote_inbound_pending` must bind waiting frontmatter_ref edges too, not
     only wikilink ones — it sources from `pending_edges()` (unfiltered), not the
     narrowed `broken_refs()` (generic-edge-extraction)."""
     schemas = _relation_schemas()
@@ -154,8 +154,8 @@ def test_changed_only_promotes_a_bare_declared_relation_pending_edge(tmp_path: P
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, schemas, store)
         pending = [e for e in store.outgoing("kay://entity/person/robin") if e.edge_type == "employer"]
-        assert pending[0].origin == "pending"
-        assert store.broken_refs() == []  # authored='ref' — never reported
+        assert pending[0].target_uri is None
+        assert store.broken_refs() == []  # a bare name waiting — never reported
 
         # Add the missing target and do ONLY an incremental reindex.
         _write(tmp_path / "Companies" / "acme.md", "id: acme\ntype: company\n")
@@ -234,7 +234,7 @@ def test_distilled_overlays_are_skipped(tmp_path: Path) -> None:
         assert store.get_node("kay://entity/note/me") is not None
         assert store.get_node("kay://entity/note/me-distilled") is None
         # The overlay's wikilink never becomes a (pending) edge.
-        assert not any(e.target_name_text == "somewhere" for e in store.broken_refs())
+        assert not any(e.text == "somewhere" for e in store.broken_refs())
 
 
 def test_shared_walk_skips_top_level_archive_but_indexes_deep_archive_named_folder(tmp_path: Path) -> None:
@@ -293,13 +293,13 @@ def test_aliases_and_legal_name_indexed_from_frontmatter(tmp_path: Path) -> None
         # every identity string resolves to the node
         for text in ("Acme", "Acme Solutions", "Acme Co", "AC"):
             assert store.resolve(text, source_type="note")[0] == uri, text
-        # a note without identity fields adds no keys and still resolves by title
+        # a note without identity fields answers to its own type/id, id and title
         assert [
             r[0]
             for r in store.connection()
             .execute("SELECT key FROM node_key WHERE node_uri = ? ORDER BY key", ["kay://entity/note/plain"])
             .fetchall()
-        ] == []
+        ] == ["Plain", "note/plain", "plain"]
         assert store.resolve("Plain", source_type="note")[0] == "kay://entity/note/plain"
 
 
@@ -368,17 +368,16 @@ def test_declared_relation_authored_as_wikilink_keeps_relation_edge_type(tmp_pat
         assert employer_edges[0].origin == "wikilink"
 
 
-def test_declared_relation_bare_unresolved_is_pending_and_authored_ref(tmp_path: Path) -> None:
+def test_declared_relation_bare_unresolved_waits_as_a_frontmatter_ref(tmp_path: Path) -> None:
     _write(tmp_path / "People" / "robin.md", "id: robin\ntype: person\nemployer: acme\n")
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _relation_schemas(), store)
         out = store.outgoing("kay://entity/person/robin")
         pending = [e for e in out if e.edge_type == "employer"]
         assert len(pending) == 1
-        assert pending[0].origin == "pending"
+        assert pending[0].origin == "frontmatter_ref"
         assert pending[0].target_uri is None
-        assert pending[0].target_name_text == "acme"
-        assert pending[0].authored == "ref"
+        assert pending[0].text == "acme"
         # never reported as a broken ref (promotes on target creation instead).
         assert store.broken_refs() == []
 
@@ -389,18 +388,18 @@ def test_declared_relation_bare_unresolved_is_pending_and_authored_ref(tmp_path:
         assert bound[0].target_uri == "kay://entity/company/acme"
 
 
-def test_unresolved_wikilink_in_frontmatter_is_pending_and_authored_wikilink(tmp_path: Path) -> None:
+def test_unresolved_wikilink_in_frontmatter_waits_as_a_wikilink(tmp_path: Path) -> None:
     _write(tmp_path / "People" / "robin.md", "id: robin\ntype: person\nsee_also: '[[ghost]]'\n")
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _relation_schemas(), store)
         out = store.outgoing("kay://entity/person/robin")
         pending = [e for e in out if e.edge_type == "references"]
         assert len(pending) == 1
-        assert pending[0].origin == "pending"
-        assert pending[0].authored == "wikilink"
-        assert pending[0].target_name_text == "ghost"
+        assert pending[0].origin == "wikilink"
+        assert pending[0].target_uri is None
+        assert pending[0].text == "ghost"
         # IS reported as a broken ref.
-        assert any(e.target_name_text == "ghost" for e in store.broken_refs())
+        assert any(e.text == "ghost" for e in store.broken_refs())
 
 
 def test_declared_relation_field_is_still_projected_as_a_property(tmp_path: Path) -> None:
@@ -512,9 +511,9 @@ def test_statement_missing_evidence_is_pending_then_promotes(tmp_path: Path) -> 
         stmt = _stmt_uri("paid monthly")
         pending = [e for e in store.outgoing(stmt) if e.edge_type == "evidence"]
         assert len(pending) == 1
-        assert pending[0].origin == "pending"
+        assert pending[0].origin == "wikilink"
         assert pending[0].target_uri is None
-        assert pending[0].target_name_text == "future-invoice"
+        assert pending[0].text == "future-invoice"
 
         # The evidence entity later lands; a re-index resolves the evidence edge.
         _write(tmp_path / "Notes" / "future-invoice.md", "id: future-invoice\nkind: note\n")
@@ -554,8 +553,8 @@ def test_bare_evidence_in_an_old_file_is_a_ref_never_a_broken_ref(tmp_path: Path
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _reify_schemas(), store)
         stmt = _stmt_uri("employer")
-        out = {(e.edge_type, e.authored, e.target_name_text) for e in store.outgoing(stmt)}
-        assert out == {("evidence", "ref", "quarterly report p.4"), ("attributed_to", "ref", "Robin Vale")}
+        out = {(e.edge_type, e.origin, e.text) for e in store.outgoing(stmt)}
+        assert out == {("evidence", "frontmatter_ref", "quarterly report p.4"), ("attributed_to", "frontmatter_ref", "Robin Vale")}
         assert store.broken_refs() == []
 
 
@@ -600,7 +599,7 @@ def test_a_declared_link_field_is_an_edge_named_after_the_field(tmp_path: Path) 
     _write(tmp_path / "Notes" / "robin.md", "id: robin\ntype: note\nemployer:\n  - '[[Acme]]'\n")
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, schemas, store)
-        out = {(e.edge_type, e.target_uri, e.authored) for e in store.outgoing("kay://entity/note/robin")}
+        out = {(e.edge_type, e.target_uri, e.origin) for e in store.outgoing("kay://entity/note/robin")}
         assert ("employer", _COMPANY_SUBJECT, "wikilink") in out
 
 

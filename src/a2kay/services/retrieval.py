@@ -127,9 +127,9 @@ class Retrieval:
         return [
             {
                 "source_uri": edge.source_uri,
-                "link_text": edge.target_name_text or "",
+                "link_text": edge.text,
                 "reason": "not_found",
-                "suggested_targets": self.suggest(edge.target_name_text or "", choices),
+                "suggested_targets": self.suggest(edge.text, choices),
             }
             for edge in self._graph.broken_refs()
         ]
