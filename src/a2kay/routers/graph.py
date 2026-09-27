@@ -9,6 +9,7 @@ exact-id per ADR 0006.
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import TYPE_CHECKING, Annotated, Any
 
 from page_tsv import Page
@@ -18,12 +19,14 @@ from a2kay.core import uri as kay_uri
 from a2kay.core.uri import STATEMENT_TYPE
 from a2kay.routers import _base as verb
 from a2kay.services.audit_middleware import audited
+from a2kay.services.evidence_proposals import EvidenceProposalStore
 from a2kay.services.files.dropped import DROPPED_KIND, UNLINKED, unlinked_drops
 from a2kay.services.files.identity import position_clashes
 from a2kay.services.graph_indexer import id_mismatches, type_mismatches
 from a2kay.services.jobs.manifest import discover as discover_jobs
 from a2kay.services.jobs.manifest import missing_kinds
 from a2kay.services.retrieval import Retrieval
+from a2kay.services.schema_suggestions import SchemaSuggestions
 from a2kay.wire.models import (
     BrokenRefRow,
     EntitySummary,
@@ -37,7 +40,7 @@ from a2kay.wire.models import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.services.graph_store import GraphStore
+    from a2kay.services.graph_store import GraphReads, GraphStore
     from a2kay.services.validation import ValidationService
 
 _SUGGEST_LIMIT = 3
@@ -65,9 +68,15 @@ class GraphRouter(verb.Router):
         vault: Path,
         retrieval: Retrieval | None = None,
         jobs_dir: Path | None = None,
+        suggestions: SchemaSuggestions | None = None,
+        proposals: EvidenceProposalStore | None = None,
     ) -> None:
         super().__init__()
-        self._graph = graph
+        self._graph: GraphReads = graph  # reads only (architecture review 4)
+        # Evidence proposals keep their own table in the graph file (evidence-verification
+        # D1); the store over it is built by `app` and passed in (architecture review 4).
+        self._proposals = proposals or EvidenceProposalStore(graph.connection())
+        self._suggestions = suggestions or SchemaSuggestions(graph.connection())
         self._validation = validation
         self._vault = vault
         # For the `job_kinds_missing` finding (ADR 0037); `None` reports no jobs.
@@ -137,7 +146,7 @@ class GraphRouter(verb.Router):
 
         CLI-only and read-only: it never warns, never blocks, and writes nothing.
         """
-        return [MentionClusterRow(**row) for row in self._graph.mention_clusters(min_sources=min_sources)]
+        return [MentionClusterRow(**asdict(c)) for c in self._suggestions.mention_clusters(min_sources=min_sources)]
 
     @verb.read(surfaces=_SPOKE)
     @audited("graph.walk")
@@ -293,7 +302,7 @@ class GraphRouter(verb.Router):
                 reason=f"{p.statement_content!r} may be supported by {p.evidence_uri} ({p.reason})",
                 severity="info",
             )
-            for p in self._graph.proposals.pending()
+            for p in self._proposals.pending()
         )
         summary = {"broken_ref": len(broken)}
         for row in finding_rows:

@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.core.schema import ChildCardinality, EntityType
-    from a2kay.services.graph_store import GraphStore
+    from a2kay.services.graph_store import GraphReads
     from a2kay.services.ontology_store import OntologyStore
 
 
@@ -55,7 +55,7 @@ class EntityHelpers:
     # Set by EntityRouter.__init__ (declared here for the mixin's type checks).
     _vault: Path
     _ontology: OntologyStore
-    _graph: GraphStore
+    _graph: GraphReads
     _instance: str
 
     def _schema(self, type_: str) -> EntityType:

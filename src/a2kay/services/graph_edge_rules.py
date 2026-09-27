@@ -21,7 +21,7 @@ from any_markdown import parse_one
 from a2kay.services.graph_store import Edge
 
 if TYPE_CHECKING:
-    from a2kay.services.graph_store import GraphStore
+    from a2kay.services.graph_store import GraphWrites
 
 
 def wikilink_anchor(raw: str) -> str | None:
@@ -35,7 +35,7 @@ def wikilink_anchor(raw: str) -> str | None:
 
 
 def emit_relation_edge(
-    store: GraphStore,
+    store: GraphWrites,
     source_uri: str,
     edge_type: str,
     ref_text: str,

@@ -30,7 +30,6 @@ if TYPE_CHECKING:
 # WRITE (upsert_edge, set_prop) and must not read.
 _READS = (
     "resolve",
-    "container_at_path",
     "get_node",
     "all_nodes",
     "props_for",
@@ -40,12 +39,8 @@ _READS = (
     "broken_refs",
     "query_nodes",
     "contains",
-    "list_pending_for",
     "pending",
     "nodes_at_paths",
-    "resolution_keys_for",
-    "pending_link_texts",
-    "evidence_strengths_by_statement",
 )
 
 
@@ -93,7 +88,7 @@ def test_extraction_emits_without_reading_the_graph() -> None:
     specs = statement_specs(uri, _FRONTMATTER)
     assert specs, "precondition: the fixture has a statement to reify"
 
-    emitted = _index_edges_for(uri, _FRONTMATTER, _BODY, specs, {"employer": RelationSpec(name="employer", type="person")}, store)  # type: ignore[arg-type]
+    emitted = _index_edges_for(uri, _FRONTMATTER, _BODY, specs, {"employer": RelationSpec(name="employer", type="person")}, store)
 
     assert emitted == len(store.edges)
     # Every reference left pending, keyed on the text as authored — nothing bound.

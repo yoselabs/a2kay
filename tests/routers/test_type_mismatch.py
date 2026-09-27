@@ -13,7 +13,7 @@ required, and what the fs-watcher does on each burst.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from a2kay.core import frontmatter_io
 from a2kay.core.frontmatter_io import Document
@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.core.layout import VaultLayout
+    from a2kay.services.graph_store import GraphStore
 
 
 def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphRouter, VaultLayout]:
@@ -41,7 +42,8 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphRouter, VaultLayout]:
 
 def _reconcile(entity: EntityRouter, layout: VaultLayout) -> None:
     """What the fs-watcher does after an out-of-band edit: re-index what changed."""
-    index_vault(layout.vault_root, entity._ontology.schemas, entity._graph, changed_only=True)
+    # The router holds the graph read-only; the watcher's reindex needs the store itself.
+    index_vault(layout.vault_root, entity._ontology.schemas, cast("GraphStore", entity._graph), changed_only=True)
 
 
 def _type_mismatches(report) -> list:

@@ -202,7 +202,7 @@ def test_promote_pending_updates_row() -> None:
             ),
         )
         store.upsert_node(Node(uri="kay://entity/company/globex", type="company", id="Globex"))
-        store.promote_pending("kay://entity/note/n1", "Globex", "kay://entity/company/globex")
+        store.bind_all_pending()
         # Pending row should be gone; resolved row should exist.
         assert store.broken_refs() == []
         outgoing = store.outgoing("kay://entity/note/n1")
@@ -214,7 +214,7 @@ def test_promote_pending_updates_row() -> None:
 
 def test_promote_pending_of_a_bare_ref_lands_origin_frontmatter_ref() -> None:
     """A declared-relation value authored bare (`authored='ref'`) promotes to a bound
-    `frontmatter_ref` edge, not `wikilink` — the CASE in `promote_pending` keys off
+    `frontmatter_ref` edge, not `wikilink` — the CASE in the binding keys off
     authorship, not `edge_type`, since edge_type is now the relation name."""
     with _store() as store:
         store.upsert_node(Node(uri="kay://entity/person/1", type="person", id="1"))
@@ -229,7 +229,7 @@ def test_promote_pending_of_a_bare_ref_lands_origin_frontmatter_ref() -> None:
             ),
         )
         store.upsert_node(Node(uri="kay://entity/company/acme", type="company", id="acme"))
-        store.promote_pending("kay://entity/person/1", "acme", "kay://entity/company/acme")
+        store.bind_all_pending()
         outgoing = store.outgoing("kay://entity/person/1")
         bound = next(e for e in outgoing if e.target_uri == "kay://entity/company/acme")
         assert bound.origin == "frontmatter_ref"
@@ -362,10 +362,10 @@ def test_props_round_trip_and_replace_all() -> None:
     with _store() as store:
         uri = "kay://entity/company/1"
         store.upsert_node(Node(uri=uri, type="company", id="1", title="A", props=(("country", "Turkey"), ("tier", "gold"))))
-        assert store.props_for(uri) == [("country", "Turkey"), ("tier", "gold")]
+        assert store.props_for(uri) == {"country": ["Turkey"], "tier": ["gold"]}
         # Re-upsert with a changed prop set: replace-all, no stale rows.
         store.upsert_node(Node(uri=uri, type="company", id="1", title="A", props=(("country", "Kazakhstan"),)))
-        assert store.props_for(uri) == [("country", "Kazakhstan")]
+        assert store.props_for(uri) == {"country": ["Kazakhstan"]}
 
 
 def test_set_prop_upserts_single_key() -> None:
@@ -373,9 +373,9 @@ def test_set_prop_upserts_single_key() -> None:
         uri = "kay://entity/statement/s1"
         store.upsert_node(Node(uri=uri, type="statement", id="s1", title="a claim"))
         store.set_prop(uri, "basis", "asserted")
-        assert store.props_for(uri) == [("basis", "asserted")]
+        assert store.props_for(uri) == {"basis": ["asserted"]}
         store.set_prop(uri, "basis", "documented")
-        assert store.props_for(uri) == [("basis", "documented")]
+        assert store.props_for(uri) == {"basis": ["documented"]}
 
 
 def test_delete_node_sweeps_props() -> None:
@@ -383,7 +383,7 @@ def test_delete_node_sweeps_props() -> None:
         uri = "kay://entity/company/1"
         store.upsert_node(Node(uri=uri, type="company", id="1", title="A", props=(("country", "Turkey"),)))
         store.delete_node(uri)
-        assert store.props_for(uri) == []
+        assert store.props_for(uri) == {}
 
 
 def test_query_paginates_by_keyset() -> None:

@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from a2kay.core.entity import Entity
-    from a2kay.services.graph_store import GraphStore
+    from a2kay.services.graph_store import GraphReads
 
 
 @dataclass(frozen=True)
@@ -39,7 +39,7 @@ class EnrichContext:
     """
 
     entity: Entity
-    graph: GraphStore
+    graph: GraphReads
 
 
 @runtime_checkable

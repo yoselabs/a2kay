@@ -21,13 +21,14 @@ from a2kay.core.write_guard import serialized_write
 from a2kay.routers import _base as verb
 from a2kay.services import discovery
 from a2kay.services.audit_middleware import audited
+from a2kay.services.evidence_proposals import EvidenceProposalStore
 from a2kay.wire.models import ContextOverlayResult, FeedbackResult, IntroResult, ProfileSuggestResult
 
 if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
     from a2kay.core.write_guard import WriteGuard
     from a2kay.services.feedback_store import FeedbackStore
-    from a2kay.services.graph_store import GraphStore
+    from a2kay.services.graph_store import GraphReads, GraphStore
     from a2kay.services.ontology_store import OntologyStore
 
 _ALL_SECTIONS = (
@@ -66,11 +67,15 @@ class MetaRouter(verb.Router):
         graph: GraphStore,
         write_guard: WriteGuard,
         feedback: FeedbackStore | None = None,
+        proposals: EvidenceProposalStore | None = None,
     ) -> None:
         super().__init__()
         self._layout = layout
         self._ontology = ontology
-        self._graph = graph
+        self._graph: GraphReads = graph  # reads only (architecture review 4)
+        # Evidence proposals keep their own table in the graph file (evidence-verification
+        # D1); the store over it is built by `app` and passed in (architecture review 4).
+        self._proposals = proposals or EvidenceProposalStore(graph.connection())
         # Shared single-writer guard (one instance per serve process, also held by
         # EntityRouter) so the context-overlay write serializes with entity writes.
         self._write_guard = write_guard
@@ -126,7 +131,7 @@ class MetaRouter(verb.Router):
         if "inbox" in wanted:
             result.inbox = discovery.inbox_section(self._layout, self._graph, self._ontology.schemas, max_entities=cap)
         if "verification" in wanted:
-            result.verification = discovery.verification_section(self._graph, max_entities=cap, detail=detail)
+            result.verification = discovery.verification_section(self._proposals, max_entities=cap, detail=detail)
         return result
 
     @verb.read(surfaces=_CLI)

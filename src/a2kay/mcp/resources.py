@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from fastmcp import FastMCP
 
     from a2kay.services.audit_middleware import AuditEmitter
-    from a2kay.services.graph_store import GraphStore
+    from a2kay.services.graph_store import GraphReads
     from a2kay.services.ontology_store import OntologyStore
 
 # The ``{type_}``/``{id_}`` template variables are the OKF classifier + identity
@@ -51,7 +51,7 @@ _ENTITY_BROWSE = "kay://entity/{type_}"
 _ENTITY_INDEX = "kay://entity"
 
 
-def _render_index(ontology: OntologyStore, graph: GraphStore) -> str:
+def _render_index(ontology: OntologyStore, graph: GraphReads) -> str:
     """A compact markdown table of types → entity counts (never per-document URIs)."""
     counts: dict[str, int] = dict.fromkeys(ontology.schemas, 0)
     for node in graph.all_nodes():
@@ -68,7 +68,7 @@ def _render_index(ontology: OntologyStore, graph: GraphStore) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _render_browse(type_: str, ontology: OntologyStore, graph: GraphStore) -> str:
+def _render_browse(type_: str, ontology: OntologyStore, graph: GraphReads) -> str:
     """A markdown listing of one type's entities (id, title, address) from the graph.
 
     Unknown type → ``UnknownTypeError`` (with the registered set); a registered
@@ -101,7 +101,7 @@ def _markdown(text: str) -> list[ResourceContent]:
 
 
 def register_entity_resources(
-    mcp: FastMCP, *, vault: Path, ontology: OntologyStore, graph: GraphStore, audit: AuditEmitter | None = None
+    mcp: FastMCP, *, vault: Path, ontology: OntologyStore, graph: GraphReads, audit: AuditEmitter | None = None
 ) -> None:
     """Install the entity content + index resources on the ``mcp`` surface.
 

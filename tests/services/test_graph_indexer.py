@@ -13,6 +13,11 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+def _keys(store: GraphStore, uri: str) -> list[str]:
+    """The resolution keys indexed for ``uri``, read straight from the table."""
+    return [r[0] for r in store.connection().execute("SELECT key FROM node_key WHERE node_uri = ? ORDER BY key", [uri]).fetchall()]
+
+
 def _schemas() -> dict[str, EntityType]:
     return {
         "project": EntityType(
@@ -288,7 +293,12 @@ def test_aliases_and_legal_name_indexed_from_frontmatter(tmp_path: Path) -> None
         for text in ("Acme", "Acme Solutions", "Acme Co", "AC"):
             assert store.resolve(text, source_type="note")[0] == uri, text
         # a note without identity fields adds no keys and still resolves by title
-        assert store.resolution_keys_for("kay://entity/note/plain") == []
+        assert [
+            r[0]
+            for r in store.connection()
+            .execute("SELECT key FROM node_key WHERE node_uri = ? ORDER BY key", ["kay://entity/note/plain"])
+            .fetchall()
+        ] == []
         assert store.resolve("Plain", source_type="note")[0] == "kay://entity/note/plain"
 
 
@@ -399,7 +409,7 @@ def test_declared_relation_field_is_still_projected_as_a_property(tmp_path: Path
     _write(tmp_path / "People" / "robin.md", "id: robin\ntype: person\nemployer: acme\n")
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _relation_schemas(), store)
-        assert ("employer", "acme") in store.props_for("kay://entity/person/robin")
+        assert "acme" in store.props_for("kay://entity/person/robin").get("employer", [])
 
 
 def test_list_field_declared_relation_emits_one_edge_per_wikilink_element(tmp_path: Path) -> None:
@@ -456,7 +466,7 @@ def _reify_schemas() -> dict[str, EntityType]:
 
 
 def _basis_of(store: GraphStore, content: str) -> str | None:
-    return dict(store.props_for(_stmt_uri(content))).get("basis")
+    return next(iter(store.props_for(_stmt_uri(content)).get("basis", [])), None)
 
 
 def _stmt_uri(content: str, subject: str = _COMPANY_SUBJECT) -> str:
@@ -672,7 +682,7 @@ def test_structural_fields_are_not_stored_as_properties(tmp_path: Path) -> None:
     _write(tmp_path / "Notes" / "n.md", "id: n\nkind: note\ntitle: Hello\ncountry: Turkey\n")
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _schemas(), store)
-        keys = {k for k, _ in store.props_for("kay://entity/note/n")}
+        keys = set(store.props_for("kay://entity/note/n"))
         assert "country" in keys
         assert keys.isdisjoint({"id", "type", "title", "path"})
 

@@ -74,20 +74,12 @@ class _StubResolver:
     def __init__(self, known: dict[str, str], candidates: dict[str, list[tuple[str, float]]] | None = None) -> None:
         self.known = known
         self.candidates = candidates or {}
-        self.pending: dict[str, list[str]] = {}
-        self.promoted: list[tuple[str, str, str]] = []
 
     def resolve(self, link_text: str, source_type: str) -> tuple[str | None, list[tuple[str, float]]]:
         del source_type
         if link_text in self.known:
             return self.known[link_text], []
         return None, self.candidates.get(link_text, [])
-
-    def list_pending_for(self, target_name_text: str) -> list[str]:
-        return list(self.pending.get(target_name_text, []))
-
-    def promote_pending(self, source_uri: str, link_text: str, target_uri: str) -> None:
-        self.promoted.append((source_uri, link_text, target_uri))
 
 
 def test_validate_refs_returns_empty_when_all_resolved() -> None:
@@ -132,16 +124,6 @@ def test_validate_refs_ambiguous_stays_pending() -> None:
     }
 
 
-def test_resolve_pending_promotes_matching_target() -> None:
-    resolver = _StubResolver(known={})
-    resolver.pending = {"globex": ["kay://entity/note/n1", "kay://entity/adr/0001"]}
-    svc = ValidationService(ref_resolver=resolver)
-    promoted = svc.resolve_pending("globex", "kay://entity/company/globex")
-    assert promoted == 2
-    assert len(resolver.promoted) == 2
-    assert resolver.promoted[0][2] == "kay://entity/company/globex"
-
-
 def test_validate_vault_aggregates_summary() -> None:
     svc = ValidationService()
     svc.register(_project_schema())
@@ -161,8 +143,6 @@ def test_resolver_protocol_runtime_compatible() -> None:
     """Stub satisfies the RefResolver protocol shape (structural check)."""
     resolver: RefResolver = _StubResolver(known={})
     assert callable(resolver.resolve)
-    assert callable(resolver.list_pending_for)
-    assert callable(resolver.promote_pending)
 
 
 def test_broken_ref_dataclass_is_frozen() -> None:

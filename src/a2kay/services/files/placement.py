@@ -39,7 +39,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.core.schema import EntityType
-    from a2kay.services.graph_store import GraphStore
+    from a2kay.services.graph_store import GraphReads
     from a2kay.services.ontology_store import OntologyStore
 
 # A UTC date id/slug (journal-kind D-B): matched to derive {yyyy}/{mm} pattern args
@@ -54,7 +54,7 @@ _DATE_ID_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?![0-9-])")
 class EntityPlacement:
     """Path resolution for one vault, against the live ontology and graph."""
 
-    def __init__(self, vault: Path, ontology: OntologyStore, graph: GraphStore) -> None:
+    def __init__(self, vault: Path, ontology: OntologyStore, graph: GraphReads) -> None:
         self._vault = vault
         self._ontology = ontology
         self._graph = graph
@@ -277,7 +277,7 @@ def profile_kernel_path(schemas: dict[str, EntityType]) -> str:
 # files (a2kay-mcp-resources).
 
 
-def resolve_entity_path(vault: Path, schemas: dict[str, EntityType], graph: GraphStore, type_: str, id_: str) -> Path:
+def resolve_entity_path(vault: Path, schemas: dict[str, EntityType], graph: GraphReads, type_: str, id_: str) -> Path:
     """Resolve ``(type, id)`` to its file via the graph node, else by file pattern.
 
     Raises ``UnknownTypeError`` for an unregistered type (with the registered
@@ -311,7 +311,7 @@ def _guessed_path(vault: Path, schema: EntityType, id_: str) -> Path | None:
         return None
 
 
-def read_entity_markdown(vault: Path, schemas: dict[str, EntityType], graph: GraphStore, type_: str, id_: str) -> str:
+def read_entity_markdown(vault: Path, schemas: dict[str, EntityType], graph: GraphReads, type_: str, id_: str) -> str:
     """Return the entity's canonical on-disk markdown (verbatim file content)."""
     return resolve_entity_path(vault, schemas, graph, type_, id_).read_text(encoding="utf-8")
 

@@ -19,6 +19,7 @@ import asyncio
 from typing import TYPE_CHECKING
 
 from a2kay.routers.entity import EntityRouter
+from a2kay.services.evidence_proposals import EvidenceProposalStore
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.validation import ValidationService
 from tests.conftest import build_vault
@@ -55,15 +56,15 @@ def test_appending_the_evidence_ref_drains_the_proposal(tmp_path: Path) -> None:
     write("Sources/acme-contract.md", "---\ntype: source\nid: acme\ntitle: Acme contract\nstrength: documented\n---\nscan\n")
     reindex()
 
-    (stmt,) = graph.proposals.open_statements()
-    graph.proposals.propose(
+    (stmt,) = EvidenceProposalStore(graph.connection()).open_statements()
+    EvidenceProposalStore(graph.connection()).propose(
         statement_uri=stmt.uri,
         evidence_uri="kay://entity/source/acme",
         score=100.0,
         reason="graph: linked from the subject",
         created_at=_NOW,
     )
-    assert graph.proposals.pending_count() == 1
+    assert EvidenceProposalStore(graph.connection()).pending_count() == 1
 
     # The accept: an ordinary entity.update appending the evidence ref. No verb
     # named for proposals is involved, and nothing writes `basis`.
@@ -77,13 +78,13 @@ def test_appending_the_evidence_ref_drains_the_proposal(tmp_path: Path) -> None:
 
     # The statement kept its identity (its `content` is unchanged, and the uri
     # hashes content) but is no longer open, so the queue drained itself.
-    assert graph.proposals.open_statements() == []
-    assert graph.proposals.pending_count() == 0
-    assert graph.proposals.pending() == []
+    assert EvidenceProposalStore(graph.connection()).open_statements() == []
+    assert EvidenceProposalStore(graph.connection()).pending_count() == 0
+    assert EvidenceProposalStore(graph.connection()).pending() == []
 
-    props = dict(graph.props_for(stmt.uri))
+    props = {k: v[0] for k, v in graph.props_for(stmt.uri).items()}
     assert props["basis"] == "documented"
 
     # And the proposal row survives — it was accepted, not dismissed, and the
     # matcher must still refuse to re-offer the pair if the statement reopens.
-    assert graph.proposals.proposed_evidence_for("kay://entity/source/acme") == {stmt.uri}
+    assert EvidenceProposalStore(graph.connection()).proposed_evidence_for("kay://entity/source/acme") == {stmt.uri}

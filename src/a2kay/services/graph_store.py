@@ -28,7 +28,7 @@ method every writer goes through.
 KIND of claim: a declared relation's name, a structural relation, or ``mention``
 for a body link. ``wikilink`` is never an ``edge_type`` (schema v12).
 ``target_uri`` is NULL while ``origin == 'pending'`` and ``target_name_text``
-holds the unresolved link text. When ``resolve_pending`` matches, the row is
+holds the unresolved link text. When ``bind_all_pending`` matches, the row is
 updated to ``origin='wikilink'`` (or ``frontmatter_ref``) with ``target_uri``
 populated. ``authored`` (generic-edge-extraction D-C) ∈ {``wikilink``, ``ref``,
 ``NULL``} records whether the source text was an explicit ``[[wikilink]]`` or a
@@ -43,13 +43,12 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Any, Protocol, Self
 
 from duckdb_sidecar import connect
 
 from a2kay.core import uri as kay_uri
 from a2kay.core.uri import canonical_id
-from a2kay.services.evidence_proposals import EvidenceProposalStore
 from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS, SCHEMA_VERSION
 from a2kay.services.graph_store_schema import migrate as _apply_schema
 
@@ -273,15 +272,27 @@ class GraphStore:
         self._conn.execute("DELETE FROM node_prop WHERE node_uri = ? AND key = ?", [node_uri, key])
         self._conn.execute("INSERT INTO node_prop (node_uri, key, value) VALUES (?, ?, ?)", [node_uri, key, value])
 
-    def props_for(self, uri: str) -> list[tuple[str, str]]:
-        """The ``(key, value)`` properties indexed for ``uri`` (for tests/introspection)."""
-        rows = self._conn.execute("SELECT key, value FROM node_prop WHERE node_uri = ? ORDER BY key, value", [uri]).fetchall()
-        return [(r[0], r[1]) for r in rows]
+    def props_for(self, uri: str) -> dict[str, list[str]]:
+        """The properties indexed for ``uri``, each key with every value it holds.
 
-    def resolution_keys_for(self, uri: str) -> list[str]:
-        """The resolution keys indexed for ``uri`` (kernel-identity), for tests/introspection."""
-        rows = self._conn.execute("SELECT key FROM node_key WHERE node_uri = ? ORDER BY key", [uri]).fetchall()
-        return [r[0] for r in rows]
+        A list, not one value: a list field is stored as one row per element, and a flat
+        ``{key: value}`` would keep whichever row came last. Keys and values are sorted.
+        """
+        rows = self._conn.execute("SELECT key, value FROM node_prop WHERE node_uri = ? ORDER BY key, value", [uri]).fetchall()
+        props: dict[str, list[str]] = {}
+        for key, value in rows:
+            props.setdefault(key, []).append(value)
+        return props
+
+    def connection(self) -> duckdb.DuckDBPyConnection:
+        """The graph database's connection, for a feature that keeps its own SQL.
+
+        Evidence verification and schema suggestions query the graph's tables and, for
+        proposals, keep one table of their own in the same file. That SQL belongs to the
+        feature, not here — this store holds graph primitives and imports no feature. The
+        connection is shared, so a feature's reads see this store's writes.
+        """
+        return self._conn
 
     def get_node(self, uri: str) -> Node | None:
         row = self._conn.execute(
@@ -314,16 +325,6 @@ class GraphStore:
         self._conn.execute("DELETE FROM node_key WHERE node_uri IN (SELECT uri FROM node WHERE derived_from = ?)", [subject_uri])
         self._conn.execute("DELETE FROM node_prop WHERE node_uri IN (SELECT uri FROM node WHERE derived_from = ?)", [subject_uri])
         self._conn.execute("DELETE FROM node WHERE derived_from = ?", [subject_uri])
-
-    @property
-    def proposals(self) -> EvidenceProposalStore:
-        """Evidence-verification substrate over this connection (evidence-verification D1).
-
-        Open statements + the ``evidence_proposal`` queue. A separate module because
-        this module is already over the AK014 SLOC budget and that table, uniquely, is
-        not derived — reindex must never sweep it.
-        """
-        return EvidenceProposalStore(self._conn)
 
     def all_nodes(self) -> list[Node]:
         rows = self._conn.execute(
@@ -598,69 +599,6 @@ class GraphStore:
         ).fetchall()
         return [_row_to_edge(r) for r in rows]
 
-    def mention_clusters(self, min_sources: int = 5) -> list[dict[str, Any]]:
-        """Body mentions grouped by node type pair, minus what is already modelled.
-
-        Finds the relations the schema has no field for. An author with nowhere to
-        put a fact writes it in a sentence, so a `(source type, target type)` pair
-        that recurs across many entities — each naming exactly ONE target — is a
-        `1`/`0..1` relation in disguise. Ordinary prose cross-referencing has the
-        same frequency but names several targets per source, which is why both
-        ratios are returned and neither is collapsed into a score: telling those
-        apart is a schema judgement, and this only says where to look.
-
-        A pair that already has a typed edge between the same two entities is
-        excluded — it IS modelled, and the body link is just restating it.
-        `contained_in` and `has_statement` do not count as modelled: both are
-        derived (from the path, and from reification), never authored, so a child
-        mentioning its own parent is still a candidate.
-        """
-        rows = self._conn.execute(
-            """
-            WITH population AS (
-                SELECT type, count(*) AS n FROM node GROUP BY type
-            ),
-            per_source AS (
-                SELECT s.type AS source_type, t.type AS target_type,
-                       m.source_uri, count(*) AS mentions
-                FROM edge m
-                JOIN node s ON s.uri = m.source_uri
-                JOIN node t ON t.uri = m.target_uri
-                WHERE m.edge_type = 'mention' AND m.target_uri IS NOT NULL
-                  AND NOT EXISTS (
-                      SELECT 1 FROM edge typed
-                      WHERE typed.source_uri = m.source_uri
-                        AND typed.target_uri = m.target_uri
-                        AND typed.edge_type NOT IN ('mention', 'contained_in', 'has_statement')
-                  )
-                GROUP BY s.type, t.type, m.source_uri
-            )
-            SELECT p.source_type, p.target_type,
-                   count(*) AS sources, population.n AS of_type,
-                   round(count(*) * 1.0 / population.n, 2) AS coverage,
-                   sum(p.mentions) AS mentions,
-                   round(sum(p.mentions) * 1.0 / count(*), 2) AS per_source
-            FROM per_source p
-            JOIN population ON population.type = p.source_type
-            GROUP BY p.source_type, p.target_type, population.n
-            HAVING count(*) >= ?
-            ORDER BY coverage DESC, per_source ASC, p.source_type, p.target_type
-            """,
-            [min_sources],
-        ).fetchall()
-        return [
-            {
-                "source_type": r[0],
-                "target_type": r[1],
-                "sources": int(r[2]),
-                "of_type": int(r[3]),
-                "coverage": float(r[4]),
-                "mentions": int(r[5]),
-                "per_source": float(r[6]),
-            }
-            for r in rows
-        ]
-
     # --- RefResolver protocol (consumed by ValidationService) -------------
 
     def resolve(self, link_text: str, source_type: str) -> tuple[str | None, list[tuple[str, float]]]:
@@ -711,14 +649,7 @@ class GraphStore:
             return None, [(u, 1.0) for u in uris]  # ambiguous → caller leaves pending
         return None, []
 
-    def list_pending_for(self, target_name_text: str) -> list[str]:
-        rows = self._conn.execute(
-            "SELECT DISTINCT source_uri FROM edge WHERE target_uri IS NULL AND target_name_text = ?",
-            [target_name_text],
-        ).fetchall()
-        return [r[0] for r in rows]
-
-    def container_at_path(self, rel_path_prefix: str, container_types: Collection[str]) -> str | None:
+    def _container_at_path(self, rel_path_prefix: str, container_types: Collection[str]) -> str | None:
         """The container entity that OWNS the directory ``rel_path_prefix``, if indexed.
 
         The parent of a child whose ``file_pattern`` carries a ``{parent_path}``
@@ -754,7 +685,7 @@ class GraphStore:
         ).fetchall()
         return str(rows[0][0]) if rows else None
 
-    def pending_link_texts(self) -> list[str]:
+    def _pending_link_texts(self) -> list[str]:
         """Every DISTINCT unresolved link text currently waiting for a target.
 
         Distinct, and that is the point: resolution is per TEXT, not per row, so a
@@ -780,11 +711,11 @@ class GraphStore:
         on exactly one — ADR 0030), so the rule is not respelled in SQL.
         """
         bindings = {}
-        for text in self.pending_link_texts():
+        for text in self._pending_link_texts():
             uri, _candidates = self.resolve(text, source_type="unknown")
             if uri:
                 bindings[text] = uri
-        return self.bind_pending(bindings)
+        return self._bind_pending(bindings)
 
     def nodes_missing_containment(self, nestable_types: Collection[str]) -> list[tuple[str, str, str]]:
         """``(uri, type, path)`` for every file-backed node of a NESTABLE type with no
@@ -829,18 +760,21 @@ class GraphStore:
         cache: dict[str, str | None] = {}
         for child_uri, parent_path in pairs:
             if parent_path not in cache:
-                cache[parent_path] = self.container_at_path(parent_path, container_types)
+                cache[parent_path] = self._container_at_path(parent_path, container_types)
             parent_uri = cache[parent_path]
             if parent_uri is not None and parent_uri != child_uri:
                 self.upsert_edge(Edge(source_uri=child_uri, target_uri=parent_uri, edge_type="contained_in", origin="contained_in"))
                 bound += 1
         return bound
 
-    def bind_pending(self, bindings: Mapping[str, str]) -> int:
+    def _bind_pending(self, bindings: Mapping[str, str]) -> int:
         """Bind every pending edge whose text is a key of ``bindings`` — one statement.
 
-        The bound ``origin`` is keyed off ``authored`` exactly as
-        :meth:`promote_pending` does, for one edge or for all of them.
+        The bound ``origin`` is keyed off ``authored`` (generic-edge-extraction D-C), not
+        ``edge_type``: edge_type is the relation name for a declared relation, so it no
+        longer tells a wikilink-authored edge from a bare declared-relation one.
+        ``authored='ref'`` → ``frontmatter_ref``; anything else (``'wikilink'``, or legacy
+        ``NULL`` rows) → ``wikilink``. ``authored`` itself survives the binding.
         """
         if not bindings:
             return 0
@@ -859,52 +793,6 @@ class GraphStore:
             params,
         ).fetchone()
         return int(row[0]) if row else 0
-
-    def evidence_strengths_by_statement(self) -> dict[str, list[str | None]]:
-        """For every statement node, the ``strength`` of each BOUND ``supported_by`` target.
-
-        One query in place of a ``props_for`` call per evidence target during the walk.
-        A statement with no bound evidence is present with an empty list, so the caller
-        can floor its basis rather than leaving a stale one behind.
-        """
-        rows = self._conn.execute(
-            """
-            SELECT n.uri, p.value
-            FROM node n
-            LEFT JOIN edge e ON e.source_uri = n.uri AND e.edge_type = 'supported_by' AND e.target_uri IS NOT NULL
-            LEFT JOIN node_prop p ON p.node_uri = e.target_uri AND p.key = 'strength'
-            WHERE n.type = ? AND n.derived_from IS NOT NULL
-            """,
-            [kay_uri.STATEMENT_TYPE],
-        ).fetchall()
-        out: dict[str, list[str | None]] = {}
-        for uri, strength in rows:
-            out.setdefault(uri, [])
-            if strength is not None:
-                out[uri].append(strength)
-        return out
-
-    def promote_pending(self, source_uri: str, link_text: str, target_uri: str) -> None:
-        """Bind a pending edge to a just-resolved ``target_uri``.
-
-        The bound ``origin`` is keyed off ``authored`` (generic-edge-extraction D-C),
-        not ``edge_type``: edge_type is now the relation name for a declared relation
-        (e.g. ``employer``), so it no longer distinguishes a wikilink-authored edge
-        from a bare declared-relation one. ``authored='ref'`` → ``frontmatter_ref``
-        (the declared-relation bound shape); anything else (``'wikilink'`` or legacy
-        ``NULL`` rows predating the marker) → ``wikilink``. ``authored`` itself is left
-        untouched, so it survives the promotion.
-        """
-        self._conn.execute(
-            """
-            UPDATE edge
-            SET target_uri = ?,
-                target_name_text = NULL,
-                origin = CASE WHEN authored = 'ref' THEN 'frontmatter_ref' ELSE 'wikilink' END
-            WHERE source_uri = ? AND target_uri IS NULL AND target_name_text = ?
-            """,
-            [target_uri, source_uri, link_text],
-        )
 
 
 def _row_to_node(row: tuple[Any, ...]) -> Node:
@@ -930,4 +818,53 @@ def _row_to_edge(row: tuple[Any, ...]) -> Edge:
     )
 
 
-__all__ = ["SCHEMA_VERSION", "Edge", "GraphStore", "Node"]
+class GraphReads(Protocol):
+    """What a caller that only reads the graph may ask (architecture review candidate 4).
+
+    The graph router, the meta and search routers, the discovery presenters, ``Retrieval``
+    and the evidence matcher hold the store as this. None of them writes, and holding
+    the narrower type makes a write from one of them a type error rather than a habit.
+    Maintenance verbs (``admin``) and the indexer hold the concrete store.
+    """
+
+    def get_node(self, uri: str) -> Node | None: ...
+    def all_nodes(self) -> list[Node]: ...
+    def nodes_at_paths(self, rels: Sequence[str]) -> list[Node]: ...
+    def query_nodes(
+        self,
+        *,
+        type_: str | None = None,
+        parent_uri: str | None = None,
+        backlinks_of: str | None = None,
+        outgoing_of: str | None = None,
+        where: dict[str, str] | None = None,
+        limit: int,
+        after_uri: str | None = None,
+        transitive: bool = True,
+    ) -> list[Node]: ...
+    def contains(self, parent_uri: str, *, transitive: bool = True) -> list[Node]: ...
+    def backlinks(self, target_uri: str) -> list[Edge]: ...
+    def outgoing(self, source_uri: str) -> list[Edge]: ...
+    def pending(self) -> list[str]: ...
+    def pending_edges(self) -> list[Edge]: ...
+    def broken_refs(self) -> list[Edge]: ...
+    def resolve(self, link_text: str, source_type: str) -> tuple[str | None, list[tuple[str, float]]]: ...
+    def props_for(self, uri: str) -> dict[str, list[str]]: ...
+    def edge_count(self) -> int: ...
+    def max_numeric_id(self, type_: str) -> int: ...
+
+
+class GraphWrites(Protocol):
+    """What the extraction pass may do to the graph: emit rows, never read.
+
+    ``_index_edges_for`` and the edge rules it calls see one entity's file and emit its
+    edges pending; binding happens once after the walk (a2kay-i7v). Holding the store as
+    this makes a read during extraction a type error; the refusing-store test in
+    ``test_extraction_never_resolves.py`` still catches one reached some other way.
+    """
+
+    def upsert_edge(self, edge: Edge) -> None: ...
+    def set_prop(self, node_uri: str, key: str, value: str) -> None: ...
+
+
+__all__ = ["SCHEMA_VERSION", "Edge", "GraphReads", "GraphStore", "GraphWrites", "Node"]

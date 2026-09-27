@@ -37,7 +37,7 @@ from a2kay.core.uri import parse_anchor
 from a2kay.wire.models import EntitySummary
 
 if TYPE_CHECKING:
-    from a2kay.services.graph_store import GraphStore, Node
+    from a2kay.services.graph_store import GraphReads, Node
     from a2kay.services.indexes import IndexSet
     from a2kay.services.search.index import SearchStore
     from a2kay.services.search.query import Hit
@@ -59,9 +59,16 @@ def ref_to_uri(ref: str | None) -> str | None:
 
 
 class Retrieval:
-    """Every read a2kay can answer without opening a document."""
+    """The reads that add something to the graph: paging, suggestions, search.
 
-    def __init__(self, *, graph: GraphStore, search: SearchStore | None = None, indexes: IndexSet | None = None) -> None:
+    Not every read. A caller that needs a node, an edge list or a containment walk asks
+    the store through :class:`~a2kay.services.graph_store.GraphReads` directly; routing
+    those through here would make this a pass-through with a method per query
+    (architecture review candidate 4). What lives here earns its place: keyset cursors
+    over a listing, fuzzy suggestions on a broken reference, and the cold search index.
+    """
+
+    def __init__(self, *, graph: GraphReads, search: SearchStore | None = None, indexes: IndexSet | None = None) -> None:
         self._graph = graph
         self._search = search
         # Needed only to build a cold search index on first use. `IndexSet` owns that

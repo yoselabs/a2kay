@@ -71,12 +71,6 @@ def test_validate_refs_refuses_an_entity_that_was_never_written() -> None:
 # --- the fake empty type is gone ---------------------------------------------
 
 
-def test_resolve_pending_takes_the_two_things_it_reads() -> None:
-    # It read `.id` and `.uri`; the type="" and body the caller filled in were noise.
-    svc = ValidationService(schemas={}, ref_resolver=_NoResolver())
-    assert svc.resolve_pending("some-name", "kay://entity/note/n1") == 0
-
-
 def test_entity_ref_is_gone() -> None:
     import a2kay.services.validation as v  # noqa: PLC0415
 

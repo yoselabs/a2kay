@@ -95,7 +95,7 @@ def _snapshot(store: GraphStore) -> dict[str, Any]:
         for uri in uris
         for e in store.outgoing(uri)
     )
-    props = sorted((n.uri, k, v) for n in store.all_nodes() for k, v in store.props_for(n.uri))
+    props = sorted((n.uri, k, v) for n in store.all_nodes() for k, vs in store.props_for(n.uri).items() for v in vs)
     return {"nodes": nodes, "edges": edges, "props": props}
 
 

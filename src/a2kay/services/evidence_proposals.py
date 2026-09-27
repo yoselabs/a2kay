@@ -76,7 +76,7 @@ class EvidenceProposal:
 class EvidenceProposalStore:
     """Read/write API over ``evidence_proposal`` plus the open-statement query.
 
-    Constructed from a live graph-sidecar connection (see ``GraphStore.proposals``);
+    Constructed by the composition root from the graph sidecar's shared connection (``GraphStore.connection``);
     owns no connection lifecycle of its own.
     """
 

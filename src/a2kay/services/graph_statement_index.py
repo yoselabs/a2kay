@@ -15,12 +15,14 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core.basis import basis_from_strengths
-from a2kay.core.uri import statement_uri
+from a2kay.core.uri import STATEMENT_TYPE, statement_uri
 from a2kay.services.graph_edge_rules import emit_relation_edge, wikilink_anchor
 from a2kay.services.graph_store import Edge
 
 if TYPE_CHECKING:
-    from a2kay.services.graph_store import GraphStore
+    import duckdb
+
+    from a2kay.services.graph_store import GraphStore, GraphWrites
 
 # The statement reification contract (generic-edge-extraction D-B): each sub-field's
 # fixed edge_type, declared once here rather than branched per field. `link`/
@@ -82,7 +84,7 @@ def statement_specs(subject_uri: str, fm: dict[str, Any]) -> list[StatementSpec]
     return list(specs.values())
 
 
-def index_statement_edges(subject_uri: str, spec: StatementSpec, store: GraphStore) -> tuple[int, int]:
+def index_statement_edges(subject_uri: str, spec: StatementSpec, store: GraphWrites) -> tuple[int, int]:
     """Emit a statement's edges (reify-statements D2, generic-edge-extraction D-B):
     ``has_statement`` (subject→stmt, structural, always) plus ``about``/``supported_by``/
     ``attributed_to`` (stmt→target) for each sub-value authored as an explicit
@@ -123,8 +125,33 @@ def derive_statement_basis(store: GraphStore) -> None:
     reason to revisit the basis. Every statement is rewritten, including those with no
     evidence, so a basis never survives the evidence it was derived from.
     """
-    for uri, strengths in store.evidence_strengths_by_statement().items():
+    for uri, strengths in _evidence_strengths_by_statement(store.connection()).items():
         store.set_prop(uri, "basis", basis_from_strengths(strengths))
+
+
+def _evidence_strengths_by_statement(conn: duckdb.DuckDBPyConnection) -> dict[str, list[str | None]]:
+    """For every statement node, the ``strength`` of each BOUND ``supported_by`` target.
+
+    One query in place of a ``props_for`` call per evidence target during the walk.
+    A statement with no bound evidence is present with an empty list, so the caller
+    can floor its basis rather than leaving a stale one behind.
+    """
+    rows = conn.execute(
+        """
+        SELECT n.uri, p.value
+        FROM node n
+        LEFT JOIN edge e ON e.source_uri = n.uri AND e.edge_type = 'supported_by' AND e.target_uri IS NOT NULL
+        LEFT JOIN node_prop p ON p.node_uri = e.target_uri AND p.key = 'strength'
+        WHERE n.type = ? AND n.derived_from IS NOT NULL
+        """,
+        [STATEMENT_TYPE],
+    ).fetchall()
+    out: dict[str, list[str | None]] = {}
+    for uri, strength in rows:
+        out.setdefault(uri, [])
+        if strength is not None:
+            out[uri].append(strength)
+    return out
 
 
 __all__ = ["STATEMENT_RELATIONS", "StatementSpec", "derive_statement_basis", "index_statement_edges", "statement_specs"]

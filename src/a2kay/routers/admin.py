@@ -28,6 +28,7 @@ from a2kay.core.write_guard import WriteGuard
 from a2kay.routers import _base as verb
 from a2kay.services import sync as sync_svc
 from a2kay.services.audit_middleware import audited
+from a2kay.services.evidence_proposals import EvidenceProposalStore
 from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.files.walk import entity_of, iter_indexable, read_document
@@ -128,11 +129,15 @@ class AdminRouter(verb.Router):
         write_guard: WriteGuard | None = None,
         validation: ValidationService | None = None,
         store: EntityStore | None = None,
+        proposals: EvidenceProposalStore | None = None,
     ) -> None:
         super().__init__()
         self._layout = layout
         self._ontology = ontology
         self._graph = graph
+        # Evidence proposals keep their own table in the graph file (evidence-verification
+        # D1); the store over it is built by `app` and passed in (architecture review 4).
+        self._proposals = proposals or EvidenceProposalStore(graph.connection())
         self._audit_store = audit
         self._search = search
         self._indexes = IndexSet.of(layout.vault_root, ontology, graph, search)
@@ -543,7 +548,7 @@ class AdminRouter(verb.Router):
                 "reason": p.reason,
                 "created_at": p.created_at,
             }
-            for p in self._graph.proposals.pending(limit=limit)
+            for p in self._proposals.pending(limit=limit)
         ]
 
     @verb.write(surfaces=_CLI)
@@ -554,7 +559,7 @@ class AdminRouter(verb.Router):
         The row is kept, not deleted: persisting the rejection is what stops the
         next sweep from re-proposing the same pair forever.
         """
-        changed = self._graph.proposals.dismiss(statement_uri=statement_uri, evidence_uri=evidence_uri)
+        changed = self._proposals.dismiss(statement_uri=statement_uri, evidence_uri=evidence_uri)
         return DismissResult(statement_uri=statement_uri, evidence_uri=evidence_uri, dismissed=changed)
 
     @verb.write(surfaces=_CLI)

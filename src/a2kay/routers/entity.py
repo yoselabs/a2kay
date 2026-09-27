@@ -53,7 +53,7 @@ if TYPE_CHECKING:
     from a2kay.core.write_guard import WriteGuard
     from a2kay.services.enrichers import Enricher
     from a2kay.services.entity_store import EntityStore
-    from a2kay.services.graph_store import GraphStore
+    from a2kay.services.graph_store import GraphReads, GraphStore
     from a2kay.services.indexes import SearchWriter
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.services.validation import ValidationService
@@ -92,7 +92,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         super().__init__()
         self._vault = vault_root
         self._ontology = ontology
-        self._graph = graph
+        self._graph: GraphReads = graph  # reads only (architecture review 4)
         self._instance = instance
         # Documents and every write. The router holds no vault path of its own beyond
         # the one it passes here; `store` is injectable so a test can drive the verbs

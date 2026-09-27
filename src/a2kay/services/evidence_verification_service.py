@@ -40,7 +40,8 @@ if TYPE_CHECKING:
 
     from a2kay.core.events import ChangeEvent, ChangeEventBus
     from a2kay.services.entity_store import EntityStore
-    from a2kay.services.graph_store import GraphStore
+    from a2kay.services.evidence_proposals import EvidenceProposalStore
+    from a2kay.services.graph_store import GraphReads
     from a2kay.services.search.index import SearchStore
 
 log = logging.getLogger(__name__)
@@ -61,7 +62,9 @@ class _MatcherComponents(Protocol):
     # Read-only members: `app.Components` is a frozen dataclass, so a read-write
     # protocol member is not satisfied by it (and would make the protocol invariant).
     @property
-    def graph(self) -> GraphStore: ...
+    def graph(self) -> GraphReads: ...
+    @property
+    def proposals(self) -> EvidenceProposalStore: ...
     @property
     def search(self) -> SearchStore: ...
     @property
@@ -100,7 +103,7 @@ def _is_evidence(uri: str, components: _MatcherComponents) -> bool:
     authored value) or carries an attachment. An entity with neither is not a document and
     cannot be proof of anything, so an ordinary note edit does no work.
     """
-    if dict(components.graph.props_for(uri)).get(_EVIDENCE_PROP):
+    if components.graph.props_for(uri).get(_EVIDENCE_PROP):
         return True
     return _has_attachment(uri, components.entity_store)
 
@@ -116,7 +119,7 @@ def match_one(uri: str, components: _MatcherComponents) -> int:
     persisted = match_evidence(
         evidence_uri=uri,
         graph=components.graph,
-        proposals=components.graph.proposals,
+        proposals=components.proposals,
         search=components.search,
         now_iso=datetime.now(UTC).isoformat(),
     )
@@ -133,7 +136,7 @@ def backstop_sweep(components: _MatcherComponents) -> int:
     for node in components.graph.all_nodes():
         if node.derived_from is not None:
             continue  # a derived statement node is never itself evidence
-        if components.graph.proposals.proposed_evidence_for(node.uri):
+        if components.proposals.proposed_evidence_for(node.uri):
             continue  # already considered
         try:
             proposed += match_one(node.uri, components)
@@ -173,7 +176,7 @@ class RotatingBackstop:
         proposed = 0
         self.visited_uris_for_test = []
         for uri in order:
-            if self._components.graph.proposals.proposed_evidence_for(uri):
+            if self._components.proposals.proposed_evidence_for(uri):
                 continue  # already considered
             self._cursor = uri
             self.visited_uris_for_test.append(uri)

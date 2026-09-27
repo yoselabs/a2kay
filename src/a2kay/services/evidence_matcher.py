@@ -35,7 +35,7 @@ from a2kay.core.uri import STATEMENT_TYPE
 
 if TYPE_CHECKING:
     from a2kay.services.evidence_proposals import EvidenceProposalStore, OpenStatement
-    from a2kay.services.graph_store import GraphStore
+    from a2kay.services.graph_store import GraphReads
     from a2kay.services.search.index import SearchStore
 
 # Graph hits start here so they sort above any BM25 score (D2: structure beats overlap).
@@ -72,7 +72,7 @@ class Candidate:
     reason: str
 
 
-def _related_uris(evidence_uri: str, graph: GraphStore) -> dict[str, tuple[float, str]]:
+def _related_uris(evidence_uri: str, graph: GraphReads) -> dict[str, tuple[float, str]]:
     """Entity uris structurally near ``evidence_uri`` → (bonus, why).
 
     Keeps the strongest bonus per uri when an entity is reachable more than one way
@@ -97,7 +97,7 @@ def _related_uris(evidence_uri: str, graph: GraphStore) -> dict[str, tuple[float
     return related
 
 
-def _graph_candidates(evidence_uri: str, opens: list[OpenStatement], graph: GraphStore) -> dict[str, Candidate]:
+def _graph_candidates(evidence_uri: str, opens: list[OpenStatement], graph: GraphReads) -> dict[str, Candidate]:
     """Open statements whose subject is structurally near the arriving document."""
     related = _related_uris(evidence_uri, graph)
     found: dict[str, Candidate] = {}
@@ -158,7 +158,7 @@ def _search_candidates(
 def match_evidence(
     *,
     evidence_uri: str,
-    graph: GraphStore,
+    graph: GraphReads,
     proposals: EvidenceProposalStore,
     search: SearchStore | None = None,
     now_iso: str,

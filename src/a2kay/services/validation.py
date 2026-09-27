@@ -5,7 +5,6 @@ instance. The service exposes:
 
 - ``validate_entity(type_, frontmatter, body)`` — schema-level checks.
 - ``validate_refs(entity)`` — link-level checks; requires a ``RefResolver``.
-- ``resolve_pending(target)`` — promote pending edges when a target appears.
 - ``validate_vault(filter?)`` — fan out over the whole vault.
 
 The service holds an in-memory ``dict[str, EntityType]`` and a ``RefResolver``
@@ -70,7 +69,7 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     #                   is about to write. A type that means it can escalate.
     #   type_coerce   — coercion already succeeded; the value is usable.
     #   broken_ref    — a [[wikilink]] to an entity that does not exist yet is a
-    #                   supported authoring flow; `resolve_pending` promotes the
+    #                   supported authoring flow; the indexer binds the pending
     #                   edge when the target appears. Blocking forbids forward
     #                   references, which is how notes actually get written.
     #   schema_drift  — this fires when a kind changed under existing entities,
@@ -210,14 +209,6 @@ class RefResolver(Protocol):
     """
 
     def resolve(self, link_text: str, source_type: str) -> tuple[str | None, list[tuple[str, float]]]: ...
-
-    def list_pending_for(self, target_name_text: str) -> list[str]:
-        """Return source URIs of edges currently pending resolution to this name."""
-        ...
-
-    def promote_pending(self, source_uri: str, link_text: str, target_uri: str) -> None:
-        """Mark a pending edge as resolved; group 4 updates row in transaction."""
-        ...
 
 
 @dataclass
@@ -626,27 +617,6 @@ class ValidationService:
                 ),
             )
         return broken
-
-    # --- resolve_pending ---------------------------------------------------
-
-    def resolve_pending(self, key: str, target_uri: str) -> int:
-        """Bind pending edges whose unresolved link text is ``key`` to ``target_uri``.
-
-        Takes the two things it reads. It used to be handed a whole ``EntityRef``
-        and used only its ``id`` and ``uri``, so the caller filled the rest with
-        ``type=""`` — an empty string standing in for "unknown", which is the
-        absence spelling AGENTS.md section 2 forbids.
-
-        Returns the number of promoted edges. Group 4's resolver implementation
-        decides what counts as a "match" (id, slug, display_name, etc.).
-        """
-        if self._ref_resolver is None:
-            return 0
-        promoted = 0
-        for source_uri in self._ref_resolver.list_pending_for(key):
-            self._ref_resolver.promote_pending(source_uri, key, target_uri)
-            promoted += 1
-        return promoted
 
     # --- validate_vault ----------------------------------------------------
 

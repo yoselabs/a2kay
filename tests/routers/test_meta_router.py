@@ -11,6 +11,7 @@ from a2kay.routers.entity import EntityRouter
 from a2kay.routers.meta import MetaRouter
 from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
+from a2kay.services.evidence_proposals import EvidenceProposalStore
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.validation import ValidationService
 from a2kay.verb_derivation import derive_descriptors
@@ -205,8 +206,8 @@ def test_l0_stays_bounded_with_pending_evidence_proposals(tmp_path: Path) -> Non
         encoding="utf-8",
     )
     index_vault(layout.vault_root, ontology.schemas, graph)
-    for stmt in graph.proposals.open_statements():
-        graph.proposals.propose(
+    for stmt in EvidenceProposalStore(graph.connection()).open_statements():
+        EvidenceProposalStore(graph.connection()).propose(
             statement_uri=stmt.uri,
             evidence_uri="kay://entity/source/some-document",
             score=1.0,

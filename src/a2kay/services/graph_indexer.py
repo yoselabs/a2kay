@@ -53,7 +53,7 @@ from a2kay.services.files.identity import type_of
 from a2kay.services.files.walk import iter_entities
 from a2kay.services.graph_edge_rules import emit_relation_edge, wikilink_anchor
 from a2kay.services.graph_statement_index import StatementSpec, derive_statement_basis, index_statement_edges, statement_specs
-from a2kay.services.graph_store import Edge, GraphStore, Node
+from a2kay.services.graph_store import Edge, GraphStore, GraphWrites, Node
 from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS
 
 if TYPE_CHECKING:
@@ -338,7 +338,7 @@ def _index_edges_for(
     body: str,
     stmt_specs: list[StatementSpec],
     relation_names: dict[str, RelationSpec],
-    store: GraphStore,
+    store: GraphWrites,
 ) -> int:
     """Emit one entity's edges. Returns how many were emitted.
 

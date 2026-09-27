@@ -5,6 +5,11 @@ from __future__ import annotations
 from a2kay.services.graph_store import GraphStore, Node
 
 
+def _keys(store: GraphStore, uri: str) -> list[str]:
+    """The resolution keys indexed for ``uri``, read straight from the table."""
+    return [r[0] for r in store.connection().execute("SELECT key FROM node_key WHERE node_uri = ? ORDER BY key", [uri]).fetchall()]
+
+
 def _store() -> GraphStore:
     store = GraphStore.open(":memory:")
     # project 152 AND research 152 collide on the bare id (the real-KB case).
@@ -100,7 +105,9 @@ def test_aliases_replace_on_reupsert() -> None:
         uri_ = "kay://entity/company/4"
         store.upsert_node(Node(uri=uri_, type="company", id="4", title="X", aliases=("old",)))
         store.upsert_node(Node(uri=uri_, type="company", id="4", title="X", aliases=("new",)))
-        assert store.resolution_keys_for(uri_) == ["new"]  # replace-all, no stale rows
+        assert [
+            r[0] for r in store.connection().execute("SELECT key FROM node_key WHERE node_uri = ? ORDER BY key", [uri_]).fetchall()
+        ] == ["new"]  # replace-all, no stale rows
         assert store.resolve("old", source_type="unknown")[0] is None
 
 

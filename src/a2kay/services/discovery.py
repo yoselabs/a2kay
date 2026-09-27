@@ -52,7 +52,8 @@ if TYPE_CHECKING:
 
     from a2kay.core.layout import VaultLayout
     from a2kay.core.schema import EntityType
-    from a2kay.services.graph_store import GraphStore
+    from a2kay.services.evidence_proposals import EvidenceProposalStore
+    from a2kay.services.graph_store import GraphReads
     from a2kay.services.ontology_store import OntologyStore
 
 _L0_PROSE_CHARS = 600
@@ -123,7 +124,7 @@ def user_section(layout: VaultLayout, schemas: dict[str, EntityType], *, detail:
 
 def memory_section(
     layout: VaultLayout,
-    graph: GraphStore,
+    graph: GraphReads,
     *,
     max_entities: int = 5,
     detail: bool = False,
@@ -186,7 +187,7 @@ def where_to_look_section(ontology: OntologyStore) -> list[WhereLine]:
     return [WhereLine(type=s.name, location=s.placement.directory_hint()) for s in ontology.schemas.values()]
 
 
-def inbox_section(layout: VaultLayout, graph: GraphStore, schemas: dict[str, EntityType], *, max_entities: int = 5) -> InboxSection:
+def inbox_section(layout: VaultLayout, graph: GraphReads, schemas: dict[str, EntityType], *, max_entities: int = 5) -> InboxSection:
     """Files adopted from the drop folder that still need classifying.
 
     Reports ``shown``/``total`` like the other list sections, so a truncated L0
@@ -201,7 +202,7 @@ def inbox_section(layout: VaultLayout, graph: GraphStore, schemas: dict[str, Ent
     return InboxSection(files=lines, shown=len(lines), total=len(files))
 
 
-def verification_section(graph: GraphStore, *, max_entities: int = 5, detail: bool = False) -> VerificationSection:
+def verification_section(proposals: EvidenceProposalStore, *, max_entities: int = 5, detail: bool = False) -> VerificationSection:
     """Matched evidence awaiting a human decision (evidence-verification D4).
 
     A triage queue like :func:`inbox_section`, but **tiered**, and that difference
@@ -212,7 +213,7 @@ def verification_section(graph: GraphStore, *, max_entities: int = 5, detail: bo
     (``detail=True``) lists them. The operator's full queue lives on
     ``admin.list_evidence_proposals``, which has no budget to keep.
     """
-    total = graph.proposals.pending_count()
+    total = proposals.pending_count()
     if not detail:
         return VerificationSection(shown=0, total=total)
     lines = [
@@ -223,12 +224,12 @@ def verification_section(graph: GraphStore, *, max_entities: int = 5, detail: bo
             evidence_uri=p.evidence_uri,
             reason=p.reason,
         )
-        for p in graph.proposals.pending(limit=max_entities)
+        for p in proposals.pending(limit=max_entities)
     ]
     return VerificationSection(proposals=lines, shown=len(lines), total=total)
 
 
-def stats_section(graph: GraphStore) -> StatsSection:
+def stats_section(graph: GraphReads) -> StatsSection:
     # Only kinds actually present (lean-stats-nonzero): counting straight off the nodes,
     # rather than seeding every registered kind at zero, is what drops the unused kinds.
     # A registered-but-unused kind is already in the `ontology` menu, so a `count: 0` row
@@ -254,7 +255,7 @@ _SUGGEST_GUIDANCE_NO_KERNEL = (
 
 
 def profile_suggestion(
-    layout: VaultLayout, graph: GraphStore, schemas: dict[str, EntityType], *, max_backlinks: int = 10, max_recent: int = 5
+    layout: VaultLayout, graph: GraphReads, schemas: dict[str, EntityType], *, max_backlinks: int = 10, max_recent: int = 5
 ) -> ProfileSuggestResult:
     """Assemble the non-mutating profile-kernel-edit proposal packet (ADR 0016).
 

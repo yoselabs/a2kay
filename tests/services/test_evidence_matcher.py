@@ -17,6 +17,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.services.evidence_matcher import match_evidence
+from a2kay.services.evidence_proposals import EvidenceProposalStore
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.search.index import SearchStore
 from tests.conftest import build_vault
@@ -59,7 +60,7 @@ class _Vault:
         return match_evidence(
             evidence_uri=evidence_uri,
             graph=self.graph,
-            proposals=self.graph.proposals,
+            proposals=EvidenceProposalStore(self.graph.connection()),
             search=self.search() if with_search else None,
             now_iso=_NOW,
         )
@@ -244,7 +245,7 @@ def test_proposals_are_capped_per_document(tmp_path: Path) -> None:
 
     out = v.match("kay://entity/artifact/contract")
     assert len(out) == 5, "one broadly-matching document must not flood the queue"
-    assert v.graph.proposals.pending_count() == 5
+    assert EvidenceProposalStore(v.graph.connection()).pending_count() == 5
 
 
 def test_re_matching_does_not_duplicate_or_churn(tmp_path: Path) -> None:
@@ -258,7 +259,7 @@ def test_re_matching_does_not_duplicate_or_churn(tmp_path: Path) -> None:
 
     assert len(v.match("kay://entity/artifact/contract")) == 1
     assert v.match("kay://entity/artifact/contract") == [], "already proposed, so nothing new"
-    assert v.graph.proposals.pending_count() == 1
+    assert EvidenceProposalStore(v.graph.connection()).pending_count() == 1
 
 
 def test_a_dismissed_pair_is_not_re_proposed(tmp_path: Path) -> None:
@@ -270,10 +271,10 @@ def test_a_dismissed_pair_is_not_re_proposed(tmp_path: Path) -> None:
     )
     v.reindex()
     out = v.match("kay://entity/artifact/contract")
-    v.graph.proposals.dismiss(statement_uri=out[0].statement_uri, evidence_uri="kay://entity/artifact/contract")
+    EvidenceProposalStore(v.graph.connection()).dismiss(statement_uri=out[0].statement_uri, evidence_uri="kay://entity/artifact/contract")
 
     assert v.match("kay://entity/artifact/contract") == []
-    assert v.graph.proposals.pending_count() == 0
+    assert EvidenceProposalStore(v.graph.connection()).pending_count() == 0
 
 
 def test_matching_writes_nothing_to_the_vault(tmp_path: Path) -> None:
@@ -287,12 +288,12 @@ def test_matching_writes_nothing_to_the_vault(tmp_path: Path) -> None:
     v.reindex()
     project_md = v.layout.vault_root / "Projects" / "136-a2kay" / "README.md"
     before = project_md.read_bytes()
-    stmt_before = v.graph.proposals.open_statements()[0]
+    stmt_before = EvidenceProposalStore(v.graph.connection()).open_statements()[0]
 
     assert len(v.match("kay://entity/artifact/contract")) == 1
 
     assert project_md.read_bytes() == before, "the subject's statements frontmatter must be untouched"
     assert subject.exists()
-    still_open = v.graph.proposals.open_statements()
+    still_open = EvidenceProposalStore(v.graph.connection()).open_statements()
     assert [s.uri for s in still_open] == [stmt_before.uri], "the statement is still open"
-    assert dict(v.graph.props_for(stmt_before.uri))["basis"] == "asserted"
+    assert v.graph.props_for(stmt_before.uri)["basis"] == ["asserted"]

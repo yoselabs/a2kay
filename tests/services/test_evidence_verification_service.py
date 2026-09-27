@@ -23,6 +23,7 @@ import a2kay.serve as serve_mod
 from a2kay.app import build_components
 from a2kay.core.events import ChangeEvent, ChangeEventBus
 from a2kay.serve import build_serve_server
+from a2kay.services.evidence_proposals import EvidenceProposalStore
 from a2kay.services.evidence_verification_service import (
     RotatingBackstop,
     backstop_sweep,
@@ -53,6 +54,7 @@ class _World:
     ) -> None:
         self.layout = layout
         self.graph = graph
+        self.proposals = EvidenceProposalStore(graph.connection())
         self.ontology = ontology
         self._search: SearchStore | None = None
         self.events = ChangeEventBus()
@@ -84,7 +86,7 @@ class _World:
         self.search.build(self.layout.vault_root, self.ontology.schemas)
 
     def pending(self) -> int:
-        return self.graph.proposals.pending_count()
+        return self.proposals.pending_count()
 
 
 def _world(tmp_path: Path) -> _World:

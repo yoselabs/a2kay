@@ -75,5 +75,5 @@ def test_the_keys_reaching_node_prop_are_exactly_these(tmp_path: Path) -> None:
     )
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, schemas, store)
-        keys = {k for k, _v in store.props_for("kay://entity/note/n1")}
+        keys = set(store.props_for("kay://entity/note/n1"))
     assert keys == _EXPECTED_PROPS, f"added {keys - _EXPECTED_PROPS}, lost {_EXPECTED_PROPS - keys}"

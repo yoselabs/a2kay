@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.services.evidence_proposals import DISMISSED, PENDING
+from a2kay.services.evidence_proposals import DISMISSED, PENDING, EvidenceProposalStore
 from a2kay.services.graph_indexer import index_vault
 from tests.conftest import build_vault
 
@@ -44,8 +44,8 @@ class _Vault:
         index_vault(self.layout.vault_root, self.ontology.schemas, self.store)
 
     @property
-    def proposals(self):
-        return self.store.proposals
+    def proposals(self) -> EvidenceProposalStore:
+        return EvidenceProposalStore(self.store.connection())
 
 
 def _vault(tmp_path: Path) -> _Vault:

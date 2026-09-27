@@ -24,6 +24,7 @@ from a2kay.routers._base import VERB_MARKER_ATTR
 from a2kay.routers.admin import AdminRouter
 from a2kay.routers.graph import GraphRouter
 from a2kay.routers.meta import MetaRouter
+from a2kay.services.evidence_proposals import EvidenceProposalStore
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.validation import ValidationService
 from tests.conftest import build_vault
@@ -59,7 +60,7 @@ class _World:
 
     @property
     def proposals(self) -> Any:
-        return self.graph.proposals
+        return EvidenceProposalStore(self.graph.connection())
 
     def intro_verification(self, *, detail: bool = True, **kw: Any) -> Any:
         return asyncio.run(self.meta.intro(sections=["verification"], detail=detail, **kw)).verification
