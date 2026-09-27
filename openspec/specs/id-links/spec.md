@@ -4,6 +4,7 @@
 How a wikilink binds to an entity. The canonical anchor is `[[type/id|name]]` — the tail of the target's `kay://entity/{type}/{id}` URI — which resolves to exactly that node regardless of what else shares its id or title. A bare id resolves only while it stays globally unambiguous, numeric ids are padding-insensitive while non-numeric ids are exact, display names resync by scan, and links inside code spans are not links at all.
 
 ## Requirements
+
 ### Requirement: Canonical link anchor is type/id
 
 The system SHALL treat a wikilink of the form `[[type/id|name]]` as the canonical, unambiguous link, where `type/id` is the tail of the target's `kay://entity/{type}/{id}` URI (the anchor) and `name` is optional display text. The resolver SHALL bind such a link to exactly the node `kay://entity/{type}/{id}` when it exists, independent of any other node's id or title. A `type/id` anchor whose type is registered and whose node exists MUST resolve to that node and no other.
@@ -24,9 +25,11 @@ The system SHALL treat a wikilink of the form `[[type/id|name]]` as the canonica
 
 The system SHALL treat an all-digit id as a padding-insensitive integer: an id and a link anchor are canonicalized to the unpadded integer form (`085` and `85` are the **same** identity), so both `[[85]]` and `[[085]]`, and both `[[project/85]]` and `[[project/085]]`, resolve to the one node. A non-numeric id (a slug such as `morgan`, or a letter-prefixed id such as `P095`) is matched **exactly** — it is a distinct identity, not equated to any bare number. This canonicalization applies uniformly to node identity, anchor resolution, bare-id resolution, and the id-mismatch check.
 
+An entity address SHALL canonicalize its id when it is constructed, and SHALL refuse a type or id outside the `kay://` grammar at construction. No code path SHALL be able to hold an address whose numeric id is padded.
+
 #### Scenario: Zero-padded link resolves to unpadded node
 
-- **GIVEN** exactly one node whose canonical id is `85` (folder `Projects/085-x`, frontmatter `id: 85`)
+- **GIVEN** exactly one node whose canonical id is `85` (folder `Projects/085-x`)
 - **WHEN** a body contains `[[085]]` (or `[[project/085]]`)
 - **THEN** the link resolves to that node
 
@@ -35,6 +38,18 @@ The system SHALL treat an all-digit id as a padding-insensitive integer: an id a
 - **GIVEN** a person node with id `morgan`
 - **WHEN** a body contains `[[morgan]]`
 - **THEN** it resolves to that node, and no numeric canonicalization is applied
+
+#### Scenario: A padded id cannot be held as an address
+
+- **GIVEN** a caller naming project `085`
+- **WHEN** the address is constructed
+- **THEN** it names `kay://entity/project/85`, and every verb given `085` answers as it does for `85`
+
+#### Scenario: A malformed address is refused where it is built
+
+- **GIVEN** a type `Project` or an id containing a slash
+- **WHEN** an address is constructed from it
+- **THEN** construction fails with a URI error, before any lookup runs
 
 ### Requirement: Bare id resolves only while globally unambiguous
 
@@ -114,4 +129,3 @@ before; frontmatter relation values are unaffected (frontmatter is not markdown-
 - **GIVEN** a body ``rewrites every `[[link]]` when renaming [[person/56]]`` where `person/56` exists
 - **WHEN** the vault is indexed
 - **THEN** a link edge to `person/56` is created and the code-span `[[link]]` is ignored
-

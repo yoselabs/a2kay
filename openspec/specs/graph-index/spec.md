@@ -17,35 +17,44 @@ The system SHALL maintain a derived graph index in a DuckDB sidecar file at `$A2
 
 ### Requirement: Edges carry origin, source_span, and confidence
 
-The system SHALL store every graph edge with these fields: `origin` (one of `wikilink`, `frontmatter_ref`, `pending`; reserves `extracted`, `proposed` for v0.2+), `source_span` (file path + start_char + end_char), `confidence` (float 0..1 or null; null for explicit links), `source_node`, `target_node` (nullable when pending), `edge_type`.
+The system SHALL store every graph edge as one reference as written, with: `source_uri`,
+`edge_type`, `key` (what it names, in the form resolution compares it), `text` (as written),
+`origin` (one of `wikilink`, `frontmatter_ref`, `contained_in`, `derived`), `target_uri`
+(empty while the reference waits for a target), and `source_span`. `origin` SHALL be set when
+the edge is made and never change; binding and unbinding change only `target_uri`. The system
+SHALL NOT store a confidence.
 
-`edge_type` names the **kind of claim**: a declared relation's name (`about`, `supported_by`, `attributed_to`, `references`), a structural relation (`contains`, `contained_in`, `of`, `attachment_of`, `has_statement`), or `mention` for a link written in the document body. `origin` and `authored` separately name **how the reference was spelled**, where `wikilink` means it was authored as `[[…]]`. The two axes are independent: a frontmatter relation authored as `[[…]]` has a relation name for `edge_type` and `wikilink` for `origin`. `wikilink` SHALL NOT be used as an `edge_type`.
+`edge_type` names the **kind of claim**: a declared field or relation name, `contained_in` for
+folder nesting, `references` for a `[[…]]` in an undeclared field, or `mention` for a link
+written in the document body. `origin` separately names **how the edge was made**. `wikilink`
+SHALL NOT be used as an `edge_type`.
 
 #### Scenario: Wikilink edge populated
 
-- **GIVEN** ADR-0001 body contains `[[a2kit]]` at char offset 1234..1241
+- **GIVEN** a note's body contains `[[a2kit]]` and entity `a2kit` exists
 - **WHEN** the vault is indexed
-- **THEN** an edge exists with `source_node=adr:0001`, `target_node=a2kit`, `edge_type=mention`, `origin=wikilink`, `source_span={file: "…/0001.md", start_char: 1234, end_char: 1241}`, `confidence=null`
+- **THEN** an edge exists with `edge_type=mention`, `origin=wikilink`, `text="a2kit"` and a target
 
 #### Scenario: Pending ref records target name
 
-- **GIVEN** ADR-0001 body contains `[[Globex]]` and no entity with id `globex` exists
+- **GIVEN** a note's body contains `[[Globex]]` and nothing is named Globex
 - **WHEN** the vault is indexed
-- **THEN** an edge exists with `source_node=adr:0001`, `target_node=null`, `edge_type=mention`, `origin=pending`, `target_name_text="Globex"`
+- **THEN** an edge exists with `edge_type=mention`, `origin=wikilink`, `text="Globex"` and no target
 
 #### Scenario: A declared relation keeps its relation name even when spelled as a link
 
-- **GIVEN** a statement whose `about` field is authored as `[[project/136]]`
+- **GIVEN** an entity whose declared `employer` field is written `[[acme]]`
 - **WHEN** the vault is indexed
-- **THEN** the edge has `edge_type=about` and `origin=wikilink`
+- **THEN** the edge has `edge_type=employer` and `origin=wikilink`
 - **AND** no edge for it has `edge_type=mention`
 
 #### Scenario: Stored wikilink edge types are migrated
 
-- **GIVEN** a graph database written before this change, holding edges with `edge_type='wikilink'`
+- **GIVEN** a graph database written in an earlier edge shape (with `edge_type='wikilink'` rows,
+  `authored`, `confidence` or `target_name_text`)
 - **WHEN** the store opens and runs its schema migration
-- **THEN** every such row has `edge_type='mention'`
-- **AND** running the migration a second time changes nothing
+- **THEN** the edge table is recreated in the current shape and every node is re-derived on the
+  next indexing pass, so no `wikilink` edge type survives
 
 ### Requirement: Backlinks query filterable by edge origin
 
@@ -64,13 +73,12 @@ The system SHALL, on `graph.backlinks(type, id, origin?)`, return all incoming e
 
 ### Requirement: Broken refs returns enriched diagnosis
 
-The system SHALL, on `graph.broken_refs(scope?)`, return a list of pending references **that were
-authored as explicit `[[wikilinks]]`** (`authored="wikilink"`). A pending edge from a bare
-declared-relation value (`authored="ref"`) SHALL NOT be reported as a broken ref — it is a
-not-yet-created target that promotes on creation, not a broken link. A bare value in an undeclared
-field is never an edge and therefore never appears. Each returned entry MUST include:
-`source_uri`, `link_text`, `position` (file + line + col), `reason` (one of `not_found`,
-`scope_denied`, `wrong_type`), and `suggested_targets` (list of `{uri, score}` from fuzzy match).
+The system SHALL, on `graph.broken_refs(scope?)`, return the references still waiting for a target
+**that were written as explicit `[[wikilinks]]`** (`origin="wikilink"`). A waiting bare name in a
+declared field (`origin="frontmatter_ref"`) SHALL NOT be reported — it binds when its target is
+created. Each returned entry MUST include: `source_uri`, `link_text`, `position` (file + line +
+col), `reason` (one of `not_found`, `scope_denied`, `wrong_type`), and `suggested_targets` (list of
+`{uri, score}` from fuzzy match).
 
 #### Scenario: Broken ref carries fuzzy suggestions
 
@@ -85,13 +93,13 @@ field is never an edge and therefore never appears. Each returned entry MUST inc
 - **GIVEN** a statement whose `evidence` is the bare string `"quarterly report p.4"` (not a
   `[[wikilink]]`) and whose `attributed_to` is the bare name `"Robin Vale"`
 - **WHEN** `graph.broken_refs()` is called
-- **THEN** neither value appears in the result (they are statement properties, not edges)
+- **THEN** neither value appears in the result (both wait as `frontmatter_ref`)
 
 #### Scenario: A bare unresolved declared-relation value is not a broken ref
 
 - **GIVEN** a person with `employer: acme` and company `acme` does not exist
 - **WHEN** `graph.broken_refs()` is called
-- **THEN** the `employer` pending edge does not appear (it will promote when `acme` is created)
+- **THEN** the `employer` edge does not appear (it binds when `acme` is created)
 
 ### Requirement: Validate vault returns grouped warnings
 
@@ -333,100 +341,6 @@ The system SHALL maintain a `node_prop(node_uri, key, value)` table and the inde
 - **WHEN** its `country` is changed to `Turkey` and the vault is re-indexed
 - **THEN** `query(where={"country": "Turkey"})` returns it and `query(where={"country": "Kazakhstan"})` does not
 
-### Requirement: Statements reify into fileless statement nodes
-
-The graph indexer SHALL derive, for each entry in a subject entity's `statements`
-frontmatter field, one `statement` node with `type="statement"`, `title` equal to the
-statement's `content`, and `path=NULL` (marking it fileless). The statement node is
-derived, never authored: no `file_pattern` is registered for it, and it is fully
-re-derived on `admin.reindex`.
-
-#### Scenario: A subject's statements each become a node
-
-- **GIVEN** a company entity whose frontmatter carries two `statements`, with `content`
-  "Robin's employer" and "Contract is $5,500/mo gross"
-- **WHEN** the vault is indexed
-- **THEN** two nodes exist with `type="statement"`, `title` equal to each `content`, and
-  `path` null
-
-#### Scenario: Statement nodes rebuild from files
-
-- **GIVEN** a subject with one statement, already indexed
-- **WHEN** the graph sidecar is deleted and `admin.reindex()` is called
-- **THEN** the same statement node is present again with the same URI
-
-### Requirement: Statement node identity is deterministic over (subject, content)
-
-Each statement node's URI SHALL be a deterministic function of its subject entity's URI and
-the statement's `content` string, so a re-projection over an unchanged subject produces the
-identical URI (no orphan, no duplicate). Editing a statement's `content` SHALL yield a
-different URI; two statements with identical `content` on the same subject SHALL collapse to
-one node.
-
-#### Scenario: Reindex is stable
-
-- **GIVEN** a subject with a statement, indexed once
-- **WHEN** the vault is indexed a second time with no change
-- **THEN** the statement node's URI is unchanged and no duplicate statement node exists
-
-#### Scenario: Editing content changes identity and sweeps the old node
-
-- **GIVEN** a subject with a statement whose `content` is "employer since 2017"
-- **WHEN** the `content` is edited to "employer since 2018" and the subject is re-indexed
-- **THEN** a statement node for the new content exists and no statement node for the old
-  content remains
-
-### Requirement: Statement edges connect subject, object, and evidence
-
-For each derived statement node the indexer SHALL emit a `has_statement` edge from the subject to
-the statement node with `origin="derived"`. For the statement's `link`, `evidence`, and
-`attributed_to` sub-fields, the indexer SHALL emit an edge **only when the sub-value is authored as
-an explicit `[[wikilink]]`**: an `about` edge to the entity named by `link`; a `supported_by` edge
-to each entity named in `evidence`; and an `attributed_to` edge to the entity named by
-`attributed_to`. These sub-field → `edge_type` mappings are the fixed statement reification
-contract (`link→about`, `evidence→supported_by`, `attributed_to→attributed_to`), declared in one
-place rather than branched per field. A **bare** (non-wikilink) `evidence`, `attributed_to`, or
-`link` value is a statement property, emits **no** edge, and is therefore never a broken ref. The
-wikilink-authored edges resolve through the same pending-and-promote path as any reference: bound
-when the target exists, else `origin="pending"`, `authored="wikilink"`, `target_name_text` set, so
-a later-created target auto-binds. Absent `link` emits no `about` edge; empty `evidence` emits no
-`supported_by` edge.
-
-#### Scenario: A fully-linked statement emits all three edge kinds
-
-- **GIVEN** a company statement with `content` "employer", `link` `[[Robin Vale]]`, and `evidence`
-  `["[[acme-contract-scan]]"]`, where both targets already exist (and an `attributed_to`
-  `[[morgan]]` likewise emits an `attributed_to` edge under the same rule)
-- **WHEN** the vault is indexed
-- **THEN** a `has_statement` edge runs subject→statement with `origin="derived"`
-- **AND** an `about` edge runs statement→`Robin Vale`
-- **AND** a `supported_by` edge runs statement→`acme-contract-scan`
-
-#### Scenario: A statement with no link or evidence emits only the structural edge
-
-- **GIVEN** a statement with `content` only, no `link`, no `evidence`, no `attributed_to`
-- **WHEN** the vault is indexed
-- **THEN** exactly one edge touches its statement node — the `has_statement` edge from the
-  subject — and no `about`, `supported_by`, or `attributed_to` edge exists
-
-#### Scenario: Bare provenance emits no edge
-
-- **GIVEN** a statement with `content` "employer", `attributed_to` the bare name `"Robin Vale"`,
-  and `evidence` the bare string `"contract, on file"` (neither authored as a `[[wikilink]]`)
-- **WHEN** the vault is indexed
-- **THEN** exactly one edge touches the statement node — the `has_statement` edge — and no
-  `about`, `supported_by`, or `attributed_to` edge exists
-- **AND** the bare `attributed_to` and `evidence` remain readable as statement properties
-
-#### Scenario: Missing evidence target is recorded as pending and later promotes
-
-- **GIVEN** a statement whose `evidence` names `[[future-invoice]]`, which does not yet exist
-- **WHEN** the vault is indexed
-- **THEN** a `supported_by` edge exists with `origin="pending"`, `authored="wikilink"`,
-  `target_name_text="future-invoice"`
-- **AND WHEN** an entity resolving to `future-invoice` is later created and links are resolved
-- **THEN** that `supported_by` edge binds to it with a non-null `target_uri`
-
 ### Requirement: Derived statement nodes are owner-scoped cleaned on re-index
 
 The `node` table SHALL carry a nullable `derived_from` column holding the subject URI a
@@ -464,87 +378,22 @@ link. File-backed nodes resolve exactly as before.
 - **WHEN** a `[[Acme]]` reference is resolved
 - **THEN** it resolves to the file-backed company, never to the statement node
 
-### Requirement: Node index canonicalizes evidence strength
-
-The graph indexer SHALL resolve, for every entity node, an effective evidence
-strength and store it as the node's `strength` property (on the generic `node_prop`
-store). Resolution order: an authored `strength` frontmatter field whose value is a
-known tier (`corroborated` or `documented`) wins; otherwise the entity's kind
-`default_strength` if the kind declares one; otherwise the node has no effective
-`strength`. A kind default therefore surfaces as a queryable `strength` property even
-though it was never authored. A re-index recomputes it from the current frontmatter
-and ontology.
-
-#### Scenario: A kind default supplies a queryable strength
-
-- **GIVEN** an `artifact` kind that declares `default_strength: documented` and an
-  artifact entity with no authored `strength`
-- **WHEN** the vault is indexed
-- **THEN** `query(where={"strength": "documented"})` returns that artifact
-
-#### Scenario: An authored strength overrides the kind default
-
-- **GIVEN** an `artifact` entity whose frontmatter authors `strength: corroborated`
-- **WHEN** the vault is indexed
-- **THEN** `query(where={"strength": "corroborated"})` returns it and
-  `query(where={"strength": "documented"})` does not
-
-### Requirement: Statement basis is derived from resolved evidence strength
-
-For each reified statement node the indexer SHALL derive a `basis` and store it as the
-statement node's `basis` property. `basis` is the strongest tier among the strengths of
-the nodes its `supported_by` edges resolve to, over the ordered scale
-`asserted < corroborated < documented`. A statement with no resolved evidence (no
-`supported_by` edge, all evidence pending, or every resolved evidence node having no
-effective strength) SHALL have `basis` equal to `asserted`. Because `basis` is
-recomputed whenever the subject is re-indexed, evidence that resolves on a later index
-upgrades the statement's basis with no separate mechanism. Only statement nodes carry a
-`basis` property.
-
-#### Scenario: Documented evidence yields a documented basis
-
-- **GIVEN** a statement whose `evidence` names an existing artifact node with
-  effective strength `documented`
-- **WHEN** the vault is indexed
-- **THEN** the statement node's `basis` property is `documented`
-
-#### Scenario: The strongest evidence wins
-
-- **GIVEN** a statement with two resolved evidence nodes, one `corroborated` and
-  one `documented`
-- **WHEN** the vault is indexed
-- **THEN** the statement node's `basis` property is `documented`
-
-#### Scenario: No resolved evidence floors basis at asserted
-
-- **GIVEN** a statement with no `evidence`, or whose only `evidence` target is still
-  pending
-- **WHEN** the vault is indexed
-- **THEN** the statement node's `basis` property is `asserted`
-
-#### Scenario: Basis upgrades when evidence resolves on a later index
-
-- **GIVEN** a statement whose `evidence` names a `documented` artifact that does not
-  yet exist, indexed once with `basis` `asserted`
-- **WHEN** that artifact entity is created and the vault is re-indexed
-- **THEN** the statement node's `basis` property is `documented`
-
 ### Requirement: Edges are extracted from declared relations and explicit wikilinks only
 
-The indexer SHALL emit a graph edge for a frontmatter field value in exactly two cases, and no
+The indexer SHALL emit a graph edge for a frontmatter field value in exactly three cases, and no
 other:
 
-1. **Explicit wikilink** — the value (or any element of a list value) is authored as `[[…]]`. The
+1. **Declared link field** — the field is declared with a link type. The edge's `edge_type` is
+   the field name (see "Link fields become edges named after the field").
+2. **Explicit wikilink** — the value (or any element of a list value) is authored as `[[…]]`. The
    edge's `edge_type` is the field's declared relation name when the field matches one of the
    kind's declared relations (`allowed_relations`/`required_relations`), otherwise `references`.
-2. **Declared-relation bare value** — the field name matches a declared relation of the entity's
+3. **Declared-relation bare value** — the field name matches a declared relation of the entity's
    kind and the value is a bare id/name string. The edge's `edge_type` is that relation name.
 
-A bare scalar or list value in a field that is **neither** a declared relation **nor** an explicit
-wikilink SHALL NOT become an edge; it is projected as a `node_prop` only. The prior
-"every field becomes a `frontmatter_ref`" behavior and its `{id, type, title, tags, statements}`
-edge skip-set are removed. `contained_in` (derived from the `parent_path` path-capture) and body
-`[[wikilinks]]` are unaffected.
+A bare scalar or list value in a field that is none of these SHALL NOT become an edge; it is
+projected as a `node_prop` only. `contained_in` (derived from the `parent_path` path-capture) and
+body `[[wikilinks]]` are unaffected.
 
 #### Scenario: A declared relation authored bare becomes a typed edge
 
@@ -556,43 +405,19 @@ edge skip-set are removed. `contained_in` (derived from the `parent_path` path-c
 
 #### Scenario: An undeclared bare value is a property, not an edge
 
-- **GIVEN** an entity whose frontmatter has `mood: cautious` and no kind relation named `mood`,
-  and the value is not a `[[wikilink]]`
+- **GIVEN** an entity whose frontmatter has `mood: cautious` and no kind relation or link field
+  named `mood`, and the value is not a `[[wikilink]]`
 - **WHEN** the vault is indexed
 - **THEN** no edge is emitted for `mood`
 - **AND** `query(where={"mood": "cautious"})` returns the entity (it is a `node_prop`)
 
 #### Scenario: An explicit wikilink in an undeclared field still becomes an edge
 
-- **GIVEN** an entity with `see_also: "[[research/152]]"` where `see_also` is not a declared
-  relation and `research/152` exists
+- **GIVEN** an entity with `see_also: "[[research/152]]"` where `see_also` is not declared and
+  `research/152` exists
 - **WHEN** the vault is indexed
 - **THEN** an edge exists with `edge_type="references"`, resolved to `research/152`,
   `origin="wikilink"`
-
-### Requirement: Pending edges record wikilink-vs-bare authorship
-
-The `edge` table SHALL carry a nullable `authored` marker (`wikilink` | `ref`) recording whether
-an edge's source text was an explicit `[[wikilink]]` or a bare declared-relation value. The marker
-SHALL be set when the edge is created and SHALL survive the pending→bound promotion. The column
-SHALL be added by a guarded in-place schema migration (a `SCHEMA_VERSION` bump), so an existing
-index upgrades without a full rebuild; on upgrade, existing `pending` rows default to `wikilink`
-(preserving current genuine broken refs) and are corrected on the next full reindex.
-
-#### Scenario: A bare declared-relation pending edge is marked ref
-
-- **GIVEN** a person with `employer: acme` and company `acme` does not yet exist
-- **WHEN** the vault is indexed
-- **THEN** a pending edge exists with `edge_type="employer"`, `origin="pending"`,
-  `authored="ref"`, `target_name_text="acme"`
-- **AND WHEN** company `acme` is later created and links are resolved
-- **THEN** the edge binds with a non-null `target_node` (promote-on-create is preserved)
-
-#### Scenario: A wikilink pending edge is marked wikilink
-
-- **GIVEN** a body or field value `[[Globex]]` with no entity `globex`
-- **WHEN** the vault is indexed
-- **THEN** the pending edge has `authored="wikilink"`
 
 ### Requirement: The shared vault walk excludes a top-level `Archive/` folder
 
@@ -654,3 +479,162 @@ The two ratios are reported separately and SHALL NOT be combined into a single s
 - **GIVEN** a body mention of a name that resolves to no entity, stored with `origin='pending'`
 - **WHEN** `graph.mention_clusters` is called
 - **THEN** it contributes to no row
+
+### Requirement: Graph storage holds graph primitives; features own their queries
+
+The graph store SHALL expose nodes, edges, properties, reference resolution and
+containment, and SHALL import no feature module. A feature that keeps SQL over the graph's
+tables (evidence verification, schema suggestions) SHALL own that SQL in its own module,
+over the shared connection, and SHALL return typed results rather than rows keyed by SQL
+aliases. A caller that only reads SHALL depend on a read-only interface to the store.
+
+#### Scenario: A renamed SQL alias fails where the SQL lives
+
+- **GIVEN** the mention-cluster query
+- **WHEN** one of its column aliases is renamed
+- **THEN** the schema-suggestions module's own tests fail, not the wire
+
+### Requirement: Inline items become owned nodes
+
+For each item of a `list[<inline kind>]` field, the graph indexer SHALL derive one node with
+`type` equal to the inline kind, `title` equal to the item's `key` value, `path` null, and
+`derived_from` equal to the owning entity. The item's scalar fields SHALL be its properties. An
+item with no non-empty `key` value SHALL be skipped. The node is derived, never authored, and is
+fully re-derived on `admin.reindex`.
+
+#### Scenario: A person's statements each become a node
+
+- **GIVEN** a person whose `statements` holds two items with `content` "Robin works at Acme" and
+  "Robin speaks Turkish"
+- **WHEN** the vault is indexed
+- **THEN** two nodes exist with `type="statement"`, `title` equal to each `content`, `path` null
+
+### Requirement: Inline item identity is its id, else its key
+
+An inline item's node uri SHALL be a deterministic function of its owner's uri and the item's
+`id` when the item authors one, else its `key` value. Re-indexing an unchanged owner SHALL yield
+the same uri; editing the key of an item without `id` SHALL yield a new uri; editing the key of
+an item with `id` SHALL NOT. Items with the same identity on one owner SHALL collapse to one node.
+
+#### Scenario: An authored id survives a reword
+
+- **GIVEN** a statement with `id: s-turkish` and `content` "Robin speaks Turkish"
+- **WHEN** its content is edited to "Robin speaks fluent Turkish" and the owner re-indexed
+- **THEN** the statement node's uri is unchanged
+
+#### Scenario: Without an id, a reword is a new claim
+
+- **GIVEN** a statement without `id`, content "employer since 2017"
+- **WHEN** its content is edited to "employer since 2018" and the owner re-indexed
+- **THEN** a node for the new content exists and none for the old
+
+### Requirement: Link fields become edges named after the field
+
+For each declared link field of an entity — or of an inline item — the indexer SHALL emit one edge
+per value, from the entity (or item node) to the target, with `edge_type` equal to the field
+name. A value written `[[x]]` SHALL carry `authored="wikilink"`; a bare value found in a file
+SHALL carry `authored="ref"`. Both resolve through the pending-and-bind path. For each
+inline-kind field the indexer SHALL emit an edge from the owner to each item node with
+`edge_type` equal to the field name and `origin="derived"`.
+
+#### Scenario: A claim's links are edges named after its fields
+
+- **GIVEN** a person statement with `link: "[[acme]]"`, `evidence: ["[[acme-contract]]"]`,
+  `attributed_to: "[[sam-okoro]]"`, all existing
+- **WHEN** the vault is indexed
+- **THEN** a `statements` edge runs person → statement with `origin="derived"`
+- **AND** `link`, `evidence` and `attributed_to` edges run from the statement to each target
+
+#### Scenario: A missing evidence target binds later
+
+- **GIVEN** a statement whose `evidence` names `[[future-invoice]]`, which does not exist
+- **WHEN** the vault is indexed
+- **THEN** an `evidence` edge is pending with `target_name_text="future-invoice"`
+- **AND WHEN** `future-invoice` is created and links are resolved
+- **THEN** the edge binds
+
+### Requirement: Field defaults are node properties
+
+For a field that declares a `default`, the indexer SHALL record the default as the node's
+property of that name when the entity leaves the field out. An authored value SHALL win.
+
+#### Scenario: A kind default is queryable
+
+- **GIVEN** `artifact.strength` with `default: documented` and an artifact without `strength`
+- **WHEN** the vault is indexed
+- **THEN** `query(where={"strength": "documented"})` returns it
+
+### Requirement: The graph stores no basis
+
+The indexer SHALL NOT compute or store a `basis` property. How well a claim is backed is
+worked out by its reader from the `strength` of each entity its `evidence` edges reach.
+
+#### Scenario: A statement node has no basis
+
+- **GIVEN** a statement with documented evidence
+- **WHEN** the vault is indexed
+- **THEN** the statement node has no `basis` property
+
+### Requirement: Upgrading the graph re-derives every entity once
+
+The graph schema step introduced with this change SHALL make the next index pass re-derive every
+entity, so edges under old names and stored `basis` properties do not survive the upgrade.
+
+#### Scenario: Old edge names are gone after upgrade
+
+- **GIVEN** a graph index holding `has_statement` and `supported_by` edges
+- **WHEN** the store opens at the new schema version and the vault is indexed incrementally
+- **THEN** no `has_statement` or `supported_by` edge remains
+
+### Requirement: What a reference binds to follows the graph as it is now
+
+A written reference SHALL be bound exactly when its key has one match among the kinds its
+field accepts, in the graph as it is now. When a node is created, deleted, or changes what it
+answers to (its `type/id`, id, title, aliases or legal name), every reference bound to it or
+naming one of its old or new keys SHALL be re-evaluated in the same indexing pass. No edge SHALL
+name a node that does not exist. Incremental indexing SHALL produce the same edges as a full
+rebuild.
+
+#### Scenario: Deleting a target makes its links wait
+
+- **GIVEN** a note whose body says `[[Acme]]`, bound to company Acme
+- **WHEN** Acme's file is deleted and the change is indexed
+- **THEN** the mention waits with no target, as a rebuild would leave it
+
+#### Scenario: A namesake makes a bound link ambiguous
+
+- **GIVEN** a note whose `[[Acme]]` is bound to company Acme
+- **WHEN** a person titled Acme is created
+- **THEN** the mention waits with no target, as a rebuild would leave it
+
+#### Scenario: An alias binds and unbinds with its entity
+
+- **GIVEN** a note whose `[[Acme Co]]` waits
+- **WHEN** company Acme gains the alias `Acme Co`, and later loses it
+- **THEN** the mention binds to Acme, and later waits again
+
+### Requirement: A link field binds only among the kinds it accepts
+
+A reference in a field declared `link[<kind>]` (or a relation naming a type) SHALL resolve only
+among entities of that kind. A body mention, an undeclared field and `link[any]` SHALL resolve
+among every kind.
+
+#### Scenario: Same name, two fields, two targets
+
+- **GIVEN** a company and a person both titled Acme, and a note with `employer: ["[[Acme]]"]`
+  (`link[company]`) and `manager: "[[Acme]]"` (`link[person]`)
+- **WHEN** the vault is indexed
+- **THEN** `employer` binds the company and `manager` binds the person
+- **AND** a body `[[Acme]]` waits, ambiguous
+
+### Requirement: A linked pair is reported once
+
+The edge store SHALL keep one row per `(source, edge_type, key)`: the same name written twice is
+one row, and two spellings of one target (`[[Acme]]`, `[[Acme Co]]`) are two rows.
+`graph.backlinks`, `graph.walk` and node queries SHALL report a linked pair once.
+
+#### Scenario: Two spellings, one backlink
+
+- **GIVEN** a note that writes `[[Acme]]`, `[[Acme Co]]` (an alias) and `[[Acme]]` again
+- **WHEN** Acme's backlinks are listed
+- **THEN** the note appears once

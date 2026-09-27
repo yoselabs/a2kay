@@ -92,3 +92,67 @@ the setting that decides whether it runs.
 - **WHEN** it describes the git-ready files it writes
 - **THEN** it states that synchronization is a separate opt-in path that does run git, and
   names the environment variable that enables it
+
+### Requirement: Entrypoints are a layer of their own
+
+The import contract SHALL declare an entrypoint layer above the composition root, holding
+every module that starts a2kay or drives its verbs from outside: the server, the command
+line, the job subprocess and its context, the MCP surface, the desktop supervisor and menu
+bar, and the bundled job files. No module below it SHALL import one of them. The transport
+primitives those entrypoints and the job spoke client share SHALL be a layer below
+services, beside the wire models. The contract SHALL hold with no ignored imports.
+
+#### Scenario: A service cannot reach an entrypoint
+
+- **GIVEN** the import contracts
+- **WHEN** a module under `a2kay.services` imports `a2kay.jobsdk`
+- **THEN** the architecture check fails
+
+#### Scenario: The contract names no exceptions
+
+- **GIVEN** the stack contract in `pyproject.toml`
+- **WHEN** it is read
+- **THEN** it has no `ignore_imports`
+
+### Requirement: Core model and storage adapters are import contracts
+
+The import contracts SHALL forbid the core model modules (addresses, kinds, field types,
+the entity and document values, errors) from importing core file I/O, layout, or runtime
+modules, and SHALL forbid the storage adapters (graph store, audit store) from importing
+any other service except their own schema module. Every module a contract names SHALL
+exist.
+
+#### Scenario: The model reaching into file I/O fails the gate
+
+- **GIVEN** `core/entity.py`
+- **WHEN** it imports `a2kay.core.frontmatter_io`
+- **THEN** `lint-imports` reports the contract broken
+
+#### Scenario: A renamed module does not leave a contract holding vacuously
+
+- **WHEN** a contract names a module that does not exist
+- **THEN** the layer-contract tests fail naming it
+
+### Requirement: Operator work runs in services
+
+An operator verb's work — reading or writing vault files, running git, computing a result
+from the vault — SHALL be callable as a service without its router. The router SHALL only
+translate arguments and results, publish change events, and audit. A service SHALL return
+the wire model when its result has the same fields, rather than a copy of it.
+
+#### Scenario: The baseline is seeded without the admin router
+
+- **GIVEN** a vault with one file whose frontmatter does not parse
+- **WHEN** `ValidationService.seed_baseline` runs over it
+- **THEN** the baseline file maps that file to `frontmatter_parse`
+
+#### Scenario: Link names are re-synced without the admin router
+
+- **GIVEN** a note linking `[[project/199|Old Name]]` to a project titled "Acme Rollout"
+- **WHEN** `link_names.resync_link_names` runs
+- **THEN** the note reads `[[project/199|Acme Rollout]]` and the note is reported changed
+
+#### Scenario: Sync answers in the wire model
+
+- **WHEN** `sync.synchronize` runs with sync mode `off`
+- **THEN** it returns a `SyncResult` marked disabled

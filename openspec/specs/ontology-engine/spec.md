@@ -273,54 +273,6 @@ The system SHALL allow a `FieldSpec` of type `object` or `list[object]` to decla
 - **WHEN** the type is described
 - **THEN** the `title` field has no nested `fields`
 
-### Requirement: Kinds opt into the canonical statements field
-
-The system SHALL define a single canonical `statements` field — `type: list[object]` with sub-fields `content` (`string`, required), `link` (`string`, optional), `evidence` (`list[string]`, optional), `attributed_to` (`string`, optional) — in code, once. `attributed_to` is a link to the person/company/call entity that said or produced the claim (attribution), distinct from `evidence` (documents/artifacts that corroborate the claim, feeding the strength/basis ladder). An `EntityType` MAY set `supports_statements: true`; when it does, the canonical `statements` field is injected into the kind's fields at load and register time (so it validates and is `describe`d like any field), UNLESS the kind already declares its own `statements` field (then the declared one wins, no double injection). A kind without the flag is unchanged and has no `statements` field. The injected field is optional, so an entity that sets no `statements` raises no finding; `attributed_to` is likewise optional within each statement entry.
-
-#### Scenario: Opted-in kind gains a validatable statements field
-
-- **GIVEN** a kind `company` with `supports_statements: true`
-- **WHEN** its schema is loaded and `describe`d
-- **THEN** it has a `statements` field of type `list[object]` whose sub-field `content` is required
-- **AND** an entity setting `statements: [{content: "Robin's employer", link: "[[Robin]]"}]` validates clean
-- **AND** an entity setting `statements: [{link: "[[x]]"}]` (no `content`) emits a `type_coerce` finding
-
-#### Scenario: Kind without the flag has no statements field
-
-- **GIVEN** a kind `note` without `supports_statements`
-- **WHEN** its schema is loaded
-- **THEN** it has no `statements` field and an entity without statements validates clean
-
-#### Scenario: A statement records attribution separately from evidence
-
-- **GIVEN** a kind with `supports_statements: true`
-- **WHEN** an entity sets `statements: [{content: "FastMCP 3.x ships typed errors", attributed_to: "[[person/12|Alex]]", evidence: ["[[artifact/7|call-transcript]]"]}]`
-- **THEN** it validates clean
-- **AND** `attributed_to` and `evidence` are both present on the same statement entry without conflict, one denoting who said it and the other what corroborates it
-
-### Requirement: The statements convention round-trips as a flag, not a block
-
-The system SHALL persist `supports_statements: true` to a kind's yml and SHALL NOT re-serialize the injected `statements` field into that yml — the canonical nested shape lives only in code. Reloading the persisted yml re-injects the same field. The meta-schema accepts `supports_statements` as a boolean.
-
-#### Scenario: Dump writes the flag and omits the injected block
-
-- **GIVEN** a loaded kind with `supports_statements: true` (statements field injected)
-- **WHEN** the kind is persisted to yml
-- **THEN** the yml contains `supports_statements: true`
-- **AND** the yml contains no nested `statements` field definition
-
-#### Scenario: Round-trip preserves the effective field
-
-- **GIVEN** a kind persisted with `supports_statements: true`
-- **WHEN** it is reloaded
-- **THEN** the in-memory kind again has the injected `statements` field with `content` required
-
-#### Scenario: Meta-schema accepts the flag
-
-- **WHEN** a type definition declares `supports_statements: true`
-- **THEN** meta-schema validation passes
-- **AND** a non-boolean `supports_statements` is rejected
-
 ### Requirement: A type declares what its body is for
 
 An `EntityType` SHALL carry a `body` policy declaring the role of the markdown body for entities of that type: `optional` (default — a body may exist and nothing is asserted about it), `expected` (the body carries the type's content), or `none` (the type is fully described by its frontmatter, and a body is an authoring mistake).
@@ -348,3 +300,137 @@ Omitting `body` SHALL leave the type at `optional`, so every ontology written be
 - **GIVEN** a type declaring both `projection` and `body: expected`
 - **WHEN** its schema is loaded
 - **THEN** a schema error names the type and says the projection already determines its body
+
+### Requirement: A position placeholder needs a parent
+
+The meta-schema SHALL refuse a type whose `file_pattern` contains `{n}` but not
+`{parent_path}`, with reason `ordinal_without_parent`. A position is counted inside a
+parent's folder; a pattern with no parent has nothing to count within.
+
+#### Scenario: A top-level numbered pattern is refused
+
+- **GIVEN** a type definition with `file_pattern="Decisions/{n:04}-{slug}.md"`
+- **WHEN** it is registered
+- **THEN** registration fails with reason `ordinal_without_parent`
+
+### Requirement: Core kinds are always registered
+
+A kind the engine itself depends on SHALL be a core kind: its definition SHALL ship with
+the package and SHALL be registered on every vault, whatever pack was installed. A vault MAY
+override a core kind's definition, and the vault's definition SHALL win. `delete_type` SHALL
+refuse a core kind with reason `core_kind`. `profile` SHALL be a core kind.
+
+#### Scenario: A vault installed with no pack still has a profile kind
+
+- **GIVEN** a vault initialized with `pack="none"`
+- **WHEN** its ontology is loaded
+- **THEN** `profile` is registered
+
+#### Scenario: A core kind cannot be deleted
+
+- **GIVEN** any vault
+- **WHEN** `ontology.delete_type(type="profile")` is called
+- **THEN** it fails with reason `core_kind` and `profile` stays registered
+
+#### Scenario: A vault override wins
+
+- **GIVEN** a vault whose ontology defines `profile` at `Identity/me.md`
+- **WHEN** the ontology is loaded
+- **THEN** the kernel's location is `Identity/me.md`
+
+### Requirement: Fields declare links
+
+A field MAY declare `type: link[<kind>]`, `link[any]`, `list[link[<kind>]]` or `list[link[any]]`.
+Each value of such a field SHALL be a link from the entity to the named entity. `<kind>` restricts
+which kind the target may be; `any` accepts every kind. The field name is the link's name.
+
+#### Scenario: A link field is described with its target
+
+- **GIVEN** a kind `person` with a field `employer` of type `list[link[company]]`
+- **WHEN** the kind is described
+- **THEN** the `employer` field reports type `list[link[company]]`
+
+### Requirement: Inline kinds are stored inside their owner
+
+A kind MAY declare `storage: inline` and `key: <field>`. An inline kind SHALL have no
+`file_pattern`, SHALL NOT be creatable as an entity, and SHALL NOT appear among the vault's file
+kinds. A field of another kind MAY declare `type: list[<inline kind>]`; each item of that field
+is an instance of the inline kind. When the ontology loads, the owning field SHALL carry the
+inline kind's fields, so it validates and is described like a nested field. The owning kind's
+file SHALL keep only `type: list[<inline kind>]`.
+
+#### Scenario: An owning field validates against the inline kind
+
+- **GIVEN** the inline kind `statement` with required field `content`, and a kind `person` with
+  field `statements: list[statement]`
+- **WHEN** a person sets `statements: [{link: "[[acme]]"}]`
+- **THEN** a `type_coerce` finding names the missing `content`
+
+#### Scenario: The expansion is not written back
+
+- **GIVEN** a loaded kind with `statements: list[statement]`
+- **WHEN** the kind is persisted
+- **THEN** its file declares `statements` with `type: list[statement]` and no nested fields
+
+#### Scenario: An inline kind cannot be created
+
+- **WHEN** an agent creates an entity of type `statement`
+- **THEN** the create is refused as an unknown type
+
+### Requirement: statement is a core inline kind
+
+The system SHALL ship `statement` as a core kind (`storage: inline`, `key: content`) with fields
+`id` (string), `content` (string, required), `link` (`link[any]`), `evidence`
+(`list[link[any]]`) and `attributed_to` (`link[any]`). A vault MAY override it and SHALL NOT
+delete it.
+
+#### Scenario: Every vault has statement
+
+- **GIVEN** a vault installed with `pack="none"`
+- **WHEN** the ontology loads
+- **THEN** `statement` is an inline kind
+
+### Requirement: Enums may be ordered
+
+A field MAY declare `type: enum[a < b < c]`. Its values SHALL be exactly the listed ones, and the
+listed order (weakest first) SHALL be shown when the kind is described.
+
+#### Scenario: An ordered enum accepts its members only
+
+- **GIVEN** a field `strength: enum[asserted < corroborated < documented]`
+- **WHEN** an entity sets `strength: strong`
+- **THEN** a `type_coerce` finding is reported
+
+### Requirement: Fields may declare a default
+
+A field MAY declare `default: <value>`. The default SHALL be what the graph records for an entity
+that leaves the field out. It SHALL NOT be written into the entity's file.
+
+#### Scenario: A default is not authored
+
+- **GIVEN** `artifact.strength` with `default: documented`
+- **WHEN** an artifact is created without `strength`
+- **THEN** its file has no `strength` key
+
+### Requirement: The old claim keys are reported
+
+A type definition declaring `supports_statements` or `default_strength` SHALL receive a
+meta-schema finding naming the replacement: a `statements: list[statement]` field, or a field
+`default`.
+
+#### Scenario: supports_statements is reported
+
+- **WHEN** a type definition declares `supports_statements: true`
+- **THEN** the meta-schema finding names `statements: list[statement]`
+
+### Requirement: A hand-edited kind applies without restart
+
+While `serve` runs, a change to a kind definition file in the vault's ontology directory
+SHALL reload the ontology and re-index the vault. A reader SHALL see either the ontology
+before the reload or after it, never a partly loaded one.
+
+#### Scenario: A field added by hand is live
+
+- **GIVEN** `serve` running over a vault with kind `note`
+- **WHEN** a field `mood` is added to `note.yml` by hand
+- **THEN** within the watcher's debounce `note` has a `mood` field for every reader

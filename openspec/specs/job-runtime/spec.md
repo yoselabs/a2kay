@@ -4,6 +4,7 @@
 Jobs are single-file scripts with declared metadata, so discovery can read what a job is and when it wants to run without executing any of its code. The runner executes a trusted job as a subprocess under resource limits, handing it an in-process `ctx` for a2kay's own verbs; under `serve`, a loopback spawner runs jobs against the live server under a minted lease. `job_status` reports the outcome of a run.
 
 ## Requirements
+
 ### Requirement: Jobs are single-file scripts with declared metadata
 
 A job SHALL be a single Python file at `.a2kay/jobs/<name>.py` carrying a
@@ -220,3 +221,15 @@ other — and SHALL NOT take down the serve process or corrupt the vault.
 - **WHEN** it is dispatched
 - **THEN** the subprocess is spawned with the job's overridden limits rather than the defaults
 
+### Requirement: A job declares the kinds it needs
+
+A job's `__a2kay_job__` MAY list `kinds`. A job whose listed kinds are not all registered
+SHALL NOT be scheduled or dispatched by a trigger, `run_job` SHALL refuse it with reason
+`job_kinds_missing`, `admin.list_jobs` SHALL show the missing kinds, and `validate_vault`
+SHALL report it as `job_kinds_missing` at `info` severity.
+
+#### Scenario: A job whose kind is missing is skipped and reported
+
+- **GIVEN** a trusted job declaring `kinds: ["note"]` on a vault with no `note` kind
+- **WHEN** the scheduler ticks and the vault is validated
+- **THEN** the job does not run, and `validate_vault` reports `job_kinds_missing` naming `note`

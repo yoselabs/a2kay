@@ -4,23 +4,24 @@
 Statements that have no resolved evidence get candidate evidence proposed for them — matched graph-local first, then widened to search. A proposal is only ever a proposal: it never attaches evidence and never changes a statement's basis, it carries a reason, it survives reindex, and once dismissed it is never proposed again. Matching runs when evidence arrives with an interval backstop, and pending proposals are surfaced for triage, so the human decision stays a human decision.
 
 ## Requirements
+
 ### Requirement: Only statements with no resolved evidence are candidates
 
 The system SHALL treat a statement as **open** — and therefore a candidate for evidence
-matching — only when its derived `basis` is `asserted`, meaning no linked evidence
-resolved. A statement that already carries resolved evidence SHALL NOT be proposed
-against, because `basis` is best-evidence-wins and further evidence at the same or a lower
-strength tier changes nothing.
+matching — only when none of its `evidence` edges is bound to an entity whose `strength` is
+above `asserted`. A statement that already carries such evidence SHALL NOT be proposed against:
+the strongest evidence decides how well a claim is backed, so more evidence changes nothing the
+queue exists for.
 
 #### Scenario: A statement with no evidence is open
 
-- **GIVEN** a statement whose derived `basis` is `asserted`
+- **GIVEN** a statement with no `evidence`
 - **WHEN** open statements are collected
 - **THEN** it is included
 
 #### Scenario: A statement that already has evidence is not open
 
-- **GIVEN** a statement whose `evidence` resolved and whose derived `basis` is `documented`
+- **GIVEN** a statement whose `evidence` is bound to an artifact with strength `documented`
 - **WHEN** open statements are collected
 - **THEN** it is excluded
 
@@ -67,10 +68,9 @@ entity SHALL be capped.
 
 ### Requirement: A proposal never attaches evidence or changes basis
 
-The system SHALL persist a match as a **proposal** only. It SHALL NOT write the
-statement's `evidence` list, and SHALL NOT alter any statement's derived `basis`, at any
-score. Silent promotion from `asserted` to a stronger tier on a fuzzy match is precisely
-what the derived-basis model exists to prevent.
+The system SHALL persist a match as a **proposal** only. It SHALL NOT write the statement's
+`evidence` list, at any score. Silently treating a fuzzy match as evidence is what the proposal
+queue exists to prevent.
 
 #### Scenario: Matching leaves the vault untouched
 
@@ -78,7 +78,7 @@ what the derived-basis model exists to prevent.
 - **WHEN** matching runs
 - **THEN** a proposal is persisted
 - **AND** the subject entity's `statements` frontmatter is unchanged
-- **AND** the statement's derived `basis` is still `asserted`
+- **AND** the statement is still open
 
 ### Requirement: Proposals carry a reason and survive reindex
 
@@ -185,4 +185,3 @@ when nothing is pending.
 - **WHEN** `graph.validate_vault` runs
 - **THEN** the report contains a finding for it at `info` severity
 - **AND** the report's summary counts it
-
