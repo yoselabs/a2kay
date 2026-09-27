@@ -16,10 +16,10 @@ from typing import TYPE_CHECKING
 import httpx
 
 from a2kay.core.leases import LeaseRegistry
-from a2kay.mcp.spoke_auth import SPOKE_TOKEN_HEADER, LeaseTokenMiddleware
+from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER, LeaseTokenMiddleware
 
 if TYPE_CHECKING:
-    from a2kay.mcp.asgi import Receive, Scope, Send
+    from a2kay.transport.asgi import Receive, Scope, Send
 
 
 async def _ok_app(scope: Scope, receive: Receive, send: Send) -> None:

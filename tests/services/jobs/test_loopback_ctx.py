@@ -17,7 +17,7 @@ from a2kay.core.typed_errors import NoProviderError
 if TYPE_CHECKING:
     from a2kay.services.llm import LLMAdapter
 
-from a2kay.services.jobs.ctx import JobContext, LoopbackCtx
+from a2kay.jobsdk.ctx import JobContext, LoopbackCtx
 from a2kay.wire.models import CreateResult, EntityRead
 
 

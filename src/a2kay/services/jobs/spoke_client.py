@@ -2,8 +2,8 @@
 
 A **synchronous** ``invoke(name, **kwargs)``
 facade (v0.1 jobs are sync) over an async ``fastmcp.Client`` speaking MCP over
-the internal loopback-TCP endpoint (:mod:`a2kay.mcp.endpoint`). Presents exactly
-the :class:`~a2kay.services.jobs.ctx.SpokeClient` Protocol :class:`LoopbackCtx`
+the internal loopback-TCP endpoint (:mod:`a2kay.transport.endpoint`). Presents exactly
+the :class:`~a2kay.jobsdk.ctx.SpokeClient` Protocol :class:`LoopbackCtx`
 depends on, so the transport swap is invisible behind the job ``ctx`` (Invariant
 A).
 
@@ -29,8 +29,8 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 
-from a2kay.mcp import endpoint as mcp_endpoint
-from a2kay.mcp.spoke_auth import SPOKE_TOKEN_HEADER
+from a2kay.transport import endpoint as mcp_endpoint
+from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
 
 if TYPE_CHECKING:
     from collections.abc import Coroutine

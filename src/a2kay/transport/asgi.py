@@ -1,7 +1,7 @@
 """The four ASGI type aliases a2kay's middlewares are written against.
 
-Both a2kay middlewares — the agent-surface token gate (:mod:`a2kay.owner.token`) and
-the spoke's lease gate (:mod:`a2kay.mcp.spoke_auth`) — declared these privately and
+Both a2kay middlewares — the agent-surface token gate (:mod:`a2kay.transport.server_token`) and
+the spoke's lease gate (:mod:`a2kay.transport.spoke_auth`) — declared these privately and
 identically, and their tests declared a third, looser spelling that happened to pass.
 One definition: the middlewares agree by construction, and a test double is checked
 against the same shape the real app is.

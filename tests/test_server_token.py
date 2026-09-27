@@ -13,7 +13,7 @@ import json
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core.layout import VaultLayout
-from a2kay.owner.token import SERVER_TOKEN_HEADER, ServerTokenMiddleware, resolve_server_token
+from a2kay.transport.server_token import SERVER_TOKEN_HEADER, ServerTokenMiddleware, resolve_server_token
 
 if TYPE_CHECKING:
     from collections.abc import MutableMapping

@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from a2kay.core.leases import LeaseRegistry
-    from a2kay.mcp.asgi import ASGIApp, Receive, Scope, Send
+    from a2kay.transport.asgi import ASGIApp, Receive, Scope, Send
 
 # The per-instance spoke token header.
 SPOKE_TOKEN_HEADER = "X-A2kay-Token"  # noqa: S105 — the header's NAME, not a secret

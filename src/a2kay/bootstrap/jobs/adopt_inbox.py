@@ -46,7 +46,7 @@ from a2kay.services.files.attachments import (
 from a2kay.services.files.dropped import DROPPED_KIND
 
 if TYPE_CHECKING:
-    from a2kay.services.jobs.ctx import JobCtx
+    from a2kay.jobsdk import JobCtx
 
 
 __a2kay_job__: dict[str, Any] = {

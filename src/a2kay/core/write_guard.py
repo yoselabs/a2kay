@@ -79,7 +79,7 @@ def serialized_write(func: Callable[_P, Coroutine[Any, Any, _R]]) -> Callable[_P
     Typed over ``Coroutine``, not ``Awaitable``. The wrapper is an ``async def``, so a
     coroutine is what it really returns, and the looser annotation was lossy in the one
     direction that matters: ``asyncio.run`` accepts only a coroutine, so every caller
-    driving a decorated verb — the whole test suite, and ``jobs.ctx`` — had to cast the
+    driving a decorated verb — the whole test suite, and ``jobsdk.ctx`` — had to cast the
     truth back in.
     """
 

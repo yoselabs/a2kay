@@ -82,7 +82,7 @@ class LeaseRegistry:
 
         Compared with :func:`secrets.compare_digest`, not ``dict.get``. Same secret and
         same threat model as the agent-surface token, which already compared this way
-        (``owner/token.py``) — one mechanism answering a question two ways is the drift
+        (``transport/server_token.py``) — one mechanism answering a question two ways is the drift
         this closes. A dict lookup short-circuits on the first differing byte, so its
         timing leaks a prefix; the scan is over a handful of live leases (one per running
         job), so constant-time costs nothing that matters here.

@@ -74,13 +74,20 @@ def _allowlist() -> set[str]:
 def test_the_stack_is_declared() -> None:
     contract = _contract("the stack")
     assert contract["type"] == "layers"
-    assert contract["layers"] == [
+    assert contract["layers"][1:] == [
         "a2kay.app",
         "a2kay.routers",
         "a2kay.services",
-        "a2kay.wire",
+        "a2kay.wire | a2kay.transport",
         "a2kay.core",
     ]
+    entrypoints = set(contract["layers"][0].split(" : "))
+    assert {"a2kay.serve", "a2kay.cli", "a2kay.jobsdk", "a2kay.mcp", "a2kay.owner"} <= entrypoints
+
+
+def test_the_stack_names_no_exceptions() -> None:
+    """Every crossing the stack used to name is gone (architecture review candidate 3)."""
+    assert "ignore_imports" not in _contract("the stack")
 
 
 def test_allowlist_has_no_stale_entry() -> None:

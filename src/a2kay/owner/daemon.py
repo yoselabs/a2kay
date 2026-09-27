@@ -261,7 +261,7 @@ class OwnerDaemon:
 
     def token(self) -> str:
         """This instance's stable agent token — the menu-bar "Copy token" action."""
-        from a2kay.owner.token import resolve_server_token  # noqa: PLC0415
+        from a2kay.transport.server_token import resolve_server_token  # noqa: PLC0415
 
         return resolve_server_token(self._layout())
 
@@ -352,9 +352,9 @@ class OwnerDaemon:
     def _default_probe(self) -> Health:
         import asyncio  # noqa: PLC0415
 
-        from a2kay.mcp.endpoint import MCP_PATH, connect  # noqa: PLC0415
-        from a2kay.owner.token import SERVER_TOKEN_HEADER, resolve_server_token  # noqa: PLC0415
-        from a2kay.owner.version import ServerVersionSkewError, build_identity, check_attach_version  # noqa: PLC0415
+        from a2kay.transport.endpoint import MCP_PATH, connect  # noqa: PLC0415
+        from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token  # noqa: PLC0415
+        from a2kay.transport.version import ServerVersionSkewError, build_identity, check_attach_version  # noqa: PLC0415
 
         url = f"http://{self.host}:{self.port}{MCP_PATH}"
         token = resolve_server_token(self._layout())

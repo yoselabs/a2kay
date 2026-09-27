@@ -20,7 +20,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from a2kay.services.jobs.ctx import JobCtx
+    from a2kay.jobsdk import JobCtx
 
 
 __a2kay_job__ = {

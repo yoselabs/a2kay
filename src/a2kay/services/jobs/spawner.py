@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from a2kay.services.jobs.protocol import SPOKE_TOKEN_ENV, SPOKE_URL_ENV
 from a2kay.services.jobs.runner import _child_env, execute_job_subprocess, resolve_trusted_record
 
 if TYPE_CHECKING:
@@ -55,7 +56,7 @@ class JobSpawner:
         try:
             env = _child_env(
                 self._layout,
-                {"A2KAY_SPOKE_URL": spoke_url, "A2KAY_SPOKE_TOKEN": token},
+                {SPOKE_URL_ENV: spoke_url, SPOKE_TOKEN_ENV: token},
             )
             return execute_job_subprocess(record, name, env, args=args)
         finally:

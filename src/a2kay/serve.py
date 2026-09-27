@@ -15,7 +15,7 @@ Two serve-time concerns are handled here:
 The **internal spoke** is co-resident here (sunset): when ``enable_spoke`` is
 set, the serve lifespan binds a2kay's own internal FastMCP server
 (:func:`~a2kay.mcp.server.build_internal_server`, the wider ``api`` surface)
-over a loopback-TCP port via :mod:`a2kay.mcp.endpoint`, gated by the lease-token
+over a loopback-TCP port via :mod:`a2kay.transport.endpoint`, gated by the lease-token
 middleware, and hands that URL to the job scheduler so spawned loopback jobs
 funnel back through the one single-writer core.
 """
@@ -30,14 +30,14 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, override
 
 from a2kay.app import _INTRO_PITCH, build_components
-from a2kay.mcp.endpoint import MCP_PATH, serve_mcp
 from a2kay.mcp.resources import register_entity_resources
 from a2kay.mcp.server import build_internal_server, fastmcp_server_from_components
-from a2kay.mcp.spoke_auth import LeaseTokenMiddleware
-from a2kay.owner.token import ServerTokenMiddleware, resolve_server_token
 from a2kay.services.evidence_verification_service import make_evidence_matcher_service
 from a2kay.services.jobs.scheduler import make_job_trigger_service
 from a2kay.services.watcher import make_fs_watcher_service
+from a2kay.transport.endpoint import MCP_PATH, serve_mcp
+from a2kay.transport.server_token import ServerTokenMiddleware, resolve_server_token
+from a2kay.transport.spoke_auth import LeaseTokenMiddleware
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator

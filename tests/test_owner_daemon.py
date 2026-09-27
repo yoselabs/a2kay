@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 from a2kay.core.layout import VaultLayout
 from a2kay.owner.daemon import DaemonState, Health, OwnerDaemon, _rotate_log
-from a2kay.owner.token import resolve_server_token
+from a2kay.transport.server_token import resolve_server_token
 
 if TYPE_CHECKING:
     from collections.abc import Callable

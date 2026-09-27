@@ -12,7 +12,7 @@ from __future__ import annotations
 import io
 from typing import TYPE_CHECKING, Any
 
-from a2kay import jobsdk
+from a2kay.jobsdk import main as jobsdk
 
 if TYPE_CHECKING:
     from pathlib import Path

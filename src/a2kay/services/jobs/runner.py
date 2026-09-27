@@ -23,9 +23,9 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core.typed_errors import JobError, TrustRequiredError, ValidationError
-from a2kay.jobsdk import RESULT_MARKER
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.manifest import JobRecord, discover, missing_kinds
+from a2kay.services.jobs.protocol import RESULT_MARKER
 from a2kay.services.jobs.trust import TrustStore
 
 if TYPE_CHECKING:

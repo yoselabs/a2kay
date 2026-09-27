@@ -17,9 +17,9 @@ from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
 from a2kay.app import build_components
-from a2kay.mcp.endpoint import MCP_PATH, serve_mcp
-from a2kay.owner.version import ServerVersionSkewError, build_identity, check_attach_version
 from a2kay.serve import build_serve_server
+from a2kay.transport.endpoint import MCP_PATH, serve_mcp
+from a2kay.transport.version import ServerVersionSkewError, build_identity, check_attach_version
 
 if TYPE_CHECKING:
     from pathlib import Path

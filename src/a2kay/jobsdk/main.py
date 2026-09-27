@@ -22,14 +22,8 @@ import traceback
 from pathlib import Path
 from typing import Any
 
-from a2kay.services.jobs.ctx import JobContext, LoopbackCtx
-
-RESULT_MARKER = "__A2KAY_JOB_RESULT__"
-
-# Env vars the in-serve spawner sets to route a job back over the spoke. Their
-# presence selects LoopbackCtx (no store open) over the in-process DirectCtx.
-_SPOKE_URL_ENV = "A2KAY_SPOKE_URL"
-_SPOKE_TOKEN_ENV = "A2KAY_SPOKE_TOKEN"  # noqa: S105 — the env var's NAME, not a secret
+from a2kay.jobsdk.ctx import JobContext, LoopbackCtx
+from a2kay.services.jobs.protocol import RESULT_MARKER, SPOKE_TOKEN_ENV, SPOKE_URL_ENV
 
 
 def _load_job_module(path: Path) -> Any:
@@ -97,7 +91,7 @@ def _resolve_llm(registry_path: Path, needs: list[str]) -> Any:
 
 def _build_direct_ctx(meta: dict[str, Any], *, instance: str, vault_root: Path, config_root: Path | None) -> JobContext:
     """In-process ctx — opens the stores read-write (standalone ``admin run_job``)."""
-    from a2kay.app import build_components  # noqa: PLC0415 — lazy: avoids the app→jobs→jobsdk import cycle
+    from a2kay.app import build_components  # noqa: PLC0415 — lazy: only the in-process path builds the app
 
     components = build_components(instance, vault_root, config_root)
     llm = _resolve_llm(components.layout.registry_path, meta.get("needs") or [])
@@ -121,7 +115,7 @@ def _build_loopback_ctx(meta: dict[str, Any], *, instance: str, vault_root: Path
     # the registry path from a cheap layout — NOT build_components, so no DB opens.
     layout = VaultLayout.resolve(instance, vault_root, config_root)
     llm = _resolve_llm(layout.registry_path, meta.get("needs") or [])
-    spoke = SpokeClient(os.environ[_SPOKE_URL_ENV], os.environ[_SPOKE_TOKEN_ENV])
+    spoke = SpokeClient(os.environ[SPOKE_URL_ENV], os.environ[SPOKE_TOKEN_ENV])
     return LoopbackCtx(spoke=spoke, llm=llm), spoke
 
 
@@ -148,7 +142,7 @@ def run_job_file(job_path: Path, *, instance: str, vault_root: Path, config_root
     def _invoke_run(ctx: Any) -> Any:
         return run_fn(ctx, args if args is not None else {}) if wants_args else run_fn(ctx)
 
-    loopback = _SPOKE_URL_ENV in os.environ and _SPOKE_TOKEN_ENV in os.environ
+    loopback = SPOKE_URL_ENV in os.environ and SPOKE_TOKEN_ENV in os.environ
     if loopback:
         ctx, spoke = _build_loopback_ctx(meta, instance=instance, vault_root=vault_root, config_root=config_root)
         try:
@@ -178,7 +172,3 @@ def main(argv: list[str] | None = None) -> int:
 
     _emit(payload)
     return 0 if payload.get("status") == "success" else 1
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

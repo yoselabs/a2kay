@@ -17,13 +17,13 @@ from typing import TYPE_CHECKING, Any
 
 from a2kay.bootstrap.jobs import adopt_inbox
 from a2kay.core import frontmatter_io
+from a2kay.jobsdk.ctx import JobContext
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
 from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES
 from a2kay.services.files.dropped import unlinked_drops
-from a2kay.services.jobs.ctx import JobContext
 from a2kay.services.validation import ValidationService
 from tests.conftest import build_vault
 

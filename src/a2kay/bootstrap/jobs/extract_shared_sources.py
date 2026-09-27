@@ -42,7 +42,7 @@ from typing import TYPE_CHECKING, Any
 from a2kay.services.bibliography import collect_citations, shared_citations, to_frontmatter
 
 if TYPE_CHECKING:
-    from a2kay.services.jobs.ctx import JobCtx
+    from a2kay.jobsdk import JobCtx
 
 __a2kay_job__: dict[str, Any] = {
     "name": "extract-shared-sources",

@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING, Any
 
 import a2kay.app as app_mod
 import a2kay.services.jobs.spoke_client as spoke_client_mod
-from a2kay import jobsdk
-from a2kay.services.jobs.ctx import JobContext, LoopbackCtx
+from a2kay.jobsdk import main as jobsdk
+from a2kay.jobsdk.ctx import JobContext, LoopbackCtx
 
 if TYPE_CHECKING:
     from pathlib import Path

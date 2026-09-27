@@ -1,11 +1,12 @@
-"""MCP plumbing — a2kay's wired routers, served as an MCP server.
+"""The MCP surface — a2kay's wired routers, served as an MCP server. An entrypoint.
 
 - :mod:`~a2kay.mcp.server` — composes :class:`a2kay.app.Components` onto a plain
   ``fastmcp.FastMCP``, plus the internal spoke server.
-- :mod:`~a2kay.mcp.endpoint` — where the endpoint lives (loopback TCP + token), how to
-  serve one and how to reach one.
 - :mod:`~a2kay.mcp.resources` — entities as readable ``kay://entity/...`` MCP resources.
-- :mod:`~a2kay.mcp.spoke_auth` — the lease-token gate on the internal spoke.
+
+Where the endpoint lives and how it is reached (``endpoint``), and the lease-token gate on
+the internal spoke (``spoke_auth``), are transport — :mod:`a2kay.transport` — because the
+job spoke client, a service, needs them too and must not import an entrypoint.
 
 Deliberately NOT here: ``a2kay.verb_derivation``, which reads the three fields off a
 router's ``tools`` for the CLI surface as much as this one — it belongs to no single

@@ -61,7 +61,7 @@ def _run_token() -> None:
     from pathlib import Path  # noqa: PLC0415
 
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
-    from a2kay.owner.token import resolve_server_token  # noqa: PLC0415
+    from a2kay.transport.server_token import resolve_server_token  # noqa: PLC0415
 
     print(resolve_server_token(VaultLayout.resolve("default", Path.cwd())))
 
@@ -103,9 +103,9 @@ def _run_status(argv: list[str]) -> None:
     from pathlib import Path  # noqa: PLC0415
 
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
-    from a2kay.mcp.endpoint import connect  # noqa: PLC0415
-    from a2kay.owner.token import SERVER_TOKEN_HEADER, resolve_server_token  # noqa: PLC0415
-    from a2kay.owner.version import ServerVersionSkewError, build_identity, check_attach_version  # noqa: PLC0415
+    from a2kay.transport.endpoint import connect  # noqa: PLC0415
+    from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token  # noqa: PLC0415
+    from a2kay.transport.version import ServerVersionSkewError, build_identity, check_attach_version  # noqa: PLC0415
 
     parser = argparse.ArgumentParser(prog="a2kay status", add_help=False)
     parser.add_argument("--host", default="127.0.0.1")

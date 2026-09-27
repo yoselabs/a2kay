@@ -7,14 +7,11 @@ here exists to make that one process reliable and addressable:
   decides ``up``/``down``/``skewed``.
 - :mod:`~a2kay.owner.login_item` — the macOS LaunchAgent that keeps the supervisor alive
   across login and reboot. The two layers compose: launchd → supervisor → serve child.
-- :mod:`~a2kay.owner.token` — the bearer token gating the agent surface, since loopback
-  TCP is reachable by any same-host process.
-- :mod:`~a2kay.owner.version` — the orderable build identity and the attach-time
-  version-skew handshake, because the server can outlive a ``git pull``.
 - :mod:`~a2kay.owner.attach_recipe` — the ``.mcp.json`` entry a client needs, minted in
   one place rather than hand-edited.
 
-These were five top-level modules whose only shared marker was the ``owner bridge §N``
-note in each docstring (a2kay-641.8). How the endpoint is served and reached is
-:mod:`a2kay.mcp`; this is who owns it.
+An entrypoint: the desktop supervisor, above the composition root. The pieces ``serve``
+and the MCP surface also need — the bearer token gating the agent surface, and the build
+identity with its version-skew handshake — are transport, in :mod:`a2kay.transport`
+(``server_token``, ``version``), so ``serve`` never imports the supervisor for them.
 """

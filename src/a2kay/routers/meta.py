@@ -12,10 +12,9 @@ This is the 5th top-level router (≤6 cap from spike S5).
 
 from __future__ import annotations
 
-from importlib.metadata import PackageNotFoundError
-from importlib.metadata import version as _pkg_version
 from typing import TYPE_CHECKING
 
+import a2kay
 from a2kay.core import frontmatter_io, version
 from a2kay.core.frontmatter_io import Document
 from a2kay.core.write_guard import serialized_write
@@ -54,19 +53,6 @@ _CLI: tuple[str, ...] = ("cli",)
 # context overlay over the internal spoke (only LISTED-on-api verbs are mounted
 # there — no hidden-route mode yet).
 _SPOKE: tuple[str, ...] = ("cli", "api")
-
-
-def _a2kay_version() -> str:
-    """a2kay's package version for the feedback envelope, read from installed metadata.
-
-    Via ``importlib.metadata`` rather than ``a2kay.__version__`` on purpose: importing
-    the package root would pull in ``a2kay.app`` (it re-exports ``build_components``),
-    which the spine-isolation contract forbids a router from importing.
-    """
-    try:
-        return _pkg_version("a2kay")
-    except PackageNotFoundError:
-        return "0.0.0+unknown"
 
 
 class MetaRouter(verb.Router):
@@ -216,7 +202,7 @@ class MetaRouter(verb.Router):
             suggestion=suggestion,
             kind=kind,
             instance=self._layout.instance,
-            a2kay_version=_a2kay_version(),
+            a2kay_version=a2kay.__version__,
         )
         return FeedbackResult(path=record.path, kind=record.kind, ts=record.ts, source_tool=record.source_tool)
 

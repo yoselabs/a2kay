@@ -468,29 +468,24 @@ root_package = "a2kay"
 # service modules reached UP into the router package to get). That file is now
 # `a2kay.wire`, a layer of its own below `services`, which is what lets a service name
 # a verb's return type without depending on verbs.
-name = "the stack: app > routers > services > wire > core"
+name = "the stack: entrypoints > app > routers > services > wire | transport > core"
 type = "layers"
+# Entrypoints (architecture review candidate 3): every module that starts a2kay or drives
+# its verbs from outside — the server, the CLI, the job subprocess and the job context it
+# hands a job, the MCP surface, the desktop supervisor and menu bar, the bundled job
+# files. They may import each other (`:`); nothing below may import any of them. This is
+# what used to need three named exceptions: the job context sat under the routers it
+# wraps, `jobsdk` reached up into `app`, and the runner imported `jobsdk` for one string.
+#
+# `wire` and `transport` are independent siblings (`|`): the verbs' return types, and how
+# processes talk (ASGI types, the MCP endpoint, spoke and server auth, version identity).
 layers = [
+    "a2kay.serve : a2kay.__main__ : a2kay.cli : a2kay.jobsdk : a2kay.mcp : a2kay.owner : a2kay.menubar : a2kay.bootstrap.jobs",
     "a2kay.app",
     "a2kay.routers",
     "a2kay.services",
-    "a2kay.wire",
+    "a2kay.wire | a2kay.transport",
     "a2kay.core",
-]
-# Two edges survive, each named rather than silently allowed:
-#
-#  1.   `jobs.ctx` holds router CLASSES under `TYPE_CHECKING`. It is a facade over the
-#       verbs, sitting one package below the verbs it wraps. The honest fix is to move
-#       `services/jobs/ctx.py` above `routers`, which touches the job-facing surface —
-#       its own change. (The migration writer had the same edge until it moved to
-#       `cli/`, beside the other verb clients — ADR 0037's change.)
-#  2.   The jobsdk subprocess bridge (runner → jobsdk → app), already sanctioned by
-#       the spine-isolation contract below for the same reason.
-ignore_imports = [
-    "a2kay.services.jobs.ctx -> a2kay.routers.entity",
-    "a2kay.services.jobs.ctx -> a2kay.routers.graph",
-    "a2kay.services.jobs.ctx -> a2kay.routers.meta",
-    "a2kay.jobsdk -> a2kay.app",
 ]
 
 [[tool.importlinter.contracts]]
@@ -578,11 +573,6 @@ name = "spine isolation: core & routers never import the composition root (a2kay
 type = "forbidden"
 source_modules = ["a2kay.core", "a2kay.routers"]
 forbidden_modules = ["a2kay.app"]
-# The one sanctioned edge: jobsdk lazily imports build_components inside a function
-# to break the app→jobs→jobsdk cycle (PLC0415). Ignoring it keeps the DIRECT
-# invariant (no core/routers module imports the spine) enforceable without tripping
-# on the deliberate subprocess bridge that routers.admin reaches transitively.
-ignore_imports = ["a2kay.jobsdk -> a2kay.app"]
 
 [[tool.importlinter.contracts]]
 name = "substrate below the surface: core never imports routers"

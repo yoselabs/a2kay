@@ -70,7 +70,7 @@ class _A2kayLLMAdapter:
     ``LLMAdapter.complete(prompt) -> str`` with an async
     ``LLMProvider.complete(*, user, ...) -> Completion``. a2kay's job surface is
     deliberately synchronous (jobs are plain sync functions run in a subprocess;
-    :mod:`a2kay.services.jobs.ctx` already drives async routers with
+    :mod:`a2kay.jobsdk.ctx` already drives async routers with
     ``asyncio.run``), so the seam keeps the sync ``complete(prompt) -> str`` shape
     every job and stub relies on and drives the coroutine here — the same
     convention, one layer down.

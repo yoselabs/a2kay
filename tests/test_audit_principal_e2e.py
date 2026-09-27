@@ -22,8 +22,8 @@ from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
 from a2kay.app import build_components
-from a2kay.mcp.endpoint import MCP_PATH, serve_mcp
 from a2kay.serve import build_serve_server
+from a2kay.transport.endpoint import MCP_PATH, serve_mcp
 
 if TYPE_CHECKING:
     from pathlib import Path

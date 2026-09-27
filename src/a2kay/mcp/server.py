@@ -140,7 +140,7 @@ def _a2kay_version() -> str:
     major-version check reads only the leading ``{version}``, so it is unaffected.
     Local import to avoid an import-time cycle.
     """
-    from a2kay.owner.version import build_identity  # noqa: PLC0415
+    from a2kay.transport.version import build_identity  # noqa: PLC0415
 
     return build_identity()
 
@@ -154,7 +154,7 @@ def build_internal_server(c: Components) -> FastMCP:
     ``graph_*``), not just the agent-facing twelve. It shares ``c``'s router
     instances and store handles, so a job's writes funnel back through the one
     single-writer core — no second DB open. Served over a Unix socket by
-    :mod:`a2kay.mcp.endpoint` inside the serve lifespan (sunset).
+    :mod:`a2kay.transport.endpoint` inside the serve lifespan (sunset).
 
     No connect-time instructions and no a2kay service-lifespan: this server is
     not agent-facing, and its serve lifecycle is owned by ``serve.py`` (which

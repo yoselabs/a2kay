@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING, Any, cast
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from a2kay.services.jobs.ctx import JobCtx
+    from a2kay.jobsdk import JobCtx
 
 
 __a2kay_job__ = {
