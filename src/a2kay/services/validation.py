@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import io
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
@@ -34,7 +35,7 @@ from a2kay.core.vault_placement import infer_shape
 from a2kay.services.files.identity import type_of
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Iterable, Sequence
     from pathlib import Path
 
     from jsonschema.protocols import Validator
@@ -116,10 +117,6 @@ GATE_BLOCK: frozenset[CheckName] = frozenset()
 _YAML = YAML(typ="rt")
 _YAML.preserve_quotes = True
 _YAML.indent(mapping=2, sequence=4, offset=2)
-
-# The ratchet baseline lives inside the vault's portable config dir (D-2), so it
-# git-versions and travels with the vault.
-BASELINE_RELPATH = ".a2kay/validation-baseline.yml"
 
 # The ratchet baseline maps a vault-relative path to the tuple of accepted,
 # pre-existing block-severity check names on that node (D-2).
@@ -467,47 +464,58 @@ def _aggregate_severity(*severities: Severity | None) -> Severity | None:
 # --- service ------------------------------------------------------------------
 
 
+class SchemaSource(Protocol):
+    """Where the kinds come from: the ontology store, read live."""
+
+    @property
+    def schemas(self) -> dict[str, EntityType]: ...
+
+
 class ValidationService:
-    """Single-instance validator. Wire via ``app.provide(ValidationService)``."""
+    """Single-instance validator over the ontology it is given.
+
+    ``schemas`` is either the ontology store — read on every call, so a kind registered,
+    changed, reloaded or deleted after construction is validated as it is now — or a
+    fixed mapping, for a caller that validates against a set it built itself. There is
+    no second copy to keep in step: a copy is what a `register` call forgot to update.
+    """
 
     def __init__(
         self,
-        schemas: dict[str, EntityType] | None = None,
+        schemas: SchemaSource | Mapping[str, EntityType] | None = None,
         ref_resolver: RefResolver | None = None,
         baseline_path: Path | None = None,
     ) -> None:
-        self._schemas: dict[str, EntityType] = dict(schemas or {})
+        self._source: SchemaSource | Mapping[str, EntityType] = schemas if schemas is not None else {}
         self._ref_resolver: RefResolver | None = ref_resolver
-        # Per-type compiled field validators (built lazily, invalidated on (de)register).
-        self._validator_cache: dict[str, Validator] = {}
+        # Per-type compiled field validators, each held with the schema it was compiled
+        # from: a kind that changed since compiles again.
+        self._validator_cache: dict[str, tuple[EntityType, Validator]] = {}
         # Ratchet baseline path (D-2): read-only during gating; the seed verb (D-3)
         # is the only writer. ``None`` disables grandfathering (everything is new).
         self._baseline_path = baseline_path
 
-    # --- registration & DI -------------------------------------------------
+    # --- the ontology --------------------------------------------------------
 
-    def register(self, schema: EntityType) -> None:
-        """Register or replace a type schema."""
-        self._schemas[schema.name] = schema
-        self._validator_cache.pop(schema.name, None)
-
-    def deregister(self, type_: str) -> None:
-        self._schemas.pop(type_, None)
-        self._validator_cache.pop(type_, None)
+    @property
+    def _schemas(self) -> Mapping[str, EntityType]:
+        source = self._source
+        return source if isinstance(source, Mapping) else source.schemas
 
     def _field_validator(self, schema: EntityType) -> Validator:
         """Cached JSON Schema validator compiled from ``schema.fields`` (with format checker)."""
         cached = self._validator_cache.get(schema.name)
-        if cached is None:
-            cached = Draft202012Validator(field_schema(schema.fields), format_checker=format_checker())
-            self._validator_cache[schema.name] = cached
-        return cached
+        if cached is not None and cached[0] is schema:
+            return cached[1]
+        validator = Draft202012Validator(field_schema(schema.fields), format_checker=format_checker())
+        self._validator_cache[schema.name] = (schema, validator)
+        return validator
 
     def schema_for(self, type_: str) -> EntityType | None:
         return self._schemas.get(type_)
 
     def schemas(self) -> dict[str, EntityType]:
-        """A copy of the registered schemas, keyed by type name.
+        """The current kinds, keyed by type name.
 
         Used by whole-vault checks that need pure path→type inference across the
         full ontology (e.g. the ``type_mismatch`` sweep), not a single lookup.
@@ -530,7 +538,7 @@ class ValidationService:
     def schema_consistency_findings(self) -> list[SchemaFinding]:
         """Whole-ontology composition/pattern findings over the registered schemas
         (ADR 0027 D-5/D-6). Reported as warnings by ``graph.validate_vault``."""
-        return schema_findings(self._schemas)
+        return schema_findings(dict(self._schemas))
 
     # --- ratchet baseline + sync-gate (two-gate-validation) ----------------
 
@@ -735,7 +743,6 @@ def _iter_wikilinks(body: str) -> Iterable[tuple[int, str]]:
 
 __all__ = [
     "ALWAYS_BLOCK",
-    "BASELINE_RELPATH",
     "DEFAULT_SEVERITY",
     "Baseline",
     "BrokenRef",

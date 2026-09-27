@@ -98,6 +98,12 @@ class VaultLayout:
         return self.dot_a2kay / "templates"
 
     @property
+    def validation_baseline(self) -> Path:
+        """The ratchet baseline (two-gate-validation D-2): block-severity findings a node
+        already had when the gate was seeded. In the vault so it travels with it."""
+        return self.dot_a2kay / "validation-baseline.yml"
+
+    @property
     def skills_dir(self) -> Path:
         return self.dot_a2kay / "skills"
 

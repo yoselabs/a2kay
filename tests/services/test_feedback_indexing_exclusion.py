@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 from a2kay.core.layout import VaultLayout
 from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.files.walk import iter_indexable
-from a2kay.services.watcher import _is_entity_md
+from a2kay.services.watcher import classify_change
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -49,5 +49,5 @@ def test_a_real_entity_alongside_feedback_still_indexes(tmp_path: Path) -> None:
 def test_watcher_filter_ignores_feedback_writes(tmp_path: Path) -> None:
     # The FS watcher must not treat a feedback write as an out-of-band entity edit
     # (which would run reconcile and publish a ChangeEvent).
-    _layout, feedback_file = _write_one(tmp_path)
-    assert _is_entity_md(None, str(feedback_file)) is False  # type: ignore[arg-type]
+    layout, feedback_file = _write_one(tmp_path)
+    assert classify_change(str(feedback_file), layout) is None

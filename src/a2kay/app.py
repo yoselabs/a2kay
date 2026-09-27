@@ -121,7 +121,7 @@ def build_components(
         selected = pack if pack is not None else os.environ.get("A2KAY_PACK", DEFAULT_PACK)
         install_bootstrap(layout, pack=selected)
 
-    ontology_store = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
+    ontology_store = OntologyStore.for_layout(layout)
     ontology_store.load()
 
     # A second process on this vault cannot open the read-write DuckDB sidecars
@@ -149,9 +149,9 @@ def build_components(
             vault=layout.vault_root,
         )
         validation = ValidationService(
-            schemas=ontology_store.schemas,
+            schemas=ontology_store,
             ref_resolver=graph,
-            baseline_path=layout.dot_a2kay / "validation-baseline.yml",
+            baseline_path=layout.validation_baseline,
         )
         # First-light index so reads have backlinks and child-creates can resolve parents.
         # The search index is NOT built here — it lazily builds on first `search` to
@@ -175,7 +175,7 @@ def build_components(
         # Post-commit change bus (change-events): the entity write path publishes to
         # it; under serve the job-trigger service subscribes a dispatcher.
         events = ChangeEventBus()
-        ontology_router = OntologyRouter(store=ontology_store, validation=validation)
+        ontology_router = OntologyRouter(store=ontology_store, validation=validation, constitution_path=layout.constitution_path)
         # One Retrieval, shared. The metadata read path is a single thing — the graph and
         # search routers asking the same index, with one cursor encoding and one
         # search-build decision between them — so it is composed here like every other

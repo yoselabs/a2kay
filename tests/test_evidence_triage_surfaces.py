@@ -44,7 +44,7 @@ class _World:
         self.layout = layout
         self.graph = graph
         self.ontology = ontology
-        validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
+        validation = ValidationService(schemas=ontology, ref_resolver=graph)
         self.meta = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_guard=WriteGuard())
         self.graph_router = GraphRouter(graph=graph, validation=validation, vault=layout.vault_root)
         self.admin = AdminRouter(layout=layout, ontology=ontology, graph=graph)

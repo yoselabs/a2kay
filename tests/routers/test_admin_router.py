@@ -26,7 +26,7 @@ def _setup(tmp_path: Path, *, events: ChangeEventBus | None = None) -> tuple[Adm
     v = build_vault(tmp_path)
     layout, ontology, graph = v.layout, v.ontology, v.graph
     audit = AuditStore.open(layout.audit_db)
-    validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
+    validation = ValidationService(schemas=ontology, ref_resolver=graph)
     emitter = AuditEmitter(store=audit, instance="kay-test")
     entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
     admin = AdminRouter(layout=layout, ontology=ontology, graph=graph, audit=audit, events=events)

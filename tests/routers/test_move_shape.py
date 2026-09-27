@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
 def _setup(tmp_path: Path) -> tuple[EntityRouter, Path]:
     v = build_vault(tmp_path, pack="kernel")
-    validation = ValidationService(schemas=v.ontology.schemas, ref_resolver=v.graph)
+    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
     run(entity.create(type_="project", id_="alpha", slug="alpha", frontmatter={"title": "Alpha"}))
     run(entity.create(type_="project", id_="beta", slug="beta", frontmatter={"title": "Beta"}))

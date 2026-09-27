@@ -34,7 +34,7 @@ _STATEMENT = "Robin's employer is Acme"
 def test_appending_the_evidence_ref_drains_the_proposal(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     layout, ontology, graph = v.layout, v.ontology, v.graph
-    validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
+    validation = ValidationService(schemas=ontology, ref_resolver=graph)
     entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
 
     def write(rel: str, text: str) -> None:

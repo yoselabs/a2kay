@@ -37,6 +37,8 @@ from a2kay.wire.models import (
 )
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from a2kay.services.ontology_store import OntologyStore
 
 
@@ -82,10 +84,14 @@ _CLI: tuple[str, ...] = ("cli",)
 class OntologyRouter(verb.Router):
     slug = "ontology"
 
-    def __init__(self, store: OntologyStore, validation: ValidationService) -> None:
+    def __init__(self, store: OntologyStore, validation: ValidationService, constitution_path: Path | None = None) -> None:
+        """``validation`` must read ``store`` (``ValidationService(schemas=store)``): a type
+        written here is validated from the next call on with nothing to re-register.
+        ``constitution_path`` is the vault's ingestion constitution; ``None`` means none."""
         super().__init__()
         self._store = store
         self._validation = validation
+        self._constitution_path = constitution_path
 
     # --- list/describe (read) --------------------------------------------
 
@@ -113,10 +119,9 @@ class OntologyRouter(verb.Router):
     def _constitution_for(self, schema: EntityType) -> str | None:
         """The constitution slice for ``schema``: `global` + sections whose heading
         matches a declared field name. None when the vault has no constitution file."""
-        vault = self._store.vault
-        if vault is None:
+        if self._constitution_path is None:
             return None
-        parsed = constitution.read(vault / ".a2kay" / "constitution.md")
+        parsed = constitution.read(self._constitution_path)
         if parsed.is_empty:
             return None
         field_names = {f.name for f in schema.fields}
@@ -160,16 +165,13 @@ class OntologyRouter(verb.Router):
     @audited("ontology.delete")
     async def delete_type(self, *, type_: Annotated[str, Field(alias="type")]) -> DeletedType:
         self._store.delete(type_)
-        self._validation.deregister(type_)
         return DeletedType(deleted=type_)
 
     def _upsert(self, schema: EntityType) -> TypeDescription:
-        """Store the type, then register and describe what the store holds — the type
-        with its inline-kind fields expanded, which is what validation must check."""
+        """Store the type and describe what the store holds — the type with its
+        inline-kind fields expanded. Validation reads the store, so it sees it too."""
         self._store.upsert(schema)
-        stored = self._store.get(schema.name)
-        self._validation.register(stored)
-        return _describe(stored)
+        return _describe(self._store.get(schema.name))
 
     def _guard_meta_schema(self, definition: dict[str, Any]) -> None:
         """Block a register/update whose type definition violates the meta-schema

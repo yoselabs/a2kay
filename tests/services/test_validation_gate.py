@@ -37,9 +37,7 @@ def _note_schema() -> EntityType:
 
 
 def _svc(baseline_path: Path | None = None) -> ValidationService:
-    svc = ValidationService(baseline_path=baseline_path)
-    svc.register(_note_schema())
-    return svc
+    return ValidationService(schemas={"note": _note_schema()}, baseline_path=baseline_path)
 
 
 # --- Group 1: ratchet baseline ------------------------------------------------
@@ -108,15 +106,13 @@ def test_gate_warn_severity_never_returned(tmp_path: Path) -> None:
     # even though validate_entity reports a warning.
     vault = tmp_path / "vault"
     _write_note(vault, "Notes/warn.md", title=None)
-    svc = ValidationService(baseline_path=vault / ".a2kay" / "validation-baseline.yml")
-    svc.register(
-        EntityType(
-            name="note",
-            file_pattern="Notes/{slug}.md",
-            fields=(FieldSpec(name="title", type="string", required=True),),
-            validation_overrides={"required_field": "warn"},
-        )
+    relaxed = EntityType(
+        name="note",
+        file_pattern="Notes/{slug}.md",
+        fields=(FieldSpec(name="title", type="string", required=True),),
+        validation_overrides={"required_field": "warn"},
     )
+    svc = ValidationService(schemas={"note": relaxed}, baseline_path=vault / ".a2kay" / "validation-baseline.yml")
     assert svc.gate(["Notes/warn.md"], vault_root=vault) == []
 
 

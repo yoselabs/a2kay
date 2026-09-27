@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphStore]:
     v = build_vault(tmp_path)
     layout, ontology, graph = v.layout, v.ontology, v.graph
-    validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
+    validation = ValidationService(schemas=ontology, ref_resolver=graph)
     entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
     run(entity.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
     return entity, graph

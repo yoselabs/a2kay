@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 def _router(tmp_path: Path) -> tuple[OntologyRouter, OntologyStore]:
     store = OntologyStore(dir_=tmp_path / "ontology", vault=tmp_path)
     store.load()
-    return OntologyRouter(store=store, validation=ValidationService()), store
+    return OntologyRouter(store=store, validation=ValidationService(schemas=store)), store
 
 
 def test_register_rejects_malformed_kind(tmp_path: Path) -> None:

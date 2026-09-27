@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphRouter, VaultLayout]:
     v = build_vault(tmp_path)
     layout, ontology, graph = v.layout, v.ontology, v.graph
-    validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
+    validation = ValidationService(schemas=ontology, ref_resolver=graph)
     entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
     graph_router = GraphRouter(graph=graph, validation=validation, vault=layout.vault_root)
     return entity, graph_router, layout

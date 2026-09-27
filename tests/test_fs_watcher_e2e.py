@@ -77,3 +77,32 @@ def test_fs_watcher_service_is_inert_shape_without_edits(tmp_path: Path) -> None
 
     asyncio.run(scenario())
     assert seen == [], "the fs-watcher published events without any out-of-band edit"
+
+
+def test_fs_watcher_reloads_a_hand_edited_kind(tmp_path: Path) -> None:
+    """A `.yml` edited by hand in `.a2kay/ontology/` applies without restarting serve."""
+    components = build_components("fs-watcher-ontology", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    note_yml = components.layout.ontology_dir / "note.yml"
+    assert not any(f.name == "mood" for f in components.ontology.get("note").fields)
+
+    async def scenario() -> None:
+        service = make_fs_watcher_service(components, debounce_ms=200)
+        svc_task = asyncio.create_task(service(SimpleNamespace(internal_url=None, transport="http")))
+        try:
+            await asyncio.sleep(0.4)
+            text = note_yml.read_text(encoding="utf-8").replace(
+                "fields:\n", "fields:\n  - name: mood\n    type: string\n    required: false\n", 1
+            )
+            note_yml.write_text(text, encoding="utf-8")
+            for _ in range(120):
+                if any(f.name == "mood" for f in components.ontology.get("note").fields):
+                    break
+                await asyncio.sleep(0.1)
+            assert any(f.name == "mood" for f in components.ontology.get("note").fields), "the hand edit was not reloaded"
+            assert components.validation.schema_for("note") == components.ontology.get("note")
+        finally:
+            svc_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await svc_task
+
+    asyncio.run(scenario())

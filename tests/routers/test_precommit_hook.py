@@ -44,7 +44,7 @@ def _setup(tmp_path: Path) -> tuple[AdminRouter, VaultLayout]:
     ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
     ontology.load()
     graph = GraphStore.open(layout.graph_db)
-    validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph, baseline_path=layout.dot_a2kay / "validation-baseline.yml")
+    validation = ValidationService(schemas=ontology, ref_resolver=graph, baseline_path=layout.dot_a2kay / "validation-baseline.yml")
     admin = AdminRouter(layout=layout, ontology=ontology, graph=graph, validation=validation)
     _git(vault, "init", "-q", "-b", "main")
     _git(vault, "config", "user.email", "t@e.com")

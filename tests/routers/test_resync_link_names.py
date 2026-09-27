@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 def _setup(tmp_path: Path) -> tuple[AdminRouter, EntityRouter, GraphRouter, VaultLayout]:
     v = build_vault(tmp_path)
     layout, ontology, graph = v.layout, v.ontology, v.graph
-    validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
+    validation = ValidationService(schemas=ontology, ref_resolver=graph)
     entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
     admin = AdminRouter(layout=layout, ontology=ontology, graph=graph, audit=None, events=None)
     graph_router = GraphRouter(graph=graph, validation=validation, vault=layout.vault_root)

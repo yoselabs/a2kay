@@ -165,7 +165,7 @@ class AdminRouter(verb.Router):
         self._store: EntityStore = store or VaultEntityStore(
             vault_root=layout.vault_root,
             ontology=ontology,
-            validation=validation or ValidationService(schemas=ontology.schemas, ref_resolver=graph),
+            validation=validation or ValidationService(schemas=ontology, ref_resolver=graph),
             graph=graph,
             instance=layout.instance,
             search=search,
@@ -297,7 +297,7 @@ class AdminRouter(verb.Router):
                 checks = self._validation.block_checks(rel, vault)
                 if checks:
                     mapping[rel] = checks
-        baseline_path = self._layout.dot_a2kay / "validation-baseline.yml"
+        baseline_path = self._layout.validation_baseline
         write_baseline(baseline_path, mapping)
         return BaselineResult(
             path=str(baseline_path.relative_to(vault)) if baseline_path.is_relative_to(vault) else str(baseline_path),
@@ -414,7 +414,7 @@ class AdminRouter(verb.Router):
         copy; nothing is projected or rewritten. This verb stays.
         """
         target = Path(dest) if "/" in dest else self._layout.vault_root.parent / dest
-        count = _copy_vault(self._layout.vault_root, target)
+        count = _copy_vault(self._layout, target)
         return ExportResult(dest=str(target), files_copied=count)
 
     @verb.write(surfaces=_CLI)
@@ -605,12 +605,13 @@ def _writable(path: Path) -> bool:
     return os.access(path, os.W_OK)
 
 
-def _copy_vault(vault: Path, dest: Path) -> int:
-    """Copy the vault markdown + attachments to ``dest``, skipping `.a2kay/`."""
+def _copy_vault(layout: VaultLayout, dest: Path) -> int:
+    """Copy the vault markdown + attachments to ``dest``, skipping a2kay's own config."""
     count = 0
+    vault = layout.vault_root
     for src in vault.rglob("*"):
         rel = src.relative_to(vault)
-        if rel.parts and rel.parts[0] == ".a2kay":
+        if src == layout.dot_a2kay or layout.dot_a2kay in src.parents:
             continue
         out = dest / rel
         if src.is_dir():

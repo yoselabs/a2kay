@@ -37,7 +37,7 @@ def test_a_core_kind_survives_its_file_being_deleted(tmp_path: Path) -> None:
 
 def test_a_core_kind_cannot_be_deleted(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
-    router = OntologyRouter(v.ontology, ValidationService(schemas=v.ontology.schemas))
+    router = OntologyRouter(v.ontology, ValidationService(schemas=v.ontology))
     with pytest.raises(ValidationError) as exc:
         run(router.delete_type(type_="profile"))
     assert exc.value.details["reason"] == "core_kind"
@@ -57,7 +57,7 @@ def test_a_vault_override_of_a_core_kind_wins(tmp_path: Path) -> None:
 def test_a_vault_without_the_template_still_gets_the_kernel_body(tmp_path: Path) -> None:
     v = build_vault(tmp_path, pack="none")
     (v.layout.vault_root / ".a2kay" / "templates" / "profile.md").unlink(missing_ok=True)
-    validation = ValidationService(schemas=v.ontology.schemas, ref_resolver=v.graph)
+    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
     made = run(entity.create(type_="profile", id_="me", frontmatter={"title": "Robin Vale"}))
     assert made.path == "Profile/me.md"

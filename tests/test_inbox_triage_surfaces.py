@@ -73,7 +73,7 @@ class _World:
 def _world(tmp_path: Path) -> _World:
     v = build_vault(tmp_path, pack="kernel")
     layout, ontology, graph = v.layout, v.ontology, v.graph
-    validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
+    validation = ValidationService(schemas=ontology, ref_resolver=graph)
     meta = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_guard=WriteGuard())
     graph_router = GraphRouter(graph=graph, validation=validation, vault=layout.vault_root)
     return _World(v, meta, graph_router)

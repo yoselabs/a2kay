@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 def _setup(tmp_path: Path) -> tuple[EntityRouter, VaultLayout, OntologyStore]:
     v = build_vault(tmp_path)
     layout, ontology, graph = v.layout, v.ontology, v.graph
-    validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
+    validation = ValidationService(schemas=ontology, ref_resolver=graph)
     router = EntityRouter(
         vault_root=layout.vault_root,
         ontology=ontology,
@@ -277,7 +277,7 @@ def test_create_source_missing_title_blocks(tmp_path: Path) -> None:
     than a raised ValidationError.
     """
     _, _, ontology = _setup(tmp_path)
-    validation = ValidationService(schemas=ontology.schemas)
+    validation = ValidationService(schemas=ontology)
     result = validation.validate_entity(Entity(type="source", frontmatter={"id": "18"}, body=""))
     checks = [w.check for w in result.warnings] + [e.check for e in result.errors]
     assert "required_field" in checks

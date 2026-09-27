@@ -1,12 +1,12 @@
-"""OntologyStore — read/write EntityType YAML files from a per-instance config dir.
+"""OntologyStore — read/write EntityType YAML files from the vault's ontology dir.
 
-Layout (per ADR 0011):
+Layout (ADR 0014): ``<vault>/.a2kay/ontology/<type>.yml``, templates beside it in
+``<vault>/.a2kay/templates/``; :class:`~a2kay.core.layout.VaultLayout` names both.
 
-    $A2KAY_CONFIG_HOME/a2kay/<instance>/ontology/<type>.yml
-
-The store loads every YAML at startup and feeds schemas into the
-ValidationService. Writes go through the store (not direct file IO) so that
-the in-memory view and the on-disk view stay aligned.
+The store loads every YAML at startup; ``ValidationService`` and every router read
+it live, so a kind registered, changed or reloaded is seen everywhere at once. Writes
+go through the store (not direct file IO) so that the in-memory view and the on-disk
+view stay aligned.
 
 File_pattern collisions and template existence are checked HERE (the router
 delegates), keeping the policy in one place. Per ADR 0012 D2 (hard-enforced
@@ -18,6 +18,7 @@ from __future__ import annotations
 import io
 from importlib.resources import files
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from atomic_io import atomic_write_text
 from pydantic import ValidationError
@@ -25,7 +26,6 @@ from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 from yaml_merge import merge_into
 
-from a2kay.core.config_home import default_config_root
 from a2kay.core.meta_schema import validate_type_definition
 from a2kay.core.schema import EntityType, InlineKind, expand_inline_fields
 from a2kay.core.typed_errors import (
@@ -34,6 +34,9 @@ from a2kay.core.typed_errors import (
     UnknownTypeError,
 )
 from a2kay.core.typed_errors import ValidationError as A2KayValidationError
+
+if TYPE_CHECKING:
+    from a2kay.core.layout import VaultLayout
 
 _YAML = YAML(typ="rt")
 _YAML.preserve_quotes = True
@@ -69,8 +72,8 @@ def _core_ontology_dir() -> Path:
     return Path(str(files("a2kay.bootstrap"))) / "core" / "ontology"
 
 
-def ontology_dir_for(instance: str, root: Path | None = None) -> Path:
-    return (root or default_config_root()) / "a2kay" / instance / "ontology"
+def _core_templates_dir() -> Path:
+    return Path(str(files("a2kay.bootstrap"))) / "core" / "templates"
 
 
 class OntologyStore:
@@ -81,16 +84,20 @@ class OntologyStore:
     single writer to the ontology directory.
     """
 
-    def __init__(self, dir_: Path, vault: Path | None = None) -> None:
+    def __init__(self, dir_: Path, vault: Path | None = None, templates_dir: Path | None = None) -> None:
         self._dir = dir_
         self._vault = vault
+        # The layout keeps templates beside the ontology dir; a test store built on a bare
+        # directory gets the same sibling. See `for_layout`.
+        self._templates_dir = templates_dir or dir_.parent / "templates"
         self._schemas: dict[str, EntityType] = {}
         self._inline: dict[str, InlineKind] = {}
         self._load_findings: list[str] = []
 
     @classmethod
-    def for_instance(cls, instance: str, vault: Path, root: Path | None = None) -> OntologyStore:
-        return cls(dir_=ontology_dir_for(instance, root), vault=vault)
+    def for_layout(cls, layout: VaultLayout) -> OntologyStore:
+        """The vault's ontology, where its layout says it is."""
+        return cls(dir_=layout.ontology_dir, vault=layout.vault_root, templates_dir=layout.templates_dir)
 
     @property
     def schemas(self) -> dict[str, EntityType]:
@@ -126,22 +133,27 @@ class OntologyStore:
 
         Inline kinds load first so every file kind's ``list[<inline kind>]`` field can be
         expanded with the one that wins, whichever directory it came from.
+
+        Built aside and swapped in at the end: under ``serve`` the watcher reloads a
+        hand-edited kind while verbs are reading, and a reader must see the old ontology
+        or the new one, never a half-loaded one.
         """
-        self._schemas.clear()
-        self._inline.clear()
-        self._load_findings.clear()
+        schemas: dict[str, EntityType] = {}
+        inline: dict[str, InlineKind] = {}
+        findings: list[str] = []
         if self._dir.exists():
             for path in sorted(self._dir.glob("*.yml")):
-                self._load_file(path)
+                self._load_file(path, schemas, inline, findings)
         for path in sorted(_core_ontology_dir().glob("*.yml")):
-            if path.stem not in self._schemas and path.stem not in self._inline:
-                self._load_file(path)
-        for name, schema in list(self._schemas.items()):
-            expanded, missing = expand_inline_fields(schema, self._inline)
-            self._load_findings.extend(f"{name}:unknown_inline_kind:{kind}" for kind in missing)
-            self._schemas[name] = expanded
+            if path.stem not in schemas and path.stem not in inline:
+                self._load_file(path, schemas, inline, findings)
+        for name, schema in list(schemas.items()):
+            expanded, missing = expand_inline_fields(schema, inline)
+            findings.extend(f"{name}:unknown_inline_kind:{kind}" for kind in missing)
+            schemas[name] = expanded
+        self._schemas, self._inline, self._load_findings = schemas, inline, findings
 
-    def _load_file(self, path: Path) -> None:
+    def _load_file(self, path: Path, schemas: dict[str, EntityType], inline: dict[str, InlineKind], findings: list[str]) -> None:
         # A YAML syntax error used to escape here and take the whole ontology with it —
         # every type in the directory unloadable because one file had a bad indent. It is
         # a finding about that file, like any other.
@@ -149,23 +161,22 @@ class OntologyStore:
         if not isinstance(raw, dict):
             if raw is not None or not path.read_text(encoding="utf-8").strip():
                 return
-            self._load_findings.append(f"{path.stem}:unparsable")
+            findings.append(f"{path.stem}:unparsable")
             return
-        for reason in validate_type_definition(raw):
-            self._load_findings.append(f"{raw.get('name', path.stem)}:{reason}")
+        findings.extend(f"{raw.get('name', path.stem)}:{reason}" for reason in validate_type_definition(raw))
         try:
             if raw.get("storage") == "inline":
-                inline = InlineKind.model_validate(raw)
-                self._inline[inline.name] = inline
+                kind = InlineKind.model_validate(raw)
+                inline[kind.name] = kind
                 return
             schema = EntityType.model_validate(raw)
         except ValidationError as exc:
             # One unreadable file must not take the whole ontology down with it — the same
             # totality the frontmatter readers keep (AGENTS.md §2). It becomes a finding,
             # next to the meta-schema's, and the walk continues.
-            self._load_findings.append(f"{raw.get('name', path.stem)}:unreadable:{exc.error_count()} error(s)")
+            findings.append(f"{raw.get('name', path.stem)}:unreadable:{exc.error_count()} error(s)")
             return
-        self._schemas[schema.name] = schema
+        schemas[schema.name] = schema
 
     def load_findings(self) -> list[str]:
         """Meta-schema violations found during the last :meth:`load` (empty when clean)."""
@@ -238,17 +249,22 @@ class OntologyStore:
                 msg = f"file_pattern collision: {schema.name!r} vs existing {name!r} both use {schema.file_pattern!r}"
                 raise FilePatternCollisionError(msg)
 
-    def _check_template_exists(self, schema: EntityType) -> None:
-        """If ``template`` points at a path, it must exist on disk.
-
-        Templates may be either an absolute path or a path relative to the
-        instance config dir. ``None`` means "no template" (legal).
-        """
+    def template_path(self, schema: EntityType) -> Path | None:
+        """Where ``schema``'s template is: the vault's own, else the packaged one of a
+        core kind (ADR 0037), else ``None``. An absolute ``template`` is taken as given."""
         if not schema.template:
-            return
+            return None
         candidate = Path(schema.template)
-        if not candidate.is_absolute():
-            candidate = self._dir.parent / "templates" / schema.template
-        if not candidate.exists():
-            msg = f"template not found for type {schema.name!r}: {candidate}"
+        if candidate.is_absolute():
+            return candidate if candidate.exists() else None
+        for directory in (self._templates_dir, _core_templates_dir()):
+            if (directory / schema.template).exists():
+                return directory / schema.template
+        return None
+
+    def _check_template_exists(self, schema: EntityType) -> None:
+        """A declared ``template`` must resolve (see :meth:`template_path`). ``None``
+        means "no template" (legal)."""
+        if schema.template and self.template_path(schema) is None:
+            msg = f"template not found for type {schema.name!r}: {self._templates_dir / schema.template}"
             raise TemplateMissingError(msg)

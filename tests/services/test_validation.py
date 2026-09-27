@@ -26,8 +26,7 @@ def _project_schema(**overrides: Severity) -> EntityType:
 
 
 def test_validate_entity_ok_when_all_required_present() -> None:
-    svc = ValidationService()
-    svc.register(_project_schema())
+    svc = ValidationService(schemas={"project": _project_schema()})
     res = svc.validate_entity(
         Entity(type="project", frontmatter={"id": "p1", "title": "x", "timeline": "kay://entity/timeline/t1"}),
     )
@@ -37,8 +36,7 @@ def test_validate_entity_ok_when_all_required_present() -> None:
 
 def test_missing_required_field_blocks_by_default() -> None:
     """A kind that declares a field required means it (R186#C4, flipped 2026-08-31)."""
-    svc = ValidationService()
-    svc.register(_project_schema())
+    svc = ValidationService(schemas={"project": _project_schema()})
     res = svc.validate_entity(Entity(type="project", frontmatter={"id": "p1", "timeline": "t1"}, body=""))
     assert res.severity == "block"
     assert Finding(check="required_field", reason="missing:title") in res.errors
@@ -47,8 +45,7 @@ def test_missing_required_field_blocks_by_default() -> None:
 
 def test_per_type_override_relaxes_required_field_to_warn() -> None:
     """A kind can still opt out — scratch kinds should not be unwritable."""
-    svc = ValidationService()
-    svc.register(_project_schema(required_field="warn"))
+    svc = ValidationService(schemas={"project": _project_schema(required_field="warn")})
     res = svc.validate_entity(Entity(type="project", frontmatter={"id": "p1", "timeline": "t1"}, body=""))
     assert res.severity == "warn"
     assert any(w.check == "required_field" for w in res.warnings)
@@ -56,8 +53,7 @@ def test_per_type_override_relaxes_required_field_to_warn() -> None:
 
 
 def test_missing_required_relation_warns() -> None:
-    svc = ValidationService()
-    svc.register(_project_schema())
+    svc = ValidationService(schemas={"project": _project_schema()})
     res = svc.validate_entity(Entity(type="project", frontmatter={"id": "p1", "title": "x"}, body=""))
     assert res.severity == "warn"
     assert any(w.check == "required_relation" and w.reason == "missing:timeline" for w in res.warnings)
@@ -125,8 +121,7 @@ def test_validate_refs_ambiguous_stays_pending() -> None:
 
 
 def test_validate_vault_aggregates_summary() -> None:
-    svc = ValidationService()
-    svc.register(_project_schema())
+    svc = ValidationService(schemas={"project": _project_schema()})
     entities = [
         Entity(type="project", frontmatter={"id": "p1"}),  # missing title + timeline → 2 warns
         Entity(type="project", frontmatter={"id": "p2", "title": "ok", "timeline": "t1"}),

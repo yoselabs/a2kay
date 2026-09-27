@@ -41,8 +41,8 @@ def _vault(tmp_path: Path) -> tuple[OntologyRouter, VaultLayout]:
     store = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
     store.load()
     graph = GraphStore.open(layout.graph_db)
-    validation = ValidationService(schemas=store.schemas, ref_resolver=graph)
-    return OntologyRouter(store=store, validation=validation), layout
+    validation = ValidationService(schemas=store, ref_resolver=graph)
+    return OntologyRouter(store=store, validation=validation, constitution_path=layout.constitution_path), layout
 
 
 def test_the_rule_ships_in_the_kernel_seed(tmp_path: Path) -> None:

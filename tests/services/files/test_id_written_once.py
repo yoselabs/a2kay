@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 def _router(tmp_path: Path) -> tuple[EntityRouter, Path]:
     v = build_vault(tmp_path, pack="k")
-    validation = ValidationService(schemas=v.ontology.schemas, ref_resolver=v.graph)
+    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     router = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
     return router, v.layout.vault_root
 

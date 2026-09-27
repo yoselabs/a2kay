@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 def _setup(tmp_path: Path) -> tuple[EntityRouter, AdminRouter, SearchStore, Path]:
     v = build_vault(tmp_path, pack="kernel")
     search = SearchStore.open(v.layout.search_db)
-    validation = ValidationService(schemas=v.ontology.schemas, ref_resolver=v.graph)
+    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     entity = EntityRouter(
         vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test", search=search
     )

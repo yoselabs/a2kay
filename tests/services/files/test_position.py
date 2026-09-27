@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 def _routers(tmp_path: Path) -> tuple[EntityRouter, GraphRouter, Vault]:
     v = build_vault(tmp_path)
-    validation = ValidationService(schemas=v.ontology.schemas, ref_resolver=v.graph)
+    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
     graph = GraphRouter(graph=v.graph, validation=validation, vault=v.layout.vault_root)
     run(entity.create(type_="project", id_="85", slug="acme", frontmatter={"title": "Acme"}))

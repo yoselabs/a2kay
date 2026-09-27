@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 def _build(tmp_path: Path) -> tuple[OntologyRouter, OntologyStore, ValidationService]:
     store = OntologyStore(dir_=tmp_path)
-    validation = ValidationService()
+    validation = ValidationService(schemas=store)
     return OntologyRouter(store=store, validation=validation), store, validation
 
 
@@ -75,8 +75,9 @@ def test_describe_is_schema_derived_only(tmp_path: Path) -> None:
 
 def _build_with_vault(tmp_path: Path) -> tuple[OntologyRouter, OntologyStore, ValidationService]:
     store = OntologyStore(dir_=tmp_path / "ont", vault=tmp_path / "vault")
-    validation = ValidationService()
-    return OntologyRouter(store=store, validation=validation), store, validation
+    validation = ValidationService(schemas=store)
+    router = OntologyRouter(store=store, validation=validation, constitution_path=tmp_path / "vault" / ".a2kay" / "constitution.md")
+    return router, store, validation
 
 
 def _write_constitution(tmp_path: Path, text: str) -> None:

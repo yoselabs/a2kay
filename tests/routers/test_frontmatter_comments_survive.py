@@ -29,7 +29,7 @@ TRAILING = "# the client's own spelling"
 
 def _router(tmp_path: Path) -> tuple[EntityRouter, Path]:
     v = build_vault(tmp_path)
-    validation = ValidationService(schemas=v.ontology.schemas, ref_resolver=v.graph)
+    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
     return entity, v.layout.vault_root
 

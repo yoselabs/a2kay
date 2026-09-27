@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 def _setup(tmp_path: Path) -> tuple[EntityRouter, VaultLayout, OntologyStore, ValidationService]:
     v = build_vault(tmp_path)
     layout, ontology, graph = v.layout, v.ontology, v.graph
-    validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
+    validation = ValidationService(schemas=ontology, ref_resolver=graph)
     router = EntityRouter(
         vault_root=layout.vault_root,
         ontology=ontology,
@@ -45,11 +45,10 @@ def test_research_emits_timeline_from_composition(tmp_path: Path) -> None:
 
 
 def test_explicit_on_create_emit_does_not_double_emit(tmp_path: Path) -> None:
-    router, _layout, ontology, validation = _setup(tmp_path)
+    router, _layout, ontology, _validation = _setup(tmp_path)
     # Force an explicit declaration alongside the required card-1 composition.
     project = ontology.get("project")
     ontology.upsert(project.model_copy(update={"on_create_emit": ("timeline",)}))
-    validation.register(ontology.get("project"))
     out = asyncio.run(router.create(type_="project", id_="150", slug="ex", frontmatter={"title": "Ex"}))
     emitted_timelines = [e for e in out.emitted if "timeline.md" in e]
     assert len(emitted_timelines) == 1  # exactly one, no duplicate

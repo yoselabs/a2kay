@@ -50,7 +50,7 @@ def test_a_malformed_cursor_is_an_input_error(bad: str) -> None:
 
 def _setup(tmp_path: Path, n: int) -> tuple[EntityRouter, GraphRouter]:
     v = build_vault(tmp_path, pack="kernel")
-    validation = ValidationService(schemas=v.ontology.schemas, ref_resolver=v.graph)
+    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
     graph = GraphRouter(graph=v.graph, validation=validation, vault=v.layout.vault_root)
     for i in range(1, n + 1):

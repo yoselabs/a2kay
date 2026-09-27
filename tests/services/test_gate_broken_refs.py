@@ -32,7 +32,7 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, VaultLayout, ValidationService
     v = build_vault(tmp_path)
     layout, ontology, graph = v.layout, v.ontology, v.graph
     validation = ValidationService(
-        schemas=ontology.schemas,
+        schemas=ontology,
         ref_resolver=graph,
         baseline_path=layout.dot_a2kay / "validation-baseline.yml",
     )

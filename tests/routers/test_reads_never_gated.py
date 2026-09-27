@@ -32,7 +32,7 @@ def _entity(tmp_path: Path) -> tuple[EntityRouter, VaultLayout]:
     ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
     ontology.load()
     graph = GraphStore.open(layout.graph_db)
-    validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph, baseline_path=layout.dot_a2kay / "validation-baseline.yml")
+    validation = ValidationService(schemas=ontology, ref_resolver=graph, baseline_path=layout.dot_a2kay / "validation-baseline.yml")
     entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
     return entity, layout
 

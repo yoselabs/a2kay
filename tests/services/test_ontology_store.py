@@ -10,7 +10,7 @@ from a2kay.core.typed_errors import (
     TemplateMissingError,
     UnknownTypeError,
 )
-from a2kay.services.ontology_store import OntologyStore, ontology_dir_for
+from a2kay.services.ontology_store import OntologyStore
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -115,12 +115,6 @@ def test_delete_unknown_raises(tmp_path: Path) -> None:
     with pytest.raises(UnknownTypeError) as exc:
         store.delete("nope")
     assert exc.value.details["reason"] == "unknown_type"
-
-
-def test_ontology_dir_resolves_under_config_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("A2KAY_CONFIG_HOME", str(tmp_path))
-    target = ontology_dir_for("kay-test")
-    assert target == tmp_path / "a2kay" / "kay-test" / "ontology"
 
 
 def test_get_unknown_raises(tmp_path: Path) -> None:

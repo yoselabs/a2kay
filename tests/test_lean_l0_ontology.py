@@ -46,7 +46,7 @@ _MENU_SHARE = 0.65
 def _setup(tmp_path: Path) -> tuple[MetaRouter, EntityRouter]:
     v = build_vault(tmp_path)
     layout, ontology, graph = v.layout, v.ontology, v.graph
-    validation = ValidationService(schemas=ontology.schemas, ref_resolver=graph)
+    validation = ValidationService(schemas=ontology, ref_resolver=graph)
     entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
     meta = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_guard=WriteGuard())
     return meta, entity

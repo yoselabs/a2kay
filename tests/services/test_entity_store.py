@@ -44,7 +44,7 @@ Body text.
 @pytest.fixture(params=["vault", "memory"])
 def store(request: pytest.FixtureRequest, tmp_path: Path) -> EntityStore:
     v = build_vault(tmp_path)
-    validation = ValidationService(schemas=v.ontology.schemas, ref_resolver=v.graph)
+    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     if request.param == "vault":
         return VaultEntityStore(
             vault_root=v.layout.vault_root,
@@ -165,7 +165,7 @@ def test_a_comment_on_an_untouched_key_survives_a_one_key_write(tmp_path: Path) 
     store = VaultEntityStore(
         vault_root=v.layout.vault_root,
         ontology=v.ontology,
-        validation=ValidationService(schemas=v.ontology.schemas, ref_resolver=v.graph),
+        validation=ValidationService(schemas=v.ontology, ref_resolver=v.graph),
         graph=v.graph,
         instance=v.instance,
     )
@@ -191,7 +191,7 @@ def test_minting_refuses_rather_than_clobbers_an_unindexed_file(tmp_path: Path) 
     store = VaultEntityStore(
         vault_root=v.layout.vault_root,
         ontology=v.ontology,
-        validation=ValidationService(schemas=v.ontology.schemas, ref_resolver=v.graph),
+        validation=ValidationService(schemas=v.ontology, ref_resolver=v.graph),
         graph=v.graph,
         instance=v.instance,
     )
@@ -220,7 +220,7 @@ def test_an_entity_carries_its_authors_comments(tmp_path: Path) -> None:
     store = VaultEntityStore(
         vault_root=v.layout.vault_root,
         ontology=v.ontology,
-        validation=ValidationService(schemas=v.ontology.schemas, ref_resolver=v.graph),
+        validation=ValidationService(schemas=v.ontology, ref_resolver=v.graph),
         graph=v.graph,
         instance=v.instance,
     )
@@ -241,7 +241,7 @@ def test_the_wire_shape_drops_them_again(tmp_path: Path) -> None:
     store = VaultEntityStore(
         vault_root=v.layout.vault_root,
         ontology=v.ontology,
-        validation=ValidationService(schemas=v.ontology.schemas, ref_resolver=v.graph),
+        validation=ValidationService(schemas=v.ontology, ref_resolver=v.graph),
         graph=v.graph,
         instance=v.instance,
     )

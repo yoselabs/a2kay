@@ -86,7 +86,7 @@ def test_validate_vault_reports_a_job_whose_kind_is_missing(tmp_path: Path) -> N
 
     v = build_vault(tmp_path, pack="none")
     _job(v.layout, "needs-note", kinds=["note"])
-    validation = ValidationService(schemas=v.ontology.schemas, ref_resolver=v.graph)
+    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     graph = GraphRouter(graph=v.graph, validation=validation, vault=v.layout.vault_root, jobs_dir=v.layout.jobs_dir)
     rows = [r for r in run(graph.validate_vault()).schema_findings if r.check == "job_kinds_missing"]
     assert len(rows) == 1

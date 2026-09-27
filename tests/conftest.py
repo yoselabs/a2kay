@@ -89,7 +89,7 @@ class Vault:
 
     def validation(self) -> ValidationService:
         """A `ValidationService` over this vault's schemas and graph."""
-        return ValidationService(schemas=self.ontology.schemas, ref_resolver=self.graph)
+        return ValidationService(schemas=self.ontology, ref_resolver=self.graph)
 
     def write(self, rel: str, text: str) -> Path:
         """Write `text` to `rel` inside the vault, creating parents."""

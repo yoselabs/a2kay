@@ -23,7 +23,7 @@ def _setup(tmp_path: Path) -> tuple[AdminRouter, EntityRouter, Vault, list[Chang
     bus = ChangeEventBus()
     seen: list[ChangeEvent] = []
     bus.subscribe(seen.append)
-    validation = ValidationService(schemas=v.ontology.schemas, ref_resolver=v.graph)
+    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
     admin = AdminRouter(layout=v.layout, ontology=v.ontology, graph=v.graph, events=bus, validation=validation)
     return admin, entity, v, seen

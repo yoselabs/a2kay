@@ -48,11 +48,11 @@ def main(
     instance = instance or os.environ.get("A2KAY_INSTANCE", "default")
 
     layout = VaultLayout.resolve(instance, vault_root, config_root)
-    ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
+    ontology = OntologyStore.for_layout(layout)
     ontology.load()
     validation = ValidationService(
-        schemas=ontology.schemas,
-        baseline_path=layout.dot_a2kay / "validation-baseline.yml",
+        schemas=ontology,
+        baseline_path=layout.validation_baseline,
     )
 
     staged = [p for p in _staged_paths(vault_root) if p.endswith(".md")]
