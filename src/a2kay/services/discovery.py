@@ -16,12 +16,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.core import constitution as constitution_svc
-from a2kay.core import frontmatter_io, vault_paths
 from a2kay.core import uri as kay_uri
+from a2kay.core import vault_paths
 from a2kay.core.schema import format_cardinality
 from a2kay.services import sync as sync_svc
 from a2kay.services.files.dropped import unlinked_drops
 from a2kay.services.files.placement import profile_kernel_path
+from a2kay.services.files.walk import read_document
 from a2kay.wire.models import (
     ConstitutionSection,
     CopilotSection,
@@ -77,17 +78,22 @@ def _path_mtime(vault_root: Path, rel_path: str | None) -> float:
         return 0.0
 
 
-def _is_stub(path: Path) -> bool:
+def _body(vault: Path, rel: str) -> str | None:
+    """The body of the markdown file at ``rel``, or ``None`` if it is missing or unreadable."""
+    doc = read_document(vault, rel)
+    return doc.body if doc is not None else None
+
+
+def _is_stub(vault: Path, rel: str) -> bool:
     """A `*.distilled.md` is a stub if absent or carries no substantive body.
 
     Distilled overlays are regen targets (ADR 0016); until regen runs they are
     placeholders. We treat HTML-comment-only / near-empty bodies as stubs so the
     `user`/`memory` sections fall back to the hand-authored kernel.
     """
-    if not path.exists():
+    body = _body(vault, rel)
+    if body is None:
         return True
-    doc = frontmatter_io.read(path)
-    body = doc.body
     # Drop HTML comments and whitespace; a stub has almost nothing left.
     stripped = body.replace("<!--", "").replace("-->", "")
     return len(stripped.strip()) < 20
@@ -110,15 +116,15 @@ def user_section(layout: VaultLayout, schemas: dict[str, EntityType], *, detail:
     `profile` kind's own `file_pattern`, and falls back to the declared default on a vault
     whose pack does not register that kind.
     """
-    rel = profile_kernel_path(schemas)
-    kernel = layout.vault_root / rel
-    distilled = layout.vault_root / vault_paths.derived_sibling(rel)
-    if distilled.exists() and not _is_stub(distilled):
-        doc = frontmatter_io.read(distilled)
-        return UserSection(text=_truncate(doc.body, detail=detail), source=distilled.name)
-    if kernel.exists():
-        doc = frontmatter_io.read(kernel)
-        return UserSection(text=_truncate(doc.body, detail=detail), source=kernel.name)
+    vault = layout.vault_root
+    kernel = profile_kernel_path(schemas)
+    distilled = vault_paths.derived_sibling(kernel)
+    for rel in (distilled, kernel):
+        if rel == distilled and _is_stub(vault, rel):
+            continue
+        body = _body(vault, rel)
+        if body is not None:
+            return UserSection(text=_truncate(body, detail=detail), source=rel.rsplit("/", 1)[-1])
     return UserSection(text=None, source=None)
 
 
@@ -135,9 +141,9 @@ def memory_section(
     recent = [RecentEntity(type=n.type, id=n.id, title=n.title, path=n.path) for n in shown]
 
     context = None
-    context_path = layout.context_distilled_path
-    if context_path.exists() and not _is_stub(context_path):
-        context = _truncate(frontmatter_io.read(context_path).body, detail=detail)
+    context_rel = str(layout.context_distilled_path.relative_to(layout.vault_root))
+    if not _is_stub(layout.vault_root, context_rel):
+        context = _truncate(_body(layout.vault_root, context_rel) or "", detail=detail)
 
     return MemorySection(recent=recent, recent_shown=len(recent), recent_total=len(nodes), context=context)
 
@@ -148,12 +154,9 @@ def skills_section(layout: VaultLayout, *, max_entities: int = 5) -> SkillsSecti
         return SkillsSection(skills=[])
     lines: list[SkillLine] = []
     for sub in sorted(p for p in skills_dir.iterdir() if p.is_dir()):
-        skill_md = sub / "SKILL.md"
-        description = None
-        if skill_md.exists():
-            fm = frontmatter_io.read(skill_md).frontmatter
-            raw = fm.get("description")
-            description = str(raw) if raw is not None else None
+        doc = read_document(layout.vault_root, str((sub / "SKILL.md").relative_to(layout.vault_root)))
+        raw = doc.frontmatter.get("description") if doc is not None else None
+        description = str(raw) if raw is not None else None
         lines.append(SkillLine(name=sub.name, description=description))
     return SkillsSection(skills=lines[:max_entities])
 
@@ -265,9 +268,9 @@ def profile_suggestion(
     this never mutates the kernel. Degrades cleanly when the kernel is absent.
     """
     kernel_rel = profile_kernel_path(schemas)
-    kernel = layout.vault_root / kernel_rel
-    has_kernel = kernel.exists() and bool(frontmatter_io.read(kernel).body.strip())
-    current_kernel = frontmatter_io.read(kernel).body if has_kernel else None
+    kernel_body = _body(layout.vault_root, kernel_rel)
+    has_kernel = bool(kernel_body and kernel_body.strip())
+    current_kernel = kernel_body if has_kernel else None
 
     # Backlinks to the profile = the entities projecting the user's identity.
     profile_uri = str(kay_uri.ref("profile", "me"))

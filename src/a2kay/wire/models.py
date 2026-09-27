@@ -11,7 +11,7 @@ Nothing here imports an a2kay module at all — pydantic and typing only. That i
 lets `services` name a verb's return type without depending on verbs; keep it that way.
 
 The two ``frontmatter`` fields carry arbitrary vault YAML — their ``dict[str, Any]``
-looseness is the contract (same justification as ``frontmatter_io.Document``);
+looseness is the contract (same justification as ``document.Document``);
 the no-dict-str-any lint is disabled in the lint target for this reason.
 """
 

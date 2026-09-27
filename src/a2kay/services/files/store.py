@@ -12,8 +12,8 @@ import contextlib
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core import frontmatter_io, version
+from a2kay.core.document import Document
 from a2kay.core.entity import Entity
-from a2kay.core.frontmatter_io import Document
 from a2kay.core.typed_errors import ValidationError
 from a2kay.core.uri import ref as entity_ref
 from a2kay.services.entity_store import AttachmentBytes, AttachmentRef, CreateOutcome, MoveOutcome, SaveOutcome

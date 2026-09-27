@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core import frontmatter_io
-from a2kay.core.frontmatter_io import Document
+from a2kay.core.document import Document
 from a2kay.core.typed_errors import VersionConflictError
 
 if TYPE_CHECKING:

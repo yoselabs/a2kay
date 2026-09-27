@@ -41,13 +41,13 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, PlainValidator
 
-from a2kay.core.frontmatter_io import Document
+from a2kay.core.document import Document
 from a2kay.core.uri import EntityURI
 
 #: Frontmatter as parsed, handed through pydantic untouched.
 #:
 #: Arbitrary vault YAML — the ``dict[str, Any]`` looseness is the contract, same
-#: justification as ``frontmatter_io.Document``. The :class:`~pydantic.PlainValidator` is
+#: justification as ``document.Document``. The :class:`~pydantic.PlainValidator` is
 #: what keeps a ruamel ``CommentedMap`` a ``CommentedMap``: pydantic's own ``dict``
 #: validation rebuilds the mapping, which drops the comment attachments ruamel hangs off
 #: it. Nothing else about the value is trusted or checked, which is the point — see the

@@ -2,7 +2,7 @@
 
 Internal to :class:`~a2kay.services.entity_store.EntityStore`; not part of its interface.
 
-Works in :class:`~a2kay.core.frontmatter_io.Document`, never in
+Works in :class:`~a2kay.core.document.Document`, never in
 :class:`~a2kay.core.entity.Entity`, and that is deliberate: a template is a file a human
 wrote, comments included, and the composed document inherits them so a comment written
 once in a template reaches every entity made from it. Pydantic rebuilds the mapping it
@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core import frontmatter_io
-from a2kay.core.frontmatter_io import Document
+from a2kay.core.document import Document
 
 if TYPE_CHECKING:
     from pathlib import Path

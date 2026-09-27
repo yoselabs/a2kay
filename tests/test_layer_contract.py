@@ -115,3 +115,14 @@ def test_wire_layer_imports_no_a2kay_module() -> None:
                 f"{_module_name(path)} imports {module} — the wire layer sits below both"
             )
             assert not any(n.startswith(("a2kay.routers", "a2kay.services", "a2kay.app")) for n in names)
+
+
+def test_every_module_a_contract_names_exists() -> None:
+    """A contract over a module that was renamed away holds vacuously. import-linter
+    reports a stale ignore; it does not report a stale source or forbidden module."""
+    named: set[str] = set()
+    for contract in _contracts():
+        for key in ("source_modules", "forbidden_modules"):
+            named.update(contract.get(key, ()))
+    missing = {m for m in named if not (SRC / m.replace(".", "/")).is_dir() and not (SRC / f"{m.replace('.', '/')}.py").is_file()}
+    assert not missing, f"contracts name modules that do not exist: {sorted(missing)}"

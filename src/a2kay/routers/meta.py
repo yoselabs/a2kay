@@ -15,13 +15,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import a2kay
-from a2kay.core import frontmatter_io, version
-from a2kay.core.frontmatter_io import Document
+from a2kay.core.document import Document
 from a2kay.core.write_guard import serialized_write
 from a2kay.routers import _base as verb
 from a2kay.services import discovery
 from a2kay.services.audit_middleware import audited
 from a2kay.services.evidence_proposals import EvidenceProposalStore
+from a2kay.services.files.documents import write_document
 from a2kay.wire.models import ContextOverlayResult, FeedbackResult, IntroResult, ProfileSuggestResult
 
 if TYPE_CHECKING:
@@ -169,14 +169,9 @@ class MetaRouter(verb.Router):
         ``@audited`` (accountability) and ``@serialized_write`` (single-writer).
         """
         overlay = self._layout.context_distilled_path
-        overlay.parent.mkdir(parents=True, exist_ok=True)
-        doc = Document(frontmatter=frontmatter or {}, body=body)
-        frontmatter_io.write(overlay, doc)
+        written = write_document(overlay, Document(frontmatter=frontmatter or {}, body=body))
         # `.a2kay/` lives under the vault root, so the overlay path is vault-relative.
-        return ContextOverlayResult(
-            path=str(overlay.relative_to(self._layout.vault_root)),
-            version=version.compute_version(doc),
-        )
+        return ContextOverlayResult(path=str(overlay.relative_to(self._layout.vault_root)), version=written)
 
     @verb.write()
     @audited("meta.feedback", redact=("situation", "friction", "suggestion"))

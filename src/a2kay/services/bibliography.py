@@ -41,6 +41,7 @@ from pydantic import BaseModel, SerializerFunctionWrapHandler, model_serializer
 # Re-exported: `slugify` was defined here and callers import it from this module.
 # It is one convention for the whole repo now (`core/slug`), not this module's own.
 from a2kay.core.slug import slugify
+from a2kay.services.files.walk import read_document
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -211,15 +212,15 @@ def collect_citations(vault_root: Path) -> list[Citation]:
     """Parse every bibliography in the vault. Read-only."""
     found: list[Citation] = []
     for path in iter_bibliographies(vault_root):
-        try:
-            text = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
+        rel = str(path.relative_to(vault_root))
+        doc = read_document(vault_root, rel)
+        if doc is None:
             continue  # an unreadable bibliography is a vault-repair concern, not ours
         found.extend(
             parse_bibliography(
-                text,
+                doc.body,
                 owner_path=_owner_of(path, vault_root),
-                source_path=str(path.relative_to(vault_root)),
+                source_path=rel,
             ),
         )
     return found

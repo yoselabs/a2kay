@@ -13,7 +13,7 @@ import pytest
 
 from a2kay.app import build_components
 from a2kay.core import frontmatter_io
-from a2kay.core.frontmatter_io import Document
+from a2kay.core.document import Document
 from a2kay.core.typed_errors import VersionConflictError
 from tests._helpers import run
 

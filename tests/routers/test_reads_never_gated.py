@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core import frontmatter_io
-from a2kay.core.frontmatter_io import Document
+from a2kay.core.document import Document
 from a2kay.core.layout import VaultLayout
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.graph_store import GraphStore

@@ -17,7 +17,7 @@ backlinks, containment, ``graph.query`` or parent resolution still wants a real 
 one that needs a document written and read back does not.
 
 Nothing about a document is stored as bytes: entities are kept as the
-:class:`~a2kay.core.frontmatter_io.Document` they parse to, so the comment attachments a
+:class:`~a2kay.core.document.Document` they parse to, so the comment attachments a
 real file carries survive here too and a comment-preservation test means something.
 """
 
@@ -29,8 +29,8 @@ from typing import TYPE_CHECKING, Any, override
 
 from a2kay.core import version
 from a2kay.core.attachments import attachment_uri
+from a2kay.core.document import Document
 from a2kay.core.entity import Entity
-from a2kay.core.frontmatter_io import Document
 from a2kay.core.typed_errors import NotFoundError, ValidationError, VersionConflictError
 from a2kay.core.uri import ref as entity_ref
 from a2kay.services.entity_store import AttachmentBytes, AttachmentRef, CreateOutcome, MoveOutcome, SaveOutcome

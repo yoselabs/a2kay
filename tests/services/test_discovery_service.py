@@ -198,11 +198,8 @@ def test_stats_empty_vault_reports_no_rows(tmp_path: Path) -> None:
 
 
 def test_is_stub_detects_absent_and_placeholder(tmp_path: Path) -> None:
-    missing = tmp_path / "nope.md"
-    assert discovery._is_stub(missing) is True
-    stub = tmp_path / "stub.md"
-    stub.write_text("---\n---\n<!-- pending -->\n", encoding="utf-8")
-    assert discovery._is_stub(stub) is True
-    real = tmp_path / "real.md"
-    real.write_text("---\n---\nThis is a substantive distilled body with real content.\n", encoding="utf-8")
-    assert discovery._is_stub(real) is False
+    assert discovery._is_stub(tmp_path, "nope.md") is True
+    (tmp_path / "stub.md").write_text("---\n---\n<!-- pending -->\n", encoding="utf-8")
+    assert discovery._is_stub(tmp_path, "stub.md") is True
+    (tmp_path / "real.md").write_text("---\n---\nThis is a substantive distilled body with real content.\n", encoding="utf-8")
+    assert discovery._is_stub(tmp_path, "real.md") is False

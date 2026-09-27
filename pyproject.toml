@@ -514,34 +514,81 @@ source_modules = [
 forbidden_modules = ["a2kay.core.frontmatter_io"]
 allow_indirect_imports = true
 ignore_imports = [
-    # THE OWNER. The file storage (`a2kay.services.files`, ADR 0036) and the entity
-    # store's second adapter are what this contract funnels everything else through.
-    # Not an exemption — the destination. `files.walk` is the one read every walker
-    # shares: the indexer, search, the reconciler and migration provenance take
-    # entities from it and no longer parse a file themselves. The memory adapter keeps
-    # entities as parsed `Document`s so that a comment-preservation test against it
-    # means the same thing as against disk.
+    # THE OWNER. The file storage (`a2kay.services.files`, ADR 0036) is what this
+    # contract funnels everything else through. Not an exemption — the destination.
+    # `files.walk` is the one read every walker shares: the indexer, search, discovery,
+    # the bibliography, the reconciler and migration provenance take documents from it
+    # and no longer parse a file themselves.
     "a2kay.services.files.store -> a2kay.core.frontmatter_io",
     "a2kay.services.files.compose -> a2kay.core.frontmatter_io",
-    "a2kay.services.files.attachments -> a2kay.core.frontmatter_io",
     "a2kay.services.files.walk -> a2kay.core.frontmatter_io",
-    "a2kay.services.entity_store_memory -> a2kay.core.frontmatter_io",
+    # The file storage's writer for a derived file anchored on no entity
+    # (`.a2kay/context.distilled.md`), which `meta.write_context_overlay` used to write
+    # itself (architecture review 6).
+    "a2kay.services.files.documents -> a2kay.core.frontmatter_io",
     # PERMANENT — not entities. The entity store covers entities and their templates;
-    # ontology, feedback, inbox and config keep the owners they have, or the store
-    # becomes file I/O re-wrapping file I/O. `meta.write_context_overlay` writes
-    # `.a2kay/context.distilled.md`, which is anchored on no entity at all.
+    # feedback keeps the owner it has, or the store becomes file I/O re-wrapping file I/O.
     "a2kay.services.feedback_store -> a2kay.core.frontmatter_io",
-    "a2kay.routers.meta -> a2kay.core.frontmatter_io",
     # PERMANENT — the pre-commit gate walks the paths it was handed and checks each
-    # file's own content. Same shape as the indexer: the walk IS the job.
+    # file's own content, and a file it cannot parse is a `frontmatter_parse` finding —
+    # so it needs the parse error that the file storage's total read swallows.
     "a2kay.services.validation -> a2kay.core.frontmatter_io",
-    # PERMANENT — `discovery` reads the kernel's derived overlay, the context overlay and
-    # the config tree, none of them entities. (`routers.admin` was here until a2kay-foc:
-    # its kernel and link-name writes go through the store. `adopt_inbox` was here until
-    # ADR 0037: it asks the index whether a drop was adopted.) It does not spell a
-    # location any more — `a2kay-641.4` moved those to the ontology — and a test greps
-    # for regressions (`tests/services/test_declared_locations.py`).
-    "a2kay.services.discovery -> a2kay.core.frontmatter_io",
+]
+
+[[tool.importlinter.contracts]]
+# `core` has parts (architecture review 6), stated here rather than as subpackages so no
+# import line moves. The MODEL — addresses, kinds, field types, the entity and document
+# values, errors — describes what a vault holds. It never reaches into how it is read and
+# laid out (file I/O, the layout, vault paths, attachments, versions, the constitution)
+# or into the running process (events, leases, the write guard, the owner lock). Those
+# may use the model; the model is what they share.
+name = "core model never imports core I/O or runtime"
+type = "forbidden"
+source_modules = [
+    "a2kay.core.uri",
+    "a2kay.core.schema",
+    "a2kay.core.entity",
+    "a2kay.core.document",
+    "a2kay.core.field_types",
+    "a2kay.core.field_schema",
+    "a2kay.core.meta_schema",
+    "a2kay.core.vault_placement",
+    "a2kay.core.file_pattern",
+    "a2kay.core.slug",
+    "a2kay.core.coerce",
+    "a2kay.core.typed_errors",
+    "a2kay.core.cursor",
+    "a2kay.core.json_util",
+]
+forbidden_modules = [
+    "a2kay.core.frontmatter_io",
+    "a2kay.core.layout",
+    "a2kay.core.config_home",
+    "a2kay.core.vault_paths",
+    "a2kay.core.attachments",
+    "a2kay.core.version",
+    "a2kay.core.constitution",
+    "a2kay.core.events",
+    "a2kay.core.leases",
+    "a2kay.core.write_guard",
+    "a2kay.core.owner_lock",
+]
+
+[[tool.importlinter.contracts]]
+# A storage adapter keeps rows; it knows no feature (architecture review 6). The graph
+# store once imported the evidence feature to build its proposals table (review 4); a
+# store that knows a feature cannot be read without it. Each adapter may use its own
+# schema module and nothing else in `services`.
+name = "storage adapters import no other service"
+type = "forbidden"
+source_modules = [
+    "a2kay.services.graph_store",
+    "a2kay.services.graph_store_schema",
+    "a2kay.services.audit_store",
+]
+forbidden_modules = ["a2kay.services"]
+ignore_imports = [
+    "a2kay.services.graph_store -> a2kay.services.graph_store_schema",
 ]
 
 [[tool.importlinter.contracts]]

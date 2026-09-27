@@ -13,8 +13,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from a2kay.core.document import Document
 from a2kay.core.entity import Entity
-from a2kay.core.frontmatter_io import Document
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.enrichers import (
     ATTACHMENTS_ENRICHER,

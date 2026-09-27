@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Iterator, Mapping
     from pathlib import Path
 
-    from a2kay.core.frontmatter_io import Document
+    from a2kay.core.document import Document
     from a2kay.core.schema import EntityType
 
 log = logging.getLogger(__name__)

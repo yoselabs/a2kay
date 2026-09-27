@@ -38,7 +38,7 @@ from a2kay.core.typed_errors import AttachmentTooLargeError, NoAttachmentError, 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from a2kay.core.frontmatter_io import Document
+    from a2kay.core.document import Document
 
 # On-disk store cap. The vault's real sidecars run to ~155 MB call recordings and
 # genome VCFs, which the previous 100 MiB cap refused outright — so 1 GiB, permissive

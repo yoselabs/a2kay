@@ -39,7 +39,7 @@ def test_an_entity_defaults_to_empty_rather_than_absent() -> None:
 
 
 def test_a_document_becomes_an_entity_by_naming_its_type() -> None:
-    from a2kay.core.frontmatter_io import Document  # noqa: PLC0415
+    from a2kay.core.document import Document  # noqa: PLC0415
 
     doc = Document(frontmatter={"title": "X"}, body="hi")
     e = Entity.from_document("note", doc, uri="kay://entity/note/n1")
