@@ -1,0 +1,58 @@
+Every step ends with `make check` green. Tests first in each group.
+
+## 1. The model, alongside the old shape
+
+- [ ] 1.1 Tests: `Entity` has `type, id, parent, fields, body, meta`; `title` reads `fields["title"]`; `Meta`/`Projection` round-trip; an unparseable `created` becomes `None`; `SERVER_OWNED` names the seven keys — `tests/core/test_entity.py` fails first
+- [ ] 1.2 `core/entity.py`: add `parent`, `fields`, `meta`, `Meta`, `Projection`, `AttachmentEntry` (moved from `services/files/attachments.py`), `SERVER_OWNED`; keep `path`/`uri`/`version`/`frontmatter` as temporary compatibility properties derived from the new attributes; `make check` green
+- [ ] 1.3 `core/version.py`: version over `(mapping, body)`; test that it equals the `Document` version for the same content
+
+## 2. The file storage parses and renders the model
+
+- [ ] 2.1 Tests (`tests/services/files/test_parse.py`): a file with `type, id, created, updated, attachments, projection_status, projection, title, status` parses to fields `{title, status}` plus meta; a decision under project `85` parses with `parent = kay://entity/project/85`; a top-level entity has none
+- [ ] 2.2 `files.parse` (file → `Entity`) and `files.render` (entity + base document → document), used by `walk.read_entity` and `store._entity`
+- [ ] 2.3 Tests: `{slug}` renders from the title for `{id}`/`{n}` kinds, from the id for slug-named kinds; retitle does not rename; slug-named create with only a title mints the id; with nothing, `id_required`
+- [ ] 2.4 Placement renders `{slug}` per D7; `compose` stops stamping `created`/`updated` and stops writing `type`/`id` (render does)
+
+## 3. The protocol and both stores
+
+- [ ] 3.1 Tests: a store write naming a server-owned key fails `server_owned_key` (both adapters); `set_projection` writes projection meta; `locate` returns the location; `CreateOutcome.companions` are entities; `MoveOutcome` carries only the entity
+- [ ] 3.2 `services/entity_store.py`: new signatures (D6); outcomes without paths
+- [ ] 3.3 `VaultEntityStore`: new signatures; `set_projection`; `locate`; `created=` seed; stamps `updated` only on a real change; touched paths keep going to the write scope's collector (`WriteScope.touched(...)`, which staging reads) and to `IndexSet.apply`, not the outcome; `_mark_pending_if_projecting` goes through `set_projection`
+- [ ] 3.4 Test: setting one field keeps a comment on another and an unparseable `created` in the file (file store only)
+- [ ] 3.5 `MemoryEntityStore` holds fields, body, parent and meta; templates are `(fields, body)`; no `Document`, no `{n} = id`
+- [ ] 3.6 Contract test: the same create/read/save/set_projection/move/remove sequence against both adapters returns equal entities (ignoring `meta.version`)
+
+## 4. The router keeps the wire still
+
+- [ ] 4.1 Tests (`tests/routers/test_entity_wire_mapping.py`): wire `frontmatter` in → fields, `created` seed, projection routed, `type`/`id`/`updated` dropped, `attachments` refused; `slug` → id for slug-named kinds; `args` other than `parent` refused; read out → frontmatter, `path` from `locate`, meta envelope shapes; the five D9 differences pinned
+- [ ] 4.2 `routers/entity.py`: the mapping; parent resolved to an address before the store call; `path`, `old_path`, `new_path`, `emitted` from `locate`
+- [ ] 4.3 `routers/admin.py` `profile_set` uses `fields=`; `routers/meta.py` context overlay writes `(fields, body)` through `files.documents`
+- [ ] 4.4 Existing verb tests pass unchanged except those using `args={"n": …}` (moved to assert refusal) and slug-unlike-title cases (updated to D7)
+
+## 5. Enrichers out
+
+- [ ] 5.1 Tests: read envelope from typed meta — `{}` with nothing, `attachments` `{count, has_raw, names}`, `projection` `{status, engine?, fidelity?}`, and the store/envelope agreement scenario
+- [ ] 5.2 Delete `services/enrichers/`, the router's `enrichers=` parameter, the app wiring, and `tests/services/test_enrichers.py`
+
+## 6. Readers move off `frontmatter`
+
+- [ ] 6.1 `validation.validate_entity` reads `entity.fields`; the gate parses through `files.parse`; validation tests green
+- [ ] 6.2 `graph_indexer`: title and identity keys from fields; `projection_status` column from `meta.projection`; props from fields plus `created`/`updated`; declared id/type from the file storage's parse facts; `contained_in` from `entity.parent`, with a test that it equals the old binding on the fixture vault
+- [ ] 6.3 `search/index.py`, `migration/provenance.py`, `evidence_verification_service.py` (`meta.attachments`), `link_names.py`, `discovery.py` off `frontmatter`
+- [ ] 6.4 Delete the compatibility properties on `Entity` (`path`, `uri`, `version`, `frontmatter`); `make check` green proves nothing reads them
+
+## 7. Out-of-band edits
+
+- [ ] 7.1 Tests (`tests/services/test_watcher_stamp.py`, real vault): a hand edit moves `updated` to the observed time and keeps `created`; a file with no `created` gets one; the stamp's echo stamps nothing and publishes no event
+- [ ] 7.2 `VaultEntityStore.stamp_external_edit(ref, at)`; reconcile calls it for each diverged entity inside the watcher batch's write scope
+
+## 8. Jobs
+
+- [ ] 8.1 `project_attachment` reads status from `meta["projection"]`; its test covers pending, done, and failed through the mapping
+- [ ] 8.2 `bibliography.to_fields`/`SourceFields`; `extract_shared_sources` uses them; `adopt_inbox` passes its digest as `id_`; both job tests green over the loopback ctx (`tests/services/jobs/test_loopback_ctx.py`)
+
+## 9. Contract and docs
+
+- [ ] 9.1 `pyproject.toml`: the D11 forbidden contract; a layer-contract test that every named module exists; `lint-imports` green
+- [ ] 9.2 Glossary: entity, fields, meta, server-owned key; `core/entity.py`, `services/entity_store.py` and `entity_store_memory.py` docstrings describe the new model
+- [ ] 9.3 `openspec validate entity-is-fields-and-meta --strict`; `make check`

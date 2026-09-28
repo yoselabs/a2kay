@@ -1,0 +1,126 @@
+## ADDED Requirements
+
+### Requirement: Every error carries a code from one catalogue
+
+Every typed error the system raises SHALL carry a `code`: a snake_case string drawn from one
+catalogue that lists, per code, when it fires, the fields of its `details`, and whether it is
+retryable. The code SHALL be a property of the error's class, declared where the class is
+defined; a class without one SHALL fail at definition, not at the first raise. Two classes
+SHALL NOT share a code. The machine-readable `reason` string in `details` SHALL NOT exist on
+any error: an agent or job branches on `code` alone.
+
+The consumer catalogue (codes an agent can receive from an entity verb) is: `not_found`,
+`unknown_type`, `ambiguous_ref`, `link_target_kind`, `version_conflict`, `id_exists`,
+`child_type_not_permitted`, `cardinality_exceeded`, `referenced_required`,
+`validation_failed`, `entity_unreadable`, `double_escaped_body`, `id_required`,
+`server_owned_key`, `attachment_too_large`, `attachment_name_collision`, `no_attachment`,
+`ambiguous_attachment`, `invalid_argument` and `internal_error`. Operator verbs (CLI, ontology, jobs) MAY raise further catalogue codes.
+
+#### Scenario: An id collision is told by its code
+
+- **GIVEN** a person `robin-vale` exists
+- **WHEN** an agent creates another person with id `robin-vale`
+- **THEN** the error's `code` is `id_exists`
+- **AND** its `details` carry the existing entity's reference and no `reason` key
+
+#### Scenario: A typed error without a code cannot be defined
+
+- **WHEN** a new typed error class is declared without a `code`
+- **THEN** the declaration itself fails, naming the class
+
+#### Scenario: The catalogue has no duplicates
+
+- **WHEN** every typed error class is enumerated
+- **THEN** each has a code listed in the catalogue and no two classes share one
+
+### Requirement: The error envelope is code, message, hint, retryable and details
+
+An error SHALL reach a caller as the envelope `{code, message, hint, retryable, details,
+envelope_version}` with `envelope_version` equal to `"2"`. `message` is the human-readable
+sentence; `hint` says what to do next, or is null; `retryable` is true only when the same
+call can succeed unchanged or after a re-read; `details` carries exactly the fields the
+catalogue lists for that code. The envelope SHALL NOT carry the implementing class name, the
+effect kind, or the chained cause; the effect kind still decides the CLI exit code and HTTP
+status.
+
+#### Scenario: The envelope has the v2 keys and no others
+
+- **WHEN** any typed error is rendered for the wire
+- **THEN** its keys are exactly `code`, `message`, `hint`, `retryable`, `details`, `envelope_version`
+- **AND** `envelope_version` is `"2"`
+
+#### Scenario: The exit code still follows the effect kind
+
+- **WHEN** a CLI verb fails with `unknown_type`
+- **THEN** it exits with the same code an `input` error exits with today
+
+### Requirement: An unreadable entity file is a typed error
+
+When the system cannot parse an entity's file — an unclosed frontmatter fence, frontmatter
+that is not a mapping, or YAML the parser cannot read — any verb that needs that entity SHALL
+fail with `entity_unreadable`, whose `details` carry the entity's `ref` and a one-line
+`cause`. A parse failure SHALL NOT reach any caller as an untyped error. The file SHALL be
+left as it is.
+
+#### Scenario: A file with merge markers in its frontmatter
+
+- **GIVEN** the file of company `acme` holds a conflict marker inside its frontmatter
+- **WHEN** an agent reads or updates `company/acme`
+- **THEN** the call fails with `entity_unreadable`, `details.ref` naming `company/acme` and `details.cause` naming the parse failure
+- **AND** the file is unchanged
+
+### Requirement: An untyped failure is internal_error
+
+An exception that is not a typed error and reaches a verb's boundary SHALL be returned as
+`internal_error`, not retryable, with `details.trace_id` linking it to the server log that
+holds the original exception. The original exception's text SHALL NOT be sent to the caller.
+
+#### Scenario: A bug inside a verb
+
+- **GIVEN** a verb that raises a plain `KeyError`
+- **WHEN** an agent calls it
+- **THEN** the call returns `internal_error` with a `trace_id`
+- **AND** the server log records the `KeyError` under that trace id
+
+### Requirement: A job receives the typed error a verb raised
+
+A verb called by a job through the spoke that fails SHALL raise, inside the job, the typed
+error of the same code with the same `details`, so a job can branch on the error the same
+way an in-process caller does.
+
+#### Scenario: A job reads an entity that does not exist
+
+- **GIVEN** a vault with no `profile/me`
+- **WHEN** a job running through the spoke reads `profile/me` and catches the not-found error
+- **THEN** its handler runs and the job completes
+
+## MODIFIED Requirements
+
+### Requirement: wrong-input errors carry their valid set
+
+When a verb rejects an input because it names something outside a known set, the raised typed error SHALL carry that valid set in `details` so the agent can correct without a second exploratory round-trip. Specifically: an unknown entity type SHALL carry the sorted list of registered types; an unknown query filter field SHALL carry the sorted list of allowed fields; an unknown attachment format (`entity.download` until `mcp-wire-v2` merges it into `attachment`) SHALL carry the list of allowed formats. Each such error SHALL carry its catalogue `code`: `unknown_type` for a type, `invalid_argument` with `details.argument` naming the parameter for the others.
+
+#### Scenario: unknown type lists the registered types
+
+- **WHEN** a verb is called with a `type` that is not registered in the ontology
+- **THEN** it fails with `code == "unknown_type"`, `details.type` naming the given type and `details.registered` listing the registered type names
+
+#### Scenario: unknown filter field lists the allowed fields
+
+- **WHEN** `graph.query` is called with a `where` key outside the allowed set
+- **THEN** it fails with `code == "invalid_argument"`, `details.argument == "where"` and `details.allowed` listing the permitted fields
+
+#### Scenario: unknown download format lists the allowed formats
+
+- **WHEN** `entity.download` is called with a `format` other than `bytes` or `link`
+- **THEN** it fails with `code == "invalid_argument"`, `details.argument == "format"` and `details.allowed == ["bytes", "link"]`
+
+### Requirement: type-not-registered raises the canonical typed error through one path
+
+The system SHALL fail with `unknown_type` (not `not_found`) for every "type not registered" rejection, via a single shared helper, so the message and details are uniform across call sites. Entity-not-found (a registered type but no such id) SHALL remain `not_found`. Both retain effect category `input` so surface exit codes are unchanged.
+
+#### Scenario: a bad type and a missing entity raise different, correct errors
+
+- **WHEN** a verb is called with an unregistered `type`
+- **THEN** it fails with `unknown_type` (with the registered set)
+- **AND** when called with a registered `type` but a nonexistent `id`, it fails with `not_found`
