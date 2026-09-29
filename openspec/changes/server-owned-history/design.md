@@ -61,7 +61,7 @@ See proposal.md for why. State of the code at 7add8c4:
 
 - History as MCP tools (log, restore, at-date). Trailers make them possible; `entity-restore`
   comes later with an `A2kay-Restored-From` trailer.
-- Attachment storage classes, LFS and `.gitattributes` repair — `attachments-behind-a-blob-store`
+- Attachment `keep` (`all_versions`/`latest`), LFS and `.gitattributes` repair — `attachments-behind-a-blob-store`
   (D-A1..D-A4), next in order.
 - Multi-writer merging. One server owns one vault; divergence is an operator event.
 - A purge verb. Purging history stays a manual `git filter-repo` act.

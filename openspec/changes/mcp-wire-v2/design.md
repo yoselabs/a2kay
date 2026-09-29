@@ -57,9 +57,9 @@ pins whatever lands). `ref` is always `type/id`.
 | `attachment` | `ref`, `name?`, `format="bytes"` | Get an entity's attachment: bytes (≤1 MiB) or, with `format="link"`, its name, type and size. |
 | `feedback` | `situation`, `friction`, `suggestion?`, `kind="ux"` | Report friction: a tool or response that was unhandy, confusing or missing. |
 
-`attach` (on `create`/`update`, same-host only) = `{local_file, name?, media_type?, role?, storage?}`.
+`attach` (on `create`/`update`, same-host only) = `{local_file, name?, media_type?, role?, keep?}`.
 It replaces `file_path` + `attachment_name` + `attachment_media_type` + `attachment_role` +
-`attachment_storage` (added by `attachments-behind-a-blob-store`):
+`attachment_keep` (added by `attachments-behind-a-blob-store`):
 three fewer top-level properties per write tool, and `file_path` is on the banned list. The
 object is dropped from the schema as a whole on a routable bind (same rule as today's
 `file_path`).

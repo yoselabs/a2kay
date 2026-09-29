@@ -12,7 +12,8 @@
 
 - [ ] 2.1 Tests (id-links "resolves when it is written"): unique name binds; two Acmes → `ambiguous_ref` with `{ref, title}` candidates and file untouched; no match → waiting; `type/id` binds across a namesake of another kind; `R&D/Ops` is a name; `[[…]]` and `{ref, title}` inputs accepted; read→update round-trip is `changed: false`
 - [ ] 2.2 Tests (validation "A link points at a kind"): name matching only a call and an anchor at `person/12` in `link[company]` → `link_target`; missing target allowed
-- [ ] 2.3 Implement resolution in the entity write path before `validate_entity`, scoped by the field's accepted kinds via `GraphStore.resolve(kinds=...)`; inline items included; `ambiguous_ref` raised as the current validation error with `details.reason="ambiguous_ref"`; 2.1–2.2 green
+- [ ] 2.2a Tests (id-links "anchored only when a2kay writes its entity"): update of a person holding `[[Acme]]` with one Acme saves `[[company/85|Acme]]`; a hand edit indexed by the watcher is not rewritten; a stored ambiguous `[[Acme]]` not sent in the write stays as written and does not refuse it
+- [ ] 2.3 Implement resolution in the entity write path before `validate_entity`, scoped by the field's accepted kinds via `GraphStore.resolve(kinds=...)`; inline items included; values already in the file are resolved too and anchored when unique, left as written otherwise (design D7a); `ambiguous_ref` raised for the caller's own input only as the current validation error with `details.reason="ambiguous_ref"`; 2.1–2.2a green
 
 ## 3. Validation and indexer consume Link (tests first)
 
@@ -30,7 +31,7 @@
 
 - [ ] 5.1 Tests (entity-crud "unresolved body mentions"): nothing-match reported with empty candidates; ambiguous lists candidates; resolved not listed; code-span mentions not listed; never refuses
 - [ ] 5.2 Add `unresolved_mentions` to `CreateResult` / `WriteResult`, filled from the entity's waiting body edges after the write indexes; 5.1 green
-- [ ] 5.3 Tests (id-links "Display-name resync scan"): field link and inline-item link retitled; waiting links untouched; second run updates zero
+- [ ] 5.3 Tests (id-links "Display-name resync scan"): field link and inline-item link retitled; waiting links untouched; a bound name-only `[[Acme]]` not anchored; second run updates zero
 - [ ] 5.4 Extend `services/link_names.py` to fields and inline items, writing through the store; 5.3 green
 
 ## 6. Docs and gate

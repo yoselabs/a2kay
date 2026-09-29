@@ -118,8 +118,8 @@ Three codes come from changes that archive before this one and raise them as tod
 `attachment_name_collision` (`attachments-behind-a-blob-store`). `id_required` is the owner's
 `title_required` (D-C2) under the name `entity-is-fields-and-meta` gave it: after that change
 the thing a slug-named create lacks is its id, and a title is only one way to mint it. One
-condition, one code. `attachments-behind-a-blob-store`'s `invalid_attachment_storage` maps to
-`invalid_argument` (`argument=attachment_storage`, `allowed=["history","backup"]`).
+condition, one code. `attachments-behind-a-blob-store`'s `invalid_attachment_keep` maps to
+`invalid_argument` (`argument=attachment_keep`, `allowed=["all_versions","latest"]`).
 `attachment_unverified` is a projection-status reason (result data), not an error.
 
 Operator codes (CLI, ontology, job and serve verbs; not reachable from an agent's entity
@@ -159,7 +159,7 @@ Mapping from today's `details.reason` strings (and reason-less raise sites):
 | "create requires id or slug", `id_required` | `id_required` | `type` |
 | `server_owned_key` (entity-is-fields-and-meta) | `server_owned_key` | `key` |
 | `attachment_name_collision` (attachments-behind-a-blob-store) | `attachment_name_collision` | |
-| `invalid_attachment_storage` (attachments-behind-a-blob-store) | `invalid_argument` | `argument=attachment_storage`, `allowed` |
+| `invalid_attachment_keep` (attachments-behind-a-blob-store) | `invalid_argument` | `argument=attachment_keep`, `allowed` |
 | `ambiguous_ref` (links-as-values) | `ambiguous_ref` | `field`, `text`, `candidates` |
 | first finding's reason (`missing:title`, …) from `_validate_or_raise` | `validation_failed` / `link_target_kind` | all findings, not the first |
 | `FrontmatterError` / ruamel `YAMLError` on a verb's read | `entity_unreadable` | |

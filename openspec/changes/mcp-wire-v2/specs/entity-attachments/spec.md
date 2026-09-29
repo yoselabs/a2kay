@@ -13,11 +13,11 @@
 
 The system SHALL accept an optional `attach` object on `create` and `update`, carrying
 `local_file` (a file on the server's own filesystem) and optional `name`, `media_type`, `role`
-and `storage` (`history` or `backup`); when present it reads that file and stores its bytes as a
+and `keep` (`all_versions` or `latest`); when present it reads that file and stores its bytes as a
 raw attachment of the (new or existing) entity, upserting the entry in the entity's attachment
-list. `name` SHALL default to the basename of `local_file`. `storage`, when given, SHALL
-override the storage class the kind declares for the role; any other value is refused with
-`invalid_argument` (`details.argument == "attach.storage"`).
+list. `name` SHALL default to the basename of `local_file`. `keep`, when given, SHALL
+override the `keep` the kind declares for the role; any other value is refused with
+`invalid_argument` (`details.argument == "attach.keep"`).
 
 Before reading any bytes, the system SHALL assert the file is a regular file — rejecting a
 directory, a FIFO, or a device node with `invalid_argument` (`details.argument == "attach.local_file"`) — and SHALL reject a file whose
@@ -76,11 +76,11 @@ location is inside the entity's own attachment area before writing.
 - **THEN** it fails with `attachment_name_collision`
 - **AND** the existing attachment is unchanged
 
-#### Scenario: A write overrides the kind's storage class
+#### Scenario: A write overrides the kind's keep
 
-- **GIVEN** a kind whose `supporting` role is `backup`
-- **WHEN** a file is attached with `attach={"local_file": P, "role": "supporting", "storage": "history"}`
-- **THEN** the entry's `storage` is `history`
+- **GIVEN** a kind whose `supporting` role keeps `latest`
+- **WHEN** a file is attached with `attach={"local_file": P, "role": "supporting", "keep": "all_versions"}`
+- **THEN** the entry's `keep` is `all_versions`
 
 ### Requirement: Attaching the same name twice upserts rather than appends
 
@@ -92,8 +92,8 @@ an appending attach poisons the entity so that every name-less `attachment` call
 fails `ambiguous_attachment`.
 
 When the new bytes differ from the stored ones (different `sha256`) and the replaced
-attachment is `backup` class, the system SHALL move the previous bytes to the trash before
-writing the new ones; a `history`-class predecessor is recoverable from history. When the
+attachment keeps `latest`, the system SHALL move the previous bytes to the trash before
+writing the new ones; an `all_versions` predecessor is recoverable from history. When the
 bytes are identical, nothing is moved and nothing is rewritten.
 
 #### Scenario: Re-attaching the same name does not duplicate the entry
@@ -111,9 +111,9 @@ bytes are identical, nothing is moved and nothing is rewritten.
 - **AND** the entity's stored bytes are identical to a single ingest
 - **AND** nothing was moved to the trash
 
-#### Scenario: Replaced backup-class bytes go to the trash
+#### Scenario: Replaced latest-only bytes go to the trash
 
-- **GIVEN** a `backup`-class attachment `scan.png` of entity `note/n1`
+- **GIVEN** a `latest` attachment `scan.png` of entity `note/n1`
 - **WHEN** different bytes are attached under the same name
 - **THEN** the previous bytes are in the trash, recoverable
 - **AND** the entity's `scan.png` holds the new bytes

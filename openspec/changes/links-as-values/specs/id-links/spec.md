@@ -83,6 +83,35 @@ appear in the stored display text.
 - **WHEN** a person is written with `employer: ["Fabrikam"]` and nothing answers to it
 - **THEN** the file holds `employer: ["[[Fabrikam]]"]`
 
+### Requirement: A name-only link is anchored only when a2kay writes its entity
+
+When the system writes an entity itself — a `create` or `update` through a2kay — it SHALL resolve
+every link field value of that entity, including values already in the file that the write did
+not send, and SHALL store each that binds uniquely in the anchored form `[[type/id|Title]]`. A
+value already in the file that the write did not send and that binds to several candidates or to
+none SHALL stay as written, without refusing the write. The system SHALL NOT rewrite a link in a
+file it is not writing: no background or eager anchoring, and no rewrite of a file changed by
+hand outside a2kay, whether or not the watcher has indexed it.
+
+#### Scenario: An update through a2kay anchors a name-only link
+
+- **GIVEN** a person file holding `employer: ["[[Acme]]"]`, and exactly one company Acme, id 85
+- **WHEN** that person is updated through a2kay, changing any field
+- **THEN** the saved file holds `employer: ["[[company/85|Acme]]"]`
+
+#### Scenario: A hand edit is not rewritten
+
+- **GIVEN** exactly one company Acme, id 85
+- **WHEN** the owner edits the person file by hand to hold `employer: ["[[Acme]]"]` and the watcher indexes it
+- **THEN** a2kay does not rewrite the file
+- **AND** the file still holds `employer: ["[[Acme]]"]`
+
+#### Scenario: A stored ambiguous name does not block an unrelated update
+
+- **GIVEN** a person file holding `employer: ["[[Acme]]"]`, and two companies titled Acme
+- **WHEN** that person is updated through a2kay with only `role: "CTO"`
+- **THEN** the write succeeds and the file still holds `employer: ["[[Acme]]"]`
+
 ### Requirement: A link field is read from every spelling a file holds
 
 Reading a link field from a file SHALL accept every form a vault holds, for a scalar or a list
@@ -109,7 +138,9 @@ field and inside inline items: `[[type/id|Title]]`, `[[type/id]]` (padded or not
 The system SHALL provide a maintenance operation that scans wikilinks in bodies and bound links in
 link fields — top level and inside inline items — and, for each whose resolved target's current
 title differs from its display text, rewrites the display text to the current title, leaving the
-`type/id` anchor and link integrity untouched. Waiting links SHALL be left as written. The scan is
+`type/id` anchor and link integrity untouched. The scan SHALL update only links already anchored
+on `type/id`; it SHALL NOT anchor a name-only link, bound or waiting, and waiting links SHALL be
+left as written. The scan is
 idempotent, reports the number of links updated, writes through the entity store, and never runs
 on the write path (a stale display name is not a broken link).
 
@@ -131,6 +162,12 @@ on the write path (a stale display name is not a broken link).
 - **GIVEN** a person statement with `evidence: ["[[source/7|Draft contract]]"]` and source 7 retitled `Signed contract`
 - **WHEN** the resync scan runs
 - **THEN** the statement's evidence reads `[[source/7|Signed contract]]`
+
+#### Scenario: Resync does not anchor a name-only link
+
+- **GIVEN** a person file holding `employer: ["[[Acme]]"]`, and exactly one company Acme, id 85
+- **WHEN** the resync scan runs
+- **THEN** the file still holds `employer: ["[[Acme]]"]`
 
 #### Scenario: Resync is idempotent
 

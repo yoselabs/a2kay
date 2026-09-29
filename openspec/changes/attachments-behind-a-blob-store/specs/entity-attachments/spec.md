@@ -2,13 +2,13 @@
 
 ### Requirement: An entity carries zero or more raw attachments
 
-The system SHALL allow any entity to carry `0..N` raw file attachments, recorded in the entity's frontmatter as an `attachments` list of entries `{name, media_type, size, sha256, role, storage}`. `sha256` is the lowercase hex SHA-256 of the stored bytes; `storage` is the attachment's storage class (`history` or `backup`). Attachments are stored **unconverted** in the entity's own folder, next to its note, in both storage classes, and are never promoted to separate entities. An entity with no `attachments` list has no attachments. `role` is an advisory label (e.g. `source`, `supporting`, `export`) that also selects the kind's storage class for the attachment (ontology-engine). An entry written before this change, lacking `sha256` or `storage`, SHALL still read and download; a missing `storage` reads as `backup`.
+The system SHALL allow any entity to carry `0..N` raw file attachments, recorded in the entity's frontmatter as an `attachments` list of entries `{name, media_type, size, sha256, role, keep}`. `sha256` is the lowercase hex SHA-256 of the stored bytes; `keep` says what of the attachment can be restored (`all_versions` or `latest`). Attachments are stored **unconverted** in the entity's own folder, next to its note, for both `keep` values, and are never promoted to separate entities. An entity with no `attachments` list has no attachments. `role` is an advisory label (e.g. `source`, `supporting`, `export`) that also selects the kind's `keep` for the attachment (ontology-engine). An entry written before this change, lacking `sha256` or `keep`, SHALL still read and download; a missing `keep` reads as the file-type default.
 
 #### Scenario: An entity records multiple attachments
 
 - **GIVEN** an entity `(type="call", id="c1")`
 - **WHEN** two files are attached to it
-- **THEN** its frontmatter `attachments` lists both, each with its `name`, `media_type`, `size`, `sha256`, `role` and `storage`
+- **THEN** its frontmatter `attachments` lists both, each with its `name`, `media_type`, `size`, `sha256`, `role` and `keep`
 - **AND** neither file was converted and no stub entity was created
 
 #### Scenario: The recorded hash is the hash of the stored bytes
@@ -18,7 +18,7 @@ The system SHALL allow any entity to carry `0..N` raw file attachments, recorded
 
 #### Scenario: A pre-change entry still downloads
 
-- **GIVEN** an entity whose `attachments` entry has no `sha256` and no `storage`
+- **GIVEN** an entity whose `attachments` entry has no `sha256` and no `keep`
 - **WHEN** `entity.download` is called for it
 - **THEN** the bytes are returned
 
@@ -26,12 +26,12 @@ The system SHALL allow any entity to carry `0..N` raw file attachments, recorded
 
 The system SHALL accept an optional `file_path` (a string naming a file on the server's
 own filesystem) plus optional `attachment_name`, `attachment_media_type`,
-`attachment_role`, and `attachment_storage` (`history` or `backup`) on `entity.create` and
+`attachment_role`, and `attachment_keep` (`all_versions` or `latest`) on `entity.create` and
 `entity.update`; when present it reads that file and stores its bytes as a raw attachment of
 the (new or existing) entity, upserting the entry in its `attachments` frontmatter.
-`attachment_name` SHALL default to the basename of `file_path`. `attachment_storage`, when
-given, SHALL override the storage class the kind declares for the role; any other value is
-refused with `invalid_attachment_storage`.
+`attachment_name` SHALL default to the basename of `file_path`. `attachment_keep`, when
+given, SHALL override the `keep` the kind declares for the role; any other value is
+refused with `invalid_attachment_keep`.
 
 Before reading any bytes, the system SHALL assert the path `is_file()` — rejecting a
 directory, a FIFO, or a device node with `attachment_not_a_file` — and SHALL reject a file
@@ -91,11 +91,11 @@ entity's directory before writing.
 - **THEN** it fails with `attachment_name_collision`
 - **AND** the existing attachment is unchanged
 
-#### Scenario: A write overrides the kind's storage class
+#### Scenario: A write overrides the kind's keep
 
-- **GIVEN** a kind whose `supporting` role is `backup`
-- **WHEN** a file is attached with `attachment_role="supporting"` and `attachment_storage="history"`
-- **THEN** the entry's `storage` is `history`
+- **GIVEN** a kind whose `supporting` role keeps `latest`
+- **WHEN** a file is attached with `attachment_role="supporting"` and `attachment_keep="all_versions"`
+- **THEN** the entry's `keep` is `all_versions`
 
 ### Requirement: Attaching the same name twice upserts rather than appends
 
@@ -107,8 +107,8 @@ any repeating ingress: an appending `_attach` poisons the entity so that every n
 `download` afterwards fails `ambiguous_attachment`.
 
 When the new bytes differ from the stored ones (different `sha256`) and the replaced
-attachment is `backup` class, the system SHALL move the previous bytes to the trash before
-writing the new ones; a `history`-class predecessor is recoverable from history. When the
+attachment keeps `latest`, the system SHALL move the previous bytes to the trash before
+writing the new ones; an `all_versions` predecessor is recoverable from history. When the
 bytes are identical, nothing is moved and nothing is rewritten.
 
 #### Scenario: Re-attaching the same name does not duplicate the entry
@@ -126,9 +126,9 @@ bytes are identical, nothing is moved and nothing is rewritten.
 - **AND** the entity's stored bytes are identical to a single ingest
 - **AND** nothing was moved to the trash
 
-#### Scenario: Replaced backup-class bytes go to the trash
+#### Scenario: Replaced latest-only bytes go to the trash
 
-- **GIVEN** a `backup`-class attachment `scan.png` of entity `(type="note", id="n1")`
+- **GIVEN** a `latest` attachment `scan.png` of entity `(type="note", id="n1")`
 - **WHEN** different bytes are attached under the same name
 - **THEN** the previous bytes are under `.a2kay/trash/`, recoverable
 - **AND** the entity's `scan.png` holds the new bytes
@@ -139,10 +139,10 @@ bytes are identical, nothing is moved and nothing is rewritten.
 
 The system SHALL store, read, check and remove attachment bytes only through one blob-store
 contract with five operations: put, get, exists, move to trash, and verify. Callers above
-the file storage SHALL NOT learn how or where a storage class keeps its bytes (git, LFS,
-gitignored file, memory). Every blob-store implementation SHALL return the same result types
-for the same operation, and the in-memory implementation SHALL satisfy the same contract
-tests as the file implementation.
+the file storage SHALL NOT learn how or where a `keep` value keeps its bytes (git, LFS,
+gitignored file, external backup, memory). Every blob-store implementation SHALL return the
+same result types for the same operation, and the in-memory implementation SHALL satisfy the
+same contract tests as the file implementation.
 
 #### Scenario: The memory store and the file store agree
 
@@ -155,89 +155,129 @@ tests as the file implementation.
 - **WHEN** bytes are put into the blob store
 - **THEN** the result carries their size and `sha256`
 
-### Requirement: An attachment's storage class decides whether its bytes are versioned
+### Requirement: An attachment's keep decides which of its versions can be restored
 
-The system SHALL give every stored attachment one storage class:
+The system SHALL give every stored attachment one `keep` value:
 
-- `history` — the bytes are versioned in the vault's history together with the entity file.
-- `backup` — the bytes are kept out of history and are expected to be covered by an external
-  backup; the manifest entry (always in history) records what existed.
+- `all_versions` — every past version is restorable: the bytes are versioned in the vault's
+  history together with the entity file.
+- `latest` — only the current file is restorable: the bytes are kept out of the repository,
+  beside it in the vault folder, and covered by a separate backup; the manifest entry (always
+  in history) records what existed through its `sha256`.
 
-The class SHALL be chosen, in order: the write's `attachment_storage`; else the class the
-kind declares for the attachment's role; else `backup`. The entity file carrying the manifest
-SHALL be in history in both classes.
+`keep` SHALL be chosen, in order: the write's `attachment_keep`; else the `keep` the kind
+declares for the attachment's role; else the file-type default. The file-type default SHALL
+be `all_versions` for a text file and `latest` for audio, video and every other binary file.
+A file is text when its media type is textual (`text/*`, `application/json`, YAML, XML, TOML,
+or a `+json`/`+xml` type; CSV and markdown are `text/*`) and its first 8 KiB contain no NUL
+byte; every other file is binary. Files adopted from the drop folder SHALL resolve `keep` the
+same way. The entity file carrying the manifest SHALL be in history for both values.
 
-#### Scenario: A kind marks a role history
+#### Scenario: A kind marks a role all_versions
 
-- **GIVEN** a kind `genome_report` declaring `attachment_storage: {source: history}`
+- **GIVEN** a kind `genome_report` declaring `attachment_roles: {source: {keep: all_versions}}`
 - **WHEN** a file is attached to one of its entities with role `source`
-- **THEN** the entry's `storage` is `history`
+- **THEN** the entry's `keep` is `all_versions`
 - **AND** the bytes are committed with the entity file
 
-#### Scenario: Nothing says otherwise
+#### Scenario: A binary file keeps only the latest by default
 
-- **GIVEN** a kind that declares no attachment storage
-- **WHEN** a file is attached with no `attachment_storage`
-- **THEN** the entry's `storage` is `backup`
+- **GIVEN** a kind that declares no attachment `keep`
+- **WHEN** a `.wav` recording is attached with no `attachment_keep`
+- **THEN** the entry's `keep` is `latest`
 - **AND** the bytes are not committed, while the entity file carrying the entry is
 
-### Requirement: History-class bytes above a threshold are stored through git LFS
+#### Scenario: A text file keeps all versions by default
 
-The system SHALL commit `history`-class bytes of 1 MiB or less as ordinary git content and
-SHALL commit `history`-class bytes larger than 1 MiB through git LFS, keeping the file at its
-path in the entity's folder. Which paths go through LFS SHALL be derived from the manifests,
-so that moving an entity keeps its large `history`-class files in LFS. When git LFS is not
-available, the system SHALL NOT commit the large file as ordinary git content: it SHALL leave
-it uncommitted, keep the bytes on disk, and report the history as degraded.
+- **GIVEN** a kind that declares no attachment `keep`
+- **WHEN** a `notes.csv` file is attached with no `attachment_keep`
+- **THEN** the entry's `keep` is `all_versions`
+- **AND** the bytes are committed as ordinary git content
 
-#### Scenario: A large history-class file goes through LFS
+#### Scenario: A text-typed file holding NUL bytes is binary
 
-- **GIVEN** a `history`-class attachment of 6 MB
+- **WHEN** a file with media type `text/plain` whose first 8 KiB contain a NUL byte is attached with no `attachment_keep`
+- **THEN** the entry's `keep` is `latest`
+
+#### Scenario: A dropped genome file follows the defaults
+
+- **GIVEN** the `dropped_file` kind declares no `keep` for its `source` role
+- **WHEN** `genome.vcf.gz` is adopted from the drop folder
+- **THEN** its entry's `keep` is `latest` and the bytes are not committed
+
+### Requirement: Binary bytes kept at all versions are stored through git LFS
+
+The system SHALL commit `all_versions` text bytes as ordinary git content and SHALL commit
+every `all_versions` binary file through git LFS, with no size threshold, keeping the file at
+its path in the entity's folder. Audio, video and binary bytes SHALL NOT enter the repository
+as ordinary git content by any write the system makes. Which paths go through LFS SHALL be
+derived from the manifests and listed by exact path, so that moving an entity keeps its
+binary `all_versions` files in LFS. When git LFS is not available, the system SHALL NOT
+commit a binary file as ordinary git content: it SHALL leave it uncommitted, keep the bytes on
+disk, and report the history as degraded.
+
+#### Scenario: A binary kept at all versions goes through LFS
+
+- **GIVEN** an `all_versions` attachment `scan.png` of 40 KB
 - **WHEN** the write that stored it is committed
 - **THEN** the committed blob at its path is an LFS pointer and the working-tree file holds the real bytes
+- **AND** `.gitattributes` names that exact path with the LFS filter
 
-#### Scenario: A small history-class file is ordinary git content
+#### Scenario: A text file kept at all versions is ordinary git content
 
-- **WHEN** a `history`-class attachment of 200 KB is committed
+- **WHEN** an `all_versions` attachment `data.json` of 200 KB is committed
 - **THEN** the committed blob is the file's bytes
 
-#### Scenario: Moving an entity keeps its large files in LFS
+#### Scenario: Moving an entity keeps its binaries in LFS
 
-- **GIVEN** an entity with a 6 MB `history`-class attachment
+- **GIVEN** an entity with a binary `all_versions` attachment
 - **WHEN** the entity is moved to a new parent
 - **THEN** the attachment at its new path is committed as an LFS pointer
 
-#### Scenario: Without LFS a large file is not committed raw
+#### Scenario: Without LFS a binary is not committed raw
 
 - **GIVEN** git LFS is not installed
-- **WHEN** a 6 MB `history`-class attachment is stored
+- **WHEN** a binary `all_versions` attachment is stored
 - **THEN** the bytes are on disk, the file is not committed, and history reports degraded
 
-### Requirement: Backup-class bytes never enter history
+### Requirement: Latest-only bytes never enter the repository
 
-The system SHALL NOT stage or commit `backup`-class bytes, by any commit path, and SHALL keep
-them in the entity's folder where the vault's git configuration ignores them.
+The system SHALL NOT stage or commit `latest` bytes, by any commit path, and SHALL keep them
+in the entity's folder where the vault's git configuration ignores them, so a backup of the
+vault folder covers them at a stable path.
 
-#### Scenario: A backup-class file stays out of every commit
+#### Scenario: A latest-only file stays out of every commit
 
-- **GIVEN** a `backup`-class attachment `mic.wav`
+- **GIVEN** a `latest` attachment `mic.wav`
 - **WHEN** the verb commit and any batch commit run
 - **THEN** no commit contains `mic.wav`
+
+### Requirement: Latest-only bytes are covered by a separate backup
+
+The system SHALL be deployed with a backup, separate from the repository, that covers every
+`latest` attachment in the vault folder, and the operator documentation SHALL describe how to
+restore it. A restore SHALL be checkable with `admin.verify_attachments`.
+
+#### Scenario: A restored backup verifies
+
+- **GIVEN** a vault clone with its `latest` bytes restored from the backup
+- **WHEN** `a2kay admin verify_attachments` runs
+- **THEN** no `latest` entry is reported `missing` or `mismatch`
 
 ### Requirement: Removing an entity never unlinks attachment bytes
 
 The system SHALL, when an entity is deleted, remove its attachment folder together with its
-note: `history`-class bytes are deleted as part of the recorded delete (recoverable from
-history), and `backup`-class bytes SHALL be moved to `.a2kay/trash/`, never unlinked. No
+note: `all_versions` bytes are deleted as part of the recorded delete (recoverable from
+history), and `latest` bytes SHALL be moved to `.a2kay/trash/`, never unlinked. No
 attachment folder SHALL be left orphaned beside a deleted note. There is no purge verb.
 
 #### Scenario: Delete leaves nothing orphaned and nothing lost
 
-- **GIVEN** an entity with one `history`-class and one `backup`-class attachment
+- **GIVEN** an entity with one `all_versions` and one `latest` attachment
 - **WHEN** `entity.delete` is called for it
 - **THEN** its attachment folder no longer exists in the vault
-- **AND** the `history`-class file is recoverable from the delete commit's parent
-- **AND** the `backup`-class file's bytes are under `.a2kay/trash/`
+- **AND** the `all_versions` file is recoverable from the delete commit's parent
+- **AND** the `latest` file's bytes are under `.a2kay/trash/`
 
 ### Requirement: The manifest is verifiable against the bytes
 
@@ -246,21 +286,21 @@ The system SHALL offer an operator verb `admin.verify_attachments` (CLI
 bytes in the blob store and reports, per entry, one of: `ok`, `missing` (no bytes),
 `mismatch` (bytes whose SHA-256 differs from `sha256`, including an LFS pointer standing in
 for the bytes), `unhashed` (entry has no `sha256`), or `misclassified` (bytes present but
-committed or ignored against their `storage`). It SHALL also report attachment files present
+committed or ignored against their `keep`). It SHALL also report attachment files present
 in an attachment folder but absent from its manifest (`unrecorded`). Verification SHALL write
-nothing unless the operator passes `backfill`, which records `sha256` and `storage` for
+nothing unless the operator passes `backfill`, which records `sha256` and `keep` for
 `unhashed` entries whose bytes are present, through the normal write path.
 
-#### Scenario: A missing backup file is reported
+#### Scenario: A missing latest-only file is reported
 
-- **GIVEN** a `backup`-class entry whose bytes were not restored from backup
+- **GIVEN** a `latest` entry whose bytes were not restored from backup
 - **WHEN** `a2kay admin verify_attachments` runs
 - **THEN** the report lists that entry as `missing`
 - **AND** no file was written
 
 #### Scenario: A pointer file is a mismatch
 
-- **GIVEN** a `history`-class entry whose working-tree file is an unsmudged LFS pointer
+- **GIVEN** an `all_versions` entry whose working-tree file is an unsmudged LFS pointer
 - **WHEN** verification runs
 - **THEN** the entry is reported `mismatch`
 
@@ -268,33 +308,33 @@ nothing unless the operator passes `backfill`, which records `sha256` and `stora
 
 - **GIVEN** an entry with no `sha256` whose bytes are present
 - **WHEN** verification runs with `backfill`
-- **THEN** the entry gains `sha256` and `storage`, and the write is committed like any other
+- **THEN** the entry gains `sha256` and `keep`, and the write is committed like any other
 
-### Requirement: Reclassifying an attachment is explicit
+### Requirement: Changing an attachment's keep is explicit
 
-The system SHALL change an existing attachment's storage class only through the operator verb
-`admin.reclassify_attachment(type, id, name, storage)`, which moves the bytes between classes
-in place, updates the entry's `storage`, and records it as one write. A change to a kind's
-declared storage class SHALL affect only later writes; bytes already committed stay in
-history, and bytes already outside history stay outside, until reclassified. Reclassifying
-from `history` to `backup` SHALL stop tracking the file without removing earlier versions from
-history.
+The system SHALL change an existing attachment's `keep` only through the operator verb
+`admin.set_attachment_keep(type, id, name, keep)`, which moves the bytes in or out of the
+repository in place, updates the entry's `keep`, and records it as one write. A change to a
+kind's declared `keep` SHALL affect only later writes; bytes already committed stay in
+history, and bytes already outside the repository stay outside, until changed by the verb.
+Changing from `all_versions` to `latest` SHALL stop tracking the file without removing earlier
+versions from history.
 
 #### Scenario: Changing the kind does not move existing bytes
 
-- **GIVEN** a `backup`-class `source` attachment of a kind
-- **WHEN** the kind's `source` role is changed to `history`
-- **THEN** the existing attachment is still `backup` and uncommitted
+- **GIVEN** a `latest` `source` attachment of a kind
+- **WHEN** the kind's `source` role is changed to `all_versions`
+- **THEN** the existing attachment is still `latest` and uncommitted
 
-#### Scenario: Reclassify to history commits the bytes
+#### Scenario: Changing to all_versions commits the bytes
 
-- **GIVEN** a `backup`-class attachment `genome.vcf`
-- **WHEN** `admin.reclassify_attachment(..., name="genome.vcf", storage="history")` runs
-- **THEN** its entry's `storage` is `history` and the bytes are in the resulting commit
+- **GIVEN** a `latest` attachment `genome.vcf.gz`
+- **WHEN** `admin.set_attachment_keep(..., name="genome.vcf.gz", keep="all_versions")` runs
+- **THEN** its entry's `keep` is `all_versions` and the bytes are in the resulting commit as an LFS pointer
 
-#### Scenario: Reclassify to backup keeps old versions
+#### Scenario: Changing to latest keeps old versions
 
-- **GIVEN** a `history`-class attachment with two committed versions
-- **WHEN** it is reclassified to `backup`
+- **GIVEN** an `all_versions` attachment with two committed versions
+- **WHEN** its `keep` is changed to `latest`
 - **THEN** the file is no longer tracked and stays on disk
 - **AND** both earlier versions are still readable from history

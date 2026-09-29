@@ -4,9 +4,9 @@
 
 The system SHALL keep a `.gitignore` and a `.gitattributes` at the vault root so the vault is git-ready out of the box. Each SHALL carry one a2kay-managed block between fixed markers; when the file already exists the system SHALL write or replace only that block and SHALL preserve every line outside it. Rewriting the block with unchanged content SHALL leave the file byte-identical.
 
-The `.gitignore` block SHALL exclude derived/machine-local paths that could leak in (e.g. `*.duckdb`, conversion cache) if a user relocates derived data into the vault, atomic-write temporaries (`.*.tmp`), version-conflict siblings (`*.conflict.*.md`), SHALL exclude `.a2kay/trash/`, and SHALL exclude the attachment folders of the real layout — `*.attachments/` beside a leaf entity and `attachments/` beside a container's `README.md` — so that `backup`-class bytes are never staged. `history`-class bytes in those folders are committed explicitly by path (entity-attachments).
+The `.gitignore` block SHALL exclude derived/machine-local paths that could leak in (e.g. `*.duckdb`, conversion cache) if a user relocates derived data into the vault, atomic-write temporaries (`.*.tmp`), version-conflict siblings (`*.conflict.*.md`), SHALL exclude `.a2kay/trash/`, and SHALL exclude the attachment folders of the real layout — `*.attachments/` beside a leaf entity and `attachments/` beside a container's `README.md` — so that `latest` bytes are never staged. `all_versions` bytes in those folders are committed explicitly by path (entity-attachments).
 
-The `.gitattributes` block SHALL mark the attachment folders of the real layout as binary, and SHALL list, by exact path, the `history`-class attachments above the LFS threshold with the git LFS filter. That list SHALL be derived from the manifests and rewritten whenever a write adds, moves, reclassifies or removes such an attachment. The block SHALL NOT name a layout that does not exist (the former `raw/**`, `artifacts/**`).
+The `.gitattributes` block SHALL mark the attachment folders of the real layout as binary, and SHALL list, one line per exact path, every binary `all_versions` attachment with the git LFS filter (git matches attributes by path, so there is no folder or size pattern for it). That list SHALL be derived from the manifests and rewritten whenever a write adds, moves, changes the `keep` of, or removes such an attachment. The block SHALL NOT name a layout that does not exist (the former `raw/**`, `artifacts/**`).
 
 Writing these files SHALL run no git commands. The system SHALL NOT be described as bring-your-own-git: under `serve` the server commits every vault write and, when `history.remote` is `auto`, pushes to the remote (vault-history).
 
@@ -42,9 +42,16 @@ Writing these files SHALL run no git commands. The system SHALL NOT be described
 - **THEN** it marks `*.attachments/` and `attachments/` folders binary
 - **AND** it names neither `raw/**` nor `artifacts/**`
 
-#### Scenario: A backup-class file is ignored by git
+#### Scenario: A binary kept at all versions gets its own LFS line
 
-- **GIVEN** `Notes/meeting.attachments/mic.wav` stored as `backup` class
+- **GIVEN** `Notes/lab.attachments/scan.png` stored with `keep: all_versions`
+- **WHEN** a2kay writes `.gitattributes`
+- **THEN** the a2kay block holds `Notes/lab.attachments/scan.png filter=lfs diff=lfs merge=lfs -text`
+- **AND** no text attachment has an LFS line
+
+#### Scenario: A latest-only file is ignored by git
+
+- **GIVEN** `Notes/meeting.attachments/mic.wav` stored with `keep: latest`
 - **WHEN** `git check-ignore` is asked about it
 - **THEN** git reports it ignored
 
@@ -61,7 +68,7 @@ it is a manual operator act.
 
 #### Scenario: A trashed file keeps its path
 
-- **GIVEN** a `backup`-class `Notes/meeting.attachments/mic.wav`
+- **GIVEN** a `latest` attachment `Notes/meeting.attachments/mic.wav`
 - **WHEN** its entity is deleted
 - **THEN** the bytes are at `.a2kay/trash/<timestamp>/Notes/meeting.attachments/mic.wav`
 

@@ -24,7 +24,12 @@ leaking into the contract.
 - **BREAKING** `link_format` no longer refuses a bare value; it refuses a value that cannot be read
   as a link. A `[[...]]` value is still accepted on input (old callers, old files).
 - Validation and the graph indexer consume `Link`, never wikilink syntax.
-- Display-name resync covers link fields and inline items, not only the body.
+- Display-name resync covers link fields and inline items, not only the body. It updates display
+  text of anchored links only.
+- A name-only field link is anchored only when a2kay writes its entity (create/update); a2kay
+  never rewrites a file nobody is writing through it — no background pass, no rewrite of hand
+  edits. The existing vault gets one supervised anchoring pass in the vault migration (bead
+  a2kay-e2l), outside this change.
 - Body mentions keep `[[...]]` as the agent-facing syntax. A write response lists body mentions
   that bind to nothing or to several entities.
 - Old files with `[[Acme]]` or a bare `Acme` in a field still parse, index and read.

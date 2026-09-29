@@ -134,6 +134,32 @@ excluded as today). After a create or update indexes, the result carries `unreso
 or to several (`candidates` = `[{ref, title}]`). It is information, never a refusal: a forward
 mention is normal.
 
+### D7a — A name-only link is anchored only when a2kay writes its entity
+
+Decided by the owner (2026-09-29). a2kay rewrites a name-only field link (`[[Acme]]`) to the
+anchored form (`[[company/85|Acme]]`) only when it writes that entity itself: a `create` or
+`update` through a2kay. On such a write every link field value — the ones the caller sent and
+the ones already in the file — goes through D3 resolution and is rendered per D2, so agent input
+is always stored anchored when it binds. A value already in the file that the caller did not send
+and that binds to several candidates or to none stays as written; only the caller's own input is
+refused with `ambiguous_ref`.
+
+a2kay never rewrites a file nobody is writing through it:
+
+- no background or eager anchoring pass;
+- no rewrite of a file the watcher saw edited by hand — the owner may be typing in Obsidian;
+- resync (D6) updates the display text of already-anchored links only and never anchors a
+  name-only one.
+
+The existing vault gets one supervised anchoring pass in the vault migration (bead a2kay-e2l),
+outside this change.
+
+- Why only on an a2kay write: that write already rewrites the file and runs resolution, so
+  anchoring there adds no new writer and no binding the write path does not already decide.
+  A background rewrite would race the owner's editor and commit bindings nobody asked for.
+- Alternative: anchor on resync. Rejected — resync would write bindings no agent confirmed, into
+  files nobody is editing through a2kay.
+
 ### D8 — A reader over source accepts every spelling
 
 AGENTS.md §2: the file codec parses every form a vault holds: `"[[company/85|Acme]]"`,
@@ -154,8 +180,9 @@ is written or resynced.
 
 - [An out-of-band file not yet reconciled is invisible to resolution] → the link is stored waiting
   as written and binds when the watcher indexes the file (name-only binding, D4 read reflects it).
-- [Name-only waiting links in fields remain exposed to namesakes] → by design (ADR 0039); an agent
-  that knows the target writes `type/id`. See Open Questions.
+- [Name-only links in hand-edited fields remain exposed to namesakes until their entity is next
+  written through a2kay] → by design (D7a, ADR 0039); the vault migration (bead a2kay-e2l) anchors
+  the existing vault once, supervised; an agent that knows the target writes `type/id`.
 - [Titles with `|` or `]]` lose those characters in the display part] → display text only; `title`
   on read comes from the node.
 - [Existing callers send `[[…]]`] → still accepted (D3), so the break is on read shape only.
@@ -164,13 +191,8 @@ is written or resynced.
 
 ## Migration Plan
 
-No data migration. Old field spellings parse (D8). A bound field link is re-rendered anchored the
-next time its entity is written with that field; `admin.resync_link_names` refreshes display names.
+No data migration in this change. Old field spellings parse (D8). A name-only field link that binds
+uniquely is re-rendered anchored the next time its entity is written through a2kay (D7a);
+`admin.resync_link_names` refreshes display names of anchored links. The one supervised anchoring
+pass over the existing vault belongs to the vault migration (bead a2kay-e2l).
 Rollback: revert the code; `[[type/id|Title]]` is already a form the old reader accepts.
-
-## Open Questions
-
-- Should a name-only field link that later binds be anchored in the file (`[[Acme]]` →
-  `[[company/85|Acme]]`) by resync? It would close the namesake exposure for forward references,
-  but it writes a binding the agent never confirmed. Deferrable: it adds a resync rule without
-  changing anything specified here.
