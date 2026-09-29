@@ -1,6 +1,6 @@
 """Migration CLI: validate a manifest, or write it into a vault.
 
-A standalone operational entrypoint (like ``a2kay.cli.precommit``), kept off the
+A standalone operational entrypoint, kept off the
 router surface — migration is a one-shot admin tool, not part of the daily
 agent/MCP surface, and the top-level router count is capped.
 

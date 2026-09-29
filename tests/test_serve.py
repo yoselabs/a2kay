@@ -42,7 +42,6 @@ _FROZEN_MCP_TOOLS = {
     "search",
     "graph_query",
     "graph_validate_vault",
-    "sync",
     "meta_intro",
     "meta_feedback",
     "entity_download",

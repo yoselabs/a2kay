@@ -38,7 +38,6 @@ _ALL_SECTIONS = (
     "ontology",
     "where_to_look",
     "stats",
-    "sync",
     "constitution",
     "inbox",
     "verification",
@@ -123,8 +122,6 @@ class MetaRouter(verb.Router):
             result.where_to_look = discovery.where_to_look_section(self._ontology)
         if "stats" in wanted:
             result.stats = discovery.stats_section(self._graph)
-        if "sync" in wanted:
-            result.sync = discovery.sync_section(self._layout)
         if "constitution" in wanted:
             result.constitution = discovery.constitution_section(self._layout, detail=detail)
         if "inbox" in wanted:

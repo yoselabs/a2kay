@@ -6,20 +6,14 @@ surface would do.
 
 from __future__ import annotations
 
-import stat
-import subprocess
 from typing import TYPE_CHECKING
-
-import pytest
 
 from a2kay.core.uri import ref
 from a2kay.routers.entity import EntityRouter
-from a2kay.services import sync as sync_svc
 from a2kay.services.files.export import copy_vault
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.link_names import resync_link_names
 from a2kay.services.validation import ValidationService, load_baseline
-from a2kay.wire.models import SyncResult
 from tests._helpers import run
 from tests.conftest import build_vault
 
@@ -68,47 +62,3 @@ def test_copy_vault_leaves_out_a2kay_config(tmp_path: Path) -> None:
     assert (tmp_path / "snapshot" / "Notes" / "robin.md").exists()
     assert not (tmp_path / "snapshot" / ".a2kay").exists()
     assert count == sum(1 for p in (tmp_path / "snapshot").rglob("*") if p.is_file())
-
-
-@pytest.mark.git
-def test_install_precommit_hook_writes_an_executable_hook(tmp_path: Path) -> None:
-    vault = tmp_path / "vault"
-    vault.mkdir()
-    subprocess.run(["git", "-C", str(vault), "init", "-q"], check=True)
-
-    hook = sync_svc.install_precommit_hook(vault)
-
-    assert hook == vault / ".git" / "hooks" / "pre-commit"
-    assert "a2kay.cli.precommit" in hook.read_text(encoding="utf-8")
-    assert hook.stat().st_mode & stat.S_IXUSR
-
-
-@pytest.mark.git
-def test_a_disabled_sync_answers_in_the_wire_model(tmp_path: Path) -> None:
-    v = build_vault(tmp_path)
-    subprocess.run(["git", "-C", str(v.layout.vault_root), "init", "-q"], check=True)
-
-    async def reconcile() -> None:
-        return None
-
-    out = run(
-        sync_svc.synchronize(
-            v.layout.vault_root,
-            mode="off",
-            schemas=v.ontology.schemas,
-            graph=v.graph,
-            reconcile=reconcile,
-            write_guard=_NullGuard(),
-        ),
-    )
-
-    assert type(out) is SyncResult
-    assert out.disabled
-
-
-class _NullGuard:
-    async def __aenter__(self) -> None:
-        return None
-
-    async def __aexit__(self, *_: object) -> None:
-        return None

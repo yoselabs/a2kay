@@ -100,7 +100,7 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
 }
 ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
 
-# Checks that block at the GATE (`admin.sync`, `a2kay precommit`) while staying
+# Checks that block at the GATE (the ratchet over the baseline) while staying
 # warn-severity at write time — a write asks "may this document exist", a gate
 # asks "may this enter the KB".
 #

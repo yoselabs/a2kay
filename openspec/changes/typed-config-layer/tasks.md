@@ -34,7 +34,7 @@ only (ADR 0035 step 1); the per-OS autostart installers are separate later chang
 ## 4. Incremental call-site migration (safe by env-first precedence)
 
 - [ ] 4.1 Migrate the highest-value `os.environ.get("A2KAY_*")` reads to `settings.<field>`
-      (start with `A2KAY_VAULT`, `A2KAY_INBOX_DIR`, `A2KAY_SYNC_MODE`), leaving the rest for
+      (start with `A2KAY_VAULT`, `A2KAY_INBOX_DIR`, `A2KAY_HISTORY_REMOTE`), leaving the rest for
       follow-up — env still wins, so partial migration is safe. Each migrated site keeps a
       test proving env override still applies.
 

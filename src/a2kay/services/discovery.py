@@ -19,7 +19,6 @@ from a2kay.core import constitution as constitution_svc
 from a2kay.core import uri as kay_uri
 from a2kay.core import vault_paths
 from a2kay.core.schema import format_cardinality
-from a2kay.services import sync as sync_svc
 from a2kay.services.files.dropped import unlinked_drops
 from a2kay.services.files.placement import profile_kernel_path
 from a2kay.services.files.walk import read_document
@@ -37,7 +36,6 @@ from a2kay.wire.models import (
     SkillLine,
     SkillsSection,
     StatsSection,
-    SyncSection,
     TypeCount,
     TypeLine,
     TypeStructure,
@@ -45,8 +43,6 @@ from a2kay.wire.models import (
     VerificationSection,
     WhereLine,
 )
-
-_SYNC_NUDGE_THRESHOLD = 5
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -310,41 +306,6 @@ def profile_suggestion(
     )
 
 
-def sync_section(layout: VaultLayout) -> SyncSection:
-    """Vault git sync health (a2kay-sync), local/fast — no network probe.
-
-    A non-repo vault is reported as ``tracked=False``, never an error. Sets a
-    ``nudge`` when changes have accreted past a threshold, are behind the remote,
-    or a merge is conflict-paused, so the agent can prompt the user to synchronize.
-    """
-    vault = layout.vault_root
-    mode = sync_svc.current_mode()
-    if not sync_svc.is_repo(vault):
-        return SyncSection(tracked=False, mode=mode)
-    st = sync_svc.sync_status(vault)
-    ready = sync_svc.readiness(vault, check_push=False)
-    nudge = None
-    if st["conflict_paused"]:
-        nudge = "a merge is paused by an unresolved conflict — resolve the conflicted nodes, then synchronize"
-    elif st["behind"] > 0:
-        nudge = f"{st['behind']} commit(s) behind the remote — run synchronize to catch up"
-    elif st["changed_files"] >= _SYNC_NUDGE_THRESHOLD:
-        nudge = f"{st['changed_files']} uncommitted changes — consider running synchronize"
-    return SyncSection(
-        tracked=True,
-        branch=st["branch"],
-        clean=st["clean"],
-        changed=st["changed_files"],
-        ahead=st["ahead"],
-        behind=st["behind"],
-        mode=mode,
-        conflict_paused=st["conflict_paused"],
-        identity_configured=bool(ready["identity"]),
-        remote_configured=bool(ready["remote"]),
-        nudge=nudge,
-    )
-
-
 def constitution_section(layout: VaultLayout, *, detail: bool = False) -> ConstitutionSection | None:
     """The ingestion-constitution spine for `intro` (ingestion-constitution).
 
@@ -369,7 +330,6 @@ __all__ = [
     "profile_suggestion",
     "skills_section",
     "stats_section",
-    "sync_section",
     "user_section",
     "where_to_look_section",
 ]

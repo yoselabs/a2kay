@@ -36,7 +36,6 @@ _FROZEN_MCP_TOOLS = {
     "search",
     "graph_query",
     "graph_validate_vault",
-    "sync",
     "meta_intro",
     "meta_feedback",
     "entity_download",
@@ -100,7 +99,7 @@ def test_routable_bind_hides_file_path(tmp_path: Path) -> None:
 
 
 def test_gating_changes_params_never_the_tool_set(tmp_path: Path) -> None:
-    """The frozen thirteen is a tool-set invariant; this change touches parameters only."""
+    """The frozen twelve is a tool-set invariant; this change touches parameters only."""
     _, stdio_tools = _schemas(tmp_path / "a", transport="stdio", host="127.0.0.1")
     _, loopback_tools = _schemas(tmp_path / "b", transport="http", host="127.0.0.1")
     _, remote_tools = _schemas(tmp_path / "c", transport="http", host="0.0.0.0")

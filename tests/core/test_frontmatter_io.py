@@ -119,7 +119,7 @@ def test_plain_dict_frontmatter_still_dumps() -> None:
 # so the commonest malformation escaped as a raw ruamel error. Only 4 of 32 call
 # sites catch FrontmatterError, and those 4 are precisely the ones meant to keep
 # going past one bad file: the gate, the vault walk, feedback, and provenance.
-# A single broken file crashed `a2kay precommit` with a parser traceback.
+# A single broken file crashed the validation gate with a parser traceback.
 
 
 @pytest.mark.parametrize(

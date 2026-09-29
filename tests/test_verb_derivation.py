@@ -35,7 +35,6 @@ _GOLDEN: dict[str, list[str]] = {
     "admin_history_resolve": [],
     "admin_history_status": [],
     "admin_list_evidence_proposals": [],
-    "admin_install_precommit_hook": [],
     "admin_instance_info": [],
     "admin_job_status": [],
     "admin_list_jobs": [],
@@ -75,7 +74,6 @@ _GOLDEN: dict[str, list[str]] = {
     "ontology_update": [],
     "ontology_validate_type": [],
     "search": ["mcp", "api"],
-    "sync": ["mcp", "api"],
 }
 
 

@@ -171,30 +171,6 @@ class FeedbackResult(BaseModel):
     source_tool: str
 
 
-class SyncNodeRef(BaseModel):
-    """A node identity referenced by a sync result (would-commit / conflicted)."""
-
-    type: str
-    id: str
-    uri: str = ""
-
-
-class SyncResult(BaseModel):
-    """Outcome of `admin.synchronize` (a2kay-sync). On a merge conflict the verb
-    raises `SyncConflictError` (carrying ours/theirs per node) instead."""
-
-    mode: str
-    dry_run: bool = False
-    disabled: bool = False
-    committed: bool = False
-    pulled: bool = False
-    pushed: bool = False
-    reconciled: bool = False
-    would_commit: list[SyncNodeRef] = []
-    ahead: int = 0
-    behind: int = 0
-
-
 class BaselineResult(BaseModel):
     """Outcome of `admin.baseline_validation` (two-gate-validation D-3): the
     ratchet baseline was (re)written with the vault's current block violations."""
@@ -202,13 +178,6 @@ class BaselineResult(BaseModel):
     path: str
     nodes: int = 0
     checks: int = 0
-
-
-class PrecommitHookResult(BaseModel):
-    """Outcome of `admin.install_precommit_hook` (two-gate-validation D-4)."""
-
-    path: str
-    installed: bool = False
 
 
 class DeleteResult(BaseModel):
@@ -587,24 +556,6 @@ class StatsSection(BaseModel):
     broken_refs: int = 0
 
 
-class SyncSection(BaseModel):
-    """Vault git sync health for `intro` (a2kay-sync), local/fast (no network)."""
-
-    tracked: bool = False  # is this vault a git repo?
-    branch: str | None = None
-    clean: bool = True
-    changed: int = 0
-    ahead: int = 0
-    behind: int = 0
-    # Configured sync mode (A2KAY_SYNC_MODE): off | pull-only | full. Surfaced so a
-    # cold agent sees whether `sync` will do anything (lean-mcp-surface D-3).
-    mode: str = "off"
-    conflict_paused: bool = False
-    identity_configured: bool = False
-    remote_configured: bool = False
-    nudge: str | None = None  # set when the agent should prompt the user to synchronize
-
-
 class InboxFileLine(BaseModel):
     """One adopted-but-unclassified file awaiting triage (attachment-inbox)."""
 
@@ -725,7 +676,6 @@ class IntroResult(BaseModel):
     ontology: list[TypeLine] | None = None
     where_to_look: list[WhereLine] | None = None
     stats: StatsSection | None = None
-    sync: SyncSection | None = None
     constitution: ConstitutionSection | None = None
     inbox: InboxSection | None = None
     verification: VerificationSection | None = None
@@ -768,9 +718,6 @@ __all__ = [
     "SkillLine",
     "SkillsSection",
     "StatsSection",
-    "SyncNodeRef",
-    "SyncResult",
-    "SyncSection",
     "TrustResult",
     "TypeCount",
     "TypeDescription",

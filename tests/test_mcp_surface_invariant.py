@@ -1,14 +1,14 @@
 """The MCP surface freeze (mcp-surface capability, lean-mcp-surface).
 
-The agent-facing MCP surface is exactly thirteen tools. This test enumerates every
+The agent-facing MCP surface is exactly twelve tools. This test enumerates every
 router's MCP-visible verb (``"mcp" in descriptor.expose``) via a2kay's own
 ``verb_derivation`` over ``build_components`` and asserts the set equals the frozen
-thirteen, so an accidental re-exposure fails CI. ``download`` rejoins the surface
+twelve, so an accidental re-exposure fails CI. ``download`` rejoins the surface
 (entity-attachments) and ``fetch_resource`` is added (surface-hardening): both are
 node-/uri-scoped and vault-boundary-checked, so they are safe on the agent surface;
-``meta_feedback`` is the 13th (feedback-loop) — an in-band friction write.
+``meta_feedback`` is the 12th (feedback-loop) — an in-band friction write.
 It also asserts the folded/demoted operator verbs are off MCP and that the removed
-verbs ``exists``/``next_id``/``convert`` no longer exist on any surface.
+verbs ``exists``/``next_id``/``convert``/``sync`` no longer exist on any surface.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 # The frozen surface (design "Surface invariant"). Canonical verb names: router
-# verbs carry a ``<slug>_`` prefix; ``search`` and ``sync`` pin a bare name via
+# verbs carry a ``<slug>_`` prefix; ``search`` pins a bare name via
 # ``canonical_name_override``.
 _FROZEN_MCP_TOOLS = {
     "entity_create",
@@ -33,7 +33,6 @@ _FROZEN_MCP_TOOLS = {
     "search",
     "graph_query",
     "graph_validate_vault",
-    "sync",
     "meta_intro",
     "meta_feedback",
     "entity_download",
@@ -50,7 +49,6 @@ _FROZEN_LEAVES = {
     "search",
     "query",
     "validate_vault",
-    "sync",
     "intro",
     "feedback",
     "download",
@@ -64,12 +62,12 @@ def _tools(tmp_path: Path) -> list[tuple[str, VerbDescriptor]]:
     return [(router.slug, d) for router in c.routers for d in derive_descriptors(router)]
 
 
-def test_mcp_surface_is_exactly_the_lean_thirteen(tmp_path: Path) -> None:
+def test_mcp_surface_is_exactly_the_lean_twelve(tmp_path: Path) -> None:
     mcp_visible = {d.name for _slug, d in _tools(tmp_path) if "mcp" in d.expose}
     assert mcp_visible == _FROZEN_MCP_TOOLS, f"MCP surface drift: {mcp_visible ^ _FROZEN_MCP_TOOLS}"
 
 
-def test_mcp_surface_maps_to_exactly_the_thirteen_leaves(tmp_path: Path) -> None:
+def test_mcp_surface_maps_to_exactly_the_twelve_leaves(tmp_path: Path) -> None:
     # Strip the slug prefix (search/sync are already bare) to compare leaves.
     leaves = set()
     for slug, d in _tools(tmp_path):
@@ -146,3 +144,6 @@ def test_removed_verbs_are_gone(tmp_path: Path) -> None:
     assert not any(n.endswith("convert") for n in names), "convert must be removed from every surface"
     # `upload` is superseded by create(file=) + projection (ADR 0033) — gone everywhere.
     assert not any(n.endswith("upload") for n in names), "upload must be removed from every surface"
+    # History is the server's own (server-owned-history D13): no sync verb, no hook installer.
+    assert not any(n in {"sync", "admin_synchronize"} or n.endswith("synchronize") for n in names), "sync must be on no surface"
+    assert not any(n.endswith("install_precommit_hook") for n in names), "the pre-commit hook verb is gone"

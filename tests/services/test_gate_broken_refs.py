@@ -104,7 +104,7 @@ def test_the_frontmatter_parse_block_is_untouched(tmp_path: Path) -> None:
 
 def test_malformed_yaml_blocks_the_gate_instead_of_crashing_it(tmp_path: Path) -> None:
     # a2kay-wtj: the load was unguarded, so a ruamel ParserError escaped
-    # frontmatter_io and took down `a2kay precommit` on the first bad file.
+    # frontmatter_io and took down the validation gate on the first bad file.
     router, layout, validation = _setup(tmp_path)
     _project_with_body(router, "fine")
     (layout.vault_root / _README).write_text("---\ntitle: [unclosed\n---\nbody\n", encoding="utf-8")

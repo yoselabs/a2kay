@@ -132,8 +132,12 @@ def test_the_type_menu_is_not_most_of_the_manifest(tmp_path: Path) -> None:
     none of them recorded that the type menu was 75% of it. If this fails, the menu
     grew — and the fix is a menu that pages or scopes to the kinds a vault uses, not
     a fourth raise.
+
+    Measured against the ceiling, not the current total: when another section leaves
+    the manifest (intro's git block did, server-owned-history), the total shrinks and a
+    share of it would fail with the menu unchanged — blaming the menu for a removal.
     """
     out = _loaded_intro(tmp_path)
-    total = len(out.model_dump_json())
     menu = len(json.dumps([json.loads(t.model_dump_json(exclude_none=True)) for t in out.ontology or []], separators=(",", ":")))
-    assert menu / total < _MENU_SHARE, f"type menu is {menu / total:.0%} of the manifest ({menu}/{total})"
+    budget = _MENU_SHARE * _CEILING
+    assert menu < budget, f"type menu is {menu} chars, over its {budget:.0f} share of the {_CEILING} ceiling"

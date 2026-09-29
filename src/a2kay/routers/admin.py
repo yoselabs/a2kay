@@ -23,7 +23,6 @@ from a2kay.core.uri import ref as entity_ref
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.services import link_names
-from a2kay.services import sync as sync_svc
 from a2kay.services.audit_middleware import audited
 from a2kay.services.evidence_proposals import EvidenceProposalStore
 from a2kay.services.feedback_store import FeedbackStore
@@ -38,7 +37,7 @@ from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.manifest import missing_kinds
 from a2kay.services.jobs.trust import TrustStore
 from a2kay.services.reconciler import reconcile as run_reconcile
-from a2kay.services.validation import GateViolation, ValidationService
+from a2kay.services.validation import ValidationService
 from a2kay.wire.models import (
     BaselineResult,
     DismissResult,
@@ -51,13 +50,11 @@ from a2kay.wire.models import (
     JobRunReport,
     JobStatusReport,
     JobSummary,
-    PrecommitHookResult,
     ProfileResult,
     ProfileSetResult,
     ReconcileResult,
     ReindexResult,
     ResyncNamesResult,
-    SyncResult,
     TrustResult,
 )
 
@@ -132,12 +129,9 @@ class AdminRouter(verb.Router):
         self._feedback = feedback or FeedbackStore(layout=layout)
         self._search = search
         self._indexes = IndexSet.of(layout.vault_root, ontology, graph, search)
-        # The single ValidationService instance (ADR 0006/0008). The sync-gate
-        # (two-gate-validation D-1) is built from it in ``synchronize``; the
-        # baseline-seed verb (D-3) reuses it to compute current block violations.
-        # Optional so unit tests that don't exercise the gate can omit it (the gate
-        # is simply not injected, and sync proceeds ungated — save-time validation
-        # still guards the mediated path).
+        # The single ValidationService instance (ADR 0006/0008). The baseline-seed verb
+        # (two-gate-validation D-3) uses it to compute current block violations. Optional
+        # so unit tests that don't seed a baseline can omit it.
         self._validation = validation
         # The shared write scope (server-owned-history D1). Default-construct a private
         # one when unwired (unit tests) — still serializes within the call.
@@ -263,41 +257,6 @@ class AdminRouter(verb.Router):
             summary=report.summary,
         )
 
-    @verb.write(canonical_name_override="sync")
-    @audited("admin.synchronize")
-    async def synchronize(self, *, message: str | None = None, dry_run: bool = False) -> SyncResult:
-        """Synchronize the vault with its git remote: commit, pull, reconcile, push.
-
-        The one deliberate sync action (a2kay-sync). On a merge conflict it raises
-        a typed error carrying each conflicted node's clean ours/theirs versions;
-        resolve those with ``entity.update`` and call again to resume. Pass
-        ``dry_run=True`` to preview what would be committed without mutating, and
-        an optional ``message`` for the commit. Gated by ``A2KAY_SYNC_MODE``
-        (off / pull-only / full).
-        """
-        # Sync-gate (two-gate-validation D-1): a callback over the injected
-        # ValidationService. sync.py never imports it — the router closes over the
-        # service + vault root here. Unwired (no validation) → no gate.
-        gate = None
-        if self._validation is not None:
-            validation = self._validation
-            vault_root = self._layout.vault_root
-
-            def gate(paths: list[str]) -> list[GateViolation]:
-                return validation.gate(paths, vault_root=vault_root)
-
-        return await sync_svc.synchronize(
-            self._layout.vault_root,
-            mode=sync_svc.current_mode(),
-            schemas=self._ontology.schemas,
-            graph=self._graph,
-            reconcile=self.reconcile,
-            write_guard=self._write_scope.guard,
-            gate=gate,
-            message=message,
-            dry_run=dry_run,
-        )
-
     @verb.write(surfaces=_CLI)
     @audited("admin.baseline_validation")
     async def baseline_validation(self) -> BaselineResult:
@@ -320,19 +279,6 @@ class AdminRouter(verb.Router):
             nodes=len(mapping),
             checks=sum(len(v) for v in mapping.values()),
         )
-
-    @verb.write(surfaces=_CLI)
-    @audited("admin.install_precommit_hook")
-    async def install_precommit_hook(self) -> PrecommitHookResult:
-        """Install a ``.git/hooks/pre-commit`` gate (two-gate-validation D-4, CLI-only).
-
-        Writes an executable POSIX-sh hook that runs the a2kay gate over the staged
-        files and exits non-zero on a new block-severity violation, so a ``git commit``
-        outside ``synchronize`` is also caught locally. This is the ONLY verb that
-        writes into ``.git/``; a2kay never touches it implicitly.
-        """
-        sync_svc.install_precommit_hook(self._layout.vault_root)
-        return PrecommitHookResult(path=".git/hooks/pre-commit", installed=True)
 
     @verb.list_("ts", "verb", "principal", "result", "latency_ms", surfaces=_CLI)
     @audited("admin.audit_log")
@@ -543,9 +489,7 @@ class AdminRouter(verb.Router):
         instance_info,
         reindex,
         reconcile,
-        synchronize,
         baseline_validation,
-        install_precommit_hook,
         audit_log,
         feedback_list,
         profile_get,

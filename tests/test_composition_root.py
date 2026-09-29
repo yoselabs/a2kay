@@ -11,7 +11,7 @@ teardown, which assumes one owner of each handle).
 So this guard asserts the three lock-holding sidecar stores are opened in exactly
 one place: `a2kay.app.build_components`. (`OntologyStore` is deliberately excluded:
 it is a stateless file-backed loader with no lock, legitimately built standalone by
-`cli/precommit.py`. This guard is about the *lock-holding* stores.)
+a standalone CLI. This guard is about the *lock-holding* stores.)
 """
 
 from __future__ import annotations

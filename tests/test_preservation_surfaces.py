@@ -90,8 +90,6 @@ _FROZEN_ERROR_KINDS = {
     "NotFoundError": "input",
     "OwnerConflictError": "infra",
     "SearchAssetMissingError": "infra",
-    "SyncConflictError": "policy",
-    "SyncValidationError": "policy",
     "TemplateMissingError": "infra",
     "TrustRequiredError": "policy",
     "UnknownTypeError": "input",
