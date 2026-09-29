@@ -87,13 +87,42 @@ follow-up.
   ```
 - **Agent edits** (via a2kay's `entity.*` verbs) keep the search index fresh
   incrementally — no full re-embed, no drift.
-- **Out-of-band edits** (Obsidian, `git pull`) are **auto-detected under `serve`**:
+- **Out-of-band edits** (Obsidian) are **auto-detected under `serve`**:
   an on-serve filesystem watcher (`watchfiles`) notices `.md` changes and runs
   `reconcile` in-process (debounced), so the index refreshes and reactive jobs fire
   — no manual step. The watcher runs on every `serve` (freshness needs no spoke;
   reactive jobs off those edits still need `--internal-uds`). For a one-shot CLI
   context (no `serve`), run `a2kay admin reconcile` / `a2kay admin reindex` to pick
   edits up.
+
+## History and the git remote
+
+The vault is a git repository and the server owns its history (ADR 0040). Nothing
+needs to be run by hand:
+
+- **Every write is a commit**, made by the server with the caller as author
+  (`mcp:<client>`, `job:<name>`, `cli`) and trailers naming the entity and trace.
+- **Hand edits** (Obsidian) are committed by the watcher as "external edit".
+- **First start** commits whatever was left uncommitted as one "recovered" commit;
+  the **daily sweep** commits the rest of the tree (untracked files up to 1 MiB) and
+  lists what it left out. Before the first start on an existing vault, add
+  `.gitignore` lines for scratch, caches and dumps you never want in history.
+- **Files that look like secrets** (`.env*`, `*token*`, `*secret*`, `credentials*`,
+  keys) are never committed; the menu bar and `a2kay status` say when one was refused.
+- **The remote is push-only**: the server pushes ~30 s after the last commit and
+  never pulls. `A2KAY_HISTORY_REMOTE=off` keeps history local.
+- **Credentials for a daemon**: the macOS keychain is not available to launchd, so
+  give the vault an SSH deploy key with write access and an `ssh` remote
+  (`git remote set-url origin git@github.com:<owner>/<repo>.git`).
+- **Operator commands** (with the server stopped — the CLI refuses otherwise):
+  ```bash
+  a2kay admin history_status    # state, alerts, uncommitted paths by reason
+  a2kay admin history_push      # push once now
+  a2kay admin history_resolve   # rebase onto the remote after it diverged, then push
+  ```
+  `a2kay status` shows the history state while the server runs. Never `git pull`
+  into the vault while the server runs: stop it and use `history_resolve`.
+- `A2KAY_SYNC_MODE` and `a2kay admin sync` no longer exist; unset the variable.
 
 ## Offline verification (without Docker)
 

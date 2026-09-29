@@ -43,7 +43,8 @@ in one layer is mistaken for a threat to a different layer. Keep these separate.
                                   backlinks, typed ontology, validation.
  1  portable access              ONE MCP server → Claude Code + claude.ai +
                                   ChatGPT + Gemini + any MCP client.
- 0  durable library              files-canonical markdown + git.
+ 0  durable library              files-canonical markdown + git. The server
+                                  commits every write and pushes (ADR 0040).
                                   Exit cost = `kill a2kay`; the folder remains.
 ```
 
@@ -159,6 +160,11 @@ devices. **Deploy each instance once (remote/self-hosted) as a hosted MCP
 endpoint; every device and every AI attaches that endpoint.** Continuity becomes
 free — one source of truth, nothing to sync, no cross-device merge. This is why
 remote-exposure is a load-bearing item, not a nicety.
+
+The git remote is a backup, not a second place to write. The server commits every
+write and pushes; it never pulls. If commits appear on the remote that the vault
+lacks, the server parks its own `HEAD` on a backup branch and waits for
+`a2kay admin history_resolve` (ADR 0040).
 
 ---
 

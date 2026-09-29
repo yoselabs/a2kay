@@ -217,6 +217,30 @@ Two kinds, and the difference matters:
 This entry used to define a Store as derived-only. That was never true of `OntologyStore`, which
 writes the type definitions it serves.
 
+### write scope
+The **one critical section every vault write runs in** (`core/write_scope.py`). It serializes
+writers on the process-wide write guard and collects every path a write touches; when the
+outermost scope exits, exactly those paths become one commit. A verb that calls another verb, or a
+migration's loop, commits once. ADR 0040.
+
+### history
+The vault's git history, **owned by the server** (`services/history.py`). Every write is a commit
+whose trailers name the entity (`A2kay-Entity`), who wrote it (`A2kay-Principal`) and the audit
+trace (`A2kay-Trace`). Recovery and, later, restore read it back by those trailers. The agent never
+sees git. ADR 0040.
+
+### external edit
+A change **made outside a2kay** — in Obsidian or any editor — that the watcher notices, reconciles
+and commits as one "external edit" with principal `fs`.
+
+### workspace sweep
+The **daily commit of everything else** in the vault: files no verb and no hand edit of an entity
+touched. Untracked files over 1 MiB and files that look like secrets are left out and reported.
+
+### diverged
+The remote's branch has **commits the vault lacks**. The server never merges them: it pushes its
+own `HEAD` to `a2kay/diverged/<instance>/<time>` and waits for `a2kay admin history_resolve`.
+
 ### derived file
 A file **a2kay wrote as a view of something else** — today the `*.distilled.md` overlay (ADR 0016).
 Canonical: **derived**. Three properties travel together and all three are load-bearing: it is

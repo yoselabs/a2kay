@@ -252,3 +252,28 @@ Details chosen here:
 
 - Whether the 24 h `offline` alert threshold and 30 s push delay need to be settings. Both are
   constants for now; making them settings later changes no spec.
+
+## As built (2026-09-29)
+
+Where the implementation differs from the decisions above, and why:
+
+- **D19 — history state is also written to a machine-local file** (`<derived root>/history-status.json`).
+  `admin health`, `admin history_status`, `a2kay status` and the menu bar run in processes other
+  than serve, so an in-memory state alone could not reach them. Nothing is written to the vault.
+- **D12 — the operator verbs are `admin history_status`, `admin history_push`,
+  `admin history_resolve`.** The CLI has one level of verbs under a router, so `history status`
+  could not be a sub-group. `resolve` needs no lock check of its own: every CLI admin command
+  already refuses while a server holds the vault's stores.
+- **D11 — startup order.** Boot recovery commits before the push service's first fetch, so on a
+  clone that is behind the recovery commit can come before `diverged` is named. Nothing merges
+  either way; the check still runs before the first push. Push access is established by the first
+  fetch and the first push (a refused push alerts `auth` then), not by a separate dry-run.
+- **D10 — the note goes to the trash too**, not only the bytes git never had: moving is as cheap
+  as unlinking, and a vault that is not a git repository then loses nothing either.
+- **D25 — the managed `.gitignore` region is kept current on every start**, wherever a2kay runs
+  with that folder as its vault; lines outside the region are never touched.
+- **D2 — `git-porcelain` 0.2.0** adds `commit_paths`, `status`, `log_grep`, `show_at`, `head`,
+  `push`/`fetch` with `RemoteError(reason)`, `is_ancestor` and `upstream`, and fixes `dirty_rels`,
+  which returned git's quoted octal form for non-ASCII paths (the owner's vault has Cyrillic names).
+- **Found, not fixed here:** moving a leaf entity leaves its `{stem}.attachments/` folder behind
+  (`services/files/placement.py:relocate` moves only the file). Tracked as a bead.
