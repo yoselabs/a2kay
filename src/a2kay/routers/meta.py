@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 import a2kay
 from a2kay.core.document import Document
-from a2kay.core.write_guard import serialized_write
+from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.services import discovery
 from a2kay.services.audit_middleware import audited
@@ -26,7 +26,6 @@ from a2kay.wire.models import ContextOverlayResult, FeedbackResult, IntroResult,
 
 if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
-    from a2kay.core.write_guard import WriteGuard
     from a2kay.services.feedback_store import FeedbackStore
     from a2kay.services.graph_store import GraphReads, GraphStore
     from a2kay.services.ontology_store import OntologyStore
@@ -65,7 +64,7 @@ class MetaRouter(verb.Router):
         layout: VaultLayout,
         ontology: OntologyStore,
         graph: GraphStore,
-        write_guard: WriteGuard,
+        write_scope: WriteScope | None = None,
         feedback: FeedbackStore | None = None,
         proposals: EvidenceProposalStore | None = None,
     ) -> None:
@@ -76,9 +75,9 @@ class MetaRouter(verb.Router):
         # Evidence proposals keep their own table in the graph file (evidence-verification
         # D1); the store over it is built by `app` and passed in (architecture review 4).
         self._proposals = proposals or EvidenceProposalStore(graph.connection())
-        # Shared single-writer guard (one instance per serve process, also held by
-        # EntityRouter) so the context-overlay write serializes with entity writes.
-        self._write_guard = write_guard
+        # The shared write scope (one per serve process, also held by the entity store) so
+        # the overlay and feedback writes serialize with entity writes and are committed.
+        self._write_scope = write_scope or WriteScope()
         # The friction sink (feedback-loop). Optional so unit tests that don't
         # exercise feedback can omit it; app wiring always injects it.
         self._feedback = feedback
@@ -151,7 +150,6 @@ class MetaRouter(verb.Router):
 
     @verb.write(surfaces=_SPOKE)
     @audited("meta.write_context_overlay")
-    @serialized_write
     async def write_context_overlay(
         self,
         *,
@@ -166,16 +164,17 @@ class MetaRouter(verb.Router):
         indexer-skipped (``*.distilled.md``), so this does NOT re-index, does NOT
         touch search, and does NOT publish a ``ChangeEvent`` (an overlay write must
         never reach the trigger bus, or the regen job could self-fire). Still
-        ``@audited`` (accountability) and ``@serialized_write`` (single-writer).
+        ``@audited`` (accountability) and inside the write scope (single-writer).
         """
         overlay = self._layout.context_distilled_path
-        written = write_document(overlay, Document(frontmatter=frontmatter or {}, body=body))
+        async with self._write_scope():
+            written = write_document(overlay, Document(frontmatter=frontmatter or {}, body=body))
+            WriteScope.touched(str(overlay.relative_to(self._layout.vault_root)))
         # `.a2kay/` lives under the vault root, so the overlay path is vault-relative.
         return ContextOverlayResult(path=str(overlay.relative_to(self._layout.vault_root)), version=written)
 
     @verb.write()
     @audited("meta.feedback", redact=("situation", "friction", "suggestion"))
-    @serialized_write
     async def feedback(
         self,
         *,
@@ -196,14 +195,16 @@ class MetaRouter(verb.Router):
         if self._feedback is None:  # unwired unit context — nothing to persist
             msg = "feedback store is not wired on this MetaRouter"
             raise RuntimeError(msg)
-        record = self._feedback.write(
-            situation=situation,
-            friction=friction,
-            suggestion=suggestion,
-            kind=kind,
-            instance=self._layout.instance,
-            a2kay_version=a2kay.__version__,
-        )
+        async with self._write_scope():
+            record = self._feedback.write(
+                situation=situation,
+                friction=friction,
+                suggestion=suggestion,
+                kind=kind,
+                instance=self._layout.instance,
+                a2kay_version=a2kay.__version__,
+            )
+            WriteScope.touched(record.path)
         return FeedbackResult(path=record.path, kind=record.kind, ts=record.ts, source_tool=record.source_tool)
 
     tools = (intro, suggest_profile, write_context_overlay, feedback)

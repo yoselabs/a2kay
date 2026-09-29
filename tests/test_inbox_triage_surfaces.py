@@ -17,7 +17,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any
 
-from a2kay.core.write_guard import WriteGuard
+from a2kay.core.write_scope import WriteScope
 from a2kay.routers.graph import GraphRouter
 from a2kay.routers.meta import MetaRouter
 from a2kay.services.files.dropped import unlinked_drops
@@ -74,7 +74,7 @@ def _world(tmp_path: Path) -> _World:
     v = build_vault(tmp_path, pack="kernel")
     layout, ontology, graph = v.layout, v.ontology, v.graph
     validation = ValidationService(schemas=ontology, ref_resolver=graph)
-    meta = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_guard=WriteGuard())
+    meta = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_scope=WriteScope())
     graph_router = GraphRouter(graph=graph, validation=validation, vault=layout.vault_root)
     return _World(v, meta, graph_router)
 

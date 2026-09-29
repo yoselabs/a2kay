@@ -19,14 +19,13 @@ import logging
 import threading
 import time
 from dataclasses import dataclass, field
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Protocol
 
 import git_porcelain as git
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
-    from pathlib import Path
 
     from a2kay.core.write_scope import Change
 
@@ -153,9 +152,21 @@ class GitHistory:
         commit = self._commit(keep, label, principal, (*trailers, ("A2kay-Principal", principal))) if keep else None
         return DirtyResult(commit=commit, refused=refused_now, skipped=tuple(skipped))
 
+    def _relative(self, path: str) -> str | None:
+        """``path`` relative to the vault; an absolute path outside it is not history's."""
+        if not Path(path).is_absolute():
+            return path
+        try:
+            return Path(path).resolve().relative_to(self._vault.resolve()).as_posix()
+        except ValueError:
+            return None
+
     def _screen(self, paths: Iterable[str]) -> list[str]:
         keep: list[str] = []
-        for path in dict.fromkeys(paths):
+        for raw in dict.fromkeys(paths):
+            path = self._relative(raw)
+            if path is None:
+                continue
             if refused(path):
                 if path not in self._state.refused:
                     _log.warning("history: refused to stage %s (refuse-list)", path)

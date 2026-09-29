@@ -50,7 +50,7 @@ from a2kay.wire.models import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.core.write_guard import WriteGuard
+    from a2kay.core.write_scope import WriteScope
     from a2kay.services.enrichers import Enricher
     from a2kay.services.entity_store import EntityStore
     from a2kay.services.graph_store import GraphReads, GraphStore
@@ -84,7 +84,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         graph: GraphStore,
         instance: str = "default",
         search: SearchWriter | None = None,
-        write_guard: WriteGuard | None = None,
+        write_scope: WriteScope | None = None,
         events: ChangeEventBus | None = None,
         enrichers: list[Enricher] | None = None,
         store: EntityStore | None = None,
@@ -104,7 +104,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             graph=graph,
             instance=instance,
             search=search,
-            write_guard=write_guard,
+            write_scope=write_scope,
         )
         # First-party read-enricher pipeline (surface-hardening D). Package-registered
         # only — never vault-supplied. Defaults to the built-in set so standalone

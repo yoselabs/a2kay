@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.write_guard import WriteGuard
+from a2kay.core.write_scope import WriteScope
 from a2kay.routers.meta import MetaRouter
 from a2kay.services import discovery
 from tests.conftest import build_vault
@@ -57,7 +57,7 @@ def test_dirty_repo_nudges(tmp_path: Path) -> None:
 
 def test_intro_includes_sync_section(tmp_path: Path) -> None:
     layout, ontology, graph = _layout(tmp_path)
-    meta = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_guard=WriteGuard())
+    meta = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_scope=WriteScope())
     out = asyncio.run(meta.intro())
     assert out.sync is not None
     # A fresh non-repo vault is reported as not tracked, without error.
@@ -75,7 +75,7 @@ def test_intro_reports_ahead_behind_clean_and_mode(tmp_path: Path, monkeypatch) 
     _git(vault, "add", "-A")
     _git(vault, "commit", "-qm", "seed")
     monkeypatch.setenv("A2KAY_SYNC_MODE", "full")
-    meta = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_guard=WriteGuard())
+    meta = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_scope=WriteScope())
     out = asyncio.run(meta.intro())
     assert out.sync is not None
     assert out.sync.tracked is True

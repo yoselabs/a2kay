@@ -6,7 +6,7 @@ import inspect
 from typing import TYPE_CHECKING
 
 from a2kay.app import build_components
-from a2kay.core.write_guard import WriteGuard
+from a2kay.core.write_scope import WriteScope
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.meta import MetaRouter
 from a2kay.services.audit_middleware import AuditEmitter
@@ -33,7 +33,7 @@ def _setup(tmp_path: Path) -> tuple[MetaRouter, EntityRouter, VaultLayout, Ontol
     validation = ValidationService(schemas=ontology, ref_resolver=graph)
     emitter = AuditEmitter(store=audit, instance="kay-test")
     entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
-    meta = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_guard=WriteGuard())
+    meta = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_scope=WriteScope())
     entity.audit = emitter
     meta.audit = emitter
     return meta, entity, layout, ontology, graph

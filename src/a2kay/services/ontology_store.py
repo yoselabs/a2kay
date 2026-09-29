@@ -34,6 +34,7 @@ from a2kay.core.typed_errors import (
     UnknownTypeError,
 )
 from a2kay.core.typed_errors import ValidationError as A2KayValidationError
+from a2kay.core.write_scope import WriteScope
 
 if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
@@ -196,6 +197,7 @@ class OntologyStore:
         buf = io.StringIO()
         _YAML.dump(merge_into(self._read_document(target), schema.model_dump(mode="json", by_alias=True)), buf)
         atomic_write_text(target, buf.getvalue())
+        WriteScope.touched(str(target))
 
     def _read_document(self, path: Path) -> object:
         """The file's parsed document, or ``None`` when there is nothing to preserve.
@@ -237,6 +239,7 @@ class OntologyStore:
         target = self._dir / f"{type_}.yml"
         if target.exists():
             target.unlink()
+            WriteScope.touched(str(target))
 
     # --- policy -----------------------------------------------------------
 

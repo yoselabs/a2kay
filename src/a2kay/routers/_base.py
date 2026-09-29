@@ -9,7 +9,7 @@ canonical name, its network surfaces, and the bound method — all via
   2. stamp each verb with a `VerbMarker` carrying the name-override + mounted surfaces.
 
 The decorators return the function **unchanged** (a metadata stamp, no wrapping), so
-`@audited`/`@serialized_write` and `functools.wraps` name-preservation are undisturbed
+`@audited` and `functools.wraps` name-preservation are undisturbed
 — `getattr(router, leaf)` still yields the bound composed method with the marker on it.
 
 The framework is deliberately minimal: tool auto-collection, `bound_tools`,

@@ -48,7 +48,7 @@ _T = TypeVar("_T")
 def _run(awaitable: Awaitable[_T]) -> _T:
     """Drive an async router method to completion from sync job code.
 
-    Typed `Awaitable` because `@audited` / `@serialized_write` widen their wrapper's
+    Typed `Awaitable` because `@audited` widens its wrapper's
     annotation to that; at runtime every one of them is still a coroutine, which is
     what `asyncio.run` requires.
     """

@@ -16,6 +16,7 @@ from a2kay.core.document import Document
 from a2kay.core.entity import Entity
 from a2kay.core.typed_errors import ValidationError
 from a2kay.core.uri import ref as entity_ref
+from a2kay.core.write_scope import WriteScope
 from a2kay.services.entity_store import AttachmentBytes, AttachmentRef, CreateOutcome, MoveOutcome, SaveOutcome
 from a2kay.services.files.attachments import Attachment, AttachmentStore
 from a2kay.services.files.compose import EntityComposer, now_iso
@@ -31,7 +32,6 @@ if TYPE_CHECKING:
 
     from a2kay.core.schema import EntityType
     from a2kay.core.uri import EntityURI
-    from a2kay.core.write_guard import WriteGuard
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.services.validation import ValidationService
@@ -49,9 +49,8 @@ class VaultEntityStore:
         graph: GraphStore,
         instance: str = "default",
         search: SearchWriter | None = None,
-        write_guard: WriteGuard | None = None,
+        write_scope: WriteScope | None = None,
     ) -> None:
-        from a2kay.core.write_guard import WriteGuard as _WriteGuard  # noqa: PLC0415 — avoids a core→services cycle at import time
 
         self._vault = vault_root
         self._ontology = ontology
@@ -64,10 +63,11 @@ class VaultEntityStore:
         # The derived read models, refreshed as one. A write names the paths it touched;
         # which models exist is decided here, once.
         self._indexes = IndexSet.of(vault_root, ontology, graph, search)
-        # One process-global guard serializes writes at the single DuckDB handle
-        # (ADR-0029 / job-spoke). Standalone construction gets its own — there is no
-        # cross-router concurrency then.
-        self._guard = write_guard or _WriteGuard()
+        # The one write scope (server-owned-history D1): it serializes writes at the single
+        # DuckDB handle (ADR-0029 / job-spoke) and commits what each write touched. This
+        # store reports every path it writes, moves or removes to it. Standalone
+        # construction gets its own, with no history.
+        self._scope = write_scope or WriteScope()
 
     # --- the critical section ---------------------------------------------
 
@@ -76,7 +76,7 @@ class VaultEntityStore:
 
     @contextlib.asynccontextmanager
     async def _write_scope(self) -> AsyncGenerator[None]:
-        async with self._guard:
+        async with self._scope():
             yield
 
     # --- reads ------------------------------------------------------------
@@ -161,6 +161,7 @@ class VaultEntityStore:
         self._validate_or_raise(type_, doc)
         frontmatter_io.write(path, doc)
         emitted = self._emit_companions(schema, parent_dir=path.parent)
+        WriteScope.touched(self._placement.rel(path), *emitted, entity=str(ref))
         # Every file this wrote, not just the one it was asked for: `apply` takes a
         # COMPLETE statement of what moved, and a companion left out of it is a file on
         # disk that no index knows about.
@@ -213,6 +214,7 @@ class VaultEntityStore:
             who=self._instance,
             when_iso=now_iso(),
         )
+        WriteScope.touched(self._placement.rel(path), entity=str(ref))
         self._indexes.apply(changed=[self._placement.rel(path)])
         entity = self._entity(ref, path, frontmatter_io.read(path)).model_copy(update={"version": outcome.version})
         return SaveOutcome(entity=entity, changed=True)
@@ -236,6 +238,12 @@ class VaultEntityStore:
         old_descendants = [self._placement.rel(p) for p in sorted(old_path.parent.rglob("*.md"))] if is_container else []
         self._placement.relocate(schema, old_path, new_path)
         self._rewrite_declared_type(new_path)
+        new_rel = self._placement.rel(new_path)
+        if is_container:
+            # The whole folder travelled: stage both folders so every child and every
+            # attachment is recorded as moved, and name the entity file's relocation.
+            WriteScope.touched(self._placement.rel(old_path.parent), self._placement.rel(new_path.parent), entity=str(ref))
+        WriteScope.moved(old_rel, new_rel, entity=str(ref))
         # A container carries its whole directory, so every descendant's path changed
         # too — naming only the container's own file would leave every child indexed at
         # a path that no longer exists.
@@ -254,6 +262,7 @@ class VaultEntityStore:
         version.check_precondition(path, if_version, force=force)
         rel = self._placement.rel(path)
         path.unlink()
+        WriteScope.touched(rel, entity=str(ref))
         self._indexes.apply(removed=[rel])
 
     def write_overlay(self, ref: EntityURI, *, suffix: str, set: Mapping[str, Any] = {}, body: str = "") -> Entity:  # noqa: A002
@@ -268,6 +277,7 @@ class VaultEntityStore:
         overlay = anchor.with_name(anchor.stem + suffix)
         doc = Document(frontmatter=dict(set), body=body)
         frontmatter_io.write(overlay, doc)
+        WriteScope.touched(self._placement.rel(overlay), entity=str(ref))
         return Entity(
             type=ref.type,
             id=ref.id,
@@ -301,6 +311,7 @@ class VaultEntityStore:
             msg = "attach requires a name when bytes are supplied directly"
             raise ValidationError(msg)
         entry = self._attachments.store(path, file=data, attachment_name=name, media_type=media_type, role=role)
+        WriteScope.touched(self._placement.rel(self._attachments.dir_for(path) / entry.name), self._placement.rel(path), entity=str(ref))
         doc = frontmatter_io.read(path)
         entries = self._attachments.record(doc.frontmatter.get("attachments"), entry)
         frontmatter_io.write(path, doc.with_frontmatter({**doc.frontmatter, "attachments": entries}))

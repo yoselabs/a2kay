@@ -87,9 +87,9 @@ class WriteScope:
                 _OPEN.reset(token)
                 await self._commit(opened)
 
-    def batch(self, label: str) -> contextlib.AbstractAsyncContextManager[None]:
+    def batch(self, label: str, *, principal: str | None = None) -> contextlib.AbstractAsyncContextManager[None]:
         """One commit for a loop of writes (migration, link-name resync), labelled ``label``."""
-        return self(label=label)
+        return self(label=label, principal=principal)
 
     @staticmethod
     def touched(*paths: str, entity: str | None = None) -> None:

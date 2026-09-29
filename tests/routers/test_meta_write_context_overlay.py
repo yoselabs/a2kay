@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.core import frontmatter_io
-from a2kay.core.write_guard import WriteGuard
+from a2kay.core.write_scope import WriteScope
 from a2kay.routers.meta import MetaRouter
 from a2kay.services.graph_indexer import index_vault
 from tests._helpers import run
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 def _router(tmp_path: Path) -> tuple[MetaRouter, VaultLayout, OntologyStore, GraphStore]:
     v = build_vault(tmp_path)
     layout, ontology, graph = v.layout, v.ontology, v.graph
-    router = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_guard=WriteGuard())
+    router = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_scope=WriteScope())
     return router, layout, ontology, graph
 
 

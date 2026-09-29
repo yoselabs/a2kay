@@ -19,7 +19,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any
 
-from a2kay.core.write_guard import WriteGuard
+from a2kay.core.write_scope import WriteScope
 from a2kay.routers._base import VERB_MARKER_ATTR
 from a2kay.routers.admin import AdminRouter
 from a2kay.routers.graph import GraphRouter
@@ -45,7 +45,7 @@ class _World:
         self.graph = graph
         self.ontology = ontology
         validation = ValidationService(schemas=ontology, ref_resolver=graph)
-        self.meta = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_guard=WriteGuard())
+        self.meta = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_scope=WriteScope())
         self.graph_router = GraphRouter(graph=graph, validation=validation, vault=layout.vault_root)
         self.admin = AdminRouter(layout=layout, ontology=ontology, graph=graph)
 

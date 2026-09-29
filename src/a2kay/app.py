@@ -23,6 +23,7 @@ from a2kay.core.layout import VaultLayout
 from a2kay.core.leases import LeaseRegistry
 from a2kay.core.owner_lock import open_stores_or_conflict
 from a2kay.core.write_guard import WriteGuard
+from a2kay.core.write_scope import WriteScope
 from a2kay.routers.admin import AdminRouter
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
@@ -37,6 +38,7 @@ from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
+from a2kay.services.history import GitHistory
 from a2kay.services.indexes import IndexSet
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.retrieval import Retrieval
@@ -63,7 +65,7 @@ class Components:
     validation: ValidationService
     entity_store: VaultEntityStore
     emitter: AuditEmitter
-    write_guard: WriteGuard
+    write_scope: WriteScope
     leases: LeaseRegistry
     ontology_router: OntologyRouter
     entity_router: EntityRouter
@@ -170,13 +172,17 @@ def build_components(
         # The guard serializes all writes at the single DuckDB handle (ADR-0029);
         # the registry is the live set behind the spoke's TokenAuth (job-spoke), and the
         # audit emitter resolves a job's calls to the job through it.
-        write_guard = WriteGuard()
+        # One write scope over that guard: every vault write runs in it, and it commits
+        # what each write touched to the vault's own git history (server-owned-history).
+        write_scope = WriteScope(guard=WriteGuard(), history=GitHistory(layout.vault_root))
         leases = LeaseRegistry()
         emitter = AuditEmitter(store=audit, instance=instance, leases=leases)
         # Post-commit change bus (change-events): the entity write path publishes to
         # it; under serve the job-trigger service subscribes a dispatcher.
         events = ChangeEventBus()
-        ontology_router = OntologyRouter(store=ontology_store, validation=validation, constitution_path=layout.constitution_path)
+        ontology_router = OntologyRouter(
+            store=ontology_store, validation=validation, constitution_path=layout.constitution_path, write_scope=write_scope
+        )
         # One Retrieval, shared. The metadata read path is a single thing — the graph and
         # search routers asking the same index, with one cursor encoding and one
         # search-build decision between them — so it is composed here like every other
@@ -193,7 +199,7 @@ def build_components(
             graph=graph,
             instance=instance,
             search=search,
-            write_guard=write_guard,
+            write_scope=write_scope,
         )
         entity_router = EntityRouter(
             vault_root=layout.vault_root,
@@ -202,7 +208,7 @@ def build_components(
             graph=graph,
             instance=instance,
             search=search,
-            write_guard=write_guard,
+            write_scope=write_scope,
             events=events,
             store=entity_store,
             # Read-enricher pipeline registered in package code at app build
@@ -228,14 +234,14 @@ def build_components(
             audit=audit,
             search=search,
             events=events,
-            write_guard=write_guard,
+            write_scope=write_scope,
             validation=validation,
             store=entity_store,
             proposals=proposals,
             feedback=feedback_store,
         )
         meta_router = MetaRouter(
-            layout=layout, ontology=ontology_store, graph=graph, write_guard=write_guard, feedback=feedback_store, proposals=proposals
+            layout=layout, ontology=ontology_store, graph=graph, write_scope=write_scope, feedback=feedback_store, proposals=proposals
         )  # 5th of ≤6 (ADR 0015)
         search_router = SearchRouter(
             layout=layout, ontology=ontology_store, store=search, graph=graph, retrieval=retrieval
@@ -263,7 +269,7 @@ def build_components(
             validation=validation,
             entity_store=entity_store,
             emitter=emitter,
-            write_guard=write_guard,
+            write_scope=write_scope,
             leases=leases,
             ontology_router=ontology_router,
             entity_router=entity_router,

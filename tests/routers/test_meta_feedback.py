@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.core.layout import VaultLayout
-from a2kay.core.write_guard import WriteGuard
+from a2kay.core.write_scope import WriteScope
 from a2kay.routers.meta import MetaRouter
 from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
@@ -30,7 +30,7 @@ def _setup(tmp_path: Path) -> tuple[MetaRouter, VaultLayout, AuditStore]:
     graph = GraphStore.open(layout.graph_db)
     audit = AuditStore.open(layout.audit_db)
     feedback = FeedbackStore(layout=layout, audit=audit)
-    meta = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_guard=WriteGuard(), feedback=feedback)
+    meta = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_scope=WriteScope(), feedback=feedback)
     meta.audit = AuditEmitter(store=audit, instance="kay-test")
     return meta, layout, audit
 

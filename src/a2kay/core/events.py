@@ -5,7 +5,7 @@ write (file + graph + search durable, success only). The bus is a plain
 in-process, synchronous publish/subscribe — no async, no persistence: a fresh
 process starts empty and holds nothing beyond its current subscriber set.
 
-Producer: ``routers/entity.py`` (injected, like ``search``/``write_guard``).
+Producer: ``routers/entity.py`` (injected, like ``search``/``write_scope``).
 Consumer: the in-serve job trigger service subscribes a dispatcher under
 ``serve`` only. With no subscriber, ``publish`` is a cheap no-op — exactly the
 CLI / standalone-job case.

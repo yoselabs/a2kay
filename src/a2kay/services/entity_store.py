@@ -152,7 +152,7 @@ class EntityStore(Protocol):
     def write(self) -> AbstractAsyncContextManager[None]:
         """One mutating critical section.
 
-        Replaces the per-verb ``@serialized_write`` decorator. The scope is the verb, not
+        The write scope (server-owned-history D1): the scope is the verb, not
         the call: a ``create`` composes, writes, stores an attachment, emits companions
         and re-indexes, and per-call locking would let another writer land between any
         two of those.

@@ -25,15 +25,10 @@ atomically on the loop and cannot land inside another coroutine's transaction.
 from __future__ import annotations
 
 import asyncio
-import functools
-from typing import TYPE_CHECKING, Any, ParamSpec, Self, TypeVar
+from typing import TYPE_CHECKING, Self
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Coroutine
     from types import TracebackType
-
-_P = ParamSpec("_P")
-_R = TypeVar("_R")
 
 
 class WriteGuard:
@@ -62,31 +57,3 @@ class WriteGuard:
         tb: TracebackType | None,
     ) -> None:
         self._lock.release()
-
-
-def serialized_write(func: Callable[_P, Coroutine[Any, Any, _R]]) -> Callable[_P, Coroutine[Any, Any, _R]]:
-    """Wrap a write verb so its whole body runs under the router's ``WriteGuard``.
-
-    Applied as the **innermost** decorator (directly above ``async def``, below
-    ``@audited``) so the entire mutating critical section — including the
-    read-check-write of the ``if_version`` precondition — is mutually exclusive
-    on the shared store handle. Signature-preserving (``functools.wraps`` →
-    ``__wrapped__``) so verb derivation still introspects the verb's real
-    keyword-only parameters.
-
-    The decorated method's ``self`` MUST carry a ``_write_guard`` attribute.
-
-    Typed over ``Coroutine``, not ``Awaitable``. The wrapper is an ``async def``, so a
-    coroutine is what it really returns, and the looser annotation was lossy in the one
-    direction that matters: ``asyncio.run`` accepts only a coroutine, so every caller
-    driving a decorated verb — the whole test suite, and ``jobsdk.ctx`` — had to cast the
-    truth back in.
-    """
-
-    @functools.wraps(func)
-    async def wrapper(*args: _P.args, **kwargs: _P.kwargs) -> _R:
-        self: Any = args[0]
-        async with self._write_guard:
-            return await func(*args, **kwargs)
-
-    return wrapper

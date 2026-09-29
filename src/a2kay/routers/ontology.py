@@ -23,6 +23,7 @@ from a2kay.core.meta_schema import validate_type_definition
 # definition, so the model is used here, not only named in an annotation.
 from a2kay.core.schema import EntityType
 from a2kay.core.typed_errors import ValidationError
+from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.services.audit_middleware import audited
 from a2kay.services.validation import ValidationService, schema_findings
@@ -84,7 +85,13 @@ _CLI: tuple[str, ...] = ("cli",)
 class OntologyRouter(verb.Router):
     slug = "ontology"
 
-    def __init__(self, store: OntologyStore, validation: ValidationService, constitution_path: Path | None = None) -> None:
+    def __init__(
+        self,
+        store: OntologyStore,
+        validation: ValidationService,
+        constitution_path: Path | None = None,
+        write_scope: WriteScope | None = None,
+    ) -> None:
         """``validation`` must read ``store`` (``ValidationService(schemas=store)``): a type
         written here is validated from the next call on with nothing to re-register.
         ``constitution_path`` is the vault's ingestion constitution; ``None`` means none."""
@@ -92,6 +99,9 @@ class OntologyRouter(verb.Router):
         self._store = store
         self._validation = validation
         self._constitution_path = constitution_path
+        # Kind definitions are vault files: their writes serialize with every other write
+        # and are committed like them (server-owned-history D1).
+        self._write_scope = write_scope or WriteScope()
 
     # --- list/describe (read) --------------------------------------------
 
@@ -146,7 +156,7 @@ class OntologyRouter(verb.Router):
         self._guard_meta_schema(definition)
         new_schema = EntityType.model_validate(definition)
         self._guard_schema_consistency(new_schema)
-        return self._upsert(new_schema)
+        return await self._upsert(new_schema)
 
     @verb.write(surfaces=_CLI)
     @audited("ontology.update")
@@ -159,18 +169,20 @@ class OntologyRouter(verb.Router):
         self._guard_meta_schema(merged)
         new_schema = EntityType.model_validate(merged)
         self._guard_schema_consistency(new_schema)
-        return self._upsert(new_schema)
+        return await self._upsert(new_schema)
 
     @verb.write(surfaces=_CLI)
     @audited("ontology.delete")
     async def delete_type(self, *, type_: Annotated[str, Field(alias="type")]) -> DeletedType:
-        self._store.delete(type_)
+        async with self._write_scope():
+            self._store.delete(type_)
         return DeletedType(deleted=type_)
 
-    def _upsert(self, schema: EntityType) -> TypeDescription:
+    async def _upsert(self, schema: EntityType) -> TypeDescription:
         """Store the type and describe what the store holds — the type with its
         inline-kind fields expanded. Validation reads the store, so it sees it too."""
-        self._store.upsert(schema)
+        async with self._write_scope():
+            self._store.upsert(schema)
         return _describe(self._store.get(schema.name))
 
     def _guard_meta_schema(self, definition: dict[str, Any]) -> None:

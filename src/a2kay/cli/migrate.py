@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 from a2kay.app import build_components
-from a2kay.cli.migration_writer import write_manifest
+from a2kay.cli.migration_writer import WriteReport, write_manifest
 from a2kay.services.migration.manifest import Manifest, validate
 
 
@@ -61,15 +61,21 @@ def main(argv: list[str] | None = None) -> int:
     if errors:
         print(f"refusing to write an invalid manifest ({len(errors)} error(s)); run `validate`", file=sys.stderr)
         return 1
-    report = asyncio.run(
-        write_manifest(
-            manifest,
-            components.entity_router,
-            components.layout.vault_root,
-            components.ontology.schemas,
-            dry_run=args.dry_run,
-        )
-    )
+
+    async def write() -> WriteReport:
+        # One migration run is one commit (server-owned-history D3): every entry's write
+        # joins this batch instead of committing on its own. A failure at entry N still
+        # commits entries 0..N-1, which is what makes the run resumable.
+        async with components.write_scope.batch(f"migration: {manifest.dir.name}", principal="cli"):
+            return await write_manifest(
+                manifest,
+                components.entity_router,
+                components.layout.vault_root,
+                components.ontology.schemas,
+                dry_run=args.dry_run,
+            )
+
+    report = asyncio.run(write())
     label = "DRY-RUN plan" if args.dry_run else "wrote"
     c = report.counts
     print(f"{label}: {c['created']} create, {c['updated']} update, {c['skipped']} skip")

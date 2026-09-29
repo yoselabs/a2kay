@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 from a2kay.core.events import ChangeEventBus, ChangeOp, publish_change
 from a2kay.core.typed_errors import ValidationError
 from a2kay.core.uri import ref as entity_ref
-from a2kay.core.write_guard import WriteGuard
+from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.services import link_names
 from a2kay.services import sync as sync_svc
@@ -107,7 +107,7 @@ class AdminRouter(verb.Router):
         audit: AuditStore | None = None,
         search: SearchStore | None = None,
         events: ChangeEventBus | None = None,
-        write_guard: WriteGuard | None = None,
+        write_scope: WriteScope | None = None,
         validation: ValidationService | None = None,
         store: EntityStore | None = None,
         proposals: EvidenceProposalStore | None = None,
@@ -132,10 +132,9 @@ class AdminRouter(verb.Router):
         # is simply not injected, and sync proceeds ungated — save-time validation
         # still guards the mediated path).
         self._validation = validation
-        # The shared single-writer guard (a2kay-sync): the synchronize commit
-        # snapshot holds it so it never captures a torn write. Default-construct a
-        # private one when unwired (unit tests) — still serializes within the call.
-        self._write_guard = write_guard or WriteGuard()
+        # The shared write scope (server-owned-history D1). Default-construct a private
+        # one when unwired (unit tests) — still serializes within the call.
+        self._write_scope = write_scope or WriteScope()
         # Shared post-commit change bus (change-events): reconcile publishes a
         # ChangeEvent per out-of-band divergence so the in-serve dispatcher fires
         # triggers (a2kay-reactive-reconcile). No bus (CLI / unit) → publish is a
@@ -153,7 +152,7 @@ class AdminRouter(verb.Router):
             graph=graph,
             instance=layout.instance,
             search=search,
-            write_guard=self._write_guard,
+            write_scope=self._write_scope,
         )
 
     @verb.read(surfaces=_CLI)
@@ -253,7 +252,7 @@ class AdminRouter(verb.Router):
             schemas=self._ontology.schemas,
             graph=self._graph,
             reconcile=self.reconcile,
-            write_guard=self._write_guard,
+            write_guard=self._write_scope.guard,
             gate=gate,
             message=message,
             dry_run=dry_run,
@@ -273,7 +272,9 @@ class AdminRouter(verb.Router):
         baseline_path = self._layout.validation_baseline
         mapping: dict[str, list[str]] = {}
         if self._validation is not None:
-            mapping = self._validation.seed_baseline(vault, baseline_path)
+            async with self._write_scope():
+                mapping = self._validation.seed_baseline(vault, baseline_path)
+                WriteScope.touched(str(baseline_path))
         return BaselineResult(
             path=str(baseline_path.relative_to(vault)) if baseline_path.is_relative_to(vault) else str(baseline_path),
             nodes=len(mapping),
