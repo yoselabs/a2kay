@@ -66,6 +66,7 @@ class Components:
     entity_store: VaultEntityStore
     emitter: AuditEmitter
     write_scope: WriteScope
+    history: GitHistory
     leases: LeaseRegistry
     ontology_router: OntologyRouter
     entity_router: EntityRouter
@@ -174,7 +175,8 @@ def build_components(
         # audit emitter resolves a job's calls to the job through it.
         # One write scope over that guard: every vault write runs in it, and it commits
         # what each write touched to the vault's own git history (server-owned-history).
-        write_scope = WriteScope(guard=WriteGuard(), history=GitHistory(layout.vault_root))
+        history = GitHistory(layout.vault_root)
+        write_scope = WriteScope(guard=WriteGuard(), history=history)
         leases = LeaseRegistry()
         emitter = AuditEmitter(store=audit, instance=instance, leases=leases)
         # Post-commit change bus (change-events): the entity write path publishes to
@@ -270,6 +272,7 @@ def build_components(
             entity_store=entity_store,
             emitter=emitter,
             write_scope=write_scope,
+            history=history,
             leases=leases,
             ontology_router=ontology_router,
             entity_router=entity_router,

@@ -15,11 +15,15 @@ A hand edit to a kind definition (``.a2kay/ontology/*.yml``) reloads the ontolog
 re-indexes the vault: every reader holds the one store, so the edited kind applies at
 once, and entities already indexed are re-derived under it.
 
+After each burst the hand edits are committed to history as one "external edit"
+(server-owned-history D9).
+
 Runs on **every** ``serve`` (freshness is index-only and needs no spoke); reactive
 jobs additionally fire only when the job-trigger service (the spoke) is present.
 a2kay's own writes are seen too but are harmless: ``reconcile`` is content-hash
 based, so an already-indexed file shows no divergence → no bus event, no double
-fire (worst case: a redundant scan, coalesced by the debounce).
+fire (worst case: a redundant scan, coalesced by the debounce), and the verb has
+already committed them, so the batch finds nothing of theirs to commit.
 """
 
 from __future__ import annotations
@@ -32,11 +36,13 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol
 from watchfiles import awatch
 
 from a2kay.core import vault_paths
+from a2kay.services.history import History, commit_external_edits
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
 
     from a2kay.core.layout import VaultLayout
+    from a2kay.core.write_scope import WriteScope
     from a2kay.services.ontology_store import OntologyStore
 
 log = logging.getLogger(__name__)
@@ -77,6 +83,10 @@ class _WatcherComponents(Protocol):
     # `.reconcile()` on it, so type it loosely rather than mismatch the wrapper.
     @property
     def admin_router(self) -> Any: ...
+    @property
+    def write_scope(self) -> WriteScope: ...
+    @property
+    def history(self) -> History: ...
 
 
 class _ServeContextLike(Protocol):
@@ -115,6 +125,8 @@ def make_fs_watcher_service(
                         await components.admin_router.reindex()
                     else:
                         await components.admin_router.reconcile()
+                    # The edit is the owner's; history keeps it like any other write (D9).
+                    await commit_external_edits(components.write_scope, components.history)
                 except Exception:
                     # A failure must not kill the watch loop.
                     log.exception("fs-watcher: could not apply an out-of-band change")

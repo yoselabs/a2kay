@@ -14,20 +14,24 @@ that caused it. A held ``index.lock`` is left alone; removing it could corrupt a
 
 from __future__ import annotations
 
+import asyncio
 import fnmatch
 import logging
 import threading
 import time
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Protocol
 
 import git_porcelain as git
 
+from a2kay.core import vault_paths
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-    from a2kay.core.write_scope import Change
+    from a2kay.core.write_scope import Change, WriteScope
 
 _log = logging.getLogger(__name__)
 
@@ -221,6 +225,78 @@ def _regex_literal(text: str) -> str:
     return "".join("\\" + ch if ch in r".^$*+?()[]{}|\\" else ch for ch in text)
 
 
+# --- history outside a verb call ---------------------------------------------------
+
+RECOVERED = "recovered: uncommitted changes found at startup"
+EXTERNAL_EDIT = "external edit"
+WORKSPACE = "workspace"
+#: An untracked file above this size is left for the owner to decide on (D4, D21).
+SWEEP_CAP_BYTES = 1024 * 1024
+
+
+def edited_by_hand(entry: git.StatusEntry) -> bool:
+    """A path an owner edits by hand that a2kay understands: entity markdown or its own
+    config tree. What the watcher batch commits (D9)."""
+    return vault_paths.is_indexable(entry.path) or entry.path.startswith(".a2kay/")
+
+
+@dataclass(frozen=True)
+class SweepReport:
+    """What the daily workspace sweep committed, and what it left out and why."""
+
+    commit: str | None
+    at: datetime
+    too_large: tuple[str, ...] = ()
+    refused: tuple[str, ...] = ()
+
+
+async def _dirty_commit(scope: WriteScope, history: History, label: str, select: Callable[[git.StatusEntry], bool]) -> DirtyResult:
+    # The scope holds the write guard: a verb in progress finishes and commits its own
+    # paths first, so this batch never takes a half-written verb's files.
+    async with scope(label=label, principal="fs"):
+        return await asyncio.to_thread(history.record_dirty, label, principal="fs", select=select)
+
+
+async def recover_at_boot(scope: WriteScope, history: History) -> DirtyResult:
+    """Commit what a crash or a stopped server left dirty, before anything else writes (D22).
+
+    Tracked modifications and hand-editable paths only; other untracked files wait for the
+    workspace sweep, so a tree left dirty by scratch files does not recover on every boot.
+    """
+    return await _dirty_commit(scope, history, RECOVERED, lambda e: e.tracked or edited_by_hand(e))
+
+
+async def commit_external_edits(scope: WriteScope, history: History) -> DirtyResult:
+    """The watcher's batch: one commit of every hand-edited path left dirty (D9)."""
+    return await _dirty_commit(scope, history, EXTERNAL_EDIT, edited_by_hand)
+
+
+async def sweep_workspace(scope: WriteScope, history: History, *, vault: Path | None = None, cap: int = SWEEP_CAP_BYTES) -> SweepReport:
+    """Commit everything else as one "workspace" commit (D20, D21).
+
+    A tracked path is staged whatever its size — it is in history already, and leaving
+    its change out would keep the tree dirty for ever. An untracked path is staged only up
+    to ``cap``; larger ones are reported, never staged.
+    """
+    root = vault or getattr(history, "vault", None)
+    too_large: list[str] = []
+
+    def keep(entry: git.StatusEntry) -> bool:
+        if entry.tracked or root is None:
+            return True
+        try:
+            size = (root / entry.path).stat().st_size
+        except OSError:
+            return True
+        if size > cap:
+            too_large.append(entry.path)
+            return False
+        return True
+
+    result = await _dirty_commit(scope, history, WORKSPACE, keep)
+    return SweepReport(commit=result.commit, at=datetime.now(UTC), too_large=tuple(too_large), refused=result.refused)
+
+
 class NullHistory:
     """No history: records nothing, knows nothing. For the memory store and tests."""
 
@@ -249,4 +325,21 @@ class NullHistory:
         return HistoryHealth(tracked=False)
 
 
-__all__ = ["COMMITTER", "REFUSED_PATTERNS", "DirtyResult", "GitHistory", "History", "HistoryHealth", "NullHistory", "refused"]
+__all__ = [
+    "COMMITTER",
+    "EXTERNAL_EDIT",
+    "RECOVERED",
+    "REFUSED_PATTERNS",
+    "WORKSPACE",
+    "DirtyResult",
+    "GitHistory",
+    "History",
+    "HistoryHealth",
+    "NullHistory",
+    "SweepReport",
+    "commit_external_edits",
+    "edited_by_hand",
+    "recover_at_boot",
+    "refused",
+    "sweep_workspace",
+]

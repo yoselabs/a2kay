@@ -33,6 +33,8 @@ from a2kay.app import _INTRO_PITCH, build_components
 from a2kay.mcp.resources import register_entity_resources
 from a2kay.mcp.server import build_internal_server, fastmcp_server_from_components
 from a2kay.services.evidence_verification_service import make_evidence_matcher_service
+from a2kay.services.history import recover_at_boot
+from a2kay.services.history_sweep import make_workspace_sweep_service
 from a2kay.services.jobs.scheduler import make_job_trigger_service
 from a2kay.services.watcher import make_fs_watcher_service
 from a2kay.transport.endpoint import MCP_PATH, serve_mcp
@@ -145,7 +147,12 @@ def build_serve_server(
     """
     # Order is the frozen teardown order (Invariant D). The matcher joins the tail:
     # it holds no handle of its own, so it must simply stop before the stores close.
-    services = (make_job_trigger_service(c), make_fs_watcher_service(c), make_evidence_matcher_service(c))
+    services = (
+        make_job_trigger_service(c),
+        make_fs_watcher_service(c),
+        make_evidence_matcher_service(c),
+        make_workspace_sweep_service(c),
+    )
 
     @contextlib.asynccontextmanager
     async def _lifespan(_server: FastMCP) -> AsyncGenerator[None]:
@@ -153,6 +160,9 @@ def build_serve_server(
             internal_url = None
             if enable_spoke:
                 internal_url = await stack.enter_async_context(_serve_internal_spoke(c))
+            # History first (server-owned-history D8): whatever a crash or a stopped server
+            # left dirty is committed before any service or verb writes again.
+            await recover_at_boot(c.write_scope, c.history)
             ctx = SimpleNamespace(internal_url=internal_url, transport=transport)
             # Each service factory returns ``async def service(ctx)``, and now says so:
             # the scheduler's factory used to be annotated ``-> object``, which this cast
