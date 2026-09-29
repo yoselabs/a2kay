@@ -64,3 +64,23 @@ def test_serve_spine_imports_without_the_desktop_shell() -> None:
         "assert 'a2kay.menubar.app' not in sys.modules\n"
     )
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_no_history_line_when_history_needs_nothing() -> None:
+    model = menu_model(DaemonState.up, history_alerts=())
+    assert model.history_line is None
+
+
+def test_a_diverged_remote_gets_a_line_and_leaves_the_daemon_glyph_alone() -> None:
+    plain = menu_model(DaemonState.up)
+    model = menu_model(DaemonState.up, history_alerts=("diverged",))
+    assert model.title == plain.title
+    assert model.history_line is not None
+    assert "history resolve" in model.history_line
+
+
+def test_a_short_offline_spell_is_not_an_alert_a_day_long_one_is() -> None:
+    assert menu_model(DaemonState.up, history_alerts=()).history_line is None
+    line = menu_model(DaemonState.up, history_alerts=("offline>24h",)).history_line
+    assert line is not None
+    assert "day" in line

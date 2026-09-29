@@ -166,6 +166,11 @@ class VaultLayout:
         return self.config_root / "a2kay" / "trust.yml"
 
     @property
+    def history_status_path(self) -> Path:
+        """What the serve process last reported about history (machine-local, never synced)."""
+        return self.derived_root / "history-status.json"
+
+    @property
     def derived_root(self) -> Path:
         return self.config_root / "a2kay" / self.instance
 

@@ -34,6 +34,18 @@ class MenuModel:
     title: str  # the menu-bar glyph
     status_line: str  # the disabled info row (instance · state · version · port)
     restart_enabled: bool
+    history_line: str | None = None  # what history needs from a human, when anything
+
+
+# Each history alert in plain words, with what to do (server-owned-history D18). The
+# daemon glyph is not changed by any of them: the server is up, history needs a hand.
+_HISTORY_ALERTS = {
+    "diverged": "History: the remote has commits this vault lacks — run `a2kay admin history resolve`",
+    "auth": "History: the remote refused the push — check its credentials",
+    "offline>24h": "History: not pushed for over a day — the remote is unreachable",
+    "degraded": "History: commits are failing — see the logs",
+    "refused": "History: files that look like secrets were kept out of history",
+}
 
 
 def menu_model(
@@ -43,6 +55,7 @@ def menu_model(
     port: int = 8000,
     version: str | None = None,
     reason: str | None = None,
+    history_alerts: tuple[str, ...] = (),
 ) -> MenuModel:
     """Map a daemon snapshot to the shell's icon, info row, and Restart availability.
 
@@ -54,7 +67,8 @@ def menu_model(
         line += f" — {reason}"
     if state is DaemonState.conflict:
         line += " — quit it, then Restart"
-    return MenuModel(title=_GLYPHS.get(state, "?"), status_line=line, restart_enabled=state in _RESTARTABLE)
+    history = "; ".join(_HISTORY_ALERTS.get(alert, f"History: {alert}") for alert in history_alerts) or None
+    return MenuModel(title=_GLYPHS.get(state, "?"), status_line=line, restart_enabled=state in _RESTARTABLE, history_line=history)
 
 
 __all__ = ["MenuModel", "menu_model"]

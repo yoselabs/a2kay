@@ -42,10 +42,12 @@ class MenuBarApp(rumps.App):
         super().__init__("a2kay", quit_button=None)
         self._daemon = daemon or OwnerDaemon()
         self._info = rumps.MenuItem("starting…")
+        self._history = rumps.MenuItem("")
         self._restart = rumps.MenuItem("Restart", callback=self._on_restart)
         self._login_item = rumps.MenuItem("Start at login", callback=self._on_toggle_login_item)
         self.menu = [
             self._info,
+            self._history,
             None,
             rumps.MenuItem("Copy .mcp.json snippet", callback=self._on_copy_snippet),
             rumps.MenuItem("Copy token", callback=self._on_copy_token),
@@ -76,9 +78,15 @@ class MenuBarApp(rumps.App):
             port=self._daemon.port,
             version=self._daemon.version,
             reason=self._daemon.reason,
+            history_alerts=self._daemon.history_alerts(),
         )
         self.title = model.title
         self._info.title = model.status_line
+        self._history.title = model.history_line or ""
+        if model.history_line is None:
+            self._history.hide()
+        else:
+            self._history.show()
         self._restart.set_callback(self._on_restart if model.restart_enabled else None)
         self._login_item.state = int(self._login_item_status().loaded)
 

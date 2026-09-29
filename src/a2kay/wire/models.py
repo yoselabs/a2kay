@@ -306,17 +306,35 @@ class ValidateVaultReport(BaseModel):
 # --- admin ------------------------------------------------------------------
 
 
+class HistoryReport(BaseModel):
+    """The vault's history, as the operator sees it (server-owned-history D18, D29).
+
+    ``state`` is what the serve process last reported: ``ok``, ``pending`` (commits
+    waiting for the push delay), ``offline``, ``auth``, ``diverged``, ``degraded``,
+    ``no_remote``, ``off``, ``untracked``, or ``unknown`` when no server has reported.
+    ``alerts`` are what a human must act on. Identity is not reported: the server supplies
+    one per commit, so a missing git user never stops history.
+    """
+
+    tracked: bool = False
+    remote: bool = False
+    push_access: bool | None = None
+    state: str = "unknown"
+    alerts: list[str] = []
+    unpushed: int = 0
+    diverged_ref: str | None = None
+    last_error: str | None = None
+    refused: list[str] = []
+    checked_at: str | None = None
+
+
 class HealthResult(BaseModel):
     vault_writable: bool
     dot_a2kay_present: bool
     graph_db_present: bool
     config_readable: bool
     types_registered: int
-    # git sync readiness (a2kay-sync) — full probe incl. push access.
-    git_repo: bool = False
-    git_identity: bool = False
-    git_remote: bool = False
-    git_push_access: bool | None = None
+    history: HistoryReport = HistoryReport()
 
 
 class InstanceInfo(BaseModel):

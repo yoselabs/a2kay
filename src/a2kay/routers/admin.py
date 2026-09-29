@@ -28,6 +28,7 @@ from a2kay.services.evidence_proposals import EvidenceProposalStore
 from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.files.export import copy_vault
 from a2kay.services.files.store import VaultEntityStore
+from a2kay.services.history_push import history_report
 from a2kay.services.indexes import IndexSet
 from a2kay.services.jobs import discover as discover_jobs
 from a2kay.services.jobs import run_job as run_job_svc
@@ -159,17 +160,14 @@ class AdminRouter(verb.Router):
     @audited("admin.health")
     async def health(self) -> HealthResult:
         vault = self._layout.vault_root
-        git = sync_svc.readiness(vault)  # operator command — full probe incl. push access
         return HealthResult(
             vault_writable=vault.exists() and _writable(vault),
             dot_a2kay_present=self._layout.dot_a2kay.exists(),
             graph_db_present=self._layout.graph_db.exists(),
             config_readable=self._layout.derived_root.exists(),
             types_registered=len(self._ontology.schemas),
-            git_repo=git["is_repo"],
-            git_identity=git["identity"],
-            git_remote=git["remote"],
-            git_push_access=git["push_access"],
+            # An operator command: the full probe, push access included.
+            history=history_report(vault, self._layout.history_status_path, check_push=True),
         )
 
     @verb.read(surfaces=_CLI)

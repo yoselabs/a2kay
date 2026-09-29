@@ -313,6 +313,13 @@ class OwnerDaemon:
 
     # -- real (non-injected) effects --------------------------------------
 
+    def history_alerts(self) -> tuple[str, ...]:
+        """What the running server last reported history needs from a human (read from the
+        machine-local status file serve writes; empty when there is none)."""
+        from a2kay.services.history_push import read_status  # noqa: PLC0415 — lazy, like the layout
+
+        return read_status(self._layout().history_status_path).alerts
+
     def _layout(self) -> VaultLayout:
         if self._layout_cache is None:
             from a2kay.core.layout import VaultLayout  # noqa: PLC0415 — lazy: avoid layout IO in unit tests
