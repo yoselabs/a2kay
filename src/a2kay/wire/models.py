@@ -328,6 +328,33 @@ class HistoryReport(BaseModel):
     checked_at: str | None = None
 
 
+class PendingPaths(BaseModel):
+    """What is in the vault but not yet in history, by why: ``tracked`` and ``untracked``
+    wait for a commit (the watcher, the daily sweep); ``too_large`` and ``refused`` never
+    enter history on their own."""
+
+    tracked: list[str] = []
+    untracked: list[str] = []
+    too_large: list[str] = []
+    refused: list[str] = []
+
+
+class HistoryStatusResult(BaseModel):
+    history: HistoryReport
+    pending: PendingPaths
+
+
+class HistoryResolveResult(BaseModel):
+    """``ok`` — the branch is on top of the remote again (and pushed when ``pushed``);
+    ``conflict`` — the rebase stopped on ``conflicted``, left in progress for a human;
+    ``no_remote`` — nothing to resolve against."""
+
+    state: str
+    conflicted: list[str] = []
+    pushed: bool = False
+    hint: str | None = None
+
+
 class HealthResult(BaseModel):
     vault_writable: bool
     dot_a2kay_present: bool

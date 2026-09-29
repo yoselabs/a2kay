@@ -130,6 +130,12 @@ def _run_status(argv: list[str]) -> None:
         )
         raise SystemExit(1) from exc
     print(f"a2kay: server up at {url} (version {advertised})")
+    from a2kay.services.history_push import alert_text, read_status  # noqa: PLC0415
+
+    history = read_status(VaultLayout.resolve("default", Path.cwd()).history_status_path)
+    print(f"a2kay: history {history.state}" + (f", {history.unpushed} not pushed" if history.unpushed else ""))
+    for alert in history.alerts:
+        print(f"a2kay: {alert_text(alert)}")
     try:
         check_attach_version(build_identity(), advertised)
     except ServerVersionSkewError as exc:

@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from a2kay.services.history_push import HistoryPusher, make_history_push_service, read_status
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 
@@ -162,19 +163,24 @@ def test_the_service_pushes_about_30_seconds_after_the_last_commit(tmp_path: Pat
     before = _remote_head(remote)
     sha = _commit(vault, "a.md")
 
-    async def run_for(seconds: float) -> None:
+    async def run_until(done: Callable[[], bool], *, settle: float = 0.0) -> None:
         task = asyncio.create_task(service(SimpleNamespace(internal_url=None, transport="http")))
-        await asyncio.sleep(seconds)
+        for _ in range(150):
+            if done():
+                break
+            await asyncio.sleep(0.1)
+        await asyncio.sleep(settle)
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await task
 
-    asyncio.run(run_for(0.3))
+    status_file = tmp_path / "history-status.json"
+    asyncio.run(run_until(lambda: read_status(status_file).state == "pending", settle=0.2))
     assert _remote_head(remote) == before
-    assert read_status(tmp_path / "history-status.json").state == "pending"
+    assert read_status(status_file).state == "pending"
 
     clock.now += timedelta(seconds=31)
-    asyncio.run(run_for(0.5))
+    asyncio.run(run_until(lambda: _remote_head(remote) == sha))
     assert _remote_head(remote) == sha
 
 

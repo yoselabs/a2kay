@@ -34,7 +34,7 @@ from a2kay.mcp.resources import register_entity_resources
 from a2kay.mcp.server import build_internal_server, fastmcp_server_from_components
 from a2kay.services.evidence_verification_service import make_evidence_matcher_service
 from a2kay.services.history import recover_at_boot
-from a2kay.services.history_push import HistoryPusher, make_history_push_service, remote_mode
+from a2kay.services.history_push import make_history_push_service, pusher_for
 from a2kay.services.history_sweep import make_workspace_sweep_service
 from a2kay.services.jobs.scheduler import make_job_trigger_service
 from a2kay.services.watcher import make_fs_watcher_service
@@ -153,15 +153,7 @@ def build_serve_server(
         make_fs_watcher_service(c),
         make_evidence_matcher_service(c),
         make_workspace_sweep_service(c),
-        make_history_push_service(
-            HistoryPusher(
-                c.layout.vault_root,
-                instance=c.layout.instance,
-                status_path=c.layout.history_status_path,
-                mode=remote_mode(),
-                health=c.history.health,
-            )
-        ),
+        make_history_push_service(pusher_for(c.layout, health=c.history.health)),
     )
 
     @contextlib.asynccontextmanager

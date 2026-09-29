@@ -237,6 +237,7 @@ def build_components(
             search=search,
             events=events,
             write_scope=write_scope,
+            history=history,
             validation=validation,
             store=entity_store,
             proposals=proposals,

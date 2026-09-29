@@ -76,7 +76,7 @@ def test_a_diverged_remote_gets_a_line_and_leaves_the_daemon_glyph_alone() -> No
     model = menu_model(DaemonState.up, history_alerts=("diverged",))
     assert model.title == plain.title
     assert model.history_line is not None
-    assert "history resolve" in model.history_line
+    assert "history_resolve" in model.history_line
 
 
 def test_a_short_offline_spell_is_not_an_alert_a_day_long_one_is() -> None:

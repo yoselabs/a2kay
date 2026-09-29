@@ -27,17 +27,19 @@ import json
 import logging
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 import git_porcelain as git
 from atomic_io import atomic_write_text
 
-from a2kay.wire.models import HistoryReport
+from a2kay.services.history import COMMITTER, SWEEP_CAP_BYTES, refused
+from a2kay.wire.models import HistoryReport, HistoryResolveResult, PendingPaths
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
-    from pathlib import Path
 
+    from a2kay.core.layout import VaultLayout
     from a2kay.services.history import HistoryHealth
 
 log = logging.getLogger(__name__)
@@ -86,6 +88,20 @@ def read_status(path: Path) -> HistoryStatus:
         return HistoryStatus()
 
 
+# Each alert in plain words, with what to do (D18). Shared by every operator surface.
+ALERT_TEXT = {
+    "diverged": "History: the remote has commits this vault lacks — run `a2kay admin history_resolve`",
+    "auth": "History: the remote refused the push — check its credentials",
+    "offline>24h": "History: not pushed for over a day — the remote is unreachable",
+    "degraded": "History: commits are failing — see the logs",
+    "refused": "History: files that look like secrets were kept out of history",
+}
+
+
+def alert_text(alert: str) -> str:
+    return ALERT_TEXT.get(alert, f"History: {alert}")
+
+
 def history_report(vault: Path, status_path: Path, *, check_push: bool = False) -> HistoryReport:
     """What an operator surface shows: git's own readiness plus what serve last reported."""
     ready = git.readiness(vault, check_push=check_push)
@@ -102,6 +118,64 @@ def history_report(vault: Path, status_path: Path, *, check_push: bool = False) 
         refused=list(status.refused),
         checked_at=status.checked_at,
     )
+
+
+def pending_paths(vault: Path, *, cap: int = SWEEP_CAP_BYTES) -> PendingPaths:
+    """Every dirty path, sorted by why it is not in history yet."""
+    pending = PendingPaths()
+    if not git.is_repo(vault):
+        return pending
+    for entry in git.status(vault):
+        if refused(entry.path):
+            pending.refused.append(entry.path)
+        elif entry.tracked:
+            pending.tracked.append(entry.path)
+        else:
+            try:
+                large = (vault / entry.path).stat().st_size > cap
+            except OSError:
+                large = False
+            (pending.too_large if large else pending.untracked).append(entry.path)
+    return pending
+
+
+RESOLVE_HINT = (
+    "fix the conflict markers in the named files, `git add` them, run `git rebase --continue` "
+    "in the vault, then run `a2kay admin history_resolve` again"
+)
+
+
+def rebase_onto_upstream(vault: Path) -> HistoryResolveResult:
+    """Put the local branch back on top of its upstream (operator only; the server must be
+    stopped). Continues a rebase a human finished resolving; stops on a new conflict."""
+    upstream = git.upstream(vault)
+    if upstream is None:
+        return HistoryResolveResult(state="no_remote", hint="the branch has no upstream to resolve against")
+    identity = ("-c", f"user.name={COMMITTER.name}", "-c", f"user.email={COMMITTER.email}")
+    if _rebasing(vault):
+        if git.unmerged_paths(vault):
+            return HistoryResolveResult(state="conflict", conflicted=git.unmerged_paths(vault), hint=RESOLVE_HINT)
+        git.run_git(vault, *identity, "rebase", "--continue", check=False, env={"GIT_EDITOR": "true"})
+    else:
+        git.fetch(vault, upstream.split("/", 1)[0])
+        if git.is_ancestor(vault, upstream, "HEAD"):
+            return HistoryResolveResult(state="ok")
+        git.run_git(vault, *identity, "rebase", upstream, check=False)
+    if _rebasing(vault):
+        return HistoryResolveResult(state="conflict", conflicted=git.unmerged_paths(vault), hint=RESOLVE_HINT)
+    if not git.is_ancestor(vault, upstream, "HEAD"):
+        return HistoryResolveResult(state="conflict", hint="the rebase did not complete; see `git status` in the vault")
+    return HistoryResolveResult(state="ok")
+
+
+def _rebasing(vault: Path) -> bool:
+    git_dir = git.run_git(vault, "rev-parse", "--absolute-git-dir", check=False).strip()
+    return bool(git_dir) and any((Path(git_dir) / name).exists() for name in ("rebase-merge", "rebase-apply"))
+
+
+def pusher_for(layout: VaultLayout, **kwargs: Any) -> HistoryPusher:
+    """The pusher for a vault layout, honouring ``A2KAY_HISTORY_REMOTE``."""
+    return HistoryPusher(layout.vault_root, instance=layout.instance, status_path=layout.history_status_path, mode=remote_mode(), **kwargs)
 
 
 def remote_mode(environ: dict[str, str] | None = None) -> RemoteMode:
@@ -342,14 +416,19 @@ def make_history_push_service(
 
 
 __all__ = [
+    "ALERT_TEXT",
     "FETCH_EVERY",
     "PUSH_DELAY",
     "HistoryPusher",
     "HistoryState",
     "HistoryStatus",
+    "alert_text",
     "head_commit_time",
     "history_report",
     "make_history_push_service",
+    "pending_paths",
+    "pusher_for",
     "read_status",
+    "rebase_onto_upstream",
     "remote_mode",
 ]

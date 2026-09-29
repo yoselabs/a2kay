@@ -5,7 +5,7 @@ router verb: the canonical `name`, the network `expose` surfaces, and the bound
 `fn`. Phase 6a replaces a2kit's `_build_descriptors` with a2kay's own
 `derive_descriptors` over the routers' `tools` tuples. These tests pin:
 
-  * the derived surface matches the frozen golden (name → expose) for all 47 verbs
+  * the derived surface matches the frozen golden (name → expose) for every verb
     — the durable guarantee that a2kay's own `@read/@write/@list_` markers (Phase 7.1)
     reproduce the exact verb surface;
   * each `fn` is bound to its router instance (closes over its stores).
@@ -31,6 +31,9 @@ _GOLDEN: dict[str, list[str]] = {
     "admin_export_vault": [],
     "admin_feedback_list": [],
     "admin_health": [],
+    "admin_history_push": [],
+    "admin_history_resolve": [],
+    "admin_history_status": [],
     "admin_list_evidence_proposals": [],
     "admin_install_precommit_hook": [],
     "admin_instance_info": [],

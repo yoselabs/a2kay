@@ -10,6 +10,7 @@ daemon" defense).
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 from datetime import datetime
@@ -28,7 +29,8 @@ from a2kay.services.evidence_proposals import EvidenceProposalStore
 from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.files.export import copy_vault
 from a2kay.services.files.store import VaultEntityStore
-from a2kay.services.history_push import history_report
+from a2kay.services.history import GitHistory, History, recover_at_boot
+from a2kay.services.history_push import history_report, pending_paths, pusher_for, rebase_onto_upstream
 from a2kay.services.indexes import IndexSet
 from a2kay.services.jobs import discover as discover_jobs
 from a2kay.services.jobs import run_job as run_job_svc
@@ -42,6 +44,9 @@ from a2kay.wire.models import (
     DismissResult,
     ExportResult,
     HealthResult,
+    HistoryReport,
+    HistoryResolveResult,
+    HistoryStatusResult,
     InstanceInfo,
     JobRunReport,
     JobStatusReport,
@@ -109,6 +114,7 @@ class AdminRouter(verb.Router):
         search: SearchStore | None = None,
         events: ChangeEventBus | None = None,
         write_scope: WriteScope | None = None,
+        history: History | None = None,
         validation: ValidationService | None = None,
         store: EntityStore | None = None,
         proposals: EvidenceProposalStore | None = None,
@@ -136,6 +142,8 @@ class AdminRouter(verb.Router):
         # The shared write scope (server-owned-history D1). Default-construct a private
         # one when unwired (unit tests) — still serializes within the call.
         self._write_scope = write_scope or WriteScope()
+        # The vault's history, for the operator's history verbs (server-owned-history D12).
+        self._history: History = history or GitHistory(layout.vault_root)
         # Shared post-commit change bus (change-events): reconcile publishes a
         # ChangeEvent per out-of-band divergence so the in-serve dispatcher fires
         # triggers (a2kay-reactive-reconcile). No bus (CLI / unit) → publish is a
@@ -169,6 +177,40 @@ class AdminRouter(verb.Router):
             # An operator command: the full probe, push access included.
             history=history_report(vault, self._layout.history_status_path, check_push=True),
         )
+
+    @verb.read(surfaces=_CLI)
+    @audited("admin.history_status")
+    async def history_status(self) -> HistoryStatusResult:
+        """History's state, its alerts, and what is not committed yet, by why (CLI-only)."""
+        vault = self._layout.vault_root
+        return HistoryStatusResult(
+            history=history_report(vault, self._layout.history_status_path),
+            pending=pending_paths(vault),
+        )
+
+    @verb.write(surfaces=_CLI)
+    @audited("admin.history_push")
+    async def history_push(self) -> HistoryReport:
+        """Push the vault's history now, once (CLI-only). Clears a refused-credentials stop."""
+        await asyncio.to_thread(pusher_for(self._layout, health=self._history.health).push_now)
+        return history_report(self._layout.vault_root, self._layout.history_status_path)
+
+    @verb.write(surfaces=_CLI)
+    @audited("admin.history_resolve")
+    async def history_resolve(self) -> HistoryResolveResult:
+        """Put this vault's history back on top of its remote (CLI-only; the server must be stopped).
+
+        Commits what is left dirty, rebases the branch onto its upstream, re-indexes what
+        arrived and pushes. On a conflict it stops with the rebase in progress and names
+        the files; fix them in an editor, ``git rebase --continue``, and run this again.
+        """
+        await recover_at_boot(self._write_scope, self._history)
+        result = await asyncio.to_thread(rebase_onto_upstream, self._layout.vault_root)
+        if result.state != "ok":
+            return result
+        await self.reconcile()
+        status = await asyncio.to_thread(pusher_for(self._layout, health=self._history.health).push_now)
+        return result.model_copy(update={"pushed": status.state == "ok"})
 
     @verb.read(surfaces=_CLI)
     @audited("admin.instance_info")
@@ -495,6 +537,9 @@ class AdminRouter(verb.Router):
 
     tools = (
         health,
+        history_status,
+        history_push,
+        history_resolve,
         instance_info,
         reindex,
         reconcile,

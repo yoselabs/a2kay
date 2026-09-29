@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from a2kay.owner.daemon import DaemonState
+from a2kay.services.history_push import alert_text
 
 # The menu-bar title glyph per state — a glance tells you the daemon's health.
 _GLYPHS = {
@@ -37,17 +38,6 @@ class MenuModel:
     history_line: str | None = None  # what history needs from a human, when anything
 
 
-# Each history alert in plain words, with what to do (server-owned-history D18). The
-# daemon glyph is not changed by any of them: the server is up, history needs a hand.
-_HISTORY_ALERTS = {
-    "diverged": "History: the remote has commits this vault lacks — run `a2kay admin history resolve`",
-    "auth": "History: the remote refused the push — check its credentials",
-    "offline>24h": "History: not pushed for over a day — the remote is unreachable",
-    "degraded": "History: commits are failing — see the logs",
-    "refused": "History: files that look like secrets were kept out of history",
-}
-
-
 def menu_model(
     state: DaemonState,
     *,
@@ -67,7 +57,8 @@ def menu_model(
         line += f" — {reason}"
     if state is DaemonState.conflict:
         line += " — quit it, then Restart"
-    history = "; ".join(_HISTORY_ALERTS.get(alert, f"History: {alert}") for alert in history_alerts) or None
+    # The daemon glyph is not changed by any alert: the server is up, history needs a hand.
+    history = "; ".join(alert_text(alert) for alert in history_alerts) or None
     return MenuModel(title=_GLYPHS.get(state, "?"), status_line=line, restart_enabled=state in _RESTARTABLE, history_line=history)
 
 
