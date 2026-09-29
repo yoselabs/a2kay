@@ -69,7 +69,7 @@ def _spoke_token() -> str | None:
         return None
 
 
-def resolve_call(leases: LeaseRegistry | None) -> Call:
+def resolve_call(leases: LeaseRegistry | None, verb: str | None = None) -> Call:
     """Who is calling, decided once when a verb call starts (the one principal resolver).
 
     ``job:<name>`` when the request carries a live spoke lease, ``mcp:<client name>`` on an
@@ -78,12 +78,12 @@ def resolve_call(leases: LeaseRegistry | None) -> Call:
     """
     ctx = _session()
     if ctx is None:
-        return Call(principal="cli")
+        return Call(principal="cli", verb=verb)
     token = _spoke_token()
     lease = leases.resolve(token) if leases is not None and token else None
     if lease is not None:
         run = lease.claims.get("run_id")
-        return Call(principal=lease.subject, job_run=run if isinstance(run, str) else None)
+        return Call(principal=lease.subject, verb=verb, job_run=run if isinstance(run, str) else None)
     try:
         session_id: str | None = ctx.session_id
     except Exception:  # noqa: BLE001 — stdio / no-session transports expose no session id
@@ -93,7 +93,7 @@ def resolve_call(leases: LeaseRegistry | None) -> Call:
         name = params.clientInfo.name if params is not None and params.clientInfo.name else "unknown"
     except Exception:  # noqa: BLE001 — a context without an initialized session
         name = "unknown"
-    return Call(principal=f"mcp:{name}", session_id=session_id)
+    return Call(principal=f"mcp:{name}", verb=verb, session_id=session_id)
 
 
 def _result_label(value: Any, raised: BaseException | None) -> str:
@@ -184,7 +184,7 @@ def audited(
                 start = time.perf_counter()
                 raised: BaseException | None = None
                 value: Any = None
-                with entered(current_call() or resolve_call(em.leases if em else None)) as call:
+                with entered(current_call() or resolve_call(em.leases if em else None, verb)) as call:
                     try:
                         value = await func(*args, **kwargs)
                     except BaseException as exc:
@@ -211,7 +211,7 @@ def audited(
             start = time.perf_counter()
             raised: BaseException | None = None
             value: Any = None
-            with entered(current_call() or resolve_call(em.leases if em else None)) as call:
+            with entered(current_call() or resolve_call(em.leases if em else None, verb)) as call:
                 try:
                     value = func(*args, **kwargs)
                 except BaseException as exc:

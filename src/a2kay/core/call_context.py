@@ -25,12 +25,13 @@ if TYPE_CHECKING:
 class Call:
     """The verb call in progress.
 
-    ``principal`` is ``mcp:<client name>``, ``job:<name>`` or ``cli``. ``session_id`` is
-    the MCP session id when the call arrived on one; ``job_run`` the run id of the job
-    whose lease made it.
+    ``principal`` is ``mcp:<client name>``, ``job:<name>`` or ``cli``. ``verb`` is the
+    verb that started the call. ``session_id`` is the MCP session id when the call arrived
+    on one; ``job_run`` the run id of the job whose lease made it.
     """
 
     principal: str
+    verb: str | None = None
     session_id: str | None = None
     job_run: str | None = None
     trace_id: str = field(default_factory=lambda: str(uuid.uuid4()))
