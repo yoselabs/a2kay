@@ -33,6 +33,11 @@ DERIVED_SUFFIX = ".distilled.md"
 #: The top-level directory that is retained in the vault but never indexed (vault-layout D7).
 ARCHIVE_DIR = "Archive"
 
+#: Where a deleted entity's note and attachments go instead of being unlinked
+#: (server-owned-history D10). Under config, so never indexed; gitignored, because what it
+#: holds is either already in history or bytes git never had.
+TRASH_DIR = ".a2kay/trash"
+
 
 def _parts(rel: str | PurePath) -> tuple[str, ...]:
     return PurePosixPath(str(rel).replace("\\", "/")).parts

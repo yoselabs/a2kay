@@ -13,12 +13,10 @@ Two homes, deliberately split:
   tokens. All of it is reconstructable from the vault (the graph) or is a
   machine-local secret (tokens).
 
-A fresh vault is also made git-ready: ``.gitignore`` + ``.gitattributes`` are
-written so ``git init`` works out of the box. Writing them is all this module does
-with git — but a2kay as a whole is not bring-your-own-git: ``services/sync.py``
-commits, pulls, resolves merge stages and pushes. That path is opt-in and reached
-only through ``admin.synchronize``; ``A2KAY_SYNC_MODE`` decides whether it runs, and
-defaults to ``off``.
+A vault is also kept git-ready: a2kay's region of ``.gitignore`` is kept current and
+``.gitattributes`` is written when absent. Writing them is all this module does with
+git. The server owns the vault's history: every write is committed by
+``services/history.py`` through the write scope, and pushed by the history push service.
 
 Every path a2kay touches resolves through a ``VaultLayout`` so the split is
 enforced by construction, never duplicated per call site.
@@ -30,22 +28,29 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from atomic_io import atomic_write_text
+from managed_region import replace_region
 
 from a2kay.core import vault_paths
 from a2kay.core.config_home import default_config_root, migrate_legacy_config
 
-# Derived/machine-local artifacts that must never be committed to the vault.
-_GITIGNORE_CONTENT = """\
-# a2kay — derived data and machine-local artifacts (never commit these)
+# What a2kay keeps out of history: derived and machine-local artifacts, a crashed atomic
+# write's temp file, conflict copies, and the trash (server-owned-history D5, D24, D25).
+# Written as a managed region, so an owner's own lines around it are never touched.
+_GITIGNORE_REGION = """\
 *.duckdb
 *.duckdb.wal
 .a2kay/cache/
-.a2kay/tokens
 .DS_Store
-# Regenerated overlays (LLM-derived, non-deterministic, per-instance) — never sync
-# them, or instances ping-pong conflicting versions (a2kay-sync).
+# Regenerated overlays (LLM-derived, non-deterministic, per-instance).
 *.distilled.md
+# A crashed atomic write leaves its temp file behind.
+.*.tmp
+*.conflict.*.md
+# A deleted entity's files; what git tracked is in history already.
+.a2kay/trash/
 """
+_GITIGNORE_START = "# >>> a2kay (managed: edits between these markers are replaced) >>>"
+_GITIGNORE_END = "# <<< a2kay <<<"
 
 # Keep attachment binaries out of textual diffs; the paired `*-md/` stubs stay
 # diffable as normal markdown.
@@ -238,17 +243,18 @@ class VaultLayout:
         return created
 
     def ensure_git_files(self) -> list[str]:
-        """Write ``.gitignore`` + ``.gitattributes`` into the vault if absent.
+        """Keep a2kay's region of ``.gitignore`` current; write ``.gitattributes`` if absent.
 
-        Makes the vault git-ready; runs no git commands itself. The commands live in
-        ``services/sync.py``, behind ``A2KAY_SYNC_MODE`` (default ``off``).
-
-        Atomic, like every other vault write (``frontmatter_io``). "If absent" makes
-        that matter more here, not less: a torn file exists, so it is never rewritten.
+        Makes the vault git-ready; runs no git commands itself (history lives in
+        ``services/history.py``). The ``.gitignore`` region is rewritten when it differs,
+        and everything outside it is the owner's. Atomic, like every other vault write.
+        Returns the files it wrote.
         """
         written: list[str] = []
-        if not self.gitignore_path.exists():
-            atomic_write_text(self.gitignore_path, _GITIGNORE_CONTENT)
+        current = self.gitignore_path.read_text(encoding="utf-8") if self.gitignore_path.exists() else ""
+        wanted = replace_region(current, _GITIGNORE_REGION, start_marker=_GITIGNORE_START, end_marker=_GITIGNORE_END)
+        if wanted != current:
+            atomic_write_text(self.gitignore_path, wanted)
             written.append(".gitignore")
         if not self.gitattributes_path.exists():
             atomic_write_text(self.gitattributes_path, _GITATTRIBUTES_CONTENT)

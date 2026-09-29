@@ -9,6 +9,7 @@ in this package, and nowhere above it (ADR 0036).
 from __future__ import annotations
 
 import contextlib
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core import frontmatter_io, version
@@ -16,6 +17,7 @@ from a2kay.core.document import Document
 from a2kay.core.entity import Entity
 from a2kay.core.typed_errors import ValidationError
 from a2kay.core.uri import ref as entity_ref
+from a2kay.core.vault_paths import TRASH_DIR
 from a2kay.core.write_scope import WriteScope
 from a2kay.services.entity_store import AttachmentBytes, AttachmentRef, CreateOutcome, MoveOutcome, SaveOutcome
 from a2kay.services.files.attachments import Attachment, AttachmentStore
@@ -258,10 +260,25 @@ class VaultEntityStore:
         )
 
     def remove(self, ref: EntityURI, *, if_version: str | None = None, force: bool = False) -> None:
+        """Delete an entity without forgetting it (server-owned-history D10).
+
+        Nothing is unlinked. The note and its attachments directory move to
+        ``.a2kay/trash/<type>/<id>/<UTC time>/``; history commits the removal of whatever
+        it tracked, and the trash keeps the bytes git never had (large media stored
+        beside the repository). There is no verb that empties the trash.
+        """
         path = self._placement.existing_path(ref.type, ref.id)
         version.check_precondition(path, if_version, force=force)
         rel = self._placement.rel(path)
-        path.unlink()
+        trash = self._vault / TRASH_DIR / ref.type / ref.id / datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+        trash.mkdir(parents=True)
+        attachments = self._attachments.dir_for(path)
+        if attachments.is_dir():
+            WriteScope.touched(self._placement.rel(attachments), entity=str(ref))
+            attachments.replace(trash / attachments.name)
+        path.replace(trash / path.name)
+        with contextlib.suppress(OSError):  # a container's folder, now empty; git keeps no folders
+            path.parent.rmdir()
         WriteScope.touched(rel, entity=str(ref))
         self._indexes.apply(removed=[rel])
 

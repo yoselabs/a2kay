@@ -62,13 +62,39 @@ def test_git_files_written_and_ignore_duckdb(tmp_path: Path) -> None:
     assert "raw/**" in layout.gitattributes_path.read_text(encoding="utf-8")
 
 
-def test_git_files_not_overwritten(tmp_path: Path) -> None:
+def test_an_owners_gitignore_keeps_its_lines_and_gains_a2kays_region(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     layout.vault_root.mkdir(parents=True)
-    layout.gitignore_path.write_text("user content\n", encoding="utf-8")
+    layout.gitignore_path.write_text("# my blob store\nAssets/*\n", encoding="utf-8")
+
     written = layout.ensure_git_files()
-    assert ".gitignore" not in written  # already present
-    assert layout.gitignore_path.read_text(encoding="utf-8") == "user content\n"
+
+    text = layout.gitignore_path.read_text(encoding="utf-8")
+    assert ".gitignore" in written
+    assert text.startswith("# my blob store\nAssets/*\n")
+    for line in (".*.tmp", "*.conflict.*.md", ".a2kay/trash/", "*.distilled.md", "*.duckdb"):
+        assert line in text.splitlines()
+
+
+def test_rewriting_the_gitignore_region_is_idempotent(tmp_path: Path) -> None:
+    layout = _layout(tmp_path)
+    layout.vault_root.mkdir(parents=True)
+    layout.gitignore_path.write_text("Assets/*\n", encoding="utf-8")
+    layout.ensure_git_files()
+    first = layout.gitignore_path.read_text(encoding="utf-8")
+
+    written = layout.ensure_git_files()
+
+    assert ".gitignore" not in written
+    assert layout.gitignore_path.read_text(encoding="utf-8") == first
+
+
+def test_the_gitattributes_file_is_still_written_only_when_absent(tmp_path: Path) -> None:
+    layout = _layout(tmp_path)
+    layout.vault_root.mkdir(parents=True)
+    layout.gitattributes_path.write_text("user content\n", encoding="utf-8")
+    assert ".gitattributes" not in layout.ensure_git_files()
+    assert layout.gitattributes_path.read_text(encoding="utf-8") == "user content\n"
 
 
 def test_cloned_vault_reregisters_without_rebootstrap(tmp_path: Path) -> None:
