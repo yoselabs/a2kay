@@ -30,10 +30,16 @@ import inspect
 import time
 from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar, cast
 
+from a2kay.core.call_context import Call, current_call, entered
 from a2kay.services.audit_store import AuditEntry, AuditStore
+from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from fastmcp.server.context import Context
+
+    from a2kay.core.leases import LeaseRegistry
 
 P = ParamSpec("P")
 R = TypeVar("R")
@@ -46,24 +52,48 @@ def _redact_args(args: dict[str, Any], extra: frozenset[str]) -> dict[str, Any]:
     return {k: v for k, v in args.items() if k not in drop}
 
 
-def _request_principal() -> str | None:
-    """The calling MCP session's id, or ``None`` when off an MCP request.
-
-    One serve process is shared by MANY sessions, so the principal cannot be
-    baked at emitter construction — it is resolved here, per invocation, from the
-    live FastMCP request context. Returns ``None`` for CLI calls and tests (no
-    active context) so the emitter falls back to its constructed principal.
-    """
+def _session() -> Context | None:
+    """The live FastMCP request context, or None off an MCP request (CLI, tests)."""
     from fastmcp.server.context import _current_context  # noqa: PLC0415 — optional per-request
 
-    ctx = _current_context.get()
-    if ctx is None:
-        return None
+    return _current_context.get()
+
+
+def _spoke_token() -> str | None:
+    """The lease token on the current HTTP request, when the call came over the spoke."""
+    from fastmcp.server.dependencies import get_http_headers  # noqa: PLC0415 — optional per-request
+
     try:
-        return ctx.session_id
-    except Exception:  # noqa: BLE001
-        # stdio / no-session transports expose no session id — not an error.
+        return get_http_headers(include={SPOKE_TOKEN_HEADER.lower()}).get(SPOKE_TOKEN_HEADER.lower())
+    except RuntimeError:
         return None
+
+
+def resolve_call(leases: LeaseRegistry | None) -> Call:
+    """Who is calling, decided once when a verb call starts (the one principal resolver).
+
+    ``job:<name>`` when the request carries a live spoke lease, ``mcp:<client name>`` on an
+    MCP session (the session id kept beside it, so two sessions of one client stay
+    apart), ``cli`` otherwise.
+    """
+    ctx = _session()
+    if ctx is None:
+        return Call(principal="cli")
+    token = _spoke_token()
+    lease = leases.resolve(token) if leases is not None and token else None
+    if lease is not None:
+        run = lease.claims.get("run_id")
+        return Call(principal=lease.subject, job_run=run if isinstance(run, str) else None)
+    try:
+        session_id: str | None = ctx.session_id
+    except Exception:  # noqa: BLE001 — stdio / no-session transports expose no session id
+        session_id = None
+    try:
+        params = ctx.session.client_params
+        name = params.clientInfo.name if params is not None and params.clientInfo.name else "unknown"
+    except Exception:  # noqa: BLE001 — a context without an initialized session
+        name = "unknown"
+    return Call(principal=f"mcp:{name}", session_id=session_id)
 
 
 def _result_label(value: Any, raised: BaseException | None) -> str:
@@ -93,10 +123,10 @@ class _AuditEmitter:
     Tests can pass an emitter explicitly via ``audited(..., emitter=...)``.
     """
 
-    def __init__(self, store: AuditStore, instance: str = "default", principal: str | None = None) -> None:
+    def __init__(self, store: AuditStore, instance: str = "default", leases: LeaseRegistry | None = None) -> None:
         self.store = store
         self.instance = instance
-        self.principal = principal
+        self.leases = leases
 
     def emit(
         self,
@@ -104,9 +134,8 @@ class _AuditEmitter:
         args_redacted: dict[str, Any],
         result_label: str,
         latency_ms: int,
+        call: Call,
     ) -> None:
-        # The principal is per-request (this server is shared by many sessions),
-        # falling back to the constructed principal off an MCP request (CLI/tests).
         self.store.append(
             AuditEntry(
                 verb=verb,
@@ -114,7 +143,9 @@ class _AuditEmitter:
                 result=result_label,
                 latency_ms=latency_ms,
                 instance=self.instance,
-                principal=_request_principal() or self.principal,
+                principal=call.principal,
+                session_id=call.session_id,
+                trace_id=call.trace_id,
             ),
         )
 
@@ -153,8 +184,36 @@ def audited(
                 start = time.perf_counter()
                 raised: BaseException | None = None
                 value: Any = None
+                with entered(current_call() or resolve_call(em.leases if em else None)) as call:
+                    try:
+                        value = await func(*args, **kwargs)
+                    except BaseException as exc:
+                        raised = exc
+                        raise
+                    else:
+                        return value
+                    finally:
+                        latency_ms = int((time.perf_counter() - start) * 1000)
+                        if em is not None:
+                            em.emit(
+                                verb=verb,
+                                args_redacted=_redact_args(dict(kwargs), extra_redact),
+                                result_label=_result_label(value, raised),
+                                latency_ms=latency_ms,
+                                call=call,
+                            )
+
+            return cast("Callable[P, R]", _async_wrapper)
+
+        @functools.wraps(func)
+        def _sync_wrapper(*args: Any, **kwargs: Any) -> Any:
+            em = emitter or _emitter_from_self(args)
+            start = time.perf_counter()
+            raised: BaseException | None = None
+            value: Any = None
+            with entered(current_call() or resolve_call(em.leases if em else None)) as call:
                 try:
-                    value = await func(*args, **kwargs)
+                    value = func(*args, **kwargs)
                 except BaseException as exc:
                     raised = exc
                     raise
@@ -168,32 +227,8 @@ def audited(
                             args_redacted=_redact_args(dict(kwargs), extra_redact),
                             result_label=_result_label(value, raised),
                             latency_ms=latency_ms,
+                            call=call,
                         )
-
-            return cast("Callable[P, R]", _async_wrapper)
-
-        @functools.wraps(func)
-        def _sync_wrapper(*args: Any, **kwargs: Any) -> Any:
-            em = emitter or _emitter_from_self(args)
-            start = time.perf_counter()
-            raised: BaseException | None = None
-            value: Any = None
-            try:
-                value = func(*args, **kwargs)
-            except BaseException as exc:
-                raised = exc
-                raise
-            else:
-                return value
-            finally:
-                latency_ms = int((time.perf_counter() - start) * 1000)
-                if em is not None:
-                    em.emit(
-                        verb=verb,
-                        args_redacted=_redact_args(dict(kwargs), extra_redact),
-                        result_label=_result_label(value, raised),
-                        latency_ms=latency_ms,
-                    )
 
         return cast("Callable[P, R]", _sync_wrapper)
 
@@ -215,7 +250,7 @@ def _emitter_from_self(args: tuple[Any, ...]) -> _AuditEmitter | None:
     return em if isinstance(em, _AuditEmitter) else None
 
 
-__all__ = ["_AuditEmitter", "audited"]
+__all__ = ["_AuditEmitter", "audited", "resolve_call"]
 
 
 # Public re-export with a friendlier name for routers.

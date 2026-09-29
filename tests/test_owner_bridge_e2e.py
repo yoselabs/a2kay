@@ -9,7 +9,7 @@ the static token gate) and proves:
 * a client without the token is refused (401 → the session cannot attach);
 * two clients WITH the token share one server + one store — each creates an entity and
   reads the OTHER's (no second DuckDB open, no lock conflict);
-* their audited writes carry two distinct, non-null principals (per-request principal,
+* their audited writes carry two distinct, non-null session ids (per-request caller,
   §4) — provenance survives many-clients-one-server.
 """
 
@@ -72,9 +72,9 @@ def test_two_sessions_one_token_gated_server(tmp_path: Path) -> None:
                 assert structured(ra)["id"] == "602"
                 assert structured(rb)["id"] == "601"
 
-            # Each write is attributed to its own session — two distinct, non-null principals.
-            principals = {e.principal for e in c.audit.query(verb="entity.create")}
-            assert None not in principals
-            assert len(principals) == 2
+            # Each write is attributed to its own session — two distinct, non-null session ids.
+            sessions = {e.session_id for e in c.audit.query(verb="entity.create")}
+            assert None not in sessions
+            assert len(sessions) == 2
 
     asyncio.run(scenario())

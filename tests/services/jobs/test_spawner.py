@@ -18,7 +18,7 @@ the machine is rather than of the code. It asks the registry what was minted ins
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, Any, override
 
 import pytest
 
@@ -29,7 +29,7 @@ from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Mapping
     from pathlib import Path
 
 # A job that records the lease token it was handed, then returns / fails / hangs.
@@ -100,12 +100,30 @@ class _RecordingRegistry(LeaseRegistry):
     def __init__(self) -> None:
         super().__init__()
         self.minted: list[str] = []
+        self.claims: list[Mapping[str, Any]] = []
 
     @override
-    def mint(self, *, scopes: Iterable[str], subject: str) -> str:
-        token = super().mint(scopes=scopes, subject=subject)
+    def mint(self, *, scopes: Iterable[str], subject: str, claims: Mapping[str, Any] | None = None) -> str:
+        token = super().mint(scopes=scopes, subject=subject, claims=claims)
         self.minted.append(token)
+        self.claims.append(dict(claims or {}))
         return token
+
+
+def test_each_run_gets_its_own_run_id_on_its_lease(tmp_path: Path) -> None:
+    """The run id rides the lease, so every history commit of one run can name it."""
+    layout = _layout(tmp_path)
+    _write_job(layout, "ok", tail="return 'done'", sentinel=tmp_path / "token.txt")
+    _trust(layout)
+    leases = _RecordingRegistry()
+    spawner = JobSpawner(layout, leases)
+
+    spawner.run("ok", spoke_url="http://spoke/mcp/")
+    spawner.run("ok", spoke_url="http://spoke/mcp/")
+
+    runs = [c.get("run_id") for c in leases.claims]
+    assert all(isinstance(r, str) and r for r in runs)
+    assert len(set(runs)) == 2
 
 
 def test_lease_is_revoked_when_the_job_times_out(tmp_path: Path) -> None:

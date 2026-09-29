@@ -21,6 +21,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
 
+from a2kay.core.call_context import current_call
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
 
@@ -40,6 +42,11 @@ class ChangeEvent:
     instance: str
     at: datetime
     old_uri: str | None = None
+    #: The trace, principal and job run of the verb call that made the change, when
+    #: one was in progress — the same values its audit row and history commit carry.
+    trace_id: str | None = None
+    principal: str | None = None
+    job_run: str | None = None
 
 
 class ChangeEventBus:
@@ -113,7 +120,21 @@ def publish_change(
     """
     if bus is None:
         return
-    bus.publish(ChangeEvent(type_=ref.type, id=ref.id, uri=str(ref), op=op, instance=instance, at=datetime.now(UTC), old_uri=old_uri))
+    call = current_call()
+    bus.publish(
+        ChangeEvent(
+            type_=ref.type,
+            id=ref.id,
+            uri=str(ref),
+            op=op,
+            instance=instance,
+            at=datetime.now(UTC),
+            old_uri=old_uri,
+            trace_id=call.trace_id if call else None,
+            principal=call.principal if call else None,
+            job_run=call.job_run if call else None,
+        )
+    )
 
 
 __all__ = ["ChangeEvent", "ChangeEventBus", "ChangeOp", "publish_change"]

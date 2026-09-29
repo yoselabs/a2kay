@@ -166,12 +166,13 @@ def build_components(
         # full rebuild remains available via `admin.reindex` for corruption recovery.
         index_vault(layout.vault_root, ontology_store.schemas, graph, changed_only=True)
 
-        emitter = AuditEmitter(store=audit, instance=instance)
         # One process-global write guard + lease registry shared across the wiring.
         # The guard serializes all writes at the single DuckDB handle (ADR-0029);
-        # the registry is the live set behind the spoke's TokenAuth (job-spoke).
+        # the registry is the live set behind the spoke's TokenAuth (job-spoke), and the
+        # audit emitter resolves a job's calls to the job through it.
         write_guard = WriteGuard()
         leases = LeaseRegistry()
+        emitter = AuditEmitter(store=audit, instance=instance, leases=leases)
         # Post-commit change bus (change-events): the entity write path publishes to
         # it; under serve the job-trigger service subscribes a dispatcher.
         events = ChangeEventBus()

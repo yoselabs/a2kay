@@ -55,7 +55,7 @@ class LeaseRegistry:
     def __init__(self) -> None:
         self._leases: dict[str, Principal] = {}
 
-    def mint(self, *, scopes: Iterable[str], subject: str) -> str:
+    def mint(self, *, scopes: Iterable[str], subject: str, claims: Mapping[str, Any] | None = None) -> str:
         """Mint a lease for ``subject`` with least-privilege ``scopes``; return its token.
 
         The token is a fresh ``secrets.token_urlsafe(32)`` — unguessable and
@@ -66,7 +66,7 @@ class LeaseRegistry:
         self._leases[token] = Principal(
             subject=subject,
             scopes=frozenset(scopes),
-            claims={},
+            claims=dict(claims or {}),
             issued_by=_ISSUER,
         )
         return token

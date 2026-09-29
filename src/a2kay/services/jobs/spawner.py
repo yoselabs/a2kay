@@ -16,6 +16,7 @@ passes through.
 
 from __future__ import annotations
 
+import uuid
 from typing import TYPE_CHECKING, Any
 
 from a2kay.services.jobs.protocol import SPOKE_TOKEN_ENV, SPOKE_URL_ENV
@@ -52,7 +53,9 @@ class JobSpawner:
         """
         registered = self._registered() if self._registered is not None else None
         record = resolve_trusted_record(self._layout, name, registered=registered)
-        token = self._leases.mint(scopes=_JOB_SCOPES, subject=f"job:{name}")
+        # One run id per spawn: its history commits carry it (A2kay-Job-Run), so a bad
+        # run can be found and reverted as a unit.
+        token = self._leases.mint(scopes=_JOB_SCOPES, subject=f"job:{name}", claims={"run_id": uuid.uuid4().hex[:12]})
         try:
             env = _child_env(
                 self._layout,

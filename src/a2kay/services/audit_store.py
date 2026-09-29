@@ -4,11 +4,12 @@ Per ADR 0011 and the audit-log spec, one row per verb invocation (MCP or CLI).
 Bodies and binaries are redacted before reaching this layer; the store only
 INSERTs and SELECTs. Application code never UPDATEs or DELETEs rows.
 
-Schema v1:
+Schema v2 (v1 lacked ``session_id``; its rows stay readable with a null session id):
     audit_log(
         ts               TIMESTAMP,
         instance         TEXT,
-        principal        TEXT,
+        principal        TEXT,          -- 'mcp:<client>' | 'job:<name>' | 'cli' (v1: session id)
+        session_id       TEXT,          -- the MCP session id, when the call had one
         verb             TEXT,
         args_redacted    JSON,
         result           TEXT,          -- 'ok' | 'warn:<reason>' | 'error:<reason>'
@@ -35,7 +36,7 @@ if TYPE_CHECKING:
 
     import duckdb
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS audit_log (
@@ -50,6 +51,8 @@ CREATE TABLE IF NOT EXISTS audit_log (
     schema_version  INTEGER NOT NULL
 );
 
+ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS session_id TEXT;
+
 CREATE INDEX IF NOT EXISTS audit_by_ts ON audit_log(ts);
 CREATE INDEX IF NOT EXISTS audit_by_verb ON audit_log(verb);
 """
@@ -63,6 +66,7 @@ class AuditEntry:
     latency_ms: int
     instance: str = "default"
     principal: str | None = None
+    session_id: str | None = None
     trace_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     ts: datetime = field(default_factory=lambda: datetime.now(UTC))
     schema_version: int = SCHEMA_VERSION
@@ -101,14 +105,15 @@ class AuditStore:
         self._conn.execute(
             """
             INSERT INTO audit_log
-                (ts, instance, principal, verb, args_redacted, result,
+                (ts, instance, principal, session_id, verb, args_redacted, result,
                  latency_ms, trace_id, schema_version)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 entry.ts,
                 entry.instance,
                 entry.principal,
+                entry.session_id,
                 entry.verb,
                 json.dumps(entry.args_redacted, default=json_fallback),
                 entry.result,
@@ -151,7 +156,7 @@ class AuditStore:
         # strings above and every VALUE is a `?` bind — nothing here is caller text.
         sql = f"""
             SELECT ts, instance, principal, verb, args_redacted, result,
-                   latency_ms, trace_id, schema_version
+                   latency_ms, trace_id, schema_version, session_id
             FROM audit_log
             {where}
             ORDER BY ts DESC
@@ -180,6 +185,7 @@ def _row_to_entry(row: tuple[Any, ...]) -> AuditEntry:
         latency_ms=int(row[6]) if row[6] is not None else 0,
         trace_id=row[7],
         schema_version=int(row[8]),
+        session_id=row[9],
     )
 
 
