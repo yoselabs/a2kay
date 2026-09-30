@@ -88,6 +88,7 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "frontmatter_parse": "block",  # always block, per spec
     "id_written_twice": "warn",  # a frontmatter id beside a name that carries one (ADR 0036); ratchet posture
     "unplaced_file": "warn",  # a file declaring a kind whose name fits none of its patterns (ADR 0036)
+    "relation_as_field": "block",  # a child written as a field: a second way to store it
     "type_mismatch": "warn",  # path vs frontmatter type disagreement (okf-type-rename)
     "duplicate_position": "warn",  # two files share a {n} in one folder (ADR 0036): a naming problem, never a block
     "schema_shape_mismatch": "warn",  # declared shape ≠ file_pattern's implied shape (D-2); authoring error
@@ -350,17 +351,30 @@ def _check_required_fields(schema: EntityType, frontmatter: dict[str, Any]) -> l
     return [("required_field", f"missing:{f.name}") for f in schema.fields if f.required and f.name not in frontmatter]
 
 
-def _check_required_relations(schema: EntityType, frontmatter: dict[str, Any]) -> list[tuple[CheckName, str]]:
-    """Required relations that name no kind, checked as frontmatter keys.
+def _check_required_relations(
+    schema: EntityType, frontmatter: dict[str, Any], schemas: Mapping[str, EntityType]
+) -> list[tuple[CheckName, str]]:
+    """Required link relations, checked as frontmatter keys.
 
-    A relation that names a kind is composition — a child the entity contains (ADR
-    0027) — which one entity's frontmatter cannot show; ``graph_indexer.missing_children``
-    checks it over the index.
+    A child relation is a file the entity contains (ADR 0027), which one entity's
+    frontmatter cannot show; ``graph_indexer.missing_children`` checks it over the index.
     """
+    children = schema.child_relations(schemas)
     return [
         ("required_relation", f"missing:{rel.name}")
         for rel in schema.required_relations
-        if rel.type_ is None and (rel.name not in frontmatter or is_empty(frontmatter[rel.name]))
+        if rel.name not in children and (rel.name not in frontmatter or is_empty(frontmatter[rel.name]))
+    ]
+
+
+def _check_relation_as_field(
+    schema: EntityType, frontmatter: dict[str, Any], schemas: Mapping[str, EntityType]
+) -> list[tuple[CheckName, str]]:
+    """A frontmatter key named after a child relation: a second way to store the child."""
+    return [
+        ("relation_as_field", f"{name}: a {rel.type_} is stored as a file in this entity's folder, not as a field")
+        for name, rel in schema.child_relations(schemas).items()
+        if name in frontmatter
     ]
 
 
@@ -658,7 +672,8 @@ class ValidationService:
 
         findings = [
             *_check_required_fields(schema, frontmatter),
-            *_check_required_relations(schema, frontmatter),
+            *_check_required_relations(schema, frontmatter, self._schemas),
+            *_check_relation_as_field(schema, frontmatter, self._schemas),
             *_check_field_types(self._field_validator(schema), frontmatter),
             *_check_links(schema, frontmatter, self._ref_resolver),
             *_check_body_policy(schema, body),

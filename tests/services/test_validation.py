@@ -25,6 +25,10 @@ def _project_schema(**overrides: Severity) -> EntityType:
     )
 
 
+# A kind placed inside its parent's folder, so `project → timeline` is a child relation.
+_TIMELINE = EntityType(name="timeline", file_pattern="{parent_path}/timeline.md")
+
+
 def test_validate_entity_ok_when_all_required_present() -> None:
     svc = ValidationService(schemas={"project": _project_schema()})
     res = svc.validate_entity(
@@ -52,9 +56,9 @@ def test_per_type_override_relaxes_required_field_to_warn() -> None:
     assert res.errors == ()
 
 
-def test_a_typed_required_relation_is_not_a_frontmatter_check() -> None:
-    """It is a child the entity contains (ADR 0027), which validate_vault checks."""
-    svc = ValidationService(schemas={"project": _project_schema()})
+def test_a_child_relation_is_not_a_frontmatter_check() -> None:
+    """A child is a file the entity contains (ADR 0027), which validate_vault checks."""
+    svc = ValidationService(schemas={"project": _project_schema(), "timeline": _TIMELINE})
     res = svc.validate_entity(Entity(type="project", frontmatter={"id": "p1", "title": "x"}, body=""))
     assert not any(w.check == "required_relation" for w in res.warnings)
 
@@ -129,10 +133,10 @@ def test_validate_refs_ambiguous_stays_pending() -> None:
 
 
 def test_validate_vault_aggregates_summary() -> None:
-    svc = ValidationService(schemas={"project": _project_schema()})
+    svc = ValidationService(schemas={"project": _project_schema(), "timeline": _TIMELINE})
     entities = [
         Entity(type="project", frontmatter={"id": "p1"}),  # missing title → 1 block
-        Entity(type="project", frontmatter={"id": "p2", "title": "ok", "timeline": "t1"}),
+        Entity(type="project", frontmatter={"id": "p2", "title": "ok"}),
         Entity(type="project", frontmatter={"id": "p3", "title": "ok", "tags": "not-a-list"}),
     ]
     report = svc.validate_vault(entities)

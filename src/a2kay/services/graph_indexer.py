@@ -119,7 +119,8 @@ def missing_children(nodes: Iterable[Node], schemas: Mapping[str, EntityType], g
         schema = schemas.get(node.type)
         if schema is None or node.derived_from is not None:
             continue
-        required = [(child, mn, rel) for child, (mn, _mx, rel) in schema.composition().items() if mn > 0]
+        children = schema.child_relations(schemas)
+        required = [(child, mn, rel) for child, (mn, _mx, rel) in schema.composition().items() if mn > 0 and rel in children]
         if not required:
             continue
         kinds = [c.type for c in graph.contains(node.uri, transitive=False)]
@@ -303,7 +304,7 @@ def index_vault(
         # difference on a full vault reindex).
         with store.transaction():
             store.delete_edges_from(uri)
-            edges_upserted += _index_edges_for(uri, fm, body, items, schema, store)
+            edges_upserted += _index_edges_for(uri, fm, body, items, schema, schemas, store)
 
     # --- bind, once, after the walk -----------------------------------------
     # Extraction above emitted every reference pending, keyed on the text as authored,
@@ -381,6 +382,7 @@ def _index_edges_for(
     body: str,
     items: list[InlineItem],
     schema: EntityType | None,
+    schemas: Mapping[str, EntityType],
     store: GraphWrites,
 ) -> int:
     """Emit one entity's edges. Returns how many were emitted.
@@ -406,7 +408,12 @@ def _index_edges_for(
         edges += index_item_edges(uri, item, store)
 
     fields: dict[str, FieldSpec] = {f.name: f for f in schema.fields} if schema is not None else {}
-    relation_names: dict[str, RelationSpec] = schema.relation_names() if schema is not None else {}
+    # Link relations only: a child relation is the file in this entity's folder, never a
+    # frontmatter key (one-way-to-store-children).
+    relation_names: dict[str, RelationSpec] = {}
+    if schema is not None:
+        children = schema.child_relations(schemas)
+        relation_names = {n: r for n, r in schema.relation_names().items() if n not in children}
     for field_name, value in fm.items():
         if value is None:
             continue

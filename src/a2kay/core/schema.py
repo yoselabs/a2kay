@@ -67,6 +67,7 @@ CheckName = Literal[
     "frontmatter_parse",
     "id_written_twice",
     "unplaced_file",
+    "relation_as_field",
     "type_mismatch",
     "schema_shape_mismatch",
     "duplicate_position",
@@ -311,6 +312,21 @@ class EntityType(_Spec):
         out: dict[str, RelationSpec] = {}
         for rel in (*self.allowed_relations, *self.required_relations):
             out[rel.name] = rel
+        return out
+
+    def child_relations(self, schemas: Mapping[str, Any]) -> dict[str, RelationSpec]:
+        """Declared relations whose target kind is placed inside this entity's folder.
+
+        A child is stored one way: as a file in the parent's folder, found by
+        ``contained_in`` (ADR 0027). Every other declared relation is a link relation,
+        written as a frontmatter link (``person → profile``). ``schemas`` holds the
+        target kinds; a relation naming no kind, or an unknown one, is not a child.
+        """
+        out: dict[str, RelationSpec] = {}
+        for name, rel in self.relation_names().items():
+            target = schemas.get(rel.type_) if rel.type_ else None
+            if "{parent_path}" in str(getattr(target, "file_pattern", "")):
+                out[name] = rel
         return out
 
     def composition(self) -> dict[str, ChildCardinality]:
