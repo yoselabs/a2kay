@@ -179,10 +179,10 @@ def test_validate_type_returns_severity(tmp_path: Path) -> None:
     router, _store, _v = _build(tmp_path)
     asyncio.run(router.register(definition=_project_schema_dict()))
     out = asyncio.run(
-        router.validate_type(type_="project", frontmatter={"id": "p1"}, body=""),
+        router.validate_type(type_="project", frontmatter={"id": ["p1"]}, body=""),
     )
     assert out.severity == "warn"
-    assert any(w.check == "required_relation" for w in out.warnings)
+    assert any(w.check == "type_coerce" for w in out.warnings)
 
 
 def test_describe_unknown_raises(tmp_path: Path) -> None:

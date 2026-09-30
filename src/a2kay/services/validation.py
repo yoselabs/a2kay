@@ -351,10 +351,16 @@ def _check_required_fields(schema: EntityType, frontmatter: dict[str, Any]) -> l
 
 
 def _check_required_relations(schema: EntityType, frontmatter: dict[str, Any]) -> list[tuple[CheckName, str]]:
+    """Required relations that name no kind, checked as frontmatter keys.
+
+    A relation that names a kind is composition — a child the entity contains (ADR
+    0027) — which one entity's frontmatter cannot show; ``graph_indexer.missing_children``
+    checks it over the index.
+    """
     return [
         ("required_relation", f"missing:{rel.name}")
         for rel in schema.required_relations
-        if rel.name not in frontmatter or is_empty(frontmatter[rel.name])
+        if rel.type_ is None and (rel.name not in frontmatter or is_empty(frontmatter[rel.name]))
     ]
 
 

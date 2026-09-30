@@ -52,11 +52,19 @@ def test_per_type_override_relaxes_required_field_to_warn() -> None:
     assert res.errors == ()
 
 
-def test_missing_required_relation_warns() -> None:
+def test_a_typed_required_relation_is_not_a_frontmatter_check() -> None:
+    """It is a child the entity contains (ADR 0027), which validate_vault checks."""
     svc = ValidationService(schemas={"project": _project_schema()})
     res = svc.validate_entity(Entity(type="project", frontmatter={"id": "p1", "title": "x"}, body=""))
+    assert not any(w.check == "required_relation" for w in res.warnings)
+
+
+def test_a_wildcard_required_relation_is_a_frontmatter_check() -> None:
+    schema = _project_schema().model_copy(update={"required_relations": (RelationSpec(name="owner", type_=None, cardinality="1"),)})
+    svc = ValidationService(schemas={"project": schema})
+    res = svc.validate_entity(Entity(type="project", frontmatter={"id": "p1", "title": "x"}, body=""))
     assert res.severity == "warn"
-    assert any(w.check == "required_relation" and w.reason == "missing:timeline" for w in res.warnings)
+    assert any(w.check == "required_relation" and w.reason == "missing:owner" for w in res.warnings)
 
 
 def test_unknown_type_is_schema_drift_warn_not_block() -> None:
@@ -123,14 +131,13 @@ def test_validate_refs_ambiguous_stays_pending() -> None:
 def test_validate_vault_aggregates_summary() -> None:
     svc = ValidationService(schemas={"project": _project_schema()})
     entities = [
-        Entity(type="project", frontmatter={"id": "p1"}),  # missing title + timeline → 2 warns
+        Entity(type="project", frontmatter={"id": "p1"}),  # missing title → 1 block
         Entity(type="project", frontmatter={"id": "p2", "title": "ok", "timeline": "t1"}),
-        Entity(type="project", frontmatter={"id": "p3", "title": "ok"}),  # missing timeline → 1 warn
+        Entity(type="project", frontmatter={"id": "p3", "title": "ok", "tags": "not-a-list"}),
     ]
     report = svc.validate_vault(entities)
-    assert report.summary == {"required_field": 1, "required_relation": 2}
+    assert report.summary == {"required_field": 1}
     assert "kay://entity/project/p1" in report.by_entity
-    assert "kay://entity/project/p3" in report.by_entity
     assert "kay://entity/project/p2" not in report.by_entity
 
 
