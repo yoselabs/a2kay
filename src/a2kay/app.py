@@ -39,6 +39,7 @@ from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.history import GitHistory
+from a2kay.services.history_sync import MergeLock
 from a2kay.services.indexes import IndexSet
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.retrieval import Retrieval
@@ -178,7 +179,9 @@ def build_components(
         history = GitHistory(layout.vault_root)
         write_scope = WriteScope(guard=WriteGuard(), history=history)
         leases = LeaseRegistry()
-        emitter = AuditEmitter(store=audit, instance=instance, leases=leases)
+        # While a merge of the remote waits on a person, every verb refuses (D34); the
+        # emitter runs before each verb, so it holds the lock.
+        emitter = AuditEmitter(store=audit, instance=instance, leases=leases, lock=MergeLock(layout.vault_root, layout.history_status_path))
         # Post-commit change bus (change-events): the entity write path publishes to
         # it; under serve the job-trigger service subscribes a dispatcher.
         events = ChangeEventBus()

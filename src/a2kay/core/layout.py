@@ -34,7 +34,7 @@ from a2kay.core import vault_paths
 from a2kay.core.config_home import default_config_root, migrate_legacy_config
 
 # What a2kay keeps out of history: derived and machine-local artifacts, a crashed atomic
-# write's temp file, conflict copies, and the trash (server-owned-history D5, D24, D25).
+# write's temp file and conflict copies (server-owned-history D5, D25).
 # Written as a managed region, so an owner's own lines around it are never touched.
 _GITIGNORE_REGION = """\
 *.duckdb
@@ -46,8 +46,6 @@ _GITIGNORE_REGION = """\
 # A crashed atomic write leaves its temp file behind.
 .*.tmp
 *.conflict.*.md
-# A deleted entity's files; what git tracked is in history already.
-.a2kay/trash/
 """
 _GITIGNORE_START = "# >>> a2kay (managed: edits between these markers are replaced) >>>"
 _GITIGNORE_END = "# <<< a2kay <<<"
@@ -169,6 +167,11 @@ class VaultLayout:
     def history_status_path(self) -> Path:
         """What the serve process last reported about history (machine-local, never synced)."""
         return self.derived_root / "history-status.json"
+
+    @property
+    def sync_request_path(self) -> Path:
+        """Where `a2kay sync` and the menu bar ask a running server to sync now (machine-local)."""
+        return self.derived_root / "sync-request"
 
     @property
     def derived_root(self) -> Path:

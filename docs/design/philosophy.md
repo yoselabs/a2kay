@@ -161,10 +161,10 @@ endpoint; every device and every AI attaches that endpoint.** Continuity becomes
 free — one source of truth, nothing to sync, no cross-device merge. This is why
 remote-exposure is a load-bearing item, not a nicety.
 
-The git remote is a backup, not a second place to write. The server commits every
-write and pushes; it never pulls. If commits appear on the remote that the vault
-lacks, the server parks its own `HEAD` on a backup branch and waits for
-`a2kay admin history_resolve` (ADR 0040).
+The git remote is a backup and the way a second machine catches up. The server
+commits every write, pushes, and merges what the remote has. A merge conflict locks
+the knowledge base until the owner fixes the files in the folder and runs
+`a2kay sync` (ADR 0040).
 
 ---
 

@@ -162,6 +162,29 @@ def _build_parser(components: Any) -> tuple[argparse.ArgumentParser, dict[tuple[
     return parser, dispatch
 
 
+def _sync_through_server(gopts: argparse.Namespace) -> int:
+    """Hand `admin sync` to the server that owns the vault and print what its sync did."""
+    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
+    from a2kay.services.history_sync import request_sync, sync_result, wait_for_sync  # noqa: PLC0415
+
+    layout = VaultLayout.resolve(gopts.instance, gopts.vault or Path.cwd(), gopts.config)
+    status = wait_for_sync(layout.history_status_path, request_sync(layout.sync_request_path))
+    if status is None:
+        print("a2kay: the running server did not sync within 3 minutes — see its log", file=sys.stderr)
+        return 1
+    result = sync_result(status)
+    print(_render(result))
+    return _sync_exit(result)
+
+
+def _sync_exit(result: Any) -> int:
+    """A sync that left the owner something to fix exits non-zero, wherever it ran."""
+    return 1 if getattr(result, "state", None) in _SYNC_NEEDS_OWNER else 0
+
+
+_SYNC_NEEDS_OWNER = frozenset({"conflict", "blocked", "auth"})
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run one a2kay verb from the command line. See the module docstring for the grammar.
 
@@ -181,6 +204,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         components = build_components(gopts.instance, vault_root=gopts.vault, config_root=gopts.config)
     except OwnerConflictError as exc:
+        if [tok for tok in rest if not tok.startswith("-")][:2] == ["admin", "sync"]:
+            # A running server owns the vault: ask it to sync (server-owned-history D36).
+            return _sync_through_server(gopts)
         # Boot refusal, same contract as the serve path: another process holds the
         # vault's write lock, so refuse cleanly on stderr with a non-zero exit —
         # never an opaque -32000. (Verb-execution errors below map to kind codes.)
@@ -198,7 +224,7 @@ def main(argv: list[str] | None = None) -> int:
     except AppError as exc:
         return _render_error(exc)
     print(_render(result))
-    return 0
+    return _sync_exit(result) if (ns._slug, ns._leaf) == ("admin", "sync") else 0  # noqa: SLF001
 
 
 if __name__ == "__main__":

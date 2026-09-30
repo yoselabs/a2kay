@@ -32,7 +32,7 @@ _GOLDEN: dict[str, list[str]] = {
     "admin_feedback_list": [],
     "admin_health": [],
     "admin_history_push": [],
-    "admin_history_resolve": [],
+    "admin_sync": [],
     "admin_history_status": [],
     "admin_list_evidence_proposals": [],
     "admin_instance_info": [],

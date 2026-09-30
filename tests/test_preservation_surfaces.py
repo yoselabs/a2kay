@@ -94,6 +94,7 @@ _FROZEN_ERROR_KINDS = {
     "TrustRequiredError": "policy",
     "UnknownTypeError": "input",
     "ValidationError": "input",
+    "VaultLockedError": "policy",
     "VersionConflictError": "policy",
 }
 

@@ -44,6 +44,7 @@ class MenuBarApp(rumps.App):
         self._info = rumps.MenuItem("starting…")
         self._history = rumps.MenuItem("")
         self._restart = rumps.MenuItem("Restart", callback=self._on_restart)
+        self._sync = rumps.MenuItem("Sync now", callback=self._on_sync)
         self._login_item = rumps.MenuItem("Start at login", callback=self._on_toggle_login_item)
         self.menu = [
             self._info,
@@ -52,6 +53,7 @@ class MenuBarApp(rumps.App):
             rumps.MenuItem("Copy .mcp.json snippet", callback=self._on_copy_snippet),
             rumps.MenuItem("Copy token", callback=self._on_copy_token),
             rumps.MenuItem("Open logs", callback=self._on_open_logs),
+            self._sync,
             self._restart,
             self._login_item,
             None,
@@ -88,6 +90,7 @@ class MenuBarApp(rumps.App):
         else:
             self._history.show()
         self._restart.set_callback(self._on_restart if model.restart_enabled else None)
+        self._sync.set_callback(self._on_sync if model.sync_enabled else None)
         self._login_item.state = int(self._login_item_status().loaded)
 
     def _login_item_status(self) -> owner_login_item.LoginItemStatus:
@@ -98,6 +101,9 @@ class MenuBarApp(rumps.App):
     def _on_restart(self, _sender: object) -> None:
         self._daemon.restart()
         self._refresh()
+
+    def _on_sync(self, _sender: object) -> None:
+        self._daemon.request_sync()
 
     def _on_toggle_login_item(self, _sender: object) -> None:
         """Install/remove the LaunchAgent so the owner (re)starts at login + on death."""

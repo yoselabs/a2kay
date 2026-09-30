@@ -72,7 +72,7 @@ def test_an_owners_gitignore_keeps_its_lines_and_gains_a2kays_region(tmp_path: P
     text = layout.gitignore_path.read_text(encoding="utf-8")
     assert ".gitignore" in written
     assert text.startswith("# my blob store\nAssets/*\n")
-    for line in (".*.tmp", "*.conflict.*.md", ".a2kay/trash/", "*.distilled.md", "*.duckdb"):
+    for line in (".*.tmp", "*.conflict.*.md", "*.distilled.md", "*.duckdb"):
         assert line in text.splitlines()
 
 

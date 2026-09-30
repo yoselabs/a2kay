@@ -40,6 +40,7 @@ if TYPE_CHECKING:
     from fastmcp.server.context import Context
 
     from a2kay.core.leases import LeaseRegistry
+    from a2kay.services.history_sync import MergeLock
 
 P = ParamSpec("P")
 R = TypeVar("R")
@@ -123,10 +124,15 @@ class _AuditEmitter:
     Tests can pass an emitter explicitly via ``audited(..., emitter=...)``.
     """
 
-    def __init__(self, store: AuditStore, instance: str = "default", leases: LeaseRegistry | None = None) -> None:
+    def __init__(
+        self, store: AuditStore, instance: str = "default", leases: LeaseRegistry | None = None, lock: MergeLock | None = None
+    ) -> None:
         self.store = store
         self.instance = instance
         self.leases = leases
+        # The knowledge-base lock (server-owned-history D34): checked before every verb, so
+        # a refused call is audited like any other failure.
+        self.lock = lock
 
     def emit(
         self,
@@ -186,6 +192,7 @@ def audited(
                 value: Any = None
                 with entered(current_call() or resolve_call(em.leases if em else None, verb)) as call:
                     try:
+                        _refuse_while_locked(em, verb)
                         value = await func(*args, **kwargs)
                     except BaseException as exc:
                         raised = exc
@@ -213,6 +220,7 @@ def audited(
             value: Any = None
             with entered(current_call() or resolve_call(em.leases if em else None, verb)) as call:
                 try:
+                    _refuse_while_locked(em, verb)
                     value = func(*args, **kwargs)
                 except BaseException as exc:
                     raised = exc
@@ -233,6 +241,12 @@ def audited(
         return cast("Callable[P, R]", _sync_wrapper)
 
     return _decorate
+
+
+def _refuse_while_locked(em: _AuditEmitter | None, verb: str) -> None:
+    """Raise when a merge conflict locks the knowledge base and ``verb`` must wait (D34)."""
+    if em is not None and em.lock is not None:
+        em.lock.refuse(verb)
 
 
 def _emitter_from_self(args: tuple[Any, ...]) -> _AuditEmitter | None:

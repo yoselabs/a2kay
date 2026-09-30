@@ -3,8 +3,8 @@
 Every change to the vault lands in git history automatically, so anything can be recovered —
 the consumer never sees git. The server owns the history: it commits exactly what each write
 touched, labels every commit with the entity, principal and trace that caused it, never
-commits a secret, never forgets a deletion, and pushes to a private remote without ever
-pulling into the working tree.
+commits a secret, and keeps a deleted entity in history. It syncs with a private remote on
+its own; a merge conflict locks the knowledge base until a person resolves it in the folder.
 
 ## ADDED Requirements
 
@@ -92,7 +92,7 @@ label. A job that calls N verbs SHALL produce N commits.
 
 Every server commit SHALL carry: one `A2kay-Entity: kay://entity/<type>/<id>` trailer per
 entity it touched; one `A2kay-Principal: <principal>` trailer whose value is `mcp:<client>`,
-`job:<name>`, `cli`, or `fs` (an out-of-band edit); and one `A2kay-Trace: <trace id>`
+`job:<name>`, `cli`, `fs` (an out-of-band edit) or `sync` (a merge of the remote); and one `A2kay-Trace: <trace id>`
 trailer. A move SHALL add `A2kay-Path: <old> -> <new>`. A commit made during a job run SHALL
 add `A2kay-Job-Run: <run id>`. The commit author SHALL be the principal and the committer
 SHALL be `a2kay`. The identity SHALL be supplied by the server per commit; an unset git user
@@ -215,31 +215,32 @@ produce no commit. Paths outside that set wait for the workspace sweep.
 - **THEN** one "recovered: uncommitted changes found at startup" commit holds the note
 - **AND** it lands before any watcher batch
 
-### Requirement: Deletion never forgets
+### Requirement: Deletion is a commit
 
-Deleting an entity SHALL commit the removal of its note and of its attachments directory, so
-both remain recoverable from history and the remote. Attachment bytes under the entity that
-are not tracked by git SHALL be moved to `.a2kay/trash/<type>/<id>/<timestamp>/`, never
-unlinked. No verb SHALL purge history or trash.
+Deleting an entity SHALL remove its note and its attachments directory from disk and commit
+the removal, so both remain recoverable from history and the remote. Nothing SHALL be moved
+to a trash folder. No verb SHALL purge history.
 
-#### Scenario: A deleted entity's attachments are kept
+#### Scenario: A deleted entity is recoverable from history
 
-- **GIVEN** project "Acme Rollout" with a tracked `brief.pdf` and a gitignored `recording.m4a`
-  in its attachments directory
+- **GIVEN** project "Acme Rollout" with a tracked `brief.pdf` in its attachments directory
 - **WHEN** `delete` removes the project
 - **THEN** one commit removes the note and `brief.pdf`, which remain readable at the previous
   commit
-- **AND** `recording.m4a` is moved under `.a2kay/trash/project/` and still exists on disk
-- **AND** no attachments directory is left orphaned beside the removed note
+- **AND** neither the note, nor its attachments directory, nor any trash copy is left on disk
 
-### Requirement: The remote is push-only
+### Requirement: The server syncs with the remote
 
 When `history.remote` is `auto` and the vault has an upstream remote, a serve service SHALL
 push the current branch about 30 seconds after the last commit, with at most one push in
-flight, and SHALL fetch about every 10 minutes. The server SHALL NEVER pull, merge or rebase
-into the working tree at runtime. When `history.remote` is `off`, the server SHALL commit and
-SHALL NOT contact any remote. On start, the server SHALL check push access and report the
-result.
+flight. At start and about every 10 minutes it SHALL sync: fetch; when the remote branch is
+not an ancestor of `HEAD`, first commit the hand edits left dirty (as the watcher batch
+would), then merge the remote branch — a fast-forward when `HEAD` is an ancestor of it,
+otherwise a merge commit with principal `sync`; re-index every path the merge changed; then
+push. A push rejected because the remote moved SHALL sync and push again. The sync SHALL hold
+the write scope while it commits and merges, so no verb writes mid-merge. It SHALL NEVER
+rebase and SHALL NEVER force-push. When `history.remote` is `off`, the server SHALL commit and
+SHALL NOT contact any remote.
 
 #### Scenario: A commit reaches the remote without a sync call
 
@@ -247,36 +248,40 @@ result.
 - **WHEN** a verb commits
 - **THEN** within about 30 seconds the commit is on the remote branch
 
+#### Scenario: Work from another machine arrives by itself
+
+- **GIVEN** a served vault with nothing unpushed, and a remote branch that gained note
+  "Fabrikam" from another machine
+- **WHEN** the sync runs
+- **THEN** the local branch fast-forwards, `Notes/fabrikam.md` is on disk and indexed
+- **AND** no merge commit is made
+
+#### Scenario: Both machines wrote different entities
+
+- **GIVEN** a local commit to person "Robin Vale" and a remote commit to company "Fabrikam"
+- **WHEN** the sync runs
+- **THEN** one merge commit with `A2kay-Principal: sync` joins both
+- **AND** both entities are indexed and the remote branch equals the local one
+
+#### Scenario: A hand edit waiting for the watcher is not lost to a merge
+
+- **GIVEN** an uncommitted hand edit to person "Sam Okoro" and a remote commit to another note
+- **WHEN** the sync runs
+- **THEN** the edit is committed as "external edit" before the merge and survives it
+
 #### Scenario: Remote off keeps history local
 
 - **GIVEN** `history.remote: off`
 - **WHEN** a verb commits
 - **THEN** no push or fetch runs
 
-#### Scenario: The server never merges remote work into the tree
+### Requirement: Remote failures are classified and alerted
 
-- **GIVEN** a remote branch with a commit the local branch lacks
-- **WHEN** the fetch runs
-- **THEN** the working tree and the local branch are unchanged
-
-### Requirement: Push failures are classified and alerted
-
-A push or fetch failure SHALL be classified as `offline` (network), `auth` (credentials
-refused) or `diverged`. `offline` SHALL retry with backoff and SHALL raise an alert only when
-commits have stayed unpushed for more than 24 hours. `auth` SHALL NOT retry and SHALL raise an
-alert at once. The branch is `diverged` when `origin/<branch>` is not an ancestor of `HEAD`;
-then the server SHALL push `HEAD` to `refs/heads/a2kay/diverged/<instance>/<YYYYMMDD-HHMM>`,
-SHALL NOT force-push the branch, and SHALL raise a `diverged` alert. A server started on a
-clone whose upstream is ahead SHALL be `diverged` before its first commit.
-
-#### Scenario: A diverged branch is parked, not forced
-
-- **GIVEN** the remote branch gained a commit from another machine and the local branch has
-  its own commit
-- **WHEN** the push service runs for instance `kay-demo`
-- **THEN** `HEAD` is pushed to `a2kay/diverged/kay-demo/<stamp>` and the remote branch is
-  unchanged
-- **AND** the history status is `diverged`
+A push, fetch or merge failure SHALL be classified as `offline` (network), `auth` (credentials
+refused), `blocked` (a local file the merge would overwrite) or `conflict`. `offline` SHALL
+retry with backoff and SHALL raise an alert only when commits have stayed unpushed for more
+than 24 hours. `auth` SHALL NOT retry and SHALL raise an alert at once. `blocked` SHALL leave
+the tree and branch unchanged, name the git error, and raise an alert.
 
 #### Scenario: A short outage raises no alert
 
@@ -290,26 +295,82 @@ clone whose upstream is ahead SHALL be `diverged` before its first commit.
 - **THEN** the state is `auth`, an alert is raised, and the push is not retried until the
   operator acts
 
-### Requirement: The operator resolves history from the CLI
+#### Scenario: A merge that would overwrite a local file changes nothing
 
-The system SHALL provide CLI-only `a2kay admin history status`, `a2kay admin history push` and
-`a2kay admin history resolve`. `status` SHALL report the state (`ok`, `pending`, `offline`,
-`auth`, `diverged`, `degraded`), unpushed commit count, dirty path count, the last sweep's
-unstaged paths by reason, and open alerts. `push` SHALL run one push attempt now. `resolve`
-SHALL refuse to run while a server owns the vault; otherwise it SHALL rebase the local branch
-onto the remote, stop on a conflict for a human to fix in an editor, and reconcile the index
-once the rebase completes. None of these SHALL be on the MCP or HTTP surface.
+- **GIVEN** an untracked local `drafts/plan.txt` and a remote commit that adds the same path
+- **WHEN** the sync runs
+- **THEN** the state is `blocked` with an alert, and the local file and branch are unchanged
 
-#### Scenario: Resolve refuses while the server runs
+### Requirement: A merge conflict locks the knowledge base
 
-- **GIVEN** a running server owning the vault
-- **WHEN** the operator runs `a2kay admin history resolve`
-- **THEN** it exits with an error naming the owner and changes nothing
+When a merge conflicts, the server SHALL leave the merge in progress with conflict markers
+(showing the common base) in the conflicted files, record those paths in the history status,
+and set the state `conflict`. While a merge is in progress — however it started, and across
+restarts — every verb on every surface SHALL refuse with an error saying the knowledge base is
+in a merge conflict, naming the files, and telling the caller to resolve them in the vault
+folder (by hand or with an AI that has file access) and then run `a2kay sync`; except
+`admin.health`, `admin.history_status`, `admin.instance_info` and `admin.sync`. While locked,
+history SHALL make no commit, the watcher SHALL neither re-index nor commit, and nothing SHALL
+be pushed.
 
-#### Scenario: History verbs are operator-only
+A sync run while locked SHALL finish the merge once none of the recorded conflicted files
+holds a conflict marker: it stages each as it stands (edited, or deleted), makes the merge
+commit, re-indexes, pushes and releases the lock. While a marker remains it SHALL change
+nothing and report the files still conflicted. Aborting the merge with git also releases the
+lock.
+
+#### Scenario: A conflict locks reads and writes
+
+- **GIVEN** a local and a remote commit that changed the same line of person "Robin Vale"
+- **WHEN** the sync runs
+- **THEN** the state is `conflict`, `People/robin-vale.md` holds conflict markers, and the
+  status names it
+- **AND** `read` and `update` on any entity refuse with the merge-conflict error naming
+  `People/robin-vale.md` and `a2kay sync`
+- **AND** `admin.health` still answers
+
+#### Scenario: The lock survives a restart
+
+- **GIVEN** a vault left in a merge conflict
+- **WHEN** serve starts again
+- **THEN** verbs still refuse and no recovery commit is made
+
+#### Scenario: Syncing before the markers are gone changes nothing
+
+- **GIVEN** a locked vault whose conflicted file still holds a marker
+- **WHEN** `a2kay sync` runs
+- **THEN** it reports the file as still conflicted and the knowledge base stays locked
+
+#### Scenario: Syncing after a hand fix finishes the merge
+
+- **GIVEN** a locked vault whose conflicted file was edited by hand to remove the markers,
+  without running any git command
+- **WHEN** `a2kay sync` runs
+- **THEN** a merge commit is made, the file is re-indexed, the branch is pushed, and verbs
+  work again
+
+### Requirement: The owner syncs and inspects history from the CLI and the menu bar
+
+The system SHALL provide `a2kay sync` (also `a2kay admin sync`), which runs one sync now and
+prints its result: the state, whether anything was merged and pushed, and any conflicted or
+blocking paths with what to do. With a server running it SHALL ask that server to sync and
+wait for its result; with none running it SHALL sync itself. The menu bar SHALL offer "Sync
+now", which asks the running server the same way. The system SHALL also provide CLI-only
+`a2kay admin history_status` — the state (`ok`, `pending`, `offline`, `auth`, `conflict`,
+`blocked`, `degraded`), unpushed commit count, dirty paths by reason, conflicted paths and
+open alerts — and `a2kay admin history_push`, one push attempt now. None of these SHALL be on
+the MCP or HTTP surface.
+
+#### Scenario: Sync with a server running goes through the server
+
+- **GIVEN** a running server owning the vault, and a remote commit it has not merged
+- **WHEN** the owner runs `a2kay sync`
+- **THEN** the server merges and pushes, and the command prints the result and exits zero
+
+#### Scenario: Sync commands are operator-only
 
 - **WHEN** the MCP and HTTP surfaces are enumerated
-- **THEN** no `history` verb appears on either
+- **THEN** no `history` or `sync` verb appears on either
 
 ### Requirement: An entity's versions are found through its trailer
 

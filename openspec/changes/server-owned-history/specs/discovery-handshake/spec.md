@@ -88,5 +88,5 @@ its health is an operator concern.
 
 **Reason**: History is server-owned and invisible to the consumer; there is nothing for an agent
 to run. Its health belongs to the operator.
-**Migration**: History health is on `a2kay admin history status`, `admin.health` and the menu
+**Migration**: History health is on `a2kay admin history_status`, `admin.health` and the menu
 bar. Clients reading `intro.sync` drop the field.

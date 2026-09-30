@@ -17,6 +17,8 @@ from a2kay.services.watcher import make_fs_watcher_service
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import pytest
+
     from a2kay.app import Components
 
 
@@ -143,6 +145,31 @@ def test_a_verb_write_is_not_recommitted_by_the_watcher(tmp_path: Path) -> None:
 
     assert _count(c) == before + 1
     assert _subject(c).startswith("entity.create")
+
+
+def test_while_a_merge_conflict_locks_the_vault_the_watcher_stands_aside(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    c = _components(tmp_path, "watch-locked")
+    vault = c.layout.vault_root
+    asyncio.run(c.entity_router.create(type_="note", slug="robin", frontmatter={"title": "Robin Vale"}, body="Met at Acme.\n"))
+    note = vault / "Notes" / "robin.md"
+    who = ("-c", "user.name=S", "-c", "user.email=s@example.com")
+    _git(vault, "checkout", "-q", "-b", "laptop")
+    note.write_text(note.read_text(encoding="utf-8").replace("Acme.", "Acme, in Lisbon."), encoding="utf-8")
+    _git(vault, *who, "commit", "-qam", "laptop")
+    _git(vault, "checkout", "-q", "main")
+    note.write_text(note.read_text(encoding="utf-8").replace("Acme.", "Acme, in Porto."), encoding="utf-8")
+    _git(vault, *who, "commit", "-qam", "desk")
+    subprocess.run(["git", "-C", str(vault), *who, "merge", "laptop"], capture_output=True, check=False)
+    before = _count(c)
+
+    async def edit() -> None:
+        (vault / "Notes" / "fabrikam.md").write_text("---\ntype: note\ntitle: Fabrikam\n---\n", encoding="utf-8")
+
+    _watch(c, lambda: False, act=edit)
+
+    assert _count(c) == before
+    assert c.graph.get_node("kay://entity/note/fabrikam") is None
+    assert not [r for r in caplog.records if "could not apply" in r.getMessage()]  # it stood aside, nothing refused it
 
 
 # --- the daily workspace sweep -----------------------------------------------------

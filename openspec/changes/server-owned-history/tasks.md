@@ -80,6 +80,18 @@
 - [x] 11.4 `core/layout.py` module doc and `docs/glossary.md` (write scope, history, external edit, workspace sweep, diverged ref) — verify the layer-contract documentation test
 - [ ] 11.5 At archive: rewrite the `vault-sync` and `discovery-handshake` Purpose lines in `openspec/specs/` (they still describe sync) — verify `openspec validate --specs --strict`
 
+## 13. Amendment 2026-09-30: no trash, a server that syncs, the conflict lock (D10-D12, D18, D32-D36)
+
+- [x] 13.1 Shelf `git-porcelain`: failing tests then `merge` (ff / merge commit / conflict with diff3 / blocked / hooks skipped) and `finish_merge` (waits for markers, stages edits and deletions) — verify shelf `make check`
+- [x] 13.2 Failing test: `delete` leaves no note, no attachments folder and no trash copy on disk; the removal is one commit — verify red, then remove the trash from `remove()`, `TRASH_DIR` and the managed `.gitignore` region — verify green
+- [x] 13.3 Failing tests (`tests/services/test_history_sync.py`): fast-forward on sync with nothing unpushed; merge commit with `A2kay-Principal: sync` when both moved; a pending hand edit is committed before the merge; `blocked` changes nothing; a rejected push syncs and pushes; merged paths are re-indexed — verify red
+- [x] 13.4 Rename `services/history_push.py` to `services/history_sync.py`; `HistorySync` replaces `HistoryPusher`; drop the diverged-ref parking and `rebase_onto_upstream` — verify 13.3 green
+- [x] 13.5 Failing tests: a conflict sets `conflict` and records the paths; every verb but `admin.health`/`history_status`/`instance_info`/`sync` refuses with the merge-conflict error; history commits nothing, the watcher does nothing and nothing is pushed while locked; the lock survives a restart; sync with a marker left changes nothing; sync after a hand fix commits, re-indexes, pushes and unlocks — verify red then green
+- [x] 13.6 `admin sync` (CLI) and `a2kay sync`; with a server running it writes the sync request and waits for the status; `admin history_resolve` and `HistoryResolveResult` removed — verify a subprocess test against a running server's components
+- [x] 13.7 Menu bar: "Sync now" item writes the request; history line for `conflict` and `blocked` — verify `tests/test_menubar_state_view.py`
+- [x] 13.8 ADR 0040, `docs/deploy.md`, `docs/design/philosophy.md`, `docs/glossary.md` (drop `diverged`, add `sync`, `conflict lock`) — verify `codespell` and the layer-contract documentation test
+- [x] 13.9 `openspec validate server-owned-history --strict` and `make check` green
+
 ## 12. Close
 
 - [x] 12.1 `openspec validate server-owned-history --strict` passes

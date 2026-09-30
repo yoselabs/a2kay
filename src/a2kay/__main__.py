@@ -130,7 +130,7 @@ def _run_status(argv: list[str]) -> None:
         )
         raise SystemExit(1) from exc
     print(f"a2kay: server up at {url} (version {advertised})")
-    from a2kay.services.history_push import alert_text, read_status  # noqa: PLC0415
+    from a2kay.services.history_sync import alert_text, read_status  # noqa: PLC0415
 
     history = read_status(VaultLayout.resolve("default", Path.cwd()).history_status_path)
     print(f"a2kay: history {history.state}" + (f", {history.unpushed} not pushed" if history.unpushed else ""))
@@ -209,6 +209,10 @@ def main() -> None:
     if subcommand == "owner-login-item":
         _run_owner_login_item(argv)
         return
+    if subcommand == "sync":
+        # `a2kay sync` is `a2kay admin sync`: one sync now, through a running server if any.
+        at = argv.index("sync")
+        argv = [*argv[:at], "admin", "sync", *argv[at + 1 :]]
 
     from a2kay.cli.verbs import main as run_verb_cli  # noqa: PLC0415 — deferred: build_components is heavy
 

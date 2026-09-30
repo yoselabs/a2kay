@@ -109,20 +109,27 @@ needs to be run by hand:
   `.gitignore` lines for scratch, caches and dumps you never want in history.
 - **Files that look like secrets** (`.env*`, `*token*`, `*secret*`, `credentials*`,
   keys) are never committed; the menu bar and `a2kay status` say when one was refused.
-- **The remote is push-only**: the server pushes ~30 s after the last commit and
-  never pulls. `A2KAY_HISTORY_REMOTE=off` keeps history local.
+- **The server syncs with the remote**: it pushes ~30 s after the last commit, and at
+  start and every ~10 min it fetches, merges what another machine pushed (a
+  fast-forward, or a merge commit when both sides wrote), re-indexes it and pushes.
+  `A2KAY_HISTORY_REMOTE=off` keeps history local.
+- **A merge conflict locks the knowledge base**: every verb refuses, reads included,
+  and the menu bar and `a2kay status` say so. Fix the conflict markers in the named
+  files in the vault folder — by hand, or with an AI that has file access — then run
+  `a2kay sync`. No git commands are needed; `git merge --abort` also unlocks it.
 - **Credentials for a daemon**: the macOS keychain is not available to launchd, so
   give the vault an SSH deploy key with write access and an `ssh` remote
   (`git remote set-url origin git@github.com:<owner>/<repo>.git`).
-- **Operator commands** (with the server stopped — the CLI refuses otherwise):
+- **Operator commands**:
   ```bash
-  a2kay admin history_status    # state, alerts, uncommitted paths by reason
-  a2kay admin history_push      # push once now
-  a2kay admin history_resolve   # rebase onto the remote after it diverged, then push
+  a2kay sync                    # sync now: fetch, merge, re-index, push (through the server if it runs)
+  a2kay admin history_status    # state, alerts, uncommitted paths by reason (server stopped)
+  a2kay admin history_push      # push once now (server stopped)
   ```
-  `a2kay status` shows the history state while the server runs. Never `git pull`
-  into the vault while the server runs: stop it and use `history_resolve`.
-- `A2KAY_SYNC_MODE` and `a2kay admin sync` no longer exist; unset the variable.
+  The menu bar's "Sync now" does what `a2kay sync` does. `a2kay status` shows the
+  history state while the server runs. Never `git pull` into the vault by hand while
+  the server runs; use `a2kay sync`.
+- `A2KAY_SYNC_MODE` no longer exists; unset the variable.
 
 ## Offline verification (without Docker)
 

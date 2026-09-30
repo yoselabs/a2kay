@@ -144,6 +144,14 @@ class SearchAssetMissingError(A2KayError):
     kind: ClassVar[ErrorKind] = "infra"
 
 
+class VaultLockedError(A2KayError):
+    """The knowledge base is locked: a merge of the remote conflicted and is waiting for a
+    person to resolve it in the vault folder (server-owned-history D34). ``details`` carry
+    ``reason="merge_conflict"`` and the conflicted ``files``."""
+
+    kind: ClassVar[ErrorKind] = "policy"
+
+
 class OwnerConflictError(A2KayError):
     """Another live process already owns this vault's writable derived state.
 

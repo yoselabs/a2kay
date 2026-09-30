@@ -21,7 +21,7 @@ instance; committing them would churn history on every regeneration. No history 
 
 The system SHALL provide a git-readiness check reporting whether the vault is a repository, a
 remote is configured, and push access is available. The result SHALL be surfaced via
-`admin.health` and `a2kay admin history status`, and SHALL NOT be surfaced on the agent-facing
+`admin.health` and `a2kay admin history_status`, and SHALL NOT be surfaced on the agent-facing
 `intro`. A missing committer identity SHALL NOT be reported as a readiness failure, because
 the server supplies the identity per commit. A non-repo or unconfigured vault SHALL be
 reported, not raised as an error from the check.
@@ -44,7 +44,7 @@ reported, not raised as an error from the check.
 All raw git invocation SHALL be confined to the substrate-neutral `git_porcelain` package, which
 shells out to the git binary and returns clean data, and SHALL NOT depend on a2kay, a2kit, or
 a2effect. The history adapter and the push service SHALL contain no direct `subprocess` git
-invocation — they orchestrate commits, trailers, staging policy, push and divergence purely
+invocation — they orchestrate commits, trailers, staging policy, push, fetch and merge purely
 through the package's functions, and SHALL translate the package's `GitError` into a2kay's typed
 `GitError` at the seam so the error dispatcher keeps its `kind` mapping.
 
@@ -67,34 +67,36 @@ through the package's functions, and SHALL translate the package's `GitError` in
 **Reason**: Every write is committed by the server (vault-history); there is no agent-facing git
 operation. The `sync` tool and `admin.synchronize` are deleted.
 **Migration**: Nothing to call. Pushing is automatic; operators use
-`a2kay admin history status|push`.
+`a2kay sync` and `a2kay admin history_status|history_push`.
 
 ### Requirement: synchronize always reconciles separately and never lets reconcile commit
 
-**Reason**: The server never pulls at runtime, so there is no pulled change to reconcile.
-**Migration**: `a2kay admin history resolve` reconciles once after an operator rebase.
+**Reason**: The server's own sync re-indexes every path a merge changed (vault-history, "The
+server syncs with the remote"); there is no agent-called composite to separate it from.
+**Migration**: Nothing to call.
 
 ### Requirement: merge conflicts surface as nodes with ours/theirs, judged not auto-resolved
 
-**Reason**: No runtime merge exists; agents never see conflict markers.
-**Migration**: A diverged branch is parked on `a2kay/diverged/<instance>/<stamp>` and resolved
-by the operator with `a2kay admin history resolve` and an editor.
+**Reason**: Agents never see a conflict: a merge conflict locks the knowledge base and every
+verb refuses (vault-history, "A merge conflict locks the knowledge base").
+**Migration**: The owner resolves the markers in the vault folder, by hand or with an AI that
+has file access, and runs `a2kay sync`.
 
 ### Requirement: sync resumes the merge once conflicted nodes are clean
 
-**Reason**: No runtime merge exists to resume.
-**Migration**: `a2kay admin history resolve` with the server stopped.
+**Reason**: Resuming is the server's sync, not an agent verb.
+**Migration**: `a2kay sync` finishes the merge once no conflicted file holds a marker.
 
 ### Requirement: push retries on a non-fast-forward rejection
 
 **Reason**: Re-pulling on rejection merged into the working tree at runtime.
-**Migration**: A rejected push is classified `diverged` and parked (vault-history, "Push failures
-are classified and alerted").
+**Migration**: A rejected push syncs and pushes again inside the server (vault-history, "The
+server syncs with the remote").
 
 ### Requirement: a dry-run previews the sync without mutating
 
 **Reason**: No sync verb remains to preview.
-**Migration**: `a2kay admin history status` reports dirty paths, unpushed commits and the state.
+**Migration**: `a2kay admin history_status` reports dirty paths, unpushed commits and the state.
 
 ### Requirement: sync_mode gates the operation
 

@@ -1,0 +1,594 @@
+"""The server syncs the vault with its remote (server-owned-history D11, D12, D16, D18, D32-D36).
+
+What leaves the machine: a push of the current branch about 30 seconds after the last
+commit, one at a time. What arrives: at start, about every 10 minutes, after a push the
+remote rejected, and whenever the owner asks (`a2kay sync`, the menu bar's "Sync now"), a
+sync fetches, commits any hand edit still waiting for the watcher, merges the remote branch
+(a fast-forward, or a merge commit by principal ``sync``), re-indexes what the merge
+changed and pushes. It holds the write scope while it commits and merges, so no verb writes
+mid-merge. It never rebases and never forces.
+
+Failures are named, never swallowed:
+
+- ``offline`` — the network. Retried with backoff; alerts only once commits have waited
+  more than 24 hours.
+- ``auth`` — credentials refused. Not retried (it would fail the same way); alerts at once.
+- ``blocked`` — a local file the merge would overwrite. Nothing changes; alerts.
+- ``conflict`` — the merge conflicted. It is left in progress with markers in the files and
+  the whole knowledge base is locked (:class:`MergeLock`): every verb refuses, history
+  commits nothing, nothing is pushed. A person resolves the files in the vault folder — by
+  hand or with an AI that has file access — and runs `a2kay sync`, which finishes the merge
+  once no marker is left. A periodic sync never finishes it on its own.
+
+The state is written to a small JSON file in the instance's derived root (never the
+vault), because the processes that report it — ``admin health``, ``admin history_status``,
+``a2kay status``, the menu bar — are not the serve process that holds it. The same root
+holds the sync request file through which `a2kay sync` reaches a running server.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import time
+from dataclasses import asdict, dataclass, field, replace
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal
+
+import git_porcelain as git
+from atomic_io import atomic_write_text
+
+from a2kay.core.typed_errors import VaultLockedError
+from a2kay.core.write_scope import WriteScope
+from a2kay.services.history import COMMITTER, EXTERNAL_EDIT, SWEEP_CAP_BYTES, NullHistory, edited_by_hand, refused
+from a2kay.wire.models import HistoryReport, HistorySyncResult, PendingPaths
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable, Coroutine
+
+    from a2kay.core.layout import VaultLayout
+    from a2kay.services.history import History, HistoryHealth
+
+log = logging.getLogger(__name__)
+
+HistoryState = Literal["ok", "pending", "offline", "auth", "conflict", "blocked", "degraded", "no_remote", "off", "untracked", "unknown"]
+RemoteMode = Literal["auto", "off"]
+
+PUSH_DELAY = timedelta(seconds=30)
+FETCH_EVERY = timedelta(minutes=10)
+OFFLINE_ALERT_AFTER = timedelta(hours=24)
+_BACKOFF_MAX = timedelta(minutes=15)
+_START_TIMEOUT = 15.0
+SYNC_PRINCIPAL = "sync"
+
+#: What a locked knowledge base says to whoever calls it (D34).
+LOCK_HINT = (
+    "the knowledge base is in a merge conflict: resolve the conflict markers in the named files in the "
+    "vault folder (by hand or with an AI that has file access), then run `a2kay sync`"
+)
+
+#: The verbs that still answer while the knowledge base is locked: they report the lock or
+#: lift it, and read no entity (D34).
+LOCK_EXEMPT = frozenset({"admin.health", "admin.history_status", "admin.instance_info", "admin.sync"})
+
+
+@dataclass(frozen=True)
+class HistoryStatus:
+    """One snapshot of history's health, as the operator surfaces show it."""
+
+    state: HistoryState = "unknown"
+    alerts: tuple[str, ...] = ()
+    unpushed: int = 0
+    unpushed_since: str | None = None
+    conflicted: tuple[str, ...] = ()
+    merge: str | None = None
+    last_error: str | None = None
+    degraded: bool = False
+    refused: tuple[str, ...] = ()
+    checked_at: str | None = None
+    synced_at: str | None = None
+
+    def to_json(self) -> str:
+        return json.dumps(asdict(self), indent=2)
+
+    @classmethod
+    def from_json(cls, text: str) -> HistoryStatus:
+        raw: dict[str, Any] = json.loads(text)
+        for key in ("alerts", "refused", "conflicted"):
+            raw[key] = tuple(raw.get(key) or ())
+        known = set(cls.__dataclass_fields__)
+        return cls(**{k: v for k, v in raw.items() if k in known})
+
+
+def read_status(path: Path) -> HistoryStatus:
+    """The last status the serve process wrote, or ``unknown`` when there is none."""
+    try:
+        return HistoryStatus.from_json(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return HistoryStatus()
+
+
+# Each alert in plain words, with what to do (D18). Shared by every operator surface.
+ALERT_TEXT = {
+    "conflict": "History: the knowledge base is locked by a merge conflict — resolve the files in the vault folder, then run `a2kay sync`",
+    "blocked": "History: a local file is in the way of the sync — see `a2kay admin history_status`",
+    "auth": "History: the remote refused the push — check its credentials",
+    "offline>24h": "History: not pushed for over a day — the remote is unreachable",
+    "degraded": "History: commits are failing — see the logs",
+    "refused": "History: files that look like secrets were kept out of history",
+}
+
+
+def alert_text(alert: str) -> str:
+    return ALERT_TEXT.get(alert, f"History: {alert}")
+
+
+def history_report(vault: Path, status_path: Path, *, check_push: bool = False) -> HistoryReport:
+    """What an operator surface shows: git's own readiness plus what serve last reported."""
+    ready = git.readiness(vault, check_push=check_push)
+    status = read_status(status_path)
+    return HistoryReport(
+        tracked=ready["is_repo"],
+        remote=ready["remote"],
+        push_access=ready["push_access"],
+        state=status.state if ready["is_repo"] else "untracked",
+        alerts=list(status.alerts),
+        unpushed=status.unpushed,
+        conflicted=list(status.conflicted),
+        last_error=status.last_error,
+        refused=list(status.refused),
+        checked_at=status.checked_at,
+        synced_at=status.synced_at,
+    )
+
+
+def pending_paths(vault: Path, *, cap: int = SWEEP_CAP_BYTES) -> PendingPaths:
+    """Every dirty path, sorted by why it is not in history yet."""
+    pending = PendingPaths()
+    if not git.is_repo(vault):
+        return pending
+    for entry in git.status(vault):
+        if refused(entry.path):
+            pending.refused.append(entry.path)
+        elif entry.tracked:
+            pending.tracked.append(entry.path)
+        else:
+            try:
+                large = (vault / entry.path).stat().st_size > cap
+            except OSError:
+                large = False
+            (pending.too_large if large else pending.untracked).append(entry.path)
+    return pending
+
+
+class MergeLock:
+    """The knowledge base is locked while a merge of the remote is in progress (D34).
+
+    The lock is git's own ``MERGE_HEAD``: it survives a restart, and ``git merge --abort``
+    lifts it as surely as `a2kay sync` does. Checking it is one file stat.
+    """
+
+    def __init__(self, vault: Path, status_path: Path | None = None) -> None:
+        self.vault = vault
+        self.status_path = status_path
+        self._merge_head: Path | None = None
+        self._resolved = False
+
+    def _head_file(self) -> Path | None:
+        # Resolved once: a verb pays one stat, not a git process. A vault that is not a
+        # repository is never locked. A process that cannot start git (a job child under
+        # its process-count limit) reads as unlocked and asks again next time.
+        if not self._resolved:
+            try:
+                out = git.run_git(self.vault, "rev-parse", "--absolute-git-dir", check=False).strip() if git.is_repo(self.vault) else ""
+            except git.GitError:
+                return None
+            self._resolved = True
+            self._merge_head = Path(out) / "MERGE_HEAD" if out else None
+        return self._merge_head
+
+    def locked(self) -> bool:
+        head = self._head_file()
+        return head is not None and head.exists()
+
+    def conflicted(self) -> tuple[str, ...]:
+        """The files the merge conflicted on: remembered in the status file, because a person
+        who ran ``git add`` has cleared git's own list."""
+        remembered = read_status(self.status_path).conflicted if self.status_path is not None else ()
+        return remembered or tuple(git.unmerged_paths(self.vault))
+
+    def refuse(self, verb: str) -> None:
+        """Raise :class:`VaultLockedError` when locked, unless ``verb`` reports or lifts the lock."""
+        if verb in LOCK_EXEMPT or not self.locked():
+            return
+        files = self.conflicted()
+        msg = f"{LOCK_HINT}. Conflicted: {', '.join(files) or 'see `git status` in the vault'}"
+        raise VaultLockedError(
+            msg, hint="run `a2kay sync` once the markers are gone", details={"reason": "merge_conflict", "files": list(files)}
+        )
+
+
+def request_sync(path: Path) -> datetime:
+    """Ask a running server to sync now (D36). Returns when the request was made."""
+    at = datetime.now(UTC)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_text(path, at.isoformat())
+    return at
+
+
+def take_sync_request(path: Path) -> bool:
+    """True, and the request is consumed, when someone asked for a sync."""
+    try:
+        path.unlink()
+    except FileNotFoundError:
+        return False
+    return True
+
+
+def wait_for_sync(status_path: Path, since: datetime, *, timeout: float = 180.0, poll: float = 0.5) -> HistoryStatus | None:
+    """The first status a sync newer than ``since`` wrote, or None when none came in time."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        status = read_status(status_path)
+        if status.synced_at is not None and datetime.fromisoformat(status.synced_at) >= since:
+            return status
+        time.sleep(poll)
+    return None
+
+
+def sync_result(status: HistoryStatus) -> HistorySyncResult:
+    """What `a2kay sync` prints, from the status a sync wrote."""
+    hints = {
+        "conflict": LOCK_HINT,
+        "blocked": "a local file is in the way of the merge; move or commit it, then run `a2kay sync`",
+        "offline": "the remote is unreachable; the server keeps retrying",
+        "auth": "the remote refused the credentials; fix them, then run `a2kay sync`",
+    }
+    return HistorySyncResult(
+        state=status.state,
+        merge=status.merge,
+        pushed=status.state == "ok" and status.unpushed == 0,
+        conflicted=list(status.conflicted),
+        last_error=status.last_error,
+        hint=hints.get(status.state),
+    )
+
+
+def history_sync_for(
+    layout: VaultLayout,
+    *,
+    scope: WriteScope,
+    history: History,
+    reindex: Callable[[], Awaitable[object]] | None = None,
+    **kwargs: Any,
+) -> HistorySync:
+    """The sync for a vault layout, honouring ``A2KAY_HISTORY_REMOTE``."""
+    return HistorySync(
+        layout.vault_root,
+        instance=layout.instance,
+        status_path=layout.history_status_path,
+        mode=remote_mode(),
+        scope=scope,
+        history=history,
+        reindex=reindex,
+        health=history.health,
+        **kwargs,
+    )
+
+
+def remote_mode(environ: dict[str, str] | None = None) -> RemoteMode:
+    """``A2KAY_HISTORY_REMOTE``: ``auto`` (default) syncs when there is an upstream; ``off``
+    keeps history local and contacts no remote (D15)."""
+    import os  # noqa: PLC0415 — read at call time, so a test can set it
+
+    value = (environ if environ is not None else dict(os.environ)).get("A2KAY_HISTORY_REMOTE", "auto").strip().lower()
+    return "off" if value == "off" else "auto"
+
+
+@dataclass
+class _Memory:
+    status: HistoryStatus = field(default_factory=HistoryStatus)
+    auth_blocked: bool = False
+    needs_sync: bool = False
+    offline_since: datetime | None = None
+    failures: int = 0
+    next_attempt: datetime | None = None
+
+
+class HistorySync:
+    """Keeps one vault's history in step with its upstream."""
+
+    def __init__(
+        self,
+        vault: Path,
+        *,
+        instance: str,
+        status_path: Path,
+        mode: RemoteMode | str = "auto",
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        scope: WriteScope | None = None,
+        history: History | None = None,
+        reindex: Callable[[], Awaitable[object]] | None = None,
+        health: Callable[[], HistoryHealth] | None = None,
+    ) -> None:
+        self.vault = vault
+        self.instance = instance
+        self.status_path = status_path
+        self.mode: RemoteMode = "off" if mode == "off" else "auto"
+        self.clock = clock
+        self.classify: Callable[[str], git.RemoteFailure] = git.classify_remote_failure
+        self.lock = MergeLock(vault, status_path)
+        self._scope = scope or WriteScope()
+        self._history: History = history or NullHistory()
+        self._reindex = reindex
+        self._health = health
+        # The last status survives a restart, so a merge left conflicted still knows its files.
+        self._m = _Memory(status=read_status(status_path))
+
+    @property
+    def needs_sync(self) -> bool:
+        """True when a push was rejected because the remote moved: the next tick syncs."""
+        return self._m.needs_sync
+
+    # --- what the service asks ---------------------------------------------------
+
+    def wants_push(self) -> bool:
+        """True when there are commits to push and nothing a retry cannot fix is in the way."""
+        if self.mode == "off" or self._m.auth_blocked or self._m.needs_sync or not self._ready() or self.lock.locked():
+            return False
+        if self._m.next_attempt is not None and self.clock() < self._m.next_attempt:
+            return False
+        return self._ahead() > 0
+
+    def mark_pending(self) -> HistoryStatus:
+        return self._set("pending", unpushed=self._ahead())
+
+    # --- operations ---------------------------------------------------------------
+
+    async def sync(self, *, finish: bool = True, fetch_timeout: float = 120) -> HistorySyncResult:
+        """Fetch, merge what the remote has, re-index it and push (D11).
+
+        While the knowledge base is locked, ``finish`` (an owner's explicit sync) completes
+        the merge once no conflicted file holds a marker; without it (the periodic sync)
+        nothing changes.
+        """
+        if (early := self._early(locked_too=False)) is not None:
+            return self._done(early)
+        if self.lock.locked() and not finish:
+            return self._done(self._set("conflict"))
+        async with self._scope(label="sync", principal=SYNC_PRINCIPAL):
+            if self.lock.locked():
+                outcome = await asyncio.to_thread(self._finish)
+            else:
+                # A hand edit the watcher has not batched yet would otherwise be overwritten
+                # or merged unrecorded (D33).
+                await asyncio.to_thread(self._history.record_dirty, EXTERNAL_EDIT, principal="fs", select=edited_by_hand)
+                remote = (git.upstream(self.vault) or "origin/").split("/", 1)[0]
+                try:
+                    await asyncio.to_thread(git.fetch, self.vault, remote, timeout=fetch_timeout)
+                except git.RemoteError as exc:
+                    return self._done(self._failed(exc))
+                outcome = await asyncio.to_thread(self._merge)
+        if outcome.state == "conflict":
+            return self._done(self._set("conflict", conflicted=outcome.conflicted, merge="conflict"))
+        if outcome.state == "blocked":
+            return self._done(self._set("blocked", last_error=outcome.error, merge="blocked"))
+        self._m.needs_sync = False
+        if outcome.changed and self._reindex is not None:
+            await self._reindex()
+        await asyncio.to_thread(self.push_now)
+        return self._done(self._set(self._m.status.state, merge=outcome.state, conflicted=()))
+
+    def push_now(self) -> HistoryStatus:
+        """One push attempt now. Clears an ``auth`` block: the operator may have fixed it."""
+        if (early := self._early()) is not None:
+            return early
+        self._m.auth_blocked = False
+        ahead = self._ahead()
+        if ahead == 0:
+            return self._set("ok", unpushed=0)
+        try:
+            git.push(self.vault)
+        except git.RemoteError as exc:
+            return self._failed(exc)
+        self._m.offline_since = None
+        self._m.failures = 0
+        self._m.next_attempt = None
+        return self._set("ok", unpushed=0)
+
+    # --- internals ----------------------------------------------------------------
+
+    def _merge(self) -> git.MergeResult:
+        upstream = git.upstream(self.vault)
+        if upstream is None:
+            return git.MergeResult("up_to_date")
+        return git.merge(
+            self.vault,
+            upstream,
+            author=_sync_identity(),
+            committer=COMMITTER,
+            message=f"sync: merge {upstream}",
+            trailers=[("A2kay-Principal", SYNC_PRINCIPAL)],
+        )
+
+    def _finish(self) -> git.MergeResult:
+        return git.finish_merge(
+            self.vault,
+            self.lock.conflicted(),
+            author=_sync_identity(),
+            committer=COMMITTER,
+            message="sync: merge resolved by hand",
+            trailers=[("A2kay-Principal", SYNC_PRINCIPAL)],
+        )
+
+    def _ready(self) -> bool:
+        return git.is_repo(self.vault) and git.upstream(self.vault) is not None
+
+    def _early(self, *, locked_too: bool = True) -> HistoryStatus | None:
+        if self.mode == "off":
+            return self._set("off")
+        if not git.is_repo(self.vault):
+            return self._set("untracked")
+        if locked_too and self.lock.locked():
+            return self._set("conflict")
+        if git.upstream(self.vault) is None:
+            return self._set("no_remote", unpushed=0)
+        return None
+
+    def _ahead(self) -> int:
+        out = git.run_git(self.vault, "rev-list", "--count", "@{upstream}..HEAD", check=False).strip()
+        return int(out) if out.isdigit() else 0
+
+    def _failed(self, exc: git.RemoteError) -> HistoryStatus:
+        reason = self.classify(str(exc))
+        now = self.clock()
+        if reason == "auth":
+            self._m.auth_blocked = True
+            return self._set("auth", last_error=str(exc), unpushed=self._ahead())
+        if reason == "rejected":
+            # The remote moved on: the next tick syncs, which merges and pushes again.
+            self._m.needs_sync = True
+            return self._set("pending", unpushed=self._ahead())
+        # offline, or anything git would answer differently next time: back off and retry.
+        self._m.offline_since = self._m.offline_since or now
+        self._m.failures += 1
+        factor: int = 2 ** min(self._m.failures, 10)
+        wait = min(PUSH_DELAY * factor, _BACKOFF_MAX)
+        self._m.next_attempt = now + wait
+        return self._set("offline", last_error=str(exc), unpushed=self._ahead())
+
+    def _alerts(self, state: HistoryState, health: HistoryHealth | None) -> tuple[str, ...]:
+        alerts: list[str] = []
+        if state in ("auth", "conflict", "blocked"):
+            alerts.append(state)
+        if state == "offline" and self._m.offline_since is not None and self.clock() - self._m.offline_since > OFFLINE_ALERT_AFTER:
+            alerts.append("offline>24h")
+        if health is not None and health.degraded:
+            alerts.append("degraded")
+        if health is not None and health.refused:
+            alerts.append("refused")
+        return tuple(alerts)
+
+    def _done(self, status: HistoryStatus) -> HistorySyncResult:
+        """Stamp the end of one sync, so a waiting `a2kay sync` knows its request was served.
+        Wall-clock time, never the injected clock: another process compares it with its own."""
+        stamped = replace(status, synced_at=datetime.now(UTC).isoformat())
+        self._write(stamped)
+        return sync_result(stamped)
+
+    def _set(
+        self,
+        state: HistoryState,
+        *,
+        unpushed: int | None = None,
+        last_error: str | None = None,
+        conflicted: tuple[str, ...] | None = None,
+        merge: str | None = None,
+    ) -> HistoryStatus:
+        health = self._health() if self._health is not None else None
+        if health is not None and health.degraded and state in ("ok", "pending"):
+            state = "degraded"
+        if state == "ok":
+            self._m.offline_since = None
+        previous = self._m.status
+        status = HistoryStatus(
+            state=state,
+            alerts=self._alerts(state, health),
+            unpushed=previous.unpushed if unpushed is None else unpushed,
+            unpushed_since=self._m.offline_since.isoformat() if self._m.offline_since else None,
+            conflicted=(previous.conflicted if conflicted is None else conflicted) if state == "conflict" else (),
+            merge=merge if merge is not None else previous.merge,
+            last_error=last_error if state in ("offline", "auth", "blocked") else None,
+            degraded=bool(health and health.degraded),
+            refused=health.refused if health else (),
+            checked_at=self.clock().isoformat(),
+            synced_at=previous.synced_at,
+        )
+        self._write(status)
+        return status
+
+    def _write(self, status: HistoryStatus) -> None:
+        if status == self._m.status and self.status_path.exists():
+            return
+        self._m.status = status
+        try:
+            self.status_path.parent.mkdir(parents=True, exist_ok=True)
+            atomic_write_text(self.status_path, status.to_json())
+        except OSError:
+            log.exception("history: could not write %s", self.status_path)
+
+
+def _sync_identity() -> git.Identity:
+    return git.Identity(SYNC_PRINCIPAL, f"{SYNC_PRINCIPAL}@a2kay.invalid")
+
+
+def head_commit_time(vault: Path) -> datetime | None:
+    """When ``HEAD`` was committed, or None on an empty or missing repository."""
+    out = git.run_git(vault, "log", "-1", "--format=%cI", check=False).strip()
+    return datetime.fromisoformat(out) if out else None
+
+
+def make_history_sync_service(
+    sync: HistorySync,
+    *,
+    request_path: Path,
+    tick: float = 5.0,
+    commit_time: Callable[[], datetime | None] | None = None,
+) -> Callable[[Any], Coroutine[Any, Any, None]]:
+    """Build the sync service as one of serve's services: ``async def service(ctx)``."""
+    last_commit = commit_time or (lambda: head_commit_time(sync.vault))
+
+    async def service(_ctx: Any) -> None:
+        try:
+            await sync.sync(finish=False, fetch_timeout=_START_TIMEOUT)
+        except Exception:
+            log.exception("history sync service: the first sync failed")
+        last_sync = sync.clock()
+        while True:
+            try:
+                now = sync.clock()
+                if take_sync_request(request_path):
+                    await sync.sync()
+                    last_sync = now
+                elif sync.needs_sync or now - last_sync >= FETCH_EVERY:
+                    await sync.sync(finish=False)
+                    last_sync = now
+                elif await asyncio.to_thread(sync.wants_push):
+                    committed = await asyncio.to_thread(last_commit)
+                    if committed is None or now - committed >= PUSH_DELAY:
+                        await asyncio.to_thread(sync.push_now)
+                    else:
+                        await asyncio.to_thread(sync.mark_pending)
+            except Exception:
+                # The service outlives any one failure; the next tick tries again.
+                log.exception("history sync service: tick failed")
+            await asyncio.sleep(tick)
+
+    return service
+
+
+__all__ = [
+    "ALERT_TEXT",
+    "FETCH_EVERY",
+    "LOCK_EXEMPT",
+    "LOCK_HINT",
+    "PUSH_DELAY",
+    "HistoryState",
+    "HistoryStatus",
+    "HistorySync",
+    "MergeLock",
+    "alert_text",
+    "head_commit_time",
+    "history_report",
+    "history_sync_for",
+    "make_history_sync_service",
+    "pending_paths",
+    "read_status",
+    "remote_mode",
+    "request_sync",
+    "sync_result",
+    "take_sync_request",
+    "wait_for_sync",
+]

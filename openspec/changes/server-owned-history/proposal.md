@@ -31,12 +31,16 @@ auto-commit that can never re-add a secret.
   `credentials*`, `*.pem`, `*.key`, `id_rsa*`; a refused path raises an operator alert.
 - **New: file is truth, commit is best-effort.** A commit failure never fails the verb; after
   retries history is marked degraded. Boot turns a dirty tree into one recovery commit.
-- **New: deletion never forgets.** `remove()` commits the deletion of the note and its
-  attachments directory; attachment bytes outside git move to `.a2kay/trash/`, never unlinked.
-- **New: push-only remote.** A serve service pushes ~30 s after the last commit and fetches
-  every ~10 min; never pulls or merges at runtime. Divergence pushes to
-  `a2kay/diverged/<instance>/<stamp>` and alerts. Alerts show in the menu bar.
-- **New: operator CLI** `a2kay admin history status|push|resolve`.
+- **New: deletion is a commit.** `remove()` deletes the note and its attachments directory
+  and commits the removal; history and the remote keep the content. No trash folder.
+- **New: the server syncs with the remote.** A serve service pushes ~30 s after the last
+  commit, and at start and every ~10 min fetches and merges what the remote has
+  (fast-forward, or a merge commit when both sides moved), re-indexes it and pushes.
+  Alerts show in the menu bar.
+- **New: a merge conflict locks the knowledge base.** Every verb refuses until the conflict is
+  resolved in the vault folder (by hand or by an AI with file access) and `a2kay sync` is run.
+- **New: `a2kay sync` and the menu bar's "Sync now"** run one sync immediately; `a2kay admin
+  history_status|history_push` report and push. None of them is on MCP or HTTP.
 - **BREAKING:** the `sync` tool leaves MCP and HTTP; `admin.synchronize`, `A2KAY_SYNC_MODE`,
   pull-only mode, the conflict-as-node flow and `admin.install_precommit_hook` are deleted. One
   setting replaces them: `history.remote: auto|off`.
@@ -47,7 +51,8 @@ auto-commit that can never re-add a secret.
 ### New Capabilities
 
 - `vault-history`: the history port — write scope, commit rules, staging, trailers,
-  refuse-list, recovery, deletion, push-only remote, divergence and the operator CLI.
+  refuse-list, recovery, deletion, syncing with the remote, the conflict lock and the
+  operator CLI.
 
 ### Modified Capabilities
 
@@ -69,13 +74,14 @@ auto-commit that can never re-add a secret.
 ## Impact
 
 - Code: new `services/history.py`, `core/write_scope.py` (replacing `core/write_guard.py`'s
-  decorator), `services/history_push.py`, `cli` history verbs; `services/sync.py`,
+  decorator), `services/history_sync.py`, `cli` history verbs and `a2kay sync`; `services/sync.py`,
   `cli/precommit.py` and their wire models deleted; `services/audit_middleware.py`,
   `services/files/store.py`, `services/ontology_store.py`, `services/feedback_store.py`,
   `services/watcher.py`, `serve.py`, `app.py`, `menubar/state_view.py`, `core/layout.py`.
-- Shelf: `git-porcelain` gains `commit_paths`, `log_grep`, `show_at` and a new tag.
+- Shelf: `git-porcelain` gains `commit_paths`, `log_grep`, `show_at`, `merge`, `finish_merge`
+  and a new tag.
 - Wire: `SyncResult`, `SyncNodeRef`, `SyncSection`, `PrecommitHookResult` removed; `Intro.sync`
-  removed; `HealthResult` git fields move under a history block.
+  removed; `HealthResult` git fields move under a history block; `HistorySyncResult` added.
 - Operator: the owner's vault (~550 modified, ~3150 untracked files) gets a boot recovery
   commit and a first workspace sweep; the remote should move to an SSH deploy key.
 - New ADR 0040.

@@ -116,21 +116,24 @@ owner left open; each carries its reason.
 - **D9 — the watcher does not recognize self-writes (D-H9).** A verb commits before the
   watcher's debounce fires, so the tree is clean. A server write still dirty when the batch
   runs is committed as "external edit" — a mislabel, not a loss.
-- **D10 — deletion never forgets (D-H10).** `remove()` commits the deletion of the note and
-  its attachments directory; bytes outside git move to `.a2kay/trash/`, never unlinked. No
-  purge verb.
-- **D11 — push-only remote (D-H11).** A serve service pushes ~30 s after the last commit (one
-  in flight) and fetches every ~10 min. Never pull or merge into the working tree at runtime.
-  `offline` → backoff, alert only after >24 h unpushed; `auth` → non-retryable alert;
-  `diverged` (`origin/<branch>` not an ancestor of `HEAD`) → push
-  `HEAD:refs/heads/a2kay/diverged/<instance>/<YYYYMMDD-HHMM>` and alert. A server started on a
-  clone whose upstream is ahead is `diverged` before the first commit. Alerts are history
-  states in the menu-bar model. Recommend an SSH deploy key over keychain HTTPS; startup
-  checks push access.
-- **D12 — resolution is an operator CLI (D-H12).** `a2kay admin history status|push|resolve`.
-  `resolve` requires the server stopped (owner lock), rebases onto the remote, then
-  reconciles; a human fixes conflict markers in an editor. The ours/theirs-as-nodes flow is
-  deleted.
+- **D10 — deletion is a commit (D-H10, amended 2026-09-30).** `remove()` deletes the note and
+  its attachments directory from disk and commits the removal; earlier commits and the remote
+  keep the content. No trash folder, no purge verb. (First build moved them to
+  `.a2kay/trash/`; the owner dropped it: git is the recovery tool, and anything outside git
+  will be committed too once attachments go through the blob store.)
+- **D11 — the server syncs with the remote (D-H11, amended 2026-09-30).** A serve service
+  pushes ~30 s after the last commit (one in flight) and syncs at start and every ~10 min:
+  fetch; when the remote is ahead, merge it in (fast-forward when nothing local is unpushed,
+  a merge commit when both moved); re-index what arrived; push. A rejected push syncs and
+  pushes again. `offline` → backoff, alert only after >24 h unpushed; `auth` → non-retryable
+  alert. Alerts are history states in the menu-bar model. Recommend an SSH deploy key over
+  keychain HTTPS. (First build never pulled and parked a diverged `HEAD` on
+  `a2kay/diverged/<instance>/<stamp>`; two machines then never converged without an operator.)
+- **D12 — `a2kay sync` and the menu bar's "Sync now" (D-H12, amended 2026-09-30).** Both run
+  one sync immediately and report the result. Neither is on the MCP or HTTP surface; agents
+  never see git. `admin history_status` and `admin history_push` stay; `admin history_resolve`
+  (a rebase with the server stopped) is removed. The ours/theirs-as-nodes flow stays deleted;
+  its full replacement is parked in bead a2kay-8tp.
 - **D13 — sync leaves every surface (D-H13).** `sync` leaves MCP and HTTP; `A2KAY_SYNC_MODE`
   and pull-only are deleted; one setting `history.remote: auto|off`. `intro`'s sync block is
   removed.
@@ -149,8 +152,8 @@ Details chosen here:
 - **D17 — the scope commits on exit even when the body raised.** Files already written are
   truth (D8); a migration that fails at entry 2 commits entry 1, which keeps the
   migration-writer's resumability intact.
-- **D18 — the history state is one enum: `ok | pending | offline | auth | diverged |
-  degraded`, plus a list of open alerts (`refused`, `auth`, `diverged`, `degraded`,
+- **D18 — the history state is one enum: `ok | pending | offline | auth | conflict | blocked |
+  degraded`, plus a list of open alerts (`refused`, `auth`, `conflict`, `blocked`, `degraded`,
   `offline>24h`).** A state answers "can it push now"; alerts answer "does a human need to
   act". `pending` = unpushed commits inside the 30 s window.
 - **D19 — alert state lives in memory in the serve process and in `admin.health`.** The menu
@@ -169,11 +172,10 @@ Details chosen here:
 - **D23 — the refuse-list matches the basename, case-insensitively, with `fnmatch`.**
   `*token*` must catch `API_TOKEN.txt` in any folder; a path match would need a pattern per
   depth.
-- **D24 — trash layout `.a2kay/trash/<type>/<id>/<UTC timestamp>/`, gitignored.** The bytes
-  were outside git by definition; the path tells which entity and when; no emptying verb.
+- **D24 — (removed 2026-09-30 with the trash; see D10).**
 - **D25 — the generated `.gitignore` becomes an a2kay managed region.** Uses the shelf
   `managed-region` package so an existing owner `.gitignore` (with `Assets/*`) gains
-  `.*.tmp`, `*.conflict.*.md`, `.a2kay/trash/` without losing its own lines.
+  `.*.tmp` and `*.conflict.*.md` without losing its own lines.
 - **D26 — `A2kay-Job-Run` carries a run id the spawner mints before spawning and stores in
   the lease's claims.** The lease already scopes exactly one run
   (`services/jobs/spawner.py:55`), so the principal resolver can read both from one place.
@@ -190,6 +192,32 @@ Details chosen here:
   out of scope; the gate still serves `admin.baseline_validation` and tests. See Risks.
 - **D31 — ADR 0040 records this change.** Highest existing ADR is 0039.
 
+Amendment 2026-09-30 (owner decisions after the first build; bead a2kay-06d items 3-5):
+
+- **D32 — merge, not rebase.** Both machines' commits stay as they happened, with their
+  trailers; a rebase would rewrite the local ones and their shas. The merge commit's
+  principal is `sync`. Conflict markers include the common base (`diff3`), so whoever
+  resolves sees what each side changed.
+- **D33 — before merging, the sync commits hand edits** (the watcher batch's selection)
+  inside the write scope, so a verb cannot write mid-merge and an unbatched edit is not
+  overwritten. A local change the merge would still overwrite (an untracked file the remote
+  now tracks) leaves everything as it was: state `blocked`, alert, nothing merged.
+- **D34 — a merge conflict locks the whole knowledge base.** The lock is git's own merge in
+  progress (`MERGE_HEAD`): it survives a restart, and `git merge --abort` releases it too.
+  While locked every verb refuses — reads included, since the files hold markers — except
+  `admin.health`, `admin.history_status`, `admin.instance_info` and `admin.sync`. History
+  commits nothing (a commit would conclude the merge), the watcher neither re-indexes nor
+  commits, and nothing is pushed. The refusal says: resolve it in the vault folder, by hand
+  or with an AI that has file access, then run `a2kay sync`.
+- **D35 — the sync finishes the merge once no conflicted file holds a marker.** The paths
+  are remembered in the status file, because a person who ran `git add` has cleared git's
+  own list; each is staged as it stands, edited or deleted. Nobody runs git by hand.
+- **D36 — `a2kay sync` reaches a running server through a request file**
+  (`<derived root>/sync-request`), which the sync service reads every tick; the CLI waits
+  for the status file to report a sync newer than its request. The CLI cannot open the vault
+  while serve holds it, and a file needs no new network surface or token. With no server
+  running, `a2kay sync` does the sync itself. The menu bar writes the same file.
+
 ## Rejected alternatives
 
 - **Per-entity timer coalescing (commit after N seconds of quiet per entity).** Adds pending
@@ -198,13 +226,16 @@ Details chosen here:
 - **`git add -A` staging.** It is how credentials reached the remote; it also sweeps 3150
   untracked scratch files into a verb's commit. Exact paths plus a refuse-listed sweep
   replace it (D4, D5).
-- **Pull/merge at runtime.** Puts conflict markers into canonical files, breaks the parser,
-  and hands the agent a storage problem. Push-only with a parked diverged ref keeps the tree
-  owned by one writer (D11).
+- **Parking a diverged branch on a backup ref and resolving with the server stopped (first
+  build, reversed 2026-09-30).** Kept the tree free of markers, but two machines never
+  converged without an operator. The server now merges (D11) and a conflict locks the
+  knowledge base (D34), so markers never reach an agent.
+- **Staged conflicts: resolve whole entities through verbs, never markers on disk.** The
+  better design; parked in bead a2kay-8tp until conflicts happen often enough to pay for it.
 - **A separate event-log history store (DuckDB or JSONL of changes).** A second truth that can
   drift from files; git already versions the files, and trailers give the index (D14).
 - **Sibling conflict files for divergence.** Litter the vault, get indexed as entities, and
-  still need a human; a diverged ref keeps both sides whole off the working tree.
+  still need a human.
 
 ## Risks / Trade-offs
 
@@ -260,20 +291,23 @@ Where the implementation differs from the decisions above, and why:
 - **D19 — history state is also written to a machine-local file** (`<derived root>/history-status.json`).
   `admin health`, `admin history_status`, `a2kay status` and the menu bar run in processes other
   than serve, so an in-memory state alone could not reach them. Nothing is written to the vault.
-- **D12 — the operator verbs are `admin history_status`, `admin history_push`,
-  `admin history_resolve`.** The CLI has one level of verbs under a router, so `history status`
-  could not be a sub-group. `resolve` needs no lock check of its own: every CLI admin command
-  already refuses while a server holds the vault's stores.
-- **D11 — startup order.** Boot recovery commits before the push service's first fetch, so on a
-  clone that is behind the recovery commit can come before `diverged` is named. Nothing merges
-  either way; the check still runs before the first push. Push access is established by the first
-  fetch and the first push (a refused push alerts `auth` then), not by a separate dry-run.
-- **D10 — the note goes to the trash too**, not only the bytes git never had: moving is as cheap
-  as unlinking, and a vault that is not a git repository then loses nothing either.
+- **D12 — the operator verbs are `admin history_status`, `admin history_push`, `admin sync`**
+  (and `a2kay sync` as its short form). The CLI has one level of verbs under a router, so
+  `history status` could not be a sub-group.
+- **D11 — startup order.** Boot recovery commits before the sync service's first fetch, so a
+  clone that is behind merges the remote on top of its recovery commit. Push access is
+  established by the first fetch and the first push (a refused push alerts `auth` then), not
+  by a separate dry-run.
 - **D25 — the managed `.gitignore` region is kept current on every start**, wherever a2kay runs
   with that folder as its vault; lines outside the region are never touched.
 - **D2 — `git-porcelain` 0.2.0** adds `commit_paths`, `status`, `log_grep`, `show_at`, `head`,
-  `push`/`fetch` with `RemoteError(reason)`, `is_ancestor` and `upstream`, and fixes `dirty_rels`,
+  `push`/`fetch` with `RemoteError(reason)`, `is_ancestor`, `upstream`, `merge` and `finish_merge`, and fixes `dirty_rels`,
   which returned git's quoted octal form for non-ASCII paths (the owner's vault has Cyrillic names).
+- **D34 — the lock check tolerates a process that cannot start git.** A job's child runs under a
+  process-count limit, so the first lock check there cannot run `git rev-parse`; it reads as
+  unlocked and tries again on the next verb. Only the server's own process merges, so a job child
+  never holds a merge of its own to protect.
+- **D12 — `a2kay sync` exits non-zero** when the sync left the owner something to do
+  (`conflict`, `blocked`, `auth`), wherever it ran, so a script can tell.
 - **Found, not fixed here:** moving a leaf entity leaves its `{stem}.attachments/` folder behind
   (`services/files/placement.py:relocate` moves only the file). Tracked as a bead.

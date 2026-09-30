@@ -182,6 +182,12 @@ class GitHistory:
     def _commit(self, paths: list[str], label: str, principal: str, trailers: Iterable[tuple[str, str]]) -> str | None:
         last: git.GitError | None = None
         with self._lock:
+            if _merging(self._vault):
+                # A merge of the remote conflicted and locks the knowledge base; a commit now
+                # would conclude that merge with markers in it (D34). The sync that finishes
+                # the merge commits the resolution.
+                _log.info("history: %r not committed while a merge is in progress", label)
+                return None
             for attempt in range(1, self._retries + 1):
                 self._state.attempts = attempt
                 try:
@@ -219,6 +225,13 @@ class GitHistory:
             last_error=self._state.last_error,
             refused=tuple(self._state.refused),
         )
+
+
+def _merging(vault: Path) -> bool:
+    try:
+        return git.merge_in_progress(vault)
+    except git.GitError:
+        return False  # git will not start; the commit below reports why
 
 
 def _regex_literal(text: str) -> str:

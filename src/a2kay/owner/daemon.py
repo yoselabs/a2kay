@@ -316,9 +316,16 @@ class OwnerDaemon:
     def history_alerts(self) -> tuple[str, ...]:
         """What the running server last reported history needs from a human (read from the
         machine-local status file serve writes; empty when there is none)."""
-        from a2kay.services.history_push import read_status  # noqa: PLC0415 — lazy, like the layout
+        from a2kay.services.history_sync import read_status  # noqa: PLC0415 — lazy, like the layout
 
         return read_status(self._layout().history_status_path).alerts
+
+    def request_sync(self) -> None:
+        """Ask the running server to sync with the remote now ("Sync now"; it reads the
+        request within seconds and reports through the status file)."""
+        from a2kay.services.history_sync import request_sync  # noqa: PLC0415 — lazy, like the layout
+
+        request_sync(self._layout().sync_request_path)
 
     def _layout(self) -> VaultLayout:
         if self._layout_cache is None:

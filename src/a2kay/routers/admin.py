@@ -28,8 +28,8 @@ from a2kay.services.evidence_proposals import EvidenceProposalStore
 from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.files.export import copy_vault
 from a2kay.services.files.store import VaultEntityStore
-from a2kay.services.history import GitHistory, History, recover_at_boot
-from a2kay.services.history_push import history_report, pending_paths, pusher_for, rebase_onto_upstream
+from a2kay.services.history import GitHistory, History
+from a2kay.services.history_sync import history_report, history_sync_for, pending_paths
 from a2kay.services.indexes import IndexSet
 from a2kay.services.jobs import discover as discover_jobs
 from a2kay.services.jobs import run_job as run_job_svc
@@ -44,8 +44,8 @@ from a2kay.wire.models import (
     ExportResult,
     HealthResult,
     HistoryReport,
-    HistoryResolveResult,
     HistoryStatusResult,
+    HistorySyncResult,
     InstanceInfo,
     JobRunReport,
     JobStatusReport,
@@ -63,6 +63,7 @@ if TYPE_CHECKING:
     from a2kay.services.audit_store import AuditStore
     from a2kay.services.entity_store import EntityStore
     from a2kay.services.graph_store import GraphStore
+    from a2kay.services.history_sync import HistorySync
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.services.search.index import SearchStore
 
@@ -186,25 +187,21 @@ class AdminRouter(verb.Router):
     @audited("admin.history_push")
     async def history_push(self) -> HistoryReport:
         """Push the vault's history now, once (CLI-only). Clears a refused-credentials stop."""
-        await asyncio.to_thread(pusher_for(self._layout, health=self._history.health).push_now)
+        await asyncio.to_thread(self._sync().push_now)
         return history_report(self._layout.vault_root, self._layout.history_status_path)
 
     @verb.write(surfaces=_CLI)
-    @audited("admin.history_resolve")
-    async def history_resolve(self) -> HistoryResolveResult:
-        """Put this vault's history back on top of its remote (CLI-only; the server must be stopped).
+    @audited("admin.sync")
+    async def sync(self) -> HistorySyncResult:
+        """Sync the vault with its remote now: fetch, merge, re-index, push (CLI-only; also `a2kay sync`).
 
-        Commits what is left dirty, rebases the branch onto its upstream, re-indexes what
-        arrived and pushes. On a conflict it stops with the rebase in progress and names
-        the files; fix them in an editor, ``git rebase --continue``, and run this again.
+        After a merge conflict, resolve the markers in the named files in the vault folder
+        and run this again: it finishes the merge and unlocks the knowledge base.
         """
-        await recover_at_boot(self._write_scope, self._history)
-        result = await asyncio.to_thread(rebase_onto_upstream, self._layout.vault_root)
-        if result.state != "ok":
-            return result
-        await self.reconcile()
-        status = await asyncio.to_thread(pusher_for(self._layout, health=self._history.health).push_now)
-        return result.model_copy(update={"pushed": status.state == "ok"})
+        return await self._sync().sync()
+
+    def _sync(self) -> HistorySync:
+        return history_sync_for(self._layout, scope=self._write_scope, history=self._history, reindex=self.reconcile)
 
     @verb.read(surfaces=_CLI)
     @audited("admin.instance_info")
@@ -485,7 +482,7 @@ class AdminRouter(verb.Router):
         health,
         history_status,
         history_push,
-        history_resolve,
+        sync,
         instance_info,
         reindex,
         reconcile,

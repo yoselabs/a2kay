@@ -55,22 +55,22 @@ def test_health_reports_history_not_git_identity(tmp_path: Path) -> None:
 def test_health_shows_what_serve_last_reported(tmp_path: Path) -> None:
     import subprocess  # noqa: PLC0415
 
-    from a2kay.services.history_push import HistoryStatus  # noqa: PLC0415
+    from a2kay.services.history_sync import HistoryStatus  # noqa: PLC0415
 
     admin, _, layout = _setup(tmp_path)
     subprocess.run(["git", "-C", str(layout.vault_root), "init", "-q"], check=True)
     layout.history_status_path.parent.mkdir(parents=True, exist_ok=True)
     layout.history_status_path.write_text(
-        HistoryStatus(state="diverged", alerts=("diverged",), diverged_ref="a2kay/diverged/box/20260929-0900").to_json(),
+        HistoryStatus(state="conflict", alerts=("conflict",), conflicted=("Notes/robin.md",)).to_json(),
         encoding="utf-8",
     )
 
     health = run(admin.health())
 
     assert health.history.tracked is True
-    assert health.history.state == "diverged"
-    assert health.history.alerts == ["diverged"]
-    assert health.history.diverged_ref == "a2kay/diverged/box/20260929-0900"
+    assert health.history.state == "conflict"
+    assert health.history.alerts == ["conflict"]
+    assert health.history.conflicted == ["Notes/robin.md"]
 
 
 def test_instance_info(tmp_path: Path) -> None:

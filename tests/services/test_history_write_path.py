@@ -7,7 +7,6 @@ Driven through the real verbs over a vault that is a git repository — the wiri
 from __future__ import annotations
 
 import asyncio
-import pathlib
 import subprocess
 from typing import TYPE_CHECKING, Any
 
@@ -245,26 +244,23 @@ def test_the_validation_baseline_is_committed(tmp_path: Path) -> None:
     assert _files(c) == [result.path]
 
 
-def test_a_deleted_entity_keeps_its_attachments(tmp_path: Path) -> None:
+def test_a_deleted_entity_leaves_disk_and_stays_in_history(tmp_path: Path) -> None:
     c = _components(tmp_path, "hist-delete-attachments")
     vault = c.layout.vault_root
-    (vault / ".gitignore").write_text((vault / ".gitignore").read_text(encoding="utf-8") + "*.csv\n", encoding="utf-8")
-    _git(vault, "commit", "-qam", "ignore csv", "--author", "S <s@example.com>")
-    card, sheet = tmp_path / "card.txt", tmp_path / "sheet.csv"
+    card = tmp_path / "card.txt"
     card.write_text("Robin Vale, Acme\n", encoding="utf-8")
-    sheet.write_text("name,company\nRobin Vale,Acme\n", encoding="utf-8")
     run(c.entity_router.create(type_="person", id_="20", slug="robin", frontmatter={"title": "Robin"}, file_path=str(card)))
-    run(c.entity_router.update(type_="person", id_="20", file_path=str(sheet)))
-    note = next(f for f in _files(c, "HEAD~1") if f.endswith(".md"))
+    note = next(f for f in _files(c) if f.endswith(".md"))
     tracked_card = next(f for f in _git(vault, "ls-files").split() if f.endswith("card.txt"))
+    before = _git(vault, "rev-parse", "HEAD").strip()
 
     run(c.entity_router.delete(type_="person", id_="20"))
 
     removed = _git(vault, "show", "--no-renames", "--name-status", "--format=", "HEAD").split("\n")
     assert f"D\t{note}" in removed
     assert f"D\t{tracked_card}" in removed
-    trash = vault / ".a2kay" / "trash" / "person" / "20"
-    kept = sorted(p.name for p in trash.rglob("*") if p.is_file())
-    assert kept == sorted(["card.txt", pathlib.PurePath(note).name, "sheet.csv"])
+    assert not (vault / note).exists()
     assert not (vault / tracked_card).parent.exists()
+    assert not (vault / ".a2kay" / "trash").exists()
+    assert _git(vault, "show", f"{before}:{tracked_card}") == "Robin Vale, Acme\n"
     assert _clean(c)

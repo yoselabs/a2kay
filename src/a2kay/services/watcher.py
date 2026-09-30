@@ -16,7 +16,9 @@ re-indexes the vault: every reader holds the one store, so the edited kind appli
 once, and entities already indexed are re-derived under it.
 
 After each burst the hand edits are committed to history as one "external edit"
-(server-owned-history D9).
+(server-owned-history D9). While a merge conflict locks the knowledge base (D34) a burst is
+someone resolving it: the watcher neither re-indexes nor commits, and the sync that
+finishes the merge re-indexes everything.
 
 Runs on **every** ``serve`` (freshness is index-only and needs no spoke); reactive
 jobs additionally fire only when the job-trigger service (the spoke) is present.
@@ -37,6 +39,7 @@ from watchfiles import awatch
 
 from a2kay.core import vault_paths
 from a2kay.services.history import History, commit_external_edits
+from a2kay.services.history_sync import MergeLock
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
@@ -110,6 +113,7 @@ def make_fs_watcher_service(
 
     async def service(_ctx: _ServeContextLike) -> None:
         layout = components.layout
+        lock = MergeLock(layout.vault_root)
         stop = asyncio.Event()
         try:
             async for changes in awatch(
@@ -119,6 +123,8 @@ def make_fs_watcher_service(
                 stop_event=stop,
                 recursive=True,
             ):
+                if lock.locked():
+                    continue
                 try:
                     if any(classify_change(path, layout) == "ontology" for _change, path in changes):
                         _reload_ontology(components.ontology)

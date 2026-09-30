@@ -279,8 +279,10 @@ class HistoryReport(BaseModel):
     """The vault's history, as the operator sees it (server-owned-history D18, D29).
 
     ``state`` is what the serve process last reported: ``ok``, ``pending`` (commits
-    waiting for the push delay), ``offline``, ``auth``, ``diverged``, ``degraded``,
-    ``no_remote``, ``off``, ``untracked``, or ``unknown`` when no server has reported.
+    waiting for the push delay), ``offline``, ``auth``, ``conflict`` (the knowledge base is
+    locked until ``conflicted`` are resolved), ``blocked`` (a local file is in the way of a
+    merge), ``degraded``, ``no_remote``, ``off``, ``untracked``, or ``unknown`` when no server
+    has reported.
     ``alerts`` are what a human must act on. Identity is not reported: the server supplies
     one per commit, so a missing git user never stops history.
     """
@@ -291,10 +293,11 @@ class HistoryReport(BaseModel):
     state: str = "unknown"
     alerts: list[str] = []
     unpushed: int = 0
-    diverged_ref: str | None = None
+    conflicted: list[str] = []
     last_error: str | None = None
     refused: list[str] = []
     checked_at: str | None = None
+    synced_at: str | None = None
 
 
 class PendingPaths(BaseModel):
@@ -313,14 +316,20 @@ class HistoryStatusResult(BaseModel):
     pending: PendingPaths
 
 
-class HistoryResolveResult(BaseModel):
-    """``ok`` — the branch is on top of the remote again (and pushed when ``pushed``);
-    ``conflict`` — the rebase stopped on ``conflicted``, left in progress for a human;
-    ``no_remote`` — nothing to resolve against."""
+class HistorySyncResult(BaseModel):
+    """What one sync did (server-owned-history D11, D12).
+
+    ``state`` is the history state after it; ``merge`` what the merge did (``up_to_date``,
+    ``fast_forward``, ``merged``, ``conflict``, ``blocked``, or None when it never got that
+    far); ``pushed`` whether the remote now has every local commit; ``conflicted`` the files
+    still holding conflict markers; ``hint`` what to do next.
+    """
 
     state: str
-    conflicted: list[str] = []
+    merge: str | None = None
     pushed: bool = False
+    conflicted: list[str] = []
+    last_error: str | None = None
     hint: str | None = None
 
 

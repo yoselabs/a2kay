@@ -237,9 +237,17 @@ and commits as one "external edit" with principal `fs`.
 The **daily commit of everything else** in the vault: files no verb and no hand edit of an entity
 touched. Untracked files over 1 MiB and files that look like secrets are left out and reported.
 
-### diverged
-The remote's branch has **commits the vault lacks**. The server never merges them: it pushes its
-own `HEAD` to `a2kay/diverged/<instance>/<time>` and waits for `a2kay admin history_resolve`.
+### sync
+The server **bringing the vault and its remote into step**: fetch, commit any hand edit still
+waiting, merge the remote branch (a fast-forward, or a merge commit by principal `sync`), re-index
+what arrived, push. It runs at start, every ~10 minutes, after a rejected push, and on `a2kay sync`
+or the menu bar's "Sync now". Never an agent tool. ADR 0040.
+
+### conflict lock
+While a merge of the remote **waits on a person**, the knowledge base is locked: every verb refuses
+(reads too — the files hold conflict markers), history commits nothing and nothing is pushed. The
+lock is git's own merge in progress, so it survives a restart. The owner fixes the markers in the
+vault folder and runs `a2kay sync`. ADR 0040.
 
 ### derived file
 A file **a2kay wrote as a view of something else** — today the `*.distilled.md` overlay (ADR 0016).

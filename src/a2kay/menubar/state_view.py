@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from a2kay.owner.daemon import DaemonState
-from a2kay.services.history_push import alert_text
+from a2kay.services.history_sync import alert_text
 
 # The menu-bar title glyph per state — a glance tells you the daemon's health.
 _GLYPHS = {
@@ -36,6 +36,7 @@ class MenuModel:
     status_line: str  # the disabled info row (instance · state · version · port)
     restart_enabled: bool
     history_line: str | None = None  # what history needs from a human, when anything
+    sync_enabled: bool = False  # "Sync now" asks the running server, so only while it is up
 
 
 def menu_model(
@@ -59,7 +60,13 @@ def menu_model(
         line += " — quit it, then Restart"
     # The daemon glyph is not changed by any alert: the server is up, history needs a hand.
     history = "; ".join(alert_text(alert) for alert in history_alerts) or None
-    return MenuModel(title=_GLYPHS.get(state, "?"), status_line=line, restart_enabled=state in _RESTARTABLE, history_line=history)
+    return MenuModel(
+        title=_GLYPHS.get(state, "?"),
+        status_line=line,
+        restart_enabled=state in _RESTARTABLE,
+        history_line=history,
+        sync_enabled=state is DaemonState.up,
+    )
 
 
 __all__ = ["MenuModel", "menu_model"]
