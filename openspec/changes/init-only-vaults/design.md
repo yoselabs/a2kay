@@ -64,7 +64,8 @@ and Docker's first start — all bead a2kay-fef. Keeping derived caches unchange
 
 ## Migration Plan
 
-1. The owner's vault (`~/Documents/Knowledge`) has no `.a2kay/` yet, so after this change
-   `serve` refuses it until `a2kay init` runs there. That init is the first step of the vault
-   migration (bead a2kay-e2l), after the owner reviews the `.gitignore` it will add to.
+1. The owner's new vault (`~/Workspaces/a2kay-vault`) already has `.a2kay/pack.yml`, so it
+   opens unchanged. The old knowledge base at `~/Documents/Knowledge` is only a migration
+   source and is never initialized; at cutover (bead a2kay-4v1) a clone of the new vault
+   takes its place, and a clone needs no init.
 2. Docker deployments: run `a2kay init` once in the vault volume (or mount a clone).
