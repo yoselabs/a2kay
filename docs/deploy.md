@@ -134,6 +134,32 @@ needs to be run by hand:
   the server runs; use `a2kay sync`.
 - `A2KAY_SYNC_MODE` no longer exists; unset the variable.
 
+### Attachments and git LFS
+
+Attachments are committed with their entity (ADR 0041): text-named files (`md`, `txt`, `csv`,
+`json`, `yaml`, …) as ordinary git content, every other file through **git LFS**.
+
+- **Install `git-lfs`** on every machine that runs the server (`brew install git-lfs`). Nothing
+  else: the server writes the LFS filter into the vault's own git config and uploads and
+  downloads LFS objects itself. Without git-lfs, binary attachments are refused, and the status
+  alerts `lfs_missing`.
+- **Refresh `.gitattributes` after upgrading**: run `a2kay init` in the vault. The server reports
+  a stale region (`attributes_stale`) and never rewrites it.
+- **LFS storage only grows.** Every replaced version of a binary stays on the remote; GitHub
+  bills LFS by stored GB. `a2kay admin verify_attachments` prints the bytes held in LFS.
+- **A conflict on a binary** leaves conflict markers inside a small LFS pointer file. Never
+  edit it: in the vault folder run `git checkout --ours <path>` (keep this machine's) or
+  `git checkout --theirs <path>` (keep the remote's), then `a2kay sync`.
+- **A new clone** shows pointer files where attachments should be until its first sync;
+  `a2kay admin verify_attachments` lists them as `mismatch` until then.
+- **Existing raw binaries** in older commits stay raw unless history is rewritten, once, before
+  other machines clone: `git lfs migrate import --everything --include="**/*.attachments/**,**/attachments/**"`
+  with an `--exclude` of the text extensions, then `a2kay init`, `git lfs push --all origin`,
+  `git push --force --all`, and a fresh clone on every machine. Without a rewrite, the files
+  move to LFS the next time they change.
+- **Check the bytes**: `a2kay admin verify_attachments` (exit 1 on any problem);
+  `--backfill` records hashes for entries written before hashes existed.
+
 ## Offline verification (without Docker)
 
 ```bash

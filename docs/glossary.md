@@ -251,6 +251,17 @@ While a merge of the remote **waits on a person**, the knowledge base is locked:
 lock is git's own merge in progress, so it survives a restart. The owner fixes the markers in the
 vault folder and runs `a2kay sync`. ADR 0040.
 
+### git LFS
+How a2kay **commits binary attachments**: git stores a small pointer file and the bytes go to
+the remote's LFS storage. Every file in an attachment folder goes through it except the
+text-named ones. The server configures it in the vault's own repository and moves the objects
+itself. ADR 0041.
+
+### text-named
+An attachment **whose extension is a text one** (`core/attachments.TEXT_EXTENSIONS`: `md`,
+`txt`, `csv`, `json`, `yaml`, …). Committed as ordinary git content; its bytes must hold no NUL
+in the first 8 KiB (`attachment_binary_as_text`). Every other attachment goes through git LFS.
+
 ### derived file
 A file **a2kay wrote as a view of something else** — today the `*.distilled.md` overlay (ADR 0016).
 Canonical: **derived**. Three properties travel together and all three are load-bearing: it is

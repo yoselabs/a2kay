@@ -85,8 +85,8 @@ Projection(frozen)
   lost: list[str] = []; warnings: list[str] = []
 ```
 
-`AttachmentEntry` is the entry the blob store records (`attachments-behind-a-blob-store`
-D-A1: name, media_type, size, sha256, role). This change moves the type into the model; it
+`AttachmentEntry` is the entry the attachment rules record (`attachments-behind-a-blob-store`
+D3: name, media_type, size, sha256, role). This change moves the type into the model; it
 does not change its fields.
 
 `title` stays a property, now over `fields["title"]`: the title is a field (23 kinds

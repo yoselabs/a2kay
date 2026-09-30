@@ -2,7 +2,7 @@
 
 - [ ] 0.1 Before archive: rebase the MODIFIED 'Create entity resolves file pattern from schema' (entity-crud) onto the text archived by entity-is-fields-and-meta (the delta already carries its substance, with `id_required`/`id_exists` as codes) — verify `openspec validate error-catalogue --strict`
 - [ ] 0.2 Before archive: rebase the MODIFIED 'A link points at a kind its field accepts' (validation-service) onto the text archived by links-as-values (the delta already carries anchors, name judging and `ambiguous_ref`; the finding stays `link_target`, the code is `link_target_kind`) — verify `openspec validate error-catalogue --strict`
-- [ ] 0.3 Confirm the codes raised as `details.reason` by earlier changes — `server_owned_key`, `id_required` (entity-is-fields-and-meta), `attachment_name_collision`, `invalid_attachment_keep` (attachments-behind-a-blob-store), `ambiguous_ref` (links-as-values) — each map per the design's mapping table
+- [ ] 0.3 Confirm the codes raised as `details.reason` by earlier changes — `server_owned_key`, `id_required` (entity-is-fields-and-meta), `attachment_name_collision`, `attachment_binary_as_text`, `lfs_missing` (attachments-behind-a-blob-store), `ambiguous_ref` (links-as-values) — each map per the design's mapping table
 
 ## 1. Shelf: a2effect 0.2.0 (tests first, in the shelf clone)
 

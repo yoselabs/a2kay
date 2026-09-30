@@ -17,7 +17,8 @@ type · id · parent · fields · body · meta` behind an `EntityStore` that spe
 `links-as-values` makes a link field a `Link(ref, text)` read back as `{ref, title}`;
 `error-catalogue` gives `{code, message, hint, retryable, details}` and `version_conflict`
 carrying the current entity; `server-owned-history` deletes `sync`, `@serialized_write` and
-intro's git block; `attachments-behind-a-blob-store` puts bytes behind a `BlobStore`. This
+intro's git block; `attachments-behind-a-blob-store` gives one set of attachment rules, a `sha256` per entry, and
+binaries in git LFS. This
 change only projects that model onto the wire, the CLI and the job spoke.
 
 ## Goals / Non-Goals
@@ -57,9 +58,8 @@ pins whatever lands). `ref` is always `type/id`.
 | `attachment` | `ref`, `name?`, `format="bytes"` | Get an entity's attachment: bytes (≤1 MiB) or, with `format="link"`, its name, type and size. |
 | `feedback` | `situation`, `friction`, `suggestion?`, `kind="ux"` | Report friction: a tool or response that was unhandy, confusing or missing. |
 
-`attach` (on `create`/`update`, same-host only) = `{local_file, name?, media_type?, role?, keep?}`.
-It replaces `file_path` + `attachment_name` + `attachment_media_type` + `attachment_role` +
-`attachment_keep` (added by `attachments-behind-a-blob-store`):
+`attach` (on `create`/`update`, same-host only) = `{local_file, name?, media_type?, role?}`.
+It replaces `file_path` + `attachment_name` + `attachment_media_type` + `attachment_role`:
 three fewer top-level properties per write tool, and `file_path` is on the banned list. The
 object is dropped from the schema as a whole on a routable bind (same rule as today's
 `file_path`).

@@ -12,12 +12,10 @@
 ### Requirement: create and update attach a local file by path, guarded
 
 The system SHALL accept an optional `attach` object on `create` and `update`, carrying
-`local_file` (a file on the server's own filesystem) and optional `name`, `media_type`, `role`
-and `keep` (`all_versions` or `latest`); when present it reads that file and stores its bytes as a
-raw attachment of the (new or existing) entity, upserting the entry in the entity's attachment
-list. `name` SHALL default to the basename of `local_file`. `keep`, when given, SHALL
-override the `keep` the kind declares for the role; any other value is refused with
-`invalid_argument` (`details.argument == "attach.keep"`).
+`local_file` (a file on the server's own filesystem) and optional `name`, `media_type` and
+`role`; when present it reads that file and stores its bytes as a raw attachment of the (new or
+existing) entity, upserting the entry in the entity's attachment list. `name` SHALL default to
+the basename of `local_file`.
 
 Before reading any bytes, the system SHALL assert the file is a regular file — rejecting a
 directory, a FIFO, or a device node with `invalid_argument` (`details.argument == "attach.local_file"`) — and SHALL reject a file whose
@@ -28,8 +26,11 @@ Before writing, the system SHALL sanitize `name` to a bare basename — rejectin
 `.`/`..`, or a name containing a path separator (`invalid_argument`, `details.argument == "attach.name"`) — SHALL normalize it
 to Unicode NFC, SHALL reject a name that differs from an existing attachment name of the same
 entity only by letter case or Unicode normalization (`attachment_name_collision`), SHALL reject a
-media type outside the allowlist (`invalid_argument`, `details.argument == "attach.media_type"` with `details.allowed`), and SHALL assert the storage
-location is inside the entity's own attachment area before writing.
+media type outside the allowlist (`invalid_argument`, `details.argument == "attach.media_type"` with `details.allowed`), SHALL reject a
+text-named file whose first 8 KiB contain a NUL byte (`attachment_binary_as_text`), SHALL, in a
+vault under git, reject a file that is not text-named when git LFS is not available
+(`lfs_missing`), and SHALL assert the storage location is inside the entity's own attachment
+area before writing.
 
 #### Scenario: Attaching a local file to an existing entity
 
@@ -76,25 +77,28 @@ location is inside the entity's own attachment area before writing.
 - **THEN** it fails with `attachment_name_collision`
 - **AND** the existing attachment is unchanged
 
-#### Scenario: A write overrides the kind's keep
+#### Scenario: Binary bytes under a text name are refused
 
-- **GIVEN** a kind whose `supporting` role keeps `latest`
-- **WHEN** a file is attached with `attach={"local_file": P, "role": "supporting", "keep": "all_versions"}`
-- **THEN** the entry's `keep` is `all_versions`
+- **WHEN** a file named `data.csv` whose first 8 KiB contain a NUL byte is attached
+- **THEN** it fails with `attachment_binary_as_text`
+- **AND** no attachment is stored
+
+#### Scenario: A binary is refused when LFS is missing
+
+- **GIVEN** a vault under git on a machine without git LFS
+- **WHEN** `scan.png` is attached
+- **THEN** it fails with `lfs_missing`
+- **AND** nothing is written
 
 ### Requirement: Attaching the same name twice upserts rather than appends
 
 The system SHALL, when storing an attachment whose `name` already appears in the entity's
 attachment list, replace that entry in place rather than appending a second one, and SHALL
-store the new bytes under the same name. Re-ingesting the same file therefore leaves the entity
-unchanged and keeps `attachment` unambiguous. This is a precondition for any repeating ingress:
+store the new bytes under the same name; the previous version stays in history. When the new
+bytes have the same `sha256` as the stored ones, the system SHALL write nothing. Re-ingesting
+the same file therefore leaves the entity unchanged and keeps `attachment` unambiguous. This is a precondition for any repeating ingress:
 an appending attach poisons the entity so that every name-less `attachment` call afterwards
 fails `ambiguous_attachment`.
-
-When the new bytes differ from the stored ones (different `sha256`) and the replaced
-attachment keeps `latest`, the system SHALL move the previous bytes to the trash before
-writing the new ones; an `all_versions` predecessor is recoverable from history. When the
-bytes are identical, nothing is moved and nothing is rewritten.
 
 #### Scenario: Re-attaching the same name does not duplicate the entry
 
@@ -109,11 +113,4 @@ bytes are identical, nothing is moved and nothing is rewritten.
 - **WHEN** the same file is attached to the same entity three times
 - **THEN** the entity's attachment list has one entry for it
 - **AND** the entity's stored bytes are identical to a single ingest
-- **AND** nothing was moved to the trash
-
-#### Scenario: Replaced latest-only bytes go to the trash
-
-- **GIVEN** a `latest` attachment `scan.png` of entity `note/n1`
-- **WHEN** different bytes are attached under the same name
-- **THEN** the previous bytes are in the trash, recoverable
-- **AND** the entity's `scan.png` holds the new bytes
+- **AND** the second and third attach wrote nothing

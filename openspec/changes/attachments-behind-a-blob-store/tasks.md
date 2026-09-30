@@ -38,8 +38,8 @@
 
 ## 7. Close
 
-- [ ] 7.1 `docs/adr/0041-attachments-in-git-through-lfs.md` (D1–D6; rejected: keep split, trash, blob-store port, per-path LFS list, store outside the folder; amends ADR 0034's store-the-original clause)
-- [ ] 7.2 `docs/deploy.md`: `git-lfs` required, LFS quota grows with every replaced version, resolving a conflicted binary with `git checkout --ours|--theirs`, re-run `a2kay init` to refresh `.gitattributes`, the history-rewrite option for existing raw binaries; `docs/glossary.md` gains `LFS`, `text-named`
-- [ ] 7.3 Downstream changes drop the `keep` split: `error-catalogue` (no `invalid_attachment_keep`; add `attachment_binary_as_text`, `lfs_missing`), `mcp-wire-v2` (no `keep` in `attach`, no trash scenarios), `entity-is-fields-and-meta` (the entry is recorded by the attachment rules, not a blob store); verify each validates strictly
-- [ ] 7.4 `openspec validate attachments-behind-a-blob-store --strict` passes
+- [x] 7.1 `docs/adr/0041-attachments-in-git-through-lfs.md` (D1–D6; rejected: keep split, trash, blob-store port, per-path LFS list, store outside the folder; amends ADR 0034's store-the-original clause)
+- [x] 7.2 `docs/deploy.md`: `git-lfs` required, LFS quota grows with every replaced version, resolving a conflicted binary with `git checkout --ours|--theirs`, re-run `a2kay init` to refresh `.gitattributes`, the history-rewrite option for existing raw binaries; `docs/glossary.md` gains `LFS`, `text-named`
+- [x] 7.3 Downstream changes drop the `keep` split: `error-catalogue` (no `invalid_attachment_keep`; add `attachment_binary_as_text`, `lfs_missing`), `mcp-wire-v2` (no `keep` in `attach`, no trash scenarios), `entity-is-fields-and-meta` (the entry is recorded by the attachment rules, not a blob store); verify each validates strictly
+- [x] 7.4 `openspec validate attachments-behind-a-blob-store --strict` passes
 - [ ] 7.5 `make check` green across the whole codebase

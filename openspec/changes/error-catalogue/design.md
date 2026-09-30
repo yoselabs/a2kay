@@ -103,6 +103,8 @@ Consumer codes (an agent can receive them from an entity verb). `ref` is `type/i
 | `id_required` | a slug-named create with nothing to name the entity by (no id, slug or title) | `type` | no | input |
 | `server_owned_key` | a write names a server-owned key (`type`, `id`, `created`, `updated`, `attachments`, `projection_status`, `projection`) as a field to set or unset | `key` | no | input |
 | `attachment_name_collision` | an attachment name differs from an existing one only by case or Unicode normalization | `ref`, `name`, `existing` | no | input |
+| `attachment_binary_as_text` | a text-named attachment (committed as git content) holds binary bytes | `ref`, `name` | no | input |
+| `lfs_missing` | a binary attachment would be written where git LFS is not installed, so it could not be committed | `ref`, `name` | no | policy |
 | `attachment_too_large` | bytes over a limit, on ingest or on the wire | `size`, `limit`, `boundary` (`ingest`/`wire`), `uri?` | no | policy |
 | `no_attachment` | entity has no attachment to return | `ref` | no | input |
 | `ambiguous_attachment` | several attachments, no name given | `ref`, `names[]` | no | input |
@@ -113,14 +115,13 @@ Consumer codes (an agent can receive them from an entity verb). `ref` is `type/i
 needed: the self-correcting-errors spec requires wrong-format and wrong-filter errors to carry
 their valid set, and the MCP boundary needs a code for untyped failures.
 
-Three codes come from changes that archive before this one and raise them as today's
+Five codes come from changes that archive before this one and raise them as today's
 `details.reason`: `server_owned_key` and `id_required` (`entity-is-fields-and-meta`),
-`attachment_name_collision` (`attachments-behind-a-blob-store`). `id_required` is the owner's
+`attachment_name_collision`, `attachment_binary_as_text` and `lfs_missing`
+(`attachments-behind-a-blob-store`). `id_required` is the owner's
 `title_required` (D-C2) under the name `entity-is-fields-and-meta` gave it: after that change
 the thing a slug-named create lacks is its id, and a title is only one way to mint it. One
-condition, one code. `attachments-behind-a-blob-store`'s `invalid_attachment_keep` maps to
-`invalid_argument` (`argument=attachment_keep`, `allowed=["all_versions","latest"]`).
-`attachment_unverified` is a projection-status reason (result data), not an error.
+condition, one code. `attachment_unverified` is a projection-status reason (result data), not an error.
 
 Operator codes (CLI, ontology, job and serve verbs; not reachable from an agent's entity
 verbs):
@@ -159,7 +160,8 @@ Mapping from today's `details.reason` strings (and reason-less raise sites):
 | "create requires id or slug", `id_required` | `id_required` | `type` |
 | `server_owned_key` (entity-is-fields-and-meta) | `server_owned_key` | `key` |
 | `attachment_name_collision` (attachments-behind-a-blob-store) | `attachment_name_collision` | |
-| `invalid_attachment_keep` (attachments-behind-a-blob-store) | `invalid_argument` | `argument=attachment_keep`, `allowed` |
+| `attachment_binary_as_text` (attachments-behind-a-blob-store) | `attachment_binary_as_text` | `name` |
+| `lfs_missing`, `LfsMissingError` (attachments-behind-a-blob-store) | `lfs_missing` | `name` |
 | `ambiguous_ref` (links-as-values) | `ambiguous_ref` | `field`, `text`, `candidates` |
 | first finding's reason (`missing:title`, …) from `_validate_or_raise` | `validation_failed` / `link_target_kind` | all findings, not the first |
 | `FrontmatterError` / ruamel `YAMLError` on a verb's read | `entity_unreadable` | |
