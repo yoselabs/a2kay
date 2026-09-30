@@ -82,16 +82,17 @@ be the step that migrates it, so no module can be left behind silently.
 
 ### Requirement: Documentation states what the code does about git
 
-Module documentation SHALL NOT state that a2kay runs no git commands. The synchronize path
-commits, pulls, resolves merge stages and pushes; documentation SHALL say so, and SHALL name
-the setting that decides whether it runs.
+Module documentation SHALL NOT state that a2kay runs no git commands. Under `serve` the server
+commits every vault write, commits out-of-band edits in batches, and pushes to the remote;
+documentation SHALL say so, and SHALL name the setting that decides whether it pushes
+(`history.remote`, environment `A2KAY_HISTORY_REMOTE`).
 
 #### Scenario: A reader asks whether a2kay touches git
 
 - **GIVEN** the vault layout module's documentation
 - **WHEN** it describes the git-ready files it writes
-- **THEN** it states that synchronization is a separate opt-in path that does run git, and
-  names the environment variable that enables it
+- **THEN** it states that the server commits every write and pushes when `history.remote` is
+  `auto`, and names the environment variable that turns pushing off
 
 ### Requirement: Entrypoints are a layer of their own
 
@@ -154,5 +155,6 @@ the wire model when its result has the same fields, rather than a copy of it.
 
 #### Scenario: Sync answers in the wire model
 
-- **WHEN** `sync.synchronize` runs with sync mode `off`
-- **THEN** it returns a `SyncResult` marked disabled
+- **GIVEN** a vault repository with one unpushed commit
+- **WHEN** the history service's status runs (the operator answer that replaced `sync.synchronize`)
+- **THEN** it returns the wire history status model with one unpushed commit, without the admin router

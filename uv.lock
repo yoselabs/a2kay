@@ -104,7 +104,7 @@ requires-dist = [
     { name = "duckdb", specifier = ">=1.1,<2" },
     { name = "duckdb-sidecar", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fduckdb-sidecar&tag=duckdb-sidecar-v0.2.0" },
     { name = "fastmcp", specifier = ">=3.4,<4" },
-    { name = "git-porcelain", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.1.0" },
+    { name = "git-porcelain", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.2.0" },
     { name = "jsonschema", specifier = ">=4.20,<5" },
     { name = "lean-wire", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Flean-wire&tag=lean-wire-v0.3.0" },
     { name = "llm-wobble", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fllm-wobble&tag=llm-wobble-v0.5.0" },
@@ -1170,8 +1170,8 @@ wheels = [
 
 [[package]]
 name = "git-porcelain"
-version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.1.0#6ceffbb5089eb7b8135f5b549cc0644486ab2703" }
+version = "0.2.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.2.0#b36a74b484e868529f69981751605ed9f6aa70f8" }
 
 [[package]]
 name = "griffelib"

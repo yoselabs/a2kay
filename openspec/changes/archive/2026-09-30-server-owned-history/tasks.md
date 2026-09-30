@@ -3,7 +3,7 @@
 - [x] 1.1 Resolve the shelf loop (`<shelf>/docs/agent-loop.md`); in `packages/git-porcelain` write failing tests for `commit_paths(repo, paths, message, trailers, author, committer, no_verify=True)`, `log_grep(repo, pattern, limit)`, `show_at(repo, rel, rev)`, plus `push(repo, refspec)`, `fetch(repo)`, `is_ancestor(repo, a, b)` — verify they fail
 - [x] 1.2 Implement them; identity passed per call so an unset `user.name` still commits; `commit_paths` returns `None` on an empty commit — verify the package tests pass
 - [x] 1.3 Consume through an uncommitted local path override while co-developing; `make check`'s `guard` step must refuse it if staged — verify `make guard` fails with the override, passes without
-- [ ] 1.4 Tag `git-porcelain-v0.2.0` in the shelf and pin it in `pyproject.toml` — verify `uv sync` resolves the tag and `make guard` passes
+- [x] 1.4 Tag `git-porcelain-v0.2.0` in the shelf and pin it in `pyproject.toml` — verify `uv sync` resolves the tag and `make guard` passes
 
 ## 2. Trace id and principal before the verb
 
@@ -78,7 +78,7 @@
 - [x] 11.2 `docs/design/philosophy.md`: layer 0 "files-canonical markdown + git" and the multi-device answer say the server commits every write and pushes; no folder sync — verify by reading the diff
 - [x] 11.3 `docs/deploy.md`: SSH deploy key, `A2KAY_HISTORY_REMOTE`, first-boot recovery and sweep, `admin history` commands; out-of-band `git pull` only with the server stopped (`resolve`) — verify by reading the diff
 - [x] 11.4 `core/layout.py` module doc and `docs/glossary.md` (write scope, history, external edit, workspace sweep, diverged ref) — verify the layer-contract documentation test
-- [ ] 11.5 At archive: rewrite the `vault-sync` and `discovery-handshake` Purpose lines in `openspec/specs/` (they still describe sync) — verify `openspec validate --specs --strict`
+- [x] 11.5 At archive: rewrite the `vault-sync` and `discovery-handshake` Purpose lines in `openspec/specs/` (they still describe sync) — verify `openspec validate --specs --strict`
 
 ## 13. Amendment 2026-09-30: no trash, a server that syncs, the conflict lock (D10-D12, D18, D32-D36)
 

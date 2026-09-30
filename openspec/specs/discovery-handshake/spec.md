@@ -1,9 +1,10 @@
 # discovery-handshake Specification
 
 ## Purpose
-The `intro` verb on the MetaRouter — how an agent that has just connected learns what this vault is, what types it has, and what it should do next. The manifest is IMA-style and multi-module, enforcing progressive-disclosure token tiers so the first tier stays inside a bounded budget and deeper detail is fetched only when asked for. It degrades gracefully when a source is missing or a stub, surfaces sync health with a dirty nudge, and is self-orienting through its own tool description, so a cold agent needs no out-of-band instructions.
+The `intro` verb on the MetaRouter — how an agent that has just connected learns what this vault is, what types it has, and what it should do next. The manifest is IMA-style and multi-module, enforcing progressive-disclosure token tiers so the first tier stays inside a bounded budget and deeper detail is fetched only when asked for. It degrades gracefully when a source is missing or a stub, carries nothing about git (history is the server's), and is self-orienting through its own tool description, so a cold agent needs no out-of-band instructions.
 
 ## Requirements
+
 ### Requirement: MetaRouter exposes a discovery `intro` verb
 
 The system SHALL expose a top-level `MetaRouter` (slug `meta`) registered on the
@@ -51,6 +52,9 @@ information.
 When `sections` is provided, only the named sections SHALL be assembled. When
 `.a2kay/constitution.md` is absent, the `constitution` section SHALL be null (a
 missing constitution is not an error).
+
+`intro` SHALL NOT include a git, sync or history element: history is server-owned and
+its health is an operator concern.
 
 #### Scenario: default call returns all sections
 
@@ -102,7 +106,7 @@ missing constitution is not an error).
 #### Scenario: intro reports a non-repo vault without erroring
 
 - **WHEN** `intro` is called in a vault that is not a git repository
-- **THEN** the sync element marks the vault as not git-tracked
+- **THEN** the result has no sync, git or history section, as in a git-tracked vault
 - **AND** the call does not raise
 
 ### Requirement: intro enforces progressive-disclosure token tiers
@@ -211,28 +215,6 @@ The environment SHALL win over a2kay's default: when `A2KIT_MCP__INSTRUCTIONS` i
 - **AND** `meta.feedback` is still listed in the flat tool catalog and callable
 - **AND** orientation remains fully available through calling `intro`
 
-### Requirement: intro surfaces vault sync health and a dirty nudge
-
-The `intro` manifest SHALL include a sync-health element reporting the vault's git state: branch, clean/dirty, ahead/behind (zero when no upstream), whether a merge is conflict-paused, git readiness (repo / identity / remote / push access), and the last sync error if any. When the number of uncommitted changed objects reaches a threshold it SHALL include a nudge to run `synchronize`. The element SHALL be deterministic and read-only (it runs `git status`-class reads, never a write or network mutation). A non-repo vault SHALL be marked as not git-tracked rather than raising.
-
-#### Scenario: intro nudges when changes accumulate
-
-- **GIVEN** a git-tracked vault with many uncommitted changed objects
-- **WHEN** `intro` is called
-- **THEN** its sync element reports the dirty state and a nudge to run `synchronize`
-
-#### Scenario: intro reports a conflict-paused merge
-
-- **GIVEN** a vault with an unresolved conflict from a prior sync
-- **WHEN** `intro` is called
-- **THEN** the sync element reports the merge as conflict-paused
-
-#### Scenario: intro reports a non-repo vault without erroring
-
-- **WHEN** `intro` is called in a vault that is not a git repository
-- **THEN** the sync element marks the vault as not git-tracked
-- **AND** the call does not raise
-
 ### Requirement: intro surfaces the available types with their when_to_use triggers
 
 The `intro` verb SHALL surface the registered entity types as a routing menu: each
@@ -277,4 +259,3 @@ to do.
 - **WHEN** `intro` is called with no arguments
 - **THEN** the serialized result is below the ceiling
 - **AND** the `ontology` section is less than 60% of it
-

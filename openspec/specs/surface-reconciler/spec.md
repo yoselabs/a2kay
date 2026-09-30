@@ -4,6 +4,7 @@
 The vault is edited from outside a2kay — by a human in an editor, by git, by another tool — and the reconciler is how those edits are detected and folded back in. Under `serve` a filesystem watcher drives reconcile automatically on out-of-band edits, and reconcile fires triggers when it runs in-process, so an outside edit reaches the same reactive path an a2kay write would. Activity records the surface an edit originated from.
 
 ## Requirements
+
 ### Requirement: Reconciler detects and surfaces outside edits
 
 The system SHALL provide `admin.reconcile` that scans the vault for divergence between on-disk files and the graph index: new files (created outside a2kay, e.g. in Obsidian), modified files (frontmatter/body changed since last index), deleted files, and `file_pattern` violations (orphans). It SHALL report these grouped by category and re-index the changed entities. It SHALL NEVER silently move or rename a file; pattern violations are reported as `orphan` for the user to resolve. For each created/modified/deleted divergence (NOT orphans), reconcile SHALL publish one `ChangeEvent` carrying the resolved `type`/`id`/`uri` and the mapped op (`created`→`created`, `modified`→`updated`, `deleted`→`deleted`); a `deleted` event SHALL carry the vanished entity's identity (captured before the node is pruned). Publishing is a no-op when no change bus is wired.
@@ -71,24 +72,27 @@ a2kay SHALL register an on-serve filesystem-watcher service (a2kit ADR-0030
 `serve_services`) that watches the vault root for out-of-band `.md` changes and, on
 a debounced burst, runs `admin.reconcile` in-process — refreshing the index and
 publishing the resulting `ChangeEvent`s so reactive jobs fire. The watcher SHALL
-skip non-`.md` files, `*.distilled.md` overlays, and anything under `.a2kay/`. It
-SHALL run under `serve` regardless of whether an internal spoke is present
-(freshness needs no spoke); reactive jobs fired off detected edits still require
-the spoke via the scheduler service. Because `reconcile` is content-hash based, an
-edit a2kay itself already wrote and indexed produces no divergence, so the watcher
-SHALL NOT re-fire events for a2kay's own writes. The watcher SHALL be cancelled
-cleanly on serve shutdown.
+skip non-`.md` files, `*.distilled.md` overlays, and anything under `.a2kay/` other
+than kind definitions. It SHALL run under `serve` regardless of whether an internal
+spoke is present (freshness needs no spoke); reactive jobs fired off detected edits
+still require the spoke via the scheduler service. Because `reconcile` is content-hash
+based, an edit a2kay itself already wrote and indexed produces no divergence, so the
+watcher SHALL NOT re-fire events for a2kay's own writes.
+
+Each debounced burst SHALL also be committed to history as one "external edit" batch
+(vault-history), inside the write scope, after the reconcile. The watcher SHALL start only
+after the boot recovery commit. The watcher SHALL be cancelled cleanly on serve shutdown.
 
 #### Scenario: an out-of-band edit is auto-reconciled without a manual step
 
 - **GIVEN** a served vault with a tracked, indexed entity
 - **AND** the on-serve fs-watcher running
-- **WHEN** the entity's file is modified directly on disk (Obsidian / `git pull`), bypassing every a2kay verb
+- **WHEN** the entity's file is modified directly on disk (an editor), bypassing every a2kay verb
 - **THEN** the watcher detects the change and runs `reconcile` in-process
 - **AND** reconcile publishes the entity's `updated` `ChangeEvent` (which reactive triggers can match), with no manual `admin reconcile` call
+- **AND** the change is committed as one "external edit" commit
 
 #### Scenario: a quiet vault produces no phantom events
 
 - **WHEN** the fs-watcher runs over a vault with no out-of-band edits
-- **THEN** it publishes no `ChangeEvent` and does not run reconcile on its own
-
+- **THEN** it publishes no `ChangeEvent`, does not run reconcile on its own, and makes no commit

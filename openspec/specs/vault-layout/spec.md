@@ -44,16 +44,22 @@ The system SHALL store derived and machine-local data under `$A2KIT_CONFIG_HOME/
 
 ### Requirement: Git bootstrap files ship in the vault
 
-The system SHALL, when installing into a fresh vault, write a `.gitignore` and `.gitattributes` at the vault root so the vault is git-ready out of the box. `.gitignore` SHALL exclude derived/machine-local paths that could leak in (e.g. `*.duckdb`, conversion cache) if a user relocates derived data into the vault. `.gitattributes` SHALL mark binary attachment paths (`raw/`, `artifacts/`) appropriately so diffs stay readable.
+The system SHALL, when installing into a fresh vault, write a `.gitignore` and `.gitattributes` at the vault root so the vault is git-ready out of the box. `.gitignore` SHALL exclude derived/machine-local paths that could leak in (e.g. `*.duckdb`, conversion cache) if a user relocates derived data into the vault, atomic-write temporaries (`.*.tmp`), and version-conflict siblings (`*.conflict.*.md`). `.gitattributes` SHALL mark binary attachment paths (`raw/`, `artifacts/`) appropriately so diffs stay readable.
 
-Writing these files SHALL run no git commands. The system SHALL NOT be described as bring-your-own-git: `admin.synchronize` commits, pulls, resolves merge stages and pushes. That path SHALL be opt-in, gated by `A2KAY_SYNC_MODE`, which SHALL default to `off`.
+Writing these files SHALL run no git commands. The system SHALL NOT be described as bring-your-own-git: under `serve` the server commits every vault write and, when `history.remote` is `auto`, pushes to the remote (vault-history).
 
 #### Scenario: Fresh vault is git-ready
 
 - **GIVEN** a fresh vault initialized by a2kay
 - **WHEN** the user runs `git init` in the vault
 - **THEN** a `.gitignore` and `.gitattributes` already exist at the root
-- **AND** `*.duckdb` is ignored
+- **AND** `*.duckdb`, `.*.tmp` and `*.conflict.*.md` are ignored
+
+#### Scenario: Synchronization is off unless asked for
+
+- **GIVEN** `A2KAY_HISTORY_REMOTE=off`
+- **WHEN** a verb writes under `serve`
+- **THEN** the write is committed locally and no remote is contacted
 
 #### Scenario: Installing touches no repository
 
@@ -61,11 +67,11 @@ Writing these files SHALL run no git commands. The system SHALL NOT be described
 - **WHEN** a2kay writes its bootstrap files
 - **THEN** no commit is created and no remote is contacted
 
-#### Scenario: Synchronization is off unless asked for
+#### Scenario: An existing .gitignore gains the new entries without losing its own
 
-- **GIVEN** an installation with `A2KAY_SYNC_MODE` unset
-- **WHEN** `admin.synchronize` is invoked
-- **THEN** it runs no git command, because the mode resolves to `off`
+- **GIVEN** a vault whose `.gitignore` already lists `Assets/*`
+- **WHEN** a2kay ensures its bootstrap files
+- **THEN** `.gitignore` still lists `Assets/*` and now also lists `.*.tmp` and `*.conflict.*.md`
 
 ### Requirement: A top-level `Archive/` folder is retained but never indexed
 
@@ -153,15 +159,16 @@ its ontology file and SHALL be read only by the file storage.
 
 The file storage SHALL answer, for a vault-relative path and its frontmatter, which entity
 the file is (type, id, address), by one rule. Every module that walks vault files — the
-graph indexer, the search index, the reconciler, the sync gate, the validation gate and
-migration provenance — SHALL obtain entities from the file storage rather than matching
-patterns or parsing frontmatter itself.
+graph indexer, the search index, the reconciler, history (naming the entities a commit
+touched), the validation gate and migration provenance — SHALL obtain entities from the file
+storage rather than matching patterns or parsing frontmatter itself.
 
 #### Scenario: Sync and the graph name a file the same way
 
 - **GIVEN** a dirty file `Projects/085-acme/README.md` that the graph has not indexed yet
-- **WHEN** sync resolves the entity it belongs to
-- **THEN** it is project `85`, the same entity the indexer produces for that file
+- **WHEN** the boot recovery commit names the entities it touched
+- **THEN** it writes `A2kay-Entity: kay://entity/project/85`, the same entity the indexer
+  produces for that file
 
 #### Scenario: A walker cannot bypass the rule
 
