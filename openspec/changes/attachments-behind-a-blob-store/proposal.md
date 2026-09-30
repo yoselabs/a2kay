@@ -1,46 +1,50 @@
 ## Why
 
-Some attachments are critical — DNA sequencing data, original source documents — and must keep
-every version; most are bulk (52 GB of call audio in the owner's vault) and must not be. Today
-the engine writes attachment bytes straight to disk with no notion of which is which, keeps no
-content hash, unlinks nothing on delete but leaves the `*.attachments/` directory orphaned, and
-scaffolds a `.gitattributes` for a layout (`raw/**`, `artifacts/**`) that no longer exists.
-The owner's rule: whatever stores the bytes is an implementation behind a contract the engine
-does not know; git LFS is acceptable. This lands after `server-owned-history`, which gives
-every write one commit.
+Attachments are the owner's original documents: DNA sequencing data, source PDFs, decks,
+scans. Today the engine writes their bytes straight to disk and records no content hash. It
+scaffolds a `.gitattributes` for a layout (`raw/**`, `artifacts/**`) that no longer exists,
+so every binary it commits goes into git as ordinary content. The in-memory entity store
+keeps its own copy of the attachment rules and skips the guards the file store applies.
+
+The owner's rules (2026-09-30):
+- everything in the vault is committed, with no "keep only the latest" class;
+- text goes into git as ordinary content;
+- binary bytes never enter the repository as ordinary git content, and go through git LFS at
+  any size;
+- bulk raw call audio moves out of the vault (bead a2kay-4v1).
+
+`server-owned-history` already gives every write one commit and syncs with the remote.
 
 ## What Changes
 
-- Attachment bytes go through a `BlobStore` port (put, get, exists, move to trash, verify). The
-  engine records only the manifest entry `{name, media_type, size, sha256, role, keep}` in the
-  entity file; the entity file is always in git.
-- Each attachment carries `keep`, named by what can be restored:
-  - `all_versions` — every past version is restorable. Text files are committed as plain git
-    content; binary files are committed through git LFS (every binary in this class, no size
-    threshold).
-  - `latest` — only the current file is restorable. Bytes stay beside the repo (gitignored),
-    covered by a separate restic backup; the manifest's `sha256` (in git) records what existed.
-- A kind may set `keep` per attachment role (`keep` on the role in its ontology). A write may
-  override it (`attachment_keep` on `create`/`update`). With neither, by file type: text files
-  `all_versions`; audio, video and every other binary `latest`. Audio, video and binary bytes
-  never enter the repository itself unless marked `all_versions`, and then only through LFS.
-- Drop-folder (inbox) files follow the same defaults.
-- Bytes stay in the entity's folder next to the note for both settings, so Obsidian keeps working.
-- `a2kay admin verify_attachments` compares every manifest entry with the bytes on disk.
-- Deleting an entity, or replacing an attachment's bytes, never unlinks out-of-git bytes: they
-  move to `.a2kay/trash/`. In-git bytes are deleted as a recorded commit. No purge verb.
-- Attachment names are NFC-normalized; a name differing from an existing one only by case or
-  Unicode normalization is refused.
-- `.gitattributes` and `.gitignore` carry an a2kay-managed block for the real attachment layout,
-  merged into existing files without touching lines outside the block. LFS lines are generated
-  per path for binary `all_versions` files (git matches attributes by path).
-- An explicit operator verb changes an attachment's `keep`. `keep` decides only new writes and
-  explicit changes: bytes already tracked in the owner's vault stay in history as they are.
-- A restic job backs up the `latest` bytes; today the owner's `Calls/` folder is gitignored and
-  backed up by nothing.
-- Projection refuses a source whose bytes do not match the manifest hash (catches an LFS pointer
-  file standing in for the real bytes).
-- ADR 0040 records the decision.
+- The attachment rules (name, media type, size cap, text check, hash, upsert, selection) are
+  written once and called by both entity stores, which then apply the same guards and return
+  the same results. The draft's blob-store port is dropped (design D3).
+- The manifest entry gains `sha256`: `{name, media_type, size, sha256, role}`. Old entries
+  without it still read.
+- `.gitattributes` gains an a2kay-managed block:
+  - every file in an attachment folder goes through LFS;
+  - known text extensions are excepted and stay ordinary git content;
+  - the dead `raw/**` and `artifacts/**` lines are gone.
+
+  The patterns are static, so the block never changes on a write and two machines never
+  conflict over it.
+- A write whose name has a text extension but whose bytes are binary is refused
+  (`attachment_binary_as_text`). This is the one way binary bytes could otherwise reach git
+  raw.
+- The server makes LFS work in the vault repository itself:
+  - it writes the LFS filter into the repository's local git config, with
+    `filter.lfs.required`, so a broken LFS fails the commit instead of storing raw bytes;
+  - it downloads LFS objects before a merge and uploads them before a push;
+  - when `git-lfs` is missing, a write that stores a binary is refused (`lfs_missing`), and
+    the watcher and the sweep leave LFS paths uncommitted.
+- Attachment names are NFC-normalized. A name that differs from an existing one only by case
+  or Unicode normalization is refused.
+- `a2kay admin verify_attachments` compares every manifest entry with the bytes. It reports
+  missing bytes, a mismatch (including an LFS pointer standing in for the real file), an
+  unhashed entry, and files nobody recorded. `--backfill` records the missing hashes.
+- Projection refuses a source whose bytes do not match the manifest hash.
+- ADR 0041 records the decision; the dead `raw/**` and `artifacts/**` lines go.
 
 ## Capabilities
 
@@ -50,31 +54,50 @@ None.
 
 ### Modified Capabilities
 
-- `entity-attachments`: manifest gains `sha256` and `keep`; bytes behind a blob store;
-  `keep: all_versions | latest` with file-type defaults; per-write override; name
-  normalization; trash instead of unlink; verify and `set_attachment_keep` verbs.
-- `ontology-engine`: a kind declares `keep` per attachment role.
+- `entity-attachments`:
+  - the manifest gains `sha256`;
+  - bytes sit behind a blob store;
+  - binaries go through LFS and text is ordinary git content;
+  - names are normalized, and a binary under a text name is refused;
+  - adds the verify verb.
+  (The change keeps its name, although the blob-store port it was named after is dropped.)
 - `attachment-projection`: projection reads only source bytes that match the manifest hash.
-- `vault-layout`: `.gitattributes`/`.gitignore` describe the real attachment layout through a
-  managed block; `.a2kay/trash/` is a retained, non-indexed, non-committed area.
+- `vault-layout`: `.gitattributes` describes the real attachment layout through a managed
+  block.
+- `vault-history`:
+  - the server configures LFS in the vault repository and uploads LFS objects before pushing;
+  - a missing `git-lfs` degrades history instead of committing binaries raw.
 
 ## Impact
 
-- Code: `services/files/attachments.py` becomes the file-storage side of the port;
-  new `services/blob_store.py` (port + in-memory adapter), `all_versions` and `latest` halves under
-  `services/files/`; `services/files/store.py` (`attach`, `remove`, `move`);
-  `services/entity_store_memory.py` (uses the in-memory adapter); `core/attachments.py`
-  (NFC, collision check); `core/schema.py` (role `keep`); `core/layout.py`
-  (managed blocks); `routers/entity.py` (`attachment_keep` param); `routers/admin.py`
-  (`verify_attachments`, `set_attachment_keep`); `bootstrap/jobs/project_attachment.py`.
-- Wire: one new optional argument on `entity.create`/`entity.update`; two new admin verbs.
-  Manifest entries gain two keys; old entries without them still read.
-- Depends on `server-owned-history` (the write scope and `History` port stage and commit the
-  paths this change touches).
-- Operator: binary `all_versions` files need `git-lfs` installed and GitHub LFS quota on the
-  private remote (approved by the owner). `latest` bytes need the restic job this change sets
-  up.
+- Code:
+  - `services/files/attachments.py`: the shared attachment rules;
+  - `services/files/store.py` and `services/entity_store_memory.py`: both use them;
+  - `core/attachments.py`: NFC, collision check, text sniff;
+  - `core/layout.py`: the `.gitattributes` managed block;
+  - `services/history.py` and `services/history_sync.py`: LFS config, LFS-aware staging,
+    LFS upload before push;
+  - `routers/admin.py`: `verify_attachments`;
+  - `bootstrap/jobs/project_attachment.py`.
+- Shelf: `git-porcelain` gains the LFS primitives: configure, availability, push, and which
+  paths the LFS filter owns.
+- Wire:
+  - one new admin verb;
+  - manifest entries gain one key;
+  - new error reasons: `attachment_name_collision`, `attachment_binary_as_text` and
+    `lfs_missing`.
+- Operator:
+  - `git-lfs` must be installed wherever the server commits;
+  - the GitHub remote needs LFS quota (approved);
+  - existing vaults get the new `.gitattributes` block by re-running `a2kay init`.
 
 ## Order
 
-Depends on `server-owned-history`; followed by `entity-is-fields-and-meta` (the vault migration, bead a2kay-e2l, runs between them). Binding implement/archive order: 1 `server-owned-history` → 2 `attachments-behind-a-blob-store` → vault migration → 3 `entity-is-fields-and-meta` → 4 `links-as-values` → 5 `error-catalogue` → 6 `mcp-wire-v2`.
+Binding implement/archive order:
+1. `server-owned-history` (archived).
+2. `attachments-behind-a-blob-store`, this change.
+3. The vault migration (bead a2kay-e2l).
+4. `entity-is-fields-and-meta`.
+5. `links-as-values`.
+6. `error-catalogue`.
+7. `mcp-wire-v2`.

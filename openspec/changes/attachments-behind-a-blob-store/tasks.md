@@ -1,57 +1,45 @@
 ## 0. Precondition
 
-- [ ] 0.1 `server-owned-history` is archived (write scope, `History` port, exact-path staging); before archive: rebase the MODIFIED 'Git bootstrap files ship in the vault' (vault-layout) onto the text archived by server-owned-history (the delta already carries its `.*.tmp`/`*.conflict.*.md` entries and the history/`history.remote` paragraph; no `A2KAY_SYNC_MODE` or `admin.synchronize`) and verify `openspec validate attachments-behind-a-blob-store --strict` still passes
+- [x] 0.1 `server-owned-history` and `init-only-vaults` are archived; the MODIFIED `vault-layout` and `vault-history` requirements are copied from the archived main text; verify `openspec validate attachments-behind-a-blob-store --strict` passes
 
-## 1. Tests first
+## 1. Shelf: LFS primitives in `git-porcelain`
 
-- [ ] 1.1 Blob-store contract tests parametrized over every adapter — put returns size + sha256 + `keep`, get round-trips, exists, move to trash, verify `ok/missing/mismatch/misclassified` (`tests/services/test_blob_store_contract.py`); verify they fail (no port yet)
-- [ ] 1.2 Entity-attachment tests for the modified/added requirements: manifest carries `sha256` + `keep`; pre-change entry still downloads; `keep` resolution order (`attachment_keep` → kind role → file-type default: text `all_versions`, binary/audio/video `latest`); `invalid_attachment_keep`; dropped file follows the defaults (a `.vcf.gz` resolves `latest`); NFC name; `attachment_name_collision`; identical re-attach writes nothing; replaced `latest` bytes land in trash (`tests/services/files/test_attachments_blob.py`); verify they fail
-- [ ] 1.3 Git-backed tests over a throwaway repo under `tmp_path`: `latest` file never in any commit and `git check-ignore` reports it; text `all_versions` file committed raw; binary `all_versions` file of any size (a 10 KB png too) committed as LFS pointer with a per-path `.gitattributes` line (skip with reason when `git-lfs` absent); LFS still applies after entity move; LFS missing → binary not committed, history degraded; a tracked raw binary becomes a pointer on its entity's next write (`tests/services/files/test_blob_history.py`); verify they fail
-- [ ] 1.4 Delete tests: attachment folder gone, `all_versions` file readable at the delete commit's parent, `latest` bytes at `.a2kay/trash/<ts>/<rel>`, unrecorded file trashed, nothing unlinked (`tests/services/files/test_remove_attachments.py`); verify they fail
-- [ ] 1.5 Ontology tests: `attachment_roles: {source: {keep: all_versions}}` round-trips, an undeclared role resolves to the file-type default, `keep: cloud` rejected by the meta-schema; `is_text` table (text/*, json, yaml, csv, markdown text; NUL in the head → binary; audio/video/pdf/zip binary) (`tests/core/test_schema_attachment_keep.py`); verify they fail
-- [ ] 1.6 Layout tests: managed blocks written into an existing `.gitignore`/`.gitattributes` preserving outside lines (`Assets/*`, `Calls/`), idempotent byte-identical rewrite, no `raw/**`/`artifacts/**`, attachment folders marked binary, `.a2kay/trash/` ignored (`tests/core/test_layout_git_blocks.py`); verify they fail
-- [ ] 1.7 Operator verb tests: `verify_attachments` reports each verdict plus `unrecorded`, writes nothing without `backfill`, backfill records `sha256`/`keep` in one commit and stages no bytes; `set_attachment_keep` both directions, old versions kept on `all_versions → latest`; kind change does not move existing bytes (`tests/routers/test_admin_attachments.py`); verify they fail
-- [ ] 1.8 Projection test: LFS-pointer source fails `attachment_unverified` with managed region untouched; matching bytes project `done` (`tests/bootstrap/jobs/test_project_attachment_verified.py`); verify they fail
+- [ ] 1.1 Tests first in the shelf package, over a throwaway repo and a `file://` bare remote with isolated git config: `lfs_available`, `lfs_setup` (local filter config, `required`, no hooks, `git lfs checkout` replaces pointers), `lfs_paths` (`check-attr filter`), `lfs_push` then `push` puts the bytes in a fresh clone, `lfs_fetch` before `merge` leaves no pointer, a missing remote object makes `lfs_fetch` raise `RemoteError`; skip with a reason when `git lfs version` fails; verify they fail
+- [ ] 1.2 Implement; verify 1.1 passes and the shelf's own check is green
+- [ ] 1.3 Tag `git-porcelain-v0.3.0`, push the tag, pin it in a2kay
 
-## 2. The port and the in-memory adapter
+## 2. Attachment rules (tests first)
 
-- [ ] 2.1 `services/blob_store.py`: `Keep`, `BlobKey`, `Stored`, `Verdict`, `Check`, `BlobStore` protocol, `MemoryBlobStore`; verify 1.1 passes for the memory adapter
-- [ ] 2.2 `entity_store_memory.py` stores bytes through `MemoryBlobStore`, deleting its private bytes dict and upsert copy; verify the existing memory-store tests and 1.1 pass
-- [ ] 2.3 Pin both entity-store backends to identical attachment results in `tests/services/test_entity_store_contract.py` (or the existing parity suite); verify it passes
+- [ ] 2.1 `core/attachments`: `TEXT_EXTENSIONS`, `is_text_name` (case-insensitive), `looks_binary(head)` (NUL in the first 8 KiB), NFC in `safe_attachment_name`, `name_collision(existing, name)` by `casefold(NFC)` (`tests/core/test_attachments.py`); verify they fail, then pass
+- [ ] 2.2 Tests for the shared rules through both stores: entry carries `sha256`; pre-hash entry downloads; NFC name; `attachment_name_collision`; `attachment_binary_as_text`; identical re-attach writes nothing (the file's mtime and the entity file are untouched); both stores return identical entries for the same input (`tests/services/test_attachment_rules.py`); verify they fail
+- [ ] 2.3 `services/files/attachments.py`: `Attachment` gains `sha256`; `prepare`, `record`, `pick` shared by `services/files/store.py` and `services/entity_store_memory.py`; the memory store drops its own upsert and selection; verify 2.2 and the existing attachment tests pass
 
-## 3. The file adapter
+## 3. Layout
 
-- [ ] 3.1 `services/files/blobs.py` `FolderBlobStore`: atomic write into the entity's attachment folder, sha256, report touched path + `keep` to the write scope; verify 1.1 passes for the file adapter
-- [ ] 3.2 `latest` half: `latest` paths reported untracked; `move_to_trash` moves to `.a2kay/trash/<UTC ts>/<vault-relative path>` (one timestamp per write scope), never unlinks; verify the `latest` cases of 1.2–1.4
-- [ ] 3.3 `all_versions` half, in the `GitHistory` adapter: stage `all_versions` paths with `--force`; derive the `.gitattributes` LFS sub-section (one line per binary `all_versions` path, no size threshold, `is_text` on the working-tree head) from touched manifests via `core/managed_region.replace_region` and stage it plus every listed path in the same commit; startup `git lfs version` check → degraded `lfs_missing`, binary path left unstaged; promote any new git primitive (force-add, `rm --cached`, lfs check) to the `git_porcelain` shelf package; verify 1.3 passes
-- [ ] 3.4 `AttachmentStore` routes store/locate/read through the port; manifest entry `{name, media_type, size, sha256, role, keep}` as a pydantic model (declaration order is the key order); old entries without `keep` read by the file-type default; verify 1.2 passes
-- [ ] 3.5 `core/attachments.safe_attachment_name` NFC-normalizes; collision check by `casefold(NFC)` against the entity's entries → `attachment_name_collision`; verify the name cases of 1.2
-- [ ] 3.6 Upsert: equal sha256 → no write; different bytes → trash a `latest` predecessor first; verify 1.2
-- [ ] 3.7 `VaultEntityStore.remove` removes the attachment folder: `all_versions` bytes deleted as reported removed paths, `latest` and unrecorded bytes trashed; `move` reports moved attachment paths so the LFS sub-section is rewritten; verify 1.3 (move) and 1.4 pass
+- [ ] 3.1 Tests: `.gitattributes` managed region written into an existing file keeping outside lines, byte-identical on re-run, no `raw/**`/`artifacts/**`; `git check-attr filter` gives `lfs` for `scan.png` and `deck.PPTX` in both folder shapes and unset for `data.CSV` (`tests/core/test_layout_git_attributes.py`); verify they fail
+- [ ] 3.2 `core/layout.py`: the region generated from `TEXT_EXTENSIONS`, written by `a2kay init` only; `current_attributes_region(vault) -> bool` for the stale check; verify 3.1 passes
 
-## 4. Ontology and write surface
+## 4. History and sync
 
-- [ ] 4.1 `core/schema.py` `EntityType.attachment_roles: dict[str, AttachmentRole]` with `AttachmentRole.keep: Keep | None`; `core/attachments.is_text(media_type, head)` (design D3a); resolver role → `keep`, else file-type default; meta-schema accepts only `all_versions|latest`; verify 1.5 passes
-- [ ] 4.2 `routers/entity.py`: optional `attachment_keep` on `create`/`update`, invalid value → `invalid_attachment_keep`; resolution `attachment_keep` → kind role → file-type default; verify the override cases of 1.2 and the MCP surface tests pass
+- [ ] 4.1 Tests over a throwaway repo with a `file://` remote (`tests/services/test_history_lfs.py`): a verb-attached `scan.png` is committed as a pointer and `data.json` raw; a moved entity's binary stays a pointer; a hand-dropped 5 MB PDF in an attachment folder is swept as a pointer (no `too_large`); push puts the bytes in a fresh clone; sync from another clone brings bytes, not pointers; a missing remote LFS object skips the merge with the tree unchanged and no lock; `lfs_missing`: the attach verb is refused, the sweep reports `lfs_missing`; a stale `.gitattributes` is reported, not rewritten; a clone holding pointers gets bytes on start; verify they fail
+- [ ] 4.2 `services/history.py`: `GitHistory.prepare_lfs()` at serve start via `lfs_setup`; health gains `lfs` and `attributes`; `record_dirty` and the sweep leave LFS paths out when LFS is missing and report them; the sweep's size cap skips LFS paths; verify the history cases of 4.1
+- [ ] 4.3 `services/history_sync.py`: `lfs_fetch` between fetch and merge (a failure is a remote failure); `lfs_push` before `push`; one lock around remote operations; verify the sync cases of 4.1 and the existing sync tests
+- [ ] 4.4 The entity store refuses a binary-named attach with `lfs_missing` (policy) when the vault is tracked and LFS is missing; wired in `app.py`; `lfs_missing` and `attachment_binary_as_text` added to the typed errors and preservation surface; verify 4.1
 
-## 5. Layout
+## 5. Operator verb
 
-- [ ] 5.1 `core/layout.py`: replace the fresh-vault-only `.gitignore`/`.gitattributes` constants with managed blocks (marker-delimited, `replace_region`) written on every install/start; `.gitignore` block adds `*.attachments/`, `attachments/`, `.a2kay/trash/`; `.gitattributes` block marks both attachment folder shapes binary and holds the LFS sub-section; verify 1.6 passes
-- [ ] 5.2 Confirm `.a2kay/trash/` is outside every index and produces no change event through `core/vault_paths`; add a test if not already covered; verify the trash scenario passes
+- [ ] 5.1 Tests: `verify_attachments` reports `ok`, `missing`, `mismatch` (a pointer file), `unhashed`, `binary_as_text`, `unrecorded` and the LFS byte total; writes nothing without `backfill`; `backfill` records `sha256` in one commit; CLI exits non-zero on a non-`ok` entry; read-only-verbs test covers it (`tests/routers/test_admin_verify_attachments.py`); verify they fail
+- [ ] 5.2 `routers/admin.py` `verify_attachments(backfill=False)` + report model in `wire/models.py`; verify 5.1 passes
 
-## 6. Operator verbs
+## 6. Projection
 
-- [ ] 6.1 `admin.verify_attachments(backfill=False)` + report model; non-zero CLI exit on any non-`ok`; `backfill` writes through the entity store in one write scope; verify 1.7 (verify cases) passes
-- [ ] 6.2 `admin.set_attachment_keep(type, id, name, keep)`: `latest → all_versions` force-stages (LFS if binary); `all_versions → latest` untracks via `rm --cached`, file kept; entry updated; one commit; verify 1.7 (`set_attachment_keep` cases) passes
-- [ ] 6.3 Set up the restic backup for `latest` bytes (design D11) on the owner's host: restic repository off the machine, daily job covering the vault's gitignored attachment folders and `Calls/`, credentials in the host's secret store (never in the vault or repo), documented restore in `docs/operations/`; verify one snapshot exists, restore it into a scratch copy and `a2kay admin verify_attachments` against that copy reports no `missing` for `latest` entries
+- [ ] 6.1 Test: a pointer-file source fails `attachment_unverified` with the region untouched; matching bytes project `done` (`tests/bootstrap/jobs/test_project_attachment_verified.py`); verify it fails
+- [ ] 6.2 `bootstrap/jobs/project_attachment.py` hashes the source when the entry has `sha256`; verify 6.1 passes
 
-## 7. Projection
+## 7. Close
 
-- [ ] 7.1 `bootstrap/jobs/project_attachment.py` hashes the source when the entry has `sha256`; mismatch → `failed` / `attachment_unverified`, region untouched; verify 1.8 passes
-
-## 8. Close
-
-- [ ] 8.1 `docs/adr/0040-attachments-behind-a-blob-store.md` (Y-statement; D1–D6, D11; rejected: all-in-git, all-out-of-git, binaries in plain git below a threshold, mechanism-named settings, content-addressed store outside the folder; amends ADR 0034's store-the-original clause with how long); verify the file exists and `codespell` passes
-- [ ] 8.2 `docs/glossary.md` gains `blob store`, `keep`, `all_versions`, `latest`, `trash`; `docs/design/primitive-shelf.md` updated if a local primitive was added; verify `make check` spell passes
-- [ ] 8.3 `openspec validate attachments-behind-a-blob-store --strict` passes
-- [ ] 8.4 `make check` green across the whole codebase
+- [ ] 7.1 `docs/adr/0041-attachments-in-git-through-lfs.md` (D1–D6; rejected: keep split, trash, blob-store port, per-path LFS list, store outside the folder; amends ADR 0034's store-the-original clause)
+- [ ] 7.2 `docs/deploy.md`: `git-lfs` required, LFS quota grows with every replaced version, resolving a conflicted binary with `git checkout --ours|--theirs`, re-run `a2kay init` to refresh `.gitattributes`, the history-rewrite option for existing raw binaries; `docs/glossary.md` gains `LFS`, `text-named`
+- [ ] 7.3 Downstream changes drop the `keep` split: `error-catalogue` (no `invalid_attachment_keep`; add `attachment_binary_as_text`, `lfs_missing`), `mcp-wire-v2` (no `keep` in `attach`, no trash scenarios), `entity-is-fields-and-meta` (the entry is recorded by the attachment rules, not a blob store); verify each validates strictly
+- [ ] 7.4 `openspec validate attachments-behind-a-blob-store --strict` passes
+- [ ] 7.5 `make check` green across the whole codebase
