@@ -4,6 +4,8 @@ key: content
 when_to_use: >-
   A claim about the entity that holds it. Backed by its evidence: the strongest
   `strength` among the evidence wins, and a claim with none is asserted.
+  `rejected_evidence` lists documents a human said do not back it, so they
+  are not proposed again.
 fields:
   - name: id
     type: string
@@ -15,6 +17,9 @@ fields:
     type: link[any]
     required: false
   - name: evidence
+    type: list[link[any]]
+    required: false
+  - name: rejected_evidence
     type: list[link[any]]
     required: false
   - name: attributed_to

@@ -23,7 +23,7 @@ from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import ref as entity_ref
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
-from a2kay.services import link_names
+from a2kay.services import evidence_dismissal, link_names
 from a2kay.services.audit_middleware import audited
 from a2kay.services.evidence_proposals import EvidenceProposalStore
 from a2kay.services.feedback_store import FeedbackStore
@@ -481,11 +481,19 @@ class AdminRouter(verb.Router):
     async def dismiss_evidence_proposal(self, *, statement_uri: str, evidence_uri: str) -> DismissResult:
         """Reject a proposed evidence link so it is never offered again.
 
-        The row is kept, not deleted: persisting the rejection is what stops the
-        next sweep from re-proposing the same pair forever.
+        Writes the evidence into the statement's `rejected_evidence`, in the subject
+        entity's file (a2kay-3ok): the vault holds the decision, so a rebuilt graph
+        still knows it. `dismissed` is False when the statement already rejects it.
         """
-        changed = self._proposals.dismiss(statement_uri=statement_uri, evidence_uri=evidence_uri)
-        return DismissResult(statement_uri=statement_uri, evidence_uri=evidence_uri, dismissed=changed)
+        async with self._store.write():
+            ref = evidence_dismissal.dismiss(
+                statement_uri=statement_uri, evidence_uri=evidence_uri, graph=self._graph, store=self._store, schemas=self._ontology.schemas
+            )
+            if ref is not None:
+                self._indexes.apply(changed=[self._store.get(ref).path or ""])
+        if ref is not None:
+            publish_change(self._events, ref, "updated", instance=self._layout.instance)
+        return DismissResult(statement_uri=statement_uri, evidence_uri=evidence_uri, dismissed=ref is not None)
 
     @verb.write(surfaces=_CLI)
     @audited("admin.trust_vault")

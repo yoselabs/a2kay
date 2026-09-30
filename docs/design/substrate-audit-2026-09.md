@@ -531,6 +531,10 @@ mechanism, and would a stranger want it?*
 
 ### A human's "no" that survives a rebuild — `services/evidence_proposals.py` (213)
 
+*Superseded 2026-09-30 (a2kay-3ok): a dismissal now lives in the vault, on the statement's
+`rejected_evidence`, and the table holds only pending matches. The analysis below describes
+the design before that change.*
+
 Its docstring states two properties as "load-bearing and easy to break by analogy with its
 neighbours": the table **is not derived and reindex must not sweep it**, because it holds a
 human decision with no on-disk source and dropping it would "resurrect every rejected match

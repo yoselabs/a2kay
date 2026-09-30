@@ -33,7 +33,7 @@ def test_statement_is_a_core_inline_kind(tmp_path: Path) -> None:
     assert "statement" in CORE_KINDS
     statement = store.inline_kinds["statement"]
     assert statement.key == "content"
-    assert {f.name for f in statement.fields} == {"id", "content", "link", "evidence", "attributed_to"}
+    assert {f.name for f in statement.fields} == {"id", "content", "link", "evidence", "rejected_evidence", "attributed_to"}
     assert "statement" not in store.schemas  # never a file kind
 
 
@@ -42,7 +42,7 @@ def test_owning_field_carries_the_inline_kind_fields(tmp_path: Path) -> None:
     field = next(f for f in store.get("person").fields if f.name == "statements")
     assert field.node_kind == "statement"
     assert field.item_key == "content"
-    assert {f.name for f in field.fields or ()} == {"id", "content", "link", "evidence", "attributed_to"}
+    assert {f.name for f in field.fields or ()} == {"id", "content", "link", "evidence", "rejected_evidence", "attributed_to"}
 
 
 def test_the_expansion_is_not_written_back(tmp_path: Path) -> None:

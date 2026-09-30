@@ -16,7 +16,7 @@ from duckdb_sidecar import rename_column
 if TYPE_CHECKING:
     import duckdb
 
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16
 
 # The edge table + its indexes, named so the v12 rebuild recreates exactly what
 # `_SCHEMA_SQL` declares rather than a hand-copied twin that can drift.
@@ -72,6 +72,20 @@ _EDGE_DDL = """CREATE TABLE IF NOT EXISTS edge (
 CREATE INDEX IF NOT EXISTS edge_by_target ON edge(target_uri);
 """
 
+# The proposal table + its index, named so the v16 rebuild recreates exactly what
+# `_SCHEMA_SQL` declares.
+_PROPOSAL_DDL = """CREATE TABLE IF NOT EXISTS evidence_proposal (
+    statement_uri TEXT NOT NULL,
+    evidence_uri  TEXT NOT NULL,
+    score         REAL NOT NULL DEFAULT 0.0,
+    reason        TEXT NOT NULL DEFAULT '',
+    created_at    TEXT NOT NULL DEFAULT '',
+    UNIQUE (statement_uri, evidence_uri)
+);
+
+CREATE INDEX IF NOT EXISTS evidence_proposal_by_evidence ON evidence_proposal(evidence_uri);
+"""
+
 _SCHEMA_SQL = f"""
 CREATE TABLE IF NOT EXISTS schema_meta (
     schema_version INTEGER PRIMARY KEY
@@ -125,28 +139,16 @@ CREATE INDEX IF NOT EXISTS node_prop_by_kv ON node_prop(key, value);
 
 -- Proposed evidence links awaiting a human (evidence-verification D1). A proposal is
 -- a guess, not knowledge: it lives here rather than in the vault so it never pollutes
--- the graph it reasons about. Unlike every other table here it is NOT derived and NOT
--- swept on reindex -- a dismissal must outlive a re-scan, or the same rejected match
--- returns forever. Orphans (a statement whose content was edited, changing its
--- content-derived uri) are dropped on read by joining to node, which is also what
--- garbage-collects them.
+-- the graph it reasons about. The table holds only pending matches: a dismissal is a
+-- human decision and lives in the vault, on the statement's `rejected_evidence`
+-- (a2kay-3ok), so losing this table loses nothing a matching run cannot rebuild.
+-- Reindex does not sweep it only so a rebuild does not re-run every match.
+-- Orphans (a statement whose content was edited, changing its content-derived uri)
+-- are dropped on read by joining to node, which is also what garbage-collects them.
 --
--- `status` is 'pending' | 'dismissed'. There is deliberately no 'accepted': accepting
--- is a vault write, after which the statement carries evidence, stops being open, and
--- stops matching on its own.
-CREATE TABLE IF NOT EXISTS evidence_proposal (
-    statement_uri TEXT NOT NULL,
-    evidence_uri  TEXT NOT NULL,
-    score         REAL NOT NULL DEFAULT 0.0,
-    reason        TEXT NOT NULL DEFAULT '',
-    status        TEXT NOT NULL DEFAULT 'pending',
-    created_at    TEXT NOT NULL DEFAULT '',
-    UNIQUE (statement_uri, evidence_uri)
-);
-
-CREATE INDEX IF NOT EXISTS evidence_proposal_by_status ON evidence_proposal(status);
-CREATE INDEX IF NOT EXISTS evidence_proposal_by_evidence ON evidence_proposal(evidence_uri);
-"""
+-- There is deliberately no status: accepting is a vault write, after which the
+-- statement carries evidence, stops being open, and stops matching on its own.
+{_PROPOSAL_DDL}"""
 
 
 def migrate(conn: duckdb.DuckDBPyConnection) -> None:
@@ -241,6 +243,21 @@ def migrate(conn: duckdb.DuckDBPyConnection) -> None:
         conn.execute("DROP TABLE edge")
         conn.execute(_EDGE_DDL)
         conn.execute("UPDATE node SET content_hash = NULL")
+
+    # v15 → v16 (a2kay-3ok): a dismissal moved to the vault, so the proposal table
+    # loses its `status` column. Pending rows are copied across, so the queue survives;
+    # the rows dismissed here are dropped, because none existed when this shipped.
+    # Rebuilt rather than altered: DuckDB refuses to drop a column with an index on it.
+    proposal_cols = {r[1] for r in conn.execute("PRAGMA table_info('evidence_proposal')").fetchall()}
+    if "status" in proposal_cols:
+        conn.execute(
+            "CREATE TEMP TABLE proposal_v15 AS SELECT statement_uri, evidence_uri, score, reason, created_at"
+            " FROM evidence_proposal WHERE status = 'pending'"
+        )
+        conn.execute("DROP TABLE evidence_proposal")
+        conn.execute(_PROPOSAL_DDL)
+        conn.execute("INSERT INTO evidence_proposal SELECT * FROM proposal_v15")
+        conn.execute("DROP TABLE proposal_v15")
 
     row = conn.execute("SELECT schema_version FROM schema_meta").fetchone()
     # v13 → v14 (ADR 0038): edges are named after the field that declares them

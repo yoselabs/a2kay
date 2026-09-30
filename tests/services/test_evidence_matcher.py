@@ -14,8 +14,10 @@ the derived `basis` must both be untouched after a run.
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING
 
+from a2kay.routers.admin import AdminRouter
 from a2kay.services.evidence_matcher import match_evidence
 from a2kay.services.evidence_proposals import EvidenceProposalStore
 from a2kay.services.graph_indexer import index_vault
@@ -271,7 +273,8 @@ def test_a_dismissed_pair_is_not_re_proposed(tmp_path: Path) -> None:
     )
     v.reindex()
     out = v.match("kay://entity/artifact/contract")
-    EvidenceProposalStore(v.graph.connection()).dismiss(statement_uri=out[0].statement_uri, evidence_uri="kay://entity/artifact/contract")
+    admin = AdminRouter(layout=v.layout, ontology=v.ontology, graph=v.graph)
+    asyncio.run(admin.dismiss_evidence_proposal(statement_uri=out[0].statement_uri, evidence_uri="kay://entity/artifact/contract"))
 
     assert v.match("kay://entity/artifact/contract") == []
     assert EvidenceProposalStore(v.graph.connection()).pending_count() == 0

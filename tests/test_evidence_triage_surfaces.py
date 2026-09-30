@@ -84,6 +84,7 @@ def _seed(w: _World, *, statements: int = 1) -> list[str]:
         f"---\ntype: project\nid: '136'\ntitle: a2kay\nstatements:\n{lines}---\nbody\n",
     )
     w.write("People/robin-vale.md", "---\ntype: person\nid: robin-vale\ntitle: Robin Vale\n---\n")
+    w.write("Sources/doc-signed-offer.md", "---\ntype: source\nid: doc\ntitle: Signed offer\n---\n")
     w.reindex()
     return [s.uri for s in w.proposals.open_statements()]
 
@@ -135,7 +136,7 @@ def test_intro_omits_a_dismissed_proposal(tmp_path: Path) -> None:
     w = _world(tmp_path)
     (stmt,) = _seed(w)
     _propose(w, stmt)
-    w.proposals.dismiss(statement_uri=stmt, evidence_uri="kay://entity/source/doc")
+    asyncio.run(w.admin.dismiss_evidence_proposal(statement_uri=stmt, evidence_uri="kay://entity/source/doc"))
     assert w.intro_verification().total == 0
 
 
@@ -212,9 +213,12 @@ def test_cli_dismisses_a_proposal_by_its_pair(tmp_path: Path) -> None:
     assert w.proposals.propose(statement_uri=stmt, evidence_uri="kay://entity/source/doc", score=9.0, reason="x", created_at=_NOW) is False
 
 
-def test_cli_dismissing_an_unknown_pair_reports_no_change(tmp_path: Path) -> None:
+def test_cli_dismissing_twice_reports_no_change(tmp_path: Path) -> None:
     w = _world(tmp_path)
-    out = asyncio.run(w.admin.dismiss_evidence_proposal(statement_uri="kay://statement/nope", evidence_uri="kay://entity/source/doc"))
+    (stmt,) = _seed(w)
+    _propose(w, stmt)
+    asyncio.run(w.admin.dismiss_evidence_proposal(statement_uri=stmt, evidence_uri="kay://entity/source/doc"))
+    out = asyncio.run(w.admin.dismiss_evidence_proposal(statement_uri=stmt, evidence_uri="kay://entity/source/doc"))
     assert out.dismissed is False
 
 

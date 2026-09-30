@@ -1,10 +1,10 @@
 """Open statements + the evidence-proposal queue (evidence-verification D1).
 
-Two properties here are load-bearing and are the reason this table is unlike every
-other table in the graph sidecar:
+Two properties here are the reason this table is unlike every other table in the
+graph sidecar:
 
-* it is **not derived**, so a reindex must not sweep it — a dismissal is a human
-  decision with no on-disk source, and losing it resurrects every rejected match;
+* it holds only pending matches — a dismissal lives in the vault, on the statement's
+  `rejected_evidence` (covered in `test_evidence_dismissal.py`);
 * reads **join to `node`**, so a proposal against a statement whose `content` was
   edited (changing its hash-derived uri) retires itself with no migration.
 
@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.services.evidence_proposals import DISMISSED, PENDING, EvidenceProposalStore
+from a2kay.services.evidence_proposals import EvidenceProposalStore
 from a2kay.services.graph_indexer import index_vault
 from tests.conftest import build_vault
 
@@ -120,7 +120,6 @@ def test_a_proposal_round_trips(tmp_path: Path) -> None:
     assert p.evidence_uri == "kay://entity/source/doc"
     assert p.score == 2.5
     assert p.reason == "graph: parent"
-    assert p.status == PENDING
     # Joined in for display, not stored on the row.
     assert p.statement_content == "Robin's employer is Acme"
     assert p.subject_uri == stmt.subject_uri
@@ -183,65 +182,3 @@ def test_editing_a_statements_content_retires_its_proposals(tmp_path: Path) -> N
     assert v.proposals.pending_count() == 0
     # And the new statement is itself open, un-proposed.
     assert v.proposals.open_statements()[0].content == "Robin's employer is Contoso"
-
-
-# --- dismissal ---------------------------------------------------------------
-
-
-def test_dismissal_removes_it_from_pending_and_is_durable(tmp_path: Path) -> None:
-    v = _vault(tmp_path)
-    _seed(v)
-    stmt = v.proposals.open_statements()[0]
-    _propose(v, stmt.uri)
-
-    assert v.proposals.dismiss(statement_uri=stmt.uri, evidence_uri="kay://entity/source/doc") is True
-    assert v.proposals.pending() == []
-    assert v.proposals.pending_count() == 0
-
-    v.reindex()
-    assert v.proposals.pending() == [], "a dismissal outlives a reindex"
-
-
-def test_a_dismissed_pair_is_never_re_proposed(tmp_path: Path) -> None:
-    """The reason `dismissed` is persisted at all: a rejected match must not return."""
-    v = _vault(tmp_path)
-    _seed(v)
-    stmt = v.proposals.open_statements()[0]
-    _propose(v, stmt.uri)
-    v.proposals.dismiss(statement_uri=stmt.uri, evidence_uri="kay://entity/source/doc")
-
-    assert _propose(v, stmt.uri) is False
-    assert v.proposals.pending() == []
-
-
-def test_dismissing_twice_or_an_unknown_pair_is_a_no_op(tmp_path: Path) -> None:
-    v = _vault(tmp_path)
-    _seed(v)
-    stmt = v.proposals.open_statements()[0]
-    assert v.proposals.dismiss(statement_uri=stmt.uri, evidence_uri="kay://entity/source/ghost") is False
-    _propose(v, stmt.uri)
-    assert v.proposals.dismiss(statement_uri=stmt.uri, evidence_uri="kay://entity/source/doc") is True
-    assert v.proposals.dismiss(statement_uri=stmt.uri, evidence_uri="kay://entity/source/doc") is False
-
-
-def test_proposed_evidence_for_reports_any_status(tmp_path: Path) -> None:
-    v = _vault(tmp_path)
-    _seed(v)
-    stmt = v.proposals.open_statements()[0]
-    _propose(v, stmt.uri, evidence_uri="kay://entity/source/a")
-    _propose(v, stmt.uri, evidence_uri="kay://entity/source/b")
-    v.proposals.dismiss(statement_uri=stmt.uri, evidence_uri="kay://entity/source/b")
-
-    assert v.proposals.proposed_evidence_for("kay://entity/source/a") == {stmt.uri}
-    assert v.proposals.proposed_evidence_for("kay://entity/source/b") == {stmt.uri}, "dismissed still counts as proposed"
-    assert v.proposals.proposed_evidence_for("kay://entity/source/never") == set()
-
-
-def test_dismissed_status_is_recorded_not_deleted(tmp_path: Path) -> None:
-    v = _vault(tmp_path)
-    _seed(v)
-    stmt = v.proposals.open_statements()[0]
-    _propose(v, stmt.uri)
-    v.proposals.dismiss(statement_uri=stmt.uri, evidence_uri="kay://entity/source/doc")
-    row = v.store._conn.execute("SELECT status FROM evidence_proposal WHERE statement_uri = ?", [stmt.uri]).fetchone()
-    assert row is not None and row[0] == DISMISSED
