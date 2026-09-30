@@ -278,7 +278,9 @@ class MemoryEntityStore:
     def read_attachment(self, ref: EntityURI, name: str | None) -> AttachmentBytes:
         located = self.describe_attachment(ref, name)
         _chosen, data = self._pick(ref, name)
-        return AttachmentBytes(**{**located.model_dump(), "size": len(data)}, data=data)
+        return AttachmentBytes(
+            name=located.name, media_type=located.media_type, uri=located.uri, filename=located.filename, size=len(data), data=data
+        )
 
     # --- internals --------------------------------------------------------
 

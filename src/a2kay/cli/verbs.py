@@ -185,6 +185,15 @@ def _sync_exit(result: Any) -> int:
 _SYNC_NEEDS_OWNER = frozenset({"conflict", "blocked", "auth"})
 
 
+def _exit_for(verb: tuple[str, str], result: Any) -> int:
+    """Non-zero when an owner command found something to fix, so scripts can act on it."""
+    if verb == ("admin", "sync"):
+        return _sync_exit(result)
+    if verb == ("admin", "verify_attachments"):
+        return 1 if getattr(result, "problems", None) else 0
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run one a2kay verb from the command line. See the module docstring for the grammar.
 
@@ -228,7 +237,7 @@ def main(argv: list[str] | None = None) -> int:
     except AppError as exc:
         return _render_error(exc)
     print(_render(result))
-    return _sync_exit(result) if (ns._slug, ns._leaf) == ("admin", "sync") else 0  # noqa: SLF001
+    return _exit_for((ns._slug, ns._leaf), result)  # noqa: SLF001
 
 
 if __name__ == "__main__":

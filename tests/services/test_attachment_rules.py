@@ -118,7 +118,7 @@ def test_attaching_identical_bytes_again_changes_nothing(store: EntityStore) -> 
 def test_identical_bytes_are_not_rewritten_on_disk(tmp_path: Path) -> None:
     vault, _memory = _stores(tmp_path)
     vault.attach(REF, data=PDF, name="deck.pdf")
-    note = tmp_path / "vault" / vault.get(REF).path
+    note = tmp_path / "vault" / str(vault.get(REF).path)
     stored = note.parent / "attachments" / "deck.pdf"
     stamps = (note.stat().st_mtime_ns, stored.stat().st_mtime_ns)
 
@@ -131,7 +131,7 @@ def test_identical_bytes_are_not_rewritten_on_disk(tmp_path: Path) -> None:
 def test_an_entry_without_a_hash_still_downloads(tmp_path: Path) -> None:
     vault, _memory = _stores(tmp_path)
     vault.attach(REF, data=PDF, name="deck.pdf")
-    note = tmp_path / "vault" / vault.get(REF).path
+    note = tmp_path / "vault" / str(vault.get(REF).path)
     doc = frontmatter_io.read(note)
     old = [{k: v for k, v in e.items() if k != "sha256"} for e in doc.frontmatter["attachments"]]
     frontmatter_io.write(note, doc.with_frontmatter({**doc.frontmatter, "attachments": old}))
@@ -145,7 +145,7 @@ def test_moving_a_leaf_entity_carries_its_attachments(tmp_path: Path) -> None:
     deck = entity_ref("artifact", "deck")
     vault.create("artifact", id_="deck", slug="deck", parent="project/136", set={"title": "Deck"})
     vault.attach(deck, data=PDF, name="deck.pdf")
-    old = tmp_path / "vault" / vault.get(deck).path
+    old = tmp_path / "vault" / str(vault.get(deck).path)
 
     vault.move(deck, new_parent="project/137")
 

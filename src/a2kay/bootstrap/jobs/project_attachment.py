@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from pathlib import Path
 
     from a2kay.jobsdk import JobCtx
 
@@ -43,11 +44,49 @@ __a2kay_job__ = {
 _SOURCE_ROLE = "source"
 
 
+def _source_attachment(frontmatter: dict[str, Any]) -> dict[str, object] | None:
+    entries: Sequence[object] = frontmatter.get("attachments") or []
+    for raw in entries:
+        if not isinstance(raw, dict):
+            continue
+        entry = cast("dict[str, object]", raw)
+        if entry.get("role") == _SOURCE_ROLE and entry.get("name"):
+            return entry
+    return None
+
+
+def _sha256(path: Path) -> str:
+    import hashlib  # noqa: PLC0415 — kept local to the sandboxed job
+
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        while chunk := handle.read(1024 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _source_file(entity_file: Path, frontmatter: dict[str, Any]) -> tuple[Path | None, str]:
+    """The source attachment's file, or why there is none to project."""
+    from a2kay.core.attachments import attachments_dir  # noqa: PLC0415 — kept local to the sandboxed job
+
+    source = _source_attachment(frontmatter)
+    if source is None:
+        return None, "no_source_attachment"
+    path = attachments_dir(entity_file) / str(source["name"])
+    if not path.is_file():
+        return None, "attachment_missing"
+    # The bytes on disk must be the ones recorded: an unfetched LFS pointer holds the
+    # attachment's name and none of its content (attachments-behind-a-blob-store D9).
+    recorded = source.get("sha256")
+    if isinstance(recorded, str) and _sha256(path) != recorded:
+        return None, "attachment_unverified"
+    return path, ""
+
+
 def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
     import os  # noqa: PLC0415 — kept local to the sandboxed job
     from pathlib import Path  # noqa: PLC0415
 
-    from a2kay.core.attachments import attachments_dir  # noqa: PLC0415
     from a2kay.services.projection import project, render_region, replace_region  # noqa: PLC0415
 
     vault_root = Path(os.environ.get("A2KAY_VAULT", "."))
@@ -56,16 +95,6 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
         # kay://entity/{type}/{id}
         tail = uri.rsplit("/", 2)
         return (tail[-2], tail[-1]) if len(tail) >= 2 else (None, None)
-
-    def _source_attachment_name(frontmatter: dict[str, Any]) -> str | None:
-        entries: Sequence[object] = frontmatter.get("attachments") or []
-        for raw in entries:
-            if not isinstance(raw, dict):
-                continue
-            entry = cast("dict[str, object]", raw)
-            if entry.get("role") == _SOURCE_ROLE and entry.get("name"):
-                return str(entry["name"])
-        return None
 
     def _project_one(uri: str) -> dict[str, Any]:
         type_, id_ = _uri_to_type_id(uri)
@@ -77,14 +106,10 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
         # job's own ctx.update would otherwise cause.
         if entity.frontmatter.get("projection_status") != "pending":
             return {"uri": uri, "projected": False, "reason": "not_pending"}
-        name = _source_attachment_name(entity.frontmatter)
-        if name is None:
-            ctx.update(type_=type_, id_=id_, frontmatter={"projection_status": "failed", "projection": {"reason": "no_source_attachment"}})
-            return {"uri": uri, "projected": False, "reason": "no_source_attachment"}
-        attachment_path = attachments_dir(vault_root / entity.path) / name
-        if not attachment_path.is_file():
-            ctx.update(type_=type_, id_=id_, frontmatter={"projection_status": "failed", "projection": {"reason": "attachment_missing"}})
-            return {"uri": uri, "projected": False, "reason": "attachment_missing"}
+        attachment_path, reason = _source_file(vault_root / entity.path, entity.frontmatter)
+        if attachment_path is None:
+            ctx.update(type_=type_, id_=id_, frontmatter={"projection_status": "failed", "projection": {"reason": reason}})
+            return {"uri": uri, "projected": False, "reason": reason}
 
         result = project(attachment_path)
         new_body = replace_region(entity.body or "", render_region(result))

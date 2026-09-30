@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 from a2kay.core.events import ChangeEventBus, ChangeOp, publish_change
 from a2kay.core.typed_errors import ValidationError
+from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import ref as entity_ref
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
@@ -26,6 +27,7 @@ from a2kay.services import link_names
 from a2kay.services.audit_middleware import audited
 from a2kay.services.evidence_proposals import EvidenceProposalStore
 from a2kay.services.feedback_store import FeedbackStore
+from a2kay.services.files import verify as attachment_verify
 from a2kay.services.files.export import copy_vault
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.history import GitHistory, History
@@ -39,6 +41,7 @@ from a2kay.services.jobs.trust import TrustStore
 from a2kay.services.reconciler import reconcile as run_reconcile
 from a2kay.services.validation import ValidationService
 from a2kay.wire.models import (
+    AttachmentVerifyReport,
     BaselineResult,
     DismissResult,
     ExportResult,
@@ -199,6 +202,27 @@ class AdminRouter(verb.Router):
         and run this again: it finishes the merge and unlocks the knowledge base.
         """
         return await self._sync().sync()
+
+    @verb.write(surfaces=_CLI)
+    @audited("admin.verify_attachments")
+    async def verify_attachments(self, *, backfill: bool = False) -> AttachmentVerifyReport:
+        """Check every attachment's bytes against its manifest entry (CLI-only).
+
+        Reports `missing`, `mismatch` (an unfetched LFS pointer too), `unhashed`,
+        `binary_as_text` and `unrecorded` files, and the bytes held in git LFS. Writes
+        nothing unless `backfill`, which records the hash of every `unhashed` entry whose
+        bytes are present, as one commit.
+        """
+        vault = self._layout.vault_root
+        found = await asyncio.to_thread(attachment_verify.check, vault, self._ontology.schemas)
+        backfilled = 0
+        if backfill and found.unhashed:
+            async with self._store.write():
+                for uri, entries in found.unhashed.items():
+                    self._store.save(parse_uri(uri), set={"attachments": entries})
+                    backfilled += sum(1 for p in found.problems if p.entity == uri and p.verdict == "unhashed")
+            found.problems = [p for p in found.problems if p.verdict != "unhashed"]
+        return AttachmentVerifyReport(ok=found.ok + backfilled, problems=found.problems, lfs_bytes=found.lfs_bytes, backfilled=backfilled)
 
     def _sync(self) -> HistorySync:
         return history_sync_for(self._layout, scope=self._write_scope, history=self._history, reindex=self.reconcile)
@@ -483,6 +507,7 @@ class AdminRouter(verb.Router):
         history_status,
         history_push,
         sync,
+        verify_attachments,
         instance_info,
         reindex,
         reconcile,

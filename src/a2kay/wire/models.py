@@ -316,6 +316,32 @@ class HistoryStatusResult(BaseModel):
     pending: PendingPaths
 
 
+class AttachmentProblem(BaseModel):
+    """One attachment whose bytes and manifest disagree (attachments-behind-a-blob-store D8).
+
+    ``verdict``: ``missing`` (no bytes), ``mismatch`` (bytes whose SHA-256 differs from the
+    recorded one, an unfetched LFS pointer included), ``unhashed`` (recorded before hashes
+    were), ``binary_as_text`` (text-named bytes holding a NUL), ``unrecorded`` (a file in
+    an attachment folder its manifest does not list).
+    """
+
+    entity: str
+    name: str
+    path: str
+    verdict: str
+
+
+class AttachmentVerifyReport(BaseModel):
+    """What ``admin.verify_attachments`` found: problems only, with how many were ``ok``,
+    the bytes held in git LFS (its storage only grows), and how many entries ``backfill``
+    recorded a hash for."""
+
+    ok: int = 0
+    problems: list[AttachmentProblem] = []
+    lfs_bytes: int = 0
+    backfilled: int = 0
+
+
 class HistorySyncResult(BaseModel):
     """What one sync did (server-owned-history D11, D12).
 

@@ -175,7 +175,7 @@ class GitHistory:
         if self.lfs_ready():
             return paths
         present = [p for p in paths if (self._vault / p).exists()]
-        owned = git.lfs_paths(self._vault, present) if present else set()
+        owned: set[str] = git.lfs_paths(self._vault, present) if present else set()
         for path in owned:
             if path not in self._state.lfs_skipped:
                 _log.warning("history: left %s uncommitted: git-lfs is missing", path)

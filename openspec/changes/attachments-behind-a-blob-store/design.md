@@ -213,8 +213,8 @@ stays.
 - The CLI exits non-zero on any entry that is not `ok`.
 - `backfill` records `sha256` for `unhashed` entries whose bytes are present, through the
   entity store, as one commit.
-- It is an operator verb, read-kind unless `backfill`. A read-only call never writes
-  (read-only-verbs).
+- It is a CLI-only operator verb, marked write because `backfill` writes; without it the
+  walk only reads.
 
 ### D9 — Projection checks the hash
 

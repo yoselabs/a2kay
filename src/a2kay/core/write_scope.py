@@ -29,7 +29,7 @@ from a2kay.core.typed_errors import ReadVerbWroteError
 from a2kay.core.write_guard import WriteGuard
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
+    from collections.abc import AsyncGenerator, Callable
 
 _log = logging.getLogger(__name__)
 
@@ -78,8 +78,8 @@ class WriteScope:
         Asked before a binary attachment is written, so its bytes are never left on disk
         with no way into history. A recorder that does not say allows them.
         """
-        check = getattr(self.history, "binaries_allowed", None)
-        return True if check is None else bool(check())
+        check: Callable[[], bool] | None = getattr(self.history, "binaries_allowed", None)
+        return True if check is None else check()
 
     @contextlib.asynccontextmanager
     async def __call__(self, *, label: str | None = None, principal: str | None = None) -> AsyncGenerator[None]:

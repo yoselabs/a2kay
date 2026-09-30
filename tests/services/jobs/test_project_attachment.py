@@ -13,6 +13,7 @@ model download. Every byte lands under ``tmp_path``.
 
 from __future__ import annotations
 
+import hashlib
 from typing import TYPE_CHECKING, Any, override
 
 from a2kay.bootstrap.jobs import project_attachment
@@ -170,3 +171,34 @@ def test_missing_source_attachment_marks_failed(tmp_path: Path, monkeypatch: Any
 
     assert result["results"][0]["reason"] == "no_source_attachment"
     assert ctx.updated[-1]["frontmatter"]["projection_status"] == "failed"
+
+
+# --- the source must be the bytes the manifest recorded (attachments-behind-a-blob-store D9) ---
+
+_HTML = b"<html><body><h1>Deck</h1><p>hello world</p></body></html>"
+
+
+def test_a_pointer_file_standing_in_for_the_source_is_not_projected(tmp_path: Path, monkeypatch: Any) -> None:
+    pointer = b"version https://git-lfs.github.com/spec/v1\noid sha256:" + b"a" * 64 + b"\nsize 58\n"
+    vault, _rel, read = _vault_with_artifact(tmp_path, "deck.html", pointer)
+    read.frontmatter["attachments"][0]["sha256"] = hashlib.sha256(_HTML).hexdigest()
+    monkeypatch.setenv("A2KAY_VAULT", str(vault))
+    ctx = _FakeCtx({"kay://entity/artifact/deck": read})
+
+    result = project_attachment.run(ctx, {"node_uri": "kay://entity/artifact/deck"})
+
+    assert result["results"][0] == {"uri": "kay://entity/artifact/deck", "projected": False, "reason": "attachment_unverified"}
+    update = ctx.updated[-1]
+    assert update["frontmatter"] == {"projection_status": "failed", "projection": {"reason": "attachment_unverified"}}
+    assert update.get("body") is None  # the managed region is untouched
+
+
+def test_matching_bytes_are_projected(tmp_path: Path, monkeypatch: Any) -> None:
+    vault, _rel, read = _vault_with_artifact(tmp_path, "deck.html", _HTML)
+    read.frontmatter["attachments"][0]["sha256"] = hashlib.sha256(_HTML).hexdigest()
+    monkeypatch.setenv("A2KAY_VAULT", str(vault))
+    ctx = _FakeCtx({"kay://entity/artifact/deck": read})
+
+    result = project_attachment.run(ctx, {"node_uri": "kay://entity/artifact/deck"})
+
+    assert result["results"][0]["status"] == "done"

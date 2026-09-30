@@ -28,13 +28,13 @@
 
 ## 5. Operator verb
 
-- [ ] 5.1 Tests: `verify_attachments` reports `ok`, `missing`, `mismatch` (a pointer file), `unhashed`, `binary_as_text`, `unrecorded` and the LFS byte total; writes nothing without `backfill`; `backfill` records `sha256` in one commit; CLI exits non-zero on a non-`ok` entry; read-only-verbs test covers it (`tests/routers/test_admin_verify_attachments.py`); verify they fail
-- [ ] 5.2 `routers/admin.py` `verify_attachments(backfill=False)` + report model in `wire/models.py`; verify 5.1 passes
+- [x] 5.1 Tests: `verify_attachments` reports `ok`, `missing`, `mismatch` (a pointer file), `unhashed`, `binary_as_text`, `unrecorded` and the LFS byte total; writes nothing without `backfill`; `backfill` records `sha256` in one commit; CLI exits non-zero on a non-`ok` entry (`tests/routers/test_admin_verify_attachments.py`); verify they fail
+- [x] 5.2 `routers/admin.py` `verify_attachments(backfill=False)` + report model in `wire/models.py`; verify 5.1 passes
 
 ## 6. Projection
 
-- [ ] 6.1 Test: a pointer-file source fails `attachment_unverified` with the region untouched; matching bytes project `done` (`tests/bootstrap/jobs/test_project_attachment_verified.py`); verify it fails
-- [ ] 6.2 `bootstrap/jobs/project_attachment.py` hashes the source when the entry has `sha256`; verify 6.1 passes
+- [x] 6.1 Test: a pointer-file source fails `attachment_unverified` with the region untouched; matching bytes project `done` (`tests/services/jobs/test_project_attachment.py`); verify it fails
+- [x] 6.2 `bootstrap/jobs/project_attachment.py` hashes the source when the entry has `sha256`; verify 6.1 passes
 
 ## 7. Close
 
