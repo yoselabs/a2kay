@@ -166,6 +166,15 @@ class VaultLockedError(A2KayError):
     kind: ClassVar[ErrorKind] = "policy"
 
 
+class LfsMissingError(A2KayError):
+    """git LFS is not available where the server commits, and the write would store a
+    binary attachment: committed without LFS its bytes would enter git as ordinary content
+    (attachments-behind-a-blob-store D5). ``details`` carry ``reason="lfs_missing"``.
+    Nothing was written; install git-lfs and retry."""
+
+    kind: ClassVar[ErrorKind] = "policy"
+
+
 class OwnerConflictError(A2KayError):
     """Another live process already owns this vault's writable derived state.
 

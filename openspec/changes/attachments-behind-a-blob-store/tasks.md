@@ -21,10 +21,10 @@
 
 ## 4. History and sync
 
-- [ ] 4.1 Tests over a throwaway repo with a `file://` remote (`tests/services/test_history_lfs.py`): a verb-attached `scan.png` is committed as a pointer and `data.json` raw; a moved entity's binary stays a pointer; a hand-dropped 5 MB PDF in an attachment folder is swept as a pointer (no `too_large`); push puts the bytes in a fresh clone; sync from another clone brings bytes, not pointers; a missing remote LFS object skips the merge with the tree unchanged and no lock; `lfs_missing`: the attach verb is refused, the sweep reports `lfs_missing`; a stale `.gitattributes` is reported, not rewritten; a clone holding pointers gets bytes on start; verify they fail
-- [ ] 4.2 `services/history.py`: `GitHistory.prepare_lfs()` at serve start via `lfs_setup`; health gains `lfs` and `attributes`; `record_dirty` and the sweep leave LFS paths out when LFS is missing and report them; the sweep's size cap skips LFS paths; verify the history cases of 4.1
-- [ ] 4.3 `services/history_sync.py`: `lfs_fetch` between fetch and merge (a failure is a remote failure); `lfs_push` before `push`; one lock around remote operations; verify the sync cases of 4.1 and the existing sync tests
-- [ ] 4.4 The entity store refuses a binary-named attach with `lfs_missing` (policy) when the vault is tracked and LFS is missing; wired in `app.py`; `lfs_missing` and `attachment_binary_as_text` added to the typed errors and preservation surface; verify 4.1
+- [x] 4.1 Tests over a throwaway repo with a `file://` remote (`tests/services/test_history_lfs.py`): a verb-attached `scan.png` is committed as a pointer and `data.json` raw; a moved entity's binary stays a pointer; a hand-dropped 5 MB PDF in an attachment folder is swept as a pointer (no `too_large`); push puts the bytes in a fresh clone; sync from another clone brings bytes, not pointers; a missing remote LFS object skips the merge with the tree unchanged and no lock; `lfs_missing`: the attach verb is refused, the sweep reports `lfs_missing`; a stale `.gitattributes` is reported, not rewritten; a clone holding pointers gets bytes on start; verify they fail
+- [x] 4.2 `services/history.py`: `GitHistory.prepare_lfs()` at serve start via `lfs_setup`; health gains `lfs` and `attributes`; `record_dirty` and the sweep leave LFS paths out when LFS is missing and report them; the sweep's size cap skips LFS paths; verify the history cases of 4.1
+- [x] 4.3 `services/history_sync.py`: `lfs_fetch` between fetch and merge (a failure is a remote failure); `lfs_push` before `push`; one lock around remote operations; verify the sync cases of 4.1 and the existing sync tests
+- [x] 4.4 The entity store refuses a binary-named attach with `lfs_missing` (policy) when the vault is tracked and LFS is missing; wired in `app.py`; `lfs_missing` and `attachment_binary_as_text` added to the typed errors and preservation surface; verify 4.1
 
 ## 5. Operator verb
 

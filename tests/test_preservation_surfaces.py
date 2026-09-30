@@ -85,6 +85,7 @@ _FROZEN_ERROR_KINDS = {
     "GitError": "infra",
     "JobError": "infra",
     "LLMError": "infra",
+    "LfsMissingError": "policy",
     "NoAttachmentError": "input",
     "NoProviderError": "input",
     "NotAVaultError": "input",

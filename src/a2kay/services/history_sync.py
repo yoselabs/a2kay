@@ -31,6 +31,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import threading
 import time
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
@@ -118,6 +119,8 @@ ALERT_TEXT = {
     "offline>24h": "History: not pushed for over a day — the remote is unreachable",
     "degraded": "History: commits are failing — see the logs",
     "refused": "History: files that look like secrets were kept out of history",
+    "lfs_missing": "History: git-lfs is not installed — binary attachments are refused and left uncommitted; install git-lfs",
+    "attributes_stale": "History: the vault's .gitattributes is out of date — run `a2kay init` in the vault",
 }
 
 
@@ -297,6 +300,23 @@ class _Memory:
     next_attempt: datetime | None = None
 
 
+_REMOTE_LOCKS: dict[Path, threading.Lock] = {}
+_REMOTE_LOCKS_GUARD = threading.Lock()
+
+
+def _remote_lock(vault: Path) -> threading.Lock:
+    """One lock per vault around every remote operation: a long LFS upload must not run
+    beside a fetch and merge (D6)."""
+    with _REMOTE_LOCKS_GUARD:
+        return _REMOTE_LOCKS.setdefault(vault.resolve(), threading.Lock())
+
+
+def _split_upstream(upstream: str | None) -> tuple[str, str | None]:
+    """``origin/main`` → ``("origin", "main")``; no upstream reads as ``origin``."""
+    remote, _, branch = (upstream or "origin/").partition("/")
+    return remote, branch or None
+
+
 class HistorySync:
     """Keeps one vault's history in step with its upstream."""
 
@@ -365,12 +385,10 @@ class HistorySync:
                 # A hand edit the watcher has not batched yet would otherwise be overwritten
                 # or merged unrecorded (D33).
                 await asyncio.to_thread(self._history.record_dirty, EXTERNAL_EDIT, principal="fs", select=edited_by_hand)
-                remote = (git.upstream(self.vault) or "origin/").split("/", 1)[0]
                 try:
-                    await asyncio.to_thread(git.fetch, self.vault, remote, timeout=fetch_timeout)
+                    outcome = await asyncio.to_thread(self._fetch_and_merge, fetch_timeout)
                 except git.RemoteError as exc:
                     return self._done(self._failed(exc))
-                outcome = await asyncio.to_thread(self._merge)
         if outcome.state == "conflict":
             return self._done(self._set("conflict", conflicted=outcome.conflicted, merge="conflict"))
         if outcome.state == "blocked":
@@ -390,7 +408,12 @@ class HistorySync:
         if ahead == 0:
             return self._set("ok", unpushed=0)
         try:
-            git.push(self.vault)
+            with _remote_lock(self.vault):
+                if self._history.lfs_ready():
+                    # No LFS hook is installed: the objects go up here, before the ref (D6).
+                    remote, _branch = _split_upstream(git.upstream(self.vault))
+                    git.lfs_push(self.vault, remote, "HEAD")
+                git.push(self.vault)
         except git.RemoteError as exc:
             return self._failed(exc)
         self._m.offline_since = None
@@ -399,6 +422,27 @@ class HistorySync:
         return self._set("ok", unpushed=0)
 
     # --- internals ----------------------------------------------------------------
+
+    def _fetch_and_merge(self, fetch_timeout: float) -> git.MergeResult:
+        """Fetch, download the LFS objects the remote branch needs, merge, fill pointers.
+
+        The LFS download comes before the merge so git's checkout never downloads: a
+        download failing inside a checkout makes git restore the tree, and that restore can
+        fail too, leaving a dirty tree the conflict lock cannot see (D6). A failed download
+        raises ``RemoteError`` like a failed fetch, and nothing is merged.
+        """
+        with _remote_lock(self.vault):
+            upstream = git.upstream(self.vault)
+            remote, _branch = _split_upstream(upstream)
+            git.fetch(self.vault, remote, timeout=fetch_timeout)
+            lfs = upstream is not None and self._history.lfs_ready()
+            if lfs:
+                git.lfs_fetch(self.vault, remote, upstream, timeout=fetch_timeout)
+            outcome = self._merge()
+            if lfs and outcome.state not in ("conflict", "blocked"):
+                # A clone made before LFS was configured holds pointer files; fill them.
+                git.lfs_checkout(self.vault)
+            return outcome
 
     def _merge(self) -> git.MergeResult:
         upstream = git.upstream(self.vault)
@@ -469,6 +513,10 @@ class HistorySync:
             alerts.append("degraded")
         if health is not None and health.refused:
             alerts.append("refused")
+        if health is not None and health.lfs_missing:
+            alerts.append("lfs_missing")
+        if health is not None and health.attributes_stale:
+            alerts.append("attributes_stale")
         return tuple(alerts)
 
     def _done(self, status: HistoryStatus) -> HistorySyncResult:

@@ -102,23 +102,26 @@ writes mid-merge. It SHALL NEVER rebase and SHALL NEVER force-push. When `histor
 
 ### Requirement: The server makes git LFS work in the vault repository
 
-At `serve` start, when the vault is a git repository, the server SHALL:
+Before its first commit in a process, and at `serve` start, when the vault is a git
+repository, the server SHALL:
 - check that git LFS is available;
 - write the LFS filter into the repository's local git config, with the filter marked
   required, so that a broken LFS fails staging instead of storing raw bytes;
-- install no git hooks;
-- replace any LFS pointer file in the working tree with its bytes when they are available.
+- install no git hooks.
 
-When git LFS is not available, the history status SHALL report it (`lfs: missing`), a write
-that would store a binary attachment SHALL be refused (entity-attachments), and the watcher,
-the sweep and boot recovery SHALL leave paths the LFS filter owns uncommitted and report them.
-When `.gitattributes` lacks the current a2kay region, the history status SHALL report it
-(`attributes: stale`) and the server SHALL NOT rewrite it; `a2kay init` does.
+Each sync SHALL replace LFS pointer files in the working tree with their bytes once the
+objects are downloaded, so a clone made before LFS was configured shows real files.
 
-#### Scenario: A fresh clone shows bytes after the first start
+When git LFS is not available, the history status SHALL carry the alert `lfs_missing`, a
+write that would store a binary attachment SHALL be refused (entity-attachments), and the
+watcher, the sweep and boot recovery SHALL leave paths the LFS filter owns uncommitted and
+report them. When `.gitattributes` lacks the current a2kay region, the history status SHALL
+carry the alert `attributes_stale` and the server SHALL NOT rewrite it; `a2kay init` does.
+
+#### Scenario: A fresh clone shows bytes after its first sync
 
 - **GIVEN** a clone of the vault made without an LFS filter, holding pointer files
-- **WHEN** `a2kay serve` starts
+- **WHEN** the server syncs it
 - **THEN** the attachment files hold their real bytes
 
 #### Scenario: Without LFS nothing binary is committed
@@ -130,6 +133,6 @@ When `.gitattributes` lacks the current a2kay region, the history status SHALL r
 #### Scenario: A stale attributes region is reported, not rewritten
 
 - **GIVEN** a vault whose `.gitattributes` still carries only `raw/** binary`
-- **WHEN** `a2kay serve` starts
-- **THEN** the history status reports `attributes: stale`
+- **WHEN** the history status is next written
+- **THEN** the history status carries the alert `attributes_stale`
 - **AND** `.gitattributes` is unchanged

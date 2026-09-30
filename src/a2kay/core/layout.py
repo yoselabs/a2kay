@@ -294,15 +294,21 @@ class VaultLayout:
         The server reports a stale region and never rewrites it: only ``a2kay init``
         writes into the vault (init-only-vaults).
         """
-        if not self.gitattributes_path.exists():
-            return False
-        current = self.gitattributes_path.read_text(encoding="utf-8")
-        return _with_region(current, _GITATTRIBUTES_REGION, drop=_LEGACY_GITATTRIBUTES) == current
+        return gitattributes_current(self.vault_root)
 
     def ensure_derived(self) -> None:
         """Create the machine-local derived-data dirs (outside the vault)."""
         self.derived_root.mkdir(parents=True, exist_ok=True)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
+
+
+def gitattributes_current(vault_root: Path) -> bool:
+    """True when the vault's ``.gitattributes`` already holds the current a2kay region."""
+    path = vault_root / ".gitattributes"
+    if not path.exists():
+        return False
+    current = path.read_text(encoding="utf-8")
+    return _with_region(current, _GITATTRIBUTES_REGION, drop=_LEGACY_GITATTRIBUTES) == current
 
 
 def _with_region(current: str, region: str, *, drop: str = "") -> str:
@@ -320,4 +326,4 @@ def _write_region(path: Path, region: str, *, drop: str = "") -> bool:
     return True
 
 
-__all__ = ["VaultLayout"]
+__all__ = ["VaultLayout", "gitattributes_current"]

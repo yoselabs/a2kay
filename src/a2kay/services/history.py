@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Protocol
 import git_porcelain as git
 
 from a2kay.core import vault_paths
+from a2kay.core.layout import gitattributes_current
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -71,6 +72,12 @@ class HistoryHealth:
     attempts: int = 0
     last_error: str | None = None
     refused: tuple[str, ...] = ()
+    #: git-lfs is not available: binary attachments are refused and left uncommitted.
+    lfs_missing: bool = False
+    #: Paths left uncommitted because only LFS may commit them and it is missing.
+    lfs_skipped: tuple[str, ...] = ()
+    #: `.gitattributes` lacks the current a2kay region; `a2kay init` refreshes it.
+    attributes_stale: bool = False
 
 
 @dataclass(frozen=True)
@@ -99,6 +106,10 @@ class History(Protocol):
 
     def health(self) -> HistoryHealth: ...
 
+    def lfs_ready(self) -> bool: ...
+
+    def binaries_allowed(self) -> bool: ...
+
 
 @dataclass
 class _State:
@@ -106,6 +117,7 @@ class _State:
     attempts: int = 0
     last_error: str | None = None
     refused: dict[str, None] = field(default_factory=dict)
+    lfs_skipped: dict[str, None] = field(default_factory=dict)
 
 
 class GitHistory:
@@ -116,6 +128,8 @@ class GitHistory:
         self._retries = retries
         self._delay = retry_delay
         self._state = _State()
+        # None until the first commit asks; then whether git LFS is configured in the vault.
+        self._lfs: bool | None = None
         # Commits run off the event loop (asyncio.to_thread); the watcher and the sweep
         # may run beside a verb's commit, and git's own index lock would refuse one of them.
         self._lock = threading.Lock()
@@ -126,6 +140,47 @@ class GitHistory:
 
     def _tracked(self) -> bool:
         return git.is_repo(self._vault)
+
+    # --- git LFS (attachments-behind-a-blob-store D5) -------------------------------
+
+    def lfs_ready(self) -> bool:
+        """True when LFS is configured in the vault's repository; configures it on first ask.
+
+        Every commit asks first, so the filter is in place before any binary is staged: a
+        ``filter=lfs`` attribute alone, with no filter configured, commits raw bytes. A
+        failure to configure is not cached, so the next commit retries.
+        """
+        if self._lfs is None and self._tracked():
+            try:
+                self._lfs = git.lfs_setup(self._vault)
+            except git.GitError as exc:
+                _log.warning("history: could not configure git LFS: %s", exc)
+                return False
+            if self._lfs:
+                self._state.lfs_skipped.clear()
+            else:
+                _log.error("history: git-lfs is not installed; binary attachments are refused and not committed")
+        return bool(self._lfs)
+
+    def reset_lfs(self) -> None:
+        """Forget what is known about LFS; the next commit checks again."""
+        self._lfs = None
+
+    def binaries_allowed(self) -> bool:
+        """False when a binary attachment written now could not be committed through LFS."""
+        return not self._tracked() or self.lfs_ready()
+
+    def _hold_back_lfs(self, paths: list[str]) -> list[str]:
+        """``paths`` minus those only LFS may commit, when LFS is not ready (never raw)."""
+        if self.lfs_ready():
+            return paths
+        present = [p for p in paths if (self._vault / p).exists()]
+        owned = git.lfs_paths(self._vault, present) if present else set()
+        for path in owned:
+            if path not in self._state.lfs_skipped:
+                _log.warning("history: left %s uncommitted: git-lfs is missing", path)
+            self._state.lfs_skipped[path] = None
+        return [p for p in paths if p not in owned]
 
     def record(self, change: Change) -> str | None:
         """Commit exactly ``change.paths`` (minus refused ones). None when nothing changed,
@@ -182,6 +237,14 @@ class GitHistory:
     def _commit(self, paths: list[str], label: str, principal: str, trailers: Iterable[tuple[str, str]]) -> str | None:
         last: git.GitError | None = None
         with self._lock:
+            try:
+                paths = self._hold_back_lfs(paths)
+            except git.GitError as exc:
+                self._state.degraded = True
+                self._state.last_error = str(exc)
+                return None
+            if not paths:
+                return None
             if _merging(self._vault):
                 # A merge of the remote conflicted and locks the knowledge base; a commit now
                 # would conclude that merge with markers in it (D34). The sync that finishes
@@ -224,6 +287,9 @@ class GitHistory:
             attempts=self._state.attempts,
             last_error=self._state.last_error,
             refused=tuple(self._state.refused),
+            lfs_missing=self._lfs is False,
+            lfs_skipped=tuple(self._state.lfs_skipped),
+            attributes_stale=self._tracked() and not gitattributes_current(self._vault),
         )
 
 
@@ -301,7 +367,8 @@ async def sweep_workspace(scope: WriteScope, history: History, *, vault: Path | 
             size = (root / entry.path).stat().st_size
         except OSError:
             return True
-        if size > cap:
+        # Only a pointer enters git for a path LFS owns: the cap is about repository size.
+        if size > cap and not (history.lfs_ready() and git.lfs_paths(root, [entry.path])):
             too_large.append(entry.path)
             return False
         return True
@@ -336,6 +403,12 @@ class NullHistory:
 
     def health(self) -> HistoryHealth:
         return HistoryHealth(tracked=False)
+
+    def lfs_ready(self) -> bool:
+        return False
+
+    def binaries_allowed(self) -> bool:
+        return True
 
 
 __all__ = [

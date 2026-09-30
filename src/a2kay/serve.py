@@ -167,6 +167,9 @@ def build_serve_server(
                 internal_url = await stack.enter_async_context(_serve_internal_spoke(c))
             # History first (server-owned-history D8): whatever a crash or a stopped server
             # left dirty is committed before any service or verb writes again.
+            # LFS is configured in the vault's repository before anything commits, so no
+            # binary is ever staged raw; a missing git-lfs is reported from the start.
+            await asyncio.to_thread(c.history.lfs_ready)
             await recover_at_boot(c.write_scope, c.history)
             ctx = SimpleNamespace(internal_url=internal_url, transport=transport)
             # Each service factory returns ``async def service(ctx)``, and now says so:

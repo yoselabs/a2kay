@@ -13,9 +13,10 @@ import shutil
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core import frontmatter_io, version
+from a2kay.core.attachments import is_text_name
 from a2kay.core.document import Document
 from a2kay.core.entity import Entity
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import LfsMissingError, ValidationError
 from a2kay.core.uri import ref as entity_ref
 from a2kay.core.write_scope import WriteScope
 from a2kay.services.entity_store import AttachmentBytes, AttachmentRef, CreateOutcome, MoveOutcome, SaveOutcome
@@ -239,6 +240,10 @@ class VaultEntityStore:
         is_container = schema.placement.is_container
         old_descendants = [self._placement.rel(p) for p in sorted(old_path.parent.rglob("*.md"))] if is_container else []
         self._placement.relocate(schema, old_path, new_path)
+        if not is_container:
+            # A leaf's attachments sit in a sibling folder named after it; they travel too,
+            # or the manifest would name files left behind at the old place.
+            self._move_leaf_attachments(old_path, new_path, entity=str(ref))
         self._rewrite_declared_type(new_path)
         new_rel = self._placement.rel(new_path)
         if is_container:
@@ -258,6 +263,14 @@ class VaultEntityStore:
             moved=moved,
             removed=removed,
         )
+
+    def _move_leaf_attachments(self, old_path: Path, new_path: Path, *, entity: str) -> None:
+        old_dir, new_dir = self._attachments.dir_for(old_path), self._attachments.dir_for(new_path)
+        if old_dir == new_dir or not old_dir.is_dir():
+            return
+        new_dir.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(old_dir, new_dir)
+        WriteScope.touched(self._placement.rel(old_dir), self._placement.rel(new_dir), entity=entity)
 
     def remove(self, ref: EntityURI, *, if_version: str | None = None, force: bool = False) -> None:
         """Delete an entity: its note and attachments directory leave the disk, and the
@@ -324,6 +337,9 @@ class VaultEntityStore:
         doc = frontmatter_io.read(path)
         existing = doc.frontmatter.get("attachments")
         entry = rules.prepare(existing, data=data, name=name, media_type=media_type, role=role)
+        if not is_text_name(entry.name) and not self._scope.binaries_allowed():
+            msg = f"lfs_missing: {entry.name!r} is binary and git-lfs is not installed where the server commits; install git-lfs and retry"
+            raise LfsMissingError(msg, details={"reason": "lfs_missing", "name": entry.name})
         if self._attachments.store(path, entry, data):
             WriteScope.touched(self._placement.rel(self._attachments.dir_for(path) / entry.name), entity=str(ref))
         if rules.recorded(existing, entry.name) == entry.model_dump():

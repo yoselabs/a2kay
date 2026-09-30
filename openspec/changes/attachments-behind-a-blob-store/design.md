@@ -139,22 +139,25 @@ Why: macOS APFS treats two such names as one file, while git and Linux treat the
 
 ### D5 — The server makes LFS work in the vault repository
 
-At server start, when the vault is a git repository, `GitHistory` calls `git-porcelain`'s
-`lfs_setup(repo)`. That function:
-1. Checks `git lfs version`. If it fails, history health reports `lfs` = `missing`.
+Before its first commit in a process, and at serve start, `GitHistory.lfs_ready()` calls
+`git-porcelain`'s `lfs_setup(repo)`. That function:
+1. Checks `git lfs version`. If it fails, history health reports `lfs_missing`, and the
+   status carries the alert `lfs_missing`.
 2. Writes the filter into the repository's local config:
    - `filter.lfs.process = git-lfs filter-process`;
    - `filter.lfs.clean` and `filter.lfs.smudge`;
    - `filter.lfs.required = true`, so a broken LFS fails `git add` instead of storing raw
      bytes.
 
-   No LFS hooks are installed, and none are relied on.
-3. Runs `git lfs checkout`. A clone made before the filter existed holds pointer files where
-   the bytes should be; this replaces them.
+   No LFS hooks are installed, and none are relied on. It touches no working-tree file.
 
-It also checks whether `.gitattributes` holds the current managed block. If not, it reports
-`attributes` = `stale`. Only `a2kay init` writes the block (init-only-vaults), so the server
-reports and does not rewrite.
+Pointer files are filled by the sync: after downloading the objects (D6) it runs `git lfs
+checkout`. A clone made before the filter existed holds pointers where the bytes should be,
+and its first sync replaces them.
+
+History health also reports `attributes_stale` when `.gitattributes` lacks the current
+managed region. Only `a2kay init` writes the region (init-only-vaults), so the server reports
+and does not rewrite.
 
 When LFS is missing:
 - A verb that would store a binary-named attachment in a git-tracked vault is refused with
@@ -232,7 +235,8 @@ committed; text as git content, binary through LFS.
 
 The shelf package gains:
 - `lfs_available() -> bool`;
-- `lfs_setup(repo) -> LfsSetup`;
+- `lfs_setup(repo) -> bool`;
+- `lfs_checkout(repo)`;
 - `lfs_push(repo, remote, ref)`;
 - `lfs_fetch(repo, remote, ref)`;
 - `lfs_paths(repo, paths) -> set[str]`, via `git check-attr filter`.
@@ -258,8 +262,8 @@ a2kay pins a new tag.
   `mismatch`.
 - [UTF-16 text is refused under a text name] → attach under another extension.
 - [`git-lfs` missing on a machine] → binary writes refused, history degraded, nothing raw.
-- [A new clone before the first server start shows pointers in Obsidian] → `lfs_setup` runs
-  `git lfs checkout` at start; verify reports `mismatch` until then.
+- [A new clone shows pointers in Obsidian until its first sync] → the sync fills them; verify
+  reports `mismatch` until then.
 - [`**/attachments/**` catches an owner folder of that name] → its files go to LFS, which is
   safe.
 - [The existing raw binaries in the new vault's history] → the Migration Plan.

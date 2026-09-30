@@ -137,3 +137,17 @@ def test_an_entry_without_a_hash_still_downloads(tmp_path: Path) -> None:
     frontmatter_io.write(note, doc.with_frontmatter({**doc.frontmatter, "attachments": old}))
 
     assert vault.read_attachment(REF, "deck.pdf").data == PDF
+
+
+def test_moving_a_leaf_entity_carries_its_attachments(tmp_path: Path) -> None:
+    vault, _memory = _stores(tmp_path)
+    vault.create("project", id_="137", slug="fabrikam", set={"title": "Fabrikam"})
+    deck = entity_ref("artifact", "deck")
+    vault.create("artifact", id_="deck", slug="deck", parent="project/136", set={"title": "Deck"})
+    vault.attach(deck, data=PDF, name="deck.pdf")
+    old = tmp_path / "vault" / vault.get(deck).path
+
+    vault.move(deck, new_parent="project/137")
+
+    assert not old.with_suffix(".attachments").exists()
+    assert vault.read_attachment(deck, "deck.pdf").data == PDF

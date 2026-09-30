@@ -72,6 +72,15 @@ class WriteScope:
         self.guard = guard or WriteGuard()
         self.history = history
 
+    def binaries_allowed(self) -> bool:
+        """False when history could not commit a binary file now (git LFS is missing).
+
+        Asked before a binary attachment is written, so its bytes are never left on disk
+        with no way into history. A recorder that does not say allows them.
+        """
+        check = getattr(self.history, "binaries_allowed", None)
+        return True if check is None else bool(check())
+
     @contextlib.asynccontextmanager
     async def __call__(self, *, label: str | None = None, principal: str | None = None) -> AsyncGenerator[None]:
         """Enter the scope. ``label``/``principal`` name a commit no verb call names — the
