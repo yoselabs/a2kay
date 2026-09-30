@@ -44,7 +44,8 @@ and Docker's first start — all bead a2kay-fef. Keeping derived caches unchange
 - **D5 — "never changes anything" means the vault.** Derived state outside the vault — the
   DuckDB indexes, the conversion cache, the token file — is rebuildable cache. Opening a
   vault still catches the index up with files changed while it was closed, and a first
-  search may build its index. None of that is in history or visible to the owner.
+  search may build its index. None of that is in history or visible to the owner. Confirmed by the
+  owner 2026-09-30.
 - **D6 — commands that open no vault are unchanged:** `token`, `snippet`, `status`,
   `owner-login-item`. `--help` of the verb CLI needs the routers, so outside a vault it
   refuses like any verb.
