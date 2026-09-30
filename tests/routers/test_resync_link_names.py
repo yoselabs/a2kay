@@ -61,30 +61,6 @@ def test_resync_leaves_anchor_untouched(tmp_path: Path) -> None:
     assert "project/199" in body  # anchor preserved
 
 
-def test_validate_vault_reports_id_mismatch(tmp_path: Path) -> None:
-    admin, _, graph_router, layout = _setup(tmp_path)
-    # A file whose frontmatter id (152) disagrees with its path-captured id (153).
-    proj = layout.vault_root / "Projects" / "153-x" / "README.md"
-    proj.parent.mkdir(parents=True, exist_ok=True)
-    proj.write_text("---\nid: '152'\ntype: project\ntitle: X\n---\n", encoding="utf-8")
-    run(admin.reindex())
-
-    report = run(graph_router.validate_vault())
-    id_findings = [f for f in report.schema_findings if f.check == "id_mismatch"]
-    assert len(id_findings) == 1
-    assert "152" in id_findings[0].reason
-    assert "153" in id_findings[0].reason
-    assert id_findings[0].severity == "warn"
-
-
-def test_validate_vault_no_mismatch_when_ids_agree(tmp_path: Path) -> None:
-    admin, entity, graph_router, _ = _setup(tmp_path)
-    run(entity.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    run(admin.reindex())
-    report = run(graph_router.validate_vault())
-    assert [f for f in report.schema_findings if f.check == "id_mismatch"] == []
-
-
 def test_resync_leaves_a_code_span_example_alone(tmp_path: Path) -> None:
     # A [[anchor|name]] inside `code` or a fence is documentation of the syntax, not a link.
     admin, entity, _, layout = _setup(tmp_path)

@@ -119,7 +119,7 @@ def canonical_id(raw: object) -> str:
     (``id: 85``) are therefore the **same** identity, and both ``[[85]]`` and
     ``[[085]]`` resolve to it. A non-numeric id — a slug (``"morgan"``) or a
     letter-prefixed id (``"P095"``) — is returned exact: a letter-bearing id is a
-    distinct, non-standard identity, surfaced by ``id_mismatches`` rather than
+    distinct, non-standard identity, kept distinct rather than
     silently equated to a bare number.
     """
     s = str(raw).strip()

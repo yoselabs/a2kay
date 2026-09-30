@@ -86,8 +86,9 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "broken_ref": "warn",
     "schema_drift": "warn",
     "frontmatter_parse": "block",  # always block, per spec
-    "id_mismatch": "warn",  # path vs frontmatter id disagreement (ADR 0026); ratchet posture
-    "type_mismatch": "warn",  # path vs frontmatter type disagreement (okf-type-rename); mirrors id_mismatch
+    "id_written_twice": "warn",  # a frontmatter id beside a name that carries one (ADR 0036); ratchet posture
+    "unplaced_file": "warn",  # a file declaring a kind whose name fits none of its patterns (ADR 0036)
+    "type_mismatch": "warn",  # path vs frontmatter type disagreement (okf-type-rename)
     "duplicate_position": "warn",  # two files share a {n} in one folder (ADR 0036): a naming problem, never a block
     "schema_shape_mismatch": "warn",  # declared shape ≠ file_pattern's implied shape (D-2); authoring error
     # A link field is the ontology saying "this is an edge" (ADR 0038). A bare value is

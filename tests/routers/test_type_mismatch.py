@@ -1,9 +1,9 @@
 """OKF ``type_mismatch`` consistency check (okf-type-rename, validation-service delta).
 
-Mirrors ``id_mismatch``: when an entity's frontmatter ``type:`` disagrees with its
+Like ``id_written_twice``: when an entity's frontmatter ``type:`` disagrees with its
 path-inferred type, ``validate_vault`` raises a ``type_mismatch`` finding (path
 wins). An absent ``type:`` is not an error (the path is authoritative); an agreeing
-``type:`` is silent. Default severity matches ``id_mismatch`` (warn).
+``type:`` is silent. Default severity is warn.
 
 The check reads the INDEX, not the file (a2kay-641.7): the declared ``type:`` is recorded
 as ``node.declared_type`` when the file is indexed. So an out-of-band edit is reported
@@ -120,5 +120,5 @@ def test_the_check_opens_no_file(tmp_path: Path) -> None:
     assert len(_type_mismatches(run(graph.validate_vault()))) == 1
 
 
-def test_type_mismatch_default_severity_matches_id_mismatch() -> None:
-    assert DEFAULT_SEVERITY["type_mismatch"] == DEFAULT_SEVERITY["id_mismatch"]
+def test_type_mismatch_default_severity_is_warn() -> None:
+    assert DEFAULT_SEVERITY["type_mismatch"] == "warn"

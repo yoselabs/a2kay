@@ -164,7 +164,7 @@ Code: the `backlinks` verb.
 ## Validation
 
 ### Check
-The **identifier of a validation rule** (e.g. `id_mismatch`, `type_mismatch`,
+The **identifier of a validation rule** (e.g. `id_written_twice`, `type_mismatch`,
 `composition_unknown_type`). Canonical: **check**. Code: `CheckName`, the `check` field.
 
 ### Finding

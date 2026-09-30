@@ -16,12 +16,14 @@ from page_tsv import Page
 from pydantic import Field
 
 from a2kay.core import uri as kay_uri
+from a2kay.core.uri import canonical_id
 from a2kay.routers import _base as verb
 from a2kay.services.audit_middleware import audited
 from a2kay.services.evidence_proposals import STATEMENT_KIND, EvidenceProposalStore
 from a2kay.services.files.dropped import DROPPED_KIND, UNLINKED, unlinked_drops
 from a2kay.services.files.identity import position_clashes
-from a2kay.services.graph_indexer import id_mismatches, type_mismatches
+from a2kay.services.files.walk import unplaced
+from a2kay.services.graph_indexer import ids_written_twice, type_mismatches
 from a2kay.services.graph_store import CONTAINED_IN
 from a2kay.services.jobs.manifest import discover as discover_jobs
 from a2kay.services.jobs.manifest import missing_kinds
@@ -232,21 +234,33 @@ class GraphRouter(verb.Router):
         rows = [BrokenRefRow(source_uri=e.source_uri, link_text=e.text, reason="not_found") for e in broken]
         findings = self._validation.schema_consistency_findings()
         finding_rows = [SchemaFindingRow(type=f.type_, check=f.check, reason=f.reason, severity="warn") for f in findings]
-        # Folder↔frontmatter id mismatches (ADR 0032): the folder/path id is
-        # authoritative, so a disagreeing frontmatter id is flagged for cleanup.
-        # Severity honors per-type overrides.
-        for node, fm_id, path_id in id_mismatches(self._graph.all_nodes(), self._validation.schema_for):
+        # An id written twice (ADR 0036): the name carries it, so a frontmatter copy is
+        # flagged for removal, agreeing or not. The name wins (ADR 0032).
+        for node, fm_id, path_id in ids_written_twice(self._graph.all_nodes(), self._validation.schema_for):
+            disagree = "; they disagree" if canonical_id(fm_id) != canonical_id(path_id) else ""
             finding_rows.append(
                 SchemaFindingRow(
                     type=node.type,
-                    check="id_mismatch",
-                    reason=f"{node.uri}: frontmatter_id={fm_id} folder_id={path_id} (folder wins)",
-                    severity=self._validation.severity_for("id_mismatch", node.type),
+                    check="id_written_twice",
+                    reason=f"{node.uri}: frontmatter_id={fm_id} name_id={path_id}{disagree} (the name wins)",
+                    severity=self._validation.severity_for("id_written_twice", node.type),
+                ),
+            )
+        # A file that declares a kind but whose name fits none of that kind's patterns
+        # is not an entity at all (ADR 0036). Without this it drops out silently.
+        placed = {n.path for n in self._graph.all_nodes() if n.path}
+        for rel, type_, pattern in unplaced(self._vault, self._validation.schemas(), placed) if self._vault is not None else ():
+            finding_rows.append(
+                SchemaFindingRow(
+                    type=type_,
+                    check="unplaced_file",
+                    reason=f"{rel}: declares type {type_} but its name fits no {type_} pattern ({pattern})",
+                    severity=self._validation.severity_for("unplaced_file", type_),
                 ),
             )
         # Declared-``type:``↔path-inferred type disagreements (okf-type-rename): the
         # path is authoritative, so a disagreeing frontmatter ``type`` is flagged for
-        # cleanup (path wins). Absent ``type:`` is never a mismatch. Mirrors id_mismatch.
+        # cleanup (path wins). Absent ``type:`` is never a mismatch.
         for node, fm_type, path_type in type_mismatches(self._graph.all_nodes(), self._validation.schemas()):
             finding_rows.append(
                 SchemaFindingRow(

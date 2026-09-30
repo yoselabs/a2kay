@@ -77,6 +77,27 @@ def read_entity(vault: Path, rel: str, schemas: Mapping[str, EntityType]) -> Ent
     return None if doc is None else entity_of(rel, doc, schemas)
 
 
+def unplaced(vault: Path, schemas: Mapping[str, EntityType], placed: Collection[str]) -> list[tuple[str, str, str]]:
+    """Files that declare a file-stored kind but that no pattern of it places.
+
+    As ``(path, type, pattern)``. ``placed`` holds the paths already known to be
+    entities, so only the rest are opened. A file whose name fits no pattern of its
+    declared kind is not an entity, and without this it would drop out silently
+    (ADR 0036).
+    """
+    out: list[tuple[str, str, str]] = []
+    for path in iter_indexable(vault):
+        rel = path.relative_to(vault).as_posix()
+        if rel in placed:
+            continue
+        doc = read_document(vault, rel)
+        declared = doc.frontmatter.get("type") if doc is not None else None
+        schema = schemas.get(declared) if isinstance(declared, str) else None
+        if schema is not None and schema.file_pattern:
+            out.append((rel, schema.name, schema.file_pattern))
+    return out
+
+
 def iter_entities(vault: Path, schemas: Mapping[str, EntityType], paths: Collection[str] | None = None) -> Iterator[Entity]:
     """Every entity the vault holds (or only those at ``paths``), skipping what is not one."""
     for path in iter_indexable(vault, paths):

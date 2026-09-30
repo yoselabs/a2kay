@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.core.schema import EntityType, FieldSpec
-from a2kay.services.graph_indexer import id_mismatches, index_vault
+from a2kay.services.graph_indexer import ids_written_twice, index_vault
 from a2kay.services.graph_store import GraphStore
 
 if TYPE_CHECKING:
@@ -79,13 +79,13 @@ def test_light_kind_without_frontmatter_id_uses_path(tmp_path: Path) -> None:
 
 def test_numeric_padding_is_one_identity(tmp_path: Path) -> None:
     # Folder zero-padded (085), frontmatter bare integer (85) → the SAME node,
-    # keyed on the canonical unpadded id. No mismatch is reported.
+    # keyed on the canonical unpadded id. The copy is still reported: it is written twice.
     _write(tmp_path / "Projects" / "085-x" / "README.md", "id: 85\nkind: project\ntitle: X\n")
     schemas = _schemas()
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, schemas, store)
         assert store.get_node("kay://entity/project/85") is not None
-        assert id_mismatches(store.all_nodes(), schemas.get) == []
+        assert [(fm, path) for _, fm, path in ids_written_twice(store.all_nodes(), schemas.get)] == [("85", "085")]
 
 
 def test_genuine_number_drift_is_a_mismatch(tmp_path: Path) -> None:
@@ -96,7 +96,7 @@ def test_genuine_number_drift_is_a_mismatch(tmp_path: Path) -> None:
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, schemas, store)
         assert store.get_node("kay://entity/project/52") is not None
-        mismatches = id_mismatches(store.all_nodes(), schemas.get)
+        mismatches = ids_written_twice(store.all_nodes(), schemas.get)
         assert len(mismatches) == 1
         node, fm_id, path_id = mismatches[0]
         assert node.id == "52"

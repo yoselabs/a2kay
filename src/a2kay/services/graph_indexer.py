@@ -55,7 +55,6 @@ from any_markdown import Markdown
 from lean_wire import is_empty
 
 from a2kay.core.coerce import opt_str, str_seq
-from a2kay.core.uri import canonical_id
 from a2kay.services.files.identity import type_of
 from a2kay.services.files.walk import iter_entities
 from a2kay.services.graph_edge_rules import emit_ref, wikilink_anchor
@@ -79,25 +78,19 @@ class IndexStats:
     pending_edges: int
 
 
-def id_mismatches(
+def ids_written_twice(
     nodes: Iterable[Node],
     schema_for: Callable[[str], EntityType | None],
 ) -> list[tuple[Node, str, str]]:
-    """Nodes whose declared frontmatter ``id`` disagrees with their folder/path id.
+    """Nodes whose frontmatter ``id`` repeats the id their name already carries.
 
-    Returns ``(node, frontmatter_id, path_id)`` triples. Identity is the **folder/path**
-    id (ADR 0032), so ``node.id`` already holds the resolved answer and ``declared_id``
-    holds what the file said — indexing parsed both. ``schema_for`` maps a type name to
-    its schema (``None`` → skip).
+    Returns ``(node, frontmatter_id, path_id)`` triples. ADR 0036 writes an id once:
+    in the name when the kind's pattern has an ``{id}`` slot. A frontmatter copy is the
+    defect whether it agrees or not, since two copies of one value drift; the caller
+    says which disagree. Identity is the name's id (ADR 0032), so ``node.id`` already
+    holds the resolved answer and ``declared_id`` holds what the file said.
 
-    Opens no file. It used to re-read every indexed node to recover ``declared_id``,
-    which is a second parse of what extraction already had, O(vault) disk reads per
-    ``validate_vault`` call (a2kay-641.7).
-
-    Comparison is on the canonical id form, so a padding-only difference
-    (``85`` vs ``085``) is **not** a mismatch — only a genuine number drift
-    (``42`` in folder ``052``) or a non-standard format (``P095`` vs ``095``) is.
-    The folder wins; the frontmatter id is flagged for cleanup.
+    Opens no file: indexing recorded ``declared_id`` (a2kay-641.7).
     """
     out: list[tuple[Node, str, str]] = []
     for node in nodes:
@@ -110,9 +103,7 @@ def id_mismatches(
         path_id = captures.get("id")
         if not path_id:
             continue
-        declared = str(node.declared_id)
-        if canonical_id(declared) != canonical_id(path_id):
-            out.append((node, declared, path_id))
+        out.append((node, str(node.declared_id), path_id))
     return out
 
 
@@ -133,7 +124,7 @@ def type_mismatches(
     empty mapping is also why this needs no file: ``type_of`` reads no other key.
 
     Absent ``type:`` is **not** a mismatch (the path is authoritative; a hand-authored
-    file simply has not declared its type). Mirrors :func:`id_mismatches`.
+    file simply has not declared its type). Mirrors :func:`ids_written_twice`.
     """
     out: list[tuple[Node, str, str]] = []
     for node in nodes:
@@ -489,4 +480,4 @@ def _coerce_ref_strings(value: Any) -> list[str]:
     return out
 
 
-__all__ = ["IndexStats", "id_mismatches", "index_vault", "type_mismatches"]
+__all__ = ["IndexStats", "ids_written_twice", "index_vault", "type_mismatches"]

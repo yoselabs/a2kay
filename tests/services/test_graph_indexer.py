@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from a2kay.core.schema import EntityType, FieldSpec, RelationSpec
 from a2kay.core.uri import parse
 from a2kay.services.files.walk import iter_indexable
-from a2kay.services.graph_indexer import id_mismatches, index_vault, type_mismatches
+from a2kay.services.graph_indexer import ids_written_twice, index_vault, type_mismatches
 from a2kay.services.graph_store import GraphStore
 from tests._helpers import claim_uri, statements_field
 from tests.conftest import build_vault
@@ -669,7 +669,7 @@ def test_id_and_type_mismatches_skip_statement_nodes(tmp_path: Path) -> None:
         nodes = store.all_nodes()
         assert any(n.type == "statement" for n in nodes)  # a statement node exists
         # Neither mismatch check pulls in statement nodes (no registered schema).
-        assert all(n.type != "statement" for n, _, _ in id_mismatches(nodes, schemas.get))
+        assert all(n.type != "statement" for n, _, _ in ids_written_twice(nodes, schemas.get))
         assert all(n.type != "statement" for n, _, _ in type_mismatches(nodes, schemas))
 
 
