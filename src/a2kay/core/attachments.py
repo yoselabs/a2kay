@@ -18,6 +18,7 @@ matching the change's typed reasons, in the same style as ``id_exists`` /
 from __future__ import annotations
 
 import os
+import unicodedata
 from pathlib import Path
 
 from a2kay.core.typed_errors import ValidationError
@@ -80,7 +81,42 @@ def safe_attachment_name(name: str) -> str:
     if not base or base in {".", ".."}:
         msg = f"invalid_attachment_name: {name!r}"
         raise ValidationError(msg, details={"reason": "invalid_attachment_name"})
-    return base
+    # One spelling per name: macOS hands back decomposed accents, git and Linux compare bytes.
+    return unicodedata.normalize("NFC", base)
+
+
+# The extensions committed as ordinary git content; every other attachment goes through git
+# LFS. One table feeds both the `.gitattributes` region and the write check, so what git
+# does with a path and what the engine allows under that name cannot drift apart.
+TEXT_EXTENSIONS: tuple[str, ...] = ("md", "txt", "csv", "tsv", "json", "yaml", "yml", "xml", "toml", "html", "htm", "ndjson")
+
+_SNIFF_BYTES = 8192
+
+
+def is_text_name(name: str) -> bool:
+    """True when git commits ``name`` as ordinary content: its extension is a text one."""
+    return Path(name).suffix.lower().lstrip(".") in TEXT_EXTENSIONS
+
+
+def looks_binary(data: bytes) -> bool:
+    """True when the first 8 KiB hold a NUL byte, the mark of a binary file."""
+    return b"\x00" in data[:_SNIFF_BYTES]
+
+
+def _fold(name: str) -> str:
+    return unicodedata.normalize("NFC", name).casefold()
+
+
+def name_collision(existing: list[str], name: str) -> str | None:
+    """The existing name ``name`` equals only after folding case and normalization, if any.
+
+    An exact match is not a collision (it is an upsert). Two such names are one file on
+    macOS and two in git, so the second is refused rather than silently overwriting.
+    """
+    if name in existing:
+        return None
+    folded = _fold(name)
+    return next((present for present in existing if _fold(present) == folded), None)
 
 
 def attachments_dir(entity_path: Path) -> Path:
@@ -120,9 +156,13 @@ def resolve_within(root: Path, ref: str | Path) -> Path:
 
 
 __all__ = [
+    "TEXT_EXTENSIONS",
     "WIRE_BYTES_LIMIT",
     "attachment_uri",
     "attachments_dir",
+    "is_text_name",
+    "looks_binary",
+    "name_collision",
     "parse_attachment_uri",
     "resolve_within",
     "safe_attachment_name",

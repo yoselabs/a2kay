@@ -1,0 +1,139 @@
+"""One set of attachment rules, both entity stores (attachments-behind-a-blob-store D2-D4).
+
+The same bytes, name and role attached through the vault store and the in-memory store
+return the same entry and are refused for the same reasons.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import unicodedata
+from typing import TYPE_CHECKING
+
+import pytest
+
+from a2kay.core import frontmatter_io
+from a2kay.core.typed_errors import ValidationError
+from a2kay.core.uri import ref as entity_ref
+from a2kay.services.entity_store_memory import MemoryEntityStore
+from a2kay.services.files.store import VaultEntityStore
+from a2kay.services.validation import ValidationService
+from tests.conftest import build_vault
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from a2kay.services.entity_store import EntityStore
+
+PDF = b"%PDF-1.7\n\x00\x01binary"
+REF = entity_ref("project", "136")
+
+
+def _stores(tmp_path: Path) -> tuple[VaultEntityStore, MemoryEntityStore]:
+    v = build_vault(tmp_path)
+    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
+    vault = VaultEntityStore(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance=v.instance)
+    memory = MemoryEntityStore(ontology=v.ontology, validation=validation)
+    for store in (vault, memory):
+        store.create("project", id_="136", slug="a2kay", set={"title": "First"})
+    return vault, memory
+
+
+@pytest.fixture(params=["vault", "memory"])
+def store(request: pytest.FixtureRequest, tmp_path: Path) -> EntityStore:
+    vault, memory = _stores(tmp_path)
+    return vault if request.param == "vault" else memory
+
+
+def test_both_stores_record_the_same_entry(tmp_path: Path) -> None:
+    vault, memory = _stores(tmp_path)
+
+    from_vault = vault.attach(REF, data=PDF, name="deck.pdf", role="source")
+    from_memory = memory.attach(REF, data=PDF, name="deck.pdf", role="source")
+
+    assert from_vault == from_memory
+    assert vault.get(REF).frontmatter["attachments"] == memory.get(REF).frontmatter["attachments"]
+    assert vault.describe_attachment(REF, "deck.pdf") == memory.describe_attachment(REF, "deck.pdf")
+
+
+def test_the_entry_carries_the_hash_of_the_stored_bytes(store: EntityStore) -> None:
+    entry = store.attach(REF, data=PDF, name="deck.pdf")
+
+    assert entry.sha256 == hashlib.sha256(PDF).hexdigest()
+    recorded = store.get(REF).frontmatter["attachments"][0]
+    assert list(recorded) == ["name", "media_type", "size", "sha256", "role"]
+    assert recorded["sha256"] == entry.sha256
+
+
+def test_a_decomposed_name_is_stored_composed(store: EntityStore) -> None:
+    entry = store.attach(REF, data=PDF, name=unicodedata.normalize("NFD", "Résumé.pdf"))
+
+    composed = unicodedata.normalize("NFC", "Résumé.pdf")
+    assert entry.name == composed
+    assert store.read_attachment(REF, composed).data == PDF
+
+
+def test_a_case_twin_is_refused(store: EntityStore) -> None:
+    store.attach(REF, data=PDF, name="Report.pdf")
+
+    with pytest.raises(ValidationError) as refused:
+        store.attach(REF, data=b"%PDF other", name="report.pdf")
+
+    assert refused.value.details["reason"] == "attachment_name_collision"
+    assert store.read_attachment(REF, "Report.pdf").data == PDF
+    assert len(store.get(REF).frontmatter["attachments"]) == 1
+
+
+def test_binary_bytes_under_a_text_name_are_refused(store: EntityStore) -> None:
+    with pytest.raises(ValidationError) as refused:
+        store.attach(REF, data=b"a,b\n\x00\x01", name="data.csv")
+
+    assert refused.value.details["reason"] == "attachment_binary_as_text"
+    assert "attachments" not in store.get(REF).frontmatter
+
+
+def test_a_disallowed_media_type_is_refused_by_both(store: EntityStore) -> None:
+    with pytest.raises(ValidationError) as refused:
+        store.attach(REF, data=b"MZ\x00", name="tool.exe")
+
+    assert refused.value.details["reason"] == "attachment_type_not_allowed"
+
+
+def test_a_traversal_name_is_refused_by_both(store: EntityStore) -> None:
+    with pytest.raises(ValidationError) as refused:
+        store.attach(REF, data=PDF, name="../evil.pdf")
+
+    assert refused.value.details["reason"] == "invalid_attachment_name"
+
+
+def test_attaching_identical_bytes_again_changes_nothing(store: EntityStore) -> None:
+    store.attach(REF, data=PDF, name="deck.pdf")
+    before = store.get(REF).version
+
+    store.attach(REF, data=PDF, name="deck.pdf")
+
+    assert store.get(REF).version == before
+
+
+def test_identical_bytes_are_not_rewritten_on_disk(tmp_path: Path) -> None:
+    vault, _memory = _stores(tmp_path)
+    vault.attach(REF, data=PDF, name="deck.pdf")
+    note = tmp_path / "vault" / vault.get(REF).path
+    stored = note.parent / "attachments" / "deck.pdf"
+    stamps = (note.stat().st_mtime_ns, stored.stat().st_mtime_ns)
+
+    vault.attach(REF, data=PDF, name="deck.pdf")
+
+    assert (note.stat().st_mtime_ns, stored.stat().st_mtime_ns) == stamps
+    assert frontmatter_io.read(note).frontmatter["attachments"][0]["sha256"] == hashlib.sha256(PDF).hexdigest()
+
+
+def test_an_entry_without_a_hash_still_downloads(tmp_path: Path) -> None:
+    vault, _memory = _stores(tmp_path)
+    vault.attach(REF, data=PDF, name="deck.pdf")
+    note = tmp_path / "vault" / vault.get(REF).path
+    doc = frontmatter_io.read(note)
+    old = [{k: v for k, v in e.items() if k != "sha256"} for e in doc.frontmatter["attachments"]]
+    frontmatter_io.write(note, doc.with_frontmatter({**doc.frontmatter, "attachments": old}))
+
+    assert vault.read_attachment(REF, "deck.pdf").data == PDF

@@ -4,15 +4,15 @@
 
 ## 1. Shelf: LFS primitives in `git-porcelain`
 
-- [ ] 1.1 Tests first in the shelf package, over a throwaway repo and a `file://` bare remote with isolated git config: `lfs_available`, `lfs_setup` (local filter config, `required`, no hooks, `git lfs checkout` replaces pointers), `lfs_paths` (`check-attr filter`), `lfs_push` then `push` puts the bytes in a fresh clone, `lfs_fetch` before `merge` leaves no pointer, a missing remote object makes `lfs_fetch` raise `RemoteError`; skip with a reason when `git lfs version` fails; verify they fail
-- [ ] 1.2 Implement; verify 1.1 passes and the shelf's own check is green
+- [x] 1.1 Tests first in the shelf package, over a throwaway repo and a `file://` bare remote with isolated git config: `lfs_available`, `lfs_setup` (local filter config, `required`, no hooks, `git lfs checkout` replaces pointers), `lfs_paths` (`check-attr filter`), `lfs_push` then `push` puts the bytes in a fresh clone, `lfs_fetch` before `merge` leaves no pointer, a missing remote object makes `lfs_fetch` raise `RemoteError`; skip with a reason when `git lfs version` fails; verify they fail
+- [x] 1.2 Implement; verify 1.1 passes and the shelf's own check is green
 - [ ] 1.3 Tag `git-porcelain-v0.3.0`, push the tag, pin it in a2kay
 
 ## 2. Attachment rules (tests first)
 
-- [ ] 2.1 `core/attachments`: `TEXT_EXTENSIONS`, `is_text_name` (case-insensitive), `looks_binary(head)` (NUL in the first 8 KiB), NFC in `safe_attachment_name`, `name_collision(existing, name)` by `casefold(NFC)` (`tests/core/test_attachments.py`); verify they fail, then pass
-- [ ] 2.2 Tests for the shared rules through both stores: entry carries `sha256`; pre-hash entry downloads; NFC name; `attachment_name_collision`; `attachment_binary_as_text`; identical re-attach writes nothing (the file's mtime and the entity file are untouched); both stores return identical entries for the same input (`tests/services/test_attachment_rules.py`); verify they fail
-- [ ] 2.3 `services/files/attachments.py`: `Attachment` gains `sha256`; `prepare`, `record`, `pick` shared by `services/files/store.py` and `services/entity_store_memory.py`; the memory store drops its own upsert and selection; verify 2.2 and the existing attachment tests pass
+- [x] 2.1 `core/attachments`: `TEXT_EXTENSIONS`, `is_text_name` (case-insensitive), `looks_binary(head)` (NUL in the first 8 KiB), NFC in `safe_attachment_name`, `name_collision(existing, name)` by `casefold(NFC)` (`tests/core/test_attachments.py`); verify they fail, then pass
+- [x] 2.2 Tests for the shared rules through both stores: entry carries `sha256`; pre-hash entry downloads; NFC name; `attachment_name_collision`; `attachment_binary_as_text`; identical re-attach writes nothing (the file's mtime and the entity file are untouched); both stores return identical entries for the same input (`tests/services/test_attachment_rules.py`); verify they fail
+- [x] 2.3 `services/files/attachments.py`: `Attachment` gains `sha256`; `prepare`, `record`, `pick` shared by `services/files/store.py` and `services/entity_store_memory.py`; the memory store drops its own upsert and selection; verify 2.2 and the existing attachment tests pass
 
 ## 3. Layout
 

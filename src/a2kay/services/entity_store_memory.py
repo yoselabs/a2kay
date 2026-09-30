@@ -34,7 +34,7 @@ from a2kay.core.entity import Entity
 from a2kay.core.typed_errors import NotFoundError, ValidationError, VersionConflictError
 from a2kay.core.uri import ref as entity_ref
 from a2kay.services.entity_store import AttachmentBytes, AttachmentRef, CreateOutcome, MoveOutcome, SaveOutcome
-from a2kay.services.files.attachments import Attachment
+from a2kay.services.files import attachments as rules
 from a2kay.services.files.compose import EntityComposer, now_iso
 from a2kay.services.ontology_store import require_type
 
@@ -45,6 +45,7 @@ if TYPE_CHECKING:
 
     from a2kay.core.schema import EntityType
     from a2kay.core.uri import EntityURI
+    from a2kay.services.files.attachments import Attachment
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.services.validation import ValidationService
 
@@ -256,48 +257,35 @@ class MemoryEntityStore:
         if data is None or name is None:
             msg = "the in-memory store takes bytes directly: pass data and name"
             raise ValidationError(msg)
-        held.attachments[name] = data
-        entry = Attachment(name=name, media_type=media_type or "application/octet-stream", size=len(data), role=role)
-        entries = [dict(e) for e in (held.doc.frontmatter.get("attachments") or []) if isinstance(e, dict)]
-        payload = entry.model_dump()
-        for i, present in enumerate(entries):
-            if str(present.get("name") or "") == name:
-                entries[i] = payload
-                break
-        else:
-            entries.append(payload)
-        held.doc = held.doc.with_frontmatter({**held.doc.frontmatter, "attachments": entries})
+        existing = held.doc.frontmatter.get("attachments")
+        entry = rules.prepare(existing, data=data, name=name, media_type=media_type, role=role)
+        held.attachments[entry.name] = data
+        if rules.recorded(existing, entry.name) != entry.model_dump():
+            held.doc = held.doc.with_frontmatter({**held.doc.frontmatter, "attachments": rules.record(existing, entry)})
         return entry
 
     def describe_attachment(self, ref: EntityURI, name: str | None) -> AttachmentRef:
         chosen, data = self._pick(ref, name)
+        entry = rules.recorded(self._require(ref).doc.frontmatter.get("attachments"), chosen) or {}
         return AttachmentRef(
             name=chosen,
-            media_type=None,
+            media_type=entry.get("media_type"),
             uri=attachment_uri(ref.type, ref.id, chosen),
             filename=chosen,
-            size=len(data),
+            size=entry.get("size", len(data)),
         )
 
     def read_attachment(self, ref: EntityURI, name: str | None) -> AttachmentBytes:
         located = self.describe_attachment(ref, name)
         _chosen, data = self._pick(ref, name)
-        return AttachmentBytes(**located.model_dump(), data=data)
+        return AttachmentBytes(**{**located.model_dump(), "size": len(data)}, data=data)
 
     # --- internals --------------------------------------------------------
 
     def _pick(self, ref: EntityURI, name: str | None) -> tuple[str, bytes]:
         held = self._require(ref)
-        if name is not None:
-            if name not in held.attachments:
-                msg = f"no_attachment: {ref.type}/{ref.id} name={name!r}"
-                raise NotFoundError(msg, details={"reason": "no_attachment"})
-            return name, held.attachments[name]
-        if len(held.attachments) != 1:
-            msg = f"ambiguous_attachment: {ref.type}/{ref.id} has {len(held.attachments)} attachments"
-            raise ValidationError(msg, details={"reason": "ambiguous_attachment"})
-        only = next(iter(held.attachments))
-        return only, held.attachments[only]
+        chosen = rules.choose(list(held.attachments), name, type_=ref.type, id_=ref.id)
+        return chosen, held.attachments[chosen]
 
     def _path_for(self, schema: EntityType, id_: str, slug: str | None, args: Mapping[str, Any]) -> str:
         """The path the entity WOULD have. Resolved by the real pattern engine, so a test

@@ -19,6 +19,7 @@ from a2kay.core.typed_errors import ValidationError
 from a2kay.core.uri import ref as entity_ref
 from a2kay.core.write_scope import WriteScope
 from a2kay.services.entity_store import AttachmentBytes, AttachmentRef, CreateOutcome, MoveOutcome, SaveOutcome
+from a2kay.services.files import attachments as rules
 from a2kay.services.files.attachments import Attachment, AttachmentStore
 from a2kay.services.files.compose import EntityComposer, now_iso
 from a2kay.services.files.identity import type_of
@@ -320,11 +321,15 @@ class VaultEntityStore:
         if name is None:
             msg = "attach requires a name when bytes are supplied directly"
             raise ValidationError(msg)
-        entry = self._attachments.store(path, file=data, attachment_name=name, media_type=media_type, role=role)
-        WriteScope.touched(self._placement.rel(self._attachments.dir_for(path) / entry.name), self._placement.rel(path), entity=str(ref))
         doc = frontmatter_io.read(path)
-        entries = self._attachments.record(doc.frontmatter.get("attachments"), entry)
-        frontmatter_io.write(path, doc.with_frontmatter({**doc.frontmatter, "attachments": entries}))
+        existing = doc.frontmatter.get("attachments")
+        entry = rules.prepare(existing, data=data, name=name, media_type=media_type, role=role)
+        if self._attachments.store(path, entry, data):
+            WriteScope.touched(self._placement.rel(self._attachments.dir_for(path) / entry.name), entity=str(ref))
+        if rules.recorded(existing, entry.name) == entry.model_dump():
+            return entry  # the same bytes under the same entry: nothing to record
+        frontmatter_io.write(path, doc.with_frontmatter({**doc.frontmatter, "attachments": rules.record(existing, entry)}))
+        WriteScope.touched(self._placement.rel(path), entity=str(ref))
         self._mark_pending_if_projecting(path, self._schema(ref.type), attachment_role=role)
         self._indexes.apply(changed=[self._placement.rel(path)])
         return entry

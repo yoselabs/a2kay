@@ -7,11 +7,12 @@ bare basename (rejecting empty / ``.`` / ``..`` / separator-bearing names); and
 
 from __future__ import annotations
 
+import unicodedata
 from pathlib import Path
 
 import pytest
 
-from a2kay.core.attachments import resolve_within, safe_attachment_name
+from a2kay.core.attachments import is_text_name, looks_binary, name_collision, resolve_within, safe_attachment_name
 from a2kay.core.typed_errors import ValidationError
 
 
@@ -56,3 +57,36 @@ def test_resolve_within_accepts_path_base(tmp_path: Path) -> None:
     (root / "attachments").mkdir(parents=True)
     resolved = resolve_within(root, Path("attachments") / "x.pdf")
     assert resolved == (root / "attachments" / "x.pdf").resolve()
+
+
+# --- names, text, collisions (attachments-behind-a-blob-store D2, D4) ----------------
+
+
+def test_a_decomposed_name_is_stored_composed() -> None:
+    decomposed = unicodedata.normalize("NFD", "Résumé.pdf")
+    assert decomposed != "Résumé.pdf"
+    assert safe_attachment_name(decomposed) == unicodedata.normalize("NFC", "Résumé.pdf")
+
+
+@pytest.mark.parametrize("name", ["notes.md", "DATA.CSV", "a.Json", "x.yml", "t.tsv", "page.html", "log.ndjson"])
+def test_text_names(name: str) -> None:
+    assert is_text_name(name)
+
+
+@pytest.mark.parametrize("name", ["scan.png", "deck.pptx", "genome.vcf.gz", "mic.wav", "noext", "report.pdf"])
+def test_binary_names(name: str) -> None:
+    assert not is_text_name(name)
+
+
+def test_looks_binary_reads_a_nul_in_the_first_8_kib() -> None:
+    assert looks_binary(b"a,b\n\x00c")
+    assert not looks_binary("naïve,café\n".encode())
+    assert not looks_binary(b"x" * 8192 + b"\x00")  # past the sniffed head
+
+
+def test_name_collision_finds_case_and_normalization_twins() -> None:
+    existing = ["Report.pdf", unicodedata.normalize("NFC", "Résumé.pdf")]
+    assert name_collision(existing, "report.pdf") == "Report.pdf"
+    assert name_collision(existing, unicodedata.normalize("NFD", "RÉSUMÉ.pdf")) is not None
+    assert name_collision(existing, "Report.pdf") is None  # the same name is an upsert
+    assert name_collision(existing, "other.pdf") is None

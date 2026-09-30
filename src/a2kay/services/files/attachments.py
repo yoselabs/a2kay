@@ -1,6 +1,10 @@
-"""Raw attachment bytes — stored, selected, and boundary-checked.
+"""Raw attachments — the rules every entity store applies, and the bytes on disk.
 
 Internal to :class:`~a2kay.services.entity_store.EntityStore`; not part of its interface.
+The rules (:func:`prepare`, :func:`record`, :func:`choose`) are plain functions both the
+vault store and the in-memory store call, so the two refuse the same input for the same
+reason and record the same entry. :class:`AttachmentStore` is the vault store's half: bytes
+in the entity's folder, located and boundary-checked on the way out.
 The generic ``0..N`` raw attachment model (entity-attachments, D-1/D-2/D-3): store bytes
 under the entity's own directory, describe them as ``{name, media_type, size, role}``,
 and pick + boundary-check one on download.
@@ -25,6 +29,7 @@ silently UTF-8-encoded a path string and stored it as the file's content
 
 from __future__ import annotations
 
+import hashlib
 import mimetypes
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -87,14 +92,91 @@ def _media_type_allowed(media_type: str) -> bool:
 
 
 class Attachment(BaseModel):
-    """One stored attachment, as the entity's frontmatter records it."""
+    """One stored attachment, as the entity's frontmatter records it.
+
+    Declaration order is the key order written to frontmatter. ``sha256`` is ``None`` only
+    for an entry written before hashes were recorded.
+    """
 
     model_config = ConfigDict(frozen=True)
 
     name: str
     media_type: str
     size: int
+    sha256: str | None = None
     role: str
+
+
+def _entries(existing: Sequence[Any] | None) -> list[dict[str, Any]]:
+    return [dict(e) for e in (existing or []) if isinstance(e, dict)]
+
+
+def prepare(existing: Sequence[Any] | None, *, data: bytes, name: str, media_type: str | None, role: str) -> Attachment:
+    """Check an attachment against every rule and describe it; write nothing.
+
+    The one place the rules live, so every entity store refuses the same input for the
+    same reason and records the same entry (AGENTS.md: two backends behind one surface
+    return the same types). Raises ``ValidationError`` with ``details["reason"]``:
+    ``invalid_attachment_name``, ``attachment_name_collision``, ``attachment_too_large``,
+    ``attachment_type_not_allowed`` or ``attachment_binary_as_text``.
+    """
+    clean = att.safe_attachment_name(name)
+    twin = att.name_collision([str(e.get("name") or "") for e in _entries(existing)], clean)
+    if twin is not None:
+        msg = f"attachment_name_collision: {clean!r} differs from {twin!r} only by case or normalization"
+        raise ValidationError(msg, details={"reason": "attachment_name_collision", "name": clean, "existing": twin})
+    if len(data) > _MAX_ATTACHMENT_BYTES:
+        msg = f"attachment_too_large: {len(data)} > {_MAX_ATTACHMENT_BYTES}"
+        raise ValidationError(msg, details={"reason": "attachment_too_large"})
+    resolved = _resolve_media_type(clean, media_type)
+    if not _media_type_allowed(resolved):
+        msg = f"attachment_type_not_allowed: {resolved}"
+        raise ValidationError(msg, details={"reason": "attachment_type_not_allowed"})
+    # A text name is committed as ordinary git content; binary bytes under it would be too.
+    if att.is_text_name(clean) and att.looks_binary(data):
+        msg = f"attachment_binary_as_text: {clean!r} has a text extension but holds binary bytes; attach it under a binary extension"
+        raise ValidationError(msg, details={"reason": "attachment_binary_as_text"})
+    return Attachment(name=clean, media_type=resolved, size=len(data), sha256=hashlib.sha256(data).hexdigest(), role=role)
+
+
+def recorded(existing: Sequence[Any] | None, name: str) -> dict[str, Any] | None:
+    """The recorded entry named ``name``, if any."""
+    return next((e for e in _entries(existing) if str(e.get("name") or "") == name), None)
+
+
+def record(existing: Sequence[Any] | None, entry: Attachment) -> list[dict[str, Any]]:
+    """The entity's new ``attachments`` list, with ``entry`` upserted by name.
+
+    Upsert, never append. Appending blindly poisons the entity: a second entry under
+    one name makes :func:`choose` see two candidates, so every name-less ``download``
+    afterwards fails ``ambiguous_attachment``. Idempotent re-ingest is also a
+    precondition for the adopt-sweep, which re-sees each file on every tick.
+    """
+    entries = _entries(existing)
+    payload = entry.model_dump()
+    for i, present in enumerate(entries):
+        if str(present.get("name") or "") == entry.name:
+            entries[i] = payload
+            break
+    else:
+        entries.append(payload)
+    return entries
+
+
+def choose(names: Sequence[str], name: str | None, *, type_: str, id_: str) -> str:
+    """Pick one attachment by name, or the sole one; ``no_attachment`` / ``ambiguous_attachment``."""
+    if not names:
+        msg = f"no_attachment: {type_}/{id_}"
+        raise NoAttachmentError(msg, details={"reason": "no_attachment"})
+    if name is not None:
+        if name in names:
+            return name
+        msg = f"no_attachment: {type_}/{id_} name={name!r}"
+        raise NoAttachmentError(msg, details={"reason": "no_attachment"})
+    if len(names) > 1:
+        msg = f"ambiguous_attachment: {type_}/{id_} has {len(names)} attachments"
+        raise ValidationError(msg, details={"reason": "ambiguous_attachment"})
+    return names[0]
 
 
 class AttachmentStore:
@@ -144,60 +226,19 @@ class AttachmentStore:
         """
         return att.attachments_dir(entity_path)
 
-    def store(self, entity_path: Path, *, file: bytes, attachment_name: str, media_type: str | None, role: str) -> Attachment:
-        """Write ``file`` under the entity's attachments directory and describe it.
+    def store(self, entity_path: Path, entry: Attachment, data: bytes) -> bool:
+        """Write the bytes of an entry :func:`prepare` returned, under the entity's attachments folder.
 
-        Every guard fires BEFORE any byte is written: the name is sanitized to a bare
-        basename (``invalid_attachment_name``); the payload is size-capped
-        (``attachment_too_large``); its media type is allowlist-checked
-        (``attachment_type_not_allowed``); and the computed storage path is asserted to
-        be inside the entity's attachments directory (``attachment_out_of_bounds``)
-        before the directory is even created. No conversion, no stub.
-
-        Returns the entry the entity's ``attachments`` frontmatter should carry. It does
-        NOT write that frontmatter: recording an attachment is a document write, and
-        every document write in a2kay goes through the entity store, which also decides
-        when the derived indexes are refreshed.
+        Returns False, writing nothing, when the file there already holds these bytes. The
+        storage path is asserted inside the folder before the folder is even created.
         """
-        name = att.safe_attachment_name(attachment_name)
-        if len(file) > _MAX_ATTACHMENT_BYTES:
-            msg = f"attachment_too_large: {len(file)} > {_MAX_ATTACHMENT_BYTES}"
-            raise ValidationError(
-                msg,
-                details={"reason": "attachment_too_large"},
-            )
-        resolved_media_type = _resolve_media_type(name, media_type)
-        if not _media_type_allowed(resolved_media_type):
-            msg = f"attachment_type_not_allowed: {resolved_media_type}"
-            raise ValidationError(
-                msg,
-                details={"reason": "attachment_type_not_allowed"},
-            )
         store_dir = self.dir_for(entity_path)
-        # Assert-within the entity's attachments dir before touching the filesystem.
-        target = att.resolve_within(store_dir, name)
+        target = att.resolve_within(store_dir, entry.name)
+        if target.is_file() and target.stat().st_size == entry.size and hashlib.sha256(target.read_bytes()).hexdigest() == entry.sha256:
+            return False
         store_dir.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(file)
-        return Attachment(name=name, media_type=resolved_media_type, size=len(file), role=role)
-
-    @staticmethod
-    def record(existing: Sequence[Any] | None, entry: Attachment) -> list[dict[str, Any]]:
-        """The entity's new ``attachments`` list, with ``entry`` upserted by name.
-
-        Upsert, never append. Appending blindly poisons the entity: a second entry under
-        one name makes :meth:`select` see two candidates, so every name-less ``download``
-        afterwards fails ``ambiguous_attachment``. Idempotent re-ingest is also a
-        precondition for the adopt-sweep, which re-sees each file on every tick.
-        """
-        entries: list[dict[str, Any]] = [dict(e) for e in (existing or []) if isinstance(e, dict)]
-        payload = entry.model_dump()
-        for i, present in enumerate(entries):
-            if str(present.get("name") or "") == entry.name:
-                entries[i] = payload
-                break
-        else:
-            entries.append(payload)
-        return entries
+        target.write_bytes(data)
+        return True
 
     def select(self, type_: str, id_: str, doc: Document, path: Path, name: str | None) -> tuple[str, str, str | None]:
         """Pick one attachment ref (vault-relative) + its name/media_type.
@@ -225,22 +266,8 @@ class AttachmentStore:
             legacy_abs = (path.parent / legacy_ref).as_posix()
             candidates.append((Path(legacy_ref).name, legacy_abs, None))
 
-        if not candidates:
-            msg = f"no_attachment: {type_}/{id_}"
-            raise NoAttachmentError(msg, details={"reason": "no_attachment"})
-        if name is not None:
-            for cand in candidates:
-                if cand[0] == name:
-                    return cand
-            msg = f"no_attachment: {type_}/{id_} name={name!r}"
-            raise NoAttachmentError(msg, details={"reason": "no_attachment"})
-        if len(candidates) > 1:
-            msg = f"ambiguous_attachment: {type_}/{id_} has {len(candidates)} attachments"
-            raise ValidationError(
-                msg,
-                details={"reason": "ambiguous_attachment"},
-            )
-        return candidates[0]
+        chosen = choose([c[0] for c in candidates], name, type_=type_, id_=id_)
+        return next(c for c in candidates if c[0] == chosen)
 
     def locate(self, type_: str, id_: str, doc: Document, path: Path, name: str | None) -> tuple[str, Path, str | None, str, int | None]:
         """Resolve + boundary-check one attachment; the shared path for both retrieval verbs.
@@ -301,4 +328,4 @@ class AttachmentStore:
         return bin_path.read_bytes()
 
 
-__all__ = ["_MAX_ATTACHMENT_BYTES", "Attachment", "AttachmentStore"]
+__all__ = ["_MAX_ATTACHMENT_BYTES", "Attachment", "AttachmentStore", "choose", "prepare", "record", "recorded"]
