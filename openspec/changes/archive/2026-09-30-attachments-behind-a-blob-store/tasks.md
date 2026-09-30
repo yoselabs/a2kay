@@ -6,7 +6,7 @@
 
 - [x] 1.1 Tests first in the shelf package, over a throwaway repo and a `file://` bare remote with isolated git config: `lfs_available`, `lfs_setup` (local filter config, `required`, no hooks, `git lfs checkout` replaces pointers), `lfs_paths` (`check-attr filter`), `lfs_push` then `push` puts the bytes in a fresh clone, `lfs_fetch` before `merge` leaves no pointer, a missing remote object makes `lfs_fetch` raise `RemoteError`; skip with a reason when `git lfs version` fails; verify they fail
 - [x] 1.2 Implement; verify 1.1 passes and the shelf's own check is green
-- [ ] 1.3 Tag `git-porcelain-v0.3.0`, push the tag, pin it in a2kay
+- [x] 1.3 Tag `git-porcelain-v0.3.0`, push the tag, pin it in a2kay
 
 ## 2. Attachment rules (tests first)
 
@@ -42,4 +42,4 @@
 - [x] 7.2 `docs/deploy.md`: `git-lfs` required, LFS quota grows with every replaced version, resolving a conflicted binary with `git checkout --ours|--theirs`, re-run `a2kay init` to refresh `.gitattributes`, the history-rewrite option for existing raw binaries; `docs/glossary.md` gains `LFS`, `text-named`
 - [x] 7.3 Downstream changes drop the `keep` split: `error-catalogue` (no `invalid_attachment_keep`; add `attachment_binary_as_text`, `lfs_missing`), `mcp-wire-v2` (no `keep` in `attach`, no trash scenarios), `entity-is-fields-and-meta` (the entry is recorded by the attachment rules, not a blob store); verify each validates strictly
 - [x] 7.4 `openspec validate attachments-behind-a-blob-store --strict` passes
-- [ ] 7.5 `make check` green across the whole codebase
+- [x] 7.5 `make check` green across the whole codebase

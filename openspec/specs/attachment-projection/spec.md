@@ -4,6 +4,7 @@
 A kind may declare that one of its attachments projects into the entity's own body: the converted text lands in a managed region of the markdown, so the entity reads as one document instead of a stub pointing at a file. Projection state is files-canonical and queryable as a work queue — creating a projecting entity with a source attachment marks it pending, the job runtime fills the region, and a failure records status without losing the entity. A read enricher surfaces the state so a caller never has to guess whether the body is complete.
 
 ## Requirements
+
 ### Requirement: A kind may declare an optional projection
 
 The system SHALL let an `EntityType` declare an optional `projection`, meaning entities of that kind derive their body from a raw attachment via the opinionated converter. A kind without a `projection` declaration behaves exactly as before (no projection). The declaration SHALL round-trip through the ontology YAML and be accepted by the meta-schema. The `projection` names the attachment role that feeds the body (default `source`); the converter itself is chosen by the attachment's format, not declared.
@@ -81,3 +82,23 @@ The system SHALL surface projection status on `entity.read` through the read-enr
 - **WHEN** `entity.read(type="artifact", id=...)` is called
 - **THEN** `meta["projection"]` reports status `done`
 
+### Requirement: Projection reads only source bytes that match the manifest
+
+The system SHALL, before converting a source attachment whose manifest entry records a
+`sha256`, check the bytes against it. On a mismatch — including an LFS pointer file standing
+in for bytes that were never fetched — the projection SHALL set `projection_status: failed`
+with reason `attachment_unverified` and SHALL NOT write the managed region. An entry without a
+`sha256` SHALL be projected as before.
+
+#### Scenario: A pointer file is not projected
+
+- **GIVEN** an `artifact` entity marked `pending` whose source file on disk is an LFS pointer
+- **WHEN** the projection job runs
+- **THEN** `projection_status` becomes `failed` with reason `attachment_unverified`
+- **AND** the body's managed region is unchanged
+
+#### Scenario: Matching bytes are projected
+
+- **GIVEN** a pending `artifact` whose source bytes match the recorded `sha256`
+- **WHEN** the projection job runs
+- **THEN** `projection_status` becomes `done`

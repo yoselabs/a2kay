@@ -45,7 +45,11 @@ The system SHALL store derived and machine-local data under `$A2KIT_CONFIG_HOME/
 
 ### Requirement: Git bootstrap files ship in the vault
 
-`a2kay init` SHALL write a `.gitignore` and `.gitattributes` at the vault root so the vault is git-ready out of the box. `.gitignore` SHALL exclude derived/machine-local paths that could leak in (e.g. `*.duckdb`, conversion cache) if a user relocates derived data into the vault, atomic-write temporaries (`.*.tmp`), and version-conflict siblings (`*.conflict.*.md`), inside an a2kay managed region. `.gitattributes` SHALL mark binary attachment paths (`raw/`, `artifacts/`) appropriately so diffs stay readable. Only `a2kay init` SHALL write or refresh these files.
+`a2kay init` SHALL write a `.gitignore` and `.gitattributes` at the vault root so the vault is git-ready out of the box. Each SHALL carry one a2kay-managed region between fixed markers; when the file already exists `a2kay init` SHALL write or replace only that region and SHALL preserve every line outside it. Rewriting the region with unchanged content SHALL leave the file byte-identical. Only `a2kay init` SHALL write or refresh these files.
+
+`.gitignore` SHALL exclude derived/machine-local paths that could leak in (e.g. `*.duckdb`, conversion cache) if a user relocates derived data into the vault, atomic-write temporaries (`.*.tmp`), and version-conflict siblings (`*.conflict.*.md`).
+
+`.gitattributes` SHALL route every file in the attachment folders of the real layout (`*.attachments/` beside a leaf entity, `attachments/` beside a container's `README.md`, at any depth) through the git LFS filter, and SHALL except the text extensions (entity-attachments), matched case-insensitively, so they stay ordinary git content with git's default diff, merge and line-ending handling. The region SHALL depend on no vault content, so no write changes it. It SHALL NOT name a layout that does not exist (the former `raw/**`, `artifacts/**`).
 
 Writing these files SHALL run no git command. The system SHALL NOT be described as bring-your-own-git: under `serve` the server commits every vault write and, when `history.remote` is `auto`, pushes to the remote (vault-history).
 
@@ -73,6 +77,19 @@ Writing these files SHALL run no git command. The system SHALL NOT be described 
 - **GIVEN** a folder whose `.gitignore` already lists `Assets/*`
 - **WHEN** `a2kay init` runs
 - **THEN** `.gitignore` still lists `Assets/*` and now also lists `.*.tmp` and `*.conflict.*.md`
+
+#### Scenario: An existing .gitattributes keeps the owner's lines
+
+- **GIVEN** a folder whose `.gitattributes` holds `*.psd binary` and the former `raw/** binary` line
+- **WHEN** `a2kay init` runs
+- **THEN** `*.psd binary` is still present and unchanged
+- **AND** the a2kay region is present once and names neither `raw/**` nor `artifacts/**`
+
+#### Scenario: Attachment binaries route to LFS and text does not
+
+- **WHEN** git is asked for the `filter` attribute of `Notes/lab.attachments/scan.png`, `Projects/042-x/attachments/deck.PPTX` and `Notes/lab.attachments/data.CSV`
+- **THEN** the first two are `lfs`
+- **AND** the third is unset
 
 ### Requirement: A top-level `Archive/` folder is retained but never indexed
 
