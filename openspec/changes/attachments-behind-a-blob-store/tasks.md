@@ -16,8 +16,8 @@
 
 ## 3. Layout
 
-- [ ] 3.1 Tests: `.gitattributes` managed region written into an existing file keeping outside lines, byte-identical on re-run, no `raw/**`/`artifacts/**`; `git check-attr filter` gives `lfs` for `scan.png` and `deck.PPTX` in both folder shapes and unset for `data.CSV` (`tests/core/test_layout_git_attributes.py`); verify they fail
-- [ ] 3.2 `core/layout.py`: the region generated from `TEXT_EXTENSIONS`, written by `a2kay init` only; `current_attributes_region(vault) -> bool` for the stale check; verify 3.1 passes
+- [x] 3.1 Tests: `.gitattributes` managed region written into an existing file keeping outside lines, byte-identical on re-run, no `raw/**`/`artifacts/**`; `git check-attr filter` gives `lfs` for `scan.png` and `deck.PPTX` in both folder shapes and unset for `data.CSV` (`tests/core/test_layout_git_attributes.py`); verify they fail
+- [x] 3.2 `core/layout.py`: the region generated from `TEXT_EXTENSIONS`, written by `a2kay init` only; `current_attributes_region(vault) -> bool` for the stale check; verify 3.1 passes
 
 ## 4. History and sync
 

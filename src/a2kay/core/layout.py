@@ -13,8 +13,8 @@ Two homes, deliberately split:
   tokens. All of it is reconstructable from the vault (the graph) or is a
   machine-local secret (tokens).
 
-A vault is also kept git-ready: a2kay's region of ``.gitignore`` is kept current and
-``.gitattributes`` is written when absent. Writing them is all this module does with
+A vault is also kept git-ready: a2kay's regions of ``.gitignore`` and ``.gitattributes``
+are kept current by ``a2kay init``. Writing them is all this module does with
 git. The server owns the vault's history: every write is committed by
 ``services/history.py`` through the write scope, and pushed by the history push service.
 
@@ -31,6 +31,7 @@ from atomic_io import atomic_write_text
 from managed_region import replace_region
 
 from a2kay.core import vault_paths
+from a2kay.core.attachments import TEXT_EXTENSIONS
 from a2kay.core.config_home import default_config_root, migrate_legacy_config
 
 # What a2kay keeps out of history: derived and machine-local artifacts, a crashed atomic
@@ -47,16 +48,33 @@ _GITIGNORE_REGION = """\
 .*.tmp
 *.conflict.*.md
 """
-_GITIGNORE_START = "# >>> a2kay (managed: edits between these markers are replaced) >>>"
-_GITIGNORE_END = "# <<< a2kay <<<"
+_REGION_START = "# >>> a2kay (managed: edits between these markers are replaced) >>>"
+_REGION_END = "# <<< a2kay <<<"
 
-# Keep attachment binaries out of textual diffs; the paired `*-md/` stubs stay
-# diffable as normal markdown.
-_GITATTRIBUTES_CONTENT = """\
-# a2kay — attachment binaries are opaque; stubs (`*-md/`) diff as text
-raw/** binary
-artifacts/** binary
-"""
+# Every file in an attachment folder goes through git LFS; the text names stay ordinary git
+# content with git's own diff, merge and line endings (`!` = unspecified; `-diff -merge`
+# would mark them binary, `text` would rewrite their line endings and so their bytes).
+# Static, so no write ever changes it and two machines never conflict over it
+# (attachments-behind-a-blob-store D1). Extensions match case-insensitively through
+# bracket classes: `core.ignorecase` differs between macOS and Linux.
+_ATTACHMENT_FOLDERS = ("**/*.attachments/**", "**/attachments/**")
+
+
+def _any_case(ext: str) -> str:
+    return "".join(f"[{c.lower()}{c.upper()}]" if c.isalpha() else c for c in ext)
+
+
+def _gitattributes_region() -> str:
+    lines = ["# Attachment bytes: binaries through git LFS, text names as ordinary content."]
+    lines += [f"{folder} filter=lfs diff=lfs merge=lfs -text" for folder in _ATTACHMENT_FOLDERS]
+    lines += [f"{folder}/*.{_any_case(ext)} -filter !diff !merge !text" for ext in TEXT_EXTENSIONS for folder in _ATTACHMENT_FOLDERS]
+    return "\n".join(lines) + "\n"
+
+
+_GITATTRIBUTES_REGION = _gitattributes_region()
+# What a2kay wrote before the managed region: a layout (`raw/`, `artifacts/`) that no
+# longer exists. Removed when the region is written; nothing else outside it is touched.
+_LEGACY_GITATTRIBUTES = "# a2kay — attachment binaries are opaque; stubs (`*-md/`) diff as text\nraw/** binary\nartifacts/** binary\n"
 
 _PROMPT_STUB = """\
 # a2kay copilot conventions
@@ -256,28 +274,50 @@ class VaultLayout:
         return created
 
     def ensure_git_files(self) -> list[str]:
-        """Keep a2kay's region of ``.gitignore`` current; write ``.gitattributes`` if absent.
+        """Keep a2kay's regions of ``.gitignore`` and ``.gitattributes`` current.
 
         Makes the vault git-ready; runs no git commands itself (history lives in
-        ``services/history.py``). The ``.gitignore`` region is rewritten when it differs,
-        and everything outside it is the owner's. Atomic, like every other vault write.
-        Returns the files it wrote.
+        ``services/history.py``). Each region is rewritten when it differs, and everything
+        outside it is the owner's. Atomic, like every other vault write. Returns the files
+        it wrote.
         """
         written: list[str] = []
-        current = self.gitignore_path.read_text(encoding="utf-8") if self.gitignore_path.exists() else ""
-        wanted = replace_region(current, _GITIGNORE_REGION, start_marker=_GITIGNORE_START, end_marker=_GITIGNORE_END)
-        if wanted != current:
-            atomic_write_text(self.gitignore_path, wanted)
+        if _write_region(self.gitignore_path, _GITIGNORE_REGION):
             written.append(".gitignore")
-        if not self.gitattributes_path.exists():
-            atomic_write_text(self.gitattributes_path, _GITATTRIBUTES_CONTENT)
+        if _write_region(self.gitattributes_path, _GITATTRIBUTES_REGION, drop=_LEGACY_GITATTRIBUTES):
             written.append(".gitattributes")
         return written
+
+    def attributes_current(self) -> bool:
+        """True when ``.gitattributes`` already holds the current a2kay region.
+
+        The server reports a stale region and never rewrites it: only ``a2kay init``
+        writes into the vault (init-only-vaults).
+        """
+        if not self.gitattributes_path.exists():
+            return False
+        current = self.gitattributes_path.read_text(encoding="utf-8")
+        return _with_region(current, _GITATTRIBUTES_REGION, drop=_LEGACY_GITATTRIBUTES) == current
 
     def ensure_derived(self) -> None:
         """Create the machine-local derived-data dirs (outside the vault)."""
         self.derived_root.mkdir(parents=True, exist_ok=True)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
+
+
+def _with_region(current: str, region: str, *, drop: str = "") -> str:
+    if drop:
+        current = current.replace(drop, "")
+    return replace_region(current, region, start_marker=_REGION_START, end_marker=_REGION_END)
+
+
+def _write_region(path: Path, region: str, *, drop: str = "") -> bool:
+    current = path.read_text(encoding="utf-8") if path.exists() else ""
+    wanted = _with_region(current, region, drop=drop)
+    if wanted == current:
+        return False
+    atomic_write_text(path, wanted)
+    return True
 
 
 __all__ = ["VaultLayout"]

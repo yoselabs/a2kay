@@ -59,7 +59,7 @@ def test_git_files_written_and_ignore_duckdb(tmp_path: Path) -> None:
     written = layout.ensure_git_files()
     assert {".gitignore", ".gitattributes"} == set(written)
     assert "*.duckdb" in layout.gitignore_path.read_text(encoding="utf-8")
-    assert "raw/**" in layout.gitattributes_path.read_text(encoding="utf-8")
+    assert "filter=lfs" in layout.gitattributes_path.read_text(encoding="utf-8")
 
 
 def test_an_owners_gitignore_keeps_its_lines_and_gains_a2kays_region(tmp_path: Path) -> None:
@@ -89,12 +89,12 @@ def test_rewriting_the_gitignore_region_is_idempotent(tmp_path: Path) -> None:
     assert layout.gitignore_path.read_text(encoding="utf-8") == first
 
 
-def test_the_gitattributes_file_is_still_written_only_when_absent(tmp_path: Path) -> None:
+def test_an_owners_gitattributes_keeps_its_lines_and_gains_a2kays_region(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     layout.vault_root.mkdir(parents=True)
     layout.gitattributes_path.write_text("user content\n", encoding="utf-8")
-    assert ".gitattributes" not in layout.ensure_git_files()
-    assert layout.gitattributes_path.read_text(encoding="utf-8") == "user content\n"
+    assert ".gitattributes" in layout.ensure_git_files()
+    assert layout.gitattributes_path.read_text(encoding="utf-8").startswith("user content\n")
 
 
 def test_cloned_vault_reregisters_without_rebootstrap(tmp_path: Path) -> None:
