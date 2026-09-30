@@ -182,3 +182,16 @@ def test_editing_a_statements_content_retires_its_proposals(tmp_path: Path) -> N
     assert v.proposals.pending_count() == 0
     # And the new statement is itself open, un-proposed.
     assert v.proposals.open_statements()[0].content == "Robin's employer is Contoso"
+
+
+def test_a_text_citation_leaves_the_statement_open(tmp_path: Path) -> None:
+    """`citations` is where a claim came from, as text — not evidence (statement-citations)."""
+    v = _vault(tmp_path)
+    v.write(
+        "Projects/136-a2kay/README.md",
+        "---\ntype: project\nid: '136'\ntitle: a2kay\nstatements:\n"
+        "  - content: Homebrew taps are third-party repositories\n"
+        "    citations: ['Homebrew Taps Documentation — https://docs.brew.sh/Taps']\n---\nbody\n",
+    )
+    v.reindex()
+    assert [s.content for s in v.proposals.open_statements()] == ["Homebrew taps are third-party repositories"]

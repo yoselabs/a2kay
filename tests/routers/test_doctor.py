@@ -100,3 +100,13 @@ def test_the_command_exits_one_on_a_finding_and_zero_when_clean(tmp_path: Path) 
     assert clean.returncode == 0, clean.stderr
     assert broken.returncode == 1, broken.stderr
     assert "required_field" in broken.stdout
+
+
+def test_a_text_citation_on_a_statement_is_clean(tmp_path: Path) -> None:
+    company = (
+        "---\ntype: company\ntitle: Acme\nstatements:\n  - content: Acme ships weekly\n"
+        "    citations: ['Acme blog — https://example.com/acme']\n---\nA fictional supplier.\n"
+    )
+    _, router = _vault(tmp_path, {"Companies/007-acme/README.md": company})
+
+    assert run(router.doctor()).schema_findings == []
