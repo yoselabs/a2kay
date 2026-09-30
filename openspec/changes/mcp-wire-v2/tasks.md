@@ -52,3 +52,6 @@
 - [ ] 5.3 Handover note for the owner with the read-only grep command from design D13 for the vault's prompt/skills/constitution text; the agent does not run edits against `~/Documents/Knowledge`
 - [ ] 5.4 `make check` green across the whole codebase
 - [ ] 5.5 `openspec validate mcp-wire-v2 --strict` passes
+
+## Amendment 2026-10-01 (Alex)
+- [ ] A.1 Rework the spec deltas for eight tools (`find` = search + query; `move` → `update(parent)`), `intro(kind)`, and field refusals that carry `intro(kind)`

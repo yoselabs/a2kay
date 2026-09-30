@@ -11,10 +11,18 @@ files; this change is the last step, which puts that model on the wire.
 
 ## What Changes
 
-- **BREAKING** The MCP tool set becomes ten prefix-free tools: `intro`, `search`, `query`,
-  `read`, `create`, `update`, `delete`, `move`, `attachment`, `feedback`. `sync` and
-  `validate_vault` leave MCP (`validate_vault` stays a CLI operator report; `sync` is already
-  deleted by `server-owned-history`). `download` and `fetch_resource` merge into `attachment`.
+- **BREAKING** The MCP tool set becomes eight prefix-free tools: `intro`, `find`, `read`,
+  `create`, `update`, `delete`, `attachment`, `feedback` (Alex, 2026-10-01). `find` merges
+  `search` and `query`: text, filters, or both, returning entities. `move` becomes
+  `update(parent=…)`. `sync` and `validate_vault` leave MCP (`validate_vault` stays a CLI operator
+  report behind `a2kay doctor`; `sync` is already deleted by `server-owned-history`). `download`
+  and `fetch_resource` merge into `attachment`.
+- `intro(kind=…)` returns one kind's structure: its fields (type, required), `when_to_use`, parent
+  and child kinds with their `when_to_use`. The constitution stays in plain `intro()`, which a
+  session calls first. `ontology.describe` stays CLI-only.
+- A write refused for its fields (`undeclared_field`, `required_field`, `type_coerce`,
+  `link_format`, `link_target`) carries the `intro(kind=…)` output in the error, so the agent
+  corrects it without another call.
 - **BREAKING** MCP tool names carry no router prefix. The CLI keeps `a2kay <router> <verb>`;
   the internal job spoke keeps `<router>_<verb>`.
 - **BREAKING** `type/id` (a `ref`) is the only address an MCP tool takes or returns. `kay://`
