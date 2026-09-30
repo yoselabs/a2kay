@@ -22,7 +22,7 @@ from a2kay.services.audit_middleware import audited
 from a2kay.services.evidence_proposals import STATEMENT_KIND, EvidenceProposalStore
 from a2kay.services.files.dropped import DROPPED_KIND, UNLINKED, unlinked_drops
 from a2kay.services.files.identity import position_clashes
-from a2kay.services.files.walk import unplaced
+from a2kay.services.files.walk import entity_of, iter_indexable, read_document, unplaced
 from a2kay.services.graph_indexer import ids_written_twice, type_mismatches
 from a2kay.services.graph_store import CONTAINED_IN
 from a2kay.services.jobs.manifest import discover as discover_jobs
@@ -249,7 +249,7 @@ class GraphRouter(verb.Router):
         # A file that declares a kind but whose name fits none of that kind's patterns
         # is not an entity at all (ADR 0036). Without this it drops out silently.
         placed = {n.path for n in self._graph.all_nodes() if n.path}
-        for rel, type_, pattern in unplaced(self._vault, self._validation.schemas(), placed) if self._vault is not None else ():
+        for rel, type_, pattern in unplaced(self._vault, self._validation.schemas(), placed):
             finding_rows.append(
                 SchemaFindingRow(
                     type=type_,
@@ -328,6 +328,45 @@ class GraphRouter(verb.Router):
             summary[row.check] = summary.get(row.check, 0) + 1
         return ValidateVaultReport(broken_refs=rows, schema_findings=finding_rows, summary=summary)
 
+    @verb.read(surfaces=_CLI)
+    @audited("graph.doctor")
+    async def doctor(self) -> ValidateVaultReport:
+        """Lint every file on disk with the rules a write applies (vault-doctor, CLI-only).
+
+        The ``validate_vault`` report, plus each entity's ``validate_entity`` findings
+        and a ``frontmatter_parse`` finding per file that does not parse. Data reaches
+        the vault without a write — a hand edit, a migration, a pull — so this is how
+        it is checked. Reads every file, which is why it is not on the agent surface.
+        Writes nothing. ``a2kay doctor`` exits 1 on a warn or block finding.
+        """
+        report = await self.validate_vault()
+        rows = list(report.schema_findings)
+        schemas = self._validation.schemas()
+        for path in iter_indexable(self._vault):
+            rel = path.relative_to(self._vault).as_posix()
+            doc = read_document(self._vault, rel)
+            if doc is None:
+                rows.append(
+                    SchemaFindingRow(type="file", check="frontmatter_parse", reason=f"{rel}: frontmatter does not parse", severity="block")
+                )
+                continue
+            entity = entity_of(rel, doc, schemas)
+            if entity is None:
+                continue
+            result = self._validation.validate_entity(entity)
+            rows.extend(
+                SchemaFindingRow(type=entity.type, check=f.check, reason=f"{entity.uri}: {f.reason}", severity="warn")
+                for f in result.warnings
+            )
+            rows.extend(
+                SchemaFindingRow(type=entity.type, check=f.check, reason=f"{entity.uri}: {f.reason}", severity="block")
+                for f in result.errors
+            )
+        summary = {"broken_ref": len(report.broken_refs)}
+        for row in rows:
+            summary[row.check] = summary.get(row.check, 0) + 1
+        return ValidateVaultReport(broken_refs=report.broken_refs, schema_findings=rows, summary=summary)
+
     @verb.list_("uri", surfaces=_SPOKE)
     @audited("graph.pending")
     async def pending(self) -> list[dict[str, Any]]:
@@ -340,7 +379,7 @@ class GraphRouter(verb.Router):
         """
         return [{"uri": u} for u in self._graph.pending()]
 
-    tools = (query, validate_vault, backlinks, broken_refs, contains, contained_in, walk, mention_clusters, pending)
+    tools = (query, validate_vault, doctor, backlinks, broken_refs, contains, contained_in, walk, mention_clusters, pending)
 
 
 __all__ = ["GraphRouter"]

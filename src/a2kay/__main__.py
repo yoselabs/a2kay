@@ -9,15 +9,26 @@ import sys
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError
 from a2kay.serve import serve
 
+# The global flags that take a value, so `a2kay --vault X doctor` names `doctor`, not `X`.
+_VALUE_FLAGS = frozenset({"--vault", "--config", "--instance"})
+
 
 def _subcommand(argv: list[str]) -> str | None:
-    """The CLI subcommand — the first non-flag token.
+    """The CLI subcommand — the first token that is neither a flag nor a flag's value.
 
     ``serve`` / ``token`` / ``status`` / ``snippet`` are handled here natively (all but
     ``serve`` open no DuckDB); every other command is a router verb, dispatched to the
     native verb CLI (:func:`a2kay.cli.verbs.main`).
     """
-    return next((tok for tok in argv if not tok.startswith("-")), None)
+    skip = False
+    for tok in argv:
+        if skip:
+            skip = False
+        elif tok in _VALUE_FLAGS:
+            skip = True
+        elif not tok.startswith("-"):
+            return tok
+    return None
 
 
 def _run_fastmcp_serve(argv: list[str]) -> None:
@@ -244,6 +255,10 @@ def main() -> None:
         # `a2kay sync` is `a2kay admin sync`: one sync now, through a running server if any.
         at = argv.index("sync")
         argv = [*argv[:at], "admin", "sync", *argv[at + 1 :]]
+    if subcommand == "doctor":
+        # `a2kay doctor` is `a2kay graph doctor`: lint every file with the write rules.
+        at = argv.index("doctor")
+        argv = [*argv[:at], "graph", "doctor", *argv[at + 1 :]]
 
     from a2kay.cli.verbs import main as run_verb_cli  # noqa: PLC0415 — deferred: build_components is heavy
 

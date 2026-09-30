@@ -128,7 +128,10 @@ needs to be run by hand:
   a2kay sync                    # sync now: fetch, merge, re-index, push (through the server if it runs)
   a2kay admin history_status    # state, alerts, uncommitted paths by reason (server stopped)
   a2kay admin history_push      # push once now (server stopped)
+  a2kay doctor                  # lint every file with the write rules; exit 1 on a problem (server stopped)
   ```
+  Run `a2kay doctor` after anything that changed the vault's files without a2kay: a hand
+  edit, a migration script, a new rule in the ontology.
   The menu bar's "Sync now" does what `a2kay sync` does. `a2kay status` shows the
   history state while the server runs. Never `git pull` into the vault by hand while
   the server runs; use `a2kay sync`.

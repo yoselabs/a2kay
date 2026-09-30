@@ -61,6 +61,7 @@ _GOLDEN: dict[str, list[str]] = {
     "graph_broken_refs": ["api"],
     "graph_contained_in": [],
     "graph_contains": [],
+    "graph_doctor": [],
     "graph_mention_clusters": [],
     "graph_pending": ["api"],
     "graph_query": ["mcp", "api"],

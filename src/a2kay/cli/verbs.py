@@ -191,6 +191,9 @@ def _exit_for(verb: tuple[str, str], result: Any) -> int:
         return _sync_exit(result)
     if verb == ("admin", "verify_attachments"):
         return 1 if getattr(result, "problems", None) else 0
+    if verb == ("graph", "doctor"):
+        failing = [f for f in getattr(result, "schema_findings", ()) if f.severity in {"warn", "block"}]
+        return 1 if failing or getattr(result, "broken_refs", None) else 0
     return 0
 
 

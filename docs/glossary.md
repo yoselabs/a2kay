@@ -167,6 +167,11 @@ Code: the `backlinks` verb.
 The **identifier of a validation rule** (e.g. `id_written_twice`, `type_mismatch`,
 `composition_unknown_type`). Canonical: **check**. Code: `CheckName`, the `check` field.
 
+### Doctor
+The command that **lints every file in the vault with the rules a write applies** and
+reports what a create or update would have refused or warned about, plus files that do not
+parse. Canonical: **doctor**. Code: `a2kay doctor`, the `graph.doctor` verb.
+
 ### Finding
 A [Check](#check)'s **result** on one entity. Canonical: **`Finding`** (`check` + `reason`). Severity
 is carried by which bucket the finding lands in on a `ValidationResult` — `warnings` (warn-severity)

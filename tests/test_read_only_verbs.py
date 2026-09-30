@@ -75,6 +75,7 @@ def _read_calls(c: Components) -> dict[str, Callable[[], Any]]:
         "graph.broken_refs": graph.broken_refs,
         "graph.contained_in": lambda: graph.contained_in(type_="project", id_="7"),
         "graph.contains": lambda: graph.contains(type_="project", id_="7"),
+        "graph.doctor": graph.doctor,
         "graph.mention_clusters": graph.mention_clusters,
         "graph.pending": graph.pending,
         "graph.query": lambda: graph.query(type_="person"),
