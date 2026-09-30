@@ -11,16 +11,16 @@ from pathlib import Path
 
 import pytest
 
-from a2kay.app import build_components
 from a2kay.core import frontmatter_io
 from a2kay.core.document import Document
 from a2kay.core.typed_errors import VersionConflictError
 from tests._helpers import run
+from tests._vault import init_and_build
 
 
 def _routers(tmp_path: Path) -> tuple[dict, Path]:
     vault = tmp_path / "vault"
-    c = build_components("kay-test", vault_root=vault, config_root=tmp_path / "config", pack="k")
+    c = init_and_build("kay-test", vault_root=vault, config_root=tmp_path / "config", pack="k")
     routers = {router.slug: router for router in c.routers}
     return routers, vault
 

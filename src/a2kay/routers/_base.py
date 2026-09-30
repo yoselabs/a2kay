@@ -22,13 +22,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, TypeVar
 
+# The attribute the decorators stamp on a verb; the sole seam `verb_derivation` reads. It is
+# defined in `core` so the call context can read a verb's kind too.
+from a2kay.core.call_context import VERB_MARKER_ATTR
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from a2kay.services.audit_middleware import AuditEmitter
 
-#: Attribute the decorators stamp on a verb; the sole seam `verb_derivation` reads.
-VERB_MARKER_ATTR = "_a2kay_verb"
 _SURFACES = ("mcp", "api", "cli")
 
 _F = TypeVar("_F", bound="Callable[..., Any]")
@@ -40,8 +42,8 @@ class VerbMarker:
 
     `expose` is the mounted surfaces in canonical `mcp, api, cli` order;
     `verb_derivation` strips `cli` for the network surfaces. `kind`
-    (read/write/list) is recorded for legibility; a2kay's derivation does not
-    branch on it.
+    (read/write/list) does not change derivation; a read or list verb may not write
+    to the vault, which the write scope enforces (init-only-vaults D4).
     """
 
     kind: str

@@ -22,13 +22,13 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from a2kay.app import build_components
 from a2kay.core.typed_errors import NotFoundError
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
 from tests._spoke_rig import serve_spoke
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -46,7 +46,7 @@ _TRIGGERED_JOB = (
 
 
 def test_out_of_band_edit_reconciled_in_process_fires_a_triggered_job(tmp_path: Path, monkeypatch: Any) -> None:
-    components = build_components("reconcile-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    components = init_and_build("reconcile-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     layout = components.layout
 
     layout.jobs_dir.mkdir(parents=True, exist_ok=True)

@@ -15,11 +15,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.app import Components, build_components
 from a2kay.verb_derivation import derive_descriptors
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from a2kay.app import Components
 
 # The full derived surface: canonical name → the network surfaces it is exposed on
 # (`cli`-only admin/ontology verbs expose nothing). Captured from a2kit's
@@ -78,7 +80,7 @@ _GOLDEN: dict[str, list[str]] = {
 
 
 def _components(tmp_path: Path) -> Components:
-    return build_components("derive-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    return init_and_build("derive-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
 
 
 def test_derivation_matches_the_frozen_golden(tmp_path: Path) -> None:

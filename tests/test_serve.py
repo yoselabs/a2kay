@@ -22,13 +22,14 @@ from typing import TYPE_CHECKING, Any
 from anyio import ClosedResourceError
 from fastmcp import Client
 
-from a2kay.app import _INTRO_PITCH, build_components
+from a2kay.app import _INTRO_PITCH
 from a2kay.serve import (
     _install_sse_writer_noise_filter,
     _resolve_instructions,
     _SseWriterNoiseFilter,
     build_serve_server,
 )
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -50,7 +51,7 @@ _FROZEN_MCP_TOOLS = {
 
 
 def _components(tmp_path: Path) -> Any:
-    return build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    return init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
 
 
 def test_serve_server_serves_tools_and_entity_resources(tmp_path: Path) -> None:

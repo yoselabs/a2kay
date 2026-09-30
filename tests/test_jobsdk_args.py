@@ -12,6 +12,7 @@ from __future__ import annotations
 import io
 from typing import TYPE_CHECKING, Any
 
+from a2kay.app import init_vault
 from a2kay.jobsdk import main as jobsdk
 
 if TYPE_CHECKING:
@@ -40,6 +41,7 @@ def _run_standalone(monkeypatch: Any, job: Path, tmp_path: Path, stdin_text: str
     monkeypatch.delenv("A2KAY_SPOKE_URL", raising=False)
     monkeypatch.delenv("A2KAY_SPOKE_TOKEN", raising=False)
     monkeypatch.setattr("sys.stdin", io.StringIO(stdin_text))
+    init_vault("t", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     return jobsdk.run_job_file(job, instance="t", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
 
 

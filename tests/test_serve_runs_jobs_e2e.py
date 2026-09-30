@@ -26,12 +26,12 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from a2kay.app import build_components
 from a2kay.core.typed_errors import NotFoundError
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.scheduler import make_job_trigger_service
 from a2kay.services.jobs.trust import TrustStore
 from tests._spoke_rig import serve_spoke
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -49,7 +49,7 @@ _TRIGGERED_JOB = (
 
 
 def _setup(tmp_path: Path) -> Any:
-    components = build_components("serve-jobs-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    components = init_and_build("serve-jobs-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     layout = components.layout
     layout.jobs_dir.mkdir(parents=True, exist_ok=True)
     (layout.jobs_dir / "serve_proof.py").write_text(_TRIGGERED_JOB, encoding="utf-8")

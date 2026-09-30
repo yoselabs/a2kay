@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 import a2kay.app as app_mod
 import a2kay.services.jobs.spoke_client as spoke_client_mod
+from a2kay.app import init_vault
 from a2kay.jobsdk import main as jobsdk
 from a2kay.jobsdk.ctx import JobContext, LoopbackCtx
 
@@ -70,6 +71,7 @@ def test_standalone_mode_builds_directctx_in_process(tmp_path: Path, monkeypatch
     job = _write_job(tmp_path)
     monkeypatch.delenv("A2KAY_SPOKE_URL", raising=False)
     monkeypatch.delenv("A2KAY_SPOKE_TOKEN", raising=False)
+    init_vault("t", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
 
     payload = jobsdk.run_job_file(job, instance="t", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
 

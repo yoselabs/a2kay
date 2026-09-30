@@ -22,6 +22,7 @@ from a2kay.core.events import ChangeEventBus
 from a2kay.core.layout import VaultLayout
 from a2kay.core.leases import LeaseRegistry
 from a2kay.core.owner_lock import open_stores_or_conflict
+from a2kay.core.typed_errors import NotAVaultError
 from a2kay.core.write_guard import WriteGuard
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers.admin import AdminRouter
@@ -100,30 +101,50 @@ class Components:
                 store.close()
 
 
-def build_components(
+def init_vault(
     instance: str = "default",
+    *,
     vault_root: Path | None = None,
     config_root: Path | None = None,
     pack: str | None = None,
-) -> Components:
-    """Scaffold the vault, open the stores, and wire the routers (no App).
+) -> VaultLayout:
+    """Make a folder a vault, or bring an existing one's a2kay files up to date (`a2kay init`).
 
-    On first run, scaffolds the vault's portable ``.a2kay/`` config tree, makes
-    the vault git-ready, and installs the selected ontology pack into
-    ``.a2kay/{ontology,templates}/`` (ADR 0014). The pack is chosen by ``pack``,
-    else ``$A2KAY_PACK``, else the neutral ``kernel`` default; ``"none"`` is a
-    clean-slate init (zero kinds). Once a vault is provisioned (its ``pack.yml``
-    marker exists) the pack is not re-selected — the synced ``.a2kay/`` is
-    authoritative. Derived data (graph/audit DuckDBs, cache, tokens) lives outside
-    the vault under ``$A2KAY_CONFIG_HOME/a2kay/<instance>/``.
+    Writes the portable ``.a2kay/`` config tree, the ``.gitignore`` managed region and
+    ``.gitattributes``, and installs the selected ontology pack into
+    ``.a2kay/{ontology,templates}/`` (ADR 0014), whose ``pack.yml`` marks the folder as a
+    vault. The pack is chosen by ``pack``, else ``$A2KAY_PACK``, else the neutral ``kernel``
+    default; ``"none"`` is a clean slate (zero kinds). Idempotent: an existing vault gets
+    only what is missing and a refreshed managed region; its pack is never re-selected. Runs
+    no git command (init-only-vaults D3, D7).
     """
     layout = VaultLayout.resolve(instance, vault_root or Path.cwd(), config_root)
     layout.scaffold_config()
     layout.ensure_git_files()
     layout.ensure_derived()
-    if not layout.pack_marker.exists():
+    if not layout.is_vault():
         selected = pack if pack is not None else os.environ.get("A2KAY_PACK", DEFAULT_PACK)
         install_bootstrap(layout, pack=selected)
+    return layout
+
+
+def build_components(
+    instance: str = "default",
+    vault_root: Path | None = None,
+    config_root: Path | None = None,
+) -> Components:
+    """Open an existing vault: the stores, and the routers wired over them (no App).
+
+    Refuses a folder that is not a vault (:class:`NotAVaultError`) before touching it, and
+    writes nothing into a vault it opens: only :func:`init_vault` creates or refreshes vault
+    files (init-only-vaults D2, D3). Derived data (graph/audit DuckDBs, cache, tokens) lives
+    outside the vault under ``$A2KAY_CONFIG_HOME/a2kay/<instance>/``.
+    """
+    layout = VaultLayout.resolve(instance, vault_root or Path.cwd(), config_root)
+    if not layout.is_vault():
+        msg = f"not a knowledge base: run `a2kay init` here first ({layout.vault_root})"
+        raise NotAVaultError(msg, hint="run `a2kay init` in that folder", details={"vault": str(layout.vault_root)})
+    layout.ensure_derived()
 
     ontology_store = OntologyStore.for_layout(layout)
     ontology_store.load()

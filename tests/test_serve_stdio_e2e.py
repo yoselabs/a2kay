@@ -20,6 +20,8 @@ from typing import TYPE_CHECKING, Any
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport
 
+from a2kay.app import init_vault
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -44,6 +46,7 @@ def _transport(tmp_path: Path) -> StdioTransport:
     cfg = tmp_path / "config"
     vault.mkdir()
     cfg.mkdir()
+    init_vault(vault_root=vault, config_root=cfg)
     return StdioTransport(
         command=sys.executable,
         args=["-m", "a2kay", "serve"],

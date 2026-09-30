@@ -18,7 +18,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.app import build_components
 from a2kay.core import typed_errors as te
 from a2kay.jobsdk.ctx import (
     GraphFacade,
@@ -29,6 +28,7 @@ from a2kay.jobsdk.ctx import (
 from a2kay.services.audit_middleware import _result_label
 from a2kay.services.jobs.scheduler import make_job_trigger_service
 from a2kay.services.watcher import make_fs_watcher_service
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -87,8 +87,10 @@ _FROZEN_ERROR_KINDS = {
     "LLMError": "infra",
     "NoAttachmentError": "input",
     "NoProviderError": "input",
+    "NotAVaultError": "input",
     "NotFoundError": "input",
     "OwnerConflictError": "infra",
+    "ReadVerbWroteError": "bug",
     "SearchAssetMissingError": "infra",
     "TemplateMissingError": "infra",
     "TrustRequiredError": "policy",
@@ -147,7 +149,7 @@ def test_serve_services_ordered_job_trigger_then_fs_watcher(tmp_path: Path) -> N
     # Snapshot the on-serve service tuple: job-trigger MUST precede fs-watcher, and
     # there must be exactly two. The FastMCP lifespan (a2kay.serve) reproduces this
     # order + shutdown teardown — the same tuple built here from the components.
-    c = build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     services = (make_job_trigger_service(c), make_fs_watcher_service(c))
     assert len(services) == 2
     # job-trigger gates on the spoke: with no internal_url it returns immediately.

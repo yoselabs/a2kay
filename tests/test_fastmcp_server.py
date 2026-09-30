@@ -21,8 +21,8 @@ from typing import TYPE_CHECKING, Any
 
 from fastmcp import Client, FastMCP
 
-from a2kay.app import build_components
 from a2kay.mcp.server import build_internal_server, fastmcp_server_from_components
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -46,7 +46,7 @@ _FROZEN_MCP_TOOLS = {
 
 
 def _server(tmp_path: Path) -> FastMCP:
-    c = build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     return fastmcp_server_from_components(c)
 
 
@@ -86,7 +86,7 @@ _LOOPBACK_VERBS = {
 
 
 def test_internal_server_exposes_the_full_loopback_surface(tmp_path: Path) -> None:
-    c = build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     internal = build_internal_server(c)
 
     async def _names(server: FastMCP) -> set[str]:
@@ -99,7 +99,7 @@ def test_internal_server_exposes_the_full_loopback_surface(tmp_path: Path) -> No
 
 
 def test_internal_surface_is_wider_than_the_mcp_twelve(tmp_path: Path) -> None:
-    c = build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
 
     async def _names(server: FastMCP) -> set[str]:
         async with Client(server) as client:

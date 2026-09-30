@@ -16,7 +16,6 @@ import pytest
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
-from a2kay.app import build_components
 from a2kay.core.call_context import current_call
 from a2kay.core.events import ChangeEventBus, publish_change
 from a2kay.core.uri import ref as entity_ref
@@ -26,6 +25,7 @@ from a2kay.services.audit_store import AuditStore
 from a2kay.transport.endpoint import MCP_PATH, connect, serve_mcp
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
 from tests._spoke_rig import serve_spoke
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -146,7 +146,7 @@ def test_version_1_rows_stay_readable(tmp_path: Path) -> None:
 
 @pytest.mark.net
 def test_mcp_sessions_carry_the_client_name_and_their_own_session_id(tmp_path: Path) -> None:
-    c = build_components("trace-mcp", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c = init_and_build("trace-mcp", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     server = build_serve_server(c, transport="http", enable_spoke=False)
     rows: list[Any] = []
     info = mcp.types.Implementation(name="claude-code", version="1.0")
@@ -172,7 +172,7 @@ def test_mcp_sessions_carry_the_client_name_and_their_own_session_id(tmp_path: P
 
 @pytest.mark.net
 def test_a_job_call_over_the_spoke_is_attributed_to_the_job_and_its_run(tmp_path: Path) -> None:
-    c = build_components("trace-spoke", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c = init_and_build("trace-spoke", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     token = c.leases.mint(scopes={"jobs"}, subject="job:adopt_inbox", claims={"run_id": "run-7"})
     seen: list[Any] = []
     c.events.subscribe(seen.append)

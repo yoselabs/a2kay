@@ -16,10 +16,10 @@ import pytest
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
-from a2kay.app import build_components
 from a2kay.serve import build_serve_server
 from a2kay.transport.endpoint import MCP_PATH, serve_mcp
 from a2kay.transport.version import ServerVersionSkewError, build_identity, check_attach_version
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -75,7 +75,7 @@ class TestBuildIdentity:
 def test_server_advertises_orderable_identity_and_handshake_refuses_newer(tmp_path: Path) -> None:
     """End to end: the real serve server advertises ``build_identity()`` on the wire;
     a client reads it and the handshake refuses a synthetically-newer client."""
-    c = build_components("skew", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c = init_and_build("skew", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     server = build_serve_server(c, transport="http", enable_spoke=False)
 
     async def scenario() -> None:

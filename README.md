@@ -15,7 +15,8 @@ make bootstrap        # uv sync + install deps
 make test             # pytest
 make lint             # ruff
 make typecheck        # ty
-a2kay --help          # CLI surface
+a2kay init            # make the current folder a knowledge base (the only command that does)
+a2kay serve           # every other command refuses a folder `a2kay init` has not made a vault
 ```
 
 ## Known limitations

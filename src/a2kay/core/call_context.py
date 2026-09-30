@@ -27,7 +27,8 @@ class Call:
 
     ``principal`` is ``mcp:<client name>``, ``job:<name>`` or ``cli``. ``verb`` is the
     verb that started the call. ``session_id`` is the MCP session id when the call arrived
-    on one; ``job_run`` the run id of the job whose lease made it.
+    on one; ``job_run`` the run id of the job whose lease made it. ``read_only`` is True when
+    that verb is marked read or list: the write scope then refuses (init-only-vaults D4).
     """
 
     principal: str
@@ -35,6 +36,18 @@ class Call:
     session_id: str | None = None
     job_run: str | None = None
     trace_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    read_only: bool = False
+
+
+#: Attribute the verb decorators stamp on a verb (``routers._base.VerbMarker``). Here, not in
+#: ``routers``, so the call-starting wrapper in ``services`` can read a verb's kind.
+VERB_MARKER_ATTR = "_a2kay_verb"
+
+
+def is_read_verb(fn: object) -> bool:
+    """True when ``fn`` is stamped as a read or list verb."""
+    marker = getattr(fn, VERB_MARKER_ATTR, None)
+    return getattr(marker, "kind", None) in ("read", "list")
 
 
 _CURRENT: ContextVar[Call | None] = ContextVar("a2kay_call", default=None)

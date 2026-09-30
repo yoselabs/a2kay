@@ -21,6 +21,7 @@ from pathlib import Path
 
 from a2kay.app import build_components
 from a2kay.cli.migration_writer import WriteReport, write_manifest
+from a2kay.core.typed_errors import NotAVaultError
 from a2kay.services.migration.manifest import Manifest, validate
 
 
@@ -43,7 +44,11 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
-    components = build_components(args.instance, vault_root=args.vault, config_root=args.config)
+    try:
+        components = build_components(args.instance, vault_root=args.vault, config_root=args.config)
+    except NotAVaultError as exc:
+        print(f"a2kay-migrate: {exc}", file=sys.stderr)
+        return 1
     manifest = Manifest(args.manifest)
 
     if args.command == "validate":

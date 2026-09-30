@@ -9,10 +9,10 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
-from a2kay.app import build_components
 from a2kay.services.history import recover_at_boot, sweep_workspace
 from a2kay.services.history_sweep import make_workspace_sweep_service
 from a2kay.services.watcher import make_fs_watcher_service
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -30,7 +30,7 @@ def _components(tmp_path: Path, name: str) -> Components:
     vault = tmp_path / "vault"
     vault.mkdir()
     _git(vault, "init", "-q", "-b", "main")
-    c = build_components(name, vault_root=vault, config_root=tmp_path / "config")
+    c = init_and_build(name, vault_root=vault, config_root=tmp_path / "config")
     _git(vault, "add", "-A")
     _git(vault, "-c", "user.name=S", "-c", "user.email=s@example.com", "commit", "-qm", "bootstrap")
     return c

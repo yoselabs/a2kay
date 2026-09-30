@@ -21,12 +21,12 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from a2kay.app import build_components
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
 from tests._spoke_rig import serve_spoke
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -44,7 +44,7 @@ _TRIGGERED_JOB = (
 
 
 def test_a_committed_write_fires_a_triggered_job_through_the_spoke(tmp_path: Path, monkeypatch: Any) -> None:
-    components = build_components("events-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    components = init_and_build("events-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     layout = components.layout
 
     layout.jobs_dir.mkdir(parents=True, exist_ok=True)

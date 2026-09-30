@@ -8,13 +8,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.app import build_components
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.meta import MetaRouter
 from a2kay.services.validation import ValidationService
 from a2kay.verb_derivation import derive_descriptors
 from tests._helpers import run
+from tests._vault import init_and_build
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -61,7 +61,7 @@ def test_suggest_profile_degrades_without_a_kernel(tmp_path: Path) -> None:
 def test_suggest_profile_is_cli_only(tmp_path: Path) -> None:
     # lean-mcp-surface D-4: suggest_profile is a specialized operator verb, demoted
     # to CLI-only. It still EXISTS (method + behavior intact); it just leaves MCP.
-    c = build_components("kay-test", tmp_path / "vault", tmp_path / "config")
+    c = init_and_build("kay-test", tmp_path / "vault", tmp_path / "config")
     meta_tools = {d.name: d for d in derive_descriptors(c.meta_router)}
     assert "meta_suggest_profile" in meta_tools
     assert "mcp" not in meta_tools["meta_suggest_profile"].expose

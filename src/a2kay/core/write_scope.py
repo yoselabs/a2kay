@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
 from a2kay.core.call_context import current_call
+from a2kay.core.typed_errors import ReadVerbWroteError
 from a2kay.core.write_guard import WriteGuard
 
 if TYPE_CHECKING:
@@ -75,6 +76,11 @@ class WriteScope:
     async def __call__(self, *, label: str | None = None, principal: str | None = None) -> AsyncGenerator[None]:
         """Enter the scope. ``label``/``principal`` name a commit no verb call names — the
         watcher's batch, boot recovery, a migration."""
+        call = current_call()
+        if call is not None and call.read_only:
+            # A read verb may not write (init-only-vaults D4): refuse before any file changes.
+            msg = f"read verb {call.verb or '?'} tried to write to the vault"
+            raise ReadVerbWroteError(msg, details={"verb": call.verb})
         if _OPEN.get() is not None:
             yield
             return

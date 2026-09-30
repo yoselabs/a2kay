@@ -5,15 +5,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.app import build_components
 from tests._helpers import run
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 
 def _kernel_vault_with_identity(tmp_path: Path):
-    c = build_components("kernel-id", vault_root=tmp_path / "v", config_root=tmp_path / "c")
+    c = init_and_build("kernel-id", vault_root=tmp_path / "v", config_root=tmp_path / "c")
     assert "profile" in set(c.ontology.names()), "profile is a core kind on every vault"
     me = c.layout.vault_root / "Profile" / "me.md"
     me.parent.mkdir(parents=True, exist_ok=True)

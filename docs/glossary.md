@@ -43,7 +43,9 @@ Vault ─ the .md corpus; the single source of truth
 ### Vault
 The user's corpus of Markdown files and the root A2K governs. The single source of truth; everything
 else is derived from it. Canonical: **vault** (never "kb", "repo", or "store" for this concept).
-Code: `vault_root`, `VaultLayout`, `validate_vault`, `trust_vault`.
+A folder is a vault when it holds `.a2kay/pack.yml`; only `a2kay init` writes one, and every other
+command refuses a folder without it. Code: `vault_root`, `VaultLayout`, `is_vault`, `init_vault`,
+`validate_vault`, `trust_vault`.
 
 ### Entity
 The domain object as the agent and user see it: one addressable note, identified by its **path**

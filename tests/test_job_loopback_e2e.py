@@ -24,10 +24,10 @@ from typing import Any
 import pytest
 
 import a2kay
-from a2kay.app import build_components
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
 from tests._spoke_rig import serve_spoke
+from tests._vault import init_and_build
 
 pytestmark = pytest.mark.net
 
@@ -35,7 +35,7 @@ _SAMPLE_JOB = Path(a2kay.__file__).parent / "services" / "jobs" / "samples" / "l
 
 
 def test_loopback_job_writes_through_the_core_while_serve_holds_the_db(tmp_path: Path, monkeypatch: Any) -> None:
-    components = build_components("loopback-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    components = init_and_build("loopback-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     layout = components.layout
 
     # Drop the real sample job into the vault and trust it.

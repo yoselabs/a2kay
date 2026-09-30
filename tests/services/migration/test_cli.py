@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from a2kay.app import init_vault
 from a2kay.cli.migrate import main
 from a2kay.services.migration.manifest import Entry, Manifest, source_hash
 
@@ -34,6 +35,7 @@ def _manifest(tmp_path: Path, *slugs: str) -> Path:
 
 
 def _argv(cmd: str, man: Path, tmp_path: Path, *extra: str) -> list[str]:
+    init_vault(vault_root=tmp_path / "v", config_root=tmp_path / "c")
     return [cmd, "--manifest", str(man), "--vault", str(tmp_path / "v"), "--config", str(tmp_path / "c"), *extra]
 
 

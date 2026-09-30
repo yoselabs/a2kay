@@ -6,18 +6,18 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.app import build_components
 from a2kay.cli.migration_writer import write_manifest
 from a2kay.core import frontmatter_io
 from a2kay.services.migration.manifest import Entry, Manifest, source_hash
 from tests._helpers import run
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 
 def _components(tmp_path: Path, pack: str = "kernel"):
-    return build_components("mig", vault_root=tmp_path / "v", config_root=tmp_path / "c", pack=pack)
+    return init_and_build("mig", vault_root=tmp_path / "v", config_root=tmp_path / "c", pack=pack)
 
 
 def _note_entry(slug: str, body: str = "hello", src: str | None = None) -> Entry:

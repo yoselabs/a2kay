@@ -116,8 +116,13 @@ class VaultLayout:
 
     @property
     def pack_marker(self) -> Path:
-        """Descriptive record of the installed ontology pack(s) (ADR 0014 companion)."""
+        """Descriptive record of the installed ontology pack(s) (ADR 0014 companion), and the
+        mark that this folder is a vault (init-only-vaults D1)."""
         return self.dot_a2kay / "pack.yml"
+
+    def is_vault(self) -> bool:
+        """True when `a2kay init` has made this folder a vault (or it is a clone of one)."""
+        return self.pack_marker.is_file()
 
     @property
     def prompt_path(self) -> Path:

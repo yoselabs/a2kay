@@ -12,9 +12,9 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from a2kay.app import build_components
 from a2kay.cli.migration_writer import write_manifest
 from a2kay.services.migration.manifest import Entry, Manifest, source_hash
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -30,7 +30,7 @@ def _components(tmp_path: Path, name: str) -> Components:
     vault = tmp_path / "vault"
     vault.mkdir()
     _git(vault, "init", "-q", "-b", "main")
-    c = build_components(name, vault_root=vault, config_root=tmp_path / "config")
+    c = init_and_build(name, vault_root=vault, config_root=tmp_path / "config")
     # Bootstrap scaffolding is the owner's to commit; start each test from a clean tree.
     _git(vault, "add", "-A")
     _git(vault, "-c", "user.name=S", "-c", "user.email=s@example.com", "commit", "-qm", "bootstrap")

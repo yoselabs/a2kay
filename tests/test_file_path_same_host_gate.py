@@ -21,8 +21,8 @@ from typing import TYPE_CHECKING, Any
 
 from fastmcp import Client
 
-from a2kay.app import build_components
 from a2kay.serve import build_serve_server, is_same_host
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -44,7 +44,7 @@ _FROZEN_MCP_TOOLS = {
 
 
 def _schemas(tmp_path: Path, *, transport: str, host: str) -> tuple[dict[str, Any], set[str]]:
-    c = build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     server = build_serve_server(c, transport=transport, host=host)
 
     async def _drive() -> tuple[dict[str, Any], set[str]]:

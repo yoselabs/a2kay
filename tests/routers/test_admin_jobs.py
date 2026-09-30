@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.app import build_components
 from a2kay.routers.admin import AdminRouter
 from a2kay.services.audit_store import AuditStore
 from a2kay.services.jobs.trust import TrustStore
 from a2kay.verb_derivation import derive_descriptors
 from tests._helpers import run, write_job
+from tests._vault import init_and_build
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -78,7 +78,7 @@ def test_job_status_unknown(tmp_path: Path) -> None:
 def test_job_verbs_are_cli_only(tmp_path: Path) -> None:
     # CLI-only (a2kit 0.43 surfaces=("cli",)): an agent can't trigger
     # run_job/trust_vault over MCP, and a remote caller can't over the HTTP API.
-    c = build_components("kay-test", tmp_path / "vault", tmp_path / "config")
+    c = init_and_build("kay-test", tmp_path / "vault", tmp_path / "config")
     job_verbs = {"list_jobs", "run_job", "job_status", "trust_vault", "untrust_vault"}
     by_name = {d.name: d for d in derive_descriptors(c.admin_router)}
     for verb in job_verbs:

@@ -16,15 +16,15 @@ from typing import TYPE_CHECKING
 
 from fastmcp import Client
 
-from a2kay.app import build_components
 from a2kay.mcp.server import fastmcp_server_from_components
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 
 def _wire_props(tmp_path: Path, tool_name: str) -> set[str]:
-    c = build_components("wire-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c = init_and_build("wire-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     server = fastmcp_server_from_components(c)
 
     async def _run() -> set[str]:
@@ -69,7 +69,7 @@ def test_download_exposes_id_and_format_bare(tmp_path: Path) -> None:
 
 def test_type_keyed_create_binds_and_persists(tmp_path: Path) -> None:
     """A ``type``/``id``-keyed wire call binds to ``type_``/``id_`` and persists ``type:``/``id:``."""
-    c = build_components("wire-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c = init_and_build("wire-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     server = fastmcp_server_from_components(c)
 
     async def _run() -> None:

@@ -144,6 +144,20 @@ class SearchAssetMissingError(A2KayError):
     kind: ClassVar[ErrorKind] = "infra"
 
 
+class NotAVaultError(A2KayError):
+    """The folder a command was pointed at is not a knowledge base: it has no
+    ``.a2kay/pack.yml``. Only `a2kay init` makes one (init-only-vaults D1, D2)."""
+
+    kind: ClassVar[ErrorKind] = "input"
+
+
+class ReadVerbWroteError(A2KayError):
+    """A verb marked read tried to write to the vault (init-only-vaults D4). A defect in
+    that verb, never the caller's: nothing was written."""
+
+    kind: ClassVar[ErrorKind] = "bug"
+
+
 class VaultLockedError(A2KayError):
     """The knowledge base is locked: a merge of the remote conflicted and is waiting for a
     person to resolve it in the vault folder (server-owned-history D34). ``details`` carry

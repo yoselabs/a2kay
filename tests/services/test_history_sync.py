@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from a2kay.app import build_components
 from a2kay.core.typed_errors import VaultLockedError
 from a2kay.services.history import recover_at_boot
 from a2kay.services.history_sync import (
@@ -23,6 +22,7 @@ from a2kay.services.history_sync import (
     read_status,
     request_sync,
 )
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -270,7 +270,7 @@ def _vault_with_remote(tmp_path: Path, name: str) -> tuple[Components, Path, Pat
     vault = tmp_path / "vault"
     vault.mkdir()
     _git(vault, "init", "-q", "-b", "main")
-    c = build_components(name, vault_root=vault, config_root=tmp_path / "config")
+    c = init_and_build(name, vault_root=vault, config_root=tmp_path / "config")
     _git(vault, "add", "-A")
     _git(vault, "-c", "user.name=S", "-c", "user.email=s@example.com", "commit", "-qm", "bootstrap")
     _git(vault, "remote", "add", "origin", str(remote))

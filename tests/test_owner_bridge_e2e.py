@@ -22,11 +22,11 @@ import pytest
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
-from a2kay.app import build_components
 from a2kay.serve import build_agent_http_app, build_serve_server
 from a2kay.transport.endpoint import serve_mcp
 from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token
 from tests._helpers import structured
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -47,7 +47,7 @@ async def _create(client: Any, id_: str, title: str) -> Any:
 
 
 def test_two_sessions_one_token_gated_server(tmp_path: Path) -> None:
-    c = build_components("bridge", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c = init_and_build("bridge", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     token = resolve_server_token(c.layout)
     server = build_serve_server(c, transport="http", enable_spoke=False)
 

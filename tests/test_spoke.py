@@ -18,11 +18,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.app import build_components
 from a2kay.transport.endpoint import connect
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
 from tests._helpers import structured
 from tests._spoke_rig import serve_spoke
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -31,7 +31,7 @@ pytestmark = pytest.mark.net
 
 
 def test_leased_job_writes_and_reads_over_the_spoke(tmp_path: Path) -> None:
-    c = build_components("spoke-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c = init_and_build("spoke-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     token = c.leases.mint(scopes={"jobs"}, subject="job:test")
 
     async def scenario() -> None:
@@ -49,7 +49,7 @@ def test_leased_job_writes_and_reads_over_the_spoke(tmp_path: Path) -> None:
 
 
 def test_tokenless_call_is_refused_over_the_spoke(tmp_path: Path) -> None:
-    c = build_components("spoke-notoken", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c = init_and_build("spoke-notoken", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
 
     async def scenario() -> None:
         async with serve_spoke(c) as url:
@@ -62,7 +62,7 @@ def test_tokenless_call_is_refused_over_the_spoke(tmp_path: Path) -> None:
 
 
 def test_revoked_lease_is_rejected_over_the_spoke(tmp_path: Path) -> None:
-    c = build_components("spoke-revoke", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c = init_and_build("spoke-revoke", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     token = c.leases.mint(scopes={"jobs"}, subject="job:revoke")
     c.leases.revoke(token)  # revoked before any call → next call fails
 

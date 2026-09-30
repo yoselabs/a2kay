@@ -13,16 +13,16 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.app import build_components
 from a2kay.core.typed_errors import NotFoundError, UnknownTypeError
 from a2kay.services.files.placement import read_entity_markdown, resolve_entity_path
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 
 def _components(tmp_path: Path):
-    return build_components("reader-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    return init_and_build("reader-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
 
 
 def test_resolve_and_read_returns_canonical_markdown(tmp_path: Path) -> None:

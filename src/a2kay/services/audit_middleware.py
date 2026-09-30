@@ -28,9 +28,10 @@ from __future__ import annotations
 import functools
 import inspect
 import time
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar, cast
 
-from a2kay.core.call_context import Call, current_call, entered
+from a2kay.core.call_context import Call, current_call, entered, is_read_verb
 from a2kay.services.audit_store import AuditEntry, AuditStore
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
 
@@ -190,7 +191,7 @@ def audited(
                 start = time.perf_counter()
                 raised: BaseException | None = None
                 value: Any = None
-                with entered(current_call() or resolve_call(em.leases if em else None, verb)) as call:
+                with entered(current_call() or _start(em, verb, _async_wrapper)) as call:
                     try:
                         _refuse_while_locked(em, verb)
                         value = await func(*args, **kwargs)
@@ -218,7 +219,7 @@ def audited(
             start = time.perf_counter()
             raised: BaseException | None = None
             value: Any = None
-            with entered(current_call() or resolve_call(em.leases if em else None, verb)) as call:
+            with entered(current_call() or _start(em, verb, _sync_wrapper)) as call:
                 try:
                     _refuse_while_locked(em, verb)
                     value = func(*args, **kwargs)
@@ -241,6 +242,12 @@ def audited(
         return cast("Callable[P, R]", _sync_wrapper)
 
     return _decorate
+
+
+def _start(em: _AuditEmitter | None, verb: str, wrapper: object) -> Call:
+    """The call a verb starts: its principal, and whether the verb is read-only. The verb
+    marker is stamped on ``wrapper`` after decoration, so it is read here, at call time."""
+    return replace(resolve_call(em.leases if em else None, verb), read_only=is_read_verb(wrapper))
 
 
 def _refuse_while_locked(em: _AuditEmitter | None, verb: str) -> None:

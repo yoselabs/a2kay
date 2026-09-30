@@ -22,13 +22,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.app import build_components
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
 from a2kay.services.projection import PROJECTION_END, PROJECTION_START
 from tests._spoke_rig import serve_spoke
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -52,7 +52,7 @@ _HTML = b"<html><body><h1>Deck</h1><p>hello projection world</p></body></html>"
 
 
 def test_projecting_create_fires_projection_job_and_fills_the_region(tmp_path: Path) -> None:
-    components = build_components("projection-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
+    components = init_and_build("projection-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
     layout = components.layout
 
     # The bundled project-attachment job is installed by build_components; trust the vault.

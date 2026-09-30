@@ -5,7 +5,6 @@ from __future__ import annotations
 import inspect
 from typing import TYPE_CHECKING
 
-from a2kay.app import build_components
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.meta import MetaRouter
@@ -16,6 +15,7 @@ from a2kay.services.graph_indexer import index_vault
 from a2kay.services.validation import ValidationService
 from a2kay.verb_derivation import derive_descriptors
 from tests._helpers import run
+from tests._vault import init_and_build
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -229,7 +229,7 @@ def test_intro_description_is_self_orienting(tmp_path: Path) -> None:
 
 def test_intro_discoverable_without_server_instructions(tmp_path: Path) -> None:
     """intro is a normally-exposed MCP verb — no server.instructions dependency."""
-    c = build_components("kay-test", tmp_path / "vault", tmp_path / "config")
+    c = init_and_build("kay-test", tmp_path / "vault", tmp_path / "config")
     meta_tools = {d.name: d for d in derive_descriptors(c.meta_router)}
     # Verbs carry their slug-qualified canonical name.
     assert "meta_intro" in meta_tools

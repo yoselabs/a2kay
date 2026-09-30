@@ -17,15 +17,15 @@ import contextlib
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
-from a2kay.app import build_components
 from a2kay.services.watcher import make_fs_watcher_service
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 
 def test_fs_watcher_reconciles_an_out_of_band_edit(tmp_path: Path) -> None:
-    components = build_components("fs-watcher-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    components = init_and_build("fs-watcher-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     seen: list[tuple[str, str, str]] = []
     components.events.subscribe(lambda e: seen.append((e.type_, e.op, e.id)))
 
@@ -63,7 +63,7 @@ def test_fs_watcher_reconciles_an_out_of_band_edit(tmp_path: Path) -> None:
 def test_fs_watcher_service_is_inert_shape_without_edits(tmp_path: Path) -> None:
     # A watcher over a quiet vault publishes nothing (no phantom reconcile events),
     # and cancels cleanly — the on-serve service must not churn on its own.
-    components = build_components("fs-watcher-quiet", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    components = init_and_build("fs-watcher-quiet", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     seen: list[Any] = []
     components.events.subscribe(seen.append)
 
@@ -81,7 +81,7 @@ def test_fs_watcher_service_is_inert_shape_without_edits(tmp_path: Path) -> None
 
 def test_fs_watcher_reloads_a_hand_edited_kind(tmp_path: Path) -> None:
     """A `.yml` edited by hand in `.a2kay/ontology/` applies without restarting serve."""
-    components = build_components("fs-watcher-ontology", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    components = init_and_build("fs-watcher-ontology", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     note_yml = components.layout.ontology_dir / "note.yml"
     assert not any(f.name == "mood" for f in components.ontology.get("note").fields)
 

@@ -39,8 +39,11 @@ docker run --rm -p 8000:8000 \
   a2kay
 ```
 
-- **`/vault`** (mounted): your knowledge base. `build_app()` uses the working
-  directory as the vault, and the image's `WORKDIR` is `/vault`.
+- **`/vault`** (mounted): your knowledge base. `serve` uses the working
+  directory as the vault, and the image's `WORKDIR` is `/vault`. It must already be
+  one: a clone of a vault repository, or a folder made one once with
+  `docker run --rm -v /path/to/your/vault:/vault a2kay a2kay init`. On an empty or
+  plain folder `serve` refuses with "not a knowledge base" and writes nothing.
 - **`/derived`** (named volume): the graph/search/audit DuckDBs. Persisting it
   means the index survives restarts (no forced full rebuild).
 

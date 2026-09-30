@@ -7,21 +7,21 @@ from typing import TYPE_CHECKING
 import duckdb
 import pytest
 
-from a2kay.app import build_components
 from a2kay.services.audit_store import AuditStore
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.jobs.scheduler import make_job_trigger_service
 from a2kay.services.search.index import SearchStore
 from a2kay.services.validation import ValidationService
 from a2kay.services.watcher import make_fs_watcher_service
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 
-def test_build_components_scaffolds_vault(tmp_path: Path) -> None:
-    """ADR 0014/0017: building components makes the vault git-ready with `.a2kay/`."""
-    build_components(instance="kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+def test_init_scaffolds_a_git_ready_vault(tmp_path: Path) -> None:
+    """ADR 0014/0017: `a2kay init` makes the vault git-ready with `.a2kay/` (init-only-vaults D2)."""
+    init_and_build(instance="kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     vault = tmp_path / "vault"
     assert (vault / ".a2kay" / "ontology" / "project.yml").exists()
     assert (vault / ".a2kay" / "prompt.md").exists()
@@ -37,7 +37,7 @@ def test_validation_service_is_shared_across_routers(tmp_path: Path) -> None:
     declares `providers` (sunset Phase 3.3). This pins the real sharing invariant:
     both routers, and `Components.validation`, are the one identical object.
     """
-    c = build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
 
     assert isinstance(c.validation, ValidationService)
     assert c.entity_store._validation is c.validation
@@ -52,7 +52,7 @@ def test_on_serve_services_are_the_job_trigger_then_fs_watcher(tmp_path: Path) -
     without a spoke) and the fs-watcher. We prove the first is inert by driving it
     with a no-spoke ServeContext stand-in — it must return at once without firing.
     """
-    c = build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     services = (make_job_trigger_service(c), make_fs_watcher_service(c))
     assert len(services) == 2
 
@@ -66,7 +66,7 @@ def test_entity_router_publishes_to_the_components_change_bus(tmp_path: Path) ->
     Proven behaviorally — a write through the wired router reaches a subscriber on
     the same `c.events` bus.
     """
-    components = build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    components = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     seen: list[str] = []
     components.events.subscribe(lambda e: seen.append(e.op))
 
@@ -98,7 +98,7 @@ def test_close_releases_every_sidecar_handle(tmp_path: Path) -> None:
     one. Closing twice must stay safe — teardown runs from a `finally` that cannot know
     what already ran.
     """
-    c = build_components(instance="kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c = init_and_build(instance="kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     assert not _is_closed(c.graph), "sanity: the store should be open before close()"
 
     c.close()
@@ -138,7 +138,7 @@ def test_a_failed_store_open_strands_no_handle(tmp_path: Path, monkeypatch: pyte
     monkeypatch.setattr(SearchStore, "open", _boom)
 
     with pytest.raises(RuntimeError, match="search store refused to open"):
-        build_components(instance="kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+        init_and_build(instance="kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
 
     assert len(opened) == 2, "expected graph + audit to have opened before the failure"
     for store in opened:

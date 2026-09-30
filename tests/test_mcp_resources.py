@@ -18,17 +18,19 @@ from fastmcp import Client, FastMCP
 from fastmcp.exceptions import ResourceError
 from mcp.types import TextResourceContents
 
-from a2kay.app import Components, build_components
 from a2kay.core.typed_errors import NotFoundError, UnknownTypeError
 from a2kay.mcp.resources import register_entity_resources
 from a2kay.verb_derivation import derive_descriptors
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.app import Components
+
 
 def _resources(tmp_path: Path, *, audit: bool = True) -> tuple[FastMCP, Components]:
-    c = build_components("res-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
+    c = init_and_build("res-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
     mcp = FastMCP("res-test")
     register_entity_resources(mcp, vault=c.layout.vault_root, ontology=c.ontology, graph=c.graph, audit=c.emitter if audit else None)
     return mcp, c

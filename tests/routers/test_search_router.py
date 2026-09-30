@@ -5,11 +5,13 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
-from a2kay.app import Components, build_components
 from a2kay.verb_derivation import derive_descriptors
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from a2kay.app import Components
 
 
 def _vault(tmp_path: Path) -> Path:
@@ -25,7 +27,7 @@ def _vault(tmp_path: Path) -> Path:
 
 
 def _components(tmp_path: Path) -> Components:
-    return build_components("t", vault_root=_vault(tmp_path), config_root=tmp_path / "cfg", pack="k")
+    return init_and_build("t", vault_root=_vault(tmp_path), config_root=tmp_path / "cfg", pack="k")
 
 
 def test_search_is_on_mcp_with_bare_name(tmp_path: Path) -> None:

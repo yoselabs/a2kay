@@ -18,7 +18,6 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from a2kay.app import build_components
 from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core.layout import VaultLayout
 from a2kay.services.audit_store import AuditStore
@@ -27,6 +26,7 @@ from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.search.index import SearchStore
 from a2kay.services.validation import ValidationService
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -181,7 +181,7 @@ def components(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Compo
     wires the six routers. Consumers of this want the wiring, not the raw stores.
     """
     params = _params(request)
-    built = build_components(
+    built = init_and_build(
         instance=params.get("instance", DEFAULT_INSTANCE),
         vault_root=tmp_path / "vault",
         config_root=tmp_path / "config",

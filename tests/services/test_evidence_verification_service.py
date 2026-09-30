@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING, Any
 from fastmcp import Client
 
 import a2kay.serve as serve_mod
-from a2kay.app import build_components
 from a2kay.core.events import ChangeEvent, ChangeEventBus
 from a2kay.serve import build_serve_server
 from a2kay.services.evidence_proposals import EvidenceProposalStore
@@ -33,6 +32,7 @@ from a2kay.services.evidence_verification_service import (
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.search.index import SearchStore
+from tests._vault import init_and_build
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -298,7 +298,7 @@ def test_the_backstop_never_treats_a_statement_node_as_evidence(tmp_path: Path) 
 def test_serve_registers_the_matcher_alongside_the_other_services(tmp_path: Path) -> None:
     """Invariant D: it must be in the service tuple, so the lifespan cancels it
     before the DuckDB handles close."""
-    c: Any = build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c: Any = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     events: list[str] = []
 
     async def _probe(_ctx: Any) -> None:

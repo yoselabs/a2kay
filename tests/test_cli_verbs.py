@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from a2kay.app import init_vault
 from a2kay.cli.verbs import _add_verb_flags, _collect_kwargs, main
 
 if TYPE_CHECKING:
@@ -27,6 +28,7 @@ if TYPE_CHECKING:
 
 
 def _base(tmp_path: Path) -> list[str]:
+    init_vault(vault_root=tmp_path / "v", config_root=tmp_path / "c")
     return ["--vault", str(tmp_path / "v"), "--config", str(tmp_path / "c")]
 
 

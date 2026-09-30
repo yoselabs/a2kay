@@ -31,7 +31,7 @@ from a2effect import AppError
 from pydantic import BaseModel
 
 from a2kay.app import build_components
-from a2kay.core.typed_errors import OwnerConflictError
+from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError
 from a2kay.verb_derivation import derive_cli_verbs
 
 # kind → CLI exit code (ADR 0004). `input` collides with argparse's own usage-error
@@ -203,6 +203,10 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         components = build_components(gopts.instance, vault_root=gopts.vault, config_root=gopts.config)
+    except NotAVaultError as exc:
+        # Only `a2kay init` makes a vault (init-only-vaults D2): refuse, write nothing.
+        print(f"a2kay: {exc}", file=sys.stderr)
+        return 1
     except OwnerConflictError as exc:
         if [tok for tok in rest if not tok.startswith("-")][:2] == ["admin", "sync"]:
             # A running server owns the vault: ask it to sync (server-owned-history D36).

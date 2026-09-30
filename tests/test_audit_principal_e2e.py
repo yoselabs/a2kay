@@ -21,9 +21,9 @@ import pytest
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
-from a2kay.app import build_components
 from a2kay.serve import build_serve_server
 from a2kay.transport.endpoint import MCP_PATH, serve_mcp
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -39,7 +39,7 @@ async def _create(client: Any, id_: str) -> Any:
 
 
 def test_concurrent_sessions_carry_distinct_principals(tmp_path: Path) -> None:
-    c = build_components("audit-principal", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c = init_and_build("audit-principal", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     server = build_serve_server(c, transport="http", enable_spoke=False)
     rows: list[Any] = []
 

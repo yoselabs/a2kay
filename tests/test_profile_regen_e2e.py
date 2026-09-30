@@ -26,13 +26,13 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from a2kay.app import build_components
 from a2kay.services import discovery
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
 from tests._spoke_rig import serve_spoke
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -51,7 +51,7 @@ _E2E_JOB = (
 
 
 def test_profile_regen_fires_via_schedule_and_trigger_and_writes_the_overlay(tmp_path: Path, monkeypatch: Any) -> None:
-    components = build_components("regen-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
+    components = init_and_build("regen-e2e", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
     layout = components.layout
 
     layout.jobs_dir.mkdir(parents=True, exist_ok=True)

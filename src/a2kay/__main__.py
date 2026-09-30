@@ -6,7 +6,7 @@ import argparse
 import subprocess
 import sys
 
-from a2kay.core.typed_errors import OwnerConflictError
+from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError
 from a2kay.serve import serve
 
 
@@ -45,7 +45,7 @@ def _run_fastmcp_serve(argv: list[str]) -> None:
     vault_root = Path(args.vault) if args.vault else None
     try:
         serve(transport=args.transport, host=args.host, port=args.port, vault_root=vault_root)
-    except OwnerConflictError as exc:
+    except (NotAVaultError, OwnerConflictError) as exc:
         print(f"a2kay: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc
 
@@ -143,6 +143,34 @@ def _run_status(argv: list[str]) -> None:
         raise SystemExit(1) from exc
 
 
+def _run_init(argv: list[str]) -> None:
+    """Make the folder a vault, or bring its a2kay files up to date (the only command that
+    creates a vault; init-only-vaults D1-D3, D7).
+
+    Writes ``.a2kay/`` and the selected pack, the ``.gitignore`` managed region and
+    ``.gitattributes``; safe to run again. Runs no git command. Usage:
+    ``a2kay init [--pack kernel|k|none] [--vault PATH]``.
+    """
+    from pathlib import Path  # noqa: PLC0415
+
+    import git_porcelain as git  # noqa: PLC0415
+
+    from a2kay.app import init_vault  # noqa: PLC0415
+    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
+
+    parser = argparse.ArgumentParser(prog="a2kay init")
+    parser.add_argument("--pack", default=None, help="ontology pack for a new vault: kernel (default), k, none")
+    parser.add_argument("--vault", type=Path, default=None, help="the folder to make a vault (default: cwd)")
+    parser.add_argument("--instance", default="default")
+    parser.add_argument("--config", type=Path, default=None)
+    args = parser.parse_args([tok for tok in argv if tok != "init"])
+    existed = VaultLayout.resolve(args.instance, args.vault or Path.cwd(), args.config).is_vault()
+    layout = init_vault(args.instance, vault_root=args.vault, config_root=args.config, pack=args.pack)
+    print(f"a2kay: {'updated' if existed else 'created'} the knowledge base at {layout.vault_root}")
+    if not git.is_repo(layout.vault_root):
+        print("a2kay: not a git repository yet — history needs one: run `git init` there")
+
+
 def _run_owner_login_item(argv: list[str]) -> None:
     """Install/remove/report the macOS LaunchAgent that keeps the owner app always-on.
 
@@ -196,6 +224,9 @@ def main() -> None:
     subcommand = _subcommand(argv)
     if subcommand == "serve":
         _run_fastmcp_serve(argv)
+        return
+    if subcommand == "init":
+        _run_init(argv)
         return
     if subcommand == "token":
         _run_token()

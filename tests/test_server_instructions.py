@@ -12,8 +12,8 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any
 
-from a2kay.app import build_components
 from a2kay.serve import _resolve_instructions
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -39,7 +39,7 @@ def test_env_override_wins_over_default(monkeypatch: Any) -> None:
 def test_pitch_does_not_read_prompt_md(tmp_path: Path) -> None:
     # The pitch is a fixed constant, not sourced from `.a2kay/prompt.md`; deleting
     # that file must not affect it.
-    c = build_components("instr-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c = init_and_build("instr-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     prompt = c.layout.prompt_path
     if prompt.exists():
         prompt.unlink()
@@ -48,7 +48,7 @@ def test_pitch_does_not_read_prompt_md(tmp_path: Path) -> None:
 
 def test_intro_still_works_with_pitch_populated(tmp_path: Path) -> None:
     # The pitch is additive: discovery via intro is unchanged.
-    c = build_components("instr-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c = init_and_build("instr-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     out = asyncio.run(c.meta_router.intro())
     assert out is not None
     # intro returns a typed manifest with the discovery sections.

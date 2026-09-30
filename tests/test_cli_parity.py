@@ -18,7 +18,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.app import Components, build_components
 from a2kay.core.typed_errors import (
     CardinalityError,
     NotFoundError,
@@ -26,9 +25,12 @@ from a2kay.core.typed_errors import (
     VersionConflictError,
 )
 from a2kay.verb_derivation import VerbDescriptor, derive_descriptors
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from a2kay.app import Components
 
 # Every verb still EXISTS after the lean-surface freeze (it demotes, it does not
 # delete, except exists/next_id). The CLI mounts every runtime verb regardless of
@@ -43,7 +45,7 @@ _EXPECTED: dict[str, set[str]] = {
 
 
 def _components(tmp_path: Path) -> Components:
-    return build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    return init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
 
 
 def _registry(tmp_path: Path) -> list[tuple[str, VerbDescriptor]]:

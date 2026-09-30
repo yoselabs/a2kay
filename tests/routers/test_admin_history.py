@@ -11,9 +11,10 @@ import threading
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
-from a2kay.app import build_components
+from a2kay.app import init_vault
 from a2kay.routers._base import VERB_MARKER_ATTR
 from a2kay.services.history_sync import history_sync_for, make_history_sync_service
+from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -36,7 +37,7 @@ def _vault_with_remote(tmp_path: Path, name: str) -> tuple[Components, Path]:
     vault = tmp_path / "vault"
     vault.mkdir()
     _git(vault, "init", "-q", "-b", "main")
-    c = build_components(name, vault_root=vault, config_root=tmp_path / "config")
+    c = init_and_build(name, vault_root=vault, config_root=tmp_path / "config")
     _commit_all(vault, "bootstrap")
     _git(vault, "remote", "add", "origin", str(remote))
     _git(vault, "push", "-q", "-u", "origin", "main")
@@ -150,6 +151,7 @@ def test_a2kay_sync_without_a_server_syncs_itself_and_exits_non_zero_on_a_confli
     vault = tmp_path / "vault"
     vault.mkdir()
     _git(vault, "init", "-q", "-b", "main")
+    init_vault("hist-sync-cli", vault_root=vault, config_root=tmp_path / "config")
     (vault / "plan.md").write_text("ours\n", encoding="utf-8")
     _commit_all(vault, "seed")
     _git(vault, "remote", "add", "origin", str(remote))
