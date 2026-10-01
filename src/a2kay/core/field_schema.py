@@ -96,22 +96,39 @@ def _property_schema(field: FieldSpec) -> dict[str, Any]:
     return base
 
 
+#: What "has content" means for a required field, in JSON Schema's own keywords
+#: (required-means-content): a string with a non-space character, a list with an item,
+#: a mapping with a key. ``null`` already fails the field's ``type``. ``0`` and ``false``
+#: are values and pass.
+_CONTENT: dict[str, dict[str, Any]] = {
+    "string": {"minLength": 1, "pattern": r"\S"},
+    "array": {"minItems": 1},
+    "object": {"minProperties": 1},
+}
+
+#: The keywords :data:`_CONTENT` adds — a failure of one of them on a required field is
+#: a missing value, not a wrong type.
+CONTENT_KEYWORDS: frozenset[str] = frozenset(k for rule in _CONTENT.values() for k in rule)
+
+
 def field_schema(fields: Iterable[FieldSpec]) -> dict[str, Any]:
     """Compile ``fields`` to a JSON Schema object.
 
-    Undeclared properties are allowed (frontmatter carries id/type/title/tags and
-    other keys the ontology does not model as fields). Only declared fields are typed.
+    Undeclared properties are allowed here; ``undeclared_field`` reports them. A required
+    field is ``required`` and must have content (:data:`_CONTENT`).
     """
     properties: dict[str, Any] = {}
     required: list[str] = []
     for f in fields:
-        properties[f.name] = _property_schema(f)
+        prop = _property_schema(f)
         if f.required:
             required.append(f.name)
+            prop = {**prop, **_CONTENT.get(str(prop.get("type")), {})}
+        properties[f.name] = prop
     schema: dict[str, Any] = {"type": "object", "properties": properties}
     if required:
         schema["required"] = required
     return schema
 
 
-__all__ = ["ALLOWED_TYPE_TOKENS", "field_schema", "format_checker", "type_token_error"]
+__all__ = ["ALLOWED_TYPE_TOKENS", "CONTENT_KEYWORDS", "field_schema", "format_checker", "type_token_error"]

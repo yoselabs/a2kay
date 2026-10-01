@@ -105,7 +105,7 @@ def test_object_compiles_to_nested_schema() -> None:
     )
     schema = field_schema(fields)["properties"]["contact"]
     assert schema["type"] == "object"
-    assert schema["properties"]["email"] == {"type": "string"}
+    assert schema["properties"]["email"] == {"type": "string", "minLength": 1, "pattern": r"\S"}, "required means content"
     assert schema["required"] == ["email"]
 
 

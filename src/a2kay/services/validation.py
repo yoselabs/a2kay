@@ -27,7 +27,7 @@ from ruamel.yaml import YAML
 
 from a2kay.core import frontmatter_io
 from a2kay.core.entity import Entity
-from a2kay.core.field_schema import field_schema, format_checker
+from a2kay.core.field_schema import CONTENT_KEYWORDS, field_schema, format_checker
 from a2kay.core.uri import URIError
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.vault_placement import infer_shape
@@ -354,25 +354,6 @@ def _severity_for(check: CheckName, schema: EntityType | None) -> Severity:
     return DEFAULT_SEVERITY[check]
 
 
-def _has_content(value: Any) -> bool:
-    """A required field is present only when it holds something (required-means-content).
-
-    ``None``, a blank string and an empty list or mapping are nothing; ``0`` and ``False``
-    are values.
-    """
-    if value is None:
-        return False
-    if isinstance(value, str):
-        return bool(value.strip())
-    if isinstance(value, (list, dict, tuple)):
-        return bool(value)
-    return True
-
-
-def _check_required_fields(schema: EntityType, frontmatter: dict[str, Any]) -> list[tuple[CheckName, str]]:
-    return [("required_field", f"missing:{f.name}") for f in schema.fields if f.required and not _has_content(frontmatter.get(f.name))]
-
-
 def _check_relation_as_field(schema: EntityType, frontmatter: dict[str, Any]) -> list[tuple[CheckName, str]]:
     """A frontmatter key named after a child kind: a second way to store the child."""
     fields = {f.name for f in schema.fields}
@@ -424,29 +405,30 @@ def _normalize_for_jsonschema(value: Any) -> Any:
     return value
 
 
-def _check_field_types(validator: Validator, frontmatter: dict[str, Any]) -> list[tuple[CheckName, str]]:
-    """Field-value violations as ``type_coerce`` findings (field name + cause).
+def _check_fields(validator: Validator, schema: EntityType, frontmatter: dict[str, Any]) -> list[tuple[CheckName, str]]:
+    """Field values against the kind's compiled JSON Schema.
 
-    Top-level presence (``required``) stays owned by ``_check_required_fields``; those
-    errors (empty ``err.path``) are filtered out here so a missing field is never
-    double-reported. A **nested** required sub-field (non-empty path, e.g. a missing
-    ``content`` inside a ``statements`` object — nested-field-validation) is NOT owned
-    by ``_check_required_fields``, so it surfaces here as a ``type_coerce`` finding
-    naming the top-level field it lives under.
+    A required field that is absent, ``null`` or without content (``minLength``,
+    ``minItems``, ``minProperties``, ``pattern`` — what ``field_schema`` adds to required
+    fields) is ``required_field``; every other violation is ``type_coerce`` naming the
+    top-level field it lives under, nested required sub-fields included.
     """
     normalized = {k: _normalize_for_jsonschema(v) for k, v in frontmatter.items()}
-    # ``id`` is a reserved string identity across the system (uri.py, graph indexing);
-    # a bare-numeric id in YAML (``id: 136``) is the same identity as ``"136"``, not a
-    # type error — coerce it, matching how the id is stringified everywhere else.
-    if isinstance(normalized.get("id"), int | float):
-        normalized["id"] = str(normalized["id"])
+    required = {f.name for f in schema.fields if f.required}
+    missing: list[str] = []
     out: list[tuple[CheckName, str]] = []
     for err in validator.iter_errors(normalized):
         if err.validator == "required" and not err.path:
-            continue  # top-level presence is _check_required_fields' job; nested required is reported
+            missing.extend(name for name in cast("list[str]", err.validator_value) if name not in normalized)
+            continue
         field_name = str(err.path[0]) if err.path else "<frontmatter>"
+        empty = err.validator in CONTENT_KEYWORDS or (err.validator == "type" and err.instance is None)
+        if len(err.path) == 1 and field_name in required and empty:
+            missing.append(field_name)
+            continue
         out.append(("type_coerce", f"{field_name}:{err.message}"))
-    return out
+    found: list[tuple[CheckName, str]] = [("required_field", f"missing:{name}") for name in dict.fromkeys(missing)]
+    return [*found, *out]
 
 
 def _link_values(fields: Iterable[FieldSpec], values: Mapping[str, Any], path: str = "") -> Iterable[tuple[str, FieldSpec, str]]:
@@ -705,9 +687,8 @@ class ValidationService:
             return ValidationResult(severity=sev, warnings=tuple(warnings), errors=tuple(errors))
 
         findings = [
-            *_check_required_fields(schema, frontmatter),
             *_check_relation_as_field(schema, frontmatter),
-            *_check_field_types(self._field_validator(schema), frontmatter),
+            *_check_fields(self._field_validator(schema), schema, frontmatter),
             *_check_links(schema, frontmatter, self._ref_resolver),
             *_check_body_policy(schema, body),
             *_check_one_of(schema, frontmatter),

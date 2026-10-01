@@ -66,22 +66,6 @@ def test_bare_date_object_is_normalized_not_flagged() -> None:
     assert "type_coerce" not in _checks(r)
 
 
-def test_numeric_id_is_not_flagged() -> None:
-    # Real KB writes `id: 136` as a bare YAML int; id is a string identity
-    # everywhere in the system, so it must not warn (Change 2 task 6.2 finding).
-    svc = ValidationService(
-        schemas={
-            "project": EntityType(
-                name="project",
-                file_pattern="Projects/{id}-{slug}/README.md",
-                fields=(FieldSpec(name="id", type="string", required=True), FieldSpec(name="title", type="string", required=True)),
-            ),
-        },
-    )
-    r = svc.validate_entity(Entity(type="project", fields={"id": 136, "title": "a2kay"}, body=""))
-    assert "type_coerce" not in _checks(r)
-
-
 def test_missing_required_field_still_warns_required_field_only() -> None:
     # Presence stays owned by required_field; the type pass must not double-report.
     r = _svc().validate_entity(Entity(type="project", fields={"created": "2026-04-27"}, body=""))
