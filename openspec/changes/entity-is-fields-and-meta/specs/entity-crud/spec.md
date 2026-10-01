@@ -235,8 +235,8 @@ absent rather than failing the read.
 
 ### Requirement: Server-owned values are not fields
 
-`type`, `id`, `created`, `updated`, `attachments`, `projection_status` and `projection`
-SHALL be owned by the system. The store SHALL NOT expose them among an entity's fields,
+`type`, `id`, `parent`, `created`, `updated`, `attachments`, `projection_status` and
+`projection` SHALL be owned by the system. The store SHALL NOT expose them among an entity's fields,
 and SHALL refuse a write that names any of them as a field to set or unset, with reason
 `server_owned_key`.
 
@@ -245,7 +245,19 @@ While the wire carries a frontmatter mapping, the entity verbs SHALL map it: on 
 projection-state write; `type`, `id` and `updated` keys are dropped, since the verb's own
 arguments and the store's stamp already decide them; on update a `created` key is
 dropped, since an update never changes `created`; an `attachments` key is refused with
-reason `server_owned_key`, since attachments are written by attaching.
+reason `server_owned_key`, since attachments are written by attaching. A `parent` key is
+the verb's `parent` argument on create, and is refused on update with reason
+`server_owned_key`, since an entity changes parent by `entity.move`.
+
+A `parent:` key already in a file is a copy of what the placement says. The store SHALL
+NOT read it as the entity's parent or expose it as a field, and SHALL remove it from the
+file on the entity's next write.
+
+#### Scenario: A stale `parent:` key leaves the file on the next write
+
+- **GIVEN** a decision file under project `85` whose frontmatter still says `parent: project/85`
+- **WHEN** its `status` is updated
+- **THEN** the file no longer has a `parent:` key, and the entity's parent is still `kay://entity/project/85`
 
 #### Scenario: A read never lists a server-owned value as a field
 

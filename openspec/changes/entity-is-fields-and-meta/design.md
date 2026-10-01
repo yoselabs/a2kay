@@ -4,7 +4,7 @@ ADR 0036 set the model; `render-entities-as-files` moved the file layout into
 `a2kay.services.files`. What is left is the model itself and the interface between the
 two storages. See proposal.md for why.
 
-Current state (commit 7add8c4):
+Current state (commit 7add8c4; amended at f1a1e2a — see "Since 7add8c4" below):
 
 - `core/entity.py:67-76` — `Entity` is `type · id · uri · path · version · frontmatter ·
   body`. `frontmatter` is an open mapping annotated to pass ruamel's `CommentedMap`
@@ -28,7 +28,7 @@ Current state (commit 7add8c4):
   version, backlinks, outgoing, meta: dict}`. This change does not touch it.
 - Readers of `entity.frontmatter` outside the file storage: `graph_indexer.py:199-282`
   (title, `projection_status`, identity keys, props, declared id/type),
-  `validation.py:637,714`, `evidence_verification_service.py:96` (`attachments`),
+  `validation.py:637,714`, `evidence_verification_service.py:96` (`attachments`; deleted since),
   `migration/provenance.py:49-51`, `search/index.py`.
 - Store callers: `routers/entity.py` (all verbs), `routers/admin.py:350-369`
   (`profile_set` creates/saves the kernel with `set=`), `services/link_names.py:54`,
@@ -40,6 +40,21 @@ Current state (commit 7add8c4):
 - Explicit `{n}` via `args={"n": ...}` is used only by tests
   (`tests/routers/test_composition_*`, `tests/services/files/test_position.py:57`).
 - Only one test file drives `MemoryEntityStore`; 109 test files mention `frontmatter`.
+
+Since 7add8c4 (40 commits; the amendments below are folded into D2, D4, D9, D10 and the
+tasks):
+
+- `services/evidence_verification_service.py` is deleted (job-reads … evidence-matching-job).
+  Its replacement, `bootstrap/jobs/match_evidence.py`, reads wire `frontmatter` ten times;
+  `services/asks.py` and `bootstrap/jobs/adopt_inbox.py` are new wire readers too.
+- `core.schema.SERVER_OWNED_KEYS` exists (strict-kind-fields): eight keys, `parent`
+  included, exempted from `undeclared_field` "until they move under meta" — which is this
+  change.
+- `services/entity_store.py` `conflict_current` (update-merges-items) builds
+  `details.current.frontmatter` from `entity.frontmatter`; it is wire content.
+- 361 kay-vault files carry a `parent:` key (the `scoping_doc` template writes one); every
+  one repeats what the placement says.
+- The `if_version` keyword survives on the store protocol; the wire argument is `version`.
 
 ## Goals / Non-Goals
 
@@ -105,16 +120,22 @@ Reads stay total, as the `core/entity.py` docstring demands: fields are not coer
 
 ### D2 — Server-owned keys
 
-One frozenset in the file storage names the keys it lifts out of frontmatter:
-`type, id, created, updated, attachments, projection_status, projection`. Parse moves
+One frozenset names the keys the file storage lifts out of frontmatter:
+`type, id, parent, created, updated, attachments, projection_status, projection`. Parse moves
 them into the entity's top level or `meta`; render writes them back. Both stores refuse a
 `fields`/`set`/`unset` naming one of them with `ValidationError(reason="server_owned_key")`
 — a domain invariant, so the memory store enforces it too, from a constant in the model
 module (`core.entity.SERVER_OWNED`), which the file storage imports.
 
-`parent:` as a frontmatter key (the `scoping_doc` template writes one) is not
-server-owned in this change; it stays a field. The entity's `parent` comes from placement
-(D4).
+There is one constant, `core.entity.SERVER_OWNED`; `core.schema.SERVER_OWNED_KEYS` is
+deleted and `validation` imports the new one. Once fields stop carrying these keys the
+`undeclared_field` exemption covers nothing a reader sees, and goes too.
+
+`parent:` in a file is a copy of the placement (361 kay-vault files, the `scoping_doc`
+template). Parse lifts and discards it — the entity's `parent` comes from placement (D4) —
+and the file store drops it from the document on every write, so it leaves each file the
+next time that file is written. The template stops writing it. The kay-vault cleanup that
+removes the rest in one write is a separate task (10.2), not a reader that accepts both.
 
 ### D3 — Who stamps `created`/`updated`
 
@@ -142,10 +163,14 @@ filesystem clock or on history, and `version` would move without a write.
 ### D4 — `parent` on the entity
 
 The file storage derives `parent` on parse: for a pattern with `{parent_path}`, the
-container is the entity whose file identifies as a container kind in that folder (the same
-rule the indexer's containment binding uses today). The walk hands the indexer entities
-whose `parent` is set, and the indexer's `contained_in` edge is built from `entity.parent`
-instead of re-reading the `parent_path` capture, so there is one derivation.
+container is the file in that folder that identifies as a container kind — read from disk,
+never from the graph, so a parse depends on files only.
+
+The indexer keeps its own post-walk `contained_in` binding (`_bind_containment`). Building
+the edge from `entity.parent` at extraction would reintroduce the bug that binding fixes: a
+child indexed before its container exists is skipped by the content-hash check from then
+on, so an edge set at its one extraction stays unbound forever. A test pins that both
+answers agree on the fixture vault and after a container is created after its child.
 
 Above the store, `parent` is an `EntityURI`. The router resolves the wire's `parent`
 string (`"136"`, `"project/136"`) through `graph.resolve` — it already does this in
@@ -242,6 +267,9 @@ One module-private pair in `routers/entity.py`:
 - out (read): `frontmatter = {**fields, type, created, updated, attachments?,
   projection_status?, projection?}`; `path = locate(ref)`; `version = meta.version`.
 
+The same `out` mapping builds `version_conflict`'s `details.current.frontmatter`
+(`conflict_current`), so a refusal and a read show one shape.
+
 Wire content that differs from today, all visible to a client that inspects it:
 1. `frontmatter` key order: fields first, server-owned keys after.
 2. `frontmatter` has no `id` key (the id is `EntityRead.id`); today slug-named kinds show
@@ -268,6 +296,10 @@ Jobs see wire models through `ctx`, which does not change. What changes:
 - `extract_shared_sources`: `bibliography.to_frontmatter`/`SourceFrontmatter` become
   `to_fields`/`SourceFields`; the call is otherwise unchanged.
 - `adopt_inbox`: passes its digest slug as `id_` rather than `slug`.
+- `match_evidence`, `adopt_inbox` and `services/asks.py` create asks with a `slug` unlike
+  the title; under D7 an ask's file name becomes the slug of its question, cut at 48
+  characters. They stop passing `slug`. Their wire reads of `frontmatter` keep working
+  through D9 (none reads `id`, `created` or `updated` out of it — checked before group 4).
 
 ### D11 — Import contract
 
