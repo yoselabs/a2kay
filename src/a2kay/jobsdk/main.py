@@ -98,6 +98,7 @@ def _build_direct_ctx(meta: dict[str, Any], *, instance: str, vault_root: Path, 
     return JobContext(
         entity_router=components.entity_router,
         graph_router=components.graph_router,
+        search_router=components.search_router,
         meta_router=components.meta_router,
         llm=llm,
     )

@@ -78,6 +78,7 @@ def _read_calls(c: Components) -> dict[str, Callable[[], Any]]:
         "graph.doctor": graph.doctor,
         "graph.mention_clusters": graph.mention_clusters,
         "graph.pending": graph.pending,
+        "graph.edges": lambda: graph.edges(edge_type="evidence"),
         "graph.query": lambda: graph.query(type_="person"),
         "graph.validate_vault": graph.validate_vault,
         "graph.walk": lambda: graph.walk(type_="project", id_="7"),

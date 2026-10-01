@@ -87,6 +87,7 @@ _DEMOTED = {
     "graph_walk",
     "graph_mention_clusters",
     "graph_pending",
+    "graph_edges",
     "meta_suggest_profile",
     "meta_write_context_overlay",
     "ontology_list_types",
@@ -108,6 +109,7 @@ _SPOKE_CALLABLE = {
     "graph_broken_refs",
     "graph_walk",
     "graph_pending",
+    "graph_edges",
     "meta_write_context_overlay",
 }
 

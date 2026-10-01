@@ -27,20 +27,25 @@ file by accident.
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING, Any
 
 from page_tsv import Page
 from rapidfuzz import fuzz, process
 
 from a2kay.core import cursor as cursor_codec
+from a2kay.core.typed_errors import ValidationError
 from a2kay.core.uri import parse_anchor
-from a2kay.wire.models import EntitySummary
+from a2kay.wire.models import EdgeRow, EntitySummary
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from a2kay.services.graph_store import GraphReads, Node
     from a2kay.services.indexes import IndexSet
     from a2kay.services.search.index import SearchStore
     from a2kay.services.search.query import Hit
+    from a2kay.wire.models import SearchMode
 
 _SUGGEST_LIMIT = 3
 _SUGGEST_CUTOFF = 60.0  # 0..100 RapidFuzz score
@@ -114,6 +119,17 @@ class Retrieval:
             next_cursor = cursor_codec.encode(last.uri)
         return Page(items=[_summary(n) for n in window], next_cursor=next_cursor)
 
+    def edges(self, *, edge_type: str, source_type: str | None = None, limit: int = 500, cursor: str | None = None) -> Page[EdgeRow]:
+        """One page of edges of ``edge_type`` — the set read a job makes instead of one
+        ``backlinks`` call per node. The cursor is the last edge's ``(source_uri, key)``."""
+        edges = self._graph.edges_of_type(edge_type, source_type=source_type, limit=limit + 1, after=_edge_key(cursor))
+        window = edges[:limit]
+        next_cursor = cursor_codec.encode(json.dumps([window[-1].source_uri, window[-1].key])) if len(edges) > limit and window else None
+        items = [
+            EdgeRow(source_uri=e.source_uri, edge_type=e.edge_type, target_uri=e.target_uri, text=e.text, origin=e.origin) for e in window
+        ]
+        return Page(items=items, next_cursor=next_cursor)
+
     # --- diagnosis ---------------------------------------------------------
 
     def broken_refs(self) -> list[dict[str, Any]]:
@@ -148,7 +164,7 @@ class Retrieval:
 
     # --- search ------------------------------------------------------------
 
-    def search(self, query: str, limit: int = 8) -> list[Hit]:
+    def search(self, query: str, limit: int = 8, *, kinds: Collection[str] | None = None, mode: SearchMode = "hybrid") -> list[Hit]:
         """Hybrid keyword + semantic hits, building the index first if it is cold.
 
         The build decision is ``IndexSet``'s. It used to be the search verb's — a third
@@ -162,11 +178,25 @@ class Retrieval:
             raise RuntimeError(msg)
         if self._search.is_empty() and self._indexes is not None:
             self._indexes.rebuild()
-        return run_search(self._search, query, limit)
+        return run_search(self._search, query, limit, kinds=kinds, mode=mode)
+
+
+def _edge_key(cursor: str | None) -> tuple[str, str] | None:
+    """The ``(source_uri, key)`` an edges cursor resumes after; a cursor minted by
+    another verb is a caller's mistake, refused as one."""
+    decoded = cursor_codec.decode(cursor)
+    if decoded is None:
+        return None
+    try:
+        source_uri, key = json.loads(decoded)
+    except (ValueError, TypeError) as exc:
+        msg = "cursor is not a graph.edges cursor"
+        raise ValidationError(msg) from exc
+    return str(source_uri), str(key)
 
 
 def _summary(node: Node) -> EntitySummary:
-    return EntitySummary(uri=node.uri, type=node.type, id=node.id, title=node.title, path=node.path or "")
+    return EntitySummary(uri=node.uri, type=node.type, id=node.id, title=node.title, path=node.path, derived_from=node.derived_from)
 
 
 __all__ = ["Retrieval", "ref_to_uri"]

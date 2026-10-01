@@ -16,7 +16,7 @@ from a2kay.core.uri import inline_uri
 from a2kay.services.ontology_store import OntologyStore
 
 if TYPE_CHECKING:
-    from collections.abc import Coroutine
+    from collections.abc import Coroutine, Sequence
 
     from a2kay.core.layout import VaultLayout
 
@@ -111,6 +111,9 @@ class FakeCtxBase:
         raise NotImplementedError
 
     def write_context_overlay(self, **kwargs: Any) -> Any:
+        raise NotImplementedError
+
+    def search(self, query: str, *, kinds: Sequence[str] | None = None, mode: Any = "hybrid", limit: int = 8) -> Any:
         raise NotImplementedError
 
 

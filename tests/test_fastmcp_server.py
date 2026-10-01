@@ -80,6 +80,7 @@ _LOOPBACK_VERBS = {
     "graph_broken_refs",
     "graph_walk",
     "graph_pending",
+    "graph_edges",
     # `ctx.list` and `ctx.graph.query` are the same verb now (a2kay-641.5).
     "graph_query",
 }

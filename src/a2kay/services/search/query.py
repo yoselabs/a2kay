@@ -13,7 +13,10 @@ from typing import TYPE_CHECKING
 from a2kay.services.search import embed
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from a2kay.services.search.index import SearchStore
+    from a2kay.wire.models import SearchMode
 
 _CANDIDATES = 20
 _RRF_K = 60
@@ -41,13 +44,20 @@ def _snippet(body: str, width: int = 200) -> str:
     return " ".join(body.split())[:width]
 
 
-def search(store: SearchStore, query: str, limit: int = 8) -> list[Hit]:
-    """Run hybrid lex+vec retrieval, RRF-fused, returning the top ``limit`` hits."""
-    lex = store.lex(query, _CANDIDATES)
-    qemb = embed.embed_query(query)
-    vec = store.vec(qemb, _CANDIDATES)
+def search(
+    store: SearchStore, query: str, limit: int = 8, *, kinds: Collection[str] | None = None, mode: SearchMode = "hybrid"
+) -> list[Hit]:
+    """Run lex+vec retrieval, RRF-fused, returning the top ``limit`` hits.
+
+    ``kinds`` restricts both legs to chunks of those entity kinds. ``mode="lex"`` skips
+    the embedding: a job matching exact names (the evidence matcher) has no use for it
+    and should not pay for loading the model.
+    """
+    legs = [store.lex(query, _CANDIDATES, kinds=kinds)]
+    if mode == "hybrid":
+        legs.append(store.vec(embed.embed_query(query), _CANDIDATES, kinds=kinds))
     hits: list[Hit] = []
-    for cid, score in _rrf(lex, vec)[:limit]:
+    for cid, score in _rrf(*legs)[:limit]:
         row = store.chunk(cid)
         if row is None:
             continue

@@ -18,7 +18,7 @@ from a2kay.routers import _base as verb
 from a2kay.services.audit_middleware import audited
 from a2kay.services.indexes import IndexSet
 from a2kay.services.retrieval import Retrieval
-from a2kay.wire.models import SearchHit
+from a2kay.wire.models import SearchHit, SearchMode
 
 if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
@@ -48,15 +48,15 @@ class SearchRouter(verb.Router):
 
     @verb.read(canonical_name_override="search")
     @audited("search.search")
-    async def search(self, *, query: str, limit: int = 8, scope: str | None = None) -> Page[SearchHit]:  # noqa: ARG002 — scope is a reserved public param (filtering lands v0.1+)
+    async def search(self, *, query: str, limit: int = 8, kinds: list[str] | None = None, mode: SearchMode = "hybrid") -> Page[SearchHit]:
         """Search this knowledge base for content matching ``query``.
 
         Hybrid keyword + semantic retrieval over every markdown file. Returns
         ranked hits with ``file``/``line`` and a ``node_uri`` that joins to the
-        graph (use ``graph.backlinks`` / ``entity.read`` to go deeper). ``scope``
-        is reserved for subgraph-restricted search (best-effort in v0.1).
+        graph (use ``graph.backlinks`` / ``entity.read`` to go deeper). ``kinds``
+        keeps only hits of those entity kinds; ``mode="lex"`` is keyword-only.
         """
-        hits = self._retrieval.search(query, limit)
+        hits = self._retrieval.search(query, limit, kinds=kinds, mode=mode)
         items = [SearchHit(node_uri=h.node_uri, type=h.type, file=h.file, line=h.line, snippet=h.snippet, score=h.score) for h in hits]
         return Page(items=items, next_cursor=None)
 

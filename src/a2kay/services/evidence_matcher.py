@@ -137,7 +137,7 @@ def _search_candidates(
     if not query:
         return {}
     try:
-        rows = search.lex(query[:_QUERY_CHARS], _LEX_ROWS, type_=STATEMENT_KIND)
+        rows = search.lex(query[:_QUERY_CHARS], _LEX_ROWS, kinds=[STATEMENT_KIND])
     except Exception:
         log.exception("evidence candidate search failed for %s", evidence_uri)
         return {}

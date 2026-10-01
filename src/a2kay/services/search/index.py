@@ -26,6 +26,7 @@ from a2kay.services.search import embed
 from a2kay.services.search.chunk import chunk_markdown
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
     from pathlib import Path
 
     import duckdb
@@ -189,21 +190,20 @@ class SearchStore:
 
     # --- read paths used by query.py -------------------------------------
 
-    def lex(self, query: str, n: int, *, type_: str | None = None) -> list[tuple[int, float]]:
-        """Top-``n`` BM25 hits, optionally restricted to chunks of one entity type.
+    def lex(self, query: str, n: int, *, kinds: Collection[str] | None = None) -> list[tuple[int, float]]:
+        """Top-``n`` BM25 hits, optionally restricted to chunks of the named entity kinds.
 
-        ``type_`` exists for a caller that is looking for one kind of row and would
+        ``kinds`` exists for a caller that is looking for one kind of row and would
         otherwise have its hits crowded out of the top ``n`` by everything else —
         the evidence matcher wants claim chunks only, and a document-text query
         returns mostly body chunks.
         """
         self._ensure_fts()
-        where = "WHERE score IS NOT NULL" if type_ is None else "WHERE score IS NOT NULL AND type = ?"
-        params: list[Any] = [query, *([] if type_ is None else [type_]), n]
+        where, kind_params = _kind_filter(kinds)
         rows = self._conn.execute(
-            f"SELECT cid, score FROM (SELECT cid, type, fts_main_search_chunks.match_bm25(cid, ?) AS score "  # noqa: S608 — `where` is one of two literals; query and limit are `?` binds
-            f"FROM search_chunks) {where} ORDER BY score DESC LIMIT ?",
-            params,
+            f"SELECT cid, score FROM (SELECT cid, type, fts_main_search_chunks.match_bm25(cid, ?) AS score "  # noqa: S608 — `where` is built from `?` placeholders only; values bind
+            f"FROM search_chunks) WHERE score IS NOT NULL{where} ORDER BY score DESC LIMIT ?",
+            [query, *kind_params, n],
         ).fetchall()
         return [(r[0], r[1]) for r in rows]
 
@@ -220,10 +220,12 @@ class SearchStore:
         ).fetchall()
         return "\n".join(str(r[0]) for r in rows if r[0])
 
-    def vec(self, qemb: list[float], n: int) -> list[tuple[int, float]]:
+    def vec(self, qemb: list[float], n: int, *, kinds: Collection[str] | None = None) -> list[tuple[int, float]]:
+        where, kind_params = _kind_filter(kinds)
         rows = self._conn.execute(
-            f"SELECT cid, array_cosine_similarity(emb, ?::FLOAT[{embed.EMBED_DIM}]) AS s FROM search_chunks ORDER BY s DESC LIMIT ?",  # noqa: S608 — EMBED_DIM is an int constant; the vector and limit are `?` binds
-            [qemb, n],
+            f"SELECT cid, array_cosine_similarity(emb, ?::FLOAT[{embed.EMBED_DIM}]) AS s FROM search_chunks "  # noqa: S608 — EMBED_DIM is an int constant; `where` is `?` placeholders; values bind
+            f"WHERE TRUE{where} ORDER BY s DESC LIMIT ?",
+            [qemb, *kind_params, n],
         ).fetchall()
         return [(r[0], r[1]) for r in rows]
 
@@ -232,6 +234,13 @@ class SearchStore:
         if row is None:
             return None
         return {"node_uri": row[0], "type_": row[1], "file": row[2], "line": row[3], "body": row[4]}
+
+
+def _kind_filter(kinds: Collection[str] | None) -> tuple[str, list[str]]:
+    """An ``AND type IN (...)`` clause and its binds; empty when every kind is wanted."""
+    if not kinds:
+        return "", []
+    return f" AND type IN ({', '.join('?' * len(kinds))})", list(kinds)
 
 
 def _frontmatter_chunk_rows(

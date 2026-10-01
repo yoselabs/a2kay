@@ -27,18 +27,22 @@ from a2kay.core.typed_errors import NoProviderError
 from a2kay.wire.models import (
     CreateResult,
     DeleteResult,
+    EdgeRow,
     EntityRead,
     EntitySummary,
     MoveResult,
+    SearchHit,
+    SearchMode,
     WriteResult,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Coroutine
+    from collections.abc import Awaitable, Coroutine, Sequence
 
     from a2kay.routers.entity import EntityRouter
     from a2kay.routers.graph import GraphRouter
     from a2kay.routers.meta import MetaRouter
+    from a2kay.routers.search import SearchRouter
     from a2kay.services.llm import LLMAdapter
 
 
@@ -81,6 +85,10 @@ class GraphFacade:
         """The projection queue: rows of ``{uri}`` for every pending entity (D4)."""
         return _run(self._g.pending())
 
+    def edges(self, *, edge_type: str, source_type: str | None = None, limit: int = 500, cursor: str | None = None) -> Page[EdgeRow]:
+        """One page of edges of a type — the set read in place of a call per node."""
+        return _run(self._g.edges(edge_type=edge_type, source_type=source_type, limit=limit, cursor=cursor))
+
 
 class JobContext:
     """What a job sees. Sync wrappers over the async routers + the LLM adapter."""
@@ -91,10 +99,12 @@ class JobContext:
         entity_router: EntityRouter,
         graph_router: GraphRouter,
         meta_router: MetaRouter,
+        search_router: SearchRouter | None = None,
         llm: LLMAdapter | None = None,
     ) -> None:
         self._entity = entity_router
         self._meta = meta_router
+        self._search = search_router
         self.graph = GraphFacade(graph_router)
         self._llm = llm
 
@@ -129,6 +139,13 @@ class JobContext:
 
     def write_context_overlay(self, **kwargs: Any) -> Any:
         return _run(self._meta.write_context_overlay(**kwargs))
+
+    def search(self, query: str, *, kinds: Sequence[str] | None = None, mode: SearchMode = "hybrid", limit: int = 8) -> Page[SearchHit]:
+        """Ranked hits for ``query``, only of ``kinds`` when given; ``lex`` skips embeddings."""
+        if self._search is None:
+            msg = "this ctx was built without a search router"
+            raise RuntimeError(msg)
+        return _run(self._search.search(query=query, kinds=list(kinds) if kinds is not None else None, mode=mode, limit=limit))
 
     # --- llm ----------------------------------------------------------------
 
@@ -171,6 +188,8 @@ _RESPONSE_MODELS: dict[str, Any] = {
     "entity_update": WriteResult,
     "entity_delete": DeleteResult,
     "entity_move": MoveResult,
+    "graph_edges": Page[EdgeRow],
+    "search": Page[SearchHit],
 }
 
 
@@ -202,6 +221,10 @@ class LoopbackGraphFacade:
     def pending(self) -> Any:
         """The projection queue over the spoke — same surface as :class:`GraphFacade`."""
         return self._spoke.invoke("graph_pending")
+
+    def edges(self, *, edge_type: str, source_type: str | None = None, limit: int = 500, cursor: str | None = None) -> Page[EdgeRow]:
+        result = self._spoke.invoke("graph_edges", edge_type=edge_type, source_type=source_type, limit=limit, cursor=cursor)
+        return cast("Page[EdgeRow]", _rehydrate("graph_edges", result))
 
 
 class LoopbackCtx:
@@ -252,6 +275,9 @@ class LoopbackCtx:
     def write_context_overlay(self, **kwargs: Any) -> Any:
         return self._call("meta_write_context_overlay", **kwargs)
 
+    def search(self, query: str, *, kinds: Sequence[str] | None = None, mode: SearchMode = "hybrid", limit: int = 8) -> Page[SearchHit]:
+        return cast("Page[SearchHit]", self._call("search", query=query, kinds=kinds, mode=mode, limit=limit))
+
     # --- llm ----------------------------------------------------------------
 
     @property
@@ -263,7 +289,7 @@ class LoopbackCtx:
 
 
 class GraphFacadeLike(Protocol):
-    """``ctx.graph`` — the four graph reads a job may make.
+    """``ctx.graph`` — the graph reads a job may make.
 
     Rows, not models: :class:`GraphFacade` returns what the router returned and
     :class:`LoopbackGraphFacade` returns what the spoke decoded, and the two agree on
@@ -276,6 +302,7 @@ class GraphFacadeLike(Protocol):
     def broken_refs(self) -> list[dict[str, Any]]: ...
     def walk(self, *, type_: str, id_: str, steps: int = ...) -> Any: ...
     def pending(self) -> list[dict[str, Any]]: ...
+    def edges(self, *, edge_type: str, source_type: str | None = ..., limit: int = ..., cursor: str | None = ...) -> Page[EdgeRow]: ...
 
 
 class JobCtx(Protocol):
@@ -309,6 +336,7 @@ class JobCtx(Protocol):
     def move(self, **kwargs: Any) -> MoveResult: ...
     def write_distilled(self, **kwargs: Any) -> Any: ...
     def write_context_overlay(self, **kwargs: Any) -> Any: ...
+    def search(self, query: str, *, kinds: Sequence[str] | None = ..., mode: SearchMode = ..., limit: int = ...) -> Page[SearchHit]: ...
 
     @property
     def llm(self) -> LLMAdapter: ...

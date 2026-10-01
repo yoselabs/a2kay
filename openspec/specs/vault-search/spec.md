@@ -4,9 +4,10 @@
 Agent-facing hybrid search over the vault — lexical and vector in one verb — backed by a native, self-contained index that needs no external service. Index entries are search-joinable, so a search result can be joined against the graph rather than being a dead end. Reindex rebuilds search alongside the graph, per-file incremental reindex keeps it fresh on a2kay writes, and vector search does not depend on a persisted HNSW index. The embedding backend is substrate and lives in the neutral `anyembed` package, surfacing its `(model_id, dim)` state so a dimension change is detectable rather than silently wrong.
 
 ## Requirements
+
 ### Requirement: Agent-facing hybrid search verb
 
-The system SHALL expose a `search` verb (slug `search`) on the agent surfaces (MCP/API/CLI) with the signature `search(query, limit=8, scope?)`. It SHALL perform hybrid retrieval — keyword (BM25) and dense semantic (vector cosine) — fused into a single ranking, and return a page of hits. Each hit MUST include `node_uri`, `type`, `file`, `line`, `snippet`, and `score`, so a caller can find-then-read and join the hit to the graph.
+The system SHALL expose a `search` verb (slug `search`) on the agent surfaces (MCP/API/CLI) with the signature `search(query, limit=8, kinds?, mode="hybrid")`. It SHALL perform hybrid retrieval — keyword (BM25) and dense semantic (vector cosine) — fused into a single ranking, and return a page of hits. Each hit MUST include `node_uri`, `type`, `file`, `line`, `snippet`, and `score`, so a caller can find-then-read and join the hit to the graph. When `kinds` is given, both legs SHALL rank only chunks of those entity kinds. When `mode` is `lex`, the system SHALL run the keyword leg only and SHALL NOT load the embedding model.
 
 #### Scenario: Hybrid search returns the canonical document first
 
@@ -19,6 +20,12 @@ The system SHALL expose a `search` verb (slug `search`) on the agent surfaces (M
 - **GIVEN** an indexed vault
 - **WHEN** `search` is called with a rare exact token that appears verbatim in one chunk
 - **THEN** that chunk appears in the results (BM25 leg contributes it even if the dense leg ranks it low)
+
+#### Scenario: Kinds narrow both legs
+
+- **GIVEN** a statement mentioning "Acme" and a project titled "Acme"
+- **WHEN** `search(query="Acme", kinds=["statement"], mode="lex")` is called
+- **THEN** every hit has `type` `statement`
 
 ### Requirement: Native, self-contained search index
 
@@ -185,4 +192,3 @@ is a detectable, rebuild-triggering change rather than a silent mixing of incomp
 - **WHEN** the search index is built
 - **THEN** the vector column width equals the embedder's `dim`
 - **AND** the embedded document and query vectors are that same length
-

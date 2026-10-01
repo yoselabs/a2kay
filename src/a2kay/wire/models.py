@@ -17,7 +17,7 @@ the no-dict-str-any lint is disabled in the lint target for this reason.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel
 
@@ -104,7 +104,25 @@ class EntitySummary(BaseModel):
     type: str
     id: str
     title: str | None = None
-    path: str
+    # A file-backed entity's path. An inline item (a statement) has no file of its own;
+    # its ``derived_from`` names the entity whose frontmatter holds it.
+    path: str | None = None
+    derived_from: str | None = None
+
+
+#: How ``search`` ranks: ``hybrid`` fuses keyword and embedding hits; ``lex`` is keyword
+#: only, and never loads the embedding model.
+SearchMode = Literal["hybrid", "lex"]
+
+
+class EdgeRow(BaseModel):
+    """One edge for ``graph.edges`` — opts items into page-tsv encoding."""
+
+    source_uri: str
+    edge_type: str
+    target_uri: str | None = None
+    text: str
+    origin: str
 
 
 class EntityRead(BaseModel):
@@ -727,6 +745,7 @@ __all__ = [
     "DeletedType",
     "DismissResult",
     "DownloadResult",
+    "EdgeRow",
     "EntityRead",
     "EvidenceProposalLine",
     "ExportResult",
@@ -750,6 +769,7 @@ __all__ = [
     "RelationDescription",
     "ResourceLink",
     "SearchHit",
+    "SearchMode",
     "SkillLine",
     "SkillsSection",
     "StatsSection",

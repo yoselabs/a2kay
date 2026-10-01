@@ -549,6 +549,29 @@ class GraphStore:
     def outgoing(self, source_uri: str) -> list[Edge]:
         return self._edges("source_uri = ?", [source_uri])
 
+    def edges_of_type(
+        self, edge_type: str, *, source_type: str | None = None, limit: int, after: tuple[str, str] | None = None
+    ) -> list[Edge]:
+        """One keyset page of edges of ``edge_type``, ordered by ``(source_uri, key)``.
+
+        ``source_type`` keeps only edges whose source node is of that kind. ``after`` is
+        the ``(source_uri, key)`` of the last edge of the previous page.
+        """
+        where = ["e.edge_type = ?"]
+        params: list[object] = [edge_type]
+        if source_type is not None:
+            where.append("EXISTS (SELECT 1 FROM node n WHERE n.uri = e.source_uri AND n.type = ?)")
+            params.append(source_type)
+        if after is not None:
+            where.append("(e.source_uri, e.key) > (?, ?)")
+            params.extend(after)
+        cols = ", ".join(f"e.{c.strip()}" for c in _EDGE_COLUMNS.split(","))
+        rows = self._conn.execute(
+            f"SELECT {cols} FROM edge e WHERE {' AND '.join(where)} ORDER BY e.source_uri, e.key LIMIT ?",  # noqa: S608 — fixed predicates; values bind
+            [*params, limit],
+        ).fetchall()
+        return [_row_to_edge(r) for r in rows]
+
     def pending_edges(self) -> list[Edge]:
         """Every written reference still waiting for a target, however it was spelled.
 
@@ -797,6 +820,9 @@ class GraphReads(Protocol):
     def outgoing(self, source_uri: str) -> list[Edge]: ...
     def pending(self) -> list[str]: ...
     def pending_edges(self) -> list[Edge]: ...
+    def edges_of_type(
+        self, edge_type: str, *, source_type: str | None = None, limit: int, after: tuple[str, str] | None = None
+    ) -> list[Edge]: ...
     def broken_refs(self) -> list[Edge]: ...
     def resolve(
         self, link_text: str, source_type: str, *, kinds: Collection[str] | None = None

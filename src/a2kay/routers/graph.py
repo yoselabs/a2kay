@@ -31,6 +31,7 @@ from a2kay.services.retrieval import Retrieval
 from a2kay.services.schema_suggestions import SchemaSuggestions
 from a2kay.wire.models import (
     BrokenRefRow,
+    EdgeRow,
     EntitySummary,
     MentionClusterRow,
     SchemaFindingRow,
@@ -152,6 +153,16 @@ class GraphRouter(verb.Router):
         CLI-only and read-only: it never warns, never blocks, and writes nothing.
         """
         return [MentionClusterRow(**asdict(c)) for c in self._suggestions.mention_clusters(min_sources=min_sources)]
+
+    @verb.read(surfaces=_SPOKE)
+    @audited("graph.edges")
+    async def edges(self, *, edge_type: str, source_type: str | None = None, limit: int = 500, cursor: str | None = None) -> Page[EdgeRow]:
+        """One page of edges of ``edge_type``, optionally only from ``source_type`` nodes.
+
+        The set read a job makes in place of one ``backlinks`` call per node (job-reads):
+        every ``evidence`` edge of the vault is one call, not one per statement.
+        """
+        return self._retrieval.edges(edge_type=edge_type, source_type=source_type, limit=limit, cursor=cursor)
 
     @verb.read(surfaces=_SPOKE)
     @audited("graph.walk")
@@ -389,7 +400,7 @@ class GraphRouter(verb.Router):
         """
         return [{"uri": u} for u in self._graph.pending()]
 
-    tools = (query, validate_vault, doctor, backlinks, broken_refs, contains, contained_in, walk, mention_clusters, pending)
+    tools = (query, validate_vault, doctor, backlinks, broken_refs, contains, contained_in, walk, mention_clusters, pending, edges)
 
 
 __all__ = ["GraphRouter"]
