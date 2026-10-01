@@ -1,0 +1,35 @@
+name: probe
+file_pattern: "{parent_path}/probes/{id}-{slug}.md"
+when_to_use: "A test of claims with outcomes written before it runs (spike, experiment)."
+guidance: >-
+  Body sections: What we test, Outcomes (each possible result and what it would
+  mean, written before running), Method, Result, Trail. Link what it found as
+  signals in `result`.
+shape: leaf
+body: expected
+fields:
+  - name: title
+    type: string
+    required: true
+  - name: tests
+    type: list[link[claim]]
+    required: true
+  - name: settles
+    type: link[question]
+    required: false
+  - name: result
+    type: list[link[signal]]
+    required: false
+  - name: status
+    type: string
+    required: false
+    enum: [open, running, done, abandoned]
+    default: open
+  - name: stage
+    type: string
+    required: false
+conditions:
+  - when: {status: [running, done]}
+    require_section: Outcomes
+  - when: {status: done}
+    require: [result]

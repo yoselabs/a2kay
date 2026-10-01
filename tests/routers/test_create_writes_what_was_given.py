@@ -17,6 +17,7 @@ from a2kay.core import frontmatter_io
 from a2kay.core.typed_errors import ValidationError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService
+from tests._vault import add_timeline_companion
 from tests.conftest import Vault, build_vault
 
 if TYPE_CHECKING:
@@ -58,14 +59,15 @@ def test_a_child_file_carries_no_parent_key(tmp_path: Path) -> None:
     """The parent is where the file sits; a `parent:` key would be a second answer."""
     router, v = _setup(tmp_path)
     _project(router)
-    asyncio.run(router.create(type_="scoping_doc", slug="brief", parent="project/137", frontmatter={"title": "Brief"}))
-    doc = frontmatter_io.read(v.layout.vault_root / "Projects" / "137-ex" / "scoping" / "brief.md")
+    asyncio.run(router.create(type_="artifact", slug="brief", parent="project/137", frontmatter={"title": "Brief"}))
+    doc = frontmatter_io.read(v.layout.vault_root / "Projects" / "137-ex" / "artifacts" / "brief.md")
     assert "parent" not in doc.frontmatter
     assert doc.frontmatter["created"] == doc.frontmatter["updated"]
 
 
 def test_a_companion_timeline_starts_empty(tmp_path: Path) -> None:
     router, v = _setup(tmp_path)
+    add_timeline_companion(v.ontology)
     _project(router, "204")
     timeline = frontmatter_io.read(v.layout.vault_root / "Projects" / "204-ex" / "timeline.md")
     assert timeline.body == ""
@@ -79,4 +81,4 @@ def test_a_starting_value_is_the_fields_default(tmp_path: Path) -> None:
     created = asyncio.run(router.create(type_="decision", parent="project/137", frontmatter={"title": "Use DuckDB"}))
     doc = frontmatter_io.read(v.layout.vault_root / created.path)
     assert "status" not in doc.frontmatter
-    assert v.graph.props_for(created.uri)["status"] == ["Proposed"]
+    assert v.graph.props_for(created.uri)["status"] == ["accepted"]

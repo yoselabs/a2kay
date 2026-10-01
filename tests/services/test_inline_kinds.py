@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from importlib.resources import files
 from pathlib import Path
 
 import pytest
@@ -18,8 +17,8 @@ _PERSON = (
 )
 
 
-#: The kernel pack's own `statement` definition, as an installed vault holds it.
-_STATEMENT = (Path(str(files("a2kay.bootstrap"))) / "packs" / "kernel" / "ontology" / "statement.yml").read_text(encoding="utf-8")
+#: The test-only `statement` inline kind (ontology-v2 removed it from the kernel pack).
+_STATEMENT = (Path(__file__).parents[1] / "fixture_kinds" / "statement.yml").read_text(encoding="utf-8")
 
 
 def _store(tmp_path: Path, *kinds: tuple[str, str]) -> OntologyStore:
@@ -30,7 +29,7 @@ def _store(tmp_path: Path, *kinds: tuple[str, str]) -> OntologyStore:
     return store
 
 
-def test_statement_is_a_kernel_pack_inline_kind(tmp_path: Path) -> None:
+def test_an_inline_kind_loads_from_its_definition(tmp_path: Path) -> None:
     assert "statement" not in _store(tmp_path / "bare").inline_kinds  # not core: the engine names it nowhere
     store = _store(tmp_path, ("statement", _STATEMENT))
     assert "statement" not in CORE_KINDS

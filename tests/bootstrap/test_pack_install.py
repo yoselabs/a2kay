@@ -19,24 +19,24 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 _KERNEL_KINDS = {
-    "note",
     "person",
     "project",
-    "artifact",
-    "timeline",
     "research",
-    "decision",
     "source",
+    "call",
+    "artifact",
     "signal",
-    "purchase_list",
+    "claim",
+    "option",
+    "decision",
+    "question",
+    "probe",
     "register",
     "register_item",
+    "capture",
     "journal",
-    "stage",
-    "dropped_file",
-    "call",
 }
-_K_ADDS = {"scoping_doc", "company"}
+_K_ADDS = {"company"}
 #: Installed on every vault whatever the pack (ADR 0037).
 _CORE = {"ask", "profile"}
 # Core kinds stored inline in their owner (ADR 0038): a definition file, never a file kind.
@@ -58,7 +58,7 @@ def test_default_pack_is_kernel_only(tmp_path: Path) -> None:
     install_bootstrap(layout)
     kinds = _installed_kinds(layout)
     assert kinds == _KERNEL_KINDS | _CORE
-    assert _K_ADDS.isdisjoint(kinds), "kernel must not ship scoping_doc/company"
+    assert _K_ADDS.isdisjoint(kinds), "kernel must not ship company"
 
 
 def test_kernel_project_and_research_are_slug_soft(tmp_path: Path) -> None:
@@ -174,14 +174,13 @@ def test_pack_kinds_merges_bases() -> None:
     assert pack_kinds("none") == []
 
 
-def test_subject_kinds_support_statements(tmp_path: Path) -> None:
+def test_no_shipped_kind_carries_statements(tmp_path: Path) -> None:
+    """ontology-v2 replaced inline statements with first-class claims."""
     layout = _layout(tmp_path)
     install_bootstrap(layout, pack="k")
     store = OntologyStore(dir_=layout.ontology_dir)
     store.load()
-    for kind in ("company", "person", "project", "research", "decision"):
-        assert any(f.name == "statements" for f in store.get(kind).fields), f"{kind} should support statements"
-    for kind in ("note", "timeline", "artifact"):
+    for kind in store.names():
         assert not any(f.name == "statements" for f in store.get(kind).fields), f"{kind} must not"
 
 

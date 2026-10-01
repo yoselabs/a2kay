@@ -1,3 +1,6 @@
+# A test-only inline kind: the claim shape the kernel shipped before ontology-v2 removed
+# it. Kept so the inline-kind machinery (still used by `employment`) is tested on a
+# kind with links, a key and an optional id.
 name: statement
 storage: inline
 key: content

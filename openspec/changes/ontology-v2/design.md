@@ -7,7 +7,7 @@ The kinds grew one migration at a time: `signal`, `scoping_doc`, `artifact`, `no
 - `stage` has 0 instances in the vault.
 - K holds four home-made versions of "claim + evidence + status" (K hypothesis registers, P160 hypotheses, P126 findings, R167 `claims.yaml`) and three of "dated quote from a source" (P160 signals, P126 evidence rows, fetched-source notes). None has a kind.
 
-The design was reached in `docs/design/ontology-v2-draft.md`: three independent designs (epistemics, minimal kind count, the agent at write time), a red team, a prior-art review (Tana, Capacities, PARA, GTD, IBIS, PROV-O, MADR, opportunity-solution trees, Shipman & Marshall 1999), and two dry runs over 52 and 66 real K files.
+Recorded as ADR 0043 (`docs/adr/0043-ontology-v2-one-job-per-kind.md`). The design was reached in `docs/design/ontology-v2-draft.md`: three independent designs (epistemics, minimal kind count, the agent at write time), a red team, a prior-art review (Tana, Capacities, PARA, GTD, IBIS, PROV-O, MADR, opportunity-solution trees, Shipman & Marshall 1999), and two dry runs over 52 and 66 real K files.
 
 Engine facts (impact inventory, 2026-10-01):
 - Almost no code names a kind. The exceptions are `match_evidence` (statement), `adopt_inbox` and `files/dropped.py` (dropped_file), `intro_regen` and `profile_regen` (`kinds: ["note"]`), `extract_shared_sources` (source), and the companion emission in `core/schema.py:254` that creates timelines through cardinality `"1"`.

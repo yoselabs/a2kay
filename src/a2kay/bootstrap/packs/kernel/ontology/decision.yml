@@ -1,8 +1,9 @@
 name: decision
 file_pattern: "{parent_path}/decisions/{n:04}-{slug}.md"
-when_to_use: A choice made and its consequences.
+when_to_use: "A choice made. A choice not yet made is an option."
 guidance: >-
-  Lead with the Y-statement: In the context of …, facing …, we decided … to achieve …, accepting …. Then three sections: Context, Decision, Consequences.
+  Lead with the Y-statement: In the context of …, facing …, we decided … to achieve …,
+  accepting …. Then three sections: Context, Decision, Consequences.
 shape: leaf
 body: expected
 fields:
@@ -12,16 +13,35 @@ fields:
   - name: status
     type: string
     required: false
-    default: Proposed
+    enum: [accepted, superseded, reversed]
+    default: accepted
   - name: date
     type: datetime
     required: false
-  - name: aliases
-    type: list[string]
+  - name: based_on
+    type: list[link[claim]]
     required: false
-  - name: legal_name
+  - name: chooses
+    type: list[link[option]]
+    required: false
+  - name: refuses
+    type: list[link[option]]
+    required: false
+  - name: consequences
     type: string
     required: false
-  - name: statements
-    type: list[statement]
+  - name: revisit_trigger
+    type: string
     required: false
+  - name: executed_by
+    type: list[link[register_item]]
+    required: false
+  - name: superseded_by
+    type: link[decision]
+    required: false
+  - name: stage
+    type: string
+    required: false
+conditions:
+  - when: {status: superseded}
+    require: [superseded_by]

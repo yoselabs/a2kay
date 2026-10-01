@@ -26,7 +26,7 @@ from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.search.index import SearchStore
 from a2kay.services.validation import ValidationService
-from tests._vault import init_and_build
+from tests._vault import init_and_build, install_fixture_kinds
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -127,6 +127,8 @@ def build_vault(
     if git_files:
         layout.ensure_git_files()
     install_bootstrap(layout, pack=pack)
+    if pack != "none":
+        install_fixture_kinds(layout.ontology_dir)
     ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
     ontology.load()
     return Vault(

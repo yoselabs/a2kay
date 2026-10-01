@@ -1,6 +1,10 @@
 name: signal
 file_pattern: "{parent_path}/signals/{slug}.md"
-when_to_use: A raw, atomic observation captured from any channel, retained permanently.
+when_to_use: "Happened, said or measured on a date, with who said it. Cannot be wrong; a claim can."
+guidance: >-
+  Body sections: Observed (what, in the source's words where possible), Why it
+  matters, Caveats. A fact about a company or person points at it in `about`; a
+  measurement carries `value` and `unit`.
 shape: leaf
 body: expected
 fields:
@@ -9,16 +13,41 @@ fields:
     required: true
   - name: date
     type: datetime
+    required: true
+  - name: nature
+    type: string
     required: false
+    enum: [experience, ask, assertion, announcement, measurement]
+  - name: value
+    type: string
+    required: false
+  - name: unit
+    type: string
+    required: false
+  - name: evidence
+    type: list[link[source|call|artifact]]
+    required: false
+  - name: attributed_to
+    type: link[person|company]
+    required: false
+  - name: about
+    type: list[link[any]]
+    required: false
+  - name: strength
+    type: enum[felt < asserted < reported < documented < measured]
+    required: false
+    default: asserted
   - name: status
     type: string
     required: false
-  - name: aliases
-    type: list[string]
+    enum: [live, superseded, withdrawn]
+    default: live
+  - name: superseded_by
+    type: link[signal]
     required: false
-  - name: legal_name
+  - name: stage
     type: string
     required: false
-  - name: statements
-    type: list[statement]
-    required: false
+conditions:
+  - when: {status: superseded}
+    require: [superseded_by]

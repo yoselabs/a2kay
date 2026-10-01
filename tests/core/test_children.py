@@ -61,5 +61,5 @@ def test_the_shipped_packs_use_children(tmp_path: Path) -> None:
     store.load()
 
     assert store.load_findings() == []
-    assert store.get("project").composition()["timeline"] == (1, 1, "timeline")
+    assert store.get("project").composition()["decision"] == (0, None, "decision")
     assert {f.name: f.type for f in store.get("person").fields}["profile"] == "link[profile]"

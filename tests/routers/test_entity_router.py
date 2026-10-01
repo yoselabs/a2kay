@@ -10,6 +10,7 @@ from a2kay.core.typed_errors import NotFoundError, ValidationError, VersionConfl
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import Entity, ValidationService
 from tests._helpers import latest, run
+from tests._vault import add_timeline_companion
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -34,7 +35,8 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, VaultLayout, OntologyStore]:
 
 
 def test_create_project_makes_folder_readme_and_timeline(tmp_path: Path) -> None:
-    router, layout, _ = _setup(tmp_path)
+    router, layout, ontology = _setup(tmp_path)
+    add_timeline_companion(ontology)
     out = run(router.create(type_="project", id_="137", slug="example", frontmatter={"title": "Example"}))
     vault = layout.vault_root
     assert (vault / "Projects" / "137-example" / "README.md").exists()
@@ -46,7 +48,8 @@ def test_create_project_makes_folder_readme_and_timeline(tmp_path: Path) -> None
 
 def test_create_project_seeds_a_dated_timeline_entry(tmp_path: Path) -> None:
     """D9: the companion timeline is seeded with a dated log entry, not a bare stub."""
-    router, layout, _ = _setup(tmp_path)
+    router, layout, ontology = _setup(tmp_path)
+    add_timeline_companion(ontology)
     out = run(router.create(type_="project", id_="137", slug="example", frontmatter={"title": "Example"}))
     proj = run(router.read(type_="project", id_="137"))
     timeline_text = (layout.vault_root / "Projects" / "137-example" / "timeline.md").read_text(encoding="utf-8")
@@ -59,7 +62,8 @@ def test_create_project_seeds_a_dated_timeline_entry(tmp_path: Path) -> None:
 
 def test_create_research_seeds_a_dated_timeline_entry(tmp_path: Path) -> None:
     """D9 also covers `research` containers, not just `project`."""
-    router, layout, _ = _setup(tmp_path)
+    router, layout, ontology = _setup(tmp_path)
+    add_timeline_companion(ontology)
     run(router.create(type_="research", id_="159", slug="example", frontmatter={"title": "Example"}))
     research = run(router.read(type_="research", id_="159"))
     timeline_text = (layout.vault_root / "Researches" / "159-example" / "timeline.md").read_text(encoding="utf-8")
@@ -92,11 +96,12 @@ def test_create_id_collision_fails(tmp_path: Path) -> None:
 def test_read_returns_version_and_backlinks(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
     run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    run(router.create(type_="decision", parent="project/136", frontmatter={"title": "Use DuckDB"}))
     out = run(router.read(type_="project", id_="136"))
     assert out.frontmatter["title"] == "a2kay"
     assert len(out.version) == 64
-    # The emitted timeline is contained_in the project → shows as a backlink.
-    assert any("timeline" in b for b in out.backlinks)
+    # The decision is contained_in the project → shows as a backlink.
+    assert any("decision" in b for b in out.backlinks)
 
 
 def test_read_missing_is_not_found(tmp_path: Path) -> None:

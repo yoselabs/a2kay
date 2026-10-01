@@ -177,9 +177,9 @@ def test_stats_per_type_omits_zero_count_kinds(tmp_path: Path) -> None:
     row here is bytes without information (lean-stats-nonzero)."""
     _l, ontology, graph, entity = _setup(tmp_path)
     run(entity.create(type_="project", id_="1", slug="p", frontmatter={"title": "P"}))
+    run(entity.create(type_="decision", parent="project/1", frontmatter={"title": "D"}))
     section = discovery.stats_section(graph)
-    # `project` plus the `timeline` it auto-emits on create — both are real nodes.
-    assert {kc.type for kc in section.per_type} == {"project", "timeline"}
+    assert {kc.type for kc in section.per_type} == {"project", "decision"}
     assert all(kc.count > 0 for kc in section.per_type)
     # The registered ontology has many more kinds than the two in use.
     assert len(section.per_type) < len(ontology.names())

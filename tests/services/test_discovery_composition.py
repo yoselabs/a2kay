@@ -28,12 +28,11 @@ def test_ontology_section_includes_composition(tmp_path: Path) -> None:
     by_name = {line.name: line for line in lines}
     project = by_name["project"]
     assert project.structure is not None
-    assert project.structure.composition["timeline"] == "1"
     assert project.structure.composition["decision"] == "0..n"
     # leaf kinds have empty composition
-    timeline = by_name["timeline"].structure
-    assert timeline is not None
-    assert timeline.composition == {}
+    decision = by_name["decision"].structure
+    assert decision is not None
+    assert decision.composition == {}
 
 
 def test_composition_is_absent_at_l0(tmp_path: Path) -> None:

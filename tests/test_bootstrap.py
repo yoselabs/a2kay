@@ -60,22 +60,21 @@ def test_fresh_k_install_loads_into_ontology_store(tmp_path: Path) -> None:
     assert sorted(store.names()) == sorted(_K_KINDS)
 
 
-def test_k_reproduces_todays_kind_set_plus_company(tmp_path: Path) -> None:
-    """The k pack reproduces today's 9 kinds and adds `company`."""
+def test_k_ships_the_v2_kind_set_plus_company(tmp_path: Path) -> None:
+    """The k pack carries the ontology-v2 kernel kinds and adds `company`."""
     target = _install_k(tmp_path)
     names = set(_store(target).names())
-    todays = {"note", "project", "research", "decision", "scoping_doc", "timeline", "artifact", "person", "profile"}
-    assert todays <= names
+    v2 = {"project", "research", "decision", "claim", "option", "question", "probe", "signal", "artifact", "capture", "person", "profile"}
+    assert v2 <= names
     assert "company" in names
 
 
-def test_project_requires_card1_timeline_via_composition(tmp_path: Path) -> None:
-    """project no longer declares `on_create_emit`; the required card-1 `timeline`
-    companion is derived from composition (auto-emit derivation). True in both packs."""
-    target = _install_k(tmp_path)
-    project = _store(target).get("project")
-    assert project.on_create_emit == ()  # no longer hand-declared
-    assert project.composition()["timeline"] == (1, 1, "timeline")  # required card-1
+def test_no_shipped_kind_emits_a_companion(tmp_path: Path) -> None:
+    """ontology-v2 dropped the project/research `timeline`: no kind requires a child
+    exactly once, so a create writes only the entity asked for."""
+    store = _store(_install_k(tmp_path))
+    for schema in store.schemas.values():
+        assert schema.companion_kinds() == [], schema.name
 
 
 def test_person_and_profile_label_field_is_title(tmp_path: Path) -> None:
@@ -91,13 +90,6 @@ def test_profile_is_singleton_in_k_pack(tmp_path: Path) -> None:
     """profile is a k-pack kind (dropped from the neutral kernel)."""
     store = _store(_install_k(tmp_path))
     assert store.get("profile").cardinality_per_instance == 1
-
-
-def test_timeline_is_one_per_parent(tmp_path: Path) -> None:
-    store = _store(_install_k(tmp_path))
-    assert not hasattr(store.get("timeline"), "cardinality_per_instance_per_parent")
-    assert store.get("project").composition()["timeline"] == (1, 1, "timeline")
-    assert store.get("research").composition()["timeline"] == (1, 1, "timeline")
 
 
 def test_decision_uses_padded_n_pattern(tmp_path: Path) -> None:
@@ -116,13 +108,18 @@ def test_k_research_uses_lowercase_readme(tmp_path: Path) -> None:
 _EXPECTED_SHAPES = {
     "decision": "leaf",
     "artifact": "leaf",
-    "note": "leaf",
+    "claim": "leaf",
+    "option": "leaf",
+    "question": "leaf",
+    "probe": "leaf",
+    "signal": "leaf",
+    "capture": "leaf",
+    "journal": "leaf",
     "person": "container",
     "profile": "leaf",
     "project": "container",
     "research": "container",
-    "scoping_doc": "leaf",
-    "timeline": "leaf",
+    "register": "container",
     "company": "container",
     "source": "leaf",
 }

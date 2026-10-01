@@ -1,0 +1,41 @@
+name: capture
+file_pattern: "Inbox/{id}-{slug}.md"
+when_to_use: "Arrived unclassified (dropped file, dictated idea); must be triaged: absorbed, parked or dropped."
+guidance: >-
+  Keep what arrived as it arrived. When it is triaged, set `status` and, when it
+  became something, `absorbed_into`.
+shape: leaf
+fields:
+  - name: title
+    type: string
+    required: true
+  - name: status
+    type: string
+    required: false
+    enum: [new, parked, triaged, absorbed, dropped]
+    default: new
+  - name: subtype
+    type: string
+    required: false
+  - name: source
+    type: string
+    required: false
+  - name: absorbed_into
+    type: link[any]
+    required: false
+  - name: about
+    type: list[link[any]]
+    required: false
+  # A dropped file: its content hash (dedupe), where it was picked up, and when.
+  - name: sha256
+    type: string
+    required: false
+  - name: origin_path
+    type: string
+    required: false
+  - name: arrived_at
+    type: datetime
+    required: false
+conditions:
+  - when: {status: absorbed}
+    require: [absorbed_into]

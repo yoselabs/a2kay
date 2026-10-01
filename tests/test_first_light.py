@@ -25,12 +25,12 @@ def _routers(tmp_path: Path) -> tuple[dict, Path]:
     return routers, vault
 
 
-def test_create_adr_emits_timeline_and_audits(tmp_path: Path) -> None:
+def test_create_adr_backlinks_and_audits(tmp_path: Path) -> None:
     routers, _ = _routers(tmp_path)
     entity, admin = routers["entity"], routers["admin"]
 
     proj = run(entity.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    assert any("timeline.md" in e for e in proj.emitted)  # 17.3 timeline emit
+    assert proj.emitted == []  # ontology-v2: a project emits no companion
 
     run(entity.create(type_="decision", id_="0014", slug="example", parent="136", frontmatter={"title": "Example", "parent": "136"}))
     # Backlinks: the ADR is contained_in the project.

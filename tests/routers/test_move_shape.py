@@ -66,12 +66,12 @@ def test_moving_a_leaf_into_an_occupied_directory_works(tmp_path: Path) -> None:
 
 def test_moving_a_container_carries_its_nested_children(tmp_path: Path) -> None:
     entity, root = _setup(tmp_path)
-    run(entity.create(type_="stage", id_="poc", slug="poc", parent="project/alpha", frontmatter={"title": "PoC"}))
-    nested = root / "Projects/alpha/stages/poc/notes.md"
+    run(entity.create(type_="register", id_="risks", slug="risks", parent="project/alpha", frontmatter={"title": "Risks"}))
+    nested = root / "Projects/alpha/registers/risks/notes.md"
     nested.write_text("nested\n")
 
-    out = run(entity.move(type_="stage", id_="poc", new_parent="project/beta"))
+    out = run(entity.move(type_="register", id_="risks", new_parent="project/beta"))
 
-    assert out.new_path == "Projects/beta/stages/poc/README.md"
-    assert (root / "Projects/beta/stages/poc/notes.md").read_text() == "nested\n"
-    assert not (root / "Projects/alpha/stages/poc").exists()
+    assert out.new_path == "Projects/beta/registers/risks/README.md"
+    assert (root / "Projects/beta/registers/risks/notes.md").read_text() == "nested\n"
+    assert not (root / "Projects/alpha/registers/risks").exists()

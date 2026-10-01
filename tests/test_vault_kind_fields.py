@@ -40,23 +40,20 @@ def test_a_presale_brought_by_a_company_for_a_client(tmp_path: Path) -> None:
     assert _targets(c, created.uri, "client") == ["kay://entity/company/2"]
 
 
-def test_research_used_in_a_stage_is_a_backlink_on_the_research(tmp_path: Path) -> None:
+def test_research_used_in_a_project_is_a_backlink_on_the_research(tmp_path: Path) -> None:
     c = _k(tmp_path)
     research = run(c.entity_router.create(type_="research", slug="harnesses", frontmatter={"title": "Agent harnesses"}))
-    project = run(c.entity_router.create(type_="project", slug="kay", frontmatter={"title": "Kay"}))
-    project_id = project.uri.rsplit("/", 1)[-1]
     research_id = research.uri.rsplit("/", 1)[-1]
 
-    stage = run(
+    project = run(
         c.entity_router.create(
-            type_="stage",
-            slug="discovery",
-            parent=f"project/{project_id}",
-            frontmatter={"title": "Discovery", "research": [f"[[research/{research_id}|Agent harnesses]]"]},
+            type_="project",
+            slug="kay",
+            frontmatter={"title": "Kay", "research": [f"[[research/{research_id}|Agent harnesses]]"]},
         )
     )
 
-    assert stage.uri in {e.source_uri for e in c.graph.backlinks(research.uri)}
+    assert project.uri in {e.source_uri for e in c.graph.backlinks(research.uri)}
 
 
 def test_employment_keeps_its_history(tmp_path: Path) -> None:
@@ -74,19 +71,16 @@ def test_employment_keeps_its_history(tmp_path: Path) -> None:
     assert [e.get("until") for e in stored] == ["2025-11", None], "the item without until is the current one"
 
 
-def test_a_decisions_statement_is_indexed(tmp_path: Path) -> None:
+def test_an_inline_statement_is_indexed_as_a_node_of_its_owner(tmp_path: Path) -> None:
+    """Uses the test-only `note` kind: no shipped kind carries `statements` since ontology-v2."""
     c = _k(tmp_path)
-    project = run(c.entity_router.create(type_="project", slug="kay", frontmatter={"title": "Kay"}))
 
-    decision = run(
+    note = run(
         c.entity_router.create(
-            type_="decision",
-            slug="pick-duckdb",
-            parent=f"project/{project.uri.rsplit('/', 1)[-1]}",
-            frontmatter={"title": "Pick DuckDB", "statements": [{"content": "DuckDB holds the graph"}]},
+            type_="note", slug="duckdb", frontmatter={"title": "Pick DuckDB", "statements": [{"content": "DuckDB holds the graph"}]}
         )
     )
 
-    node = c.graph.get_node(inline_uri("statement", decision.uri, "DuckDB holds the graph"))
+    node = c.graph.get_node(inline_uri("statement", note.uri, "DuckDB holds the graph"))
     assert node is not None
-    assert node.derived_from == decision.uri
+    assert node.derived_from == note.uri

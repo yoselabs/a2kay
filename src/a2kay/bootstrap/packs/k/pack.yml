@@ -1,14 +1,12 @@
 name: k
 description: >-
   Robin's K flavor. Layers over the kernel: restores the P###/R### numeric id
-  scheme and folder conventions, re-adds the consultancy `scoping_doc`, and
-  introduces `company`. (`profile`, the identity kernel, is a core kind every vault
+  scheme and folder conventions and introduces `company`. (`profile`, the identity kernel, is a core kind every vault
   has — ADR 0037.)
 extends: kernel
 kinds:
   - research
   - project
   - person
-  - scoping_doc
   - company
   - source

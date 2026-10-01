@@ -20,32 +20,33 @@ def test_default_init_installs_kernel_only(tmp_path: Path) -> None:
     c = init_and_build("k-default", vault_root=tmp_path / "v", config_root=tmp_path / "c")
     kinds = _kinds(c)
     assert {
-        "note",
         "person",
         "project",
-        "artifact",
-        "timeline",
         "research",
-        "decision",
         "source",
+        "call",
+        "artifact",
         "signal",
-        "purchase_list",
+        "claim",
+        "option",
+        "decision",
+        "question",
+        "probe",
         "register",
         "register_item",
+        "capture",
         "journal",
-        "stage",
-        "dropped_file",
-        "call",
         "ask",  # core kinds, on every vault (ADR 0037)
         "profile",
+        "note",  # test-only, installed by `init_and_build` (tests/fixture_kinds)
     } == kinds
-    assert "scoping_doc" not in kinds and "company" not in kinds
+    assert "company" not in kinds
 
 
 def test_pack_k_installs_layered_set(tmp_path: Path) -> None:
     c = init_and_build("k-k", vault_root=tmp_path / "v", config_root=tmp_path / "c", pack="k")
     kinds = _kinds(c)
-    assert {"scoping_doc", "profile", "company"} <= kinds
+    assert {"profile", "company"} <= kinds
 
 
 def test_clean_slate_boots_with_only_the_core_kinds(tmp_path: Path) -> None:

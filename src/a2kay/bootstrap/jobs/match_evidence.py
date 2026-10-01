@@ -1,28 +1,30 @@
-"""match-evidence — asks the owner whether a document backs a claim (evidence-verification).
+"""match-evidence — asks the owner whether a document bears on a claim (evidence-verification).
 
-A statement stays unbacked until someone links the document that proves it, and nobody
-remembers to. This job notices when a document arrives that might be that proof and
-asks the owner, one ask per (statement, document) pair: accept or reject.
+A claim stays unbacked until someone links the document that proves or disproves it, and
+nobody remembers to. This job notices when a document arrives that might bear on an open
+claim and asks the owner, one ask per (claim, document) pair: supports, contradicts or
+unrelated.
 
 **What it matches.** A document is an entity of a kind with an evidence ``strength``
-default (``source``, ``artifact``), one with an authored ``strength``, or one carrying an
-attachment. A claim is an **open** statement: none of its ``evidence`` reaches a
-document stronger than ``asserted``. Two passes, unioned, ranked, capped:
+(``source``, ``artifact``, ``call``, ``signal``) or one carrying an attachment. A claim is
+**open** while its status is ``open`` or ``contested`` and none of its ``evidence`` reaches
+a document of strength ``documented`` or above (ontology-v2). Two passes, unioned,
+ranked, capped:
 
-* **graph-local** — statements on the document's parent, on entities it links to, and
-  on entities that link to it. Reads no text, so it works before a projection has
-  filled the body.
-* **search-widened** — the document's text, searched over statement text only
-  (``ctx.search(kinds=["statement"], mode="lex")``). What catches a contract dropped in
+* **graph-local** — claims the document links to or is linked from, claims in the same
+  container, and claims ``about`` an entity near it. Reads no text, so it works before a
+  projection has filled the body.
+* **search-widened** — the document's text, searched over claims
+  (``ctx.search(kinds=["claim"], mode="lex")``). What catches a contract dropped in
   linked to nothing.
 
 A graph hit always outranks a search hit: structure is a stronger signal than word
 overlap.
 
-**What it never does.** It never writes ``evidence`` on its own. Only the owner's
-``accept`` does, applied on the next run with a keyed update of that one statement; a
-``reject`` goes to ``rejected_evidence``, so the pair is never asked again. Then the ask
-is deleted.
+**What it never does.** It never writes ``evidence`` on its own. Only the owner's answer
+does, applied on the next run: ``supports`` appends the document to the claim's
+``evidence``, ``contradicts`` to its ``counter_evidence``, ``unrelated`` to its
+``rejected_evidence`` so the pair is never asked again. Then the ask is deleted.
 
 **How much it asks.** At most 25 of its asks are open at once; it asks more as the owner
 answers.
@@ -46,27 +48,29 @@ if TYPE_CHECKING:
 
 __a2kay_job__: dict[str, Any] = {
     "name": "match-evidence",
-    "kinds": ["ask"],
+    "kinds": ["ask", "claim"],
     "schedule": "30m",
     "triggers": ["*.created", "*.updated"],
     "timeout_seconds": 300,
 }
 
 ASKER = "match-evidence"
-STATEMENT = "statement"
-EVIDENCE = "evidence"
-REJECTED = "rejected_evidence"
-ACCEPT, REJECT = "accept", "reject"
+CLAIM = "claim"
+SUPPORTS, CONTRADICTS, UNRELATED = "supports", "contradicts", "unrelated"
+#: Which claim field each answer appends the document to.
+_FIELD_FOR = {SUPPORTS: "evidence", CONTRADICTS: "counter_evidence", UNRELATED: "rejected_evidence"}
+_OPEN_STATUSES = frozenset({"open", "contested"})
 
 #: The strength a kind's documents have when they do not say (the kinds' own defaults).
-_DEFAULT_STRENGTH = {"source": "corroborated", "artifact": "documented"}
-#: Strengths that back a claim; ``asserted`` is a claim with nothing behind it.
-_BACKING = frozenset({"corroborated", "documented"})
+_DEFAULT_STRENGTH = {"source": "reported", "artifact": "documented", "call": "documented", "signal": "asserted"}
+#: Strengths that back a claim on their own.
+_BACKING = frozenset({"documented", "measured"})
 
 # Graph hits start here so they sort above any BM25 score: structure beats overlap.
 _GRAPH_BASE = 100.0
-_PARENT_BONUS, _OUTGOING_BONUS, _INCOMING_BONUS = 3.0, 2.0, 1.0
+_SELF_BONUS, _PARENT_BONUS, _OUTGOING_BONUS, _INCOMING_BONUS = 4.0, 3.0, 2.0, 1.0
 _CONTAINED_IN = "contained_in"
+_ABOUT = "about"
 
 _SEARCH_ROWS = 25
 # The document is the query; a long one adds cost, not signal.
@@ -83,15 +87,16 @@ _PAGE = 500
 
 
 @dataclass(frozen=True)
-class _Statement:
+class _Claim:
     uri: str
-    owner: str
-    content: str
+    title: str
+    #: The claim itself, its container and what it is about: where a document near it sits.
+    anchors: frozenset[str]
 
 
 @dataclass(frozen=True)
 class _Candidate:
-    statement: _Statement
+    claim: _Claim
     score: float
     reason: str
 
@@ -151,26 +156,41 @@ def _link(entity: EntityRead) -> str:
     return f"[[{anchor}|{title}]]" if title else f"[[{anchor}]]"
 
 
+def _uri(entity: EntityRead) -> str:
+    return f"kay://entity/{entity.type}/{entity.id}"
+
+
 # --- what is open, rejected, asked ----------------------------------------------
 
 
-def _open_statements(ctx: JobCtx) -> dict[str, _Statement]:
-    statements = {s.uri: _Statement(uri=s.uri, owner=s.derived_from, content=s.title or "") for s in _all(ctx, STATEMENT) if s.derived_from}
+def _open_claims(ctx: JobCtx) -> dict[str, _Claim]:
+    claims: dict[str, _Claim] = {}
+    for summary in _all(ctx, CLAIM):
+        claim = _read(ctx, summary.uri)
+        if claim is None or str(claim.frontmatter.get("status") or "open") not in _OPEN_STATUSES:
+            continue
+        claims[summary.uri] = _Claim(uri=summary.uri, title=str(claim.frontmatter.get("title") or ""), anchors=frozenset({summary.uri}))
+    anchors: dict[str, set[str]] = {uri: {uri} for uri in claims}
+    for edge_type in (_CONTAINED_IN, _ABOUT):
+        for edge in _edges(ctx, edge_type):
+            if edge.source_uri in anchors and edge.target_uri:
+                anchors[edge.source_uri].add(edge.target_uri)
     strengths: dict[str, str | None] = {}
-    for edge in _edges(ctx, EVIDENCE):
+    for edge in _edges(ctx, "evidence"):
         target = edge.target_uri
-        if target is None or edge.source_uri not in statements:
+        if target is None or edge.source_uri not in claims:
             continue
         if target not in strengths:
             entity = _read(ctx, target)
             strengths[target] = _strength(entity) if entity is not None else None
         if strengths[target] in _BACKING:
-            statements.pop(edge.source_uri, None)
-    return statements
+            claims.pop(edge.source_uri, None)
+    return {uri: _Claim(uri=c.uri, title=c.title, anchors=frozenset(anchors[uri])) for uri, c in claims.items()}
 
 
-def _rejected(ctx: JobCtx) -> set[tuple[str, str]]:
-    return {(e.source_uri, e.target_uri) for e in _edges(ctx, REJECTED) if e.target_uri}
+def _answered_pairs(ctx: JobCtx) -> set[tuple[str, str]]:
+    """(claim, document) pairs a claim already holds in any of the three answer fields."""
+    return {(e.source_uri, e.target_uri) for field in _FIELD_FOR.values() for e in _edges(ctx, field) if e.target_uri}
 
 
 def _my_asks(ctx: JobCtx) -> list[EntityRead]:
@@ -188,25 +208,13 @@ def _my_asks(ctx: JobCtx) -> list[EntityRead]:
 def _apply(ctx: JobCtx, ask: EntityRead) -> None:
     raw = ask.frontmatter.get("payload")
     payload: dict[str, Any] = cast("dict[str, Any]", raw) if isinstance(raw, dict) else {}
-    answer = ask.frontmatter.get("answer")
-    owner = _read(ctx, str(payload.get("owner", ""))) if payload.get("owner") else None
-    if owner is not None and answer in (ACCEPT, REJECT):
-        field = EVIDENCE if answer == ACCEPT else REJECTED
-        for name, value in owner.frontmatter.items():
-            if not isinstance(value, list):
-                continue
-            items = [cast("dict[str, Any]", i) for i in cast("list[object]", value) if isinstance(i, dict)]
-            item = next((i for i in items if i.get("content") == payload.get("content")), None)
-            if item is None:
-                continue
-            existing = list(item.get(field) or [])
-            link = str(payload.get("link"))
-            if link not in existing:
-                sent: dict[str, Any] = {"content": item["content"], field: [*existing, link]}
-                if item.get("id") is not None:
-                    sent["id"] = item["id"]
-                ctx.update(type_=owner.type, id_=owner.id, version=owner.version, frontmatter={name: [sent]})
-            break
+    field = _FIELD_FOR.get(str(ask.frontmatter.get("answer")))
+    claim = _read(ctx, str(payload.get("claim", ""))) if payload.get("claim") else None
+    if claim is not None and field is not None:
+        existing = [str(v) for v in cast("list[object]", claim.frontmatter.get(field) or [])]
+        link = str(payload.get("link"))
+        if link not in existing:
+            ctx.update(type_=claim.type, id_=claim.id, version=claim.version, frontmatter={field: [*existing, link]})
     ctx.delete(type_="ask", id_=ask.id)
 
 
@@ -223,7 +231,7 @@ def _apply_answers(ctx: JobCtx, asks: list[EntityRead]) -> int:
 def _related(ctx: JobCtx, document: EntityRead) -> dict[str, tuple[float, str]]:
     """Entities structurally near the document → (bonus, why), the strongest kept."""
     related: dict[str, tuple[float, str]] = {}
-    me = f"kay://entity/{document.type}/{document.id}"
+    me = _uri(document)
 
     def offer(uri: str | None, bonus: float, why: str) -> None:
         if uri and uri != me and (uri not in related or bonus > related[uri][0]):
@@ -234,70 +242,66 @@ def _related(ctx: JobCtx, document: EntityRead) -> dict[str, tuple[float, str]]:
         source, target, edge_type = _get(edge, "source_uri"), _get(edge, "target_uri"), _get(edge, "edge_type")
         if source == me:
             if edge_type == _CONTAINED_IN:
-                offer(target, _PARENT_BONUS, "it sits inside the claim's entity")
+                offer(target, _PARENT_BONUS, "it sits in the same place as the claim")
             else:
-                offer(target, _OUTGOING_BONUS, "it links to the claim's entity")
+                offer(target, _OUTGOING_BONUS, "it links to the claim or what the claim is about")
         elif target == me:
-            offer(source, _INCOMING_BONUS, "the claim's entity links to it")
+            offer(source, _INCOMING_BONUS, "the claim or what it is about links to it")
     return related
 
 
-def _candidates(ctx: JobCtx, document: EntityRead, opens: dict[str, _Statement]) -> list[_Candidate]:
+def _candidates(ctx: JobCtx, document: EntityRead, opens: dict[str, _Claim]) -> list[_Candidate]:
     found: dict[str, _Candidate] = {}
     related = _related(ctx, document)
-    for stmt in opens.values():
-        if stmt.owner in related:
-            bonus, why = related[stmt.owner]
-            found[stmt.uri] = _Candidate(stmt, _GRAPH_BASE + bonus, why)
+    for claim in opens.values():
+        near = [related[a] for a in claim.anchors if a in related]
+        if near:
+            bonus, why = max(near)
+            if claim.uri in related:
+                bonus, why = _SELF_BONUS, related[claim.uri][1]
+            found[claim.uri] = _Candidate(claim, _GRAPH_BASE + bonus, why)
     text = " ".join(filter(None, [str(document.frontmatter.get("title") or ""), document.body or ""])).strip()
     if document.body and document.body.strip():
-        for hit in ctx.search(text[:_QUERY_CHARS], kinds=[STATEMENT], mode="lex", limit=_SEARCH_ROWS).items:
-            stmt = opens.get(hit.node_uri or "")
-            if stmt is not None and stmt.uri not in found:
-                found[stmt.uri] = _Candidate(stmt, float(hit.score), "its text matches the claim")
-    return sorted(found.values(), key=lambda c: (-c.score, c.statement.uri))
+        for hit in ctx.search(text[:_QUERY_CHARS], kinds=[CLAIM], mode="lex", limit=_SEARCH_ROWS).items:
+            claim = opens.get(hit.node_uri or "")
+            if claim is not None and claim.uri not in found:
+                found[claim.uri] = _Candidate(claim, float(hit.score), "its text matches the claim")
+    return sorted(found.values(), key=lambda c: (-c.score, c.claim.uri))
 
 
 def _ask(ctx: JobCtx, document: EntityRead, candidate: _Candidate) -> None:
     title = document.frontmatter.get("title") or document.id
-    stmt = candidate.statement
-    owner_type, owner_id = _type_id(stmt.owner)
+    claim = candidate.claim
+    claim_type, claim_id = _type_id(claim.uri)
     ctx.create(
         type_="ask",
         frontmatter={
-            "title": f'Does "{title}" back "{stmt.content}"?',
-            "about": [_link(document), f"[[{owner_type}/{owner_id}]]"],
-            "options": [ACCEPT, REJECT],
+            "title": f'Does "{title}" bear on "{claim.title}"?',
+            "about": [_link(document), f"[[{claim_type}/{claim_id}]]"],
+            "options": [SUPPORTS, CONTRADICTS, UNRELATED],
             "asked_by": ASKER,
-            "payload": {
-                "owner": stmt.owner,
-                "content": stmt.content,
-                "statement": stmt.uri,
-                "document": _uri(document),
-                "link": _link(document),
-            },
+            "payload": {"claim": claim.uri, "document": _uri(document), "link": _link(document)},
         },
-        body=f"Proposed because {candidate.reason}. `accept` adds it to the claim's evidence; `reject` records that it does not back it.\n",
+        body=(
+            f"Proposed because {candidate.reason}. `supports` adds it to the claim's evidence, "
+            "`contradicts` to its counter-evidence; `unrelated` records that it does not bear on it.\n"
+        ),
     )
 
 
-def _uri(entity: EntityRead) -> str:
-    return f"kay://entity/{entity.type}/{entity.id}"
-
-
-def _match(ctx: JobCtx, uri: str, opens: dict[str, _Statement], skip: set[tuple[str, str]], room: int) -> int:
+def _match(ctx: JobCtx, uri: str, opens: dict[str, _Claim], skip: set[tuple[str, str]], room: int) -> int:
     if room <= 0:
         return 0
     document = _read(ctx, uri)
     if document is None or not _is_document(document):
         return 0
-    eligible = {s.uri: s for s in opens.values() if (s.uri, uri) not in skip and s.owner != uri}
+    eligible = {c.uri: c for c in opens.values() if (c.uri, uri) not in skip and c.uri != uri}
     if not eligible:
         return 0
     chosen = _candidates(ctx, document, eligible)[: min(_MAX_ASKS, room)]
     for candidate in chosen:
         _ask(ctx, document, candidate)
-        skip.add((candidate.statement.uri, uri))
+        skip.add((candidate.claim.uri, uri))
     return len(chosen)
 
 
@@ -308,22 +312,22 @@ def _changed(args: object) -> list[str]:
 
 
 def _asked(asks: list[EntityRead]) -> set[tuple[str, str]]:
-    """The (statement, document) pairs an open ask already proposes."""
+    """The (claim, document) pairs an open ask already proposes."""
     pairs: set[tuple[str, str]] = set()
     for ask in asks:
         raw = ask.frontmatter.get("payload")
         if ask.frontmatter.get("answer") or not isinstance(raw, dict):
             continue
         payload = cast("dict[str, Any]", raw)
-        pairs.add((str(payload.get("statement")), str(payload.get("document"))))
+        pairs.add((str(payload.get("claim")), str(payload.get("document"))))
     return pairs
 
 
 def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
     asks = _my_asks(ctx)
     applied = _apply_answers(ctx, asks)
-    opens = _open_statements(ctx)
-    skip = _rejected(ctx) | _asked(asks)
+    opens = _open_claims(ctx)
+    skip = _answered_pairs(ctx) | _asked(asks)
     changed = _changed(args)
     still_open = sum(1 for a in asks if not a.frontmatter.get("answer"))
     asked = 0

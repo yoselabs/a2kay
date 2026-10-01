@@ -4,19 +4,19 @@ description: >-
   folders — a fresh vault feels like a real knowledge base out of the box with
   no strings attached to any particular user's conventions.
 kinds:
-  - note
   - person
   - project
-  - artifact
-  - timeline
   - research
-  - decision
   - source
+  - call
+  - artifact
   - signal
-  - purchase_list
+  - claim
+  - option
+  - decision
+  - question
+  - probe
   - register
   - register_item
+  - capture
   - journal
-  - stage
-  - dropped_file
-  - call

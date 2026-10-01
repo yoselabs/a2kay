@@ -27,9 +27,6 @@ _URL = "https://example.com/report"
 @pytest.fixture(params=["vault", "memory"])
 def store(request: pytest.FixtureRequest, tmp_path: Path) -> EntityStore:
     v = build_vault(tmp_path)
-    path = v.layout.ontology_dir / "source.yml"
-    path.write_text(path.read_text(encoding="utf-8").replace("shape: leaf", "shape: leaf\nunique: [url]", 1), encoding="utf-8")
-    v.ontology.load()
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     if request.param == "vault":
         return VaultEntityStore(

@@ -1,8 +1,8 @@
-"""match-evidence — the kernel-pack job that asks whether a document backs a claim.
+"""match-evidence — the kernel-pack job that asks whether a document bears on a claim.
 
 Driven against a real `JobContext` over real routers: the job's whole contract is what
-it writes back through `ctx` (asks, then keyed updates of one statement), so a fake ctx
-would test nothing that matters.
+it writes back through `ctx` (asks, then an update of one claim), so a fake ctx would
+test nothing that matters.
 """
 
 from __future__ import annotations
@@ -31,13 +31,11 @@ class _World:
         self.ctx = JobContext(
             entity_router=c.entity_router, graph_router=c.graph_router, meta_router=c.meta_router, search_router=c.search_router
         )
+        run(self.c.entity_router.create(type_="project", id_="7", frontmatter={"title": "Acme Rollout"}))
 
-    def project(self, statements: list[dict[str, Any]]) -> None:
-        run(
-            self.c.entity_router.create(
-                type_="project", id_="7", slug="acme", frontmatter={"title": "Acme Rollout", "statements": statements}
-            )
-        )
+    def claim(self, title: str = _CLAIM, **fm: Any) -> str:
+        created = run(self.c.entity_router.create(type_="claim", parent="project/7", frontmatter={"title": title, **fm}))
+        return created.uri
 
     def artifact(self, slug: str = "offer", **fm: Any) -> str:
         created = run(
@@ -51,40 +49,40 @@ class _World:
     def asks(self) -> list[dict[str, Any]]:
         return [self.ctx.read(type_="ask", id_=a.id).frontmatter for a in self.ctx.graph.query(type_="ask").items]
 
-    def answer(self, value: str, claim: str = _CLAIM) -> None:
+    def answer(self, value: str, claim_uri: str) -> None:
         for summary in self.ctx.graph.query(type_="ask").items:
             ask = self.ctx.read(type_="ask", id_=summary.id)
-            if ask.frontmatter["payload"]["content"] == claim:
+            if ask.frontmatter["payload"]["claim"] == claim_uri:
                 self.ctx.update(type_="ask", id_=summary.id, version=ask.version, frontmatter={"answer": value})
 
-    def statements(self) -> list[dict[str, Any]]:
-        return [dict(s) for s in self.ctx.read(type_="project", id_="7").frontmatter["statements"]]
+    def fields(self, claim_uri: str) -> dict[str, Any]:
+        type_, id_ = claim_uri.removeprefix("kay://entity/").split("/", 1)
+        return dict(self.ctx.read(type_=type_, id_=id_).frontmatter)
 
 
 def _world(tmp_path: Path) -> _World:
     return _World(init_and_build("t", vault_root=tmp_path / "vault", config_root=tmp_path / "cfg"))
 
 
-def test_a_document_in_the_claims_project_is_asked_about(tmp_path: Path) -> None:
+def test_a_document_beside_the_claim_is_asked_about(tmp_path: Path) -> None:
     w = _world(tmp_path)
-    w.project([{"content": _CLAIM}])
+    claim = w.claim()
     uri = w.artifact()
 
     w.job(uri)
 
     (ask,) = w.asks()
-    assert ask["options"] == ["accept", "reject"]
+    assert ask["options"] == ["supports", "contradicts", "unrelated"]
     assert ask["asked_by"] == "match-evidence"
     assert _CLAIM in ask["title"]
-    assert ask["payload"]["content"] == _CLAIM
-    assert ask["payload"]["owner"] == "kay://entity/project/7"
+    assert ask["payload"]["claim"] == claim
     assert ask["payload"]["document"] == uri
-    assert w.statements() == [{"content": _CLAIM}], "matching never writes evidence"
+    assert "evidence" not in w.fields(claim), "matching never writes evidence"
 
 
 def test_a_note_is_not_evidence(tmp_path: Path) -> None:
     w = _world(tmp_path)
-    w.project([{"content": _CLAIM}])
+    w.claim()
     created = run(w.c.entity_router.create(type_="note", slug="idea", frontmatter={"title": "Idea"}))
 
     w.job(created.uri)
@@ -92,40 +90,49 @@ def test_a_note_is_not_evidence(tmp_path: Path) -> None:
     assert w.asks() == []
 
 
-def test_accept_backs_the_claim_and_keeps_its_siblings(tmp_path: Path) -> None:
+def test_supports_backs_the_claim_and_leaves_the_others(tmp_path: Path) -> None:
     w = _world(tmp_path)
-    w.project([{"content": _CLAIM}, {"content": _OTHER}])
+    claim, other = w.claim(), w.claim(_OTHER)
     uri = w.artifact()
     w.job(uri)
-    w.answer("accept")
+    w.answer("supports", claim)
 
     out = w.job()
 
     assert out["applied"] == 1
-    (claim, other) = w.statements()
-    assert claim["content"] == _CLAIM
-    assert claim["evidence"] == ["[[artifact/offer|Signed offer]]"]
-    assert other == {"content": _OTHER}
-    assert [a["payload"]["content"] for a in w.asks()] == [_OTHER], "the unanswered ask stays"
+    assert w.fields(claim)["evidence"] == ["[[artifact/offer|Signed offer]]"]
+    assert "evidence" not in w.fields(other)
+    assert [a["payload"]["claim"] for a in w.asks()] == [other], "the unanswered ask stays"
 
 
-def test_reject_is_remembered_and_never_asked_again(tmp_path: Path) -> None:
+def test_contradicts_becomes_counter_evidence(tmp_path: Path) -> None:
     w = _world(tmp_path)
-    w.project([{"content": _CLAIM}])
+    claim = w.claim()
+    w.job(w.artifact())
+    w.answer("contradicts", claim)
+
+    w.job()
+
+    assert w.fields(claim)["counter_evidence"] == ["[[artifact/offer|Signed offer]]"]
+
+
+def test_unrelated_is_remembered_and_never_asked_again(tmp_path: Path) -> None:
+    w = _world(tmp_path)
+    claim = w.claim()
     uri = w.artifact()
     w.job(uri)
-    w.answer("reject")
+    w.answer("unrelated", claim)
     w.job()
 
     w.job(uri)
 
-    assert w.statements()[0]["rejected_evidence"] == ["[[artifact/offer|Signed offer]]"]
+    assert w.fields(claim)["rejected_evidence"] == ["[[artifact/offer|Signed offer]]"]
     assert w.asks() == []
 
 
 def test_an_open_ask_is_not_asked_twice(tmp_path: Path) -> None:
     w = _world(tmp_path)
-    w.project([{"content": _CLAIM}])
+    w.claim()
     uri = w.artifact()
 
     w.job(uri)
@@ -134,14 +141,16 @@ def test_an_open_ask_is_not_asked_twice(tmp_path: Path) -> None:
     assert len(w.asks()) == 1
 
 
-def test_a_backed_claim_is_not_open(tmp_path: Path) -> None:
+def test_a_claim_backed_by_a_documented_document_is_not_open(tmp_path: Path) -> None:
     w = _world(tmp_path)
-    w.project([{"content": _CLAIM}])
     first = w.artifact("contract", title="Contract")
-    statements = [{"content": _CLAIM, "evidence": ["[[artifact/contract|Contract]]"]}]
+    claim = w.claim()
     run(
         w.c.entity_router.update(
-            type_="project", id_="7", version=latest(w.c.entity_router, "project", "7"), frontmatter={"statements": statements}
+            type_="claim",
+            id_=claim.rsplit("/", 1)[-1],
+            version=latest(w.c.entity_router, "claim", claim.rsplit("/", 1)[-1]),
+            frontmatter={"evidence": ["[[artifact/contract|Contract]]"]},
         )
     )
     second = w.artifact()
@@ -151,9 +160,19 @@ def test_a_backed_claim_is_not_open(tmp_path: Path) -> None:
     assert w.asks() == []
 
 
+def test_a_refuted_claim_is_not_open(tmp_path: Path) -> None:
+    w = _world(tmp_path)
+    contract = w.artifact("contract", title="Contract")
+    w.claim(status="refuted", counter_evidence=["[[artifact/contract|Contract]]"])
+
+    w.job(contract, w.artifact())
+
+    assert w.asks() == []
+
+
 def test_the_scheduled_run_sweeps_documents(tmp_path: Path) -> None:
     w = _world(tmp_path)
-    w.project([{"content": _CLAIM}])
+    w.claim()
     w.artifact()
 
     out = w.job()
@@ -165,12 +184,13 @@ def test_the_scheduled_run_sweeps_documents(tmp_path: Path) -> None:
 def test_open_asks_are_capped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(match_evidence, "_MAX_OPEN", 2)
     w = _world(tmp_path)
-    w.project([{"content": f"Claim {i}"} for i in range(4)])
+    for i in range(4):
+        w.claim(f"Claim {i}")
     uri = w.artifact()
 
     w.job(uri)
     capped = len(w.asks())
-    w.answer("reject", claim=w.asks()[0]["payload"]["content"])
+    w.answer("unrelated", w.asks()[0]["payload"]["claim"])
     w.job(uri)
 
     assert capped == 2
@@ -180,7 +200,7 @@ def test_open_asks_are_capped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 @pytest.mark.model
 def test_an_unlinked_document_matches_on_its_text(tmp_path: Path) -> None:
     w = _world(tmp_path)
-    w.project([{"content": "Robin signed the Zorptastic offer"}])
+    w.claim("Robin signed the Zorptastic offer")
     created = run(
         w.c.entity_router.create(
             type_="source", slug="scan", frontmatter={"title": "Scan"}, body="The Zorptastic offer, signed by Robin on 2026-09-01.\n"

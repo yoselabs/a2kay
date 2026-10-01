@@ -14,14 +14,17 @@ from a2kay.routers.graph import GraphRouter
 from a2kay.routers.ontology import OntologyRouter
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.validation import ValidationService, check_pattern_shape, check_shape_mismatch, schema_findings
+from tests._vault import add_timeline_companion
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 
-def _setup(tmp_path: Path):
+def _setup(tmp_path: Path, *, companion: bool = False):
     v = build_vault(tmp_path)
+    if companion:
+        add_timeline_companion(v.ontology)
     layout, ontology, graph = v.layout, v.ontology, v.graph
     validation = ValidationService(schemas=ontology, ref_resolver=graph)
     entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
@@ -203,7 +206,7 @@ def test_the_refusal_names_where_the_child_can_go(tmp_path: Path) -> None:
     """Self-correcting, like `UnknownTypeError`'s `registered` set (a2kay-ryi).
 
     A refusal that only says no makes an agent guess. `decision` is composed by
-    `project`, `research` and `stage`, and neither the child nor the rejected parent
+    `project` and `research`, and neither the child nor the rejected parent
     declares that — it is read off every other type's composition (ADR 0027 D-2).
     """
     entity, ontology_router, _, _layout = _setup(tmp_path)
@@ -211,8 +214,8 @@ def test_the_refusal_names_where_the_child_can_go(tmp_path: Path) -> None:
     asyncio.run(entity.create(type_="box", id_="b1", frontmatter={"title": "B"}))
     with pytest.raises(ValidationError) as exc:
         asyncio.run(entity.create(type_="decision", parent="b1", slug="x", frontmatter={"title": "X"}))
-    assert exc.value.details["valid_parents"] == ["project", "research", "stage"]
-    assert "project, research, stage" in str(exc.value)
+    assert exc.value.details["valid_parents"] == ["project", "research"]
+    assert "project, research" in str(exc.value)
 
 
 def test_a_child_no_type_composes_says_so(tmp_path: Path) -> None:
@@ -230,7 +233,7 @@ def test_a_child_no_type_composes_says_so(tmp_path: Path) -> None:
 
 
 def test_second_card1_child_rejected(tmp_path: Path) -> None:
-    entity, _, _, _layout = _setup(tmp_path)
+    entity, _, _, _layout = _setup(tmp_path, companion=True)
     # project auto-emits its required card-1 timeline
     asyncio.run(entity.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
     # a second timeline under the same project must be rejected on cardinality

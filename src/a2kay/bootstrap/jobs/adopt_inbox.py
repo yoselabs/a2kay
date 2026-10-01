@@ -13,12 +13,13 @@ Per settled file it: skips partial-transfer and placeholder names, waits out a
 settle interval (a file still syncing is not yet a file), re-imposes the ingest
 guards (``is_file`` / size cap / media-type allowlist) because a synced folder is
 an untrusted ingress, content-hash-dedups against what it has already adopted, and
-creates a **quarantined ``dropped_file`` entity** (``status: unlinked``) carrying the
-bytes as its attachment, and an **ask** (asks): "What is <name>?", about the new file.
+creates a **``capture``** (``subtype: file``, ``source: drop``, ``status: new``,
+ontology-v2) carrying the bytes as its attachment, and an **ask** (asks): "What is
+<name>?", about the new capture.
 
 Each sweep first applies the asks it created that have been answered: an answer that is
-a link (``[[project/7]]``) sets the file's ``belongs_to`` and ``status: linked``; any
-other answer leaves it unlinked, because the owner said so. Then it deletes the ask.
+a link (``[[project/7]]``) sets the capture's ``absorbed_into`` and ``status: absorbed``;
+any other answer leaves it new, because the owner said so. Then it deletes the ask.
 
 Two things it deliberately does NOT do:
 
@@ -40,22 +41,24 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from a2kay.core.slug import slugify
 from a2kay.services.asks import ASK_KIND
 from a2kay.services.files.attachments import (
     _MAX_ATTACHMENT_BYTES,
     _media_type_allowed,
     _resolve_media_type,
 )
-from a2kay.services.files.dropped import DROPPED_KIND, LINKED
 
 if TYPE_CHECKING:
     from a2kay.jobsdk import JobCtx
 
 
+#: The kind an adopted file becomes: an unclassified arrival, triaged by the owner.
+CAPTURE_KIND = "capture"
+ABSORBED = "absorbed"
+
 __a2kay_job__: dict[str, Any] = {
     "name": "adopt-inbox",
-    "kinds": ["dropped_file", "ask"],
+    "kinds": ["capture", "ask"],
     "schedule": "2m",
     "triggers": [],
     "timeout_seconds": 300,
@@ -79,27 +82,27 @@ def _name_skip_reason(name: str) -> str | None:
 
 
 def _already_adopted(ctx: JobCtx, digest: str) -> bool:
-    """Whether a ``dropped_file`` with this content hash exists.
+    """Whether a capture with this content hash exists.
 
     Asked of the index (``sha256`` is a frontmatter key the graph holds), so the job
     needs neither the folder drops live in — that is the kind's ``file_pattern`` — nor a
     markdown parser.
     """
-    return bool(ctx.graph.query(type_=DROPPED_KIND, where={"sha256": digest}, limit=1).items)
+    return bool(ctx.graph.query(type_=CAPTURE_KIND, where={"sha256": digest}, limit=1).items)
 
 
 #: Who the asks this job creates say asked them; how it finds them again.
 _ASKER = "adopt-inbox"
 
-_DROPPED_LINK = re.compile(r"\[\[" + DROPPED_KIND + r"/([^|\]]+)")
+_CAPTURE_LINK = re.compile(r"\[\[" + CAPTURE_KIND + r"/([^|\]]+)")
 _LINK = re.compile(r"^\[\[[^\]]+\]\]$")
 
 
-def _ask_about(ctx: JobCtx, slug: str, name: str) -> None:
+def _ask_about(ctx: JobCtx, id_: str, name: str) -> None:
     ctx.create(
         type_=ASK_KIND,
-        frontmatter={"title": f"What is {name}?", "about": [f"[[{DROPPED_KIND}/{slug}|{name}]]"], "asked_by": _ASKER},
-        body="Answer with a link to the entity it belongs to, e.g. `[[project/7]]`, or anything else to leave it unlinked.\n",
+        frontmatter={"title": f"What is {name}?", "about": [f"[[{CAPTURE_KIND}/{id_}|{name}]]"], "asked_by": _ASKER},
+        body="Answer with a link to the entity it belongs to, e.g. `[[project/7]]`, or anything else to leave it in the inbox.\n",
     )
 
 
@@ -111,11 +114,14 @@ def _apply_answers(ctx: JobCtx) -> int:
         answer = ask.frontmatter.get("answer")
         if not answer:
             continue
-        about = next((m.group(1) for a in ask.frontmatter.get("about") or [] if (m := _DROPPED_LINK.match(str(a)))), None)
+        about = next((m.group(1) for a in ask.frontmatter.get("about") or [] if (m := _CAPTURE_LINK.match(str(a)))), None)
         if about is not None and _LINK.match(str(answer).strip()):
-            dropped = ctx.read(type_=DROPPED_KIND, id_=about)
+            capture = ctx.read(type_=CAPTURE_KIND, id_=about)
             ctx.update(
-                type_=DROPPED_KIND, id_=about, version=dropped.version, frontmatter={"belongs_to": str(answer).strip(), "status": LINKED}
+                type_=CAPTURE_KIND,
+                id_=about,
+                version=capture.version,
+                frontmatter={"absorbed_into": str(answer).strip(), "status": ABSORBED},
             )
         ctx.delete(type_=ASK_KIND, id_=summary.id)
         applied += 1
@@ -166,26 +172,25 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 �
             results.append({"name": entry.name, "adopted": False, "reason": "already_adopted"})
             continue
 
-        # Slug carries the digest so it is stable across sweeps and cannot collide
-        # with a different file that happens to share a name.
-        slug = f"{digest[:12]}-{slugify(Path(entry.name).stem, fallback='file')}"
-        ctx.create(
-            type_=DROPPED_KIND,
-            id_=slug,
+        created = ctx.create(
+            type_=CAPTURE_KIND,
             frontmatter={
                 "title": entry.name,
-                "status": "unlinked",
+                "status": "new",
+                "subtype": "file",
+                "source": "drop",
                 "sha256": digest,
                 "origin_path": str(entry),
-                "adopted_at": datetime.now(UTC).isoformat(),
+                "arrived_at": datetime.now(UTC).isoformat(),
             },
             file_path=str(entry),
             attachment_name=entry.name,
             attachment_role="source",
         )
-        _ask_about(ctx, slug, entry.name)
+        id_ = created.uri.rsplit("/", 1)[-1]
+        _ask_about(ctx, id_, entry.name)
         known.add(digest)
         adopted += 1
-        results.append({"name": entry.name, "adopted": True, "sha256": digest, "slug": slug})
+        results.append({"name": entry.name, "adopted": True, "sha256": digest, "id": id_})
 
     return {"adopted": adopted, "applied": applied, "results": results}

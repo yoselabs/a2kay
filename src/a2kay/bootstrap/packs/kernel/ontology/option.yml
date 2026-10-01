@@ -1,0 +1,45 @@
+name: option
+file_pattern: "{parent_path}/options/{id}-{slug}.md"
+when_to_use: "Something we could build or do, backed or undermined by claims."
+guidance: >-
+  Body sections: What it is, How it works, Status today, Alternatives rejected,
+  Trail. Link the claims it rests on in `supported_by` and the ones against it in
+  `undermined_by`.
+shape: leaf
+body: expected
+fields:
+  - name: title
+    type: string
+    required: true
+  - name: status
+    type: string
+    required: false
+    enum: [proposed, designed, built, refused, parked]
+    default: proposed
+  - name: supported_by
+    type: list[link[claim]]
+    required: false
+  - name: undermined_by
+    type: list[link[claim]]
+    required: false
+  - name: depends_on
+    type: list[link[option]]
+    required: false
+  - name: refused_because
+    type: string
+    required: false
+  - name: revisit_trigger
+    type: string
+    required: false
+  - name: built_in
+    type: string
+    required: false
+  - name: superseded_by
+    type: link[option]
+    required: false
+  - name: stage
+    type: string
+    required: false
+conditions:
+  - when: {status: refused}
+    require: [revisit_trigger]

@@ -11,17 +11,8 @@ fields:
   - name: tags
     type: list[string]
     required: false
-  - name: aliases
-    type: list[string]
-    required: false
-  - name: legal_name
-    type: string
-    required: false
   - name: website
     type: string
-    required: false
-  - name: statements
-    type: list[statement]
     required: false
   - name: employment
     type: list[employment]
@@ -29,6 +20,18 @@ fields:
   - name: profile
     type: link[profile]
     required: false
+  - name: relationship
+    type: object
+    required: false
+    fields:
+      - name: status
+        type: string
+        required: false
+      - name: trust
+        type: string
+        required: false
+      - name: influences
+        type: list[link[person|company]]
+        required: false
 children:
-  timeline: 0..1
   artifact: 0..n

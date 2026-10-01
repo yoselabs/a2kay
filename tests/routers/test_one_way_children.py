@@ -2,7 +2,7 @@
 
 A project's timeline is `Projects/<n>-<slug>/timeline.md`. A `timeline:` frontmatter key would be
 a second spelling of the same child, so it is refused on write, reported by the doctor, and never
-read as the relation.
+read as the relation. (The `timeline` child is test-only: `add_timeline_companion`.)
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from a2kay.routers.graph import GraphRouter
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.validation import ValidationService
 from tests._helpers import run
+from tests._vault import add_timeline_companion
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -28,6 +29,7 @@ _TIMELINE = "---\ntype: timeline\n---\n# Timeline\n\n- 2026-09-30 — Kicked off
 
 def test_a_timeline_written_as_a_field_is_refused(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
+    add_timeline_companion(v.ontology)
     from a2kay.routers.entity import EntityRouter  # noqa: PLC0415
 
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
@@ -39,6 +41,7 @@ def test_a_timeline_written_as_a_field_is_refused(tmp_path: Path) -> None:
 
 def test_the_doctor_reports_one_on_disk_and_the_index_ignores_it(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
+    add_timeline_companion(v.ontology)
     root = v.layout.vault_root
     (root / "Projects/007-acme").mkdir(parents=True)
     readme = "---\ntype: project\ntitle: Acme\ntimeline: '[[Acme timeline]]'\n---\nbody\n"

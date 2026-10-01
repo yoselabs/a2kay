@@ -147,7 +147,7 @@ def test_a_cloned_vault_opens_without_init(tmp_path: Path) -> None:
 
     c = build_components("init-only", vault_root=clone, config_root=tmp_path / "config-b")
 
-    assert "note" in c.ontology.names()
+    assert "project" in c.ontology.names()
 
 
 def test_opening_a_vault_writes_nothing_into_it(tmp_path: Path) -> None:

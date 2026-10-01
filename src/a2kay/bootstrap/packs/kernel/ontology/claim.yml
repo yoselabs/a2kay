@@ -1,0 +1,54 @@
+name: claim
+root_pattern: "Claims/{id}-{slug}.md"
+file_pattern: "{parent_path}/claims/{id}-{slug}.md"
+when_to_use: "Could be wrong: a hypothesis, finding or need. Not a dated observation (signal) or a plan (option)."
+guidance: >-
+  Body sections: Claim (one sentence), Reasoning, Falsifier (what would prove it
+  wrong), Cheapest test, If true then, Trail (dated lines, append-only). Point
+  `evidence` and `counter_evidence` at signals, sources, calls or artifacts; how
+  sure we are is read from the status and the strength of that evidence, not
+  written as a field.
+shape: leaf
+body: expected
+fields:
+  - name: title
+    type: string
+    required: true
+  - name: status
+    type: string
+    required: false
+    enum: [open, supported, contested, refuted, retired]
+    default: open
+  - name: evidence
+    type: list[link[signal|source|call|artifact]]
+    required: false
+  - name: counter_evidence
+    type: list[link[signal|source|call|artifact]]
+    required: false
+  - name: rejected_evidence
+    type: list[link[signal|source|call|artifact]]
+    required: false
+  - name: refuted_by
+    type: list[link[signal|source|call|artifact]]
+    required: false
+  - name: depends_on
+    type: list[link[claim]]
+    required: false
+  - name: contradicts
+    type: list[link[claim]]
+    required: false
+  - name: about
+    type: list[link[any]]
+    required: false
+  - name: expires
+    type: datetime
+    required: false
+  - name: superseded_by
+    type: link[claim]
+    required: false
+  - name: stage
+    type: string
+    required: false
+conditions:
+  - when: {status: refuted}
+    require_one_of: [refuted_by, counter_evidence]

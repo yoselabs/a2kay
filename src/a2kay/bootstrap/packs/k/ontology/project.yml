@@ -1,8 +1,9 @@
 name: project
 file_pattern: Projects/{id:03}-{slug}/README.md
-when_to_use: A delivery with lifecycle and decisions.
+when_to_use: "An undertaking: bounded (ends) or ongoing (career, home). An inquiry is a research."
 guidance: >-
-  Body sections: What, Why, Scope, Out of scope.
+  Body sections: What, Why, Scope, Out of scope. A bounded project inside an ongoing
+  one names it in `part_of`.
 shape: container
 body: expected
 fields:
@@ -13,14 +14,26 @@ fields:
     type: string
     required: false
     default: scoping
-  - name: aliases
-    type: list[string]
-    required: false
-  - name: legal_name
+  - name: horizon
     type: string
     required: false
-  - name: statements
-    type: list[statement]
+    enum: [bounded, ongoing]
+    default: bounded
+  - name: part_of
+    type: link[project]
+    required: false
+  - name: stakeholders
+    type: list[object]
+    required: false
+    fields:
+      - name: person
+        type: link[person]
+        required: true
+      - name: role
+        type: string
+        required: false
+  - name: stages
+    type: list[string]
     required: false
   - name: origin
     type: link[company|person]
@@ -31,13 +44,16 @@ fields:
   - name: research
     type: list[link[research]]
     required: false
+conditions:
+  - when: {horizon: ongoing}
+    disallow: {status: [done]}
 children:
-  timeline: "1"
   decision: 0..n
   artifact: 0..n
-  scoping_doc: 0..n
   signal: 0..n
-  purchase_list: 0..n
-  stage: 0..n
+  claim: 0..n
+  option: 0..n
+  question: 0..n
+  probe: 0..n
   register: 0..n
   journal: 0..n

@@ -1,8 +1,9 @@
 name: research
 file_pattern: Researches/{slug}/README.md
-when_to_use: Investigating a question or comparing options.
+when_to_use: "An inquiry into a question. An undertaking is a project."
 guidance: >-
-  Body sections: Question, Why now, Approach, Findings.
+  Body sections: Question, Why now, Approach, Findings. Cited documents are sources;
+  conclusions that could be wrong are claims.
 shape: container
 body: expected
 fields:
@@ -13,21 +14,16 @@ fields:
     type: string
     required: false
     default: open
-  - name: aliases
+  - name: stages
     type: list[string]
     required: false
-  - name: legal_name
-    type: string
-    required: false
-  - name: statements
-    type: list[statement]
-    required: false
 children:
-  timeline: "1"
   decision: 0..n
   artifact: 0..n
   signal: 0..n
-  purchase_list: 0..n
-  stage: 0..n
+  claim: 0..n
+  option: 0..n
+  question: 0..n
+  probe: 0..n
   register: 0..n
   journal: 0..n

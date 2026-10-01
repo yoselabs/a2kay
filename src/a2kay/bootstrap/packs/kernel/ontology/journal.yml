@@ -1,9 +1,9 @@
 name: journal
+root_pattern: "Journals/{yyyy}/{mm}/{slug}.md"
 file_pattern: "{parent_path}/journal/{yyyy}/{mm}/{slug}.md"
-when_to_use: >-
-  One append-only dated stream entry for a project or research — id and slug
-  are the UTC date YYYY-MM-DD; creating a second entry for the same date is a
-  hard error (idempotent by construction).
+when_to_use: "One day's narrative: plans, what happened, notes. Root, or under a project."
+guidance: >-
+  The id is the date, YYYY-MM-DD. Body sections: Plan, Done, Notes, Links.
 shape: leaf
 body: expected
 fields:
@@ -13,12 +13,11 @@ fields:
   - name: date
     type: datetime
     required: false
-  - name: aliases
-    type: list[string]
-    required: false
-  - name: legal_name
+  - name: date_precision
     type: string
     required: false
-  - name: statements
-    type: list[statement]
+    enum: [day, month]
+    default: day
+  - name: stage
+    type: string
     required: false

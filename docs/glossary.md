@@ -381,21 +381,14 @@ needs — the job declares it instead (`__a2kay_job__["kinds"]`) and is skipped 
 their own (ADR 0038): `storage: inline`, plus a `key` field that titles each item and, when
 the item has no `id`, gives it its identity. A field of another kind holds them as
 `list[<inline kind>]`; each item is indexed as a node owned by that entity. Code:
-`InlineKind`, `OntologyStore.inline_kinds`. Today: `statement`.
+`InlineKind`, `OntologyStore.inline_kinds`. Today: `employment`. `statement` was one until ontology-v2: a fact about a holder is a [signal](#signal) about it, a judgement a [claim](#claim).
 
-### statement
-**A claim about the entity that holds it**, and a core [inline kind](#inline-kind): `content`
-(the key), `link`, `evidence`, `attributed_to`, optional `id`. Its **basis** — how well it is
-backed — is the strongest `strength` among the entities its `evidence` reaches, `asserted`
-when none. a2kay stores no basis; the reader works it out (ADR 0038).
-
-### dropped_file
-**The quarantine card for a file that arrived through the drop folder** (formerly `inbox_file`;
-ADR 0037). The `adopt-inbox` job turns each settled file in `A2KAY_INBOX_DIR` into one, at
-`Drops/{slug}.md` with the bytes attached and `status: unlinked`, and an [ask](#ask) about it. It
-never links a file on its own: an answer that is a link sets `belongs_to` and `status: linked`. The
-drop folder is an inbox; the card is not the user's own inbox of notes. Optional: a vault without
-the kind has no drop surfaces.
+### capture
+**Anything that arrived unclassified and waits to be triaged** — a file from the drop folder, a
+dictated idea, an inbox note — at `Inbox/{id}-{slug}.md` (ontology-v2; replaced `dropped_file`). It
+must leave: `absorbed` into a real entity (`absorbed_into`), `parked` for later, `triaged`, or
+`dropped`. The `adopt-inbox` job makes one per dropped file and asks the owner what it is; an answer
+that is a link absorbs it. Avoid: inbox file, dropped file.
 
 ### ask
 **A question from the system to the owner** — a core kind, stored at `Asks/{id:03}-{slug}.md`:
@@ -410,6 +403,70 @@ Minted as the highest `{n}` in the folder plus one; never reused; a moved entity
 in its new folder. It is a [file storage](#file-storage) naming detail and **never an identity**: the
 entity's [id](#id) is minted vault-wide and written in frontmatter. `0003` means "the third decision
 in this project"; `decision/3` is unrelated. Avoid: ordinal, counter, `n` as a name for the id.
+
+## Kinds (the kernel pack, ontology-v2)
+
+Each kind has one job and names the neighbour it must not be confused with. Four layers, then lists,
+capture and containers:
+
+```
+documents   source (theirs) · call (a recording) · artifact (ours)
+happened    signal          — dated, attributed; can go stale, cannot be wrong about having happened
+believed    claim           — could be wrong
+acted       option (could do) · decision (chose) · question (unknown) · probe (test)
+lists       register → register_item
+capture     capture (must be triaged) · journal (one day)
+containers  project · research · person · company
+```
+
+### source
+**A document someone else wrote that we read** — a paper, an article, a vendor page, a file a client
+handed over. One per document (`url` is unique); never holds our conclusions.
+
+### call
+**A recording or transcript of a conversation**, keyed by its start instant. What was said in it
+becomes signals that cite it.
+
+### artifact
+**A document we wrote, read whole** — a brief, debrief, estimate, deck, lesson, method, report. Its
+`doc_type` says which. At the root when it belongs to no project. Absorbed `scoping_doc` and `note`.
+
+### signal
+**Something that happened, was said or was measured on a date**, with who said it (`attributed_to`)
+and where it came from (`evidence`). A fact about a company is a signal `about` it. It can go stale
+but cannot be wrong about having happened.
+
+### claim
+**A proposition that could be wrong.** A hypothesis is an open claim that names what would prove it
+wrong; a finding is a supported claim, usually with `expires`; a need ("clients lack X") is a claim.
+Backed by `evidence`, weakened by `counter_evidence`; how sure we are is read from its status and the
+strength of its evidence, never written as a field. Avoid: statement, hypothesis (as a kind).
+
+### option
+**Something we could build or do**, supported or undermined by claims. A decision chooses or refuses
+it. Avoid: mechanism, candidate (as a kind).
+
+### decision
+**A choice that was made.** It rests on claims (`based_on`), chooses or refuses options, and says what
+it accepts (`consequences`). A choice not yet made is an option.
+
+### question
+**An unknown**: one that blocks work (`blocking`), one we must ask someone (`request`), or two claims
+that cannot both be true (`tension`). Answered by a decision, a probe or a signal. Not an
+[ask](#ask), which is the system asking the owner.
+
+### probe
+**A test of claims whose outcomes were written before it ran** — a spike, an experiment, a research
+wave. It cannot run without an `## Outcomes` section.
+
+### horizon
+**Whether a project ends.** `bounded`: a delivery, a trip, a build. `ongoing`: career, health, home —
+it has no done status. A bounded project inside an ongoing one names it in `part_of`. Avoid: area.
+
+### decompose only on reference
+**The rule for splitting a document into entities**: a piece of a document becomes its own signal,
+claim, decision or question only when another entity links to it or it has a status of its own.
+Everything else stays text in the document.
 
 ### Ontology
 The **whole type system** — the set of all registered [EntityType](#entitytype)s. Canonical:

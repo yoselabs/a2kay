@@ -1,0 +1,40 @@
+name: question
+root_pattern: "Questions/{id}-{slug}.md"
+file_pattern: "{parent_path}/questions/{id}-{slug}.md"
+when_to_use: "An unknown: blocking work, to ask someone, or a tension between two claims."
+guidance: >-
+  Body sections: Question, Positions (each defensible answer, linked in
+  `positions` when it is a claim or an option), What would settle it, Trail.
+shape: leaf
+body: expected
+fields:
+  - name: title
+    type: string
+    required: true
+  - name: kind
+    type: string
+    required: true
+    enum: [blocking, request, tension]
+  - name: status
+    type: string
+    required: false
+    enum: [open, answered, dissolved]
+    default: open
+  - name: about
+    type: list[link[any]]
+    required: false
+  - name: positions
+    type: list[link[claim|option]]
+    required: false
+  - name: addressed_to
+    type: link[person|company]
+    required: false
+  - name: answered_by
+    type: link[decision|probe|signal]
+    required: false
+  - name: stage
+    type: string
+    required: false
+conditions:
+  - when: {status: answered}
+    require: [answered_by]

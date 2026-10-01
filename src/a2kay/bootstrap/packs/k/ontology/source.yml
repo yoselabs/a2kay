@@ -1,30 +1,37 @@
 name: source
 file_pattern: Sources/{id}-{slug}.md
-when_to_use: A citation used as evidence.
+when_to_use: "A document someone else wrote that we read; one per URL. Ours is an artifact."
+guidance: >-
+  Body sections: What it is, Takeaways (in our words), Quotes. A document without a
+  URL names who provided it and carries the file as its attachment.
 shape: leaf
+unique: [url]
 fields:
   - name: title
     type: string
     required: true
-  - name: origin
+  - name: source_type
+    type: string
+    required: false
+  - name: url
     type: string
     required: false
   - name: date
     type: datetime
     required: false
-  - name: url
+  - name: fetched
+    type: datetime
+    required: false
+  - name: provided_by
+    type: link[person|company]
+    required: false
+  - name: origin
     type: string
     required: false
   - name: note
     type: string
     required: false
   - name: strength
-    type: enum[asserted < corroborated < documented]
+    type: enum[felt < asserted < reported < documented < measured]
     required: false
-    default: corroborated
-  - name: aliases
-    type: list[string]
-    required: false
-  - name: legal_name
-    type: string
-    required: false
+    default: reported

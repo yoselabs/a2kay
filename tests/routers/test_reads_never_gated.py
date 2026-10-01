@@ -18,6 +18,7 @@ from a2kay.routers.entity import EntityRouter
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
+from tests._vault import install_fixture_kinds
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -29,6 +30,7 @@ def _entity(tmp_path: Path) -> tuple[EntityRouter, VaultLayout]:
     layout.scaffold_config()
     layout.ensure_derived()
     install_bootstrap(layout, pack="k")
+    install_fixture_kinds(layout.ontology_dir)
     ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
     ontology.load()
     graph = GraphStore.open(layout.graph_db)

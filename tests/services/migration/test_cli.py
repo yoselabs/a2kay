@@ -14,11 +14,11 @@ if TYPE_CHECKING:
     import pytest
 
 
-def _note(slug: str) -> Entry:
+def _source(slug: str) -> Entry:
     return Entry(
         source_path=f"Inbox/{slug}.md",
         source_hash=source_hash(slug.encode()),
-        target_kind="note",
+        target_kind="source",
         id=None,
         frontmatter={"title": slug, "slug": slug},
         clean_body="body",
@@ -30,7 +30,7 @@ def _note(slug: str) -> Entry:
 def _manifest(tmp_path: Path, *slugs: str) -> Path:
     m = Manifest(tmp_path / "man")
     for s in slugs:
-        m.write_entry(_note(s))
+        m.write_entry(_source(s))
     return m.dir
 
 
@@ -39,8 +39,8 @@ def _argv(cmd: str, man: Path, tmp_path: Path, *extra: str) -> list[str]:
     return [cmd, "--manifest", str(man), "--vault", str(tmp_path / "v"), "--config", str(tmp_path / "c"), *extra]
 
 
-def _count_notes(tmp_path: Path) -> int:
-    d = tmp_path / "v" / "Notes"
+def _count_sources(tmp_path: Path) -> int:
+    d = tmp_path / "v" / "Sources"
     return len(list(d.glob("*.md"))) if d.exists() else 0
 
 
@@ -53,7 +53,7 @@ def test_validate_ok(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None
 
 def test_validate_rejects_unknown_kind(tmp_path: Path) -> None:
     m = Manifest(tmp_path / "man")
-    bad = _note("x")
+    bad = _source("x")
     bad.target_kind = "dashboard"
     m.write_entry(bad)
     rc = main(_argv("validate", m.dir, tmp_path))
@@ -64,16 +64,16 @@ def test_dry_run_writes_nothing(tmp_path: Path, capsys: pytest.CaptureFixture[st
     man = _manifest(tmp_path, "a", "b")
     rc = main(_argv("write", man, tmp_path, "--dry-run"))
     assert rc == 0
-    assert _count_notes(tmp_path) == 0
+    assert _count_sources(tmp_path) == 0
     assert "2 create" in capsys.readouterr().out
 
 
 def test_write_then_dry_run_is_all_skip(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     man = _manifest(tmp_path, "a", "b")
     assert main(_argv("write", man, tmp_path)) == 0
-    assert _count_notes(tmp_path) == 2
+    assert _count_sources(tmp_path) == 2
     capsys.readouterr()
     assert main(_argv("write", man, tmp_path, "--dry-run")) == 0
-    assert _count_notes(tmp_path) == 2  # unchanged
+    assert _count_sources(tmp_path) == 2  # unchanged
     out = capsys.readouterr().out
     assert "0 create" in out and "2 skip" in out

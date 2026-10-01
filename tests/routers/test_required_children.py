@@ -1,6 +1,6 @@
 """A required relation is a child the entity must contain (required-relations-are-children).
 
-ADR 0027: `children:` is the kind's composition. A project's timeline is a file in
+ADR 0027: `children:` is the kind's composition. A project's (test-only) timeline is a file in
 the project's folder, so the check reads the index for that child, not a frontmatter key.
 """
 
@@ -13,6 +13,7 @@ from a2kay.routers.graph import GraphRouter
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.validation import ValidationService
 from tests._helpers import run
+from tests._vault import add_timeline_companion
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -24,6 +25,7 @@ _TIMELINE = "---\ntype: timeline\n---\n# Timeline\n\n- 2026-09-30 — Kicked off
 
 def _findings(tmp_path: Path, files: dict[str, str]) -> list[Any]:
     v = build_vault(tmp_path)
+    add_timeline_companion(v.ontology)
     for rel, text in files.items():
         p = v.layout.vault_root / rel
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -48,6 +50,7 @@ def test_a_project_without_its_timeline_is_reported(tmp_path: Path) -> None:
 
 def test_a_write_does_not_check_children(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
+    add_timeline_companion(v.ontology)
     svc = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
 
     result = svc.validate_entity(Entity(type="project", fields={"title": "Acme Rollout"}, body="body"))

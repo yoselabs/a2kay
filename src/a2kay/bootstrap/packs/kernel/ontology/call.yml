@@ -1,11 +1,6 @@
 name: call
 file_pattern: "Calls/{yyyy}/{mm}/{slug}.md"
-when_to_use: >-
-  One recorded conversation, retained as a fact. The slug is the recording's UTC
-  start instant, so re-importing the same recording resolves to the same entity.
-  A call stands alone — it refers to the projects and people it touches and needs
-  no parent, which is what separates it from a signal (one atomic observation
-  somebody derived, which can cite a call as evidence).
+when_to_use: "One recorded conversation (transcript), keyed by its start time. What was said becomes signals."
 shape: leaf
 body: expected
 fields:
@@ -42,12 +37,7 @@ fields:
   - name: companies
     type: list[string]
     required: false
-  - name: aliases
-    type: list[string]
+  - name: strength
+    type: enum[felt < asserted < reported < documented < measured]
     required: false
-  - name: legal_name
-    type: string
-    required: false
-  - name: statements
-    type: list[statement]
-    required: false
+    default: documented

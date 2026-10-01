@@ -53,7 +53,7 @@ class _World:
         return adopt_inbox.run(self.ctx, {})
 
     def adopted(self) -> list[Path]:
-        return sorted((self.vault / "Drops").glob("*.md"))
+        return sorted((self.vault / "Inbox").glob("*.md"))
 
     def drop(self, name: str, data: bytes, *, age_seconds: int = _SETTLED) -> Path:
         p = self.inbox / name
@@ -156,11 +156,11 @@ def test_adoption_quarantines_the_file_and_touches_nothing_else(tmp_path: Path, 
     files = w.adopted()
     assert len(files) == 1
     fm = _frontmatter(files[0])
-    assert fm["status"] == "unlinked", "adopted files are quarantined, never live evidence"
+    assert (fm["status"], fm["subtype"], fm["source"]) == ("new", "file", "drop"), "an adopted file waits in the inbox"
     assert fm["title"] == "KDL-panel.pdf"
     assert fm["origin_path"] == str(src)
     assert fm["sha256"] and len(fm["sha256"]) == 64
-    assert fm["adopted_at"]
+    assert fm["arrived_at"]
 
     # The bytes rode in as the entity's attachment.
     stored = files[0].parent / f"{files[0].stem}.attachments" / "KDL-panel.pdf"
@@ -224,7 +224,7 @@ def test_distinct_files_sharing_a_name_do_not_collide(tmp_path: Path, monkeypatc
     assert w.sweep()["adopted"] == 1
     w.drop("scan.png", b"SECOND")  # same name, replaced content
     assert w.sweep()["adopted"] == 1
-    assert len(w.adopted()) == 2, "the slug carries the digest, so different bytes get different entities"
+    assert len(w.adopted()) == 2, "different bytes are different captures"
 
 
 def _frontmatter(path: Path) -> dict[str, Any]:
@@ -249,10 +249,10 @@ def test_an_adopted_file_asks_what_it_is(tmp_path: Path, monkeypatch: Any) -> No
     _id, ask = _the_ask(w)
     assert ask["title"] == "What is scan.pdf?"
     assert ask["asked_by"] == "adopt-inbox"
-    assert ask["about"] == [f"[[dropped_file/{dropped.stem}|scan.pdf]]"]
+    assert ask["about"] == [f"[[capture/{dropped.stem.split('-', 1)[0]}|scan.pdf]]"]
 
 
-def test_an_answer_with_a_link_links_the_file_and_the_ask_is_gone(tmp_path: Path, monkeypatch: Any) -> None:
+def test_an_answer_with_a_link_absorbs_the_capture_and_the_ask_is_gone(tmp_path: Path, monkeypatch: Any) -> None:
     w = _world(tmp_path, monkeypatch)
     w.router_create_project()
     w.drop("scan.pdf", b"%PDF-1.4 scan")
@@ -265,11 +265,11 @@ def test_an_answer_with_a_link_links_the_file_and_the_ask_is_gone(tmp_path: Path
     (dropped,) = w.adopted()
     fm = _frontmatter(dropped)
     assert out["applied"] == 1
-    assert (fm["status"], fm["belongs_to"]) == ("linked", "[[project/7]]")
+    assert (fm["status"], fm["absorbed_into"]) == ("absorbed", "[[project/7]]")
     assert w.ctx.graph.query(type_="ask").items == []
 
 
-def test_any_other_answer_leaves_the_file_unlinked(tmp_path: Path, monkeypatch: Any) -> None:
+def test_any_other_answer_leaves_the_capture_new(tmp_path: Path, monkeypatch: Any) -> None:
     w = _world(tmp_path, monkeypatch)
     w.drop("scan.pdf", b"%PDF-1.4 scan")
     w.sweep()
@@ -279,5 +279,5 @@ def test_any_other_answer_leaves_the_file_unlinked(tmp_path: Path, monkeypatch: 
     w.sweep()
 
     (dropped,) = w.adopted()
-    assert _frontmatter(dropped)["status"] == "unlinked"
+    assert _frontmatter(dropped)["status"] == "new"
     assert w.ctx.graph.query(type_="ask").items == []

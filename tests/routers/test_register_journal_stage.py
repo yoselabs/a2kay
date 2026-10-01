@@ -1,5 +1,5 @@
-"""Tests for the register/register_item, journal, and stage kernel kinds
-(register-kind spec, journal-kind spec, stage-kind spec)."""
+"""Tests for the register/register_item and journal kernel kinds
+(register-kind spec, journal-kind spec)."""
 
 from __future__ import annotations
 
@@ -122,40 +122,16 @@ def test_journal_duplicate_date_rejected(tmp_path: Path) -> None:
     assert exc.value.details["reason"] == "id_exists"
 
 
-# --- stage (stage-kind) ---------------------------------------------------------
+# --- a numbered child under a project ---------------------------------------------
 
 
-def test_stage_created_under_a_project(tmp_path: Path) -> None:
+def test_a_decisions_filename_is_padded_and_its_id_is_not(tmp_path: Path) -> None:
     entity, _, layout = _setup(tmp_path)
     run(entity.create(type_="project", id_="134", slug="Globex Analytics-presale", frontmatter={"title": "Globex Analytics presale"}))
-    run(entity.create(type_="stage", parent="134", slug="02-poc-pitch", frontmatter={"title": "PoC pitch"}))
-    assert (layout.vault_root / "Projects" / "134-Globex Analytics-presale" / "stages" / "02-poc-pitch" / "README.md").exists()
-
-
-def test_stage_created_under_a_research(tmp_path: Path) -> None:
-    entity, _, layout = _setup(tmp_path)
-    run(entity.create(type_="research", id_="270", frontmatter={"title": "a2kit structural audit"}))
-    run(entity.create(type_="stage", parent="270", slug="01-round-1", frontmatter={"title": "Round 1"}))
-    assert (layout.vault_root / "Researches" / "270-a2kit-structural-audit" / "stages" / "01-round-1" / "README.md").exists()
-
-
-def test_decision_nests_inside_a_stage(tmp_path: Path) -> None:
-    entity, _, layout = _setup(tmp_path)
-    run(entity.create(type_="project", id_="134", slug="Globex Analytics-presale", frontmatter={"title": "Globex Analytics presale"}))
-    run(entity.create(type_="stage", parent="134", slug="02-poc-pitch", frontmatter={"title": "PoC pitch"}))
-    out = run(entity.create(type_="decision", parent="stage/02-poc-pitch", slug="scope", frontmatter={"title": "Scope"}))
+    out = run(entity.create(type_="decision", parent="134", slug="scope", frontmatter={"title": "Scope"}))
     # Padding is the file_pattern's ({n:04}), never the id's — see ADR 0032. The
     # returned path carries the padded filename; the returned id is canonical.
-    rel = "Projects/134-Globex Analytics-presale/stages/02-poc-pitch/decisions/0001-scope.md"
+    rel = "Projects/134-Globex Analytics-presale/decisions/0001-scope.md"
     assert out.path == rel
     assert out.id == "1"
     assert (layout.vault_root / rel).exists()
-
-
-def test_stage_in_stage_rejected(tmp_path: Path) -> None:
-    entity, _, _ = _setup(tmp_path)
-    run(entity.create(type_="project", id_="134", slug="Globex Analytics-presale", frontmatter={"title": "Globex Analytics presale"}))
-    run(entity.create(type_="stage", parent="134", slug="02-poc-pitch", frontmatter={"title": "PoC pitch"}))
-    with pytest.raises(ValidationError) as exc:
-        run(entity.create(type_="stage", parent="stage/02-poc-pitch", slug="nested", frontmatter={"title": "Nested"}))
-    assert exc.value.details["reason"] == "child_type_not_permitted"

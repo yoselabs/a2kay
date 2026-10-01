@@ -1,6 +1,11 @@
 name: artifact
+root_pattern: "Docs/{slug}.md"
 file_pattern: "{parent_path}/artifacts/{slug}.md"
-when_to_use: A produced deliverable (doc/deck) with a projected body.
+when_to_use: "A document we wrote, read whole (brief, estimate, deck, lesson, method). Theirs is a source."
+guidance: >-
+  Set `doc_type` to what it is (brief, debrief, estimate, wbs, deck, prfaq, playbook,
+  lesson, method, report, memo, constitution, cluster). A binary deliverable is the
+  `source` attachment; its body is projected from it.
 shape: leaf
 projection:
   source_role: source
@@ -8,13 +13,26 @@ fields:
   - name: title
     type: string
     required: false
-  - name: strength
-    type: enum[asserted < corroborated < documented]
-    required: false
-    default: documented
-  - name: aliases
-    type: list[string]
-    required: false
-  - name: legal_name
+  - name: doc_type
     type: string
     required: false
+  - name: status
+    type: string
+    required: false
+    enum: [draft, working, delivered, superseded]
+  - name: about
+    type: list[link[any]]
+    required: false
+  - name: strength
+    type: enum[felt < asserted < reported < documented < measured]
+    required: false
+    default: documented
+  - name: superseded_by
+    type: link[artifact]
+    required: false
+  - name: stage
+    type: string
+    required: false
+conditions:
+  - when: {status: superseded}
+    require: [superseded_by]
