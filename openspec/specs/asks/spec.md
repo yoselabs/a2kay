@@ -1,7 +1,10 @@
 # asks Specification
 
 ## Purpose
-TBD - created by archiving change asks. Update Purpose after archive.
+How a2kay asks its owner a question it cannot answer itself — which entity a dropped file
+belongs to, whether a document backs a claim — and how the answer comes back. An ask is an
+entity of the core kind `ask`: listed by `intro`, announced once in a tool result, and
+deleted by the job that asked once its answer is applied.
 
 ## Requirements
 

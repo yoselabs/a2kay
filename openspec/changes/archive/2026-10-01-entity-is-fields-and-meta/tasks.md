@@ -60,5 +60,5 @@ Every step ends with `make check` green. Tests first in each group.
 
 ## 10. Kay-vault
 
-- [ ] 10.1 Refresh kay-vault's pack copies (templates without `parent:`)
-- [ ] 10.2 Remove `parent:` from the 361 kay-vault files in one write; doctor exits 0
+- [x] 10.1 Refresh kay-vault's pack copies (templates without `parent:`)
+- [x] 10.2 Remove `parent:` from the 361 kay-vault files in one write; doctor exits 0
