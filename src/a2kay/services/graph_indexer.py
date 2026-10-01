@@ -8,18 +8,10 @@ Walks the vault, parses each `.md` file's frontmatter + body, and emits:
   - ``edge_type='contained_in'`` from child → parent, derived from the file's
     own path (the ``parent_path`` capture of its ``file_pattern`` match) —
     never from a frontmatter field.
-  - **Explicit wikilink** — the value (or any list element) is authored as
-    ``[[…]]``. ``edge_type`` is the field's declared relation name when the
-    field matches one of the kind's declared relations, else ``references``.
-    ``origin='wikilink'``; while it waits for a target it is reported by
-    ``broken_refs``.
-  - **Declared-relation bare value** — the field name matches a relation the
-    kind declares (``allowed_relations``/``required_relations``) and the value
-    is a bare id/name string. ``edge_type`` is that relation's name,
-    ``origin='frontmatter_ref'``: it binds when its target is created and is never
-    reported as broken.
-  - A bare value in a field that is **neither** a declared relation **nor** an
-    explicit wikilink is never an edge — only a ``node_prop`` (see
+  - **Explicit wikilink** — the value (or any list element) of a field that is not a
+    link field is authored as ``[[…]]``: ``edge_type='references'``,
+    ``origin='wikilink'``; while it waits for a target it is reported by ``broken_refs``.
+  - A bare value outside a link field is never an edge — only a ``node_prop`` (see
     ``_frontmatter_props``).
   - **Declared link field** (ADR 0038) — the field is declared ``link[…]`` or
     ``list[link[…]]``. ``edge_type`` is the field name; a ``[[x]]`` value is
@@ -66,7 +58,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
     from pathlib import Path
 
-    from a2kay.core.schema import EntityType, FieldSpec, RelationSpec
+    from a2kay.core.schema import EntityType, FieldSpec
 
 log = logging.getLogger(__name__)
 
@@ -119,8 +111,7 @@ def missing_children(nodes: Iterable[Node], schemas: Mapping[str, EntityType], g
         schema = schemas.get(node.type)
         if schema is None or node.derived_from is not None:
             continue
-        children = schema.child_relations(schemas)
-        required = [(child, mn, rel) for child, (mn, _mx, rel) in schema.composition().items() if mn > 0 and rel in children]
+        required = [(child, mn, rel) for child, (mn, _mx, rel) in schema.composition().items() if mn > 0]
         if not required:
             continue
         kinds = [c.type for c in graph.contains(node.uri, transitive=False)]
@@ -304,7 +295,7 @@ def index_vault(
         # difference on a full vault reindex).
         with store.transaction():
             store.delete_edges_from(uri)
-            edges_upserted += _index_edges_for(uri, fm, body, items, schema, schemas, store)
+            edges_upserted += _index_edges_for(uri, fm, body, items, schema, store)
 
     # --- bind, once, after the walk -----------------------------------------
     # Extraction above emitted every reference pending, keyed on the text as authored,
@@ -334,9 +325,6 @@ def link_scopes(schemas: Mapping[str, EntityType]) -> dict[tuple[str, str], froz
     """
     scopes: dict[tuple[str, str], frozenset[str]] = {}
     for schema in schemas.values():
-        for rel in (*schema.allowed_relations, *schema.required_relations):
-            if rel.type_ is not None:
-                scopes[schema.name, rel.name] = frozenset({rel.type_})
         for spec in schema.fields:
             if spec.link_kinds is not None:
                 scopes[schema.name, spec.name] = spec.link_kinds
@@ -382,7 +370,6 @@ def _index_edges_for(
     body: str,
     items: list[InlineItem],
     schema: EntityType | None,
-    schemas: Mapping[str, EntityType],
     store: GraphWrites,
 ) -> int:
     """Emit one entity's edges. Returns how many were emitted.
@@ -394,13 +381,10 @@ def _index_edges_for(
     units had already been walked.
 
     The edge rule: a frontmatter value becomes an edge when its field is a declared
-    link field (ADR 0038; ``edge_type`` = the field name), when it is authored as an
-    explicit ``[[wikilink]]`` (any field — ``edge_type`` is the relation name when the
-    field is a declared relation, else ``references``), or when the field name matches
-    one of the kind's declared relations and the value is a bare ref string
-    (``edge_type`` = that relation's name). Everything else — a bare value in an
-    undeclared field — is never an edge; it is still projected as a ``node_prop`` by
-    ``_frontmatter_props``. An inline-kind field's items are indexed by
+    link field (ADR 0038; ``edge_type`` = the field name), or when it is authored as an
+    explicit ``[[wikilink]]`` in another field (``edge_type`` = ``references``).
+    Everything else — a bare value outside a link field — is never an edge; it is still
+    projected as a ``node_prop`` by ``_frontmatter_props``. An inline-kind field's items are indexed by
     ``graph_inline_index``, never read here as refs.
     """
     edges = 0
@@ -408,12 +392,6 @@ def _index_edges_for(
         edges += index_item_edges(uri, item, store)
 
     fields: dict[str, FieldSpec] = {f.name: f for f in schema.fields} if schema is not None else {}
-    # Link relations only: a child relation is the file in this entity's folder, never a
-    # frontmatter key (one-way-to-store-children).
-    relation_names: dict[str, RelationSpec] = {}
-    if schema is not None:
-        children = schema.child_relations(schemas)
-        relation_names = {n: r for n, r in schema.relation_names().items() if n not in children}
     for field_name, value in fm.items():
         if value is None:
             continue
@@ -425,16 +403,11 @@ def _index_edges_for(
                 emit_link(store, uri, field_name, ref_text)
                 edges += 1
             continue
-        relation = relation_names.get(field_name)
         for ref_text in _coerce_ref_strings(value):
             anchor = wikilink_anchor(ref_text)
-            if anchor is not None:
-                edge_type = relation.name if relation is not None else REFERENCES
-                emit_ref(store, uri, edge_type, anchor, origin="wikilink")
-            elif relation is not None:
-                emit_ref(store, uri, relation.name, ref_text, origin="frontmatter_ref")
-            else:
-                continue  # bare, undeclared: a node_prop only, never an edge
+            if anchor is None:
+                continue  # a bare value outside a link field: a node_prop only, never an edge
+            emit_ref(store, uri, REFERENCES, anchor, origin="wikilink")
             edges += 1
 
     for link in Markdown(body).wikilinks:

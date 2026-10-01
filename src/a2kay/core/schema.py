@@ -40,8 +40,6 @@ class _Spec(BaseModel):
 
     - ``frozen`` — a schema is read by the indexer, validation and every write path;
       a mutation from one of them would be invisible to the others.
-    - ``populate_by_name`` — a field with a wire alias (``RelationSpec.type_`` ⇒
-      ``type``) is still constructible under its Python name in code and tests.
     - ``extra="ignore"`` — a key the vault's YAML carries and this version does not
       understand is dropped, not raised. The meta-schema is the gate that *reports*
       an unrecognized shape; the reader's job is to keep walking (AGENTS.md §2).
@@ -53,7 +51,7 @@ class _Spec(BaseModel):
     present values that happen to be falsy.
     """
 
-    model_config = ConfigDict(frozen=True, populate_by_name=True, extra="ignore")
+    model_config = ConfigDict(frozen=True, extra="ignore")
 
 
 Severity = Literal["warn", "block"]
@@ -193,8 +191,7 @@ CARDINALITY_TOKENS: frozenset[str] = frozenset(_CARDINALITY)
 def parse_cardinality(token: str) -> tuple[int, int | None]:
     """Map a cardinality token to ``(min, max)``; ``max=None`` means unbounded.
 
-    Unknown tokens fall back to ``(0, None)`` (the permissive default), matching
-    ``RelationSpec``'s own default of ``"0..n"``.
+    Unknown tokens fall back to ``(0, None)``, the permissive default.
     """
     return _CARDINALITY.get(token, (0, None))
 
@@ -204,27 +201,6 @@ def format_cardinality(minimum: int, maximum: int | None) -> str:
     if (minimum, maximum) == (1, 1):
         return "1"
     return f"{minimum}..{'n' if maximum is None else maximum}"
-
-
-class RelationSpec(_Spec):
-    """A named relation between this type and another.
-
-    The wire key for the target type is ``type``, not ``type_``: the persisted
-    ontology is Open Knowledge Format, and an external OKF tool reads that key
-    directly. ``type_`` is only the Python spelling, because ``type`` is a builtin.
-    """
-
-    name: str
-    # ``None`` means "any type" — the wildcard, omitted from the file entirely.
-    type_: str | None = Field(default=None, alias="type")
-    cardinality: str = "0..n"  # "1", "0..1", "0..n", "1..n"
-
-    @model_serializer(mode="wrap")
-    def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        dumped: dict[str, Any] = handler(self)
-        kept = prune_dict(dumped)
-        kept["cardinality"] = dumped["cardinality"]
-        return kept
 
 
 class ProjectionSpec(_Spec):
@@ -266,12 +242,9 @@ class EntityType(_Spec):
     body: BodyPolicy | None = None
     fields: tuple[FieldSpec, ...] = ()
     # What this kind contains: child kind → cardinality token (strict-kind-fields). A
-    # child is a file in this entity's folder (one-way-to-store-children).
+    # child is a file in this entity's folder (one-way-to-store-children). Anything else
+    # this kind points at is a link field.
     children: dict[str, str] = Field(default_factory=dict)
-    # The old spelling of composition and links, replaced by `children` and link fields.
-    # Still read, so a vault's own older definitions keep working; reported on load.
-    required_relations: tuple[RelationSpec, ...] = ()
-    allowed_relations: tuple[RelationSpec, ...] = ()
     on_create_emit: tuple[str, ...] = ()
     cardinality_per_instance: int | None = None
     validation_overrides: dict[CheckName, Severity] = Field(default_factory=dict)
@@ -330,55 +303,16 @@ class EntityType(_Spec):
         """
         return VaultPlacement(pattern=self.file_pattern, shape=self.effective_shape())
 
-    def relation_names(self) -> dict[str, RelationSpec]:
-        """Declared relations of this kind, keyed by ``RelationSpec.name`` (generic-edge-extraction).
-
-        Merged from ``allowed_relations`` + ``required_relations`` — the source the
-        indexer consults to decide whether a frontmatter field name is a declared
-        relation (and, if so, what edge_type to emit). Unlike :meth:`composition`,
-        wildcard relations (``type_=None``) are kept: a wildcard still has a name a
-        field can match, it just names no specific child type. When a name appears
-        in both, the required (more specific) entry wins, mirroring ``composition``.
-        """
-        out: dict[str, RelationSpec] = {kind: RelationSpec(name=kind, type_=kind, cardinality=card) for kind, card in self.children.items()}
-        for rel in (*self.allowed_relations, *self.required_relations):
-            out[rel.name] = rel
-        return out
-
-    def child_relations(self, schemas: Mapping[str, Any]) -> dict[str, RelationSpec]:
-        """Declared relations whose target kind is placed inside this entity's folder.
-
-        A child is stored one way: as a file in the parent's folder, found by
-        ``contained_in`` (ADR 0027). Every other declared relation is a link relation,
-        written as a frontmatter link (``person → profile``). ``schemas`` holds the
-        target kinds; a relation naming no kind, or an unknown one, is not a child.
-        """
-        out: dict[str, RelationSpec] = {}
-        for name, rel in self.relation_names().items():
-            target = schemas.get(rel.type_) if rel.type_ else None
-            if "{parent_path}" in str(getattr(target, "file_pattern", "")):
-                out[name] = rel
-        return out
-
     def composition(self) -> dict[str, ChildCardinality]:
-        """Canonical parent→child structure: ``{child_type: (min, max, relation_name)}``.
+        """Canonical parent→child structure: ``{child_type: (min, max, child_type)}``.
 
-        Derived from ``children`` (and the older ``required_relations`` + ``allowed_relations``) (ADR 0027,
-        design D-1). This is the single source read by foldering, referential
-        validation, auto-emit, and ``intro``. Relations with no ``type_`` (the
-        "any type" wildcard) are not composition — they name no child type — and
-        are skipped. When a child type appears in both required and allowed
-        relations, the required (more specific) entry wins.
+        Read off ``children`` (ADR 0027, strict-kind-fields): the single source for
+        foldering, referential validation, auto-emit, and ``intro``.
         """
         out: dict[str, ChildCardinality] = {}
         for kind, card in self.children.items():
             mn, mx = parse_cardinality(card)
             out[kind] = (mn, mx, kind)
-        for rel in (*self.allowed_relations, *self.required_relations):
-            if rel.type_ is None:
-                continue
-            mn, mx = parse_cardinality(rel.cardinality)
-            out[rel.type_] = (mn, mx, rel.name)
         return out
 
 

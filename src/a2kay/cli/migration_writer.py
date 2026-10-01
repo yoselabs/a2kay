@@ -45,7 +45,7 @@ def _entity_frontmatter(entry: Entry) -> dict[str, Any]:
 
     Stamps ``k_source`` (the name migration-runbook D10 uses) and ``source_hash`` under
     ``extra``: provenance is migration data no kind declares (strict-kind-fields), and
-    nothing reads it for meaning. Both were top-level keys until 2026-10-01.
+    nothing reads it for meaning.
     """
     fm = {k: v for k, v in entry.frontmatter.items() if k != "slug"}
     extra = dict(fm.get("extra") or {})
@@ -56,11 +56,9 @@ def _entity_frontmatter(entry: Entry) -> dict[str, Any]:
 
 
 def stamped(frontmatter: Mapping[str, Any], key: str) -> Any:
-    """A provenance value: under ``extra`` now, top-level on entities written before."""
+    """A provenance value, from ``extra``."""
     extra = frontmatter.get("extra")
-    if isinstance(extra, Mapping) and extra.get(key) is not None:
-        return extra[key]
-    return frontmatter.get(key)
+    return extra.get(key) if isinstance(extra, Mapping) else None
 
 
 def _replacing_lists(current: Mapping[str, Any], fm: dict[str, Any], schema: EntityType | None) -> dict[str, Any]:

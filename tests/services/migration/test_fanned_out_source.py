@@ -42,7 +42,7 @@ def _seed_fanned_out(vault: Path, n: int) -> None:
     notes.mkdir(parents=True, exist_ok=True)
     for i in range(n):
         (notes / f"row{i}.md").write_text(
-            f"---\nid: row{i}\ntype: note\ntitle: Row {i}\nk_source: {_SOURCE}\nsource_hash: abc\n---\nrow {i}\n",
+            f"---\nid: row{i}\ntype: note\ntitle: Row {i}\nextra:\n  k_source: {_SOURCE}\n  source_hash: abc\n---\nrow {i}\n",
             encoding="utf-8",
         )
 

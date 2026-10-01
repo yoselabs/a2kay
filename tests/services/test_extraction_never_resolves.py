@@ -82,20 +82,19 @@ _BODY = "Body names [[robin]] and [[a-ghost]].\n"
 
 
 def test_extraction_emits_without_reading_the_graph() -> None:
-    from a2kay.core.schema import EntityType, RelationSpec  # noqa: PLC0415
+    from a2kay.core.schema import EntityType, FieldSpec  # noqa: PLC0415
 
     store = _WriteOnlyStore()
     uri = "kay://entity/company/acme"
     schema = EntityType(
         name="company",
         file_pattern="Companies/{slug}/README.md",
-        fields=(statements_field(),),
-        allowed_relations=(RelationSpec(name="employer", type="person"),),
+        fields=(statements_field(), FieldSpec(name="employer", type="link[person]")),
     )
     items = inline_items(uri, schema, _FRONTMATTER)
     assert items, "precondition: the fixture has a statement to index"
 
-    emitted = _index_edges_for(uri, _FRONTMATTER, _BODY, items, schema, {}, store)
+    emitted = _index_edges_for(uri, _FRONTMATTER, _BODY, items, schema, store)
 
     assert emitted == len(store.edges)
     # Every reference left pending, keyed on the text as authored — nothing bound.

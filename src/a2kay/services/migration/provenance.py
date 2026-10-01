@@ -4,13 +4,8 @@ Built once per writer invocation by scanning the vault's frontmatter. It is what
 lets the writer *upsert* — a manifest entry whose source is already present
 resolves to the existing entity (update in place) instead of creating a duplicate.
 
-The field is ``k_source`` (migration-runbook D10). This module read ``source_path``
-until 2026-09-19, a name no vault entity has ever carried: measured against the live
-vault, 229 entities were stamped ``k_source`` and 0 ``source_path``, so the index
-came back empty and every already-migrated entity looked new to the writer. A second
-pass would have created 229 duplicates. ``source_path`` is still accepted on read —
-a reader over source accepts every spelling (AGENTS.md section 2) — but ``k_source``
-is the name, and the writer stamps only that.
+The field is ``extra.k_source`` (migration-runbook D10), the one spelling: the vault is
+a2kay's own data, migrated to it, so nothing reads an older one (no-old-spellings).
 """
 
 from __future__ import annotations
@@ -46,13 +41,8 @@ def build_index(vault: Path, schemas: Mapping[str, EntityType]) -> dict[str, lis
     """
     index: dict[str, list[str]] = {}
     for entity in iter_entities(vault, schemas):
-        fm = entity.frontmatter
-        extra = fm.get("extra")
+        extra = entity.frontmatter.get("extra")
         source = extra.get("k_source") if isinstance(extra, Mapping) else None
-        if is_empty(source):
-            source = fm.get("k_source")  # top-level until 2026-10-01, read-only
-        if is_empty(source):
-            source = fm.get("source_path")  # legacy spelling, read-only
         if is_empty(source) or entity.uri is None:
             continue
         index.setdefault(str(source), []).append(entity.uri)

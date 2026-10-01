@@ -28,17 +28,6 @@ if TYPE_CHECKING:
 
     from jsonschema.exceptions import ValidationError
 
-_relation_item: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "name": {"type": "string"},
-        # The relation's target entity type (``None`` = "any type"). OKF key ``type``
-        # (okf-type-rename); the ontology YAML codec persists/reads it under this key.
-        "type": {"type": ["string", "null"]},
-        "cardinality": {"enum": sorted(CARDINALITY_TOKENS)},
-    },
-}
-
 # A single field definition, referenced recursively so nested ``object`` /
 # ``list[object]`` sub-fields (nested-field-validation) validate at any depth.
 _field_item: dict[str, Any] = {
@@ -99,9 +88,6 @@ META_SCHEMA: dict[str, Any] = {
         # is a file in this entity's folder; anything else this kind points at is a link
         # field.
         "children": {"type": "object", "additionalProperties": {"enum": sorted(CARDINALITY_TOKENS)}},
-        # Replaced by `children` and link fields; still read, reported by REPLACED_KEYS.
-        "required_relations": {"type": "array", "items": _relation_item},
-        "allowed_relations": {"type": "array", "items": _relation_item},
     },
 }
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.core.schema import EntityType, FieldSpec, RelationSpec
+from a2kay.core.schema import EntityType, FieldSpec
 from a2kay.core.uri import parse
 from a2kay.services.files.walk import iter_indexable
 from a2kay.services.graph_indexer import ids_written_twice, index_vault, type_mismatches
@@ -25,7 +25,7 @@ def _schemas() -> dict[str, EntityType]:
             name="project",
             file_pattern="Projects/{id}-{slug}/README.md",
             fields=(FieldSpec(name="id", required=True), FieldSpec(name="title")),
-            required_relations=(RelationSpec(name="timeline", type_="timeline", cardinality="1"),),
+            children={"timeline": "1"},
         ),
         "timeline": EntityType(
             name="timeline",
@@ -314,7 +314,7 @@ def _relation_schemas() -> dict[str, EntityType]:
     schemas["person"] = EntityType(
         name="person",
         file_pattern="People/{slug}.md",
-        allowed_relations=(RelationSpec(name="employer", type_="company", cardinality="0..1"),),
+        fields=(FieldSpec(name="employer", type="link[company]"),),
     )
     schemas["company"] = EntityType(name="company", file_pattern="Companies/{slug}.md")
     return schemas
@@ -417,7 +417,7 @@ def test_list_field_declared_relation_emits_one_edge_per_wikilink_element(tmp_pa
     schemas["person"] = EntityType(
         name="person",
         file_pattern="People/{slug}.md",
-        allowed_relations=(RelationSpec(name="employer", type_="company", cardinality="0..n"),),
+        fields=(FieldSpec(name="employer", type="list[link[company]]"),),
     )
     _write(tmp_path / "Companies" / "acme.md", "id: acme\ntype: company\n")
     _write(tmp_path / "Companies" / "globex.md", "id: globex\ntype: company\n")

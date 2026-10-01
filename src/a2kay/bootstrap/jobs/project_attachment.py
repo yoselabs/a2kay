@@ -4,7 +4,7 @@ The projection job (attachment-projection D4). It runs in the sandboxed job
 runtime — never on the write path — and is wired two ways:
 
 - **reactive:** triggered on a projecting kind's create/update (``artifact.created``
-  / ``artifact.updated``); the change-bus passes the changed ``node_uri`` as args,
+  / ``artifact.updated``); the change-bus passes the changed ``node_uris`` as args,
   so the job projects exactly the entity that changed.
 - **backstop:** a ``schedule`` sweep re-projects any entity left ``pending`` (a
   crash between mark-pending and completion), enumerated via ``ctx.graph.pending()``.
@@ -84,15 +84,9 @@ def _source_file(entity_file: Path, frontmatter: dict[str, Any]) -> tuple[Path |
 
 
 def _changed(args: object) -> list[str]:
-    """The changed entities a triggered run was handed (`node_uris`; `node_uri` is the older spelling)."""
-    if not isinstance(args, dict):
-        return []
-    fields = cast("dict[str, object]", args)
-    many = fields.get("node_uris")
-    if isinstance(many, list):
-        return [str(u) for u in cast("list[object]", many) if u]
-    one = fields.get("node_uri")
-    return [str(one)] if one else []
+    """The changed entities a triggered run was handed (`node_uris`)."""
+    many = cast("dict[str, object]", args).get("node_uris") if isinstance(args, dict) else None
+    return [str(u) for u in cast("list[object]", many) if u] if isinstance(many, list) else []
 
 
 def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
@@ -145,8 +139,7 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
         )
         return {"uri": uri, "projected": True, "status": status, "engine": result.engine, "fidelity": result.fidelity}
 
-    # Reactive path: the change-bus handed us the changed entities (`node_uris`; a
-    # single `node_uri` is the older spelling, still read).
+    # Reactive path: the change-bus handed us the changed entities (`node_uris`).
     uris = _changed(args)
     if uris:
         return {"mode": "reactive", "results": [_project_one(u) for u in uris]}

@@ -107,7 +107,7 @@ invokes) SHALL be what drives this — not a test-only stand-in.
 
 ### Requirement: Reactive runs coalesce per job
 
-A triggered job SHALL receive `node_uris`, the changed entities, in its args. When an event
+A triggered job SHALL receive `node_uris`, the changed entities, in its args; there is no other spelling. When an event
 triggers a job that is already running, the scheduler SHALL add the entity to that job's pending
 set instead of dropping it, and SHALL start one more run with the whole set once the running one
 ends. At most one run per job SHALL be pending, and its set SHALL be capped; past the cap, entities

@@ -23,7 +23,6 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 from any_markdown import Markdown, parse_one
 from atomic_io import atomic_write_text
 from jsonschema import Draft202012Validator
-from lean_wire import is_empty
 from ruamel.yaml import YAML
 
 from a2kay.core import frontmatter_io
@@ -359,42 +358,24 @@ def _check_required_fields(schema: EntityType, frontmatter: dict[str, Any]) -> l
     return [("required_field", f"missing:{f.name}") for f in schema.fields if f.required and f.name not in frontmatter]
 
 
-def _check_required_relations(
-    schema: EntityType, frontmatter: dict[str, Any], schemas: Mapping[str, EntityType]
-) -> list[tuple[CheckName, str]]:
-    """Required link relations, checked as frontmatter keys.
-
-    A child relation is a file the entity contains (ADR 0027), which one entity's
-    frontmatter cannot show; ``graph_indexer.missing_children`` checks it over the index.
-    """
-    children = schema.child_relations(schemas)
+def _check_relation_as_field(schema: EntityType, frontmatter: dict[str, Any]) -> list[tuple[CheckName, str]]:
+    """A frontmatter key named after a child kind: a second way to store the child."""
+    fields = {f.name for f in schema.fields}
     return [
-        ("required_relation", f"missing:{rel.name}")
-        for rel in schema.required_relations
-        if rel.name not in children and (rel.name not in frontmatter or is_empty(frontmatter[rel.name]))
-    ]
-
-
-def _check_relation_as_field(
-    schema: EntityType, frontmatter: dict[str, Any], schemas: Mapping[str, EntityType]
-) -> list[tuple[CheckName, str]]:
-    """A frontmatter key named after a child relation: a second way to store the child."""
-    return [
-        ("relation_as_field", f"{name}: a {rel.type_} is stored as a file in this entity's folder, not as a field")
-        for name, rel in schema.child_relations(schemas).items()
-        if name in frontmatter
+        ("relation_as_field", f"{kind}: a {kind} is stored as a file in this entity's folder, not as a field")
+        for kind in schema.children
+        if kind in frontmatter and kind not in fields
     ]
 
 
 def _check_undeclared_fields(schema: EntityType, frontmatter: dict[str, Any]) -> list[tuple[CheckName, str]]:
     """A key that is no field of the kind and no key the server owns (strict-kind-fields).
 
-    A link relation still declared the old way names a key too (a reader accepts every
-    spelling); a key named after a child relation is ``relation_as_field``'s finding.
+    A key named after a child kind is ``relation_as_field``'s finding, not this one.
     """
     # `base` is read here too, not only merged by the store: a schema built by hand
     # (a test, a register payload) has not been through `OntologyStore.load`.
-    known = {f.name for f in (*schema.fields, *base_fields())} | SERVER_OWNED_KEYS | set(schema.relation_names())
+    known = {f.name for f in (*schema.fields, *base_fields())} | SERVER_OWNED_KEYS | set(schema.children)
     return [
         ("undeclared_field", f"{key}: {schema.name} declares no such field — put free-form data under `extra`")
         for key in frontmatter
@@ -710,8 +691,7 @@ class ValidationService:
 
         findings = [
             *_check_required_fields(schema, frontmatter),
-            *_check_required_relations(schema, frontmatter, self._schemas),
-            *_check_relation_as_field(schema, frontmatter, self._schemas),
+            *_check_relation_as_field(schema, frontmatter),
             *_check_field_types(self._field_validator(schema), frontmatter),
             *_check_links(schema, frontmatter, self._ref_resolver),
             *_check_body_policy(schema, body),

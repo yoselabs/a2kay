@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.entity import Entity
-from a2kay.core.schema import EntityType, FieldSpec, RelationSpec
+from a2kay.core.schema import EntityType, FieldSpec
 from a2kay.core.typed_errors import ValidationError
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.graph_indexer import index_vault
@@ -60,17 +60,16 @@ def _schemas() -> dict[str, EntityType]:
     person = EntityType(
         name="person",
         file_pattern="People/{slug}.md",
-        fields=(FieldSpec(name="title", type="string"),),
-        required_relations=(RelationSpec(name="employer", type_="company", cardinality="1"),),
+        fields=(FieldSpec(name="title", type="string"), FieldSpec(name="employer", type="link[company]", required=True)),
     )
     return {"company": company, "person": person}
 
 
-def test_a_required_link_relation_is_a_frontmatter_key() -> None:
+def test_a_required_link_is_a_field() -> None:
     svc = ValidationService(schemas=_schemas())
 
     missing = svc.validate_entity(Entity(type="person", frontmatter={"title": "Robin Vale"}))
     present = svc.validate_entity(Entity(type="person", frontmatter={"title": "Robin Vale", "employer": "[[company/acme]]"}))
 
-    assert [f.reason for f in missing.warnings if f.check == "required_relation"] == ["missing:employer"]
-    assert [f for f in (*present.warnings, *present.errors) if f.check in {"required_relation", "relation_as_field"}] == []
+    assert [f.check for f in missing.errors] == ["required_field"]
+    assert [f for f in (*present.warnings, *present.errors) if f.check in {"required_field", "relation_as_field"}] == []

@@ -93,7 +93,7 @@ def test_bad_cardinality_token_rejected() -> None:
         {
             "name": "bad",
             "file_pattern": "Bad/{slug}.md",
-            "required_relations": [{"name": "p", "type": "project", "cardinality": "many"}],
+            "children": {"project": "many"},
         },
     )
     assert reasons

@@ -305,15 +305,9 @@ def _match(ctx: JobCtx, uri: str, opens: dict[str, _Statement], skip: set[tuple[
 
 
 def _changed(args: object) -> list[str]:
-    """The changed entities a triggered run was handed (`node_uris`; `node_uri` is the older spelling)."""
-    if not isinstance(args, dict):
-        return []
-    fields = cast("dict[str, object]", args)
-    many = fields.get("node_uris")
-    if isinstance(many, list):
-        return [str(u) for u in cast("list[object]", many) if u]
-    one = fields.get("node_uri")
-    return [str(one)] if one else []
+    """The changed entities a triggered run was handed (`node_uris`)."""
+    many = cast("dict[str, object]", args).get("node_uris") if isinstance(args, dict) else None
+    return [str(u) for u in cast("list[object]", many) if u] if isinstance(many, list) else []
 
 
 def _asked(asks: list[EntityRead]) -> set[tuple[str, str]]:

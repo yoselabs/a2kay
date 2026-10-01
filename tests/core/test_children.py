@@ -22,10 +22,9 @@ def test_children_drive_composition() -> None:
     project = EntityType(name="project", file_pattern="Projects/{slug}/README.md", children={"timeline": "1", "decision": "0..n"})
 
     assert project.composition() == {"timeline": (1, 1, "timeline"), "decision": (0, None, "decision")}
-    assert set(project.relation_names()) == {"timeline", "decision"}
 
 
-def test_the_old_keys_are_read_and_reported() -> None:
+def test_the_old_keys_are_reported_and_not_read() -> None:
     raw = {
         "name": "project",
         "file_pattern": "Projects/{slug}/README.md",
@@ -36,7 +35,7 @@ def test_the_old_keys_are_read_and_reported() -> None:
     reasons = validate_type_definition(raw)
 
     assert any("children" in r for r in reasons)
-    assert EntityType.model_validate(raw).composition() == {"timeline": (1, 1, "timeline")}
+    assert EntityType.model_validate(raw).composition() == {}
 
 
 def test_children_pass_the_meta_schema() -> None:

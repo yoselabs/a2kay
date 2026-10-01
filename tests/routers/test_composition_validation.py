@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.schema import EntityType, RelationSpec
+from a2kay.core.schema import EntityType
 from a2kay.core.typed_errors import ValidationError
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
@@ -46,10 +46,7 @@ def test_card_n_pattern_without_grouping_folder_flagged() -> None:
     parent = EntityType(
         name="album",
         file_pattern="Albums/{id}/README.md",
-        allowed_relations=(
-            RelationSpec(name="photo", type_="photo", cardinality="0..n"),
-            RelationSpec(name="clip", type_="clip", cardinality="0..n"),
-        ),
+        children={"photo": "0..n", "clip": "0..n"},
     )
     # card-n child but a FLAT pattern (no grouping folder under {parent_path}).
     photo_flat = EntityType(name="photo", file_pattern="{parent_path}/{slug}.md")
@@ -65,7 +62,7 @@ def test_sole_cardn_child_of_a_dedicated_container_may_sit_flat() -> None:
     register = EntityType(
         name="register",
         file_pattern="{parent_path}/registers/{slug}/README.md",
-        allowed_relations=(RelationSpec(name="register_item", type_="register_item", cardinality="0..n"),),
+        children={"register_item": "0..n"},
     )
     item_flat = EntityType(name="register_item", file_pattern="{parent_path}/{n:04}-{slug}.md")
     assert check_pattern_shape(item_flat, [register, item_flat]) == []
@@ -75,7 +72,7 @@ def test_card_1_flat_pattern_passes() -> None:
     parent = EntityType(
         name="p",
         file_pattern="P/{id}/README.md",
-        required_relations=(RelationSpec(name="tl", type_="tl", cardinality="1"),),
+        children={"tl": "1"},
     )
     tl = EntityType(name="tl", file_pattern="{parent_path}/tl.md")
     assert check_pattern_shape(tl, [parent, tl]) == []
@@ -169,7 +166,7 @@ def test_composition_unknown_type_warns_in_validate_vault_for_loaded_drift(tmp_p
         "box": EntityType(
             name="box",
             file_pattern="Boxes/{id}/README.md",
-            allowed_relations=(RelationSpec(name="ghost", type_="ghost", cardinality="0..n"),),
+            children={"ghost": "0..n"},
         ),
     }
     graph = GraphStore.open(tmp_path / "g.duckdb")
@@ -185,7 +182,7 @@ def test_schema_findings_pure_unknown_type() -> None:
         "box": EntityType(
             name="box",
             file_pattern="Boxes/{id}/README.md",
-            allowed_relations=(RelationSpec(name="ghost", type_="ghost", cardinality="0..n"),),
+            children={"ghost": "0..n"},
         ),
     }
     findings = schema_findings(schemas)

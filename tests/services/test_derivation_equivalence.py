@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from a2kay.core.schema import EntityType, FieldSpec, RelationSpec
+from a2kay.core.schema import EntityType, FieldSpec
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
 from tests._helpers import statements_field
@@ -42,8 +42,8 @@ def _schemas() -> dict[str, EntityType]:
             name="company",
             file_pattern="Companies/{slug}/README.md",
             shape="container",
-            allowed_relations=(RelationSpec(name="employer", type="person"),),
             fields=(
+                FieldSpec(name="employer", type="link[person]"),
                 FieldSpec(name="strength", type="enum[asserted < corroborated < documented]", default="documented"),
                 statements_field(),
             ),

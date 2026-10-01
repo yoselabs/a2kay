@@ -1,6 +1,6 @@
 """A required relation is a child the entity must contain (required-relations-are-children).
 
-ADR 0027: `required_relations` is the kind's composition. A project's timeline is a file in
+ADR 0027: `children:` is the kind's composition. A project's timeline is a file in
 the project's folder, so the check reads the index for that child, not a frontmatter key.
 """
 

@@ -167,7 +167,7 @@ def test_missing_source_attachment_marks_failed(tmp_path: Path, monkeypatch: Any
     )
     ctx = _FakeCtx({"kay://entity/artifact/deck": read})
 
-    result = project_attachment.run(ctx, {"node_uri": "kay://entity/artifact/deck"})
+    result = project_attachment.run(ctx, {"node_uris": ["kay://entity/artifact/deck"]})
 
     assert result["results"][0]["reason"] == "no_source_attachment"
     assert ctx.updated[-1]["frontmatter"]["projection_status"] == "failed"
@@ -185,7 +185,7 @@ def test_a_pointer_file_standing_in_for_the_source_is_not_projected(tmp_path: Pa
     monkeypatch.setenv("A2KAY_VAULT", str(vault))
     ctx = _FakeCtx({"kay://entity/artifact/deck": read})
 
-    result = project_attachment.run(ctx, {"node_uri": "kay://entity/artifact/deck"})
+    result = project_attachment.run(ctx, {"node_uris": ["kay://entity/artifact/deck"]})
 
     assert result["results"][0] == {"uri": "kay://entity/artifact/deck", "projected": False, "reason": "attachment_unverified"}
     update = ctx.updated[-1]
@@ -199,6 +199,6 @@ def test_matching_bytes_are_projected(tmp_path: Path, monkeypatch: Any) -> None:
     monkeypatch.setenv("A2KAY_VAULT", str(vault))
     ctx = _FakeCtx({"kay://entity/artifact/deck": read})
 
-    result = project_attachment.run(ctx, {"node_uri": "kay://entity/artifact/deck"})
+    result = project_attachment.run(ctx, {"node_uris": ["kay://entity/artifact/deck"]})
 
     assert result["results"][0]["status"] == "done"
