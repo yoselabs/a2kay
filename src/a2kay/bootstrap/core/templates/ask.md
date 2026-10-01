@@ -1,0 +1,4 @@
+---
+type: ask
+title: "{{ title }}"
+---

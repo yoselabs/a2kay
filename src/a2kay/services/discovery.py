@@ -19,15 +19,15 @@ from a2kay.core import constitution as constitution_svc
 from a2kay.core import uri as kay_uri
 from a2kay.core import vault_paths
 from a2kay.core.schema import format_cardinality
-from a2kay.services.files.dropped import unlinked_drops
+from a2kay.services.asks import open_asks
 from a2kay.services.files.placement import profile_kernel_path
 from a2kay.services.files.walk import read_document
 from a2kay.wire.models import (
+    AskLine,
+    AsksSection,
     ConstitutionSection,
     CopilotSection,
     EvidenceProposalLine,
-    InboxFileLine,
-    InboxSection,
     MemorySection,
     ProfileBacklink,
     ProfileStaleness,
@@ -186,25 +186,23 @@ def where_to_look_section(ontology: OntologyStore) -> list[WhereLine]:
     return [WhereLine(type=s.name, location=s.placement.directory_hint()) for s in ontology.schemas.values()]
 
 
-def inbox_section(layout: VaultLayout, graph: GraphReads, schemas: dict[str, EntityType], *, max_entities: int = 5) -> InboxSection:
-    """Files adopted from the drop folder that still need classifying.
+def asks_section(graph: GraphReads, *, max_entities: int = 5, detail: bool = False) -> AsksSection:
+    """Questions the system is waiting on the owner for (asks).
 
-    Reports ``shown``/``total`` like the other list sections, so a truncated L0
-    manifest still tells the agent that more is waiting.
+    L0 reports the count, which is enough to prompt; L1 (``detail=True``) lists them,
+    oldest first, capped like the other list sections.
     """
-    files = unlinked_drops(layout.vault_root, graph, schemas)
-    shown = files[:max_entities]
-    lines = [
-        InboxFileLine(id=f.id, title=f.title, path=f.path, media_type=f.media_type, adopted_at=f.adopted_at, origin_path=f.origin_path)
-        for f in shown
-    ]
-    return InboxSection(files=lines, shown=len(lines), total=len(files))
+    asks = open_asks(graph)
+    if not detail:
+        return AsksSection(total=len(asks))
+    lines = [AskLine(id=a.id, question=a.question, about=a.about, asked_by=a.asked_by) for a in asks[:max_entities]]
+    return AsksSection(asks=lines, shown=len(lines), total=len(asks))
 
 
 def verification_section(proposals: EvidenceProposalStore, *, max_entities: int = 5, detail: bool = False) -> VerificationSection:
     """Matched evidence awaiting a human decision (evidence-verification D4).
 
-    A triage queue like :func:`inbox_section`, but **tiered**, and that difference
+    A triage queue like :func:`asks_section`, and **tiered** like it; that
     is forced by arithmetic rather than taste: a proposal line carries two full
     ``kay://`` uris plus the statement text, ~180 chars, and five of them would
     blow the L0 ceiling on their own. So L0 reports the count — enough to prompt

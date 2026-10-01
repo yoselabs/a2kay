@@ -5,5 +5,5 @@ status: unlinked
 ---
 # {{ title }}
 
-Adopted from the drop directory and not yet classified. Link it into the entity it
-belongs to, then set `status: linked`.
+Adopted from the drop directory and not yet classified. The sweep asks what it is;
+answering the ask links it.

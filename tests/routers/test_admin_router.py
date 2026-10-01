@@ -41,7 +41,7 @@ def test_health_reports_state(tmp_path: Path) -> None:
     assert health.dot_a2kay_present is True
     # k pack = kernel's 14 kinds (10 original + register/register_item/journal/stage)
     # + k's 3 additions (scoping_doc, profile, company) = 17.
-    assert health.types_registered == 19
+    assert health.types_registered == 20
 
 
 def test_health_reports_history_not_git_identity(tmp_path: Path) -> None:

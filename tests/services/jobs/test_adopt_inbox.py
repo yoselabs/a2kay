@@ -23,7 +23,6 @@ from a2kay.routers.graph import GraphRouter
 from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
 from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES
-from a2kay.services.files.dropped import unlinked_drops
 from a2kay.services.validation import ValidationService
 from tests.conftest import build_vault
 
@@ -44,6 +43,11 @@ class _World:
         self.inbox = inbox
         self.audit = audit
         self.router = router
+
+    def router_create_project(self) -> None:
+        from tests._helpers import run  # noqa: PLC0415
+
+        run(self.router.create(type_="project", id_="7", slug="acme", frontmatter={"title": "Acme"}))
 
     def sweep(self) -> dict[str, Any]:
         return adopt_inbox.run(self.ctx, {})
@@ -85,13 +89,13 @@ def _world(tmp_path: Path, monkeypatch: Any, *, inbox: str | None = "inbox") -> 
 
 def test_unset_inbox_is_a_clean_no_op(tmp_path: Path, monkeypatch: Any) -> None:
     w = _world(tmp_path, monkeypatch, inbox=None)
-    assert w.sweep() == {"adopted": 0, "skipped": "no inbox configured"}
+    assert w.sweep() == {"adopted": 0, "applied": 0, "skipped": "no inbox configured"}
 
 
 def test_missing_inbox_directory_is_a_clean_no_op(tmp_path: Path, monkeypatch: Any) -> None:
     w = _world(tmp_path, monkeypatch)
     monkeypatch.setenv("A2KAY_INBOX_DIR", str(tmp_path / "does-not-exist"))
-    assert w.sweep() == {"adopted": 0, "skipped": "no inbox configured"}
+    assert w.sweep() == {"adopted": 0, "applied": 0, "skipped": "no inbox configured"}
 
 
 # --- what is skipped ---------------------------------------------------------
@@ -158,21 +162,17 @@ def test_adoption_quarantines_the_file_and_touches_nothing_else(tmp_path: Path, 
     assert fm["sha256"] and len(fm["sha256"]) == 64
     assert fm["adopted_at"]
 
-    # The receipt contract crosses a boundary: the sweep WRITES `origin_path`, the triage
-    # scan READS it (inbox-adoption-receipt). Pin the exact key here so a rename on either
-    # side can't leave both unit halves green while the chain is broken.
-    (entry,) = unlinked_drops(w.vault, w.v.graph, w.v.ontology.schemas)
-    assert entry.origin_path == str(src)
-
     # The bytes rode in as the entity's attachment.
     stored = files[0].parent / f"{files[0].stem}.attachments" / "KDL-panel.pdf"
     assert stored.read_bytes() == b"%PDF-1.4 panel"
     assert [a["name"] for a in fm["attachments"]] == ["KDL-panel.pdf"]
 
-    # Nothing else in the vault was created or modified: the only entity is the
-    # inbox file itself. Auto-linking is the wrong-link hazard the design forbids.
-    all_entities = [p for p in w.vault.rglob("*.md") if ".a2kay" not in p.parts]
-    assert all_entities == files
+    # Nothing else in the vault was created or modified: the inbox file and the ask
+    # about it. Auto-linking is the wrong-link hazard the design forbids.
+    all_entities = sorted(p for p in w.vault.rglob("*.md") if ".a2kay" not in p.parts)
+    asks = sorted((w.vault / "Asks").glob("*.md"))
+    assert all_entities == sorted([*files, *asks])
+    assert len(asks) == 1
 
 
 def test_adoption_is_audited(tmp_path: Path, monkeypatch: Any) -> None:
@@ -229,3 +229,55 @@ def test_distinct_files_sharing_a_name_do_not_collide(tmp_path: Path, monkeypatc
 
 def _frontmatter(path: Path) -> dict[str, Any]:
     return frontmatter_io.read(path).frontmatter
+
+
+# --- the ask -------------------------------------------------------------------
+
+
+def _the_ask(w: _World) -> tuple[str, dict[str, Any]]:
+    (summary,) = w.ctx.graph.query(type_="ask").items
+    return summary.id, w.ctx.read(type_="ask", id_=summary.id).frontmatter
+
+
+def test_an_adopted_file_asks_what_it_is(tmp_path: Path, monkeypatch: Any) -> None:
+    w = _world(tmp_path, monkeypatch)
+    w.drop("scan.pdf", b"%PDF-1.4 scan")
+
+    w.sweep()
+
+    (dropped,) = w.adopted()
+    _id, ask = _the_ask(w)
+    assert ask["title"] == "What is scan.pdf?"
+    assert ask["asked_by"] == "adopt-inbox"
+    assert ask["about"] == [f"[[dropped_file/{dropped.stem}|scan.pdf]]"]
+
+
+def test_an_answer_with_a_link_links_the_file_and_the_ask_is_gone(tmp_path: Path, monkeypatch: Any) -> None:
+    w = _world(tmp_path, monkeypatch)
+    w.router_create_project()
+    w.drop("scan.pdf", b"%PDF-1.4 scan")
+    w.sweep()
+    id_, _ = _the_ask(w)
+    w.ctx.update(type_="ask", id_=id_, version=w.ctx.read(type_="ask", id_=id_).version, frontmatter={"answer": "[[project/7]]"})
+
+    out = w.sweep()
+
+    (dropped,) = w.adopted()
+    fm = _frontmatter(dropped)
+    assert out["applied"] == 1
+    assert (fm["status"], fm["belongs_to"]) == ("linked", "[[project/7]]")
+    assert w.ctx.graph.query(type_="ask").items == []
+
+
+def test_any_other_answer_leaves_the_file_unlinked(tmp_path: Path, monkeypatch: Any) -> None:
+    w = _world(tmp_path, monkeypatch)
+    w.drop("scan.pdf", b"%PDF-1.4 scan")
+    w.sweep()
+    id_, _ = _the_ask(w)
+    w.ctx.update(type_="ask", id_=id_, version=w.ctx.read(type_="ask", id_=id_).version, frontmatter={"answer": "junk, ignore it"})
+
+    w.sweep()
+
+    (dropped,) = w.adopted()
+    assert _frontmatter(dropped)["status"] == "unlinked"
+    assert w.ctx.graph.query(type_="ask").items == []

@@ -58,6 +58,8 @@ dependencies = [
     # >=3.4: on 3.3.x `ToolResult(is_error=True)` raises TypeError, which crashed every
     # typed-error response and wedged the next write on the held lock (6b07d33).
     "fastmcp>=3.4,<4",
+    # Direct: the ask notice middleware appends an `mcp.types.TextContent` block.
+    "mcp>=1.20,<2",
     # Still direct: `serve.py` runs `uvicorn.run` itself for the plain HTTP serve.
     "uvicorn>=0.30,<1",
     # `[asgi]`: serving an app on a loopback port without the three uvicorn traps

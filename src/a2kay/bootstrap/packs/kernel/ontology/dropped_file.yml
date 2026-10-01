@@ -3,7 +3,8 @@ file_pattern: Drops/{slug}.md
 template: dropped_file.md
 when_to_use: >-
   A file adopted from the drop folder, awaiting classification. Never create by
-  hand; ask the user what it is, then link it and set status.
+  hand. The sweep asks the owner what it is and, from the answer, sets `belongs_to`
+  and `status: linked`.
 shape: leaf
 fields:
   - name: title
@@ -21,6 +22,9 @@ fields:
     required: false
   - name: adopted_at
     type: datetime
+    required: false
+  - name: belongs_to
+    type: link[any]
     required: false
   # Identity conventions every kernel kind declares (id-links). Rarely populated on a
   # quarantined file, but the convention stays blanket so link resolution is uniform.

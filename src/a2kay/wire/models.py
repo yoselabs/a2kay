@@ -609,29 +609,24 @@ class StatsSection(BaseModel):
     broken_refs: int = 0
 
 
-class InboxFileLine(BaseModel):
-    """One adopted-but-unclassified file awaiting triage (attachment-inbox)."""
+class AskLine(BaseModel):
+    """One open ask: a question from the system waiting for the owner's answer (asks)."""
 
     id: str
-    title: str
-    path: str
-    media_type: str | None = None
-    adopted_at: str | None = None
-    # The drop-folder path this file was adopted from — the owner's receipt for what has
-    # been captured and is safe to clear from the folder. Null for older adoptions.
-    origin_path: str | None = None
+    question: str
+    about: list[str] = []
+    asked_by: str | None = None
 
 
-class InboxSection(BaseModel):
-    """Files that arrived in the drop folder and still need classifying.
+class AsksSection(BaseModel):
+    """Questions the system is waiting on the owner for.
 
-    Surfaced at connect time so a new session can proactively ask ("3 new files
-    arrived since we last talked — want to categorize them?"). The sweep never
-    auto-links an adopted file to a real entity, so this prompt is the *only*
-    thing that moves one out of quarantine, alongside `validate_vault`'s check.
+    Tiered like `verification`: L0 reports the count, L1 (`detail=True`) lists the asks,
+    capped at `max_entities_per_section`. Answer one with an ordinary `update` of its
+    `answer`; the asker applies it and deletes the ask.
     """
 
-    files: list[InboxFileLine] = []
+    asks: list[AskLine] = []
     shown: int = 0
     total: int = 0
 
@@ -730,11 +725,13 @@ class IntroResult(BaseModel):
     where_to_look: list[WhereLine] | None = None
     stats: StatsSection | None = None
     constitution: ConstitutionSection | None = None
-    inbox: InboxSection | None = None
+    asks: AsksSection | None = None
     verification: VerificationSection | None = None
 
 
 __all__ = [
+    "AskLine",
+    "AsksSection",
     "BrokenRefRow",
     "CheckEntry",
     "ConstitutionSection",

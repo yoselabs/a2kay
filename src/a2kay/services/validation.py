@@ -99,6 +99,9 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     # written, and `broken_ref` already reports it.
     "link_format": "block",
     "link_target": "block",
+    # A field limited to another field's values (an ask's answer to its options) holds
+    # something else: the write is answering a question that was not asked. Block.
+    "not_an_option": "block",
 }
 ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
 
@@ -451,6 +454,18 @@ def _link_values(fields: Iterable[FieldSpec], values: Mapping[str, Any], path: s
                     yield from _link_values(spec.fields, cast("Mapping[str, Any]", item), f"{where}.{i}.")
 
 
+def _check_one_of(schema: EntityType, frontmatter: Mapping[str, Any]) -> list[tuple[CheckName, str]]:
+    """A field declaring ``one_of: <list field>`` holds one of that list's values."""
+    findings: list[tuple[CheckName, str]] = []
+    for spec in schema.fields:
+        if spec.one_of is None or frontmatter.get(spec.name) is None:
+            continue
+        options = frontmatter.get(spec.one_of)
+        if isinstance(options, list) and options and frontmatter[spec.name] not in options:
+            findings.append(("not_an_option", f"{spec.name}:{frontmatter[spec.name]!r} is not one of {spec.one_of} {list(options)}"))
+    return findings
+
+
 def _check_links(schema: EntityType, frontmatter: Mapping[str, Any], resolver: RefResolver | None) -> list[tuple[CheckName, str]]:
     """``link_format`` for a link not written ``[[…]]``; ``link_target`` for one that
     resolves to a kind its field does not take (ADR 0038). An unresolved link is neither."""
@@ -677,6 +692,7 @@ class ValidationService:
             *_check_field_types(self._field_validator(schema), frontmatter),
             *_check_links(schema, frontmatter, self._ref_resolver),
             *_check_body_policy(schema, body),
+            *_check_one_of(schema, frontmatter),
         ]
         for check, reason in findings:
             if _severity_for(check, schema) == "block":

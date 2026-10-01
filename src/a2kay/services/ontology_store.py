@@ -66,7 +66,7 @@ def require_type(schemas: dict[str, EntityType], type_: str) -> EntityType:
 #: Kinds the engine itself names (ADR 0037). Packaged with a2kay, registered on every
 #: vault, overridable, never deletable. `statement` is an inline kind (ADR 0038): it has
 #: no file of its own, so it is in `inline_kinds`, never in `schemas`.
-CORE_KINDS: frozenset[str] = frozenset({"profile", "statement"})
+CORE_KINDS: frozenset[str] = frozenset({"ask", "profile", "statement"})
 
 
 def _core_ontology_dir() -> Path:

@@ -73,6 +73,7 @@ CheckName = Literal[
     "duplicate_position",
     "link_format",
     "link_target",
+    "not_an_option",
 ]
 
 #: What a type's markdown body is FOR. a2kay's rows are markdown files —
@@ -100,6 +101,10 @@ class FieldSpec(_Spec):
     # Optional value constraint (Change 2): allowed values, compiled to a JSON
     # Schema ``enum``. Absent (``None``) means unconstrained by value.
     enum: tuple[str, ...] | None = None
+    # A value constraint read from the entity itself: the name of a ``list[string]``
+    # field of the same kind whose values this one must be among (an ask's ``answer``
+    # is one of its ``options``). An empty or absent list leaves the value free.
+    one_of: str | None = None
     # What the graph records for an entity that leaves the field out (ADR 0038). Never
     # written into the entity's file.
     default: str | int | bool | None = None

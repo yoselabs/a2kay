@@ -64,7 +64,7 @@ def test_load_restores_schemas(tmp_path: Path) -> None:
 
     fresh = OntologyStore(dir_=tmp_path)
     fresh.load()
-    assert set(fresh.names()) == {"project", "timeline", "profile"}  # + the core kind (ADR 0037)
+    assert set(fresh.names()) == {"project", "timeline", "ask", "profile"}  # + the core kinds (ADR 0037)
     assert fresh.get("project").file_pattern == "Projects/{id}-{slug}/README.md"
     assert fresh.get("project").fields[0].name == "id"
     assert fresh.get("project").required_relations[0].type_ == "timeline"
@@ -127,7 +127,7 @@ def test_get_unknown_raises(tmp_path: Path) -> None:
 def test_load_empty_dir_is_noop(tmp_path: Path) -> None:
     store = OntologyStore(dir_=tmp_path / "missing")
     store.load()
-    assert store.names() == ["profile"]  # an empty vault still has the core kind (ADR 0037)
+    assert store.names() == ["ask", "profile"]  # an empty vault still has the core kinds (ADR 0037)
 
 
 def test_when_to_use_round_trips(tmp_path: Path) -> None:
@@ -338,5 +338,5 @@ def test_one_unparsable_file_does_not_hide_the_others(tmp_path: Path) -> None:
     fresh = OntologyStore(dir_=tmp_path)
     fresh.load()
 
-    assert fresh.names() == ["profile", "project"]
+    assert fresh.names() == ["ask", "profile", "project"]
     assert any("broken" in finding for finding in fresh.load_findings())

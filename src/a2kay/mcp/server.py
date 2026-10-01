@@ -16,16 +16,21 @@ from __future__ import annotations
 
 import functools
 import inspect
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, override
 
 from a2effect import AppError
 from fastmcp import FastMCP
+from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools import FunctionTool, ToolResult
+from mcp.types import TextContent
 
+from a2kay.services.asks import AskNotices
 from a2kay.verb_derivation import derive_descriptors
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    import mcp.types as mt
 
     from a2kay.app import Components
 
@@ -83,6 +88,36 @@ def _error_wrap(fn: Callable[..., Any], *, drop_params: frozenset[str] = frozens
     return _wrapped
 
 
+class AskNoticeMiddleware(Middleware):
+    """Append the ask notice, when there is one, to a tool result (asks).
+
+    One text block after the result's own, so a client that reads the first block or
+    the structured content is unaffected.
+    """
+
+    def __init__(self, notices: AskNotices) -> None:
+        self._notices = notices
+
+    @override
+    async def on_call_tool(
+        self, context: MiddlewareContext[mt.CallToolRequestParams], call_next: CallNext[mt.CallToolRequestParams, ToolResult]
+    ) -> ToolResult:
+        result = await call_next(context)
+        line = self._notices.line(_session_of(context))
+        if line is not None:
+            result.content = [*result.content, TextContent(type="text", text=line)]
+        return result
+
+
+def _session_of(context: MiddlewareContext[Any]) -> str:
+    """The MCP session a call belongs to; one shared key when the transport has none."""
+    ctx = context.fastmcp_context
+    try:
+        return ctx.session_id if ctx is not None else "local"
+    except RuntimeError:
+        return "local"
+
+
 def _descriptors_for(c: Components, surface: str) -> list[Any]:
     """Every verb across all routers mounted on the given network ``surface``.
 
@@ -126,6 +161,7 @@ def fastmcp_server_from_components(
     for desc in _descriptors_for(c, "mcp"):
         drop = frozenset() if same_host or desc.name not in _LOCAL_PATH_VERBS else frozenset({_LOCAL_PATH_PARAM})
         server.add_tool(FunctionTool.from_function(_error_wrap(desc.fn, drop_params=drop), name=desc.name))
+    server.add_middleware(AskNoticeMiddleware(AskNotices(graph=c.graph)))
     return server
 
 

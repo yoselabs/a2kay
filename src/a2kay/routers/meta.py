@@ -39,7 +39,7 @@ _ALL_SECTIONS = (
     "where_to_look",
     "stats",
     "constitution",
-    "inbox",
+    "asks",
     "verification",
 )
 
@@ -124,8 +124,8 @@ class MetaRouter(verb.Router):
             result.stats = discovery.stats_section(self._graph)
         if "constitution" in wanted:
             result.constitution = discovery.constitution_section(self._layout, detail=detail)
-        if "inbox" in wanted:
-            result.inbox = discovery.inbox_section(self._layout, self._graph, self._ontology.schemas, max_entities=cap)
+        if "asks" in wanted:
+            result.asks = discovery.asks_section(self._graph, max_entities=cap, detail=detail)
         if "verification" in wanted:
             result.verification = discovery.verification_section(self._proposals, max_entities=cap, detail=detail)
         return result

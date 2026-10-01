@@ -54,6 +54,8 @@ _field_item: dict[str, Any] = {
         "default": {"type": ["string", "integer", "boolean"]},
         "required": {"type": "boolean"},
         "enum": {"type": "array", "minItems": 1},
+        # The name of a list[string] field of the same kind whose values this one is among.
+        "one_of": {"type": "string"},
         # Nested sub-fields for object / list[object] types; each item is itself a
         # field definition (recursive).
         "fields": {"type": "array", "items": {"$ref": "#/$defs/field"}},
@@ -156,6 +158,10 @@ def _field_reasons(fields: object, path: str) -> list[str]:
         default = field.get("default")
         if default is not None and values and default not in values:
             reasons.append(f"{path}.{i}.default:{default!r} is not one of the field's values {values}")
+        one_of = field.get("one_of")
+        names = {f.get("name") for f in cast("list[object]", fields) if isinstance(f, dict)}
+        if isinstance(one_of, str) and one_of not in names:
+            reasons.append(f"{path}.{i}.one_of:{one_of!r} is not a field of this kind")
         reasons.extend(_field_reasons(field.get("fields"), f"{path}.{i}.fields"))
     return reasons
 

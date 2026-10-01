@@ -22,7 +22,7 @@ from a2kay.services.ontology_store import OntologyStore
 if TYPE_CHECKING:
     from pathlib import Path
 
-_K_KINDS = [*pack_kinds("k"), "profile"]  # kernel + k additions + the core kind (ADR 0037)
+_K_KINDS = [*pack_kinds("k"), "ask", "profile"]  # kernel + k additions + the core kinds (ADR 0037)
 
 
 def _layout(tmp_path: Path, instance: str = "kay-test") -> VaultLayout:
@@ -156,13 +156,13 @@ def test_k_ontology_raises_no_shape_mismatch(tmp_path: Path) -> None:
 def test_idempotent_install_skips_existing(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     first = install_bootstrap(layout, pack="k")
-    # The core kinds' 2 ontology files + 1 template, then the k chain's ontology,
+    # The core kinds' 3 ontology files + 2 templates, then the k chain's ontology,
     # templates, bundled jobs and constitution seed.
-    assert len(first["copied"]) == 45
+    assert len(first["copied"]) == 47
     assert first["skipped"] == []
     second = install_bootstrap(layout, pack="k")
     assert second["copied"] == []
-    assert len(second["skipped"]) == 45
+    assert len(second["skipped"]) == 47
 
 
 def test_bootstrap_seeds_constitution(tmp_path: Path) -> None:

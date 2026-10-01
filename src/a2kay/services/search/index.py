@@ -19,6 +19,7 @@ from duckdb_sidecar import connect
 from a2kay.core.coerce import opt_str, str_seq
 from a2kay.core.typed_errors import SearchAssetMissingError
 from a2kay.core.uri import URIError
+from a2kay.services.asks import ASK_KIND
 from a2kay.services.files.identity import identify
 from a2kay.services.files.walk import iter_indexable, read_document
 from a2kay.services.graph_inline_index import inline_items
@@ -153,6 +154,8 @@ class SearchStore:
         if doc is None:
             return []
         node_uri, type_ = _resolve_node(rel, doc.frontmatter, schemas)
+        if type_ in _UNSEARCHED_KINDS:
+            return []
         rows = [(node_uri, type_, rel, c.line, c.text) for c in chunk_markdown(doc.body)]
         if node_uri is not None:
             schema = schemas.get(type_) if type_ else None
@@ -234,6 +237,10 @@ class SearchStore:
         if row is None:
             return None
         return {"node_uri": row[0], "type_": row[1], "file": row[2], "line": row[3], "body": row[4]}
+
+
+#: Kinds that are not knowledge: an ask is a question waiting for the owner (asks).
+_UNSEARCHED_KINDS = frozenset({ASK_KIND})
 
 
 def _kind_filter(kinds: Collection[str] | None) -> tuple[str, list[str]]:

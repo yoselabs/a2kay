@@ -372,9 +372,17 @@ when none. a2kay stores no basis; the reader works it out (ADR 0038).
 ### dropped_file
 **The quarantine card for a file that arrived through the drop folder** (formerly `inbox_file`;
 ADR 0037). The `adopt-inbox` job turns each settled file in `A2KAY_INBOX_DIR` into one, at
-`Drops/{slug}.md` with the bytes attached and `status: unlinked`, and never links it to a real
-entity; `intro` and `validate_vault` nag until someone does. The drop folder is an inbox; the card
-is not the user's own inbox of notes. Optional: a vault without the kind has no drop surfaces.
+`Drops/{slug}.md` with the bytes attached and `status: unlinked`, and an [ask](#ask) about it. It
+never links a file on its own: an answer that is a link sets `belongs_to` and `status: linked`. The
+drop folder is an inbox; the card is not the user's own inbox of notes. Optional: a vault without
+the kind has no drop surfaces.
+
+### ask
+**A question from the system to the owner** — a core kind, stored at `Asks/{id:03}-{slug}.md`:
+`title` (the question), `about`, `options`, `answer`, `asked_by`. Open while it has no `answer`;
+answering is an ordinary update, limited to `options` when there are any. The asker (a job, or the
+engine) applies the answer and deletes the ask. Not searchable. `intro` counts open asks, and a tool
+result names a new one once, then reminds of the open count at most every 30 minutes.
 
 ### position
 **A file's number among its siblings in one folder** — the `{n}` in `decisions/{n:04}-{slug}.md`.

@@ -20,7 +20,6 @@ from a2kay.core.uri import canonical_id
 from a2kay.routers import _base as verb
 from a2kay.services.audit_middleware import audited
 from a2kay.services.evidence_proposals import STATEMENT_KIND, EvidenceProposalStore
-from a2kay.services.files.dropped import DROPPED_KIND, UNLINKED, unlinked_drops
 from a2kay.services.files.identity import position_clashes
 from a2kay.services.files.walk import entity_of, iter_indexable, read_document, unplaced
 from a2kay.services.graph_indexer import ids_written_twice, missing_children, type_mismatches
@@ -304,20 +303,6 @@ class GraphRouter(verb.Router):
                     severity=self._validation.severity_for("duplicate_position", type_),
                 ),
             )
-        # Files adopted from the drop folder that are still quarantined
-        # (attachment-inbox). The sweep never links an adopted file to a real
-        # entity, so without a check the drop folder would become a second
-        # forgotten inbox. `info`, not `warn`: an unlinked file is a pending
-        # decision for the user, not a defect in the vault.
-        finding_rows.extend(
-            SchemaFindingRow(
-                type=DROPPED_KIND,
-                check="unlinked_inbox",
-                reason=f"{entry.path}: {entry.title} awaits triage (status={UNLINKED})",
-                severity="info",
-            )
-            for entry in unlinked_drops(self._vault, self._graph, self._validation.schemas())
-        )
         # A job that declares a kind this vault does not register never runs (ADR 0037).
         # `info`: the vault is valid; the job is waiting for a kind someone may add.
         registered = set(self._validation.schemas())
@@ -332,8 +317,8 @@ class GraphRouter(verb.Router):
                         severity="info",
                     ),
                 )
-        # Proposed evidence awaiting a decision (evidence-verification D4). `info`,
-        # like `unlinked_inbox`: a pending proposal is a queue to drain, not a defect
+        # Proposed evidence awaiting a decision (evidence-verification D4). `info`:
+        # a pending proposal is a queue to drain, not a defect
         # — the vault is perfectly valid with statements that stay merely asserted.
         finding_rows.extend(
             SchemaFindingRow(

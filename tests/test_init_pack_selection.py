@@ -36,7 +36,8 @@ def test_default_init_installs_kernel_only(tmp_path: Path) -> None:
         "stage",
         "dropped_file",
         "call",
-        "profile",  # a core kind, on every vault (ADR 0037)
+        "ask",  # core kinds, on every vault (ADR 0037)
+        "profile",
     } == kinds
     assert "scoping_doc" not in kinds and "company" not in kinds
 
@@ -49,7 +50,7 @@ def test_pack_k_installs_layered_set(tmp_path: Path) -> None:
 
 def test_clean_slate_boots_with_only_the_core_kinds(tmp_path: Path) -> None:
     c = init_and_build("k-none", vault_root=tmp_path / "v", config_root=tmp_path / "c", pack="none")
-    assert _kinds(c) == {"profile"}
+    assert _kinds(c) == {"ask", "profile"}
     # The vault still booted: routers + stores wired against the core ontology.
     assert c.entity_router is not None
 

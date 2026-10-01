@@ -14,14 +14,16 @@ settle interval (a file still syncing is not yet a file), re-imposes the ingest
 guards (``is_file`` / size cap / media-type allowlist) because a synced folder is
 an untrusted ingress, content-hash-dedups against what it has already adopted, and
 creates a **quarantined ``dropped_file`` entity** (``status: unlinked``) carrying the
-bytes as its attachment.
+bytes as its attachment, and an **ask** (asks): "What is <name>?", about the new file.
+
+Each sweep first applies the asks it created that have been answered: an answer that is
+a link (``[[project/7]]``) sets the file's ``belongs_to`` and ``status: linked``; any
+other answer leaves it unlinked, because the owner said so. Then it deletes the ask.
 
 Two things it deliberately does NOT do:
 
-- **Never auto-link to a real entity.** That is both the security hole and the
-  wrong-link hazard; classification stays conversational (the agent asks, the user
-  answers). ``intro`` and ``validate_vault`` nag on unlinked so the drop folder
-  cannot silently rot into a second forgotten inbox.
+- **Never link to a real entity on its own.** That is both the security hole and the
+  wrong-link hazard; the owner answers the ask, and the sweep only applies the answer.
 - **Never delete or move the source file.** The folder is *synced*, so consuming a
   file there would propagate the deletion to the user's phone. Idempotence comes
   from the content hash instead, which is also what collapses the sync
@@ -32,18 +34,20 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core.slug import slugify
+from a2kay.services.asks import ASK_KIND
 from a2kay.services.files.attachments import (
     _MAX_ATTACHMENT_BYTES,
     _media_type_allowed,
     _resolve_media_type,
 )
-from a2kay.services.files.dropped import DROPPED_KIND
+from a2kay.services.files.dropped import DROPPED_KIND, LINKED
 
 if TYPE_CHECKING:
     from a2kay.jobsdk import JobCtx
@@ -51,7 +55,7 @@ if TYPE_CHECKING:
 
 __a2kay_job__: dict[str, Any] = {
     "name": "adopt-inbox",
-    "kinds": ["dropped_file"],
+    "kinds": ["dropped_file", "ask"],
     "schedule": "2m",
     "triggers": [],
     "timeout_seconds": 300,
@@ -84,6 +88,41 @@ def _already_adopted(ctx: JobCtx, digest: str) -> bool:
     return bool(ctx.graph.query(type_=DROPPED_KIND, where={"sha256": digest}, limit=1).items)
 
 
+#: Who the asks this job creates say asked them; how it finds them again.
+_ASKER = "adopt-inbox"
+
+_DROPPED_LINK = re.compile(r"\[\[" + DROPPED_KIND + r"/([^|\]]+)")
+_LINK = re.compile(r"^\[\[[^\]]+\]\]$")
+
+
+def _ask_about(ctx: JobCtx, slug: str, name: str) -> None:
+    ctx.create(
+        type_=ASK_KIND,
+        slug=slugify(f"what is {Path(name).stem}", fallback="what-is-it"),
+        frontmatter={"title": f"What is {name}?", "about": [f"[[{DROPPED_KIND}/{slug}|{name}]]"], "asked_by": _ASKER},
+        body="Answer with a link to the entity it belongs to, e.g. `[[project/7]]`, or anything else to leave it unlinked.\n",
+    )
+
+
+def _apply_answers(ctx: JobCtx) -> int:
+    """Apply every answered ask this job created, then delete it. Returns how many."""
+    applied = 0
+    for summary in ctx.graph.query(type_=ASK_KIND, where={"asked_by": _ASKER}, limit=1000).items:
+        ask = ctx.read(type_=ASK_KIND, id_=summary.id)
+        answer = ask.frontmatter.get("answer")
+        if not answer:
+            continue
+        about = next((m.group(1) for a in ask.frontmatter.get("about") or [] if (m := _DROPPED_LINK.match(str(a)))), None)
+        if about is not None and _LINK.match(str(answer).strip()):
+            dropped = ctx.read(type_=DROPPED_KIND, id_=about)
+            ctx.update(
+                type_=DROPPED_KIND, id_=about, version=dropped.version, frontmatter={"belongs_to": str(answer).strip(), "status": LINKED}
+            )
+        ctx.delete(type_=ASK_KIND, id_=summary.id)
+        applied += 1
+    return applied
+
+
 def _skip_reason(entry: Path, now: float) -> str | None:
     """Why this directory entry is not adoptable yet, or None if it is."""
     by_name = _name_skip_reason(entry.name)
@@ -102,12 +141,15 @@ def _skip_reason(entry: Path, now: float) -> str | None:
 
 
 def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 â€” backstop-only: no triggers, so `args` is always empty
+    # Answers first, and whether or not a drop folder is configured: an answered ask
+    # outlives the folder it came from.
+    applied = _apply_answers(ctx)
     configured = os.environ.get("A2KAY_INBOX_DIR", "").strip()
     if not configured:
-        return {"adopted": 0, "skipped": "no inbox configured"}
+        return {"adopted": 0, "applied": applied, "skipped": "no inbox configured"}
     inbox_dir = Path(configured).expanduser()
     if not inbox_dir.is_dir():
-        return {"adopted": 0, "skipped": "no inbox configured"}
+        return {"adopted": 0, "applied": applied, "skipped": "no inbox configured"}
 
     now = time.time()
     known: set[str] = set()  # adopted during THIS sweep, before the index would say so
@@ -142,8 +184,9 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 â€
             attachment_name=entry.name,
             attachment_role="source",
         )
+        _ask_about(ctx, slug, entry.name)
         known.add(digest)
         adopted += 1
         results.append({"name": entry.name, "adopted": True, "sha256": digest, "slug": slug})
 
-    return {"adopted": adopted, "results": results}
+    return {"adopted": adopted, "applied": applied, "results": results}
