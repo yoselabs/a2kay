@@ -20,7 +20,7 @@ the `timeline` child at cardinality `"1"` is derived from composition.
 
 - **WHEN** `entity.create(type="project", slug="example")` is called on a kernel-only vault
 - **THEN** `Projects/example/README.md` is created
-- **AND** `Projects/example/timeline.md` is created from the timeline template
+- **AND** `Projects/example/timeline.md` is created
 
 #### Scenario: Creating Project auto-creates Timeline
 
@@ -41,7 +41,7 @@ child (`scoping_doc: "0..n"`). The `research` type SHALL NOT declare `on_create_
 
 - **WHEN** `entity.create(type="research", slug="example")` is called on a kernel-only vault
 - **THEN** the file is created at `Researches/example/README.md`
-- **AND** `Researches/example/timeline.md` is created from the timeline template
+- **AND** `Researches/example/timeline.md` is created
 
 #### Scenario: K-pack Research restores the Robin convention
 
@@ -94,7 +94,7 @@ Each of the 10 bootstrap types SHALL declare a non-empty `when_to_use` trigger â
 
 ### Requirement: Foundational types ship with the package
 
-The system SHALL ship 10 foundational entity types with the a2kay package, packaged as bootstrap YAML files under `a2kay/bootstrap/ontology/`: `note`, `project`, `research`, `decision`, `scoping_doc`, `timeline`, `artifact`, `source`, `person`, `profile`. Each type ships with schema, template, `file_pattern`, and an explicit `shape` (`leaf` or `container`) that agrees with its `file_pattern` so no shape is inferred at runtime and no `schema_shape_mismatch` finding is raised on the shipped ontology.
+The system SHALL ship 10 foundational entity types with the a2kay package, packaged as bootstrap YAML files under `a2kay/bootstrap/ontology/`: `note`, `project`, `research`, `decision`, `scoping_doc`, `timeline`, `artifact`, `source`, `person`, `profile`. Each type ships with schema, `file_pattern`, and an explicit `shape` (`leaf` or `container`) that agrees with its `file_pattern` so no shape is inferred at runtime and no `schema_shape_mismatch` finding is raised on the shipped ontology.
 
 #### Scenario: All 10 types registered after bootstrap
 
@@ -151,22 +151,6 @@ The kernel `pack.yml` `kinds:` list SHALL include `signal` and `purchase_list`. 
 - **GIVEN** a vault initialized with the `k` pack
 - **WHEN** the ontology is loaded
 - **THEN** `signal` and `purchase_list` are both registered kinds, using the kernel's unmodified `signal.yml`/`purchase_list.yml`
-
-### Requirement: Timeline template seeds a dated log entry
-
-The shipped `timeline` template SHALL seed a **dated** first log entry from the timeline's
-`created` timestamp, rather than a static undated stub. The template body SHALL render a log entry
-of the form `- <created> â€” Created.` where `<created>` is substituted from the render context, so a
-freshly created container's timeline records when it began instead of reading as empty scaffold.
-The template remains a valid `timeline`-typed entity (frontmatter `type: timeline`, a `## Log`
-section).
-
-#### Scenario: A created timeline carries a dated entry
-
-- **GIVEN** the `timeline` kind ships its template and a container is created at a known time
-- **WHEN** the container's companion `timeline.md` is rendered from the template
-- **THEN** its body contains a `## Log` section with a single entry naming the container's
-  `created` date (not a bare `- Created.` stub)
 
 ### Requirement: Decision type nested under Project or Research
 

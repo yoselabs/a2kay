@@ -608,6 +608,6 @@ an empty mapping. `0` and `false` are values and SHALL count as present.
 
 #### Scenario: A create with no title is refused
 
-- **GIVEN** `project` declares `title` required and its template writes `title: "{{ title }}"`
+- **GIVEN** `project` declares `title` required
 - **WHEN** `entity.create(type="project")` is called with no title
 - **THEN** it fails with `required_field` and nothing is written

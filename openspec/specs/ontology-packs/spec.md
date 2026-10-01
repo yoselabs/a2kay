@@ -4,20 +4,20 @@
 A pack is a named, self-contained bundle of kinds — the unit in which an ontology ships, is installed, and is layered. `init` installs a selected pack, defaulting to `kernel`, and records the installed pack in the vault; a pack layers over its base with whole-file override winning, so a domain pack extends the kernel without forking it. Shipped kinds carry optional identity conventions, contact enrichment on Company and Person, statements support on subject kinds, and default evidence strengths that an evidence kind may override per instance.
 
 ## Requirements
+
 ### Requirement: A pack is a named, self-contained bundle
 
 The system SHALL define an **ontology pack** as a package directory
 `bootstrap/packs/<name>/` containing a `pack.yml` manifest (fields: `name`,
 `description`, optional `extends: <base-pack>`, ordered `kinds` list), an `ontology/`
-directory of one `*.yml` per kind, a `templates/` directory of one `*.md` per kind, and
-an optional `jobs/` directory. The manifest's `kinds` list SHALL match the ontology yml
+directory of one `*.yml` per kind, and an optional `jobs/` directory. The manifest's `kinds` list SHALL match the ontology yml
 filenames in the pack.
 
 #### Scenario: Kernel pack is well-formed
 
 - **WHEN** the `kernel` pack is loaded
 - **THEN** `bootstrap/packs/kernel/pack.yml` lists `kinds` = `[note, person, project, artifact, timeline, research, adr]`
-- **AND** each listed kind has a matching `ontology/<kind>.yml` and `templates/<kind>.md`
+- **AND** each listed kind has a matching `ontology/<kind>.yml`
 
 #### Scenario: K pack declares extension
 
@@ -46,7 +46,7 @@ The prior unconditional full-set install SHALL be removed.
 
 ### Requirement: A pack layers over its base, whole-file override wins
 
-When a pack `extends` a base, the system SHALL apply the base's ontology/template files
+When a pack `extends` a base, the system SHALL apply the base's ontology files
 first, then the pack's, such that a same-named kind file in the pack **replaces** the
 base's file and a new-named file is **added**. The installer's skip-if-exists idempotency
 SHALL still protect a pre-existing user file (never clobbered without `force`).
@@ -126,7 +126,6 @@ The shipped ontology SHALL declare `supports_statements: true` on the four subje
 
 - **WHEN** the shipped ontology is loaded
 - **THEN** `note`, `adr`, `timeline`, and `artifact` have no `statements` field
-
 
 ### Requirement: A kind may declare a default evidence strength
 

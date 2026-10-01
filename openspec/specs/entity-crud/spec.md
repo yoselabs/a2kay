@@ -17,8 +17,8 @@ The `{n}` placeholder SHALL NOT be filled with the id. It is the entity's positi
 
 - **GIVEN** `project` type is registered with `file_pattern="Projects/{id:03}-{slug}/README.md"` and `on_create_emit=["timeline"]`
 - **WHEN** `entity.create(type="project", id="137", frontmatter={"title": "Example"})` is called
-- **THEN** the file `Projects/137-example/README.md` exists with the given fields and the project template body
-- **AND** the file `Projects/137-example/timeline.md` exists with the timeline template
+- **THEN** the file `Projects/137-example/README.md` exists with the given fields and body
+- **AND** the file `Projects/137-example/timeline.md` exists
 - **AND** the audit log records two create entries
 
 #### Scenario: Create with id collision fails
@@ -232,25 +232,6 @@ When the entity's file is changed outside a2kay (an editor, a `git pull`) and th
 - **WHEN** the watcher observes the stamp's own write
 - **THEN** it finds no divergence, stamps nothing, and publishes no further change event
 
-### Requirement: Companion templates render with the container's timestamps
-
-When `entity.create` emits an `on_create_emit` companion (e.g. a project's `timeline`), the system
-SHALL make the container's lifecycle timestamps (`created`, `updated`) available to the companion's
-template render context, so a template placeholder such as `{{ created }}` resolves to the
-container's creation time. The companion is composed at the same instant as its container, so its
-`created` equals the container's `created`. This makes the dated timeline seed (per
-bootstrap-ontology) land with a real date rather than an unresolved placeholder or empty stub.
-
-#### Scenario: Project create produces a dated timeline
-
-- **GIVEN** `project` type is registered with `on_create_emit=["timeline"]` and the `timeline`
-  template seeds `- {{ created }} — Created.`
-- **WHEN** `entity.create(type="project", id="137", slug="example", frontmatter={"title": "Example"})`
-  is called
-- **THEN** `Projects/137-example/timeline.md` exists with a `## Log` entry naming the project's
-  `created` date
-- **AND** the placeholder is fully resolved (no literal `{{ created }}` remains in the body)
-
 ### Requirement: One module owns every path the vault has
 
 Resolving an entity's location, reading it, writing it, moving it, removing it, and
@@ -409,8 +390,7 @@ place. Pagination SHALL be keyset, never offset.
 ### Requirement: An entity's id is written once
 
 When a type's `file_pattern` has an `{id}` slot, the written file SHALL carry the id only in
-its path: create SHALL NOT write an `id` frontmatter key, and SHALL drop one supplied by a
-template. When the pattern has no `{id}` slot, the id SHALL be written in frontmatter, which
+its path: create SHALL NOT write an `id` frontmatter key. When the pattern has no `{id}` slot, the id SHALL be written in frontmatter, which
 is then the only place it exists.
 
 Reading SHALL accept both: a file that still carries `id:` in frontmatter is identified by
@@ -418,7 +398,7 @@ its path first, as before.
 
 #### Scenario: A numbered folder holds the id
 
-- **GIVEN** `project` with `file_pattern="Projects/{id:03}-{slug}/README.md"` and a template containing `id: "{{ id }}"`
+- **GIVEN** `project` with `file_pattern="Projects/{id:03}-{slug}/README.md"`
 - **WHEN** project `85` is created with slug `acme`
 - **THEN** the file is `Projects/085-acme/README.md` and its frontmatter has no `id` key
 

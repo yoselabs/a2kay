@@ -21,4 +21,4 @@
 
 ## 5. Kay-vault
 
-- [ ] 5.1 Delete `.a2kay/templates/`, refresh kind copies; doctor exits 0
+- [x] 5.1 Delete `.a2kay/templates/`, refresh kind copies; doctor exits 0
