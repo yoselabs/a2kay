@@ -2,7 +2,7 @@
 
 ### Requirement: A source without a URL is keyed by its bytes
 
-A `source` MAY omit `url` when it carries an attachment and `provided_by` (`link[person|company]`); two sources SHALL NOT share a `url`, and two URL-less sources SHALL NOT share an attachment `sha256` (`duplicate_source`, blocking).
+A `source` MAY omit `url` when it carries an attachment and `provided_by` (`link[person|company]`). `source` declares `unique: [url]`: two sources SHALL NOT share a `url` (`duplicate_value`, blocking, naming the existing source). Two URL-less sources are not compared by their bytes in this change.
 
 #### Scenario: A client-provided document
 - **WHEN** a source is created with `provided_by: "[[company/76]]"` and a PDF attachment, no `url`
@@ -11,7 +11,7 @@ A `source` MAY omit `url` when it carries an attachment and `provided_by` (`link
 #### Scenario: The same URL twice
 - **GIVEN** a source with `url: https://example.com/a`
 - **WHEN** a second source is created with the same `url`
-- **THEN** the write is refused with reason `duplicate_source` naming the existing source
+- **THEN** the write is refused with reason `duplicate_value` naming the existing source
 
 ## REMOVED Requirements
 

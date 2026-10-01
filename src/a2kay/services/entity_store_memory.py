@@ -45,6 +45,7 @@ from a2kay.services.entity_store import (
     MoveOutcome,
     OverlayOutcome,
     SaveOutcome,
+    duplicate_value,
     item_keys,
     refuse_server_owned,
 )
@@ -338,10 +339,14 @@ class MemoryEntityStore:
         return chosen, held.blobs[chosen]
 
     def _validate_or_raise(self, held: _Held) -> None:
+        def holders(name: str, value: str) -> list[str]:
+            return [uri for uri, other in self._held.items() if other.type == held.type and str(other.fields.get(name)) == value]
+
         result = self._validation.validate_entity(held.entity())
         if result.is_block:
             reason = result.errors[0].reason if result.errors else "validation_block"
             raise ValidationError(f"{result.errors[0].check}:{reason}" if result.errors else reason, details={"reason": reason})
+        duplicate_value(self._schema(held.type), held.fields, holders, entity_ref(held.type, held.id))
 
 
 __all__ = ["MemoryEntityStore"]

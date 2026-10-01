@@ -95,6 +95,8 @@ META_SCHEMA: dict[str, Any] = {
         # is a file in this entity's folder; anything else this kind points at is a link
         # field.
         "children": {"type": "object", "additionalProperties": {"enum": sorted(CARDINALITY_TOKENS)}},
+        # Fields no two entities of the kind share a value of (ontology-v2: a source's url).
+        "unique": {"type": "array", "items": {"type": "string"}},
         # What is required while a field has a value (ontology-v2 D9).
         "conditions": {
             "type": "array",
@@ -146,7 +148,17 @@ def validate_type_definition(raw: dict[str, Any]) -> list[str]:
     reasons.extend(_key_reasons(raw))
     reasons.extend(_replaced_key_reasons(raw))
     reasons.extend(_condition_reasons(raw))
+    reasons.extend(_unique_reasons(raw))
     return reasons
+
+
+def _unique_reasons(raw: dict[str, Any]) -> list[str]:
+    """A unique field is a field of the kind."""
+    unique = raw.get("unique")
+    if not isinstance(unique, list):
+        return []
+    names = {f.get("name") for f in raw.get("fields") or () if isinstance(f, dict)}
+    return [f"unique:{name!r} is not a field of this kind" for name in cast("list[object]", unique) if name not in names]
 
 
 def _condition_reasons(raw: dict[str, Any]) -> list[str]:

@@ -289,6 +289,8 @@ class EntityType(_Spec):
     on_create_emit: tuple[str, ...] = ()
     #: What is required while a field has a value — see :class:`Condition`.
     conditions: tuple[Condition, ...] = ()
+    #: Fields no two entities of this kind may share a value of (a source's ``url``).
+    unique: tuple[str, ...] = ()
     cardinality_per_instance: int | None = None
     validation_overrides: dict[CheckName, Severity] = Field(default_factory=dict)
     # One-line trigger describing when an agent should reach for this type

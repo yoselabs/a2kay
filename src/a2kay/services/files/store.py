@@ -29,6 +29,7 @@ from a2kay.services.entity_store import (
     MoveOutcome,
     OverlayOutcome,
     SaveOutcome,
+    duplicate_value,
     item_keys,
     refuse_server_owned,
 )
@@ -168,6 +169,7 @@ class VaultEntityStore:
         render_identity(doc.frontmatter, schema=schema, type_=type_, id_=resolved_id)
         render_stamps(doc.frontmatter, created=stamp_created, updated=now)
         self._validate_or_raise(type_, doc)
+        duplicate_value(schema, doc.frontmatter, self._holders(type_), ref)
         frontmatter_io.write(path, doc)
         emitted = self._emit_companions(schema, parent_dir=path.parent, now=now)
         WriteScope.touched(self._placement.rel(path), *emitted, entity=str(ref))
@@ -239,6 +241,7 @@ class VaultEntityStore:
             # System-managed timestamp (entity-crud): bump `updated`, keep `created`.
             render_stamps(out.frontmatter, created=None, updated=datetime.now(UTC))
             self._validate_or_raise(ref.type, out)
+            duplicate_value(self._schema(ref.type), out.frontmatter, self._holders(ref.type), ref)
             return out
 
         try:
@@ -403,6 +406,14 @@ class VaultEntityStore:
         return AttachmentBytes(name=chosen, media_type=media_type, uri=uri, filename=bin_path.name, data=payload, size=len(payload))
 
     # --- internals --------------------------------------------------------
+
+    def _holders(self, type_: str) -> Callable[[str, str], list[str]]:
+        """Who of ``type_`` holds a value in a field, by the graph's property index."""
+
+        def held(name: str, value: str) -> list[str]:
+            return [n.uri for n in self._graph.query_nodes(type_=type_, where={name: value}, limit=5)]
+
+        return held
 
     def _validate_or_raise(self, type_: str, doc: Document) -> None:
         result = self._validation.validate_entity(unwritten(type_, doc))

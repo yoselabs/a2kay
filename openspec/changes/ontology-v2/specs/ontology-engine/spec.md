@@ -34,6 +34,15 @@ A kind MAY declare conditions: when one or more fields hold given values, it req
 - **WHEN** a claim is set to `status: refuted` with neither
 - **THEN** the write is refused with reason `required_field`
 
+### Requirement: A kind may declare unique fields
+
+A kind MAY declare `unique:` fields. A create or save that gives such a field a value another entity of the same kind already holds SHALL be refused with reason `duplicate_value`, naming the field and the existing entity. Both entity stores SHALL answer the same way.
+
+#### Scenario: Same URL twice
+- **GIVEN** `source` declares `unique: [url]` and a source with `url: https://example.com/a`
+- **WHEN** another source is created with that `url`
+- **THEN** the write is refused with reason `duplicate_value` naming the first source
+
 ## REMOVED Requirements
 
 ### Requirement: statement is a kernel-pack inline kind

@@ -38,7 +38,7 @@ from a2kay.core.entity import SERVER_OWNED, AttachmentEntry, Entity, Projection
 from a2kay.core.typed_errors import ValidationError
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
     from contextlib import AbstractAsyncContextManager
     from datetime import datetime
 
@@ -55,6 +55,26 @@ def refuse_server_owned(keys: Iterable[str]) -> None:
     if owned:
         msg = f"server_owned_key: {owned} are written by the server, never as fields"
         raise ValidationError(msg, details={"reason": "server_owned_key", "keys": owned})
+
+
+def duplicate_value(schema: EntityType, fields: Mapping[str, Any], held: Callable[[str, str], Iterable[str]], ref: EntityURI) -> None:
+    """Refuse a value another entity of the kind already holds in a ``unique`` field.
+
+    ``held(field, value)`` names the entities that hold it; the store answers from
+    wherever it keeps them. A domain invariant, so both stores call it.
+    """
+    for name in schema.unique:
+        value = fields.get(name)
+        if value is None or (isinstance(value, str) and not value.strip()):
+            continue
+        others = [uri for uri in held(name, str(value)) if uri != str(ref)]
+        if others:
+            msg = f"duplicate_value: {others[0]} already has {name} {value!r}"
+            raise ValidationError(
+                msg,
+                hint=f"link {others[0]} instead of creating a second {schema.name}",
+                details={"reason": "duplicate_value", "field": name, "existing": others[0]},
+            )
 
 
 def item_keys(schema: EntityType) -> dict[str, str]:
