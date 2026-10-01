@@ -18,4 +18,4 @@ A probe whose `status` is `running` or `done` SHALL have a body containing an `#
 
 #### Scenario: Running without outcomes
 - **WHEN** a probe with no `## Outcomes` section is updated to `status: running`
-- **THEN** the write is refused with reason `probe_outcomes_missing`
+- **THEN** the write is refused with reason `missing_section` naming `## Outcomes`

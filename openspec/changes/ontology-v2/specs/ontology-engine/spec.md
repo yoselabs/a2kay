@@ -27,7 +27,7 @@ A write that sets a field to a value outside that field's declared `enum` SHALL 
 
 ### Requirement: A kind may require a field when another field has a value
 
-A kind MAY declare conditional requirements of the form "when field F equals V, fields G… are required". A write that violates one SHALL be refused with reason `required_field` naming the missing field and the condition.
+A kind MAY declare conditions: when one or more fields hold given values, it requires fields (`require`), at least one of several fields (`require_one_of`), a body section (`require_section`), or forbids values (`disallow`). A field counts only when it has content. A violation SHALL be refused with reason `required_field`, `missing_section`, or `invalid_status` / `invalid_value`, naming the condition that fired. `ontology.describe` SHALL list a kind's conditions.
 
 #### Scenario: Refuted needs counter-evidence
 - **GIVEN** `claim` declares "when status is refuted, one of refuted_by or counter_evidence is required"

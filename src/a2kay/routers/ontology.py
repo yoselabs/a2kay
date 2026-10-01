@@ -68,6 +68,7 @@ def _describe(schema: EntityType) -> TypeDescription:
         ],
         children={kind: format_cardinality(mn, mx) for kind, (mn, mx, _name) in schema.composition().items()},
         on_create_emit=list(schema.on_create_emit),
+        conditions=[c.model_dump(mode="json") for c in schema.conditions],
         cardinality_per_instance=schema.cardinality_per_instance,
         validation_overrides={str(k): str(v) for k, v in schema.validation_overrides.items()},
         when_to_use=schema.when_to_use,

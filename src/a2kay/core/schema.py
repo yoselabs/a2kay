@@ -75,6 +75,7 @@ CheckName = Literal[
     "undeclared_field",
     "invalid_status",
     "invalid_value",
+    "missing_section",
 ]
 
 #: What a type's markdown body is FOR. a2kay's rows are markdown files —
@@ -212,6 +213,49 @@ class ProjectionSpec(_Spec):
     source_role: str = "source"
 
 
+class Condition(_Spec):
+    """What a kind requires while a field has a value (ontology-v2 D9).
+
+    ``when`` maps a field to the value, or values, that switch the rule on; every pair
+    must hold. The rest says what is then required: every field in ``require``, at
+    least one in ``require_one_of``, a ``## <require_section>`` heading in the body,
+    and none of the values in ``disallow``. A field counts as present when it has
+    content (required-means-content).
+    """
+
+    when: dict[str, str | list[str]]
+    require: tuple[str, ...] = ()
+    require_one_of: tuple[str, ...] = ()
+    require_section: str | None = None
+    disallow: dict[str, list[str]] = Field(default_factory=dict)
+
+    @model_serializer(mode="wrap")
+    def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """The file: empties dropped (see :class:`_Spec`)."""
+        written: dict[str, Any] = prune_dict(handler(self))
+        return written
+
+    def holds(self, values: Mapping[str, Any]) -> bool:
+        """Whether every ``when`` pair matches ``values``."""
+        for field, expected in self.when.items():
+            options = expected if isinstance(expected, list) else [expected]
+            if values.get(field) not in options:
+                return False
+        return True
+
+    def describe(self) -> str:
+        """The switch, in words: ``status is refuted``."""
+        parts = []
+        for field, expected in self.when.items():
+            shown = " or ".join(expected) if isinstance(expected, list) else expected
+            parts.append(f"{field} is {shown}")
+        return " and ".join(parts)
+
+    def fields_named(self) -> set[str]:
+        """Every field this rule reads or requires."""
+        return {*self.when, *self.require, *self.require_one_of, *self.disallow}
+
+
 class EntityType(_Spec):
     """Full in-memory shape of an ontology type — and the shape of its ``.yml`` file.
 
@@ -243,6 +287,8 @@ class EntityType(_Spec):
     # this kind points at is a link field.
     children: dict[str, str] = Field(default_factory=dict)
     on_create_emit: tuple[str, ...] = ()
+    #: What is required while a field has a value — see :class:`Condition`.
+    conditions: tuple[Condition, ...] = ()
     cardinality_per_instance: int | None = None
     validation_overrides: dict[CheckName, Severity] = Field(default_factory=dict)
     # One-line trigger describing when an agent should reach for this type

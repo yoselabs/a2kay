@@ -119,7 +119,7 @@ Fields: `title`*, `status` (open | supported | contested | refuted | retired), `
 
 - **Placement:** a kind may declare a root pattern and a nested pattern; a create with a parent uses the nested one.
 - **Status enums are enforced** (`invalid_status` for `status`, `invalid_value` for any other enum field; blocking). No grace mark: the conversion maps every stored value through a per-kind table, and a value it cannot map blocks the apply until a mapping is added (one rule, not a second validation mode).
-- **Conditional requirements:** a kind declares rules of the form "when `status` is X, field Y is required" (refuted → `refuted_by` or `counter_evidence`; superseded → `superseded_by`; refused → `revisit_trigger`). Implemented with JSON Schema `if`/`then` in the kind's field schema, mapped to `required_field`.
+- **Conditional requirements:** a kind declares `conditions:` — `when` a field has a value, `require` fields, `require_one_of` fields, `require_section` (a body heading), or `disallow` values (refuted → `refuted_by` or `counter_evidence`; refused → `revisit_trigger`; a probe running → `## Outcomes`; an ongoing project → not `done`). Checked in Python beside the field schema, reported as `required_field`, `missing_section` or `invalid_status`; JSON Schema `if`/`then` was rejected because its errors cannot name the condition that fired.
 - **Supersession:** one spelling, `superseded_by` on the old entity, on every status-bearing kind. Status-bearing kinds carry a `## Trail` body section.
 - **One strength ladder** on evidence-capable kinds (source, call, artifact, signal): felt < asserted < reported < documented < measured.
 - **Sensitivity:** postponed (Alex, 2026-10-02) to its own change; what `private` hides is undecided.

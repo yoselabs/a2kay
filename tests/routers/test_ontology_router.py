@@ -227,3 +227,16 @@ def test_a_root_pattern_cannot_collide(tmp_path: Path) -> None:
     clash = {"name": "b", "root_pattern": "Diary/{slug}.md", "file_pattern": "{parent_path}/b/{slug}.md", "when_to_use": "y"}
     with pytest.raises(FilePatternCollisionError):
         asyncio.run(router.register(definition=clash))
+
+
+def test_describe_lists_the_conditions(tmp_path: Path) -> None:
+    router, _store, _v = _build(tmp_path)
+    definition = {
+        "name": "claim",
+        "file_pattern": "Claims/{slug}.md",
+        "when_to_use": "x",
+        "fields": [{"name": "status", "type": "string"}, {"name": "reason", "type": "string"}],
+        "conditions": [{"when": {"status": "retired"}, "require": ["reason"]}],
+    }
+    asyncio.run(router.register(definition=definition))
+    assert asyncio.run(router.describe(type_="claim")).conditions == [{"when": {"status": "retired"}, "require": ["reason"]}]

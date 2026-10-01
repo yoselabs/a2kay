@@ -63,6 +63,8 @@ class TypeDescription(BaseModel):
     # What this kind contains: child kind → cardinality token ("1", "0..n", ...).
     children: dict[str, str] = {}
     on_create_emit: list[str] = []
+    # What is required while a field has a value (ontology-v2 D9), as the kind declares it.
+    conditions: list[dict[str, Any]] = []
     cardinality_per_instance: int | None = None
     validation_overrides: dict[str, str] = {}
     # One-line trigger describing when to reach for this type (lean-ontology D-4).

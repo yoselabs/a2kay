@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import io
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol, cast
@@ -110,6 +111,9 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     # because readers filter on it: an undeclared status makes "what is open" lie.
     "invalid_status": "block",
     "invalid_value": "block",
+    # A kind's condition names a body section the entity must hold (a probe's
+    # Outcomes before it runs). Block: the condition IS the kind saying so.
+    "missing_section": "block",
 }
 ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
 
@@ -462,6 +466,43 @@ def _link_values(fields: Iterable[FieldSpec], values: Mapping[str, Any], path: s
                     yield from _link_values(spec.fields, cast("Mapping[str, Any]", item), f"{where}.{i}.")
 
 
+def _has_content(value: object) -> bool:
+    """Present with content: what a required field needs (required-means-content)."""
+    if value is None:
+        return False
+    if isinstance(value, str):
+        return bool(value.strip())
+    if isinstance(value, list):
+        return bool(cast("list[object]", value))
+    if isinstance(value, dict):
+        return bool(cast("dict[str, object]", value))
+    return True
+
+
+def _has_section(body: str, heading: str) -> bool:
+    return re.search(rf"^#{{1,6}}\s+{re.escape(heading)}\s*$", body, flags=re.MULTILINE) is not None
+
+
+def _check_conditions(schema: EntityType, frontmatter: Mapping[str, Any], body: str | None) -> list[tuple[CheckName, str]]:
+    """What a kind requires while a field has a value (ontology-v2 D9)."""
+    out: list[tuple[CheckName, str]] = []
+    for rule in schema.conditions:
+        if not rule.holds(frontmatter):
+            continue
+        why = f"required when {rule.describe()}"
+        out.extend(("required_field", f"missing:{name} ({why})") for name in rule.require if not _has_content(frontmatter.get(name)))
+        if rule.require_one_of and not any(_has_content(frontmatter.get(name)) for name in rule.require_one_of):
+            out.append(("required_field", f"missing:one of {', '.join(rule.require_one_of)} ({why})"))
+        if rule.require_section and not _has_section(body or "", rule.require_section):
+            out.append(("missing_section", f"body needs a `## {rule.require_section}` section ({why})"))
+        for name, banned in rule.disallow.items():
+            value = frontmatter.get(name)
+            if value in banned:
+                check: CheckName = "invalid_status" if name == "status" else "invalid_value"
+                out.append((check, f"{name}:{value!r} is not allowed when {rule.describe()}"))
+    return out
+
+
 def _check_one_of(schema: EntityType, frontmatter: Mapping[str, Any]) -> list[tuple[CheckName, str]]:
     """A field declaring ``one_of: <list field>`` holds one of that list's values."""
     findings: list[tuple[CheckName, str]] = []
@@ -702,6 +743,7 @@ class ValidationService:
             *_check_body_policy(schema, body),
             *_check_one_of(schema, frontmatter),
             *_check_undeclared_fields(schema, frontmatter),
+            *_check_conditions(schema, frontmatter, body),
         ]
         for check, reason in findings:
             if _severity_for(check, schema) == "block":

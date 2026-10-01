@@ -2,9 +2,9 @@
 
 - [x] 1.1 Root-or-nested placement: a kind declares a root and a nested pattern; create picks by parent. Verify with new tests in `tests/services/files/test_naming.py` (root journal, nested journal, nested-only kind still `parent_required`).
 - [x] 1.2 Enforced enums: a value outside a field's enum is refused (`invalid_status` for `status`, `invalid_value` otherwise). Verify with `tests/services/test_enforced_enums.py`.
-- [ ] 1.3 Conditional requirements in a kind's field schema ("when F is V, require one of G…"), compiled to JSON Schema `if`/`then`, reported as `required_field`; meta-schema accepts and checks the declaration. Verify with unit tests on `field_schema` and a meta-schema test.
+- [x] 1.3 Conditional requirements in a kind's field schema ("when F is V, require one of G…"), plus `require_section` and `disallow`; reported as `required_field` / `missing_section` / `invalid_status`; meta-schema checks the declaration; describe lists it. Verify with `tests/services/test_kind_conditions.py`.
 - [ ] 1.4 `duplicate_source`: two sources with one `url`, or two URL-less sources with one attachment sha256, are refused. Verify with a store test.
-- [ ] 1.5 `probe_outcomes_missing`: a probe moved to `running` or `done` without an `## Outcomes` body section is refused. Verify with a test.
+- [ ] 1.5 A probe moved to `running` or `done` without an `## Outcomes` section is refused — declared as a `require_section` condition on `probe` (lands with 2.1). Verify with a probe-kind test.
 - [ ] 1.6 `claim_expired` warning computed at validation time from `expires`. Verify with a test using a fixed clock.
 
 ## 2. Kinds (packs)

@@ -95,6 +95,26 @@ META_SCHEMA: dict[str, Any] = {
         # is a file in this entity's folder; anything else this kind points at is a link
         # field.
         "children": {"type": "object", "additionalProperties": {"enum": sorted(CARDINALITY_TOKENS)}},
+        # What is required while a field has a value (ontology-v2 D9).
+        "conditions": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["when"],
+                "additionalProperties": False,
+                "properties": {
+                    "when": {
+                        "type": "object",
+                        "minProperties": 1,
+                        "additionalProperties": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
+                    },
+                    "require": {"type": "array", "items": {"type": "string"}},
+                    "require_one_of": {"type": "array", "items": {"type": "string"}, "minItems": 2},
+                    "require_section": {"type": "string", "minLength": 1},
+                    "disallow": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}},
+                },
+            },
+        },
     },
 }
 
@@ -125,6 +145,29 @@ def validate_type_definition(raw: dict[str, Any]) -> list[str]:
     reasons.extend(_field_reasons(raw.get("fields"), "fields"))
     reasons.extend(_key_reasons(raw))
     reasons.extend(_replaced_key_reasons(raw))
+    reasons.extend(_condition_reasons(raw))
+    return reasons
+
+
+def _condition_reasons(raw: dict[str, Any]) -> list[str]:
+    """A condition reads and requires only fields the kind declares."""
+    conditions = raw.get("conditions")
+    if not isinstance(conditions, list):
+        return []
+    names = {f.get("name") for f in raw.get("fields") or () if isinstance(f, dict)}
+    reasons: list[str] = []
+    for i, item in enumerate(cast("list[object]", conditions)):
+        if not isinstance(item, dict):
+            continue
+        rule = cast("dict[str, Any]", item)
+        named: list[str] = []
+        for key in ("when", "disallow"):
+            if isinstance(rule.get(key), dict):
+                named.extend(rule[key])
+        for key in ("require", "require_one_of"):
+            if isinstance(rule.get(key), list):
+                named.extend(str(n) for n in rule[key])
+        reasons.extend(f"conditions.{i}:{name!r} is not a field of this kind" for name in dict.fromkeys(named) if name not in names)
     return reasons
 
 
