@@ -34,7 +34,7 @@ def test_an_entity_from_a_payload_needs_no_uri() -> None:
 
 def test_an_entity_defaults_to_empty_rather_than_absent() -> None:
     e = Entity(type="note")
-    assert e.frontmatter == {}
+    assert e.fields == {}
     assert e.body == ""
 
 

@@ -31,7 +31,7 @@ from a2kay.core.document import Document
 from a2kay.core.typed_errors import VersionConflictError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
     from pathlib import Path
 
 
@@ -55,9 +55,18 @@ def canonicalize(doc: Document) -> str:
     return _canonical_frontmatter(doc.frontmatter) + "\n" + _canonical_body(doc.body)
 
 
+def version_of(mapping: Mapping[str, Any], body: str) -> str:
+    """SHA-256 hex digest of a mapping plus a body, canonicalized — no document needed.
+
+    What a storage that keeps no file (the memory store) versions its entities by.
+    """
+    canonical = _canonical_frontmatter(dict(mapping)) + "\n" + _canonical_body(body)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 def compute_version(doc: Document) -> str:
     """SHA-256 hex digest of ``doc``'s canonical form."""
-    return hashlib.sha256(canonicalize(doc).encode("utf-8")).hexdigest()
+    return version_of(doc.frontmatter, doc.body)
 
 
 def version_of_text(text: str) -> str:

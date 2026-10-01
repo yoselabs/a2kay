@@ -15,14 +15,14 @@ from typing import TYPE_CHECKING, Any
 from a2kay.core import frontmatter_io, version
 from a2kay.core.attachments import is_text_name
 from a2kay.core.document import Document
-from a2kay.core.entity import Entity
+from a2kay.core.entity import AttachmentEntry, Entity
 from a2kay.core.item_merge import merge_fields
 from a2kay.core.typed_errors import LfsMissingError, ValidationError, VersionConflictError
 from a2kay.core.uri import ref as entity_ref
 from a2kay.core.write_scope import WriteScope
 from a2kay.services.entity_store import AttachmentBytes, AttachmentRef, CreateOutcome, MoveOutcome, SaveOutcome, conflict_current, item_keys
 from a2kay.services.files import attachments as rules
-from a2kay.services.files.attachments import Attachment, AttachmentStore
+from a2kay.services.files.attachments import AttachmentStore
 from a2kay.services.files.compose import EntityComposer, now_iso
 from a2kay.services.files.identity import type_of
 from a2kay.services.files.placement import EntityPlacement
@@ -212,13 +212,13 @@ class VaultEntityStore:
             return merged
 
         try:
-            outcome = version.write_with_precondition(path, merge=merge, if_version=if_version, force=force)
+            version.write_with_precondition(path, merge=merge, if_version=if_version, force=force)
         except VersionConflictError as exc:
             exc.details["current"] = conflict_current(self._entity(ref, path, frontmatter_io.read(path)))
             raise
         WriteScope.touched(self._placement.rel(path), entity=str(ref))
         self._indexes.apply(changed=[self._placement.rel(path)])
-        entity = self._entity(ref, path, frontmatter_io.read(path)).model_copy(update={"version": outcome.version})
+        entity = self._entity(ref, path, frontmatter_io.read(path))
         return SaveOutcome(entity=entity, changed=True)
 
     def move(self, ref: EntityURI, *, new_parent: str | None = None, if_version: str | None = None, force: bool = False) -> MoveOutcome:
@@ -322,7 +322,7 @@ class VaultEntityStore:
         name: str | None = None,
         media_type: str | None = None,
         role: str = "supporting",
-    ) -> Attachment:
+    ) -> AttachmentEntry:
         path = self._placement.existing_path(ref.type, ref.id)
         if data is None:
             if file_path is None:

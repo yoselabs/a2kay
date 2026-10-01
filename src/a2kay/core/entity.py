@@ -1,58 +1,140 @@
 """``Entity`` — the unit a2kay reads, validates and writes, however it arrived.
 
-a2kay's rows are markdown files, but the file is only one way to obtain one:
-``entity.create`` takes a frontmatter+body payload straight off the MCP wire and
-validates it before anything is written. Both paths converge here, so this is the unit —
-not a file, not a payload, and not three loose arguments.
+ADR 0036: an entity is ``type · id · parent · fields · body``, plus the ``meta`` the
+server keeps about it. How it looks on disk — a markdown file, a frontmatter mapping, a
+file name — is the file storage's business (``a2kay.services.files``), not this model's.
 
-**Two strata, and only one of them is typed.** ``type``, ``id``, ``uri``, ``path`` and
-``version`` are strings a2kay constructs itself: a caller never supplies them raw, so no
-user value reaches a validator through them. ``frontmatter`` stays an open mapping.
+**Two strata, and only one of them is typed.** ``type``, ``id``, ``parent`` and ``meta``
+are values a2kay constructs itself: a caller never supplies them raw. ``fields`` is the
+author's data, title included, and stays an open mapping.
 
-That asymmetry is the point, and it is why this is a model and not a schema. Reads must
-be TOTAL. One job file carrying ``timeout_seconds: "5m"`` once made every job in its
-directory undiscoverable, because the read path raised on the one bad row and the caller
-was listing a folder. A model that validated frontmatter would put that failure back.
-Frontmatter is coerced where it is USED (``core/coerce.py``), never at the read edge.
+That asymmetry is the point. Reads must be TOTAL. One job file carrying
+``timeout_seconds: "5m"`` once made every job in its directory undiscoverable, because
+the read path raised on the one bad row and the caller was listing a folder. A model that
+validated fields would put that failure back. Fields are coerced where they are USED
+(``core/coerce.py``), never at the read edge; a ``created`` that does not parse becomes
+``None`` in meta.
 
-``title`` is a property, not a field: the title is a frontmatter key, and a field would
+``title`` is a property, not an attribute: the title is a field, and an attribute would
 be the same value stored twice with nothing keeping the copies equal.
 
-**An entity keeps its author's comments.** Pydantic rebuilds the mapping it validates,
-and a plain ``dict[str, Any]`` field therefore turns a ruamel ``CommentedMap`` into a bare
-dict — every comment a human wrote in the file, gone, silently, on any round trip.
-:data:`Frontmatter` is annotated with a pass-through validator so the map arrives intact.
-That is what makes :meth:`Entity.to_document` safe to have at all, and it is what stops
-the obvious ``frontmatter_io.write(path, e.to_document())`` from being a landmine.
-
-The wire is the one place the comments stop, and correctly so: ``EntityRead.frontmatter``
-is a plain ``dict[str, Any]``, so pydantic rebuilds the map on its way out to MCP.
-
-There is deliberately no ``Entity.merged()``. Merging a patch into a document is the
-entity store's job and it is not a copy — ``yaml_merge.merge_into`` merges into the base
-map IN PLACE, so a "merged" method on a frozen model would either mutate its own receiver
-or deep-copy a map it has no reason to copy. A write names the keys it changes
-(``set`` / ``unset`` / ``body``) and the store applies them.
+**Server-owned values are not fields** (:data:`SERVER_OWNED`). The store stamps
+``created``/``updated``, records attachments and projection state, and decides
+type, id and parent; a write naming one of them as a field is refused.
 """
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from datetime import UTC, date, datetime
+from typing import TYPE_CHECKING, Annotated, Any, Literal, cast
 
-from pydantic import BaseModel, ConfigDict, PlainValidator
+from pydantic import BaseModel, ConfigDict, Field, PlainValidator, PrivateAttr, ValidationError, model_validator
 
 from a2kay.core.document import Document
 from a2kay.core.uri import EntityURI
 
-#: Frontmatter as parsed, handed through pydantic untouched.
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+#: An entity's fields as handed in, passed through pydantic untouched.
 #:
-#: Arbitrary vault YAML — the ``dict[str, Any]`` looseness is the contract, same
-#: justification as ``document.Document``. The :class:`~pydantic.PlainValidator` is
-#: what keeps a ruamel ``CommentedMap`` a ``CommentedMap``: pydantic's own ``dict``
-#: validation rebuilds the mapping, which drops the comment attachments ruamel hangs off
-#: it. Nothing else about the value is trusted or checked, which is the point — see the
-#: module docstring on why reads have to stay total.
-Frontmatter = Annotated[dict[str, Any], PlainValidator(lambda v: v)]
+#: Arbitrary author data — the ``dict[str, Any]`` looseness is the contract. The
+#: :class:`~pydantic.PlainValidator` keeps whatever mapping arrived (a ruamel
+#: ``CommentedMap`` included) instead of rebuilding it; nothing about the value is trusted
+#: or checked, which is the point — see the module docstring on why reads stay total.
+Fields = Annotated[dict[str, Any], PlainValidator(lambda v: v)]
+
+#: Kept for the transition: the old name of :data:`Fields`.
+Frontmatter = Fields
+
+#: The keys the system owns. Never an entity's field; a store refuses a write naming one.
+SERVER_OWNED: frozenset[str] = frozenset({"type", "id", "parent", "created", "updated", "attachments", "projection_status", "projection"})
+
+
+class AttachmentEntry(BaseModel):
+    """One stored attachment, as the entity records it.
+
+    Declaration order is the key order the file storage writes. ``sha256`` is ``None``
+    only for an entry written before hashes were recorded.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    media_type: str
+    size: int
+    sha256: str | None = None
+    role: str
+
+
+class Projection(BaseModel):
+    """An attachment-projecting entity's projection state (attachment-projection)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    status: Literal["pending", "done", "failed"]
+    engine: str | None = None
+    fidelity: str | None = None
+    reason: str | None = None
+    lost: list[str] = []
+    warnings: list[str] = []
+
+
+class Meta(BaseModel):
+    """What the server knows about an entity that is not the author's data."""
+
+    model_config = ConfigDict(frozen=True)
+
+    uri: str
+    version: str
+    created: datetime | None = None  # None when the stored value is absent or unreadable
+    updated: datetime | None = None
+    attachments: list[AttachmentEntry] = []
+    projection: Projection | None = None
+
+
+def parse_timestamp(value: Any) -> datetime | None:
+    """A stored ``created``/``updated`` as a datetime, or ``None`` when it is not one."""
+    if isinstance(value, datetime):
+        return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+    if isinstance(value, date):
+        return datetime(value.year, value.month, value.day, tzinfo=UTC)
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.strip())
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
+
+
+def format_timestamp(value: datetime) -> str:
+    """The one spelling a2kay writes a timestamp in."""
+    return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def attachment_entries(value: Any) -> list[AttachmentEntry]:
+    """The well-formed entries of a stored ``attachments`` list; a malformed one is skipped."""
+    out: list[AttachmentEntry] = []
+    items: list[object] = list(cast("list[object]", value)) if isinstance(value, list) else []
+    for item in items:
+        try:
+            out.append(AttachmentEntry.model_validate(item))
+        except (ValidationError, TypeError, ValueError):
+            continue
+    return out
+
+
+def projection_of(status: Any, block: Any) -> Projection | None:
+    """Stored ``projection_status`` plus ``projection`` block as one value, or ``None``."""
+    if status not in ("pending", "done", "failed"):
+        return None
+    detail: dict[str, Any] = dict(cast("dict[str, Any]", block)) if isinstance(block, dict) else {}
+    known = {k: v for k, v in detail.items() if k in Projection.model_fields}
+    try:
+        return Projection.model_validate({**known, "status": status})
+    except ValidationError:
+        return Projection.model_validate({"status": status})
 
 
 class Entity(BaseModel):
@@ -66,19 +148,63 @@ class Entity(BaseModel):
 
     type: str
     id: str = ""
-    # Absent until written: a create validates before it has an address, and a
-    # composed-but-unwritten entity has no location. `None`, not `""` — one notion
-    # of absence per value (AGENTS.md §2), and `""` is a real (if useless) path.
-    uri: str | None = None
-    path: str | None = None  # vault-relative; RETURNED by a store, never supplied to one
-    version: str | None = None
-    frontmatter: Frontmatter = {}
+    parent: EntityURI | None = None  # where it is placed; None for a top-level entity
+    fields: Fields = Field(default_factory=dict)
     body: str = ""
+    meta: Meta | None = None  # None only before the entity is written
+    # Transitional (entity-is-fields-and-meta 6.4): the file location, until `locate`.
+    path: str | None = None
+
+    # Transitional: the stored mapping an entity was built from, so `frontmatter` can
+    # return it unchanged (comments and key order included) while readers move to
+    # `fields` and `meta`. Deleted with the compatibility properties.
+    _source: dict[str, Any] | None = PrivateAttr(default=None)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _from_frontmatter(cls, data: Any) -> Any:
+        """Transitional: accept the old ``frontmatter``/``uri``/``version`` keywords."""
+        if not isinstance(data, dict) or not ({"frontmatter", "uri", "version"} & data.keys()):
+            return data
+        data = dict(cast("dict[str, Any]", data))
+        fm = cast("Mapping[str, Any] | None", data.pop("frontmatter", None))
+        uri = cast("str | None", data.pop("uri", None))
+        version = cast("str | None", data.pop("version", None))
+        source: Mapping[str, Any] = fm if fm is not None else {}
+        if uri and not data.get("id"):
+            data["id"] = uri.rsplit("/", 1)[-1]
+        if fm is not None and "fields" not in data:
+            data["fields"] = {k: v for k, v in fm.items() if k not in SERVER_OWNED}
+        if version is not None and data.get("meta") is None:
+            type_, id_ = str(data.get("type", "")), str(data.get("id", ""))
+            data["meta"] = Meta(
+                uri=uri or str(EntityURI(type=type_, id=id_)),
+                version=version,
+                created=parse_timestamp(source.get("created")),
+                updated=parse_timestamp(source.get("updated")),
+                attachments=attachment_entries(source.get("attachments")),
+                projection=projection_of(source.get("projection_status"), source.get("projection")),
+            )
+        return data
+
+    def __init__(self, **data: Any) -> None:
+        source = data.get("frontmatter")
+        super().__init__(**data)
+        object.__setattr__(self, "_source", source)
+
+    @classmethod
+    def from_document(cls, type_: str, doc: Document, **fields: Any) -> Entity:
+        """Transitional: the parsed file plus its type. Replaced by ``files.parse``."""
+        return cls(type=type_, frontmatter=doc.frontmatter, body=doc.body, **fields)
+
+    def to_document(self) -> Document:
+        """Transitional: this entity as the parse-shaped document the write side takes."""
+        return Document(frontmatter=self.frontmatter, body=self.body)
 
     @property
     def title(self) -> str | None:
-        """The entity's title, read from frontmatter — never a second copy of it."""
-        value = self.frontmatter.get("title")
+        """The entity's title, read from its fields — never a second copy of it."""
+        value = self.fields.get("title")
         return None if value is None else str(value)
 
     @property
@@ -86,23 +212,58 @@ class Entity(BaseModel):
         """This entity's ``(type, id)`` address, canonical per ADR 0032."""
         return EntityURI(type=self.type, id=self.id)
 
-    @classmethod
-    def from_document(cls, type_: str, doc: Document, **fields: Any) -> Entity:
-        """The parsed file, plus the type the file itself could not tell you.
+    # --- transitional compatibility (deleted in entity-is-fields-and-meta 6.4) --------
 
-        Parsing markdown yields frontmatter and body; which TYPE they are is a question
-        only the path and the schemas can answer, which is why ``Document`` does not
-        carry one and this is a separate step.
-        """
-        return cls(type=type_, frontmatter=doc.frontmatter, body=doc.body, **fields)
+    @property
+    def uri(self) -> str | None:
+        return self.meta.uri if self.meta is not None else (str(self.ref) if self.id else None)
 
-    def to_document(self) -> Document:
-        """This entity as the parse-shaped document the write side takes.
+    @property
+    def version(self) -> str | None:
+        return self.meta.version if self.meta is not None else None
 
-        Safe because :data:`Frontmatter` preserved the map: a document built from an
-        entity that was read from a file still carries that file's comments.
-        """
-        return Document(frontmatter=self.frontmatter, body=self.body)
+    @property
+    def frontmatter(self) -> dict[str, Any]:
+        if self._source is not None:
+            return self._source
+        return {**self.fields, **server_owned_frontmatter(self)}
 
 
-__all__ = ["Entity", "Frontmatter"]
+def server_owned_frontmatter(entity: Entity) -> dict[str, Any]:
+    """The server-owned keys an entity's file carries, as the wire still shows them.
+
+    ``type`` always; ``created``/``updated`` when known; ``attachments`` when there are
+    any; ``projection_status`` and ``projection`` for a projecting entity.
+    """
+    out: dict[str, Any] = {"type": entity.type}
+    meta = entity.meta
+    if meta is None:
+        return out
+    if meta.created is not None:
+        out["created"] = format_timestamp(meta.created)
+    if meta.updated is not None:
+        out["updated"] = format_timestamp(meta.updated)
+    if meta.attachments:
+        out["attachments"] = [a.model_dump() for a in meta.attachments]
+    if meta.projection is not None:
+        out["projection_status"] = meta.projection.status
+        detail = meta.projection.model_dump(exclude={"status"}, exclude_defaults=True)
+        if detail:
+            out["projection"] = detail
+    return out
+
+
+__all__ = [
+    "SERVER_OWNED",
+    "AttachmentEntry",
+    "Entity",
+    "Fields",
+    "Frontmatter",
+    "Meta",
+    "Projection",
+    "attachment_entries",
+    "format_timestamp",
+    "parse_timestamp",
+    "projection_of",
+    "server_owned_frontmatter",
+]

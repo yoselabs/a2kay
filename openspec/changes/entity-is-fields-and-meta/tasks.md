@@ -2,9 +2,9 @@ Every step ends with `make check` green. Tests first in each group.
 
 ## 1. The model, alongside the old shape
 
-- [ ] 1.1 Tests: `Entity` has `type, id, parent, fields, body, meta`; `title` reads `fields["title"]`; `Meta`/`Projection` round-trip; an unparseable `created` becomes `None`; `SERVER_OWNED` names the eight keys (`parent` included) — `tests/core/test_entity.py` fails first
-- [ ] 1.2 `core/entity.py`: add `parent`, `fields`, `meta`, `Meta`, `Projection`, `AttachmentEntry` (moved from `services/files/attachments.py`), `SERVER_OWNED`; keep `path`/`uri`/`version`/`frontmatter` as temporary compatibility properties derived from the new attributes; `core.schema.SERVER_OWNED_KEYS` deleted, `validation` imports `SERVER_OWNED`; `make check` green
-- [ ] 1.3 `core/version.py`: version over `(mapping, body)`; test that it equals the `Document` version for the same content
+- [x] 1.1 Tests: `Entity` has `type, id, parent, fields, body, meta`; `title` reads `fields["title"]`; `Meta`/`Projection` round-trip; an unparseable `created` becomes `None`; `SERVER_OWNED` names the eight keys (`parent` included) — `tests/core/test_entity.py` fails first
+- [x] 1.2 `core/entity.py`: add `parent`, `fields`, `meta`, `Meta`, `Projection`, `AttachmentEntry` (moved from `services/files/attachments.py`), `SERVER_OWNED`; keep `path`/`uri`/`version`/`frontmatter` as temporary compatibility properties derived from the new attributes; `core.schema.SERVER_OWNED_KEYS` deleted, `validation` imports `SERVER_OWNED`; `make check` green
+- [x] 1.3 `core/version.py`: version over `(mapping, body)`; test that it equals the `Document` version for the same content
 
 ## 2. The file storage parses and renders the model
 

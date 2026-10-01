@@ -75,12 +75,6 @@ CheckName = Literal[
     "undeclared_field",
 ]
 
-#: Frontmatter keys the server writes and owns, so no kind declares them. Exempt from
-#: ``undeclared_field`` until they move under ``meta`` (entity-is-fields-and-meta).
-SERVER_OWNED_KEYS: frozenset[str] = frozenset(
-    {"type", "id", "created", "updated", "parent", "attachments", "projection", "projection_status"}
-)
-
 #: What a type's markdown body is FOR. a2kay's rows are markdown files —
 #: frontmatter is the typed row, the body a text column — and until a type says
 #: what that column means for it, nothing can be checked and no template can be

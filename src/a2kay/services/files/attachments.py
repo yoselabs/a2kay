@@ -34,10 +34,9 @@ import mimetypes
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, ConfigDict
-
 from a2kay.core import attachments as att
 from a2kay.core.attachments import WIRE_BYTES_LIMIT
+from a2kay.core.entity import AttachmentEntry
 from a2kay.core.typed_errors import AttachmentTooLargeError, NoAttachmentError, NotFoundError, ValidationError
 
 if TYPE_CHECKING:
@@ -91,27 +90,11 @@ def _media_type_allowed(media_type: str) -> bool:
     return media_type in _ALLOWED_MEDIA_TYPES or media_type.startswith(_ALLOWED_MEDIA_PREFIXES)
 
 
-class Attachment(BaseModel):
-    """One stored attachment, as the entity's frontmatter records it.
-
-    Declaration order is the key order written to frontmatter. ``sha256`` is ``None`` only
-    for an entry written before hashes were recorded.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    name: str
-    media_type: str
-    size: int
-    sha256: str | None = None
-    role: str
-
-
 def _entries(existing: Sequence[Any] | None) -> list[dict[str, Any]]:
     return [dict(e) for e in (existing or []) if isinstance(e, dict)]
 
 
-def prepare(existing: Sequence[Any] | None, *, data: bytes, name: str, media_type: str | None, role: str) -> Attachment:
+def prepare(existing: Sequence[Any] | None, *, data: bytes, name: str, media_type: str | None, role: str) -> AttachmentEntry:
     """Check an attachment against every rule and describe it; write nothing.
 
     The one place the rules live, so every entity store refuses the same input for the
@@ -136,7 +119,7 @@ def prepare(existing: Sequence[Any] | None, *, data: bytes, name: str, media_typ
     if att.is_text_name(clean) and att.looks_binary(data):
         msg = f"attachment_binary_as_text: {clean!r} has a text extension but holds binary bytes; attach it under a binary extension"
         raise ValidationError(msg, details={"reason": "attachment_binary_as_text"})
-    return Attachment(name=clean, media_type=resolved, size=len(data), sha256=hashlib.sha256(data).hexdigest(), role=role)
+    return AttachmentEntry(name=clean, media_type=resolved, size=len(data), sha256=hashlib.sha256(data).hexdigest(), role=role)
 
 
 def recorded(existing: Sequence[Any] | None, name: str) -> dict[str, Any] | None:
@@ -144,7 +127,7 @@ def recorded(existing: Sequence[Any] | None, name: str) -> dict[str, Any] | None
     return next((e for e in _entries(existing) if str(e.get("name") or "") == name), None)
 
 
-def record(existing: Sequence[Any] | None, entry: Attachment) -> list[dict[str, Any]]:
+def record(existing: Sequence[Any] | None, entry: AttachmentEntry) -> list[dict[str, Any]]:
     """The entity's new ``attachments`` list, with ``entry`` upserted by name.
 
     Upsert, never append. Appending blindly poisons the entity: a second entry under
@@ -226,7 +209,7 @@ class AttachmentStore:
         """
         return att.attachments_dir(entity_path)
 
-    def store(self, entity_path: Path, entry: Attachment, data: bytes) -> bool:
+    def store(self, entity_path: Path, entry: AttachmentEntry, data: bytes) -> bool:
         """Write the bytes of an entry :func:`prepare` returned, under the entity's attachments folder.
 
         Returns False, writing nothing, when the file there already holds these bytes. The
@@ -328,4 +311,4 @@ class AttachmentStore:
         return bin_path.read_bytes()
 
 
-__all__ = ["_MAX_ATTACHMENT_BYTES", "Attachment", "AttachmentStore", "choose", "prepare", "record", "recorded"]
+__all__ = ["_MAX_ATTACHMENT_BYTES", "AttachmentEntry", "AttachmentStore", "choose", "prepare", "record", "recorded"]

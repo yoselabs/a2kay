@@ -43,9 +43,9 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from contextlib import AbstractAsyncContextManager
 
+    from a2kay.core.entity import AttachmentEntry
     from a2kay.core.schema import EntityType
     from a2kay.core.uri import EntityURI
-    from a2kay.services.files.attachments import Attachment
 
 
 def item_keys(schema: EntityType) -> dict[str, str]:
@@ -158,7 +158,7 @@ class EntityStore(Protocol):
         name: str | None = None,
         media_type: str | None = None,
         role: str = "supporting",
-    ) -> Attachment: ...
+    ) -> AttachmentEntry: ...
 
     def read_attachment(self, ref: EntityURI, name: str | None) -> AttachmentBytes: ...
 

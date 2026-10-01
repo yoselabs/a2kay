@@ -26,9 +26,8 @@ from jsonschema import Draft202012Validator
 from ruamel.yaml import YAML
 
 from a2kay.core import frontmatter_io
-from a2kay.core.entity import Entity
+from a2kay.core.entity import SERVER_OWNED, Entity
 from a2kay.core.field_schema import field_schema, format_checker
-from a2kay.core.schema import SERVER_OWNED_KEYS
 from a2kay.core.uri import URIError
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.vault_placement import infer_shape
@@ -375,7 +374,7 @@ def _check_undeclared_fields(schema: EntityType, frontmatter: dict[str, Any]) ->
     """
     # `base` is read here too, not only merged by the store: a schema built by hand
     # (a test, a register payload) has not been through `OntologyStore.load`.
-    known = {f.name for f in (*schema.fields, *base_fields())} | SERVER_OWNED_KEYS | set(schema.children)
+    known = {f.name for f in (*schema.fields, *base_fields())} | SERVER_OWNED | set(schema.children)
     return [
         ("undeclared_field", f"{key}: {schema.name} declares no such field — put free-form data under `extra`")
         for key in frontmatter

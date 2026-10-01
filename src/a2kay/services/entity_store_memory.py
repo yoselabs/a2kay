@@ -44,9 +44,9 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Mapping, Sequence
     from contextlib import AbstractAsyncContextManager
 
+    from a2kay.core.entity import AttachmentEntry
     from a2kay.core.schema import EntityType
     from a2kay.core.uri import EntityURI
-    from a2kay.services.files.attachments import Attachment
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.services.validation import ValidationService
 
@@ -254,7 +254,7 @@ class MemoryEntityStore:
         name: str | None = None,
         media_type: str | None = None,
         role: str = "supporting",
-    ) -> Attachment:
+    ) -> AttachmentEntry:
         held = self._require(ref)
         if data is None or name is None:
             msg = "the in-memory store takes bytes directly: pass data and name"
