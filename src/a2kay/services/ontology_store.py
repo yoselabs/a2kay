@@ -15,10 +15,11 @@ file_pattern), collisions raise; never silently win.
 
 from __future__ import annotations
 
+import functools
 import io
 from importlib.resources import files
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from atomic_io import atomic_write_text
 from pydantic import ValidationError
@@ -27,7 +28,7 @@ from ruamel.yaml.error import YAMLError
 from yaml_merge import merge_into
 
 from a2kay.core.meta_schema import validate_type_definition
-from a2kay.core.schema import EntityType, InlineKind, expand_inline_fields
+from a2kay.core.schema import EntityType, FieldSpec, InlineKind, expand_inline_fields, inherit_fields
 from a2kay.core.typed_errors import (
     FilePatternCollisionError,
     TemplateMissingError,
@@ -71,6 +72,17 @@ CORE_KINDS: frozenset[str] = frozenset({"ask", "profile"})
 
 def _core_ontology_dir() -> Path:
     return Path(str(files("a2kay.bootstrap"))) / "core" / "ontology"
+
+
+@functools.cache
+def base_fields() -> tuple[FieldSpec, ...]:
+    """The fields every kind inherits, from the core ``base`` definition (strict-kind-fields).
+
+    Read from the package, not the vault: ``base`` is not a kind, so it is neither
+    installed nor overridden as one. A kind overrides one field by declaring it.
+    """
+    raw = cast("dict[str, list[object]]", _YAML.load((_core_ontology_dir().parent / "base.yml").read_text(encoding="utf-8")))
+    return tuple(FieldSpec.model_validate(f) for f in raw.get("fields") or ())
 
 
 def _core_templates_dir() -> Path:
@@ -148,10 +160,11 @@ class OntologyStore:
         for path in sorted(_core_ontology_dir().glob("*.yml")):
             if path.stem not in schemas and path.stem not in inline:
                 self._load_file(path, schemas, inline, findings)
+        base = base_fields()
         for name, schema in list(schemas.items()):
             expanded, missing = expand_inline_fields(schema, inline)
             findings.extend(f"{name}:unknown_inline_kind:{kind}" for kind in missing)
-            schemas[name] = expanded
+            schemas[name] = inherit_fields(expanded, base)
         self._schemas, self._inline, self._load_findings = schemas, inline, findings
 
     def _load_file(self, path: Path, schemas: dict[str, EntityType], inline: dict[str, InlineKind], findings: list[str]) -> None:
@@ -225,6 +238,7 @@ class OntologyStore:
         if missing:
             msg = f"unknown_inline_kind: {schema.name} has a field of inline kind {missing[0]!r}, which is not defined"
             raise A2KayValidationError(msg, details={"reason": "unknown_inline_kind", "type": schema.name, "inline_kind": missing[0]})
+        schema = inherit_fields(schema, base_fields())
         self._check_file_pattern_unique(schema)
         self._check_template_exists(schema)
         self._schemas[schema.name] = schema

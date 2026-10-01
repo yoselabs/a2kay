@@ -107,12 +107,12 @@ def test_read_missing_is_not_found(tmp_path: Path) -> None:
 
 def test_update_preserves_untouched_keys(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
-    run(router.create(type_="project", id_="1", slug="p", frontmatter={"title": "X", "status": "open", "owner": "Robin"}))
+    run(router.create(type_="project", id_="1", slug="p", frontmatter={"title": "X", "status": "open", "extra": {"owner": "Robin"}}))
     run(router.update(type_="project", id_="1", version=latest(router, "project", "1"), frontmatter={"status": "closed"}))
     out = run(router.read(type_="project", id_="1"))
     assert out.frontmatter["status"] == "closed"
     assert out.frontmatter["title"] == "X"
-    assert out.frontmatter["owner"] == "Robin"
+    assert out.frontmatter["extra"]["owner"] == "Robin"
 
 
 def test_update_with_matching_if_version_succeeds(tmp_path: Path) -> None:

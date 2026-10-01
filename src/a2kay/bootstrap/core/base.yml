@@ -1,0 +1,21 @@
+# Fields every kind inherits (strict-kind-fields): the ones the engine reads on every
+# entity, and `extra`. Not a kind: no entity has type `base`. A kind may declare a
+# field of the same name to override one of these (`title: required: true`).
+name: base
+fields:
+  # The entity's display name; the graph node's title.
+  - name: title
+    type: string
+    required: false
+  # Identity resolution inputs (kernel-identity): other names a link may use.
+  - name: aliases
+    type: list[string]
+    required: false
+  - name: legal_name
+    type: string
+    required: false
+  # Free-form data a kind has no field for: migration provenance, per-entity rows.
+  # Any key may go here; nothing inside becomes an edge.
+  - name: extra
+    type: object
+    required: false

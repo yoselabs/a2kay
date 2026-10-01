@@ -137,10 +137,10 @@ def test_validate_vault_aggregates_summary() -> None:
     entities = [
         Entity(type="project", frontmatter={"id": "p1"}),  # missing title → 1 block
         Entity(type="project", frontmatter={"id": "p2", "title": "ok"}),
-        Entity(type="project", frontmatter={"id": "p3", "title": "ok", "tags": "not-a-list"}),
+        Entity(type="project", frontmatter={"id": "p3", "title": "ok", "tags": "not-a-list"}),  # tags undeclared → 1 block
     ]
     report = svc.validate_vault(entities)
-    assert report.summary == {"required_field": 1}
+    assert report.summary == {"required_field": 1, "undeclared_field": 1}
     assert "kay://entity/project/p1" in report.by_entity
     assert "kay://entity/project/p2" not in report.by_entity
 

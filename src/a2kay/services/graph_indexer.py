@@ -338,12 +338,12 @@ def link_scopes(schemas: Mapping[str, EntityType]) -> dict[tuple[str, str], froz
             if rel.type_ is not None:
                 scopes[schema.name, rel.name] = frozenset({rel.type_})
         for spec in schema.fields:
-            if spec.link_target not in (None, "any"):
-                scopes[schema.name, spec.name] = frozenset({cast("str", spec.link_target)})
+            if spec.link_kinds is not None:
+                scopes[schema.name, spec.name] = spec.link_kinds
             if spec.node_kind is not None:
                 for sub in spec.fields or ():
-                    if sub.link_target not in (None, "any"):
-                        scopes[spec.node_kind, sub.name] = frozenset({cast("str", sub.link_target)})
+                    if sub.link_kinds is not None:
+                        scopes[spec.node_kind, sub.name] = sub.link_kinds
     return scopes
 
 
@@ -418,8 +418,8 @@ def _index_edges_for(
         if value is None:
             continue
         spec = fields.get(field_name)
-        if spec is not None and spec.node_kind is not None:
-            continue  # its items are nodes, indexed above
+        if spec is not None and (spec.node_kind is not None or spec.inherited):
+            continue  # items are nodes, indexed above; `extra` is free-form data, never an edge
         if spec is not None and spec.link_target is not None:
             for ref_text in _coerce_ref_strings(value):
                 emit_link(store, uri, field_name, ref_text)

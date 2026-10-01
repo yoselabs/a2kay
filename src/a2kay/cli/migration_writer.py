@@ -4,13 +4,14 @@ The expensive AI-prep half is already frozen in the manifest; this half is cheap
 replayable. Idempotency comes from two levers: **upsert keyed by ``source_path``** (a
 provenance index resolves an entry to an existing entity → update in place, never a
 duplicate) and **skip by ``source_hash``** (an entry whose hash already matches the
-target is not rewritten). Every written entity carries ``source_path`` + ``source_hash``
-provenance. Relations wire in a second pass, after all nodes exist, so forward
+target is not rewritten). Every written entity carries ``extra.k_source`` +
+``extra.source_hash`` provenance. Relations wire in a second pass, after all nodes exist, so forward
 references resolve. See ``docs/design/k-migration-readiness.md`` §3.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -21,10 +22,9 @@ from a2kay.services.entity_store import item_keys
 from a2kay.services.migration.provenance import build_index
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
     from pathlib import Path
 
-    from a2kay.core.schema import EntityType
+    from a2kay.core.schema import EntityType, FieldSpec
     from a2kay.routers.entity import EntityRouter
     from a2kay.services.migration.manifest import Entry, Manifest
 
@@ -43,14 +43,24 @@ class WriteReport:
 def _entity_frontmatter(entry: Entry) -> dict[str, Any]:
     """The entry's frontmatter (minus the create-only ``slug``) plus provenance.
 
-    Stamps ``k_source``, the name the vault and migration-runbook D10 use. It wrote
-    ``source_path`` until 2026-09-19 — a spelling no vault entity carried, which is
-    what left :func:`build_index` blind to 229 already-migrated entities.
+    Stamps ``k_source`` (the name migration-runbook D10 uses) and ``source_hash`` under
+    ``extra``: provenance is migration data no kind declares (strict-kind-fields), and
+    nothing reads it for meaning. Both were top-level keys until 2026-10-01.
     """
     fm = {k: v for k, v in entry.frontmatter.items() if k != "slug"}
-    fm["k_source"] = entry.source_path
-    fm["source_hash"] = entry.source_hash
+    extra = dict(fm.get("extra") or {})
+    extra["k_source"] = entry.source_path
+    extra["source_hash"] = entry.source_hash
+    fm["extra"] = extra
     return fm
+
+
+def stamped(frontmatter: Mapping[str, Any], key: str) -> Any:
+    """A provenance value: under ``extra`` now, top-level on entities written before."""
+    extra = frontmatter.get("extra")
+    if isinstance(extra, Mapping) and extra.get(key) is not None:
+        return extra[key]
+    return frontmatter.get(key)
 
 
 def _replacing_lists(current: Mapping[str, Any], fm: dict[str, Any], schema: EntityType | None) -> dict[str, Any]:
@@ -140,7 +150,7 @@ async def write_manifest(
             resolved[entry.source_path] = existing
             parsed = uri.parse(existing)
             current = await entity_router.read(type_=parsed.type, id_=parsed.id)
-            if current.frontmatter.get("source_hash") == entry.source_hash:
+            if stamped(current.frontmatter, "source_hash") == entry.source_hash:
                 report.skipped.append(entry.source_path)
                 continue
             report.updated.append(entry.source_path)
@@ -171,7 +181,7 @@ async def write_manifest(
             needs_relations.append(entry)
 
     if not dry_run:
-        await _wire_relations(needs_relations, resolved, index, entity_router)
+        await _wire_relations(needs_relations, resolved, index, entity_router, schemas)
     return report
 
 
@@ -180,9 +190,12 @@ async def _wire_relations(
     resolved: dict[str, str | None],
     index: dict[str, list[str]],
     entity_router: EntityRouter,
+    schemas: Mapping[str, EntityType],
 ) -> None:
-    """Second pass: resolve each entry's relation targets (by source_path) to uris and
-    write them onto the entity. Runs after all nodes exist so forward refs resolve."""
+    """Second pass: resolve each entry's relation targets (by source_path) and write
+    them onto the entity as ``[[type/id]]`` links. Runs after all nodes exist so
+    forward refs resolve. A relation is a link field of the kind; its declared type
+    decides one link or a list."""
     for entry in entries:
         self_uri = resolved.get(entry.source_path)
         if not self_uri:
@@ -193,8 +206,10 @@ async def _wire_relations(
             target = resolved.get(rel["target"]) or _one_entity_for(str(rel["target"]), index)
             if target is None:
                 continue
-            rel_fm.setdefault(rel["name"], []).append(target)
-        collapsed = {name: (uris[0] if len(uris) == 1 else uris) for name, uris in rel_fm.items()}
+            target_ref = uri.parse(target)
+            rel_fm.setdefault(rel["name"], []).append(f"[[{target_ref.type}/{target_ref.id}]]")
+        fields: dict[str, FieldSpec] = {f.name: f for f in schemas[parsed.type].fields} if parsed.type in schemas else {}
+        collapsed = {name: (links if name in fields and fields[name].is_list else links[0]) for name, links in rel_fm.items()}
         if collapsed:
             current = await entity_router.read(type_=parsed.type, id_=parsed.id)
             await entity_router.update(type_=parsed.type, id_=parsed.id, version=current.version, frontmatter=collapsed)

@@ -81,7 +81,7 @@ def test_load_baseline_absent_returns_empty(tmp_path: Path) -> None:
 def _write_note(vault: Path, rel: str, *, title: str | None) -> None:
     fm = "" if title is None else f"title: {title}\n"
     (vault / rel).parent.mkdir(parents=True, exist_ok=True)
-    (vault / rel).write_text(f"---\nkind: note\n{fm}---\nbody\n", encoding="utf-8")
+    (vault / rel).write_text(f"---\ntype: note\n{fm}---\nbody\n", encoding="utf-8")
 
 
 def test_gate_returns_only_new_block_violations(tmp_path: Path) -> None:
@@ -142,6 +142,6 @@ def test_gate_corrupt_frontmatter_is_block(tmp_path: Path) -> None:
     vault = tmp_path / "vault"
     p = vault / "Notes" / "corrupt.md"
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text("---\nkind: note\nunclosed: [1, 2\n", encoding="utf-8")  # no closing fence
+    p.write_text("---\ntype: note\nunclosed: [1, 2\n", encoding="utf-8")  # no closing fence
     svc = _svc(baseline_path=vault / ".a2kay" / "validation-baseline.yml")
     assert svc.gate(["Notes/corrupt.md"], vault_root=vault) == [GateViolation(path="Notes/corrupt.md", check="frontmatter_parse")]

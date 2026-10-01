@@ -74,7 +74,14 @@ CheckName = Literal[
     "link_format",
     "link_target",
     "not_an_option",
+    "undeclared_field",
 ]
+
+#: Frontmatter keys the server writes and owns, so no kind declares them. Exempt from
+#: ``undeclared_field`` until they move under ``meta`` (entity-is-fields-and-meta).
+SERVER_OWNED_KEYS: frozenset[str] = frozenset(
+    {"type", "id", "created", "updated", "parent", "attachments", "projection", "projection_status"}
+)
 
 #: What a type's markdown body is FOR. a2kay's rows are markdown files —
 #: frontmatter is the typed row, the body a text column — and until a type says
@@ -115,6 +122,9 @@ class FieldSpec(_Spec):
     # The inline kind's ``key`` (ADR 0038): the item field that titles each item and,
     # without an ``id``, gives it its identity. In memory only, set with ``fields``.
     item_key: str | None = Field(default=None, exclude=True)
+    # Inherited from the core ``base`` definition rather than declared by the kind. In
+    # memory only: the kind's file never carries it.
+    inherited: bool = Field(default=False, exclude=True)
 
     @property
     def _parsed(self) -> FieldType | None:
@@ -127,9 +137,17 @@ class FieldSpec(_Spec):
 
     @property
     def link_target(self) -> str | None:
-        """The kind a link field points at (``"any"`` for every kind), else ``None``."""
+        """The kinds a link field points at as written (``company|person``, ``any``), else ``None``."""
         parsed = self._parsed
         return parsed.link_target if parsed is not None else None
+
+    @property
+    def link_kinds(self) -> frozenset[str] | None:
+        """The kinds a link may reach; ``None`` for ``any`` and for a field that is not a link."""
+        target = self.link_target
+        if target is None or target == "any":
+            return None
+        return frozenset(target.split("|"))
 
     @property
     def node_kind(self) -> str | None:
@@ -261,8 +279,11 @@ class EntityType(_Spec):
 
     @model_serializer(mode="wrap")
     def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        """The file: empties dropped (see :class:`_Spec`)."""
-        written: dict[str, Any] = prune_dict(handler(self))
+        """The file: empties dropped (see :class:`_Spec`), inherited fields left to ``base``."""
+        dumped: dict[str, Any] = handler(self)
+        if isinstance(dumped.get("fields"), list):
+            dumped["fields"] = [d for d, f in zip(dumped["fields"], self.fields, strict=True) if not f.inherited]
+        written: dict[str, Any] = prune_dict(dumped)
         return written
 
     @model_validator(mode="after")
@@ -393,6 +414,13 @@ def expand_inline_fields(schema: EntityType, inline_kinds: Mapping[str, InlineKi
             continue
         fields.append(f.model_copy(update={"fields": inline.fields, "item_key": inline.key}))
     return schema.model_copy(update={"fields": tuple(fields)}), missing
+
+
+def inherit_fields(schema: EntityType, base: Iterable[FieldSpec]) -> EntityType:
+    """``schema`` with every ``base`` field it does not declare itself, marked inherited."""
+    own = {f.name for f in schema.fields}
+    inherited = tuple(f.model_copy(update={"inherited": True}) for f in base if f.name not in own)
+    return schema.model_copy(update={"fields": (*schema.fields, *inherited)}) if inherited else schema
 
 
 def valid_parents(child_type: str, schemas: Iterable[EntityType]) -> list[str]:

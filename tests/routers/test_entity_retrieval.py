@@ -126,14 +126,10 @@ def test_fetch_resource_over_ceiling_refused(tmp_path: Path) -> None:
 
 
 def test_fetch_resource_escaping_uri_refused(tmp_path: Path) -> None:
-    router, _ = _setup(tmp_path)
+    router, layout = _setup(tmp_path)
     run(router.create(type_="project", id_="101", slug="call", frontmatter={"title": "Call"}))
     # A hostile legacy `attachment` ref escaping the vault must be refused BEFORE any read.
-    run(
-        router.update(
-            type_="project", id_="101", version=latest(router, "project", "101"), frontmatter={"attachment": "../../../../etc/passwd"}
-        )
-    )
+    _hand_edit(layout.vault_root, router, "101", "attachment: ../../../../etc/passwd")
     with pytest.raises(ValidationError) as exc:
         run(router.fetch_resource(uri="kay://attachment/project/101/passwd"))
     # Either a bad-name/out-of-bounds refusal — never a leak.
@@ -145,3 +141,9 @@ def test_fetch_resource_bad_scheme_refused(tmp_path: Path) -> None:
     with pytest.raises(ValidationError) as exc:
         run(router.fetch_resource(uri="kay://entity/project/101"))
     assert exc.value.details["reason"] == "invalid_resource_uri"
+
+
+def _hand_edit(vault: Path, router: EntityRouter, id_: str, line: str) -> None:
+    """Add a frontmatter line the way an import or a hand edit would — past the write path."""
+    path = vault / run(router.read(type_="project", id_=id_)).path
+    path.write_text(path.read_text(encoding="utf-8").replace("---\n", f"---\n{line}\n", 1), encoding="utf-8")

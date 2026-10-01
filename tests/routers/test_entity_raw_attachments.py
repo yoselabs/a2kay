@@ -243,14 +243,10 @@ def test_download_no_attachment_fails(tmp_path: Path) -> None:
 
 
 def test_download_out_of_bounds_reference_refused(tmp_path: Path) -> None:
-    router, _layout = _setup(tmp_path)
+    router, layout = _setup(tmp_path)
     run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
     # Craft a hostile legacy `attachment` frontmatter reference (imported/out-of-band).
-    run(
-        router.update(
-            type_="project", id_="136", version=latest(router, "project", "136"), frontmatter={"attachment": "../../../../etc/passwd"}
-        )
-    )
+    _hand_edit(layout.vault_root, router, "136", "attachment: ../../../../etc/passwd")
     with pytest.raises(ValidationError) as exc:
         run(router.download(type_="project", id_="136"))
     assert exc.value.details["reason"] == "attachment_out_of_bounds"
@@ -350,3 +346,9 @@ def test_store_cap_and_wire_ceiling_stay_distinct() -> None:
 def _read_fm(router: EntityRouter, type_: str, id_: str) -> dict:
     read = run(router.read(type_=type_, id_=id_))
     return read.frontmatter
+
+
+def _hand_edit(vault: Path, router: EntityRouter, id_: str, line: str) -> None:
+    """Add a frontmatter line the way an import or a hand edit would — past the write path."""
+    path = vault / run(router.read(type_="project", id_=id_)).path
+    path.write_text(path.read_text(encoding="utf-8").replace("---\n", f"---\n{line}\n", 1), encoding="utf-8")

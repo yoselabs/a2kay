@@ -1,0 +1,104 @@
+"""A key the kind does not declare is refused; free-form data goes under `extra` (strict-kind-fields).
+
+An agent could write any frontmatter key and nothing objected, so a key the ontology
+does not support looked like data. Every kind now inherits one field from the core
+`base` definition, `extra: object`, and every other key must be declared.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import pytest
+
+from a2kay.core.entity import Entity
+from a2kay.core.typed_errors import ValidationError
+from a2kay.routers.entity import EntityRouter
+from a2kay.routers.graph import GraphRouter
+from a2kay.services.graph_indexer import index_vault
+from a2kay.services.ontology_store import OntologyStore
+from a2kay.services.validation import ValidationService
+from tests._helpers import run
+from tests.conftest import build_vault
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from tests.conftest import Vault
+
+
+def _entity(v: Vault) -> EntityRouter:
+    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
+    return EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
+
+
+def test_an_unknown_key_is_refused_on_write(tmp_path: Path) -> None:
+    entity = _entity(build_vault(tmp_path, pack="kernel"))
+
+    with pytest.raises(ValidationError, match="undeclared_field") as exc:
+        run(entity.create(type_="project", slug="acme", frontmatter={"title": "Acme", "mood": "cautious"}))
+
+    assert "mood" in str(exc.value.details)
+    assert "extra" in str(exc.value.details)
+
+
+def test_a_key_under_extra_is_accepted_and_never_an_edge(tmp_path: Path) -> None:
+    v = build_vault(tmp_path, pack="kernel")
+    entity = _entity(v)
+
+    created = run(
+        entity.create(type_="project", slug="acme", frontmatter={"title": "Acme", "extra": {"mood": "cautious", "seen": "[[note/x]]"}})
+    )
+
+    assert run(entity.read(type_="project", id_="acme")).frontmatter["extra"]["mood"] == "cautious"
+    assert v.graph.outgoing(created.uri) == []
+
+
+def test_every_kind_inherits_extra_and_base_is_not_a_kind(tmp_path: Path) -> None:
+    v = build_vault(tmp_path, pack="kernel")
+
+    assert all("extra" in {f.name for f in s.fields} for s in v.ontology.schemas.values())
+    assert "base" not in v.ontology.names()
+
+
+def test_the_inherited_field_is_not_written_into_the_kind(tmp_path: Path) -> None:
+    v = build_vault(tmp_path, pack="kernel")
+    v.ontology.upsert(v.ontology.get("note"))
+
+    assert "extra" not in (v.layout.ontology_dir / "note.yml").read_text(encoding="utf-8")
+
+
+def test_a_server_owned_key_is_not_reported(tmp_path: Path) -> None:
+    v = build_vault(tmp_path, pack="kernel")
+    svc = ValidationService(schemas=v.ontology)
+
+    result = svc.validate_entity(
+        Entity(type="note", frontmatter={"type": "note", "id": "x", "title": "X", "created": "2026-10-01", "updated": "2026-10-01"})
+    )
+
+    assert [f for f in (*result.warnings, *result.errors) if f.check == "undeclared_field"] == []
+
+
+def test_the_doctor_reports_a_file_on_disk(tmp_path: Path) -> None:
+    v = build_vault(tmp_path, pack="kernel")
+    root = v.layout.vault_root
+    (root / "Notes").mkdir()
+    (root / "Notes/idea.md").write_text("---\ntype: note\ntitle: Idea\nof: something\n---\nbody\n", encoding="utf-8")
+    index_vault(root, v.ontology.schemas, v.graph)
+    router = GraphRouter(graph=v.graph, validation=ValidationService(schemas=v.ontology, ref_resolver=v.graph), vault=root)
+
+    (finding,) = [f for f in run(router.doctor()).schema_findings if f.check == "undeclared_field"]
+
+    assert "of" in finding.reason
+    assert finding.severity == "block"
+
+
+def test_a_kind_may_override_an_inherited_field(tmp_path: Path) -> None:
+    (tmp_path / "note.yml").write_text(
+        "name: note\nfile_pattern: Notes/{slug}.md\nwhen_to_use: A note.\nfields:\n  - name: extra\n    type: string\n", encoding="utf-8"
+    )
+    store = OntologyStore(dir_=tmp_path)
+    store.load()
+
+    (extra,) = [f for f in store.get("note").fields if f.name == "extra"]
+    assert extra.type == "string"

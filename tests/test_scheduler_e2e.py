@@ -44,7 +44,8 @@ _SCHEDULED_JOB = (
     "\n"
     "def run(ctx):\n"
     '    ctx.create(type_="project", id_="778", slug="scheduled-proof", frontmatter={"title": "Scheduled Proof"})\n'
-    '    ctx.update(type_="project", id_="778", version=ctx.read(type_="project", id_="778").version, frontmatter={"scheduled": True})\n'
+    '    version = ctx.read(type_="project", id_="778").version\n'
+    '    ctx.update(type_="project", id_="778", version=version, frontmatter={"extra": {"scheduled": True}})\n'
     '    return {"id": "778"}\n'
 )
 
@@ -79,7 +80,7 @@ def test_scheduler_fires_a_due_job_through_the_spoke_into_the_core(tmp_path: Pat
 
             # The parent — same single-writer store — sees the job's writes.
             read = await components.entity_router.read(type_="project", id_="778")
-            assert read.frontmatter["scheduled"] is True
+            assert read.frontmatter["extra"]["scheduled"] is True
 
     asyncio.run(scenario())
 

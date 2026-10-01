@@ -31,7 +31,7 @@ def run(ctx: JobCtx) -> dict[str, Any]:
     fetched = ctx.read(type_=type_, id_=id_)
 
     # Write again: stamp a field, proving repeated writes serialize through the core.
-    updated = ctx.update(type_=type_, id_=id_, version=fetched.version, frontmatter={"proven": True})
+    updated = ctx.update(type_=type_, id_=id_, version=fetched.version, frontmatter={"extra": {"proven": True}})
 
     return {
         "uri": created.uri,

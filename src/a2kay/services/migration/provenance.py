@@ -15,6 +15,7 @@ is the name, and the writer stamps only that.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from lean_wire import is_empty
@@ -22,7 +23,6 @@ from lean_wire import is_empty
 from a2kay.services.files.walk import iter_entities
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
     from pathlib import Path
 
     from a2kay.core.schema import EntityType
@@ -46,9 +46,13 @@ def build_index(vault: Path, schemas: Mapping[str, EntityType]) -> dict[str, lis
     """
     index: dict[str, list[str]] = {}
     for entity in iter_entities(vault, schemas):
-        source = entity.frontmatter.get("k_source")
+        fm = entity.frontmatter
+        extra = fm.get("extra")
+        source = extra.get("k_source") if isinstance(extra, Mapping) else None
         if is_empty(source):
-            source = entity.frontmatter.get("source_path")  # legacy spelling, read-only
+            source = fm.get("k_source")  # top-level until 2026-10-01, read-only
+        if is_empty(source):
+            source = fm.get("source_path")  # legacy spelling, read-only
         if is_empty(source) or entity.uri is None:
             continue
         index.setdefault(str(source), []).append(entity.uri)

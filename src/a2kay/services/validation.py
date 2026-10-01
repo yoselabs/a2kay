@@ -29,11 +29,13 @@ from ruamel.yaml import YAML
 from a2kay.core import frontmatter_io
 from a2kay.core.entity import Entity
 from a2kay.core.field_schema import field_schema, format_checker
+from a2kay.core.schema import SERVER_OWNED_KEYS
 from a2kay.core.uri import URIError
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.vault_placement import infer_shape
 from a2kay.services.files.identity import type_of
 from a2kay.services.files.walk import iter_indexable
+from a2kay.services.ontology_store import base_fields
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -102,6 +104,9 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     # A field limited to another field's values (an ask's answer to its options) holds
     # something else: the write is answering a question that was not asked. Block.
     "not_an_option": "block",
+    # A key the kind does not declare looks like data the ontology supports, and is not
+    # (strict-kind-fields). Free-form data has a declared home: `extra`. Block.
+    "undeclared_field": "block",
 }
 ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
 
@@ -381,6 +386,22 @@ def _check_relation_as_field(
     ]
 
 
+def _check_undeclared_fields(schema: EntityType, frontmatter: dict[str, Any]) -> list[tuple[CheckName, str]]:
+    """A key that is no field of the kind and no key the server owns (strict-kind-fields).
+
+    A link relation still declared the old way names a key too (a reader accepts every
+    spelling); a key named after a child relation is ``relation_as_field``'s finding.
+    """
+    # `base` is read here too, not only merged by the store: a schema built by hand
+    # (a test, a register payload) has not been through `OntologyStore.load`.
+    known = {f.name for f in (*schema.fields, *base_fields())} | SERVER_OWNED_KEYS | set(schema.relation_names())
+    return [
+        ("undeclared_field", f"{key}: {schema.name} declares no such field — put free-form data under `extra`")
+        for key in frontmatter
+        if key not in known
+    ]
+
+
 def _normalize_for_jsonschema(value: Any) -> Any:
     """Coerce YAML-typed scalars to their on-disk JSON shape before field validation.
 
@@ -475,7 +496,8 @@ def _check_links(schema: EntityType, frontmatter: Mapping[str, Any], resolver: R
         if link is None:
             out.append(("link_format", f"{where}:write [[{value.strip()}]] — a link field holds wikilinks"))
             continue
-        if resolver is None or spec.link_target in (None, "any"):
+        kinds = spec.link_kinds
+        if resolver is None or kinds is None:
             continue
         uri, _ = resolver.resolve(link.anchor, schema.name)
         if uri is None:
@@ -484,8 +506,9 @@ def _check_links(schema: EntityType, frontmatter: Mapping[str, Any], resolver: R
             target_kind = parse_uri(uri).type
         except URIError:
             continue
-        if target_kind != spec.link_target:
-            out.append(("link_target", f"{where}:takes a {spec.link_target}, got a {target_kind} ({value})"))
+        if target_kind not in kinds:
+            takes = " or ".join(sorted(kinds))
+            out.append(("link_target", f"{where}:takes a {takes}, got a {target_kind} ({value})"))
     return out
 
 
@@ -693,6 +716,7 @@ class ValidationService:
             *_check_links(schema, frontmatter, self._ref_resolver),
             *_check_body_policy(schema, body),
             *_check_one_of(schema, frontmatter),
+            *_check_undeclared_fields(schema, frontmatter),
         ]
         for check, reason in findings:
             if _severity_for(check, schema) == "block":

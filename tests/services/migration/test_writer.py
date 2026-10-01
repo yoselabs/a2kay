@@ -8,6 +8,7 @@ import pytest
 
 from a2kay.cli.migration_writer import write_manifest
 from a2kay.core import frontmatter_io
+from a2kay.core.schema import FieldSpec
 from a2kay.services.migration.manifest import Entry, Manifest, source_hash
 from tests._helpers import run
 from tests._vault import init_and_build
@@ -70,10 +71,11 @@ def test_provenance_is_stamped(tmp_path: Path) -> None:
     e = _note_entry("a")
     run(write_manifest(_manifest(tmp_path, [e]), c.entity_router, c.layout.vault_root, c.ontology.schemas))
     doc = frontmatter_io.read(c.layout.vault_root / "Notes" / "a.md")
-    # `k_source` is the vault's name for this (migration-runbook D10). It was
-    # stamped `source_path` until 2026-09-19, which no vault entity carried.
-    assert doc.frontmatter["k_source"] == e.source_path
-    assert doc.frontmatter["source_hash"] == e.source_hash
+    # `k_source` is the vault's name for this (migration-runbook D10), kept under `extra`:
+    # provenance no kind declares (strict-kind-fields). Top-level until 2026-10-01.
+    assert doc.frontmatter["extra"]["k_source"] == e.source_path
+    assert doc.frontmatter["extra"]["source_hash"] == e.source_hash
+    assert "k_source" not in doc.frontmatter
     assert "source_path" not in doc.frontmatter
 
 
@@ -143,6 +145,8 @@ def test_dry_run_after_real_run_is_all_skip(tmp_path: Path) -> None:
 
 def test_relations_wire_after_all_nodes_exist(tmp_path: Path) -> None:
     c = _components(tmp_path)
+    note = c.ontology.get("note")
+    c.ontology.upsert(note.model_copy(update={"fields": (*note.fields, FieldSpec(name="see_also", type="list[link[note]]"))}))
     # A forward reference: note A links to note B that appears later in the manifest.
     a = _note_entry("alpha")
     a.relations = [{"name": "see_also", "target": "Inbox/beta.md"}]
@@ -152,4 +156,4 @@ def test_relations_wire_after_all_nodes_exist(tmp_path: Path) -> None:
     assert len(report.created) == 2
     # Both entities exist; the forward-referenced target resolved to a real uri.
     doc = frontmatter_io.read(c.layout.vault_root / "Notes" / "alpha.md")
-    assert "kay://entity/note/beta" in str(doc.frontmatter.get("see_also", ""))
+    assert doc.frontmatter.get("see_also") == ["[[note/beta]]"]

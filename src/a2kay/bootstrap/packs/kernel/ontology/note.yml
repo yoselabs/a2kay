@@ -10,6 +10,9 @@ fields:
   - name: title
     type: string
     required: true
+  - name: tags
+    type: list[string]
+    required: false
   - name: aliases
     type: list[string]
     required: false
