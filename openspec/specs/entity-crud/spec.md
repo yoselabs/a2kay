@@ -542,8 +542,10 @@ While the wire carries a frontmatter mapping, the entity verbs SHALL map it: on 
 `created` key seeds the creation time; `projection_status` and `projection` keys become a
 projection-state write; `type`, `id` and `updated` keys are dropped, since the verb's own
 arguments and the store's stamp already decide them; on update a `created` key is
-dropped, since an update never changes `created`; an `attachments` key is refused with
-reason `server_owned_key`, since attachments are written by attaching. A `parent` key is
+dropped, since an update never changes `created`; an `attachments` key equal to the
+entity's stored attachments is dropped, since a read-edit-send-back carries it unchanged,
+and any other `attachments` value is refused with reason `server_owned_key`, since
+attachments are written by attaching. A `parent` key is
 the verb's `parent` argument on create, and is refused on update with reason
 `server_owned_key`, since an entity changes parent by `entity.move`.
 
@@ -570,8 +572,21 @@ file on the entity's next write.
 
 #### Scenario: Attachments cannot be written as frontmatter
 
+- **GIVEN** project `85` has one attachment, `deck.pdf`
 - **WHEN** `entity.update(type="project", id="85", frontmatter={"attachments": []})` is called
 - **THEN** the call fails with reason `server_owned_key` and the entity's attachments are unchanged
+
+#### Scenario: Unchanged attachments sent back are ignored
+
+- **GIVEN** project `85` has one attachment and an agent read it
+- **WHEN** the agent sends the read's whole `frontmatter` back with only `status` changed
+- **THEN** the update succeeds, `status` changes, and the attachments are unchanged
+
+#### Scenario: Sending back exactly what was read changes nothing
+
+- **GIVEN** an agent read project `85`, attachments included
+- **WHEN** it sends the read's `frontmatter` back unchanged
+- **THEN** the result says `changed: false` and no change event is published
 
 ### Requirement: A file name renders from the entity
 

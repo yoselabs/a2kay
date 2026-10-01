@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core import frontmatter_io
+from a2kay.core.events import ChangeEventBus
 from a2kay.core.typed_errors import ValidationError, VersionConflictError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService
@@ -76,12 +77,6 @@ def test_projection_keys_become_projection_state(tmp_path: Path) -> None:
     read = _read(router, "artifact", "deck")
     assert read.meta["projection"] == {"status": "done", "engine": "markitdown", "fidelity": "high"}
     assert read.frontmatter["projection_status"] == "done"
-
-
-def test_attachments_in_frontmatter_are_refused(tmp_path: Path) -> None:
-    router, _ = _router(tmp_path)
-    with pytest.raises(ValidationError, match="server_owned_key"):
-        run(router.update(type_="project", id_="7", version=_read(router).version, frontmatter={"attachments": []}))
 
 
 def test_a_parent_on_update_is_refused(tmp_path: Path) -> None:
@@ -206,3 +201,46 @@ def test_a_version_conflict_carries_the_current_entity_in_the_reads_shape(tmp_pa
     current = exc.value.details["current"]
     assert current["frontmatter"] == _read(router).frontmatter
     assert current["version"] == _read(router).version
+
+
+# --- unchanged-attachments-pass ---------------------------------------------------------
+
+
+def _with_attachment(tmp_path: Path) -> EntityRouter:
+    router, _ = _router(tmp_path)
+    src = tmp_path / "brief.txt"
+    src.write_text("brief\n")
+    run(router.update(type_="project", id_="7", version=_read(router).version, file_path=str(src)))
+    return router
+
+
+def test_a_different_attachments_list_is_refused(tmp_path: Path) -> None:
+    router = _with_attachment(tmp_path)
+    with pytest.raises(ValidationError, match="server_owned_key"):
+        run(router.update(type_="project", id_="7", version=_read(router).version, frontmatter={"attachments": []}))
+    assert _read(router).meta["attachments"]["names"] == ["brief.txt"]
+
+
+def test_the_read_sent_back_with_one_field_changed_succeeds(tmp_path: Path) -> None:
+    router = _with_attachment(tmp_path)
+    read = _read(router)
+
+    run(router.update(type_="project", id_="7", version=read.version, frontmatter={**read.frontmatter, "status": "active"}))
+
+    after = _read(router)
+    assert after.frontmatter["status"] == "active"
+    assert after.meta["attachments"]["names"] == ["brief.txt"]
+
+
+def test_the_read_sent_back_unchanged_changes_nothing(tmp_path: Path) -> None:
+    router = _with_attachment(tmp_path)
+    read = _read(router)
+    events: list[object] = []
+    bus = ChangeEventBus()
+    bus.subscribe(events.append)
+    router._events = bus
+
+    result = run(router.update(type_="project", id_="7", version=read.version, frontmatter=dict(read.frontmatter), body=read.body))
+
+    assert result.changed is False
+    assert events == []

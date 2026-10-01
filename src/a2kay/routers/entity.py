@@ -223,7 +223,7 @@ class EntityRouter(EntityHelpers, verb.Router):
     ) -> WriteResult:
         reject_double_escaped(body)
         ref = entity_ref(type_, id_)
-        incoming = _split_frontmatter(frontmatter or {}, creating=False)
+        incoming = _split_frontmatter(self._without_unchanged_attachments(ref, frontmatter or {}), creating=False)
         async with self._store.write():
             try:
                 outcome = self._store.save(ref, set=incoming.fields, body=body, if_version=version, force=force)
@@ -382,6 +382,21 @@ class EntityRouter(EntityHelpers, verb.Router):
         return DownloadResult(filename=found.filename, name=found.name, bytes=found.data, media_type=found.media_type)
 
     tools = (read, create, update, delete, move, write_distilled, download, fetch_resource)
+
+    def _without_unchanged_attachments(self, ref: EntityURI, frontmatter: dict[str, Any]) -> dict[str, Any]:
+        """Drop an ``attachments`` key that equals the stored attachments (unchanged-attachments-pass).
+
+        A read puts the attachments in ``frontmatter``, so an agent that edits one field
+        and sends the mapping back sends them too. Unchanged, they are no write; a
+        different list stays in, and is refused as a server-owned key.
+        """
+        if "attachments" not in frontmatter:
+            return frontmatter
+        meta = self._store.get(ref).meta
+        stored: list[dict[str, Any]] = [a.model_dump() for a in meta.attachments] if meta is not None else []
+        if frontmatter["attachments"] != stored:
+            return frontmatter
+        return {k: v for k, v in frontmatter.items() if k != "attachments"}
 
     def _parent_address(self, parent: str | None) -> EntityURI | None:
         """The wire's parent (``"136"``, ``"project/136"``, a uri) as an address."""
