@@ -8,8 +8,8 @@ Every step ends with `make check` green. Tests first in each group.
 
 ## 2. The file storage parses and renders the model
 
-- [ ] 2.1 Tests (`tests/services/files/test_parse.py`): a file with `type, id, created, updated, attachments, projection_status, projection, title, status` parses to fields `{title, status}` plus meta; a decision under project `85` parses with `parent = kay://entity/project/85`; a top-level entity has none; a stale `parent:` key is lifted and discarded
-- [ ] 2.2 `files.parse` (file → `Entity`) and `files.render` (entity + base document → document), used by `walk.read_entity` and `store._entity`
+- [x] 2.1 Tests (`tests/services/files/test_parse.py`): a file with `type, id, created, updated, attachments, projection_status, projection, title, status` parses to fields `{title, status}` plus meta; a decision under project `85` parses with `parent = kay://entity/project/85`; a top-level entity has none; a stale `parent:` key is lifted and discarded
+- [x] 2.2 `files.parse` (file → `Entity`) and `files.render` (entity + base document → document), used by `walk.read_entity` and `store._entity`
 - [ ] 2.3 Tests: `{slug}` renders from the title for `{id}`/`{n}` kinds, from the id for slug-named kinds; retitle does not rename; slug-named create with only a title mints the id; with nothing, `id_required`
 - [ ] 2.4 Placement renders `{slug}` per D7; `compose` stops stamping `created`/`updated` and stops writing `type`/`id` (render does); the `scoping_doc` templates (k pack and kernel, if any) stop writing `parent:`
 

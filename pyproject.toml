@@ -528,6 +528,8 @@ ignore_imports = [
     "a2kay.services.files.store -> a2kay.core.frontmatter_io",
     "a2kay.services.files.compose -> a2kay.core.frontmatter_io",
     "a2kay.services.files.walk -> a2kay.core.frontmatter_io",
+    # `files.parse` opens a container's file to name an entity's parent from disk.
+    "a2kay.services.files.parse -> a2kay.core.frontmatter_io",
     # The file storage's writer for a derived file anchored on no entity
     # (`.a2kay/context.distilled.md`), which `meta.write_context_overlay` used to write
     # itself (architecture review 6).

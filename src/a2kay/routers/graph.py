@@ -339,7 +339,7 @@ class GraphRouter(verb.Router):
                     SchemaFindingRow(type="file", check="frontmatter_parse", reason=f"{rel}: frontmatter does not parse", severity="block")
                 )
                 continue
-            entity = entity_of(rel, doc, schemas)
+            entity = entity_of(self._vault, rel, doc, schemas)
             if entity is None:
                 continue
             result = self._validation.validate_entity(entity)

@@ -25,6 +25,7 @@ from a2kay.services.files import attachments as rules
 from a2kay.services.files.attachments import AttachmentStore
 from a2kay.services.files.compose import EntityComposer, now_iso
 from a2kay.services.files.identity import type_of
+from a2kay.services.files.parse import parse
 from a2kay.services.files.placement import EntityPlacement
 from a2kay.services.indexes import IndexSet, SearchWriter
 from a2kay.services.ontology_store import require_type
@@ -93,15 +94,20 @@ class VaultEntityStore:
         return path, frontmatter_io.read(path)
 
     def _entity(self, ref: EntityURI, path: Path, doc: Document) -> Entity:
-        return Entity(
-            type=ref.type,
-            id=ref.id,
-            uri=str(ref),
-            path=self._placement.rel(path),
-            version=version.compute_version(doc),
-            frontmatter=doc.frontmatter,
-            body=doc.body,
-        )
+        parsed = parse(self._vault, self._placement.rel(path), doc, self._ontology.schemas)
+        if parsed is None or parsed.ref != ref:
+            # The file is where the placement put it, so its own parse agrees; a file a
+            # hand edit made unidentifiable still reads as the entity it was asked for.
+            return Entity(
+                type=ref.type,
+                id=ref.id,
+                uri=str(ref),
+                path=self._placement.rel(path),
+                version=version.compute_version(doc),
+                frontmatter=doc.frontmatter,
+                body=doc.body,
+            )
+        return parsed
 
     def get(self, ref: EntityURI) -> Entity:
         path, doc = self._read(ref)

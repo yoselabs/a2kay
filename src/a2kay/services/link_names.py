@@ -45,7 +45,7 @@ async def resync_link_names(store: EntityStore, graph: GraphStore, schemas: dict
             new_body, n = _resync_body(doc.body, graph)
             if not n:
                 continue
-            entity = entity_of(rel, doc, schemas)
+            entity = entity_of(vault, rel, doc, schemas)
             if entity is None:
                 # Markdown no kind places has no store to write through; rewriting it
                 # here would be a write behind the store's back. Counted, left alone.

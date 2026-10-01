@@ -11,17 +11,17 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from a2kay.core import frontmatter_io, vault_paths, version
-from a2kay.core.entity import Entity
-from a2kay.core.uri import URIError
-from a2kay.services.files.identity import identify
+from a2kay.core import frontmatter_io, vault_paths
+from a2kay.services.files.parse import parse
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterator, Mapping
     from pathlib import Path
 
     from a2kay.core.document import Document
+    from a2kay.core.entity import Entity
     from a2kay.core.schema import EntityType
+    from a2kay.core.uri import EntityURI
 
 log = logging.getLogger(__name__)
 
@@ -51,30 +51,29 @@ def read_document(vault: Path, rel: str) -> Document | None:
         return None
 
 
-def entity_of(rel: str, doc: Document, schemas: Mapping[str, EntityType]) -> Entity | None:
+def entity_of(
+    vault: Path,
+    rel: str,
+    doc: Document,
+    schemas: Mapping[str, EntityType],
+    containers: dict[str, EntityURI | None] | None = None,
+) -> Entity | None:
     """``doc`` as the entity its path and frontmatter make it, or ``None`` if it is none."""
-    try:
-        found = identify(rel, doc.frontmatter, schemas)
-    except URIError:
-        log.debug("skipped unaddressable %s", rel, exc_info=True)
-        return None
-    if found is None:
-        return None
-    return Entity(
-        type=found.type,
-        id=found.id,
-        uri=str(found.uri),
-        path=rel,
-        version=version.compute_version(doc),
-        frontmatter=doc.frontmatter,
-        body=doc.body,
-    )
+    entity = parse(vault, rel, doc, schemas, containers)
+    if entity is None:
+        log.debug("skipped %s: no kind places it, or its address does not parse", rel)
+    return entity
 
 
-def read_entity(vault: Path, rel: str, schemas: Mapping[str, EntityType]) -> Entity | None:
+def read_entity(
+    vault: Path,
+    rel: str,
+    schemas: Mapping[str, EntityType],
+    containers: dict[str, EntityURI | None] | None = None,
+) -> Entity | None:
     """The entity stored at ``rel``, or ``None`` when the file is unreadable or no entity."""
     doc = read_document(vault, rel)
-    return None if doc is None else entity_of(rel, doc, schemas)
+    return None if doc is None else entity_of(vault, rel, doc, schemas, containers)
 
 
 def unplaced(vault: Path, schemas: Mapping[str, EntityType], placed: Collection[str]) -> list[tuple[str, str, str]]:
@@ -100,8 +99,9 @@ def unplaced(vault: Path, schemas: Mapping[str, EntityType], placed: Collection[
 
 def iter_entities(vault: Path, schemas: Mapping[str, EntityType], paths: Collection[str] | None = None) -> Iterator[Entity]:
     """Every entity the vault holds (or only those at ``paths``), skipping what is not one."""
+    containers: dict[str, EntityURI | None] = {}
     for path in iter_indexable(vault, paths):
-        entity = read_entity(vault, str(path.relative_to(vault)), schemas)
+        entity = read_entity(vault, str(path.relative_to(vault)), schemas, containers)
         if entity is not None:
             yield entity
 
