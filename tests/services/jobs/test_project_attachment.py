@@ -31,7 +31,9 @@ def _Read(*, path: str, body: str, frontmatter: dict[str, Any]) -> EntityRead:  
     A double that returns its own type is a double the checker cannot compare against
     the thing it stands in for — and `JobCtx` is a Protocol precisely so it can."""
     uri = f"kay://entity/{path}"
-    return EntityRead(uri=uri, type="artifact", id=path, path=path, frontmatter=frontmatter, body=body, version="v1")
+    # The read envelope the router builds from the entity's meta (entity-is-fields-and-meta D9).
+    meta = {"projection": {"status": frontmatter["projection_status"]}} if "projection_status" in frontmatter else {}
+    return EntityRead(uri=uri, type="artifact", id=path, path=path, frontmatter=frontmatter, body=body, version="v1", meta=meta)
 
 
 class _GraphFacade:
@@ -128,6 +130,7 @@ def test_failed_conversion_marks_failed_and_keeps_entity(tmp_path: Path, monkeyp
 def test_done_entity_is_a_noop_breaking_self_trigger(tmp_path: Path, monkeypatch: Any) -> None:
     vault, _rel, read = _vault_with_artifact(tmp_path, "deck.html", b"<html><body>x</body></html>")
     read.frontmatter["projection_status"] = "done"  # already projected
+    read.meta["projection"] = {"status": "done"}
     monkeypatch.setenv("A2KAY_VAULT", str(vault))
     ctx = _FakeCtx({"kay://entity/artifact/deck": read})
 

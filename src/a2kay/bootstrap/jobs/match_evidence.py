@@ -40,8 +40,6 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
-from a2kay.core.slug import slugify
-
 if TYPE_CHECKING:
     from a2kay.jobsdk import JobCtx
     from a2kay.wire.models import EdgeRow, EntityRead, EntitySummary
@@ -266,7 +264,6 @@ def _ask(ctx: JobCtx, document: EntityRead, candidate: _Candidate) -> None:
     owner_type, owner_id = _type_id(stmt.owner)
     ctx.create(
         type_="ask",
-        slug=slugify(f"does {title} back it", fallback="evidence"),
         frontmatter={
             "title": f'Does "{title}" back "{stmt.content}"?',
             "about": [_link(document), f"[[{owner_type}/{owner_id}]]"],

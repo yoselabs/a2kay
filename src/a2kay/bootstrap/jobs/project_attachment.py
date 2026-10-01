@@ -110,7 +110,8 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
         # Idempotent guard: only a pending entity is projected. A done/failed/absent
         # status is a clean no-op — this is also what stops the self-trigger loop the
         # job's own ctx.update would otherwise cause.
-        if entity.frontmatter.get("projection_status") != "pending":
+        projection = entity.meta.get("projection")
+        if not isinstance(projection, dict) or cast("dict[str, object]", projection).get("status") != "pending":
             return {"uri": uri, "projected": False, "reason": "not_pending"}
         attachment_path, reason = _source_file(vault_root / entity.path, entity.frontmatter)
         if attachment_path is None:

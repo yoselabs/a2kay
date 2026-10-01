@@ -48,9 +48,9 @@ Every step ends with `make check` green. Tests first in each group.
 
 ## 8. Jobs
 
-- [ ] 8.1 `project_attachment` reads status from `meta["projection"]`; its test covers pending, done, and failed through the mapping
-- [ ] 8.2 `bibliography.to_fields`/`SourceFields`; `extract_shared_sources` uses them; `adopt_inbox` passes its digest as `id_`; both job tests green over the loopback ctx (`tests/services/jobs/test_loopback_ctx.py`)
-- [ ] 8.3 `match_evidence`, `adopt_inbox` and `services/asks.py` create asks without a `slug`; ask file-name assertions in `tests/test_asks.py` and `tests/services/jobs/test_match_evidence.py` follow D7
+- [x] 8.1 `project_attachment` reads status from `meta["projection"]`; its test covers pending, done, and failed through the mapping
+- [x] 8.2 `bibliography.to_fields`/`SourceFields`; `extract_shared_sources` uses them; `adopt_inbox` passes its digest as `id_`; both job tests green over the loopback ctx (`tests/services/jobs/test_loopback_ctx.py`)
+- [x] 8.3 `match_evidence`, `adopt_inbox` and `services/asks.py` create asks without a `slug`; ask file-name assertions in `tests/test_asks.py` and `tests/services/jobs/test_match_evidence.py` follow D7
 
 ## 9. Contract and docs
 

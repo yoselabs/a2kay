@@ -98,7 +98,6 @@ _LINK = re.compile(r"^\[\[[^\]]+\]\]$")
 def _ask_about(ctx: JobCtx, slug: str, name: str) -> None:
     ctx.create(
         type_=ASK_KIND,
-        slug=slugify(f"what is {Path(name).stem}", fallback="what-is-it"),
         frontmatter={"title": f"What is {name}?", "about": [f"[[{DROPPED_KIND}/{slug}|{name}]]"], "asked_by": _ASKER},
         body="Answer with a link to the entity it belongs to, e.g. `[[project/7]]`, or anything else to leave it unlinked.\n",
     )
@@ -172,7 +171,7 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 â€
         slug = f"{digest[:12]}-{slugify(Path(entry.name).stem, fallback='file')}"
         ctx.create(
             type_=DROPPED_KIND,
-            slug=slug,
+            id_=slug,
             frontmatter={
                 "title": entry.name,
                 "status": "unlinked",

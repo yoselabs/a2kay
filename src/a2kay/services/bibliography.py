@@ -262,8 +262,8 @@ def shared_citations(citations: list[Citation], *, min_owners: int = 2) -> list[
     return shared
 
 
-class SourceFrontmatter(BaseModel):
-    """The `source` entity frontmatter proposed for a shared citation.
+class SourceFields(BaseModel):
+    """The `source` entity's fields proposed for a shared citation.
 
     `strength` is deliberately absent so the kind's `strength` default (`corroborated`)
     applies — a bibliography entry is a citation, and claiming `documented` would
@@ -281,13 +281,13 @@ class SourceFrontmatter(BaseModel):
         return prune_dict(handler(self))
 
 
-def to_frontmatter(shared: SharedCitation) -> dict[str, Any]:
-    """Propose one `source` entity's frontmatter from a citation seen in several places.
+def to_fields(shared: SharedCitation) -> dict[str, Any]:
+    """Propose one `source` entity's fields from a citation seen in several places.
 
     `date` and `note` are the FIRST citation in the group that supplied one — the
     same URL cited five times is usually annotated once.
     """
-    return SourceFrontmatter(
+    return SourceFields(
         title=shared.title,
         url=shared.url,
         origin=shared.origin,
@@ -300,7 +300,7 @@ __all__ = [
     "BIBLIOGRAPHY_NAMES",
     "Citation",
     "SharedCitation",
-    "SourceFrontmatter",
+    "SourceFields",
     "collect_citations",
     "is_usable_url",
     "iter_bibliographies",
@@ -308,5 +308,5 @@ __all__ = [
     "parse_bibliography",
     "shared_citations",
     "slugify",
-    "to_frontmatter",
+    "to_fields",
 ]

@@ -22,7 +22,7 @@ from a2kay.services.bibliography import (
     parse_bibliography,
     shared_citations,
     slugify,
-    to_frontmatter,
+    to_fields,
 )
 
 if TYPE_CHECKING:
@@ -183,7 +183,7 @@ def test_frontmatter_leaves_strength_unset(tmp_path: Path) -> None:
     )
     _write(tmp_path, "Researches/2-b/sources.md", "### Spec\n- **URL:** https://docs.x.test/spec\n")
 
-    fm = to_frontmatter(shared_citations(collect_citations(tmp_path))[0])
+    fm = to_fields(shared_citations(collect_citations(tmp_path))[0])
     assert "strength" not in fm
     assert fm["origin"] == "docs.x.test"
     assert fm["note"] == "Authoritative protocol."

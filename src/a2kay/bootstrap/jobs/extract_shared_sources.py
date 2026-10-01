@@ -39,7 +39,7 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from a2kay.services.bibliography import collect_citations, shared_citations, to_frontmatter
+from a2kay.services.bibliography import collect_citations, shared_citations, to_fields
 
 if TYPE_CHECKING:
     from a2kay.jobsdk import JobCtx
@@ -79,7 +79,7 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:  # job signature i
         }
         if apply_changes:
             try:
-                ctx.create(type_="source", id_=entry.id, slug=entry.slug, frontmatter=to_frontmatter(entry))
+                ctx.create(type_="source", id_=entry.id, frontmatter=to_fields(entry))
             except Exception as exc:  # noqa: BLE001 — one bad citation must not abort the run
                 record["error"] = str(exc)
             else:
