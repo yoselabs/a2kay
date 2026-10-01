@@ -42,9 +42,9 @@ A claim created without a parent SHALL be placed under `Claims/`; a claim create
 
 ### Requirement: Expiry is read, not stored
 
-A claim whose `expires` date is in the past SHALL be reported as expired on read and in validation findings (`claim_expired`, warn) without its stored `status` changing.
+Any entity whose `expires` date is in the past SHALL be reported by vault validation as `expired` (warn), naming the entity and the date, without its stored `status` changing.
 
 #### Scenario: An expired finding
 - **GIVEN** a supported claim with `expires: 2026-03-01`
 - **WHEN** the vault is validated on 2026-10-02
-- **THEN** a `claim_expired` warning names the claim and its stored status stays `supported`
+- **THEN** an `expired` warning names the claim and the date, and its stored status stays `supported`

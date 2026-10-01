@@ -5,7 +5,7 @@
 - [x] 1.3 Conditional requirements in a kind's field schema ("when F is V, require one of G…"), plus `require_section` and `disallow`; reported as `required_field` / `missing_section` / `invalid_status`; meta-schema checks the declaration; describe lists it. Verify with `tests/services/test_kind_conditions.py`.
 - [x] 1.4 A kind declares `unique:` fields; a second entity with the same value is refused (`duplicate_value`) by both stores; `source` will declare `unique: [url]` in 2.2. URL-less sources are not compared by bytes (narrowed). Verify with `tests/services/test_unique_fields.py`.
 - [ ] 1.5 A probe moved to `running` or `done` without an `## Outcomes` section is refused — declared as a `require_section` condition on `probe` (lands with 2.1). Verify with a probe-kind test.
-- [ ] 1.6 `claim_expired` warning computed at validation time from `expires`. Verify with a test using a fixed clock.
+- [x] 1.6 `expired` warning in `validate_vault` for any entity past its `expires` date. Verify with `tests/routers/test_graph_router.py::test_an_entity_past_its_expires_date_is_reported`.
 
 ## 2. Kinds (packs)
 

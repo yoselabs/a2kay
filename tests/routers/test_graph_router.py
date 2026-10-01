@@ -196,3 +196,28 @@ def test_a_padded_id_reads_the_same_node_as_its_bare_form(tmp_path: Path) -> Non
     padded, bare = run(graph.walk(type_="project", id_="085")), run(graph.walk(type_="project", id_="85"))
     assert padded.nodes == bare.nodes
     assert len(bare.nodes) >= 2
+
+
+# --- a fact past its expiry date (ontology-v2: a claim's `expires`) -----------
+
+
+def _setup_with_expiring_notes(tmp_path: Path) -> tuple[EntityRouter, GraphRouter]:
+    v = build_vault(tmp_path)
+    path = v.layout.ontology_dir / "note.yml"
+    path.write_text(path.read_text(encoding="utf-8").rstrip("\n") + "\n  - name: expires\n    type: datetime\n", encoding="utf-8")
+    v.ontology.load()
+    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
+    entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
+    return entity, GraphRouter(graph=v.graph, validation=validation, vault=v.layout.vault_root)
+
+
+def test_an_entity_past_its_expires_date_is_reported(tmp_path: Path) -> None:
+    entity, graph = _setup_with_expiring_notes(tmp_path)
+    run(entity.create(type_="note", frontmatter={"title": "Old market fact", "expires": "2020-01-01"}))
+    run(entity.create(type_="note", frontmatter={"title": "Fresh fact", "expires": "2999-01-01"}))
+    report = run(graph.validate_vault())
+    expired = [row for row in report.schema_findings if row.check == "expired"]
+    assert len(expired) == 1
+    assert "old-market-fact" in expired[0].reason
+    assert "2020-01-01" in expired[0].reason
+    assert expired[0].severity == "warn"

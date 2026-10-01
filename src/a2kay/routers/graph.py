@@ -10,6 +10,7 @@ exact-id per ADR 0006.
 from __future__ import annotations
 
 from dataclasses import asdict
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Annotated, Any
 
 from page_tsv import Page
@@ -298,6 +299,15 @@ class GraphRouter(verb.Router):
                     severity=self._validation.severity_for("duplicate_position", type_),
                 ),
             )
+        # A fact past its `expires` date (ontology-v2 D4): reported, never rewritten —
+        # the stored status stays what the author last said.
+        today = datetime.now(UTC).date().isoformat()
+        finding_rows.extend(
+            SchemaFindingRow(type=node.type, check="expired", reason=f"{node.uri}: expired on {expires[:10]}", severity="warn")
+            for node in self._graph.all_nodes()
+            for expires in self._graph.props_for(node.uri).get("expires", [])
+            if expires[:10] < today
+        )
         # A job that declares a kind this vault does not register never runs (ADR 0037).
         # `info`: the vault is valid; the job is waiting for a kind someone may add.
         registered = set(self._validation.schemas())
