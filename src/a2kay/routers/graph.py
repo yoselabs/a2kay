@@ -19,7 +19,6 @@ from a2kay.core import uri as kay_uri
 from a2kay.core.uri import canonical_id
 from a2kay.routers import _base as verb
 from a2kay.services.audit_middleware import audited
-from a2kay.services.evidence_proposals import STATEMENT_KIND, EvidenceProposalStore
 from a2kay.services.files.identity import position_clashes
 from a2kay.services.files.walk import entity_of, iter_indexable, read_document, unplaced
 from a2kay.services.graph_indexer import ids_written_twice, missing_children, type_mismatches
@@ -71,13 +70,9 @@ class GraphRouter(verb.Router):
         retrieval: Retrieval | None = None,
         jobs_dir: Path | None = None,
         suggestions: SchemaSuggestions | None = None,
-        proposals: EvidenceProposalStore | None = None,
     ) -> None:
         super().__init__()
         self._graph: GraphReads = graph  # reads only (architecture review 4)
-        # Evidence proposals keep their own table in the graph file (evidence-verification
-        # D1); the store over it is built by `app` and passed in (architecture review 4).
-        self._proposals = proposals or EvidenceProposalStore(graph.connection())
         self._suggestions = suggestions or SchemaSuggestions(graph.connection())
         self._validation = validation
         self._vault = vault
@@ -317,18 +312,6 @@ class GraphRouter(verb.Router):
                         severity="info",
                     ),
                 )
-        # Proposed evidence awaiting a decision (evidence-verification D4). `info`:
-        # a pending proposal is a queue to drain, not a defect
-        # — the vault is perfectly valid with statements that stay merely asserted.
-        finding_rows.extend(
-            SchemaFindingRow(
-                type=STATEMENT_KIND,
-                check="pending_evidence",
-                reason=f"{p.statement_content!r} may be supported by {p.evidence_uri} ({p.reason})",
-                severity="info",
-            )
-            for p in self._proposals.pending()
-        )
         summary = {"broken_ref": len(broken)}
         for row in finding_rows:
             summary[row.check] = summary.get(row.check, 0) + 1

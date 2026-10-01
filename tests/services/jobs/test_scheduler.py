@@ -187,7 +187,7 @@ def test_reactive_trigger_threads_changed_node_uri_as_args(tmp_path: Path) -> No
 
     asyncio.run(go())
     assert [c[0] for c in spawner.calls] == ["on-artifact"]
-    assert spawner.args == [{"node_uri": "kay://entity/artifact/1"}]
+    assert spawner.args == [{"node_uris": ["kay://entity/artifact/1"]}]
     history.close()
 
 
@@ -225,7 +225,7 @@ def test_non_matching_event_fires_nothing(tmp_path: Path) -> None:
     history.close()
 
 
-def test_event_does_not_double_fire_in_flight_job(tmp_path: Path) -> None:
+def test_an_event_during_a_run_queues_one_more_run(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     _write_triggered_job(layout, "on-project", triggers="project.*")
     history = RunHistoryStore.open(layout.runs_db)
@@ -234,10 +234,11 @@ def test_event_does_not_double_fire_in_flight_job(tmp_path: Path) -> None:
     class _Blocking:
         def __init__(self) -> None:
             self.calls: list[str] = []
+            self.args: list[dict | None] = []
 
         def run(self, name: str, *, spoke_url: str, args: dict | None = None) -> JobRunResult:
-            del args
             self.calls.append(name)
+            self.args.append(args)
             release.wait(timeout=2)
             return JobRunResult(name=name, status="success", duration_ms=1)
 
@@ -247,13 +248,15 @@ def test_event_does_not_double_fire_in_flight_job(tmp_path: Path) -> None:
         sched = JobScheduler(layout=layout, spawner=spawner, history=history, spoke_url="http://spoke/mcp/", now=lambda: _T0)
         sched.on_change(_change("project", "created"))
         await asyncio.sleep(0.05)  # first dispatch is now blocked in the executor
-        sched.on_change(_change("project", "updated"))  # shares the in-flight set → skipped
+        sched.on_change(_change("project", "updated"))  # the job is running: queued, not dropped
         await asyncio.sleep(0.05)
         release.set()
         await sched.drain()
 
     asyncio.run(go())
-    assert spawner.calls == ["on-project"]  # fired once despite two matching events
+    # Never two at once; the change made during the run is handled by one more run.
+    assert spawner.calls == ["on-project", "on-project"]
+    assert spawner.args == [{"node_uris": ["kay://entity/project/1"]}, {"node_uris": ["kay://entity/project/1"]}]
     history.close()
 
 
@@ -361,4 +364,41 @@ def test_jobs_run_on_the_schedulers_own_pool_not_the_default_one(tmp_path: Path)
     asyncio.run(go())
 
     assert spawner.threads[0].name.startswith("a2kay-job")
+    history.close()
+
+
+def test_a_burst_during_a_run_coalesces_into_one_run(tmp_path: Path) -> None:
+    """job-scheduler: reactive runs coalesce per job — 200 writes, two runs, every uri handled."""
+    layout = _layout(tmp_path)
+    _write_triggered_job(layout, "on-artifact", triggers="artifact.created")
+    history = RunHistoryStore.open(layout.runs_db)
+    release = threading.Event()
+    seen: list[dict | None] = []
+
+    class _Blocking:
+        def run(self, name: str, *, spoke_url: str, args: dict | None = None) -> JobRunResult:
+            seen.append(args)
+            release.wait(timeout=2)
+            return JobRunResult(name=name, status="success", duration_ms=1)
+
+    def _artifact(i: int) -> ChangeEvent:
+        return ChangeEvent(type_="artifact", id=str(i), uri=f"kay://entity/artifact/{i}", op="created", instance="kay-test", at=_T0)
+
+    async def go() -> None:
+        sched = JobScheduler(layout=layout, spawner=_Blocking(), history=history, spoke_url="http://spoke/mcp/", now=lambda: _T0)
+        sched.on_change(_artifact(0))
+        await asyncio.sleep(0.05)
+        for i in range(1, 201):
+            sched.on_change(_artifact(i))
+        await asyncio.sleep(0.1)
+        release.set()
+        await sched.drain()
+        await asyncio.sleep(0.05)
+        await sched.drain()
+
+    asyncio.run(go())
+    assert len(seen) == 2
+    assert seen[0] == {"node_uris": ["kay://entity/artifact/0"]}
+    assert seen[1] is not None
+    assert sorted(seen[1]["node_uris"]) == sorted(f"kay://entity/artifact/{i}" for i in range(1, 201))
     history.close()

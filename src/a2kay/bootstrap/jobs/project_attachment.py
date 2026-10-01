@@ -83,6 +83,18 @@ def _source_file(entity_file: Path, frontmatter: dict[str, Any]) -> tuple[Path |
     return path, ""
 
 
+def _changed(args: object) -> list[str]:
+    """The changed entities a triggered run was handed (`node_uris`; `node_uri` is the older spelling)."""
+    if not isinstance(args, dict):
+        return []
+    fields = cast("dict[str, object]", args)
+    many = fields.get("node_uris")
+    if isinstance(many, list):
+        return [str(u) for u in cast("list[object]", many) if u]
+    one = fields.get("node_uri")
+    return [str(one)] if one else []
+
+
 def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
     import os  # noqa: PLC0415 — kept local to the sandboxed job
     from pathlib import Path  # noqa: PLC0415
@@ -133,10 +145,11 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
         )
         return {"uri": uri, "projected": True, "status": status, "engine": result.engine, "fidelity": result.fidelity}
 
-    # Reactive path: the change-bus handed us the changed node's uri.
-    node_uri = args.get("node_uri") if isinstance(args, dict) else None
-    if node_uri:
-        return {"mode": "reactive", "results": [_project_one(node_uri)]}
+    # Reactive path: the change-bus handed us the changed entities (`node_uris`; a
+    # single `node_uri` is the older spelling, still read).
+    uris = _changed(args)
+    if uris:
+        return {"mode": "reactive", "results": [_project_one(u) for u in uris]}
 
     # Backstop sweep: re-project every entity still stuck pending (crash recovery).
     rows: Sequence[object] = ctx.graph.pending() or []

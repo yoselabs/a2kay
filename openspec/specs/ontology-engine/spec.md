@@ -318,13 +318,13 @@ parent's folder; a pattern with no parent has nothing to count within.
 A kind the engine itself depends on SHALL be a core kind: its definition SHALL ship with
 the package and SHALL be registered on every vault, whatever pack was installed. A vault MAY
 override a core kind's definition, and the vault's definition SHALL win. `delete_type` SHALL
-refuse a core kind with reason `core_kind`. `profile` SHALL be a core kind.
+refuse a core kind with reason `core_kind`. `profile` and `ask` SHALL be the core kinds.
 
 #### Scenario: A vault installed with no pack still has a profile kind
 
 - **GIVEN** a vault initialized with `pack="none"`
 - **WHEN** its ontology is loaded
-- **THEN** `profile` is registered
+- **THEN** `profile` and `ask` are registered
 
 #### Scenario: A core kind cannot be deleted
 
@@ -377,28 +377,6 @@ file SHALL keep only `type: list[<inline kind>]`.
 - **WHEN** an agent creates an entity of type `statement`
 - **THEN** the create is refused as an unknown type
 
-### Requirement: statement is a core inline kind
-
-The system SHALL ship `statement` as a core kind (`storage: inline`, `key: content`) with fields
-`id` (string), `content` (string, required), `link` (`link[any]`), `evidence`
-(`list[link[any]]`), `rejected_evidence` (`list[link[any]]`), `citations` (`list[string]`) and
-`attributed_to` (`link[any]`). `citations` holds where a claim came from as text; it is not
-evidence and sets no strength. A vault MAY override the kind and SHALL NOT delete it.
-
-#### Scenario: Every vault has statement
-
-- **GIVEN** a vault installed with `pack="none"`
-- **WHEN** the ontology loads
-- **THEN** `statement` is an inline kind
-- **AND** it declares `rejected_evidence` as a list of links and `citations` as a list of strings
-
-#### Scenario: A citation is text, not evidence
-
-- **GIVEN** a statement with `citations: ["Homebrew Taps Documentation — https://docs.brew.sh/Taps"]` and no `evidence`
-- **WHEN** it is validated and indexed
-- **THEN** it has no `link_format` finding
-- **AND** it is still open (no evidence backs it)
-
 ### Requirement: Enums may be ordered
 
 A field MAY declare `type: enum[a < b < c]`. Its values SHALL be exactly the listed ones, and the
@@ -443,3 +421,23 @@ before the reload or after it, never a partly loaded one.
 - **GIVEN** `serve` running over a vault with kind `note`
 - **WHEN** a field `mood` is added to `note.yml` by hand
 - **THEN** within the watcher's debounce `note` has a `mood` field for every reader
+
+### Requirement: statement is a kernel-pack inline kind
+
+The kernel pack SHALL ship `statement` (`storage: inline`, `key: content`) with fields `id`,
+`content` (required), `link` (`link[any]`), `evidence` and `rejected_evidence` (`list[link[any]]`),
+`citations` (`list[string]`) and `attributed_to` (`link[any]`). `citations` holds where a claim
+came from as text; it is not evidence and sets no strength. A vault installed with `pack="none"`
+SHALL NOT have it.
+
+#### Scenario: A kernel vault has statement
+
+- **GIVEN** a vault installed with the kernel pack
+- **WHEN** the ontology loads
+- **THEN** `statement` is an inline kind
+
+#### Scenario: A clean-slate vault does not
+
+- **GIVEN** a vault installed with `pack="none"`
+- **WHEN** the ontology loads
+- **THEN** there is no `statement` kind

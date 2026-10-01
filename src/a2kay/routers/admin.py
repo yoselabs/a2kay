@@ -23,9 +23,8 @@ from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import ref as entity_ref
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
-from a2kay.services import evidence_dismissal, link_names
+from a2kay.services import link_names
 from a2kay.services.audit_middleware import audited
-from a2kay.services.evidence_proposals import EvidenceProposalStore
 from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.files import verify as attachment_verify
 from a2kay.services.files.export import copy_vault
@@ -43,7 +42,6 @@ from a2kay.services.validation import ValidationService
 from a2kay.wire.models import (
     AttachmentVerifyReport,
     BaselineResult,
-    DismissResult,
     ExportResult,
     HealthResult,
     HistoryReport,
@@ -118,16 +116,12 @@ class AdminRouter(verb.Router):
         history: History | None = None,
         validation: ValidationService | None = None,
         store: EntityStore | None = None,
-        proposals: EvidenceProposalStore | None = None,
         feedback: FeedbackStore | None = None,
     ) -> None:
         super().__init__()
         self._layout = layout
         self._ontology = ontology
         self._graph = graph
-        # Evidence proposals keep their own table in the graph file (evidence-verification
-        # D1); the store over it is built by `app` and passed in (architecture review 4).
-        self._proposals = proposals or EvidenceProposalStore(graph.connection())
         self._audit_store = audit
         # The one feedback store, built by `app`; only this readback when unwired.
         self._feedback = feedback or FeedbackStore(layout=layout)
@@ -453,48 +447,6 @@ class AdminRouter(verb.Router):
             name=row.name, found=True, status=row.status, duration_ms=row.duration_ms, result=row.result, error=row.error
         )
 
-    @verb.list_("statement_uri", "statement", "evidence_uri", "score", "reason", surfaces=_CLI)
-    @audited("admin.list_evidence_proposals")
-    async def list_evidence_proposals(self, *, limit: int | None = None) -> list[dict[str, Any]]:
-        """List proposed evidence links awaiting a decision, strongest first (evidence-verification).
-
-        Operator readback of the matcher's queue — CLI-only, off the agent MCP
-        surface, which stays frozen at thirteen tools. Read-only. Accepting a
-        proposal is not a verb here: append the evidence ref to the statement with
-        ``entity.update`` and the derived ``basis`` follows (design D5).
-        """
-        return [
-            {
-                "statement_uri": p.statement_uri,
-                "statement": p.statement_content,
-                "subject_uri": p.subject_uri,
-                "evidence_uri": p.evidence_uri,
-                "score": p.score,
-                "reason": p.reason,
-                "created_at": p.created_at,
-            }
-            for p in self._proposals.pending(limit=limit)
-        ]
-
-    @verb.write(surfaces=_CLI)
-    @audited("admin.dismiss_evidence_proposal")
-    async def dismiss_evidence_proposal(self, *, statement_uri: str, evidence_uri: str) -> DismissResult:
-        """Reject a proposed evidence link so it is never offered again.
-
-        Writes the evidence into the statement's `rejected_evidence`, in the subject
-        entity's file (a2kay-3ok): the vault holds the decision, so a rebuilt graph
-        still knows it. `dismissed` is False when the statement already rejects it.
-        """
-        async with self._store.write():
-            ref = evidence_dismissal.dismiss(
-                statement_uri=statement_uri, evidence_uri=evidence_uri, graph=self._graph, store=self._store, schemas=self._ontology.schemas
-            )
-            if ref is not None:
-                self._indexes.apply(changed=[self._store.get(ref).path or ""])
-        if ref is not None:
-            publish_change(self._events, ref, "updated", instance=self._layout.instance)
-        return DismissResult(statement_uri=statement_uri, evidence_uri=evidence_uri, dismissed=ref is not None)
-
     @verb.write(surfaces=_CLI)
     @audited("admin.trust_vault")
     async def trust_vault(self) -> TrustResult:
@@ -529,8 +481,6 @@ class AdminRouter(verb.Router):
         list_jobs,
         run_job,
         job_status,
-        list_evidence_proposals,
-        dismiss_evidence_proposal,
         trust_vault,
         untrust_vault,
     )

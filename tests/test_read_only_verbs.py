@@ -65,7 +65,6 @@ def _read_calls(c: Components) -> dict[str, Callable[[], Any]]:
         "admin.history_status": admin.history_status,
         "admin.instance_info": admin.instance_info,
         "admin.job_status": lambda: admin.job_status(name="intro-regen"),
-        "admin.list_evidence_proposals": admin.list_evidence_proposals,
         "admin.list_jobs": admin.list_jobs,
         "admin.profile_get": admin.profile_get,
         "entity.download": lambda: entity.download(type_="project", id_="7"),

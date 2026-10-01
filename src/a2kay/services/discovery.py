@@ -27,7 +27,6 @@ from a2kay.wire.models import (
     AsksSection,
     ConstitutionSection,
     CopilotSection,
-    EvidenceProposalLine,
     MemorySection,
     ProfileBacklink,
     ProfileStaleness,
@@ -40,7 +39,6 @@ from a2kay.wire.models import (
     TypeLine,
     TypeStructure,
     UserSection,
-    VerificationSection,
     WhereLine,
 )
 
@@ -49,7 +47,6 @@ if TYPE_CHECKING:
 
     from a2kay.core.layout import VaultLayout
     from a2kay.core.schema import EntityType
-    from a2kay.services.evidence_proposals import EvidenceProposalStore
     from a2kay.services.graph_store import GraphReads
     from a2kay.services.ontology_store import OntologyStore
 
@@ -197,33 +194,6 @@ def asks_section(graph: GraphReads, *, max_entities: int = 5, detail: bool = Fal
         return AsksSection(total=len(asks))
     lines = [AskLine(id=a.id, question=a.question, about=a.about, asked_by=a.asked_by) for a in asks[:max_entities]]
     return AsksSection(asks=lines, shown=len(lines), total=len(asks))
-
-
-def verification_section(proposals: EvidenceProposalStore, *, max_entities: int = 5, detail: bool = False) -> VerificationSection:
-    """Matched evidence awaiting a human decision (evidence-verification D4).
-
-    A triage queue like :func:`asks_section`, and **tiered** like it; that
-    is forced by arithmetic rather than taste: a proposal line carries two full
-    ``kay://`` uris plus the statement text, ~180 chars, and five of them would
-    blow the L0 ceiling on their own. So L0 reports the count — enough to prompt
-    ("2 statements have proposed evidence; want to review?") — and L1
-    (``detail=True``) lists them. The operator's full queue lives on
-    ``admin.list_evidence_proposals``, which has no budget to keep.
-    """
-    total = proposals.pending_count()
-    if not detail:
-        return VerificationSection(shown=0, total=total)
-    lines = [
-        EvidenceProposalLine(
-            statement_uri=p.statement_uri,
-            statement=p.statement_content,
-            subject_uri=p.subject_uri,
-            evidence_uri=p.evidence_uri,
-            reason=p.reason,
-        )
-        for p in proposals.pending(limit=max_entities)
-    ]
-    return VerificationSection(proposals=lines, shown=len(lines), total=total)
 
 
 def stats_section(graph: GraphReads) -> StatsSection:

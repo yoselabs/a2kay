@@ -20,7 +20,6 @@ from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.services import discovery
 from a2kay.services.audit_middleware import audited
-from a2kay.services.evidence_proposals import EvidenceProposalStore
 from a2kay.services.files.documents import write_document
 from a2kay.wire.models import ContextOverlayResult, FeedbackResult, IntroResult, ProfileSuggestResult
 
@@ -40,7 +39,6 @@ _ALL_SECTIONS = (
     "stats",
     "constitution",
     "asks",
-    "verification",
 )
 
 # CLI-only operator surface (lean-mcp-surface): specialized profile tooling stays
@@ -65,15 +63,11 @@ class MetaRouter(verb.Router):
         graph: GraphStore,
         write_scope: WriteScope | None = None,
         feedback: FeedbackStore | None = None,
-        proposals: EvidenceProposalStore | None = None,
     ) -> None:
         super().__init__()
         self._layout = layout
         self._ontology = ontology
         self._graph: GraphReads = graph  # reads only (architecture review 4)
-        # Evidence proposals keep their own table in the graph file (evidence-verification
-        # D1); the store over it is built by `app` and passed in (architecture review 4).
-        self._proposals = proposals or EvidenceProposalStore(graph.connection())
         # The shared write scope (one per serve process, also held by the entity store) so
         # the overlay and feedback writes serialize with entity writes and are committed.
         self._write_scope = write_scope or WriteScope()
@@ -126,8 +120,6 @@ class MetaRouter(verb.Router):
             result.constitution = discovery.constitution_section(self._layout, detail=detail)
         if "asks" in wanted:
             result.asks = discovery.asks_section(self._graph, max_entities=cap, detail=detail)
-        if "verification" in wanted:
-            result.verification = discovery.verification_section(self._proposals, max_entities=cap, detail=detail)
         return result
 
     @verb.read(surfaces=_CLI)

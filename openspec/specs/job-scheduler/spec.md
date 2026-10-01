@@ -2,7 +2,9 @@
 
 ## Purpose
 a2kay fires time-due jobs from inside a live `serve` process: an on-serve scheduler service (a2kit ADR-0030 `serve_services`) polls the vault's jobs on a fixed tick and dispatches each whose `schedule` interval has elapsed through the loopback `JobSpawner`, off the event loop, so every scheduled run funnels back through the one single-writer core over the internal spoke. Run outcomes are persisted to durable run history. The scheduler is serve-only and inert without an internal spoke, so CLI verbs and a plain `serve` fire nothing.
+
 ## Requirements
+
 ### Requirement: serve runs a scheduler only when an internal spoke is present
 
 a2kay SHALL register an on-serve scheduler service that a2kit's `serve` runs as a
@@ -103,3 +105,16 @@ invokes) SHALL be what drives this — not a test-only stand-in.
 - **THEN** the scheduler dispatches the job but the spawn is refused with `TrustRequiredError` before any subprocess runs
 - **AND** no job write occurs and the serve process stays up
 
+### Requirement: Reactive runs coalesce per job
+
+A triggered job SHALL receive `node_uris`, the changed entities, in its args. When an event
+triggers a job that is already running, the scheduler SHALL add the entity to that job's pending
+set instead of dropping it, and SHALL start one more run with the whole set once the running one
+ends. At most one run per job SHALL be pending, and its set SHALL be capped; past the cap, entities
+are left to the job's scheduled run.
+
+#### Scenario: A bulk import does not spawn a process per write
+
+- **GIVEN** a job triggered by `artifact.created`
+- **WHEN** 200 artifacts are created while it runs
+- **THEN** the job runs once more, with the 200 uris in `node_uris`

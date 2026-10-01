@@ -32,7 +32,6 @@ from typing import TYPE_CHECKING, Any, override
 from a2kay.app import _INTRO_PITCH, build_components
 from a2kay.mcp.resources import register_entity_resources
 from a2kay.mcp.server import build_internal_server, fastmcp_server_from_components
-from a2kay.services.evidence_verification_service import make_evidence_matcher_service
 from a2kay.services.history import recover_at_boot
 from a2kay.services.history_sweep import make_workspace_sweep_service
 from a2kay.services.history_sync import history_sync_for, make_history_sync_service
@@ -146,12 +145,10 @@ def build_serve_server(
     the spoke is not bound and the job-trigger service is inert (the in-memory
     MCP-surface test path); real ``serve`` always enables it.
     """
-    # Order is the frozen teardown order (Invariant D). The matcher joins the tail:
-    # it holds no handle of its own, so it must simply stop before the stores close.
+    # Order is the frozen teardown order (Invariant D).
     services = (
         make_job_trigger_service(c),
         make_fs_watcher_service(c),
-        make_evidence_matcher_service(c),
         make_workspace_sweep_service(c),
         make_history_sync_service(
             history_sync_for(c.layout, scope=c.write_scope, history=c.history, reindex=c.admin_router.reconcile),

@@ -265,7 +265,7 @@ to do.
 `meta.intro` SHALL offer an `asks` section: the number of open asks at L0, and at L1 (`detail=True`)
 the asks themselves (id, question, about, asked_by), oldest first, capped at
 `max_entities_per_section` with shown-versus-total. It SHALL report zero when none are open. The
-`inbox` section SHALL NOT exist.
+`inbox` and `verification` sections SHALL NOT exist.
 
 #### Scenario: intro counts open asks
 

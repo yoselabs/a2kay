@@ -40,7 +40,7 @@ _K_ADDS = {"scoping_doc", "company"}
 #: Installed on every vault whatever the pack (ADR 0037).
 _CORE = {"ask", "profile"}
 # Core kinds stored inline in their owner (ADR 0038): a definition file, never a file kind.
-_CORE_INLINE = {"statement"}
+_CORE_INLINE: set[str] = set()  # `statement` moved to the kernel pack (a2kay-dhl.4)
 
 
 def _layout(tmp_path: Path, instance: str = "kay-test") -> VaultLayout:
@@ -116,7 +116,7 @@ def test_clean_slate_installs_only_the_core_kinds(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     result = install_bootstrap(layout, pack="none")
     assert result == {
-        "copied": ["ontology/ask.yml", "ontology/profile.yml", "ontology/statement.yml", "templates/ask.md", "templates/profile.md"],
+        "copied": ["ontology/ask.yml", "ontology/profile.yml", "templates/ask.md", "templates/profile.md"],
         "skipped": [],
     }
     assert {p.stem for p in layout.ontology_dir.glob("*.yml")} == _CORE | _CORE_INLINE

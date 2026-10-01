@@ -34,7 +34,6 @@ from a2kay.routers.search import SearchRouter
 from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
 from a2kay.services.enrichers import DEFAULT_ENRICHERS
-from a2kay.services.evidence_proposals import EvidenceProposalStore
 from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.graph_indexer import index_vault
@@ -58,9 +57,6 @@ class Components:
     layout: VaultLayout
     ontology: OntologyStore
     graph: GraphStore
-    #: The evidence-proposal queue: a table of its own in the graph file, over the graph
-    #: store's shared connection (evidence-verification D1, architecture review 4).
-    proposals: EvidenceProposalStore
     audit: AuditStore
     search: SearchStore
     events: ChangeEventBus
@@ -216,8 +212,7 @@ def build_components(
         retrieval = Retrieval(graph=graph, search=search, indexes=IndexSet.of(layout.vault_root, ontology_store, graph, search))
         # One EntityStore, shared. Documents and every write go through it, and it owns
         # the write guard's critical section — so a second one would be a second writer
-        # and a second index refresher. The evidence matcher reads documents through it
-        # too, which is why it is a Components member and not a router-private handle.
+        # and a second index refresher.
         entity_store = VaultEntityStore(
             vault_root=layout.vault_root,
             ontology=ontology_store,
@@ -241,14 +236,12 @@ def build_components(
             # (surface-hardening D5/D6) — first-party only, never vault-supplied.
             enrichers=DEFAULT_ENRICHERS,
         )
-        proposals = EvidenceProposalStore(graph.connection())
         graph_router = GraphRouter(
             graph=graph,
             validation=validation,
             vault=layout.vault_root,
             retrieval=retrieval,
             jobs_dir=layout.jobs_dir,
-            proposals=proposals,
         )
         # Feedback sink (feedback-loop): reads a recent window of the audit log at write
         # time and persists indexer-skipped markdown under `.a2kay/feedback/`.
@@ -264,11 +257,10 @@ def build_components(
             history=history,
             validation=validation,
             store=entity_store,
-            proposals=proposals,
             feedback=feedback_store,
         )
         meta_router = MetaRouter(
-            layout=layout, ontology=ontology_store, graph=graph, write_scope=write_scope, feedback=feedback_store, proposals=proposals
+            layout=layout, ontology=ontology_store, graph=graph, write_scope=write_scope, feedback=feedback_store
         )  # 5th of ≤6 (ADR 0015)
         search_router = SearchRouter(
             layout=layout, ontology=ontology_store, store=search, graph=graph, retrieval=retrieval
@@ -289,7 +281,6 @@ def build_components(
             layout=layout,
             ontology=ontology_store,
             graph=graph,
-            proposals=proposals,
             audit=audit,
             search=search,
             events=events,

@@ -97,7 +97,7 @@ def test_reactive_projects_html_and_marks_done(tmp_path: Path, monkeypatch: Any)
     monkeypatch.setenv("A2KAY_VAULT", str(vault))
     ctx = _FakeCtx({"kay://entity/artifact/deck": read})
 
-    result = project_attachment.run(ctx, {"node_uri": "kay://entity/artifact/deck"})
+    result = project_attachment.run(ctx, {"node_uris": ["kay://entity/artifact/deck"]})
 
     assert result["mode"] == "reactive"
     assert result["results"][0]["projected"] is True
@@ -117,7 +117,7 @@ def test_failed_conversion_marks_failed_and_keeps_entity(tmp_path: Path, monkeyp
     monkeypatch.setenv("A2KAY_VAULT", str(vault))
     ctx = _FakeCtx({"kay://entity/artifact/deck": read})
 
-    result = project_attachment.run(ctx, {"node_uri": "kay://entity/artifact/deck"})
+    result = project_attachment.run(ctx, {"node_uris": ["kay://entity/artifact/deck"]})
 
     assert result["results"][0]["status"] == "failed"
     assert ctx.updated[-1]["frontmatter"]["projection_status"] == "failed"
@@ -131,7 +131,7 @@ def test_done_entity_is_a_noop_breaking_self_trigger(tmp_path: Path, monkeypatch
     monkeypatch.setenv("A2KAY_VAULT", str(vault))
     ctx = _FakeCtx({"kay://entity/artifact/deck": read})
 
-    result = project_attachment.run(ctx, {"node_uri": "kay://entity/artifact/deck"})
+    result = project_attachment.run(ctx, {"node_uris": ["kay://entity/artifact/deck"]})
 
     assert result["results"][0]["projected"] is False
     assert result["results"][0]["reason"] == "not_pending"

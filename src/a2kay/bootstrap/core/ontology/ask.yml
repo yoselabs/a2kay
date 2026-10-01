@@ -22,3 +22,6 @@ fields:
   - name: asked_by
     type: string
     required: true
+  - name: payload
+    type: object
+    required: false

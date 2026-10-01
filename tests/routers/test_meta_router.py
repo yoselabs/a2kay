@@ -10,8 +10,6 @@ from a2kay.routers.entity import EntityRouter
 from a2kay.routers.meta import MetaRouter
 from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
-from a2kay.services.evidence_proposals import EvidenceProposalStore
-from a2kay.services.graph_indexer import index_vault
 from a2kay.services.validation import ValidationService
 from a2kay.verb_derivation import derive_descriptors
 from tests._helpers import run
@@ -196,28 +194,15 @@ def test_l0_serialized_size_is_bounded(tmp_path: Path) -> None:
     assert size < 6800, f"L0 manifest too large: {size} chars"
 
 
-def test_l0_stays_bounded_with_pending_evidence_proposals(tmp_path: Path) -> None:
-    """The `verification` section must fit inside the ceiling, not raise it a fourth time."""
-    meta, entity, layout, ontology, graph = _setup(tmp_path)
+def test_l0_stays_bounded_with_open_asks(tmp_path: Path) -> None:
+    """The `asks` section must fit inside the ceiling: at L0 it is a count."""
+    meta, entity, _layout, _ontology, _graph = _setup(tmp_path)
     for i in range(20):
-        run(entity.create(type_="project", id_=str(i + 1), slug=f"p{i}", frontmatter={"title": f"Project number {i}"}))
-    (layout.vault_root / "Projects" / "001-p0" / "README.md").write_text(
-        "---\ntype: project\ntitle: Project number 0\nstatements:\n  - content: A fact awaiting proof\n---\n",
-        encoding="utf-8",
-    )
-    index_vault(layout.vault_root, ontology.schemas, graph)
-    for stmt in EvidenceProposalStore(graph.connection()).open_statements():
-        EvidenceProposalStore(graph.connection()).propose(
-            statement_uri=stmt.uri,
-            evidence_uri="kay://entity/source/some-document",
-            score=1.0,
-            reason="graph: parent of the subject",
-            created_at="2026-07-22T00:00:00+00:00",
-        )
+        run(entity.create(type_="ask", slug=f"q{i}", frontmatter={"title": f"Does document {i} back the claim?", "asked_by": "test"}))
 
     out = run(meta.intro())
-    assert out.verification is not None
-    assert out.verification.total >= 1
+    assert out.asks is not None
+    assert out.asks.total == 20
     assert len(out.model_dump_json()) < 6800
 
 

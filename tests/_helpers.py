@@ -8,6 +8,7 @@ subdirectory.
 from __future__ import annotations
 
 import asyncio
+from importlib.resources import files
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar
 
@@ -126,11 +127,11 @@ class FakeCtxBase:
 def statements_field() -> FieldSpec:
     """`statements: list[statement]`, expanded the way a loaded ontology expands it.
 
-    For tests that build an `EntityType` by hand rather than loading one: the core
-    `statement` kind's fields and key come from its shipped definition, so a test never
-    restates them.
+    For tests that build an `EntityType` by hand rather than loading one: the kernel
+    pack's `statement` kind's fields and key come from its shipped definition, so a test
+    never restates them.
     """
-    store = OntologyStore(dir_=Path("/nonexistent-a2kay-ontology"))
+    store = OntologyStore(dir_=Path(str(files("a2kay.bootstrap"))) / "packs" / "kernel" / "ontology")
     store.load()
     statement = store.inline_kinds["statement"]
     return FieldSpec(name="statements", type="list[statement]", fields=statement.fields, item_key=statement.key)

@@ -63,6 +63,10 @@ _DEFAULT_TICK_SECONDS = 30.0
 #: indefinitely while others cycle.
 _DEFAULT_MAX_CONCURRENT_JOBS = 2
 
+# Entities queued for one job while it runs. Past this, the job's scheduled run is the
+# backstop: a queue that grows without bound is a second vault in memory.
+_MAX_PENDING = 1000
+
 
 def _utcnow() -> datetime:
     return datetime.now(UTC)
@@ -107,6 +111,11 @@ class JobScheduler:
     ``_in_flight`` set, ``_history`` handle, and ``_spawner`` — so a job with both
     a schedule and a trigger is never fired twice concurrently. The in-flight set
     is process-local; a serve process is the single dispatcher for its vault.
+
+    An event for a job that is running is not dropped: its entity joins the job's
+    pending set, and one more run takes the whole set when the current run ends. A
+    bulk import is then two runs, not one process per write — and not a write the
+    job never saw (job-scheduler, coalescing).
     """
 
     def __init__(
@@ -131,6 +140,9 @@ class JobScheduler:
         self._now = now or _utcnow
         self._tick_seconds = tick_seconds
         self._in_flight: set[str] = set()
+        # Per job, the entities changed while it ran, in arrival order (a dict as an
+        # ordered set). Capped: past the cap, the job's scheduled run is the backstop.
+        self._pending: dict[str, dict[str, None]] = {}
         self._tasks: set[asyncio.Task[None]] = set()
         # The cap IS this pool. A counter beside the default executor would be a second
         # thing to keep in step with `_in_flight`, and would still leave jobs competing
@@ -180,25 +192,31 @@ class JobScheduler:
 
     async def _handle_change(self, event: ChangeEvent) -> None:
         loop = asyncio.get_running_loop()
-        # Reactive triggers carry the changed node's uri as job args (change-events
-        # / attachment-projection D4): a two-arg ``run(ctx, args)`` job reads
-        # ``args["node_uri"]`` to act on exactly the entity that changed (JSON over
-        # STDIN, well under 64 KiB). A one-arg ``run(ctx)`` job ignores it.
-        args = {"node_uri": event.uri}
+        # Reactive triggers carry the changed entities as job args (change-events /
+        # attachment-projection D4): a two-arg ``run(ctx, args)`` job reads
+        # ``args["node_uris"]`` to act on exactly what changed (JSON over STDIN). A
+        # one-arg ``run(ctx)`` job ignores it.
         registered = self._registered() if self._registered is not None else None
         for name in jobs_for_event(discover(self._layout.jobs_dir), event, registered=registered):
-            self._schedule(name, loop, args=args)
+            self._schedule(name, loop, uris=[event.uri])
 
-    def _schedule(self, name: str, loop: asyncio.AbstractEventLoop, *, args: dict[str, Any] | None = None) -> None:
-        """Dispatch ``name`` once off the loop, unless it is already in flight.
+    def _schedule(self, name: str, loop: asyncio.AbstractEventLoop, *, uris: list[str] | None = None) -> None:
+        """Dispatch ``name`` once off the loop; if it is running, queue ``uris`` for one more run.
 
-        ``args`` (the reactive path's changed ``node_uri``) is threaded to the
-        subprocess over STDIN; the time-poll path passes ``None`` (no args). The
-        single ``_in_flight`` set de-dupes a concurrent reactive+backstop fire.
+        ``uris`` (the reactive path's changed entities) reach the subprocess as
+        ``{"node_uris": [...]}`` over STDIN; the time-poll path passes none (no args).
+        The single ``_in_flight`` set keeps a job from running twice at once.
         """
         if name in self._in_flight:
+            pending = self._pending.setdefault(name, {})
+            for uri in uris or ():
+                if len(pending) < _MAX_PENDING:
+                    pending[uri] = None
+            if not pending:
+                del self._pending[name]
             return
         self._in_flight.add(name)
+        args = {"node_uris": list(uris)} if uris else None
         task = loop.create_task(self._dispatch(name, args=args))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
@@ -209,8 +227,9 @@ class JobScheduler:
         Includes the ones still queued for a worker: a dispatch task exists from the
         moment it is scheduled, and awaiting it awaits the slot as well as the run.
         """
-        if self._tasks:
-            await asyncio.gather(*self._tasks, return_exceptions=True)
+        # A run that ends with entities pending starts one more, so wait until none is left.
+        while self._tasks:
+            await asyncio.gather(*list(self._tasks), return_exceptions=True)
 
     def close(self) -> None:
         """Release the job executor. Call after :meth:`drain`, never instead of it."""
@@ -226,6 +245,9 @@ class JobScheduler:
             log.exception("scheduled job %s failed to dispatch", name)
         finally:
             self._in_flight.discard(name)
+            pending = self._pending.pop(name, None)
+            if pending:
+                self._schedule(name, loop, uris=list(pending))
 
     def _run_blocking(self, name: str, args: dict[str, Any] | None) -> JobRunResult:
         return self._spawner.run(name, spoke_url=self._spoke_url, args=args)

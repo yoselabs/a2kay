@@ -29,7 +29,6 @@ if TYPE_CHECKING:
 _GOLDEN: dict[str, list[str]] = {
     "admin_audit_log": [],
     "admin_baseline_validation": [],
-    "admin_dismiss_evidence_proposal": [],
     "admin_export_vault": [],
     "admin_feedback_list": [],
     "admin_health": [],
@@ -37,7 +36,6 @@ _GOLDEN: dict[str, list[str]] = {
     "admin_sync": [],
     "admin_verify_attachments": [],
     "admin_history_status": [],
-    "admin_list_evidence_proposals": [],
     "admin_instance_info": [],
     "admin_job_status": [],
     "admin_list_jobs": [],

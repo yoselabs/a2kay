@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from importlib.resources import files
+from pathlib import Path
 
 import pytest
 
@@ -11,26 +12,28 @@ from a2kay.core.schema import EntityType, FieldSpec
 from a2kay.core.typed_errors import ValidationError
 from a2kay.services.ontology_store import CORE_KINDS, OntologyStore
 
-if TYPE_CHECKING:
-    from pathlib import Path
-
 _PERSON = (
     "name: person\nfile_pattern: People/{slug}/README.md\nwhen_to_use: A person.\n"
     "fields:\n  - name: statements\n    type: list[statement]\n"
 )
 
 
-def _store(tmp_path: Path, *files: tuple[str, str]) -> OntologyStore:
-    for name, text in files:
+#: The kernel pack's own `statement` definition, as an installed vault holds it.
+_STATEMENT = (Path(str(files("a2kay.bootstrap"))) / "packs" / "kernel" / "ontology" / "statement.yml").read_text(encoding="utf-8")
+
+
+def _store(tmp_path: Path, *kinds: tuple[str, str]) -> OntologyStore:
+    for name, text in kinds:
         (tmp_path / f"{name}.yml").write_text(text, encoding="utf-8")
     store = OntologyStore(dir_=tmp_path)
     store.load()
     return store
 
 
-def test_statement_is_a_core_inline_kind(tmp_path: Path) -> None:
-    store = _store(tmp_path)
-    assert "statement" in CORE_KINDS
+def test_statement_is_a_kernel_pack_inline_kind(tmp_path: Path) -> None:
+    assert "statement" not in _store(tmp_path / "bare").inline_kinds  # not core: the engine names it nowhere
+    store = _store(tmp_path, ("statement", _STATEMENT))
+    assert "statement" not in CORE_KINDS
     statement = store.inline_kinds["statement"]
     assert statement.key == "content"
     assert {f.name for f in statement.fields} == {"id", "content", "link", "evidence", "rejected_evidence", "citations", "attributed_to"}
@@ -38,7 +41,7 @@ def test_statement_is_a_core_inline_kind(tmp_path: Path) -> None:
 
 
 def test_owning_field_carries_the_inline_kind_fields(tmp_path: Path) -> None:
-    store = _store(tmp_path, ("person", _PERSON))
+    store = _store(tmp_path, ("statement", _STATEMENT), ("person", _PERSON))
     field = next(f for f in store.get("person").fields if f.name == "statements")
     assert field.node_kind == "statement"
     assert field.item_key == "content"
@@ -46,7 +49,7 @@ def test_owning_field_carries_the_inline_kind_fields(tmp_path: Path) -> None:
 
 
 def test_the_expansion_is_not_written_back(tmp_path: Path) -> None:
-    store = _store(tmp_path, ("person", _PERSON))
+    store = _store(tmp_path, ("statement", _STATEMENT), ("person", _PERSON))
     store.upsert(store.get("person"))
     text = (tmp_path / "person.yml").read_text(encoding="utf-8")
     assert "type: list[statement]" in text

@@ -347,7 +347,8 @@ only through it.
 **A kind the engine itself depends on by name**, so every vault has it (ADR 0037). Packaged with
 a2kay (`a2kay.bootstrap.core`), registered on every vault whatever pack was installed, overridable
 by the vault's own definition, and never deletable (`delete_type` refuses with `core_kind`). Today:
-`profile`, the identity kernel, and `statement`, stored [inline](#inline-kind). Code: `CORE_KINDS`. Not a core kind: a kind only a bundled job
+`profile`, the identity kernel, and [`ask`](#ask). Code: `CORE_KINDS`. `statement` was one until the evidence
+matcher became the kernel-pack `match-evidence` job (a2kay-dhl.4). Not a core kind: a kind only a bundled job
 needs — the job declares it instead (`__a2kay_job__["kinds"]`) and is skipped while it is missing.
 
 ### link field
