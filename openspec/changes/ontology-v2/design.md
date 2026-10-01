@@ -118,7 +118,7 @@ Fields: `title`*, `status` (open | supported | contested | refuted | retired), `
 ### D9. Cross-cutting
 
 - **Placement:** a kind may declare a root pattern and a nested pattern; a create with a parent uses the nested one.
-- **Status enums are enforced** for new writes (`invalid_status`, blocking); entities converted from K carry a grace mark so legacy values report as warnings until fixed.
+- **Status enums are enforced** (`invalid_status` for `status`, `invalid_value` for any other enum field; blocking). No grace mark: the conversion maps every stored value through a per-kind table, and a value it cannot map blocks the apply until a mapping is added (one rule, not a second validation mode).
 - **Conditional requirements:** a kind declares rules of the form "when `status` is X, field Y is required" (refuted → `refuted_by` or `counter_evidence`; superseded → `superseded_by`; refused → `revisit_trigger`). Implemented with JSON Schema `if`/`then` in the kind's field schema, mapped to `required_field`.
 - **Supersession:** one spelling, `superseded_by` on the old entity, on every status-bearing kind. Status-bearing kinds carry a `## Trail` body section.
 - **One strength ladder** on evidence-capable kinds (source, call, artifact, signal): felt < asserted < reported < documented < measured.
@@ -128,7 +128,7 @@ Fields: `title`*, `status` (open | supported | contested | refuted | retired), `
 
 - [Five new kinds add guidance tokens to every session (~1–1.5K)] → guidance kept to the pick rule plus fields; measure with `a2kay-p9q`.
 - [Conversion rewrites ~1,224 vault files] → one commit, dry-run report first, `make check`-style doctor run on the result; git keeps the old state.
-- [Legacy data fails new conditional rules] → grace mark on converted entities; findings warn, not block.
+- [Legacy data fails new enum and conditional rules] → the conversion maps or reports every such value before it writes; nothing is left for validation to tolerate.
 - [~71 test files use `note` as a generic kind] → mechanical move to `artifact` at the root.
 - [Agents still misfile] → log kind chosen vs kind corrected for the first 200 creates after migration.
 

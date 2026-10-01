@@ -106,6 +106,10 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     # A key the kind does not declare looks like data the ontology supports, and is not
     # (strict-kind-fields). Free-form data has a declared home: `extra`. Block.
     "undeclared_field": "block",
+    # A value the field's enum does not list (ontology-v2 D9). `status` is named apart
+    # because readers filter on it: an undeclared status makes "what is open" lie.
+    "invalid_status": "block",
+    "invalid_value": "block",
 }
 ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
 
@@ -425,6 +429,11 @@ def _check_fields(validator: Validator, schema: EntityType, frontmatter: dict[st
         empty = err.validator in CONTENT_KEYWORDS or (err.validator == "type" and err.instance is None)
         if len(err.path) == 1 and field_name in required and empty:
             missing.append(field_name)
+            continue
+        if err.validator == "enum" and len(err.path) == 1:
+            allowed = ", ".join(str(v) for v in cast("list[object]", err.validator_value))
+            check: CheckName = "invalid_status" if field_name == "status" else "invalid_value"
+            out.append((check, f"{field_name}:{err.instance!r} is not one of {allowed}"))
             continue
         out.append(("type_coerce", f"{field_name}:{err.message}"))
     found: list[tuple[CheckName, str]] = [("required_field", f"missing:{name}") for name in dict.fromkeys(missing)]

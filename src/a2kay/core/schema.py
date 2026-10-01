@@ -73,6 +73,8 @@ CheckName = Literal[
     "link_target",
     "not_an_option",
     "undeclared_field",
+    "invalid_status",
+    "invalid_value",
 ]
 
 #: What a type's markdown body is FOR. a2kay's rows are markdown files —

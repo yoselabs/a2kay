@@ -15,16 +15,15 @@ A kind MAY declare both a root file pattern and a nested file pattern. A create 
 
 ### Requirement: Status values outside a kind's enum are refused
 
-A write that sets a field to a value outside that field's declared `enum` SHALL be refused with reason `invalid_status` when the field is `status`, and `invalid_value` otherwise. An entity carrying the conversion's grace mark SHALL instead receive the same finding as a warning.
+A write that sets a field to a value outside that field's declared `enum` SHALL be refused with reason `invalid_status` when the field is `status`, and `invalid_value` otherwise. The finding SHALL name the value and the values the field accepts.
 
 #### Scenario: New write with a stray status
 - **WHEN** a claim is created with `status: validated`
 - **THEN** the write is refused with reason `invalid_status`
 
-#### Scenario: Converted entity keeps its legacy status
-- **GIVEN** a converted signal with the grace mark and `status: corroborated`
-- **WHEN** the vault is validated
-- **THEN** an `invalid_status` warning names it and nothing blocks
+#### Scenario: A field other than status
+- **WHEN** an artifact is created with `strength: authoritative`
+- **THEN** the write is refused with reason `invalid_value` naming the accepted strengths
 
 ### Requirement: A kind may require a field when another field has a value
 

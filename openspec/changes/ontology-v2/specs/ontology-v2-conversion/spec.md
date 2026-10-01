@@ -26,6 +26,15 @@ The conversion SHALL map: `scoping_doc` and `note` → `artifact` (old kind kept
 - **WHEN** the conversion applies
 - **THEN** the timeline file is gone
 
+### Requirement: Conversion leaves no value outside an enum
+
+The conversion SHALL map every stored value of an enum field to one the v2 kind accepts, using a declared table per kind (for example signal `corroborated` → `live`, decision `Proposed` → an `option`). A value with no mapping SHALL be listed in the dry-run report and SHALL block the apply until a mapping is added.
+
+#### Scenario: An unmapped status stops the apply
+- **GIVEN** a signal with `status: hunch` and no mapping for it
+- **WHEN** the conversion runs with the apply flag
+- **THEN** nothing is written and the report names the signal and the value
+
 ### Requirement: Conversion is one commit and leaves no broken link
 
 An applied conversion SHALL commit as one vault history entry, SHALL rewrite every link that named a converted entity, and SHALL leave validation with no `link_target` or broken-reference finding it did not start with.

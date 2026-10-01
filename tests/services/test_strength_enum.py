@@ -32,14 +32,14 @@ def _reasons(result, check: str) -> list[str]:
 
 def test_out_of_tier_strength_is_rejected() -> None:
     r = _svc().validate_entity(Entity(type="artifact", fields={"title": "X", "strength": "authoritative"}, body=""))
-    assert "type_coerce" in _checks(r)
-    assert any("strength" in reason for reason in _reasons(r, "type_coerce"))
+    assert "invalid_value" in _checks(r)
+    assert any("strength" in reason for reason in _reasons(r, "invalid_value"))
 
 
 def test_in_tier_strength_validates_clean() -> None:
     for tier in ("corroborated", "documented"):
         r = _svc().validate_entity(Entity(type="artifact", fields={"title": "X", "strength": tier}, body=""))
-        assert "type_coerce" not in _checks(r)
+        assert "invalid_value" not in _checks(r)
 
 
 def test_absent_strength_validates_clean() -> None:
