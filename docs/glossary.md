@@ -54,15 +54,27 @@ The domain object as the agent and user see it: one addressable note, identified
 object, different layer; do not use "node" on the public/entity surface or "entity" inside the graph
 internals.
 
-`Entity` is the **frozen model that crosses a layer**: `type`, `id`, `uri`, `path`, `version`,
-`frontmatter`, `body`. Only the first five are typed — a2kay constructs them, so no user value
-reaches a validator through them; `frontmatter` stays open, which is what keeps reads total. `title`
-is a property over `frontmatter`, never a second copy of it.
+`Entity` is the **frozen model that crosses a layer** (ADR 0036, entity-is-fields-and-meta):
+`type · id · parent · fields · body · meta`. `parent` is the address of the entity it is placed
+under, derived from where it is stored. `title` is a property over `fields`, never a second copy.
 
-`frontmatter` is annotated with a pass-through validator so a ruamel `CommentedMap` survives the
-model: an entity read from a file still carries that file's comments, and `to_document()` is safe to
-write back. Pydantic's ordinary `dict` validation rebuilds the mapping and would drop them. Comments
-stop at the wire, where they should — `EntityRead.frontmatter` is a plain `dict[str, Any]`.
+### fields
+**The author's data on an entity**, title included — everything a person or agent writes about it.
+Code: `Entity.fields`. An open mapping, never validated on read, which is what keeps reads total;
+checks run where values are used. Never holds a [server-owned key](#server-owned-key).
+
+### meta
+**What the server knows about an entity that is not the author's data.** Code: `Entity.meta`
+(`Meta`): `uri`, `version`, `created`, `updated`, `attachments`, `projection`. Built by the store
+alone. `None` only before the entity is first written. A `created` that does not parse is `None`;
+the raw value stays in the file.
+
+### server-owned key
+**A key the server writes and an author never does**: `type`, `id`, `parent`, `created`, `updated`,
+`attachments`, `projection_status`, `projection`. Code: `core.entity.SERVER_OWNED`. In a file they sit
+in frontmatter; on the entity they are its own attributes or [meta](#meta). A write naming one as a
+field is refused (`server_owned_key`), and a kind may not declare one as a field. A `parent:` key in
+a file repeats the placement and leaves the file on its next write.
 
 ### Type
 An entity's **OKF classifier** — what kind of thing it is (`project`, `research`, `person`, …).
@@ -320,11 +332,13 @@ The **repository over the vault's entity files** — every document read and eve
 module that holds a `Path` for an entity. Code: `EntityStore` (the Protocol), `VaultEntityStore`,
 `MemoryEntityStore`.
 
-Above it, an entity is addressed by [EntityURI](#entityuri) alone; `path` is a value the store
-*returns* and never one a caller supplies. A write names the keys it changes (`set` / `unset` /
-`body`) rather than assembling a frontmatter mapping — `Document.with_frontmatter` deletes every key
-it is not handed, comments included, so a patch interface is what keeps a caller from silently
-truncating a file. A write that changes nothing writes nothing and reports `changed=False`.
+Above it, an entity is addressed by [EntityURI](#entityuri) alone and a parent by its address; the
+interface takes no path, slug or pattern placeholder. `locate` is the one path on it, kept only while
+the wire still reports one. A create takes fields and the file name renders from the entity (the
+title's slug for a numbered kind, the id for a slug-named one). A write names the keys it changes
+(`set` / `unset` / `body`) rather than assembling a mapping, so no caller can truncate a file; a write
+that changes nothing writes nothing and reports `changed=False`. Projection state and the attachment
+manifest have their own writes.
 
 ### file storage
 **The store that keeps entities as markdown files**, and the only code that knows how an entity looks

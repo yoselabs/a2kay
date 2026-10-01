@@ -54,9 +54,9 @@ Every step ends with `make check` green. Tests first in each group.
 
 ## 9. Contract and docs
 
-- [ ] 9.1 `pyproject.toml`: the D11 forbidden contract; a layer-contract test that every named module exists; `lint-imports` green
-- [ ] 9.2 Glossary: entity, fields, meta, server-owned key; `core/entity.py`, `services/entity_store.py` and `entity_store_memory.py` docstrings describe the new model
-- [ ] 9.3 `openspec validate entity-is-fields-and-meta --strict`; `make check`
+- [x] 9.1 `pyproject.toml`: the D11 forbidden contract; a layer-contract test that every named module exists; `lint-imports` green
+- [x] 9.2 Glossary: entity, fields, meta, server-owned key; `core/entity.py`, `services/entity_store.py` and `entity_store_memory.py` docstrings describe the new model
+- [x] 9.3 `openspec validate entity-is-fields-and-meta --strict`; `make check`
 
 ## 10. Kay-vault
 

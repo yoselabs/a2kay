@@ -126,3 +126,11 @@ def test_every_module_a_contract_names_exists() -> None:
             named.update(contract.get(key, ()))
     missing = {m for m in named if not (SRC / m.replace(".", "/")).is_dir() and not (SRC / f"{m.replace('.', '/')}.py").is_file()}
     assert not missing, f"contracts name modules that do not exist: {sorted(missing)}"
+
+
+def test_the_entity_contract_names_only_modules_that_exist() -> None:
+    """A contract over a module that was renamed guards nothing, silently."""
+    contract = _contract("the entity names no document")
+    for name in [*contract["source_modules"], *contract["forbidden_modules"]]:
+        path = SRC / name.replace(".", "/")
+        assert path.is_dir() or path.with_suffix(".py").is_file(), f"{name} does not exist"

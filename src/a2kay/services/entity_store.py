@@ -7,9 +7,10 @@ document: every read of an entity's content, and every write of any kind.
 
 **What it owns.** Every ``Path``. Pattern resolution, template loading, composition,
 atomic writes, the version precondition, the keyed merge of inline items, id minting,
-attachment bytes, container-vs-leaf relocation, and the index refresh that follows a
-write. Above this module nothing constructs, joins or pattern-matches a path, and
-``path`` is a value this returns rather than one a caller supplies.
+the server-owned values (stamps, attachments, projection), attachment bytes,
+container-vs-leaf relocation, and the index refresh that follows a write. The interface
+speaks addresses, fields and meta (entity-is-fields-and-meta D6): no path, slug or
+pattern placeholder crosses it, except the transitional :meth:`EntityStore.locate`.
 
 **What a write looks like.** A caller names the keys it is changing — ``set``, ``unset``,
 ``body`` — and never assembles a frontmatter mapping. That is not convenience:
@@ -17,11 +18,9 @@ write. Above this module nothing constructs, joins or pattern-matches a path, an
 attached to them, and four call sites used to have to remember it. Under a patch
 interface there is no caller that could forget.
 
-**What crosses out.** An ``Entity``, not a ``Document`` — each layer returns the
-abstraction built for its own consumers. The entity carries the author's comments with it
-(``core.entity.Frontmatter`` hands ruamel's map through pydantic untouched), so a caller
-that writes one back does not silently strip the file; they stop at the MCP wire, where
-``EntityRead.frontmatter`` is a plain dict.
+**What crosses out.** An ``Entity`` — ``type · id · parent · fields · body · meta`` —
+never a ``Document``. Comments and key order are the file's, and stay in the file store,
+which rewrites only the keys a write names.
 
 **Two adapters, one interface.** :class:`~a2kay.services.files.store.VaultEntityStore`
 over the filesystem — the file storage, which alone knows how an entity looks on disk

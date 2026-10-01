@@ -624,6 +624,26 @@ allow_indirect_imports = true
 ignore_imports = ["a2kay.services.files.placement -> a2kay.core.file_pattern"]
 
 [[tool.importlinter.contracts]]
+# The domain entity is `type · id · parent · fields · body · meta` (ADR 0036,
+# entity-is-fields-and-meta D11). What a document, its frontmatter I/O or a file pattern
+# is belongs to the file storage; the model, the store interface, the memory store, the
+# verbs and the jobs name none of them. Direct imports only: the memory store shares the
+# attachment rules and template rendering with the file storage, and those reach markdown
+# I/O — a shared rule, not a second reader.
+name = "the entity names no document: model, store interface, verbs and jobs import no file format"
+type = "forbidden"
+source_modules = [
+    "a2kay.core.entity",
+    "a2kay.services.entity_store",
+    "a2kay.services.entity_store_memory",
+    "a2kay.routers",
+    "a2kay.jobsdk",
+    "a2kay.bootstrap.jobs",
+]
+forbidden_modules = ["a2kay.core.document", "a2kay.core.frontmatter_io", "a2kay.core.file_pattern"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
 name = "spine isolation: core & routers never import the composition root (a2kay.app)"
 type = "forbidden"
 source_modules = ["a2kay.core", "a2kay.routers"]
