@@ -11,7 +11,7 @@ The rejection sits on the statement item itself, so it travels with the item whe
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, cast
 
 from a2kay.core.typed_errors import NotFoundError
 from a2kay.core.uri import parse as parse_uri
@@ -71,15 +71,12 @@ def dismiss(
         raise NotFoundError(msg)
     link = _link(evidence)
 
-    def rejected(entry: Mapping[str, Any]) -> dict[str, Any]:
-        existing = entry.get(REJECTED_FIELD)
-        values = list(existing) if isinstance(existing, list) else []
-        return {**entry, REJECTED_FIELD: [*values, link]}
-
-    # `inline_items` hands back the frontmatter's own item mappings, so identity
-    # picks out the one statement to change.
-    entries = [rejected(e) if e is item.values else e for e in owner.frontmatter[item.field.name]]
-    store.save(parse_uri(statement.derived_from), set={item.field.name: entries})
+    existing = item.values.get(REJECTED_FIELD)
+    values = list(existing) if isinstance(existing, list) else []
+    key = cast("str", item.field.item_key)
+    # A keyed update: the one statement, matched by its key, gains the link; its
+    # siblings are not sent and stay as they are (update-merges-items).
+    store.save(parse_uri(statement.derived_from), set={item.field.name: [{key: item.values[key], REJECTED_FIELD: [*values, link]}]})
     return parse_uri(statement.derived_from)
 
 

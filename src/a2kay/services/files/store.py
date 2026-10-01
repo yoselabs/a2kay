@@ -16,10 +16,11 @@ from a2kay.core import frontmatter_io, version
 from a2kay.core.attachments import is_text_name
 from a2kay.core.document import Document
 from a2kay.core.entity import Entity
-from a2kay.core.typed_errors import LfsMissingError, ValidationError
+from a2kay.core.item_merge import merge_fields
+from a2kay.core.typed_errors import LfsMissingError, ValidationError, VersionConflictError
 from a2kay.core.uri import ref as entity_ref
 from a2kay.core.write_scope import WriteScope
-from a2kay.services.entity_store import AttachmentBytes, AttachmentRef, CreateOutcome, MoveOutcome, SaveOutcome
+from a2kay.services.entity_store import AttachmentBytes, AttachmentRef, CreateOutcome, MoveOutcome, SaveOutcome, conflict_current, item_keys
 from a2kay.services.files import attachments as rules
 from a2kay.services.files.attachments import Attachment, AttachmentStore
 from a2kay.services.files.compose import EntityComposer, now_iso
@@ -183,10 +184,11 @@ class VaultEntityStore:
     ) -> SaveOutcome:
         path = self._placement.existing_path(ref.type, ref.id)
         dropped = frozenset(unset)
+        keys = item_keys(self._schema(ref.type))
 
         def patch(current: Document, *, stamp: bool) -> Document:
             fm = {k: v for k, v in current.frontmatter.items() if k not in dropped}
-            fm.update(set)
+            fm.update(merge_fields(fm, set, keys))
             if stamp:
                 # System-managed timestamp (entity-crud): bump `updated`, preserve
                 # `created`. Applied only once the patch is known to change something —
@@ -209,14 +211,11 @@ class VaultEntityStore:
             self._validate_or_raise(ref.type, merged)
             return merged
 
-        outcome = version.write_with_precondition(
-            path,
-            merge=merge,
-            if_version=if_version,
-            force=force,
-            who=self._instance,
-            when_iso=now_iso(),
-        )
+        try:
+            outcome = version.write_with_precondition(path, merge=merge, if_version=if_version, force=force)
+        except VersionConflictError as exc:
+            exc.details["current"] = conflict_current(self._entity(ref, path, frontmatter_io.read(path)))
+            raise
         WriteScope.touched(self._placement.rel(path), entity=str(ref))
         self._indexes.apply(changed=[self._placement.rel(path)])
         entity = self._entity(ref, path, frontmatter_io.read(path)).model_copy(update={"version": outcome.version})

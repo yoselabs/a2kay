@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -11,10 +11,12 @@ from a2kay.core.document import Document
 from a2kay.core.typed_errors import VersionConflictError
 from a2kay.core.version import (
     compute_version,
-    conflict_path,
     version_of_file,
     write_with_precondition,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _doc(fm: dict, body: str = "body\n") -> Document:
@@ -57,7 +59,7 @@ def test_matching_precondition_writes_and_returns_new_version(tmp_path: Path) ->
     def merge(cur: Document) -> Document:
         return Document(frontmatter={**cur.frontmatter, "status": "closed"}, body=cur.body)
 
-    outcome = write_with_precondition(path, merge=merge, if_version=expected, who="kay-demo", when_iso="2026-05-29T14:03:22Z")
+    outcome = write_with_precondition(path, merge=merge, if_version=expected)
     assert frontmatter_io.read(path).frontmatter["status"] == "closed"
     assert outcome.version == version_of_file(path)
     assert outcome.version != expected
@@ -75,7 +77,7 @@ def test_no_precondition_is_last_write_wins(tmp_path: Path) -> None:
     assert outcome.version == version_of_file(path)
 
 
-def test_stale_precondition_writes_conflict_file_and_preserves_canonical(tmp_path: Path) -> None:
+def test_stale_precondition_is_refused_and_preserves_canonical(tmp_path: Path) -> None:
     path = tmp_path / "e.md"
     frontmatter_io.write(path, _doc({"id": "1", "status": "open"}, body="other-writer-content\n"))
     canonical_before = path.read_text(encoding="utf-8")
@@ -84,25 +86,11 @@ def test_stale_precondition_writes_conflict_file_and_preserves_canonical(tmp_pat
         return Document(frontmatter={**cur.frontmatter, "status": "mine"}, body="my-content\n")
 
     with pytest.raises(VersionConflictError) as exc:
-        write_with_precondition(
-            path,
-            merge=merge,
-            if_version="deadbeef" * 8,  # never matches
-            who="kay-demo",
-            when_iso="2026-05-29T14:03:22Z",
-        )
+        write_with_precondition(path, merge=merge, if_version="deadbeef" * 8)
 
-    # Canonical file untouched.
     assert path.read_text(encoding="utf-8") == canonical_before
-    # Conflict file written with the caller's intended content.
-    cpath = conflict_path(path, who="kay-demo", when_iso="2026-05-29T14:03:22Z")
-    assert cpath.exists()
-    assert "my-content" in cpath.read_text(encoding="utf-8")
-    # Error details carry the resolution metadata.
-    details = exc.value.details
-    assert details["conflict_path"] == str(cpath)
-    assert details["who"] == "kay-demo"
-    assert details["expected"] == "deadbeef" * 8
+    assert not list(tmp_path.glob("*.conflict.*"))
+    assert exc.value.details == {"expected": "deadbeef" * 8, "actual": version_of_file(path)}
 
 
 def test_force_bypasses_precondition_no_conflict_file(tmp_path: Path) -> None:
@@ -112,12 +100,7 @@ def test_force_bypasses_precondition_no_conflict_file(tmp_path: Path) -> None:
     def merge(cur: Document) -> Document:
         return Document(frontmatter={**cur.frontmatter, "status": "forced"}, body=cur.body)
 
-    write_with_precondition(path, merge=merge, if_version="stale" * 12, force=True, who="kay-demo", when_iso="2026-05-29T14:03:22Z")
+    write_with_precondition(path, merge=merge, if_version="stale" * 12, force=True)
     assert frontmatter_io.read(path).frontmatter["status"] == "forced"
     # No conflict file produced.
     assert not list(tmp_path.glob("*.conflict.*"))
-
-
-def test_conflict_path_shape() -> None:
-    p = conflict_path(Path("Projects/136-a2kay/README.md"), who="kay-demo", when_iso="2026-05-29T14:03:22Z")
-    assert p.name == "README.conflict.2026-05-29T14-03-22Z.kay-demo.md"

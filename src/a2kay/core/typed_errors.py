@@ -96,10 +96,10 @@ class AttachmentTooLargeError(A2KayError):
 
 
 class VersionConflictError(A2KayError):
-    """An ``if_version`` precondition failed and retries were exhausted.
+    """A write's ``version`` is not the entity's current one.
 
-    Carries the conflict-file path plus expected/actual versions in ``details``
-    so the caller can resolve the divergence. Retryable: the caller may re-read
+    ``details`` carry the expected and actual versions and, on ``update``, the
+    current entity, so the caller can redo its edit. Retryable: the caller may re-read
     and reissue with the fresh version (or ``force=True``).
     """
 

@@ -44,7 +44,7 @@ _SCHEDULED_JOB = (
     "\n"
     "def run(ctx):\n"
     '    ctx.create(type_="project", id_="778", slug="scheduled-proof", frontmatter={"title": "Scheduled Proof"})\n'
-    '    ctx.update(type_="project", id_="778", frontmatter={"scheduled": True})\n'
+    '    ctx.update(type_="project", id_="778", version=ctx.read(type_="project", id_="778").version, frontmatter={"scheduled": True})\n'
     '    return {"id": "778"}\n'
 )
 

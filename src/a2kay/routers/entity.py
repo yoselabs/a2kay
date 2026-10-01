@@ -5,7 +5,7 @@ wire: which arguments an agent may send, what shape comes back, what is audited,
 what is announced on the change bus. It does not know where anything is stored.
 
 Every ``Path`` operation — pattern resolution, templates, atomic writes, the
-``if_version`` precondition, id minting, attachment bytes, relocation, index refresh —
+version precondition, id minting, attachment bytes, relocation, index refresh —
 belongs to the store. What stays here is the part that is genuinely about the verb:
 
 1. normalizing what arrived off the wire (one notion of absence, once),
@@ -200,9 +200,9 @@ class EntityRouter(EntityHelpers, verb.Router):
         *,
         type_: Annotated[str, Field(alias="type")],
         id_: Annotated[str, Field(alias="id")],
+        version: str,
         frontmatter: dict[str, Any] | None = None,
         body: str | None = None,
-        if_version: str | None = None,
         force: bool = False,
         file_path: str | None = None,
         attachment_name: str | None = None,
@@ -212,7 +212,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         reject_double_escaped(body)
         ref = entity_ref(type_, id_)
         async with self._store.write():
-            outcome = self._store.save(ref, set=frontmatter or {}, body=body, if_version=if_version, force=force)
+            outcome = self._store.save(ref, set=frontmatter or {}, body=body, if_version=version, force=force)
             entity = outcome.entity
             changed = outcome.changed
             if file_path is not None:
@@ -267,7 +267,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         *,
         type_: Annotated[str, Field(alias="type")],
         id_: Annotated[str, Field(alias="id")],
-        if_version: str | None = None,
+        version: str | None = None,
         force: bool = False,
     ) -> DeleteResult:
         ref = entity_ref(type_, id_)
@@ -280,7 +280,7 @@ class EntityRouter(EntityHelpers, verb.Router):
                     msg,
                     details={"reason": "referenced_required", "referrers": required_referrers},
                 )
-            self._store.remove(ref, if_version=if_version, force=force)
+            self._store.remove(ref, if_version=version, force=force)
         publish_change(self._events, ref, "deleted", instance=self._instance)
         return DeleteResult(deleted=uri, dangling_referrers=required_referrers)
 
@@ -292,7 +292,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         type_: Annotated[str, Field(alias="type")],
         id_: Annotated[str, Field(alias="id")],
         new_parent: str | None = None,
-        if_version: str | None = None,
+        version: str | None = None,
         force: bool = False,
     ) -> MoveResult:
         # ``move`` is id-PRESERVING relocation (ADR 0026/0030): it changes an entity's
@@ -303,7 +303,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         # which the removed referrer-rewrite never did.
         ref = entity_ref(type_, id_)
         async with self._store.write():
-            outcome = self._store.move(ref, new_parent=new_parent, if_version=if_version, force=force)
+            outcome = self._store.move(ref, new_parent=new_parent, if_version=version, force=force)
         uri = str(ref)
         publish_change(self._events, ref, "moved", instance=self._instance, old_uri=uri)
         return MoveResult(uri=uri, old_path=outcome.old_path, new_path=outcome.entity.path or "")

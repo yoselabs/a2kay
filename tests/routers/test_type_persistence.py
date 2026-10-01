@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 from a2kay.core import frontmatter_io
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService
-from tests._helpers import run
+from tests._helpers import latest, run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -52,7 +52,7 @@ def test_create_note_persists_type(tmp_path: Path) -> None:
 def test_update_leaves_type_untouched(tmp_path: Path) -> None:
     router, layout = _setup(tmp_path)
     created = run(router.create(type_="project", id_="137", slug="example", frontmatter={"title": "Example"}))
-    run(router.update(type_="project", id_="137", frontmatter={"status": "open"}))
+    run(router.update(type_="project", id_="137", version=latest(router, "project", "137"), frontmatter={"status": "open"}))
     fm = _fm(layout, created.path)
     assert fm["type"] == "project"
     assert fm["status"] == "open"

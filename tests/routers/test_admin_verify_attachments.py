@@ -10,6 +10,7 @@ import sys
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core import frontmatter_io
+from tests._helpers import latest
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -37,7 +38,7 @@ def _vault(tmp_path: Path) -> Components:
     src.mkdir()
     for name, data in (("deck.pdf", PDF), ("notes.csv", b"a,b\n"), ("gone.pdf", PDF), ("scan.pdf", PDF)):
         (src / name).write_bytes(data)
-        run(c.entity_router.update(type_="project", id_="7", file_path=str(src / name)))
+        run(c.entity_router.update(type_="project", id_="7", version=latest(c.entity_router, "project", "7"), file_path=str(src / name)))
     return c
 
 

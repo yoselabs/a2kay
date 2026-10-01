@@ -22,6 +22,7 @@ from a2kay.services.history_sync import (
     read_status,
     request_sync,
 )
+from tests._helpers import latest
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -370,7 +371,9 @@ def _conflicted(tmp_path: Path, name: str) -> tuple[Components, Path, Path]:
     note = "Notes/robin.md"
     text = (other / note).read_text(encoding="utf-8").replace("Met at Acme.", "Met at Acme, in Lisbon.")
     _publish(other, note, text)
-    run(c.entity_router.update(type_="note", id_="robin", body="Met at Acme, in Porto.\n"))
+    run(
+        c.entity_router.update(type_="note", id_="robin", version=latest(c.entity_router, "note", "robin"), body="Met at Acme, in Porto.\n")
+    )
     result = run(_sync(c).sync())
     assert result.state == "conflict"
     return c, remote, other

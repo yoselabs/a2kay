@@ -6,7 +6,7 @@ can reconstruct one. So reads split by cost, and this is the half that opens the
 document: every read of an entity's content, and every write of any kind.
 
 **What it owns.** Every ``Path``. Pattern resolution, template loading, composition,
-atomic writes, the ``if_version`` precondition and its conflict sibling, id minting,
+atomic writes, the version precondition, the keyed merge of inline items, id minting,
 attachment bytes, container-vs-leaf relocation, and the index refresh that follows a
 write. Above this module nothing constructs, joins or pattern-matches a path, and
 ``path`` is a value this returns rather than one a caller supplies.
@@ -31,18 +31,33 @@ tests, which is what lets a test about cardinality stop writing markdown.
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING, Any, Protocol
 
 from pydantic import BaseModel, ConfigDict
 
 from a2kay.core.entity import Entity
+from a2kay.core.json_util import json_fallback
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from contextlib import AbstractAsyncContextManager
 
+    from a2kay.core.schema import EntityType
     from a2kay.core.uri import EntityURI
     from a2kay.services.files.attachments import Attachment
+
+
+def item_keys(schema: EntityType) -> dict[str, str]:
+    """``{field: key}`` for every ``list[<inline kind>]`` field — what ``save`` merges by key."""
+    return {f.name: f.item_key for f in schema.fields if f.item_key is not None}
+
+
+def conflict_current(entity: Entity) -> dict[str, Any]:
+    """The current entity as a ``version_conflict`` carries it: JSON-safe, so the caller
+    can redo its edit from the refusal without another read."""
+    frontmatter = json.loads(json.dumps(dict(entity.frontmatter), default=json_fallback))
+    return {"frontmatter": frontmatter, "body": entity.body, "version": entity.version}
 
 
 class SaveOutcome(BaseModel):

@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from collections.abc import Coroutine, Sequence
 
     from a2kay.core.layout import VaultLayout
+    from a2kay.routers.entity import EntityRouter
 
 T = TypeVar("T")
 
@@ -73,6 +74,11 @@ def one_row(conn: Any, sql: str, params: list[Any] | None = None) -> tuple[Any, 
     row: tuple[Any, ...] | None = conn.execute(sql, params or []).fetchone()
     assert row is not None, f"query returned no row: {sql}"
     return row
+
+
+def latest(router: EntityRouter, type_: str, id_: str) -> str:
+    """The entity's current version — what an ``update`` must carry (update-merges-items)."""
+    return run(router.read(type_=type_, id_=id_)).version
 
 
 class FakeCtxBase:

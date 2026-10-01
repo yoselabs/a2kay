@@ -9,7 +9,7 @@ import pytest
 from a2kay.core.typed_errors import NotFoundError, ValidationError, VersionConflictError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import Entity, ValidationService
-from tests._helpers import run
+from tests._helpers import latest, run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -108,7 +108,7 @@ def test_read_missing_is_not_found(tmp_path: Path) -> None:
 def test_update_preserves_untouched_keys(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
     run(router.create(type_="project", id_="1", slug="p", frontmatter={"title": "X", "status": "open", "owner": "Robin"}))
-    run(router.update(type_="project", id_="1", frontmatter={"status": "closed"}))
+    run(router.update(type_="project", id_="1", version=latest(router, "project", "1"), frontmatter={"status": "closed"}))
     out = run(router.read(type_="project", id_="1"))
     assert out.frontmatter["status"] == "closed"
     assert out.frontmatter["title"] == "X"
@@ -119,7 +119,7 @@ def test_update_with_matching_if_version_succeeds(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
     run(router.create(type_="project", id_="1", slug="p", frontmatter={"title": "X"}))
     read = run(router.read(type_="project", id_="1"))
-    out = run(router.update(type_="project", id_="1", frontmatter={"status": "done"}, if_version=read.version))
+    out = run(router.update(type_="project", id_="1", frontmatter={"status": "done"}, version=read.version))
     assert out.version != read.version
 
 
@@ -149,7 +149,7 @@ def test_update_bumps_updated_preserves_created(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
     seeded = "2026-04-23T00:00:00Z"
     run(router.create(type_="note", slug="a", frontmatter={"title": "A", "created": seeded}))
-    run(router.update(type_="note", id_="a", body="changed"))
+    run(router.update(type_="note", id_="a", version=latest(router, "note", "a"), body="changed"))
     fm = run(router.read(type_="note", id_="a")).frontmatter
     assert fm["created"] == seeded
     assert _is_iso_utc(fm["updated"])
@@ -177,7 +177,7 @@ def test_update_with_stale_if_version_conflicts(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
     run(router.create(type_="project", id_="1", slug="p", frontmatter={"title": "X"}))
     with pytest.raises(VersionConflictError):
-        run(router.update(type_="project", id_="1", frontmatter={"status": "done"}, if_version="deadbeef" * 8))
+        run(router.update(type_="project", id_="1", frontmatter={"status": "done"}, version="deadbeef" * 8))
 
 
 def test_delete_blocked_by_required_relation(tmp_path: Path) -> None:

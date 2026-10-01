@@ -20,7 +20,7 @@ from openpyxl import Workbook
 from a2kay.core.typed_errors import NoAttachmentError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService
-from tests._helpers import run
+from tests._helpers import latest, run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -166,10 +166,10 @@ def test_update_without_new_attachment_does_not_remark_pending(tmp_path: Path) -
         ),
     )
     # Simulate projection having completed: flip status to done.
-    run(router.update(type_="artifact", id_="deck", frontmatter={"projection_status": "done"}))
+    run(router.update(type_="artifact", id_="deck", version=latest(router, "artifact", "deck"), frontmatter={"projection_status": "done"}))
     assert _read_fm(router, "artifact", "deck")["projection_status"] == "done"
     # A body-only update (no new source attachment) must NOT re-mark pending.
-    run(router.update(type_="artifact", id_="deck", body="hand-written note\n"))
+    run(router.update(type_="artifact", id_="deck", version=latest(router, "artifact", "deck"), body="hand-written note\n"))
     assert _read_fm(router, "artifact", "deck")["projection_status"] == "done"
 
 
@@ -186,12 +186,13 @@ def test_update_with_new_source_attachment_remarks_pending(tmp_path: Path) -> No
             attachment_role="source",
         ),
     )
-    run(router.update(type_="artifact", id_="deck", frontmatter={"projection_status": "done"}))
+    run(router.update(type_="artifact", id_="deck", version=latest(router, "artifact", "deck"), frontmatter={"projection_status": "done"}))
     # A replacement source attachment re-marks pending (D3 open-question: yes).
     run(
         router.update(
             type_="artifact",
             id_="deck",
+            version=latest(router, "artifact", "deck"),
             file_path=_drop(tmp_path, "deck-v2.html", b"<html><body>v2</body></html>"),
             attachment_role="source",
         ),

@@ -20,7 +20,7 @@ from a2kay.core.typed_errors import NotFoundError, UnknownTypeError, ValidationE
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.ontology_store import OntologyStore, require_type
 from a2kay.services.validation import ValidationService
-from tests._helpers import run
+from tests._helpers import latest, run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -99,7 +99,7 @@ def test_read_registered_type_missing_entity_raises_not_found(tmp_path: Path) ->
 def test_download_unknown_format_lists_allowed(tmp_path: Path) -> None:
     router, _ontology = _setup(tmp_path)
     run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    run(router.update(type_="project", id_="136", file_path=_drop(tmp_path, "only.png", b"ONE")))
+    run(router.update(type_="project", id_="136", version=latest(router, "project", "136"), file_path=_drop(tmp_path, "only.png", b"ONE")))
     with pytest.raises(ValidationError) as exc:
         run(router.download(type_="project", id_="136", name="only.png", format_="gzip"))
     assert exc.value.details["reason"] == "invalid_format"

@@ -43,7 +43,7 @@ def test_create_adr_emits_timeline_and_audits(tmp_path: Path) -> None:
     assert "entity.create" in verbs
 
 
-def test_stale_if_version_writes_conflict_file(tmp_path: Path) -> None:
+def test_a_stale_version_is_refused_with_the_current_entity(tmp_path: Path) -> None:
     routers, vault = _routers(tmp_path)
     entity = routers["entity"]
     run(entity.create(type_="project", id_="1", slug="p", frontmatter={"title": "X"}))
@@ -55,13 +55,13 @@ def test_stale_if_version_writes_conflict_file(tmp_path: Path) -> None:
     frontmatter_io.write(readme, Document(frontmatter={**doc.frontmatter, "status": "edited-elsewhere"}, body=doc.body))
     canonical_before = readme.read_text(encoding="utf-8")
 
-    with pytest.raises(VersionConflictError):
-        run(entity.update(type_="project", id_="1", body="my version\n", if_version=read.version))
+    with pytest.raises(VersionConflictError) as exc:
+        run(entity.update(type_="project", id_="1", body="my version\n", version=read.version))
 
-    # Canonical preserved; a conflict file sits beside it.
+    # Canonical preserved, nothing parked beside it; the refusal carries what is there now.
     assert readme.read_text(encoding="utf-8") == canonical_before
-    conflicts = list((vault / "Projects" / "001-p").glob("README.conflict.*.md"))
-    assert conflicts, "expected a conflict file"
+    assert not list((vault / "Projects" / "001-p").glob("README.conflict.*.md"))
+    assert exc.value.details["current"]["frontmatter"]["status"] == "edited-elsewhere"
 
 
 def test_readme_documents_second_instance_onboarding() -> None:

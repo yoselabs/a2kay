@@ -108,7 +108,9 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
             return {"uri": uri, "projected": False, "reason": "not_pending"}
         attachment_path, reason = _source_file(vault_root / entity.path, entity.frontmatter)
         if attachment_path is None:
-            ctx.update(type_=type_, id_=id_, frontmatter={"projection_status": "failed", "projection": {"reason": reason}})
+            ctx.update(
+                type_=type_, id_=id_, version=entity.version, frontmatter={"projection_status": "failed", "projection": {"reason": reason}}
+            )
             return {"uri": uri, "projected": False, "reason": reason}
 
         result = project(attachment_path)
@@ -117,6 +119,7 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
         ctx.update(
             type_=type_,
             id_=id_,
+            version=entity.version,
             body=new_body,
             frontmatter={
                 "projection_status": status,

@@ -25,7 +25,7 @@ from a2kay.core.uri import ref as entity_ref
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES
 from a2kay.services.validation import ValidationService
-from tests._helpers import run
+from tests._helpers import latest, run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -56,7 +56,11 @@ def _drop(tmp_path: Path, name: str, data: bytes) -> str:
 def test_container_entity_stores_attachment_under_attachments_dir(tmp_path: Path) -> None:
     router, layout = _setup(tmp_path)
     run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    run(router.update(type_="project", id_="136", file_path=_drop(tmp_path, "diagram.png", b"PNG-BYTES")))
+    run(
+        router.update(
+            type_="project", id_="136", version=latest(router, "project", "136"), file_path=_drop(tmp_path, "diagram.png", b"PNG-BYTES")
+        )
+    )
     vault = layout.vault_root
     stored = vault / "Projects" / "136-a2kay" / "attachments" / "diagram.png"
     assert stored.read_bytes() == b"PNG-BYTES"
@@ -72,7 +76,9 @@ def test_container_entity_stores_attachment_under_attachments_dir(tmp_path: Path
 def test_leaf_entity_stores_attachment_in_sibling_dir(tmp_path: Path) -> None:
     router, layout = _setup(tmp_path)
     run(router.create(type_="note", slug="ideas", frontmatter={"title": "Ideas"}))
-    run(router.update(type_="note", id_="ideas", file_path=_drop(tmp_path, "ref.pdf", b"%PDF-1.4")))
+    run(
+        router.update(type_="note", id_="ideas", version=latest(router, "note", "ideas"), file_path=_drop(tmp_path, "ref.pdf", b"%PDF-1.4"))
+    )
     vault = layout.vault_root
     stored = vault / "Notes" / "ideas.attachments" / "ref.pdf"
     assert stored.read_bytes() == b"%PDF-1.4"
@@ -84,8 +90,12 @@ def test_leaf_entity_stores_attachment_in_sibling_dir(tmp_path: Path) -> None:
 def test_multiple_attachments_accumulate(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
     run(router.create(type_="project", id_="101", slug="call", frontmatter={"title": "Call"}))
-    run(router.update(type_="project", id_="101", file_path=_drop(tmp_path, "mic.wav", b"aaa")))
-    run(router.update(type_="project", id_="101", file_path=_drop(tmp_path, "system.wav", b"bbbb")))
+    run(router.update(type_="project", id_="101", version=latest(router, "project", "101"), file_path=_drop(tmp_path, "mic.wav", b"aaa")))
+    run(
+        router.update(
+            type_="project", id_="101", version=latest(router, "project", "101"), file_path=_drop(tmp_path, "system.wav", b"bbbb")
+        )
+    )
     atts = _read_fm(router, "project", "101")["attachments"]
     assert [a["name"] for a in atts] == ["mic.wav", "system.wav"]
     assert [a["size"] for a in atts] == [3, 4]
@@ -108,7 +118,11 @@ def test_bad_name_rejected_before_write(tmp_path: Path) -> None:
     run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
     src = _drop(tmp_path, "harmless.png", b"x")
     with pytest.raises(ValidationError) as exc:
-        run(router.update(type_="project", id_="136", file_path=src, attachment_name="../../etc/evil"))
+        run(
+            router.update(
+                type_="project", id_="136", version=latest(router, "project", "136"), file_path=src, attachment_name="../../etc/evil"
+            )
+        )
     assert exc.value.details["reason"] == "invalid_attachment_name"
     # Nothing written outside the entity dir, and no attachments recorded.
     assert not (layout.vault_root / "etc").exists()
@@ -119,7 +133,7 @@ def test_explicit_attachment_name_overrides_the_basename(tmp_path: Path) -> None
     router, layout = _setup(tmp_path)
     run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
     src = _drop(tmp_path, "IMG_4821.png", b"PNG")
-    run(router.update(type_="project", id_="136", file_path=src, attachment_name="floorplan.png"))
+    run(router.update(type_="project", id_="136", version=latest(router, "project", "136"), file_path=src, attachment_name="floorplan.png"))
     atts = _read_fm(router, "project", "136")["attachments"]
     assert [a["name"] for a in atts] == ["floorplan.png"]
     assert (layout.vault_root / "Projects" / "136-a2kay" / "attachments" / "floorplan.png").read_bytes() == b"PNG"
@@ -140,7 +154,7 @@ def test_oversized_file_rejected_on_stat_without_being_read(tmp_path: Path) -> N
     assert big.stat().st_size == _MAX_ATTACHMENT_BYTES + 1
 
     with pytest.raises(ValidationError) as exc:
-        run(router.update(type_="project", id_="136", file_path=str(big)))
+        run(router.update(type_="project", id_="136", version=latest(router, "project", "136"), file_path=str(big)))
     assert exc.value.details["reason"] == "attachment_too_large"
     assert not (layout.vault_root / "Projects" / "136-a2kay" / "attachments").exists()
 
@@ -157,18 +171,18 @@ def test_non_regular_file_rejected_before_any_read(tmp_path: Path) -> None:
     a_dir = tmp_path / "_ingest" / "a_directory"
     a_dir.mkdir(parents=True, exist_ok=True)
     with pytest.raises(ValidationError) as exc:
-        run(router.update(type_="project", id_="136", file_path=str(a_dir)))
+        run(router.update(type_="project", id_="136", version=latest(router, "project", "136"), file_path=str(a_dir)))
     assert exc.value.details["reason"] == "attachment_not_a_file"
 
     fifo = tmp_path / "_ingest" / "a_fifo"
     os.mkfifo(fifo)
     with pytest.raises(ValidationError) as exc:
-        run(router.update(type_="project", id_="136", file_path=str(fifo)))
+        run(router.update(type_="project", id_="136", version=latest(router, "project", "136"), file_path=str(fifo)))
     assert exc.value.details["reason"] == "attachment_not_a_file"
 
     missing = tmp_path / "_ingest" / "nope.png"
     with pytest.raises(ValidationError) as exc:
-        run(router.update(type_="project", id_="136", file_path=str(missing)))
+        run(router.update(type_="project", id_="136", version=latest(router, "project", "136"), file_path=str(missing)))
     assert exc.value.details["reason"] == "attachment_not_a_file"
 
 
@@ -176,7 +190,11 @@ def test_disallowed_type_rejected(tmp_path: Path) -> None:
     router, layout = _setup(tmp_path)
     run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
     with pytest.raises(ValidationError) as exc:
-        run(router.update(type_="project", id_="136", file_path=_drop(tmp_path, "evil.sh", b"#!/bin/sh")))
+        run(
+            router.update(
+                type_="project", id_="136", version=latest(router, "project", "136"), file_path=_drop(tmp_path, "evil.sh", b"#!/bin/sh")
+            )
+        )
     assert exc.value.details["reason"] == "attachment_type_not_allowed"
     assert not (layout.vault_root / "Projects" / "136-a2kay" / "attachments").exists()
 
@@ -187,8 +205,10 @@ def test_disallowed_type_rejected(tmp_path: Path) -> None:
 def test_download_named_attachment(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
     run(router.create(type_="project", id_="101", slug="call", frontmatter={"title": "Call"}))
-    run(router.update(type_="project", id_="101", file_path=_drop(tmp_path, "mic.wav", b"MIC")))
-    run(router.update(type_="project", id_="101", file_path=_drop(tmp_path, "system.wav", b"SYS")))
+    run(router.update(type_="project", id_="101", version=latest(router, "project", "101"), file_path=_drop(tmp_path, "mic.wav", b"MIC")))
+    run(
+        router.update(type_="project", id_="101", version=latest(router, "project", "101"), file_path=_drop(tmp_path, "system.wav", b"SYS"))
+    )
     out = run(router.download(type_="project", id_="101", name="mic.wav"))
     assert out.bytes == b"MIC"
     assert out.name == "mic.wav"
@@ -198,7 +218,7 @@ def test_download_named_attachment(tmp_path: Path) -> None:
 def test_download_sole_attachment_without_name(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
     run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    run(router.update(type_="project", id_="136", file_path=_drop(tmp_path, "only.png", b"ONE")))
+    run(router.update(type_="project", id_="136", version=latest(router, "project", "136"), file_path=_drop(tmp_path, "only.png", b"ONE")))
     out = run(router.download(type_="project", id_="136"))
     assert out.bytes == b"ONE"
 
@@ -206,8 +226,10 @@ def test_download_sole_attachment_without_name(tmp_path: Path) -> None:
 def test_download_ambiguous_without_name_fails(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
     run(router.create(type_="project", id_="101", slug="call", frontmatter={"title": "Call"}))
-    run(router.update(type_="project", id_="101", file_path=_drop(tmp_path, "mic.wav", b"MIC")))
-    run(router.update(type_="project", id_="101", file_path=_drop(tmp_path, "system.wav", b"SYS")))
+    run(router.update(type_="project", id_="101", version=latest(router, "project", "101"), file_path=_drop(tmp_path, "mic.wav", b"MIC")))
+    run(
+        router.update(type_="project", id_="101", version=latest(router, "project", "101"), file_path=_drop(tmp_path, "system.wav", b"SYS"))
+    )
     with pytest.raises(ValidationError) as exc:
         run(router.download(type_="project", id_="101"))
     assert exc.value.details["reason"] == "ambiguous_attachment"
@@ -224,7 +246,11 @@ def test_download_out_of_bounds_reference_refused(tmp_path: Path) -> None:
     router, _layout = _setup(tmp_path)
     run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
     # Craft a hostile legacy `attachment` frontmatter reference (imported/out-of-band).
-    run(router.update(type_="project", id_="136", frontmatter={"attachment": "../../../../etc/passwd"}))
+    run(
+        router.update(
+            type_="project", id_="136", version=latest(router, "project", "136"), frontmatter={"attachment": "../../../../etc/passwd"}
+        )
+    )
     with pytest.raises(ValidationError) as exc:
         run(router.download(type_="project", id_="136"))
     assert exc.value.details["reason"] == "attachment_out_of_bounds"
@@ -233,7 +259,7 @@ def test_download_out_of_bounds_reference_refused(tmp_path: Path) -> None:
 def test_download_format_link_returns_resource_link(tmp_path: Path) -> None:
     router, _ = _setup(tmp_path)
     run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    run(router.update(type_="project", id_="136", file_path=_drop(tmp_path, "only.png", b"ONE")))
+    run(router.update(type_="project", id_="136", version=latest(router, "project", "136"), file_path=_drop(tmp_path, "only.png", b"ONE")))
     out = run(router.download(type_="project", id_="136", name="only.png", format_="link"))
     assert out.link is not None
     assert out.link.uri == "kay://attachment/project/136/only.png"

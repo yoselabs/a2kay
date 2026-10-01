@@ -72,7 +72,7 @@ def test_appending_the_evidence_ref_drains_the_proposal(tmp_path: Path) -> None:
     statements = [dict(s) for s in read.frontmatter["statements"]]
     statements[0]["evidence"] = ["[[acme]]"]
     asyncio.run(
-        entity.update(type_="project", id_="136", frontmatter={**read.frontmatter, "statements": statements}, if_version=read.version),
+        entity.update(type_="project", id_="136", frontmatter={**read.frontmatter, "statements": statements}, version=read.version),
     )
     reindex()
 

@@ -90,7 +90,8 @@ def test_profile_regen_fires_via_schedule_and_trigger_and_writes_the_overlay(tmp
 
                 # --- trigger arm: a kernel update fires the same job -------------
                 minted.clear()
-                await components.entity_router.update(type_="profile", id_="me", frontmatter={"title": "Robin II"})
+                kernel = await components.entity_router.read(type_="profile", id_="me")
+                await components.entity_router.update(type_="profile", id_="me", version=kernel.version, frontmatter={"title": "Robin II"})
                 await asyncio.sleep(0.1)  # let on_change discover + schedule
                 await scheduler.drain()
                 assert minted, "the trigger arm never fired the job on profile.updated"

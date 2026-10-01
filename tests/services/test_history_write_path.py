@@ -14,6 +14,7 @@ import pytest
 
 from a2kay.cli.migration_writer import write_manifest
 from a2kay.services.migration.manifest import Entry, Manifest, source_hash
+from tests._helpers import latest
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -89,9 +90,13 @@ def test_an_update_commits_and_a_no_op_update_does_not(tmp_path: Path) -> None:
     run(c.entity_router.create(type_="person", id_="9", slug="robin", frontmatter={"title": "Robin"}))
     created = _head(c)
 
-    run(c.entity_router.update(type_="person", id_="9", frontmatter={"title": "Robin Vale"}))
+    run(
+        c.entity_router.update(type_="person", id_="9", version=latest(c.entity_router, "person", "9"), frontmatter={"title": "Robin Vale"})
+    )
     updated = _head(c)
-    run(c.entity_router.update(type_="person", id_="9", frontmatter={"title": "Robin Vale"}))
+    run(
+        c.entity_router.update(type_="person", id_="9", version=latest(c.entity_router, "person", "9"), frontmatter={"title": "Robin Vale"})
+    )
 
     assert updated != created
     assert _head(c) == updated

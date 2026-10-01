@@ -25,7 +25,7 @@ from a2kay.services.enrichers import (
     run_enrichers,
 )
 from a2kay.services.validation import ValidationService
-from tests._helpers import run
+from tests._helpers import latest, run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -103,8 +103,10 @@ def test_attachments_enricher_is_a_valid_enricher() -> None:
 def test_read_entity_with_attachments_reports_meta(tmp_path: Path) -> None:
     router, _layout, _graph = _setup(tmp_path)
     run(router.create(type_="project", id_="101", slug="call", frontmatter={"title": "Call"}))
-    run(router.update(type_="project", id_="101", file_path=_drop(tmp_path, "mic.wav", b"MIC")))
-    run(router.update(type_="project", id_="101", file_path=_drop(tmp_path, "system.wav", b"SYS")))
+    run(router.update(type_="project", id_="101", version=latest(router, "project", "101"), file_path=_drop(tmp_path, "mic.wav", b"MIC")))
+    run(
+        router.update(type_="project", id_="101", version=latest(router, "project", "101"), file_path=_drop(tmp_path, "system.wav", b"SYS"))
+    )
     read = run(router.read(type_="project", id_="101"))
     meta = read.meta["attachments"]
     assert meta["count"] == 2

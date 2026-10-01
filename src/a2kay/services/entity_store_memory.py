@@ -31,9 +31,10 @@ from a2kay.core import version
 from a2kay.core.attachments import attachment_uri
 from a2kay.core.document import Document
 from a2kay.core.entity import Entity
+from a2kay.core.item_merge import merge_fields
 from a2kay.core.typed_errors import NotFoundError, ValidationError, VersionConflictError
 from a2kay.core.uri import ref as entity_ref
-from a2kay.services.entity_store import AttachmentBytes, AttachmentRef, CreateOutcome, MoveOutcome, SaveOutcome
+from a2kay.services.entity_store import AttachmentBytes, AttachmentRef, CreateOutcome, MoveOutcome, SaveOutcome, conflict_current, item_keys
 from a2kay.services.files import attachments as rules
 from a2kay.services.files.compose import EntityComposer, now_iso
 from a2kay.services.ontology_store import require_type
@@ -182,10 +183,11 @@ class MemoryEntityStore:
     ) -> SaveOutcome:
         held = self._require(ref)
         dropped = frozenset(unset)
+        keys = item_keys(self._schema(ref.type))
 
         def patch(current: Document, *, stamp: bool) -> Document:
             fm = {k: v for k, v in current.frontmatter.items() if k not in dropped}
-            fm.update(set)
+            fm.update(merge_fields(fm, set, keys))
             if stamp:
                 fm["updated"] = now_iso()
             return current.with_frontmatter(fm, body=body)
@@ -201,7 +203,7 @@ class MemoryEntityStore:
                 msg,
                 retryable=True,
                 hint="re-read the entity and retry with the fresh version, or pass force=true",
-                details={"expected": if_version, "actual": before},
+                details={"expected": if_version, "actual": before, "current": conflict_current(self._entity(ref, held))},
             )
         merged = patch(held.doc, stamp=True)
         self._validate_or_raise(ref.type, merged)

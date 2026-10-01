@@ -15,7 +15,9 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core import uri
+from a2kay.core.item_merge import replacing
 from a2kay.core.typed_errors import ValidationError
+from a2kay.services.entity_store import item_keys
 from a2kay.services.migration.provenance import build_index
 
 if TYPE_CHECKING:
@@ -49,6 +51,22 @@ def _entity_frontmatter(entry: Entry) -> dict[str, Any]:
     fm["k_source"] = entry.source_path
     fm["source_hash"] = entry.source_hash
     return fm
+
+
+def _replacing_lists(current: Mapping[str, Any], fm: dict[str, Any], schema: EntityType | None) -> dict[str, Any]:
+    """``fm`` with every inline-item list sent so it replaces the stored one.
+
+    ``update`` merges such lists by key (update-merges-items); a re-migration owns the
+    whole list, so a statement dropped from the source is dropped here too.
+    """
+    if schema is None:
+        return fm
+    out = dict(fm)
+    for name, key in item_keys(schema).items():
+        stored = current.get(name)
+        if isinstance(out.get(name), list) and isinstance(stored, list):
+            out[name] = replacing(stored, out[name], key=key)
+    return out
 
 
 def _one_entity_for(source_path: str, index: dict[str, list[str]]) -> str | None:
@@ -130,9 +148,9 @@ async def write_manifest(
                 await entity_router.update(
                     type_=parsed.type,
                     id_=parsed.id,
-                    frontmatter=_entity_frontmatter(entry),
+                    version=current.version,
+                    frontmatter=_replacing_lists(current.frontmatter, _entity_frontmatter(entry), schemas.get(parsed.type)),
                     body=entry.clean_body,
-                    force=True,
                 )
         else:
             report.created.append(entry.source_path)
@@ -178,7 +196,8 @@ async def _wire_relations(
             rel_fm.setdefault(rel["name"], []).append(target)
         collapsed = {name: (uris[0] if len(uris) == 1 else uris) for name, uris in rel_fm.items()}
         if collapsed:
-            await entity_router.update(type_=parsed.type, id_=parsed.id, frontmatter=collapsed, force=True)
+            current = await entity_router.read(type_=parsed.type, id_=parsed.id)
+            await entity_router.update(type_=parsed.type, id_=parsed.id, version=current.version, frontmatter=collapsed)
 
 
 __all__ = ["WriteReport", "write_manifest"]

@@ -56,7 +56,7 @@ def test_a_stale_if_version_raises_one_error_type(tmp_path: Path, verb: str) -> 
     run(entity.create(type_="artifact", id_="deck", slug="deck", parent="project/alpha", frontmatter={"title": "Deck"}))
 
     with pytest.raises(VersionConflictError) as exc:
-        run(_verbs(entity)[verb](if_version=STALE))
+        run(_verbs(entity)[verb](version=STALE))
 
     assert exc.value.kind == "policy"
     assert exc.value.retryable is True
@@ -69,7 +69,7 @@ def test_force_still_overrides_a_stale_if_version(tmp_path: Path, verb: str) -> 
     entity = _setup(tmp_path)
     run(entity.create(type_="artifact", id_="deck", slug="deck", parent="project/alpha", frontmatter={"title": "Deck"}))
 
-    run(_verbs(entity)[verb](if_version=STALE, force=True))
+    run(_verbs(entity)[verb](version=STALE, force=True))
 
 
 @pytest.mark.parametrize("verb", ["delete", "move"])
@@ -78,4 +78,4 @@ def test_a_matching_if_version_is_honoured(tmp_path: Path, verb: str) -> None:
     run(entity.create(type_="artifact", id_="deck", slug="deck", parent="project/alpha", frontmatter={"title": "Deck"}))
     fresh = run(entity.read(type_="artifact", id_="deck")).version if verb == "move" else run(entity.read(type_="note", id_="n1")).version
 
-    run(_verbs(entity)[verb](if_version=fresh))
+    run(_verbs(entity)[verb](version=fresh))

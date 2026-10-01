@@ -8,10 +8,10 @@ happens to be laid out on disk:
 - line endings are normalized to LF,
 - the body ends in exactly one trailing newline.
 
-Writes may pass that token back as ``if_version``. The write path recomputes
-the current hash immediately before writing and proceeds only on a match;
-otherwise it retries, and finally writes a conflict file rather than clobbering
-the canonical file. SHA-256 (stdlib) is chosen over xxhash for collision
+Writes pass that token back as ``version``. The write path recomputes the
+current hash immediately before writing and proceeds only on a match; a stale
+token is refused, and the store adds the current entity to the refusal so the
+caller can redo its edit. SHA-256 (stdlib) is chosen over xxhash for collision
 resistance and zero extra dependency — the canonicalization, not the hash
 function, is the load-bearing part.
 
@@ -70,17 +70,6 @@ def version_of_file(path: Path) -> str:
     return compute_version(frontmatter_io.read(path))
 
 
-def conflict_path(base: Path, *, who: str, when_iso: str) -> Path:
-    """Build the sibling conflict-file path ``<stem>.conflict.<iso>.<who>.md``.
-
-    ``when_iso`` is a filesystem-safe ISO-8601 UTC stamp (colons replaced with
-    dashes) supplied by the caller, so this stays pure/testable.
-    """
-    safe_iso = when_iso.replace(":", "-")
-    safe_who = who.replace("/", "_")
-    return base.with_name(f"{base.stem}.conflict.{safe_iso}.{safe_who}{base.suffix}")
-
-
 @dataclass(frozen=True)
 class WriteOutcome:
     """Result of a precondition-guarded write."""
@@ -131,21 +120,18 @@ def write_with_precondition(
     merge: Callable[[Document], Document],
     if_version: str | None = None,
     force: bool = False,
-    who: str = "unknown",
-    when_iso: str = "",
     retries: int = 2,
 ) -> WriteOutcome:
-    """Write with an optional ``if_version`` precondition (ADR 0020).
+    """Write with an optional version precondition (ADR 0020).
 
     ``merge`` receives the current on-disk :class:`Document` (or an empty one if
     the file does not exist) and returns the :class:`Document` to write — so a
     retry re-reads and re-merges against the freshest base.
 
     - ``force`` or no ``if_version`` → merge + write unconditionally (last-write-wins).
-    - precondition matches → merge + write, return the new version.
-    - precondition stale after ``retries`` re-reads → write the caller's intended
-      content to a sibling conflict file and raise :class:`VersionConflictError`;
-      the canonical file is left untouched.
+    - precondition matches → merge + write, return the new version. A writer that
+      slips in between the read and the rename is retried up to ``retries`` times.
+    - precondition stale → :class:`VersionConflictError`; the file is untouched.
     """
 
     def _read_current() -> tuple[Document, str | None]:
@@ -173,22 +159,8 @@ def write_with_precondition(
             break
         current, current_version = _read_current()
 
-    # Genuine conflict: preserve canonical, park the caller's intent beside it.
-    intended = merge(current)
-    cpath = conflict_path(path, who=who, when_iso=when_iso)
-    frontmatter_io.write(cpath, intended)
     msg = f"version conflict on {path.name}"
-    raise VersionConflictError(
-        msg,
-        retryable=True,
-        hint=_STALE_HINT,
-        details={
-            "conflict_path": str(cpath),
-            "expected": if_version,
-            "actual": current_version,
-            "who": who,
-        },
-    )
+    raise VersionConflictError(msg, retryable=True, hint=_STALE_HINT, details={"expected": if_version, "actual": current_version})
 
 
 __all__ = [
@@ -196,7 +168,6 @@ __all__ = [
     "canonicalize",
     "check_precondition",
     "compute_version",
-    "conflict_path",
     "version_of_file",
     "version_of_text",
     "write_with_precondition",

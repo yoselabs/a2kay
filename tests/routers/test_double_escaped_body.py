@@ -17,6 +17,7 @@ import pytest
 from a2kay.core.typed_errors import ValidationError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService
+from tests._helpers import latest
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -54,7 +55,7 @@ def test_update_refuses_a_double_escaped_body(tmp_path: Path) -> None:
     router, _layout = _setup(tmp_path)
     asyncio.run(router.create(type_="project", id_="402", slug="ex", frontmatter={"title": "Ex"}, body="real body\n"))
     with pytest.raises(ValidationError):
-        asyncio.run(router.update(type_="project", id_="402", body=_CORRUPT))
+        asyncio.run(router.update(type_="project", id_="402", version=latest(router, "project", "402"), body=_CORRUPT))
 
 
 def test_write_distilled_refuses_a_double_escaped_body(tmp_path: Path) -> None:
