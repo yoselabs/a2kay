@@ -65,6 +65,9 @@ META_SCHEMA: dict[str, Any] = {
     "properties": {
         "name": {"type": "string"},
         "file_pattern": {"type": "string"},
+        # Where an entity created with no parent goes, for a kind that may also nest
+        # (ontology-v2 D9).
+        "root_pattern": {"type": "string", "minLength": 1},
         # A one-line trigger describing when an agent should reach for this type
         # (lean-ontology D-4). Required and non-empty; its sole consumer is `intro`.
         "when_to_use": {"type": "string", "minLength": 1},

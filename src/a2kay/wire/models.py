@@ -53,6 +53,8 @@ class TypeDescription(BaseModel):
 
     name: str
     file_pattern: str
+    # Where an entity created with no parent goes, when the kind may also nest (ontology-v2 D9).
+    root_pattern: str | None = None
     # Effective file shape (shape-and-convert): "leaf" | "container". Always
     # populated (declared value, else inferred from file_pattern) so a cold agent
     # reads a type's shape without re-deriving it.

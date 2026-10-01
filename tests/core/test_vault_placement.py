@@ -91,3 +91,37 @@ def test_a_declared_shape_wins_over_the_inferred_one() -> None:
     schema = EntityType(name="odd", file_pattern="Odd/{slug}.md", shape="container", when_to_use="x")
     assert infer_shape(schema.file_pattern) == "leaf"
     assert schema.placement.is_container, "the declared shape is what placement reports"
+
+
+# --- root or nested (ontology-v2 D9) ------------------------------------------
+
+_EITHER = VaultPlacement(
+    pattern="{parent_path}/journal/{yyyy}/{mm}/{slug}.md",
+    shape="leaf",
+    root="Journals/{yyyy}/{mm}/{slug}.md",
+)
+_DAY = {"yyyy": "2026", "mm": "10", "slug": "2026-10-02"}
+
+
+def test_a_kind_with_a_root_pattern_needs_no_parent() -> None:
+    assert not _EITHER.needs_parent
+
+
+def test_without_a_parent_the_root_pattern_places_it() -> None:
+    assert _EITHER.path_for(_DAY) == "Journals/2026/10/2026-10-02.md"
+
+
+def test_with_a_parent_the_nested_pattern_places_it() -> None:
+    assert _EITHER.path_for({**_DAY, "parent_path": "Projects/007-acme"}) == "Projects/007-acme/journal/2026/10/2026-10-02.md"
+
+
+def test_either_place_matches() -> None:
+    assert _EITHER.match("Journals/2026/10/2026-10-02.md") == _DAY
+    nested = _EITHER.match("Projects/007-acme/journal/2026/10/2026-10-02.md")
+    assert nested is not None
+    assert nested["parent_path"] == "Projects/007-acme"
+
+
+def test_a_root_pattern_must_not_name_a_parent() -> None:
+    with pytest.raises(ValueError, match="root_pattern"):
+        EntityType(name="j", file_pattern="{parent_path}/j/{slug}.md", root_pattern="{parent_path}/{slug}.md")

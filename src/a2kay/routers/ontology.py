@@ -54,6 +54,7 @@ def _describe(schema: EntityType) -> TypeDescription:
     return TypeDescription(
         name=schema.name,
         file_pattern=schema.file_pattern,
+        root_pattern=schema.root_pattern,
         shape=schema.effective_shape(),
         fields=[
             FieldDescription(

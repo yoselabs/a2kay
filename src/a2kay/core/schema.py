@@ -219,6 +219,9 @@ class EntityType(_Spec):
     """
 
     name: str
+    #: Where an entity is stored when it may also sit at the root (ontology-v2 D9): a
+    #: create with no parent uses it, one with a parent uses ``file_pattern``.
+    root_pattern: str | None = None
     file_pattern: str
     # Declared file shape (shape-and-convert, D-1). ``None`` means "infer from
     # ``file_pattern``" — legacy ontologies predating this property still load.
@@ -273,6 +276,14 @@ class EntityType(_Spec):
         return written
 
     @model_validator(mode="after")
+    def _root_pattern_names_no_parent(self) -> EntityType:
+        """The root pattern is where an entity goes when it has no parent."""
+        if self.root_pattern is not None and "{parent_path}" in self.root_pattern:
+            msg = f"{self.name}: root_pattern places an entity with no parent, so it cannot use {{parent_path}}"
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
     def _body_and_projection_cannot_disagree(self) -> EntityType:
         """A projected body is already machine-written; saying so twice invites drift."""
         if self.projection is not None and self.body is not None:
@@ -309,7 +320,7 @@ class EntityType(_Spec):
         pair ``schema.file_pattern`` with ``core.file_pattern`` by hand asks this
         instead.
         """
-        return VaultPlacement(pattern=self.file_pattern, shape=self.effective_shape())
+        return VaultPlacement(pattern=self.file_pattern, shape=self.effective_shape(), root=self.root_pattern)
 
     def composition(self) -> dict[str, ChildCardinality]:
         """Canonical parent→child structure: ``{child_type: (min, max, child_type)}``.

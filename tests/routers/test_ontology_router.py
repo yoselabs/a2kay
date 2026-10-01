@@ -206,3 +206,24 @@ def test_a_template_key_is_reported_and_ignored() -> None:
     raw = {"name": "note", "file_pattern": "Notes/{slug}.md", "when_to_use": "A note.", "template": "note.md"}
     assert any(r.startswith("template:replaced") for r in validate_type_definition(raw))
     assert "template" not in EntityType.model_validate(raw).model_dump()
+
+
+def test_describe_names_the_root_pattern(tmp_path: Path) -> None:
+    """A kind that may sit at the root says where (ontology-v2 D9)."""
+    router, _store, _v = _build(tmp_path)
+    definition = {
+        "name": "diary",
+        "root_pattern": "Diary/{slug}.md",
+        "file_pattern": "{parent_path}/diary/{slug}.md",
+        "when_to_use": "One day's notes.",
+    }
+    asyncio.run(router.register(definition=definition))
+    assert asyncio.run(router.describe(type_="diary")).root_pattern == "Diary/{slug}.md"
+
+
+def test_a_root_pattern_cannot_collide(tmp_path: Path) -> None:
+    router, _store, _v = _build(tmp_path)
+    asyncio.run(router.register(definition={"name": "a", "file_pattern": "Diary/{slug}.md", "when_to_use": "x"}))
+    clash = {"name": "b", "root_pattern": "Diary/{slug}.md", "file_pattern": "{parent_path}/b/{slug}.md", "when_to_use": "y"}
+    with pytest.raises(FilePatternCollisionError):
+        asyncio.run(router.register(definition=clash))

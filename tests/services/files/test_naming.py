@@ -68,3 +68,38 @@ def test_a_slug_named_create_with_nothing_to_name_it_by_is_refused(tmp_path: Pat
     store.create("project", id_="7", fields={"title": "Acme"})
     with pytest.raises(ValidationError, match="id_required"):
         store.create("artifact", parent=entity_ref("project", "7"), fields={"status": "draft"})
+
+
+# --- a kind placed at the root or under a parent (ontology-v2 D9) -------------
+
+
+def _store_with_root_journal(tmp_path: Path) -> VaultEntityStore:
+    v = build_vault(tmp_path)
+    path = v.layout.ontology_dir / "journal.yml"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("file_pattern:", 'root_pattern: "Journals/{yyyy}/{mm}/{slug}.md"\nfile_pattern:', 1), encoding="utf-8")
+    v.ontology.load()
+    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
+    return VaultEntityStore(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance=v.instance)
+
+
+def test_a_journal_without_a_parent_lands_at_the_root(tmp_path: Path) -> None:
+    store = _store_with_root_journal(tmp_path)
+    journal = store.create("journal", id_="2026-10-02").entity
+    assert store.locate(journal.ref) == "Journals/2026/10/2026-10-02.md"
+    assert journal.parent is None
+
+
+def test_a_journal_with_a_parent_lands_under_it(tmp_path: Path) -> None:
+    store = _store_with_root_journal(tmp_path)
+    store.create("project", id_="7", fields={"title": "Acme"})
+    journal = store.create("journal", id_="2026-10-02", parent=entity_ref("project", "7")).entity
+    assert store.locate(journal.ref) == "Projects/007-acme/journal/2026/10/2026-10-02.md"
+    assert journal.parent == entity_ref("project", "7")
+
+
+def test_a_nested_only_kind_still_needs_a_parent(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    with pytest.raises(ValidationError) as exc:
+        store.create("decision", fields={"title": "Use DuckDB"})
+    assert exc.value.details["reason"] == "parent_required"

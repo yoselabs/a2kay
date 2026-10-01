@@ -85,6 +85,25 @@ class VaultPlacement:
     pattern: str
     #: The resolved shape — the type's declared ``shape`` if it set one, else inferred.
     shape: Shape
+    #: Where an entity created with no parent goes, for a kind that may sit either at
+    #: the root or under a parent (ontology-v2 D9). ``None``: one place only.
+    root: str | None = None
+
+    def _pattern_for(self, args: dict[str, Any]) -> str:
+        """The nested pattern when ``args`` names a parent, else the root one if declared."""
+        if self.root is not None and PARENT_PATH not in args:
+            return self.root
+        return self.pattern
+
+    def patterns(self) -> tuple[str, ...]:
+        """Every pattern an entity of this type may be stored under, nested first."""
+        return (self.pattern,) if self.root is None else (self.pattern, self.root)
+
+    def for_parent(self, *, has_parent: bool) -> VaultPlacement:
+        """The single-pattern placement a create uses, given whether it names a parent."""
+        if self.root is None or has_parent:
+            return VaultPlacement(pattern=self.pattern, shape=self.shape)
+        return VaultPlacement(pattern=self.root, shape=self.shape)
 
     # --- paths ------------------------------------------------------------
 
@@ -93,7 +112,7 @@ class VaultPlacement:
 
         Raises ``PatternError`` when ``args`` misses one the pattern needs.
         """
-        return fp.resolve(self.pattern, args)
+        return fp.resolve(self._pattern_for(args), args)
 
     def match(self, rel_path: str) -> dict[str, str] | None:
         """The placeholders ``rel_path`` fills, or ``None`` when it is not this type's.
@@ -102,7 +121,18 @@ class VaultPlacement:
         indexer, the reconciler, the sync gate and a move all need to know whether a
         path belongs to a type and what its id/slug/parent were.
         """
-        return fp.reverse_match(self.pattern, rel_path)
+        for pattern in self.patterns():
+            captures = fp.reverse_match(pattern, rel_path)
+            if captures is not None:
+                return captures
+        return None
+
+    def specificity_of(self, rel_path: str) -> int:
+        """The specificity of whichever pattern ``rel_path`` matched (0 when none did)."""
+        for pattern in self.patterns():
+            if fp.reverse_match(pattern, rel_path) is not None:
+                return fp.pattern_specificity(pattern)
+        return 0
 
     def directory_hint(self) -> str:
         """The fixed head of the pattern, for telling a human where a type lives.
@@ -111,8 +141,9 @@ class VaultPlacement:
         placeholder (``{parent_path}/timeline.md``) has no fixed head and is returned
         whole, because "under its parent" is the honest answer and the pattern says it.
         """
-        head = self.pattern.split("{", 1)[0].rstrip("/")
-        return f"{head}/" if head else self.pattern
+        pattern = self.root or self.pattern
+        head = pattern.split("{", 1)[0].rstrip("/")
+        return f"{head}/" if head else pattern
 
     # --- what the pattern demands -----------------------------------------
 
@@ -125,10 +156,15 @@ class VaultPlacement:
     def needs_parent(self) -> bool:
         """Whether an entity of this type must be created under a parent.
 
-        True when the pattern carries ``{parent_path}``. Written as a substring test in
-        two modules before this existed, which is two places to get the brace spelling
-        subtly wrong.
+        True when the pattern carries ``{parent_path}`` and the kind declares no root
+        pattern to fall back on. Written as a substring test in two modules before this
+        existed, which is two places to get the brace spelling subtly wrong.
         """
+        return PARENT_PATH in self.placeholders and self.root is None
+
+    @property
+    def can_nest(self) -> bool:
+        """Whether an entity of this type may sit under a parent (it may also sit at the root)."""
         return PARENT_PATH in self.placeholders
 
     @property

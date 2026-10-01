@@ -108,7 +108,7 @@ class EntityPlacement:
         id when there is none); for a slug-named kind it is the id, since there the id
         IS the name.
         """
-        needed = set(schema.placement.placeholders)
+        needed = set(schema.placement.for_parent(has_parent=parent is not None).placeholders)
         args: dict[str, Any] = {"id": id_}
         if {"id", "n"} & needed:
             args["slug"] = slugify(title) if title else id_
@@ -135,10 +135,11 @@ class EntityPlacement:
         write a second file for one id. Only a pattern whose name carries ``{id}`` can be
         asked; an ``{n}`` or slug-named kind is covered by the path and the graph.
         """
-        if "id" not in schema.placement.placeholders or "slug" not in schema.placement.placeholders:
+        placement = schema.placement.for_parent(has_parent=PARENT_PATH in args)
+        if "id" not in placement.placeholders or "slug" not in placement.placeholders:
             return False
         try:
-            rel = schema.placement.path_for({**args, "slug": "__ANY__"})
+            rel = placement.path_for({**args, "slug": "__ANY__"})
         except PatternError:
             return False
         return any(self._vault.glob(rel.replace("__ANY__", "*")))
@@ -156,7 +157,7 @@ class EntityPlacement:
         ``args`` must already hold the placeholders ahead of ``{n}`` (``parent_path``):
         they name the folder. A folder that does not exist yet has no siblings.
         """
-        segments = schema.placement.pattern.split("/")
+        segments = schema.placement.for_parent(has_parent=PARENT_PATH in args).pattern.split("/")
         at = next(i for i, segment in enumerate(segments) if "n" in fp.placeholders(segment))
         folder = self._vault / fp.resolve("/".join(segments[:at]), args) if at else self._vault
         highest = 0

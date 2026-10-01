@@ -353,7 +353,7 @@ def _bind_containment(store: GraphStore, schemas: dict[str, EntityType]) -> int:
     each and bind nothing.
     """
     container_types = [name for name, schema in schemas.items() if schema.placement.is_container]
-    nestable_types = [name for name, schema in schemas.items() if schema.placement.needs_parent]
+    nestable_types = [name for name, schema in schemas.items() if schema.placement.can_nest]
     if not container_types or not nestable_types:
         return 0
     pairs: list[tuple[str, str]] = []

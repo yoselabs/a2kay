@@ -1,6 +1,6 @@
 ## 1. Engine (tests first; existing kinds keep working)
 
-- [ ] 1.1 Root-or-nested placement: a kind declares a root and a nested pattern; create picks by parent. Verify with new tests in `tests/services/files/test_naming.py` (root journal, nested journal, nested-only kind still `parent_required`).
+- [x] 1.1 Root-or-nested placement: a kind declares a root and a nested pattern; create picks by parent. Verify with new tests in `tests/services/files/test_naming.py` (root journal, nested journal, nested-only kind still `parent_required`).
 - [ ] 1.2 Enforced enums: a value outside a field's enum is refused (`invalid_status` for `status`, `invalid_value` otherwise); a grace mark turns it into a warning. Verify with tests in `tests/services/test_validation*.py`.
 - [ ] 1.3 Conditional requirements in a kind's field schema ("when F is V, require one of G…"), compiled to JSON Schema `if`/`then`, reported as `required_field`; meta-schema accepts and checks the declaration. Verify with unit tests on `field_schema` and a meta-schema test.
 - [ ] 1.4 `duplicate_source`: two sources with one `url`, or two URL-less sources with one attachment sha256, are refused. Verify with a store test.

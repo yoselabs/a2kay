@@ -250,10 +250,12 @@ class OntologyStore:
     # --- policy -----------------------------------------------------------
 
     def _check_file_pattern_unique(self, schema: EntityType) -> None:
-        """Two types cannot resolve to the same ``file_pattern`` string."""
+        """Two types cannot resolve to the same pattern string, root or nested."""
+        mine = set(schema.placement.patterns())
         for name, existing in self._schemas.items():
             if name == schema.name:
                 continue
-            if existing.file_pattern == schema.file_pattern:
-                msg = f"file_pattern collision: {schema.name!r} vs existing {name!r} both use {schema.file_pattern!r}"
+            shared = mine & set(existing.placement.patterns())
+            if shared:
+                msg = f"file_pattern collision: {schema.name!r} vs existing {name!r} both use {sorted(shared)[0]!r}"
                 raise FilePatternCollisionError(msg)

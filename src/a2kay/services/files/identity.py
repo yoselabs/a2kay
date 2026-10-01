@@ -56,7 +56,7 @@ def _match_type(rel: str, frontmatter: Mapping[str, Any], schemas: Mapping[str, 
     for name, schema in schemas.items():
         captures = schema.placement.match(rel)
         if captures is not None:
-            candidates.append((schema.placement.specificity, name, captures))
+            candidates.append((schema.placement.specificity_of(rel), name, captures))
     if not candidates:
         return None
     _, name, captures = min(candidates, key=lambda c: (-c[0], c[1]))
