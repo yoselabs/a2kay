@@ -1,7 +1,8 @@
 name: research
 file_pattern: Researches/{id:03}-{slug}/readme.md
-template: research.md
 when_to_use: Investigating a question or comparing options.
+guidance: >-
+  Body sections: Question, Why now, Approach, Findings.
 shape: container
 body: expected
 fields:
@@ -11,6 +12,7 @@ fields:
   - name: status
     type: string
     required: false
+    default: open
   - name: aliases
     type: list[string]
     required: false

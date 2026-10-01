@@ -1,10 +1,10 @@
 """First-run bootstrap installer (pack-aware).
 
 On instance init we copy a selected **ontology pack** into the vault's portable
-``.a2kay/{ontology,templates}/`` (ADR 0014) so the config travels with the vault.
+``.a2kay/ontology/`` (ADR 0014) so the config travels with the vault.
 A pack is a self-contained bundle under ``bootstrap/packs/<name>/`` with a
 ``pack.yml`` manifest (``name``, ``description``, optional ``extends``, ``kinds``),
-an ``ontology/`` dir of one ``*.yml`` per kind, and a ``templates/`` dir. Packs
+and an ``ontology/`` dir of one ``*.yml`` per kind. Packs
 layer: ``k`` ``extends: kernel`` so a same-named kind in ``k`` overrides the
 kernel's and new kinds are added.
 
@@ -142,9 +142,8 @@ def install_bootstrap(
     (still writes the marker).
     """
     target_ontology = layout.ontology_dir
-    target_templates = layout.templates_dir
     target_jobs = layout.jobs_dir
-    for d in (target_ontology, target_templates, target_jobs):
+    for d in (target_ontology, target_jobs):
         d.mkdir(parents=True, exist_ok=True)
 
     chain: list[str] = [] if pack == NONE_PACK else resolve_pack_chain(pack)
@@ -156,10 +155,6 @@ def install_bootstrap(
     for pack_dir in [_bootstrap_root() / "core", *(_pack_dir(name) for name in chain)]:
         for yml in sorted((pack_dir / "ontology").glob("*.yml")):
             plan[f"ontology/{yml.name}"] = yml
-        tpl_dir = pack_dir / "templates"
-        if tpl_dir.exists():
-            for md in sorted(tpl_dir.glob("*.md")):
-                plan[f"templates/{md.name}"] = md
         # Optional pack-level ingestion constitution seed (ingestion-constitution): a
         # single vault-root artifact, later-pack-overrides, skip-if-exists (never
         # clobbers a live, accrued constitution).
@@ -170,7 +165,7 @@ def install_bootstrap(
     for job in BOOTSTRAP_JOB_NAMES if chain else ():
         plan[f"jobs/{job}.py"] = jobs_src / f"{job}.py"
 
-    dest_dirs = {"ontology": target_ontology, "templates": target_templates, "jobs": target_jobs}
+    dest_dirs = {"ontology": target_ontology, "jobs": target_jobs}
     copied: list[str] = []
     skipped: list[str] = []
     for rel, src in plan.items():

@@ -10,8 +10,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import pytest
-
 from a2kay.bootstrap.install import BOOTSTRAP_JOB_NAMES, install_bootstrap, pack_kinds
 from a2kay.core import constitution
 from a2kay.core.layout import VaultLayout
@@ -45,13 +43,6 @@ def test_k_install_creates_all_type_yaml_files(tmp_path: Path) -> None:
     target = _install_k(tmp_path)
     for type_ in _K_KINDS:
         assert (target / f"{type_}.yml").exists(), f"missing: {type_}.yml"
-
-
-def test_k_install_creates_all_templates(tmp_path: Path) -> None:
-    _install_k(tmp_path)
-    templates = _layout(tmp_path).templates_dir
-    for type_ in _K_KINDS:
-        assert (templates / f"{type_}.md").exists(), f"missing: templates/{type_}.md"
 
 
 def test_bootstrap_installs_into_vault_dot_a2kay(tmp_path: Path) -> None:
@@ -156,13 +147,12 @@ def test_k_ontology_raises_no_shape_mismatch(tmp_path: Path) -> None:
 def test_idempotent_install_skips_existing(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     first = install_bootstrap(layout, pack="k")
-    # The core kinds' 2 ontology files + 2 templates, then the k chain's ontology,
-    # templates, bundled jobs and constitution seed.
-    assert len(first["copied"]) == 49
+    assert first["copied"]
     assert first["skipped"] == []
+    assert not [rel for rel in first["copied"] if rel.startswith("templates/")], "a kind has no template"
     second = install_bootstrap(layout, pack="k")
     assert second["copied"] == []
-    assert len(second["skipped"]) == 49
+    assert sorted(second["skipped"]) == sorted(first["copied"])
 
 
 def test_bootstrap_seeds_constitution(tmp_path: Path) -> None:
@@ -210,13 +200,6 @@ def test_force_install_overwrites(tmp_path: Path) -> None:
     yml.write_text("name: project\nfile_pattern: BAD\n", encoding="utf-8")
     install_bootstrap(layout, pack="k", force=True)
     assert "Projects/{id:03}-{slug}/README.md" in yml.read_text(encoding="utf-8")
-
-
-@pytest.mark.parametrize("type_", _K_KINDS)
-def test_every_type_has_matching_template(tmp_path: Path, type_: str) -> None:
-    """Bootstrap upserts MUST satisfy template-existence check."""
-    store = _store(_install_k(tmp_path))
-    store.upsert(store.get(type_))  # should not raise TemplateMissingError
 
 
 def test_install_bundles_profile_regen_job_present_but_untrusted(tmp_path: Path) -> None:

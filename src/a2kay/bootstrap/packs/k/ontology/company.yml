@@ -1,7 +1,8 @@
 name: company
 file_pattern: Companies/{id:03}-{slug}/README.md
-template: company.md
 when_to_use: An organization you work with (client, vendor, partner).
+guidance: >-
+  Notes about the company go in the body. Supporting files (contacts, contracts) go in this company's folder and move with it.
 shape: container
 fields:
   - name: title

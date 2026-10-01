@@ -68,6 +68,9 @@ META_SCHEMA: dict[str, Any] = {
         # A one-line trigger describing when an agent should reach for this type
         # (lean-ontology D-4). Required and non-empty; its sole consumer is `intro`.
         "when_to_use": {"type": "string", "minLength": 1},
+        # How an entity of this kind is usually written; `describe` returns it
+        # (kinds-without-templates).
+        "guidance": {"type": "string"},
         # Optional declared file shape (shape-and-convert). When present it MUST be
         # a known token; absence means "infer from file_pattern".
         "shape": {"enum": ["leaf", "container"]},
@@ -128,6 +131,7 @@ REPLACED_KEYS: dict[str, str] = {
     "default_strength": "declare a `strength` field with a `default`",
     "required_relations": 'list contained kinds under `children:` (`timeline: "1"`); declare any other target as a link field',
     "allowed_relations": "list contained kinds under `children:` (`decision: 0..n`); declare any other target as a link field",
+    "template": "a kind has no template: put writing advice in `guidance` and a starting value in the field's `default`",
 }
 
 

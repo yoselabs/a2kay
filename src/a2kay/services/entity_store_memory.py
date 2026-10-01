@@ -12,7 +12,7 @@ against it would say little about any storage that is not a file.
 **What it is faithful about**, because these are the store's own contract: key-level
 patching and the keyed merge of inline items, version tokens and the ``if_version``
 precondition, idempotent no-op detection, server-owned keys refused, ``created``/``updated``
-stamped, template composition, attachment upsert-by-name, projection state, and the write
+stamped, attachment upsert-by-name, projection state, and the write
 scope's mutual exclusion.
 
 **What it deliberately is not.** It derives no index. The graph and search sidecars are
@@ -49,7 +49,6 @@ from a2kay.services.entity_store import (
     refuse_server_owned,
 )
 from a2kay.services.files import attachments as rules
-from a2kay.services.files.compose import is_unresolved_placeholder, render
 from a2kay.services.ontology_store import require_type
 
 if TYPE_CHECKING:
@@ -103,14 +102,12 @@ class MemoryEntityStore:
         ontology: OntologyStore,
         validation: ValidationService,
         instance: str = "memory",
-        templates: Mapping[str, tuple[Mapping[str, Any], str]] | None = None,
     ) -> None:
         import asyncio as _asyncio  # noqa: PLC0415 — a lock is only needed once there is a loop
 
         self._ontology = ontology
         self._validation = validation
         self._instance = instance
-        self._templates = dict(templates or {})
         self._held: dict[str, _Held] = {}
         self._overlays: dict[str, tuple[dict[str, Any], str]] = {}
         self._lock: asyncio.Lock = _asyncio.Lock()
@@ -193,8 +190,7 @@ class MemoryEntityStore:
             msg = f"id_exists: {type_}/{resolved_id}"
             raise ValidationError(msg, details={"reason": "id_exists"})
         now = datetime.now(UTC)
-        composed, composed_body = self._compose(schema, resolved_id, fields, body, parent)
-        held = _Held(type=type_, id=resolved_id, parent=parent, fields=composed, body=composed_body, created=created or now, updated=now)
+        held = _Held(type=type_, id=resolved_id, parent=parent, fields=dict(fields), body=body or "", created=created or now, updated=now)
         self._validate_or_raise(held)
         self._held[str(ref)] = held
         return CreateOutcome(entity=held.entity())
@@ -340,19 +336,6 @@ class MemoryEntityStore:
         held = self._require(ref)
         chosen = rules.choose(list(held.blobs), name, type_=ref.type, id_=ref.id)
         return chosen, held.blobs[chosen]
-
-    def _compose(
-        self, schema: EntityType, id_: str, fields: Mapping[str, Any], body: str | None, parent: EntityURI | None
-    ) -> tuple[dict[str, Any], str]:
-        """The template's fields and body with the caller's merged in and rendered."""
-        template_fields, template_body = self._templates.get(schema.template or "", ({}, ""))
-        merged = {**template_fields, **fields}
-        context: dict[str, Any] = {k: v for k, v in merged.items() if not is_unresolved_placeholder(v)}
-        context.update({"slug": id_, "id": id_})
-        if parent is not None:
-            context["parent"] = str(parent)
-        rendered = {k: render(v, context) if isinstance(v, str) else v for k, v in merged.items() if k not in {"type", "id", "parent"}}
-        return rendered, render(template_body if body is None else body, context)
 
     def _validate_or_raise(self, held: _Held) -> None:
         result = self._validation.validate_entity(held.entity())

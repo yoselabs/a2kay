@@ -1,7 +1,8 @@
 name: profile
 file_pattern: Profile/me.md
-template: profile.md
 when_to_use: Who the user is (identity kernel).
+guidance: >-
+  The identity kernel: written by a person, never silently rewritten by an agent (ADR 0016), and sent with every agent context (ADR 0013). Body sections: Who I am, How I work, Preferences, Active context. A regenerated summary may sit beside it as `me.distilled.md`; edit this file, never that one.
 shape: leaf
 fields:
   - name: title

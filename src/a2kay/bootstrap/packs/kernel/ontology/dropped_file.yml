@@ -1,10 +1,11 @@
 name: dropped_file
 file_pattern: Drops/{slug}.md
-template: dropped_file.md
 when_to_use: >-
   A file adopted from the drop folder, awaiting classification. Never create by
   hand. The sweep asks the owner what it is and, from the answer, sets `belongs_to`
   and `status: linked`.
+guidance: >-
+  A file adopted from the drop folder and not yet classified. The sweep asks which entity it belongs to; answering the ask links it.
 shape: leaf
 fields:
   - name: title
@@ -13,6 +14,7 @@ fields:
   - name: status
     type: string
     required: false
+    default: unlinked
     enum: [unlinked, linked]
   - name: sha256
     type: string

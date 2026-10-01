@@ -93,7 +93,6 @@ _FROZEN_ERROR_KINDS = {
     "OwnerConflictError": "infra",
     "ReadVerbWroteError": "bug",
     "SearchAssetMissingError": "infra",
-    "TemplateMissingError": "infra",
     "TrustRequiredError": "policy",
     "UnknownTypeError": "input",
     "ValidationError": "input",

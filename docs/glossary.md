@@ -76,6 +76,12 @@ in frontmatter; on the entity they are its own attributes or [meta](#meta). A wr
 field is refused (`server_owned_key`), and a kind may not declare one as a field. A `parent:` key in
 a file repeats the placement and leaves the file on its next write.
 
+### guidance
+**How an entity of a kind is usually written** — a decision's Y-statement, a project's
+sections. Code: `EntityType.guidance`, returned by `ontology.describe`, never written into an
+entity. A kind has no template (kinds-without-templates): advice is its guidance, a starting
+value is a field's `default`, which the graph records when the entity leaves the field out.
+
 ### Type
 An entity's **OKF classifier** — what kind of thing it is (`project`, `research`, `person`, …).
 This is A2K's single required classifier and follows OKF's canonical spelling. Canonical: **type** in
@@ -313,8 +319,7 @@ It holds no vault root and touches no filesystem; every path it returns is vault
 real directory and the index is the [file storage](#file-storage)'s job (`services/files/placement.py`).
 
 **The ontology file format is unchanged.** `file_pattern` and `shape` remain authored keys on
-`EntityType`, which *is* the `.yml`; `placement` derives from them. A `template` is deliberately not
-placement — it is what a new entity starts as, which is composition, not location.
+`EntityType`, which *is* the `.yml`; `placement` derives from them.
 
 ### Retrieval
 The **metadata read path** — every question the derived indexes already hold, answered without

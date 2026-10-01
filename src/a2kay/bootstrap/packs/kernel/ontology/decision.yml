@@ -1,7 +1,8 @@
 name: decision
 file_pattern: "{parent_path}/decisions/{n:04}-{slug}.md"
-template: decision.md
 when_to_use: A choice made and its consequences.
+guidance: >-
+  Lead with the Y-statement: In the context of …, facing …, we decided … to achieve …, accepting …. Then three sections: Context, Decision, Consequences.
 shape: leaf
 body: expected
 fields:
@@ -11,6 +12,7 @@ fields:
   - name: status
     type: string
     required: false
+    default: Proposed
   - name: date
     type: datetime
     required: false

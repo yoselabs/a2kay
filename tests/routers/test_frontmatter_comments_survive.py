@@ -55,19 +55,3 @@ def test_update_preserves_the_authors_comments(tmp_path: Path) -> None:
     assert LEADING in text
     assert TRAILING in text
     assert "status: active" in text
-
-
-def test_create_preserves_the_templates_comments(tmp_path: Path) -> None:
-    """The fifth site: a comment a human wrote in a TEMPLATE reaches every entity
-    made from it, which is the point of writing it there."""
-    entity, root = _router(tmp_path)
-    schema = entity._ontology.schemas["project"]
-    assert schema.template, "this test needs a templated type"
-    tpl = root / ".a2kay" / "templates" / schema.template
-    tpl.write_text(f"---\n{LEADING}\nstatus: draft  {TRAILING}\n---\n")
-
-    out = run(entity.create(type_="project", id_="137", slug="second", frontmatter={"title": "Second"}))
-
-    text = (root / out.path).read_text()
-    assert LEADING in text
-    assert TRAILING in text

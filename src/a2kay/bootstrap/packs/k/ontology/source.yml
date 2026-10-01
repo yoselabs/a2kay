@@ -1,6 +1,5 @@
 name: source
 file_pattern: Sources/{id}-{slug}.md
-template: source.md
 when_to_use: A citation used as evidence.
 shape: leaf
 fields:

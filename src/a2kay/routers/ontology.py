@@ -5,7 +5,7 @@ no separate description field; ``describe`` returns the schema itself. This
 prevents drift between "what the type does" and "what it says it does".
 
 Every verb goes through the shared ``OntologyStore`` so that file_pattern
-collision detection, template existence, and the schema → ValidationService
+collision detection and the schema → ValidationService
 sync happen in one place.
 """
 
@@ -55,7 +55,6 @@ def _describe(schema: EntityType) -> TypeDescription:
         name=schema.name,
         file_pattern=schema.file_pattern,
         shape=schema.effective_shape(),
-        template=schema.template,
         fields=[
             FieldDescription(
                 name=f.name,
@@ -71,6 +70,7 @@ def _describe(schema: EntityType) -> TypeDescription:
         cardinality_per_instance=schema.cardinality_per_instance,
         validation_overrides={str(k): str(v) for k, v in schema.validation_overrides.items()},
         when_to_use=schema.when_to_use,
+        guidance=schema.guidance,
     )
 
 
@@ -103,12 +103,10 @@ class OntologyRouter(verb.Router):
 
     # --- list/describe (read) --------------------------------------------
 
-    @verb.list_("name", "file_pattern", "has_template", surfaces=_CLI)
+    @verb.list_("name", "file_pattern", surfaces=_CLI)
     @audited("ontology.list")
     async def list_types(self) -> list[TypeSummary]:
-        return [
-            TypeSummary(name=s.name, file_pattern=s.file_pattern, has_template=s.template is not None) for s in self._store.schemas.values()
-        ]
+        return [TypeSummary(name=s.name, file_pattern=s.file_pattern) for s in self._store.schemas.values()]
 
     @verb.read(surfaces=_CLI)
     @audited("ontology.describe")
@@ -148,7 +146,7 @@ class OntologyRouter(verb.Router):
 
         ``definition`` is the same dict shape ``describe`` returns. (Named
         ``definition``, not ``schema`` — the CLI reserves ``--schema``.)
-        file_pattern collisions raise; template-not-found raises; cardinality
+        file_pattern collisions raise; cardinality
         fields are passed through unchanged.
         """
         self._guard_meta_schema(definition)

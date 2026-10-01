@@ -1,4 +1,0 @@
----
-type: call
-title: "{{ title }}"
----

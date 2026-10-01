@@ -1,14 +1,15 @@
 """OntologyStore — read/write EntityType YAML files from the vault's ontology dir.
 
-Layout (ADR 0014): ``<vault>/.a2kay/ontology/<type>.yml``, templates beside it in
-``<vault>/.a2kay/templates/``; :class:`~a2kay.core.layout.VaultLayout` names both.
+Layout (ADR 0014): ``<vault>/.a2kay/ontology/<type>.yml``;
+:class:`~a2kay.core.layout.VaultLayout` names it. A kind is that one file
+(kinds-without-templates).
 
 The store loads every YAML at startup; ``ValidationService`` and every router read
 it live, so a kind registered, changed or reloaded is seen everywhere at once. Writes
 go through the store (not direct file IO) so that the in-memory view and the on-disk
 view stay aligned.
 
-File_pattern collisions and template existence are checked HERE (the router
+File_pattern collisions are checked HERE (the router
 delegates), keeping the policy in one place. Per ADR 0012 D2 (hard-enforced
 file_pattern), collisions raise; never silently win.
 """
@@ -31,7 +32,6 @@ from a2kay.core.meta_schema import validate_type_definition
 from a2kay.core.schema import EntityType, FieldSpec, InlineKind, expand_inline_fields, inherit_fields
 from a2kay.core.typed_errors import (
     FilePatternCollisionError,
-    TemplateMissingError,
     UnknownTypeError,
 )
 from a2kay.core.typed_errors import ValidationError as A2KayValidationError
@@ -85,10 +85,6 @@ def base_fields() -> tuple[FieldSpec, ...]:
     return tuple(FieldSpec.model_validate(f) for f in raw.get("fields") or ())
 
 
-def _core_templates_dir() -> Path:
-    return Path(str(files("a2kay.bootstrap"))) / "core" / "templates"
-
-
 class OntologyStore:
     """In-memory schema registry backed by YAML files.
 
@@ -97,12 +93,9 @@ class OntologyStore:
     single writer to the ontology directory.
     """
 
-    def __init__(self, dir_: Path, vault: Path | None = None, templates_dir: Path | None = None) -> None:
+    def __init__(self, dir_: Path, vault: Path | None = None) -> None:
         self._dir = dir_
         self._vault = vault
-        # The layout keeps templates beside the ontology dir; a test store built on a bare
-        # directory gets the same sibling. See `for_layout`.
-        self._templates_dir = templates_dir or dir_.parent / "templates"
         self._schemas: dict[str, EntityType] = {}
         self._inline: dict[str, InlineKind] = {}
         self._load_findings: list[str] = []
@@ -110,7 +103,7 @@ class OntologyStore:
     @classmethod
     def for_layout(cls, layout: VaultLayout) -> OntologyStore:
         """The vault's ontology, where its layout says it is."""
-        return cls(dir_=layout.ontology_dir, vault=layout.vault_root, templates_dir=layout.templates_dir)
+        return cls(dir_=layout.ontology_dir, vault=layout.vault_root)
 
     @property
     def schemas(self) -> dict[str, EntityType]:
@@ -230,7 +223,7 @@ class OntologyStore:
     # --- mutations --------------------------------------------------------
 
     def upsert(self, schema: EntityType) -> None:
-        """Register or replace ``schema``. Enforces file_pattern + template rules."""
+        """Register or replace ``schema``. Enforces the file_pattern rule."""
         # Expand inline-kind fields so a directly-constructed schema is stored with the
         # same effective shape as a loaded one. A field naming an inline kind that does
         # not exist is refused: the type would validate none of its items.
@@ -240,7 +233,6 @@ class OntologyStore:
             raise A2KayValidationError(msg, details={"reason": "unknown_inline_kind", "type": schema.name, "inline_kind": missing[0]})
         schema = inherit_fields(schema, base_fields())
         self._check_file_pattern_unique(schema)
-        self._check_template_exists(schema)
         self._schemas[schema.name] = schema
         self._persist(schema)
 
@@ -265,23 +257,3 @@ class OntologyStore:
             if existing.file_pattern == schema.file_pattern:
                 msg = f"file_pattern collision: {schema.name!r} vs existing {name!r} both use {schema.file_pattern!r}"
                 raise FilePatternCollisionError(msg)
-
-    def template_path(self, schema: EntityType) -> Path | None:
-        """Where ``schema``'s template is: the vault's own, else the packaged one of a
-        core kind (ADR 0037), else ``None``. An absolute ``template`` is taken as given."""
-        if not schema.template:
-            return None
-        candidate = Path(schema.template)
-        if candidate.is_absolute():
-            return candidate if candidate.exists() else None
-        for directory in (self._templates_dir, _core_templates_dir()):
-            if (directory / schema.template).exists():
-                return directory / schema.template
-        return None
-
-    def _check_template_exists(self, schema: EntityType) -> None:
-        """A declared ``template`` must resolve (see :meth:`template_path`). ``None``
-        means "no template" (legal)."""
-        if schema.template and self.template_path(schema) is None:
-            msg = f"template not found for type {schema.name!r}: {self._templates_dir / schema.template}"
-            raise TemplateMissingError(msg)

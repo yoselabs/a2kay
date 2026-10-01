@@ -1,7 +1,8 @@
 name: scoping_doc
 file_pattern: "{parent_path}/scoping/{slug}.md"
-template: scoping_doc.md
 when_to_use: Scope or brief for a project/research.
+guidance: >-
+  Body sections: Goal, Constraints, Open questions, Decisions captured here (link each decision as it lands).
 shape: leaf
 body: expected
 fields:

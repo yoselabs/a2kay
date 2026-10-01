@@ -1,4 +1,0 @@
----
-type: journal
----
-# {{ slug }}

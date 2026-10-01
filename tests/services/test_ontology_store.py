@@ -7,7 +7,6 @@ import pytest
 from a2kay.core.schema import EntityType, FieldSpec
 from a2kay.core.typed_errors import (
     FilePatternCollisionError,
-    TemplateMissingError,
     UnknownTypeError,
 )
 from a2kay.services.ontology_store import OntologyStore
@@ -84,22 +83,6 @@ def test_upsert_same_kind_does_not_collide_with_self(tmp_path: Path) -> None:
     # Re-upserting the same type with the same pattern is allowed (update).
     store.upsert(_project())
     assert "project" in store.names()
-
-
-def test_template_missing_raises(tmp_path: Path) -> None:
-    store = OntologyStore(dir_=tmp_path)
-    schema = EntityType(name="x", file_pattern="X/{slug}.md", template="x.md")
-    with pytest.raises(TemplateMissingError, match="template not found"):
-        store.upsert(schema)
-
-
-def test_template_relative_resolves_against_templates_dir(tmp_path: Path) -> None:
-    (tmp_path / "templates").mkdir()
-    (tmp_path / "templates" / "x.md").write_text("hello", encoding="utf-8")
-    ontology = tmp_path / "ontology"
-    ontology.mkdir()
-    store = OntologyStore(dir_=ontology)
-    store.upsert(EntityType(name="x", file_pattern="X/{slug}.md", template="x.md"))
 
 
 def test_delete_removes_file_and_state(tmp_path: Path) -> None:

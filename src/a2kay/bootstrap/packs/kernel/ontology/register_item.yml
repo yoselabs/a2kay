@@ -1,6 +1,5 @@
 name: register_item
 file_pattern: "{parent_path}/{n:04}-{slug}.md"
-template: register_item.md
 when_to_use: >-
   One stable-id item inside a register — a hypothesis, health problem, lead,
   or risk with a mutable status and an append-only body.
@@ -13,6 +12,7 @@ fields:
   - name: status
     type: string
     required: false
+    default: open
   - name: date
     type: datetime
     required: false

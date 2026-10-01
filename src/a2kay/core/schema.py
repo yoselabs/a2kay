@@ -77,8 +77,7 @@ CheckName = Literal[
 
 #: What a type's markdown body is FOR. a2kay's rows are markdown files —
 #: frontmatter is the typed row, the body a text column — and until a type says
-#: what that column means for it, nothing can be checked and no template can be
-#: held to it. ``derived`` is resolved from ``projection``, never declared: see
+#: what that column means for it, nothing can be checked. ``derived`` is resolved from ``projection``, never declared: see
 #: :attr:`EntityType.body_policy`.
 BodyPolicy = Literal["optional", "expected", "none", "derived"]
 
@@ -221,7 +220,6 @@ class EntityType(_Spec):
 
     name: str
     file_pattern: str
-    template: str | None = None
     # Declared file shape (shape-and-convert, D-1). ``None`` means "infer from
     # ``file_pattern``" — legacy ontologies predating this property still load.
     shape: Shape | None = None
@@ -248,6 +246,22 @@ class EntityType(_Spec):
     # ``""`` so programmatic construction does not break; a registered/loaded type
     # must declare it.
     when_to_use: str = ""
+    #: How an entity of this kind is usually written — a decision's Y-statement, a
+    #: project's sections (kinds-without-templates). Returned by ``ontology.describe``,
+    #: never written into an entity.
+    guidance: str = ""
+
+    def companion_kinds(self) -> list[str]:
+        """Kinds created alongside a new entity of this kind (depth 1, ADR 0012 / 0027).
+
+        ``on_create_emit`` first, then every child kind its composition requires exactly
+        once (``"1"``) — a project's timeline (kinds-without-templates D4).
+        """
+        kinds = list(self.on_create_emit)
+        for child, (mn, mx, _rel) in self.composition().items():
+            if mn >= 1 and mx == 1 and child not in kinds:
+                kinds.append(child)
+        return kinds
 
     @model_serializer(mode="wrap")
     def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:

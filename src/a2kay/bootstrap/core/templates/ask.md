@@ -1,4 +1,0 @@
----
-type: ask
-title: "{{ title }}"
----

@@ -1,6 +1,5 @@
 name: ask
 file_pattern: Asks/{id:03}-{slug}.md
-template: ask.md
 when_to_use: >-
   A question from the system to the owner. Answer by setting `answer` (one of
   `options`, when set); the asker applies it and deletes the ask.

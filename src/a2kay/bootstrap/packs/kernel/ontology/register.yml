@@ -1,6 +1,5 @@
 name: register
 file_pattern: "{parent_path}/registers/{slug}/README.md"
-template: register.md
 when_to_use: >-
   A stable-id, mutable-status, append-only-history list of items of one domain
   kind (hypotheses, health problems, leads, risks) — declares item_kind and

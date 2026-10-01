@@ -107,7 +107,7 @@ def init_vault(
 
     Writes the portable ``.a2kay/`` config tree, the ``.gitignore`` managed region and
     ``.gitattributes``, and installs the selected ontology pack into
-    ``.a2kay/{ontology,templates}/`` (ADR 0014), whose ``pack.yml`` marks the folder as a
+    ``.a2kay/ontology/`` (ADR 0014), whose ``pack.yml`` marks the folder as a
     vault. The pack is chosen by ``pack``, else ``$A2KAY_PACK``, else the neutral ``kernel``
     default; ``"none"`` is a clean slate (zero kinds). Idempotent: an existing vault gets
     only what is missing and a refreshed managed region; its pack is never re-selected. Runs

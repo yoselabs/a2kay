@@ -3,8 +3,8 @@
 Two homes, deliberately split:
 
 - **Portable config** lives in ``.a2kay/`` at the vault root: ``ontology/``,
-  ``templates/``, ``skills/``, ``jobs/``, ``prompt.md``. Clone or sync the vault
-  and this travels with it — same ontology, templates, skills, jobs, discovery
+  ``skills/``, ``jobs/``, ``prompt.md``. Clone or sync the vault
+  and this travels with it — same ontology, skills, jobs, discovery
   pitch on every device.
 
 - **Derived data + secrets** live under ``$A2KAY_CONFIG_HOME/a2kay/`` and NEVER
@@ -89,7 +89,7 @@ This is a personal knowledge base. Use the `intro` verb to
 discover what is here before reading or writing.
 """
 
-_A2KAY_SUBDIRS = ("ontology", "templates", "skills", "jobs")
+_A2KAY_SUBDIRS = ("ontology", "skills", "jobs")
 
 
 @dataclass(frozen=True)
@@ -113,10 +113,6 @@ class VaultLayout:
     @property
     def ontology_dir(self) -> Path:
         return self.dot_a2kay / "ontology"
-
-    @property
-    def templates_dir(self) -> Path:
-        return self.dot_a2kay / "templates"
 
     @property
     def validation_baseline(self) -> Path:

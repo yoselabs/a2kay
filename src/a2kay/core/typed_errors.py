@@ -57,12 +57,6 @@ class FilePatternCollisionError(A2KayError):
     kind: ClassVar[ErrorKind] = "policy"
 
 
-class TemplateMissingError(A2KayError):
-    """Bootstrap template referenced by a type does not exist."""
-
-    kind: ClassVar[ErrorKind] = "infra"
-
-
 class NoAttachmentError(A2KayError):
     """Stub entity has no `attachment` field — download impossible."""
 

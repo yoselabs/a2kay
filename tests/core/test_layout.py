@@ -22,7 +22,6 @@ def _layout(tmp_path: Path) -> VaultLayout:
 def test_config_paths_live_in_vault_dot_a2kay(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     assert layout.ontology_dir == tmp_path / "vault" / ".a2kay" / "ontology"
-    assert layout.templates_dir == tmp_path / "vault" / ".a2kay" / "templates"
     assert layout.prompt_path == tmp_path / "vault" / ".a2kay" / "prompt.md"
     assert layout.constitution_path == tmp_path / "vault" / ".a2kay" / "constitution.md"
     assert layout.validation_baseline == tmp_path / "vault" / ".a2kay" / "validation-baseline.yml"

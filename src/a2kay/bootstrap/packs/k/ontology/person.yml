@@ -1,7 +1,8 @@
 name: person
 file_pattern: People/{id:03}-{slug}/README.md
-template: person.md
 when_to_use: A person you collaborate with.
+guidance: >-
+  Notes about the person go in the body. Supporting files (preferences, opinions) go in this person's folder and move with it.
 shape: container
 fields:
   - name: title

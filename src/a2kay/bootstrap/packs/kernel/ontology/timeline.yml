@@ -1,9 +1,10 @@
 name: timeline
 file_pattern: "{parent_path}/timeline.md"
-template: timeline.md
 when_to_use: Activity log of a project/research.
+guidance: >-
+  A dated log, one line per event: `- 2026-10-01 — what happened`.
 shape: leaf
-body: expected
+body: optional
 fields:
   - name: title
     type: string

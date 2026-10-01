@@ -1,6 +1,5 @@
 name: signal
 file_pattern: "{parent_path}/signals/{slug}.md"
-template: signal.md
 when_to_use: A raw, atomic observation captured from any channel, retained permanently.
 shape: leaf
 body: expected

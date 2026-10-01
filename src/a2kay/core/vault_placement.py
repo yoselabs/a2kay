@@ -23,10 +23,6 @@ codec). A nested ``placement:`` block would be a migration of every pack and eve
 user's vault to buy nothing a property does not already buy. :attr:`EntityType.placement`
 derives this from those keys.
 
-**``template`` is deliberately not here.** A template is what a new entity STARTS AS,
-which is composition, not location — it is read once during create and never again, and
-by a module (``services.files.compose``) that asks no placement question.
-
 ``Shape`` and :func:`infer_shape` live here rather than in ``core.schema`` because shape
 IS a placement fact: a type is a container when it owns its own folder, which is a
 statement about the pattern and nothing else.

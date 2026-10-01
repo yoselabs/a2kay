@@ -1,6 +1,5 @@
 name: call
 file_pattern: "Calls/{yyyy}/{mm}/{slug}.md"
-template: call.md
 when_to_use: >-
   One recorded conversation, retained as a fact. The slug is the recording's UTC
   start instant, so re-importing the same recording resolves to the same entity.

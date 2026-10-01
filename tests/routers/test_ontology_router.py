@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from a2kay.core.schema import EntityType
 from a2kay.core.typed_errors import FilePatternCollisionError, UnknownTypeError
 from a2kay.routers.ontology import OntologyRouter
 from a2kay.services.ontology_store import OntologyStore
@@ -136,7 +137,6 @@ def test_list_types_returns_registered(tmp_path: Path) -> None:
     listed = asyncio.run(router.list_types())
     assert len(listed) == 1
     assert listed[0].name == "project"
-    assert listed[0].has_template is False  # the fixture declares no template
 
 
 def test_register_collision_raises(tmp_path: Path) -> None:
@@ -190,3 +190,19 @@ def test_describe_unknown_raises(tmp_path: Path) -> None:
     with pytest.raises(UnknownTypeError) as exc:
         asyncio.run(router.describe(type_="nope"))
     assert exc.value.details["reason"] == "unknown_type"
+
+
+def test_describe_returns_the_kinds_guidance(tmp_path: Path) -> None:
+    """Writing advice lives on the kind and reaches an agent through describe."""
+    router, _store, _v = _build(tmp_path)
+    definition = {**_project_schema_dict(), "guidance": "Body sections: What, Why."}
+    asyncio.run(router.register(definition=definition))
+    assert asyncio.run(router.describe(type_="project")).guidance == "Body sections: What, Why."
+
+
+def test_a_template_key_is_reported_and_ignored() -> None:
+    from a2kay.core.meta_schema import validate_type_definition  # noqa: PLC0415
+
+    raw = {"name": "note", "file_pattern": "Notes/{slug}.md", "when_to_use": "A note.", "template": "note.md"}
+    assert any(r.startswith("template:replaced") for r in validate_type_definition(raw))
+    assert "template" not in EntityType.model_validate(raw).model_dump()

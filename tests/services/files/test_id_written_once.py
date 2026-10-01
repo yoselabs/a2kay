@@ -34,14 +34,6 @@ def test_a_numbered_folder_holds_the_id_and_frontmatter_does_not(tmp_path: Path)
     assert fm["type"] == "project"
 
 
-def test_a_template_id_line_is_dropped_for_a_numbered_kind(tmp_path: Path) -> None:
-    # The K company template carries `id: "{{ id }}"`; the name already holds it.
-    router, vault = _router(tmp_path)
-    result = run(router.create(type_="company", id_="7", slug="fabrikam", frontmatter={"title": "Fabrikam"}))
-    assert result.path == "Companies/007-fabrikam/README.md"
-    assert "id" not in frontmatter_io.read(vault / result.path).frontmatter
-
-
 def test_a_slug_named_kind_keeps_its_id_in_frontmatter(tmp_path: Path) -> None:
     router, vault = _router(tmp_path)
     result = run(router.create(type_="note", slug="pricing-ideas", frontmatter={"title": "Pricing"}))
@@ -53,16 +45,6 @@ def test_a_numbered_entity_reads_back_with_its_id(tmp_path: Path) -> None:
     run(router.create(type_="project", id_="85", slug="acme", frontmatter={"title": "Acme"}))
     padded = run(router.read(type_="project", id_="085"))
     assert (padded.id, padded.uri) == ("85", "kay://entity/project/85")
-
-
-def test_a_template_body_still_renders_the_id(tmp_path: Path) -> None:
-    router, vault = _router(tmp_path)
-    templates = vault / ".a2kay" / "templates"
-    (templates / "project.md").write_text('---\nid: "{{ id }}"\ntitle: "{{ title }}"\n---\n# P{{ id }} — {{ title }}\n')
-    result = run(router.create(type_="project", id_="85", slug="acme", frontmatter={"title": "Acme"}))
-    doc = frontmatter_io.read(vault / result.path)
-    assert "id" not in doc.frontmatter
-    assert doc.body.startswith("# P85 — Acme")
 
 
 def test_a_word_id_for_a_numbered_kind_is_not_found_on_read(tmp_path: Path) -> None:

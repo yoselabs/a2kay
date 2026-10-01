@@ -1,7 +1,8 @@
 name: project
 file_pattern: Projects/{id:03}-{slug}/README.md
-template: project.md
 when_to_use: A delivery with lifecycle and decisions.
+guidance: >-
+  Body sections: What, Why, Scope, Out of scope.
 shape: container
 body: expected
 fields:
@@ -11,6 +12,7 @@ fields:
   - name: status
     type: string
     required: false
+    default: scoping
   - name: aliases
     type: list[string]
     required: false

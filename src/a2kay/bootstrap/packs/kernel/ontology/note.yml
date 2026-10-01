@@ -1,6 +1,5 @@
 name: note
 file_pattern: Notes/{slug}.md
-template: note.md
 when_to_use: A standalone thought or reference.
 shape: leaf
 fields:

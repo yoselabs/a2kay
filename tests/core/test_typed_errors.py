@@ -19,7 +19,6 @@ def test_root_class_present() -> None:
         te.ValidationError,
         te.CardinalityError,
         te.FilePatternCollisionError,
-        te.TemplateMissingError,
         te.NoAttachmentError,
         te.ConversionFailedError,
         te.UnknownTypeError,

@@ -46,7 +46,6 @@ class TypeSummary(BaseModel):
 
     name: str
     file_pattern: str
-    has_template: bool = False
 
 
 class TypeDescription(BaseModel):
@@ -58,7 +57,6 @@ class TypeDescription(BaseModel):
     # populated (declared value, else inferred from file_pattern) so a cold agent
     # reads a type's shape without re-deriving it.
     shape: str
-    template: str | None = None
     fields: list[FieldDescription] = []
     # What this kind contains: child kind → cardinality token ("1", "0..n", ...).
     children: dict[str, str] = {}
@@ -67,6 +65,8 @@ class TypeDescription(BaseModel):
     validation_overrides: dict[str, str] = {}
     # One-line trigger describing when to reach for this type (lean-ontology D-4).
     when_to_use: str = ""
+    # How an entity of this kind is usually written (kinds-without-templates).
+    guidance: str = ""
     # The ingestion-constitution slice relevant to this type: the `global` rules plus
     # any scoped section whose heading matches a field this type declares. Read-only
     # prose sourced from `.a2kay/constitution.md`; null when absent (ingestion-constitution).

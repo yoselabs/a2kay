@@ -1,6 +1,5 @@
 name: stage
 file_pattern: "{parent_path}/stages/{slug}/README.md"
-template: stage.md
 when_to_use: >-
   A phase of a project or research engagement, one level deep, when
   client-turn structure is real. When in doubt, keep new work at the project

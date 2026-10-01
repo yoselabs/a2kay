@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 from a2kay.core import frontmatter_io, version
 from a2kay.core.attachments import is_text_name
 from a2kay.core.document import Document
-from a2kay.core.entity import AttachmentEntry, Entity, Projection, format_timestamp
+from a2kay.core.entity import AttachmentEntry, Entity, Projection
 from a2kay.core.item_merge import merge_fields
 from a2kay.core.slug import slugify
 from a2kay.core.typed_errors import LfsMissingError, ValidationError, VersionConflictError
@@ -34,7 +34,6 @@ from a2kay.services.entity_store import (
 )
 from a2kay.services.files import attachments as rules
 from a2kay.services.files.attachments import AttachmentStore
-from a2kay.services.files.compose import EntityComposer
 from a2kay.services.files.identity import type_of
 from a2kay.services.files.parse import parse, parse_as, unwritten
 from a2kay.services.files.placement import EntityPlacement
@@ -75,7 +74,6 @@ class VaultEntityStore:
         self._graph = graph
         self._instance = instance
         self._placement = EntityPlacement(vault_root, ontology, graph)
-        self._composer = EntityComposer(vault_root, ontology)
         self._attachments = AttachmentStore(vault_root)
         # The derived read models, refreshed as one. A write names the paths it touched;
         # which models exist is decided here, once.
@@ -164,17 +162,9 @@ class VaultEntityStore:
 
         now = datetime.now(UTC)
         stamp_created = created or now
-        doc = self._composer.compose(
-            schema,
-            id_=resolved_id,
-            fields=fields,
-            body=body,
-            # The verb's own params reach the template too: `parent: "{{ parent }}"` in a
-            # body resolves against the address, which a caller never repeats in fields.
-            params={"parent": str(parent) if parent is not None else None},
-            created=format_timestamp(stamp_created),
-            updated=format_timestamp(now),
-        )
+        # What the caller wrote, then what the server writes — nothing else
+        # (kinds-without-templates).
+        doc = Document(frontmatter=dict(fields), body=body or "")
         render_identity(doc.frontmatter, schema=schema, type_=type_, id_=resolved_id)
         render_stamps(doc.frontmatter, created=stamp_created, updated=now)
         self._validate_or_raise(type_, doc)
@@ -427,7 +417,7 @@ class VaultEntityStore:
         """Create derived + declared companions (depth-1 cap, ADR 0012 / 0027)."""
         emitted: list[str] = []
         parent_path_rel = str(parent_dir.relative_to(self._vault))
-        for companion_type in self._composer.companion_types(schema):
+        for companion_type in schema.companion_kinds():
             comp_schema = self._ontology.schemas.get(companion_type)
             if comp_schema is None:
                 continue
@@ -437,10 +427,7 @@ class VaultEntityStore:
             )
             if comp_path.exists():
                 continue
-            stamp = format_timestamp(now)
-            comp_doc = self._composer.compose(
-                comp_schema, id_=parent_dir.name, fields={}, body=None, params={}, created=stamp, updated=stamp
-            )
+            comp_doc = Document(frontmatter={}, body="")
             render_identity(comp_doc.frontmatter, schema=comp_schema, type_=companion_type, id_=parent_dir.name)
             render_stamps(comp_doc.frontmatter, created=now, updated=now)
             frontmatter_io.write(comp_path, comp_doc)

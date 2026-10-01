@@ -1,6 +1,5 @@
 name: purchase_list
 file_pattern: "{parent_path}/purchase-lists/{slug}.md"
-template: purchase_list.md
 when_to_use: A queryable list of items to buy, produced by a research or project.
 shape: leaf
 fields:

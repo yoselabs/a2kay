@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.typed_errors import ValidationError
-from a2kay.routers.entity import EntityRouter
 from a2kay.routers.ontology import OntologyRouter
 from a2kay.services.files.placement import profile_kernel_path
 from a2kay.services.ontology_store import CORE_KINDS, OntologyStore
@@ -52,13 +51,3 @@ def test_a_vault_override_of_a_core_kind_wins(tmp_path: Path) -> None:
     )
     v.ontology.load()
     assert profile_kernel_path(v.ontology.schemas) == "Identity/me.md"
-
-
-def test_a_vault_without_the_template_still_gets_the_kernel_body(tmp_path: Path) -> None:
-    v = build_vault(tmp_path, pack="none")
-    (v.layout.vault_root / ".a2kay" / "templates" / "profile.md").unlink(missing_ok=True)
-    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
-    entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
-    made = run(entity.create(type_="profile", id_="me", frontmatter={"title": "Robin Vale"}))
-    assert made.path == "Profile/me.md"
-    assert "identity KERNEL" in (v.layout.vault_root / made.path).read_text(encoding="utf-8")

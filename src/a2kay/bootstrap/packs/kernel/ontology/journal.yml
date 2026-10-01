@@ -1,6 +1,5 @@
 name: journal
 file_pattern: "{parent_path}/journal/{yyyy}/{mm}/{slug}.md"
-template: journal.md
 when_to_use: >-
   One append-only dated stream entry for a project or research — id and slug
   are the UTC date YYYY-MM-DD; creating a second entry for the same date is a

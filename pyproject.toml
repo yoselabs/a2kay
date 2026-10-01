@@ -526,7 +526,6 @@ ignore_imports = [
     # the bibliography, the reconciler and migration provenance take documents from it
     # and no longer parse a file themselves.
     "a2kay.services.files.store -> a2kay.core.frontmatter_io",
-    "a2kay.services.files.compose -> a2kay.core.frontmatter_io",
     "a2kay.services.files.walk -> a2kay.core.frontmatter_io",
     # `files.parse` opens a container's file to name an entity's parent from disk.
     "a2kay.services.files.parse -> a2kay.core.frontmatter_io",

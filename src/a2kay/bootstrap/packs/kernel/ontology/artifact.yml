@@ -1,6 +1,5 @@
 name: artifact
 file_pattern: "{parent_path}/artifacts/{slug}.md"
-template: artifact.md
 when_to_use: A produced deliverable (doc/deck) with a projected body.
 shape: leaf
 projection:
