@@ -20,6 +20,15 @@ fields:
   - name: statements
     type: list[statement]
     required: false
+  - name: origin
+    type: link[company|person]
+    required: false
+  - name: client
+    type: link[company]
+    required: false
+  - name: research
+    type: list[link[research]]
+    required: false
 children:
   timeline: "1"
   decision: 0..n

@@ -23,6 +23,9 @@ fields:
   - name: statements
     type: list[statement]
     required: false
+  - name: research
+    type: list[link[research]]
+    required: false
 children:
   timeline: "1"
   decision: 0..n

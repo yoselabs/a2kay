@@ -2,9 +2,10 @@
 
 ### Requirement: A project says where it came from and what research it used
 
-The kernel and k packs' `project` SHALL declare `origin` (`link[company|person]`), `client`
-(`link[company]`) and `research` (`list[link[research]]`), and `stage` SHALL declare `research`
-(`list[link[research]]`). A project with no `origin` is the owner's own.
+The kernel and k packs' `project` and the kernel's `stage` SHALL declare `research`
+(`list[link[research]]`). The k pack's `project`, where `company` exists, SHALL also declare
+`origin` (`link[company|person]`: who brought it) and `client` (`link[company]`: who it is for,
+when that differs). A project with no `origin` is the owner's own.
 
 #### Scenario: A presale brought by a company for a client
 
@@ -19,9 +20,9 @@ The kernel and k packs' `project` SHALL declare `origin` (`link[company|person]`
 
 ### Requirement: A person's employment keeps its history
 
-The packs' `person` SHALL declare `employment: list[employment]`, where `employment` is an inline
-kind with `company` (`link[company]`, required), `role` (string), `since` and `until` (strings,
-an ISO date or month). An item with no `until` is current employment.
+The k pack's `person` SHALL declare `employment: list[employment]`, where `employment` is a k-pack
+inline kind (`key: company`) with `id`, `company` (`link[company]`, required), `role` (string),
+`since` and `until` (strings, an ISO date or month). An item with no `until` is current employment.
 
 #### Scenario: Current and past employers
 
@@ -31,7 +32,7 @@ an ISO date or month). An item with no `until` is current employment.
 
 ### Requirement: Decisions carry statements
 
-The packs' `decision` SHALL declare `statements: list[statement]`.
+The kernel pack's `decision` SHALL declare `statements: list[statement]`.
 
 #### Scenario: A decision's statement is indexed
 

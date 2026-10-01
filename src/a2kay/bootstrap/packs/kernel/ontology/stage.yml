@@ -16,6 +16,9 @@ fields:
   - name: legal_name
     type: string
     required: false
+  - name: research
+    type: list[link[research]]
+    required: false
 children:
   decision: 0..n
   signal: 0..n

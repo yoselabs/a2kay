@@ -22,6 +22,9 @@ fields:
   - name: statements
     type: list[statement]
     required: false
+  - name: employment
+    type: list[employment]
+    required: false
   - name: profile
     type: link[profile]
     required: false

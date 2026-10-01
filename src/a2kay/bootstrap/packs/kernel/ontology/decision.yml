@@ -20,3 +20,6 @@ fields:
   - name: legal_name
     type: string
     required: false
+  - name: statements
+    type: list[statement]
+    required: false

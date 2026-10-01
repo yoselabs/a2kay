@@ -179,9 +179,9 @@ def test_subject_kinds_support_statements(tmp_path: Path) -> None:
     install_bootstrap(layout, pack="k")
     store = OntologyStore(dir_=layout.ontology_dir)
     store.load()
-    for kind in ("company", "person", "project", "research"):
+    for kind in ("company", "person", "project", "research", "decision"):
         assert any(f.name == "statements" for f in store.get(kind).fields), f"{kind} should support statements"
-    for kind in ("note", "decision", "timeline", "artifact"):
+    for kind in ("note", "timeline", "artifact"):
         assert not any(f.name == "statements" for f in store.get(kind).fields), f"{kind} must not"
 
 
