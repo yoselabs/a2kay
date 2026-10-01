@@ -11,7 +11,8 @@ belongs to the store. What stays here is the part that is genuinely about the ve
 1. normalizing what arrived off the wire (one notion of absence, once),
 2. the graph POLICY checks — may this type sit under that parent, would deleting this
    orphan a structural child — which are about what an entity may *be*,
-3. the read-enricher pipeline, which is a projection for the MCP reader,
+3. the mapping between the wire's ``frontmatter`` and the entity's fields and meta
+   (entity-is-fields-and-meta D9), until ``mcp-wire-v2`` changes the wire,
 4. ``@audited`` (ADR 0011) and the post-commit ``ChangeEvent``.
 
 A write takes the store's critical section for its whole body (``async with
@@ -21,21 +22,23 @@ and re-indexes, and per-call locking would let another writer land between any t
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import TYPE_CHECKING, Annotated, Any
 
 from lean_wire import is_empty
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from a2kay.core import attachments as att
 from a2kay.core import vault_paths
+from a2kay.core.entity import Projection, parse_timestamp, projection_of
 from a2kay.core.events import ChangeEventBus, publish_change
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import NotFoundError, ValidationError, VersionConflictError
 from a2kay.core.uri import canonical_id
+from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import ref as entity_ref
 from a2kay.routers import _base as verb
-from a2kay.routers._entity_helpers import EntityHelpers, reject_double_escaped
+from a2kay.routers._entity_helpers import EntityHelpers, conflict_current, frontmatter_out, reject_double_escaped
 from a2kay.services.audit_middleware import audited
-from a2kay.services.enrichers import DEFAULT_ENRICHERS, EnrichContext, run_enrichers
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.wire.models import (
     CreateResult,
@@ -48,10 +51,12 @@ from a2kay.wire.models import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
+    from a2kay.core.entity import Entity
+    from a2kay.core.uri import EntityURI
     from a2kay.core.write_scope import WriteScope
-    from a2kay.services.enrichers import Enricher
     from a2kay.services.entity_store import EntityStore
     from a2kay.services.graph_store import GraphReads, GraphStore
     from a2kay.services.indexes import SearchWriter
@@ -86,7 +91,6 @@ class EntityRouter(EntityHelpers, verb.Router):
         search: SearchWriter | None = None,
         write_scope: WriteScope | None = None,
         events: ChangeEventBus | None = None,
-        enrichers: list[Enricher] | None = None,
         store: EntityStore | None = None,
     ) -> None:
         super().__init__()
@@ -106,10 +110,6 @@ class EntityRouter(EntityHelpers, verb.Router):
             search=search,
             write_scope=write_scope,
         )
-        # First-party read-enricher pipeline (surface-hardening D). Package-registered
-        # only — never vault-supplied. Defaults to the built-in set so standalone
-        # construction (unit tests) still enriches; app wiring passes it explicitly.
-        self._read_enrichers = DEFAULT_ENRICHERS if enrichers is None else enrichers
         # Post-commit change bus (change-events). Optional like search: a write
         # publishes a ChangeEvent after it commits, and the in-serve dispatcher
         # subscribes. No bus (CLI / unit tests) → publishing is a no-op.
@@ -120,22 +120,20 @@ class EntityRouter(EntityHelpers, verb.Router):
     @verb.read()
     @audited("entity.read")
     async def read(self, *, type_: Annotated[str, Field(alias="type")], id_: Annotated[str, Field(alias="id")]) -> EntityRead:
-        entity = self._store.get(entity_ref(type_, id_))
-        # Read-enricher pipeline (surface-hardening D): runs after the entity and graph
-        # are already in hand (no extra I/O), populating the additive `meta` envelope.
-        meta = run_enrichers(EnrichContext(entity=entity, graph=self._graph), self._read_enrichers)
-        uri = entity.uri or str(entity_ref(type_, id_))
+        ref = entity_ref(type_, id_)
+        entity = self._store.get(ref)
+        uri = str(ref)
         return EntityRead(
             uri=uri,
             type=entity.type,
             id=entity.id,
-            path=entity.path or "",
-            frontmatter=entity.frontmatter,
+            path=self._store.locate(ref),
+            frontmatter=frontmatter_out(entity),
             body=entity.body,
-            version=entity.version or "",
+            version=entity.meta.version if entity.meta is not None else "",
             backlinks=[e.source_uri for e in self._graph.backlinks(uri)],
             outgoing=[e.target_uri for e in self._graph.outgoing(uri) if e.target_uri],
-            meta=meta,
+            meta=meta_envelope(entity),
         )
 
     # --- writes -----------------------------------------------------------
@@ -165,13 +163,26 @@ class EntityRouter(EntityHelpers, verb.Router):
         # nothing minted, `{id}` rendered empty, and the path came out
         # `Projects/-alpha/README.md` with a leading hyphen while the URI said `alpha`.
         supplied_id = None if is_empty(id_) else canonical_id(id_)
-        fm: dict[str, Any] = frontmatter or {}
-        extra: dict[str, Any] = args or {}
-        effective_parent = parent or extra.get("parent") or fm.get("parent")
+        incoming = _split_frontmatter(frontmatter or {}, creating=True)
+        args_parent = _args_parent(args)  # validated even when `parent` is given
+        parent_text = parent or args_parent or incoming.parent
+        schema = self._schema(type_)
+        if supplied_id is None and slug and not ({"id", "n"} & set(schema.placement.placeholders)):
+            # A slug-named kind is named by its id; the wire's `slug` is that id.
+            supplied_id = canonical_id(slug)
         async with self._store.write():
-            self._check_composition_or_raise(child_type=type_, parent_ref=effective_parent)
-            outcome = self._store.create(type_, id_=supplied_id, slug=slug, parent=parent, set=fm, body=body, args=extra)
+            self._check_composition_or_raise(child_type=type_, parent_ref=parent_text)
+            outcome = self._store.create(
+                type_,
+                id_=supplied_id,
+                parent=self._parent_address(parent_text),
+                fields=incoming.fields,
+                body=body,
+                created=incoming.created,
+            )
             entity = outcome.entity
+            if incoming.projection is not None:
+                entity = self._store.set_projection(entity.ref, incoming.projection).entity
             if file_path is not None:
                 self._store.attach(
                     entity.ref,
@@ -180,17 +191,18 @@ class EntityRouter(EntityHelpers, verb.Router):
                     media_type=attachment_media_type,
                     role=attachment_role,
                 )
-                # Re-read: the attachment appended frontmatter, so the version the
-                # caller is handed must be the one on disk now, not before.
+                # Re-read: the attachment changed the entity, so the version the caller
+                # is handed must be the one stored now, not before.
                 entity = self._store.get(entity.ref)
-        uri = entity.uri or str(entity.ref)
+            path = self._store.locate(entity.ref)
+            emitted = [self._store.locate(c.ref) for c in outcome.companions]
         publish_change(self._events, entity.ref, "created", instance=self._instance)
         return CreateResult(
-            uri=uri,
+            uri=str(entity.ref),
             id=entity.id,
-            path=entity.path or "",
-            version=entity.version or "",
-            emitted=outcome.emitted,
+            path=path,
+            version=entity.meta.version if entity.meta is not None else "",
+            emitted=emitted,
         )
 
     @verb.write()
@@ -211,10 +223,19 @@ class EntityRouter(EntityHelpers, verb.Router):
     ) -> WriteResult:
         reject_double_escaped(body)
         ref = entity_ref(type_, id_)
+        incoming = _split_frontmatter(frontmatter or {}, creating=False)
         async with self._store.write():
-            outcome = self._store.save(ref, set=frontmatter or {}, body=body, if_version=version, force=force)
+            try:
+                outcome = self._store.save(ref, set=incoming.fields, body=body, if_version=version, force=force)
+            except VersionConflictError as exc:
+                if exc.current is not None:
+                    exc.details["current"] = conflict_current(exc.current)
+                raise
             entity = outcome.entity
             changed = outcome.changed
+            if incoming.projection is not None:
+                projected = self._store.set_projection(ref, incoming.projection)
+                entity, changed = projected.entity, changed or projected.changed
             if file_path is not None:
                 self._store.attach(
                     ref,
@@ -225,11 +246,13 @@ class EntityRouter(EntityHelpers, verb.Router):
                 )
                 entity = self._store.get(ref)
                 changed = True
+            path = self._store.locate(ref)
         # An unchanged write is not a change: no event, so a trigger cannot re-fire on
         # an agent's identical resend of its own output.
         if changed:
             publish_change(self._events, ref, "updated", instance=self._instance)
-        return WriteResult(uri=str(ref), path=entity.path or "", version=entity.version or "", changed=changed, warnings=[])
+        version_out = entity.meta.version if entity.meta is not None else ""
+        return WriteResult(uri=str(ref), path=path, version=version_out, changed=changed, warnings=[])
 
     @verb.write(surfaces=_SPOKE)
     @audited("entity.write_distilled")
@@ -257,8 +280,8 @@ class EntityRouter(EntityHelpers, verb.Router):
         reject_double_escaped(body)
         ref = entity_ref(type_, id_)
         async with self._store.write():
-            overlay = self._store.write_overlay(ref, suffix=vault_paths.DERIVED_SUFFIX, set=frontmatter or {}, body=body)
-        return WriteResult(uri=str(ref), path=overlay.path or "", version=overlay.version or "", changed=True, warnings=[])
+            overlay = self._store.write_overlay(ref, suffix=vault_paths.DERIVED_SUFFIX, fields=frontmatter or {}, body=body)
+        return WriteResult(uri=str(ref), path=overlay.location, version=overlay.version, changed=True, warnings=[])
 
     @verb.write()
     @audited("entity.delete")
@@ -303,10 +326,12 @@ class EntityRouter(EntityHelpers, verb.Router):
         # which the removed referrer-rewrite never did.
         ref = entity_ref(type_, id_)
         async with self._store.write():
-            outcome = self._store.move(ref, new_parent=new_parent, if_version=version, force=force)
+            old_path = self._store.locate(ref)
+            self._store.move(ref, parent=self._parent_address(new_parent), if_version=version, force=force)
+            new_path = self._store.locate(ref)
         uri = str(ref)
         publish_change(self._events, ref, "moved", instance=self._instance, old_uri=uri)
-        return MoveResult(uri=uri, old_path=outcome.old_path, new_path=outcome.entity.path or "")
+        return MoveResult(uri=uri, old_path=old_path, new_path=new_path)
 
     # --- attachments (entity-attachments) ---------------------------------
 
@@ -357,6 +382,94 @@ class EntityRouter(EntityHelpers, verb.Router):
         return DownloadResult(filename=found.filename, name=found.name, bytes=found.data, media_type=found.media_type)
 
     tools = (read, create, update, delete, move, write_distilled, download, fetch_resource)
+
+    def _parent_address(self, parent: str | None) -> EntityURI | None:
+        """The wire's parent (``"136"``, ``"project/136"``, a uri) as an address."""
+        if not parent:
+            return None
+        uri, _candidates = self._graph.resolve(parent, source_type="unknown")
+        if uri is None:
+            msg = f"parent not found or ambiguous: {parent}"
+            raise NotFoundError(msg)
+        return parse_uri(uri)
+
+
+# --- the wire mapping, until mcp-wire-v2 (entity-is-fields-and-meta D9) -----------------
+
+
+class _Incoming(BaseModel):
+    """A wire ``frontmatter`` split into what the store takes."""
+
+    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+
+    fields: dict[str, Any]
+    created: datetime | None = None
+    projection: Projection | None = None
+    parent: str | None = None
+
+
+def _split_frontmatter(frontmatter: Mapping[str, Any], *, creating: bool) -> _Incoming:
+    """Fields, a ``created`` seed, projection state and a parent, from a wire mapping.
+
+    ``type``, ``id`` and ``updated`` are dropped: the verb's own arguments and the
+    store's stamp decide them. ``created`` seeds a create and is dropped on an update.
+    ``attachments`` is refused (attachments are written by attaching), and so is
+    ``parent`` on an update (an entity changes parent by ``entity.move``).
+    """
+    refused = sorted({"attachments"} & frontmatter.keys() | ({"parent"} & frontmatter.keys() if not creating else set()))
+    if refused:
+        msg = f"server_owned_key: {refused} are written by the server, never as fields"
+        raise ValidationError(msg, details={"reason": "server_owned_key", "keys": refused})
+    owned = {"type", "id", "updated", "created", "parent", "projection_status", "projection"}
+    fields = {k: v for k, v in frontmatter.items() if k not in owned}
+    projection = (
+        projection_of(frontmatter.get("projection_status"), frontmatter.get("projection")) if "projection_status" in frontmatter else None
+    )
+    parent = frontmatter.get("parent")
+    return _Incoming(
+        fields=fields,
+        created=parse_timestamp(frontmatter.get("created")) if creating else None,
+        projection=projection,
+        parent=str(parent) if creating and parent else None,
+    )
+
+
+def _args_parent(args: Mapping[str, Any] | None) -> str | None:
+    """``args.parent``; any other ``args`` key is refused — a name renders from the entity."""
+    if not args:
+        return None
+    unexpected = sorted(set(args) - {"parent"})
+    if unexpected:
+        msg = (
+            f"args_unexpected_keys: {unexpected} — args takes only `parent`; an entity's file name "
+            "renders from its id and title, and its content goes in frontmatter"
+        )
+        raise ValidationError(msg, details={"reason": "args_unexpected_keys", "keys": unexpected})
+    parent = args.get("parent")
+    return str(parent) if parent else None
+
+
+def meta_envelope(entity: Entity) -> dict[str, Any]:
+    """The read's additive ``meta`` envelope, from the entity's typed meta.
+
+    ``attachments`` as ``{count, has_raw, names}`` when there are any; ``projection`` as
+    ``{status, engine?, fidelity?}`` for a projecting entity. ``{}`` when neither applies.
+    """
+    out: dict[str, Any] = {}
+    meta = entity.meta
+    if meta is None:
+        return out
+    if meta.attachments:
+        names = [a.name for a in meta.attachments]
+        out["attachments"] = {"count": len(names), "has_raw": True, "names": names}
+    if meta.projection is not None:
+        projection: dict[str, Any] = {"status": meta.projection.status}
+        if meta.projection.engine is not None:
+            projection["engine"] = meta.projection.engine
+        if meta.projection.fidelity is not None:
+            projection["fidelity"] = meta.projection.fidelity
+        out["projection"] = projection
+    return out
 
 
 __all__ = ["EntityRouter"]

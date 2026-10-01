@@ -33,7 +33,6 @@ from a2kay.routers.ontology import OntologyRouter
 from a2kay.routers.search import SearchRouter
 from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
-from a2kay.services.enrichers import DEFAULT_ENRICHERS
 from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.graph_indexer import index_vault
@@ -234,7 +233,6 @@ def build_components(
             store=entity_store,
             # Read-enricher pipeline registered in package code at app build
             # (surface-hardening D5/D6) — first-party only, never vault-supplied.
-            enrichers=DEFAULT_ENRICHERS,
         )
         graph_router = GraphRouter(
             graph=graph,

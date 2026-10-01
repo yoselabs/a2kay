@@ -10,28 +10,40 @@ from __future__ import annotations
 
 import contextlib
 import shutil
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core import frontmatter_io, version
 from a2kay.core.attachments import is_text_name
 from a2kay.core.document import Document
-from a2kay.core.entity import AttachmentEntry, Entity
+from a2kay.core.entity import AttachmentEntry, Entity, Projection, format_timestamp
 from a2kay.core.item_merge import merge_fields
+from a2kay.core.slug import slugify
 from a2kay.core.typed_errors import LfsMissingError, ValidationError, VersionConflictError
 from a2kay.core.uri import ref as entity_ref
 from a2kay.core.write_scope import WriteScope
-from a2kay.services.entity_store import AttachmentBytes, AttachmentRef, CreateOutcome, MoveOutcome, SaveOutcome, conflict_current, item_keys
+from a2kay.services.entity_store import (
+    AttachmentBytes,
+    AttachmentRef,
+    CreateOutcome,
+    MoveOutcome,
+    OverlayOutcome,
+    SaveOutcome,
+    item_keys,
+    refuse_server_owned,
+)
 from a2kay.services.files import attachments as rules
 from a2kay.services.files.attachments import AttachmentStore
-from a2kay.services.files.compose import EntityComposer, now_iso
+from a2kay.services.files.compose import EntityComposer
 from a2kay.services.files.identity import type_of
 from a2kay.services.files.parse import parse
 from a2kay.services.files.placement import EntityPlacement
+from a2kay.services.files.render import render_identity, render_projection, render_stamps
 from a2kay.services.indexes import IndexSet, SearchWriter
 from a2kay.services.ontology_store import require_type
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Mapping, Sequence
+    from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
     from contextlib import AbstractAsyncContextManager
     from pathlib import Path
 
@@ -124,59 +136,70 @@ class VaultEntityStore:
 
     # --- writes -----------------------------------------------------------
 
+    def locate(self, ref: EntityURI) -> str:
+        return self._placement.rel(self._placement.existing_path(ref.type, ref.id))
+
     def create(
         self,
         type_: str,
         *,
         id_: str | None = None,
-        slug: str | None = None,
-        parent: str | None = None,
-        set: Mapping[str, Any] = {},  # noqa: A002
+        parent: EntityURI | None = None,
+        fields: Mapping[str, Any] = {},
         body: str | None = None,
-        args: Mapping[str, Any] = {},
+        created: datetime | None = None,
     ) -> CreateOutcome:
+        refuse_server_owned(fields)
         schema = self._schema(type_)
+        title = fields.get("title")
+        title_text = str(title) if title not in (None, "") else None
         # Auto-mint (lean-mcp-surface D-2) when no id is supplied and the pattern has an
-        # {id}/{n} slot. Inside the write scope, so no reservation is needed.
-        minted = id_
-        if minted is None and schema.placement.mints_numeric_id:
-            minted = self._placement.mint_id(type_)
-        resolved_id = minted or slug
-        if not resolved_id:
-            msg = "create requires id or slug"
-            raise ValidationError(msg)
-        extra = dict(args)
-        resolve_args = self._placement.build_args(schema, id_=minted, slug=slug, parent=parent, extra=extra)
-        path = self._placement.path_for(schema, resolve_args)
+        # {id}/{n} slot; a slug-named kind takes its id from the title. Inside the write
+        # scope, so no reservation is needed.
+        resolved_id = id_
+        if resolved_id is None:
+            if schema.placement.mints_numeric_id:
+                resolved_id = self._placement.mint_id(type_)
+            elif title_text is not None:
+                resolved_id = slugify(title_text)
+            else:
+                msg = f"id_required: a {type_} is named by its id; pass an id or a title"
+                raise ValidationError(msg, details={"reason": "id_required"})
+        args = self._placement.build_args(schema, id_=resolved_id, title=title_text, parent=parent)
+        path = self._placement.path_for(schema, args)
         ref = entity_ref(type_, resolved_id)
-        # An id collision is by (type, id) — independent of slug, which may differ. Both
-        # halves matter: the path catches a file the index has never seen, the node
-        # catches an entity whose file the pattern would place elsewhere.
-        if path.exists() or self._graph.get_node(str(ref)) is not None:
+        # An id collision is by (type, id) — independent of the name, which may differ.
+        # All three matter: the path and the same-id file catch what the index has never
+        # seen, the node catches an entity whose file the pattern would place elsewhere.
+        if path.exists() or self._placement.id_on_disk(schema, args) or self._graph.get_node(str(ref)) is not None:
             msg = f"id_exists: {type_}/{resolved_id}"
             raise ValidationError(msg, details={"reason": "id_exists"})
 
-        effective_parent = parent or extra.get("parent") or set.get("parent")
+        now = datetime.now(UTC)
+        stamp_created = created or now
         doc = self._composer.compose(
             schema,
-            type_=type_,
             id_=resolved_id,
-            frontmatter=dict(set),
+            fields=fields,
             body=body,
-            # The verb's own params reach the template too: a caller passing `parent=`
-            # never repeats it in `set`, so `parent: "{{ parent }}"` had nothing to
-            # resolve against.
-            params={"parent": effective_parent},
+            # The verb's own params reach the template too: `parent: "{{ parent }}"` in a
+            # body resolves against the address, which a caller never repeats in fields.
+            params={"parent": str(parent) if parent is not None else None},
+            created=format_timestamp(stamp_created),
+            updated=format_timestamp(now),
         )
+        render_identity(doc.frontmatter, schema=schema, type_=type_, id_=resolved_id)
+        render_stamps(doc.frontmatter, created=stamp_created, updated=now)
         self._validate_or_raise(type_, doc)
         frontmatter_io.write(path, doc)
-        emitted = self._emit_companions(schema, parent_dir=path.parent)
+        emitted = self._emit_companions(schema, parent_dir=path.parent, now=now)
         WriteScope.touched(self._placement.rel(path), *emitted, entity=str(ref))
         # Every file this wrote, not just the one it was asked for: `apply` takes a
         # COMPLETE statement of what moved, and a companion left out of it is a file on
         # disk that no index knows about.
         self._indexes.apply(changed=[self._placement.rel(path), *emitted])
-        return CreateOutcome(entity=self._entity(ref, path, frontmatter_io.read(path)), emitted=emitted)
+        companions = [e for rel in emitted if (e := self._entity_at(rel)) is not None]
+        return CreateOutcome(entity=self._entity(ref, path, frontmatter_io.read(path)), companions=companions)
 
     def save(
         self,
@@ -188,54 +211,77 @@ class VaultEntityStore:
         if_version: str | None = None,
         force: bool = False,
     ) -> SaveOutcome:
-        path = self._placement.existing_path(ref.type, ref.id)
+        refuse_server_owned([*set, *unset])
         dropped = frozenset(unset)
         keys = item_keys(self._schema(ref.type))
 
-        def patch(current: Document, *, stamp: bool) -> Document:
-            fm = {k: v for k, v in current.frontmatter.items() if k not in dropped}
+        def patch(fm: dict[str, Any]) -> None:
+            for key in dropped:
+                fm.pop(key, None)
             fm.update(merge_fields(fm, set, keys))
-            if stamp:
-                # System-managed timestamp (entity-crud): bump `updated`, preserve
-                # `created`. Applied only once the patch is known to change something —
-                # stamping first would make every rewrite differ from itself and no
-                # write could ever be recognized as a no-op.
-                fm["updated"] = now_iso()
+
+        return self._rewrite(ref, patch, body=body, if_version=if_version, force=force)
+
+    def set_projection(self, ref: EntityURI, projection: Projection) -> SaveOutcome:
+        return self._rewrite(ref, lambda fm: render_projection(fm, projection))
+
+    def record_attachments(self, ref: EntityURI, entries: Sequence[AttachmentEntry]) -> SaveOutcome:
+        recorded = [e.model_dump() for e in entries]
+        return self._rewrite(ref, lambda fm: fm.__setitem__("attachments", recorded))
+
+    def _rewrite(
+        self,
+        ref: EntityURI,
+        patch: Callable[[dict[str, Any]], None],
+        *,
+        body: str | None = None,
+        if_version: str | None = None,
+        force: bool = False,
+    ) -> SaveOutcome:
+        """Read-patch-write one entity's file: comments, key order and keys the patch does
+        not name survive (D5). Stamps ``updated`` only when the patch changes something."""
+        path = self._placement.existing_path(ref.type, ref.id)
+
+        def patched(current: Document) -> Document:
+            fm = dict(current.frontmatter)
+            patch(fm)
             return current.with_frontmatter(fm, body=body)
 
         # The no-op probe, and it has to read the version BEFORE patching: `merge_into`
         # (what `with_frontmatter` calls) merges into the base map IN PLACE, so patching
         # the document we are comparing against would leave it equal to itself and every
-        # write would report that it changed nothing.
+        # write would report that it changed nothing. A stale `parent:` key is not a
+        # change by itself; it leaves on the next real write.
         current = frontmatter_io.read(path)
         before = version.compute_version(current)
-        if version.compute_version(patch(current, stamp=False)) == before:
+        if version.compute_version(patched(current)) == before:
             return SaveOutcome(entity=self._entity(ref, path, frontmatter_io.read(path)), changed=False)
 
         def merge(doc: Document) -> Document:
-            merged = patch(doc, stamp=True)
-            self._validate_or_raise(ref.type, merged)
-            return merged
+            out = patched(doc)
+            # System-managed timestamp (entity-crud): bump `updated`, keep `created`.
+            render_stamps(out.frontmatter, created=None, updated=datetime.now(UTC))
+            self._validate_or_raise(ref.type, out)
+            return out
 
         try:
             version.write_with_precondition(path, merge=merge, if_version=if_version, force=force)
         except VersionConflictError as exc:
-            exc.details["current"] = conflict_current(self._entity(ref, path, frontmatter_io.read(path)))
+            exc.current = self._entity(ref, path, frontmatter_io.read(path))
             raise
         WriteScope.touched(self._placement.rel(path), entity=str(ref))
         self._indexes.apply(changed=[self._placement.rel(path)])
-        entity = self._entity(ref, path, frontmatter_io.read(path))
-        return SaveOutcome(entity=entity, changed=True)
+        return SaveOutcome(entity=self._entity(ref, path, frontmatter_io.read(path)), changed=True)
 
-    def move(self, ref: EntityURI, *, new_parent: str | None = None, if_version: str | None = None, force: bool = False) -> MoveOutcome:
+    def move(self, ref: EntityURI, *, parent: EntityURI | None, if_version: str | None = None, force: bool = False) -> MoveOutcome:
         schema = self._schema(ref.type)
         old_path = self._placement.existing_path(ref.type, ref.id)
         version.check_precondition(old_path, if_version, force=force)
         old_rel = self._placement.rel(old_path)
         old_captures = schema.placement.match(old_rel) or {}
         new_args: dict[str, Any] = {**old_captures, "id": ref.id}  # id preserved; only the location may change
-        if new_parent is not None:
-            new_args["parent_path"] = self._placement.resolve_parent_path(new_parent)
+        if parent is not None:
+            new_args["parent_path"] = self._placement.parent_path_of(parent)
             # A position counts the files in ONE folder (ADR 0036): carried into a new
             # folder it would collide with the sibling already holding that number.
             if new_args["parent_path"] != old_captures.get("parent_path") and "n" in schema.placement.placeholders:
@@ -262,12 +308,7 @@ class VaultEntityStore:
         moved = [self._placement.rel(p) for p in sorted(new_path.parent.rglob("*.md"))] if is_container else []
         removed = [old_rel, *old_descendants]
         self._indexes.apply(removed=removed, changed=[self._placement.rel(new_path), *moved])
-        return MoveOutcome(
-            entity=self._entity(ref, new_path, frontmatter_io.read(new_path)),
-            old_path=old_rel,
-            moved=moved,
-            removed=removed,
-        )
+        return MoveOutcome(entity=self._entity(ref, new_path, frontmatter_io.read(new_path)))
 
     def _move_leaf_attachments(self, old_path: Path, new_path: Path, *, entity: str) -> None:
         old_dir, new_dir = self._attachments.dir_for(old_path), self._attachments.dir_for(new_path)
@@ -294,7 +335,7 @@ class VaultEntityStore:
         WriteScope.touched(rel, entity=str(ref))
         self._indexes.apply(removed=[rel])
 
-    def write_overlay(self, ref: EntityURI, *, suffix: str, set: Mapping[str, Any] = {}, body: str = "") -> Entity:  # noqa: A002
+    def write_overlay(self, ref: EntityURI, *, suffix: str, fields: Mapping[str, Any] = {}, body: str = "") -> OverlayOutcome:
         """Write a derived sibling of an entity — the ``*.distilled.md`` overlay.
 
         Anchored on an existing entity (missing → ``not_found``) and written at its stem
@@ -304,18 +345,10 @@ class VaultEntityStore:
         """
         anchor = self._placement.existing_path(ref.type, ref.id)
         overlay = anchor.with_name(anchor.stem + suffix)
-        doc = Document(frontmatter=dict(set), body=body)
+        doc = Document(frontmatter=dict(fields), body=body)
         frontmatter_io.write(overlay, doc)
         WriteScope.touched(self._placement.rel(overlay), entity=str(ref))
-        return Entity(
-            type=ref.type,
-            id=ref.id,
-            uri=str(ref),
-            path=self._placement.rel(overlay),
-            version=version.compute_version(doc),
-            frontmatter=doc.frontmatter,
-            body=doc.body,
-        )
+        return OverlayOutcome(version=version.compute_version(doc), location=self._placement.rel(overlay))
 
     # --- attachments ------------------------------------------------------
 
@@ -351,7 +384,7 @@ class VaultEntityStore:
             return entry  # the same bytes under the same entry: nothing to record
         frontmatter_io.write(path, doc.with_frontmatter({**doc.frontmatter, "attachments": rules.record(existing, entry)}))
         WriteScope.touched(self._placement.rel(path), entity=str(ref))
-        self._mark_pending_if_projecting(path, self._schema(ref.type), attachment_role=role)
+        self._mark_pending_if_projecting(ref, self._schema(ref.type), attachment_role=role)
         self._indexes.apply(changed=[self._placement.rel(path)])
         return entry
 
@@ -380,7 +413,10 @@ class VaultEntityStore:
             reason = result.errors[0].reason if result.errors else "validation_block"
             raise ValidationError(f"{result.errors[0].check}:{reason}" if result.errors else reason, details={"reason": reason})
 
-    def _emit_companions(self, schema: EntityType, *, parent_dir: Path) -> list[str]:
+    def _entity_at(self, rel: str) -> Entity | None:
+        return parse(self._vault, rel, frontmatter_io.read(self._vault / rel), self._ontology.schemas)
+
+    def _emit_companions(self, schema: EntityType, *, parent_dir: Path, now: datetime) -> list[str]:
         """Create derived + declared companions (depth-1 cap, ADR 0012 / 0027)."""
         emitted: list[str] = []
         parent_path_rel = str(parent_dir.relative_to(self._vault))
@@ -394,7 +430,12 @@ class VaultEntityStore:
             )
             if comp_path.exists():
                 continue
-            comp_doc = self._composer.compose(comp_schema, type_=companion_type, id_=parent_dir.name, frontmatter={}, body=None, params={})
+            stamp = format_timestamp(now)
+            comp_doc = self._composer.compose(
+                comp_schema, id_=parent_dir.name, fields={}, body=None, params={}, created=stamp, updated=stamp
+            )
+            render_identity(comp_doc.frontmatter, schema=comp_schema, type_=companion_type, id_=parent_dir.name)
+            render_stamps(comp_doc.frontmatter, created=now, updated=now)
             frontmatter_io.write(comp_path, comp_doc)
             emitted.append(self._placement.rel(comp_path))
         return emitted
@@ -423,23 +464,22 @@ class VaultEntityStore:
             return
         frontmatter_io.write(new_path, doc.with_frontmatter({**doc.frontmatter, "type": identified}))
 
-    def _mark_pending_if_projecting(self, path: Path, schema: EntityType, *, attachment_role: str) -> None:
-        """Set ``projection_status: pending`` when a NEW source attachment lands on a
-        projecting kind (attachment-projection D-3).
+    def _mark_pending_if_projecting(self, ref: EntityURI, schema: EntityType, *, attachment_role: str) -> None:
+        """Mark projection ``pending`` when a NEW source attachment lands on a projecting
+        kind (attachment-projection D-3), through :meth:`set_projection`.
 
         Fires only when the kind declares ``projection`` AND the just-stored attachment
         carries the declared ``source_role`` — so a supporting sidecar never marks
-        pending, and a non-projecting kind is untouched. NO conversion runs inline (that
-        is the RCE/latency this removed); the projection job fills the body
-        asynchronously. Idempotent: re-storing a source attachment simply re-marks
-        pending, which the idempotent projection safely re-derives.
+        pending, and a non-projecting kind is untouched. NO conversion runs inline; the
+        projection job fills the body asynchronously. Idempotent: an entity already
+        pending is left alone.
         """
         if schema.projection is None or attachment_role != schema.projection.source_role:
             return
-        doc = frontmatter_io.read(path)
-        if doc.frontmatter.get("projection_status") == "pending":
+        current = self.get(ref).meta
+        if current is not None and current.projection is not None and current.projection.status == "pending":
             return
-        frontmatter_io.write(path, doc.with_frontmatter({**doc.frontmatter, "projection_status": "pending"}))
+        self.set_projection(ref, Projection(status="pending"))
 
 
 __all__ = ["VaultEntityStore"]

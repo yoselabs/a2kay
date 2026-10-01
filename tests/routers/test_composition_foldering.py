@@ -28,7 +28,7 @@ def test_first_card_n_child_materializes_grouping_folder(tmp_path: Path) -> None
     asyncio.run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
     decisions = layout.vault_root / "Projects" / "136-a2kay" / "decisions"
     assert not decisions.exists()  # no eager empty folder
-    asyncio.run(router.create(type_="decision", parent="136", slug="foundation", frontmatter={"title": "F"}, args={"n": 1}))
+    asyncio.run(router.create(type_="decision", parent="136", frontmatter={"title": "Foundation"}))
     assert (decisions / "0001-foundation.md").exists()  # card-n → grouping folder materialized
 
 

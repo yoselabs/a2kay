@@ -15,7 +15,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import a2kay
-from a2kay.core.document import Document
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.services import discovery
@@ -157,7 +156,7 @@ class MetaRouter(verb.Router):
         """
         overlay = self._layout.context_distilled_path
         async with self._write_scope():
-            written = write_document(overlay, Document(frontmatter=frontmatter or {}, body=body))
+            written = write_document(overlay, frontmatter or {}, body)
             WriteScope.touched(str(overlay.relative_to(self._layout.vault_root)))
         # `.a2kay/` lives under the vault root, so the overlay path is vault-relative.
         return ContextOverlayResult(path=str(overlay.relative_to(self._layout.vault_root)), version=written)

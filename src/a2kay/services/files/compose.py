@@ -20,6 +20,7 @@ from a2kay.core import frontmatter_io
 from a2kay.core.document import Document
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
     from a2kay.core.schema import EntityType
@@ -71,50 +72,38 @@ class EntityComposer:
         self,
         schema: EntityType,
         *,
-        type_: str,
         id_: str,
-        frontmatter: dict[str, Any],
+        fields: Mapping[str, Any],
         body: str | None,
         params: dict[str, Any],
+        created: str,
+        updated: str,
     ) -> Document:
+        """The template's document with the caller's fields merged in and rendered.
+
+        Writes no server-owned key: the store renders ``type``, ``id`` and the stamps
+        (``files.render``). ``created``/``updated`` are the store's stamps, passed in only
+        so a template's ``{{ now }}``/``{{ created }}`` resolve to the same instant.
+        """
         template = self.load_template(schema)
         base_fm = dict(template.frontmatter) if template else {}
         base_body = template.body if template else ""
-        merged_fm = {**base_fm, **frontmatter}
-        merged_fm["type"] = type_
-        # The id is written once (ADR 0036). A kind whose name has an `{id}` slot holds
-        # its id there, so frontmatter carries none — a template's `id:` line included,
-        # or the two copies would be free to drift (11 of 283 had, in the real vault).
-        # Any other kind's frontmatter is the only place its id exists.
-        if "id" in schema.placement.placeholders:
-            merged_fm.pop("id", None)
-        else:
-            merged_fm["id"] = id_  # authoritative — overrides any template placeholder
-        # System-managed lifecycle timestamps (entity-crud): stamp on create. Respect an
-        # incoming `created` (migration seeds real provenance from the source); `updated`
-        # is always "now". These are authored only here + on update, never hand-edited.
-        # Stamped before the render so a template's `{{ now }}` resolves to this same
-        # instant rather than to blank.
-        stamp = now_iso()
+        merged_fm = {**base_fm, **fields}
         # A template field whose value is its own placeholder (`title: "{{ title }}"`)
         # must not seed the context: it would render to its own literal text, and the
         # required-field check accepts that, because `{{ title }}` is a non-empty
         # string. Dropping it leaves the key unresolved, so it blanks unless the caller
         # or a verb param supplies a real value. `params` carries the verb's own
-        # arguments (`parent`), which the caller never repeats in `frontmatter`.
+        # arguments (`parent`), which the caller never repeats in `fields`.
         context: dict[str, Any] = {k: v for k, v in merged_fm.items() if not is_unresolved_placeholder(v)}
         context["slug"] = id_
         context["id"] = id_  # a body can still say `# P{{ id }}` when frontmatter holds no id
-        context["now"] = stamp
+        context["now"] = updated
         context.update({k: v for k, v in params.items() if v is not None})
         merged_fm = {k: render(v, context) if isinstance(v, str) else v for k, v in merged_fm.items()}
-        merged_fm["created"] = merged_fm.get("created") or stamp
-        merged_fm["updated"] = stamp
-        # Expose the resolved timestamps to the BODY render context (entity-crud): a
-        # companion template's body (e.g. timeline's `{{ created }}` seed) is composed
-        # at the same instant as its container, so it can resolve the same stamp — the
-        # frontmatter-field context above predates the stamp and must not be reused.
-        body_context = {**context, "created": merged_fm["created"], "updated": merged_fm["updated"]}
+        # A companion template's body (timeline's `{{ created }}` seed) resolves the
+        # same stamp as its container's.
+        body_context = {**context, "created": created, "updated": updated}
         rendered_body = render(base_body if body is None else body, body_context)
         # Through the template document, so a comment a human wrote in a template
         # reaches every entity made from it — which is why it was written there.

@@ -70,7 +70,7 @@ def _vault(tmp_path: Path, *, remote: bool = False) -> Components:
         _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(bare))
         _git(vault, "remote", "add", "origin", str(bare))
         _git(vault, "push", "-q", "-u", "origin", "main")
-    run(c.entity_router.create(type_="project", id_="7", slug="acme", frontmatter={"title": "Acme Rollout"}))
+    run(c.entity_router.create(type_="project", id_="7", frontmatter={"title": "Acme"}))
     return c
 
 

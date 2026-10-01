@@ -1,42 +1,55 @@
 """``MemoryEntityStore`` — the same interface, with no filesystem under it.
 
-143 of a2kay's 179 test files build a real vault on disk, because until now there was no
-other way to reach a verb: a test about cardinality had to write markdown. This is the
+Most of a2kay's test files build a real vault on disk, because for a long time there was
+no other way to reach a verb: a test about cardinality had to write markdown. This is the
 second adapter, and having two is what makes the seam real rather than hypothetical.
 
-**What it is faithful about**, because these are the store's own contract and a test that
-cannot exercise them has to go to disk for the wrong reason: key-level patching, comment
-preservation through ruamel's ``CommentedMap``, version tokens and the ``if_version``
-precondition, idempotent no-op detection, template composition, pattern-resolved paths,
-attachment upsert-by-name, and the write scope's mutual exclusion.
+**It holds entities, not documents** (entity-is-fields-and-meta D6): fields, body, parent
+and meta, the domain model and nothing shaped like a file. A second storage that kept a
+parsed markdown document would be a copy of the first one's file shape, and a test passing
+against it would say little about any storage that is not a file.
+
+**What it is faithful about**, because these are the store's own contract: key-level
+patching and the keyed merge of inline items, version tokens and the ``if_version``
+precondition, idempotent no-op detection, server-owned keys refused, ``created``/``updated``
+stamped, template composition, attachment upsert-by-name, projection state, and the write
+scope's mutual exclusion.
 
 **What it deliberately is not.** It derives no index. The graph and search sidecars are
 built by walking files, so an in-memory vault has nothing for them to walk — and faking
 that would mean a second indexer that could disagree with the real one. A test that needs
-backlinks, containment, ``graph.query`` or parent resolution still wants a real vault;
-one that needs a document written and read back does not.
-
-Nothing about a document is stored as bytes: entities are kept as the
-:class:`~a2kay.core.document.Document` they parse to, so the comment attachments a
-real file carries survive here too and a comment-preservation test means something.
+backlinks, containment, ``graph.query`` or parent resolution still wants a real vault.
+Comment preservation and file layout are the file storage's own behaviour and are tested
+there.
 """
 
 from __future__ import annotations
 
 import contextlib
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, override
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any
 
 from a2kay.core import version
 from a2kay.core.attachments import attachment_uri
-from a2kay.core.document import Document
-from a2kay.core.entity import Entity
+from a2kay.core.entity import AttachmentEntry, Entity, Meta, Projection, server_owned_frontmatter
 from a2kay.core.item_merge import merge_fields
+from a2kay.core.slug import slugify
 from a2kay.core.typed_errors import NotFoundError, ValidationError, VersionConflictError
+from a2kay.core.uri import EntityURI
 from a2kay.core.uri import ref as entity_ref
-from a2kay.services.entity_store import AttachmentBytes, AttachmentRef, CreateOutcome, MoveOutcome, SaveOutcome, conflict_current, item_keys
+from a2kay.services.entity_store import (
+    AttachmentBytes,
+    AttachmentRef,
+    CreateOutcome,
+    MoveOutcome,
+    OverlayOutcome,
+    SaveOutcome,
+    item_keys,
+    refuse_server_owned,
+)
 from a2kay.services.files import attachments as rules
-from a2kay.services.files.compose import EntityComposer, now_iso
+from a2kay.services.files.compose import is_unresolved_placeholder, render
 from a2kay.services.ontology_store import require_type
 
 if TYPE_CHECKING:
@@ -44,32 +57,41 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Mapping, Sequence
     from contextlib import AbstractAsyncContextManager
 
-    from a2kay.core.entity import AttachmentEntry
     from a2kay.core.schema import EntityType
-    from a2kay.core.uri import EntityURI
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.services.validation import ValidationService
 
 
 @dataclass
 class _Held:
-    """One entity as this adapter keeps it: the parsed document plus where it would go."""
+    """One entity as this adapter keeps it."""
 
-    doc: Document
-    path: str
-    attachments: dict[str, bytes] = field(default_factory=dict)
+    type: str
+    id: str
+    parent: EntityURI | None
+    fields: dict[str, Any]
+    body: str
+    created: datetime
+    updated: datetime
+    attachments: list[AttachmentEntry] = field(default_factory=list)
+    projection: Projection | None = None
+    blobs: dict[str, bytes] = field(default_factory=dict)
 
+    def entity(self) -> Entity:
+        ref = EntityURI(type=self.type, id=self.id)
+        draft = Entity(type=self.type, id=self.id, parent=self.parent, fields=self.fields, body=self.body, meta=self._meta("", ref))
+        stored = {**self.fields, **server_owned_frontmatter(draft)}
+        return draft.model_copy(update={"meta": self._meta(version.version_of(stored, self.body), ref)})
 
-class _TemplateSource(EntityComposer):
-    """Composition against templates supplied in memory rather than read from a vault."""
-
-    def __init__(self, ontology: OntologyStore, templates: Mapping[str, Document]) -> None:
-        super().__init__(vault=None, ontology=ontology)
-        self._templates = dict(templates)
-
-    @override
-    def load_template(self, schema: EntityType) -> Document | None:
-        return self._templates.get(schema.template) if schema.template else None
+    def _meta(self, version_: str, ref: EntityURI) -> Meta:
+        return Meta(
+            uri=str(ref),
+            version=version_,
+            created=self.created,
+            updated=self.updated,
+            attachments=list(self.attachments),
+            projection=self.projection,
+        )
 
 
 class MemoryEntityStore:
@@ -81,15 +103,16 @@ class MemoryEntityStore:
         ontology: OntologyStore,
         validation: ValidationService,
         instance: str = "memory",
-        templates: Mapping[str, Document] | None = None,
+        templates: Mapping[str, tuple[Mapping[str, Any], str]] | None = None,
     ) -> None:
         import asyncio as _asyncio  # noqa: PLC0415 — a lock is only needed once there is a loop
 
         self._ontology = ontology
         self._validation = validation
         self._instance = instance
-        self._composer = _TemplateSource(ontology, templates or {})
+        self._templates = dict(templates or {})
         self._held: dict[str, _Held] = {}
+        self._overlays: dict[str, tuple[dict[str, Any], str]] = {}
         self._lock: asyncio.Lock = _asyncio.Lock()
         self._minted: dict[str, int] = {}
 
@@ -115,23 +138,27 @@ class MemoryEntityStore:
             raise NotFoundError(msg)
         return held
 
-    @staticmethod
-    def _entity(ref: EntityURI, held: _Held) -> Entity:
-        return Entity(
-            type=ref.type,
-            id=ref.id,
-            uri=str(ref),
-            path=held.path,
-            version=version.compute_version(held.doc),
-            frontmatter=held.doc.frontmatter,
-            body=held.doc.body,
-        )
-
     def get(self, ref: EntityURI) -> Entity:
-        return self._entity(ref, self._require(ref))
+        return self._require(ref).entity()
 
     def exists(self, ref: EntityURI) -> bool:
         return str(ref) in self._held
+
+    def locate(self, ref: EntityURI) -> str:
+        """The location the entity WOULD have, by the real pattern engine."""
+        held = self._require(ref)
+        schema = self._schema(ref.type)
+        title = held.fields.get("title")
+        args: dict[str, Any] = {
+            "id": held.id,
+            "slug": slugify(str(title)) if title and {"id", "n"} & set(schema.placement.placeholders) else held.id,
+        }
+        if held.parent is not None:
+            args["parent_path"] = f"{held.parent.type}/{held.parent.id}"
+        try:
+            return schema.placement.path_for({"n": 1, **args})
+        except (KeyError, ValueError):
+            return f"{schema.name}/{held.id}.md"
 
     # --- writes -----------------------------------------------------------
 
@@ -140,36 +167,37 @@ class MemoryEntityStore:
         type_: str,
         *,
         id_: str | None = None,
-        slug: str | None = None,
-        parent: str | None = None,
-        set: Mapping[str, Any] = {},  # noqa: A002
+        parent: EntityURI | None = None,
+        fields: Mapping[str, Any] = {},
         body: str | None = None,
-        args: Mapping[str, Any] = {},
+        created: datetime | None = None,
     ) -> CreateOutcome:
+        refuse_server_owned(fields)
         schema = self._schema(type_)
-        minted = id_
-        if minted is None and schema.placement.mints_numeric_id:
-            self._minted[type_] = self._minted.get(type_, 0) + 1
-            minted = str(self._minted[type_])
-        resolved_id = minted or slug
-        if not resolved_id:
-            msg = "create requires id or slug"
-            raise ValidationError(msg)
+        title = fields.get("title")
+        resolved_id = id_
+        if resolved_id is None:
+            if schema.placement.mints_numeric_id:
+                self._minted[type_] = self._minted.get(type_, 0) + 1
+                resolved_id = str(self._minted[type_])
+            elif title not in (None, ""):
+                resolved_id = slugify(str(title))
+            else:
+                msg = f"id_required: a {type_} is named by its id; pass an id or a title"
+                raise ValidationError(msg, details={"reason": "id_required"})
+        if schema.placement.needs_parent and parent is None:
+            msg = "this type requires a parent (file_pattern uses {parent_path})"
+            raise ValidationError(msg, details={"reason": "parent_required"})
         ref = entity_ref(type_, resolved_id)
         if str(ref) in self._held:
             msg = f"id_exists: {type_}/{resolved_id}"
             raise ValidationError(msg, details={"reason": "id_exists"})
-        doc = self._composer.compose(
-            schema,
-            type_=type_,
-            id_=resolved_id,
-            frontmatter=dict(set),
-            body=body,
-            params={"parent": parent},
-        )
-        self._validate_or_raise(type_, doc)
-        self._held[str(ref)] = _Held(doc=doc, path=self._path_for(schema, resolved_id, slug, args))
-        return CreateOutcome(entity=self.get(ref), emitted=[])
+        now = datetime.now(UTC)
+        composed, composed_body = self._compose(schema, resolved_id, fields, body, parent)
+        held = _Held(type=type_, id=resolved_id, parent=parent, fields=composed, body=composed_body, created=created or now, updated=now)
+        self._validate_or_raise(held)
+        self._held[str(ref)] = held
+        return CreateOutcome(entity=held.entity())
 
     def save(
         self,
@@ -181,67 +209,89 @@ class MemoryEntityStore:
         if_version: str | None = None,
         force: bool = False,
     ) -> SaveOutcome:
+        refuse_server_owned([*set, *unset])
         held = self._require(ref)
-        dropped = frozenset(unset)
         keys = item_keys(self._schema(ref.type))
+        fields = {k: v for k, v in held.fields.items() if k not in frozenset(unset)}
+        fields.update(merge_fields(fields, set, keys))
+        return self._rewrite(ref, held, fields=fields, body=held.body if body is None else body, if_version=if_version, force=force)
 
-        def patch(current: Document, *, stamp: bool) -> Document:
-            fm = {k: v for k, v in current.frontmatter.items() if k not in dropped}
-            fm.update(merge_fields(fm, set, keys))
-            if stamp:
-                fm["updated"] = now_iso()
-            return current.with_frontmatter(fm, body=body)
+    def set_projection(self, ref: EntityURI, projection: Projection) -> SaveOutcome:
+        held = self._require(ref)
+        return self._rewrite(ref, held, projection=projection)
 
-        # Version BEFORE patching: `with_frontmatter` merges into the base map in place,
-        # so a patched document compares equal to the one it was derived from.
-        before = version.compute_version(held.doc)
-        if version.compute_version(patch(held.doc, stamp=False)) == before:
-            return SaveOutcome(entity=self._entity(ref, held), changed=False)
+    def record_attachments(self, ref: EntityURI, entries: Sequence[AttachmentEntry]) -> SaveOutcome:
+        held = self._require(ref)
+        return self._rewrite(ref, held, attachments=list(entries))
+
+    def _rewrite(
+        self,
+        ref: EntityURI,
+        held: _Held,
+        *,
+        fields: dict[str, Any] | None = None,
+        body: str | None = None,
+        projection: Projection | None = None,
+        attachments: list[AttachmentEntry] | None = None,
+        if_version: str | None = None,
+        force: bool = False,
+    ) -> SaveOutcome:
+        current = held.entity()
+        candidate = _Held(
+            type=held.type,
+            id=held.id,
+            parent=held.parent,
+            fields=held.fields if fields is None else fields,
+            body=held.body if body is None else body,
+            created=held.created,
+            updated=held.updated,
+            attachments=held.attachments if attachments is None else attachments,
+            projection=held.projection if projection is None else projection,
+            blobs=held.blobs,
+        )
+        before = current.meta.version if current.meta is not None else None
+        after = candidate.entity().meta
+        if after is not None and after.version == before:
+            return SaveOutcome(entity=current, changed=False)
         if if_version is not None and not force and if_version != before:
             msg = f"version conflict on {ref.id}"
-            raise VersionConflictError(
+            err = VersionConflictError(
                 msg,
                 retryable=True,
                 hint="re-read the entity and retry with the fresh version, or pass force=true",
-                details={"expected": if_version, "actual": before, "current": conflict_current(self._entity(ref, held))},
+                details={"expected": if_version, "actual": before},
             )
-        merged = patch(held.doc, stamp=True)
-        self._validate_or_raise(ref.type, merged)
-        held.doc = merged
-        return SaveOutcome(entity=self._entity(ref, held), changed=True)
+            err.current = current
+            raise err
+        candidate.updated = datetime.now(UTC)
+        self._validate_or_raise(candidate)
+        self._held[str(ref)] = candidate
+        return SaveOutcome(entity=candidate.entity(), changed=True)
 
-    def move(self, ref: EntityURI, *, new_parent: str | None = None, if_version: str | None = None, force: bool = False) -> MoveOutcome:
-        held = self._require(ref)
-        if if_version is not None and not force and if_version != version.compute_version(held.doc):
+    def _check_version(self, ref: EntityURI, if_version: str | None, *, force: bool) -> None:
+        current = self.get(ref)
+        actual = current.meta.version if current.meta is not None else None
+        if if_version is not None and not force and if_version != actual:
             msg = f"version conflict on {ref.id}"
-            raise VersionConflictError(msg, retryable=True, details={"expected": if_version})
-        old_path = held.path
-        if new_parent is not None:
-            held.path = f"{new_parent.rstrip('/')}/{old_path.rsplit('/', 1)[-1]}"
-        return MoveOutcome(entity=self._entity(ref, held), old_path=old_path)
+            raise VersionConflictError(msg, retryable=True, details={"expected": if_version, "actual": actual})
+
+    def move(self, ref: EntityURI, *, parent: EntityURI | None, if_version: str | None = None, force: bool = False) -> MoveOutcome:
+        held = self._require(ref)
+        self._check_version(ref, if_version, force=force)
+        if parent is not None:
+            held.parent = parent
+        return MoveOutcome(entity=held.entity())
 
     def remove(self, ref: EntityURI, *, if_version: str | None = None, force: bool = False) -> None:
-        held = self._require(ref)
-        if if_version is not None and not force and if_version != version.compute_version(held.doc):
-            msg = f"version conflict on {ref.id}"
-            raise VersionConflictError(msg, retryable=True, details={"expected": if_version})
+        self._require(ref)
+        self._check_version(ref, if_version, force=force)
         del self._held[str(ref)]
 
-    def write_overlay(self, ref: EntityURI, *, suffix: str, set: Mapping[str, Any] = {}, body: str = "") -> Entity:  # noqa: A002
-        held = self._require(ref)
-        doc = Document(frontmatter=dict(set), body=body)
-        stem, _, _ext = held.path.rpartition(".")
-        overlay_path = f"{stem}{suffix}"
-        self._held[f"{ref}#overlay"] = _Held(doc=doc, path=overlay_path)
-        return Entity(
-            type=ref.type,
-            id=ref.id,
-            uri=str(ref),
-            path=overlay_path,
-            version=version.compute_version(doc),
-            frontmatter=doc.frontmatter,
-            body=doc.body,
-        )
+    def write_overlay(self, ref: EntityURI, *, suffix: str, fields: Mapping[str, Any] = {}, body: str = "") -> OverlayOutcome:
+        location = self.locate(ref)
+        stem, _, _ext = location.rpartition(".")
+        self._overlays[str(ref)] = (dict(fields), body)
+        return OverlayOutcome(version=version.version_of(fields, body), location=f"{stem}{suffix}")
 
     # --- attachments ------------------------------------------------------
 
@@ -259,22 +309,22 @@ class MemoryEntityStore:
         if data is None or name is None:
             msg = "the in-memory store takes bytes directly: pass data and name"
             raise ValidationError(msg)
-        existing = held.doc.frontmatter.get("attachments")
+        existing = [a.model_dump() for a in held.attachments]
         entry = rules.prepare(existing, data=data, name=name, media_type=media_type, role=role)
-        held.attachments[entry.name] = data
+        held.blobs[entry.name] = data
         if rules.recorded(existing, entry.name) != entry.model_dump():
-            held.doc = held.doc.with_frontmatter({**held.doc.frontmatter, "attachments": rules.record(existing, entry)})
+            held.attachments = [AttachmentEntry.model_validate(a) for a in rules.record(existing, entry)]
         return entry
 
     def describe_attachment(self, ref: EntityURI, name: str | None) -> AttachmentRef:
         chosen, data = self._pick(ref, name)
-        entry = rules.recorded(self._require(ref).doc.frontmatter.get("attachments"), chosen) or {}
+        entry = next((a for a in self._require(ref).attachments if a.name == chosen), None)
         return AttachmentRef(
             name=chosen,
-            media_type=entry.get("media_type"),
+            media_type=entry.media_type if entry is not None else None,
             uri=attachment_uri(ref.type, ref.id, chosen),
             filename=chosen,
-            size=entry.get("size", len(data)),
+            size=entry.size if entry is not None else len(data),
         )
 
     def read_attachment(self, ref: EntityURI, name: str | None) -> AttachmentBytes:
@@ -288,20 +338,24 @@ class MemoryEntityStore:
 
     def _pick(self, ref: EntityURI, name: str | None) -> tuple[str, bytes]:
         held = self._require(ref)
-        chosen = rules.choose(list(held.attachments), name, type_=ref.type, id_=ref.id)
-        return chosen, held.attachments[chosen]
+        chosen = rules.choose(list(held.blobs), name, type_=ref.type, id_=ref.id)
+        return chosen, held.blobs[chosen]
 
-    def _path_for(self, schema: EntityType, id_: str, slug: str | None, args: Mapping[str, Any]) -> str:
-        """The path the entity WOULD have. Resolved by the real pattern engine, so a test
-        can assert on placement without a vault existing."""
-        resolved = {"id": id_, "n": id_, "slug": slug or id_, **dict(args)}
-        try:
-            return schema.placement.path_for(resolved)
-        except (KeyError, ValueError):
-            return f"{schema.name}/{id_}.md"
+    def _compose(
+        self, schema: EntityType, id_: str, fields: Mapping[str, Any], body: str | None, parent: EntityURI | None
+    ) -> tuple[dict[str, Any], str]:
+        """The template's fields and body with the caller's merged in and rendered."""
+        template_fields, template_body = self._templates.get(schema.template or "", ({}, ""))
+        merged = {**template_fields, **fields}
+        context: dict[str, Any] = {k: v for k, v in merged.items() if not is_unresolved_placeholder(v)}
+        context.update({"slug": id_, "id": id_})
+        if parent is not None:
+            context["parent"] = str(parent)
+        rendered = {k: render(v, context) if isinstance(v, str) else v for k, v in merged.items() if k not in {"type", "id", "parent"}}
+        return rendered, render(template_body if body is None else body, context)
 
-    def _validate_or_raise(self, type_: str, doc: Document) -> None:
-        result = self._validation.validate_entity(Entity.from_document(type_, doc))
+    def _validate_or_raise(self, held: _Held) -> None:
+        result = self._validation.validate_entity(held.entity())
         if result.is_block:
             reason = result.errors[0].reason if result.errors else "validation_block"
             raise ValidationError(f"{result.errors[0].check}:{reason}" if result.errors else reason, details={"reason": reason})

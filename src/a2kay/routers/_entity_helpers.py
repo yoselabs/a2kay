@@ -17,10 +17,13 @@ router supplies the ontology and graph it reads.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import json
+from typing import TYPE_CHECKING, Any
 
 from llm_wobble import is_double_escaped
 
+from a2kay.core.entity import server_owned_frontmatter
+from a2kay.core.json_util import json_fallback
 from a2kay.core.schema import valid_parents
 from a2kay.core.typed_errors import ValidationError
 from a2kay.core.uri import ref as entity_ref
@@ -29,6 +32,7 @@ from a2kay.services.ontology_store import require_type
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.core.entity import Entity
     from a2kay.core.schema import ChildCardinality, EntityType
     from a2kay.services.graph_store import GraphReads
     from a2kay.services.ontology_store import OntologyStore
@@ -47,6 +51,18 @@ def reject_double_escaped(body: str | None) -> None:
             msg,
             details={"reason": "double_escaped_body"},
         )
+
+
+def frontmatter_out(entity: Entity) -> dict[str, Any]:
+    """The wire's ``frontmatter``: the entity's fields, then the server-owned keys."""
+    return {**entity.fields, **server_owned_frontmatter(entity)}
+
+
+def conflict_current(entity: Entity) -> dict[str, Any]:
+    """The current entity as a ``version_conflict`` carries it — the read's shape, JSON-safe,
+    so the caller can redo its edit from the refusal without another read."""
+    frontmatter = json.loads(json.dumps(frontmatter_out(entity), default=json_fallback))
+    return {"frontmatter": frontmatter, "body": entity.body, "version": entity.meta.version if entity.meta is not None else ""}
 
 
 class EntityHelpers:
@@ -138,4 +154,4 @@ class EntityHelpers:
         return referrers
 
 
-__all__ = ["EntityHelpers", "reject_double_escaped"]
+__all__ = ["EntityHelpers", "conflict_current", "frontmatter_out", "reject_double_escaped"]

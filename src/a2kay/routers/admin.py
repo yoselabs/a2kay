@@ -17,12 +17,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from a2kay.core.entity import AttachmentEntry
 from a2kay.core.events import ChangeEventBus, ChangeOp, publish_change
 from a2kay.core.typed_errors import ValidationError
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import ref as entity_ref
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
+from a2kay.routers._entity_helpers import frontmatter_out
 from a2kay.services import link_names
 from a2kay.services.audit_middleware import audited
 from a2kay.services.feedback_store import FeedbackStore
@@ -213,7 +215,7 @@ class AdminRouter(verb.Router):
         if backfill and found.unhashed:
             async with self._store.write():
                 for uri, entries in found.unhashed.items():
-                    self._store.save(parse_uri(uri), set={"attachments": entries})
+                    self._store.record_attachments(parse_uri(uri), [AttachmentEntry.model_validate(e) for e in entries])
                     backfilled += sum(1 for p in found.problems if p.entity == uri and p.verdict == "unhashed")
             found.problems = [p for p in found.problems if p.verdict != "unhashed"]
         return AttachmentVerifyReport(ok=found.ok + backfilled, problems=found.problems, lfs_bytes=found.lfs_bytes, backfilled=backfilled)
@@ -350,7 +352,7 @@ class AdminRouter(verb.Router):
     @audited("admin.profile_get")
     async def profile_get(self) -> ProfileResult:
         kernel = self._store.get(_KERNEL)
-        return ProfileResult(frontmatter=dict(kernel.frontmatter), body=kernel.body)
+        return ProfileResult(frontmatter=frontmatter_out(kernel), body=kernel.body)
 
     @verb.write(surfaces=_CLI)
     @audited("admin.profile_set", redact=("body",))
@@ -368,10 +370,10 @@ class AdminRouter(verb.Router):
                 saved = self._store.save(_KERNEL, set=fields, body=body)
                 entity, op, changed = saved.entity, "updated", saved.changed
             else:
-                entity, op, changed = self._store.create("profile", id_=_KERNEL.id, set=fields, body=body).entity, "created", True
+                entity, op, changed = self._store.create("profile", id_=_KERNEL.id, fields=fields, body=body).entity, "created", True
         if changed:
             publish_change(self._events, _KERNEL, op, instance=self._layout.instance)
-        return ProfileSetResult(path=entity.path or "", written=changed)
+        return ProfileSetResult(path=self._store.locate(entity.ref), written=changed)
 
     @verb.write(surfaces=_CLI)
     @audited("admin.export_vault")

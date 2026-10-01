@@ -7,18 +7,19 @@ under, and is written here, so markdown I/O still has one owner (architecture re
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from a2kay.core import frontmatter_io, version
+from a2kay.core.document import Document
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
-    from a2kay.core.document import Document
 
-
-def write_document(path: Path, doc: Document) -> str:
-    """Write ``doc`` at ``path`` atomically, creating its folder; return its version."""
+def write_document(path: Path, fields: Mapping[str, Any], body: str) -> str:
+    """Write ``fields`` and ``body`` at ``path`` atomically, creating its folder; return its version."""
+    doc = Document(frontmatter=dict(fields), body=body)
     path.parent.mkdir(parents=True, exist_ok=True)
     frontmatter_io.write(path, doc)
     return version.compute_version(doc)

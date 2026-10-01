@@ -1,8 +1,6 @@
 ---
 type: scoping_doc
 title: "{{ title }}"
-created: "{{ now }}"
-parent: "{{ parent }}"
 ---
 # {{ title }}
 

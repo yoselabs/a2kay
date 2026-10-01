@@ -31,33 +31,36 @@ tests, which is what lets a test about cardinality stop writing markdown.
 
 from __future__ import annotations
 
-import json
 from typing import TYPE_CHECKING, Any, Protocol
 
 from pydantic import BaseModel, ConfigDict
 
-from a2kay.core.entity import Entity
-from a2kay.core.json_util import json_fallback
+from a2kay.core.entity import SERVER_OWNED, AttachmentEntry, Entity, Projection
+from a2kay.core.typed_errors import ValidationError
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
     from contextlib import AbstractAsyncContextManager
+    from datetime import datetime
 
-    from a2kay.core.entity import AttachmentEntry
     from a2kay.core.schema import EntityType
     from a2kay.core.uri import EntityURI
+
+
+def refuse_server_owned(keys: Iterable[str]) -> None:
+    """Refuse a field write that names a server-owned key (entity-is-fields-and-meta D2).
+
+    A domain invariant, so both stores call it.
+    """
+    owned = sorted(set(keys) & SERVER_OWNED)
+    if owned:
+        msg = f"server_owned_key: {owned} are written by the server, never as fields"
+        raise ValidationError(msg, details={"reason": "server_owned_key", "keys": owned})
 
 
 def item_keys(schema: EntityType) -> dict[str, str]:
     """``{field: key}`` for every ``list[<inline kind>]`` field — what ``save`` merges by key."""
     return {f.name: f.item_key for f in schema.fields if f.item_key is not None}
-
-
-def conflict_current(entity: Entity) -> dict[str, Any]:
-    """The current entity as a ``version_conflict`` carries it: JSON-safe, so the caller
-    can redo its edit from the refusal without another read."""
-    frontmatter = json.loads(json.dumps(dict(entity.frontmatter), default=json_fallback))
-    return {"frontmatter": frontmatter, "body": entity.body, "version": entity.version}
 
 
 class SaveOutcome(BaseModel):
@@ -76,19 +79,28 @@ class SaveOutcome(BaseModel):
 
 
 class CreateOutcome(BaseModel):
+    """The created entity and every companion the create emitted with it."""
+
     model_config = ConfigDict(frozen=True)
 
     entity: Entity
-    emitted: list[str] = []
+    companions: list[Entity] = []
 
 
 class MoveOutcome(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     entity: Entity
-    old_path: str
-    moved: list[str] = []
-    removed: list[str] = []
+
+
+class OverlayOutcome(BaseModel):
+    """A derived sibling written beside an entity. ``location`` is transitional, as
+    :meth:`EntityStore.locate` is."""
+
+    model_config = ConfigDict(frozen=True)
+
+    version: str
+    location: str
 
 
 class AttachmentRef(BaseModel):
@@ -125,12 +137,18 @@ class EntityStore(Protocol):
         type_: str,
         *,
         id_: str | None = None,
-        slug: str | None = None,
-        parent: str | None = None,
-        set: Mapping[str, Any] = {},  # noqa: A002
+        parent: EntityURI | None = None,
+        fields: Mapping[str, Any] = {},
         body: str | None = None,
-        args: Mapping[str, Any] = {},
-    ) -> CreateOutcome: ...
+        created: datetime | None = None,
+    ) -> CreateOutcome:
+        """Create an entity of ``type_``.
+
+        ``id_`` absent: a numbered kind mints one; a slug-named kind takes the slug of
+        ``fields["title"]``; with neither, ``id_required``. ``created`` seeds the creation
+        time (migration provenance); the store stamps it otherwise.
+        """
+        ...
 
     def save(
         self,
@@ -143,11 +161,19 @@ class EntityStore(Protocol):
         force: bool = False,
     ) -> SaveOutcome: ...
 
-    def move(self, ref: EntityURI, *, new_parent: str | None = None, if_version: str | None = None, force: bool = False) -> MoveOutcome: ...
+    def set_projection(self, ref: EntityURI, projection: Projection) -> SaveOutcome:
+        """Record projection state — meta, so never a field write (attachment-projection)."""
+        ...
+
+    def record_attachments(self, ref: EntityURI, entries: Sequence[AttachmentEntry]) -> SaveOutcome:
+        """Replace the attachment manifest — what a hash backfill writes. Bytes do not move."""
+        ...
+
+    def move(self, ref: EntityURI, *, parent: EntityURI | None, if_version: str | None = None, force: bool = False) -> MoveOutcome: ...
 
     def remove(self, ref: EntityURI, *, if_version: str | None = None, force: bool = False) -> None: ...
 
-    def write_overlay(self, ref: EntityURI, *, suffix: str, set: Mapping[str, Any] = {}, body: str = "") -> Entity: ...  # noqa: A002
+    def write_overlay(self, ref: EntityURI, *, suffix: str, fields: Mapping[str, Any] = {}, body: str = "") -> OverlayOutcome: ...
 
     def attach(
         self,
@@ -163,6 +189,14 @@ class EntityStore(Protocol):
     def read_attachment(self, ref: EntityURI, name: str | None) -> AttachmentBytes: ...
 
     def describe_attachment(self, ref: EntityURI, name: str | None) -> AttachmentRef: ...
+
+    def locate(self, ref: EntityURI) -> str:
+        """Transitional: where the entity is stored, for a wire that still reports a path.
+
+        The one path on this interface, kept only until ``mcp-wire-v2`` removes ``path``
+        from the wire. The memory store answers with the location the entity would have.
+        """
+        ...
 
     def write(self) -> AbstractAsyncContextManager[None]:
         """One mutating critical section.
@@ -181,5 +215,8 @@ __all__ = [
     "CreateOutcome",
     "EntityStore",
     "MoveOutcome",
+    "OverlayOutcome",
     "SaveOutcome",
+    "item_keys",
+    "refuse_server_owned",
 ]

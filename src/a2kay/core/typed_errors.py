@@ -13,9 +13,12 @@ Convention:
 
 from __future__ import annotations
 
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from a2effect import AppError, ErrorKind
+
+if TYPE_CHECKING:
+    from a2kay.core.entity import Entity
 
 
 class A2KayError(AppError):
@@ -104,6 +107,10 @@ class VersionConflictError(A2KayError):
     """
 
     kind: ClassVar[ErrorKind] = "policy"
+
+    #: The entity as it is now, set by the store that refused the write. The verb puts it
+    #: on the wire in ``details["current"]``, in the same shape a read returns.
+    current: Entity | None = None
 
 
 class TrustRequiredError(A2KayError):

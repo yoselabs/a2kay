@@ -10,29 +10,29 @@ Every step ends with `make check` green. Tests first in each group.
 
 - [x] 2.1 Tests (`tests/services/files/test_parse.py`): a file with `type, id, created, updated, attachments, projection_status, projection, title, status` parses to fields `{title, status}` plus meta; a decision under project `85` parses with `parent = kay://entity/project/85`; a top-level entity has none; a stale `parent:` key is lifted and discarded
 - [x] 2.2 `files.parse` (file → `Entity`) and `files.render` (entity + base document → document), used by `walk.read_entity` and `store._entity`
-- [ ] 2.3 Tests: `{slug}` renders from the title for `{id}`/`{n}` kinds, from the id for slug-named kinds; retitle does not rename; slug-named create with only a title mints the id; with nothing, `id_required`
-- [ ] 2.4 Placement renders `{slug}` per D7; `compose` stops stamping `created`/`updated` and stops writing `type`/`id` (render does); the `scoping_doc` templates (k pack and kernel, if any) stop writing `parent:`
+- [x] 2.3 Tests: `{slug}` renders from the title for `{id}`/`{n}` kinds, from the id for slug-named kinds; retitle does not rename; slug-named create with only a title mints the id; with nothing, `id_required`
+- [x] 2.4 Placement renders `{slug}` per D7; `compose` stops stamping `created`/`updated` and stops writing `type`/`id` (render does); the `scoping_doc` templates (k pack and kernel, if any) stop writing `parent:`
 
 ## 3. The protocol and both stores
 
-- [ ] 3.1 Tests: a store write naming a server-owned key fails `server_owned_key` (both adapters); `set_projection` writes projection meta; `locate` returns the location; `CreateOutcome.companions` are entities; `MoveOutcome` carries only the entity
-- [ ] 3.2 `services/entity_store.py`: new signatures (D6); outcomes without paths
-- [ ] 3.3 `VaultEntityStore`: new signatures; `set_projection`; `locate`; `created=` seed; stamps `updated` only on a real change; touched paths keep going to the write scope's collector (`WriteScope.touched(...)`, which staging reads) and to `IndexSet.apply`, not the outcome; `_mark_pending_if_projecting` goes through `set_projection`
-- [ ] 3.4 Test: setting one field keeps a comment on another and an unparseable `created` in the file, and drops a stale `parent:` key (file store only)
-- [ ] 3.5 `MemoryEntityStore` holds fields, body, parent and meta; templates are `(fields, body)`; no `Document`, no `{n} = id`
-- [ ] 3.6 Contract test: the same create/read/save/set_projection/move/remove sequence against both adapters returns equal entities (ignoring `meta.version`)
+- [x] 3.1 Tests: a store write naming a server-owned key fails `server_owned_key` (both adapters); `set_projection` writes projection meta; `locate` returns the location; `CreateOutcome.companions` are entities; `MoveOutcome` carries only the entity
+- [x] 3.2 `services/entity_store.py`: new signatures (D6); outcomes without paths
+- [x] 3.3 `VaultEntityStore`: new signatures; `set_projection`; `locate`; `created=` seed; stamps `updated` only on a real change; touched paths keep going to the write scope's collector (`WriteScope.touched(...)`, which staging reads) and to `IndexSet.apply`, not the outcome; `_mark_pending_if_projecting` goes through `set_projection`
+- [x] 3.4 Test: setting one field keeps a comment on another and an unparseable `created` in the file, and drops a stale `parent:` key (file store only)
+- [x] 3.5 `MemoryEntityStore` holds fields, body, parent and meta; templates are `(fields, body)`; no `Document`, no `{n} = id`
+- [x] 3.6 Contract test: the same create/read/save/set_projection/move/remove sequence against both adapters returns equal entities (ignoring `meta.version`)
 
 ## 4. The router keeps the wire still
 
-- [ ] 4.1 Tests (`tests/routers/test_entity_wire_mapping.py`): wire `frontmatter` in → fields, `created` seed, projection routed, `type`/`id`/`updated` dropped, `attachments` refused; `slug` → id for slug-named kinds; `args` other than `parent` refused; read out → frontmatter, `path` from `locate`, meta envelope shapes; `version_conflict` `details.current` uses the same mapping; `parent` on update refused; the five D9 differences pinned
-- [ ] 4.2 `routers/entity.py`: the mapping; parent resolved to an address before the store call; `path`, `old_path`, `new_path`, `emitted` from `locate`
-- [ ] 4.3 `routers/admin.py` `profile_set` uses `fields=`; `routers/meta.py` context overlay writes `(fields, body)` through `files.documents`
-- [ ] 4.4 Existing verb tests pass unchanged except those using `args={"n": …}` (moved to assert refusal) and slug-unlike-title cases (updated to D7)
+- [x] 4.1 Tests (`tests/routers/test_entity_wire_mapping.py`): wire `frontmatter` in → fields, `created` seed, projection routed, `type`/`id`/`updated` dropped, `attachments` refused; `slug` → id for slug-named kinds; `args` other than `parent` refused; read out → frontmatter, `path` from `locate`, meta envelope shapes; `version_conflict` `details.current` uses the same mapping; `parent` on update refused; the five D9 differences pinned
+- [x] 4.2 `routers/entity.py`: the mapping; parent resolved to an address before the store call; `path`, `old_path`, `new_path`, `emitted` from `locate`
+- [x] 4.3 `routers/admin.py` `profile_set` uses `fields=`; `routers/meta.py` context overlay writes `(fields, body)` through `files.documents`
+- [x] 4.4 Existing verb tests pass unchanged except those using `args={"n": …}` (moved to assert refusal) and slug-unlike-title cases (updated to D7)
 
 ## 5. Enrichers out
 
-- [ ] 5.1 Tests: read envelope from typed meta — `{}` with nothing, `attachments` `{count, has_raw, names}`, `projection` `{status, engine?, fidelity?}`, and the store/envelope agreement scenario
-- [ ] 5.2 Delete `services/enrichers/`, the router's `enrichers=` parameter, the app wiring, and `tests/services/test_enrichers.py`
+- [x] 5.1 Tests: read envelope from typed meta — `{}` with nothing, `attachments` `{count, has_raw, names}`, `projection` `{status, engine?, fidelity?}`, and the store/envelope agreement scenario
+- [x] 5.2 Delete `services/enrichers/`, the router's `enrichers=` parameter, the app wiring, and `tests/services/test_enrichers.py`
 
 ## 6. Readers move off `frontmatter`
 

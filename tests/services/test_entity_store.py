@@ -12,13 +12,16 @@ indexer that could disagree with the real one.
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.core import frontmatter_io
-from a2kay.core.typed_errors import VersionConflictError
+from a2kay.core.entity import SERVER_OWNED, Entity, Projection
+from a2kay.core.typed_errors import ValidationError, VersionConflictError
 from a2kay.core.uri import ref as entity_ref
+from a2kay.services.entity_store import CreateOutcome, MoveOutcome
 from a2kay.services.entity_store_memory import MemoryEntityStore
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.validation import ValidationService
@@ -57,7 +60,7 @@ def store(request: pytest.FixtureRequest, tmp_path: Path) -> EntityStore:
 
 
 def _new(store: EntityStore, id_: str = "136"):
-    return store.create("project", id_=id_, slug="a2kay", set={"title": "First", "status": "open"}, body="Body text.")
+    return store.create("project", id_=id_, fields={"title": "First", "status": "open"}, body="Body text.")
 
 
 def test_create_then_get_round_trips(store: EntityStore) -> None:
@@ -67,7 +70,7 @@ def test_create_then_get_round_trips(store: EntityStore) -> None:
     assert fetched.id == "136"
     assert fetched.title == "First"
     assert fetched.version == created.version
-    assert fetched.path, "the store returns where it put the entity"
+    assert store.locate(fetched.ref), "the store says where it put the entity"
 
 
 def test_a_patch_leaves_untouched_keys_alone(store: EntityStore) -> None:
@@ -133,8 +136,9 @@ def test_attaching_the_same_name_twice_upserts(store: EntityStore) -> None:
     ref = entity_ref("project", "136")
     store.attach(ref, data=b"V1", name="report.pdf", media_type="application/pdf", role="supporting")
     store.attach(ref, data=b"VERSION-2", name="report.pdf", media_type="application/pdf", role="source")
-    entries = store.get(ref).frontmatter["attachments"]
-    assert [e["name"] for e in entries] == ["report.pdf"]
+    meta = store.get(ref).meta
+    assert meta is not None
+    assert [e.name for e in meta.attachments] == ["report.pdf"]
     assert store.read_attachment(ref, "report.pdf").data == b"VERSION-2"
 
 
@@ -170,7 +174,7 @@ def test_a_comment_on_an_untouched_key_survives_a_one_key_write(tmp_path: Path) 
         instance=v.instance,
     )
     _new(store)
-    path = v.layout.vault_root / (store.get(entity_ref("project", "136")).path or "")
+    path = v.layout.vault_root / store.locate(entity_ref("project", "136"))
     path.write_text(COMMENTED, encoding="utf-8")
 
     store.save(entity_ref("project", "136"), set={"status": "closed"})
@@ -203,7 +207,7 @@ def test_minting_refuses_rather_than_clobbers_an_unindexed_file(tmp_path: Path) 
     v.graph.delete_node(str(entity_ref("project", "2")))
 
     with pytest.raises(Exception, match="id_exists"):
-        store.create("project", slug="stray", set={"title": "Clash"})
+        store.create("project", fields={"title": "Clash"})
     assert stray.read_text(encoding="utf-8").count("Stray") == 1, "the unindexed file is untouched"
 
 
@@ -226,7 +230,7 @@ def test_an_entity_carries_its_authors_comments(tmp_path: Path) -> None:
     )
     _new(store)
     ref = entity_ref("project", "136")
-    path = v.layout.vault_root / (store.get(ref).path or "")
+    path = v.layout.vault_root / store.locate(ref)
     path.write_text(COMMENTED, encoding="utf-8")
 
     rendered = frontmatter_io.dump(store.get(ref).to_document())
@@ -247,7 +251,7 @@ def test_the_wire_shape_drops_them_again(tmp_path: Path) -> None:
     )
     _new(store)
     ref = entity_ref("project", "136")
-    path = v.layout.vault_root / (store.get(ref).path or "")
+    path = v.layout.vault_root / store.locate(ref)
     path.write_text(COMMENTED, encoding="utf-8")
     entity = store.get(ref)
 
@@ -261,3 +265,120 @@ def test_the_wire_shape_drops_them_again(tmp_path: Path) -> None:
         version=entity.version or "",
     )
     assert type(on_wire.frontmatter) is dict
+
+
+# --- entity-is-fields-and-meta: the protocol both adapters share ------------------
+
+
+@pytest.mark.parametrize("key", sorted(SERVER_OWNED))
+def test_a_write_naming_a_server_owned_key_is_refused(store: EntityStore, key: str) -> None:
+    _new(store)
+    ref = entity_ref("project", "136")
+    with pytest.raises(ValidationError, match="server_owned_key"):
+        store.save(ref, set={key: "x"})
+    with pytest.raises(ValidationError, match="server_owned_key"):
+        store.save(ref, unset=[key])
+    with pytest.raises(ValidationError, match="server_owned_key"):
+        store.create("project", id_="137", fields={"title": "Other", key: "x"})
+
+
+def test_fields_hold_the_authors_data_and_meta_the_servers(store: EntityStore) -> None:
+    entity = _new(store).entity
+    assert entity.fields == {"title": "First", "status": "open"}
+    assert entity.meta is not None
+    assert entity.meta.created is not None
+    assert entity.meta.updated is not None
+    assert entity.meta.uri == "kay://entity/project/136"
+
+
+def test_a_create_respects_an_incoming_created(store: EntityStore) -> None:
+    seeded = datetime(2024, 5, 6, 7, 8, 9, tzinfo=UTC)
+    entity = store.create("project", id_="136", fields={"title": "First"}, created=seeded).entity
+    assert entity.meta is not None
+    assert entity.meta.created == seeded
+
+
+def test_set_projection_records_projection_meta(store: EntityStore) -> None:
+    _new(store)
+    ref = entity_ref("project", "136")
+    outcome = store.set_projection(ref, Projection(status="done", engine="markitdown", fidelity="high"))
+    assert outcome.changed
+    meta = store.get(ref).meta
+    assert meta is not None
+    assert meta.projection == Projection(status="done", engine="markitdown", fidelity="high")
+    assert "projection_status" not in store.get(ref).fields
+
+
+def test_locate_names_where_the_entity_is(store: EntityStore) -> None:
+    _new(store)
+    assert store.locate(entity_ref("project", "136")) == "Projects/136-first/README.md"
+
+
+def test_a_move_outcome_carries_only_the_entity(store: EntityStore) -> None:
+    assert set(MoveOutcome.model_fields) == {"entity"}
+    assert set(CreateOutcome.model_fields) == {"entity", "companions"}
+
+
+def test_both_adapters_return_equal_entities(tmp_path: Path) -> None:
+    """Two backends behind one surface return the same types (AGENTS.md §2) — and values.
+
+    `meta.version` hashes each storage's own canonical form, and the stamps are clocks,
+    so both are set aside; everything else must match after every step.
+    """
+    v = build_vault(tmp_path)
+    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
+    vault = VaultEntityStore(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance=v.instance)
+    memory = MemoryEntityStore(ontology=v.ontology, validation=validation)
+    ref = entity_ref("project", "136")
+
+    def same(a: Entity, b: Entity) -> None:
+        def strip(e: Entity) -> dict[str, object]:
+            dumped = e.model_dump(exclude={"path"})
+            dumped["meta"] = {k: v for k, v in dumped["meta"].items() if k not in {"version", "created", "updated"}}
+            return dumped
+
+        assert strip(a) == strip(b)
+
+    same(
+        vault.create("project", id_="136", fields={"title": "First", "status": "open"}, body="Body.\n").entity,
+        memory.create("project", id_="136", fields={"title": "First", "status": "open"}, body="Body.\n").entity,
+    )
+    same(vault.get(ref), memory.get(ref))
+    same(vault.save(ref, set={"status": "closed"}).entity, memory.save(ref, set={"status": "closed"}).entity)
+    projection = Projection(status="pending")
+    same(vault.set_projection(ref, projection).entity, memory.set_projection(ref, projection).entity)
+    vault.remove(ref)
+    memory.remove(ref)
+    assert not vault.exists(ref)
+    assert not memory.exists(ref)
+
+
+# --- the file storage's own promises (entity-is-fields-and-meta 3.4) --------------
+
+
+def test_a_one_field_write_keeps_comments_and_an_unreadable_created_and_drops_a_stale_parent(tmp_path: Path) -> None:
+    v = build_vault(tmp_path)
+    store = VaultEntityStore(
+        vault_root=v.layout.vault_root,
+        ontology=v.ontology,
+        validation=ValidationService(schemas=v.ontology, ref_resolver=v.graph),
+        graph=v.graph,
+        instance=v.instance,
+    )
+    _new(store)
+    ref = entity_ref("project", "136")
+    path = v.layout.vault_root / store.locate(ref)
+    path.write_text(COMMENTED.replace("status: open\n", "status: open\ncreated: last spring\nparent: project/9\n"), encoding="utf-8")
+
+    entity = store.get(ref)
+    assert entity.meta is not None
+    assert entity.meta.created is None, "an unreadable created reads as absent"
+    assert "parent" not in entity.fields
+
+    store.save(ref, set={"status": "closed"})
+
+    text = path.read_text(encoding="utf-8")
+    assert "# why this note exists" in text
+    assert "created: last spring" in text, "the store only rewrites what a write names"
+    assert "parent:" not in text
+    assert "status: closed" in text

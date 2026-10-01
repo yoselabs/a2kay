@@ -46,7 +46,7 @@ def test_create_adr_emits_timeline_and_audits(tmp_path: Path) -> None:
 def test_a_stale_version_is_refused_with_the_current_entity(tmp_path: Path) -> None:
     routers, vault = _routers(tmp_path)
     entity = routers["entity"]
-    run(entity.create(type_="project", id_="1", slug="p", frontmatter={"title": "X"}))
+    run(entity.create(type_="project", id_="1", frontmatter={"title": "P"}))
     read = run(entity.read(type_="project", id_="1"))
 
     # Simulate an external (Obsidian) edit landing after our read.

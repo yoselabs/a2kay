@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+import pytest
+
 from a2kay.core.meta_schema import validate_type_definition
+from a2kay.core.typed_errors import ValidationError
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.validation import ValidationService
@@ -52,10 +55,11 @@ def test_a_gap_is_not_refilled(tmp_path: Path) -> None:
     assert _decide(entity, "85", "d") == "Projects/085-acme/decisions/0004-d.md"
 
 
-def test_an_explicit_position_is_kept(tmp_path: Path) -> None:
+def test_an_explicit_position_is_refused(tmp_path: Path) -> None:
+    """A position is always minted by the file storage (entity-is-fields-and-meta D7)."""
     entity, _, _ = _routers(tmp_path)
-    assert _decide(entity, "85", "imported", args={"n": 7}) == "Projects/085-acme/decisions/0007-imported.md"
-    assert _decide(entity, "85", "next") == "Projects/085-acme/decisions/0008-next.md"
+    with pytest.raises(ValidationError, match="args_unexpected_keys"):
+        _decide(entity, "85", "imported", args={"n": 7})
 
 
 def test_a_move_takes_the_next_position_in_the_new_folder(tmp_path: Path) -> None:

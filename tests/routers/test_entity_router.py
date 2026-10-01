@@ -247,10 +247,16 @@ def test_create_slug_only_kind_is_not_auto_minted(tmp_path: Path) -> None:
     assert out.id == "idea"
 
 
-def test_create_slug_only_kind_without_slug_still_errors(tmp_path: Path) -> None:
+def test_a_slug_named_create_with_only_a_title_takes_its_id_from_the_title(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
-    with pytest.raises(ValidationError):
-        run(router.create(type_="note", frontmatter={"title": "No slug"}))
+    created = run(router.create(type_="note", frontmatter={"title": "No slug"}))
+    assert created.id == "no-slug"
+
+
+def test_a_slug_named_create_with_nothing_to_name_it_by_is_refused(tmp_path: Path) -> None:
+    router, _, _ = _setup(tmp_path)
+    with pytest.raises(ValidationError, match="id_required"):
+        run(router.create(type_="note", frontmatter={"status": "draft"}))
 
 
 def test_removed_verbs_are_gone(tmp_path: Path) -> None:
@@ -300,9 +306,9 @@ def test_an_empty_id_mints_exactly_as_an_absent_one(tmp_path: Path) -> None:
     already.
     """
     router, _, _ = _setup(tmp_path)
-    minted = run(router.create(type_="project", slug="alpha", frontmatter={"title": "A"}))
+    minted = run(router.create(type_="project", frontmatter={"title": "Alpha"}))
     other, _, _ = _setup(tmp_path / "second")
-    empty = run(other.create(type_="project", id_="", slug="alpha", frontmatter={"title": "A"}))
+    empty = run(other.create(type_="project", id_="", frontmatter={"title": "Alpha"}))
 
     assert (empty.uri, empty.path) == (minted.uri, minted.path)
     assert empty.path == "Projects/001-alpha/README.md"

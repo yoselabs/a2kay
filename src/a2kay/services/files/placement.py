@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Any
 
 from a2kay.core import file_pattern as fp
 from a2kay.core.file_pattern import PatternError
+from a2kay.core.slug import slugify
 from a2kay.core.typed_errors import NotFoundError, ValidationError
 from a2kay.core.uri import EntityURI
 from a2kay.core.vault_placement import PARENT_PATH
@@ -86,75 +87,61 @@ class EntityPlacement:
         """``path`` as the vault-relative string every index and wire model uses."""
         return str(path.relative_to(self._vault))
 
-    def resolve_parent_path(self, parent: str | None) -> str:
-        if not parent:
+    def parent_path_of(self, parent: EntityURI | None) -> str:
+        """The folder a child of ``parent`` is placed in: the parent's own folder."""
+        if parent is None:
             msg = "this type requires a parent (file_pattern uses {parent_path})"
-            raise ValidationError(msg)
-        uri, _candidates = self._graph.resolve(parent, source_type="unknown")
-        if uri is None:
-            msg = f"parent not found or ambiguous: {parent}"
-            raise NotFoundError(msg)
-        node = self._graph.get_node(uri)
+            raise ValidationError(msg, details={"reason": "parent_required"})
+        node = self._graph.get_node(str(parent))
         if node is None or node.path is None:
-            msg = f"parent has no indexed path: {parent}"
+            msg = f"parent not found: {parent}"
             raise NotFoundError(msg)
         return str((self._vault / node.path).parent.relative_to(self._vault))
 
     # --- args -------------------------------------------------------------
 
-    def build_args(
-        self,
-        schema: EntityType,
-        *,
-        id_: str | None = None,
-        slug: str | None = None,
-        parent: str | None = None,
-        extra: dict[str, Any],
-    ) -> dict[str, Any]:
+    def build_args(self, schema: EntityType, *, id_: str, title: str | None, parent: EntityURI | None) -> dict[str, Any]:
+        """The placeholders an entity's file name needs (entity-is-fields-and-meta D7).
+
+        ``{slug}`` renders from the entity, never from a caller's argument: for a kind
+        whose name also has an ``{id}`` or ``{n}`` slot it is the slug of the title (the
+        id when there is none); for a slug-named kind it is the id, since there the id
+        IS the name.
+        """
         needed = set(schema.placement.placeholders)
-        if extra:
-            # `args` fills file_pattern placeholders only (id/slug/parent_path/etc, or
-            # the `parent` fallback below) — entity *content* fields (title, status, ...)
-            # belong in `frontmatter`. A caller that puts content fields here would
-            # otherwise have them silently dropped (fp.resolve ignores unused keys),
-            # writing a corrupted document with no error at all.
-            unexpected = set(extra) - needed - {"parent"}
-            if unexpected:
-                msg = (
-                    f"args_unexpected_keys: {sorted(unexpected)} — args fills file_pattern "
-                    "placeholders (id/slug/parent_path/...), not entity content; put content "
-                    "fields in frontmatter instead"
-                )
-                raise ValidationError(
-                    msg,
-                    details={"reason": "args_unexpected_keys", "keys": sorted(unexpected)},
-                )
-        args: dict[str, Any] = {}
-        if id_ is not None:
-            args["id"] = id_
-        if slug is not None:
-            args["slug"] = slug
-        elif id_ is not None and "slug" in needed and not ({"id", "n"} & needed):
-            # A type identified purely by {slug} (no {id}/{n} placeholder) accepts an
-            # id_ as its own slug too — e.g. journal, whose id AND slug are both the
-            # UTC date (journal-kind D-B). No caller has to pass the same value twice.
+        args: dict[str, Any] = {"id": id_}
+        if {"id", "n"} & needed:
+            args["slug"] = slugify(title) if title else id_
+        else:
             args["slug"] = id_
-        if extra:
-            args.update(extra)
         if PARENT_PATH in needed:
-            args["parent_path"] = self.resolve_parent_path(parent or (extra or {}).get("parent"))
+            args["parent_path"] = self.parent_path_of(parent)
         # Date-derived placeholders (journal-kind D-B): {yyyy}/{mm} thread from a
-        # YYYY-MM-DD id/slug — no core file_pattern change, just args the pattern
-        # needs. A no-op for any pattern that does not declare {yyyy}/{mm}.
+        # YYYY-MM-DD id — no core file_pattern change, just args the pattern needs.
         if {"yyyy", "mm"} & needed:
-            date_source = args.get("slug") or args.get("id")
-            match = _DATE_ID_RE.match(str(date_source)) if date_source else None
+            match = _DATE_ID_RE.match(id_)
             if match:
                 args.setdefault("yyyy", match.group(1))
                 args.setdefault("mm", match.group(2))
-        if "n" in needed and "n" not in args:
+        if "n" in needed:
             args["n"] = self.next_position(schema, args)
         return args
+
+    def id_on_disk(self, schema: EntityType, args: dict[str, Any]) -> bool:
+        """Whether a file already holds this id under ANY name — what the graph cannot see.
+
+        The name renders from the title (D7), so an unindexed file with the same id and
+        a different title is at a different path; a path check alone would let a create
+        write a second file for one id. Only a pattern whose name carries ``{id}`` can be
+        asked; an ``{n}`` or slug-named kind is covered by the path and the graph.
+        """
+        if "id" not in schema.placement.placeholders or "slug" not in schema.placement.placeholders:
+            return False
+        try:
+            rel = schema.placement.path_for({**args, "slug": "__ANY__"})
+        except PatternError:
+            return False
+        return any(self._vault.glob(rel.replace("__ANY__", "*")))
 
     # --- positions (ADR 0036) --------------------------------------------
 

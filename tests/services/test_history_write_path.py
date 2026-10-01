@@ -62,13 +62,13 @@ def test_a_create_is_one_commit_naming_the_entity_principal_and_trace(tmp_path: 
     c = _components(tmp_path, "hist-create")
     before = _head(c)
 
-    run(c.entity_router.create(type_="person", id_="7", slug="robin-vale", frontmatter={"title": "Robin Vale"}))
+    run(c.entity_router.create(type_="person", id_="robin-vale", frontmatter={"title": "Robin Vale"}))
 
     assert _git(c.layout.vault_root, "rev-list", "--count", f"{before}..HEAD").strip() == "1"
     assert any(f.endswith(".md") and "robin-vale" in f for f in _files(c))
     trailers = _trailers(c)
-    assert trailers.startswith("entity.create person/7")
-    assert "A2kay-Entity: kay://entity/person/7" in trailers
+    assert trailers.startswith("entity.create person/robin-vale")
+    assert "A2kay-Entity: kay://entity/person/robin-vale" in trailers
     assert "A2kay-Principal: cli" in trailers
     trace = c.audit.query(verb="entity.create")[0].trace_id
     assert f"A2kay-Trace: {trace}" in trailers
@@ -131,18 +131,19 @@ def test_a_move_records_both_paths_and_the_relocation(tmp_path: Path) -> None:
 
 def test_a_container_move_carries_its_children_in_one_commit(tmp_path: Path) -> None:
     c = _components(tmp_path, "hist-move-container")
-    run(c.entity_router.create(type_="project", id_="14", slug="acme", frontmatter={"title": "Acme"}))
-    run(c.entity_router.create(type_="project", id_="15", slug="fabrikam", frontmatter={"title": "Fabrikam"}))
+    # A slug-named kind under the kernel pack: its id is its name.
+    run(c.entity_router.create(type_="project", id_="acme", frontmatter={"title": "Acme"}))
+    run(c.entity_router.create(type_="project", id_="fabrikam", frontmatter={"title": "Fabrikam"}))
     brief = tmp_path / "brief.txt"
     brief.write_text("Fabrikam brief\n", encoding="utf-8")
     stage = run(
         c.entity_router.create(
-            type_="stage", slug="discovery", parent="project/14", frontmatter={"title": "Discovery"}, file_path=str(brief)
+            type_="stage", slug="discovery", parent="project/acme", frontmatter={"title": "Discovery"}, file_path=str(brief)
         )
     )
     before = _head(c)
 
-    run(c.entity_router.move(type_="stage", id_=stage.id, new_parent="project/15"))
+    run(c.entity_router.move(type_="stage", id_=stage.id, new_parent="project/fabrikam"))
 
     assert _git(c.layout.vault_root, "rev-list", "--count", f"{before}..HEAD").strip() == "1"
     assert _clean(c)

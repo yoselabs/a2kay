@@ -221,14 +221,24 @@ OverlayOutcome(version: str, location: str)   # location: transitional, as locat
   one commit.
 - `locate` is the only path on the protocol, named transitional in its docstring; the
   memory store returns its would-be location.
+- `record_attachments(ref, entries)` replaces the manifest. `admin verify_attachments
+  --backfill` wrote hashes through `save(set={"attachments": …})`, which a server-owned
+  key now refuses; this is that write, named.
+- A stale write raises `VersionConflictError` with the current `Entity` on `.current`;
+  the router turns it into `details.current` with the read's mapping (D9). The store
+  knows no wire shape.
+- `create` refuses an id that a file already holds under any name: with the name
+  rendered from the title, an unindexed file with the same `{id}` and another title sits
+  at a different path, so the path check alone no longer catches it.
 
 ### D7 — The name renders from the entity
 
 The file storage fills `{slug}`:
 
 - pattern with `{id}` or `{n}`: `slugify(fields["title"])` at create, else the id;
-- slug-named pattern: the id (which, for such kinds, is the slug — true today, since
-  `resolved_id = minted or slug`, `store.py:134`).
+- slug-named pattern: the id. True today whenever only a slug is passed
+  (`resolved_id = minted or slug`, `store.py:134`); not when both are, which D9 item 6
+  lists.
 
 A slug-named create with no id takes `slugify(title)` as the id; with no title either it
 fails `id_required`. `{yyyy}`/`{mm}` still derive from the id. A move keeps the captured
@@ -278,6 +288,9 @@ Wire content that differs from today, all visible to a client that inspects it:
 4. A `slug` unlike the title no longer names a numbered kind's file (D7); `args={"n": …}`
    is refused.
 5. An empty `attachments: []` in a file no longer produces `meta.attachments` with count 0.
+6. A slug-named kind created with both an `id` and a different `slug` is named by its id
+   (`Projects/15/…` under the kernel pack); before, the slug named the file and the id
+   sat in frontmatter. For such a kind the id is the name.
 
 Rejected: rename on the wire only, over a storage-shaped core. The consumer contract would
 then be a mapping over `frontmatter` in every verb, `mcp-wire-v2` would have to change the

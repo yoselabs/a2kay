@@ -35,7 +35,7 @@ def _stores(tmp_path: Path) -> tuple[VaultEntityStore, MemoryEntityStore]:
     vault = VaultEntityStore(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance=v.instance)
     memory = MemoryEntityStore(ontology=v.ontology, validation=validation)
     for store in (vault, memory):
-        store.create("project", id_="136", slug="a2kay", set={"title": "First"})
+        store.create("project", id_="136", fields={"title": "First"})
     return vault, memory
 
 
@@ -141,13 +141,13 @@ def test_an_entry_without_a_hash_still_downloads(tmp_path: Path) -> None:
 
 def test_moving_a_leaf_entity_carries_its_attachments(tmp_path: Path) -> None:
     vault, _memory = _stores(tmp_path)
-    vault.create("project", id_="137", slug="fabrikam", set={"title": "Fabrikam"})
+    vault.create("project", id_="137", fields={"title": "Fabrikam"})
     deck = entity_ref("artifact", "deck")
-    vault.create("artifact", id_="deck", slug="deck", parent="project/136", set={"title": "Deck"})
+    vault.create("artifact", id_="deck", parent=entity_ref("project", "136"), fields={"title": "Deck"})
     vault.attach(deck, data=PDF, name="deck.pdf")
-    old = tmp_path / "vault" / str(vault.get(deck).path)
+    old = tmp_path / "vault" / vault.locate(deck)
 
-    vault.move(deck, new_parent="project/137")
+    vault.move(deck, parent=entity_ref("project", "137"))
 
     assert not old.with_suffix(".attachments").exists()
     assert vault.read_attachment(deck, "deck.pdf").data == PDF

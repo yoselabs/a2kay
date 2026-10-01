@@ -134,7 +134,7 @@ def test_stage_created_under_a_project(tmp_path: Path) -> None:
 
 def test_stage_created_under_a_research(tmp_path: Path) -> None:
     entity, _, layout = _setup(tmp_path)
-    run(entity.create(type_="research", id_="270", slug="a2kit-structural-audit", frontmatter={"title": "a2kit audit"}))
+    run(entity.create(type_="research", id_="270", frontmatter={"title": "a2kit structural audit"}))
     run(entity.create(type_="stage", parent="270", slug="01-round-1", frontmatter={"title": "Round 1"}))
     assert (layout.vault_root / "Researches" / "270-a2kit-structural-audit" / "stages" / "01-round-1" / "README.md").exists()
 

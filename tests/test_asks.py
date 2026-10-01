@@ -71,7 +71,7 @@ def test_an_ask_is_stored_under_asks(tmp_path: Path) -> None:
     entity = _entity(v)
     id_ = _ask(entity, "What is scan.pdf?")
 
-    assert run(entity.read(type_=ASK_KIND, id_=id_)).path == f"Asks/{int(id_):03}-q.md"
+    assert run(entity.read(type_=ASK_KIND, id_=id_)).path == f"Asks/{int(id_):03}-what-is-scan-pdf.md"
 
 
 @pytest.mark.model
