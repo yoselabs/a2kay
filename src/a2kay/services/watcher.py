@@ -32,21 +32,26 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from watchfiles import awatch
 
 from a2kay.core import vault_paths
+from a2kay.core.uri import EntityURI
 from a2kay.services.history import History, commit_external_edits
 from a2kay.services.history_sync import MergeLock
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Coroutine
+    from collections.abc import Callable, Coroutine, Sequence
 
     from a2kay.core.layout import VaultLayout
     from a2kay.core.write_scope import WriteScope
+    from a2kay.services.files.store import VaultEntityStore
+    from a2kay.services.graph_store import GraphReads
     from a2kay.services.ontology_store import OntologyStore
+    from a2kay.wire.models import ReconcileResult
 
 log = logging.getLogger(__name__)
 
@@ -90,6 +95,21 @@ class _WatcherComponents(Protocol):
     def write_scope(self) -> WriteScope: ...
     @property
     def history(self) -> History: ...
+    @property
+    def graph(self) -> GraphReads: ...
+    @property
+    def entity_store(self) -> VaultEntityStore: ...
+
+
+class _StampComponents(Protocol):
+    @property
+    def write_scope(self) -> WriteScope: ...
+    @property
+    def history(self) -> History: ...
+    @property
+    def graph(self) -> GraphReads: ...
+    @property
+    def entity_store(self) -> VaultEntityStore: ...
 
 
 class _ServeContextLike(Protocol):
@@ -130,7 +150,8 @@ def make_fs_watcher_service(
                         _reload_ontology(components.ontology)
                         await components.admin_router.reindex()
                     else:
-                        await components.admin_router.reconcile()
+                        report: ReconcileResult = await components.admin_router.reconcile()
+                        await stamp_hand_edits(components, [*report.created, *report.modified], at=datetime.now(UTC))
                     # The edit is the owner's; history keeps it like any other write (D9).
                     await commit_external_edits(components.write_scope, components.history)
                 except Exception:
@@ -143,10 +164,31 @@ def make_fs_watcher_service(
     return service
 
 
+async def stamp_hand_edits(components: _StampComponents, diverged: Sequence[str], *, at: datetime) -> list[str]:
+    """Stamp ``updated`` on each entity a hand edit changed. Returns the paths stamped.
+
+    ``diverged`` is what reconcile found changed on disk. In a vault under history only
+    the paths git also reports dirty are stamped: a file a ``git pull`` brought in is
+    clean, and stamping it would turn someone else's edit into a local one. A vault with
+    no history has no pull, so every divergence is a hand edit.
+    """
+    if not diverged:
+        return []
+    async with components.write_scope():
+        dirty: set[str] | None = None
+        if components.history.health().tracked:
+            dirty = {entry.path for entry in components.history.dirty()}
+        stamped: list[str] = []
+        for node in components.graph.nodes_at_paths([rel for rel in diverged if dirty is None or rel in dirty]):
+            components.entity_store.stamp_external_edit(EntityURI(type=node.type, id=node.id), at)
+            stamped.append(node.path or "")
+        return stamped
+
+
 def _reload_ontology(ontology: OntologyStore) -> None:
     ontology.load()
     for finding in ontology.load_findings():
         log.warning("fs-watcher: ontology reloaded with a finding: %s", finding)
 
 
-__all__ = ["classify_change", "make_fs_watcher_service"]
+__all__ = ["classify_change", "make_fs_watcher_service", "stamp_hand_edits"]

@@ -163,6 +163,11 @@ and the file storage renders them.
   the "external edit" commit includes it.
 - `stamp_external_edit` is on `VaultEntityStore` only: a memory store has no out-of-band
   writers.
+- **Amended in implementation:** in a vault under history only the paths git reports
+  dirty are stamped. A file a `git pull` brought in also diverges from the index until
+  the sync re-indexes it; stamping it would turn someone else's edit into a local one and
+  a commit nobody made. A vault with no history has no pull, so every divergence is
+  stamped there.
 
 Rejected: deriving `updated` from mtime or git on read. A read would then depend on the
 filesystem clock or on history, and `version` would move without a write.

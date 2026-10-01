@@ -43,8 +43,8 @@ Every step ends with `make check` green. Tests first in each group.
 
 ## 7. Out-of-band edits
 
-- [ ] 7.1 Tests (`tests/services/test_watcher_stamp.py`, real vault): a hand edit moves `updated` to the observed time and keeps `created`; a file with no `created` gets one; the stamp's echo stamps nothing and publishes no event
-- [ ] 7.2 `VaultEntityStore.stamp_external_edit(ref, at)`; reconcile calls it for each diverged entity inside the watcher batch's write scope
+- [x] 7.1 Tests (`tests/services/test_watcher_stamp.py`, real vault): a hand edit moves `updated` to the observed time and keeps `created`; a file with no `created` gets one; the stamp's echo stamps nothing and publishes no event
+- [x] 7.2 `VaultEntityStore.stamp_external_edit(ref, at)`; reconcile calls it for each diverged entity inside the watcher batch's write scope
 
 ## 8. Jobs
 

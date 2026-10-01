@@ -260,6 +260,26 @@ class VaultEntityStore:
         self._indexes.apply(changed=[self._placement.rel(path)])
         return SaveOutcome(entity=self._entity(ref, path, frontmatter_io.read(path)), changed=True)
 
+    def stamp_external_edit(self, ref: EntityURI, at: datetime) -> None:
+        """Record that someone changed this entity's file outside a2kay, at ``at``.
+
+        ``updated`` moves to ``at`` — the time the edit was observed, not the file's
+        mtime, which a checkout resets — and a file with no ``created`` gets one
+        (entity-is-fields-and-meta D3). Nothing else in the file changes and nothing is
+        validated: the edit is the owner's. The indexes are refreshed here, so the
+        watcher's echo of this write finds no divergence and stamps nothing.
+
+        Touches no path on the write scope: the caller's external-edit batch commits the
+        file with the edit it records. On this store only — a memory store has no
+        out-of-band writers.
+        """
+        path = self._placement.existing_path(ref.type, ref.id)
+        doc = frontmatter_io.read(path)
+        fm = dict(doc.frontmatter)
+        render_stamps(fm, created=at if "created" not in fm else None, updated=at)
+        frontmatter_io.write(path, doc.with_frontmatter(fm))
+        self._indexes.apply(changed=[self._placement.rel(path)])
+
     def move(self, ref: EntityURI, *, parent: EntityURI | None, if_version: str | None = None, force: bool = False) -> MoveOutcome:
         schema = self._schema(ref.type)
         old_path = self._placement.existing_path(ref.type, ref.id)
