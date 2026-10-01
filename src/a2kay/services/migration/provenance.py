@@ -41,11 +41,11 @@ def build_index(vault: Path, schemas: Mapping[str, EntityType]) -> dict[str, lis
     """
     index: dict[str, list[str]] = {}
     for entity in iter_entities(vault, schemas):
-        extra = entity.frontmatter.get("extra")
+        extra = entity.fields.get("extra")
         source = extra.get("k_source") if isinstance(extra, Mapping) else None
-        if is_empty(source) or entity.uri is None:
+        if is_empty(source):
             continue
-        index.setdefault(str(source), []).append(entity.uri)
+        index.setdefault(str(source), []).append(str(entity.ref))
     return {source: sorted(uris) for source, uris in index.items()}
 
 

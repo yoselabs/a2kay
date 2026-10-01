@@ -20,7 +20,7 @@ def test_a_kind_registered_after_construction_is_validated(tmp_path: Path) -> No
 
     store.upsert(EntityType(name="note", file_pattern="Notes/{slug}.md", fields=(FieldSpec(name="title", required=True),)))
 
-    result = validation.validate_entity(Entity(type="note", frontmatter={}, body=""))
+    result = validation.validate_entity(Entity(type="note", fields={}, body=""))
     assert [f.check for f in result.errors] == ["required_field"]
 
 
@@ -29,7 +29,7 @@ def test_a_changed_kind_is_validated_as_it_is_now(tmp_path: Path) -> None:
     store.load()
     store.upsert(EntityType(name="note", file_pattern="Notes/{slug}.md", fields=(FieldSpec(name="title"),)))
     validation = ValidationService(schemas=store)
-    assert validation.validate_entity(Entity(type="note", frontmatter={}, body="")).errors == ()
+    assert validation.validate_entity(Entity(type="note", fields={}, body="")).errors == ()
 
     (tmp_path / "note.yml").write_text(
         "name: note\nfile_pattern: Notes/{slug}.md\nwhen_to_use: x\nfields:\n  - name: title\n    required: true\n",
@@ -37,7 +37,7 @@ def test_a_changed_kind_is_validated_as_it_is_now(tmp_path: Path) -> None:
     )
     store.load()
 
-    assert [f.check for f in validation.validate_entity(Entity(type="note", frontmatter={}, body="")).errors] == ["required_field"]
+    assert [f.check for f in validation.validate_entity(Entity(type="note", fields={}, body="")).errors] == ["required_field"]
 
 
 def test_a_deleted_kind_is_unknown(tmp_path: Path) -> None:

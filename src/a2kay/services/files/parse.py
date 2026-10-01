@@ -17,7 +17,6 @@ is skipped, an unknown projection status is no projection. The raw values stay i
 
 from __future__ import annotations
 
-from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from a2kay.core import version
@@ -60,6 +59,14 @@ def container_of(vault: Path, parent_path: str, schemas: Mapping[str, EntityType
     return None
 
 
+def unwritten(type_: str, doc: Document) -> Entity:
+    """A composed or patched document as the entity it will be — what a write validates.
+
+    No address yet, no meta: the store validates before it writes.
+    """
+    return Entity(type=type_, fields={k: v for k, v in doc.frontmatter.items() if k not in SERVER_OWNED}, body=doc.body)
+
+
 def parse(
     vault: Path,
     rel: str,
@@ -75,8 +82,26 @@ def parse(
     found = _identify(rel, doc, schemas)
     if found is None:
         return None
+    return _entity(vault, found.uri, found.captures.get("parent_path"), doc, schemas, containers)
+
+
+def parse_as(vault: Path, rel: str, doc: Document, schemas: Mapping[str, EntityType], ref: EntityURI) -> Entity:
+    """The file at ``rel`` as the entity ``ref`` — for the store, which already knows what
+    it asked for. A hand edit that confuses identification still reads as that entity."""
+    found = _identify(rel, doc, schemas)
+    captures = found.captures if found is not None and found.type == ref.type else {}
+    return _entity(vault, ref, captures.get("parent_path"), doc, schemas, None)
+
+
+def _entity(
+    vault: Path,
+    ref: EntityURI,
+    parent_path: str | None,
+    doc: Document,
+    schemas: Mapping[str, EntityType],
+    containers: dict[str, EntityURI | None] | None,
+) -> Entity:
     fm = doc.frontmatter
-    parent_path = found.captures.get("parent_path")
     parent: EntityURI | None = None
     if parent_path:
         cache = containers if containers is not None else {}
@@ -84,7 +109,7 @@ def parse(
             cache[parent_path] = container_of(vault, parent_path, schemas)
         parent = cache[parent_path]
     meta = Meta(
-        uri=str(found.uri),
+        uri=str(ref),
         version=version.compute_version(doc),
         created=parse_timestamp(fm.get("created")),
         updated=parse_timestamp(fm.get("updated")),
@@ -92,16 +117,13 @@ def parse(
         projection=projection_of(fm.get("projection_status"), fm.get("projection")),
     )
     return Entity(
-        type=found.type,
-        id=found.id,
+        type=ref.type,
+        id=ref.id,
         parent=parent,
         fields={k: v for k, v in fm.items() if k not in SERVER_OWNED},
         body=doc.body,
         meta=meta,
-        path=str(PurePosixPath(rel)),
-        # Transitional (6.4): the file's own mapping, for the `frontmatter` property.
-        frontmatter=fm,
     )
 
 
-__all__ = ["container_of", "parse"]
+__all__ = ["container_of", "parse", "parse_as", "unwritten"]

@@ -14,6 +14,7 @@ section 2 forbids.
 from __future__ import annotations
 
 import pytest
+from pydantic import ValidationError as PydanticValidationError
 
 from a2kay.core.schema import EntityType
 from a2kay.services.validation import Entity, ValidationService
@@ -26,10 +27,10 @@ def _type(name: str = "note", **kw: object) -> EntityType:
 # --- the unit ----------------------------------------------------------------
 
 
-def test_an_entity_from_a_payload_needs_no_uri() -> None:
-    # The create path validates BEFORE the first write, so there is no uri yet.
-    e = Entity(type="note", frontmatter={"title": "X"}, body="hi")
-    assert e.uri is None
+def test_an_entity_from_a_payload_has_no_meta() -> None:
+    # The create path validates BEFORE the first write, so there is no address yet.
+    e = Entity(type="note", fields={"title": "X"}, body="hi")
+    assert e.meta is None
 
 
 def test_an_entity_defaults_to_empty_rather_than_absent() -> None:
@@ -38,12 +39,9 @@ def test_an_entity_defaults_to_empty_rather_than_absent() -> None:
     assert e.body == ""
 
 
-def test_a_document_becomes_an_entity_by_naming_its_type() -> None:
-    from a2kay.core.document import Document  # noqa: PLC0415
-
-    doc = Document(frontmatter={"title": "X"}, body="hi")
-    e = Entity.from_document("note", doc, uri="kay://entity/note/n1")
-    assert (e.type, e.frontmatter, e.body, e.uri) == ("note", {"title": "X"}, "hi", "kay://entity/note/n1")
+def test_an_old_keyword_is_refused() -> None:
+    with pytest.raises(PydanticValidationError):
+        Entity.model_validate({"type": "note", "frontmatter": {"title": "X"}})
 
 
 # --- both checks take it -----------------------------------------------------
@@ -51,13 +49,13 @@ def test_a_document_becomes_an_entity_by_naming_its_type() -> None:
 
 def test_validate_entity_takes_the_unit() -> None:
     svc = ValidationService(schemas={"note": _type(body="expected")})
-    result = svc.validate_entity(Entity(type="note", frontmatter={"title": "X"}, body=""))
+    result = svc.validate_entity(Entity(type="note", fields={"title": "X"}, body=""))
     assert [f.check for f in result.warnings] == ["body_policy"]
 
 
 def test_validate_refs_takes_the_same_unit() -> None:
     svc = ValidationService(schemas={"note": _type()}, ref_resolver=_NoResolver())
-    entity = Entity(type="note", uri="kay://entity/note/n1", body="see [[nobody]]")
+    entity = Entity(type="note", id="n1", body="see [[nobody]]")
     assert [b.link_text for b in svc.validate_refs(entity)] == ["nobody"]
 
 

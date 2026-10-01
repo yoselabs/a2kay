@@ -50,6 +50,6 @@ def test_a_write_does_not_check_children(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     svc = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
 
-    result = svc.validate_entity(Entity(type="project", frontmatter={"title": "Acme Rollout"}, body="body"))
+    result = svc.validate_entity(Entity(type="project", fields={"title": "Acme Rollout"}, body="body"))
 
     assert [f for f in (*result.warnings, *result.errors) if f.check == "required_relation"] == []

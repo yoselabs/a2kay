@@ -25,7 +25,6 @@ from a2kay.services.entity_store import CreateOutcome, MoveOutcome
 from a2kay.services.entity_store_memory import MemoryEntityStore
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.validation import ValidationService
-from a2kay.wire.models import EntityRead
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -59,6 +58,11 @@ def store(request: pytest.FixtureRequest, tmp_path: Path) -> EntityStore:
     return MemoryEntityStore(ontology=v.ontology, validation=validation)
 
 
+def _version(entity: Entity) -> str:
+    assert entity.meta is not None
+    return entity.meta.version
+
+
 def _new(store: EntityStore, id_: str = "136"):
     return store.create("project", id_=id_, fields={"title": "First", "status": "open"}, body="Body text.")
 
@@ -69,7 +73,7 @@ def test_create_then_get_round_trips(store: EntityStore) -> None:
     assert fetched.type == "project"
     assert fetched.id == "136"
     assert fetched.title == "First"
-    assert fetched.version == created.version
+    assert _version(fetched) == _version(created)
     assert store.locate(fetched.ref), "the store says where it put the entity"
 
 
@@ -79,8 +83,8 @@ def test_a_patch_leaves_untouched_keys_alone(store: EntityStore) -> None:
     outcome = store.save(ref, set={"status": "closed"})
     assert outcome.changed
     after = store.get(ref)
-    assert after.frontmatter["status"] == "closed"
-    assert after.frontmatter["title"] == "First"
+    assert after.fields["status"] == "closed"
+    assert after.fields["title"] == "First"
     assert after.body == "Body text."
 
 
@@ -89,18 +93,18 @@ def test_unset_removes_only_what_it_names(store: EntityStore) -> None:
     ref = entity_ref("project", "136")
     store.save(ref, unset=["status"])
     after = store.get(ref)
-    assert "status" not in after.frontmatter
-    assert after.frontmatter["title"] == "First"
+    assert "status" not in after.fields
+    assert after.fields["title"] == "First"
 
 
 def test_an_identical_write_changes_nothing_and_says_so(store: EntityStore) -> None:
     """The flag exists because an agent re-sending its own output is ordinary."""
     _new(store)
     ref = entity_ref("project", "136")
-    before = store.get(ref).version
+    before = _version(store.get(ref))
     outcome = store.save(ref, set={"title": "First"}, body="Body text.")
     assert outcome.changed is False
-    assert store.get(ref).version == before, "an unchanged write must not bump the version"
+    assert _version(store.get(ref)) == before, "an unchanged write must not bump the version"
 
 
 def test_a_real_edit_reports_a_change(store: EntityStore) -> None:
@@ -209,62 +213,6 @@ def test_minting_refuses_rather_than_clobbers_an_unindexed_file(tmp_path: Path) 
     with pytest.raises(Exception, match="id_exists"):
         store.create("project", fields={"title": "Clash"})
     assert stray.read_text(encoding="utf-8").count("Stray") == 1, "the unindexed file is untouched"
-
-
-def test_an_entity_carries_its_authors_comments(tmp_path: Path) -> None:
-    """A round trip through `Entity` must not strip the file.
-
-    Pydantic's own `dict` validation rebuilds the mapping, which drops the comment
-    attachments ruamel hangs off a `CommentedMap`. `Entity.frontmatter` is annotated with
-    a pass-through validator for exactly this, so that `to_document()` is safe to have —
-    without it, `frontmatter_io.write(path, entity.to_document())` would silently delete
-    every comment in the file and read as the obvious thing to write.
-    """
-    v = build_vault(tmp_path)
-    store = VaultEntityStore(
-        vault_root=v.layout.vault_root,
-        ontology=v.ontology,
-        validation=ValidationService(schemas=v.ontology, ref_resolver=v.graph),
-        graph=v.graph,
-        instance=v.instance,
-    )
-    _new(store)
-    ref = entity_ref("project", "136")
-    path = v.layout.vault_root / store.locate(ref)
-    path.write_text(COMMENTED, encoding="utf-8")
-
-    rendered = frontmatter_io.dump(store.get(ref).to_document())
-
-    assert "# why this note exists" in rendered
-    assert "# the author's own spelling" in rendered
-
-
-def test_the_wire_shape_drops_them_again(tmp_path: Path) -> None:
-    """And the comments stop at the wire, which is correct — MCP gets data, not YAML."""
-    v = build_vault(tmp_path)
-    store = VaultEntityStore(
-        vault_root=v.layout.vault_root,
-        ontology=v.ontology,
-        validation=ValidationService(schemas=v.ontology, ref_resolver=v.graph),
-        graph=v.graph,
-        instance=v.instance,
-    )
-    _new(store)
-    ref = entity_ref("project", "136")
-    path = v.layout.vault_root / store.locate(ref)
-    path.write_text(COMMENTED, encoding="utf-8")
-    entity = store.get(ref)
-
-    on_wire = EntityRead(
-        uri=entity.uri or "",
-        type=entity.type,
-        id=entity.id,
-        path=entity.path or "",
-        frontmatter=entity.frontmatter,
-        body=entity.body,
-        version=entity.version or "",
-    )
-    assert type(on_wire.frontmatter) is dict
 
 
 # --- entity-is-fields-and-meta: the protocol both adapters share ------------------

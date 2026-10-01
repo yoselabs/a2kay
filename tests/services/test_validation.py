@@ -16,10 +16,7 @@ def _project_schema(**overrides: Severity) -> EntityType:
     return EntityType(
         name="project",
         file_pattern="Projects/{id}-{slug}/README.md",
-        fields=(
-            FieldSpec(name="id", type="string", required=True),
-            FieldSpec(name="title", type="string", required=True),
-        ),
+        fields=(FieldSpec(name="title", type="string", required=True),),
         children={"timeline": "1"},
         validation_overrides=cast("dict[CheckName, Severity]", overrides),
     )
@@ -32,7 +29,7 @@ _TIMELINE = EntityType(name="timeline", file_pattern="{parent_path}/timeline.md"
 def test_validate_entity_ok_when_all_required_present() -> None:
     svc = ValidationService(schemas={"project": _project_schema()})
     res = svc.validate_entity(
-        Entity(type="project", frontmatter={"id": "p1", "title": "x"}),
+        Entity(type="project", id="p1", fields={"title": "x"}),
     )
     assert res.is_ok
     assert res.severity is None
@@ -41,7 +38,7 @@ def test_validate_entity_ok_when_all_required_present() -> None:
 def test_missing_required_field_blocks_by_default() -> None:
     """A kind that declares a field required means it (R186#C4, flipped 2026-08-31)."""
     svc = ValidationService(schemas={"project": _project_schema()})
-    res = svc.validate_entity(Entity(type="project", frontmatter={"id": "p1"}, body=""))
+    res = svc.validate_entity(Entity(type="project", id="p1", body=""))
     assert res.severity == "block"
     assert Finding(check="required_field", reason="missing:title") in res.errors
     assert res.warnings == ()
@@ -50,7 +47,7 @@ def test_missing_required_field_blocks_by_default() -> None:
 def test_per_type_override_relaxes_required_field_to_warn() -> None:
     """A kind can still opt out — scratch kinds should not be unwritable."""
     svc = ValidationService(schemas={"project": _project_schema(required_field="warn")})
-    res = svc.validate_entity(Entity(type="project", frontmatter={"id": "p1"}, body=""))
+    res = svc.validate_entity(Entity(type="project", id="p1", body=""))
     assert res.severity == "warn"
     assert any(w.check == "required_field" for w in res.warnings)
     assert res.errors == ()
@@ -59,13 +56,13 @@ def test_per_type_override_relaxes_required_field_to_warn() -> None:
 def test_a_child_relation_is_not_a_frontmatter_check() -> None:
     """A child is a file the entity contains (ADR 0027), which validate_vault checks."""
     svc = ValidationService(schemas={"project": _project_schema(), "timeline": _TIMELINE})
-    res = svc.validate_entity(Entity(type="project", frontmatter={"id": "p1", "title": "x"}, body=""))
+    res = svc.validate_entity(Entity(type="project", id="p1", fields={"title": "x"}, body=""))
     assert not any(w.check == "required_relation" for w in res.warnings)
 
 
 def test_unknown_type_is_schema_drift_warn_not_block() -> None:
     svc = ValidationService()
-    res = svc.validate_entity(Entity(type="super_secret", frontmatter={"id": "x"}, body=""))
+    res = svc.validate_entity(Entity(type="super_secret", id="x", body=""))
     assert res.severity == "warn"
     assert any(w.check == "schema_drift" and "unknown_type" in w.reason for w in res.warnings)
 
@@ -85,7 +82,7 @@ class _StubResolver:
 def test_validate_refs_returns_empty_when_all_resolved() -> None:
     resolver = _StubResolver(known={"globex": "kay://entity/company/globex"})
     svc = ValidationService(ref_resolver=resolver)
-    entity = Entity(uri="kay://entity/note/n1", type="note", body="see [[globex]] today")
+    entity = Entity(id="n1", type="note", body="see [[globex]] today")
     assert svc.validate_refs(entity) == []
 
 
@@ -95,7 +92,7 @@ def test_validate_refs_flags_unresolved_with_suggestions() -> None:
         candidates={"Globex": [("kay://entity/company/globex", 0.9)]},
     )
     svc = ValidationService(ref_resolver=resolver)
-    entity = Entity(uri="kay://entity/note/n1", type="note", body="hi [[Globex]] x")
+    entity = Entity(id="n1", type="note", body="hi [[Globex]] x")
     broken = svc.validate_refs(entity)
     assert len(broken) == 1
     assert broken[0].link_text == "Globex"
@@ -115,7 +112,7 @@ def test_validate_refs_ambiguous_stays_pending() -> None:
         },
     )
     svc = ValidationService(ref_resolver=resolver)
-    entity = Entity(uri="kay://entity/note/n1", type="note", body="[[globex]]")
+    entity = Entity(id="n1", type="note", body="[[globex]]")
     broken = svc.validate_refs(entity)
     assert len(broken) == 1
     assert set(broken[0].suggested_targets) == {
@@ -127,9 +124,9 @@ def test_validate_refs_ambiguous_stays_pending() -> None:
 def test_validate_vault_aggregates_summary() -> None:
     svc = ValidationService(schemas={"project": _project_schema(), "timeline": _TIMELINE})
     entities = [
-        Entity(type="project", frontmatter={"id": "p1"}),  # missing title → 1 block
-        Entity(type="project", frontmatter={"id": "p2", "title": "ok"}),
-        Entity(type="project", frontmatter={"id": "p3", "title": "ok", "tags": "not-a-list"}),  # tags undeclared → 1 block
+        Entity(type="project", id="p1"),  # missing title → 1 block
+        Entity(type="project", id="p2", fields={"title": "ok"}),
+        Entity(type="project", id="p3", fields={"title": "ok", "tags": "not-a-list"}),  # tags undeclared → 1 block
     ]
     report = svc.validate_vault(entities)
     assert report.summary == {"required_field": 1, "undeclared_field": 1}

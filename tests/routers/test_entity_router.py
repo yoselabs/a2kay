@@ -284,7 +284,7 @@ def test_create_source_missing_title_blocks(tmp_path: Path) -> None:
     """
     _, _, ontology = _setup(tmp_path)
     validation = ValidationService(schemas=ontology)
-    result = validation.validate_entity(Entity(type="source", frontmatter={"id": "18"}, body=""))
+    result = validation.validate_entity(Entity(type="source", id="18", body=""))
     checks = [w.check for w in result.warnings] + [e.check for e in result.errors]
     assert "required_field" in checks
     assert result.severity == "block"

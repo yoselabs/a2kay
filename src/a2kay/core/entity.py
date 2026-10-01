@@ -26,15 +26,11 @@ type, id and parent; a write naming one of them as a field is refused.
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
-from typing import TYPE_CHECKING, Annotated, Any, Literal, cast
+from typing import Annotated, Any, Literal, cast
 
-from pydantic import BaseModel, ConfigDict, Field, PlainValidator, PrivateAttr, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PlainValidator, ValidationError
 
-from a2kay.core.document import Document
 from a2kay.core.uri import EntityURI
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
 
 #: An entity's fields as handed in, passed through pydantic untouched.
 #:
@@ -43,9 +39,6 @@ if TYPE_CHECKING:
 #: ``CommentedMap`` included) instead of rebuilding it; nothing about the value is trusted
 #: or checked, which is the point — see the module docstring on why reads stay total.
 Fields = Annotated[dict[str, Any], PlainValidator(lambda v: v)]
-
-#: Kept for the transition: the old name of :data:`Fields`.
-Frontmatter = Fields
 
 #: The keys the system owns. Never an entity's field; a store refuses a write naming one.
 SERVER_OWNED: frozenset[str] = frozenset({"type", "id", "parent", "created", "updated", "attachments", "projection_status", "projection"})
@@ -141,10 +134,12 @@ class Entity(BaseModel):
     """One entity, complete enough to validate and to hand back across a layer.
 
     Frozen, so a caller cannot edit what a store returned and expect the vault to
-    agree. A write names what changes; it never mutates what it was given.
+    agree. A write names what changes; it never mutates what it was given. An unknown
+    keyword is refused, so a caller still passing the old ``frontmatter=`` fails loudly
+    instead of building an entity with no fields.
     """
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     type: str
     id: str = ""
@@ -152,54 +147,6 @@ class Entity(BaseModel):
     fields: Fields = Field(default_factory=dict)
     body: str = ""
     meta: Meta | None = None  # None only before the entity is written
-    # Transitional (entity-is-fields-and-meta 6.4): the file location, until `locate`.
-    path: str | None = None
-
-    # Transitional: the stored mapping an entity was built from, so `frontmatter` can
-    # return it unchanged (comments and key order included) while readers move to
-    # `fields` and `meta`. Deleted with the compatibility properties.
-    _source: dict[str, Any] | None = PrivateAttr(default=None)
-
-    @model_validator(mode="before")
-    @classmethod
-    def _from_frontmatter(cls, data: Any) -> Any:
-        """Transitional: accept the old ``frontmatter``/``uri``/``version`` keywords."""
-        if not isinstance(data, dict) or not ({"frontmatter", "uri", "version"} & data.keys()):
-            return data
-        data = dict(cast("dict[str, Any]", data))
-        fm = cast("Mapping[str, Any] | None", data.pop("frontmatter", None))
-        uri = cast("str | None", data.pop("uri", None))
-        version = cast("str | None", data.pop("version", None))
-        source: Mapping[str, Any] = fm if fm is not None else {}
-        if uri and not data.get("id"):
-            data["id"] = uri.rsplit("/", 1)[-1]
-        if fm is not None and "fields" not in data:
-            data["fields"] = {k: v for k, v in fm.items() if k not in SERVER_OWNED}
-        if version is not None and data.get("meta") is None:
-            type_, id_ = str(data.get("type", "")), str(data.get("id", ""))
-            data["meta"] = Meta(
-                uri=uri or str(EntityURI(type=type_, id=id_)),
-                version=version,
-                created=parse_timestamp(source.get("created")),
-                updated=parse_timestamp(source.get("updated")),
-                attachments=attachment_entries(source.get("attachments")),
-                projection=projection_of(source.get("projection_status"), source.get("projection")),
-            )
-        return data
-
-    def __init__(self, **data: Any) -> None:
-        source = data.get("frontmatter")
-        super().__init__(**data)
-        object.__setattr__(self, "_source", source)
-
-    @classmethod
-    def from_document(cls, type_: str, doc: Document, **fields: Any) -> Entity:
-        """Transitional: the parsed file plus its type. Replaced by ``files.parse``."""
-        return cls(type=type_, frontmatter=doc.frontmatter, body=doc.body, **fields)
-
-    def to_document(self) -> Document:
-        """Transitional: this entity as the parse-shaped document the write side takes."""
-        return Document(frontmatter=self.frontmatter, body=self.body)
 
     @property
     def title(self) -> str | None:
@@ -211,22 +158,6 @@ class Entity(BaseModel):
     def ref(self) -> EntityURI:
         """This entity's ``(type, id)`` address, canonical per ADR 0032."""
         return EntityURI(type=self.type, id=self.id)
-
-    # --- transitional compatibility (deleted in entity-is-fields-and-meta 6.4) --------
-
-    @property
-    def uri(self) -> str | None:
-        return self.meta.uri if self.meta is not None else (str(self.ref) if self.id else None)
-
-    @property
-    def version(self) -> str | None:
-        return self.meta.version if self.meta is not None else None
-
-    @property
-    def frontmatter(self) -> dict[str, Any]:
-        if self._source is not None:
-            return self._source
-        return {**self.fields, **server_owned_frontmatter(self)}
 
 
 def server_owned_frontmatter(entity: Entity) -> dict[str, Any]:
@@ -258,7 +189,6 @@ __all__ = [
     "AttachmentEntry",
     "Entity",
     "Fields",
-    "Frontmatter",
     "Meta",
     "Projection",
     "attachment_entries",

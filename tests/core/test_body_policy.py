@@ -25,7 +25,7 @@ def _type(name: str = "t", **kw: object) -> EntityType:
 
 def _findings(schema: EntityType, body: str) -> list[str]:
     svc = ValidationService(schemas={schema.name: schema})
-    result = svc.validate_entity(Entity(type=schema.name, frontmatter={"title": "X"}, body=body))
+    result = svc.validate_entity(Entity(type=schema.name, fields={"title": "X"}, body=body))
     return [f.check for f in (*result.warnings, *result.errors)]
 
 
@@ -87,7 +87,7 @@ def test_a_projected_type_asserts_nothing_either_way(body: str) -> None:
 
 def test_the_finding_is_warn_by_default() -> None:
     svc = ValidationService(schemas={"t": _type(body="none")})
-    result = svc.validate_entity(Entity(type="t", frontmatter={"title": "X"}, body="Some prose."))
+    result = svc.validate_entity(Entity(type="t", fields={"title": "X"}, body="Some prose."))
     assert result.severity == "warn"
     assert [f.check for f in result.warnings] == ["body_policy"]
 
@@ -95,12 +95,12 @@ def test_the_finding_is_warn_by_default() -> None:
 def test_a_type_can_escalate_the_check_to_block() -> None:
     schema = _type(body="none", validation_overrides={"body_policy": "block"})
     svc = ValidationService(schemas={"t": schema})
-    result = svc.validate_entity(Entity(type="t", frontmatter={"title": "X"}, body="Some prose."))
+    result = svc.validate_entity(Entity(type="t", fields={"title": "X"}, body="Some prose."))
     assert result.severity == "block"
     assert [f.check for f in result.errors] == ["body_policy"]
 
 
 def test_the_reason_names_the_policy_so_a_report_is_actionable() -> None:
     svc = ValidationService(schemas={"t": _type(body="none")})
-    (finding,) = svc.validate_entity(Entity(type="t", frontmatter={"title": "X"}, body="Some prose.")).warnings
+    (finding,) = svc.validate_entity(Entity(type="t", fields={"title": "X"}, body="Some prose.")).warnings
     assert "none" in finding.reason

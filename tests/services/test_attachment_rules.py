@@ -23,6 +23,8 @@ from tests.conftest import build_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.core.entity import AttachmentEntry
+    from a2kay.core.uri import EntityURI
     from a2kay.services.entity_store import EntityStore
 
 PDF = b"%PDF-1.7\n\x00\x01binary"
@@ -39,6 +41,18 @@ def _stores(tmp_path: Path) -> tuple[VaultEntityStore, MemoryEntityStore]:
     return vault, memory
 
 
+def _entries(store: EntityStore, ref: EntityURI) -> list[AttachmentEntry]:
+    meta = store.get(ref).meta
+    assert meta is not None
+    return meta.attachments
+
+
+def _version(store: EntityStore, ref: EntityURI) -> str:
+    meta = store.get(ref).meta
+    assert meta is not None
+    return meta.version
+
+
 @pytest.fixture(params=["vault", "memory"])
 def store(request: pytest.FixtureRequest, tmp_path: Path) -> EntityStore:
     vault, memory = _stores(tmp_path)
@@ -52,7 +66,7 @@ def test_both_stores_record_the_same_entry(tmp_path: Path) -> None:
     from_memory = memory.attach(REF, data=PDF, name="deck.pdf", role="source")
 
     assert from_vault == from_memory
-    assert vault.get(REF).frontmatter["attachments"] == memory.get(REF).frontmatter["attachments"]
+    assert _entries(vault, REF) == _entries(memory, REF)
     assert vault.describe_attachment(REF, "deck.pdf") == memory.describe_attachment(REF, "deck.pdf")
 
 
@@ -60,9 +74,9 @@ def test_the_entry_carries_the_hash_of_the_stored_bytes(store: EntityStore) -> N
     entry = store.attach(REF, data=PDF, name="deck.pdf")
 
     assert entry.sha256 == hashlib.sha256(PDF).hexdigest()
-    recorded = store.get(REF).frontmatter["attachments"][0]
-    assert list(recorded) == ["name", "media_type", "size", "sha256", "role"]
-    assert recorded["sha256"] == entry.sha256
+    recorded = _entries(store, REF)[0]
+    assert list(recorded.model_dump()) == ["name", "media_type", "size", "sha256", "role"]
+    assert recorded.sha256 == entry.sha256
 
 
 def test_a_decomposed_name_is_stored_composed(store: EntityStore) -> None:
@@ -81,7 +95,7 @@ def test_a_case_twin_is_refused(store: EntityStore) -> None:
 
     assert refused.value.details["reason"] == "attachment_name_collision"
     assert store.read_attachment(REF, "Report.pdf").data == PDF
-    assert len(store.get(REF).frontmatter["attachments"]) == 1
+    assert len(_entries(store, REF)) == 1
 
 
 def test_binary_bytes_under_a_text_name_are_refused(store: EntityStore) -> None:
@@ -89,7 +103,7 @@ def test_binary_bytes_under_a_text_name_are_refused(store: EntityStore) -> None:
         store.attach(REF, data=b"a,b\n\x00\x01", name="data.csv")
 
     assert refused.value.details["reason"] == "attachment_binary_as_text"
-    assert "attachments" not in store.get(REF).frontmatter
+    assert _entries(store, REF) == []
 
 
 def test_a_disallowed_media_type_is_refused_by_both(store: EntityStore) -> None:
@@ -108,17 +122,17 @@ def test_a_traversal_name_is_refused_by_both(store: EntityStore) -> None:
 
 def test_attaching_identical_bytes_again_changes_nothing(store: EntityStore) -> None:
     store.attach(REF, data=PDF, name="deck.pdf")
-    before = store.get(REF).version
+    before = _version(store, REF)
 
     store.attach(REF, data=PDF, name="deck.pdf")
 
-    assert store.get(REF).version == before
+    assert _version(store, REF) == before
 
 
 def test_identical_bytes_are_not_rewritten_on_disk(tmp_path: Path) -> None:
     vault, _memory = _stores(tmp_path)
     vault.attach(REF, data=PDF, name="deck.pdf")
-    note = tmp_path / "vault" / str(vault.get(REF).path)
+    note = tmp_path / "vault" / vault.locate(REF)
     stored = note.parent / "attachments" / "deck.pdf"
     stamps = (note.stat().st_mtime_ns, stored.stat().st_mtime_ns)
 
@@ -131,7 +145,7 @@ def test_identical_bytes_are_not_rewritten_on_disk(tmp_path: Path) -> None:
 def test_an_entry_without_a_hash_still_downloads(tmp_path: Path) -> None:
     vault, _memory = _stores(tmp_path)
     vault.attach(REF, data=PDF, name="deck.pdf")
-    note = tmp_path / "vault" / str(vault.get(REF).path)
+    note = tmp_path / "vault" / vault.locate(REF)
     doc = frontmatter_io.read(note)
     old = [{k: v for k, v in e.items() if k != "sha256"} for e in doc.frontmatter["attachments"]]
     frontmatter_io.write(note, doc.with_frontmatter({**doc.frontmatter, "attachments": old}))

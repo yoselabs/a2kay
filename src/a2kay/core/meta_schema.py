@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any, cast
 from jsonschema import Draft202012Validator
 
 from a2kay.core import file_pattern as fp
+from a2kay.core.entity import SERVER_OWNED
 from a2kay.core.field_types import parse as parse_field_type
 from a2kay.core.field_types import type_token_error
 from a2kay.core.schema import CARDINALITY_TOKENS
@@ -206,10 +207,14 @@ def _reserved_field_reasons(raw: dict[str, Any]) -> list[str]:
     if not isinstance(fields, list):
         return []
     reasons: list[str] = []
+    inline = raw.get("storage") == "inline"
     for i, item in enumerate(fields):
         name = item.get("name") if isinstance(item, dict) else None
         if isinstance(name, str) and name in RESERVED_FIELD_NAMES:
             reasons.append(f"fields.{i}.name:'{name}' is a reserved name — it is the entity's body, not a frontmatter field")
+        # An inline item's `id` is the item's own; an entity's is the server's (D2).
+        elif isinstance(name, str) and name in SERVER_OWNED and not inline:
+            reasons.append(f"fields.{i}.name:'{name}' is written by the server, never as a field — a kind cannot declare it")
     return reasons
 
 

@@ -5,9 +5,6 @@ when_to_use: A delivery with lifecycle and decisions.
 shape: container
 body: expected
 fields:
-  - name: id
-    type: string
-    required: false
   - name: title
     type: string
     required: true

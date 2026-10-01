@@ -37,7 +37,7 @@ class _Resolver:
 
 def _validate(frontmatter: dict[str, object]) -> ValidationResult:
     svc = ValidationService(schemas={"person": _PERSON}, ref_resolver=_Resolver())
-    return svc.validate_entity(Entity(type="person", frontmatter={"title": "Robin Vale", **frontmatter}, body=""))
+    return svc.validate_entity(Entity(type="person", fields={"title": "Robin Vale", **frontmatter}, body=""))
 
 
 def _errors(result: ValidationResult, check: str) -> list[str]:

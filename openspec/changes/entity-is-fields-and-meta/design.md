@@ -137,6 +137,13 @@ and the file store drops it from the document on every write, so it leaves each 
 next time that file is written. The template stops writing it. The kay-vault cleanup that
 removes the rest in one write is a separate task (10.2), not a reader that accepts both.
 
+**Amended in implementation.** Five kernel kinds (`source`, `project`, `research`,
+`person`, `note`) declared an optional `id` field. With `id` server-owned no write could
+fill it, so the declarations are removed, and the meta-schema now refuses a field named
+for a server-owned key on any kind that is not an inline item kind (an inline item's `id`
+is the item's own). `Entity` forbids unknown keywords, so a caller still passing
+`frontmatter=` fails instead of building an entity with no fields.
+
 ### D3 — Who stamps `created`/`updated`
 
 The store, always. The composer stops stamping; the store sets `meta.created`/`updated`

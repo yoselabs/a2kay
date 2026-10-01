@@ -47,8 +47,9 @@ from any_markdown import Markdown
 from lean_wire import is_empty
 
 from a2kay.core.coerce import opt_str, str_seq
+from a2kay.core.entity import server_owned_frontmatter
 from a2kay.services.files.identity import type_of
-from a2kay.services.files.walk import iter_entities
+from a2kay.services.files.walk import iter_stored
 from a2kay.services.graph_edge_rules import emit_ref, wikilink_anchor
 from a2kay.services.graph_inline_index import InlineItem, emit_link, index_item_edges, inline_fields, inline_items
 from a2kay.services.graph_store import MENTION, REFERENCES, GraphReads, GraphStore, GraphWrites, Node
@@ -195,18 +196,21 @@ def index_vault(
     discovered: list[tuple[str, dict[str, Any], str, list[InlineItem], EntityType | None]] = []
     # Which entity each file is, and reading it totally, is the file storage's job
     # (ADR 0036): an unreadable file or one no kind places costs only itself.
-    for entity in iter_entities(vault, schemas, paths):
-        rel = cast("str", entity.path)
-        uri = cast("str", entity.uri)
+    for stored in iter_stored(vault, schemas, paths):
+        entity, rel = stored.entity, stored.rel
+        meta = entity.meta
+        if meta is None:  # a parsed entity always has meta; nothing unwritten is walked
+            continue
+        uri = meta.uri
         type_, id_ = entity.type, entity.id
-        title = entity.frontmatter.get("title")
-        # Project the frontmatter projection_status into the node row (attachment-
-        # projection D-2): the files-canonical status becomes the queryable queue
-        # column. Absent → NULL (not projecting).
-        projection_status = opt_str(entity.frontmatter.get("projection_status"))
-        legal_name, aliases = _identity_keys(entity.frontmatter)
+        fields = entity.fields
+        title = fields.get("title")
+        # The projection status is the queryable queue column (attachment-projection
+        # D-2). Absent → NULL (not projecting).
+        projection_status = meta.projection.status if meta.projection is not None else None
+        legal_name, aliases = _identity_keys(fields)
         schema = schemas.get(type_)
-        content_hash = entity.version
+        content_hash = meta.version
         # Content-hash short-circuit (perf + a DuckDB ART-index-corruption mitigation,
         # observed 2026-07-09 during the K→a2kay bulk migration): the owner-level
         # upsert_node does a full DELETE+INSERT cycle against node_prop for *every*
@@ -243,20 +247,20 @@ def index_vault(
                     projection_status=projection_status,
                     legal_name=legal_name,
                     aliases=aliases,
-                    props=_frontmatter_props(entity.frontmatter),
+                    props=_frontmatter_props({**fields, **server_owned_frontmatter(entity)}),
                     # What the file itself said, beside the resolved answers above. The
                     # path wins for both (ADR 0032, okf-type-rename); keeping the
                     # declared spelling is what lets `validate_vault` report the
                     # disagreement without re-parsing the file it just parsed.
-                    declared_id=_declared(entity.frontmatter.get("id")),
-                    declared_type=_declared(entity.frontmatter.get("type")),
+                    declared_id=stored.declared_id,
+                    declared_type=stored.declared_type,
                 ),
             )
             nodes_upserted += 1
             # A field's declared default (ADR 0038) is what the graph records when the
             # entity leaves the field out, so a kind default is queryable although it
             # was never authored. An authored value is already a property.
-            for name, value in _defaults(entity.frontmatter, schema):
+            for name, value in _defaults(fields, schema):
                 store.set_prop(uri, name, value)
         # Inline items (ADR 0038): only kinds with a `list[<inline kind>]` field own
         # derived nodes. Sweep the prior projection first (owner-scoped), so an edited or
@@ -269,7 +273,7 @@ def index_vault(
             # unchanged. See the pass 2 comment below.
             with store.transaction():
                 store.delete_derived_from(uri)
-                items = inline_items(uri, schema, entity.frontmatter)
+                items = inline_items(uri, schema, fields)
                 for item in items:
                     store.upsert_node(
                         Node(
@@ -282,7 +286,7 @@ def index_vault(
                             props=_frontmatter_props(dict(item.values)),
                         ),
                     )
-        discovered.append((uri, entity.frontmatter, entity.body, items, schema))
+        discovered.append((uri, fields, entity.body, items, schema))
 
     edges_upserted = 0
     for uri, fm, body, items, schema in discovered:

@@ -4,9 +4,6 @@ template: source.md
 when_to_use: A citation used as evidence.
 shape: leaf
 fields:
-  - name: id
-    type: string
-    required: false
   - name: title
     type: string
     required: true

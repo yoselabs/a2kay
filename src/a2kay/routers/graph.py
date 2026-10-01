@@ -344,11 +344,11 @@ class GraphRouter(verb.Router):
                 continue
             result = self._validation.validate_entity(entity)
             rows.extend(
-                SchemaFindingRow(type=entity.type, check=f.check, reason=f"{entity.uri}: {f.reason}", severity="warn")
+                SchemaFindingRow(type=entity.type, check=f.check, reason=f"{entity.ref}: {f.reason}", severity="warn")
                 for f in result.warnings
             )
             rows.extend(
-                SchemaFindingRow(type=entity.type, check=f.check, reason=f"{entity.uri}: {f.reason}", severity="block")
+                SchemaFindingRow(type=entity.type, check=f.check, reason=f"{entity.ref}: {f.reason}", severity="block")
                 for f in result.errors
             )
         summary = {"broken_ref": len(report.broken_refs)}

@@ -5,9 +5,6 @@ when_to_use: Investigating a question or comparing options.
 shape: container
 body: expected
 fields:
-  - name: id
-    type: string
-    required: false
   - name: title
     type: string
     required: true

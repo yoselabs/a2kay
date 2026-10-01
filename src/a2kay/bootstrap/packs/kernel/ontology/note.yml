@@ -4,9 +4,6 @@ template: note.md
 when_to_use: A standalone thought or reference.
 shape: leaf
 fields:
-  - name: id
-    type: string
-    required: false
   - name: title
     type: string
     required: true

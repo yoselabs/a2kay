@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core import attachments as att
-from a2kay.services.files.walk import iter_entities
+from a2kay.services.files.walk import iter_stored
 from a2kay.wire.models import AttachmentProblem
 
 if TYPE_CHECKING:
@@ -51,11 +51,11 @@ def _head(path: Path) -> bytes:
 def check(vault: Path, schemas: Mapping[str, EntityType]) -> Findings:
     """Walk every entity with attachments and compare each entry with its file."""
     found = Findings()
-    for entity in iter_entities(vault, schemas):
-        if entity.path is None or entity.uri is None:
-            continue
-        entries = [dict(e) for e in entity.frontmatter.get("attachments") or [] if isinstance(e, dict)]
-        folder = att.attachments_dir(vault / entity.path)
+    for stored in iter_stored(vault, schemas):
+        uri = str(stored.entity.ref)
+        meta = stored.entity.meta
+        entries: list[dict[str, Any]] = [e.model_dump() for e in meta.attachments] if meta is not None else []
+        folder = att.attachments_dir(vault / stored.rel)
         if not entries and not folder.is_dir():
             continue
         filled: list[dict[str, Any]] = []
@@ -69,14 +69,14 @@ def check(vault: Path, schemas: Mapping[str, EntityType]) -> Findings:
             else:
                 name = str(entry.get("name") or "")
                 rel = (folder / name).relative_to(vault).as_posix()
-                found.problems.append(AttachmentProblem(entity=entity.uri, name=name, path=rel, verdict=verdict))
+                found.problems.append(AttachmentProblem(entity=uri, name=name, path=rel, verdict=verdict))
         if backfill:
-            found.unhashed[entity.uri] = [_ordered(e) for e in filled]
+            found.unhashed[uri] = [_ordered(e) for e in filled]
         recorded = {str(e.get("name") or "") for e in entries}
         if folder.is_dir():
             for stray in sorted(p for p in folder.iterdir() if p.is_file() and p.name not in recorded):
                 rel = stray.relative_to(vault).as_posix()
-                found.problems.append(AttachmentProblem(entity=entity.uri, name=stray.name, path=rel, verdict="unrecorded"))
+                found.problems.append(AttachmentProblem(entity=uri, name=stray.name, path=rel, verdict="unrecorded"))
     return found
 
 

@@ -59,13 +59,13 @@ def test_the_same_recording_cannot_mint_a_second_entity(tmp_path: Path) -> None:
 
 def test_an_empty_transcript_is_reported(tmp_path: Path) -> None:
     _, validation, _v = _setup(tmp_path)
-    result = validation.validate_entity(Entity(type="call", frontmatter={"title": "Intro call"}, body=""))
+    result = validation.validate_entity(Entity(type="call", fields={"title": "Intro call"}, body=""))
     assert any(f.check == "body_policy" for f in (*result.warnings, *result.errors))
 
 
 def test_a_transcript_satisfies_the_policy(tmp_path: Path) -> None:
     _, validation, _v = _setup(tmp_path)
-    result = validation.validate_entity(Entity(type="call", frontmatter={"title": "Intro call"}, body=TRANSCRIPT))
+    result = validation.validate_entity(Entity(type="call", fields={"title": "Intro call"}, body=TRANSCRIPT))
     assert not [f for f in (*result.warnings, *result.errors) if f.check == "body_policy"]
 
 

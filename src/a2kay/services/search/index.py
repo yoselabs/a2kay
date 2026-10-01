@@ -18,10 +18,8 @@ from duckdb_sidecar import connect
 
 from a2kay.core.coerce import opt_str, str_seq
 from a2kay.core.typed_errors import SearchAssetMissingError
-from a2kay.core.uri import URIError
 from a2kay.services.asks import ASK_KIND
-from a2kay.services.files.identity import identify
-from a2kay.services.files.walk import iter_indexable, read_document
+from a2kay.services.files.walk import entity_of, iter_indexable, read_document
 from a2kay.services.graph_inline_index import inline_items
 from a2kay.services.search import embed
 from a2kay.services.search.chunk import chunk_markdown
@@ -153,13 +151,17 @@ class SearchStore:
         doc = read_document(vault, rel)
         if doc is None:
             return []
-        node_uri, type_ = _resolve_node(rel, doc.frontmatter, schemas)
-        if type_ in _UNSEARCHED_KINDS:
+        # Non-entity markdown is still searchable — its chunks carry no `node_uri`.
+        entity = entity_of(vault, rel, doc, schemas)
+        if entity is None:
+            return [(None, None, rel, c.line, c.text) for c in chunk_markdown(doc.body)]
+        if entity.type in _UNSEARCHED_KINDS:
             return []
-        rows = [(node_uri, type_, rel, c.line, c.text) for c in chunk_markdown(doc.body)]
-        if node_uri is not None:
-            schema = schemas.get(type_) if type_ else None
-            rows.extend(_frontmatter_chunk_rows(node_uri, type_, doc.frontmatter, schema, rel))
+        node_uri = str(entity.ref)
+        rows: list[tuple[str | None, str | None, str, int, str]] = [
+            (node_uri, entity.type, rel, c.line, c.text) for c in chunk_markdown(entity.body)
+        ]
+        rows.extend(_frontmatter_chunk_rows(node_uri, entity.type, entity.fields, schemas.get(entity.type), rel))
         return rows
 
     def _insert_rows(self, rows: list[tuple[str | None, str | None, str, int, str]], start_cid: int) -> None:
@@ -274,16 +276,3 @@ def _frontmatter_chunk_rows(
     if identity_text.strip():
         rows.append((node_uri, type_, rel, 1, identity_text))
     return rows
-
-
-def _resolve_node(rel: str, fm: dict[str, Any], schemas: dict[str, EntityType]) -> tuple[str | None, str | None]:
-    """Entity ``node_uri`` + type for a path, or ``(None, None)`` for non-entity content.
-
-    Non-entity markdown is still searchable — its chunks carry no ``node_uri`` — so this
-    asks the file storage's rule directly rather than reading the file as an entity.
-    """
-    try:
-        found = identify(rel, fm, schemas)
-    except URIError:
-        return None, None
-    return (None, None) if found is None else (str(found.uri), found.type)

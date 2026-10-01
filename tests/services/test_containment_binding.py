@@ -69,3 +69,26 @@ def test_a_leaf_companion_in_the_same_directory_is_not_the_parent(tmp_path: Path
         assert _containment(store, _CHILD) == [_PARENT]
         # The timeline is itself contained in the project, not in a sibling.
         assert _containment(store, "kay://entity/timeline/alpha") == [_PARENT]
+
+
+def test_the_parse_and_the_graph_name_the_same_parent(tmp_path: Path) -> None:
+    """Two derivations of one fact — the file parse reads the folder, the graph binds
+    after the walk — so they are pinned to agree, including when the container
+    appears after its child (entity-is-fields-and-meta D4)."""
+    from a2kay.core import frontmatter_io  # noqa: PLC0415
+    from a2kay.services.files.parse import parse  # noqa: PLC0415
+
+    child = "Projects/alpha/decisions/pick.md"
+    _write(tmp_path, child, "---\nid: pick\ntype: decision\n---\nDecided.\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _SCHEMAS, store, changed_only=True)
+        before = parse(tmp_path, child, frontmatter_io.read(tmp_path / child), _SCHEMAS)
+        assert before is not None
+        assert before.parent is None
+        assert _containment(store, _CHILD) == []
+
+        _write(tmp_path, "Projects/alpha/README.md", "---\nid: alpha\ntype: project\ntitle: Alpha\n---\nbody\n")
+        index_vault(tmp_path, _SCHEMAS, store, changed_only=True)
+        after = parse(tmp_path, child, frontmatter_io.read(tmp_path / child), _SCHEMAS)
+        assert after is not None
+        assert [str(after.parent)] == _containment(store, _CHILD) == [_PARENT]

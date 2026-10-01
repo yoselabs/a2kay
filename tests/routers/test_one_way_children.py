@@ -68,8 +68,8 @@ def _schemas() -> dict[str, EntityType]:
 def test_a_required_link_is_a_field() -> None:
     svc = ValidationService(schemas=_schemas())
 
-    missing = svc.validate_entity(Entity(type="person", frontmatter={"title": "Robin Vale"}))
-    present = svc.validate_entity(Entity(type="person", frontmatter={"title": "Robin Vale", "employer": "[[company/acme]]"}))
+    missing = svc.validate_entity(Entity(type="person", fields={"title": "Robin Vale"}))
+    present = svc.validate_entity(Entity(type="person", fields={"title": "Robin Vale", "employer": "[[company/acme]]"}))
 
     assert [f.check for f in missing.errors] == ["required_field"]
     assert [f for f in (*present.warnings, *present.errors) if f.check in {"required_field", "relation_as_field"}] == []

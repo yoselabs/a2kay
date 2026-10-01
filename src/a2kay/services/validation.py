@@ -26,12 +26,13 @@ from jsonschema import Draft202012Validator
 from ruamel.yaml import YAML
 
 from a2kay.core import frontmatter_io
-from a2kay.core.entity import SERVER_OWNED, Entity
+from a2kay.core.entity import Entity
 from a2kay.core.field_schema import field_schema, format_checker
 from a2kay.core.uri import URIError
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.vault_placement import infer_shape
 from a2kay.services.files.identity import type_of
+from a2kay.services.files.parse import unwritten
 from a2kay.services.files.walk import iter_indexable
 from a2kay.services.ontology_store import base_fields
 
@@ -374,7 +375,7 @@ def _check_undeclared_fields(schema: EntityType, frontmatter: dict[str, Any]) ->
     """
     # `base` is read here too, not only merged by the store: a schema built by hand
     # (a test, a register payload) has not been through `OntologyStore.load`.
-    known = {f.name for f in (*schema.fields, *base_fields())} | SERVER_OWNED | set(schema.children)
+    known = {f.name for f in (*schema.fields, *base_fields())} | set(schema.children)
     return [
         ("undeclared_field", f"{key}: {schema.name} declares no such field — put free-form data under `extra`")
         for key in frontmatter
@@ -648,7 +649,7 @@ class ValidationService:
         type_ = self._resolve_type(rel_path, doc.frontmatter)
         if type_ is None:
             return []
-        result = self.validate_entity(Entity.from_document(type_, doc))
+        result = self.validate_entity(unwritten(type_, doc))
         checks: list[str] = [e.check for e in result.errors]
         # GATE_BLOCK is empty: no check blocks at the gate that does not already
         # block at write time. Kept as the seam a future gate-only check would use.
@@ -673,7 +674,7 @@ class ValidationService:
     # --- validate_entity ---------------------------------------------------
 
     def validate_entity(self, entity: Entity) -> ValidationResult:
-        type_, frontmatter, body = entity.type, entity.frontmatter, entity.body
+        type_, frontmatter, body = entity.type, entity.fields, entity.body
         schema = self._schemas.get(type_)
         warnings: list[Finding] = []
         errors: list[Finding] = []
@@ -715,7 +716,7 @@ class ValidationService:
     # --- validate_refs -----------------------------------------------------
 
     def validate_refs(self, entity: Entity) -> list[BrokenRef]:
-        if entity.uri is None:
+        if not entity.id:
             msg = "validate_refs needs a written entity: a broken-ref finding names its source uri"
             raise ValueError(msg)
         if self._ref_resolver is None:
@@ -728,7 +729,7 @@ class ValidationService:
             reason: BrokenRefReason = "not_found"
             broken.append(
                 BrokenRef(
-                    source_uri=entity.uri,
+                    source_uri=str(entity.ref),
                     link_text=link_text,
                     position=position,
                     reason=reason,
@@ -752,9 +753,7 @@ class ValidationService:
         report = VaultReport()
         for entity in entities:
             result = self.validate_entity(entity)
-            fm = entity.frontmatter
-            id_ = str(fm.get("id", "?"))
-            uri_key = entity.uri or f"kay://entity/{entity.type}/{id_}"
+            uri_key = str(entity.ref) if entity.id else f"kay://entity/{entity.type}/?"
             if result.warnings or result.errors:
                 report.by_entity[uri_key] = list(result.warnings) + [Finding(check=e.check, reason=e.reason) for e in result.errors]
             for w in result.warnings:
@@ -763,7 +762,7 @@ class ValidationService:
                 report.summary[e.check] = report.summary.get(e.check, 0) + 1
 
         for entity in entities:
-            if entity.uri is None:
+            if not entity.id:
                 continue
             broken = self.validate_refs(entity)
             report.broken_refs.extend(broken)

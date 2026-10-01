@@ -80,9 +80,10 @@ def test_reading_a_file_gives_the_domain_entity(tmp_path: Path) -> None:
     (folder / "README.md").write_text("---\ntype: project\ntitle: Acme\n---\nhello\n")
     entity = read_entity(tmp_path, "Projects/085-acme/README.md", _SCHEMAS)
     assert entity is not None
-    assert (entity.type, entity.id, entity.uri, entity.path) == ("project", "85", "kay://entity/project/85", "Projects/085-acme/README.md")
+    assert entity.meta is not None
+    assert (entity.type, entity.id, entity.meta.uri) == ("project", "85", "kay://entity/project/85")
     assert (entity.title, entity.body) == ("Acme", "hello\n")
-    assert entity.version
+    assert entity.meta.version
 
 
 def test_an_unreadable_file_is_skipped_not_raised(tmp_path: Path) -> None:

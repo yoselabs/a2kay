@@ -25,7 +25,7 @@ def _project_schema_dict() -> dict:
         "name": "project",
         "file_pattern": "Projects/{id}-{slug}/README.md",
         "when_to_use": "Track a delivery with a lifecycle and decisions.",
-        "fields": [{"name": "id", "type": "string", "required": True}],
+        "fields": [{"name": "code", "type": "string", "required": True}],
         "children": {"timeline": "1"},
         "on_create_emit": ["timeline"],
     }
@@ -91,7 +91,7 @@ def _kind_with_statements_field() -> dict:
         "name": "company",
         "file_pattern": "Companies/{id}-{slug}/README.md",
         "when_to_use": "Track an organization.",
-        "fields": [{"name": "id", "type": "string", "required": True}, {"name": "statements", "type": "string"}],
+        "fields": [{"name": "code", "type": "string", "required": True}, {"name": "statements", "type": "string"}],
     }
 
 
@@ -125,7 +125,7 @@ def test_register_syncs_with_validation_service(tmp_path: Path) -> None:
     router, _store, validation = _build(tmp_path)
     asyncio.run(router.register(definition=_project_schema_dict()))
     # validate against the kind we just registered
-    result = validation.validate_entity(Entity(type="project", frontmatter={"id": "p1"}, body=""))
+    result = validation.validate_entity(Entity(type="project", id="p1", fields={"code": "p1"}, body=""))
     assert result.is_ok or result.severity == "warn"
     assert validation.schema_for("project") is not None
 
@@ -179,7 +179,7 @@ def test_validate_type_returns_severity(tmp_path: Path) -> None:
     router, _store, _v = _build(tmp_path)
     asyncio.run(router.register(definition=_project_schema_dict()))
     out = asyncio.run(
-        router.validate_type(type_="project", frontmatter={"id": ["p1"]}, body=""),
+        router.validate_type(type_="project", frontmatter={"code": ["p1"]}, body=""),
     )
     assert out.severity == "warn"
     assert any(w.check == "type_coerce" for w in out.warnings)

@@ -36,10 +36,10 @@ Every step ends with `make check` green. Tests first in each group.
 
 ## 6. Readers move off `frontmatter`
 
-- [ ] 6.1 `validation.validate_entity` reads `entity.fields`; the gate parses through `files.parse`; validation tests green
-- [ ] 6.2 `graph_indexer`: title and identity keys from fields; `projection_status` column from `meta.projection`; props from fields plus `created`/`updated`; declared id/type from the file storage's parse facts; `contained_in` keeps its post-walk binding (D4), with a test that it equals `entity.parent` on the fixture vault and when a container is created after its child
-- [ ] 6.3 `search/index.py`, `migration/provenance.py`, `link_names.py`, `discovery.py`, `services/asks.py`, `feedback_store.py`, `files/verify.py` off `frontmatter`
-- [ ] 6.4 Delete the compatibility properties on `Entity` (`path`, `uri`, `version`, `frontmatter`); `make check` green proves nothing reads them
+- [x] 6.1 `validation.validate_entity` reads `entity.fields`; the gate parses through `files.parse`; validation tests green
+- [x] 6.2 `graph_indexer`: title and identity keys from fields; `projection_status` column from `meta.projection`; props from fields plus `created`/`updated`; declared id/type from the file storage's parse facts; `contained_in` keeps its post-walk binding (D4), with a test that it equals `entity.parent` on the fixture vault and when a container is created after its child
+- [x] 6.3 `search/index.py`, `migration/provenance.py`, `link_names.py`, `discovery.py`, `services/asks.py`, `feedback_store.py`, `files/verify.py` off `frontmatter`
+- [x] 6.4 Delete the compatibility properties on `Entity` (`path`, `uri`, `version`, `frontmatter`); `make check` green proves nothing reads them
 
 ## 7. Out-of-band edits
 

@@ -9,9 +9,13 @@ my file not indexed?" stays answerable. Anything else is a bug and is left to su
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from lean_wire import is_empty
+
 from a2kay.core import frontmatter_io, vault_paths
+from a2kay.core.entity import Entity  # noqa: TC001 — a dataclass field type
 from a2kay.services.files.parse import parse
 
 if TYPE_CHECKING:
@@ -19,7 +23,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.core.document import Document
-    from a2kay.core.entity import Entity
     from a2kay.core.schema import EntityType
     from a2kay.core.uri import EntityURI
 
@@ -97,13 +100,47 @@ def unplaced(vault: Path, schemas: Mapping[str, EntityType], placed: Collection[
     return out
 
 
-def iter_entities(vault: Path, schemas: Mapping[str, EntityType], paths: Collection[str] | None = None) -> Iterator[Entity]:
-    """Every entity the vault holds (or only those at ``paths``), skipping what is not one."""
+@dataclass(frozen=True)
+class StoredEntity:
+    """An entity together with what only its file can say: where it is and what it declared.
+
+    For the walkers that are themselves part of the file storage's reach — the graph
+    index records the path and the declared ``type``/``id`` beside the resolved ones,
+    so ``validate_vault`` can report a disagreement without re-parsing the file.
+    """
+
+    rel: str
+    entity: Entity
+    declared_type: str | None
+    declared_id: str | None
+
+
+def _declared(value: object) -> str | None:
+    return None if is_empty(value) else str(value)
+
+
+def iter_stored(vault: Path, schemas: Mapping[str, EntityType], paths: Collection[str] | None = None) -> Iterator[StoredEntity]:
+    """Every entity the vault holds (or only those at ``paths``), with its file facts."""
     containers: dict[str, EntityURI | None] = {}
     for path in iter_indexable(vault, paths):
-        entity = read_entity(vault, str(path.relative_to(vault)), schemas, containers)
+        rel = path.relative_to(vault).as_posix()
+        doc = read_document(vault, rel)
+        if doc is None:
+            continue
+        entity = entity_of(vault, rel, doc, schemas, containers)
         if entity is not None:
-            yield entity
+            yield StoredEntity(
+                rel=rel,
+                entity=entity,
+                declared_type=_declared(doc.frontmatter.get("type")),
+                declared_id=_declared(doc.frontmatter.get("id")),
+            )
 
 
-__all__ = ["entity_of", "iter_entities", "iter_indexable", "read_document", "read_entity"]
+def iter_entities(vault: Path, schemas: Mapping[str, EntityType], paths: Collection[str] | None = None) -> Iterator[Entity]:
+    """Every entity the vault holds (or only those at ``paths``), skipping what is not one."""
+    for stored in iter_stored(vault, schemas, paths):
+        yield stored.entity
+
+
+__all__ = ["StoredEntity", "entity_of", "iter_entities", "iter_indexable", "iter_stored", "read_document", "read_entity"]

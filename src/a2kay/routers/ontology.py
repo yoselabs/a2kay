@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Annotated, Any
 from pydantic import Field
 
 from a2kay.core import constitution
-from a2kay.core.entity import Entity
+from a2kay.core.entity import SERVER_OWNED, Entity
 from a2kay.core.meta_schema import validate_type_definition
 
 # Runtime, not TYPE_CHECKING: `EntityType.model_validate` IS the reader for a type
@@ -226,7 +226,9 @@ class OntologyRouter(verb.Router):
         self, *, type_: Annotated[str, Field(alias="type")], frontmatter: dict[str, Any], body: str = ""
     ) -> TypeValidation:
         """Validate a frontmatter+body pair against the type's schema (no write)."""
-        result = self._validation.validate_entity(Entity(type=type_, frontmatter=frontmatter, body=body))
+        result = self._validation.validate_entity(
+            Entity(type=type_, fields={k: v for k, v in frontmatter.items() if k not in SERVER_OWNED}, body=body)
+        )
         return TypeValidation(
             severity=result.severity,
             warnings=[CheckEntry(check=w.check, reason=w.reason) for w in result.warnings],

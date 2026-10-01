@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.entity import Entity
 from a2kay.core.typed_errors import ValidationError
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
@@ -68,13 +67,21 @@ def test_the_inherited_field_is_not_written_into_the_kind(tmp_path: Path) -> Non
     assert "extra" not in (v.layout.ontology_dir / "note.yml").read_text(encoding="utf-8")
 
 
-def test_a_server_owned_key_is_not_reported(tmp_path: Path) -> None:
+def test_a_server_owned_key_never_reaches_the_check(tmp_path: Path) -> None:
+    """The file carries `type`, `id`, `created`, `updated`; the parse lifts them out of the
+    fields, so the check has nothing to exempt (entity-is-fields-and-meta D2)."""
+    from a2kay.core import frontmatter_io  # noqa: PLC0415
+    from a2kay.services.files.parse import parse  # noqa: PLC0415
+
     v = build_vault(tmp_path, pack="kernel")
     svc = ValidationService(schemas=v.ontology)
+    note = v.layout.vault_root / "Notes" / "x.md"
+    note.parent.mkdir(parents=True, exist_ok=True)
+    note.write_text("---\ntype: note\nid: x\ntitle: X\ncreated: '2026-10-01'\nupdated: '2026-10-01'\n---\n")
+    entity = parse(v.layout.vault_root, "Notes/x.md", frontmatter_io.read(note), v.ontology.schemas)
+    assert entity is not None
 
-    result = svc.validate_entity(
-        Entity(type="note", frontmatter={"type": "note", "id": "x", "title": "X", "created": "2026-10-01", "updated": "2026-10-01"})
-    )
+    result = svc.validate_entity(entity)
 
     assert [f for f in (*result.warnings, *result.errors) if f.check == "undeclared_field"] == []
 

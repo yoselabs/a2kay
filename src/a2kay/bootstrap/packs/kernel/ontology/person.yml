@@ -4,9 +4,6 @@ template: person.md
 when_to_use: A person you collaborate with.
 shape: container
 fields:
-  - name: id
-    type: string
-    required: false
   - name: title
     type: string
     required: true
