@@ -343,6 +343,10 @@ source = ["src/a2kay"]
 # sys.monitoring tracer, which — unlike the C tracer — does not break duckdb's
 # lazy C-extension import (`_duckdb._sqltypes`).
 branch = false
+# `make test` runs the suite across cores (pytest-xdist): each worker is a subprocess,
+# measured through coverage's own subprocess patch and combined after the run.
+parallel = true
+patch = ["subprocess"]
 
 [tool.coverage.report]
 exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "raise NotImplementedError"]
