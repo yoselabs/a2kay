@@ -7,7 +7,7 @@ times, because 75% of the manifest was the type menu: `ontology` (3675) plus
 Two fixes, one principle — the L0 menu answers *which kind, and where does it live*:
 
 * a type's location rides on its own line instead of a parallel array keyed by name;
-* `shape` / `required_relations` / `composition` are write-time structure, so they move
+* `shape` / `composition` are write-time structure, so they move
   to L1 beside the verb that already owns write-time detail (`ontology.describe`).
 
 The budget assertions live here too, including the share one: a bare total records only
@@ -81,7 +81,6 @@ def test_l1_is_a_strict_superset(tmp_path: Path) -> None:
     for line in out.ontology:
         assert line.structure is not None
         assert line.structure.shape in ("leaf", "container")
-        assert line.structure.required_relations is not None
         assert line.structure.composition is not None
         assert line.location  # and it keeps the new field too
 

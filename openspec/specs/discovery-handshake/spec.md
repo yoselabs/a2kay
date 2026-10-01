@@ -223,8 +223,10 @@ This is a prescriptive routing aid — it tells the agent *when* to reach for a 
 *where* it goes — and deliberately does not carry per-type field/schema detail (that
 stays behind `ontology.describe`).
 
-Structural write-time detail — a type's `shape`, its `required_relations` count, and its
-`composition` cardinalities — SHALL be omitted at L0 and returned at L1 (`detail=True`).
+Structural write-time detail — a type's `shape` and its `composition` cardinalities (read
+from the type's `children:`) — SHALL be omitted at L0 and returned at L1 (`detail=True`).
+The L1 structure SHALL NOT carry a `required_relations` count; the old key is replaced by
+`children:`, whose minimums `composition` already shows.
 Choosing a kind needs the trigger; shaping the entity needs the structure, and that is a
 later step with its own verb.
 
@@ -241,7 +243,7 @@ type sees it here.
 #### Scenario: structural detail is L1-only
 
 - **WHEN** `intro` is invoked without `detail`
-- **THEN** no type entry carries `shape`, `required_relations`, or `composition`
+- **THEN** no type entry carries `shape` or `composition`
 - **WHEN** `intro` is invoked with `detail=True`
 - **THEN** every type entry carries them
 

@@ -95,10 +95,7 @@ def test_update_child_to_flat_pattern_blocks_when_card_n(tmp_path: Path) -> None
                 "name": "album",
                 "file_pattern": "Albums/{id}/README.md",
                 "when_to_use": "x",
-                "allowed_relations": [
-                    {"name": "photo", "type": "photo", "cardinality": "0..n"},
-                    {"name": "clip", "type": "clip", "cardinality": "0..n"},
-                ],
+                "children": {"photo": "0..n", "clip": "0..n"},
             }
         )
     )
@@ -118,7 +115,7 @@ def test_register_parent_before_child_is_allowed_and_warns(tmp_path: Path) -> No
                 "name": "box",
                 "file_pattern": "Boxes/{id}/README.md",
                 "when_to_use": "x",
-                "allowed_relations": [{"name": "ghost", "type": "ghost", "cardinality": "0..n"}],
+                "children": {"ghost": "0..n"},
             }
         )
     )

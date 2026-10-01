@@ -20,32 +20,13 @@ fields:
   - name: statements
     type: list[statement]
     required: false
-required_relations:
-  - name: timeline
-    type: timeline
-    cardinality: "1"
-allowed_relations:
-  - name: decision
-    type: decision
-    cardinality: 0..n
-  - name: artifact
-    type: artifact
-    cardinality: 0..n
-  - name: scoping_doc
-    type: scoping_doc
-    cardinality: 0..n
-  - name: signal
-    type: signal
-    cardinality: 0..n
-  - name: purchase_list
-    type: purchase_list
-    cardinality: 0..n
-  - name: stage
-    type: stage
-    cardinality: 0..n
-  - name: register
-    type: register
-    cardinality: 0..n
-  - name: journal
-    type: journal
-    cardinality: 0..n
+children:
+  timeline: "1"
+  decision: 0..n
+  artifact: 0..n
+  scoping_doc: 0..n
+  signal: 0..n
+  purchase_list: 0..n
+  stage: 0..n
+  register: 0..n
+  journal: 0..n

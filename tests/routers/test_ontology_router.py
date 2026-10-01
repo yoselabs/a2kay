@@ -26,7 +26,7 @@ def _project_schema_dict() -> dict:
         "file_pattern": "Projects/{id}-{slug}/README.md",
         "when_to_use": "Track a delivery with a lifecycle and decisions.",
         "fields": [{"name": "id", "type": "string", "required": True}],
-        "required_relations": [{"name": "timeline", "type": "timeline", "cardinality": "1"}],
+        "children": {"timeline": "1"},
         "on_create_emit": ["timeline"],
     }
 

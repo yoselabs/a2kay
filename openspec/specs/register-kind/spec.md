@@ -4,12 +4,13 @@
 The `register` container and its `register_item` leaf — the shape for a vault's running lists. A register declares its item semantics as a convention rather than an enforced enum, so a new kind of register needs no schema change.
 
 ## Requirements
+
 ### Requirement: register container and register_item leaf types
 
 The system SHALL register two kernel types: `register` (`shape: container`,
 `file_pattern="{parent_path}/registers/{slug}/README.md"`) and `register_item`
 (`shape: leaf`, `file_pattern="{parent_path}/{n:04}-{slug}.md"`, `supports_statements: true`).
-A `register` SHALL declare `register_item` in its `allowed_relations` (cardinality `0..n`).
+A `register` SHALL declare `register_item` in its `children:` (`register_item: "0..n"`).
 Valid parents of a `register` are derived from the parents whose composition includes
 `register` (`project`, `research`, `stage`). `register_item` ids are per-register sequential
 ordinals (`{n:04}`) that are never reused, reusing the same id-authority path as the
@@ -47,4 +48,3 @@ matches, then reaching their contained items.
 - **GIVEN** a register with `status_vocab: [open, validated, killed]`
 - **WHEN** a `register_item` is created with `status: "parked"`
 - **THEN** it validates clean (no enum enforcement); a later lint MAY flag the out-of-vocab status
-

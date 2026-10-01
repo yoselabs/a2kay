@@ -95,6 +95,11 @@ META_SCHEMA: dict[str, Any] = {
             },
         },
         "fields": {"type": "array", "items": {"$ref": "#/$defs/field"}},
+        # What this kind contains: child kind → cardinality (strict-kind-fields). A child
+        # is a file in this entity's folder; anything else this kind points at is a link
+        # field.
+        "children": {"type": "object", "additionalProperties": {"enum": sorted(CARDINALITY_TOKENS)}},
+        # Replaced by `children` and link fields; still read, reported by REPLACED_KEYS.
         "required_relations": {"type": "array", "items": _relation_item},
         "allowed_relations": {"type": "array", "items": _relation_item},
     },
@@ -134,6 +139,8 @@ def validate_type_definition(raw: dict[str, Any]) -> list[str]:
 REPLACED_KEYS: dict[str, str] = {
     "supports_statements": "declare a field `statements` of type `list[statement]`",
     "default_strength": "declare a `strength` field with a `default`",
+    "required_relations": 'list contained kinds under `children:` (`timeline: "1"`); declare any other target as a link field',
+    "allowed_relations": "list contained kinds under `children:` (`decision: 0..n`); declare any other target as a link field",
 }
 
 

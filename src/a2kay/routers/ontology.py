@@ -21,7 +21,7 @@ from a2kay.core.meta_schema import validate_type_definition
 
 # Runtime, not TYPE_CHECKING: `EntityType.model_validate` IS the reader for a type
 # definition, so the model is used here, not only named in an annotation.
-from a2kay.core.schema import EntityType
+from a2kay.core.schema import EntityType, format_cardinality
 from a2kay.core.typed_errors import ValidationError
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
@@ -31,7 +31,6 @@ from a2kay.wire.models import (
     CheckEntry,
     DeletedType,
     FieldDescription,
-    RelationDescription,
     TypeDescription,
     TypeSummary,
     TypeValidation,
@@ -67,8 +66,7 @@ def _describe(schema: EntityType) -> TypeDescription:
             )
             for f in schema.fields
         ],
-        required_relations=[RelationDescription(name=r.name, type=r.type_, cardinality=r.cardinality) for r in schema.required_relations],
-        allowed_relations=[RelationDescription(name=r.name, type=r.type_, cardinality=r.cardinality) for r in schema.allowed_relations],
+        children={kind: format_cardinality(mn, mx) for kind, (mn, mx, _name) in schema.composition().items()},
         on_create_emit=list(schema.on_create_emit),
         cardinality_per_instance=schema.cardinality_per_instance,
         validation_overrides={str(k): str(v) for k, v in schema.validation_overrides.items()},

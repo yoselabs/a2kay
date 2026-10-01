@@ -265,6 +265,11 @@ class EntityType(_Spec):
     #: effective value from :attr:`body_policy`, never from this field.
     body: BodyPolicy | None = None
     fields: tuple[FieldSpec, ...] = ()
+    # What this kind contains: child kind → cardinality token (strict-kind-fields). A
+    # child is a file in this entity's folder (one-way-to-store-children).
+    children: dict[str, str] = Field(default_factory=dict)
+    # The old spelling of composition and links, replaced by `children` and link fields.
+    # Still read, so a vault's own older definitions keep working; reported on load.
     required_relations: tuple[RelationSpec, ...] = ()
     allowed_relations: tuple[RelationSpec, ...] = ()
     on_create_emit: tuple[str, ...] = ()
@@ -335,7 +340,7 @@ class EntityType(_Spec):
         field can match, it just names no specific child type. When a name appears
         in both, the required (more specific) entry wins, mirroring ``composition``.
         """
-        out: dict[str, RelationSpec] = {}
+        out: dict[str, RelationSpec] = {kind: RelationSpec(name=kind, type_=kind, cardinality=card) for kind, card in self.children.items()}
         for rel in (*self.allowed_relations, *self.required_relations):
             out[rel.name] = rel
         return out
@@ -358,7 +363,7 @@ class EntityType(_Spec):
     def composition(self) -> dict[str, ChildCardinality]:
         """Canonical parent→child structure: ``{child_type: (min, max, relation_name)}``.
 
-        Derived from ``required_relations`` + ``allowed_relations`` (ADR 0027,
+        Derived from ``children`` (and the older ``required_relations`` + ``allowed_relations``) (ADR 0027,
         design D-1). This is the single source read by foldering, referential
         validation, auto-emit, and ``intro``. Relations with no ``type_`` (the
         "any type" wildcard) are not composition — they name no child type — and
@@ -366,6 +371,9 @@ class EntityType(_Spec):
         relations, the required (more specific) entry wins.
         """
         out: dict[str, ChildCardinality] = {}
+        for kind, card in self.children.items():
+            mn, mx = parse_cardinality(card)
+            out[kind] = (mn, mx, kind)
         for rel in (*self.allowed_relations, *self.required_relations):
             if rel.type_ is None:
                 continue

@@ -22,13 +22,9 @@ fields:
   - name: statements
     type: list[statement]
     required: false
-allowed_relations:
   - name: profile
-    type: profile
-    cardinality: 0..1
-  - name: timeline
-    type: timeline
-    cardinality: 0..1
-  - name: artifact
-    type: artifact
-    cardinality: 0..n
+    type: link[profile]
+    required: false
+children:
+  timeline: 0..1
+  artifact: 0..n

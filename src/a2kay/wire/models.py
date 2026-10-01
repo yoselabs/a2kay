@@ -36,12 +36,6 @@ class FieldDescription(BaseModel):
     default: str | int | bool | None = None
 
 
-class RelationDescription(BaseModel):
-    name: str
-    type: str | None = None
-    cardinality: str = "0..n"
-
-
 class TypeSummary(BaseModel):
     """One row of `ontology.list` — the menu an agent reads before asking for a type.
 
@@ -66,8 +60,8 @@ class TypeDescription(BaseModel):
     shape: str
     template: str | None = None
     fields: list[FieldDescription] = []
-    required_relations: list[RelationDescription] = []
-    allowed_relations: list[RelationDescription] = []
+    # What this kind contains: child kind → cardinality token ("1", "0..n", ...).
+    children: dict[str, str] = {}
     on_create_emit: list[str] = []
     cardinality_per_instance: int | None = None
     validation_overrides: dict[str, str] = {}
@@ -540,7 +534,6 @@ class TypeStructure(BaseModel):
     # Effective file shape ("leaf" | "container"), so an agent learns which types are
     # per-node folders.
     shape: str = "container"
-    required_relations: int = 0
     # Parent→child composition: child type → cardinality token ("1", "0..n", ...).
     # Empty for leaf types. Lets an agent read a type's child structure (ADR 0027).
     composition: dict[str, str] = {}
@@ -712,7 +705,6 @@ __all__ = [
     "RecentEntity",
     "ReconcileResult",
     "ReindexResult",
-    "RelationDescription",
     "ResourceLink",
     "SearchHit",
     "SearchMode",

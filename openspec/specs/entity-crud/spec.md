@@ -66,12 +66,12 @@ The system SHALL, on `entity.update(type, id, version, frontmatter?, body?, forc
 
 ### Requirement: Delete refuses if required-relation incoming
 
-The system SHALL, on `entity.delete(type, id, version?, force?)`, check whether other entities reference this entity via `required_relations`. If any do, the call fails with reason `referenced_required` unless the caller passes `force=true`, which proceeds with deletion and surfaces all dangling references as warnings on next `graph.validate_vault`. When `version` is supplied it is enforced per the optimistic-concurrency capability before deletion.
+The system SHALL, on `entity.delete(type, id, version?, force?)`, check whether the entity still contains children — entities that link to it and whose kind is listed in its kind's `children:`. If any do, the call fails with reason `referenced_required` unless the caller passes `force=true`, which proceeds with deletion and surfaces all dangling references as warnings on next `graph.validate_vault`. When `version` is supplied it is enforced per the optimistic-concurrency capability before deletion.
 
 #### Scenario: Delete blocked by required relation
 
 - **GIVEN** a project P136 exists
-- **AND** an ADR has frontmatter `project: P136` (required relation per ADR schema)
+- **AND** an ADR has frontmatter `project: P136` and is a child of P136 (its kind is listed in the project's `children:`)
 - **WHEN** `entity.delete(type="project", id="P136")` is called without `force`
 - **THEN** the call fails with reason `referenced_required` listing the ADR
 

@@ -23,7 +23,5 @@ fields:
   - name: legal_name
     type: string
     required: false
-allowed_relations:
-  - name: register_item
-    type: register_item
-    cardinality: 0..n
+children:
+  register_item: 0..n

@@ -25,10 +25,6 @@ fields:
   - name: statements
     type: list[statement]
     required: false
-allowed_relations:
-  - name: timeline
-    type: timeline
-    cardinality: 0..1
-  - name: artifact
-    type: artifact
-    cardinality: 0..n
+children:
+  timeline: 0..1
+  artifact: 0..n

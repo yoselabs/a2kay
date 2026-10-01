@@ -8,14 +8,13 @@ The foundational types a vault has before anyone registers anything — project,
 ### Requirement: Project type requires Timeline
 
 The system SHALL register the kernel `project` type with:
-`file_pattern="Projects/{slug}/README.md"`, an **optional** `id` field (not required),
-`required_relations=[{name: "timeline", type: "timeline", cardinality: "1"}]`, and
-`allowed_relations=[{name: "decision", type: "decision", cardinality: "0..n"}, {name: "artifact", type: "artifact", cardinality: "0..n"}]`.
+`file_pattern="Projects/{slug}/README.md"`, an **optional** `id` field (not required), and
+`children: {timeline: "1", decision: "0..n", artifact: "0..n"}`.
 The kernel `project` type SHALL NOT reference `scoping_doc` (a `k`-pack kind) and SHALL
 NOT require an `id` prefix in its path. The `k` pack overrides `project` to restore
 `file_pattern="Projects/{id}-{slug}/README.md"`, required `id`, and the `scoping_doc`
-allowed relation. The `project` type SHALL NOT declare `on_create_emit`; auto-emit of the
-required card-1 `timeline` companion is derived from composition.
+child (`scoping_doc: "0..n"`). The `project` type SHALL NOT declare `on_create_emit`; auto-emit of
+the `timeline` child at cardinality `"1"` is derived from composition.
 
 #### Scenario: Kernel Project needs no id
 
@@ -31,13 +30,12 @@ required card-1 `timeline` companion is derived from composition.
 ### Requirement: Research type structurally matches Project
 
 The system SHALL register the kernel `research` type with:
-`file_pattern="Researches/{slug}/README.md"`, an **optional** `id` field,
-`required_relations=[{name: "timeline", type: "timeline", cardinality: "1"}]`, and
-`allowed_relations=[{name: "decision", ...}, {name: "artifact", ...}]` (no `scoping_doc`).
+`file_pattern="Researches/{slug}/README.md"`, an **optional** `id` field, and
+`children: {timeline: "1", decision: "0..n", artifact: "0..n"}` (no `scoping_doc`).
 The `k` pack overrides `research` to restore `file_pattern="Researches/{id}-{slug}/readme.md"`
 (lower-case `readme.md`, Robin's convention), required `id`, and the `scoping_doc`
-allowed relation. The `research` type SHALL NOT declare `on_create_emit`; the card-1
-`timeline` companion is derived from composition.
+child (`scoping_doc: "0..n"`). The `research` type SHALL NOT declare `on_create_emit`; the
+`timeline` child at cardinality `"1"` is derived from composition.
 
 #### Scenario: Kernel Research needs no id and uses README casing
 
@@ -112,9 +110,9 @@ The system SHALL ship 10 foundational entity types with the a2kay package, packa
 ### Requirement: Timeline, Artifact, ScopingDoc patterns
 
 The system SHALL register:
-- `timeline` with `file_pattern="{parent_path}/timeline.md"`. `timeline` SHALL NOT declare `cardinality_per_instance_per_parent` or a child-side parent relation; the "one timeline per parent" constraint is expressed by each parent's required card-1 `timeline` composition and enforced by the child-create referential check.
+- `timeline` with `file_pattern="{parent_path}/timeline.md"`. `timeline` SHALL NOT declare `cardinality_per_instance_per_parent` or a child-side parent link; the "one timeline per parent" constraint is expressed by each parent's `children:` entry `timeline: "1"` and enforced by the child-create referential check.
 - `artifact` with `file_pattern="{parent_path}/artifacts/{slug}.md"`, declaring `projection: {source_role: source}`. Its markdown body is projected asynchronously from a source attachment (attachment-projection); it does NOT carry a `conversion` frontmatter block.
-- `scoping_doc` with `file_pattern="{parent_path}/scoping/{slug}.md"`. `scoping_doc` SHALL NOT declare a child-side required parent relation; its valid parents (`project`, `research`) are derived from composition.
+- `scoping_doc` with `file_pattern="{parent_path}/scoping/{slug}.md"`. `scoping_doc` SHALL NOT declare a child-side required parent link; its valid parents (`project`, `research`) are derived from composition.
 
 #### Scenario: Timeline cardinality enforced per project
 
@@ -130,7 +128,7 @@ The system SHALL register:
 
 ### Requirement: Project and Research allow Signal and PurchaseList children
 
-The kernel `project` and `research` types SHALL each gain `allowed_relations` entries `{name: "signal", type: "signal", cardinality: "0..n"}` and `{name: "purchase_list", type: "purchase_list", cardinality: "0..n"}`, in addition to their existing `decision` and `artifact` relations. The `k` pack's overriding `project.yml`/`research.yml` (which fully replace the kernel files for the `{id}-{slug}` numbering convention) SHALL carry the same two additions, so vaults running the `k` pack gain the relations too — a same-named ontology file in a derived pack replaces the base pack's file wholesale rather than merging, so the kernel-only addition would not otherwise propagate.
+The kernel `project` and `research` types SHALL each gain `children:` entries `signal: "0..n"` and `purchase_list: "0..n"`, in addition to their existing `decision` and `artifact` children. The `k` pack's overriding `project.yml`/`research.yml` (which fully replace the kernel files for the `{id}-{slug}` numbering convention) SHALL carry the same two additions, so vaults running the `k` pack gain the children too — a same-named ontology file in a derived pack replaces the base pack's file wholesale rather than merging, so the kernel-only addition would not otherwise propagate.
 
 #### Scenario: Kernel research accepts a signal child
 
@@ -201,7 +199,7 @@ body means a stub.
 `attributed_to` and can be cited as `evidence` by an entity that reads it.
 
 A `call` SHALL refer to projects, people and companies through plain reference fields,
-never through `allowed_relations`. A declared relation is composition — it would assert
+never through `children:`. A `children:` entry is composition — it would assert
 that the referenced entity is a *child* of the call — whereas a call refers to a subject
 it does not contain.
 

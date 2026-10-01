@@ -159,7 +159,7 @@ def ontology_section(ontology: OntologyStore, *, detail: bool = False) -> list[T
 
     Tiered (lean-l0-ontology D1). L0 carries name + trigger + location — the whole of
     what choosing a kind needs. L1 adds the write-time structure (`shape`,
-    `required_relations`, `composition`), which otherwise belongs to
+    `composition`), which otherwise belongs to
     `ontology.describe` at the moment an entity is actually being shaped.
 
     This split, plus folding `where_to_look`'s location onto the line, took the menu
@@ -172,7 +172,6 @@ def ontology_section(ontology: OntologyStore, *, detail: bool = False) -> list[T
         if detail:
             line.structure = TypeStructure(
                 shape=s.effective_shape(),
-                required_relations=len(s.required_relations),
                 composition={child: format_cardinality(mn, mx) for child, (mn, mx, _rel) in s.composition().items()},
             )
         lines.append(line)
