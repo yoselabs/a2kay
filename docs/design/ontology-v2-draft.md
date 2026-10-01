@@ -29,7 +29,7 @@ ENGINE: profile, ask, employment.
 
 ## Cross-cutting
 - One supersession spelling: superseded_by on the old, every status kind. `## Trail` on every status kind.
-- Sensitivity: kernel field `sensitivity: normal | private` — approved by Alex 2026-10-01.
+- Sensitivity: postponed (Alex 2026-10-02) to its own change.
 - created_by / recorded_by: agent vs Alex distinguishable.
 - Validation phased: migrated legacy data gets a grace flag; new writes strict.
 - Re-run the replay on v2 before migration.

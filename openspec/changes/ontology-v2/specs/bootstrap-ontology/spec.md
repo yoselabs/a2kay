@@ -27,7 +27,7 @@ The kernel pack SHALL ship `source`, `call`, `artifact`, `signal`, `claim`, `opt
 
 #### Scenario: Relationship recorded
 - **WHEN** a person is created with `relationship: {status: active, trust: high}`
-- **THEN** the write succeeds and the person is `sensitivity: private`
+- **THEN** the write succeeds and the relationship is returned on read
 
 ### Requirement: A decision exists only when made
 

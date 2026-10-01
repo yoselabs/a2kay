@@ -8,7 +8,7 @@ The K migration is about to move ~5,000 more files into the vault, and the kinds
 - **New kinds:** `claim` (a proposition that could be wrong: hypotheses, findings, needs), `option` (something we could build or do), `question` (blocking, request, or tension between claims), `probe` (a test whose outcomes are written before it runs), `capture` (anything that arrived unclassified and must be triaged).
 - **BREAKING — removed kinds:** `statement` (facts about a holder become signals or claims `about` it), `scoping_doc` and `note` (fold into `artifact` with `doc_type`), `timeline` (git and change events hold history; dated lines go to `journal`), `stage` (a field on children), `purchase_list` (a register), `dropped_file` (becomes `capture`).
 - **Changed kinds:** `signal` (nature, optional value/unit, `about`, evidence); `decision` (made only; based_on, chooses/refuses, consequences, revisit_trigger, executed_by); `source` (may lack a URL when a client handed it over; Takeaways body); `artifact` (root or nested; doc_type, status, superseded_by); `journal` (root or nested); `project` (`horizon: ongoing | bounded`, `part_of`, `stakeholders`); `person` (optional relationship block).
-- **Engine:** a kind may be placed at the root or under a parent (two placements); per-kind status enums are enforced; a kind may declare conditional requirements ("refuted needs counter_evidence"); a kernel `sensitivity: normal | private` field on every kind; one supersession spelling (`superseded_by` on the old entity).
+- **Engine:** a kind may be placed at the root or under a parent (two placements); per-kind status enums are enforced; a kind may declare conditional requirements ("refuted needs counter_evidence"); one supersession spelling (`superseded_by` on the old entity).
 - **Jobs:** `match_evidence` proposes evidence for claims instead of statements; `adopt_inbox` writes `capture`; `intro-regen` and `profile-regen` read artifacts and journals instead of notes.
 - **BREAKING — vault conversion:** a one-shot conversion rewrites the existing ~1,224 vault entities into v2 kinds (scoping_doc → artifact, statements → signals/claims, timelines dropped, stage folders flattened, purchase lists → registers), as one reviewable commit.
 - **Migration rule:** documents migrate whole; a piece becomes its own entity only when another file references it or it carries its own status.
@@ -21,7 +21,6 @@ The K migration is about to move ~5,000 more files into the vault, and the kinds
 - `question-kind`: blocking / request / tension questions and how they are answered.
 - `probe-kind`: pre-registered tests of claims.
 - `capture-kind`: the triage queue that replaces `dropped_file` and holds K's Inbox notes.
-- `entity-sensitivity`: the kernel `sensitivity` field and what `private` changes on read paths.
 - `ontology-v2-conversion`: the one-shot conversion of an existing vault to the v2 kinds.
 
 ### Modified Capabilities

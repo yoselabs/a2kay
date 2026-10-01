@@ -112,7 +112,7 @@ Fields: `title`*, `status` (open | supported | contested | refuted | retired), `
 - **capture:** replaces `dropped_file` and takes K's Inbox notes. `status` (new | parked | triaged | absorbed | dropped), `subtype`, `absorbed_into` (`link[any]`), attachments with `sha256` (dedupe, as `dropped_file` today). Root `Inbox/`.
 - **journal:** root (`Journals/{yyyy}/{mm}/{date}`) or nested; one per date per place; `date_precision` (day | month) for fuzzy K dates.
 - **project:** `horizon` (ongoing | bounded) — an ongoing project has no done status; `part_of` (`link[project]`); `stakeholders` (`list[object]` of person + role). No `area` kind (Alex, 2026-10-01).
-- **person:** optional `relationship` object (status, trust, influences); the entity defaults to `sensitivity: private` when it is set.
+- **person:** optional `relationship` object (status, trust, influences).
 - **timeline** and **stage** are removed. Hand-written dated lines go to `journal`; a stage becomes a `stage` string field on children plus a `stages` list on the project.
 
 ### D9. Cross-cutting
@@ -122,7 +122,7 @@ Fields: `title`*, `status` (open | supported | contested | refuted | retired), `
 - **Conditional requirements:** a kind declares rules of the form "when `status` is X, field Y is required" (refuted → `refuted_by` or `counter_evidence`; superseded → `superseded_by`; refused → `revisit_trigger`). Implemented with JSON Schema `if`/`then` in the kind's field schema, mapped to `required_field`.
 - **Supersession:** one spelling, `superseded_by` on the old entity, on every status-bearing kind. Status-bearing kinds carry a `## Trail` body section.
 - **One strength ladder** on evidence-capable kinds (source, call, artifact, signal): felt < asserted < reported < documented < measured.
-- **Sensitivity:** kernel field `sensitivity: normal | private` on every kind (approved 2026-10-01).
+- **Sensitivity:** postponed (Alex, 2026-10-02) to its own change; what `private` hides is undecided.
 
 ## Risks / Trade-offs
 
@@ -144,6 +144,5 @@ Rollback: revert the conversion commit in the vault and the change in the repo.
 
 ## Open Questions
 
-- **What does `private` change on read paths?** Proposed: excluded from `search`, `list` and `intro` unless the caller passes `include_private`; a direct read by address still works. Needs Alex.
 - Root folder names: `Docs/`, `Claims/`, `Registers/`, `Inbox/`, `Journals/` — proposed, not confirmed.
 - Strength ladder words: the count is fixed (5); the words are negotiable.

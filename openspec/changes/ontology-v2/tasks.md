@@ -3,10 +3,9 @@
 - [ ] 1.1 Root-or-nested placement: a kind declares a root and a nested pattern; create picks by parent. Verify with new tests in `tests/services/files/test_naming.py` (root journal, nested journal, nested-only kind still `parent_required`).
 - [ ] 1.2 Enforced enums: a value outside a field's enum is refused (`invalid_status` for `status`, `invalid_value` otherwise); a grace mark turns it into a warning. Verify with tests in `tests/services/test_validation*.py`.
 - [ ] 1.3 Conditional requirements in a kind's field schema ("when F is V, require one of G…"), compiled to JSON Schema `if`/`then`, reported as `required_field`; meta-schema accepts and checks the declaration. Verify with unit tests on `field_schema` and a meta-schema test.
-- [ ] 1.4 Kernel `sensitivity: normal | private` on every kind (base kind); `search`, `list` and `intro` omit private entities unless `include_private: true`; direct read works. Verify with router tests for each surface.
-- [ ] 1.5 `duplicate_source`: two sources with one `url`, or two URL-less sources with one attachment sha256, are refused. Verify with a store test.
-- [ ] 1.6 `probe_outcomes_missing`: a probe moved to `running` or `done` without an `## Outcomes` body section is refused. Verify with a test.
-- [ ] 1.7 `claim_expired` warning computed at validation time from `expires`. Verify with a test using a fixed clock.
+- [ ] 1.4 `duplicate_source`: two sources with one `url`, or two URL-less sources with one attachment sha256, are refused. Verify with a store test.
+- [ ] 1.5 `probe_outcomes_missing`: a probe moved to `running` or `done` without an `## Outcomes` body section is refused. Verify with a test.
+- [ ] 1.6 `claim_expired` warning computed at validation time from `expires`. Verify with a test using a fixed clock.
 
 ## 2. Kinds (packs)
 
@@ -25,7 +24,7 @@
 ## 4. Tests and docs
 
 - [ ] 4.1 Move the ~71 test files that use `note` as a generic kind to `artifact` at the root (`Docs/`); delete or rewrite the dedicated tests for statement, stage, timeline, purchase_list, dropped_file. Verify `make check` green.
-- [ ] 4.2 Glossary: add claim, option, question, probe, capture, signal (new meaning), horizon, sensitivity, "decompose only on reference"; remove statement, scoping_doc, note, timeline, stage. Verify the glossary names every kind the kernel ships.
+- [ ] 4.2 Glossary: add claim, option, question, probe, capture, signal (new meaning), horizon, "decompose only on reference"; remove statement, scoping_doc, note, timeline, stage. Verify the glossary names every kind the kernel ships.
 - [ ] 4.3 ADR 0043 "Ontology v2: one job per kind" recording D1–D3 and the reversed decisions (hypothesis as register_item, statement citations, confidence field). Verify the ADR file exists and is linked from the design.
 
 ## 5. Vault conversion
