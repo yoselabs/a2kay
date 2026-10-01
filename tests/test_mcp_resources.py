@@ -72,7 +72,7 @@ def _tool_names(c: Components) -> set[str]:
 
 def test_entity_resource_returns_markdown(tmp_path: Path) -> None:
     mcp, c = _resources(tmp_path)
-    asyncio.run(c.entity_router.create(type_="note", id_="alpha", slug="alpha", body="resource body"))
+    asyncio.run(c.entity_router.create(type_="note", id_="alpha", slug="alpha", frontmatter={"title": "Alpha"}, body="resource body"))
 
     assert _registered(mcp).get("kay://entity/{type_}/{id_}") == "text/markdown"
 
@@ -83,7 +83,7 @@ def test_entity_resource_returns_markdown(tmp_path: Path) -> None:
 
 def test_resource_matches_entity_verb(tmp_path: Path) -> None:
     mcp, c = _resources(tmp_path)
-    asyncio.run(c.entity_router.create(type_="note", id_="beta", slug="beta", body="shared content"))
+    asyncio.run(c.entity_router.create(type_="note", id_="beta", slug="beta", frontmatter={"title": "Beta"}, body="shared content"))
 
     resource_md = _read(mcp, "kay://entity/note/beta")
     read = asyncio.run(c.entity_router.read(type_="note", id_="beta"))
@@ -104,8 +104,8 @@ def test_unknown_type_resource_raises(tmp_path: Path) -> None:
 
 def test_index_lists_types_not_documents(tmp_path: Path) -> None:
     mcp, c = _resources(tmp_path)
-    asyncio.run(c.entity_router.create(type_="note", id_="one", slug="one", body="a"))
-    asyncio.run(c.entity_router.create(type_="note", id_="two", slug="two", body="b"))
+    asyncio.run(c.entity_router.create(type_="note", id_="one", slug="one", frontmatter={"title": "One"}, body="a"))
+    asyncio.run(c.entity_router.create(type_="note", id_="two", slug="two", frontmatter={"title": "Two"}, body="b"))
 
     out = _read(mcp, "kay://entity")
     assert "note" in out
@@ -133,7 +133,7 @@ def test_resources_are_mcp_only_and_additive(tmp_path: Path) -> None:
 def test_browse_lists_entities_of_a_type(tmp_path: Path) -> None:
     mcp, c = _resources(tmp_path)
     asyncio.run(c.entity_router.create(type_="note", id_="one", slug="one", frontmatter={"title": "First"}, body="a"))
-    asyncio.run(c.entity_router.create(type_="note", id_="two", slug="two", body="b"))
+    asyncio.run(c.entity_router.create(type_="note", id_="two", slug="two", frontmatter={"title": "Two"}, body="b"))
 
     assert _registered(mcp).get("kay://entity/{type_}") == "text/markdown"
 
@@ -147,7 +147,7 @@ def test_browse_lists_entities_of_a_type(tmp_path: Path) -> None:
 
 def test_browse_excludes_other_types(tmp_path: Path) -> None:
     mcp, c = _resources(tmp_path)
-    asyncio.run(c.entity_router.create(type_="note", id_="kept", slug="kept", body="a"))
+    asyncio.run(c.entity_router.create(type_="note", id_="kept", slug="kept", frontmatter={"title": "Kept"}, body="a"))
     # Seed a person so a non-note entity exists; it must not appear in the note listing.
     asyncio.run(c.entity_router.create(type_="person", id_="301", slug="alice", frontmatter={"title": "Alice"}))
 
@@ -182,7 +182,7 @@ def test_three_resource_tiers_compose(tmp_path: Path) -> None:
 
 def test_resource_read_emits_one_audit_record(tmp_path: Path) -> None:
     mcp, c = _resources(tmp_path)
-    asyncio.run(c.entity_router.create(type_="note", id_="logged", slug="logged", body="x"))
+    asyncio.run(c.entity_router.create(type_="note", id_="logged", slug="logged", frontmatter={"title": "Logged"}, body="x"))
 
     before = c.audit.count()
     _read(mcp, "kay://entity/note/logged")
@@ -213,7 +213,7 @@ def test_index_and_browse_reads_are_recorded(tmp_path: Path) -> None:
 
 def test_resource_read_without_emitter_records_nothing(tmp_path: Path) -> None:
     _, c = _resources(tmp_path)
-    asyncio.run(c.entity_router.create(type_="note", id_="quiet", slug="quiet", body="x"))
+    asyncio.run(c.entity_router.create(type_="note", id_="quiet", slug="quiet", frontmatter={"title": "Quiet"}, body="x"))
     before = c.audit.count()
 
     # Register a second set of resources with NO emitter → reads record nothing.

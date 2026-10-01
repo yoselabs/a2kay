@@ -11,7 +11,10 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
+import pytest
+
 from a2kay.core import frontmatter_io
+from a2kay.core.typed_errors import ValidationError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService
 from tests.conftest import build_vault
@@ -40,20 +43,13 @@ def _make_project(router: EntityRouter, *, id_: str = "137") -> None:
     asyncio.run(router.create(type_="project", id_=id_, frontmatter={"title": "Ex"}))
 
 
-def test_omitted_title_blanks_instead_of_writing_its_own_placeholder(tmp_path: Path) -> None:
+def test_an_omitted_title_is_refused_not_written_blank(tmp_path: Path) -> None:
+    """The template's `title: "{{ title }}"` renders blank with no title, and a blank
+    required field is a missing one (required-means-content): nothing is written."""
     router, layout = _setup(tmp_path)
-    asyncio.run(router.create(type_="project", id_="201"))
-    # No title, so the name renders from the id (entity-is-fields-and-meta D7).
-    doc = frontmatter_io.read(layout.vault_root / "Projects" / "201-201" / "README.md")
-    assert doc.frontmatter.get("title") != "{{ title }}"
-    assert "{{" not in str(doc.frontmatter.get("title", ""))
-
-
-def test_omitted_title_leaves_no_placeholder_in_the_body(tmp_path: Path) -> None:
-    router, layout = _setup(tmp_path)
-    asyncio.run(router.create(type_="project", id_="202"))
-    doc = frontmatter_io.read(layout.vault_root / "Projects" / "202-202" / "README.md")
-    assert "{{" not in doc.body
+    with pytest.raises(ValidationError, match="required_field"):
+        asyncio.run(router.create(type_="project", id_="201"))
+    assert not (layout.vault_root / "Projects" / "201-201").exists()
 
 
 def test_a_child_file_carries_no_parent_key(tmp_path: Path) -> None:

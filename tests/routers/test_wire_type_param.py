@@ -74,7 +74,8 @@ def test_type_keyed_create_binds_and_persists(tmp_path: Path) -> None:
 
     async def _run() -> None:
         async with Client(server) as client:
-            await client.call_tool("entity_create", {"type": "note", "id": "hello", "slug": "hello", "body": "hi"})
+            args = {"type": "note", "id": "hello", "slug": "hello", "frontmatter": {"title": "Hello"}, "body": "hi"}
+            await client.call_tool("entity_create", args)
 
     asyncio.run(_run())
     persisted = (tmp_path / "vault" / "Notes" / "hello.md").read_text()

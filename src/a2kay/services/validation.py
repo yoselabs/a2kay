@@ -354,8 +354,23 @@ def _severity_for(check: CheckName, schema: EntityType | None) -> Severity:
     return DEFAULT_SEVERITY[check]
 
 
+def _has_content(value: Any) -> bool:
+    """A required field is present only when it holds something (required-means-content).
+
+    ``None``, a blank string and an empty list or mapping are nothing; ``0`` and ``False``
+    are values.
+    """
+    if value is None:
+        return False
+    if isinstance(value, str):
+        return bool(value.strip())
+    if isinstance(value, (list, dict, tuple)):
+        return bool(value)
+    return True
+
+
 def _check_required_fields(schema: EntityType, frontmatter: dict[str, Any]) -> list[tuple[CheckName, str]]:
-    return [("required_field", f"missing:{f.name}") for f in schema.fields if f.required and f.name not in frontmatter]
+    return [("required_field", f"missing:{f.name}") for f in schema.fields if f.required and not _has_content(frontmatter.get(f.name))]
 
 
 def _check_relation_as_field(schema: EntityType, frontmatter: dict[str, Any]) -> list[tuple[CheckName, str]]:

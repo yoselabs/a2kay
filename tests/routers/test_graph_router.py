@@ -47,7 +47,7 @@ def test_backlinks_filter_by_origin(tmp_path: Path) -> None:
 def test_broken_refs_carry_fuzzy_suggestions(tmp_path: Path) -> None:
     entity, graph = _setup(tmp_path)
     run(entity.create(type_="note", slug="globex", frontmatter={"title": "Globex"}))
-    run(entity.create(type_="note", slug="other", body="see [[Globx]] typo\n"))
+    run(entity.create(type_="note", slug="other", frontmatter={"title": "Other"}, body="see [[Globx]] typo\n"))
     broken = run(graph.broken_refs())
     typo = next((b for b in broken if b["link_text"] == "Globx"), None)
     assert typo is not None

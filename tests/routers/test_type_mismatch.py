@@ -62,7 +62,7 @@ def _set_disk_type(layout: VaultLayout, rel: str, value: str | None) -> None:
 
 def test_disagreeing_type_raises_type_mismatch(tmp_path: Path) -> None:
     entity, graph, layout = _setup(tmp_path)
-    run(entity.create(type_="note", slug="hello", body="hi"))
+    run(entity.create(type_="note", slug="hello", frontmatter={"title": "Hello"}, body="hi"))
     _set_disk_type(layout, "Notes/hello.md", "project")  # disagrees with the path (note)
     _reconcile(entity, layout)
 
@@ -76,7 +76,7 @@ def test_disagreeing_type_raises_type_mismatch(tmp_path: Path) -> None:
 
 def test_absent_type_is_not_a_mismatch(tmp_path: Path) -> None:
     entity, graph, layout = _setup(tmp_path)
-    run(entity.create(type_="note", slug="hello", body="hi"))
+    run(entity.create(type_="note", slug="hello", frontmatter={"title": "Hello"}, body="hi"))
     _set_disk_type(layout, "Notes/hello.md", None)  # no declared type
     _reconcile(entity, layout)
 
@@ -86,7 +86,7 @@ def test_absent_type_is_not_a_mismatch(tmp_path: Path) -> None:
 
 def test_agreeing_type_is_not_a_mismatch(tmp_path: Path) -> None:
     entity, graph, _ = _setup(tmp_path)
-    run(entity.create(type_="note", slug="hello", body="hi"))  # create persists type: note
+    run(entity.create(type_="note", slug="hello", frontmatter={"title": "Hello"}, body="hi"))  # create persists type: note
 
     report = run(graph.validate_vault())
     assert _type_mismatches(report) == []
@@ -100,7 +100,7 @@ def test_an_unindexed_edit_is_reported_once_the_index_catches_up(tmp_path: Path)
     freshness every other check in this report has always had.
     """
     entity, graph, layout = _setup(tmp_path)
-    run(entity.create(type_="note", slug="hello", body="hi"))
+    run(entity.create(type_="note", slug="hello", frontmatter={"title": "Hello"}, body="hi"))
     _set_disk_type(layout, "Notes/hello.md", "project")
 
     assert _type_mismatches(run(graph.validate_vault())) == [], "not yet indexed, so not yet reported"
@@ -111,7 +111,7 @@ def test_an_unindexed_edit_is_reported_once_the_index_catches_up(tmp_path: Path)
 def test_the_check_opens_no_file(tmp_path: Path) -> None:
     """The point of the change: `validate_vault` stops being O(vault) disk reads."""
     entity, graph, layout = _setup(tmp_path)
-    run(entity.create(type_="note", slug="hello", body="hi"))
+    run(entity.create(type_="note", slug="hello", frontmatter={"title": "Hello"}, body="hi"))
     _set_disk_type(layout, "Notes/hello.md", "project")
     _reconcile(entity, layout)
     # Every indexed file gone; the finding still stands, because it came from the index.

@@ -28,9 +28,11 @@ def test_a_numbered_kind_is_named_by_its_title(tmp_path: Path) -> None:
     assert store.locate(created.ref) == f"Projects/{int(created.id):03}-acme-rollout/README.md"
 
 
-def test_a_numbered_kind_with_no_title_is_named_by_its_id(tmp_path: Path) -> None:
+def test_a_numbered_kind_with_no_title_is_refused(tmp_path: Path) -> None:
+    """`title` is required, so a create without one never reaches the name (required-means-content)."""
     store = _store(tmp_path)
-    assert store.locate(store.create("project", id_="7").entity.ref) == "Projects/007-7/README.md"
+    with pytest.raises(ValidationError, match="required_field"):
+        store.create("project", id_="7")
 
 
 def test_a_retitle_does_not_rename(tmp_path: Path) -> None:

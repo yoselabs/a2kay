@@ -45,7 +45,7 @@ def test_create_persists_type_into_frontmatter(tmp_path: Path) -> None:
 
 def test_create_note_persists_type(tmp_path: Path) -> None:
     router, layout = _setup(tmp_path)
-    out = run(router.create(type_="note", slug="hello", body="hi"))
+    out = run(router.create(type_="note", slug="hello", frontmatter={"title": "Hello"}, body="hi"))
     assert _fm(layout, out.path)["type"] == "note"
 
 
