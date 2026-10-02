@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from a2kay.cli.migration_prep import prep
 from a2kay.services.migration.manifest import Manifest, source_hash, validate
 from a2kay.services.migration.source_scope import SourceScope
@@ -131,7 +133,8 @@ def test_a_declared_field_the_kind_would_refuse_is_kept_aside(tmp_path: Path) ->
     manifest = Manifest(tmp_path / "man")
     prep(scope, ["Inbox/I0003-x.md", "Inbox/I0004-y.md"], c.ontology.schemas, manifest)
     x = _by_source(manifest)["Inbox/I0003-x.md"]
-    assert "status" not in x.frontmatter and "about" not in x.frontmatter
+    assert "about" not in x.frontmatter
+    assert x.frontmatter["status"] == "new"  # an unknown inbox status maps to `new`
     assert x.frontmatter["extra"]["k_frontmatter"] == {"status": "someday", "about": ["[[Acme]]"]}
     assert _by_source(manifest)["Inbox/I0004-y.md"].frontmatter["status"] == "parked"
 
@@ -243,3 +246,17 @@ def test_a_link_to_another_selected_file_is_deferred_to_the_writer(tmp_path: Pat
     assert "⟦k:Inbox/I0008-b.md|I0008-b⟧" in body
     assert "⟦k:Inbox/I0008-b.md|bee⟧" in body
     assert report.links_deferred == 2
+
+
+@pytest.mark.parametrize(
+    ("source", "status"),
+    [("incubated", "parked"), ("resolved", "triaged"), ("consolidated", "triaged"), ("failed", "dropped"), ("seed — unprocessed", "new")],
+)
+def test_an_inbox_status_maps_to_a_capture_status_and_the_original_is_kept(tmp_path: Path, source: str, status: str) -> None:
+    c, scope = _setup(tmp_path)
+    _put(scope.root, "Inbox/I0009-s.md", f"---\ntitle: S\nstatus: {source}\n---\nx\n")
+    manifest = Manifest(tmp_path / "man")
+    prep(scope, ["Inbox/I0009-s.md"], c.ontology.schemas, manifest)
+    fm = _by_source(manifest)["Inbox/I0009-s.md"].frontmatter
+    assert fm["status"] == status
+    assert fm["extra"]["k_frontmatter"]["status"] == source

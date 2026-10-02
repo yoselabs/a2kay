@@ -252,6 +252,25 @@ def _as_list(value: object) -> list[str]:
     return [str(v) for v in items]
 
 
+#: A K inbox status -> capture status, for values the capture enum does not hold. The
+#: original stays under ``extra.k_frontmatter``. `resolved` and kin are `triaged`, not
+#: `absorbed`: absorbed requires the entity it became, which the source does not name.
+_CAPTURE_STATUS = {
+    "incubated": "parked",
+    "resolved": "triaged",
+    "researched": "triaged",
+    "consolidated": "triaged",
+    "failed": "dropped",
+    "archived": "dropped",
+}
+
+
+def _mapped_status(kind: str, source: Mapping[str, Any]) -> str | None:
+    if kind != "capture" or "status" not in source:
+        return None
+    return _CAPTURE_STATUS.get(str(source["status"]).strip().lower(), "new")
+
+
 def _accepts(spec: FieldSpec, value: object) -> bool:
     """Whether the kind takes ``value`` as written. Links and inline items never: a source
     link names a source file, not an entity, and the write gate refuses a broken one."""
@@ -339,6 +358,9 @@ def prep(
                 report.unparsed.append(rel)
         body = links.rewrite(body)
         frontmatter = _split(source_fm, schema)
+        mapped = _mapped_status(place.kind, source_fm)
+        if mapped is not None and "status" not in frontmatter:
+            frontmatter["status"] = mapped
         frontmatter["title"] = _research_title(source_fm, rel.split("/")[1]) if place.kind == "research" else _title(stem, source_fm, body)
         if place.slug:
             frontmatter["slug"] = _free(place.slug, used.setdefault(place.kind, set())) if _named_by_slug(schema) else place.slug
