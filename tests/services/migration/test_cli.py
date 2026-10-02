@@ -109,3 +109,19 @@ def test_delta_writes_a_report(tmp_path: Path, capsys: pytest.CaptureFixture[str
     assert main([*argv, "--report", str(tmp_path / "d.md")]) == 0
     assert "unlinked 1" in capsys.readouterr().out
     assert "- Inbox/a.md" in (tmp_path / "d.md").read_text(encoding="utf-8")
+
+
+def test_prep_writes_entries_for_unlinked_files_only(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    init_vault(vault_root=tmp_path / "v", config_root=tmp_path / "c")
+    k = tmp_path / "k"
+    for rel in ("Inbox/a.md", "Inbox/b.md"):
+        (k / rel).parent.mkdir(parents=True, exist_ok=True)
+        (k / rel).write_text(f"# {rel}\n", encoding="utf-8")
+    git = ["git", "-C", str(k)]
+    subprocess.run([*git, "init", "-q", "-b", "main"], check=True)
+    subprocess.run([*git, "-c", "user.name=S", "-c", "user.email=s@example.com", "commit", "-q", "--allow-empty", "-m", "b"], check=True)
+    argv = ["prep", "--vault", str(tmp_path / "v"), "--config", str(tmp_path / "c"), "--source", str(k), "--baseline", "HEAD"]
+    argv += ["--select", "Inbox/a*", "--manifest", str(tmp_path / "man"), "--report", str(tmp_path / "p.md")]
+    assert main(argv) == 0
+    assert "1 entries" in capsys.readouterr().out
+    assert [e.source_path for e in Manifest(tmp_path / "man").read_entries()] == ["Inbox/a.md"]

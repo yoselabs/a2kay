@@ -1,0 +1,155 @@
+"""Manifest skeletons for source files nothing in the vault came from (k-delta-migration D5).
+
+Deterministic: a default kind and parent per place in the source corpus, the source's own
+frontmatter split into what the kind declares and what it does not (kept under
+``extra.k_frontmatter``, so nothing is lost and nothing undeclared is written). The
+entries are what an AI pass then edits — kinds per ADR 0043, claims out of
+``claims.yaml`` — before ``validate`` and ``write``. Nothing here touches the vault.
+
+In ``cli`` beside the writer, not ``services``: the source corpus is markdown that is not
+the vault's, and the file-format contract gives vault file I/O one owner.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
+
+from a2kay.core import frontmatter_io
+from a2kay.core.entity import parse_timestamp
+from a2kay.core.slug import slugify
+from a2kay.services.migration.manifest import Entry, ManifestHeader, source_hash
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping
+
+    from a2kay.core.schema import EntityType
+    from a2kay.services.migration.manifest import Manifest
+    from a2kay.services.migration.source_scope import SourceScope
+
+_PREFIX = re.compile(r"^\d+[a-z]?-")
+_HEADING = re.compile(r"^#\s+(.+?)\s*$", re.MULTILINE)
+
+
+@dataclass
+class PrepReport:
+    written: list[str] = field(default_factory=list)
+    unmapped: list[str] = field(default_factory=list)
+    #: Files whose frontmatter did not parse: written with it left in the body.
+    unparsed: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class _Place:
+    kind: str
+    parent_source: str | None = None
+    slug: str | None = None
+
+
+def _readme(folder: str, rels: set[str], scope: SourceScope) -> str | None:
+    for name in ("readme.md", "README.md", "Readme.md"):
+        rel = f"{folder}/{name}"
+        if rel in rels or (scope.root / rel).is_file():
+            return rel
+    return None
+
+
+def _place(rel: str, rels: set[str], scope: SourceScope) -> _Place | None:
+    """The default kind, parent and slug for a source path, or ``None`` when there is none."""
+    parts = rel.split("/")
+    top, is_md, is_pdf = parts[0], rel.lower().endswith(".md"), rel.lower().endswith(".pdf")
+    if top == "Researches" and len(parts) >= 3:
+        folder = "/".join(parts[:2])
+        if len(parts) == 3 and parts[2].lower() == "readme.md":
+            return _Place("research", slug=slugify(_PREFIX.sub("", parts[1]), fallback=""))
+        parent = _readme(folder, rels, scope)
+        if parent is None or not (is_md or is_pdf):
+            return None
+        return _Place("artifact", parent_source=parent)
+    if not is_md:
+        return None
+    kind = {"Inbox": "capture", "Calls": "call", "Journals": "journal", "Notes": "artifact", "Processes": "artifact"}.get(top)
+    return _Place(kind) if kind else None
+
+
+def _title(stem: str, frontmatter: Mapping[str, Any], body: str) -> str:
+    title = frontmatter.get("title")
+    if isinstance(title, str) and title.strip():
+        return title.strip()
+    heading = _HEADING.search(body)
+    if heading:
+        return heading.group(1)
+    return _PREFIX.sub("", stem).replace("-", " ").strip() or stem
+
+
+def _split(frontmatter: Mapping[str, Any], schema: EntityType) -> dict[str, Any]:
+    """Declared fields kept; the rest under ``extra.k_frontmatter``; ``created`` kept if it parses."""
+    declared = {f.name for f in schema.fields}
+    kept: dict[str, Any] = {}
+    aside: dict[str, Any] = {}
+    for key, value in frontmatter.items():
+        if (key in declared and key != "extra") or (key == "created" and _is_timestamp(value)):
+            kept[key] = value
+        else:
+            aside[key] = value
+    if aside:
+        kept["extra"] = {"k_frontmatter": aside}
+    return kept
+
+
+def _is_timestamp(value: object) -> bool:
+    try:
+        return parse_timestamp(value) is not None
+    except (TypeError, ValueError):
+        return False
+
+
+def prep(scope: SourceScope, rels: Iterable[str], schemas: Mapping[str, EntityType], manifest: Manifest) -> PrepReport:
+    """Write one manifest entry per mappable path in ``rels``; report the rest."""
+    report = PrepReport()
+    selected = set(rels)
+    header = manifest.read_header() or ManifestHeader()
+    manifest.write_header(header.model_copy(update={"source_root": str(scope.root)}))
+    for rel in sorted(selected):
+        place = _place(rel, selected, scope)
+        schema = schemas.get(place.kind) if place else None
+        if place is None or schema is None:
+            report.unmapped.append(rel)
+            continue
+        data = (scope.root / rel).read_bytes()
+        stem = rel.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+        attachment = None
+        source_fm: dict[str, Any] = {}
+        if rel.lower().endswith(".pdf"):
+            # The text comes later, from the attachment projection job.
+            body = f"The attached `{rel.rsplit('/', 1)[-1]}`."
+            attachment = rel
+        else:
+            text = data.decode("utf-8", errors="replace")
+            try:
+                doc = frontmatter_io.parse(text)
+                source_fm, body = dict(doc.frontmatter), doc.body
+            except frontmatter_io.FrontmatterError:
+                body = text
+                report.unparsed.append(rel)
+        frontmatter = _split(source_fm, schema)
+        frontmatter["title"] = _title(stem, source_fm, body)
+        if place.slug:
+            frontmatter["slug"] = place.slug
+        manifest.write_entry(
+            Entry(
+                source_path=rel,
+                source_hash=source_hash(data),
+                target_kind=place.kind,
+                frontmatter=frontmatter,
+                clean_body=body,
+                parent_source=place.parent_source,
+                attachment=attachment,
+            )
+        )
+        report.written.append(rel)
+    return report
+
+
+__all__ = ["PrepReport", "prep"]

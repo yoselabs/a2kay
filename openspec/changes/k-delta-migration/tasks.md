@@ -15,8 +15,8 @@
 
 ## 4. Prep
 
-- [ ] 4.1 Tests: research folder → research + artifacts with `parent_source`; inbox → capture; undeclared frontmatter under `extra.k_frontmatter`; PDF → artifact with `attachment`; unmapped files reported; vault untouched.
-- [ ] 4.2 `services/migration/prep.py` + `a2kay-migrate prep`.
+- [x] 4.1 Tests: research folder → research + artifacts with `parent_source`; inbox → capture; undeclared frontmatter under `extra.k_frontmatter`; PDF → artifact with `attachment`; unmapped files reported; vault untouched.
+- [x] 4.2 `cli/migration_prep.py` + `a2kay-migrate prep`.
 
 ## 5. Run on the real vault (new researches first, then Inbox and Calls)
 

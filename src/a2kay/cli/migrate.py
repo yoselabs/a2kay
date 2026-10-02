@@ -11,6 +11,7 @@ Usage::
     python -m a2kay.cli.migrate convert-v2 --report <file> [--vault <path>] [--apply]
     python -m a2kay.cli.migrate link-sources --source <K> --report <file> [--exclude <file>] [--apply]
     python -m a2kay.cli.migrate delta --source <K> --baseline <rev> --report <file> [--exclude <file>]
+    python -m a2kay.cli.migrate prep --source <K> --baseline <rev> --select <glob> --manifest <dir> --report <file>
 
 Also installed as the ``a2kay-migrate`` console script.
 """
@@ -25,7 +26,7 @@ from typing import TYPE_CHECKING
 
 from a2kay.app import build_components
 from a2kay.cli.convert_v2 import convert_v2
-from a2kay.cli.delta import DEFAULT_TOPS, delta_command, link_sources_command
+from a2kay.cli.delta import DEFAULT_TOPS, delta_command, link_sources_command, prep_command
 from a2kay.cli.migration_writer import WriteReport, write_manifest
 from a2kay.core.typed_errors import NotAVaultError
 from a2kay.services.migration.manifest import Manifest, validate
@@ -66,6 +67,13 @@ def _build_parser() -> argparse.ArgumentParser:
     report.add_argument("--baseline", required=True, help="the source repo's commit the first migration read")
     report.add_argument("--tops", nargs="+", default=list(DEFAULT_TOPS), help="source folders in scope")
     report.add_argument("--report", type=Path, required=True, help="where to write the report (keep it out of a code repo)")
+    prep = subparsers.add_parser("prep", help="write manifest skeletons for unlinked source files")
+    _add_vault(prep)
+    _add_source(prep)
+    prep.add_argument("--baseline", required=True, help="the source repo's commit the first migration read")
+    prep.add_argument("--select", required=True, help="glob over source paths, e.g. 'Researches/19*'")
+    prep.add_argument("--manifest", type=Path, required=True, help="manifest directory to write entries into")
+    prep.add_argument("--report", type=Path, required=True, help="where to write the report (keep it out of a code repo)")
     return parser
 
 
@@ -109,8 +117,27 @@ def _delta(args: argparse.Namespace) -> int:
     )
 
 
+def _prep(args: argparse.Namespace) -> int:
+    return prep_command(
+        args.vault or Path.cwd(),
+        instance=args.instance,
+        config=args.config,
+        source=args.source,
+        exclude=args.exclude,
+        baseline=args.baseline,
+        select=args.select,
+        manifest=args.manifest,
+        report=args.report,
+    )
+
+
 #: Commands that open the vault themselves, rather than through a manifest.
-_STANDALONE: dict[str, Callable[[argparse.Namespace], int]] = {"convert-v2": _convert_v2, "link-sources": _link_sources, "delta": _delta}
+_STANDALONE: dict[str, Callable[[argparse.Namespace], int]] = {
+    "convert-v2": _convert_v2,
+    "link-sources": _link_sources,
+    "delta": _delta,
+    "prep": _prep,
+}
 
 
 def main(argv: list[str] | None = None) -> int:

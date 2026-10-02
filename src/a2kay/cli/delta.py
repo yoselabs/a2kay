@@ -8,11 +8,14 @@ from __future__ import annotations
 
 import asyncio
 import sys
+from fnmatch import fnmatch
 from typing import TYPE_CHECKING
 
 from a2kay.app import build_components
+from a2kay.cli.migration_prep import prep
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError
 from a2kay.services.migration import delta, link_sources
+from a2kay.services.migration.manifest import Manifest
 from a2kay.services.migration.source_scope import SourceScope
 
 if TYPE_CHECKING:
@@ -93,4 +96,40 @@ def delta_command(
     return 0
 
 
-__all__ = ["DEFAULT_TOPS", "delta_command", "link_sources_command"]
+def prep_command(
+    vault: Path,
+    *,
+    instance: str,
+    config: Path | None,
+    source: Path,
+    exclude: Path | None,
+    baseline: str,
+    select: str,
+    manifest: Path,
+    report: Path,
+) -> int:
+    """Manifest skeletons for the ``unlinked`` files matching ``select`` (D5). Writes no vault file."""
+    try:
+        components = build_components(instance, vault_root=vault, config_root=config)
+    except (NotAVaultError, OwnerConflictError) as exc:
+        print(f"a2kay-migrate: {exc}", file=sys.stderr)
+        return 1
+    try:
+        linked = delta.linked_sources(components.layout.vault_root, components.ontology.schemas)
+        schemas = components.ontology.schemas
+    finally:
+        components.close()
+    scope = SourceScope.from_file(source, exclude)
+    top = select.split("/", 1)[0]
+    found = delta.classify(scope, (top,), linked=linked, baseline=delta.baseline_tree(source, baseline))
+    chosen = [rel for rel in found.having("unlinked") if fnmatch(rel, select) or fnmatch(rel, f"{select.rstrip('/')}/*")]
+    result = prep(scope, chosen, schemas, Manifest(manifest))
+    lines = ["# Prep", "", f"Select: {select}", "", f"## Entries ({len(result.written)})", "", *(f"- {r}" for r in result.written)]
+    lines += ["", f"## Left in the source, no default kind ({len(result.unmapped)})", "", *(f"- {r}" for r in result.unmapped)]
+    lines += ["", f"## Frontmatter did not parse, kept in the body ({len(result.unparsed)})", "", *(f"- {r}" for r in result.unparsed)]
+    _write(report, lines)
+    print(f"{len(result.written)} entries, {len(result.unmapped)} unmapped, {len(result.unparsed)} unparsed; report: {report}")
+    return 0
+
+
+__all__ = ["DEFAULT_TOPS", "delta_command", "link_sources_command", "prep_command"]

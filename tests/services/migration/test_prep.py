@@ -1,0 +1,89 @@
+"""prep: manifest skeletons for unlinked source files (k-delta-migration D5)."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from a2kay.cli.migration_prep import prep
+from a2kay.services.migration.manifest import Manifest, source_hash, validate
+from a2kay.services.migration.source_scope import SourceScope
+from tests._vault import init_and_build
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+_PDF = b"%PDF-1.4\n%%EOF\n"
+
+
+def _put(root: Path, rel: str, text: str) -> None:
+    (root / rel).parent.mkdir(parents=True, exist_ok=True)
+    (root / rel).write_text(text, encoding="utf-8")
+
+
+def _setup(tmp_path: Path):
+    c = init_and_build("prep", vault_root=tmp_path / "v", config_root=tmp_path / "c", pack="kernel")
+    root = tmp_path / "k"
+    _put(root, "Researches/190-gamma/readme.md", "---\ntitle: Gamma\nstatus: active\nmood: calm\n---\n# Gamma\n\nBody.\n")
+    _put(root, "Researches/190-gamma/axes/one.md", "# Axis one\n\nText.\n")
+    _put(root, "Researches/190-gamma/claims.yaml", "claims: []\n")
+    (root / "Researches/190-gamma/paper.pdf").write_bytes(_PDF)
+    _put(root, "Inbox/I0001-idea.md", "---\ntitle: An idea\nmood: calm\n---\nThink about it.\n")
+    _put(root, "Inbox/I0002-broken.md", "---\npurpose: the outcome: a tracker\n---\nText.\n")
+    return c, SourceScope(root)
+
+
+def _by_source(manifest: Manifest) -> dict:
+    return {e.source_path: e for e in manifest.read_entries()}
+
+
+def test_a_research_folder_becomes_a_research_and_its_documents(tmp_path: Path) -> None:
+    c, scope = _setup(tmp_path)
+    manifest = Manifest(tmp_path / "man")
+    rels = ["Researches/190-gamma/readme.md", "Researches/190-gamma/axes/one.md", "Researches/190-gamma/paper.pdf"]
+    report = prep(scope, rels, c.ontology.schemas, manifest)
+    entries = _by_source(manifest)
+    readme = entries["Researches/190-gamma/readme.md"]
+    assert (readme.target_kind, readme.parent_source, readme.frontmatter["slug"]) == ("research", None, "gamma")
+    one = entries["Researches/190-gamma/axes/one.md"]
+    assert (one.target_kind, one.parent_source, one.frontmatter["title"]) == ("artifact", "Researches/190-gamma/readme.md", "Axis one")
+    pdf = entries["Researches/190-gamma/paper.pdf"]
+    assert (pdf.target_kind, pdf.attachment, pdf.parent_source) == ("artifact", "Researches/190-gamma/paper.pdf", readme.source_path)
+    assert pdf.source_hash == source_hash(_PDF)
+    assert report.written == sorted(rels)
+    assert validate(manifest.dir, known_kinds=set(c.ontology.names())) == []
+
+
+def test_undeclared_frontmatter_is_kept_aside(tmp_path: Path) -> None:
+    c, scope = _setup(tmp_path)
+    manifest = Manifest(tmp_path / "man")
+    prep(scope, ["Inbox/I0001-idea.md"], c.ontology.schemas, manifest)
+    entry = _by_source(manifest)["Inbox/I0001-idea.md"]
+    assert entry.target_kind == "capture"
+    assert entry.frontmatter["title"] == "An idea"
+    assert entry.frontmatter["extra"] == {"k_frontmatter": {"mood": "calm"}}
+    assert entry.clean_body.strip() == "Think about it."
+
+
+def test_unparsable_frontmatter_stays_in_the_body_and_is_reported(tmp_path: Path) -> None:
+    c, scope = _setup(tmp_path)
+    manifest = Manifest(tmp_path / "man")
+    report = prep(scope, ["Inbox/I0002-broken.md"], c.ontology.schemas, manifest)
+    entry = _by_source(manifest)["Inbox/I0002-broken.md"]
+    assert "purpose: the outcome: a tracker" in entry.clean_body
+    assert entry.frontmatter["title"] == "I0002 broken"
+    assert report.unparsed == ["Inbox/I0002-broken.md"]
+
+
+def test_a_file_prep_cannot_map_is_reported(tmp_path: Path) -> None:
+    c, scope = _setup(tmp_path)
+    manifest = Manifest(tmp_path / "man")
+    report = prep(scope, ["Researches/190-gamma/claims.yaml"], c.ontology.schemas, manifest)
+    assert manifest.read_entries() == []
+    assert report.unmapped == ["Researches/190-gamma/claims.yaml"]
+
+
+def test_the_vault_is_untouched(tmp_path: Path) -> None:
+    c, scope = _setup(tmp_path)
+    before = sorted(p.relative_to(c.layout.vault_root) for p in c.layout.vault_root.rglob("*.md"))
+    prep(scope, ["Researches/190-gamma/readme.md", "Inbox/I0001-idea.md"], c.ontology.schemas, Manifest(tmp_path / "man"))
+    assert sorted(p.relative_to(c.layout.vault_root) for p in c.layout.vault_root.rglob("*.md")) == before

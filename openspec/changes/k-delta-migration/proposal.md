@@ -21,4 +21,4 @@ Order (Alex, 2026-10-02): new researches first, then Inbox and Calls. P160 and P
 
 ## Impact
 
-`src/a2kay/services/migration/` (new `delta.py`, `link_sources.py`, `prep.py`; `manifest.py` entry fields), `src/a2kay/cli/migrate.py` and `migration_writer.py`. No engine or kind change. Bead a2kay-lgl.
+`src/a2kay/services/migration/` (new `delta.py`, `link_sources.py`, `source_scope.py`; `manifest.py` entry fields), `src/a2kay/cli/` (new `delta.py`, `migration_prep.py`; `migrate.py`, `migration_writer.py`). No engine or kind change. Bead a2kay-lgl.

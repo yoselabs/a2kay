@@ -25,7 +25,7 @@ Known gap: the July Projects pass was shallow — ~499 decision, signal, synthes
 | `Journals/**/*.md` | journal | — |
 | `Notes/**`, `Processes/**` | artifact (root) | — |
 
-Frontmatter fields the kind declares are kept; the rest go under `extra.k_frontmatter`, so nothing is lost and nothing undeclared is written. Title: frontmatter `title`, else the first `# ` heading, else the file name. Files prep cannot map (`claims.yaml`, data, code) are listed in the prep report as left in K for the AI pass to decide.
+Frontmatter fields the kind declares are kept; the rest go under `extra.k_frontmatter`, so nothing is lost and nothing undeclared is written. Title: frontmatter `title`, else the first `# ` heading, else the file name. Files prep cannot map (`claims.yaml`, data, code) are listed in the prep report as left in K for the AI pass to decide. A file whose frontmatter does not parse (107 in K) keeps it in the body and is listed. Prep sits in `cli/` beside the writer: it parses source markdown, and the file-format contract keeps markdown parsing out of `services`.
 
 **D6. Parent by source path.** `parent_source` names another entry's `source_path` (or a linked K folder). The writer creates entries parents-first and passes the resolved URI as `parent`. A `parent_source` that resolves to nothing fails validation, before any write.
 
