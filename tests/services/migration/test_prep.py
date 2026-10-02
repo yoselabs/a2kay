@@ -70,7 +70,7 @@ def test_unparsable_frontmatter_stays_in_the_body_and_is_reported(tmp_path: Path
     report = prep(scope, ["Inbox/I0002-broken.md"], c.ontology.schemas, manifest)
     entry = _by_source(manifest)["Inbox/I0002-broken.md"]
     assert "purpose: the outcome: a tracker" in entry.clean_body
-    assert entry.frontmatter["title"] == "I0002 broken"
+    assert entry.frontmatter["title"] == "broken"
     assert report.unparsed == ["Inbox/I0002-broken.md"]
 
 
@@ -96,3 +96,29 @@ def test_the_parent_is_the_readme_as_spelled_on_disk(tmp_path: Path) -> None:
     manifest = Manifest(tmp_path / "man")
     prep(scope, ["Researches/027-delta/README.md", "Researches/027-delta/analysis.md"], c.ontology.schemas, manifest)
     assert _by_source(manifest)["Researches/027-delta/analysis.md"].parent_source == "Researches/027-delta/README.md"
+
+
+def test_slug_named_kinds_get_ids_unique_across_the_vault(tmp_path: Path) -> None:
+    c, scope = _setup(tmp_path)
+    _put(scope.root, "Researches/191-delta/readme.md", "# Delta\n")
+    _put(scope.root, "Researches/191-delta/analysis.md", "# A\n")
+    _put(scope.root, "Researches/192-epsilon/readme.md", "# Epsilon\n")
+    _put(scope.root, "Researches/192-epsilon/analysis.md", "# A\n")
+    _put(scope.root, "Researches/192-epsilon/sub/analysis.md", "# A\n")
+    manifest = Manifest(tmp_path / "man")
+    rels = [f"Researches/{p}" for p in ("191-delta/readme.md", "191-delta/analysis.md", "192-epsilon/readme.md")]
+    rels += ["Researches/192-epsilon/analysis.md", "Researches/192-epsilon/sub/analysis.md"]
+    prep(scope, rels, c.ontology.schemas, manifest, taken={"artifact": {"delta-analysis"}, "research": {"epsilon"}})
+    slugs = {e.source_path: e.frontmatter["slug"] for e in manifest.read_entries()}
+    assert slugs["Researches/192-epsilon/readme.md"] == "epsilon-2"
+    artifact_slugs = [slugs[r] for r in rels if not r.endswith("readme.md")]
+    assert len(set(artifact_slugs)) == 3
+    assert "delta-analysis" not in artifact_slugs
+    assert all(len(s) <= 48 for s in slugs.values())
+
+
+def test_a_capture_takes_a_minted_id_and_no_slug_check(tmp_path: Path) -> None:
+    c, scope = _setup(tmp_path)
+    manifest = Manifest(tmp_path / "man")
+    prep(scope, ["Inbox/I0001-idea.md"], c.ontology.schemas, manifest, taken={"capture": {"idea"}})
+    assert _by_source(manifest)["Inbox/I0001-idea.md"].frontmatter["slug"] == "idea"

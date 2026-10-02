@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from a2kay.app import build_components
 from a2kay.cli.migration_prep import prep
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError
+from a2kay.services.files.walk import iter_entities
 from a2kay.services.migration import delta, link_sources
 from a2kay.services.migration.manifest import Manifest
 from a2kay.services.migration.source_scope import SourceScope
@@ -117,13 +118,16 @@ def prep_command(
     try:
         linked = delta.linked_sources(components.layout.vault_root, components.ontology.schemas)
         schemas = components.ontology.schemas
+        taken: dict[str, set[str]] = {}
+        for entity in iter_entities(components.layout.vault_root, schemas):
+            taken.setdefault(entity.ref.type, set()).add(entity.ref.id)
     finally:
         components.close()
     scope = SourceScope.from_file(source, exclude)
     top = select.split("/", 1)[0]
     found = delta.classify(scope, (top,), linked=linked, baseline=delta.baseline_tree(source, baseline))
     chosen = [rel for rel in found.having("unlinked") if fnmatch(rel, select) or fnmatch(rel, f"{select.rstrip('/')}/*")]
-    result = prep(scope, chosen, schemas, Manifest(manifest))
+    result = prep(scope, chosen, schemas, Manifest(manifest), taken=taken)
     lines = ["# Prep", "", f"Select: {select}", "", f"## Entries ({len(result.written)})", "", *(f"- {r}" for r in result.written)]
     lines += ["", f"## Left in the source, no default kind ({len(result.unmapped)})", "", *(f"- {r}" for r in result.unmapped)]
     lines += ["", f"## Frontmatter did not parse, kept in the body ({len(result.unparsed)})", "", *(f"- {r}" for r in result.unparsed)]

@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from a2kay.services.migration.manifest import Manifest
     from a2kay.services.migration.source_scope import SourceScope
 
-_PREFIX = re.compile(r"^\d+[a-z]?-")
+_PREFIX = re.compile(r"^[A-Za-z]?\d+[a-z]?-")  # `012-`, `146c-`, and inbox `I0001-`
 _HEADING = re.compile(r"^#\s+(.+?)\s*$", re.MULTILINE)
 
 
@@ -44,7 +44,7 @@ class PrepReport:
 class _Place:
     kind: str
     parent_source: str | None = None
-    slug: str | None = None
+    slug: str = ""
 
 
 def _readme(folder: str, scope: SourceScope) -> str | None:
@@ -65,16 +65,35 @@ def _place(rel: str, scope: SourceScope) -> _Place | None:
     top, is_md, is_pdf = parts[0], rel.lower().endswith(".md"), rel.lower().endswith(".pdf")
     if top == "Researches" and len(parts) >= 3:
         folder = "/".join(parts[:2])
+        bare_folder = _PREFIX.sub("", parts[1])
         if len(parts) == 3 and parts[2].lower() == "readme.md":
-            return _Place("research", slug=slugify(_PREFIX.sub("", parts[1]), fallback=""))
+            return _Place("research", slug=slugify(bare_folder, fallback=""))
         parent = _readme(folder, scope)
         if parent is None or not (is_md or is_pdf):
             return None
-        return _Place("artifact", parent_source=parent)
+        # Folder first, so two `analysis.md` of two researches differ; cut short enough
+        # that the file's own part survives the 48-character slug.
+        inner = "/".join(parts[2:]).rsplit(".", 1)[0]
+        return _Place("artifact", parent_source=parent, slug=f"{slugify(bare_folder, max_length=16)}-{slugify(inner, max_length=31)}")
     if not is_md:
         return None
     kind = {"Inbox": "capture", "Calls": "call", "Journals": "journal", "Notes": "artifact", "Processes": "artifact"}.get(top)
-    return _Place(kind) if kind else None
+    return _Place(kind, slug=slugify(_PREFIX.sub("", parts[-1].rsplit(".", 1)[0]))) if kind else None
+
+
+def _named_by_slug(schema: EntityType) -> bool:
+    """A kind whose id is its slug, so the slug must be unique among that kind's entities."""
+    return not ({"id", "n"} & set(schema.placement.placeholders))
+
+
+def _free(slug: str, taken: set[str]) -> str:
+    """``slug``, or ``slug-2``, ``slug-3``… — the first no entity of the kind holds."""
+    candidate, n = slug, 1
+    while candidate in taken:
+        n += 1
+        candidate = f"{slug[: 48 - len(str(n)) - 1]}-{n}"
+    taken.add(candidate)
+    return candidate
 
 
 def _title(stem: str, frontmatter: Mapping[str, Any], body: str) -> str:
@@ -109,9 +128,22 @@ def _is_timestamp(value: object) -> bool:
         return False
 
 
-def prep(scope: SourceScope, rels: Iterable[str], schemas: Mapping[str, EntityType], manifest: Manifest) -> PrepReport:
-    """Write one manifest entry per mappable path in ``rels``; report the rest."""
+def prep(
+    scope: SourceScope,
+    rels: Iterable[str],
+    schemas: Mapping[str, EntityType],
+    manifest: Manifest,
+    *,
+    taken: Mapping[str, set[str]] | None = None,
+) -> PrepReport:
+    """Write one manifest entry per mappable path in ``rels``; report the rest.
+
+    ``taken`` holds the ids each kind already uses in the vault: a slug-named kind's id is
+    its slug, unique across the vault (ADR 0043), so a second ``analysis`` becomes
+    ``analysis-2`` here rather than a refused create mid-run.
+    """
     report = PrepReport()
+    used = {kind: set(ids) for kind, ids in (taken or {}).items()}
     selected = set(rels)
     header = manifest.read_header() or ManifestHeader()
     manifest.write_header(header.model_copy(update={"source_root": str(scope.root)}))
@@ -140,7 +172,7 @@ def prep(scope: SourceScope, rels: Iterable[str], schemas: Mapping[str, EntityTy
         frontmatter = _split(source_fm, schema)
         frontmatter["title"] = _title(stem, source_fm, body)
         if place.slug:
-            frontmatter["slug"] = place.slug
+            frontmatter["slug"] = _free(place.slug, used.setdefault(place.kind, set())) if _named_by_slug(schema) else place.slug
         manifest.write_entry(
             Entry(
                 source_path=rel,
