@@ -30,7 +30,7 @@ def _setup(tmp_path: Path):
     _put(root, "Researches/190-gamma/data.csv", "a,b\n")
     (root / "Researches/190-gamma/paper.pdf").write_bytes(_PDF)
     _put(root, "Inbox/I0001-idea.md", "---\ntitle: An idea\nmood: calm\n---\nThink about it.\n")
-    _put(root, "Inbox/I0002-broken.md", "---\npurpose: the outcome: a tracker\n---\nText.\n")
+    _put(root, "Inbox/I0002-broken.md", "---\npurpose: [the outcome, unclosed\n---\nText.\n")
     return c, SourceScope(root)
 
 
@@ -71,7 +71,7 @@ def test_unparsable_frontmatter_stays_in_the_body_and_is_reported(tmp_path: Path
     manifest = Manifest(tmp_path / "man")
     report = prep(scope, ["Inbox/I0002-broken.md"], c.ontology.schemas, manifest)
     entry = _by_source(manifest)["Inbox/I0002-broken.md"]
-    assert "purpose: the outcome: a tracker" in entry.clean_body
+    assert "purpose: [the outcome, unclosed" in entry.clean_body
     assert entry.frontmatter["title"] == "broken"
     assert report.unparsed == ["Inbox/I0002-broken.md"]
 
@@ -303,3 +303,15 @@ def test_a_value_of_the_wrong_shape_is_kept_aside(tmp_path: Path) -> None:
     assert fm["tz"] == "UTC" and fm["recorded_at"] == "2026-03-10T11:57:39Z"
     assert "participants" not in fm and "audio" not in fm
     assert fm["extra"]["k_frontmatter"]["participants"] == [{"name": "Robin Vale", "email": "robin@example.com"}]
+
+
+def test_an_unquoted_colon_value_is_repaired_and_reported(tmp_path: Path) -> None:
+    c, scope = _setup(tmp_path)
+    _put(scope.root, "Inbox/I0010-c.md", "---\ntitle: Cost label: route on the number\nstatus: parked\n---\nx\n")
+    manifest = Manifest(tmp_path / "man")
+    report = prep(scope, ["Inbox/I0010-c.md"], c.ontology.schemas, manifest)
+    entry = _by_source(manifest)["Inbox/I0010-c.md"]
+    assert entry.frontmatter["title"] == "Cost label: route on the number"
+    assert entry.frontmatter["status"] == "parked"
+    assert entry.clean_body.strip() == "x"
+    assert report.repaired == ["Inbox/I0010-c.md"] and report.unparsed == []

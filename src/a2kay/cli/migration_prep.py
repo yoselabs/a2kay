@@ -45,6 +45,8 @@ class PrepReport:
     unmapped: list[str] = field(default_factory=list)
     #: Files whose frontmatter did not parse: written with it left in the body.
     unparsed: list[str] = field(default_factory=list)
+    #: Files whose frontmatter parsed only after quoting a top-level value holding ``: ``.
+    repaired: list[str] = field(default_factory=list)
     links_rewritten: int = 0
     links_deferred: int = 0
     links_as_text: int = 0
@@ -228,9 +230,30 @@ def _read(rel: str, data: bytes, report: PrepReport) -> tuple[dict[str, Any], st
     try:
         doc = frontmatter_io.parse(text)
     except frontmatter_io.FrontmatterError:
-        report.unparsed.append(rel)
-        return {}, text, None
+        try:
+            doc = frontmatter_io.parse(_quote_colon_values(text))
+        except frontmatter_io.FrontmatterError:
+            report.unparsed.append(rel)
+            return {}, text, None
+        report.repaired.append(rel)
     return dict(doc.frontmatter), doc.body, None
+
+
+_PLAIN_VALUE = re.compile(r"^([A-Za-z_][\w-]*): (?![\"'\[{|>&*!])(.*: .*)$")
+
+
+def _quote_colon_values(text: str) -> str:
+    """``text`` with each top-level frontmatter value that holds ``: `` single-quoted.
+
+    The commonest malformed frontmatter in K (bead a2kay-lgl): a plain scalar such as
+    ``name: Cost label: route on the number``, which YAML reads as a nested mapping.
+    Only the frontmatter block is touched, and only unquoted top-level values.
+    """
+    head, sep, rest = text.partition("\n---")
+    if not text.startswith("---") or not sep:
+        return text
+    lines = [_PLAIN_VALUE.sub(lambda m: f"{m.group(1)}: '" + m.group(2).replace("'", "''") + "'", line) for line in head.split("\n")]
+    return "\n".join(lines) + sep + rest
 
 
 def _dated_id(place: _Place, rel: str, frontmatter: Mapping[str, Any], used: set[str]) -> str | None:
