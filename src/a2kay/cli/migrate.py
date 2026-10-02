@@ -8,6 +8,7 @@ Usage::
 
     python -m a2kay.cli.migrate validate --manifest <dir> [--vault <path>]
     python -m a2kay.cli.migrate write    --manifest <dir> [--vault <path>] [--dry-run]
+    python -m a2kay.cli.migrate convert-v2 --report <file> [--vault <path>] [--apply]
 
 Also installed as the ``a2kay-migrate`` console script.
 """
@@ -20,6 +21,7 @@ import sys
 from pathlib import Path
 
 from a2kay.app import build_components
+from a2kay.cli.convert_v2 import convert_v2
 from a2kay.cli.migration_writer import WriteReport, write_manifest
 from a2kay.core.typed_errors import NotAVaultError
 from a2kay.services.migration.manifest import Manifest, validate
@@ -39,11 +41,19 @@ def _build_parser() -> argparse.ArgumentParser:
     writer = subparsers.add_parser("write", help="write (upsert) a manifest into the vault")
     _add_common(writer)
     writer.add_argument("--dry-run", action="store_true", help="report the plan; write nothing")
+    convert = subparsers.add_parser("convert-v2", help="convert a v1 vault to ontology v2 (dry run unless --apply)")
+    convert.add_argument("--vault", type=Path, default=None, help="target vault (default: cwd)")
+    convert.add_argument("--instance", default="default", help="a2kay instance name")
+    convert.add_argument("--config", type=Path, default=None, help="config root (default: standard)")
+    convert.add_argument("--report", type=Path, required=True, help="where to write the report (keep it out of a code repo)")
+    convert.add_argument("--apply", action="store_true", help="write the conversion and commit it")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
+    if args.command == "convert-v2":
+        return convert_v2(args.vault or Path.cwd(), instance=args.instance, config=args.config, report=args.report, apply=args.apply)
     try:
         components = build_components(args.instance, vault_root=args.vault, config_root=args.config)
     except NotAVaultError as exc:

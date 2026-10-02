@@ -540,6 +540,10 @@ ignore_imports = [
     # file's own content, and a file it cannot parse is a `frontmatter_parse` finding —
     # so it needs the parse error that the file storage's total read swallows.
     "a2kay.services.validation -> a2kay.core.frontmatter_io",
+    # ONE-SHOT — the ontology-v2 conversion rewrites files of kinds the v2 ontology no
+    # longer defines, so no store built on v2 can read them (ADR 0043). Delete with the
+    # module once every vault is converted.
+    "a2kay.services.migration.ontology_v2 -> a2kay.core.frontmatter_io",
 ]
 
 [[tool.importlinter.contracts]]
