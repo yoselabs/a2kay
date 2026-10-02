@@ -13,7 +13,7 @@ import hashlib
 import io
 import re
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from atomic_io import atomic_write_text
 from lean_wire import is_empty
@@ -21,6 +21,9 @@ from pydantic import BaseModel, Field
 from ruamel.yaml import YAML
 
 from a2kay.core.slug import slugify
+
+if TYPE_CHECKING:
+    from collections.abc import Collection
 
 _yaml = YAML(typ="safe")
 
@@ -76,6 +79,11 @@ class Entry(BaseModel):
     clean_body: str = ""
     relations: list[dict[str, Any]] = Field(default_factory=list)
     action: str = "create"
+    #: The ``source_path`` of the entry (or of an entity's ``k_source``) this one is
+    #: created under. The writer creates parents first (k-delta-migration D6).
+    parent_source: str | None = None
+    #: A PDF, relative to the header's ``source_root``, attached on create (D7).
+    attachment: str | None = None
 
 
 class ManifestHeader(BaseModel):
@@ -139,12 +147,20 @@ class Manifest:
         return [(_yaml.load(p.read_text(encoding="utf-8")) or {}) for p in self._entry_files()]
 
 
-def validate(manifest_dir: Path, *, known_kinds: set[str]) -> list[str]:
-    """Return a list of human-readable errors; empty means the manifest is valid."""
+def validate(manifest_dir: Path, *, known_kinds: set[str], known_sources: Collection[str] = ()) -> list[str]:
+    """Return a list of human-readable errors; empty means the manifest is valid.
+
+    ``known_sources`` are the ``k_source`` values entities in the vault already carry:
+    a ``parent_source`` may name one of them instead of another entry.
+    """
     manifest = Manifest(manifest_dir)
+    header = manifest.read_header()
+    source_root = Path(header.source_root) if header is not None and header.source_root else None
+    raws = manifest.read_raw_entries()
+    parents = {str(r.get("source_path")) for r in raws} | set(known_sources)
     errors: list[str] = []
     seen_paths: dict[str, int] = {}
-    for raw in manifest.read_raw_entries():
+    for raw in raws:
         sp = raw.get("source_path", "<unknown>")
         errors.extend(
             f"entry {sp}: missing required field {field_name!r}" for field_name in _REQUIRED_FIELDS if is_empty(raw.get(field_name))
@@ -158,11 +174,27 @@ def validate(manifest_dir: Path, *, known_kinds: set[str]) -> list[str]:
         action = raw.get("action")
         if action is not None and action not in _VALID_ACTIONS:
             errors.append(f"entry {sp}: invalid action {action!r} (want create|skip)")
+        parent = raw.get("parent_source")
+        if not is_empty(parent) and parent not in parents:
+            errors.append(f"entry {sp}: parent_source {parent!r} names no entry and no migrated entity")
+        errors.extend(_attachment_errors(sp, raw.get("attachment"), source_root))
         seen_paths[sp] = seen_paths.get(sp, 0) + 1
     for sp, n in seen_paths.items():
         if n > 1:
             errors.append(f"duplicate source_path across {n} entries: {sp}")
     return errors
+
+
+def _attachment_errors(sp: str, attachment: object, source_root: Path | None) -> list[str]:
+    """PDFs only (Alex, 2026-10-01), and present under the header's ``source_root``."""
+    if is_empty(attachment):
+        return []
+    name = str(attachment)
+    if not name.lower().endswith(".pdf"):
+        return [f"entry {sp}: attachment {name!r} is not a PDF; only PDFs are carried"]
+    if source_root is None or not (source_root / name).is_file():
+        return [f"entry {sp}: attachment {name!r} is missing under the manifest's source_root"]
+    return []
 
 
 def classify_sources(manifest: Manifest, source_root: Path, *, candidates: list[str]) -> dict[str, str]:

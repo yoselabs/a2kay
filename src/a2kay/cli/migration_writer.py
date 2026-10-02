@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core import uri
@@ -22,8 +23,6 @@ from a2kay.services.entity_store import item_keys
 from a2kay.services.migration.provenance import build_index
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from a2kay.core.schema import EntityType, FieldSpec
     from a2kay.routers.entity import EntityRouter
     from a2kay.services.migration.manifest import Entry, Manifest
@@ -121,6 +120,30 @@ def _refuse_ambiguous_sources(entries: list[Entry], index: dict[str, list[str]])
                 raise _ambiguous(source, uris)
 
 
+def _parents_first(entries: list[Entry]) -> list[Entry]:
+    """``entries`` reordered so each one comes after the entry its ``parent_source`` names.
+
+    Stable otherwise: the manifest's own order is kept wherever no parent forces a move.
+    A parent outside the manifest (an entity already in the vault) imposes no order.
+    """
+    by_source = {e.source_path: e for e in entries}
+    ordered: list[Entry] = []
+    placed: set[str] = set()
+
+    def place(entry: Entry, chain: tuple[str, ...]) -> None:
+        if entry.source_path in placed:
+            return
+        parent = by_source.get(entry.parent_source or "")
+        if parent is not None and parent.source_path not in chain:
+            place(parent, (*chain, entry.source_path))
+        placed.add(entry.source_path)
+        ordered.append(entry)
+
+    for entry in entries:
+        place(entry, ())
+    return ordered
+
+
 async def write_manifest(
     manifest: Manifest,
     entity_router: EntityRouter,
@@ -140,7 +163,9 @@ async def write_manifest(
     resolved: dict[str, str | None] = {}  # source_path -> uri (existing or newly created)
     needs_relations: list[Entry] = []
 
-    entries = [e for e in manifest.read_entries() if e.action != "skip"]
+    header = manifest.read_header()
+    source_root = Path(header.source_root) if header is not None and header.source_root else None
+    entries = _parents_first([e for e in manifest.read_entries() if e.action != "skip"])
     _refuse_ambiguous_sources(entries, index)
     for entry in entries:
         existing = _one_entity_for(entry.source_path, index)
@@ -167,12 +192,20 @@ async def write_manifest(
             else:
                 fm = dict(entry.frontmatter)
                 slug = fm.pop("slug", None)
+                parent = None
+                if entry.parent_source:
+                    parent_uri = resolved.get(entry.parent_source) or _one_entity_for(entry.parent_source, index)
+                    if parent_uri is not None:
+                        ref = uri.parse(parent_uri)
+                        parent = f"{ref.type}/{ref.id}"
                 res = await entity_router.create(
                     type_=entry.target_kind,
                     id_=entry.id,
                     slug=slug,
+                    parent=parent,
                     frontmatter=_entity_frontmatter(entry),
                     body=entry.clean_body,
+                    file_path=str(source_root / entry.attachment) if entry.attachment and source_root else None,
                 )
                 resolved[entry.source_path] = res.uri
         if entry.relations:

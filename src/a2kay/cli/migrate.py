@@ -25,6 +25,7 @@ from a2kay.cli.convert_v2 import convert_v2
 from a2kay.cli.migration_writer import WriteReport, write_manifest
 from a2kay.core.typed_errors import NotAVaultError
 from a2kay.services.migration.manifest import Manifest, validate
+from a2kay.services.migration.provenance import build_index
 
 
 def _add_common(sub: argparse.ArgumentParser) -> None:
@@ -60,9 +61,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"a2kay-migrate: {exc}", file=sys.stderr)
         return 1
     manifest = Manifest(args.manifest)
+    known_sources = build_index(components.layout.vault_root, components.ontology.schemas).keys()
 
     if args.command == "validate":
-        errors = validate(manifest.dir, known_kinds=set(components.ontology.names()))
+        errors = validate(manifest.dir, known_kinds=set(components.ontology.names()), known_sources=known_sources)
         if errors:
             print(f"invalid manifest ({len(errors)} error(s)):", file=sys.stderr)
             for e in errors:
@@ -72,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     # write
-    errors = validate(manifest.dir, known_kinds=set(components.ontology.names()))
+    errors = validate(manifest.dir, known_kinds=set(components.ontology.names()), known_sources=known_sources)
     if errors:
         print(f"refusing to write an invalid manifest ({len(errors)} error(s)); run `validate`", file=sys.stderr)
         return 1

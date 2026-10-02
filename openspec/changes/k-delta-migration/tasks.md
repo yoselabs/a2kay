@@ -1,7 +1,7 @@
 ## 1. Writer: parent by source path, one PDF
 
-- [ ] 1.1 Tests: parents created first; unknown `parent_source` fails validation; PDF attached with its hash on create, not resent on update; non-PDF and missing file fail validation.
-- [ ] 1.2 `Entry.parent_source`, `Entry.attachment`; validation; writer ordering and `file_path` on create.
+- [x] 1.1 Tests: parents created first; unknown `parent_source` fails validation; PDF attached with its hash on create, not resent on update; non-PDF and missing file fail validation.
+- [x] 1.2 `Entry.parent_source`, `Entry.attachment`; validation; writer ordering and `file_path` on create.
 
 ## 2. Link sources
 
