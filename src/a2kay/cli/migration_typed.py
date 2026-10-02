@@ -52,6 +52,11 @@ class KindMap:
     single: frozenset[str] = frozenset()
     #: A bold lead-in (``**Pre-registered outcomes.**``) -> the ``## heading`` a kind condition requires.
     headings: Mapping[str, str] = field(default_factory=dict)
+    #: v2 link field a kind condition needs but the source never set -> (a word on the body
+    #: line that names it, the id prefixes it may name). ``superseded by [[S441]]``.
+    recover: Mapping[str, tuple[str, frozenset[str]]] = field(default_factory=dict)
+    #: A ``done`` entity's ``result:`` text becomes a signal its ``result`` field links.
+    result_signal: bool = False
 
 
 @dataclass(frozen=True)
@@ -61,6 +66,8 @@ class Corpus:
     tensions: str = "tensions.md"
     #: Folders whose files are code or tool state, never knowledge.
     skip_folders: frozenset[str] = frozenset({"tools"})
+    #: How a closed tension names what closed it.
+    tension_recover: Mapping[str, tuple[str, frozenset[str]]] = field(default_factory=dict)
 
 
 @dataclass
@@ -90,6 +97,7 @@ P160 = Corpus(
             renames={"date_observed": "date"},
             links=_SUPERSEDE,
             inverse={"feeds": {"H": "evidence"}, "supersedes": {"S": "superseded_by"}},
+            recover={"superseded_by": ("supersed", frozenset({"S"}))},
         ),
         "hypothesis": KindMap(
             "claim",
@@ -108,7 +116,12 @@ P160 = Corpus(
             values={"status": {"partial": "built"}},
             links={"addresses": {"H": "supported_by"}, "depends_on": {"M": "depends_on"}},
         ),
-        "question": KindMap("question", fixed={"kind": "blocking"}, links={"blocks": {"*": "about"}}),
+        "question": KindMap(
+            "question",
+            fixed={"kind": "blocking"},
+            links={"blocks": {"*": "about"}},
+            recover={"answered_by": ("answer", frozenset({"D", "P", "S"}))},
+        ),
         "decision": KindMap(
             "decision",
             values={"status": {"active": "accepted"}},
@@ -121,12 +134,16 @@ P160 = Corpus(
             links={"tests": {"H": "tests"}, "settles": {"*": "settles"}},
             single=frozenset({"settles"}),
             headings={"Pre-registered outcomes.": "Outcomes"},
+            result_signal=True,
         ),
         "cluster": KindMap("artifact", links={"feeds": {"*": "about"}}),
     },
+    tension_recover={"answered_by": ("close", frozenset({"D", "P", "S"}))},
 )
 
 _ID_PREFIX = re.compile(r"^([A-Za-z]+)")
+_LINKED_ID = re.compile(r"\[\[([A-Za-z]+\d+)(?:\|[^\]]*)?\]\]")
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _TENSION = re.compile(r"^## (T\d+) — (.+)$", re.MULTILINE)
 _NEXT_SECTION = re.compile(r"^## ", re.MULTILINE)
 
@@ -212,10 +229,59 @@ class _Converter:
             title = str(fm.get("name") or fm.get("title") or rel.rsplit("/", 1)[-1].removesuffix(".md"))
             text = _as_headings(body, kind_map.headings) if kind_map else body
             self.drafts[rel] = _Draft(rel, data, kind_map.kind if kind_map else "artifact", {"title": title}, text + _sources_section(fm))
+            if kind_map and kind_map.result_signal and str(fm.get("status")) == "done" and fm.get("result"):
+                self._result_signal(rel, fm)
             if rel == tensions:
                 for tension in _tension_drafts(rel, body):
                     self.drafts[tension.source_path] = tension
                     self.by_id[tension.source_path.rsplit("#", 1)[1]] = tension.source_path
+
+    def _result_signal(self, rel: str, fm: Mapping[str, Any]) -> None:
+        """A done probe's result, as the signal its ``result`` field links (D4)."""
+        text = str(fm["result"])
+        date = _DATE.search(text) or _DATE.search(str(fm.get("opened") or ""))
+        source = f"{rel}#result"
+        self.drafts[source] = _Draft(
+            source,
+            text.encode("utf-8"),
+            "signal",
+            {
+                "title": f"{fm.get('id')} result",
+                "date": date.group(0) if date else None,
+                "nature": "measurement",
+                "strength": "reported",
+                "status": "live",
+            },
+            text + "\n",
+        )
+        self.drafts[rel].relations.append({"name": "result", "target": source})
+
+    def recover(self) -> None:
+        """Fill a link a kind condition needs from the body line that names it."""
+        for rel, (fm, _, _) in self.sources.items():
+            kind_map = self.mapping.kinds.get(str(fm.get("kind")))
+            if kind_map and kind_map.recover:
+                self._recover(self.drafts[rel], kind_map.recover)
+        for source, draft in self.drafts.items():
+            if source.startswith(f"{self.folder}/{self.mapping.tensions}#"):
+                self._recover(draft, self.mapping.tension_recover)
+
+    def _recover(self, draft: _Draft, rules: Mapping[str, tuple[str, frozenset[str]]]) -> None:
+        schema = self.schemas.get(draft.kind)
+        if schema is None:
+            return
+        needed = {n for c in schema.conditions if c.holds(draft.frontmatter) for n in (*c.require, *c.require_one_of)}
+        have = {r["name"] for r in draft.relations}
+        for name, (word, prefixes) in rules.items():
+            if name not in needed or name in have:
+                continue
+            for line in draft.body.splitlines():
+                if word not in line.lower():
+                    continue
+                found = [i for i in _LINKED_ID.findall(line) if _prefix(i) in prefixes and i in self.by_id]
+                if found:
+                    draft.relations.append({"name": name, "target": self.by_id[found[0]]})
+                    break
 
     def map_fields(self) -> None:
         for rel, (fm, _, _) in self.sources.items():
@@ -340,6 +406,7 @@ def prep_typed(
     run.draft()
     run.map_fields()
     run.link()
+    run.recover()
     run.write(manifest, taken or {}, source_links or {})
     return run.report
 
