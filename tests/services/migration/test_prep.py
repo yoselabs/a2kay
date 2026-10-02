@@ -260,3 +260,12 @@ def test_an_inbox_status_maps_to_a_capture_status_and_the_original_is_kept(tmp_p
     fm = _by_source(manifest)["Inbox/I0009-s.md"].frontmatter
     assert fm["status"] == status
     assert fm["extra"]["k_frontmatter"]["status"] == source
+
+
+def test_a_dated_call_keeps_its_date_in_the_slug(tmp_path: Path) -> None:
+    c, scope = _setup(tmp_path)
+    _put(scope.root, "Calls/2026-03-10/2026-03-10_11-57-39Z.md", "---\nrecorded_at: '2026-03-10T11:57:39Z'\n---\n# Call\n")
+    manifest = Manifest(tmp_path / "man")
+    prep(scope, ["Calls/2026-03-10/2026-03-10_11-57-39Z.md"], c.ontology.schemas, manifest)
+    entry = _by_source(manifest)["Calls/2026-03-10/2026-03-10_11-57-39Z.md"]
+    assert (entry.target_kind, entry.frontmatter["slug"]) == ("call", "2026-03-10-11-57-39z")

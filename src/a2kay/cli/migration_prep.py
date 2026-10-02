@@ -100,6 +100,7 @@ class _Links:
         return Markdown(body).replace_wikilinks(repl).text
 
 
+_DATED = re.compile(r"^\d{4}-\d{2}-\d{2}")
 _LEADING_ID = re.compile(r"^([A-Za-z]?\d+[a-z]?)-")
 
 
@@ -138,28 +139,36 @@ def _readme(folder: str, scope: SourceScope) -> str | None:
     return next((f"{folder}/{p.name}" for p in sorted(directory.iterdir()) if p.name.lower() == "readme.md"), None)
 
 
+def _research_place(parts: list[str], scope: SourceScope) -> _Place | None:
+    """A file in a research folder: its readme, its claim ledger, or one of its documents."""
+    folder = "/".join(parts[:2])
+    bare_folder = _PREFIX.sub("", parts[1])
+    if len(parts) == 3 and parts[2].lower() == "readme.md":
+        return _Place("research", slug=slugify(bare_folder, fallback=""))
+    parent = _readme(folder, scope)
+    if parent is None:
+        return None
+    if len(parts) == 3 and parts[2] == "claims.yaml":
+        return _Place("claim", parent_source=parent)
+    if not parts[-1].lower().endswith((".md", ".pdf")):
+        return None
+    # Folder first, so two `analysis.md` of two researches differ; cut short enough
+    # that the file's own part survives the 48-character slug.
+    inner = "/".join(parts[2:]).rsplit(".", 1)[0]
+    return _Place("artifact", parent_source=parent, slug=f"{slugify(bare_folder, max_length=16)}-{slugify(inner, max_length=31)}")
+
+
 def _place(rel: str, scope: SourceScope) -> _Place | None:
     """The default kind, parent and slug for a source path, or ``None`` when there is none."""
     parts = rel.split("/")
-    top, is_md, is_pdf = parts[0], rel.lower().endswith(".md"), rel.lower().endswith(".pdf")
-    if top == "Researches" and len(parts) >= 3:
-        folder = "/".join(parts[:2])
-        bare_folder = _PREFIX.sub("", parts[1])
-        if len(parts) == 3 and parts[2].lower() == "readme.md":
-            return _Place("research", slug=slugify(bare_folder, fallback=""))
-        parent = _readme(folder, scope)
-        if parent is not None and len(parts) == 3 and parts[2] == "claims.yaml":
-            return _Place("claim", parent_source=parent)
-        if parent is None or not (is_md or is_pdf):
-            return None
-        # Folder first, so two `analysis.md` of two researches differ; cut short enough
-        # that the file's own part survives the 48-character slug.
-        inner = "/".join(parts[2:]).rsplit(".", 1)[0]
-        return _Place("artifact", parent_source=parent, slug=f"{slugify(bare_folder, max_length=16)}-{slugify(inner, max_length=31)}")
-    if not is_md:
+    if parts[0] == "Researches" and len(parts) >= 3:
+        return _research_place(parts, scope)
+    kind = {"Inbox": "capture", "Calls": "call", "Journals": "journal", "Notes": "artifact", "Processes": "artifact"}.get(parts[0])
+    if kind is None or not rel.lower().endswith(".md"):
         return None
-    kind = {"Inbox": "capture", "Calls": "call", "Journals": "journal", "Notes": "artifact", "Processes": "artifact"}.get(top)
-    return _Place(kind, slug=slugify(_PREFIX.sub("", parts[-1].rsplit(".", 1)[0]))) if kind else None
+    stem = parts[-1].rsplit(".", 1)[0]
+    # A call or journal is named by its date, which also places it (`{yyyy}/{mm}`): keep it.
+    return _Place(kind, slug=slugify(stem if _DATED.match(stem) else _PREFIX.sub("", stem)))
 
 
 def _named_by_slug(schema: EntityType) -> bool:
