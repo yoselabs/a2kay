@@ -125,6 +125,27 @@ class _Place:
     kind: str
     parent_source: str | None = None
     slug: str = ""
+    #: The slug lacks the leading date its kind is placed by; prep finds one or skips it.
+    needs_date: bool = False
+
+
+#: Kinds whose file path is built from a date-led id (`Calls/{yyyy}/{mm}/…`).
+_DATE_PLACED = frozenset({"call", "journal"})
+_ANY_DATE = re.compile(r"(\d{4}-\d{2}-\d{2})")
+
+
+def _date_for(rel: str, frontmatter: Mapping[str, Any]) -> str | None:
+    """A date for a call or journal whose name does not start with one: its day folder,
+    then ``recorded_at`` or ``date``, then a date anywhere in its name."""
+    for folder in reversed(rel.split("/")[:-1]):
+        if _DATED.fullmatch(folder):
+            return folder
+    for key in ("recorded_at", "date"):
+        found = _ANY_DATE.search(str(frontmatter.get(key) or ""))
+        if found:
+            return found.group(1)
+    found = _ANY_DATE.search(rel.rsplit("/", 1)[-1])
+    return found.group(1) if found else None
 
 
 def _readme(folder: str, scope: SourceScope) -> str | None:
@@ -167,8 +188,12 @@ def _place(rel: str, scope: SourceScope) -> _Place | None:
     if kind is None or not rel.lower().endswith(".md"):
         return None
     stem = parts[-1].rsplit(".", 1)[0]
-    # A call or journal is named by its date, which also places it (`{yyyy}/{mm}`): keep it.
-    return _Place(kind, slug=slugify(stem if _DATED.match(stem) else _PREFIX.sub("", stem)))
+    if kind in _DATE_PLACED:
+        # Named by its date, which also places it (`{yyyy}/{mm}`): keep it, or find one.
+        if _DATED.match(stem):
+            return _Place(kind, slug=slugify(stem))
+        return _Place(kind, slug=slugify(stem), needs_date=True)
+    return _Place(kind, slug=slugify(_PREFIX.sub("", stem)))
 
 
 def _named_by_slug(schema: EntityType) -> bool:
@@ -365,14 +390,21 @@ def prep(
             except frontmatter_io.FrontmatterError:
                 body = text
                 report.unparsed.append(rel)
+        slug = place.slug
+        if place.needs_date:
+            date = _date_for(rel, source_fm)
+            if date is None:
+                report.unmapped.append(rel)
+                continue
+            slug = f"{date}-{slug}"
         body = links.rewrite(body)
         frontmatter = _split(source_fm, schema)
         mapped = _mapped_status(place.kind, source_fm)
         if mapped is not None and "status" not in frontmatter:
             frontmatter["status"] = mapped
         frontmatter["title"] = _research_title(source_fm, rel.split("/")[1]) if place.kind == "research" else _title(stem, source_fm, body)
-        if place.slug:
-            frontmatter["slug"] = _free(place.slug, used.setdefault(place.kind, set())) if _named_by_slug(schema) else place.slug
+        if slug:
+            frontmatter["slug"] = _free(slug, used.setdefault(place.kind, set())) if _named_by_slug(schema) else slug
         manifest.write_entry(
             Entry(
                 source_path=rel,
