@@ -12,6 +12,7 @@ the vault's, and the file-format contract gives vault file I/O one owner.
 
 from __future__ import annotations
 
+import datetime as dt
 import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -338,10 +339,34 @@ def _mapped_status(kind: str, source: Mapping[str, Any]) -> str | None:
     return _CAPTURE_STATUS.get(str(source["status"]).strip().lower(), "new")
 
 
+def _shape_fits(type_: str, value: object) -> bool:
+    """Whether ``value`` has the shape a scalar or list-of-scalar type names. Other types
+    (objects, inline kinds) are left to the kind's own validation."""
+    scalar: dict[str, type | tuple[type, ...]] = {
+        "string": str,
+        "datetime": (str, dt.date),
+        "date": (str, dt.date),
+        "int": int,
+        "integer": int,
+        "number": (int, float),
+        "bool": bool,
+    }
+    if type_ in scalar:
+        numeric = type_ in {"int", "integer", "number"}
+        return isinstance(value, scalar[type_]) and not (numeric and isinstance(value, bool))
+    inner = type_[5:-1] if type_.startswith("list[") else ""
+    if inner in scalar:
+        items: list[object] = list(value) if isinstance(value, list) else []
+        return isinstance(value, list) and all(_shape_fits(inner, v) for v in items)
+    return True
+
+
 def _accepts(spec: FieldSpec, value: object) -> bool:
     """Whether the kind takes ``value`` as written. Links and inline items never: a source
     link names a source file, not an entity, and the write gate refuses a broken one."""
     if spec.link_target is not None or spec.node_kind is not None:
+        return False
+    if not _shape_fits(spec.type, value):
         return False
     allowed = spec.allowed_values
     if allowed is None:

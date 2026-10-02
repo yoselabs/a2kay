@@ -288,3 +288,18 @@ def test_an_undated_call_takes_its_date_from_the_folder_or_frontmatter(tmp_path:
         "Calls/notes.md": "2026-04-01_notes",
     }
     assert report.unmapped == ["Calls/CLAUDE.md"]
+
+
+def test_a_value_of_the_wrong_shape_is_kept_aside(tmp_path: Path) -> None:
+    c, scope = _setup(tmp_path)
+    text = (
+        "---\nrecorded_at: '2026-03-10T11:57:39Z'\nparticipants:\n- {name: Robin Vale, email: robin@example.com}\n"
+        "audio: {mic: a.wav}\ntz: UTC\n---\n# Call\n"
+    )
+    _put(scope.root, "Calls/2026-03-10/2026-03-10_11-57-39Z.md", text)
+    manifest = Manifest(tmp_path / "man")
+    prep(scope, ["Calls/2026-03-10/2026-03-10_11-57-39Z.md"], c.ontology.schemas, manifest)
+    fm = _by_source(manifest)["Calls/2026-03-10/2026-03-10_11-57-39Z.md"].frontmatter
+    assert fm["tz"] == "UTC" and fm["recorded_at"] == "2026-03-10T11:57:39Z"
+    assert "participants" not in fm and "audio" not in fm
+    assert fm["extra"]["k_frontmatter"]["participants"] == [{"name": "Robin Vale", "email": "robin@example.com"}]
