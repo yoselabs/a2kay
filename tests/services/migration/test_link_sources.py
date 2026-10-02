@@ -131,3 +131,11 @@ def test_dry_run_is_the_plan_alone(tmp_path: Path) -> None:
     research = _create(c, "research", "alpha")
     link_sources.plan(c.layout.vault_root, c.ontology.schemas, _source(tmp_path, "Researches/001-alpha/readme.md"))
     assert _extra(c, research) == {}
+
+
+def test_a_tie_goes_to_the_candidate_with_the_vault_folders_number(tmp_path: Path) -> None:
+    c = _components(tmp_path)
+    project = _create(c, "project", "079-factory")
+    scope = _source(tmp_path, "Projects/079-factory/README.md", "Projects/160-factory/README.md")
+    plan = link_sources.plan(c.layout.vault_root, c.ontology.schemas, scope)
+    assert plan.stamps == {project: "Projects/079-factory"}

@@ -8,7 +8,8 @@ A container is a project, research, person or company. Its name is its folder (w
 file is the folder's README) or its file stem; a source candidate is a folder or file
 directly under the same top folder of the source corpus. Both names are compared with the
 numeric prefix stripped (``012-alpha`` and ``alpha`` match), because the vault minted its
-own numbers (migration-runbook I1). Exactly one candidate is stamped; none or several are
+own numbers (migration-runbook I1). Exactly one candidate is stamped; when several match,
+the one whose number equals the vault folder's wins; otherwise none or several are
 reported and left alone.
 """
 
@@ -49,13 +50,14 @@ def _bare(name: str) -> str:
     return _PREFIX.sub("", name.removesuffix(".md")).lower()
 
 
-def _container_name(rel: str) -> tuple[str, str] | None:
-    """``(top folder, name)`` of a container file, or ``None`` for one at the vault root."""
+def _container_name(rel: str) -> tuple[str, str, str] | None:
+    """``(top folder, bare name, numeric prefix)`` of a container file; ``None`` at the vault root."""
     parts = rel.split("/")
     if len(parts) < 2:
         return None
     name = parts[-2] if parts[-1].lower() == "readme.md" and len(parts) >= 3 else parts[-1]
-    return parts[0], _bare(name)
+    prefix = _PREFIX.match(name)
+    return parts[0], _bare(name), prefix.group(0) if prefix else ""
 
 
 def _candidates(scope: SourceScope, top: str) -> dict[str, list[str]]:
@@ -87,10 +89,13 @@ def plan(vault: Path, schemas: Mapping[str, EntityType], scope: SourceScope) -> 
         located = _container_name(stored.rel)
         if located is None:
             continue
-        top, name = located
+        top, name, number = located
         if top not in by_top:
             by_top[top] = _candidates(scope, top)
         found = by_top[top].get(name, [])
+        if len(found) > 1 and number:
+            # A tie goes to the folder that kept the vault folder's number (P079 vs P160).
+            found = [f for f in found if f.split("/")[1].startswith(number)] or found
         uri = str(entity.ref)
         if len(found) == 1:
             result.stamps[uri] = found[0]

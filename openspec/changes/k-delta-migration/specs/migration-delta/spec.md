@@ -5,7 +5,7 @@ Finds what of a source corpus is not yet in the vault and prepares it for import
 
 ### Requirement: Containers are linked to their source once, with a report
 
-`a2kay-migrate link-sources` SHALL stamp `extra.k_source` on each project, research, person and company entity that has no `k_source` naming an existing source path, with the source folder (or single file) whose name, numeric prefix stripped, equals the entity's. An entity with zero or several candidates SHALL be left unchanged and listed in the report. Without `--apply` it SHALL write nothing; with it, every stamp SHALL land in one commit and other `extra` keys SHALL be kept.
+`a2kay-migrate link-sources` SHALL stamp `extra.k_source` on each project, research, person and company entity that has no `k_source` naming an existing source path, with the source folder (or single file) whose name, numeric prefix stripped, equals the entity's. When several candidates match, the one whose numeric prefix equals the entity's own folder's SHALL win. An entity with zero candidates, or several and no such winner, SHALL be left unchanged and listed in the report. Without `--apply` it SHALL write nothing; with it, every stamp SHALL land in one commit and other `extra` keys SHALL be kept.
 
 #### Scenario: One match is stamped
 - **GIVEN** research `Researches/005-alpha` with no `k_source`, and source folder `Researches/012-alpha`
@@ -16,6 +16,10 @@ Finds what of a source corpus is not yet in the vault and prepares it for import
 - **GIVEN** source folders `Projects/052-beta` and `Projects/052-beta-two` both stripping to the project's name
 - **WHEN** `link-sources --apply` runs
 - **THEN** the project is unchanged and the report lists both candidates
+
+#### Scenario: A tie goes to the same number
+- **GIVEN** project folder `Projects/079-factory` in the vault, and source folders `Projects/079-factory` and `Projects/160-factory`
+- **THEN** the project is stamped with `Projects/079-factory`
 
 #### Scenario: A k_source that names nothing is replaced
 - **GIVEN** a company with `k_source: /`

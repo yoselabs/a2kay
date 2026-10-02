@@ -33,5 +33,5 @@ Frontmatter fields the kind declares are kept; the rest go under `extra.k_frontm
 
 ## Risks
 
-- Name collisions in `link-sources` (K reused prefixes: `052`, `103`, `140`, `146`) → reported as ambiguous, left unlinked, listed for a hand decision.
+- Name collisions in `link-sources` (K reused prefixes: `052`, `103`, `140`, `146`) → the candidate with the vault folder's own number wins (P079 vs P160, the one tie on the real vault); otherwise reported as ambiguous, left unlinked, listed for a hand decision.
 - The baseline overstates `covered` for files written 07-09..07-14 that the pass never saw (D1 gap). Reports say so.
