@@ -20,9 +20,12 @@ from a2kay.core import uri
 from a2kay.core.item_merge import replacing
 from a2kay.core.typed_errors import ValidationError
 from a2kay.services.entity_store import item_keys
+from a2kay.services.migration.manifest import DEFERRED_LINK
 from a2kay.services.migration.provenance import build_index
 
 if TYPE_CHECKING:
+    import re
+
     from a2kay.core.schema import EntityType, FieldSpec
     from a2kay.routers.entity import EntityRouter
     from a2kay.services.migration.manifest import Entry, Manifest
@@ -213,7 +216,39 @@ async def write_manifest(
 
     if not dry_run:
         await _wire_relations(needs_relations, resolved, index, entity_router, schemas)
+        await _resolve_deferred_links(entries, resolved, index, entity_router)
     return report
+
+
+async def _resolve_deferred_links(
+    entries: list[Entry], resolved: dict[str, str | None], index: dict[str, list[str]], entity_router: EntityRouter
+) -> None:
+    """Last pass: a body link to another entry of the run becomes ``[[type/id|name]]``.
+
+    Reads the stored body rather than trusting this run's creates, so a resumed run (whose
+    earlier creates are now skips) still finishes the links. A target that never came to
+    exist becomes code text, as prep does for any link it cannot place.
+    """
+    for entry in entries:
+        if not DEFERRED_LINK.search(entry.clean_body):
+            continue
+        self_uri = resolved.get(entry.source_path) or _one_entity_for(entry.source_path, index)
+        if self_uri is None:
+            continue
+        ref = uri.parse(self_uri)
+        current = await entity_router.read(type_=ref.type, id_=ref.id)
+        if not DEFERRED_LINK.search(current.body):
+            continue
+
+        def swap(match: re.Match[str]) -> str:
+            target = resolved.get(match.group(1)) or _one_entity_for(match.group(1), index)
+            if target is None:
+                return f"`{match.group(2)}`"
+            t = uri.parse(target)
+            return f"[[{t.type}/{t.id}|{match.group(2)}]]"
+
+        body = DEFERRED_LINK.sub(swap, current.body)
+        await entity_router.update(type_=ref.type, id_=ref.id, version=current.version, body=body)
 
 
 async def _wire_relations(

@@ -122,3 +122,17 @@ def test_non_pdf_and_missing_attachment_fail_validation(tmp_path: Path) -> None:
     errors = validate(m.dir, known_kinds=_kinds(c))
     assert any("R/deck.pptx" in e and "PDF" in e for e in errors)
     assert any("R/gone.pdf" in e and "missing" in e for e in errors)
+
+
+def test_a_deferred_link_becomes_a_vault_link_once_its_target_exists(tmp_path: Path) -> None:
+    c = _components(tmp_path)
+    a = _entry("Inbox/a.md", "capture", "A").model_copy(update={"clean_body": "See ⟦k:Inbox/b.md|bee⟧ and ⟦k:Inbox/gone.md|gone⟧.\n"})
+    b = _entry("Inbox/b.md", "capture", "B")
+    run(write_manifest(_manifest(tmp_path, [a, b]), c.entity_router, c.layout.vault_root, c.ontology.schemas))
+    bodies = {frontmatter_io.read(p).frontmatter["title"]: frontmatter_io.read(p).body for p in c.layout.vault_root.glob("Inbox/*.md")}
+    b_id = next(
+        p.stem.split("-", 1)[0] for p in c.layout.vault_root.glob("Inbox/*.md") if frontmatter_io.read(p).frontmatter["title"] == "B"
+    )
+    assert f"[[capture/{b_id}|bee]]" in bodies["A"]
+    assert "`gone`" in bodies["A"]
+    assert "⟦" not in bodies["A"]

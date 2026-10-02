@@ -231,3 +231,15 @@ def test_research_titles_lose_the_source_numbering(tmp_path: Path) -> None:
         "027-claudebox-strategy": "Claudebox strategy",
         "163-kz-ru-seams": "Kz ru seams",
     }
+
+
+def test_a_link_to_another_selected_file_is_deferred_to_the_writer(tmp_path: Path) -> None:
+    c, scope = _setup(tmp_path)
+    _put(scope.root, "Inbox/I0007-a.md", "---\ntitle: A\n---\nSee [[I0008-b]] and [[I0008-b|bee]].\n")
+    _put(scope.root, "Inbox/I0008-b.md", "---\ntitle: B\n---\nx\n")
+    manifest = Manifest(tmp_path / "man")
+    report = prep(scope, ["Inbox/I0007-a.md", "Inbox/I0008-b.md"], c.ontology.schemas, manifest)
+    body = _by_source(manifest)["Inbox/I0007-a.md"].clean_body
+    assert "⟦k:Inbox/I0008-b.md|I0008-b⟧" in body
+    assert "⟦k:Inbox/I0008-b.md|bee⟧" in body
+    assert report.links_deferred == 2

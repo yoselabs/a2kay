@@ -27,3 +27,12 @@ An entry's `attachment` SHALL be a path relative to the manifest's `source_root`
 - **GIVEN** an entry with `attachment: R/deck.pptx`
 - **WHEN** `migrate validate` runs
 - **THEN** it fails and names the entry
+
+### Requirement: A link to another entry of the run is resolved after every entry exists
+
+A body placeholder `⟦k:<source path>|name⟧` SHALL be replaced, after all entries are created, with `[[type/id|name]]` for the entity migrated from that source path, or with `` `name` `` when none exists. The writer SHALL read the stored body, so a resumed run also replaces placeholders left by an earlier one.
+
+#### Scenario: A sibling link resolves
+- **GIVEN** entry A whose body links `⟦k:Inbox/b.md|bee⟧`, and entry B for `Inbox/b.md`
+- **WHEN** the writer runs
+- **THEN** A's body holds `[[capture/<B's id>|bee]]` and no placeholder

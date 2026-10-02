@@ -22,7 +22,7 @@ from ruamel.yaml import YAML
 from a2kay.core import frontmatter_io
 from a2kay.core.entity import parse_timestamp
 from a2kay.core.slug import slugify
-from a2kay.services.migration.manifest import Entry, ManifestHeader, source_hash
+from a2kay.services.migration.manifest import Entry, ManifestHeader, deferred_link, source_hash
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -45,6 +45,7 @@ class PrepReport:
     #: Files whose frontmatter did not parse: written with it left in the body.
     unparsed: list[str] = field(default_factory=list)
     links_rewritten: int = 0
+    links_deferred: int = 0
     links_as_text: int = 0
 
 
@@ -57,24 +58,25 @@ class _Links:
     code spans and fences are left alone (``any_markdown`` scans as the indexer does).
     """
 
-    def __init__(self, source_links: Mapping[str, str], taken: Mapping[str, set[str]]) -> None:
+    def __init__(self, source_links: Mapping[str, str], taken: Mapping[str, set[str]], siblings: Iterable[str] = ()) -> None:
         self._taken = taken
-        self._keys: dict[str, str | None] = {}
-        for source, target in source_links.items():
-            last = source.rstrip("/").rsplit("/", 1)[-1].removesuffix(".md")
-            for key in {source.lower().removesuffix(".md"), last.lower(), _PREFIX.sub("", last).lower()}:
-                # Two sources answering to one key name neither.
-                self._keys[key] = target if self._keys.get(key, target) == target else None
+        self._keys = _keyed(source_links.items())
+        self._siblings = _keyed((s, s) for s in siblings)
         self.rewritten = 0
+        self.deferred = 0
         self.as_text = 0
 
-    def _target(self, anchor: str) -> str | None:
+    @staticmethod
+    def _lookup(keys: Mapping[str, str | None], anchor: str) -> str | None:
         text = anchor.strip().removesuffix(".md").rstrip("/")
         last = text.rsplit("/", 1)[-1]
         for key in (text.lower(), last.lower(), _PREFIX.sub("", last).lower()):
-            if self._keys.get(key):
-                return self._keys[key]
+            if keys.get(key):
+                return keys[key]
         return None
+
+    def _target(self, anchor: str) -> str | None:
+        return self._lookup(self._keys, anchor)
 
     def _in_vault(self, anchor: str) -> bool:
         type_, _, id_ = anchor.strip().partition("/")
@@ -88,10 +90,33 @@ class _Links:
             if target is not None:
                 self.rewritten += 1
                 return f"[[{target}|{link.name or link.anchor}]]"
+            sibling = self._lookup(self._siblings, link.anchor)
+            if sibling is not None:
+                self.deferred += 1
+                return deferred_link(sibling, link.name or link.anchor)
             self.as_text += 1
             return f"`{link.text}`"
 
         return Markdown(body).replace_wikilinks(repl).text
+
+
+_LEADING_ID = re.compile(r"^([A-Za-z]?\d+[a-z]?)-")
+
+
+def _keyed(pairs: Iterable[tuple[str, str]]) -> dict[str, str | None]:
+    """Every name a source path answers to as a link: the path, its last segment, that
+    segment without its number, and the number alone (``[[I0219]]``). A key two sources
+    answer to names neither."""
+    keys: dict[str, str | None] = {}
+    for source, target in pairs:
+        last = source.rstrip("/").rsplit("/", 1)[-1].removesuffix(".md")
+        names = {source.lower().removesuffix(".md"), last.lower(), _PREFIX.sub("", last).lower()}
+        leading = _LEADING_ID.match(last)
+        if leading:
+            names.add(leading.group(1).lower())
+        for key in names - {""}:
+            keys[key] = target if keys.get(key, target) == target else None
+    return keys
 
 
 @dataclass(frozen=True)
@@ -281,8 +306,8 @@ def prep(
     """
     report = PrepReport()
     used = {kind: set(ids) for kind, ids in (taken or {}).items()}
-    links = _Links(source_links or {}, taken or {})
     selected = set(rels)
+    links = _Links(source_links or {}, taken or {}, siblings=selected)
     header = manifest.read_header() or ManifestHeader()
     manifest.write_header(header.model_copy(update={"source_root": str(scope.root)}))
     for rel in sorted(selected):
@@ -329,7 +354,7 @@ def prep(
             )
         )
         report.written.append(rel)
-    report.links_rewritten, report.links_as_text = links.rewritten, links.as_text
+    report.links_rewritten, report.links_deferred, report.links_as_text = links.rewritten, links.deferred, links.as_text
     return report
 
 

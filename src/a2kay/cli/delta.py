@@ -139,7 +139,7 @@ def prep_command(
     lines += ["", f"## Left in the source, no default kind ({len(result.unmapped)})", "", *(f"- {r}" for r in result.unmapped)]
     lines += ["", f"## Frontmatter did not parse, kept in the body ({len(result.unparsed)})", "", *(f"- {r}" for r in result.unparsed)]
     _write(report, lines)
-    links = f"links: {result.links_rewritten} pointed at the vault, {result.links_as_text} made text"
+    links = f"links: {result.links_rewritten} to the vault, {result.links_deferred} to this run, {result.links_as_text} made text"
     print(f"{len(result.written)} entries, {len(result.unmapped)} unmapped, {len(result.unparsed)} unparsed; {links}; report: {report}")
     return 0
 

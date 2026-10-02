@@ -47,6 +47,16 @@ _REQUIRED_FIELDS = ("source_path", "source_hash", "target_kind", "clean_body", "
 _VALID_ACTIONS = ("create", "skip")
 
 
+#: A body link to another entry of the same run, whose id does not exist until the writer
+#: creates it. Not wikilink syntax, so the write gate never sees it as a broken link; the
+#: writer swaps it for ``[[type/id|name]]`` once every entry exists (k-delta-migration D8).
+DEFERRED_LINK = re.compile(r"⟦k:([^|⟧]+)\|([^⟧]*)⟧")
+
+
+def deferred_link(source_path: str, name: str) -> str:
+    return f"⟦k:{source_path}|{name}⟧"
+
+
 def source_hash(data: bytes) -> str:
     """SHA-256 hex digest of raw source bytes — the change-detection key."""
     return hashlib.sha256(data).hexdigest()
@@ -216,10 +226,12 @@ def classify_sources(manifest: Manifest, source_root: Path, *, candidates: list[
 
 
 __all__ = [
+    "DEFERRED_LINK",
     "Entry",
     "Manifest",
     "ManifestHeader",
     "classify_sources",
+    "deferred_link",
     "entry_slug",
     "source_hash",
     "validate",
