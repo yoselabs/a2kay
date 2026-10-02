@@ -268,7 +268,8 @@ def test_a_dated_call_keeps_its_date_in_the_slug(tmp_path: Path) -> None:
     manifest = Manifest(tmp_path / "man")
     prep(scope, ["Calls/2026-03-10/2026-03-10_11-57-39Z.md"], c.ontology.schemas, manifest)
     entry = _by_source(manifest)["Calls/2026-03-10/2026-03-10_11-57-39Z.md"]
-    assert (entry.target_kind, entry.frontmatter["slug"]) == ("call", "2026-03-10-11-57-39z")
+    # The call kind's id is the recording's start, as the recorder named it (call-kind).
+    assert (entry.target_kind, entry.id, "slug" in entry.frontmatter) == ("call", "2026-03-10_11-57-39Z", False)
 
 
 def test_an_undated_call_takes_its_date_from_the_folder_or_frontmatter(tmp_path: Path) -> None:
@@ -280,10 +281,10 @@ def test_an_undated_call_takes_its_date_from_the_folder_or_frontmatter(tmp_path:
     manifest = Manifest(tmp_path / "man")
     rels = ["Calls/2026-03-12/Zorg Optics-transcript.md", "Calls/Umbrella Steel-call-transcript-2026-03-20.md", "Calls/notes.md", "Calls/CLAUDE.md"]
     report = prep(scope, rels, c.ontology.schemas, manifest)
-    slugs = {e.source_path: e.frontmatter["slug"] for e in manifest.read_entries()}
-    assert slugs == {
-        "Calls/2026-03-12/Zorg Optics-transcript.md": "2026-03-12-Zorg Optics-transcript",
-        "Calls/Umbrella Steel-call-transcript-2026-03-20.md": "2026-03-20-Umbrella Steel-call-transcript-2026-03-20",
-        "Calls/notes.md": "2026-04-01-notes",
+    ids = {e.source_path: e.id for e in manifest.read_entries()}
+    assert ids == {
+        "Calls/2026-03-12/Zorg Optics-transcript.md": "2026-03-12_Zorg Optics-transcript",
+        "Calls/Umbrella Steel-call-transcript-2026-03-20.md": "2026-03-20_Umbrella Steel-call-transcript-2026-03-20",
+        "Calls/notes.md": "2026-04-01_notes",
     }
     assert report.unmapped == ["Calls/CLAUDE.md"]

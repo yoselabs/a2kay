@@ -125,12 +125,16 @@ class _Place:
     kind: str
     parent_source: str | None = None
     slug: str = ""
-    #: The slug lacks the leading date its kind is placed by; prep finds one or skips it.
+    #: An explicit id, for a kind named by a date (`call`, `journal`) rather than a slug.
+    id_: str = ""
+    #: The id lacks the leading date its kind is placed by; prep finds one or skips it.
     needs_date: bool = False
 
 
 #: Kinds whose file path is built from a date-led id (`Calls/{yyyy}/{mm}/…`).
 _DATE_PLACED = frozenset({"call", "journal"})
+#: What the placement reads `{yyyy}/{mm}` from: a leading date not followed by `-` or a digit.
+_DATE_ID = re.compile(r"^\d{4}-\d{2}-\d{2}(?![0-9-])")
 _ANY_DATE = re.compile(r"(\d{4}-\d{2}-\d{2})")
 
 
@@ -189,10 +193,12 @@ def _place(rel: str, scope: SourceScope) -> _Place | None:
         return None
     stem = parts[-1].rsplit(".", 1)[0]
     if kind in _DATE_PLACED:
-        # Named by its date, which also places it (`{yyyy}/{mm}`): keep it, or find one.
-        if _DATED.match(stem):
-            return _Place(kind, slug=slugify(stem))
-        return _Place(kind, slug=slugify(stem), needs_date=True)
+        # Named by its date, which also places it (`{yyyy}/{mm}`): a call's id is the
+        # recording's start as the recorder wrote it (`2026-08-20_16-30-33Z`), a
+        # journal's its day. The source name is that id; one without a date gets one.
+        if _DATE_ID.match(stem):
+            return _Place(kind, id_=stem)
+        return _Place(kind, id_=slugify(stem), needs_date=True)
     return _Place(kind, slug=slugify(_PREFIX.sub("", stem)))
 
 
@@ -201,14 +207,41 @@ def _named_by_slug(schema: EntityType) -> bool:
     return not ({"id", "n"} & set(schema.placement.placeholders))
 
 
-def _free(slug: str, taken: set[str]) -> str:
+def _free(slug: str, taken: set[str], *, sep: str = "-", limit: int = 48) -> str:
     """``slug``, or ``slug-2``, ``slug-3``… — the first no entity of the kind holds."""
     candidate, n = slug, 1
     while candidate in taken:
         n += 1
-        candidate = f"{slug[: 48 - len(str(n)) - 1]}-{n}"
+        candidate = f"{slug[: limit - len(str(n)) - 1]}{sep}{n}"
     taken.add(candidate)
     return candidate
+
+
+def _read(rel: str, data: bytes, report: PrepReport) -> tuple[dict[str, Any], str, str | None]:
+    """``(frontmatter, body, attachment)`` of a source file. A PDF is its own attachment,
+    with a one-line body until the projection job reads it; a file whose frontmatter does
+    not parse keeps it in the body and is reported."""
+    if rel.lower().endswith(".pdf"):
+        return {}, f"The attached `{rel.rsplit('/', 1)[-1]}`.", rel
+    text = data.decode("utf-8", errors="replace")
+    try:
+        doc = frontmatter_io.parse(text)
+    except frontmatter_io.FrontmatterError:
+        report.unparsed.append(rel)
+        return {}, text, None
+    return dict(doc.frontmatter), doc.body, None
+
+
+def _dated_id(place: _Place, rel: str, frontmatter: Mapping[str, Any], used: set[str]) -> str | None:
+    """The id of a date-named kind, unique among its kind; ``None`` when no date is found.
+    A clash takes ``_2`` — after a date, ``-`` would stop it reading as one."""
+    id_ = place.id_
+    if place.needs_date:
+        date = _date_for(rel, frontmatter)
+        if date is None:
+            return None
+        id_ = f"{date}_{id_}"
+    return _free(id_, used, sep="_", limit=200)
 
 
 def _title(stem: str, frontmatter: Mapping[str, Any], body: str) -> str:
@@ -376,27 +409,13 @@ def prep(
             report.written.append(rel)
             continue
         stem = rel.rsplit("/", 1)[-1].rsplit(".", 1)[0]
-        attachment = None
-        source_fm: dict[str, Any] = {}
-        if rel.lower().endswith(".pdf"):
-            # The text comes later, from the attachment projection job.
-            body = f"The attached `{rel.rsplit('/', 1)[-1]}`."
-            attachment = rel
-        else:
-            text = data.decode("utf-8", errors="replace")
-            try:
-                doc = frontmatter_io.parse(text)
-                source_fm, body = dict(doc.frontmatter), doc.body
-            except frontmatter_io.FrontmatterError:
-                body = text
-                report.unparsed.append(rel)
-        slug = place.slug
-        if place.needs_date:
-            date = _date_for(rel, source_fm)
-            if date is None:
+        source_fm, body, attachment = _read(rel, data, report)
+        slug, id_ = place.slug, None
+        if place.id_:
+            id_ = _dated_id(place, rel, source_fm, used.setdefault(place.kind, set()))
+            if id_ is None:
                 report.unmapped.append(rel)
                 continue
-            slug = f"{date}-{slug}"
         body = links.rewrite(body)
         frontmatter = _split(source_fm, schema)
         mapped = _mapped_status(place.kind, source_fm)
@@ -410,6 +429,7 @@ def prep(
                 source_path=rel,
                 source_hash=source_hash(data),
                 target_kind=place.kind,
+                id=id_,
                 frontmatter=frontmatter,
                 clean_body=body,
                 parent_source=place.parent_source,
