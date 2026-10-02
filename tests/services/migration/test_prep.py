@@ -122,3 +122,15 @@ def test_a_capture_takes_a_minted_id_and_no_slug_check(tmp_path: Path) -> None:
     manifest = Manifest(tmp_path / "man")
     prep(scope, ["Inbox/I0001-idea.md"], c.ontology.schemas, manifest, taken={"capture": {"idea"}})
     assert _by_source(manifest)["Inbox/I0001-idea.md"].frontmatter["slug"] == "idea"
+
+
+def test_a_declared_field_the_kind_would_refuse_is_kept_aside(tmp_path: Path) -> None:
+    c, scope = _setup(tmp_path)
+    _put(scope.root, "Inbox/I0003-x.md", "---\ntitle: X\nstatus: someday\nabout: ['[[Acme]]']\n---\nText.\n")
+    _put(scope.root, "Inbox/I0004-y.md", "---\ntitle: Y\nstatus: parked\n---\nText.\n")
+    manifest = Manifest(tmp_path / "man")
+    prep(scope, ["Inbox/I0003-x.md", "Inbox/I0004-y.md"], c.ontology.schemas, manifest)
+    x = _by_source(manifest)["Inbox/I0003-x.md"]
+    assert "status" not in x.frontmatter and "about" not in x.frontmatter
+    assert x.frontmatter["extra"]["k_frontmatter"] == {"status": "someday", "about": ["[[Acme]]"]}
+    assert _by_source(manifest)["Inbox/I0004-y.md"].frontmatter["status"] == "parked"

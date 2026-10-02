@@ -24,7 +24,7 @@ from a2kay.services.migration.manifest import Entry, ManifestHeader, source_hash
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
-    from a2kay.core.schema import EntityType
+    from a2kay.core.schema import EntityType, FieldSpec
     from a2kay.services.migration.manifest import Manifest
     from a2kay.services.migration.source_scope import SourceScope
 
@@ -106,13 +106,27 @@ def _title(stem: str, frontmatter: Mapping[str, Any], body: str) -> str:
     return _PREFIX.sub("", stem).replace("-", " ").strip() or stem
 
 
+def _accepts(spec: FieldSpec, value: object) -> bool:
+    """Whether the kind takes ``value`` as written. Links and inline items never: a source
+    link names a source file, not an entity, and the write gate refuses a broken one."""
+    if spec.link_target is not None or spec.node_kind is not None:
+        return False
+    allowed = spec.allowed_values
+    if allowed is None:
+        return True
+    values = value if isinstance(value, list) else [value]
+    return all(isinstance(v, str) and v in allowed for v in values)
+
+
 def _split(frontmatter: Mapping[str, Any], schema: EntityType) -> dict[str, Any]:
-    """Declared fields kept; the rest under ``extra.k_frontmatter``; ``created`` kept if it parses."""
-    declared = {f.name for f in schema.fields}
+    """Fields the kind declares and accepts kept; the rest under ``extra.k_frontmatter``;
+    ``created`` kept if it parses."""
+    declared = {f.name: f for f in schema.fields}
     kept: dict[str, Any] = {}
     aside: dict[str, Any] = {}
     for key, value in frontmatter.items():
-        if (key in declared and key != "extra") or (key == "created" and _is_timestamp(value)):
+        spec = declared.get(key)
+        if (spec is not None and key != "extra" and _accepts(spec, value)) or (key == "created" and _is_timestamp(value)):
             kept[key] = value
         else:
             aside[key] = value
