@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import subprocess
 from typing import TYPE_CHECKING
 
 from a2kay.app import build_components, init_vault
@@ -94,3 +95,17 @@ def test_link_sources_dry_run_then_apply(tmp_path: Path, capsys: pytest.CaptureF
     assert "Researches/012-alpha" in (tmp_path / "r.md").read_text(encoding="utf-8")
     assert main([*argv, "--apply"]) == 0
     assert "k_source: Researches/012-alpha" in (tmp_path / "v" / "Researches" / "alpha" / "README.md").read_text(encoding="utf-8")
+
+
+def test_delta_writes_a_report(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    init_vault(vault_root=tmp_path / "v", config_root=tmp_path / "c")
+    k = tmp_path / "k"
+    (k / "Inbox").mkdir(parents=True)
+    (k / "Inbox" / "a.md").write_text("a", encoding="utf-8")
+    git = ["git", "-C", str(k)]
+    subprocess.run([*git, "init", "-q", "-b", "main"], check=True)
+    subprocess.run([*git, "-c", "user.name=S", "-c", "user.email=s@example.com", "commit", "-q", "--allow-empty", "-m", "b"], check=True)
+    argv = ["delta", "--vault", str(tmp_path / "v"), "--config", str(tmp_path / "c"), "--source", str(k), "--baseline", "HEAD"]
+    assert main([*argv, "--report", str(tmp_path / "d.md")]) == 0
+    assert "unlinked 1" in capsys.readouterr().out
+    assert "- Inbox/a.md" in (tmp_path / "d.md").read_text(encoding="utf-8")

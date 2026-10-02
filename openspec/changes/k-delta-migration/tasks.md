@@ -10,8 +10,8 @@
 
 ## 3. Delta report
 
-- [ ] 3.1 Tests: each of the six states; excluded files never opened; built-in skips.
-- [ ] 3.2 `services/migration/delta.py` + `a2kay-migrate delta`.
+- [x] 3.1 Tests: each of the six states; excluded files never opened; built-in skips.
+- [x] 3.2 `services/migration/delta.py` + `a2kay-migrate delta`.
 
 ## 4. Prep
 

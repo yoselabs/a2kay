@@ -23,6 +23,10 @@ if TYPE_CHECKING:
 _SKIPPED_PARTS = frozenset({"node_modules", "site-packages", "__pycache__"})
 
 
+def _skipped(part: str) -> bool:
+    return part.startswith(".") or part in _SKIPPED_PARTS
+
+
 class SourceScope:
     def __init__(self, root: Path, exclude: Iterable[str] = ()) -> None:
         self.root = root
@@ -38,7 +42,7 @@ class SourceScope:
 
     def excluded(self, rel: str) -> bool:
         parts = rel.split("/")
-        if any(p.startswith(".") or p in _SKIPPED_PARTS for p in parts):
+        if any(_skipped(p) for p in parts):
             return True
         for pattern in self._patterns:
             if pattern.endswith("/"):
@@ -49,10 +53,15 @@ class SourceScope:
                 return True
         return False
 
-    def _walk(self, tops: Iterable[str]) -> Iterator[tuple[str, bool]]:
+    def walk(self, tops: Iterable[str]) -> Iterator[tuple[str, bool]]:
+        """``(path, excluded)`` for every file under ``tops``. Reads nothing.
+
+        Tool folders (dot-folders, dependencies, caches) are not descended at all: they are
+        not part of the corpus, and one research folder holds a whole virtualenv.
+        """
         for top in tops:
             for dirpath, dirnames, filenames in os.walk(self.root / top):
-                dirnames.sort()
+                dirnames[:] = sorted(d for d in dirnames if not _skipped(d))
                 base = os.path.relpath(dirpath, self.root).replace(os.sep, "/")
                 for name in sorted(filenames):
                     rel = f"{base}/{name}"
@@ -60,11 +69,11 @@ class SourceScope:
 
     def files(self, tops: Iterable[str]) -> Iterator[str]:
         """Every file under ``tops`` not excluded, as a path relative to the root. Reads nothing."""
-        return (rel for rel, excluded in self._walk(tops) if not excluded)
+        return (rel for rel, excluded in self.walk(tops) if not excluded)
 
     def excluded_count(self, tops: Iterable[str]) -> int:
         """How many files under ``tops`` are excluded. Lists names only, opens none."""
-        return sum(1 for _, excluded in self._walk(tops) if excluded)
+        return sum(1 for _, excluded in self.walk(tops) if excluded)
 
 
 __all__ = ["SourceScope"]

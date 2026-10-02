@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from a2kay.app import build_components
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError
-from a2kay.services.migration import link_sources
+from a2kay.services.migration import delta, link_sources
 from a2kay.services.migration.source_scope import SourceScope
 
 if TYPE_CHECKING:
@@ -55,4 +55,42 @@ def link_sources_command(
         components.close()
 
 
-__all__ = ["link_sources_command"]
+#: The source folders that hold knowledge; the rest (skills, agent memory, templates,
+#: tooling) is not migrated (k-migration-readiness §2).
+DEFAULT_TOPS = ("Projects", "Researches", "People", "Companies", "Calls", "Inbox", "Journals", "Notes", "Processes")
+
+
+def delta_command(
+    vault: Path,
+    *,
+    instance: str,
+    config: Path | None,
+    source: Path,
+    exclude: Path | None,
+    baseline: str,
+    tops: tuple[str, ...],
+    report: Path,
+) -> int:
+    try:
+        components = build_components(instance, vault_root=vault, config_root=config)
+    except (NotAVaultError, OwnerConflictError) as exc:
+        print(f"a2kay-migrate: {exc}", file=sys.stderr)
+        return 1
+    try:
+        linked = delta.linked_sources(components.layout.vault_root, components.ontology.schemas)
+    finally:
+        components.close()
+    found = delta.classify(SourceScope.from_file(source, exclude), tops, linked=linked, baseline=delta.baseline_tree(source, baseline))
+    counts = found.counts()
+    lines = ["# Delta", "", f"Baseline: {baseline}", "", "## Counts", ""]
+    lines += [f"- {top}: " + ", ".join(f"{k} {v}" for k, v in sorted(counts[top].items())) for top in tops if top in counts]
+    for state in ("unlinked", "added", "edited", "excluded", "covered", "migrated"):
+        files = found.having(state)
+        lines += ["", f"## {state} ({len(files)})", "", *(f"- {f}" for f in files if state != "excluded")]
+    _write(report, lines)
+    totals = {s: len(found.having(s)) for s in ("unlinked", "added", "edited", "covered", "migrated", "excluded")}
+    print(", ".join(f"{k} {v}" for k, v in totals.items()) + f"; report: {report}")
+    return 0
+
+
+__all__ = ["DEFAULT_TOPS", "delta_command", "link_sources_command"]

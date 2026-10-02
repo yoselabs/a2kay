@@ -34,7 +34,7 @@ def test_files_lists_only_what_is_in_scope(tmp_path: Path) -> None:
         (tmp_path / rel).write_text("x", encoding="utf-8")
     scope = SourceScope(tmp_path, exclude=["Projects/900-*/"])
     assert sorted(scope.files(("Researches", "Projects"))) == ["Projects/2-q/README.md", "Researches/1-a/readme.md"]
-    assert scope.excluded_count(("Researches", "Projects")) == 2
+    assert scope.excluded_count(("Researches", "Projects")) == 1  # .git is not descended at all
 
 
 def test_an_exclusion_file_is_read_with_comments(tmp_path: Path) -> None:

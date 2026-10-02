@@ -10,6 +10,7 @@ Usage::
     python -m a2kay.cli.migrate write    --manifest <dir> [--vault <path>] [--dry-run]
     python -m a2kay.cli.migrate convert-v2 --report <file> [--vault <path>] [--apply]
     python -m a2kay.cli.migrate link-sources --source <K> --report <file> [--exclude <file>] [--apply]
+    python -m a2kay.cli.migrate delta --source <K> --baseline <rev> --report <file> [--exclude <file>]
 
 Also installed as the ``a2kay-migrate`` console script.
 """
@@ -24,7 +25,7 @@ from typing import TYPE_CHECKING
 
 from a2kay.app import build_components
 from a2kay.cli.convert_v2 import convert_v2
-from a2kay.cli.delta import link_sources_command
+from a2kay.cli.delta import DEFAULT_TOPS, delta_command, link_sources_command
 from a2kay.cli.migration_writer import WriteReport, write_manifest
 from a2kay.core.typed_errors import NotAVaultError
 from a2kay.services.migration.manifest import Manifest, validate
@@ -59,6 +60,12 @@ def _build_parser() -> argparse.ArgumentParser:
     _add_source(link)
     link.add_argument("--report", type=Path, required=True, help="where to write the report (keep it out of a code repo)")
     link.add_argument("--apply", action="store_true", help="stamp them, as one commit")
+    report = subparsers.add_parser("delta", help="sort every source file by whether the vault holds it")
+    _add_vault(report)
+    _add_source(report)
+    report.add_argument("--baseline", required=True, help="the source repo's commit the first migration read")
+    report.add_argument("--tops", nargs="+", default=list(DEFAULT_TOPS), help="source folders in scope")
+    report.add_argument("--report", type=Path, required=True, help="where to write the report (keep it out of a code repo)")
     return parser
 
 
@@ -89,8 +96,21 @@ def _link_sources(args: argparse.Namespace) -> int:
     )
 
 
+def _delta(args: argparse.Namespace) -> int:
+    return delta_command(
+        args.vault or Path.cwd(),
+        instance=args.instance,
+        config=args.config,
+        source=args.source,
+        exclude=args.exclude,
+        baseline=args.baseline,
+        tops=tuple(args.tops),
+        report=args.report,
+    )
+
+
 #: Commands that open the vault themselves, rather than through a manifest.
-_STANDALONE: dict[str, Callable[[argparse.Namespace], int]] = {"convert-v2": _convert_v2, "link-sources": _link_sources}
+_STANDALONE: dict[str, Callable[[argparse.Namespace], int]] = {"convert-v2": _convert_v2, "link-sources": _link_sources, "delta": _delta}
 
 
 def main(argv: list[str] | None = None) -> int:
