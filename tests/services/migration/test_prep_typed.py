@@ -27,6 +27,10 @@ _FILES = {
         "---\nkind: signal\nid: S3\nname: Dup\nstatus: superseded\ndate_observed: 2026-08-01\n---\nx\n\n"
         "## Trail\n- 2026-08-01 — superseded by [[S1]] (duplicate); content merged.\n"
     ),
+    "signals/S4-older.md": (
+        "---\nkind: signal\nid: S4\nname: Older\nstatus: superseded\ndate_observed: 2026-08-01\n---\n"
+        "**Caveats.** Superseded by the fuller count (see S1).\n"
+    ),
     "questions/Q2-answered.md": (
         "---\nkind: question\nid: Q2\nname: Done?\nstatus: answered\n---\nx\n\n## Trail\n- 2026-08-03 — answered by [[D1]].\n"
     ),
@@ -49,7 +53,9 @@ _FILES = {
     "clusters/C1-horizon.md": "---\nkind: cluster\nid: C1\nname: Horizon\nfeeds: [H2]\n---\nx\n",
     "tensions.md": (
         "---\nkind: reference\nname: Tensions\n---\n# Tensions\n\n| T1 | open |\n\n"
-        "## T1 — Who may judge\n\nBody one.\n\n## T2 — Is it real — **CLOSED 2026-08-01**\n\nBody two. Closed by [[P1]].\n\n## Trail\n- x\n"
+        "## T1 — Who may judge\n\nBody one.\n\n"
+        "## T3 — Is it moot — **CLOSED as posed, 2026-08-04**\n\n**State: closed.** An AST count of 565 tests settled it.\n\nMore.\n\n"
+        "## T2 — Is it real — **CLOSED 2026-08-01**\n\nBody two. Closed by [[P1]].\n\n## Trail\n- x\n"
     ),
     "waves/2026-08-01-burn/A1-report.md": "# A1 report\n\nFindings.\n",
     "waves/2026-08-01-burn/A1-wire.txt": "wire\n",
@@ -188,4 +194,19 @@ def test_a_done_probes_result_becomes_a_signal_it_links(tmp_path: Path) -> None:
     assert (result.target_kind, str(result.frontmatter["date"]), result.frontmatter["nature"]) == ("signal", "2026-08-05", "measurement")
     assert "Y held." in result.clean_body
     assert ("result", "probes/P1-measure.md#result") in _rel(e["probes/P1-measure.md"])
+    assert validate(manifest.dir, known_kinds=set(c.ontology.names())) == []
+
+
+def test_a_plain_id_on_the_line_is_recovered_too(tmp_path: Path) -> None:
+    _, manifest, _ = _run(tmp_path)
+    assert ("superseded_by", "signals/S1-robin-said.md") in _rel(_entries(manifest)["signals/S4-older.md"])
+
+
+def test_a_tension_closed_by_evidence_no_entity_holds_links_a_signal_of_it(tmp_path: Path) -> None:
+    c, manifest, _ = _run(tmp_path)
+    e = _entries(manifest)
+    closing = e["tensions.md#T3-closing"]
+    assert (closing.target_kind, str(closing.frontmatter["date"])) == ("signal", "2026-08-04")
+    assert "An AST count of 565 tests settled it." in closing.clean_body
+    assert ("answered_by", "tensions.md#T3-closing") in _rel(e["tensions.md#T3"])
     assert validate(manifest.dir, known_kinds=set(c.ontology.names())) == []

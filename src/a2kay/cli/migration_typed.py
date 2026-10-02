@@ -142,7 +142,8 @@ P160 = Corpus(
 )
 
 _ID_PREFIX = re.compile(r"^([A-Za-z]+)")
-_LINKED_ID = re.compile(r"\[\[([A-Za-z]+\d+)(?:\|[^\]]*)?\]\]")
+#: A legacy id on a line: linked (``[[S441]]``) or written plain (``see S144``).
+_LINE_ID = re.compile(r"(?<![\w/#-])([A-Z]+\d+)(?![\w-])")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _TENSION = re.compile(r"^## (T\d+) — (.+)$", re.MULTILINE)
 _NEXT_SECTION = re.compile(r"^## ", re.MULTILINE)
@@ -262,9 +263,34 @@ class _Converter:
             kind_map = self.mapping.kinds.get(str(fm.get("kind")))
             if kind_map and kind_map.recover:
                 self._recover(self.drafts[rel], kind_map.recover)
-        for source, draft in self.drafts.items():
-            if source.startswith(f"{self.folder}/{self.mapping.tensions}#"):
+        prefix = f"{self.folder}/{self.mapping.tensions}#"
+        for source, draft in list(self.drafts.items()):
+            if source.startswith(prefix) and draft.kind == "question":
                 self._recover(draft, self.mapping.tension_recover)
+                if draft.frontmatter.get("status") == "answered" and not any(r["name"] == "answered_by" for r in draft.relations):
+                    self._closing_signal(source, draft)
+
+    def _closing_signal(self, source: str, tension: _Draft) -> None:
+        """A tension closed by evidence no entity holds: that evidence, its first paragraph
+        after the heading, as the signal its ``answered_by`` links (D4)."""
+        paragraphs = [p.strip() for p in tension.body.split("\n\n")[1:] if p.strip()]
+        text = paragraphs[0] if paragraphs else tension.body
+        date = _DATE.search(tension.body.split("\n", 1)[0])
+        closing = f"{source}-closing"
+        self.drafts[closing] = _Draft(
+            closing,
+            text.encode("utf-8"),
+            "signal",
+            {
+                "title": f"{source.rsplit('#', 1)[1]} closing evidence",
+                "date": date.group(0) if date else None,
+                "nature": "measurement",
+                "strength": "reported",
+                "status": "live",
+            },
+            text + "\n",
+        )
+        tension.relations.append({"name": "answered_by", "target": closing})
 
     def _recover(self, draft: _Draft, rules: Mapping[str, tuple[str, frozenset[str]]]) -> None:
         schema = self.schemas.get(draft.kind)
@@ -275,10 +301,10 @@ class _Converter:
         for name, (word, prefixes) in rules.items():
             if name not in needed or name in have:
                 continue
-            for line in draft.body.splitlines():
+            for line in self.sources.get(draft.source_path, (None, draft.body))[1].splitlines():
                 if word not in line.lower():
                     continue
-                found = [i for i in _LINKED_ID.findall(line) if _prefix(i) in prefixes and i in self.by_id]
+                found = [i for i in _LINE_ID.findall(line) if _prefix(i) in prefixes and i in self.by_id]
                 if found:
                     draft.relations.append({"name": name, "target": self.by_id[found[0]]})
                     break
