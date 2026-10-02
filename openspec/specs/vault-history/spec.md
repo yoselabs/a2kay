@@ -143,6 +143,17 @@ proceed, and a `refused` operator alert naming the path SHALL be raised.
 - **WHEN** a writer inside a scope touches `notes/api-token.md`
 - **THEN** that path is left unstaged and a `refused` alert is raised
 
+#### Scenario: A note about tokens is committed
+
+- **GIVEN** a new note `Researches/7-x/artifacts/token-costs.md`
+- **WHEN** it is written through a verb
+- **THEN** it is committed
+
+#### Scenario: A token file that is not a note is still refused
+
+- **GIVEN** `Agents/API_TOKEN.txt`, `.env.md` and an attachment `a.attachments/token-x.pdf`
+- **THEN** each is refused
+
 ### Requirement: The watcher commits out-of-band edits as one batch
 
 When the on-serve watcher handles a debounced burst, history SHALL commit, as one commit
