@@ -186,6 +186,8 @@ class _Builder:
     owners: dict[str, _File] = field(default_factory=dict)
     #: next id to mint per kind.
     minted: Counter[str] = field(default_factory=Counter)
+    #: ids taken per slug-named kind, vault-wide: a slug-named kind's id is its file name.
+    taken: dict[str, set[str]] = field(default_factory=dict)
 
     def anchor(self, f: _File) -> str:
         return f"{f.type}/{f.id}"
@@ -194,12 +196,14 @@ class _Builder:
         self.minted[kind] += 1
         return str(self.minted[kind])
 
-    def free_rel(self, rel: str) -> str:
-        """``rel``, or ``rel`` with ``-2``, ``-3``… when a file or a planned write holds it."""
-        candidate, n = rel, 1
-        while (self.vault / candidate).exists() or candidate in self.plan.writes:
+    def free_slug(self, kind: str, folder: str, slug: str) -> str:
+        """A slug no ``kind`` entity holds yet and no file in ``folder`` has (``-2``, ``-3``…)."""
+        taken = self.taken.setdefault(kind, set())
+        candidate, n = slug, 1
+        while candidate in taken or (self.vault / folder / f"{candidate}.md").exists() or f"{folder}/{candidate}.md" in self.plan.writes:
             n += 1
-            candidate = re.sub(r"\.md$", f"-{n}.md", rel)
+            candidate = f"{slug}-{n}"
+        taken.add(candidate)
         return candidate
 
     def write(self, rel: str, type_: str, id_: str, fm: dict[str, Any], body: str) -> None:
@@ -238,8 +242,10 @@ def plan(vault: Path, *, pack: str = "k") -> Plan:
     for f in files:
         if Path(f.rel).name.lower() == "readme.md":
             b.owners[str(Path(f.rel).parent)] = f
-    for kind in ("claim", "option"):
+    for kind in ("claim", "option", "capture"):
         b.minted[kind] = max((int(f.id) for f in files if f.type == kind and f.id.isdigit()), default=0)
+    for kind in ("artifact", "signal", "register"):
+        b.taken[kind] = {f.id for f in files if f.type == kind}
 
     for f in files:
         handler = _HANDLERS.get(f.type)
@@ -255,8 +261,8 @@ def plan(vault: Path, *, pack: str = "k") -> Plan:
 def _artifact_from(b: _Builder, f: _File, doc_type: str) -> None:
     container = _container(f.rel)
     slug = Path(f.rel).stem
-    rel = b.free_rel(f"{container}/artifacts/{slug}.md")
-    new_slug = Path(rel).stem
+    new_slug = b.free_slug("artifact", f"{container}/artifacts", slug)
+    rel = f"{container}/artifacts/{new_slug}.md"
     fm = {k: v for k, v in f.fm.items() if k not in {"type", "id"}}
     fm.setdefault("doc_type", doc_type)
     b.write(rel, "artifact", new_slug, b.keep_declared("artifact", fm), f.body)
@@ -271,7 +277,7 @@ def _scoping_doc(b: _Builder, f: _File) -> None:
 
 
 def _note(b: _Builder, f: _File) -> None:
-    rel = b.free_rel(f"Docs/{Path(f.rel).stem}.md")
+    rel = f"Docs/{b.free_slug('artifact', 'Docs', Path(f.rel).stem)}.md"
     fm = {k: v for k, v in f.fm.items() if k not in {"type", "id"}}
     fm.setdefault("doc_type", "note")
     b.write(rel, "artifact", Path(rel).stem, b.keep_declared("artifact", fm), f.body)
@@ -290,7 +296,7 @@ def _timeline(b: _Builder, f: _File) -> None:
         b.plan.counts["timeline → deleted (empty)"] += 1
         return
     container = str(Path(f.rel).parent)
-    rel = b.free_rel(f"{container}/artifacts/timeline.md")
+    rel = f"{container}/artifacts/{b.free_slug('artifact', f'{container}/artifacts', 'timeline')}.md"
     fm = {k: v for k, v in f.fm.items() if k not in {"type", "id"}}
     fm["title"] = fm.get("title") or "Timeline"
     fm["doc_type"] = "timeline"
@@ -301,7 +307,7 @@ def _timeline(b: _Builder, f: _File) -> None:
 
 def _purchase_list(b: _Builder, f: _File) -> None:
     container = _container(f.rel)
-    slug = Path(f.rel).stem
+    slug = b.free_slug("register", f"{container}/registers", Path(f.rel).stem)
     folder = f"{container}/registers/{slug}"
     fm = {k: v for k, v in f.fm.items() if k not in {"type", "id", "statements", "status"}}
     fm["item_kind"] = "purchase"
@@ -320,7 +326,7 @@ def _purchase_list(b: _Builder, f: _File) -> None:
         if stamp:
             item_fm["created"] = stamp
             item_fm["updated"] = stamp
-        b.write(f"{folder}/{n:04d}-{item_slug}.md", "register_item", f"{slug}-{n}", item_fm, "")
+        b.write(f"{folder}/{n:04d}-{item_slug}.md", "register_item", f"{slug}-{n}", item_fm, f"{title}\n")
         b.plan.counts["purchase line → register_item"] += 1
     f.fm.pop("statements", None)
 
@@ -428,6 +434,15 @@ def _items(f: _File) -> list[dict[str, Any]]:
     return [cast("dict[str, Any]", s) for s in cast("list[object]", raw)] if isinstance(raw, list) else []
 
 
+_UNTYPED_LINK = re.compile(r"\[\[[^\]/|]+(?:\|[^\]]*)?\]\]")
+
+
+def _as_text(content: str) -> str:
+    """Statement text bound for a body: a ``[[…]]`` naming no entity was prose about the
+    syntax, not a link — in frontmatter it was inert, in a body it would be a broken link."""
+    return _UNTYPED_LINK.sub(lambda m: f"`{m.group(0)}`", content)
+
+
 def _referenced(item: Mapping[str, Any]) -> bool:
     return any(item.get(k) for k in ("evidence", "attributed_to", "link"))
 
@@ -451,7 +466,7 @@ def _statements(b: _Builder) -> None:
                 continue
             if not _referenced(item):
                 cited = "; ".join(str(c) for c in cast("list[object]", item.get("citations") or []))
-                lines.append(f"- {content}" + (f" (cited: {cited})" if cited else ""))
+                lines.append(f"- {_as_text(content)}" + (f" (cited: {cited})" if cited else ""))
                 b.plan.counts["statement → owner body"] += 1
                 continue
             link = _statement_entity(b, f, item, content, owner_link)
@@ -489,8 +504,8 @@ def _statement_entity(b: _Builder, f: _File, item: Mapping[str, Any], content: s
     stamp = f.fm.get("created")
     attributed = item.get("attributed_to")
     if attributed and home and f.type != "decision":
-        slug = b.free_rel(f"{home}/signals/{slugify(content, max_length=48, fallback='signal')}.md")
-        id_ = Path(slug).stem
+        id_ = b.free_slug("signal", f"{home}/signals", slugify(content, max_length=48, fallback="signal"))
+        slug = f"{home}/signals/{id_}.md"
         fm: dict[str, Any] = {
             "title": title,
             "date": f.fm.get("date") or stamp,
@@ -502,7 +517,7 @@ def _statement_entity(b: _Builder, f: _File, item: Mapping[str, Any], content: s
             fm["evidence"] = evidence
         if stamp:
             fm.update({"created": stamp, "updated": stamp})
-        b.write(slug, "signal", id_, fm, f"{content}\n" if title != content else "")
+        b.write(slug, "signal", id_, fm, f"{content}\n")
         b.plan.counts["statement → signal"] += 1
         return f"[[signal/{id_}]]"
     id_ = b.mint("claim")
@@ -511,7 +526,7 @@ def _statement_entity(b: _Builder, f: _File, item: Mapping[str, Any], content: s
     fm = {"title": title, "status": "supported" if evidence else "open", "about": about}
     if evidence:
         fm["evidence"] = evidence
-    body = f"{content}\n" if title != content else ""
+    body = f"{content}\n"
     if attributed:
         body += f"\nAttributed to {attributed}.\n"
     if stamp:

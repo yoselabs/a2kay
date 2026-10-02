@@ -64,6 +64,12 @@ FILES = {
         "---\ntype: company\ntitle: Fabrikam\ntags: [client]\n" + C + "statements:\n  - content: Fabrikam is in Lisbon\n"
         "    attributed_to: '[[person/1|Robin Vale]]'\n---\n"
     ),
+    "Projects/007-acme/scoping/scope.md": "---\ntype: scoping_doc\ntitle: Acme scope\nid: scope\n" + C + "---\nOther scope.\n",
+    "Projects/007-acme/decisions/0001-wikilinks.md": (
+        "---\ntype: decision\ntitle: Use wikilinks\nstatus: Accepted\nid: '4'\n"
+        + C
+        + "statements:\n  - content: Write [[Wiki-Link]] syntax for every reference\n---\n"
+    ),
     "People/001-robin-vale/README.md": "---\ntype: person\ntitle: Robin Vale\ntags: []\n" + C + "---\n",
 }
 
@@ -101,7 +107,7 @@ def _apply(tmp_path: Path) -> Path:
 def test_a_dry_run_counts_and_writes_nothing(tmp_path: Path) -> None:
     vault, plan = _plan(tmp_path)
     before = {p: p.read_bytes() for p in vault.rglob("*.md")}
-    assert plan.counts["scoping_doc → artifact"] == 1
+    assert plan.counts["scoping_doc → artifact"] == 2
     assert plan.counts["timeline → deleted (empty)"] == 1
     assert plan.counts["timeline → artifact (has entries)"] == 1
     assert plan.counts["decision (Proposed) → option"] == 1
@@ -147,11 +153,12 @@ def test_a_decision_statement_is_a_claim_the_decision_rests_on(tmp_path: Path) -
 def test_moves_keep_extra_and_links_follow(tmp_path: Path) -> None:
     vault = _apply(tmp_path)
     assert not (vault / "Researches/002-sso/scoping/scope.md").exists()
-    moved = _fm(vault, "Researches/002-sso/artifacts/scope-2.md")
+    (moved_path,) = list((vault / "Researches/002-sso/artifacts").glob("scope-*.md"))
+    moved = _fm(vault, str(moved_path.relative_to(vault)))
     assert moved["doc_type"] == "scoping"
     assert moved["extra"] == {"k_source": "Researches/002-sso/scope.md"}
     body = frontmatter_io.read(vault / "Researches/002-sso/decisions/0001-use-okta.md").body
-    assert "[[artifact/scope-2|the scope]]" in body
+    assert f"[[artifact/{moved_path.stem}|the scope]]" in body
     assert "[[option/1]]" in body
 
 
@@ -243,5 +250,19 @@ def test_a_dry_run_reports_and_changes_nothing(tmp_path: Path) -> None:
 
     assert _git(vault, "status", "--porcelain").strip() == ""
     report = (tmp_path / "report.md").read_text(encoding="utf-8")
-    assert "- scoping_doc → artifact: 1" in report
+    assert "- scoping_doc → artifact: 2" in report
     assert "Mode: dry run" in report
+
+
+def test_an_artifact_id_is_unique_across_the_vault(tmp_path: Path) -> None:
+    """A slug-named kind's id is its file name, vault-wide: two scoping docs named `scope`
+    in different projects cannot both become `artifact/scope`."""
+    vault = _apply(tmp_path)
+    ids = sorted(p.stem for p in vault.glob("*/*/artifacts/scope*.md"))
+    assert ids == ["scope", "scope-2", "scope-3"]
+
+
+def test_a_wikilink_naming_no_entity_stays_text(tmp_path: Path) -> None:
+    vault = _apply(tmp_path)
+    body = frontmatter_io.read(vault / "Projects/007-acme/decisions/0001-wikilinks.md").body
+    assert "- Write `[[Wiki-Link]]` syntax for every reference" in body
