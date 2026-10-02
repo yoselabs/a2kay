@@ -123,11 +123,29 @@ def _refuse_ambiguous_sources(entries: list[Entry], index: dict[str, list[str]])
                 raise _ambiguous(source, uris)
 
 
-def _parents_first(entries: list[Entry]) -> list[Entry]:
-    """``entries`` reordered so each one comes after the entry its ``parent_source`` names.
+def _early(entry: Entry, schema: EntityType | None) -> set[str]:
+    """Relations ``entry`` cannot be created without: a required field, or one a kind
+    condition its own values switch on (``status: superseded`` needs ``superseded_by``).
 
-    Stable otherwise: the manifest's own order is kept wherever no parent forces a move.
-    A parent outside the manifest (an entity already in the vault) imposes no order.
+    The rest of its relations wait for the pass after every entity exists; these are
+    written at create, so their targets are created first.
+    """
+    if schema is None or not entry.relations:
+        return set()
+    related = {r["name"] for r in entry.relations}
+    needed = {f.name for f in schema.fields if f.required}
+    for condition in schema.conditions:
+        if condition.holds(entry.frontmatter):
+            needed |= set(condition.require) | set(condition.require_one_of)
+    return related & needed
+
+
+def _dependencies_first(entries: list[Entry], schemas: Mapping[str, EntityType]) -> list[Entry]:
+    """``entries`` reordered so each comes after its parent and its early relations' targets.
+
+    Stable otherwise: the manifest's own order is kept wherever nothing forces a move. A
+    target outside the manifest (an entity already in the vault) imposes no order, and a
+    cycle is broken where it closes.
     """
     by_source = {e.source_path: e for e in entries}
     ordered: list[Entry] = []
@@ -136,15 +154,35 @@ def _parents_first(entries: list[Entry]) -> list[Entry]:
     def place(entry: Entry, chain: tuple[str, ...]) -> None:
         if entry.source_path in placed:
             return
-        parent = by_source.get(entry.parent_source or "")
-        if parent is not None and parent.source_path not in chain:
-            place(parent, (*chain, entry.source_path))
+        early = _early(entry, schemas.get(entry.target_kind))
+        needs = [entry.parent_source or "", *(r["target"] for r in entry.relations if r["name"] in early)]
+        for source in needs:
+            first = by_source.get(source)
+            if first is not None and first.source_path not in chain and first.source_path != entry.source_path:
+                place(first, (*chain, entry.source_path))
         placed.add(entry.source_path)
         ordered.append(entry)
 
     for entry in entries:
         place(entry, ())
     return ordered
+
+
+def _early_links(entry: Entry, schema: EntityType | None, resolved: dict[str, str | None], index: dict[str, list[str]]) -> dict[str, Any]:
+    """The early relations of ``entry`` as link fields, for its create."""
+    early = _early(entry, schema)
+    if schema is None or not early:
+        return {}
+    fields = {f.name: f for f in schema.fields}
+    links: dict[str, list[str]] = {}
+    for rel in entry.relations:
+        if rel["name"] not in early:
+            continue
+        target = resolved.get(rel["target"]) or _one_entity_for(str(rel["target"]), index)
+        if target is not None:
+            t = uri.parse(target)
+            links.setdefault(rel["name"], []).append(f"[[{t.type}/{t.id}]]")
+    return {name: (values if name in fields and fields[name].is_list else values[0]) for name, values in links.items()}
 
 
 async def write_manifest(
@@ -168,7 +206,7 @@ async def write_manifest(
 
     header = manifest.read_header()
     source_root = Path(header.source_root) if header is not None and header.source_root else None
-    entries = _parents_first([e for e in manifest.read_entries() if e.action != "skip"])
+    entries = _dependencies_first([e for e in manifest.read_entries() if e.action != "skip"], schemas)
     _refuse_ambiguous_sources(entries, index)
     for entry in entries:
         existing = _one_entity_for(entry.source_path, index)
@@ -206,7 +244,7 @@ async def write_manifest(
                     id_=entry.id,
                     slug=slug,
                     parent=parent,
-                    frontmatter=_without_held(_entity_frontmatter(entry), entry, schemas.get(entry.target_kind)),
+                    frontmatter={**_entity_frontmatter(entry), **_early_links(entry, schemas.get(entry.target_kind), resolved, index)},
                     body=entry.clean_body,
                     file_path=str(source_root / entry.attachment) if entry.attachment and source_root else None,
                 )
@@ -251,34 +289,6 @@ async def _resolve_deferred_links(
         await entity_router.update(type_=ref.type, id_=ref.id, version=current.version, body=body)
 
 
-def _held(entry: Entry, schema: EntityType | None) -> dict[str, Any]:
-    """The fields of ``entry`` that switch on a kind condition its relations satisfy.
-
-    ``status: superseded`` requires ``superseded_by``, which is a relation and so lands
-    only once every entity exists. Created with the status, the entity is refused; so the
-    status waits and is written with the relation.
-    """
-    if schema is None or not entry.relations:
-        return {}
-    related = {r["name"] for r in entry.relations}
-    held: dict[str, Any] = {}
-    present = related | set(entry.frontmatter)
-    for condition in schema.conditions:
-        if not condition.holds(entry.frontmatter):
-            continue
-        all_met = set(condition.require) <= present
-        one_met = not condition.require_one_of or bool(set(condition.require_one_of) & present)
-        from_relations = bool((set(condition.require) | set(condition.require_one_of)) & related)
-        if all_met and one_met and from_relations:
-            held.update({name: entry.frontmatter[name] for name in condition.when if name in entry.frontmatter})
-    return held
-
-
-def _without_held(frontmatter: dict[str, Any], entry: Entry, schema: EntityType | None) -> dict[str, Any]:
-    held = _held(entry, schema)
-    return {k: v for k, v in frontmatter.items() if k not in held}
-
-
 async def _wire_relations(
     entries: list[Entry],
     resolved: dict[str, str | None],
@@ -306,7 +316,6 @@ async def _wire_relations(
         collapsed: dict[str, Any] = {
             name: (links if name in fields and fields[name].is_list else links[0]) for name, links in rel_fm.items()
         }
-        collapsed.update(_held(entry, schemas.get(parsed.type)))
         if collapsed:
             current = await entity_router.read(type_=parsed.type, id_=parsed.id)
             await entity_router.update(type_=parsed.type, id_=parsed.id, version=current.version, frontmatter=collapsed)

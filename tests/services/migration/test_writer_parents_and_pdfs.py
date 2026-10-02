@@ -164,3 +164,13 @@ def test_a_status_needing_one_of_several_relations_lands_with_it(tmp_path: Path)
     run(write_manifest(_manifest(tmp_path, [claim, signal, research]), c.entity_router, c.layout.vault_root, c.ontology.schemas))
     (path,) = c.layout.vault_root.rglob("claims/*.md")
     assert frontmatter_io.read(path).frontmatter["status"] == "refuted"
+
+
+def test_a_required_link_is_written_at_create_after_its_target(tmp_path: Path) -> None:
+    c = _components(tmp_path)
+    research = _entry("R/readme.md", "research", "R")
+    claim = _entry("C/c.md", "claim", "C", parent_source="R/readme.md")
+    probe = _entry("P/p.md", "probe", "P", parent_source="R/readme.md", relations=[{"name": "tests", "target": "C/c.md"}])
+    run(write_manifest(_manifest(tmp_path, [probe, claim, research]), c.entity_router, c.layout.vault_root, c.ontology.schemas))
+    (path,) = c.layout.vault_root.rglob("probes/*.md")
+    assert str(frontmatter_io.read(path).frontmatter["tests"]).startswith("['[[claim/")
