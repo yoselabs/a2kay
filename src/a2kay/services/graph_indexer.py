@@ -169,6 +169,21 @@ def _identity_keys(fm: dict[str, Any]) -> tuple[str | None, tuple[str, ...]]:
     return opt_str(fm.get("legal_name")), str_seq(fm.get("aliases"))
 
 
+def _prune_unwalked(store: GraphStore, walked: set[str]) -> None:
+    """Drop every file-backed node a whole-vault walk did not meet (a2kay-0xf).
+
+    Its file is gone, or now answers to another address. Without this a full reindex only
+    upserted, so a deleted entity kept its node, links to it kept resolving, and doctor
+    reported none of them broken. Before binding, so those links wait again. Derived
+    (inline-item) nodes have no path; their owner's walk re-derives them.
+    """
+    for node in store.all_nodes():
+        if node.path and node.uri not in walked:
+            store.delete_edges_from(node.uri)
+            store.delete_derived_from(node.uri)
+            store.delete_node(node.uri)
+
+
 def index_vault(
     vault: Path,
     schemas: dict[str, EntityType],
@@ -190,8 +205,12 @@ def index_vault(
     inbound *pending* edge that now resolves to a just-changed entity is promoted after
     pass 2, so cross-entity links still bind. ``changed_only=False`` (the default, used
     by full reindex / reconcile / recovery) re-derives every entity's edges as before.
+
+    A walk of the whole vault (no ``paths``) also drops the nodes of files it did not
+    meet, so it leaves the graph the vault describes, not a superset of it.
     """
     nodes_upserted = 0
+    walked: set[str] = set()
 
     discovered: list[tuple[str, dict[str, Any], str, list[InlineItem], EntityType | None]] = []
     # Which entity each file is, and reading it totally, is the file storage's job
@@ -202,6 +221,7 @@ def index_vault(
         if meta is None:  # a parsed entity always has meta; nothing unwritten is walked
             continue
         uri = meta.uri
+        walked.add(uri)
         type_, id_ = entity.type, entity.id
         fields = entity.fields
         title = fields.get("title")
@@ -287,6 +307,9 @@ def index_vault(
                         ),
                     )
         discovered.append((uri, fields, entity.body, items, schema))
+
+    if paths is None:
+        _prune_unwalked(store, walked)
 
     edges_upserted = 0
     for uri, fm, body, items, schema in discovered:
