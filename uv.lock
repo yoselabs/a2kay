@@ -103,7 +103,7 @@ requires-dist = [
     { name = "convert-md", extras = ["documents"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fconvert-md&tag=convert-md-v0.10.0" },
     { name = "croniter", specifier = ">=2,<7" },
     { name = "duckdb", specifier = ">=1.1,<2" },
-    { name = "duckdb-sidecar", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fduckdb-sidecar&tag=duckdb-sidecar-v0.2.0" },
+    { name = "duckdb-sidecar", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fduckdb-sidecar&tag=duckdb-sidecar-v0.3.0" },
     { name = "fastmcp", specifier = ">=3.4,<4" },
     { name = "git-porcelain", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.3.0" },
     { name = "jsonschema", specifier = ">=4.20,<5" },
@@ -1040,8 +1040,8 @@ wheels = [
 
 [[package]]
 name = "duckdb-sidecar"
-version = "0.2.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fduckdb-sidecar&tag=duckdb-sidecar-v0.2.0#e10f284b59c39d6f9f28ffc7e9c8f2e19d93059e" }
+version = "0.3.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fduckdb-sidecar&tag=duckdb-sidecar-v0.3.0#8fda24c3c83bf44d2b4da86f2c527bb346df3364" }
 dependencies = [
     { name = "duckdb" },
 ]

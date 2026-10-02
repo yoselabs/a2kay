@@ -12,6 +12,7 @@ the table from the shared vault walk.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from duckdb_sidecar import connect
@@ -26,7 +27,6 @@ from a2kay.services.search.chunk import chunk_markdown
 
 if TYPE_CHECKING:
     from collections.abc import Collection
-    from pathlib import Path
 
     import duckdb
 
@@ -54,12 +54,16 @@ class SearchStore:
 
     def __init__(self, conn: duckdb.DuckDBPyConnection) -> None:
         self._conn = conn
+        #: The file this store lives in; ``None`` in memory (``derived_store``).
+        self.path: Path | None = None
 
     @classmethod
     def open(cls, path: Path | str) -> SearchStore:
         conn = connect(path)
         _load_extensions(conn)
-        return cls(conn)
+        store = cls(conn)
+        store.path = None if str(path) == ":memory:" else Path(path)
+        return store
 
     def close(self) -> None:
         self._conn.close()

@@ -48,3 +48,11 @@ matches, then reaching their contained items.
 - **GIVEN** a register with `status_vocab: [open, validated, killed]`
 - **WHEN** a `register_item` is created with `status: "parked"`
 - **THEN** it validates clean (no enum enforcement); a later lint MAY flag the out-of-vocab status
+
+### Requirement: A register may sit at the root and holds purchases
+
+`register` SHALL be placeable at the root (`Registers/{slug}/README.md`) or under a container. A register with `item_kind: purchase` replaces the purchase list.
+
+#### Scenario: A root task register
+- **WHEN** a register "Tasks" with `item_kind: task` is created with no parent
+- **THEN** its file is `Registers/tasks/README.md`

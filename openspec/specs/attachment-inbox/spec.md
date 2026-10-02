@@ -124,41 +124,16 @@ audit entry for each adoption.
 - **WHEN** a file is adopted
 - **THEN** an audit entry records the adoption
 
-### Requirement: A dropped file is quarantined as a dropped_file
+### Requirement: A dropped file is quarantined as a capture
 
-A file adopted from the drop folder SHALL become a `dropped_file` entity (`status: unlinked`)
-placed by that kind's `file_pattern` (`Drops/{slug}.md` in the kernel pack). The surfaces
-that report unlinked drops SHALL read the folder from the kind's pattern and SHALL report
-nothing when `dropped_file` is not registered.
+A file adopted from the drop folder SHALL become a `capture` with `subtype: file`, `source: drop` and `status: new`, placed by that kind's pattern, carrying the file as its attachment. An answered adopt ask that names an entity SHALL set `absorbed_into` to it and `status` to `absorbed`. The surfaces that report untriaged drops SHALL report nothing when `capture` is not registered.
 
-#### Scenario: Adoption lands where the kind says
-
-- **GIVEN** the kernel pack and a settled `report.pdf` in the drop folder
+#### Scenario: Adoption lands in the inbox
+- **GIVEN** a settled `report.pdf` in the drop folder
 - **WHEN** the adopt sweep runs
-- **THEN** `Drops/report.md` exists as a `dropped_file` with `status: unlinked`, carrying `report.pdf`
+- **THEN** a capture under `Inbox/` with `status: new` carries `report.pdf`, and an ask about it exists
 
-#### Scenario: No kind, no nag
-
-- **GIVEN** a vault whose ontology has no `dropped_file`
-- **WHEN** `intro` runs and the vault is validated
-- **THEN** neither reports unlinked drops
-
-### Requirement: An adopted file asks the owner what it is
-
-When the sweep adopts a file, the system SHALL create an ask, `asked_by: adopt-inbox`, about the
-new `dropped_file`. On a later sweep it SHALL apply each answered ask it created: an answer that is
-a link to an entity sets the file's `belongs_to` to it and its `status` to `linked`; any other
-answer leaves the file unlinked. It SHALL then delete the ask.
-
-#### Scenario: A dropped scan asks to be classified
-
-- **GIVEN** a scan dropped into the drop directory
-- **WHEN** the sweep adopts it
-- **THEN** an open ask about the new dropped file exists
-
-#### Scenario: The answer links the file
-
+#### Scenario: The answer absorbs the capture
 - **GIVEN** that ask answered with `[[project/7]]`
 - **WHEN** the sweep runs again
-- **THEN** the dropped file has `status: linked` and `belongs_to: [[project/7]]`
-- **AND** the ask is gone
+- **THEN** the capture has `status: absorbed` and `absorbed_into: [[project/7]]`, and the ask is gone

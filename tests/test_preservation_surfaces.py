@@ -90,6 +90,7 @@ _FROZEN_ERROR_KINDS = {
     "NoProviderError": "input",
     "NotAVaultError": "input",
     "NotFoundError": "input",
+    "DerivedStoreDamagedError": "infra",
     "OwnerConflictError": "infra",
     "ReadVerbWroteError": "bug",
     "SearchAssetMissingError": "infra",

@@ -25,16 +25,44 @@ carried a docstring explaining the absent call instead of simply not making one.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Protocol
 
+import duckdb
+from duckdb_sidecar import is_index_drift
+
+from a2kay.core.typed_errors import DerivedStoreDamagedError
+from a2kay.services.derived_store import mark_for_rebuild
 from a2kay.services.graph_indexer import index_vault
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Generator, Sequence
     from pathlib import Path
 
     from a2kay.core.schema import EntityType
     from a2kay.services.graph_store import GraphStore
+
+
+@contextmanager
+def _rebuilt_on_drift(name: str, path: Path | None) -> Generator[None]:
+    """Turn a drifted index into a marked store and a typed "restart" error.
+
+    DuckDB invalidates the database after this fatal, so nothing more can be done in this
+    process; the file write that came before is already safe in the vault.
+    """
+    try:
+        yield
+    except duckdb.Error as exc:
+        if not is_index_drift(exc):
+            raise
+        mark_for_rebuild(path)
+        msg = f"index_drift: the {name} index is damaged; restart a2kay and it is rebuilt from the vault"
+        raise DerivedStoreDamagedError(
+            msg,
+            hint="restart a2kay (the write you made is saved in the vault)",
+            details={"reason": "index_drift", "store": name},
+            cause=exc,
+        ) from exc
 
 
 class SchemaSource(Protocol):
@@ -97,10 +125,12 @@ class GraphIndex:
         #
         # `changed_only` still applies on top: an entity byte-identical to what is
         # indexed keeps its node AND its edges and is skipped even when named.
-        index_vault(self._vault, self._ontology.schemas, self._store, changed_only=True, paths=[*changed, *removed])
+        with _rebuilt_on_drift("graph", self._store.path):
+            index_vault(self._vault, self._ontology.schemas, self._store, changed_only=True, paths=[*changed, *removed])
 
     def rebuild(self) -> None:
-        index_vault(self._vault, self._ontology.schemas, self._store)
+        with _rebuilt_on_drift("graph", self._store.path):
+            index_vault(self._vault, self._ontology.schemas, self._store)
 
 
 class SearchWriter(Protocol):
@@ -126,13 +156,15 @@ class SearchIndex:
         self._store = store
 
     def apply(self, *, changed: Sequence[str] = (), removed: Sequence[str] = ()) -> None:
-        for rel in removed:
-            self._store.remove_file(rel)
-        for rel in changed:
-            self._store.update_file(self._vault, rel, self._ontology.schemas)
+        with _rebuilt_on_drift("search", getattr(self._store, "path", None)):
+            for rel in removed:
+                self._store.remove_file(rel)
+            for rel in changed:
+                self._store.update_file(self._vault, rel, self._ontology.schemas)
 
     def rebuild(self) -> None:
-        self._store.build(self._vault, self._ontology.schemas)
+        with _rebuilt_on_drift("search", getattr(self._store, "path", None)):
+            self._store.build(self._vault, self._ontology.schemas)
 
 
 class IndexSet:

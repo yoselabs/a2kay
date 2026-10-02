@@ -176,6 +176,14 @@ class LfsMissingError(A2KayError):
     kind: ClassVar[ErrorKind] = "policy"
 
 
+class DerivedStoreDamagedError(A2KayError):
+    """A derived store's indexes lost rows its table holds (duckdb/duckdb#26106), found
+    while serving. The vault write itself is safe; the store is marked and the next start
+    rebuilds it from the vault. ``details`` carry ``reason="index_drift"`` and ``store``."""
+
+    kind: ClassVar[ErrorKind] = "infra"
+
+
 class OwnerConflictError(A2KayError):
     """Another live process already owns this vault's writable derived state.
 

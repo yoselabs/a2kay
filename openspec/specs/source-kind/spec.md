@@ -4,6 +4,7 @@
 The `source` kind — a citation as a top-level, reusable entity rather than a line inside one document's bibliography, so the same source is evidence-linked from many owners instead of being duplicated per consumer. Source declares a default evidence strength of `corroborated`, which an individual instance may override.
 
 ## Requirements
+
 ### Requirement: Source type is a top-level, reusable citation
 
 The system SHALL register a `source` type with `file_pattern="Sources/{slug}.md"` (kernel) / `file_pattern="Sources/{id}-{slug}.md"` (`k` pack), `shape="leaf"` — a flat file, not a folder+README container (a `source` has no children of its own, so a container shape would be a `schema_shape_mismatch`). `source` lives top-level (a sibling of `Companies/`, `People/`, `Researches/`), not nested under the research/project that first cites it, so a single citation entity can be referenced by `evidence` links from statements on multiple, unrelated research/project/company/person entities without duplication.
@@ -35,19 +36,15 @@ The system SHALL register `source` with fields: `id` (string, optional in the ke
 - **THEN** the result carries a `required_field` finding naming `title` (project-wide required-field
   severity is `warn`, matching every other kind — this is not a `source`-specific carve-out)
 
-### Requirement: Source declares a default evidence strength of corroborated
+### Requirement: A source without a URL is keyed by its bytes
 
-The system SHALL declare `default_strength: corroborated` on the `source` type (per the shipped `asserted < corroborated < documented` ladder, `core/basis.py`). A `source` — a citation you have not necessarily ingested or verified yourself — ranks one tier below `artifact`'s `documented` default (a document you actually possess). An authored `strength:` override on a specific `source` entity (e.g. `documented`, if the citation is itself an authoritative primary record) MAY exceed the kind default, consistent with the existing strength-resolution order (authored field > kind default).
+A `source` MAY omit `url` when it carries an attachment and `provided_by` (`link[person|company]`). `source` declares `unique: [url]`: two sources SHALL NOT share a `url` (`duplicate_value`, blocking, naming the existing source). Two URL-less sources are not compared by their bytes in this change.
 
-#### Scenario: A source's evidence strength defaults to corroborated
+#### Scenario: A client-provided document
+- **WHEN** a source is created with `provided_by: "[[company/76]]"` and a PDF attachment, no `url`
+- **THEN** the write succeeds
 
-- **GIVEN** a `source` entity with no authored `strength` field
-- **WHEN** the vault is reindexed
-- **THEN** the node's resolved `strength` property is `corroborated`
-
-#### Scenario: A statement gains stronger basis once backed by an ingested artifact
-
-- **GIVEN** a statement with `evidence: ["[[source/17]]"]` (resolves to `corroborated`, so `basis="corroborated"`)
-- **WHEN** the paper is later ingested as `artifact/44` (default `documented`) and the statement's `evidence` list is updated to `["[[source/17]]", "[[artifact/44]]"]`
-- **THEN** on the next reindex `basis` resolves to `documented` (best-evidence-wins over all resolved evidence) without any change to the existing `source/17` link
-
+#### Scenario: The same URL twice
+- **GIVEN** a source with `url: https://example.com/a`
+- **WHEN** a second source is created with the same `url`
+- **THEN** the write is refused with reason `duplicate_value` naming the existing source

@@ -4,6 +4,7 @@
 The `journal` leaf type: one dated entry, id by date, filed under a year/month path. Creation is idempotent per date, so an agent writing to today's journal repeatedly appends to one entry rather than minting duplicates.
 
 ## Requirements
+
 ### Requirement: journal leaf type with date id and year/month path
 
 The system SHALL register the kernel `journal` type (`shape: leaf`, `supports_statements: true`)
@@ -37,3 +38,15 @@ The engine SHALL NOT silently overwrite or create a duplicate entry for a date.
 - **WHEN** `entity.create(type="journal", parent="P136", id="2026-07-14")` is called again
 - **THEN** it fails with an id-collision error and the existing entry is left untouched
 
+### Requirement: A journal may sit at the root
+
+`journal` SHALL be placeable at the root (`Journals/{yyyy}/{mm}/{date}.md`) or under a container, one per date per place, with `date_precision` (enum `day | month`, default `day`).
+
+#### Scenario: A personal day
+- **WHEN** a journal for 2026-10-02 is created with no parent
+- **THEN** its file is `Journals/2026/10/2026-10-02.md`
+
+#### Scenario: Same date twice at the root
+- **GIVEN** a root journal for 2026-10-02
+- **WHEN** another root journal for 2026-10-02 is created
+- **THEN** the existing journal is returned and no second file is written

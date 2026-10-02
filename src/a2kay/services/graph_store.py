@@ -31,6 +31,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol, Self, cast
 
 from duckdb_sidecar import connect
@@ -41,7 +42,6 @@ from a2kay.services.graph_store_schema import migrate as _apply_schema
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Generator, Iterable, Mapping, Sequence
-    from pathlib import Path
 
     import duckdb
 
@@ -192,10 +192,14 @@ class GraphStore:
         # bind that follows it.
         self._changed_nodes: set[str] = set()
         self._changed_keys: set[str] = set()
+        #: The file this store lives in; ``None`` in memory. What a damaged store is
+        #: marked by (``derived_store``).
+        self.path: Path | None = None
 
     @classmethod
     def open(cls, path: Path | str) -> GraphStore:
         store = cls(connect(path))
+        store.path = None if str(path) == ":memory:" else Path(path)
         store._migrate()
         return store
 

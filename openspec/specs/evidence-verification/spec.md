@@ -5,26 +5,6 @@ Statements that have no resolved evidence get candidate evidence proposed for th
 
 ## Requirements
 
-### Requirement: Only statements with no resolved evidence are candidates
-
-The system SHALL treat a statement as **open** — and therefore a candidate for evidence
-matching — only when none of its `evidence` edges is bound to an entity whose `strength` is
-above `asserted`. A statement that already carries such evidence SHALL NOT be proposed against:
-the strongest evidence decides how well a claim is backed, so more evidence changes nothing the
-queue exists for.
-
-#### Scenario: A statement with no evidence is open
-
-- **GIVEN** a statement with no `evidence`
-- **WHEN** open statements are collected
-- **THEN** it is included
-
-#### Scenario: A statement that already has evidence is not open
-
-- **GIVEN** a statement whose `evidence` is bound to an artifact with strength `documented`
-- **WHEN** open statements are collected
-- **THEN** it is excluded
-
 ### Requirement: Matching is graph-local first, then search-widened
 
 The system SHALL, on evidence arrival, collect candidate open statements by two passes and
@@ -99,36 +79,29 @@ NOT name `statement`, `evidence` or `strength`. The job runs only in a trusted v
 - **WHEN** the job runs for a note with no attachment and no strength
 - **THEN** it creates no ask
 
-### Requirement: A proposal is an ask the owner answers
+### Requirement: Only claims with no evidence are candidates
 
-The job SHALL create one ask per proposed `(statement, document)` pair: the question names the
-document and the claim, `about` links the document and the statement's owner, the body gives the
-reason it matched, `options` are `accept` and `reject`, and `payload` holds the statement's owner,
-its `content` and the document. On a later run, for `accept` it SHALL append the document to the
-statement's `evidence` and for `reject` to its `rejected_evidence`, with a keyed update of that
-one statement; then it SHALL delete the ask. It SHALL NOT ask about a pair already in either list
-or already asked. It SHALL keep at most 25 of its asks open at once, asking more as the owner
-answers.
+The evidence-matching job SHALL consider a `claim` a candidate when its `status` is `open` or `contested` and its `evidence` holds no entity of strength `documented` or above. It SHALL propose matches for `evidence` and, separately, for `counter_evidence`.
 
-#### Scenario: Accepting backs the claim
+#### Scenario: An open claim with only a felt signal
+- **GIVEN** an open claim whose only evidence is a signal of strength `felt`
+- **WHEN** the job runs
+- **THEN** the claim is a candidate
 
-- **GIVEN** an ask proposing source/12 for "Robin works at Acme"
-- **WHEN** the owner answers `accept` and the job runs
-- **THEN** the statement's `evidence` holds source/12, its sibling statements are unchanged, and the ask is gone
+#### Scenario: A supported claim with a documented source
+- **GIVEN** a supported claim whose evidence includes a `documented` source
+- **WHEN** the job runs
+- **THEN** the claim is not a candidate
 
-#### Scenario: Rejecting is remembered in the vault
+### Requirement: A claim proposal is an ask with three answers
 
-- **WHEN** the owner answers `reject` and the job runs
-- **THEN** the statement's `rejected_evidence` holds source/12, the ask is gone, and the pair is not asked again
+The job SHALL create one ask per proposed `(claim, document)` pair: the question names the document and the claim, `about` links both, the body gives the reason it matched, `options` are `supports`, `contradicts` and `unrelated`, and `payload` holds the claim and the document. On a later run it SHALL append the document to the claim's `evidence` for `supports`, `counter_evidence` for `contradicts` and `rejected_evidence` for `unrelated`, then delete the ask. It SHALL NOT ask about a pair already in any of the three fields or already asked, and SHALL keep at most 25 of its asks open at once.
 
-#### Scenario: An open ask is not asked twice
+#### Scenario: Supports backs the claim
+- **GIVEN** an ask proposing artifact "offer" for the claim "Robin works at Acme"
+- **WHEN** the owner answers `supports` and the job runs
+- **THEN** the claim's `evidence` holds the artifact and the ask is gone
 
-- **GIVEN** an open ask for a pair
-- **WHEN** the job runs again for the same document
-- **THEN** no second ask is created
-
-#### Scenario: The owner is not flooded
-
-- **GIVEN** 845 matching pairs and no open asks
-- **WHEN** the job sweeps
-- **THEN** it creates 25 asks, and one more for each one answered
+#### Scenario: Unrelated is remembered
+- **WHEN** the owner answers `unrelated` and the job runs, then the document changes again
+- **THEN** the claim's `rejected_evidence` holds the artifact and no new ask is created for the pair

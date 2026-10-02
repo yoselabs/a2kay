@@ -17,6 +17,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import duckdb
+from duckdb_sidecar import is_index_drift
+
 from a2kay.bootstrap.install import DEFAULT_PACK, install_bootstrap
 from a2kay.core.events import ChangeEventBus
 from a2kay.core.layout import VaultLayout
@@ -33,6 +36,7 @@ from a2kay.routers.ontology import OntologyRouter
 from a2kay.routers.search import SearchRouter
 from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
+from a2kay.services.derived_store import needs_rebuild, set_aside
 from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.graph_indexer import index_vault
@@ -158,6 +162,11 @@ def build_components(
     # covers every step below that can still raise (notably `index_vault`, which walks
     # the whole vault) and is disarmed with `pop_all` only once `Components` exists to
     # own the handles. From there `Components.close` is the release.
+    # A store damaged while serving was marked; set it aside before opening it, so it is
+    # rebuilt from the vault (derived_store, duckdb/duckdb#26106).
+    for derived in (layout.graph_db, layout.search_db):
+        if needs_rebuild(derived):
+            set_aside(derived)
     stores = contextlib.ExitStack()
     with stores:
         graph, audit, search = open_stores_or_conflict(
@@ -184,7 +193,19 @@ def build_components(
         # start past the MCP 30s handshake so the server could not reconnect. First-ever boot
         # (empty graph) still fully indexes, since every node is absent → "changed". A forced
         # full rebuild remains available via `admin.reindex` for corruption recovery.
-        index_vault(layout.vault_root, ontology_store.schemas, graph, changed_only=True)
+        try:
+            index_vault(layout.vault_root, ontology_store.schemas, graph, changed_only=True)
+        except duckdb.Error as exc:
+            # The graph's indexes lost rows (duckdb/duckdb#26106). It is derived: set it
+            # aside and index the whole vault into a fresh one.
+            if not is_index_drift(exc):
+                raise
+            with contextlib.suppress(duckdb.Error):
+                graph.close()
+            set_aside(layout.graph_db)
+            graph = stores.enter_context(contextlib.closing(GraphStore.open(layout.graph_db)))
+            validation = ValidationService(schemas=ontology_store, ref_resolver=graph, baseline_path=layout.validation_baseline)
+            index_vault(layout.vault_root, ontology_store.schemas, graph)
 
         # One process-global write guard + lease registry shared across the wiring.
         # The guard serializes all writes at the single DuckDB handle (ADR-0029);

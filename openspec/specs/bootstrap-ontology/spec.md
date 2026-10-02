@@ -5,28 +5,6 @@ The foundational types a vault has before anyone registers anything — project,
 
 ## Requirements
 
-### Requirement: Project type requires Timeline
-
-The system SHALL register the kernel `project` type with:
-`file_pattern="Projects/{slug}/README.md"`, an **optional** `id` field (not required), and
-`children: {timeline: "1", decision: "0..n", artifact: "0..n"}`.
-The kernel `project` type SHALL NOT reference `scoping_doc` (a `k`-pack kind) and SHALL
-NOT require an `id` prefix in its path. The `k` pack overrides `project` to restore
-`file_pattern="Projects/{id}-{slug}/README.md"`, required `id`, and the `scoping_doc`
-child (`scoping_doc: "0..n"`). The `project` type SHALL NOT declare `on_create_emit`; auto-emit of
-the `timeline` child at cardinality `"1"` is derived from composition.
-
-#### Scenario: Kernel Project needs no id
-
-- **WHEN** `entity.create(type="project", slug="example")` is called on a kernel-only vault
-- **THEN** `Projects/example/README.md` is created
-- **AND** `Projects/example/timeline.md` is created
-
-#### Scenario: Creating Project auto-creates Timeline
-
-- **WHEN** `entity.create(type="project", slug="example")` is called
-- **THEN** the project README and a sibling `timeline.md` are both created
-
 ### Requirement: Research type structurally matches Project
 
 The system SHALL register the kernel `research` type with:
@@ -60,16 +38,6 @@ relation (profile is not a kernel kind). The `k` pack MAY override `person` to a
 
 - **WHEN** `entity.create(type="person", slug="morgan", frontmatter={"title": "Morgan"})` is called
 - **THEN** the file is created at `People/morgan.md`
-
-### Requirement: Note type is the default fallback
-
-The system SHALL register the `note` type with: `file_pattern="Notes/{slug}.md"`, minimal required frontmatter (`id`, `title`). The `note` type serves as the default landing place for files that don't match any other type's pattern (resolved during `admin.reconcile`).
-
-#### Scenario: Untyped root file proposed as note
-
-- **GIVEN** a file `Untitled 23.md` exists at vault root
-- **WHEN** `admin.reconcile()` is run
-- **THEN** the file is proposed to be moved to `Notes/<slug>.md` (interactive confirm required; never silent)
 
 ### Requirement: Bootstrap is overridable
 
@@ -106,41 +74,6 @@ The system SHALL ship 10 foundational entity types with the a2kay package, packa
 - **WHEN** a fresh a2kay instance is initialized and `validate_vault` runs
 - **THEN** every shipped type has an explicit `shape` declared
 - **AND** no `schema_shape_mismatch` finding is reported for any shipped type
-
-### Requirement: Timeline, Artifact, ScopingDoc patterns
-
-The system SHALL register:
-- `timeline` with `file_pattern="{parent_path}/timeline.md"`. `timeline` SHALL NOT declare `cardinality_per_instance_per_parent` or a child-side parent link; the "one timeline per parent" constraint is expressed by each parent's `children:` entry `timeline: "1"` and enforced by the child-create referential check.
-- `artifact` with `file_pattern="{parent_path}/artifacts/{slug}.md"`, declaring `projection: {source_role: source}`. Its markdown body is projected asynchronously from a source attachment (attachment-projection); it does NOT carry a `conversion` frontmatter block.
-- `scoping_doc` with `file_pattern="{parent_path}/scoping/{slug}.md"`. `scoping_doc` SHALL NOT declare a child-side required parent link; its valid parents (`project`, `research`) are derived from composition.
-
-#### Scenario: Timeline cardinality enforced per project
-
-- **GIVEN** project P136 already has a `timeline.md`
-- **WHEN** a second `entity.create(type="timeline", parent="P136")` is attempted
-- **THEN** the call fails with reason `cardinality_per_parent_exceeded`
-
-#### Scenario: artifacts is a card-n grouping folder
-
-- **GIVEN** `artifact` has composition maximum greater than 1 under its parents
-- **WHEN** the first `artifact` is created under a project
-- **THEN** it is written under `{parent_path}/artifacts/` and the folder materializes
-
-### Requirement: Project and Research allow Signal and PurchaseList children
-
-The kernel `project` and `research` types SHALL each gain `children:` entries `signal: "0..n"` and `purchase_list: "0..n"`, in addition to their existing `decision` and `artifact` children. The `k` pack's overriding `project.yml`/`research.yml` (which fully replace the kernel files for the `{id}-{slug}` numbering convention) SHALL carry the same two additions, so vaults running the `k` pack gain the children too — a same-named ontology file in a derived pack replaces the base pack's file wholesale rather than merging, so the kernel-only addition would not otherwise propagate.
-
-#### Scenario: Kernel research accepts a signal child
-
-- **GIVEN** a kernel-only vault with research R121
-- **WHEN** `entity.create(type="signal", parent="R121", slug="example")` is called
-- **THEN** the signal is created without a `required_relation`/composition violation
-
-#### Scenario: K-pack project accepts a purchase_list child
-
-- **GIVEN** a vault initialized with the `k` pack, with project P148
-- **WHEN** `entity.create(type="purchase_list", parent="P148", slug="example")` is called
-- **THEN** the purchase list is created without a composition violation
 
 ### Requirement: Kernel pack manifest lists the new kinds
 
@@ -263,12 +196,39 @@ inline kind (`key: company`) with `id`, `company` (`link[company]`, required), `
 - **WHEN** the person is indexed
 - **THEN** both companies are linked from the person, and the item without `until` is the current one
 
-### Requirement: Decisions carry statements
+### Requirement: The kernel ships the v2 kind set
 
-The kernel pack's `decision` SHALL declare `statements: list[statement]`.
+The kernel pack SHALL ship `source`, `call`, `artifact`, `signal`, `claim`, `option`, `decision`, `question`, `probe`, `register`, `register_item`, `capture`, `journal`, `project`, `research`, `person` and `company`, each with a `when_to_use` rule that names the neighbour it must not be confused with. It SHALL NOT ship `statement`, `scoping_doc`, `note`, `timeline`, `stage`, `purchase_list` or `dropped_file`.
 
-#### Scenario: A decision's statement is indexed
+#### Scenario: Removed kinds are absent
+- **GIVEN** a vault installed with the kernel pack
+- **WHEN** the ontology loads
+- **THEN** none of `statement`, `scoping_doc`, `note`, `timeline`, `stage`, `purchase_list`, `dropped_file` is a kind
 
-- **GIVEN** a decision with one statement item
-- **WHEN** the vault is indexed
-- **THEN** a statement node owned by the decision exists
+### Requirement: A project has a horizon
+
+`project` SHALL declare `horizon` (enum `ongoing | bounded`, default `bounded`), `part_of` (`link[project]`) and `stakeholders` (`list[object]` with `person` (`link[person]`) and `role` (string)). An ongoing project SHALL NOT take the status `done`.
+
+#### Scenario: An ongoing project cannot be done
+- **WHEN** a project with `horizon: ongoing` is updated to `status: done`
+- **THEN** the write is refused with reason `invalid_status`
+
+#### Scenario: A bounded project inside an ongoing one
+- **WHEN** a project "Apartment move" is created with `part_of: "[[project/135]]"`
+- **THEN** project 135 lists it among its backlinks
+
+### Requirement: A person may carry a relationship block
+
+`person` SHALL accept an optional `relationship` object with `status`, `trust` and `influences` (`list[link[person|company]]`).
+
+#### Scenario: Relationship recorded
+- **WHEN** a person is created with `relationship: {status: active, trust: high}`
+- **THEN** the write succeeds and the relationship is returned on read
+
+### Requirement: A decision exists only when made
+
+`decision` SHALL declare `status` (enum `accepted | superseded | reversed`, default `accepted`), `based_on` (`list[link[claim]]`), `chooses` and `refuses` (`list[link[option]]`), `consequences` (string), `revisit_trigger` (string), `executed_by` (`list[link[register_item]]`) and `superseded_by` (`link[decision]`). A superseded decision SHALL carry `superseded_by`.
+
+#### Scenario: Proposed is not a decision status
+- **WHEN** a decision is created with `status: proposed`
+- **THEN** the write is refused with reason `invalid_status`
