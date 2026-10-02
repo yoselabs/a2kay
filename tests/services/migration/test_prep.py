@@ -315,3 +315,25 @@ def test_an_unquoted_colon_value_is_repaired_and_reported(tmp_path: Path) -> Non
     assert entry.frontmatter["status"] == "parked"
     assert entry.clean_body.strip() == "x"
     assert report.repaired == ["Inbox/I0010-c.md"] and report.unparsed == []
+
+
+def test_stray_quotes_are_repaired(tmp_path: Path) -> None:
+    c, scope = _setup(tmp_path)
+    text = (
+        '---\ntitle: "Micro apps" named as a trend\nsummary: >8,000 of 10,000 apps\nabout_text:\n'
+        '  - "prose: docs, verbatim: "Hooks are compatible." — read 2026-08-02"\n'
+        '  - "plain item, it\'s fine"\n'
+        "  - \"Alex: \\'don\\'t act\\'\"\n---\nx\n"
+    )
+    _put(scope.root, "Inbox/I0011-q.md", text)
+    manifest = Manifest(tmp_path / "man")
+    report = prep(scope, ["Inbox/I0011-q.md"], c.ontology.schemas, manifest)
+    fm = _by_source(manifest)["Inbox/I0011-q.md"].frontmatter
+    assert fm["title"] == '"Micro apps" named as a trend'
+    assert fm["extra"]["k_frontmatter"]["summary"] == ">8,000 of 10,000 apps"
+    assert fm["extra"]["k_frontmatter"]["about_text"] == [
+        'prose: docs, verbatim: "Hooks are compatible." — read 2026-08-02',
+        "plain item, it's fine",
+        "Alex: 'don't act'",
+    ]
+    assert report.repaired == ["Inbox/I0011-q.md"]

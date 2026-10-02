@@ -239,20 +239,54 @@ def _read(rel: str, data: bytes, report: PrepReport) -> tuple[dict[str, Any], st
     return dict(doc.frontmatter), doc.body, None
 
 
-_PLAIN_VALUE = re.compile(r"^([A-Za-z_][\w-]*): (?![\"'\[{|>&*!])(.*: .*)$")
+_BLOCK_INDICATOR = re.compile(r"^[|>][+-]?\d?[+-]?\s*(#.*)?$")
+_KEY_LINE = re.compile(r"^([A-Za-z_][\w-]*): (.+)$")
+_ITEM_LINE = re.compile(r"^(\s+- )(.+)$")
+
+
+def _requoted(value: str) -> str:
+    """``value`` single-quoted when YAML would misread it as written, else unchanged.
+
+    Three shapes K writes: a plain scalar holding ``: `` (read as a nested mapping), a
+    value opening with a quote and running on after it (``"Micro apps" named as…``), and
+    a double-quoted string with bare ``"`` inside it.
+    """
+    v = value.rstrip()
+    if v[:1] in "|>" and not _BLOCK_INDICATOR.match(v):
+        return "'" + v.replace("'", "''") + "'"  # `>8,000 of …` is text, not a folded block
+    if v[:1] in "[{|>&*!":
+        return value
+    if v[:1] == '"':
+        v = v.replace("\\'", "'")  # `\'` is no escape in a double-quoted YAML string
+    if v[:1] == '"' and v.endswith('"') and len(v) > 1 and '"' not in v[1:-1].replace('\\"', ""):
+        return v
+    if v[:1] == "'" and v.endswith("'") and len(v) > 1:
+        return value
+    if v[:1] == '"' and v.endswith('"') and len(v) > 1:
+        v = v[1:-1]
+    elif v[:1] not in "\"'" and ": " not in v:
+        return value
+    return "'" + v.replace("'", "''") + "'"
 
 
 def _quote_colon_values(text: str) -> str:
-    """``text`` with each top-level frontmatter value that holds ``: `` single-quoted.
+    """``text`` with the frontmatter values YAML would misread re-quoted (:func:`_requoted`).
 
-    The commonest malformed frontmatter in K (bead a2kay-lgl): a plain scalar such as
-    ``name: Cost label: route on the number``, which YAML reads as a nested mapping.
-    Only the frontmatter block is touched, and only unquoted top-level values.
+    The commonest malformed frontmatter in K (bead a2kay-lgl). Only the frontmatter block
+    is touched, only top-level values and list items, and only after a parse failed.
     """
     head, sep, rest = text.partition("\n---")
     if not text.startswith("---") or not sep:
         return text
-    lines = [_PLAIN_VALUE.sub(lambda m: f"{m.group(1)}: '" + m.group(2).replace("'", "''") + "'", line) for line in head.split("\n")]
+    lines: list[str] = []
+    for raw in head.split("\n"):
+        key, item = _KEY_LINE.match(raw), _ITEM_LINE.match(raw)
+        if key:
+            lines.append(f"{key.group(1)}: {_requoted(key.group(2))}")
+        elif item:
+            lines.append(f"{item.group(1)}{_requoted(item.group(2))}")
+        else:
+            lines.append(raw)
     return "\n".join(lines) + sep + rest
 
 
