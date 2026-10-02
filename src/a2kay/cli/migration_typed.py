@@ -50,6 +50,8 @@ class KindMap:
     inverse: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
     #: v2 link fields that hold one link: a second target is named in the body instead.
     single: frozenset[str] = frozenset()
+    #: A bold lead-in (``**Pre-registered outcomes.**``) -> the ``## heading`` a kind condition requires.
+    headings: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -114,7 +116,12 @@ P160 = Corpus(
             links={"from_hypotheses": {"H": "based_on"}, "superseded_by": {"D": "superseded_by"}},
             inverse={"supersedes": {"D": "superseded_by"}, "settles": {"*": "answered_by"}},
         ),
-        "probe": KindMap("probe", links={"tests": {"H": "tests"}, "settles": {"*": "settles"}}, single=frozenset({"settles"})),
+        "probe": KindMap(
+            "probe",
+            links={"tests": {"H": "tests"}, "settles": {"*": "settles"}},
+            single=frozenset({"settles"}),
+            headings={"Pre-registered outcomes.": "Outcomes"},
+        ),
         "cluster": KindMap("artifact", links={"feeds": {"*": "about"}}),
     },
 )
@@ -203,7 +210,8 @@ class _Converter:
         for rel, (fm, body, data) in self.sources.items():
             kind_map = self.mapping.kinds.get(str(fm.get("kind")))
             title = str(fm.get("name") or fm.get("title") or rel.rsplit("/", 1)[-1].removesuffix(".md"))
-            self.drafts[rel] = _Draft(rel, data, kind_map.kind if kind_map else "artifact", {"title": title}, body + _sources_section(fm))
+            text = _as_headings(body, kind_map.headings) if kind_map else body
+            self.drafts[rel] = _Draft(rel, data, kind_map.kind if kind_map else "artifact", {"title": title}, text + _sources_section(fm))
             if rel == tensions:
                 for tension in _tension_drafts(rel, body):
                     self.drafts[tension.source_path] = tension
@@ -289,6 +297,13 @@ class _Converter:
         else:
             stem = f"{slugify(self.bare_folder, max_length=16)}-{slugify(inner, max_length=31)}"
         return _free(slugify(stem), used.setdefault(draft.kind, set()))
+
+
+def _as_headings(body: str, headings: Mapping[str, str]) -> str:
+    """Each ``**<lead-in>**`` opening a line as ``## <heading>`` on a line of its own."""
+    for lead, heading in headings.items():
+        body = re.sub(rf"^\*\*{re.escape(lead)}\*\* *", f"## {heading}\n\n", body, flags=re.MULTILINE)
+    return body
 
 
 def _renamed(plain: dict[str, Any], kind_map: KindMap) -> dict[str, Any]:

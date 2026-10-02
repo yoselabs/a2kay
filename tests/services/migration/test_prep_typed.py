@@ -34,7 +34,10 @@ _FILES = {
     "decisions/D1-ship-it.md": (
         "---\nkind: decision\nid: D1\nname: Ship it\nstatus: active\ndecided: 2026-08-02\nfrom_hypotheses: [H2]\nsettles: [Q1]\n---\nx\n"
     ),
-    "probes/P1-measure.md": "---\nkind: probe\nid: P1\nname: Measure\nstatus: open\ntests: [H2]\nsettles: [T1, T2]\n---\nx\n",
+    "probes/P1-measure.md": (
+        "---\nkind: probe\nid: P1\nname: Measure\nstatus: done\ntests: [H2]\nsettles: [T1, T2]\n---\n"
+        "**The measurement.** Count.\n\n**Pre-registered outcomes.** If X, then Y.\n"
+    ),
     "clusters/C1-horizon.md": "---\nkind: cluster\nid: C1\nname: Horizon\nfeeds: [H2]\n---\nx\n",
     "tensions.md": (
         "---\nkind: reference\nname: Tensions\n---\n# Tensions\n\n| T1 | open |\n\n"
@@ -149,3 +152,10 @@ def test_body_links_to_legacy_ids_are_deferred(tmp_path: Path) -> None:
     body = _entries(manifest)["hypotheses/H1-acme-wins.md"].clean_body
     assert f"⟦k:{F}/signals/S1-robin-said.md|S1⟧" in body
     assert f"⟦k:{F}/tensions.md#T2|T2⟧" in body
+
+
+def test_a_lead_in_the_kind_requires_as_a_section_becomes_a_heading(tmp_path: Path) -> None:
+    _, manifest, _ = _run(tmp_path)
+    body = _entries(manifest)["probes/P1-measure.md"].clean_body
+    assert "## Outcomes\n\nIf X, then Y." in body
+    assert "**The measurement.** Count." in body
