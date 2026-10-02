@@ -206,7 +206,7 @@ async def write_manifest(
                     id_=entry.id,
                     slug=slug,
                     parent=parent,
-                    frontmatter=_entity_frontmatter(entry),
+                    frontmatter=_without_held(_entity_frontmatter(entry), entry, schemas.get(entry.target_kind)),
                     body=entry.clean_body,
                     file_path=str(source_root / entry.attachment) if entry.attachment and source_root else None,
                 )
@@ -251,6 +251,34 @@ async def _resolve_deferred_links(
         await entity_router.update(type_=ref.type, id_=ref.id, version=current.version, body=body)
 
 
+def _held(entry: Entry, schema: EntityType | None) -> dict[str, Any]:
+    """The fields of ``entry`` that switch on a kind condition its relations satisfy.
+
+    ``status: superseded`` requires ``superseded_by``, which is a relation and so lands
+    only once every entity exists. Created with the status, the entity is refused; so the
+    status waits and is written with the relation.
+    """
+    if schema is None or not entry.relations:
+        return {}
+    related = {r["name"] for r in entry.relations}
+    held: dict[str, Any] = {}
+    present = related | set(entry.frontmatter)
+    for condition in schema.conditions:
+        if not condition.holds(entry.frontmatter):
+            continue
+        all_met = set(condition.require) <= present
+        one_met = not condition.require_one_of or bool(set(condition.require_one_of) & present)
+        from_relations = bool((set(condition.require) | set(condition.require_one_of)) & related)
+        if all_met and one_met and from_relations:
+            held.update({name: entry.frontmatter[name] for name in condition.when if name in entry.frontmatter})
+    return held
+
+
+def _without_held(frontmatter: dict[str, Any], entry: Entry, schema: EntityType | None) -> dict[str, Any]:
+    held = _held(entry, schema)
+    return {k: v for k, v in frontmatter.items() if k not in held}
+
+
 async def _wire_relations(
     entries: list[Entry],
     resolved: dict[str, str | None],
@@ -275,7 +303,10 @@ async def _wire_relations(
             target_ref = uri.parse(target)
             rel_fm.setdefault(rel["name"], []).append(f"[[{target_ref.type}/{target_ref.id}]]")
         fields: dict[str, FieldSpec] = {f.name: f for f in schemas[parsed.type].fields} if parsed.type in schemas else {}
-        collapsed = {name: (links if name in fields and fields[name].is_list else links[0]) for name, links in rel_fm.items()}
+        collapsed: dict[str, Any] = {
+            name: (links if name in fields and fields[name].is_list else links[0]) for name, links in rel_fm.items()
+        }
+        collapsed.update(_held(entry, schemas.get(parsed.type)))
         if collapsed:
             current = await entity_router.read(type_=parsed.type, id_=parsed.id)
             await entity_router.update(type_=parsed.type, id_=parsed.id, version=current.version, frontmatter=collapsed)

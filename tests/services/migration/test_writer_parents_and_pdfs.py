@@ -136,3 +136,31 @@ def test_a_deferred_link_becomes_a_vault_link_once_its_target_exists(tmp_path: P
     assert f"[[capture/{b_id}|bee]]" in bodies["A"]
     assert "`gone`" in bodies["A"]
     assert "⟦" not in bodies["A"]
+
+
+def test_a_status_whose_condition_needs_a_relation_lands_with_the_relation(tmp_path: Path) -> None:
+    c = _components(tmp_path)
+    old = _entry("S/old.md", "signal", "Old", relations=[{"name": "superseded_by", "target": "S/new.md"}])
+    old.frontmatter.update({"status": "superseded", "date": "2026-08-01"})
+    new = _entry("S/new.md", "signal", "New")
+    new.frontmatter["date"] = "2026-08-02"
+    research = _entry("R/readme.md", "research", "R")
+    old.parent_source = new.parent_source = "R/readme.md"
+    run(write_manifest(_manifest(tmp_path, [old, new, research]), c.entity_router, c.layout.vault_root, c.ontology.schemas))
+    docs = {
+        frontmatter_io.read(p).frontmatter["title"]: frontmatter_io.read(p).frontmatter for p in c.layout.vault_root.rglob("signals/*.md")
+    }
+    assert docs["Old"]["status"] == "superseded"
+    assert str(docs["Old"]["superseded_by"]).startswith("[[signal/")
+
+
+def test_a_status_needing_one_of_several_relations_lands_with_it(tmp_path: Path) -> None:
+    c = _components(tmp_path)
+    research = _entry("R/readme.md", "research", "R")
+    signal = _entry("S/s.md", "signal", "S", parent_source="R/readme.md")
+    signal.frontmatter["date"] = "2026-08-01"
+    claim = _entry("C/c.md", "claim", "C", parent_source="R/readme.md", relations=[{"name": "counter_evidence", "target": "S/s.md"}])
+    claim.frontmatter["status"] = "refuted"
+    run(write_manifest(_manifest(tmp_path, [claim, signal, research]), c.entity_router, c.layout.vault_root, c.ontology.schemas))
+    (path,) = c.layout.vault_root.rglob("claims/*.md")
+    assert frontmatter_io.read(path).frontmatter["status"] == "refuted"
