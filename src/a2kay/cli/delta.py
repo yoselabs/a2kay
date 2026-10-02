@@ -13,10 +13,12 @@ from typing import TYPE_CHECKING
 
 from a2kay.app import build_components
 from a2kay.cli.migration_prep import prep
+from a2kay.core import uri
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError
 from a2kay.services.files.walk import iter_entities
 from a2kay.services.migration import delta, link_sources
 from a2kay.services.migration.manifest import Manifest
+from a2kay.services.migration.provenance import build_index
 from a2kay.services.migration.source_scope import SourceScope
 
 if TYPE_CHECKING:
@@ -118,6 +120,11 @@ def prep_command(
     try:
         linked = delta.linked_sources(components.layout.vault_root, components.ontology.schemas)
         schemas = components.ontology.schemas
+        source_links = {
+            source: f"{ref.type}/{ref.id}"
+            for source, uris in build_index(components.layout.vault_root, schemas).items()
+            if len(uris) == 1 and (ref := uri.parse(uris[0]))
+        }
         taken: dict[str, set[str]] = {}
         for entity in iter_entities(components.layout.vault_root, schemas):
             taken.setdefault(entity.ref.type, set()).add(entity.ref.id)
@@ -127,12 +134,13 @@ def prep_command(
     top = select.split("/", 1)[0]
     found = delta.classify(scope, (top,), linked=linked, baseline=delta.baseline_tree(source, baseline))
     chosen = [rel for rel in found.having("unlinked") if fnmatch(rel, select) or fnmatch(rel, f"{select.rstrip('/')}/*")]
-    result = prep(scope, chosen, schemas, Manifest(manifest), taken=taken)
+    result = prep(scope, chosen, schemas, Manifest(manifest), taken=taken, source_links=source_links)
     lines = ["# Prep", "", f"Select: {select}", "", f"## Entries ({len(result.written)})", "", *(f"- {r}" for r in result.written)]
     lines += ["", f"## Left in the source, no default kind ({len(result.unmapped)})", "", *(f"- {r}" for r in result.unmapped)]
     lines += ["", f"## Frontmatter did not parse, kept in the body ({len(result.unparsed)})", "", *(f"- {r}" for r in result.unparsed)]
     _write(report, lines)
-    print(f"{len(result.written)} entries, {len(result.unmapped)} unmapped, {len(result.unparsed)} unparsed; report: {report}")
+    links = f"links: {result.links_rewritten} pointed at the vault, {result.links_as_text} made text"
+    print(f"{len(result.written)} entries, {len(result.unmapped)} unmapped, {len(result.unparsed)} unparsed; {links}; report: {report}")
     return 0
 
 

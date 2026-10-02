@@ -134,3 +134,28 @@ def test_a_declared_field_the_kind_would_refuse_is_kept_aside(tmp_path: Path) ->
     assert "status" not in x.frontmatter and "about" not in x.frontmatter
     assert x.frontmatter["extra"]["k_frontmatter"] == {"status": "someday", "about": ["[[Acme]]"]}
     assert _by_source(manifest)["Inbox/I0004-y.md"].frontmatter["status"] == "parked"
+
+
+def test_source_links_point_at_the_vault_or_become_text(tmp_path: Path) -> None:
+    c, scope = _setup(tmp_path)
+    body = (
+        "See [[115-k-call]] and [[Researches/115-k-call|the call study]], [[research/7]], [[nowhere]].\n\n"
+        "```\nx = [['col1', 'col2']]\n```\n"
+    )
+    _put(scope.root, "Inbox/I0005-links.md", f"---\ntitle: L\n---\n{body}")
+    manifest = Manifest(tmp_path / "man")
+    report = prep(
+        scope,
+        ["Inbox/I0005-links.md"],
+        c.ontology.schemas,
+        manifest,
+        taken={"research": {"7"}},
+        source_links={"Researches/115-k-call": "research/253"},
+    )
+    out = _by_source(manifest)["Inbox/I0005-links.md"].clean_body
+    assert "[[research/253|115-k-call]]" in out
+    assert "[[research/253|the call study]]" in out
+    assert "[[research/7]]" in out
+    assert "`[[nowhere]]`" in out
+    assert "x = [['col1', 'col2']]" in out
+    assert report.links_rewritten == 2 and report.links_as_text == 1

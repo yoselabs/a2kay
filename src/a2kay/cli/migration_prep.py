@@ -16,6 +16,8 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from any_markdown import Markdown
+
 from a2kay.core import frontmatter_io
 from a2kay.core.entity import parse_timestamp
 from a2kay.core.slug import slugify
@@ -23,6 +25,8 @@ from a2kay.services.migration.manifest import Entry, ManifestHeader, source_hash
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
+
+    from any_markdown import WikiLink
 
     from a2kay.core.schema import EntityType, FieldSpec
     from a2kay.services.migration.manifest import Manifest
@@ -38,6 +42,54 @@ class PrepReport:
     unmapped: list[str] = field(default_factory=list)
     #: Files whose frontmatter did not parse: written with it left in the body.
     unparsed: list[str] = field(default_factory=list)
+    links_rewritten: int = 0
+    links_as_text: int = 0
+
+
+class _Links:
+    """Body links rewritten for the vault: a source link names a source folder or file.
+
+    One that names a linked source (an entity's ``k_source``) points at that entity; one
+    already in the vault's own ``type/id`` form stays; any other would be a broken link,
+    which the write gate refuses, so it becomes code text — kept, not a link. Links inside
+    code spans and fences are left alone (``any_markdown`` scans as the indexer does).
+    """
+
+    def __init__(self, source_links: Mapping[str, str], taken: Mapping[str, set[str]]) -> None:
+        self._taken = taken
+        self._keys: dict[str, str | None] = {}
+        for source, target in source_links.items():
+            last = source.rstrip("/").rsplit("/", 1)[-1].removesuffix(".md")
+            for key in {source.lower().removesuffix(".md"), last.lower(), _PREFIX.sub("", last).lower()}:
+                # Two sources answering to one key name neither.
+                self._keys[key] = target if self._keys.get(key, target) == target else None
+        self.rewritten = 0
+        self.as_text = 0
+
+    def _target(self, anchor: str) -> str | None:
+        text = anchor.strip().removesuffix(".md").rstrip("/")
+        last = text.rsplit("/", 1)[-1]
+        for key in (text.lower(), last.lower(), _PREFIX.sub("", last).lower()):
+            if self._keys.get(key):
+                return self._keys[key]
+        return None
+
+    def _in_vault(self, anchor: str) -> bool:
+        type_, _, id_ = anchor.strip().partition("/")
+        return id_ in self._taken.get(type_, set())
+
+    def rewrite(self, body: str) -> str:
+        def repl(link: WikiLink) -> str:
+            if self._in_vault(link.anchor):
+                return link.text
+            target = self._target(link.anchor)
+            if target is not None:
+                self.rewritten += 1
+                return f"[[{target}|{link.name or link.anchor}]]"
+            self.as_text += 1
+            return f"`{link.text}`"
+
+        return Markdown(body).replace_wikilinks(repl).text
 
 
 @dataclass(frozen=True)
@@ -149,15 +201,18 @@ def prep(
     manifest: Manifest,
     *,
     taken: Mapping[str, set[str]] | None = None,
+    source_links: Mapping[str, str] | None = None,
 ) -> PrepReport:
     """Write one manifest entry per mappable path in ``rels``; report the rest.
 
     ``taken`` holds the ids each kind already uses in the vault: a slug-named kind's id is
     its slug, unique across the vault (ADR 0043), so a second ``analysis`` becomes
-    ``analysis-2`` here rather than a refused create mid-run.
+    ``analysis-2`` here rather than a refused create mid-run. ``source_links`` maps a
+    linked source path to its entity's ``type/id``, for rewriting body links.
     """
     report = PrepReport()
     used = {kind: set(ids) for kind, ids in (taken or {}).items()}
+    links = _Links(source_links or {}, taken or {})
     selected = set(rels)
     header = manifest.read_header() or ManifestHeader()
     manifest.write_header(header.model_copy(update={"source_root": str(scope.root)}))
@@ -183,6 +238,7 @@ def prep(
             except frontmatter_io.FrontmatterError:
                 body = text
                 report.unparsed.append(rel)
+        body = links.rewrite(body)
         frontmatter = _split(source_fm, schema)
         frontmatter["title"] = _title(stem, source_fm, body)
         if place.slug:
@@ -199,6 +255,7 @@ def prep(
             )
         )
         report.written.append(rel)
+    report.links_rewritten, report.links_as_text = links.rewritten, links.as_text
     return report
 
 
