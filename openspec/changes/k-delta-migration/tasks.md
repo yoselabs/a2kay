@@ -20,7 +20,7 @@
 
 ## 5. Run on the real vault (new researches first, then Inbox and Calls)
 
-- [ ] 5.1 `link-sources` dry run → report reviewed → `--apply`; doctor clean.
-- [ ] 5.2 `delta` report; counts match the 2026-10-02 measurement within the D1 gap.
+- [x] 5.1 `link-sources` dry run → report reviewed → `--apply`; doctor clean.
+- [x] 5.2 `delta` report; counts match the 2026-10-02 measurement within the D1 gap.
 - [ ] 5.3 Prep new researches; AI pass edits the entries (claims.yaml → claims, kinds per ADR 0043); validate; writer dry run; write; doctor clean.
 - [ ] 5.4 Same for Inbox, then Calls.
