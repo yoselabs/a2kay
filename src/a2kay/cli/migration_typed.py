@@ -1,0 +1,339 @@
+"""Manifest entries for a corpus whose files declare their own kind (p160-conversion).
+
+K's P160 keeps a typed graph of its own — signals, hypotheses, mechanisms, questions,
+decisions, probes — each file carrying ``kind:``, a legacy ``id:`` (``S001``) and link
+lists of legacy ids. ADR 0043 built ontology v2 from it, so a table maps each kind, its
+values and its links onto v2. What the table cannot place is kept: the whole source
+frontmatter under ``extra.k_frontmatter``.
+
+Links: a link list becomes relations to the target file's entry, the v2 field chosen by
+the target's id prefix (an ``H`` in a hypothesis's ``supported_by`` is ``depends_on``,
+not ``evidence``). An inverse field is written on its target. Body ``[[S001]]`` links
+defer to the writer. An id that names no file is reported, never dropped silently.
+
+Beside :mod:`a2kay.cli.migration_prep`, whose reading, field filtering and link helpers
+it shares.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
+
+from a2kay.cli.migration_prep import _PREFIX, PrepReport, _free, _Links, _named_by_slug, _read, _split
+from a2kay.core.slug import slugify
+from a2kay.services.migration.manifest import Entry, ManifestHeader, source_hash
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from a2kay.core.schema import EntityType
+    from a2kay.services.migration.manifest import Manifest
+    from a2kay.services.migration.source_scope import SourceScope
+
+
+@dataclass(frozen=True)
+class KindMap:
+    """How one source kind becomes one v2 kind."""
+
+    kind: str
+    #: Per v2 field: source value -> v2 value, for values the v2 enum lacks.
+    values: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    #: Source scalar field -> v2 field (``date_observed`` -> ``date``).
+    renames: Mapping[str, str] = field(default_factory=dict)
+    #: v2 fields set whatever the source says.
+    fixed: Mapping[str, Any] = field(default_factory=dict)
+    #: Source link field -> {target id prefix or ``*`` -> v2 field on this entity}.
+    links: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    #: Source link field -> {target id prefix or ``*`` -> v2 field on the TARGET, pointing back}.
+    inverse: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    #: v2 link fields that hold one link: a second target is named in the body instead.
+    single: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
+class Corpus:
+    kinds: Mapping[str, KindMap]
+    #: The file holding ``## T<n> — title`` sections, each a v2 question of kind tension.
+    tensions: str = "tensions.md"
+    #: Folders whose files are code or tool state, never knowledge.
+    skip_folders: frozenset[str] = frozenset({"tools"})
+
+
+@dataclass
+class TypedReport(PrepReport):
+    #: ``<source file> → <legacy id>`` for each link naming no file.
+    dangling: list[str] = field(default_factory=list)
+
+
+_SUPERSEDE = {"superseded_by": {"*": "superseded_by"}}
+
+P160 = Corpus(
+    kinds={
+        "project": KindMap("project", fixed={"horizon": "ongoing"}),
+        "signal": KindMap(
+            "signal",
+            values={
+                "nature": {
+                    "claim": "assertion",
+                    "defect": "experience",
+                    "observation": "assertion",
+                    "mechanism": "assertion",
+                    "constraint": "assertion",
+                },
+                "strength": {"anecdote": "asserted", "vendor-claim": "asserted", "reasoned": "asserted", "observed": "reported"},
+                "status": {"stale": "live", "refuted": "withdrawn"},
+            },
+            renames={"date_observed": "date"},
+            links=_SUPERSEDE,
+            inverse={"feeds": {"H": "evidence"}, "supersedes": {"S": "superseded_by"}},
+        ),
+        "hypothesis": KindMap(
+            "claim",
+            values={"status": {"superseded": "retired"}},
+            links={
+                "supported_by": {"S": "evidence", "H": "depends_on"},
+                "contradicted_by": {"S": "counter_evidence", "H": "contradicts"},
+                "depends_on": {"H": "depends_on"},
+                "refuted_by": {"S": "refuted_by"},
+                "superseded_by": {"H": "superseded_by"},
+            },
+            inverse={"addresses": {"M": "supported_by"}},
+        ),
+        "mechanism": KindMap(
+            "option",
+            values={"status": {"partial": "built"}},
+            links={"addresses": {"H": "supported_by"}, "depends_on": {"M": "depends_on"}},
+        ),
+        "question": KindMap("question", fixed={"kind": "blocking"}, links={"blocks": {"*": "about"}}),
+        "decision": KindMap(
+            "decision",
+            values={"status": {"active": "accepted"}},
+            renames={"decided": "date"},
+            links={"from_hypotheses": {"H": "based_on"}, "superseded_by": {"D": "superseded_by"}},
+            inverse={"supersedes": {"D": "superseded_by"}, "settles": {"*": "answered_by"}},
+        ),
+        "probe": KindMap("probe", links={"tests": {"H": "tests"}, "settles": {"*": "settles"}}, single=frozenset({"settles"})),
+        "cluster": KindMap("artifact", links={"feeds": {"*": "about"}}),
+    },
+)
+
+_ID_PREFIX = re.compile(r"^([A-Za-z]+)")
+_TENSION = re.compile(r"^## (T\d+) — (.+)$", re.MULTILINE)
+_NEXT_SECTION = re.compile(r"^## ", re.MULTILINE)
+
+
+@dataclass
+class _Draft:
+    source_path: str
+    data: bytes
+    kind: str
+    frontmatter: dict[str, Any]
+    body: str
+    relations: list[dict[str, str]] = field(default_factory=list)
+
+
+def _prefix(legacy_id: str) -> str:
+    match = _ID_PREFIX.match(legacy_id)
+    return match.group(1).upper() if match else ""
+
+
+def _ids(value: object) -> list[str]:
+    if value is None or value == "":
+        return []
+    items: list[object] = list(value) if isinstance(value, list) else [value]
+    return [str(v) for v in items if v not in (None, "")]
+
+
+def _sources_section(frontmatter: Mapping[str, Any]) -> str:
+    sources = _ids(frontmatter.get("sources"))
+    return "\n\n## Sources\n\n" + "\n".join(f"- {s}" for s in sources) + "\n" if sources else ""
+
+
+def _tension_drafts(rel: str, body: str) -> list[_Draft]:
+    """One question of kind tension per ``## T<n> — title`` section."""
+    drafts: list[_Draft] = []
+    for match in _TENSION.finditer(body):
+        start = match.end()
+        following = _NEXT_SECTION.search(body, start)
+        text = body[start : following.start() if following else len(body)].strip()
+        heading = match.group(2)
+        title = heading.split(" — ")[0].strip().strip("*").strip()
+        status = "answered" if "CLOSED" in heading.upper() else "open"
+        section = f"## {match.group(1)} — {heading}\n\n{text}\n"
+        drafts.append(
+            _Draft(
+                source_path=f"{rel}#{match.group(1)}",
+                data=section.encode("utf-8"),
+                kind="question",
+                frontmatter={"title": title, "kind": "tension", "status": status},
+                body=section,
+            )
+        )
+    return drafts
+
+
+class _Converter:
+    """One run over one folder: read every file, draft entries, map fields, link, write."""
+
+    def __init__(self, scope: SourceScope, folder: str, schemas: Mapping[str, EntityType], mapping: Corpus) -> None:
+        self.scope, self.folder, self.schemas, self.mapping = scope, folder, schemas, mapping
+        self.report = TypedReport()
+        self.sources: dict[str, tuple[dict[str, Any], str, bytes]] = {}
+        self.drafts: dict[str, _Draft] = {}
+        self.by_id: dict[str, str] = {}
+        self.readme = next((f"{folder}/{n}" for n in ("readme.md", "README.md") if (scope.root / folder / n).is_file()), None)
+        self.bare_folder = _PREFIX.sub("", folder.rsplit("/", 1)[-1])
+
+    def read(self) -> None:
+        """Every file first: links name each other by legacy id, in both directions."""
+        for rel in sorted(r for r, excluded in self.scope.walk((self.folder,)) if not excluded):
+            inner = rel.removeprefix(f"{self.folder}/")
+            if not rel.endswith(".md") or inner.endswith("_index.md") or inner.split("/", 1)[0] in self.mapping.skip_folders:
+                self.report.unmapped.append(rel)
+                continue
+            data = (self.scope.root / rel).read_bytes()
+            frontmatter, body, _ = _read(rel, data, self.report)
+            self.sources[rel] = (frontmatter, body, data)
+        self.by_id = {str(fm["id"]): rel for rel, (fm, _, _) in self.sources.items() if fm.get("id") not in (None, "")}
+
+    def draft(self) -> None:
+        tensions = f"{self.folder}/{self.mapping.tensions}"
+        for rel, (fm, body, data) in self.sources.items():
+            kind_map = self.mapping.kinds.get(str(fm.get("kind")))
+            title = str(fm.get("name") or fm.get("title") or rel.rsplit("/", 1)[-1].removesuffix(".md"))
+            self.drafts[rel] = _Draft(rel, data, kind_map.kind if kind_map else "artifact", {"title": title}, body + _sources_section(fm))
+            if rel == tensions:
+                for tension in _tension_drafts(rel, body):
+                    self.drafts[tension.source_path] = tension
+                    self.by_id[tension.source_path.rsplit("#", 1)[1]] = tension.source_path
+
+    def map_fields(self) -> None:
+        for rel, (fm, _, _) in self.sources.items():
+            draft, kind_map = self.drafts[rel], self.mapping.kinds.get(str(fm.get("kind")))
+            schema = self.schemas.get(draft.kind)
+            if schema is None:
+                continue
+            link_fields = set(kind_map.links) | set(kind_map.inverse) if kind_map else set()
+            plain = {k: v for k, v in fm.items() if k not in {"kind", "id", "name", "title", *link_fields}}
+            if kind_map:
+                plain = _renamed(plain, kind_map)
+            fields = _split(plain, schema)
+            fields.pop("extra", None)
+            fields.update(kind_map.fixed if kind_map else {})
+            draft.frontmatter.update(fields)
+            draft.frontmatter["extra"] = {"k_frontmatter": dict(fm)}
+
+    def _target(self, legacy_id: str, rel: str) -> str | None:
+        target = self.by_id.get(legacy_id)
+        if target is None:
+            self.report.dangling.append(f"{rel} → {legacy_id}")
+        return target
+
+    def link(self) -> None:
+        for rel, (fm, _, _) in self.sources.items():
+            kind_map = self.mapping.kinds.get(str(fm.get("kind")))
+            if kind_map is None:
+                continue
+            draft = self.drafts[rel]
+            for name, routes in kind_map.links.items():
+                for legacy_id in _ids(fm.get(name)):
+                    target, v2 = self._target(legacy_id, rel), _route(routes, legacy_id)
+                    if target is None or v2 is None:
+                        continue
+                    if v2 in kind_map.single and any(r["name"] == v2 for r in draft.relations):
+                        draft.body += f"\n\nAlso {name}: {legacy_id}.\n"
+                        continue
+                    draft.relations.append({"name": v2, "target": target})
+            for name, routes in kind_map.inverse.items():
+                for legacy_id in _ids(fm.get(name)):
+                    target, v2 = self._target(legacy_id, rel), _route(routes, legacy_id)
+                    if target is None or v2 is None or target not in self.drafts:
+                        continue
+                    pointed = self.drafts[target]
+                    # The target may already name this file, under any field: no second edge.
+                    if not any(r["target"] == rel for r in pointed.relations) and not _names(self.sources.get(target), fm.get("id")):
+                        pointed.relations.append({"name": v2, "target": rel})
+
+    def write(self, manifest: Manifest, taken: Mapping[str, set[str]], source_links: Mapping[str, str]) -> None:
+        used = {kind: set(ids) for kind, ids in taken.items()}
+        links = _Links(source_links, taken, siblings=self.drafts.keys(), aliases=dict(self.by_id))
+        for rel, draft in sorted(self.drafts.items()):
+            slug = self._slug(rel, draft, used)
+            if slug:
+                draft.frontmatter["slug"] = slug
+            manifest.write_entry(
+                Entry(
+                    source_path=rel,
+                    source_hash=source_hash(draft.data),
+                    target_kind=draft.kind,
+                    frontmatter=draft.frontmatter,
+                    clean_body=links.rewrite(draft.body),
+                    relations=draft.relations,
+                    parent_source=None if rel == self.readme else self.readme,
+                )
+            )
+            self.report.written.append(rel)
+        self.report.links_rewritten, self.report.links_deferred, self.report.links_as_text = links.rewritten, links.deferred, links.as_text
+
+    def _slug(self, rel: str, draft: _Draft, used: dict[str, set[str]]) -> str | None:
+        """The project's folder name; a vault-unique slug for a slug-named kind (D3)."""
+        if draft.kind == "project":
+            return slugify(self.bare_folder)
+        if not _named_by_slug(self.schemas[draft.kind]):
+            return None
+        inner = rel.removeprefix(f"{self.folder}/").removesuffix(".md").replace("#", "-")
+        if draft.kind == "signal":
+            stem = inner.rsplit("/", 1)[-1]
+        else:
+            stem = f"{slugify(self.bare_folder, max_length=16)}-{slugify(inner, max_length=31)}"
+        return _free(slugify(stem), used.setdefault(draft.kind, set()))
+
+
+def _renamed(plain: dict[str, Any], kind_map: KindMap) -> dict[str, Any]:
+    """Source fields under their v2 names, with values the v2 enum lacks mapped."""
+    out = dict(plain)
+    for src, dst in kind_map.renames.items():
+        if src in out:
+            out[dst] = out.pop(src)
+    for name, remap in kind_map.values.items():
+        if name in out:
+            out[name] = remap.get(str(out[name]), out[name])
+    return out
+
+
+def _route(routes: Mapping[str, str], legacy_id: str) -> str | None:
+    return routes.get(_prefix(legacy_id)) or routes.get("*")
+
+
+def prep_typed(
+    scope: SourceScope,
+    folder: str,
+    schemas: Mapping[str, EntityType],
+    manifest: Manifest,
+    *,
+    mapping: Corpus,
+    taken: Mapping[str, set[str]] | None = None,
+    source_links: Mapping[str, str] | None = None,
+) -> TypedReport:
+    """Write one manifest entry per typed file, tension and document of ``folder``."""
+    header = manifest.read_header() or ManifestHeader()
+    manifest.write_header(header.model_copy(update={"source_root": str(scope.root)}))
+    run = _Converter(scope, folder, schemas, mapping)
+    run.read()
+    run.draft()
+    run.map_fields()
+    run.link()
+    run.write(manifest, taken or {}, source_links or {})
+    return run.report
+
+
+def _names(source: tuple[dict[str, Any], str, bytes] | None, legacy_id: object) -> bool:
+    """Whether a target's own frontmatter already links ``legacy_id`` in any field."""
+    if source is None or legacy_id in (None, ""):
+        return False
+    return any(str(legacy_id) in _ids(v) for v in source[0].values() if isinstance(v, (list, str)))
+
+
+__all__ = ["P160", "Corpus", "KindMap", "TypedReport", "prep_typed"]

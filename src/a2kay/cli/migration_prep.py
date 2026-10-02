@@ -61,10 +61,19 @@ class _Links:
     code spans and fences are left alone (``any_markdown`` scans as the indexer does).
     """
 
-    def __init__(self, source_links: Mapping[str, str], taken: Mapping[str, set[str]], siblings: Iterable[str] = ()) -> None:
+    def __init__(
+        self,
+        source_links: Mapping[str, str],
+        taken: Mapping[str, set[str]],
+        siblings: Iterable[str] = (),
+        aliases: Mapping[str, str] | None = None,
+    ) -> None:
         self._taken = taken
         self._keys = _keyed(source_links.items())
         self._siblings = _keyed((s, s) for s in siblings)
+        # Extra names a sibling answers to, e.g. `T3` for the third section of a file.
+        for name, source in (aliases or {}).items():
+            self._siblings[name.lower()] = source
         self.rewritten = 0
         self.deferred = 0
         self.as_text = 0

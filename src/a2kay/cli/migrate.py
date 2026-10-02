@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING
 
 from a2kay.app import build_components
 from a2kay.cli.convert_v2 import convert_v2
-from a2kay.cli.delta import DEFAULT_TOPS, delta_command, link_sources_command, prep_command
+from a2kay.cli.delta import CORPORA, DEFAULT_TOPS, delta_command, link_sources_command, prep_command, prep_typed_command
 from a2kay.cli.migration_writer import WriteReport, write_manifest
 from a2kay.core.typed_errors import NotAVaultError
 from a2kay.services.migration.manifest import Manifest, validate
@@ -74,6 +74,13 @@ def _build_parser() -> argparse.ArgumentParser:
     prep.add_argument("--select", required=True, help="glob over source paths, e.g. 'Researches/19*'")
     prep.add_argument("--manifest", type=Path, required=True, help="manifest directory to write entries into")
     prep.add_argument("--report", type=Path, required=True, help="where to write the report (keep it out of a code repo)")
+    typed = subparsers.add_parser("prep-typed", help="write manifest entries for a corpus whose files declare their own kind")
+    _add_vault(typed)
+    _add_source(typed)
+    typed.add_argument("--folder", required=True, help="the corpus folder, e.g. 'Projects/160-ai-factory'")
+    typed.add_argument("--corpus", required=True, choices=sorted(CORPORA), help="which mapping table")
+    typed.add_argument("--manifest", type=Path, required=True, help="manifest directory to write entries into")
+    typed.add_argument("--report", type=Path, required=True, help="where to write the report (keep it out of a code repo)")
     return parser
 
 
@@ -131,12 +138,27 @@ def _prep(args: argparse.Namespace) -> int:
     )
 
 
+def _prep_typed(args: argparse.Namespace) -> int:
+    return prep_typed_command(
+        args.vault or Path.cwd(),
+        instance=args.instance,
+        config=args.config,
+        source=args.source,
+        exclude=args.exclude,
+        folder=args.folder,
+        corpus=args.corpus,
+        manifest=args.manifest,
+        report=args.report,
+    )
+
+
 #: Commands that open the vault themselves, rather than through a manifest.
 _STANDALONE: dict[str, Callable[[argparse.Namespace], int]] = {
     "convert-v2": _convert_v2,
     "link-sources": _link_sources,
     "delta": _delta,
     "prep": _prep,
+    "prep-typed": _prep_typed,
 }
 
 

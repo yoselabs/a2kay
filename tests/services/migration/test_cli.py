@@ -125,3 +125,16 @@ def test_prep_writes_entries_for_unlinked_files_only(tmp_path: Path, capsys: pyt
     assert main(argv) == 0
     assert "1 entries" in capsys.readouterr().out
     assert [e.source_path for e in Manifest(tmp_path / "man").read_entries()] == ["Inbox/a.md"]
+
+
+def test_prep_typed_writes_entries_and_a_report(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    init_vault(vault_root=tmp_path / "v", config_root=tmp_path / "c")
+    folder = tmp_path / "k" / "Projects" / "900-acme"
+    (folder / "signals").mkdir(parents=True)
+    (folder / "readme.md").write_text("---\nkind: project\nid: 900\nname: Acme\n---\nx\n", encoding="utf-8")
+    (folder / "signals" / "S1-a.md").write_text("---\nkind: signal\nid: S1\nname: A\nfeeds: [H9]\n---\nx\n", encoding="utf-8")
+    argv = ["prep-typed", "--vault", str(tmp_path / "v"), "--config", str(tmp_path / "c"), "--source", str(tmp_path / "k")]
+    argv += ["--folder", "Projects/900-acme", "--corpus", "p160", "--manifest", str(tmp_path / "man"), "--report", str(tmp_path / "r.md")]
+    assert main(argv) == 0
+    assert "2 entries, 1 dangling" in capsys.readouterr().out
+    assert "S1-a.md → H9" in (tmp_path / "r.md").read_text(encoding="utf-8")
