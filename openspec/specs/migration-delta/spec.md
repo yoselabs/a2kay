@@ -1,0 +1,107 @@
+# migration-delta Specification
+
+## Purpose
+Finds what of a source corpus is not yet in the vault and prepares it for import: links each vault container to the source folder it came from, sorts every source file by whether the vault holds it, and writes manifest skeletons for the files it does not.
+
+## Requirements
+
+### Requirement: Containers are linked to their source once, with a report
+
+`a2kay-migrate link-sources` SHALL stamp `extra.k_source` on each project, research, person and company entity that has no `k_source` naming an existing source path, with the source folder (or single file) whose name, numeric prefix stripped, equals the entity's. When several candidates match, the one whose numeric prefix equals the entity's own folder's SHALL win. An entity with zero candidates, or several and no such winner, SHALL be left unchanged and listed in the report. Without `--apply` it SHALL write nothing; with it, every stamp SHALL land in one commit and other `extra` keys SHALL be kept.
+
+#### Scenario: One match is stamped
+- **GIVEN** research `Researches/005-alpha` with no `k_source`, and source folder `Researches/012-alpha`
+- **WHEN** `link-sources --apply` runs
+- **THEN** the research carries `k_source: Researches/012-alpha`
+
+#### Scenario: Two matches are reported, not guessed
+- **GIVEN** source folders `Projects/052-beta` and `Projects/052-beta-two` both stripping to the project's name
+- **WHEN** `link-sources --apply` runs
+- **THEN** the project is unchanged and the report lists both candidates
+
+#### Scenario: A tie goes to the same number
+- **GIVEN** project folder `Projects/079-factory` in the vault, and source folders `Projects/079-factory` and `Projects/160-factory`
+- **THEN** the project is stamped with `Projects/079-factory`
+
+#### Scenario: A k_source that names nothing is replaced
+- **GIVEN** a company with `k_source: /`
+- **WHEN** `link-sources --apply` runs and one source file matches
+- **THEN** its `k_source` names that file
+
+### Requirement: Every in-scope source file gets exactly one delta state
+
+`a2kay-migrate delta` SHALL classify each source file under the scoped folders as one of: `excluded` (matched by the exclusion file or a built-in skip), `migrated` (an entity's `k_source` names the file), `covered` (under a linked folder, present at the baseline commit and unchanged), `edited` (migrated or covered, but its bytes differ from the baseline), `added` (under a linked folder, absent at the baseline), `unlinked` (under no linked folder). The report SHALL give counts per top folder and the files per state, written where `--report` says.
+
+#### Scenario: A new folder is unlinked
+- **GIVEN** `Researches/190-gamma/readme.md` and no entity linked to that folder
+- **THEN** the file is `unlinked`
+
+#### Scenario: A file added after the baseline is added
+- **GIVEN** a research linked to `Researches/012-alpha`, and `Researches/012-alpha/new.md` absent from the baseline tree
+- **THEN** `new.md` is `added`
+
+#### Scenario: An edit after the baseline is edited
+- **GIVEN** `Researches/012-alpha/readme.md` whose bytes differ from the baseline tree
+- **THEN** it is `edited`
+
+### Requirement: Excluded files are never opened
+
+A path matching the exclusion file, or under a dot-folder, `node_modules`, `site-packages` or `__pycache__`, SHALL be classified `excluded` from its path alone; neither `delta` nor `prep` SHALL read its bytes.
+
+#### Scenario: An excluded file is not read
+- **GIVEN** an exclusion pattern `Projects/900-*/` and an unreadable file under `Projects/900-private/`
+- **WHEN** `delta` runs
+- **THEN** the file is `excluded` and the run succeeds
+
+### Requirement: Prep writes manifest skeletons for unlinked files
+
+`a2kay-migrate prep --select <glob>` SHALL write one manifest entry per `unlinked` source file matching the glob, with `target_kind` and `parent_source` from the default for its place (a research folder's readme → `research`; its other markdown → `artifact` under that research; `Inbox` → `capture`; `Calls` → `call`; `Journals` → `journal`; `Notes` and `Processes` → `artifact`). Frontmatter fields the kind declares SHALL be kept and all others moved under `extra.k_frontmatter`. A PDF in a research folder SHALL become an `artifact` entry carrying it as `attachment`. Files it cannot map SHALL be listed in the prep report, not dropped silently. Prep SHALL NOT write to the vault.
+
+#### Scenario: A research folder becomes a research and its documents
+- **GIVEN** unlinked `Researches/190-gamma/readme.md` and `Researches/190-gamma/axes/one.md`
+- **WHEN** `prep --select 'Researches/190-*'` runs
+- **THEN** the manifest holds a `research` entry for the readme and an `artifact` entry for `one.md` whose `parent_source` is the readme
+
+#### Scenario: Undeclared frontmatter is kept aside
+- **GIVEN** an inbox file with frontmatter `title: X` and `mood: calm`, and `capture` declares no `mood`
+- **THEN** its entry has `title: X` and `extra.k_frontmatter.mood: calm`
+
+#### Scenario: A file prep cannot map is reported
+- **GIVEN** `Researches/190-gamma/data.csv`
+- **THEN** no entry is written for it and the prep report lists it
+
+### Requirement: A claim ledger becomes claims under its research
+
+A research folder's `claims.yaml` SHALL become one `claim` entry per row, under the folder's research, with `source_path` `<ledger path>#<row id>`. Ledger status SHALL map `active` → `supported`, `contested` → `contested`, `superseded` → `retired`. The row's `id`, `confidence`, `volatility`, `topics`, `first_seen` and `last_verified` SHALL be kept under `extra.k_claim`; its sources and log SHALL be written into the body; its `depends_on`, `contradicts` and `superseded_by` SHALL become relations to the sibling rows.
+
+#### Scenario: A superseded row is retired and points at its successor
+- **GIVEN** a ledger row `C2` with status `superseded` and `superseded_by: C1`
+- **THEN** its entry has status `retired` and a `superseded_by` relation to `<ledger>#C1`
+
+### Requirement: A research keeps its own title, without the source's numbering
+
+A research entry's title SHALL be the source's `title` with a leading `R165:` or `170:` style number removed; when the source has no title or a template placeholder, the folder's name SHALL be used, never the readme's first heading.
+
+#### Scenario: Numbering is stripped
+- **GIVEN** a research readme titled `R165: Testing strategies`
+- **THEN** its entry's title is `Testing strategies`
+
+### Requirement: A self-typed corpus is prepared by its own mapping
+
+`a2kay-migrate prep-typed --folder <path>` SHALL write one manifest entry per file of the folder that declares a mapped `kind:`, with the v2 kind, fields and links of the corpus's mapping table, under the folder's project; split the tension register into one `question` of kind `tension` per section; write documents as artifacts; skip derived indexes, code and wire dumps; and keep every source field under `extra.k_frontmatter`.
+
+#### Scenario: A hypothesis becomes a claim with typed links
+- **GIVEN** hypothesis H1 with `supported_by: [S1, H2]` and `contradicted_by: [S2]`
+- **THEN** its claim entry relates `evidence` → S1's entry, `depends_on` → H2's, `counter_evidence` → S2's
+
+#### Scenario: An inverse field is written on its target
+- **GIVEN** signal S1 with `feeds: [H1]`, and H1 not listing S1
+- **THEN** H1's claim entry relates `evidence` → S1's entry
+
+#### Scenario: A tension section becomes a question
+- **GIVEN** `tensions.md` with `## T2 — Is X real — **CLOSED**`
+- **THEN** an entry `tensions.md#T2` of kind `question`, `kind: tension`, status `answered`
+
+#### Scenario: A dangling id is reported
+- **GIVEN** H1 with `supported_by: [S99]` and no S99 file
+- **THEN** the prep report lists `H1 → S99` and no relation is written for it
