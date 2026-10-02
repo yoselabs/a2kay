@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from any_markdown import Markdown
+from ruamel.yaml import YAML
 
 from a2kay.core import frontmatter_io
 from a2kay.core.entity import parse_timestamp
@@ -33,6 +34,7 @@ if TYPE_CHECKING:
     from a2kay.services.migration.source_scope import SourceScope
 
 _PREFIX = re.compile(r"^[A-Za-z]?\d+[a-z]?-")  # `012-`, `146c-`, and inbox `I0001-`
+_yaml = YAML(typ="safe")
 _HEADING = re.compile(r"^#\s+(.+?)\s*$", re.MULTILINE)
 
 
@@ -121,6 +123,8 @@ def _place(rel: str, scope: SourceScope) -> _Place | None:
         if len(parts) == 3 and parts[2].lower() == "readme.md":
             return _Place("research", slug=slugify(bare_folder, fallback=""))
         parent = _readme(folder, scope)
+        if parent is not None and len(parts) == 3 and parts[2] == "claims.yaml":
+            return _Place("claim", parent_source=parent)
         if parent is None or not (is_md or is_pdf):
             return None
         # Folder first, so two `analysis.md` of two researches differ; cut short enough
@@ -156,6 +160,71 @@ def _title(stem: str, frontmatter: Mapping[str, Any], body: str) -> str:
     if heading:
         return heading.group(1)
     return _PREFIX.sub("", stem).replace("-", " ").strip() or stem
+
+
+_NUMBERED_TITLE = re.compile(r"^R?\d+[a-z]?\s*[:\u2014\u2013-]\s*")
+
+
+def _research_title(frontmatter: Mapping[str, Any], folder: str) -> str:
+    """The research's own title without the source's ``R165:`` numbering (the vault mints
+    its own), or the folder's name when the source left a template placeholder or none —
+    a research readme's first heading is a section (``Verdict first``), not its name."""
+    title = frontmatter.get("title")
+    if isinstance(title, str) and title.strip() and "{" not in title:
+        return _NUMBERED_TITLE.sub("", title.strip())
+    name = _PREFIX.sub("", folder).replace("-", " ").strip()
+    return name[:1].upper() + name[1:]
+
+
+#: K claim-ledger status -> claim status. A ledger row is a finding the research stands
+#: behind (`active`), one it no longer does (`superseded`), or one in dispute.
+_LEDGER_STATUS = {"active": "supported", "contested": "contested", "superseded": "retired"}
+_LEDGER_ASIDE = ("id", "confidence", "volatility", "topics", "first_seen", "last_verified")
+_LEDGER_LINKS = ("depends_on", "contradicts", "superseded_by")
+
+
+def _ledger(rel: str, data: bytes, place: _Place) -> list[Entry]:
+    """A K claim ledger (``claims.yaml``), one claim per row (ADR 0043: a hypothesis, a
+    finding and R167's ledger rows are all claims). Confidence is not a field (ADR 0043
+    rule 4): it and the ledger's bookkeeping stay under ``extra.k_claim``. Sources and the
+    log go into the body; ``depends_on``, ``contradicts`` and ``superseded_by`` become
+    links to the sibling rows, wired by the writer once every row exists."""
+    ledger: dict[str, Any] = _yaml.load(data.decode("utf-8")) or {}
+    rows: list[dict[str, Any]] = ledger.get("claims") or []
+    entries: list[Entry] = []
+    for row in rows:
+        text = str(row.get("text", "")).strip()
+        lines = ["## Claim", "", text]
+        if row.get("sources"):
+            lines += ["", "## Sources", "", *(f"- {src}" for src in row["sources"])]
+        if row.get("log"):
+            lines += ["", "## Trail", "", *(f"- {e.get('date')} {e.get('event')}: {e.get('note', '')}".rstrip(": ") for e in row["log"])]
+        relations = row.get("relations") or {}
+        targets = [(name, t) for name in _LEDGER_LINKS for t in _as_list(relations.get(name))]
+        frontmatter: dict[str, Any] = {
+            "title": text,
+            "status": _LEDGER_STATUS.get(str(row.get("status")), "open"),
+            "extra": {"k_claim": {k: row[k] for k in _LEDGER_ASIDE if k in row}},
+        }
+        entries.append(
+            Entry(
+                source_path=f"{rel}#{row.get('id')}",
+                source_hash=source_hash(repr(sorted(row.items())).encode("utf-8")),
+                target_kind="claim",
+                frontmatter=frontmatter,
+                clean_body="\n".join(lines) + "\n",
+                relations=[{"name": name, "target": f"{rel}#{t}"} for name, t in targets],
+                parent_source=place.parent_source,
+            )
+        )
+    return entries
+
+
+def _as_list(value: object) -> list[str]:
+    if value is None or value == "":
+        return []
+    items: list[object] = value if isinstance(value, list) else [value]
+    return [str(v) for v in items]
 
 
 def _accepts(spec: FieldSpec, value: object) -> bool:
@@ -223,6 +292,11 @@ def prep(
             report.unmapped.append(rel)
             continue
         data = (scope.root / rel).read_bytes()
+        if place.kind == "claim":
+            for entry in _ledger(rel, data, place):
+                manifest.write_entry(entry)
+            report.written.append(rel)
+            continue
         stem = rel.rsplit("/", 1)[-1].rsplit(".", 1)[0]
         attachment = None
         source_fm: dict[str, Any] = {}
@@ -240,7 +314,7 @@ def prep(
                 report.unparsed.append(rel)
         body = links.rewrite(body)
         frontmatter = _split(source_fm, schema)
-        frontmatter["title"] = _title(stem, source_fm, body)
+        frontmatter["title"] = _research_title(source_fm, rel.split("/")[1]) if place.kind == "research" else _title(stem, source_fm, body)
         if place.slug:
             frontmatter["slug"] = _free(place.slug, used.setdefault(place.kind, set())) if _named_by_slug(schema) else place.slug
         manifest.write_entry(

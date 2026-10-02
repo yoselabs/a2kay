@@ -65,5 +65,21 @@ A path matching the exclusion file, or under a dot-folder, `node_modules`, `site
 - **THEN** its entry has `title: X` and `extra.k_frontmatter.mood: calm`
 
 #### Scenario: A file prep cannot map is reported
-- **GIVEN** `Researches/190-gamma/claims.yaml`
+- **GIVEN** `Researches/190-gamma/data.csv`
 - **THEN** no entry is written for it and the prep report lists it
+
+### Requirement: A claim ledger becomes claims under its research
+
+A research folder's `claims.yaml` SHALL become one `claim` entry per row, under the folder's research, with `source_path` `<ledger path>#<row id>`. Ledger status SHALL map `active` → `supported`, `contested` → `contested`, `superseded` → `retired`. The row's `id`, `confidence`, `volatility`, `topics`, `first_seen` and `last_verified` SHALL be kept under `extra.k_claim`; its sources and log SHALL be written into the body; its `depends_on`, `contradicts` and `superseded_by` SHALL become relations to the sibling rows.
+
+#### Scenario: A superseded row is retired and points at its successor
+- **GIVEN** a ledger row `C2` with status `superseded` and `superseded_by: C1`
+- **THEN** its entry has status `retired` and a `superseded_by` relation to `<ledger>#C1`
+
+### Requirement: A research keeps its own title, without the source's numbering
+
+A research entry's title SHALL be the source's `title` with a leading `R165:` or `170:` style number removed; when the source has no title or a template placeholder, the folder's name SHALL be used, never the readme's first heading.
+
+#### Scenario: Numbering is stripped
+- **GIVEN** a research readme titled `R165: Testing strategies`
+- **THEN** its entry's title is `Testing strategies`

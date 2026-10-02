@@ -25,7 +25,7 @@ def _setup(tmp_path: Path):
     root = tmp_path / "k"
     _put(root, "Researches/190-gamma/readme.md", "---\ntitle: Gamma\nstatus: active\nmood: calm\n---\n# Gamma\n\nBody.\n")
     _put(root, "Researches/190-gamma/axes/one.md", "# Axis one\n\nText.\n")
-    _put(root, "Researches/190-gamma/claims.yaml", "claims: []\n")
+    _put(root, "Researches/190-gamma/data.csv", "a,b\n")
     (root / "Researches/190-gamma/paper.pdf").write_bytes(_PDF)
     _put(root, "Inbox/I0001-idea.md", "---\ntitle: An idea\nmood: calm\n---\nThink about it.\n")
     _put(root, "Inbox/I0002-broken.md", "---\npurpose: the outcome: a tracker\n---\nText.\n")
@@ -77,9 +77,9 @@ def test_unparsable_frontmatter_stays_in_the_body_and_is_reported(tmp_path: Path
 def test_a_file_prep_cannot_map_is_reported(tmp_path: Path) -> None:
     c, scope = _setup(tmp_path)
     manifest = Manifest(tmp_path / "man")
-    report = prep(scope, ["Researches/190-gamma/claims.yaml"], c.ontology.schemas, manifest)
+    report = prep(scope, ["Researches/190-gamma/data.csv"], c.ontology.schemas, manifest)
     assert manifest.read_entries() == []
-    assert report.unmapped == ["Researches/190-gamma/claims.yaml"]
+    assert report.unmapped == ["Researches/190-gamma/data.csv"]
 
 
 def test_the_vault_is_untouched(tmp_path: Path) -> None:
@@ -159,3 +159,75 @@ def test_source_links_point_at_the_vault_or_become_text(tmp_path: Path) -> None:
     assert "`[[nowhere]]`" in out
     assert "x = [['col1', 'col2']]" in out
     assert report.links_rewritten == 2 and report.links_as_text == 1
+
+
+_LEDGER = """research: R190
+claims:
+- id: C1
+  text: Files stay canonical.
+  topics: [substrate]
+  confidence: H
+  status: active
+  volatility: low
+  first_seen: '2026-08-30'
+  last_verified: '2026-08-30'
+  sources: ['Three product docs, fetched 2026-08-30.']
+  relations: {supports: [], refines: [], contradicts: [C2], depends_on: [], superseded_by: null}
+  log:
+  - {date: '2026-08-30', event: created, note: axis 01}
+- id: C2
+  text: A database can be canonical.
+  topics: [substrate]
+  confidence: L
+  status: superseded
+  volatility: high
+  first_seen: '2026-08-29'
+  last_verified: '2026-08-30'
+  relations: {supports: [], refines: [], contradicts: [], depends_on: [], superseded_by: C1}
+  log:
+  - {date: '2026-08-29', event: created, note: first guess}
+"""
+
+
+def test_a_claim_ledger_becomes_claims_under_the_research(tmp_path: Path) -> None:
+    c, scope = _setup(tmp_path)
+    _put(scope.root, "Researches/190-gamma/claims.yaml", _LEDGER)
+    manifest = Manifest(tmp_path / "man")
+    report = prep(scope, ["Researches/190-gamma/readme.md", "Researches/190-gamma/claims.yaml"], c.ontology.schemas, manifest)
+    entries = _by_source(manifest)
+    one, two = entries["Researches/190-gamma/claims.yaml#C1"], entries["Researches/190-gamma/claims.yaml#C2"]
+    assert (one.target_kind, one.parent_source, one.frontmatter["status"]) == ("claim", "Researches/190-gamma/readme.md", "supported")
+    assert one.frontmatter["title"] == "Files stay canonical."
+    assert one.frontmatter["extra"]["k_claim"] == {
+        "id": "C1",
+        "confidence": "H",
+        "volatility": "low",
+        "topics": ["substrate"],
+        "first_seen": "2026-08-30",
+        "last_verified": "2026-08-30",
+    }
+    assert "Three product docs, fetched 2026-08-30." in one.clean_body
+    assert "2026-08-30 created: axis 01" in one.clean_body
+    assert one.relations == [{"name": "contradicts", "target": "Researches/190-gamma/claims.yaml#C2"}]
+    assert two.frontmatter["status"] == "retired"
+    assert two.relations == [{"name": "superseded_by", "target": "Researches/190-gamma/claims.yaml#C1"}]
+    assert "Researches/190-gamma/claims.yaml" not in report.unmapped
+    assert validate(manifest.dir, known_kinds=set(c.ontology.names())) == []
+
+
+def test_research_titles_lose_the_source_numbering(tmp_path: Path) -> None:
+    c, scope = _setup(tmp_path)
+    _put(scope.root, "Researches/165-testing/readme.md", "---\ntitle: 'R165: Testing strategies'\n---\n# Verdict first\n")
+    _put(scope.root, "Researches/170-wp/readme.md", "---\ntitle: '170: WordPress security'\n---\nx\n")
+    _put(scope.root, "Researches/027-claudebox-strategy/readme.md", "---\ntitle: '{Topic Title}'\n---\nx\n")
+    _put(scope.root, "Researches/163-kz-ru-seams/readme.md", "# Verdict first\n\nx\n")
+    manifest = Manifest(tmp_path / "man")
+    rels = [f"Researches/{f}/readme.md" for f in ("165-testing", "170-wp", "027-claudebox-strategy", "163-kz-ru-seams")]
+    prep(scope, rels, c.ontology.schemas, manifest)
+    titles = {e.source_path.split("/")[1]: e.frontmatter["title"] for e in manifest.read_entries()}
+    assert titles == {
+        "165-testing": "Testing strategies",
+        "170-wp": "WordPress security",
+        "027-claudebox-strategy": "Claudebox strategy",
+        "163-kz-ru-seams": "Kz ru seams",
+    }
