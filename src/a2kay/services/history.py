@@ -37,7 +37,8 @@ if TYPE_CHECKING:
 _log = logging.getLogger(__name__)
 
 #: Basenames that never enter history, matched case-insensitively (D5, D23). A path is
-#: refused when any pattern matches its file name, in any folder.
+#: refused when any pattern matches its file name, in any folder — except that a note is
+#: spared the two content words below.
 REFUSED_PATTERNS: tuple[str, ...] = (
     ".env*",
     ".envrc",
@@ -52,10 +53,27 @@ REFUSED_PATTERNS: tuple[str, ...] = (
 COMMITTER = git.Identity("a2kay", "a2kay@a2kay.invalid")
 
 
+#: Patterns that name what a note is about as often as a credential file (a2kay-oub):
+#: a note is not refused for these alone.
+CONTENT_WORD_PATTERNS: frozenset[str] = frozenset({"*secret*", "*token*"})
+
+
+def _is_note(rel: str) -> bool:
+    """Indexable markdown outside any attachments folder: text the owner chose to write."""
+    folders = PurePosixPath(rel).parts[:-1]
+    in_attachments = any(f == "attachments" or f.endswith(".attachments") for f in folders)
+    return vault_paths.is_indexable(rel) and not in_attachments
+
+
 def refused(rel: str) -> bool:
-    """True when ``rel``'s file name matches the refuse-list."""
+    """True when ``rel``'s file name matches the refuse-list.
+
+    A note is spared ``*secret*`` and ``*token*``: the secret-scanning research and a claim
+    about token costs are knowledge, and refusing them left their writes uncommitted.
+    """
     name = PurePosixPath(rel).name.lower()
-    return any(fnmatch.fnmatchcase(name, pattern) for pattern in REFUSED_PATTERNS)
+    patterns = [p for p in REFUSED_PATTERNS if p not in CONTENT_WORD_PATTERNS] if _is_note(rel) else REFUSED_PATTERNS
+    return any(fnmatch.fnmatchcase(name, pattern) for pattern in patterns)
 
 
 def _author(principal: str) -> git.Identity:

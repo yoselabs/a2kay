@@ -125,6 +125,33 @@ def test_refused_leaves_ordinary_files_alone(rel: str) -> None:
     assert not refused(rel)
 
 
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "Researches/7-x/artifacts/token-efficient-bibliometrics.md",
+        "Researches/7-x/claims/12-per-token-credit-rates.md",
+        "Researches/8-secret-scanning/artifacts/secret-scanning-comparison.md",
+    ],
+)
+def test_a_note_named_for_tokens_or_secrets_is_not_refused(rel: str) -> None:
+    assert not refused(rel)
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [".env.md", "Notes/credentials.md", "Projects/a/artifacts/x.attachments/token-x.pdf", "Docs/x.attachments/token.md", "secret.txt"],
+)
+def test_notes_keep_the_other_patterns_and_non_notes_keep_all(rel: str) -> None:
+    assert refused(rel)
+
+
+def test_a_note_about_tokens_commits(tmp_path: Path) -> None:
+    vault = _vault(tmp_path)
+    (vault / "Notes").mkdir()
+    (vault / "Notes" / "token-costs.md").write_text("a\n", encoding="utf-8")
+    assert GitHistory(vault).record(_change("Notes/token-costs.md")) is not None
+
+
 def test_a_refused_path_is_not_staged_and_the_rest_commits(tmp_path: Path) -> None:
     vault = _vault(tmp_path)
     (vault / "a.md").write_text("a\n", encoding="utf-8")
