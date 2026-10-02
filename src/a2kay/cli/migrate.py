@@ -9,6 +9,7 @@ Usage::
     python -m a2kay.cli.migrate validate --manifest <dir> [--vault <path>]
     python -m a2kay.cli.migrate write    --manifest <dir> [--vault <path>] [--dry-run]
     python -m a2kay.cli.migrate convert-v2 --report <file> [--vault <path>] [--apply]
+    python -m a2kay.cli.migrate link-sources --source <K> --report <file> [--exclude <file>] [--apply]
 
 Also installed as the ``a2kay-migrate`` console script.
 """
@@ -19,13 +20,18 @@ import argparse
 import asyncio
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from a2kay.app import build_components
 from a2kay.cli.convert_v2 import convert_v2
+from a2kay.cli.delta import link_sources_command
 from a2kay.cli.migration_writer import WriteReport, write_manifest
 from a2kay.core.typed_errors import NotAVaultError
 from a2kay.services.migration.manifest import Manifest, validate
 from a2kay.services.migration.provenance import build_index
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 def _add_common(sub: argparse.ArgumentParser) -> None:
@@ -48,13 +54,50 @@ def _build_parser() -> argparse.ArgumentParser:
     convert.add_argument("--config", type=Path, default=None, help="config root (default: standard)")
     convert.add_argument("--report", type=Path, required=True, help="where to write the report (keep it out of a code repo)")
     convert.add_argument("--apply", action="store_true", help="write the conversion and commit it")
+    link = subparsers.add_parser("link-sources", help="stamp k_source on containers, matched by name (dry run unless --apply)")
+    _add_vault(link)
+    _add_source(link)
+    link.add_argument("--report", type=Path, required=True, help="where to write the report (keep it out of a code repo)")
+    link.add_argument("--apply", action="store_true", help="stamp them, as one commit")
     return parser
+
+
+def _add_vault(sub: argparse.ArgumentParser) -> None:
+    sub.add_argument("--vault", type=Path, default=None, help="target vault (default: cwd)")
+    sub.add_argument("--instance", default="default", help="a2kay instance name")
+    sub.add_argument("--config", type=Path, default=None, help="config root (default: standard)")
+
+
+def _add_source(sub: argparse.ArgumentParser) -> None:
+    sub.add_argument("--source", type=Path, required=True, help="the source corpus root (K)")
+    sub.add_argument("--exclude", type=Path, default=None, help="exclusion patterns, one per line (keep it out of a code repo)")
+
+
+def _convert_v2(args: argparse.Namespace) -> int:
+    return convert_v2(args.vault or Path.cwd(), instance=args.instance, config=args.config, report=args.report, apply=args.apply)
+
+
+def _link_sources(args: argparse.Namespace) -> int:
+    return link_sources_command(
+        args.vault or Path.cwd(),
+        instance=args.instance,
+        config=args.config,
+        source=args.source,
+        exclude=args.exclude,
+        report=args.report,
+        apply=args.apply,
+    )
+
+
+#: Commands that open the vault themselves, rather than through a manifest.
+_STANDALONE: dict[str, Callable[[argparse.Namespace], int]] = {"convert-v2": _convert_v2, "link-sources": _link_sources}
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
-    if args.command == "convert-v2":
-        return convert_v2(args.vault or Path.cwd(), instance=args.instance, config=args.config, report=args.report, apply=args.apply)
+    standalone = _STANDALONE.get(args.command)
+    if standalone is not None:
+        return standalone(args)
     try:
         components = build_components(args.instance, vault_root=args.vault, config_root=args.config)
     except NotAVaultError as exc:

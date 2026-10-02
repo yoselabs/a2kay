@@ -5,8 +5,8 @@
 
 ## 2. Link sources
 
-- [ ] 2.1 Tests: one match stamped; ambiguous and unmatched reported, not written; `/` replaced; other `extra` keys kept; dry run writes nothing; apply is one commit.
-- [ ] 2.2 `services/migration/link_sources.py` + `a2kay-migrate link-sources`.
+- [x] 2.1 Tests: one match stamped; ambiguous and unmatched reported, not written; `/` replaced; other `extra` keys kept; dry run writes nothing; apply is one commit.
+- [x] 2.2 `services/migration/link_sources.py` + `a2kay-migrate link-sources`.
 
 ## 3. Delta report
 

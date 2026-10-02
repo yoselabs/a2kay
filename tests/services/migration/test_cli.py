@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING
 
-from a2kay.app import init_vault
+from a2kay.app import build_components, init_vault
 from a2kay.cli.migrate import main
 from a2kay.services.migration.manifest import Entry, Manifest, source_hash
 
@@ -77,3 +78,19 @@ def test_write_then_dry_run_is_all_skip(tmp_path: Path, capsys: pytest.CaptureFi
     assert _count_sources(tmp_path) == 2  # unchanged
     out = capsys.readouterr().out
     assert "0 create" in out and "2 skip" in out
+
+
+def test_link_sources_dry_run_then_apply(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    init_vault(vault_root=tmp_path / "v", config_root=tmp_path / "c")
+    c = build_components("default", vault_root=tmp_path / "v", config_root=tmp_path / "c")
+    asyncio.run(c.entity_router.create(type_="research", slug="alpha", frontmatter={"title": "Alpha"}))
+    c.close()
+    (tmp_path / "k" / "Researches" / "012-alpha").mkdir(parents=True)
+    (tmp_path / "k" / "Researches" / "012-alpha" / "readme.md").write_text("x", encoding="utf-8")
+    argv = ["link-sources", "--vault", str(tmp_path / "v"), "--config", str(tmp_path / "c"), "--source", str(tmp_path / "k")]
+    argv += ["--report", str(tmp_path / "r.md")]
+    assert main(argv) == 0
+    assert "would stamp 1" in capsys.readouterr().out
+    assert "Researches/012-alpha" in (tmp_path / "r.md").read_text(encoding="utf-8")
+    assert main([*argv, "--apply"]) == 0
+    assert "k_source: Researches/012-alpha" in (tmp_path / "v" / "Researches" / "alpha" / "README.md").read_text(encoding="utf-8")
