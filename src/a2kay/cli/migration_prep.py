@@ -264,7 +264,7 @@ def _requoted(value: str) -> str:
         return value
     if v[:1] == '"' and v.endswith('"') and len(v) > 1:
         v = v[1:-1]
-    elif v[:1] not in "\"'" and ": " not in v:
+    elif v[:1] not in "\"'`@" and ": " not in v:  # YAML reserves a leading ` and @
         return value
     return "'" + v.replace("'", "''") + "'"
 
