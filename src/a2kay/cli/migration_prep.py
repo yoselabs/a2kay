@@ -249,8 +249,9 @@ def _read(rel: str, data: bytes, report: PrepReport) -> tuple[dict[str, Any], st
 
 
 _BLOCK_INDICATOR = re.compile(r"^[|>][+-]?\d?[+-]?\s*(#.*)?$")
-_KEY_LINE = re.compile(r"^([A-Za-z_][\w-]*): (.+)$")
+_KEY_LINE = re.compile(r"^(\s*)([A-Za-z_][\w-]*): (.+)$")
 _ITEM_LINE = re.compile(r"^(\s+- )(.+)$")
+_ITEM_KEY = re.compile(r"^([A-Za-z_][\w-]*): (.+)$")
 
 
 def _requoted(value: str) -> str:
@@ -282,21 +283,49 @@ def _quote_colon_values(text: str) -> str:
     """``text`` with the frontmatter values YAML would misread re-quoted (:func:`_requoted`).
 
     The commonest malformed frontmatter in K (bead a2kay-lgl). Only the frontmatter block
-    is touched, only top-level values and list items, and only after a parse failed.
+    is touched — key values at any depth, list items and the keys of a mapping in a list
+    (``- quote: "…" (posted July 5)``) — and only after a parse failed. A plain value
+    wrapped onto indented lines is joined first; a block scalar's lines are left alone.
     """
     head, sep, rest = text.partition("\n---")
     if not text.startswith("---") or not sep:
         return text
     lines: list[str] = []
-    for raw in head.split("\n"):
+    block: int | None = None
+    for raw in _unwrapped(head.split("\n")):
+        indent = len(raw) - len(raw.lstrip())
+        if block is not None and (not raw.strip() or indent > block):
+            lines.append(raw)
+            continue
+        block = None
         key, item = _KEY_LINE.match(raw), _ITEM_LINE.match(raw)
         if key:
-            lines.append(f"{key.group(1)}: {_requoted(key.group(2))}")
+            if _BLOCK_INDICATOR.match(key.group(3).rstrip()):
+                block = indent
+            lines.append(f"{key.group(1)}{key.group(2)}: {_requoted(key.group(3))}")
         elif item:
-            lines.append(f"{item.group(1)}{_requoted(item.group(2))}")
+            pair = _ITEM_KEY.match(item.group(2))
+            requoted = f"{pair.group(1)}: {_requoted(pair.group(2))}" if pair else _requoted(item.group(2))
+            lines.append(f"{item.group(1)}{requoted}")
         else:
             lines.append(raw)
     return "\n".join(lines) + sep + rest
+
+
+def _unwrapped(lines: list[str]) -> list[str]:
+    """A plain key value's continuation lines — deeper, neither a key nor an item — joined onto it."""
+    out: list[str] = []
+    owner: int | None = None
+    for raw in lines:
+        indent = len(raw) - len(raw.lstrip())
+        if owner is not None and raw.strip() and indent > owner and not _KEY_LINE.match(raw) and not _ITEM_LINE.match(raw):
+            out[-1] += " " + raw.strip()
+            continue
+        key = _KEY_LINE.match(raw)
+        first = str(key.group(3)).lstrip()[:1] if key else ""
+        owner = indent if key and first not in "|>[{\"'&*!" else None
+        out.append(raw)
+    return out
 
 
 def _dated_id(place: _Place, rel: str, frontmatter: Mapping[str, Any], used: set[str]) -> str | None:

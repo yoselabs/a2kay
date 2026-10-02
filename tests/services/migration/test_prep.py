@@ -66,6 +66,22 @@ def test_undeclared_frontmatter_is_kept_aside(tmp_path: Path) -> None:
     assert entry.clean_body.strip() == "Think about it."
 
 
+def test_a_mapping_in_a_list_and_a_wrapped_value_are_repaired(tmp_path: Path) -> None:
+    c, scope = _setup(tmp_path)
+    text = (
+        "---\ntitle: Evidence\nevidence:\n"
+        '  - quote: "Agent developer wanted" (posted July 5)\n    source: Acme board\n    observed: 2026-08-05\n'
+        "verdict: BLOCKED on two counts (Acme and Fabrikam\n  bureaux). Gate: held at v1\nstatus: parked\n---\nx\n"
+    )
+    _put(scope.root, "Inbox/I0012-e.md", text)
+    manifest = Manifest(tmp_path / "man")
+    report = prep(scope, ["Inbox/I0012-e.md"], c.ontology.schemas, manifest)
+    k = _by_source(manifest)["Inbox/I0012-e.md"].frontmatter["extra"]["k_frontmatter"]
+    assert k["evidence"] == [{"quote": '"Agent developer wanted" (posted July 5)', "source": "Acme board", "observed": "2026-08-05"}]
+    assert k["verdict"] == "BLOCKED on two counts (Acme and Fabrikam bureaux). Gate: held at v1"
+    assert report.repaired == ["Inbox/I0012-e.md"]
+
+
 def test_unparsable_frontmatter_stays_in_the_body_and_is_reported(tmp_path: Path) -> None:
     c, scope = _setup(tmp_path)
     manifest = Manifest(tmp_path / "man")

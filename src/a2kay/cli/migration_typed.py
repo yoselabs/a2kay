@@ -19,14 +19,15 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from fnmatch import fnmatch
+from typing import TYPE_CHECKING, Any, cast
 
 from a2kay.cli.migration_prep import _PREFIX, PrepReport, _free, _Links, _named_by_slug, _read, _split
 from a2kay.core.slug import slugify
 from a2kay.services.migration.manifest import Entry, ManifestHeader, source_hash
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Collection, Mapping
 
     from a2kay.core.schema import EntityType
     from a2kay.services.migration.manifest import Manifest
@@ -40,7 +41,8 @@ class KindMap:
     kind: str
     #: Per v2 field: source value -> v2 value, for values the v2 enum lacks.
     values: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
-    #: Source scalar field -> v2 field (``date_observed`` -> ``date``).
+    #: Source scalar field -> v2 field (``date_observed`` -> ``date``). Two source fields
+    #: renamed to one v2 field: the first present wins (``observed``, else ``created``).
     renames: Mapping[str, str] = field(default_factory=dict)
     #: v2 fields set whatever the source says.
     fixed: Mapping[str, Any] = field(default_factory=dict)
@@ -57,6 +59,8 @@ class KindMap:
     recover: Mapping[str, tuple[str, frozenset[str]]] = field(default_factory=dict)
     #: A ``done`` entity's ``result:`` text becomes a signal its ``result`` field links.
     result_signal: bool = False
+    #: Source field -> body ``## heading`` it is written under: content no v2 field holds.
+    sections: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -64,7 +68,7 @@ class Corpus:
     kinds: Mapping[str, KindMap]
     #: The file holding ``## T<n> — title`` sections, each a v2 question of kind tension.
     tensions: str = "tensions.md"
-    #: Folders whose files are code or tool state, never knowledge.
+    #: Folder globs, matched against every folder of a path: code, tool state, raw dumps.
     skip_folders: frozenset[str] = frozenset({"tools"})
     #: How a closed tension names what closed it.
     tension_recover: Mapping[str, tuple[str, frozenset[str]]] = field(default_factory=dict)
@@ -74,6 +78,8 @@ class Corpus:
 class TypedReport(PrepReport):
     #: ``<source file> → <legacy id>`` for each link naming no file.
     dangling: list[str] = field(default_factory=list)
+    #: Source files the vault already holds, not drafted again.
+    existing: list[str] = field(default_factory=list)
 
 
 _SUPERSEDE = {"superseded_by": {"*": "superseded_by"}}
@@ -141,12 +147,45 @@ P160 = Corpus(
     tension_recover={"answered_by": ("close", frozenset({"D", "P", "S"}))},
 )
 
+_WAVE = KindMap("artifact", values={"status": {"complete": "delivered"}})
+
+P126 = Corpus(
+    kinds={
+        "finding": KindMap(
+            "signal",
+            renames={"observed": "date", "created": "date", "status": "strength"},
+            values={
+                "strength": {
+                    "single-source": "reported",
+                    "active": "reported",
+                    "multi-source": "documented",
+                    "confirmed": "documented",
+                    "contested": "asserted",
+                    "derived": "asserted",
+                    "blocked": "asserted",
+                }
+            },
+            links={"waves": {"W": "evidence"}, "waves_referencing": {"W": "evidence"}},
+            inverse={"supersedes": {"F": "superseded_by"}},
+            sections={"evidence": "Evidence", "conditions": "Caveats"},
+        ),
+        "hypothesis": KindMap("claim"),
+        "opportunity": KindMap("option"),
+        "decision": KindMap("decision", renames={"decided": "date", "created": "date"}),
+        "wave": _WAVE,
+        "campaign-wave": _WAVE,
+    },
+    skip_folders=frozenset({"*-raw"}),
+)
+
 _ID_PREFIX = re.compile(r"^([A-Za-z]+)")
 #: A legacy id on a line: linked (``[[S441]]``) or written plain (``see S144``).
 _LINE_ID = re.compile(r"(?<![\w/#-])([A-Z]+\d+)(?![\w-])")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _TENSION = re.compile(r"^## (T\d+) — (.+)$", re.MULTILINE)
 _NEXT_SECTION = re.compile(r"^## ", re.MULTILINE)
+_H1 = re.compile(r"^# (.+)$", re.MULTILINE)
+_SLUG_NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)+$")
 
 
 @dataclass
@@ -169,6 +208,37 @@ def _ids(value: object) -> list[str]:
         return []
     items: list[object] = list(value) if isinstance(value, list) else [value]
     return [str(v) for v in items if v not in (None, "")]
+
+
+def _title(frontmatter: Mapping[str, Any], body: str, rel: str) -> str:
+    """``title``; else ``name`` — unless it is a slug and the body has a heading."""
+    if frontmatter.get("title"):
+        return str(frontmatter["title"])
+    name = str(frontmatter.get("name") or "")
+    heading = _H1.search(body)
+    if heading and (not name or _SLUG_NAME.match(name)):
+        return heading.group(1).strip()
+    return name or rel.rsplit("/", 1)[-1].removesuffix(".md")
+
+
+def _field_sections(frontmatter: Mapping[str, Any], sections: Mapping[str, str]) -> str:
+    """Each named source field as a ``## heading`` section; a list item per line."""
+    out = ""
+    for name, heading in sections.items():
+        value: object = frontmatter.get(name)
+        if isinstance(value, list):
+            lines = [f"- {_item(i)}" for i in cast("list[object]", value) if i not in (None, "")]
+        else:
+            lines: list[str] = [] if value in (None, "", {}) else [_item(value)]
+        if lines:
+            out += f"\n\n## {heading}\n\n" + "\n".join(lines) + "\n"
+    return out
+
+
+def _item(value: object) -> str:
+    if isinstance(value, dict):
+        return "; ".join(f"{k}: {v}" for k, v in cast("dict[object, object]", value).items())
+    return str(value).strip()
 
 
 def _sources_section(frontmatter: Mapping[str, Any]) -> str:
@@ -202,20 +272,30 @@ def _tension_drafts(rel: str, body: str) -> list[_Draft]:
 class _Converter:
     """One run over one folder: read every file, draft entries, map fields, link, write."""
 
-    def __init__(self, scope: SourceScope, folder: str, schemas: Mapping[str, EntityType], mapping: Corpus) -> None:
-        self.scope, self.folder, self.schemas, self.mapping = scope, folder, schemas, mapping
+    def __init__(
+        self, scope: SourceScope, folder: str, schemas: Mapping[str, EntityType], mapping: Corpus, existing: Collection[str]
+    ) -> None:
+        self.scope, self.folder, self.schemas, self.mapping, self.existing = scope, folder, schemas, mapping, existing
         self.report = TypedReport()
         self.sources: dict[str, tuple[dict[str, Any], str, bytes]] = {}
         self.drafts: dict[str, _Draft] = {}
         self.by_id: dict[str, str] = {}
-        self.readme = next((f"{folder}/{n}" for n in ("readme.md", "README.md") if (scope.root / folder / n).is_file()), None)
+        # Listed, not probed: a case-insensitive disk answers `readme.md` for `README.md`.
+        names = {p.name for p in (scope.root / folder).iterdir()} if (scope.root / folder).is_dir() else set()
+        self.readme = next((f"{folder}/{n}" for n in ("readme.md", "README.md") if n in names), None)
         self.bare_folder = _PREFIX.sub("", folder.rsplit("/", 1)[-1])
+        # A project the vault already holds is named by its folder (D1).
+        self.parent = folder if folder in existing else self.readme
 
     def read(self) -> None:
         """Every file first: links name each other by legacy id, in both directions."""
         for rel in sorted(r for r, excluded in self.scope.walk((self.folder,)) if not excluded):
             inner = rel.removeprefix(f"{self.folder}/")
-            if not rel.endswith(".md") or inner.endswith("_index.md") or inner.split("/", 1)[0] in self.mapping.skip_folders:
+            skipped = any(fnmatch(f, g) for f in inner.split("/")[:-1] for g in self.mapping.skip_folders)
+            if rel in self.existing or (rel == self.readme and self.folder in self.existing):
+                self.report.existing.append(rel)
+                continue
+            if not rel.endswith(".md") or inner.endswith("_index.md") or skipped:
                 self.report.unmapped.append(rel)
                 continue
             data = (self.scope.root / rel).read_bytes()
@@ -227,8 +307,9 @@ class _Converter:
         tensions = f"{self.folder}/{self.mapping.tensions}"
         for rel, (fm, body, data) in self.sources.items():
             kind_map = self.mapping.kinds.get(str(fm.get("kind")))
-            title = str(fm.get("name") or fm.get("title") or rel.rsplit("/", 1)[-1].removesuffix(".md"))
+            title = _title(fm, body, rel)
             text = _as_headings(body, kind_map.headings) if kind_map else body
+            text += _field_sections(fm, kind_map.sections) if kind_map else ""
             self.drafts[rel] = _Draft(rel, data, kind_map.kind if kind_map else "artifact", {"title": title}, text + _sources_section(fm))
             if kind_map and kind_map.result_signal and str(fm.get("status")) == "done" and fm.get("result"):
                 self._result_signal(rel, fm)
@@ -315,7 +396,7 @@ class _Converter:
             schema = self.schemas.get(draft.kind)
             if schema is None:
                 continue
-            link_fields = set(kind_map.links) | set(kind_map.inverse) if kind_map else set()
+            link_fields = set(kind_map.links) | set(kind_map.inverse) | set(kind_map.sections) if kind_map else set()
             plain = {k: v for k, v in fm.items() if k not in {"kind", "id", "name", "title", *link_fields}}
             if kind_map:
                 plain = _renamed(plain, kind_map)
@@ -371,7 +452,7 @@ class _Converter:
                     frontmatter=draft.frontmatter,
                     clean_body=links.rewrite(draft.body),
                     relations=draft.relations,
-                    parent_source=None if rel == self.readme else self.readme,
+                    parent_source=None if rel == self.readme else self.parent,
                 )
             )
             self.report.written.append(rel)
@@ -401,9 +482,11 @@ def _as_headings(body: str, headings: Mapping[str, str]) -> str:
 def _renamed(plain: dict[str, Any], kind_map: KindMap) -> dict[str, Any]:
     """Source fields under their v2 names, with values the v2 enum lacks mapped."""
     out = dict(plain)
+    renamed: dict[str, Any] = {}
     for src, dst in kind_map.renames.items():
         if src in out:
-            out[dst] = out.pop(src)
+            renamed.setdefault(dst, out.pop(src))
+    out.update(renamed)
     for name, remap in kind_map.values.items():
         if name in out:
             out[name] = remap.get(str(out[name]), out[name])
@@ -423,11 +506,13 @@ def prep_typed(
     mapping: Corpus,
     taken: Mapping[str, set[str]] | None = None,
     source_links: Mapping[str, str] | None = None,
+    existing: Collection[str] = (),
 ) -> TypedReport:
-    """Write one manifest entry per typed file, tension and document of ``folder``."""
+    """Write one manifest entry per typed file, tension and document of ``folder``, but
+    none for a source in ``existing`` — every ``k_source`` the vault holds (D1)."""
     header = manifest.read_header() or ManifestHeader()
     manifest.write_header(header.model_copy(update={"source_root": str(scope.root)}))
-    run = _Converter(scope, folder, schemas, mapping)
+    run = _Converter(scope, folder, schemas, mapping, existing)
     run.read()
     run.draft()
     run.map_fields()
@@ -444,4 +529,4 @@ def _names(source: tuple[dict[str, Any], str, bytes] | None, legacy_id: object) 
     return any(str(legacy_id) in _ids(v) for v in source[0].values() if isinstance(v, (list, str)))
 
 
-__all__ = ["P160", "Corpus", "KindMap", "TypedReport", "prep_typed"]
+__all__ = ["P126", "P160", "Corpus", "KindMap", "TypedReport", "prep_typed"]

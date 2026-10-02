@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 from a2kay.app import build_components
 from a2kay.cli.migration_prep import prep
-from a2kay.cli.migration_typed import P160, prep_typed
+from a2kay.cli.migration_typed import P126, P160, prep_typed
 from a2kay.core import uri
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError
 from a2kay.services.files.walk import iter_entities
@@ -150,7 +150,7 @@ def prep_command(
 
 
 #: Corpora a self-typed prep knows (p160-conversion D1).
-CORPORA = {"p160": P160}
+CORPORA = {"p126": P126, "p160": P160}
 
 
 def prep_typed_command(
@@ -173,7 +173,7 @@ def prep_typed_command(
         return 1
     try:
         schemas = components.ontology.schemas
-        source_links, taken = _vault_names(components.layout.vault_root, schemas)
+        source_links, taken, existing = _vault_names(components.layout.vault_root, schemas)
     finally:
         components.close()
     result = prep_typed(
@@ -184,31 +184,31 @@ def prep_typed_command(
         mapping=CORPORA[corpus],
         taken=taken,
         source_links=source_links,
+        existing=existing,
     )
     lines = ["# Prep (typed)", "", f"Folder: {folder}", "", f"## Entries ({len(result.written)})", "", *(f"- {r}" for r in result.written)]
     lines += ["", f"## Links naming no file ({len(result.dangling)})", "", *(f"- {d}" for d in result.dangling)]
+    lines += ["", f"## Already in the vault ({len(result.existing)})", "", *(f"- {r}" for r in result.existing)]
     lines += ["", f"## Left in the source ({len(result.unmapped)})", "", *(f"- {r}" for r in result.unmapped)]
     lines += ["", f"## Frontmatter did not parse ({len(result.unparsed)})", "", *(f"- {r}" for r in result.unparsed)]
     lines += ["", f"## Frontmatter repaired ({len(result.repaired)})", "", *(f"- {r}" for r in result.repaired)]
     _write(report, lines)
     print(
         f"{len(result.written)} entries, {len(result.dangling)} dangling, {len(result.unmapped)} left, "
-        f"{len(result.unparsed)} unparsed, {len(result.repaired)} repaired; report: {report}"
+        f"{len(result.existing)} already in the vault, {len(result.unparsed)} unparsed, {len(result.repaired)} repaired; report: {report}"
     )
     return 0
 
 
-def _vault_names(vault: Path, schemas: dict[str, EntityType]) -> tuple[dict[str, str], dict[str, set[str]]]:
-    """``(k_source -> type/id, kind -> ids in use)``: what prep links to and must not reuse."""
-    source_links = {
-        source: f"{ref.type}/{ref.id}"
-        for source, uris in build_index(vault, schemas).items()
-        if len(uris) == 1 and (ref := uri.parse(uris[0]))
-    }
+def _vault_names(vault: Path, schemas: dict[str, EntityType]) -> tuple[dict[str, str], dict[str, set[str]], set[str]]:
+    """``(k_source -> type/id, kind -> ids in use, every k_source)``: what prep links to,
+    must not reuse, and must not draft again."""
+    index = build_index(vault, schemas)
+    source_links = {source: f"{ref.type}/{ref.id}" for source, uris in index.items() if len(uris) == 1 and (ref := uri.parse(uris[0]))}
     taken: dict[str, set[str]] = {}
     for entity in iter_entities(vault, schemas):
         taken.setdefault(entity.ref.type, set()).add(entity.ref.id)
-    return source_links, taken
+    return source_links, taken, set(index)
 
 
 __all__ = ["CORPORA", "DEFAULT_TOPS", "delta_command", "link_sources_command", "prep_command", "prep_typed_command"]
