@@ -47,15 +47,19 @@ class _Place:
     slug: str | None = None
 
 
-def _readme(folder: str, rels: set[str], scope: SourceScope) -> str | None:
-    for name in ("readme.md", "README.md", "Readme.md"):
-        rel = f"{folder}/{name}"
-        if rel in rels or (scope.root / rel).is_file():
-            return rel
-    return None
+def _readme(folder: str, scope: SourceScope) -> str | None:
+    """The folder's readme as its name is spelled on disk.
+
+    Listed, not probed: on a case-insensitive disk ``readme.md`` "exists" beside a
+    ``README.md``, and a parent named in the wrong case names no entry.
+    """
+    directory = scope.root / folder
+    if not directory.is_dir():
+        return None
+    return next((f"{folder}/{p.name}" for p in sorted(directory.iterdir()) if p.name.lower() == "readme.md"), None)
 
 
-def _place(rel: str, rels: set[str], scope: SourceScope) -> _Place | None:
+def _place(rel: str, scope: SourceScope) -> _Place | None:
     """The default kind, parent and slug for a source path, or ``None`` when there is none."""
     parts = rel.split("/")
     top, is_md, is_pdf = parts[0], rel.lower().endswith(".md"), rel.lower().endswith(".pdf")
@@ -63,7 +67,7 @@ def _place(rel: str, rels: set[str], scope: SourceScope) -> _Place | None:
         folder = "/".join(parts[:2])
         if len(parts) == 3 and parts[2].lower() == "readme.md":
             return _Place("research", slug=slugify(_PREFIX.sub("", parts[1]), fallback=""))
-        parent = _readme(folder, rels, scope)
+        parent = _readme(folder, scope)
         if parent is None or not (is_md or is_pdf):
             return None
         return _Place("artifact", parent_source=parent)
@@ -112,7 +116,7 @@ def prep(scope: SourceScope, rels: Iterable[str], schemas: Mapping[str, EntityTy
     header = manifest.read_header() or ManifestHeader()
     manifest.write_header(header.model_copy(update={"source_root": str(scope.root)}))
     for rel in sorted(selected):
-        place = _place(rel, selected, scope)
+        place = _place(rel, scope)
         schema = schemas.get(place.kind) if place else None
         if place is None or schema is None:
             report.unmapped.append(rel)

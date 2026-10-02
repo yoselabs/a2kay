@@ -87,3 +87,12 @@ def test_the_vault_is_untouched(tmp_path: Path) -> None:
     before = sorted(p.relative_to(c.layout.vault_root) for p in c.layout.vault_root.rglob("*.md"))
     prep(scope, ["Researches/190-gamma/readme.md", "Inbox/I0001-idea.md"], c.ontology.schemas, Manifest(tmp_path / "man"))
     assert sorted(p.relative_to(c.layout.vault_root) for p in c.layout.vault_root.rglob("*.md")) == before
+
+
+def test_the_parent_is_the_readme_as_spelled_on_disk(tmp_path: Path) -> None:
+    c, scope = _setup(tmp_path)
+    _put(scope.root, "Researches/027-delta/README.md", "# Delta\n")
+    _put(scope.root, "Researches/027-delta/analysis.md", "# Analysis\n")
+    manifest = Manifest(tmp_path / "man")
+    prep(scope, ["Researches/027-delta/README.md", "Researches/027-delta/analysis.md"], c.ontology.schemas, manifest)
+    assert _by_source(manifest)["Researches/027-delta/analysis.md"].parent_source == "Researches/027-delta/README.md"
