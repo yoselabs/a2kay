@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from a2kay.services.graph_store import Node
 from tests._helpers import run
 from tests._vault import init_and_build
 
@@ -38,3 +39,13 @@ def test_reindex_keeps_every_live_node(tmp_path: Path) -> None:
     before = {n.uri for n in c.graph.all_nodes()}
     run(c.admin_router.reindex())
     assert {n.uri for n in c.graph.all_nodes()} == before
+
+
+def test_reindex_drops_items_a_kind_no_longer_declares(tmp_path: Path) -> None:
+    # The v2 conversion removed `statements` from kinds whose files remain: nothing
+    # re-derives those items, and the sweep ran only for kinds that still had the field.
+    c, target = _setup(tmp_path)
+    stale = Node(uri="kay://entity/statement/0123abcd", type="statement", id="0123abcd", title="old", derived_from=target.uri)
+    c.graph.upsert_node(stale)
+    run(c.admin_router.reindex())
+    assert c.graph.get_node(stale.uri) is None

@@ -5,6 +5,7 @@ A full reindex only upserted: a node whose file was deleted, or moved to another
 ## What Changes
 
 - An index walk over the whole vault drops every file-backed node it did not meet, with its edges and derived nodes, before links are bound — so a link to a deleted entity waits again and shows as broken.
+- The same walk drops derived (inline-item) nodes whose owner is gone or whose owner's kind no longer declares inline items: v2 removed `statements` from kinds whose files remain, and the owner sweep runs only for kinds that still have the field (6 such links on the replay).
 - A scoped walk (named paths) is unchanged; its deletes still come as `removed`.
 
 ## Capabilities

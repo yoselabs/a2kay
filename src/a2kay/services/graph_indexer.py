@@ -169,19 +169,28 @@ def _identity_keys(fm: dict[str, Any]) -> tuple[str | None, tuple[str, ...]]:
     return opt_str(fm.get("legal_name")), str_seq(fm.get("aliases"))
 
 
-def _prune_unwalked(store: GraphStore, walked: set[str]) -> None:
-    """Drop every file-backed node a whole-vault walk did not meet (a2kay-0xf).
+def _prune_unwalked(store: GraphStore, walked: set[str], schemas: Mapping[str, EntityType]) -> None:
+    """Drop every node a whole-vault walk shows is stale (a2kay-0xf).
 
-    Its file is gone, or now answers to another address. Without this a full reindex only
-    upserted, so a deleted entity kept its node, links to it kept resolving, and doctor
-    reported none of them broken. Before binding, so those links wait again. Derived
-    (inline-item) nodes have no path; their owner's walk re-derives them.
+    A file-backed node the walk did not meet: its file is gone, or now answers to another
+    address. A derived (inline-item) node whose owner is gone, or whose owner's kind no
+    longer declares inline items — the walk sweeps an owner's items only for a kind that
+    has them, so the items a kind stopped declaring (v2 dropped `statements`) were never
+    swept. Without this a full reindex only upserted: links to a deleted entity kept
+    resolving and doctor reported none of them broken. Runs before binding, so those
+    links wait again.
     """
     for node in store.all_nodes():
         if node.path and node.uri not in walked:
             store.delete_edges_from(node.uri)
             store.delete_derived_from(node.uri)
             store.delete_node(node.uri)
+        elif node.derived_from is not None and not node.path:
+            owner = store.get_node(node.derived_from)
+            schema = schemas.get(owner.type) if owner is not None else None
+            if owner is None or schema is None or not inline_fields(schema):
+                store.delete_edges_from(node.uri)
+                store.delete_node(node.uri)
 
 
 def index_vault(
@@ -309,7 +318,7 @@ def index_vault(
         discovered.append((uri, fields, entity.body, items, schema))
 
     if paths is None:
-        _prune_unwalked(store, walked)
+        _prune_unwalked(store, walked, schemas)
 
     edges_upserted = 0
     for uri, fm, body, items, schema in discovered:
