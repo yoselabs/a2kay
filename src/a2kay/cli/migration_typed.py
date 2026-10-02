@@ -97,7 +97,7 @@ P160 = Corpus(
             renames={"date_observed": "date"},
             links=_SUPERSEDE,
             inverse={"feeds": {"H": "evidence"}, "supersedes": {"S": "superseded_by"}},
-            recover={"superseded_by": ("supersed", frozenset({"S"}))},
+            recover={"superseded_by": ("superseded", frozenset({"S"}))},
         ),
         "hypothesis": KindMap(
             "claim",
