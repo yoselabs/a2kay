@@ -14,10 +14,14 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.owner import login_item as li
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 @dataclass
@@ -56,8 +60,8 @@ def test_label_is_instance_unique() -> None:
 def test_render_plist_declares_run_at_load_keepalive_and_the_vault_env(tmp_path: Path) -> None:
     doc = li.render_plist(
         label="dev.a2kay.menubar",
-        program_args=["/abs/uv", "run", "--project", "/checkout", "--extra", "desktop", "python", "-m", "a2kay.menubar.app"],
-        working_dir=Path("/checkout"),
+        program_args=li.program_arguments("/tools/a2kay/bin/python"),
+        working_dir=Path("/vault"),
         environment={"A2KAY_VAULT": "/vault"},
         log_path=tmp_path / "login-item.log",
     )
@@ -65,16 +69,55 @@ def test_render_plist_declares_run_at_load_keepalive_and_the_vault_env(tmp_path:
     assert parsed["Label"] == "dev.a2kay.menubar"
     assert parsed["RunAtLoad"] is True
     assert parsed["KeepAlive"] is True  # launchd keeps the SUPERVISOR alive; it keeps the serve child alive
-    assert parsed["ProgramArguments"][0] == "/abs/uv"  # absolute — launchd has a minimal PATH
-    assert parsed["ProgramArguments"][-3:] == ["python", "-m", "a2kay.menubar.app"]
+    assert parsed["ProgramArguments"] == ["/tools/a2kay/bin/python", "-m", "a2kay.menubar.app"]
     assert parsed["EnvironmentVariables"]["A2KAY_VAULT"] == "/vault"
-    assert parsed["WorkingDirectory"] == "/checkout"
+    assert parsed["WorkingDirectory"] == "/vault"
     assert parsed["StandardOutPath"].endswith("login-item.log")
 
 
-def test_program_arguments_match_the_app_launcher() -> None:
-    args = li.program_arguments(Path("/checkout"), uv="/abs/uv")
-    assert args == ["/abs/uv", "run", "--project", "/checkout", "--extra", "desktop", "python", "-m", "a2kay.menubar.app"]
+def test_the_login_item_runs_the_interpreter_a2kay_is_installed_in(tmp_path: Path) -> None:
+    """No checkout and no uv at login: a `uv tool install` has neither."""
+    plist = li.install(
+        vault_root=tmp_path / "vault",
+        agents_dir=tmp_path / "LaunchAgents",
+        run_launchctl=FakeLaunchctl(),
+        config_home=tmp_path / "config",
+    )
+    parsed = plistlib.loads(plist.read_bytes())
+    assert parsed["ProgramArguments"] == [sys.executable, "-m", "a2kay.menubar.app"]
+    assert Path(parsed["ProgramArguments"][0]).is_absolute()
+    assert parsed["WorkingDirectory"] == str(tmp_path / "vault")
+
+
+def _which(found: dict[str, str]) -> Callable[[str], str | None]:
+    return found.get
+
+
+def test_path_puts_the_git_lfs_folder_before_launchds_default() -> None:
+    which = _which({"git": "/usr/bin/git", "git-lfs": "/opt/homebrew/bin/git-lfs"})
+    assert li.launch_path(which) == "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+
+
+def test_path_is_launchds_default_when_nothing_is_found_elsewhere() -> None:
+    assert li.launch_path(_which({})) == "/usr/bin:/bin:/usr/sbin:/sbin"
+    assert li.launch_path(_which({"git": "/usr/bin/git"})) == "/usr/bin:/bin:/usr/sbin:/sbin"
+
+
+def test_path_names_each_folder_once() -> None:
+    which = _which({"git": "/opt/homebrew/bin/git", "git-lfs": "/opt/homebrew/bin/git-lfs"})
+    assert li.launch_path(which) == "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+
+
+def test_install_writes_the_path(tmp_path: Path) -> None:
+    plist = li.install(
+        vault_root=tmp_path / "vault",
+        agents_dir=tmp_path / "LaunchAgents",
+        run_launchctl=FakeLaunchctl(),
+        config_home=tmp_path / "config",
+        which=_which({"git-lfs": "/opt/homebrew/bin/git-lfs"}),
+    )
+    env = plistlib.loads(plist.read_bytes())["EnvironmentVariables"]
+    assert env["PATH"] == "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
 
 def test_install_status_uninstall_round_trip(tmp_path: Path) -> None:
@@ -83,10 +126,8 @@ def test_install_status_uninstall_round_trip(tmp_path: Path) -> None:
     plist = li.install(
         instance="default",
         vault_root=tmp_path / "vault",
-        project=tmp_path / "checkout",
         agents_dir=agents,
         run_launchctl=ctl,
-        uv="/abs/uv",
         config_home=tmp_path / "config",
     )
     assert plist.exists() and plist == agents / "dev.a2kay.menubar.plist"
@@ -125,10 +166,8 @@ def test_install_reports_a_refused_bootstrap(tmp_path: Path) -> None:
         li.install(
             instance="default",
             vault_root=tmp_path / "vault",
-            project=tmp_path / "checkout",
             agents_dir=agents,
             run_launchctl=ctl,
-            uv="/abs/uv",
             config_home=tmp_path / "config",
         )
     assert "5" in str(excinfo.value)

@@ -125,8 +125,9 @@ Two layers keep the owner up so many sessions never hit `-32000` for a dead daem
   a2kay owner-login-item uninstall                         # unloads + removes it
   ```
 
-  The plist runs the same `uv run … a2kay.menubar.app` the `.app` does, with `RunAtLoad` +
-  `KeepAlive`, pinned to `--vault`. `launchd → supervisor → serve child` — each layer keeps the
+  The plist runs `<python> -m a2kay.menubar.app` with the interpreter a2kay is installed in
+  (a `uv tool install` or a checkout's venv), with `RunAtLoad` + `KeepAlive`, pinned to
+  `--vault`, and a `PATH` that adds the folders holding `git` and `git-lfs` to launchd's default. `launchd → supervisor → serve child` — each layer keeps the
   next one alive.
 
 **Restart / no-restart matrix:**

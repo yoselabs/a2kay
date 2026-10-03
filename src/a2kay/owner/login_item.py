@@ -19,12 +19,13 @@ import os
 import plistlib
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
 # The LaunchAgent label for the default instance matches the .app bundle id in
 # packaging/macos/build_app.sh; other instances get a unique suffix so several can
@@ -59,23 +60,33 @@ def plist_label(instance: str = "default") -> str:
     return _BUNDLE_LABEL if instance == "default" else f"{_BUNDLE_LABEL}.{instance}"
 
 
-def default_project() -> Path:
-    """The a2kay checkout root (holds ``pyproject.toml``) — what ``uv run --project`` needs."""
-    return Path(__file__).resolve().parents[2]
+# launchd starts agents with this PATH and nothing else.
+_LAUNCHD_PATH = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
+# What the server shells out to by name: history commits with git, attachments go through git-lfs.
+_TOOLS = ("git", "git-lfs")
 
 
-def _resolve_uv(uv: str | None) -> str:
-    """An absolute ``uv`` path — launchd runs with a minimal PATH, so a bare name fails."""
-    resolved = uv or shutil.which("uv")
-    if resolved is None:
-        msg = "uv not found on PATH — install uv or pass --uv <path>"
-        raise RuntimeError(msg)
-    return resolved
+def program_arguments(python: str) -> list[str]:
+    """The menu-bar app under the interpreter a2kay is installed in — a ``uv tool``
+    environment or a checkout's venv alike, with nothing needed on PATH to start it."""
+    return [python, "-m", "a2kay.menubar.app"]
 
 
-def program_arguments(project: Path, *, uv: str) -> list[str]:
-    """Exactly what the ``.app`` launcher runs: the menu-bar app under ``uv run``."""
-    return [uv, "run", "--project", str(project), "--extra", "desktop", "python", "-m", "a2kay.menubar.app"]
+def launch_path(which: Callable[[str], str | None] = shutil.which) -> str:
+    """launchd's PATH with the folders holding git and git-lfs in front.
+
+    launchd hides Homebrew's ``/opt/homebrew/bin``, so a server started at login found no
+    git-lfs and refused binary attachments (``lfs_missing``) on a Mac that had it.
+    """
+    folders: list[str] = []
+    for tool in _TOOLS:
+        found = which(tool)
+        if found is None:
+            continue
+        folder = str(Path(found).parent)
+        if folder not in folders and folder not in _LAUNCHD_PATH:
+            folders.append(folder)
+    return ":".join([*folders, *_LAUNCHD_PATH])
 
 
 def render_plist(
@@ -115,15 +126,16 @@ def install(
     *,
     instance: str = "default",
     vault_root: Path,
-    project: Path | None = None,
     agents_dir: Path,
     run_launchctl: _Launchctl,
-    uv: str | None = None,
     config_home: Path | None = None,
+    python: str | None = None,
+    which: Callable[[str], str | None] = shutil.which,
 ) -> Path:
     """Write the login-item plist and load it into launchd; return the plist path.
 
-    The plist launches the same command the ``.app`` does, pinned to ``vault_root`` via
+    The plist runs the menu bar under ``python`` (default: the interpreter running this
+    install, which is the one a2kay is installed in), pinned to ``vault_root`` via
     ``A2KAY_VAULT`` so cwd never decides the vault. ``config_home`` (when given) is both
     propagated to the child and used to place the child's log under the instance's
     derived root — and keeps tests off the real config home.
@@ -133,14 +145,14 @@ def install(
     label = plist_label(instance)
     layout = VaultLayout.resolve(instance, vault_root, config_home)
     log_path = layout.derived_root / "login-item.log"
-    environment = {"A2KAY_VAULT": str(vault_root)}
+    environment = {"A2KAY_VAULT": str(vault_root), "PATH": launch_path(which)}
     if config_home is not None:
         environment["A2KAY_CONFIG_HOME"] = str(config_home)
 
     doc = render_plist(
         label=label,
-        program_args=program_arguments(project or default_project(), uv=_resolve_uv(uv)),
-        working_dir=project or default_project(),
+        program_args=program_arguments(python or sys.executable),
+        working_dir=vault_root,
         environment=environment,
         log_path=log_path,
     )
@@ -181,8 +193,8 @@ def status(*, instance: str = "default", agents_dir: Path, run_launchctl: _Launc
 __all__ = [
     "LoginItemError",
     "LoginItemStatus",
-    "default_project",
     "install",
+    "launch_path",
     "plist_label",
     "program_arguments",
     "render_plist",

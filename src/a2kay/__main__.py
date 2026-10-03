@@ -187,8 +187,8 @@ def _run_owner_login_item(argv: list[str]) -> None:
 
     GUI-free (no ``rumps``): it renders + loads a per-user LaunchAgent that launches the
     menu-bar supervisor at login with ``KeepAlive``, so a reboot/logout no longer leaves
-    every session hitting ``-32000`` for a missing daemon. The login item runs the same
-    ``uv run … a2kay.menubar.app`` command the ``.app`` does, pinned to ``--vault``.
+    every session hitting ``-32000`` for a missing daemon. The login item runs the menu bar
+    under the interpreter a2kay is installed in, pinned to ``--vault``.
     """
     from pathlib import Path  # noqa: PLC0415
 
@@ -198,7 +198,6 @@ def _run_owner_login_item(argv: list[str]) -> None:
     parser.add_argument("action", choices=["install", "uninstall", "status"])
     parser.add_argument("--instance", default="default")
     parser.add_argument("--vault", default=None, help="vault to serve (defaults to cwd)")
-    parser.add_argument("--uv", default=None, help="absolute uv path (defaults to `which uv`)")
     args, _ignored = parser.parse_known_args([tok for tok in argv if tok != "owner-login-item"])
 
     agents_dir = Path.home() / "Library" / "LaunchAgents"
@@ -208,7 +207,7 @@ def _run_owner_login_item(argv: list[str]) -> None:
 
     if args.action == "install":
         vault_root = Path(args.vault) if args.vault else Path.cwd()
-        path = li.install(instance=args.instance, vault_root=vault_root, agents_dir=agents_dir, run_launchctl=run, uv=args.uv)
+        path = li.install(instance=args.instance, vault_root=vault_root, agents_dir=agents_dir, run_launchctl=run)
         print(f"a2kay: login item installed and loaded → {path}")
     elif args.action == "uninstall":
         removed = li.uninstall(instance=args.instance, agents_dir=agents_dir, run_launchctl=run)
