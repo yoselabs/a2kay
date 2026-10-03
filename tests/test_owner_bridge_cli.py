@@ -55,3 +55,17 @@ def test_owner_login_item_status_reads_the_users_launchagents(
     out = capsys.readouterr().out
     assert out.startswith("a2kay: login item dev.a2kay.menubar:")
     assert "installed=False" in out  # no plist under the throwaway HOME
+
+
+def test_owner_login_item_install_passes_the_inbox_folder(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from a2kay.owner import login_item as li  # noqa: PLC0415
+
+    seen: dict[str, object] = {}
+
+    def fake_install(**kwargs: object) -> Path:
+        seen.update(kwargs)
+        return tmp_path / "x.plist"
+
+    monkeypatch.setattr(li, "install", fake_install)  # the real one would load a launchd job
+    _run_owner_login_item(["owner-login-item", "install", "--vault", str(tmp_path / "v"), "--inbox", str(tmp_path / "in")])
+    assert seen["inbox_dir"] == tmp_path / "in"

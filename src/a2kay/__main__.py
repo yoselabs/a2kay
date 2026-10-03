@@ -198,6 +198,7 @@ def _run_owner_login_item(argv: list[str]) -> None:
     parser.add_argument("action", choices=["install", "uninstall", "status"])
     parser.add_argument("--instance", default="default")
     parser.add_argument("--vault", default=None, help="vault to serve (defaults to cwd)")
+    parser.add_argument("--inbox", default=None, help="folder the adopt-inbox sweep copies into the vault (off when absent)")
     args, _ignored = parser.parse_known_args([tok for tok in argv if tok != "owner-login-item"])
 
     agents_dir = Path.home() / "Library" / "LaunchAgents"
@@ -207,7 +208,8 @@ def _run_owner_login_item(argv: list[str]) -> None:
 
     if args.action == "install":
         vault_root = Path(args.vault) if args.vault else Path.cwd()
-        path = li.install(instance=args.instance, vault_root=vault_root, agents_dir=agents_dir, run_launchctl=run)
+        inbox_dir = Path(args.inbox).expanduser() if args.inbox else None
+        path = li.install(instance=args.instance, vault_root=vault_root, agents_dir=agents_dir, run_launchctl=run, inbox_dir=inbox_dir)
         print(f"a2kay: login item installed and loaded → {path}")
     elif args.action == "uninstall":
         removed = li.uninstall(instance=args.instance, agents_dir=agents_dir, run_launchctl=run)

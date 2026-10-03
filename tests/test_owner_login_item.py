@@ -190,3 +190,25 @@ def test_module_imports_without_the_desktop_extra() -> None:
         "assert 'a2kay.menubar.app' not in sys.modules\n"
     )
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_install_with_an_inbox_folder_carries_it(tmp_path: Path) -> None:
+    plist = li.install(
+        vault_root=tmp_path / "vault",
+        agents_dir=tmp_path / "LaunchAgents",
+        run_launchctl=FakeLaunchctl(),
+        config_home=tmp_path / "config",
+        inbox_dir=tmp_path / "Drop" / "Inbox",
+    )
+    env = plistlib.loads(plist.read_bytes())["EnvironmentVariables"]
+    assert env["A2KAY_INBOX_DIR"] == str((tmp_path / "Drop" / "Inbox").absolute())
+
+
+def test_install_without_an_inbox_folder_carries_none(tmp_path: Path) -> None:
+    plist = li.install(
+        vault_root=tmp_path / "vault",
+        agents_dir=tmp_path / "LaunchAgents",
+        run_launchctl=FakeLaunchctl(),
+        config_home=tmp_path / "config",
+    )
+    assert "A2KAY_INBOX_DIR" not in plistlib.loads(plist.read_bytes())["EnvironmentVariables"]

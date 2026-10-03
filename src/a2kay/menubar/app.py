@@ -12,6 +12,7 @@ Run it with ``python -m a2kay.menubar.app`` (or the packaged `.app`, Task 4).
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -34,6 +35,12 @@ def _launchagents_dir() -> Path:
 
 def _launchctl(cmd: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(cmd, capture_output=True, text=True, check=False)
+
+
+def _inbox_dir() -> Path | None:
+    """The inbox folder this process runs with, so toggling start-at-login keeps it."""
+    folder = os.environ.get("A2KAY_INBOX_DIR")
+    return Path(folder) if folder else None
 
 
 class MenuBarApp(rumps.App):
@@ -121,6 +128,7 @@ class MenuBarApp(rumps.App):
                     vault_root=self._daemon.vault_root or Path.cwd(),
                     agents_dir=_launchagents_dir(),
                     run_launchctl=_launchctl,
+                    inbox_dir=_inbox_dir(),
                 )
             except owner_login_item.LoginItemError as exc:
                 # launchd refused. Say so — the menu item would otherwise flip back to

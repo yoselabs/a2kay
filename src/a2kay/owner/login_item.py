@@ -131,12 +131,15 @@ def install(
     config_home: Path | None = None,
     python: str | None = None,
     which: Callable[[str], str | None] = shutil.which,
+    inbox_dir: Path | None = None,
 ) -> Path:
     """Write the login-item plist and load it into launchd; return the plist path.
 
     The plist runs the menu bar under ``python`` (default: the interpreter running this
     install, which is the one a2kay is installed in), pinned to ``vault_root`` via
-    ``A2KAY_VAULT`` so cwd never decides the vault. ``config_home`` (when given) is both
+    ``A2KAY_VAULT`` so cwd never decides the vault. ``inbox_dir`` becomes
+    ``A2KAY_INBOX_DIR``, the folder the adopt-inbox sweep copies into the vault; without
+    it the inbox stays off. ``config_home`` (when given) is both
     propagated to the child and used to place the child's log under the instance's
     derived root — and keeps tests off the real config home.
     """
@@ -146,6 +149,8 @@ def install(
     layout = VaultLayout.resolve(instance, vault_root, config_home)
     log_path = layout.derived_root / "login-item.log"
     environment = {"A2KAY_VAULT": str(vault_root), "PATH": launch_path(which)}
+    if inbox_dir is not None:
+        environment["A2KAY_INBOX_DIR"] = str(inbox_dir.absolute())
     if config_home is not None:
         environment["A2KAY_CONFIG_HOME"] = str(config_home)
 
