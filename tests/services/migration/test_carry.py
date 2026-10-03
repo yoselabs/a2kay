@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from a2kay.app import build_components, init_vault
 from a2kay.cli.migrate import main
-from a2kay.services.migration.carry import merge
+from a2kay.cli.migration_carry import merge
 
 if TYPE_CHECKING:
     from pathlib import Path

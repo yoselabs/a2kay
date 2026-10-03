@@ -12,12 +12,13 @@ from fnmatch import fnmatch
 from typing import TYPE_CHECKING
 
 from a2kay.app import build_components
+from a2kay.cli import migration_carry as carry
 from a2kay.cli.migration_prep import _Links, prep
 from a2kay.cli.migration_typed import P126, P160, prep_typed
 from a2kay.core import uri
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError
 from a2kay.services.files.walk import iter_entities
-from a2kay.services.migration import carry, delta, link_sources
+from a2kay.services.migration import delta, link_sources
 from a2kay.services.migration.manifest import Manifest
 from a2kay.services.migration.provenance import build_index
 from a2kay.services.migration.source_scope import SourceScope
