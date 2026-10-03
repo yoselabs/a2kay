@@ -65,6 +65,9 @@ class CarryPlan:
     #: K changed it, and the vault keeps no version to merge from: written by the writer
     #: after the baseline — re-prep it instead.
     no_base: list[str] = field(default_factory=list)
+    #: The version the vault took in is not in the source repo's git (carried from an
+    #: uncommitted file, edited again since): K's sections the body lacks were appended.
+    appended: list[str] = field(default_factory=list)
 
 
 def plan(
@@ -72,7 +75,7 @@ def plan(
     held: Iterable[Held],
     *,
     baseline: Mapping[str, str],
-    read_blob: Callable[[str], bytes],
+    read_blob: Callable[[str], bytes | None],
     translate: Callable[[str], str],
     written: Callable[[str, str], str | None] = lambda _source, _digest: None,
 ) -> CarryPlan:
@@ -99,8 +102,15 @@ def plan(
         if not base_id:
             out.no_base.append(item.source)
             continue
-        base_fields, base_body = _split(read_blob(base_id).decode("utf-8", errors="replace"))
+        base = read_blob(base_id)
         now_fields, now_body = _split(current.decode("utf-8", errors="replace"))
+        if base is None:
+            missing = _missing_sections(item.body, translate(now_body).strip("\n"))
+            body = f"{item.body.rstrip()}\n\n{missing}\n" if missing else item.body
+            out.appended.append(item.source)
+            out.carries.append(Carry(item.source, item.uri, body, digest, current_id, changed=bool(missing), readme=item.readme))
+            continue
+        base_fields, base_body = _split(base.decode("utf-8", errors="replace"))
         if base_fields != now_fields:
             out.fields_changed.append(item.source)
         merged, conflicts = merge(item.body, translate(base_body), translate(now_body))
@@ -292,11 +302,12 @@ def _beside(ours: str, base: str, theirs: str) -> str | None:
     return None
 
 
-def git_blob_reader(root: Path) -> Callable[[str], bytes]:
-    """Read a blob of the source repo by id."""
+def git_blob_reader(root: Path) -> Callable[[str], bytes | None]:
+    """Read a blob of the source repo by id; ``None`` when git does not store it."""
 
-    def read(blob: str) -> bytes:
-        return subprocess.run(["git", "-C", str(root), "cat-file", "blob", blob], check=True, capture_output=True).stdout
+    def read(blob: str) -> bytes | None:
+        done = subprocess.run(["git", "-C", str(root), "cat-file", "blob", blob], check=False, capture_output=True)
+        return done.stdout if done.returncode == 0 else None
 
     return read
 

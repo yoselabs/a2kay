@@ -168,3 +168,27 @@ def test_a_file_written_after_the_baseline_merges_from_the_version_the_writer_to
     assert "Related: alpha." in later and "Second." in later
     report = (tmp_path / "r.md").read_text(encoding="utf-8")
     assert "016-later" not in report.split("## No version to merge from")[1].split("##")[0]
+
+
+def test_a_base_version_git_does_not_store_appends_what_the_vault_lacks(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    # A carry from an uncommitted K file stamps a blob git never stored; K moves on again.
+    argv = _setup(tmp_path)
+    c = build_components("default", vault_root=tmp_path / "v", config_root=tmp_path / "c")
+
+    async def stamp() -> None:
+        cur = await c.entity_router.read(type_="research", id_="beta")
+        extra = {**cur.frontmatter["extra"], "k_blob": "0" * 40, "source_hash": "1" * 64}
+        await c.entity_router.update(type_="research", id_="beta", version=cur.version, frontmatter={"extra": extra})
+
+    asyncio.run(stamp())
+    c.close()
+    k = tmp_path / "k" / "Researches/013-beta/notes.md"
+    k.write_text(
+        k.read_text(encoding="utf-8") + "\n## Later\n\nA section K added after the carry, long enough to count.\n", encoding="utf-8"
+    )
+    assert main([*argv, "--apply"]) == 0
+    beta = _body(tmp_path, "beta")
+    assert "Two (as the vault says)." in beta
+    assert "A section K added after the carry" in beta
+    report = (tmp_path / "r.md").read_text(encoding="utf-8")
+    assert "- Researches/013-beta/notes.md" in report.split("## Appended: K's version not in git")[1].split("##")[0]

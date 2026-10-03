@@ -273,6 +273,7 @@ def carry_edits_command(
         ]
         lines += ["", f"## Fields changed in K, not applied ({len(found.fields_changed)})", "", *(f"- {s}" for s in found.fields_changed)]
         lines += ["", f"## No version to merge from: re-prep ({len(found.no_base)})", "", *(f"- {s}" for s in found.no_base)]
+        lines += ["", f"## Appended: K's version not in git ({len(found.appended)})", "", *(f"- {s}" for s in found.appended)]
         lines += ["", f"## Held by several entities: merge by hand ({len(fanned)})", "", *(f"- {s}" for s in fanned)]
         lines += ["", f"## Edited, no entity names it ({len(unnamed)})", "", *(f"- {s}" for s in unnamed)]
         _write(report, lines)
