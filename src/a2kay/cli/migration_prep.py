@@ -179,7 +179,12 @@ def _readme(folder: str, scope: SourceScope) -> str | None:
     return next((f"{folder}/{p.name}" for p in sorted(directory.iterdir()) if p.name.lower() == "readme.md"), None)
 
 
-def _folder_place(parts: list[str], scope: SourceScope, kind: str) -> _Place | None:
+#: What prep takes as a document by default; plain text and subtitles only when asked.
+_DOCUMENTS = (".md", ".pdf")
+_TEXT_DOCUMENTS = (*_DOCUMENTS, ".txt", ".vtt")
+
+
+def _folder_place(parts: list[str], scope: SourceScope, kind: str, documents: tuple[str, ...] = _DOCUMENTS) -> _Place | None:
     """A file in a research or project folder: its readme (the folder's entity), a
     research's claim ledger, or one of its documents."""
     folder = "/".join(parts[:2])
@@ -191,7 +196,7 @@ def _folder_place(parts: list[str], scope: SourceScope, kind: str) -> _Place | N
         return None
     if len(parts) == 3 and parts[2] == "claims.yaml" and kind == "research":
         return _Place("claim", parent_source=parent)
-    if not parts[-1].lower().endswith((".md", ".pdf")):
+    if not parts[-1].lower().endswith(documents):
         return None
     # Folder first, so two `analysis.md` of two researches differ; cut short enough
     # that the file's own part survives the 48-character slug.
@@ -205,7 +210,7 @@ def _folder_place(parts: list[str], scope: SourceScope, kind: str) -> _Place | N
 _NOT_KNOWLEDGE = frozenset({"claude.md", "_index.md"})
 
 
-def _held_place(rel: str, held: Collection[str]) -> tuple[bool, _Place | None]:
+def _held_place(rel: str, held: Collection[str], documents: tuple[str, ...] = _DOCUMENTS) -> tuple[bool, _Place | None]:
     """``(under a held folder, place)``. A file under a folder the vault already holds is an
     artifact of that folder's entity — its claim ledger, that entity's claims — but not its
     readme, which that entity was made from (carry-edits merges it), nor its agent config or
@@ -218,7 +223,7 @@ def _held_place(rel: str, held: Collection[str]) -> tuple[bool, _Place | None]:
     inner = rel[len(folder) + 1 :]
     if inner == "claims.yaml":
         return True, _Place("claim", parent_source=folder)
-    if (inner.lower() == "readme.md") or inner.lower() in _NOT_KNOWLEDGE or not name.endswith((".md", ".pdf")):
+    if (inner.lower() == "readme.md") or inner.lower() in _NOT_KNOWLEDGE or not name.endswith(documents):
         return True, None
     bare_folder = _PREFIX.sub("", folder.rsplit("/", 1)[-1])
     stem = inner.rsplit(".", 1)[0]
@@ -227,11 +232,11 @@ def _held_place(rel: str, held: Collection[str]) -> tuple[bool, _Place | None]:
     return True, _Place("artifact", parent_source=folder, slug=f"{slugify(bare_folder, max_length=16)}-{slugify(stem, max_length=31)}")
 
 
-def _place(rel: str, scope: SourceScope) -> _Place | None:
+def _place(rel: str, scope: SourceScope, documents: tuple[str, ...] = _DOCUMENTS) -> _Place | None:
     """The default kind, parent and slug for a source path, or ``None`` when there is none."""
     parts = rel.split("/")
     if parts[0] in _FOLDER_KINDS and len(parts) >= 3:
-        return _folder_place(parts, scope, _FOLDER_KINDS[parts[0]])
+        return _folder_place(parts, scope, _FOLDER_KINDS[parts[0]], documents)
     kind = {"Inbox": "capture", "Calls": "call", "Journals": "journal", "Notes": "artifact", "Processes": "artifact"}.get(parts[0])
     if kind is None or not rel.lower().endswith(".md"):
         return None
@@ -608,6 +613,7 @@ def prep(
     taken: Mapping[str, set[str]] | None = None,
     source_links: Mapping[str, str] | None = None,
     held: Collection[str] = (),
+    text_documents: bool = False,
 ) -> PrepReport:
     """Write one manifest entry per mappable path in ``rels``; report the rest.
 
@@ -616,6 +622,8 @@ def prep(
     ``analysis-2`` here rather than a refused create mid-run. ``source_links`` maps a
     linked source path to its entity's ``type/id``, for rewriting body links. ``held``
     names the folders the vault already holds: a file under one is that entity's artifact.
+    ``text_documents`` also takes ``.txt`` and ``.vtt`` files as documents — for a chosen
+    list: most such files in a project are data (URL lists, logs), not writing.
     """
     report = PrepReport()
     used = {kind: set(ids) for kind, ids in (taken or {}).items()}
@@ -624,9 +632,10 @@ def prep(
     header = manifest.read_header() or ManifestHeader()
     manifest.write_header(header.model_copy(update={"source_root": str(scope.root)}))
     for rel in sorted(selected):
-        under_held, place = _held_place(rel, held)
+        documents = _TEXT_DOCUMENTS if text_documents else _DOCUMENTS
+        under_held, place = _held_place(rel, held, documents)
         if not under_held:
-            place = _place(rel, scope)
+            place = _place(rel, scope, documents)
         if place is None or place.kind not in schemas:
             report.unmapped.append(rel)
             continue

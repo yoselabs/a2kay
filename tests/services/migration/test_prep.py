@@ -493,3 +493,20 @@ def test_a_value_whose_rule_the_source_cannot_meet_is_kept_aside(tmp_path: Path)
     wbs = _by_source(manifest)["Projects/900-acme/wbs.md"]
     assert "status" not in wbs.frontmatter
     assert wbs.frontmatter["extra"]["k_frontmatter"]["status"] == "superseded"
+
+
+def test_plain_text_and_subtitles_are_documents_only_when_asked(tmp_path: Path) -> None:
+    c, scope = _setup(tmp_path)
+    rels = ["Projects/900-acme/chat history.txt", "Projects/900-acme/talk.vtt"]
+    _put(scope.root, rels[0], "Robin: ship it\nSam: agreed\n")
+    _put(scope.root, rels[1], "WEBVTT\n\n00:00.000 --> 00:02.000\nHello from Acme.\n")
+    held = {"Projects/900-acme"}
+    report = prep(scope, rels, c.ontology.schemas, Manifest(tmp_path / "plain"), held=held)
+    assert sorted(report.unmapped) == sorted(rels)
+    manifest = Manifest(tmp_path / "text")
+    prep(scope, rels, c.ontology.schemas, manifest, held=held, text_documents=True)
+    e = _by_source(manifest)
+    chat = e["Projects/900-acme/chat history.txt"]
+    assert (chat.target_kind, chat.frontmatter["slug"]) == ("artifact", "acme-chat-history")
+    assert "Robin: ship it" in chat.clean_body
+    assert "Hello from Acme." in e["Projects/900-acme/talk.vtt"].clean_body
