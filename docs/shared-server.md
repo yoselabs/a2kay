@@ -127,7 +127,7 @@ Two layers keep the owner up so many sessions never hit `-32000` for a dead daem
 
   The plist runs `<python> -m a2kay.menubar.app` with the interpreter a2kay is installed in
   (a `uv tool install` or a checkout's venv), with `RunAtLoad` + `KeepAlive`, pinned to
-  `--vault`, and a `PATH` that adds the folders holding `git` and `git-lfs` to launchd's default. `launchd → supervisor → serve child` — each layer keeps the
+  `--vault`, and a `PATH` that adds the folders holding `git`, `git-lfs` and `claude` to launchd's default. `launchd → supervisor → serve child` — each layer keeps the
   next one alive.
 
 **Restart / no-restart matrix:**

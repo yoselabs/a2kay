@@ -7,6 +7,9 @@ plist, which the next install overwrites.
 
 ## What Changes
 
+- The login item's `PATH` also adds the folder holding `claude`: launchd's `PATH` hid
+  `~/.local/bin`, so profile-regen and intro-regen failed with `NoProviderError` on every run.
+
 - `a2kay owner-login-item install --inbox <folder>` writes `A2KAY_INBOX_DIR` into the plist;
   without `--inbox` the plist carries none and the inbox stays off, as today.
 - The menu bar's "Start at login" keeps the inbox folder the server already runs with.
@@ -16,7 +19,7 @@ plist, which the next install overwrites.
 ### New Capabilities
 
 ### Modified Capabilities
-- `owner-login-item`: the install verb takes an optional inbox folder.
+- `owner-login-item`: the install verb takes an optional inbox folder; `PATH` adds `claude`'s folder.
 
 ## Impact
 

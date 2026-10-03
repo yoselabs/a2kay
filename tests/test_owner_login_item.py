@@ -212,3 +212,9 @@ def test_install_without_an_inbox_folder_carries_none(tmp_path: Path) -> None:
         config_home=tmp_path / "config",
     )
     assert "A2KAY_INBOX_DIR" not in plistlib.loads(plist.read_bytes())["EnvironmentVariables"]
+
+
+def test_path_includes_the_folder_holding_claude() -> None:
+    """The LLM jobs shell out to `claude`; launchd's PATH hid ~/.local/bin (NoProviderError)."""
+    which = _which({"git": "/usr/bin/git", "claude": "/Users/u/.local/bin/claude"})
+    assert li.launch_path(which) == "/Users/u/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"

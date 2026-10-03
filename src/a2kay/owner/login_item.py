@@ -62,8 +62,9 @@ def plist_label(instance: str = "default") -> str:
 
 # launchd starts agents with this PATH and nothing else.
 _LAUNCHD_PATH = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
-# What the server shells out to by name: history commits with git, attachments go through git-lfs.
-_TOOLS = ("git", "git-lfs")
+# What the server shells out to by name: history commits with git, attachments go through
+# git-lfs, the LLM jobs run claude.
+_TOOLS = ("git", "git-lfs", "claude")
 
 
 def program_arguments(python: str) -> list[str]:
@@ -73,10 +74,11 @@ def program_arguments(python: str) -> list[str]:
 
 
 def launch_path(which: Callable[[str], str | None] = shutil.which) -> str:
-    """launchd's PATH with the folders holding git and git-lfs in front.
+    """launchd's PATH with the folders holding git, git-lfs and claude in front.
 
-    launchd hides Homebrew's ``/opt/homebrew/bin``, so a server started at login found no
-    git-lfs and refused binary attachments (``lfs_missing``) on a Mac that had it.
+    launchd hides Homebrew's ``/opt/homebrew/bin`` and ``~/.local/bin``, so a server started
+    at login found no git-lfs and refused binary attachments (``lfs_missing``), and its LLM
+    jobs found no claude (``NoProviderError``), on a Mac that had both.
     """
     folders: list[str] = []
     for tool in _TOOLS:
