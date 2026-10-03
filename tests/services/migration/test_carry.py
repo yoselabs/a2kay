@@ -47,8 +47,9 @@ def _setup(tmp_path: Path) -> list[str]:
         await c.entity_router.create(type_="research", slug="alpha", frontmatter=held("Researches/012-alpha/notes.md"), body=alpha_body)
         beta_body = "# Notes\n\nOne.\n\nTwo (as the vault says).\n\nThree.\n"
         await c.entity_router.create(type_="research", slug="beta", frontmatter=held("Researches/013-beta/notes.md"), body=beta_body)
-        # Made from its readme, word for word: the readme's edit merges into it.
-        await c.entity_router.create(type_="research", slug="gamma", frontmatter=held("Researches/014-gamma"), body="# Gamma\n")
+        # Made from its readme, word for word plus a Related line: the readme's edit merges into it.
+        gamma_body = "Related: x.\n\n# Gamma\n"
+        await c.entity_router.create(type_="research", slug="gamma", frontmatter=held("Researches/014-gamma"), body=gamma_body)
         await c.entity_router.create(type_="research", slug="delta-1", frontmatter=held("Researches/015-delta/rows.md"), body="Row 1.\n")
         await c.entity_router.create(type_="research", slug="delta-2", frontmatter=held("Researches/015-delta/rows.md"), body="Row 2.\n")
 
@@ -62,7 +63,7 @@ def _setup(tmp_path: Path) -> list[str]:
     )
     (k / "Researches/013-beta/notes.md").write_text(_BASE.replace("Two.", "Two (as K says)."), encoding="utf-8")
     (k / "Researches/014-gamma/extra.md").write_text("Extra, edited.\n", encoding="utf-8")
-    (k / "Researches/014-gamma/readme.md").write_text("# Gamma\n\nMore.\n", encoding="utf-8")
+    (k / "Researches/014-gamma/readme.md").write_text("> Note.\n\n# Gamma\n\nMore.\n", encoding="utf-8")
     (k / "Researches/015-delta/rows.md").write_text("Rows, edited.\n", encoding="utf-8")
     argv = ["carry-edits", "--vault", str(tmp_path / "v"), "--config", str(tmp_path / "c"), "--source", str(k)]
     return [*argv, "--baseline", "HEAD", "--report", str(tmp_path / "r.md")]
@@ -120,11 +121,13 @@ def test_fan_outs_and_unnamed_files_are_listed(tmp_path: Path) -> None:
 def test_a_second_run_carries_nothing(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     argv = _setup(tmp_path)
     assert main([*argv, "--apply"]) == 0
-    after = _body(tmp_path, "alpha")
+    after = {slug: _body(tmp_path, slug) for slug in ("alpha", "gamma")}
+    assert after["gamma"].count("> Note.") == 1
     capsys.readouterr()
     assert main([*argv, "--apply"]) == 0
     assert "carried 0" in capsys.readouterr().out
-    assert _body(tmp_path, "alpha") == after
+    # Gamma has no stamp, so its base stays the baseline: what it already took is not added twice.
+    assert {slug: _body(tmp_path, slug) for slug in ("alpha", "gamma")} == after
 
 
 def test_merge_keeps_an_insertion_beside_a_region_the_other_side_rewrote() -> None:

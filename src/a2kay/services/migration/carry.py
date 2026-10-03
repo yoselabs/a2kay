@@ -184,14 +184,18 @@ def _insertions_kept(text: str) -> tuple[str, int]:
 def _beside(ours: str, base: str, theirs: str) -> str | None:
     """A hunk one side only added to — beside the base left as it was — keeps both sides'
     work: the other side's version of the base, with that addition where it was made.
-    Both sides adding with no base between them: the vault's text first."""
+    Both sides adding with no base between them: the vault's text first. An addition the
+    other side already holds is not added again — a readme carried into its folder's entity
+    keeps the baseline as its base, so a re-run meets its own earlier carry."""
     if not base.strip():
-        return ours + theirs
+        return ours if theirs.strip() in ours else ours + theirs
     for added, rewrote in ((theirs, ours), (ours, theirs)):
         if added.endswith(base):
-            return added[: len(added) - len(base)] + rewrote
+            addition = added[: len(added) - len(base)]
+            return rewrote if addition.strip() in rewrote else addition + rewrote
         if added.startswith(base):
-            return rewrote + added[len(base) :]
+            addition = added[len(base) :]
+            return rewrote if addition.strip() in rewrote else rewrote + addition
     return None
 
 
