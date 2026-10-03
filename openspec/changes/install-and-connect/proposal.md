@@ -126,6 +126,16 @@ connect, and be done.
   `test_menubar_state_view.py` and `test_menubar_worker.py`; rumps itself is not tested.
 - First-run setup is tested through its non-UI core (folder → init or open → login item on), with
   prior art in `test_init_only.py`, `test_owner_login_item.py`.
+- **Acceptance is the user's experience, end to end, on a clean Mac.** A fresh macOS VM (Tart, on
+  Apple Silicon; tool choice untested) with Claude Code and Claude Desktop installed and no a2kay
+  trace. The run: open the DMG, drag the app, first launch, choose an empty folder, click
+  `Connect ▸ Claude Code`, then `claude -p` in a new folder calls an a2kay tool and gets an answer;
+  click `Connect ▸ Claude Desktop`, accept Desktop's install dialog, the bundle shows as enabled.
+  Clicks go through macOS accessibility (System Events) from a script, so the run repeats per
+  release. It is slow and lives outside `make check`, as a release gate.
+- **The owner walks the same run by hand** in that VM before the change is archived, following a
+  written checklist of what he should see at each step; anything that needed a terminal, a
+  config file or a second try is a defect.
 
 ## Out of Scope
 
