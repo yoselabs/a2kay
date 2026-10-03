@@ -34,9 +34,9 @@ class Held:
     uri: str
     body: str
     extra: Mapping[str, object]
-    #: The entity names this file, so its stamps can say which version it holds. ``False``
-    #: for a folder's entity carrying the folder's readme: the merge base stays the baseline.
-    stamp: bool = True
+    #: A folder's entity carrying the folder's readme: its stamp is ``k_readme_blob`` (the
+    #: entity names the folder, so ``source_hash`` and ``k_blob`` are not the readme's).
+    readme: bool = False
 
 
 @dataclass(frozen=True)
@@ -49,7 +49,7 @@ class Carry:
     source_hash: str
     blob: str
     changed: bool
-    stamp: bool = True
+    readme: bool = False
 
 
 @dataclass
@@ -105,8 +105,7 @@ def plan(
             out.conflicts[item.source] = conflicts
             continue
         changed = merged != _ended(item.body)
-        if changed or item.stamp:
-            out.carries.append(Carry(item.source, item.uri, merged, digest, current_id, changed=changed, stamp=item.stamp))
+        out.carries.append(Carry(item.source, item.uri, merged, digest, current_id, changed=changed, readme=item.readme))
     return out
 
 

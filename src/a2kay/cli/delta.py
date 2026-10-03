@@ -224,13 +224,13 @@ def carry_edits_command(
 
         async def held() -> list[carry.Held]:
             out: list[carry.Held] = []
-            pairs = [(src, uris[0], True) for src, uris in index.items() if len(uris) == 1]
-            pairs += [(rel, index[folder][0], False) for rel, folder in readmes.items()]
-            for src, entity_uri, stamp in pairs:
+            pairs = [(src, uris[0], False) for src, uris in index.items() if len(uris) == 1]
+            pairs += [(rel, index[folder][0], True) for rel, folder in readmes.items()]
+            for src, entity_uri, readme in pairs:
                 if ref := uri.parse(entity_uri):
                     current = await components.entity_router.read(type_=ref.type, id_=ref.id)
                     extra = current.frontmatter.get("extra")
-                    out.append(carry.Held(src, entity_uri, current.body, extra if isinstance(extra, dict) and stamp else {}, stamp=stamp))
+                    out.append(carry.Held(src, entity_uri, current.body, _held_extra(extra, readme=readme), readme=readme))
             return out
 
         found = carry.plan(
@@ -267,6 +267,15 @@ def carry_edits_command(
     return 0
 
 
+def _held_extra(extra: object, *, readme: bool) -> dict[str, object]:
+    """The stamps the merge reads. A folder's entity holding its readme: the readme's
+    ``k_readme_blob`` stands as its ``k_blob``; its own ``source_hash`` is not the readme's."""
+    stamps = extra if isinstance(extra, dict) else {}
+    if not readme:
+        return stamps
+    return {"k_blob": stamps["k_readme_blob"]} if stamps.get("k_readme_blob") else {}
+
+
 async def _apply_carries(components: Components, carries: list[carry.Carry]) -> None:
     """One commit: each merged body, and the stamps naming the K version it now holds (D3)."""
     async with components.write_scope.batch("migration: carry K edits", principal="cli"):
@@ -275,8 +284,9 @@ async def _apply_carries(components: Components, carries: list[carry.Carry]) -> 
             assert ref is not None  # noqa: S101 — every uri came from the index
             current = await components.entity_router.read(type_=ref.type, id_=ref.id)
             extra = current.frontmatter.get("extra")
-            stamps = {**(extra if isinstance(extra, dict) else {}), "source_hash": item.source_hash, "k_blob": item.blob}
-            frontmatter = {"extra": stamps} if item.stamp else None
+            ours = extra if isinstance(extra, dict) else {}
+            stamps = {**ours, "k_readme_blob": item.blob} if item.readme else {**ours, "source_hash": item.source_hash, "k_blob": item.blob}
+            frontmatter = {"extra": stamps}
             body = item.body if item.changed else None
             await components.entity_router.update(type_=ref.type, id_=ref.id, version=current.version, frontmatter=frontmatter, body=body)
 

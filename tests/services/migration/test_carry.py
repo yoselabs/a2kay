@@ -87,8 +87,8 @@ def test_a_k_edit_is_merged_into_the_vault_body(tmp_path: Path, capsys: pytest.C
     assert "carried 2, 1 conflict" in capsys.readouterr().out
     gamma = _body(tmp_path, "gamma")
     assert "More." in gamma
-    # The entity names the folder, not the readme: no stamp says which readme it holds.
-    assert "k_blob" not in gamma
+    # The entity names the folder: its stamp says which readme version it holds.
+    assert "k_blob:" not in gamma and "k_readme_blob:" in gamma
     alpha = _body(tmp_path, "alpha")
     assert "Related: earlier work." in alpha
     assert "Four, see `[[../099-nowhere/readme.md]]`." in alpha
@@ -126,7 +126,7 @@ def test_a_second_run_carries_nothing(tmp_path: Path, capsys: pytest.CaptureFixt
     capsys.readouterr()
     assert main([*argv, "--apply"]) == 0
     assert "carried 0" in capsys.readouterr().out
-    # Gamma has no stamp, so its base stays the baseline: what it already took is not added twice.
+    # What gamma already took is not added twice.
     assert {slug: _body(tmp_path, slug) for slug in ("alpha", "gamma")} == after
 
 
