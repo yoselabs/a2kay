@@ -235,7 +235,15 @@ def _place(rel: str, scope: SourceScope) -> _Place | None:
         if _DATE_ID.match(stem):
             return _Place(kind, id_=stem)
         return _Place(kind, id_=slugify(stem), needs_date=True)
+    if stem.lower() in _NOT_DOCUMENTS:
+        return None
+    if stem.lower() == "readme" and len(parts) > 2:
+        stem = parts[-2]  # a folder's readme is the folder's document: name it so
     return _Place(kind, slug=slugify(_PREFIX.sub("", stem)))
+
+
+#: A derived index and a fill-in template beside documents: not documents themselves.
+_NOT_DOCUMENTS = frozenset({"_index", "_template"})
 
 
 def _named_by_slug(schema: EntityType) -> bool:

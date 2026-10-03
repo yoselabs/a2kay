@@ -388,3 +388,16 @@ def test_a_file_under_a_held_folder_is_an_artifact_of_that_folder(tmp_path: Path
     # config and derived indexes stay in the source.
     assert {"Projects/900-acme/README.md", "Projects/900-acme/CLAUDE.md", "Projects/900-acme/_index.md"} <= set(report.unmapped)
     assert validate(manifest.dir, known_kinds=set(c.ontology.names()), known_sources=held) == []
+
+
+def test_a_process_readme_is_named_by_its_folder_and_index_and_template_stay(tmp_path: Path) -> None:
+    c, scope = _setup(tmp_path)
+    _put(scope.root, "Processes/061-naming-methodology/README.md", "# Naming\n\nHow we name.\n")
+    _put(scope.root, "Notes/lessons/_index.md", "# Index\n")
+    _put(scope.root, "Notes/lessons/_template.md", "# Template\n")
+    rels = ["Processes/061-naming-methodology/README.md", "Notes/lessons/_index.md", "Notes/lessons/_template.md"]
+    manifest = Manifest(tmp_path / "man")
+    report = prep(scope, rels, c.ontology.schemas, manifest)
+    e = _by_source(manifest)
+    assert e["Processes/061-naming-methodology/README.md"].frontmatter["slug"] == "naming-methodology"
+    assert {"Notes/lessons/_index.md", "Notes/lessons/_template.md"} <= set(report.unmapped)
