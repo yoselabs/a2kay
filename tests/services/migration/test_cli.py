@@ -163,3 +163,24 @@ def test_prep_edited_takes_edited_files_no_entity_names(tmp_path: Path, capsys: 
     entries = Manifest(tmp_path / "man").read_entries()
     assert [(e.source_path, e.parent_source) for e in entries] == [("Projects/900-acme/notes.md", "Projects/900-acme")]
     assert "Projects/900-acme/README.md" in (tmp_path / "p.md").read_text(encoding="utf-8")
+
+
+def test_prep_covered_takes_unchanged_files_no_entity_names(tmp_path: Path) -> None:
+    init_vault(vault_root=tmp_path / "v", config_root=tmp_path / "c")
+    c = build_components("default", vault_root=tmp_path / "v", config_root=tmp_path / "c")
+    held = {"title": "Acme", "extra": {"k_source": "Projects/900-acme"}}
+    asyncio.run(c.entity_router.create(type_="research", slug="acme", frontmatter=held))
+    c.close()
+    k = tmp_path / "k" / "Projects" / "900-acme"
+    k.mkdir(parents=True)
+    for name in ("README.md", "notes.md"):
+        (k / name).write_text("same\n", encoding="utf-8")
+    git = ["git", "-C", str(tmp_path / "k"), "-c", "user.name=S", "-c", "user.email=s@example.com"]
+    subprocess.run([*git, "init", "-q", "-b", "main"], check=True)
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "b"], check=True)
+    argv = ["prep", "--vault", str(tmp_path / "v"), "--config", str(tmp_path / "c"), "--source", str(tmp_path / "k"), "--baseline", "HEAD"]
+    argv += ["--state", "covered", "--select", "Projects/*", "--manifest", str(tmp_path / "man"), "--report", str(tmp_path / "p.md")]
+    assert main(argv) == 0
+    entries = Manifest(tmp_path / "man").read_entries()
+    assert [(e.source_path, e.parent_source) for e in entries] == [("Projects/900-acme/notes.md", "Projects/900-acme")]

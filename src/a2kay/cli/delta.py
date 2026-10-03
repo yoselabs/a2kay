@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 from a2kay.app import build_components
 from a2kay.cli import migration_carry as carry
-from a2kay.cli.migration_prep import _Links, prep
+from a2kay.cli.migration_prep import _Links, _readme, prep
 from a2kay.cli.migration_typed import P126, P160, prep_typed
 from a2kay.core import uri
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError
@@ -135,16 +135,35 @@ def prep_command(
     top = select.split("/", 1)[0]
     found = delta.classify(scope, (top,), linked=linked, baseline=delta.baseline_tree(source, baseline))
     chosen = [rel for rel in found.having(state) if rel not in held and (fnmatch(rel, select) or fnmatch(rel, f"{select.rstrip('/')}/*"))]
+    in_vault: list[str] = _text_in_vault(vault, scope, chosen) if state == "covered" else []
+    chosen = [rel for rel in chosen if rel not in in_vault]
     result = prep(scope, chosen, schemas, Manifest(manifest), taken=taken, source_links=source_links, held=held)
     lines = ["# Prep", "", f"Select: {select}", "", f"## Entries ({len(result.written)})", "", *(f"- {r}" for r in result.written)]
     lines += ["", f"## Left in the source, no default kind ({len(result.unmapped)})", "", *(f"- {r}" for r in result.unmapped)]
     lines += ["", f"## Frontmatter did not parse, kept in the body ({len(result.unparsed)})", "", *(f"- {r}" for r in result.unparsed)]
     repaired = [f"- {r}" for r in result.repaired]
     lines += ["", f"## Frontmatter repaired by quoting a value holding ': ' ({len(result.repaired)})", "", *repaired]
+    lines += ["", f"## Filed as artifacts, a required field missing ({len(result.fallback)})", "", *(f"- {r}" for r in result.fallback)]
+    lines += ["", f"## Text already in the vault, not drafted ({len(in_vault)})", "", *(f"- {r}" for r in in_vault)]
     _write(report, lines)
     links = f"links: {result.links_rewritten} to the vault, {result.links_deferred} to this run, {result.links_as_text} made text"
     print(f"{len(result.written)} entries, {len(result.unmapped)} unmapped, {len(result.unparsed)} unparsed; {links}; report: {report}")
     return 0
+
+
+def _text_in_vault(vault: Path, scope: SourceScope, rels: list[str]) -> list[str]:
+    """The markdown files among ``rels`` whose text lines the vault already holds, at
+    least half of them, in any file: July folded them into another entity's body."""
+    have: set[str] = set()
+    for path in vault.rglob("*.md"):
+        if not any(part.startswith(".") for part in path.relative_to(vault).parts):
+            have |= carry.text_lines(path.read_text(encoding="utf-8", errors="replace"))
+
+    def text(rel: str) -> str:
+        return (scope.root / rel).read_text(encoding="utf-8", errors="replace")
+
+    # A file with no line long enough to compare is drafted: nothing shows it is held.
+    return [rel for rel in rels if rel.endswith(".md") and carry.text_lines(text(rel)) and carry.share_held(have, text(rel)) >= carry.HELD]
 
 
 #: Corpora a self-typed prep knows (p160-conversion D1).
@@ -267,6 +286,47 @@ def carry_edits_command(
     return 0
 
 
+def fill_bodies_command(
+    vault: Path, *, instance: str, config: Path | None, source: Path, exclude: Path | None, report: Path, apply: bool
+) -> int:
+    """Put the full K text into the entities July made as summaries of it (k-full-text)."""
+    try:
+        components = build_components(instance, vault_root=vault, config_root=config)
+    except (NotAVaultError, OwnerConflictError) as exc:
+        print(f"a2kay-migrate: {exc}", file=sys.stderr)
+        return 1
+    try:
+        schemas = components.ontology.schemas
+        index = build_index(components.layout.vault_root, schemas)
+        source_links, taken, _ = _vault_names(components.layout.vault_root, schemas)
+        scope = SourceScope.from_file(source, exclude)
+
+        async def held() -> list[carry.Held]:
+            out: list[carry.Held] = []
+            for src, uris in index.items():
+                # A folder's entity stands for the folder's readme.
+                rel = _readme(src, scope) if (scope.root / src).is_dir() else src
+                # A register's rows are its items already.
+                ref = uri.parse(uris[0]) if len(uris) == 1 else None
+                if rel is None or ref is None or ref.type == "register":
+                    continue
+                current = await components.entity_router.read(type_=ref.type, id_=ref.id)
+                extra = current.frontmatter.get("extra")
+                out.append(carry.Held(rel, uris[0], current.body, extra if isinstance(extra, dict) else {}, readme=rel != src))
+            return out
+
+        fills = carry.fill(scope, asyncio.run(held()), translate=_Links(source_links, taken).rewrite)
+        lines = ["# Fill bodies", "", f"Mode: {'applied' if apply else 'dry run'}", "", f"## Filled ({len(fills)})", ""]
+        lines += [f"- {f.source} → {f.uri}" for f in fills]
+        _write(report, lines)
+        if apply and fills:
+            asyncio.run(_apply_carries(components, fills, "migration: full K text into the entities July summarised"))
+    finally:
+        components.close()
+    print(f"{'filled' if apply else 'would fill'} {len(fills)}; report: {report}")
+    return 0
+
+
 def _held_extra(extra: object, *, readme: bool) -> dict[str, object]:
     """The stamps the merge reads. A folder's entity holding its readme: the readme's
     ``k_readme_blob`` stands as its ``k_blob``; its own ``source_hash`` is not the readme's."""
@@ -276,9 +336,9 @@ def _held_extra(extra: object, *, readme: bool) -> dict[str, object]:
     return {"k_blob": stamps["k_readme_blob"]} if stamps.get("k_readme_blob") else {}
 
 
-async def _apply_carries(components: Components, carries: list[carry.Carry]) -> None:
+async def _apply_carries(components: Components, carries: list[carry.Carry], message: str = "migration: carry K edits") -> None:
     """One commit: each merged body, and the stamps naming the K version it now holds (D3)."""
-    async with components.write_scope.batch("migration: carry K edits", principal="cli"):
+    async with components.write_scope.batch(message, principal="cli"):
         for item in carries:
             ref = uri.parse(item.uri)
             assert ref is not None  # noqa: S101 — every uri came from the index
@@ -286,6 +346,8 @@ async def _apply_carries(components: Components, carries: list[carry.Carry]) -> 
             extra = current.frontmatter.get("extra")
             ours = extra if isinstance(extra, dict) else {}
             stamps = {**ours, "k_readme_blob": item.blob} if item.readme else {**ours, "source_hash": item.source_hash, "k_blob": item.blob}
+            if item.k_frontmatter and "k_frontmatter" not in ours:
+                stamps["k_frontmatter"] = dict(item.k_frontmatter)
             frontmatter = {"extra": stamps}
             body = item.body if item.changed else None
             await components.entity_router.update(type_=ref.type, id_=ref.id, version=current.version, frontmatter=frontmatter, body=body)
@@ -302,4 +364,13 @@ def _vault_names(vault: Path, schemas: dict[str, EntityType]) -> tuple[dict[str,
     return source_links, taken, set(index)
 
 
-__all__ = ["CORPORA", "DEFAULT_TOPS", "carry_edits_command", "delta_command", "link_sources_command", "prep_command", "prep_typed_command"]
+__all__ = [
+    "CORPORA",
+    "DEFAULT_TOPS",
+    "carry_edits_command",
+    "delta_command",
+    "fill_bodies_command",
+    "link_sources_command",
+    "prep_command",
+    "prep_typed_command",
+]

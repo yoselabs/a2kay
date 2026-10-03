@@ -80,9 +80,6 @@ class TypedReport(PrepReport):
     dangling: list[str] = field(default_factory=list)
     #: Source files the vault already holds, not drafted again.
     existing: list[str] = field(default_factory=list)
-    #: ``<source file> → artifact: <kind> needs <field>`` for a file whose source lacks a
-    #: field its mapped kind requires, filed as an artifact instead of given a made-up value.
-    fallback: list[str] = field(default_factory=list)
 
 
 _SUPERSEDE = {"superseded_by": {"*": "superseded_by"}}

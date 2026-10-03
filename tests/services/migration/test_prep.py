@@ -401,3 +401,67 @@ def test_a_process_readme_is_named_by_its_folder_and_index_and_template_stay(tmp
     e = _by_source(manifest)
     assert e["Processes/061-naming-methodology/README.md"].frontmatter["slug"] == "naming-methodology"
     assert {"Notes/lessons/_index.md", "Notes/lessons/_template.md"} <= set(report.unmapped)
+
+
+def test_decisions_and_dated_signals_under_a_held_project_keep_their_kind(tmp_path: Path) -> None:
+    c, scope = _setup(tmp_path)
+    files = {
+        "Projects/900-acme/decisions/0001-go.md": "---\nkind: adr\ntitle: Go with Fabrikam\nstatus: accepted\n---\nWe go.\n",
+        "Projects/900-acme/notes/choice.md": "---\ntype: decision\ndate: 2026-05-02\n---\n# Pick Acme\n\nPicked.\n",
+        "Projects/900-acme/signal/2026-05-01-robin-said.md": "# Robin said yes\n\nOn the call.\n",
+        "Projects/900-acme/notes/heard.md": "---\nkind: signal\ncreated: 2026-05-03\n---\n# Heard\n",
+        "Projects/900-acme/signals/quiet.md": "# No date anywhere\n",
+    }
+    for rel, text in files.items():
+        _put(scope.root, rel, text)
+    manifest = Manifest(tmp_path / "man")
+    report = prep(scope, list(files), c.ontology.schemas, manifest, held={"Projects/900-acme"})
+    e = _by_source(manifest)
+    kinds = {rel.removeprefix("Projects/900-acme/"): x.target_kind for rel, x in e.items()}
+    assert kinds == {
+        "decisions/0001-go.md": "decision",
+        "notes/choice.md": "decision",
+        "signal/2026-05-01-robin-said.md": "signal",
+        "notes/heard.md": "signal",
+        "signals/quiet.md": "artifact",
+    }
+    assert str(e["Projects/900-acme/signal/2026-05-01-robin-said.md"].frontmatter["date"]).startswith("2026-05-01")
+    assert str(e["Projects/900-acme/notes/heard.md"].frontmatter["date"]).startswith("2026-05-03")
+    assert e["Projects/900-acme/decisions/0001-go.md"].frontmatter["title"] == "Go with Fabrikam"
+    assert report.fallback == ["Projects/900-acme/signals/quiet.md → artifact: signal needs date"]
+    assert validate(manifest.dir, known_kinds=set(c.ontology.names()), known_sources={"Projects/900-acme"}) == []
+
+
+def test_an_unlinked_project_folder_is_a_project_with_its_documents(tmp_path: Path) -> None:
+    c, scope = _setup(tmp_path)
+    _put(scope.root, "Projects/950-fabrikam/README.md", "---\nstatus: active\n---\n# Fabrikam presale\n\nScope.\n")
+    _put(scope.root, "Projects/950-fabrikam/notes/plan.md", "# Plan\n")
+    (scope.root / "Projects/950-fabrikam/deck.pdf").write_bytes(_PDF)
+    _put(scope.root, "Projects/950-fabrikam/tool.py", "x = 1\n")
+    rels = [f"Projects/950-fabrikam/{name}" for name in ("README.md", "notes/plan.md", "deck.pdf", "tool.py")]
+    manifest = Manifest(tmp_path / "man")
+    report = prep(scope, rels, c.ontology.schemas, manifest)
+    e = _by_source(manifest)
+    project = e["Projects/950-fabrikam/README.md"]
+    assert (project.target_kind, project.frontmatter["slug"]) == ("project", "fabrikam")
+    plan = e["Projects/950-fabrikam/notes/plan.md"]
+    assert (plan.target_kind, plan.parent_source) == ("artifact", "Projects/950-fabrikam/README.md")
+    assert e["Projects/950-fabrikam/deck.pdf"].attachment
+    assert report.unmapped == ["Projects/950-fabrikam/tool.py"]
+    assert validate(manifest.dir, known_kinds=set(c.ontology.names())) == []
+
+
+def test_a_journal_page_with_no_date_is_a_document_and_an_empty_one_stays(tmp_path: Path) -> None:
+    c, scope = _setup(tmp_path)
+    _put(scope.root, "Journals/2026/03/2026-03-02.md", "# Monday\n\nPlanned the Acme call.\n")
+    _put(scope.root, "Journals/misc/Cowork cases.md", "# Cowork cases\n\nThree cases.\n")
+    _put(scope.root, "Journals/misc/Untitled.md", "")
+    rels = ["Journals/2026/03/2026-03-02.md", "Journals/misc/Cowork cases.md", "Journals/misc/Untitled.md"]
+    manifest = Manifest(tmp_path / "man")
+    report = prep(scope, rels, c.ontology.schemas, manifest)
+    e = _by_source(manifest)
+    assert (e["Journals/2026/03/2026-03-02.md"].target_kind, e["Journals/2026/03/2026-03-02.md"].id) == ("journal", "2026-03-02")
+    misc = e["Journals/misc/Cowork cases.md"]
+    assert (misc.target_kind, misc.frontmatter["slug"]) == ("artifact", "cowork-cases")
+    assert report.fallback == ["Journals/misc/Cowork cases.md → artifact: journal needs date"]
+    assert report.unmapped == ["Journals/misc/Untitled.md"]

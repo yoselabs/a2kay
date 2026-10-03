@@ -47,6 +47,9 @@ class PrepReport:
     unparsed: list[str] = field(default_factory=list)
     #: Files whose frontmatter parsed only after quoting a top-level value holding ``: ``.
     repaired: list[str] = field(default_factory=list)
+    #: ``<source file> → artifact: <kind> needs <field>`` for a file whose source lacks a
+    #: field its kind requires, filed as an artifact instead of given a made-up value.
+    fallback: list[str] = field(default_factory=list)
     links_rewritten: int = 0
     links_deferred: int = 0
     links_as_text: int = 0
@@ -176,16 +179,17 @@ def _readme(folder: str, scope: SourceScope) -> str | None:
     return next((f"{folder}/{p.name}" for p in sorted(directory.iterdir()) if p.name.lower() == "readme.md"), None)
 
 
-def _research_place(parts: list[str], scope: SourceScope) -> _Place | None:
-    """A file in a research folder: its readme, its claim ledger, or one of its documents."""
+def _folder_place(parts: list[str], scope: SourceScope, kind: str) -> _Place | None:
+    """A file in a research or project folder: its readme (the folder's entity), a
+    research's claim ledger, or one of its documents."""
     folder = "/".join(parts[:2])
     bare_folder = _PREFIX.sub("", parts[1])
     if len(parts) == 3 and parts[2].lower() == "readme.md":
-        return _Place("research", slug=slugify(bare_folder, fallback=""))
+        return _Place(kind, slug=slugify(bare_folder, fallback=""))
     parent = _readme(folder, scope)
     if parent is None:
         return None
-    if len(parts) == 3 and parts[2] == "claims.yaml":
+    if len(parts) == 3 and parts[2] == "claims.yaml" and kind == "research":
         return _Place("claim", parent_source=parent)
     if not parts[-1].lower().endswith((".md", ".pdf")):
         return None
@@ -222,8 +226,8 @@ def _held_place(rel: str, held: Collection[str]) -> tuple[bool, _Place | None]:
 def _place(rel: str, scope: SourceScope) -> _Place | None:
     """The default kind, parent and slug for a source path, or ``None`` when there is none."""
     parts = rel.split("/")
-    if parts[0] == "Researches" and len(parts) >= 3:
-        return _research_place(parts, scope)
+    if parts[0] in _FOLDER_KINDS and len(parts) >= 3:
+        return _folder_place(parts, scope, _FOLDER_KINDS[parts[0]])
     kind = {"Inbox": "capture", "Calls": "call", "Journals": "journal", "Notes": "artifact", "Processes": "artifact"}.get(parts[0])
     if kind is None or not rel.lower().endswith(".md"):
         return None
@@ -240,6 +244,40 @@ def _place(rel: str, scope: SourceScope) -> _Place | None:
     if stem.lower() == "readme" and len(parts) > 2:
         stem = parts[-2]  # a folder's readme is the folder's document: name it so
     return _Place(kind, slug=slugify(_PREFIX.sub("", stem)))
+
+
+#: Top folders whose numbered subfolders are each one entity of a kind.
+_FOLDER_KINDS = {"Researches": "research", "Projects": "project"}
+
+#: Under a project, a document that is a decision or a signal by its declared kind or its
+#: folder (k-full-text): the deep pass the July import skipped.
+_AS_DECISION = (frozenset({"decision", "adr"}), frozenset({"decisions"}))
+_AS_SIGNAL = (frozenset({"signal"}), frozenset({"signal", "signals"}))
+_NOT_ENTRIES = frozenset({"readme", "index", "_index"})
+_SIGNAL_DATE_KEYS = ("date", "date_observed", "observed", "created")
+
+
+def _routed(place: _Place, rel: str, frontmatter: Mapping[str, Any], report: PrepReport) -> tuple[_Place, str | None]:
+    """``(place, date)``: a project's artifact that is a decision or a dated signal takes
+    that kind; a signal with no date stays an artifact and is reported."""
+    if place.kind != "artifact" or not (place.parent_source or "").startswith("Projects/"):
+        return place, None
+    stem = rel.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    if stem.lower() in _NOT_ENTRIES or not rel.endswith(".md"):
+        return place, None
+    declared = str(frontmatter.get("kind") or frontmatter.get("type") or "").lower()
+    folders = {f.lower() for f in rel.split("/")[2:-1]}
+    slug = slugify(_PREFIX.sub("", stem), fallback="") or place.slug
+    if declared in _AS_DECISION[0] or (folders & _AS_DECISION[1]):
+        return _Place("decision", parent_source=place.parent_source, slug=slug), None
+    if declared in _AS_SIGNAL[0] or (folders & _AS_SIGNAL[1]):
+        values = [str(frontmatter.get(k) or "") for k in _SIGNAL_DATE_KEYS] + [stem]
+        date = next((m.group(1) for v in values if (m := _ANY_DATE.search(v))), None)
+        if date is None:
+            report.fallback.append(f"{rel} → artifact: signal needs date")
+            return place, None
+        return _Place("signal", parent_source=place.parent_source, slug=slug), date
+    return place, None
 
 
 #: A derived index and a fill-in template beside documents: not documents themselves.
@@ -556,8 +594,7 @@ def prep(
         under_held, place = _held_place(rel, held)
         if not under_held:
             place = _place(rel, scope)
-        schema = schemas.get(place.kind) if place else None
-        if place is None or schema is None:
+        if place is None or place.kind not in schemas:
             report.unmapped.append(rel)
             continue
         data = (scope.root / rel).read_bytes()
@@ -568,18 +605,28 @@ def prep(
             continue
         stem = rel.rsplit("/", 1)[-1].rsplit(".", 1)[0]
         source_fm, body, attachment = _read(rel, data, report)
-        slug, id_ = place.slug, None
-        if place.id_:
-            id_ = _dated_id(place, rel, source_fm, used.setdefault(place.kind, set()))
-            if id_ is None:
+        place, date = _routed(place, rel, source_fm, report)
+        id_ = _dated_id(place, rel, source_fm, used.setdefault(place.kind, set())) if place.id_ else None
+        if place.id_ and id_ is None:
+            if place.kind != "journal" or not body.strip():
                 report.unmapped.append(rel)
                 continue
+            # A page kept among the journals with no date anywhere is a document, not a day.
+            report.fallback.append(f"{rel} → artifact: journal needs date")
+            place = _Place("artifact", slug=slugify(_PREFIX.sub("", stem), fallback="") or "untitled")
+        schema = schemas[place.kind]
+        slug = place.slug
         body = links.rewrite(body)
         frontmatter = _split(source_fm, schema)
         mapped = _mapped_status(place.kind, source_fm)
         if mapped is not None and "status" not in frontmatter:
             frontmatter["status"] = mapped
-        frontmatter["title"] = _research_title(source_fm, rel.split("/")[1]) if place.kind == "research" else _title(stem, source_fm, body)
+        if date is not None and "date" not in frontmatter:
+            frontmatter["date"] = date
+        if place.kind == "research":
+            frontmatter["title"] = _research_title(source_fm, rel.split("/")[1])
+        else:
+            frontmatter["title"] = _title(rel.split("/")[1] if place.kind == "project" else stem, source_fm, body)
         if slug:
             frontmatter["slug"] = _free(slug, used.setdefault(place.kind, set())) if _named_by_slug(schema) else slug
         manifest.write_entry(

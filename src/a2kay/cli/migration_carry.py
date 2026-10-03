@@ -11,6 +11,7 @@ the vault's line wins (D2). A conflict writes nothing.
 from __future__ import annotations
 
 import hashlib
+import re
 import subprocess
 import tempfile
 from dataclasses import dataclass, field
@@ -50,6 +51,8 @@ class Carry:
     blob: str
     changed: bool
     readme: bool = False
+    #: K's frontmatter, kept in ``extra.k_frontmatter`` when the entity has none there.
+    k_frontmatter: Mapping[str, object] | None = None
 
 
 @dataclass
@@ -106,6 +109,97 @@ def plan(
             continue
         changed = merged != _ended(item.body)
         out.carries.append(Carry(item.source, item.uri, merged, digest, current_id, changed=changed, readme=item.readme))
+    return out
+
+
+def fill(scope: SourceScope, held: Iterable[Held], *, translate: Callable[[str], str]) -> list[Carry]:
+    """The entities whose body holds under half of the text lines of the K file they were
+    made from — a summary July wrote — with that K body appended (k-full-text). Reads,
+    never writes."""
+    out: list[Carry] = []
+    for item in sorted(held, key=lambda h: h.source):
+        path = scope.root / item.source
+        if not item.source.endswith(".md") or scope.excluded(item.source) or not path.is_file():
+            continue
+        current = path.read_bytes()
+        fields, k_body = _split(current.decode("utf-8", errors="replace"))
+        theirs = translate(k_body).strip("\n")
+        if _share_held(item.body, theirs) >= HELD:
+            continue
+        missing = _missing_sections(item.body, theirs)
+        if item.body.strip() and not missing:
+            continue
+        body = f"{item.body.rstrip()}\n\n{missing}\n" if item.body.strip() else f"{theirs}\n"
+        aside = fields if isinstance(fields, dict) and fields else None
+        digest = hashlib.sha256(current).hexdigest()
+        out.append(Carry(item.source, item.uri, body, digest, blob_id(current), changed=True, readme=item.readme, k_frontmatter=aside))
+    return out
+
+
+#: Share of a K file's text lines a body must hold to count as holding the file.
+HELD = 0.5
+
+
+_HEADING_LINE = re.compile(r"^#{1,6} ")
+
+
+def _missing_sections(body: str, k_body: str) -> str:
+    """K's sections (split at headings) that ``body`` does not hold, in K's order: a section
+    July kept is not written twice. A heading with no text of its own goes with the next
+    section kept."""
+    sections: list[list[str]] = [[]]
+    for line in k_body.splitlines():
+        if _HEADING_LINE.match(line) and sections[-1]:
+            sections.append([])
+        sections[-1].append(line)
+    out: list[str] = []
+    pending: list[str] = []
+    for section in sections:
+        text = "\n".join(section).strip("\n")
+        if not _text_lines(text):
+            pending.append(text)
+            continue
+        if _share_held(body, text) < HELD:
+            out += [*pending, text]
+        pending = []
+    return "\n\n".join(out)
+
+
+def _share_held(body: str, k_body: str) -> float:
+    return share_held(_text_lines(body), k_body)
+
+
+def share_held(have: set[str], k_body: str) -> float:
+    """The share of ``k_body``'s text lines found in ``have`` (from :func:`text_lines`),
+    compared without markup; 1.0 when K has no text line to hold."""
+    lines = _text_lines(k_body)
+    if not lines:
+        return 1.0
+    return sum(1 for line in lines if line in have) / len(lines)
+
+
+def text_lines(text: str) -> set[str]:
+    """The lines of ``text`` :func:`share_held` compares."""
+    return _text_lines(text)
+
+
+_MARKUP = re.compile(r"[`*_>#|\-\s]+")
+_LINKED = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+_WIKI = re.compile(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]")
+
+
+#: Shorter lines (headings, labels, "TBD") repeat across files and identify nothing.
+_IDENTIFYING = 25
+
+
+def _text_lines(text: str) -> set[str]:
+    """Lines of prose long enough to identify (25+ characters), links reduced to their
+    words and markup dropped, so a reformatted line still matches."""
+    out = set()
+    for raw in text.splitlines():
+        line = _MARKUP.sub(" ", _WIKI.sub(r"\1", _LINKED.sub(r"\1", raw))).strip().lower()
+        if len(line) >= 25:
+            out.add(line)
     return out
 
 
@@ -223,4 +317,16 @@ def git_written_finder(root: Path) -> Callable[[str, str], str | None]:
     return find
 
 
-__all__ = ["Carry", "CarryPlan", "Held", "git_blob_reader", "git_written_finder", "merge", "plan"]
+__all__ = [
+    "HELD",
+    "Carry",
+    "CarryPlan",
+    "Held",
+    "fill",
+    "git_blob_reader",
+    "git_written_finder",
+    "merge",
+    "plan",
+    "share_held",
+    "text_lines",
+]

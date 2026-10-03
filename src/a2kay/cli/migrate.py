@@ -12,6 +12,7 @@ Usage::
     python -m a2kay.cli.migrate link-sources --source <K> --report <file> [--exclude <file>] [--apply]
     python -m a2kay.cli.migrate delta --source <K> --baseline <rev> --report <file> [--exclude <file>]
     python -m a2kay.cli.migrate carry-edits --source <K> --baseline <rev> --report <file> [--apply]
+    python -m a2kay.cli.migrate fill-bodies --source <K> --report <file> [--apply]
     python -m a2kay.cli.migrate prep --source <K> --baseline <rev> --select <glob> --manifest <dir> --report <file>
 
 Also installed as the ``a2kay-migrate`` console script.
@@ -32,6 +33,7 @@ from a2kay.cli.delta import (
     DEFAULT_TOPS,
     carry_edits_command,
     delta_command,
+    fill_bodies_command,
     link_sources_command,
     prep_command,
     prep_typed_command,
@@ -83,9 +85,9 @@ def _build_parser() -> argparse.ArgumentParser:
     prep.add_argument("--select", required=True, help="glob over source paths, e.g. 'Researches/19*'")
     prep.add_argument(
         "--state",
-        choices=("unlinked", "edited", "added"),
+        choices=("unlinked", "edited", "added", "covered"),
         default="unlinked",
-        help="which delta state to take (edited: files no entity names)",
+        help="which delta state to take (edited, added, covered: files no entity names)",
     )
     prep.add_argument("--manifest", type=Path, required=True, help="manifest directory to write entries into")
     prep.add_argument("--report", type=Path, required=True, help="where to write the report (keep it out of a code repo)")
@@ -102,6 +104,11 @@ def _build_parser() -> argparse.ArgumentParser:
     carry.add_argument("--baseline", required=True, help="the source repo's commit the first migration read")
     carry.add_argument("--report", type=Path, required=True, help="where to write the report (keep it out of a code repo)")
     carry.add_argument("--apply", action="store_true", help="write the clean merges, as one commit")
+    fill = subparsers.add_parser("fill-bodies", help="put the full K text into entities that hold a summary of it (dry run unless --apply)")
+    _add_vault(fill)
+    _add_source(fill)
+    fill.add_argument("--report", type=Path, required=True, help="where to write the report (keep it out of a code repo)")
+    fill.add_argument("--apply", action="store_true", help="write the filled bodies, as one commit")
     return parser
 
 
@@ -187,6 +194,18 @@ def _carry_edits(args: argparse.Namespace) -> int:
     )
 
 
+def _fill_bodies(args: argparse.Namespace) -> int:
+    return fill_bodies_command(
+        args.vault or Path.cwd(),
+        instance=args.instance,
+        config=args.config,
+        source=args.source,
+        exclude=args.exclude,
+        report=args.report,
+        apply=args.apply,
+    )
+
+
 #: Commands that open the vault themselves, rather than through a manifest.
 _STANDALONE: dict[str, Callable[[argparse.Namespace], int]] = {
     "convert-v2": _convert_v2,
@@ -195,6 +214,7 @@ _STANDALONE: dict[str, Callable[[argparse.Namespace], int]] = {
     "prep": _prep,
     "prep-typed": _prep_typed,
     "carry-edits": _carry_edits,
+    "fill-bodies": _fill_bodies,
 }
 
 
