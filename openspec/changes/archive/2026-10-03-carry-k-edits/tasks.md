@@ -5,5 +5,5 @@
 
 ## 2. Run
 
-- [ ] 2.1 Dry run over K; read the conflicts; trial apply in a clone; fresh-index doctor 0.
-- [ ] 2.2 Apply to the vault; doctor; commit.
+- [x] 2.1 Dry run over K; read the conflicts; trial apply in a clone; fresh-index doctor 0.
+- [x] 2.2 Apply to the vault; doctor; commit.
