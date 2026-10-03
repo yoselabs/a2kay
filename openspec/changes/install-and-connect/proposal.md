@@ -16,7 +16,7 @@ connect, and be done.
   an existing vault opens as is. It installs the login item (the menu bar under the installed
   interpreter, archived change `login-item-runs-installed-a2kay`), waits for the server, then
   offers to connect Claude Code and Claude Desktop. Re-running it is safe.
-- **Connect**: `a2kay setup` runs the connect steps; afterwards a menu `Connect ▸ Claude Code / Claude Desktop / Copy config for other apps`, each
+- **Connect**: `a2kay setup` runs the connect steps; afterwards a menu `Connect ▸ Claude Code / Claude Desktop / OpenCode / Copy config for other apps`, each
   showing ✓ when connected, and `Disconnect` to undo. The same operations are CLI commands
   (`a2kay connect <client>`, `a2kay disconnect <client>`, `a2kay connections`).
   - Claude Code: registered at user scope with `claude mcp add`; the token header comes from a
@@ -25,6 +25,15 @@ connect, and be done.
   - Claude Desktop: the app writes `a2kay.mcpb` (an MCP Bundle) and opens it; Desktop shows its own
     install dialog. The bundle holds a manifest only; its command is the installed app's
     `a2kay bridge`.
+- **Menu shows where a2kay is**: the top of the menu-bar menu lists the vault path, the inbox
+  folder path (or "not set"), a line only when the server runs older code than is installed
+  ("Code changed — Restart to load"), the history state, and one row per client: Claude Code,
+  Claude Desktop, OpenCode, each `✓ connected`, `not connected` (click connects) or
+  `not installed`. Paths open in Finder on click. Detection: Claude Code = `claude` on `PATH`
+  and an `a2kay` entry at user scope; Claude Desktop = the app in `/Applications` and its a2kay
+  extension or config entry; OpenCode = `opencode` on `PATH` and an `a2kay` entry under `mcp` in
+  its config. No connected-session count: the server cannot tell a closed client from a crashed
+  one, so the number would drift upward.
 - **Bridge**: `a2kay bridge` relays MCP between stdio and the running server (FastMCP proxy). It
   opens no vault and holds no state, so any number of copies is safe. If the server is down it
   starts the app and waits for it. Replaces `mcp-remote`.
@@ -144,7 +153,7 @@ connect, and be done.
 - A macOS `.app` bundle, DMG, signing and notarisation.
 - Public HTTPS, OAuth, and claude.ai custom connectors: those are reached from Anthropic's cloud
   and would expose the vault to the internet.
-- Clients other than Claude Code and Claude Desktop beyond "copy config".
+- Clients other than Claude Code, Claude Desktop and OpenCode beyond "copy config".
 - Windows and Linux installers.
 - Auto-update of the app (Sparkle or similar); a later change.
 - Multiple vaults/instances in the Connect menu; the default instance only.
