@@ -80,6 +80,9 @@ class TypedReport(PrepReport):
     dangling: list[str] = field(default_factory=list)
     #: Source files the vault already holds, not drafted again.
     existing: list[str] = field(default_factory=list)
+    #: ``<source file> → artifact: <kind> needs <field>`` for a file whose source lacks a
+    #: field its mapped kind requires, filed as an artifact instead of given a made-up value.
+    fallback: list[str] = field(default_factory=list)
 
 
 _SUPERSEDE = {"superseded_by": {"*": "superseded_by"}}
@@ -403,8 +406,20 @@ class _Converter:
             fields = _split(plain, schema)
             fields.pop("extra", None)
             fields.update(kind_map.fixed if kind_map else {})
+            # Links come later, from relations; only a plain value can be missing for good.
+            plain_fields = (f for f in schema.fields if f.required and f.link_target is None and f.node_kind is None)
+            missing = [f.name for f in plain_fields if f.name not in fields and f.name not in draft.frontmatter]
+            if missing and draft.kind != "artifact":
+                self.report.fallback.append(f"{rel} → artifact: {draft.kind} needs {', '.join(missing)}")
+                draft.kind = "artifact"
+                fields.clear()
             draft.frontmatter.update(fields)
             draft.frontmatter["extra"] = {"k_frontmatter": dict(fm)}
+
+    def _kind_map(self, rel: str) -> KindMap | None:
+        """The source kind's mapping, unless the file fell back to an artifact."""
+        kind_map = self.mapping.kinds.get(str(self.sources[rel][0].get("kind")))
+        return kind_map if kind_map and self.drafts[rel].kind == kind_map.kind else None
 
     def _target(self, legacy_id: str, rel: str) -> str | None:
         target = self.by_id.get(legacy_id)
@@ -414,7 +429,7 @@ class _Converter:
 
     def link(self) -> None:
         for rel, (fm, _, _) in self.sources.items():
-            kind_map = self.mapping.kinds.get(str(fm.get("kind")))
+            kind_map = self._kind_map(rel)
             if kind_map is None:
                 continue
             draft = self.drafts[rel]
@@ -430,7 +445,7 @@ class _Converter:
             for name, routes in kind_map.inverse.items():
                 for legacy_id in _ids(fm.get(name)):
                     target, v2 = self._target(legacy_id, rel), _route(routes, legacy_id)
-                    if target is None or v2 is None or target not in self.drafts:
+                    if target is None or v2 is None or target not in self.drafts or self._kind_map(target) is None:
                         continue
                     pointed = self.drafts[target]
                     # The target may already name this file, under any field: no second edge.

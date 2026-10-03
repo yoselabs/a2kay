@@ -132,7 +132,8 @@ def test_prep_typed_writes_entries_and_a_report(tmp_path: Path, capsys: pytest.C
     folder = tmp_path / "k" / "Projects" / "900-acme"
     (folder / "signals").mkdir(parents=True)
     (folder / "readme.md").write_text("---\nkind: project\nid: 900\nname: Acme\n---\nx\n", encoding="utf-8")
-    (folder / "signals" / "S1-a.md").write_text("---\nkind: signal\nid: S1\nname: A\nfeeds: [H9]\n---\nx\n", encoding="utf-8")
+    signal = "---\nkind: signal\nid: S1\nname: A\ndate_observed: 2026-08-01\nfeeds: [H9]\n---\nx\n"
+    (folder / "signals" / "S1-a.md").write_text(signal, encoding="utf-8")
     argv = ["prep-typed", "--vault", str(tmp_path / "v"), "--config", str(tmp_path / "c"), "--source", str(tmp_path / "k")]
     argv += ["--folder", "Projects/900-acme", "--corpus", "p160", "--manifest", str(tmp_path / "man"), "--report", str(tmp_path / "r.md")]
     assert main(argv) == 0

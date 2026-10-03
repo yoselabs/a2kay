@@ -188,6 +188,7 @@ def prep_typed_command(
     )
     lines = ["# Prep (typed)", "", f"Folder: {folder}", "", f"## Entries ({len(result.written)})", "", *(f"- {r}" for r in result.written)]
     lines += ["", f"## Links naming no file ({len(result.dangling)})", "", *(f"- {d}" for d in result.dangling)]
+    lines += ["", f"## Filed as artifacts, a required field missing ({len(result.fallback)})", "", *(f"- {r}" for r in result.fallback)]
     lines += ["", f"## Already in the vault ({len(result.existing)})", "", *(f"- {r}" for r in result.existing)]
     lines += ["", f"## Left in the source ({len(result.unmapped)})", "", *(f"- {r}" for r in result.unmapped)]
     lines += ["", f"## Frontmatter did not parse ({len(result.unparsed)})", "", *(f"- {r}" for r in result.unparsed)]

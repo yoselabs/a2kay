@@ -20,3 +20,4 @@ Left in K: the 5,100 non-markdown files (scrape dumps, scripts), `campaign/W*-ra
 - **D2. A field no v2 field holds becomes a body section when it is content.** A finding's evidence is verbatim quotes with their source and date; under `extra` only, search and readers would never see it.
 - **D3. Rows of a K register are not invented as entities.** Findings name ~140 probe and ~50 opportunity rows; making register items of them is new design, not this conversion.
 - **D4. Relationship notes stay out.** `registers/people/wife.md` and `risks/R002-*` are in the vault's exclude list; no tool opens them.
+- **D5. A required value the source lacks is not made up.** Three finding stubs say `created: unknown` and nothing else dates them; a signal needs `date`. A date-typed value that does not parse is dropped, and a file left without a plain field its kind requires is filed as an artifact and reported.

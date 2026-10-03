@@ -28,6 +28,7 @@ _FILES = {
         "---\nkind: finding\nid: F2\ntitle: Old count\ncreated: 2026-08-01  # from the register\n"
         "status: stub — frontmatter recovered\nwaves_referencing: [W7]\nconditions: >\n  a snapshot\n---\nx\n"
     ),
+    "findings/F3-undated.md": "---\nkind: finding\nid: F3\ntitle: Undated\ncreated: unknown  # no date anywhere\n---\nx\n",
     "campaign/W7-count.md": "---\nkind: wave\nid: W7\nstatus: complete\ncreated: 2026-08-01\ntitle: Count the shelf\n---\nReport.\n",
     "campaign/W8-shop.md": "---\nkind: campaign-wave\nid: W8\nwave: 8\nobserved: 2026-08-02\nstatus: complete\n---\nShop.\n",
     "campaign/W7-raw/notes.md": "raw notes\n",
@@ -118,3 +119,11 @@ def test_a_nested_raw_folder_is_left_in_the_source(tmp_path: Path) -> None:
     _, manifest, report = _run(tmp_path)
     assert not {"campaign/W7-raw/notes.md", "campaign/W7-raw/page.html"} & _entries(manifest).keys()
     assert {f"{F}/campaign/W7-raw/notes.md", f"{F}/campaign/W7-raw/page.html"} <= set(report.unmapped)
+
+
+def test_a_finding_with_no_readable_date_is_an_artifact_and_reported(tmp_path: Path) -> None:
+    _, manifest, report = _run(tmp_path)
+    f3 = _entries(manifest)["findings/F3-undated.md"]
+    assert f3.target_kind == "artifact" and "date" not in f3.frontmatter
+    assert f3.frontmatter["extra"]["k_frontmatter"]["created"] == "unknown"
+    assert report.fallback == [f"{F}/findings/F3-undated.md → artifact: signal needs date"]

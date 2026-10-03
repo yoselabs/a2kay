@@ -446,6 +446,8 @@ def _shape_fits(type_: str, value: object) -> bool:
         "number": (int, float),
         "bool": bool,
     }
+    if type_ in {"datetime", "date"} and isinstance(value, str):
+        return _is_timestamp(value)  # `unknown` has the shape and is no date
     if type_ in scalar:
         numeric = type_ in {"int", "integer", "number"}
         return isinstance(value, scalar[type_]) and not (numeric and isinstance(value, bool))

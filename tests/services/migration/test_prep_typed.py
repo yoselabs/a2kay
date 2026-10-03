@@ -21,7 +21,9 @@ _FILES = {
         "nature: claim\nstrength: anecdote\nstatus: live\nfeeds: [H1, H2]\nsupersedes: S2\n"
         'sources:\n  - "person: Robin Vale, 2026-08-01"\n---\n**Observed.** It.\n'
     ),
-    "signals/S2-old.md": "---\nkind: signal\nid: S2\nname: Old\nstatus: superseded\nstrength: felt\nnature: defect\n---\nOld.\n",
+    "signals/S2-old.md": (
+        "---\nkind: signal\nid: S2\nname: Old\nstatus: superseded\nstrength: felt\nnature: defect\ndate_observed: 2026-07-30\n---\nOld.\n"
+    ),
     "signals/_index.md": "# derived\n",
     "signals/S3-dup.md": (
         "---\nkind: signal\nid: S3\nname: Dup\nstatus: superseded\ndate_observed: 2026-08-01\n---\nx\n\n"
