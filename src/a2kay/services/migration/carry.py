@@ -71,8 +71,13 @@ def plan(
     baseline: Mapping[str, str],
     read_blob: Callable[[str], bytes],
     translate: Callable[[str], str],
+    written: Callable[[str, str], str | None] = lambda _source, _digest: None,
 ) -> CarryPlan:
-    """What carrying each held file's K edits would write. Reads, never writes."""
+    """What carrying each held file's K edits would write. Reads, never writes.
+
+    The merge base is the version the vault last took in (D3): the blob a carry stamped;
+    else the version whose sha256 the writer stamped, found by ``written``; else the
+    baseline commit's."""
     out = CarryPlan()
     for item in sorted(held, key=lambda h: h.source):
         path = scope.root / item.source
@@ -82,7 +87,9 @@ def plan(
         digest = hashlib.sha256(current).hexdigest()
         if item.extra.get("source_hash") == digest:
             continue
-        base_id = str(item.extra.get("k_blob") or baseline.get(item.source) or "")
+        stamped = item.extra.get("source_hash")
+        took = written(item.source, str(stamped)) if stamped and not item.extra.get("k_blob") else None
+        base_id = str(item.extra.get("k_blob") or took or baseline.get(item.source) or "")
         current_id = blob_id(current)
         if base_id == current_id:
             continue
@@ -197,4 +204,20 @@ def git_blob_reader(root: Path) -> Callable[[str], bytes]:
     return read
 
 
-__all__ = ["Carry", "CarryPlan", "Held", "git_blob_reader", "merge", "plan"]
+def git_written_finder(root: Path) -> Callable[[str, str], str | None]:
+    """The blob id of the version of a file in the source repo's history whose sha256 is
+    the one given: the version the writer took in."""
+
+    def find(rel: str, digest: str) -> str | None:
+        git = ["git", "-C", str(root)]
+        commits = subprocess.run([*git, "log", "--format=%H", "--", rel], check=True, capture_output=True, text=True).stdout.split()
+        for commit in commits:
+            data = subprocess.run([*git, "show", f"{commit}:{rel}"], capture_output=True, check=False).stdout
+            if hashlib.sha256(data).hexdigest() == digest:
+                return blob_id(data)
+        return None
+
+    return find
+
+
+__all__ = ["Carry", "CarryPlan", "Held", "git_blob_reader", "git_written_finder", "merge", "plan"]

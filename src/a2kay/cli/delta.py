@@ -237,6 +237,7 @@ def carry_edits_command(
             asyncio.run(held()),
             baseline=tree,
             read_blob=carry.git_blob_reader(source),
+            written=carry.git_written_finder(source),
             translate=_Links(source_links, taken).rewrite,
         )
         fanned = sorted(s for s, uris in index.items() if len(uris) > 1 and s in edited)

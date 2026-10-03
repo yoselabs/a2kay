@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import subprocess
 from typing import TYPE_CHECKING
 
@@ -138,3 +139,29 @@ def test_merge_keeps_an_insertion_beside_a_region_the_other_side_rewrote() -> No
 def test_merge_leaves_two_rewrites_of_one_line_a_conflict() -> None:
     _, conflicts = merge("A, vault.\n", "A.\n", "A, K.\n")
     assert conflicts == 1
+
+
+def test_a_file_written_after_the_baseline_merges_from_the_version_the_writer_took(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = _setup(tmp_path)
+    k = tmp_path / "k"
+    git = ["git", "-C", str(k), "-c", "user.name=S", "-c", "user.email=s@example.com"]
+    first = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    argv = [first if a == "HEAD" else a for a in argv]
+    written = "# Later\n\nFirst.\n"
+    (k / "Researches/016-later").mkdir(parents=True)
+    (k / "Researches/016-later/notes.md").write_text(written, encoding="utf-8")
+    subprocess.run([*git, "add", "Researches/016-later"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "later"], check=True)
+    c = build_components("default", vault_root=tmp_path / "v", config_root=tmp_path / "c")
+    extra = {"k_source": "Researches/016-later/notes.md", "source_hash": hashlib.sha256(written.encode()).hexdigest()}
+    body = "Related: alpha.\n\n# Later\n\nFirst.\n"
+    asyncio.run(c.entity_router.create(type_="research", slug="later", frontmatter={"title": "Later", "extra": extra}, body=body))
+    c.close()
+    (k / "Researches/016-later/notes.md").write_text(written + "\nSecond.\n", encoding="utf-8")
+    assert main([*argv, "--apply"]) == 0
+    later = _body(tmp_path, "later")
+    assert "Related: alpha." in later and "Second." in later
+    report = (tmp_path / "r.md").read_text(encoding="utf-8")
+    assert "016-later" not in report.split("## No version to merge from")[1].split("##")[0]
