@@ -12,4 +12,4 @@
 
 ## 3. Owner machine
 
-- [ ] 3.1 `uv tool install --editable "<checkout>[desktop]"`, reinstall the login item from it, restart; `lfs_missing` gone
+- [x] 3.1 `uv tool install --editable "<checkout>[desktop]"`, reinstall the login item from it, restart; `lfs_missing` gone
