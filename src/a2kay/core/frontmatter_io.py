@@ -29,6 +29,17 @@ _YAML.preserve_quotes = True
 _YAML.indent(mapping=2, sequence=4, offset=2)
 
 
+def _represent_str(representer: Any, data: str) -> Any:
+    """A string holding two spaces in a row is written double-quoted: wrapped as a plain
+    scalar, its line break would read back as one space and change the value."""
+    if "  " in data:
+        return representer.represent_scalar("tag:yaml.org,2002:str", data, style='"')
+    return representer.represent_str(data)
+
+
+_YAML.representer.add_representer(str, _represent_str)
+
+
 class FrontmatterError(ValueError):
     """Raised when frontmatter is malformed.
 

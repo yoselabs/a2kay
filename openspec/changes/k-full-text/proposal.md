@@ -12,6 +12,8 @@ Measured 2026-10-03: of 2,052 markdown files the delta calls `covered` (under a 
 - A journal page with no date anywhere becomes an artifact (reported); an empty one stays in K.
 - `fill-bodies` appends only the K sections the vault body does not hold, and skips registers (their rows are items already).
 
+- Fix: the vault frontmatter writer (`core/frontmatter_io`) and the manifest writer wrapped long plain scalars; a line break folded into one space, so a value holding two spaces in a row read back changed (a K path with double spaces named no file). Such a string is now written double-quoted; the manifest never wraps.
+
 ## Capabilities
 
 ### Modified Capabilities
@@ -19,4 +21,4 @@ Measured 2026-10-03: of 2,052 markdown files the delta calls `covered` (under a 
 
 ## Impact
 
-`cli/migration_carry.py`, `cli/migration_prep.py`, `cli/delta.py`, `cli/migrate.py`. No engine or kind change.
+`cli/migration_carry.py`, `cli/migration_prep.py`, `cli/delta.py`, `cli/migrate.py`, `services/migration/manifest.py`, `core/frontmatter_io.py` (string representation only). No kind change.

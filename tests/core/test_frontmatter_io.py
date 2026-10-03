@@ -158,3 +158,19 @@ def test_read_of_a_malformed_file_raises_frontmatter_error(tmp_path: Path) -> No
     path.write_text("---\ntitle: [unclosed\n---\nbody\n", encoding="utf-8")
     with pytest.raises(fmio.FrontmatterError):
         fmio.read(path)
+
+
+def test_a_long_value_with_double_spaces_round_trips() -> None:
+    # A wrapped plain scalar folds its line break into one space: a K path holding two
+    # spaces came back naming a file that does not exist.
+    path = "Researches/028-projects-estimation/projects/eldo/AirCare  Pitch Deck  January  2026-1.pdf"
+    doc = fmio.Document(frontmatter={"title": "AirCare  Pitch Deck", "extra": {"k_source": path}}, body="x\n")
+    again = fmio.parse(fmio.dump(doc))
+    assert again.frontmatter["extra"]["k_source"] == path
+    assert again.frontmatter["title"] == "AirCare  Pitch Deck"
+
+
+def test_a_plain_long_value_keeps_its_style() -> None:
+    text = "word " * 30
+    dumped = fmio.dump(fmio.Document(frontmatter={"summary": text.strip()}, body=""))
+    assert '"' not in dumped
