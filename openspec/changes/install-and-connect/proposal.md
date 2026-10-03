@@ -9,11 +9,14 @@ connect, and be done.
 
 ## What Changes
 
-- **Install**: a2kay ships as a macOS app (menu bar). Packaging route is decided by a research
-  task first (see Further Notes); this change specifies behaviour, not the packager.
-- **First run**: the app asks one question, the vault folder. An empty folder is initialised; an
-  existing vault opens as is. Start-at-login is on by default. The server starts.
-- **Connect**: a menu `Connect ▸ Claude Code / Claude Desktop / Copy config for other apps`, each
+- **Install**: `uv tool install "a2kay[desktop] @ git+https://github.com/yoselabs/a2kay"` while
+  the repo is private (a PyPI name later); `--editable <checkout>` for development. Either gives a
+  fixed `~/.local/bin/a2kay`. No macOS app bundle, so no signing or notarisation.
+- **Setup**: `a2kay setup` asks one question, the vault folder. An empty folder is initialised;
+  an existing vault opens as is. It installs the login item (the menu bar under the installed
+  interpreter, archived change `login-item-runs-installed-a2kay`), waits for the server, then
+  offers to connect Claude Code and Claude Desktop. Re-running it is safe.
+- **Connect**: `a2kay setup` runs the connect steps; afterwards a menu `Connect ▸ Claude Code / Claude Desktop / Copy config for other apps`, each
   showing ✓ when connected, and `Disconnect` to undo. The same operations are CLI commands
   (`a2kay connect <client>`, `a2kay disconnect <client>`, `a2kay connections`).
   - Claude Code: registered at user scope with `claude mcp add`; the token header comes from a
@@ -36,16 +39,16 @@ connect, and be done.
 - `client-connect`: register, detect and remove a2kay in Claude Code and Claude Desktop (CLI and
   menu), including the header helper and the `.mcpb` manifest.
 - `client-bridge`: the stdio relay to the running server, including start-on-demand.
-- `first-run-setup`: the app's first launch, vault folder choice, init-or-open, start at login.
+- `setup-command`: `a2kay setup`: vault folder choice, init-or-open, login item, connect.
 
 ### Modified Capabilities
-- `owner-login-item`: start at login defaults to on after first-run setup.
+- `owner-login-item`: `a2kay setup` installs it; no other change (the interpreter and `PATH` change is archived).
 
 ## User Stories
 
-1. As a new user, I want to install a2kay as a normal macOS app, so that I need no terminal, no
-   repo and no Python setup.
-2. As a new user, I want the first launch to ask me only for a vault folder, so that I am running
+1. As a new user, I want to install a2kay with one `uv tool install` line, so that I need no
+   checkout and no manual Python setup.
+2. As a new user, I want `a2kay setup` to ask me only for a vault folder, so that I am running
    within a minute.
 3. As a new user with an empty folder, I want a2kay to set the vault up for me, so that I do not
    need to know the layout.
@@ -105,9 +108,9 @@ connect, and be done.
 - **Token resolution** depends on the instance, never on `cwd` (today `a2kay token` builds its
   layout from `Path.cwd()`).
 - **Agent guidance** goes in the server instructions (ADR 0022 pitch), not in user files.
-- **Packaging** is a research task with its own decision record; candidates: py2app, Briefcase, or
-  a small launcher that installs a2kay with `uv` on first run. Signing and notarisation are in
-  scope of that task, because an unsigned app is blocked by Gatekeeper.
+- **Distribution** is a `uv tool` install, the way comparable local MCP servers ship (Serena,
+  Basic Memory: `uv`/`uvx`; Desktop Commander: a `setup` command that writes client config). A
+  path inside `uvx`'s cache is never written to the login item, because cache cleaning deletes it.
 
 ## Testing Decisions
 
@@ -124,21 +127,21 @@ connect, and be done.
   `test_serve_shared_e2e.py`.
 - Menu items are checked only for wiring to the connections module, as in
   `test_menubar_state_view.py` and `test_menubar_worker.py`; rumps itself is not tested.
-- First-run setup is tested through its non-UI core (folder → init or open → login item on), with
-  prior art in `test_init_only.py`, `test_owner_login_item.py`.
-- **Acceptance is the user's experience, end to end, on a clean Mac.** A fresh macOS VM (Tart, on
-  Apple Silicon; tool choice untested) with Claude Code and Claude Desktop installed and no a2kay
-  trace. The run: open the DMG, drag the app, first launch, choose an empty folder, click
-  `Connect ▸ Claude Code`, then `claude -p` in a new folder calls an a2kay tool and gets an answer;
-  click `Connect ▸ Claude Desktop`, accept Desktop's install dialog, the bundle shows as enabled.
-  Clicks go through macOS accessibility (System Events) from a script, so the run repeats per
-  release. It is slow and lives outside `make check`, as a release gate.
-- **The owner walks the same run by hand** in that VM before the change is archived, following a
-  written checklist of what he should see at each step; anything that needed a terminal, a
+- `a2kay setup` is tested as a subprocess with answers on stdin, a temp home, a fake
+  `launchctl` and a fake `claude`; prior art in `test_init_only.py`, `test_owner_login_item.py`.
+- **Acceptance is the user's experience, end to end, on a clean account.** A new macOS user
+  account with Claude Code and Claude Desktop and no a2kay trace. The run: the `uv tool install`
+  line, `a2kay setup`, choose an empty folder, accept both connects; then `claude -p` in a new
+  folder calls an a2kay tool and gets an answer, and Desktop lists a2kay as enabled. Scripted as
+  far as the terminal goes; Desktop's install dialog is the one click. A release gate outside
+  `make check`.
+- **The owner walks the same run by hand** in that account before the change is archived,
+  following a written checklist of what he should see at each step; anything that needed a
   config file or a second try is a defect.
 
 ## Out of Scope
 
+- A macOS `.app` bundle, DMG, signing and notarisation.
 - Public HTTPS, OAuth, and claude.ai custom connectors: those are reached from Anthropic's cloud
   and would expose the vault to the internet.
 - Clients other than Claude Code and Claude Desktop beyond "copy config".
@@ -158,9 +161,9 @@ connect, and be done.
 
 ## Impact
 
-- New: connections module (owner layer), `bridge`, `connect`, `disconnect`, `connections`
-  commands, `token --header-json`, first-run setup.
+- New: connections module (owner layer), `setup`, `bridge`, `connect`, `disconnect`,
+  `connections` commands, `token --header-json`.
 - Changed: menu bar (Connect submenu replaces "Copy .mcp.json snippet" / "Copy token"),
   `a2kay token` resolution, server instructions text.
 - Dependencies: none new for Claude Code; FastMCP proxy (already a dependency) for the bridge.
-  Packaging tool per the research task.
+
