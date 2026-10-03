@@ -577,6 +577,21 @@ def _split(frontmatter: Mapping[str, Any], schema: EntityType) -> dict[str, Any]
     return kept
 
 
+def _unmet_aside(frontmatter: dict[str, Any], schema: EntityType) -> None:
+    """A value that switches on a kind rule whose required field the source never set
+    (``status: superseded`` naming no successor) goes under ``extra.k_frontmatter``: kept,
+    not refused at write time."""
+    for condition in schema.conditions:
+        on = all(frontmatter.get(k) == v or (isinstance(v, list) and frontmatter.get(k) in v) for k, v in condition.when.items())
+        missing = any(not frontmatter.get(f) for f in condition.require)
+        none_of = bool(condition.require_one_of) and not any(frontmatter.get(f) for f in condition.require_one_of)
+        if on and (missing or none_of):
+            extra: dict[str, Any] = frontmatter.setdefault("extra", {})
+            aside: dict[str, Any] = extra.setdefault("k_frontmatter", {})
+            for key in condition.when:
+                aside[key] = frontmatter.pop(key)
+
+
 def _is_timestamp(value: object) -> bool:
     try:
         return parse_timestamp(value) is not None
@@ -644,6 +659,7 @@ def prep(
             frontmatter["status"] = mapped
         if date is not None and "date" not in frontmatter:
             frontmatter["date"] = date
+        _unmet_aside(frontmatter, schema)
         frontmatter["title"] = _entry_title(place.kind, rel, source_fm, body)
         if slug:
             frontmatter["slug"] = _free(slug, used.setdefault(place.kind, set())) if _named_by_slug(schema) else slug

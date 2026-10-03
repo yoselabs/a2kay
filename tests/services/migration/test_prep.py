@@ -483,3 +483,13 @@ def test_a_journal_page_with_no_date_is_a_document_and_an_empty_file_stays(tmp_p
     assert (misc.target_kind, misc.frontmatter["slug"]) == ("artifact", "cowork-cases")
     assert report.fallback == ["Journals/misc/Cowork cases.md → artifact: journal needs date"]
     assert report.unmapped == ["Journals/2025/10/2025-10-02.md", "Journals/misc/Untitled.md"]
+
+
+def test_a_value_whose_rule_the_source_cannot_meet_is_kept_aside(tmp_path: Path) -> None:
+    c, scope = _setup(tmp_path)
+    _put(scope.root, "Projects/900-acme/wbs.md", "---\nstatus: superseded\n---\n# Old WBS\n")
+    manifest = Manifest(tmp_path / "man")
+    prep(scope, ["Projects/900-acme/wbs.md"], c.ontology.schemas, manifest, held={"Projects/900-acme"})
+    wbs = _by_source(manifest)["Projects/900-acme/wbs.md"]
+    assert "status" not in wbs.frontmatter
+    assert wbs.frontmatter["extra"]["k_frontmatter"]["status"] == "superseded"
