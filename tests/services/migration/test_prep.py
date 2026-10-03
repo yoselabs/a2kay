@@ -361,6 +361,8 @@ def test_a_file_under_a_held_folder_is_an_artifact_of_that_folder(tmp_path: Path
     for rel in ("Projects/900-acme/README.md", "Projects/900-acme/CLAUDE.md", "Projects/900-acme/_index.md"):
         _put(scope.root, rel, "x\n")
     _put(scope.root, "Projects/900-acme/notes/plan.md", "# Plan for Fabrikam\n\nSteps.\n")
+    _put(scope.root, "Projects/900-acme/stages/01-intro/_index.md", "# Stage 01 brief\n")
+    _put(scope.root, "Projects/900-acme/repo/CLAUDE.md", "# Workshop repo rules\n")
     _put(scope.root, "People/901-robin-vale/career/acme.md", "# At Acme\n")
     _put(scope.root, "Researches/190-gamma/extra.md", "# Extra\n")
     rels = [
@@ -368,6 +370,8 @@ def test_a_file_under_a_held_folder_is_an_artifact_of_that_folder(tmp_path: Path
         "Projects/900-acme/CLAUDE.md",
         "Projects/900-acme/_index.md",
         "Projects/900-acme/notes/plan.md",
+        "Projects/900-acme/stages/01-intro/_index.md",
+        "Projects/900-acme/repo/CLAUDE.md",
         "People/901-robin-vale/career/acme.md",
         "Researches/190-gamma/extra.md",
     ]
@@ -379,6 +383,9 @@ def test_a_file_under_a_held_folder_is_an_artifact_of_that_folder(tmp_path: Path
     e = _by_source(manifest)
     plan = e["Projects/900-acme/notes/plan.md"]
     assert (plan.target_kind, plan.parent_source, plan.frontmatter["slug"]) == ("artifact", "Projects/900-acme", "acme-notes-plan")
+    # Below the top, an index and a CLAUDE.md are documents of the folder they sit in.
+    assert e["Projects/900-acme/stages/01-intro/_index.md"].frontmatter["slug"] == "acme-stages-01-intro"
+    assert e["Projects/900-acme/repo/CLAUDE.md"].target_kind == "artifact"
     assert e["People/901-robin-vale/career/acme.md"].parent_source == "People/901-robin-vale"
     assert e["Researches/190-gamma/extra.md"].parent_source == "Researches/190-gamma"
     # A held research's claim ledger: its claims, under the research.
@@ -407,6 +414,7 @@ def test_decisions_and_dated_signals_under_a_held_project_keep_their_kind(tmp_pa
     c, scope = _setup(tmp_path)
     files = {
         "Projects/900-acme/decisions/0001-go.md": "---\nkind: adr\ntitle: Go with Fabrikam\nstatus: accepted\n---\nWe go.\n",
+        "Projects/900-acme/decisions/0002-stay.md": "---\nkind: adr\ntitle: ADR-0002: Stay with Acme\n---\nWe stay.\n",
         "Projects/900-acme/notes/choice.md": "---\ntype: decision\ndate: 2026-05-02\n---\n# Pick Acme\n\nPicked.\n",
         "Projects/900-acme/signal/2026-05-01-robin-said.md": "# Robin said yes\n\nOn the call.\n",
         "Projects/900-acme/notes/heard.md": "---\nkind: signal\ncreated: 2026-05-03\n---\n# Heard\n",
@@ -420,6 +428,7 @@ def test_decisions_and_dated_signals_under_a_held_project_keep_their_kind(tmp_pa
     kinds = {rel.removeprefix("Projects/900-acme/"): x.target_kind for rel, x in e.items()}
     assert kinds == {
         "decisions/0001-go.md": "decision",
+        "decisions/0002-stay.md": "decision",
         "notes/choice.md": "decision",
         "signal/2026-05-01-robin-said.md": "signal",
         "notes/heard.md": "signal",
@@ -428,6 +437,9 @@ def test_decisions_and_dated_signals_under_a_held_project_keep_their_kind(tmp_pa
     assert str(e["Projects/900-acme/signal/2026-05-01-robin-said.md"].frontmatter["date"]).startswith("2026-05-01")
     assert str(e["Projects/900-acme/notes/heard.md"].frontmatter["date"]).startswith("2026-05-03")
     assert e["Projects/900-acme/decisions/0001-go.md"].frontmatter["title"] == "Go with Fabrikam"
+    # The source's own numbering leaves the title and the slug: the vault numbers both.
+    assert e["Projects/900-acme/decisions/0002-stay.md"].frontmatter["title"] == "Stay with Acme"
+    assert e["Projects/900-acme/signal/2026-05-01-robin-said.md"].frontmatter["slug"] == "robin-said"
     assert report.fallback == ["Projects/900-acme/signals/quiet.md → artifact: signal needs date"]
     assert validate(manifest.dir, known_kinds=set(c.ontology.names()), known_sources={"Projects/900-acme"}) == []
 
@@ -451,12 +463,18 @@ def test_an_unlinked_project_folder_is_a_project_with_its_documents(tmp_path: Pa
     assert validate(manifest.dir, known_kinds=set(c.ontology.names())) == []
 
 
-def test_a_journal_page_with_no_date_is_a_document_and_an_empty_one_stays(tmp_path: Path) -> None:
+def test_a_journal_page_with_no_date_is_a_document_and_an_empty_file_stays(tmp_path: Path) -> None:
     c, scope = _setup(tmp_path)
     _put(scope.root, "Journals/2026/03/2026-03-02.md", "# Monday\n\nPlanned the Acme call.\n")
     _put(scope.root, "Journals/misc/Cowork cases.md", "# Cowork cases\n\nThree cases.\n")
     _put(scope.root, "Journals/misc/Untitled.md", "")
-    rels = ["Journals/2026/03/2026-03-02.md", "Journals/misc/Cowork cases.md", "Journals/misc/Untitled.md"]
+    _put(scope.root, "Journals/2025/10/2025-10-02.md", "")
+    rels = [
+        "Journals/2026/03/2026-03-02.md",
+        "Journals/misc/Cowork cases.md",
+        "Journals/misc/Untitled.md",
+        "Journals/2025/10/2025-10-02.md",
+    ]
     manifest = Manifest(tmp_path / "man")
     report = prep(scope, rels, c.ontology.schemas, manifest)
     e = _by_source(manifest)
@@ -464,4 +482,4 @@ def test_a_journal_page_with_no_date_is_a_document_and_an_empty_one_stays(tmp_pa
     misc = e["Journals/misc/Cowork cases.md"]
     assert (misc.target_kind, misc.frontmatter["slug"]) == ("artifact", "cowork-cases")
     assert report.fallback == ["Journals/misc/Cowork cases.md → artifact: journal needs date"]
-    assert report.unmapped == ["Journals/misc/Untitled.md"]
+    assert report.unmapped == ["Journals/2025/10/2025-10-02.md", "Journals/misc/Untitled.md"]

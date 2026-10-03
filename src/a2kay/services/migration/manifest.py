@@ -37,6 +37,9 @@ def _dump_atomic(path: Path, payload: dict[str, Any]) -> None:
 
 
 _yaml.default_flow_style = False
+#: Never wrap: a folded line break reads back as one space, so a path holding two spaces
+#: would come back naming another file.
+_yaml.width = 2**31 - 1
 
 #: Longer than the vault default: a manifest entry is named after a whole source
 #: PATH, and 48 characters cuts most of them before the filename.

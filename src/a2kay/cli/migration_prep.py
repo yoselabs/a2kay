@@ -199,14 +199,16 @@ def _folder_place(parts: list[str], scope: SourceScope, kind: str) -> _Place | N
     return _Place("artifact", parent_source=parent, slug=f"{slugify(bare_folder, max_length=16)}-{slugify(inner, max_length=31)}")
 
 
-#: Files in a held folder that are not knowledge: agent config, derived indexes.
+#: Files at the top of a held folder that are not knowledge: agent config, the derived
+#: index. Deeper down the same names are documents: a stage's ``_index.md`` is its brief,
+#: a workshop repo's ``CLAUDE.md`` a deliverable.
 _NOT_KNOWLEDGE = frozenset({"claude.md", "_index.md"})
 
 
 def _held_place(rel: str, held: Collection[str]) -> tuple[bool, _Place | None]:
     """``(under a held folder, place)``. A file under a folder the vault already holds is an
     artifact of that folder's entity — its claim ledger, that entity's claims — but not its
-    readme, which that entity was made from (carry-edits merges it), nor agent config or a
+    readme, which that entity was made from (carry-edits merges it), nor its agent config or
     derived index."""
     parts = rel.split("/")
     folder = next(("/".join(parts[:i]) for i in range(len(parts) - 1, 0, -1) if "/".join(parts[:i]) in held), None)
@@ -216,10 +218,12 @@ def _held_place(rel: str, held: Collection[str]) -> tuple[bool, _Place | None]:
     inner = rel[len(folder) + 1 :]
     if inner == "claims.yaml":
         return True, _Place("claim", parent_source=folder)
-    if (inner.lower() == "readme.md") or name in _NOT_KNOWLEDGE or not name.endswith((".md", ".pdf")):
+    if (inner.lower() == "readme.md") or inner.lower() in _NOT_KNOWLEDGE or not name.endswith((".md", ".pdf")):
         return True, None
     bare_folder = _PREFIX.sub("", folder.rsplit("/", 1)[-1])
     stem = inner.rsplit(".", 1)[0]
+    if name == "_index.md":
+        stem = stem.rsplit("/", 1)[0]  # a subfolder's index is that subfolder's document
     return True, _Place("artifact", parent_source=folder, slug=f"{slugify(bare_folder, max_length=16)}-{slugify(stem, max_length=31)}")
 
 
@@ -255,6 +259,9 @@ _AS_DECISION = (frozenset({"decision", "adr"}), frozenset({"decisions"}))
 _AS_SIGNAL = (frozenset({"signal"}), frozenset({"signal", "signals"}))
 _NOT_ENTRIES = frozenset({"readme", "index", "_index"})
 _SIGNAL_DATE_KEYS = ("date", "date_observed", "observed", "created")
+_LEADING_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}[-_]?")
+#: A decision's own numbering in its title (``0001 — Go``, ``ADR-0003: Go``): the vault numbers it.
+_DECISION_NUMBER = re.compile(r"^(?:ADR[- ]?)?\d+[a-z]?\s*[:\u2014\u2013.-]\s*", re.IGNORECASE)
 
 
 def _routed(place: _Place, rel: str, frontmatter: Mapping[str, Any], report: PrepReport) -> tuple[_Place, str | None]:
@@ -267,7 +274,8 @@ def _routed(place: _Place, rel: str, frontmatter: Mapping[str, Any], report: Pre
         return place, None
     declared = str(frontmatter.get("kind") or frontmatter.get("type") or "").lower()
     folders = {f.lower() for f in rel.split("/")[2:-1]}
-    slug = slugify(_PREFIX.sub("", stem), fallback="") or place.slug
+    bare = _LEADING_DATE.sub("", stem) if _LEADING_DATE.match(stem) else _PREFIX.sub("", stem)
+    slug = slugify(bare, fallback="") or place.slug
     if declared in _AS_DECISION[0] or (folders & _AS_DECISION[1]):
         return _Place("decision", parent_source=place.parent_source, slug=slug), None
     if declared in _AS_SIGNAL[0] or (folders & _AS_SIGNAL[1]):
@@ -418,6 +426,16 @@ def _title(stem: str, frontmatter: Mapping[str, Any], body: str) -> str:
     if heading:
         return heading.group(1)
     return _PREFIX.sub("", stem).replace("-", " ").strip() or stem
+
+
+def _entry_title(kind: str, rel: str, frontmatter: Mapping[str, Any], body: str) -> str:
+    """A research by its own title, a project by its folder's, a decision without the
+    source's numbering, anything else by :func:`_title`."""
+    if kind == "research":
+        return _research_title(frontmatter, rel.split("/")[1])
+    stem = rel.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    title = _title(rel.split("/")[1] if kind == "project" else stem, frontmatter, body)
+    return (_DECISION_NUMBER.sub("", title) or title) if kind == "decision" else title
 
 
 _NUMBERED_TITLE = re.compile(r"^R?\d+[a-z]?\s*[:\u2014\u2013-]\s*")
@@ -605,10 +623,13 @@ def prep(
             continue
         stem = rel.rsplit("/", 1)[-1].rsplit(".", 1)[0]
         source_fm, body, attachment = _read(rel, data, report)
+        if not (body.strip() or source_fm or attachment):
+            report.unmapped.append(rel)  # an empty file holds nothing to migrate
+            continue
         place, date = _routed(place, rel, source_fm, report)
         id_ = _dated_id(place, rel, source_fm, used.setdefault(place.kind, set())) if place.id_ else None
         if place.id_ and id_ is None:
-            if place.kind != "journal" or not body.strip():
+            if place.kind != "journal":
                 report.unmapped.append(rel)
                 continue
             # A page kept among the journals with no date anywhere is a document, not a day.
@@ -623,10 +644,7 @@ def prep(
             frontmatter["status"] = mapped
         if date is not None and "date" not in frontmatter:
             frontmatter["date"] = date
-        if place.kind == "research":
-            frontmatter["title"] = _research_title(source_fm, rel.split("/")[1])
-        else:
-            frontmatter["title"] = _title(rel.split("/")[1] if place.kind == "project" else stem, source_fm, body)
+        frontmatter["title"] = _entry_title(place.kind, rel, source_fm, body)
         if slug:
             frontmatter["slug"] = _free(slug, used.setdefault(place.kind, set())) if _named_by_slug(schema) else slug
         manifest.write_entry(

@@ -51,6 +51,16 @@ def test_entry_round_trips(tmp_path: Path) -> None:
     assert r.action == "create"
 
 
+def test_a_long_path_with_double_spaces_round_trips(tmp_path: Path) -> None:
+    # A wrapped plain scalar folds its line break into one space: "Deck  January" came
+    # back "Deck January", naming a file that does not exist.
+    rel = "Researches/028-estimation/projects/eldo/AirCare  Pitch Deck  January  2026-1.pdf"
+    m = Manifest(tmp_path / "man")
+    m.write_entry(_entry(rel, attachment=rel))
+    got = m.read_entries()[0]
+    assert (got.source_path, got.attachment) == (rel, rel)
+
+
 def test_per_file_layout(tmp_path: Path) -> None:
     m = Manifest(tmp_path / "man")
     m.write_header(ManifestHeader(source_root="/vault", ontology_pack="k"))
