@@ -79,7 +79,7 @@ def baseline_tree(root: Path, rev: str) -> dict[str, str]:
     return tree
 
 
-def _blob_id(data: bytes) -> str:
+def blob_id(data: bytes) -> str:
     """The id git gives these bytes, so a file compares with the baseline tree unread by git."""
     return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
 
@@ -103,12 +103,12 @@ def _state(scope: SourceScope, rel: str, linked: Mapping[str, str | None], basel
         data = (scope.root / rel).read_bytes()
         if stamped is not None:
             return "migrated" if hashlib.sha256(data).hexdigest() == stamped else "edited"
-        return "edited" if rel in baseline and baseline[rel] != _blob_id(data) else "migrated"
+        return "edited" if rel in baseline and baseline[rel] != blob_id(data) else "migrated"
     if not _linked_folder(rel, linked):
         return "unlinked"
     if rel not in baseline:
         return "added"
-    return "covered" if baseline[rel] == _blob_id((scope.root / rel).read_bytes()) else "edited"
+    return "covered" if baseline[rel] == blob_id((scope.root / rel).read_bytes()) else "edited"
 
 
-__all__ = ["DeltaReport", "State", "baseline_tree", "classify", "linked_sources"]
+__all__ = ["DeltaReport", "State", "baseline_tree", "blob_id", "classify", "linked_sources"]

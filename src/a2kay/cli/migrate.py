@@ -11,6 +11,7 @@ Usage::
     python -m a2kay.cli.migrate convert-v2 --report <file> [--vault <path>] [--apply]
     python -m a2kay.cli.migrate link-sources --source <K> --report <file> [--exclude <file>] [--apply]
     python -m a2kay.cli.migrate delta --source <K> --baseline <rev> --report <file> [--exclude <file>]
+    python -m a2kay.cli.migrate carry-edits --source <K> --baseline <rev> --report <file> [--apply]
     python -m a2kay.cli.migrate prep --source <K> --baseline <rev> --select <glob> --manifest <dir> --report <file>
 
 Also installed as the ``a2kay-migrate`` console script.
@@ -26,7 +27,15 @@ from typing import TYPE_CHECKING
 
 from a2kay.app import build_components
 from a2kay.cli.convert_v2 import convert_v2
-from a2kay.cli.delta import CORPORA, DEFAULT_TOPS, delta_command, link_sources_command, prep_command, prep_typed_command
+from a2kay.cli.delta import (
+    CORPORA,
+    DEFAULT_TOPS,
+    carry_edits_command,
+    delta_command,
+    link_sources_command,
+    prep_command,
+    prep_typed_command,
+)
 from a2kay.cli.migration_writer import WriteReport, write_manifest
 from a2kay.core.typed_errors import NotAVaultError
 from a2kay.services.migration.manifest import Manifest, validate
@@ -81,6 +90,12 @@ def _build_parser() -> argparse.ArgumentParser:
     typed.add_argument("--corpus", required=True, choices=sorted(CORPORA), help="which mapping table")
     typed.add_argument("--manifest", type=Path, required=True, help="manifest directory to write entries into")
     typed.add_argument("--report", type=Path, required=True, help="where to write the report (keep it out of a code repo)")
+    carry = subparsers.add_parser("carry-edits", help="merge K edits into the entities made from the files (dry run unless --apply)")
+    _add_vault(carry)
+    _add_source(carry)
+    carry.add_argument("--baseline", required=True, help="the source repo's commit the first migration read")
+    carry.add_argument("--report", type=Path, required=True, help="where to write the report (keep it out of a code repo)")
+    carry.add_argument("--apply", action="store_true", help="write the clean merges, as one commit")
     return parser
 
 
@@ -152,6 +167,19 @@ def _prep_typed(args: argparse.Namespace) -> int:
     )
 
 
+def _carry_edits(args: argparse.Namespace) -> int:
+    return carry_edits_command(
+        args.vault or Path.cwd(),
+        instance=args.instance,
+        config=args.config,
+        source=args.source,
+        exclude=args.exclude,
+        baseline=args.baseline,
+        report=args.report,
+        apply=args.apply,
+    )
+
+
 #: Commands that open the vault themselves, rather than through a manifest.
 _STANDALONE: dict[str, Callable[[argparse.Namespace], int]] = {
     "convert-v2": _convert_v2,
@@ -159,6 +187,7 @@ _STANDALONE: dict[str, Callable[[argparse.Namespace], int]] = {
     "delta": _delta,
     "prep": _prep,
     "prep-typed": _prep_typed,
+    "carry-edits": _carry_edits,
 }
 
 

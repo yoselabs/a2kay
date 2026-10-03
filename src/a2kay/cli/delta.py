@@ -12,12 +12,12 @@ from fnmatch import fnmatch
 from typing import TYPE_CHECKING
 
 from a2kay.app import build_components
-from a2kay.cli.migration_prep import prep
+from a2kay.cli.migration_prep import _Links, prep
 from a2kay.cli.migration_typed import P126, P160, prep_typed
 from a2kay.core import uri
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError
 from a2kay.services.files.walk import iter_entities
-from a2kay.services.migration import delta, link_sources
+from a2kay.services.migration import carry, delta, link_sources
 from a2kay.services.migration.manifest import Manifest
 from a2kay.services.migration.provenance import build_index
 from a2kay.services.migration.source_scope import SourceScope
@@ -25,6 +25,7 @@ from a2kay.services.migration.source_scope import SourceScope
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.app import Components
     from a2kay.core.schema import EntityType
 
 
@@ -201,6 +202,81 @@ def prep_typed_command(
     return 0
 
 
+def carry_edits_command(
+    vault: Path, *, instance: str, config: Path | None, source: Path, exclude: Path | None, baseline: str, report: Path, apply: bool
+) -> int:
+    """Merge K edits into the entities made from the edited files (carry-k-edits)."""
+    try:
+        components = build_components(instance, vault_root=vault, config_root=config)
+    except (NotAVaultError, OwnerConflictError) as exc:
+        print(f"a2kay-migrate: {exc}", file=sys.stderr)
+        return 1
+    try:
+        schemas = components.ontology.schemas
+        index = build_index(components.layout.vault_root, schemas)
+        source_links, taken, _ = _vault_names(components.layout.vault_root, schemas)
+        scope = SourceScope.from_file(source, exclude)
+        tree = delta.baseline_tree(source, baseline)
+        linked = delta.linked_sources(components.layout.vault_root, schemas)
+        edited = set(delta.classify(scope, DEFAULT_TOPS, linked=linked, baseline=tree).having("edited"))
+
+        async def held() -> list[carry.Held]:
+            out: list[carry.Held] = []
+            for src, uris in index.items():
+                if len(uris) == 1 and (ref := uri.parse(uris[0])):
+                    current = await components.entity_router.read(type_=ref.type, id_=ref.id)
+                    extra = current.frontmatter.get("extra")
+                    out.append(carry.Held(src, uris[0], current.body, extra if isinstance(extra, dict) else {}))
+            return out
+
+        found = carry.plan(
+            scope,
+            asyncio.run(held()),
+            baseline=tree,
+            read_blob=carry.git_blob_reader(source),
+            translate=_Links(source_links, taken).rewrite,
+        )
+        fanned = sorted(s for s, uris in index.items() if len(uris) > 1 and s in edited)
+        unnamed = sorted(edited - index.keys())
+        changed = [c for c in found.carries if c.changed]
+        lines = ["# Carry edits", "", f"Mode: {'applied' if apply else 'dry run'}", "", f"## Carried ({len(changed)})", ""]
+        lines += [f"- {c.source} → {c.uri}" for c in changed]
+        lines += [
+            "",
+            f"## Conflicts, nothing written ({len(found.conflicts)})",
+            "",
+            *(f"- {s} ({n})" for s, n in sorted(found.conflicts.items())),
+        ]
+        lines += ["", f"## Fields changed in K, not applied ({len(found.fields_changed)})", "", *(f"- {s}" for s in found.fields_changed)]
+        lines += ["", f"## No version to merge from: re-prep ({len(found.no_base)})", "", *(f"- {s}" for s in found.no_base)]
+        lines += ["", f"## Held by several entities: merge by hand ({len(fanned)})", "", *(f"- {s}" for s in fanned)]
+        lines += ["", f"## Edited, no entity names it ({len(unnamed)})", "", *(f"- {s}" for s in unnamed)]
+        _write(report, lines)
+        if apply and found.carries:
+            asyncio.run(_apply_carries(components, found.carries))
+    finally:
+        components.close()
+    n = len(found.conflicts)
+    verb = "carried" if apply else "would carry"
+    print(f"{verb} {len(changed)}, {n} conflict{'' if n == 1 else 's'}, {len(fanned)} by hand, {len(unnamed)} unnamed; report: {report}")
+    return 0
+
+
+async def _apply_carries(components: Components, carries: list[carry.Carry]) -> None:
+    """One commit: each merged body, and the stamps naming the K version it now holds (D3)."""
+    async with components.write_scope.batch("migration: carry K edits", principal="cli"):
+        for item in carries:
+            ref = uri.parse(item.uri)
+            assert ref is not None  # noqa: S101 — every uri came from the index
+            current = await components.entity_router.read(type_=ref.type, id_=ref.id)
+            extra = current.frontmatter.get("extra")
+            stamps = {**(extra if isinstance(extra, dict) else {}), "source_hash": item.source_hash, "k_blob": item.blob}
+            body = item.body if item.changed else None
+            await components.entity_router.update(
+                type_=ref.type, id_=ref.id, version=current.version, frontmatter={"extra": stamps}, body=body
+            )
+
+
 def _vault_names(vault: Path, schemas: dict[str, EntityType]) -> tuple[dict[str, str], dict[str, set[str]], set[str]]:
     """``(k_source -> type/id, kind -> ids in use, every k_source)``: what prep links to,
     must not reuse, and must not draft again."""
@@ -212,4 +288,4 @@ def _vault_names(vault: Path, schemas: dict[str, EntityType]) -> tuple[dict[str,
     return source_links, taken, set(index)
 
 
-__all__ = ["CORPORA", "DEFAULT_TOPS", "delta_command", "link_sources_command", "prep_command", "prep_typed_command"]
+__all__ = ["CORPORA", "DEFAULT_TOPS", "carry_edits_command", "delta_command", "link_sources_command", "prep_command", "prep_typed_command"]
