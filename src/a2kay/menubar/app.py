@@ -18,6 +18,7 @@ from pathlib import Path
 import rumps
 
 from a2kay.menubar.state_view import menu_model
+from a2kay.menubar.worker import Worker
 from a2kay.owner import login_item as owner_login_item
 from a2kay.owner.daemon import OwnerDaemon
 
@@ -59,7 +60,10 @@ class MenuBarApp(rumps.App):
             None,
             rumps.MenuItem("Quit a2kay", callback=self._on_quit),
         ]
-        self._daemon.start()
+        # Starting blocks until the child is up (minutes on a cold index): off the main
+        # thread, or the menu has no icon and no Quit until it returns.
+        self._worker = Worker()
+        self._worker.submit(self._daemon.start)
         self._refresh()
 
     @rumps.timer(3)
@@ -67,9 +71,10 @@ class MenuBarApp(rumps.App):
         """Supervise the daemon every few seconds and repaint the menu from its state.
 
         ``supervise()`` (not a bare poll) so a crashed child is auto-respawned
-        backoff-capped; owner-conflict/skew stay terminal and wait for a human.
+        backoff-capped; owner-conflict/skew stay terminal and wait for a human. It runs
+        on the worker; while a start or restart is still running, this tick only paints.
         """
-        self._daemon.supervise()
+        self._worker.submit(self._daemon.supervise)
         self._refresh()
 
     def _refresh(self) -> None:
@@ -99,7 +104,7 @@ class MenuBarApp(rumps.App):
     # -- menu actions: pure delegation to the supervisor --------------------
 
     def _on_restart(self, _sender: object) -> None:
-        self._daemon.restart()
+        self._worker.submit(self._daemon.restart)
         self._refresh()
 
     def _on_sync(self, _sender: object) -> None:
@@ -135,7 +140,10 @@ class MenuBarApp(rumps.App):
             subprocess.run(["open", str(log)], check=False)
 
     def _on_quit(self, _sender: object) -> None:
+        # Stopping the child ends a start still polling it; then no worker thread is
+        # mid-call when the interpreter shuts down.
         self._daemon.stop()
+        self._worker.close(timeout=15.0)
         rumps.quit_application()
 
 
