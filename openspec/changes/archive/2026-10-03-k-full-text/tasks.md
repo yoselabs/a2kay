@@ -10,5 +10,5 @@
 
 ## 3. Run
 
-- [ ] 3.1 Fill, trial in a clone, fresh-index doctor 0, apply.
-- [ ] 3.2 Covered and unlinked prep per top folder, trial, doctor, write.
+- [x] 3.1 Fill, trial in a clone, fresh-index doctor 0, apply.
+- [x] 3.2 Covered and unlinked prep per top folder, trial, doctor, write.
