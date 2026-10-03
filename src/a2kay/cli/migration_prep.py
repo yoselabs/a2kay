@@ -201,14 +201,17 @@ _NOT_KNOWLEDGE = frozenset({"claude.md", "_index.md"})
 
 def _held_place(rel: str, held: Collection[str]) -> tuple[bool, _Place | None]:
     """``(under a held folder, place)``. A file under a folder the vault already holds is an
-    artifact of that folder's entity — but not its readme, which that entity was made from
-    (carry-edits merges it), nor agent config or a derived index."""
+    artifact of that folder's entity — its claim ledger, that entity's claims — but not its
+    readme, which that entity was made from (carry-edits merges it), nor agent config or a
+    derived index."""
     parts = rel.split("/")
     folder = next(("/".join(parts[:i]) for i in range(len(parts) - 1, 0, -1) if "/".join(parts[:i]) in held), None)
     if folder is None:
         return False, None
     name = parts[-1].lower()
     inner = rel[len(folder) + 1 :]
+    if inner == "claims.yaml":
+        return True, _Place("claim", parent_source=folder)
     if (inner.lower() == "readme.md") or name in _NOT_KNOWLEDGE or not name.endswith((".md", ".pdf")):
         return True, None
     bare_folder = _PREFIX.sub("", folder.rsplit("/", 1)[-1])

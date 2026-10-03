@@ -371,6 +371,8 @@ def test_a_file_under_a_held_folder_is_an_artifact_of_that_folder(tmp_path: Path
         "People/901-robin-vale/career/acme.md",
         "Researches/190-gamma/extra.md",
     ]
+    _put(scope.root, "Researches/190-gamma/claims.yaml", _LEDGER)
+    rels.append("Researches/190-gamma/claims.yaml")
     held = {"Projects/900-acme", "People/901-robin-vale", "Researches/190-gamma"}
     manifest = Manifest(tmp_path / "man")
     report = prep(scope, rels, c.ontology.schemas, manifest, held=held)
@@ -379,6 +381,9 @@ def test_a_file_under_a_held_folder_is_an_artifact_of_that_folder(tmp_path: Path
     assert (plan.target_kind, plan.parent_source, plan.frontmatter["slug"]) == ("artifact", "Projects/900-acme", "acme-notes-plan")
     assert e["People/901-robin-vale/career/acme.md"].parent_source == "People/901-robin-vale"
     assert e["Researches/190-gamma/extra.md"].parent_source == "Researches/190-gamma"
+    # A held research's claim ledger: its claims, under the research.
+    claim = e["Researches/190-gamma/claims.yaml#C1"]
+    assert (claim.target_kind, claim.parent_source) == ("claim", "Researches/190-gamma")
     # The held folder's readme is the folder's entity (carry-edits merges it); agent
     # config and derived indexes stay in the source.
     assert {"Projects/900-acme/README.md", "Projects/900-acme/CLAUDE.md", "Projects/900-acme/_index.md"} <= set(report.unmapped)
