@@ -5,5 +5,5 @@
 
 ## 2. Run
 
-- [ ] 2.1 Prep P126; validate; offline required-field check; trial write into a clone; fresh-index doctor 0.
-- [ ] 2.2 Write into the vault; doctor; commit the manifest.
+- [x] 2.1 Prep P126; validate; offline required-field check; trial write into a clone; fresh-index doctor 0.
+- [x] 2.2 Write into the vault; doctor; commit the manifest.
