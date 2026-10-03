@@ -12,4 +12,4 @@
 
 ## 3. Owner machine
 
-- [ ] 3.1 Create `~/Documents/Drop/Inbox`, reinstall the login item with `--inbox`, the adopt sweep reports the folder
+- [x] 3.1 Create `~/Documents/Drop/Inbox`, reinstall the login item with `--inbox`, the adopt sweep reports the folder
