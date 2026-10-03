@@ -6,6 +6,7 @@
 
 - `a2kay-migrate carry-edits --source <K> --baseline <rev> --report <file> [--exclude <file>] [--apply]`: for each K file edited since the version the vault last took in, three-way merges K's change into the entity's body — base: that version (`extra.k_blob`, else the baseline commit), theirs: K's current text, ours: the vault body. A clean merge updates the body and stamps `extra.source_hash` and `extra.k_blob`; a conflict is reported and nothing is written.
 - Links are translated on base and theirs alike before the merge, so only lines K changed carry new link text.
+- `a2kay-migrate prep --state edited` writes the edited files no entity names — under a folder July read whole and never migrated — as artifacts of that folder's entity.
 - The report lists: carried, already carried, conflicts, a K frontmatter change (not applied), sources several entities hold (by hand), and edited files no entity names.
 
 ## Capabilities

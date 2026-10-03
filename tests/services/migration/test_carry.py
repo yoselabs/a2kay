@@ -46,7 +46,8 @@ def _setup(tmp_path: Path) -> list[str]:
         await c.entity_router.create(type_="research", slug="alpha", frontmatter=held("Researches/012-alpha/notes.md"), body=alpha_body)
         beta_body = "# Notes\n\nOne.\n\nTwo (as the vault says).\n\nThree.\n"
         await c.entity_router.create(type_="research", slug="beta", frontmatter=held("Researches/013-beta/notes.md"), body=beta_body)
-        await c.entity_router.create(type_="research", slug="gamma", frontmatter=held("Researches/014-gamma"), body="Gamma.\n")
+        # Made from its readme, word for word: the readme's edit merges into it.
+        await c.entity_router.create(type_="research", slug="gamma", frontmatter=held("Researches/014-gamma"), body="# Gamma\n")
         await c.entity_router.create(type_="research", slug="delta-1", frontmatter=held("Researches/015-delta/rows.md"), body="Row 1.\n")
         await c.entity_router.create(type_="research", slug="delta-2", frontmatter=held("Researches/015-delta/rows.md"), body="Row 2.\n")
 
@@ -60,6 +61,7 @@ def _setup(tmp_path: Path) -> list[str]:
     )
     (k / "Researches/013-beta/notes.md").write_text(_BASE.replace("Two.", "Two (as K says)."), encoding="utf-8")
     (k / "Researches/014-gamma/extra.md").write_text("Extra, edited.\n", encoding="utf-8")
+    (k / "Researches/014-gamma/readme.md").write_text("# Gamma\n\nMore.\n", encoding="utf-8")
     (k / "Researches/015-delta/rows.md").write_text("Rows, edited.\n", encoding="utf-8")
     argv = ["carry-edits", "--vault", str(tmp_path / "v"), "--config", str(tmp_path / "c"), "--source", str(k)]
     return [*argv, "--baseline", "HEAD", "--report", str(tmp_path / "r.md")]
@@ -73,14 +75,18 @@ def test_a_dry_run_reports_and_writes_nothing(tmp_path: Path, capsys: pytest.Cap
     argv = _setup(tmp_path)
     before = _body(tmp_path, "alpha")
     assert main(argv) == 0
-    assert "would carry 1" in capsys.readouterr().out
+    assert "would carry 2" in capsys.readouterr().out
     assert _body(tmp_path, "alpha") == before
 
 
 def test_a_k_edit_is_merged_into_the_vault_body(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     argv = _setup(tmp_path)
     assert main([*argv, "--apply"]) == 0
-    assert "carried 1, 1 conflict" in capsys.readouterr().out
+    assert "carried 2, 1 conflict" in capsys.readouterr().out
+    gamma = _body(tmp_path, "gamma")
+    assert "More." in gamma
+    # The entity names the folder, not the readme: no stamp says which readme it holds.
+    assert "k_blob" not in gamma
     alpha = _body(tmp_path, "alpha")
     assert "Related: earlier work." in alpha
     assert "Four, see `[[../099-nowhere/readme.md]]`." in alpha

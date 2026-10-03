@@ -354,3 +354,32 @@ def test_stray_quotes_are_repaired(tmp_path: Path) -> None:
         "Alex: 'don't act'",
     ]
     assert report.repaired == ["Inbox/I0011-q.md"]
+
+
+def test_a_file_under_a_held_folder_is_an_artifact_of_that_folder(tmp_path: Path) -> None:
+    c, scope = _setup(tmp_path)
+    for rel in ("Projects/900-acme/README.md", "Projects/900-acme/CLAUDE.md", "Projects/900-acme/_index.md"):
+        _put(scope.root, rel, "x\n")
+    _put(scope.root, "Projects/900-acme/notes/plan.md", "# Plan for Fabrikam\n\nSteps.\n")
+    _put(scope.root, "People/901-robin-vale/career/acme.md", "# At Acme\n")
+    _put(scope.root, "Researches/190-gamma/extra.md", "# Extra\n")
+    rels = [
+        "Projects/900-acme/README.md",
+        "Projects/900-acme/CLAUDE.md",
+        "Projects/900-acme/_index.md",
+        "Projects/900-acme/notes/plan.md",
+        "People/901-robin-vale/career/acme.md",
+        "Researches/190-gamma/extra.md",
+    ]
+    held = {"Projects/900-acme", "People/901-robin-vale", "Researches/190-gamma"}
+    manifest = Manifest(tmp_path / "man")
+    report = prep(scope, rels, c.ontology.schemas, manifest, held=held)
+    e = _by_source(manifest)
+    plan = e["Projects/900-acme/notes/plan.md"]
+    assert (plan.target_kind, plan.parent_source, plan.frontmatter["slug"]) == ("artifact", "Projects/900-acme", "acme-notes-plan")
+    assert e["People/901-robin-vale/career/acme.md"].parent_source == "People/901-robin-vale"
+    assert e["Researches/190-gamma/extra.md"].parent_source == "Researches/190-gamma"
+    # The held folder's readme is the folder's entity (carry-edits merges it); agent
+    # config and derived indexes stay in the source.
+    assert {"Projects/900-acme/README.md", "Projects/900-acme/CLAUDE.md", "Projects/900-acme/_index.md"} <= set(report.unmapped)
+    assert validate(manifest.dir, known_kinds=set(c.ontology.names()), known_sources=held) == []

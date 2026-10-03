@@ -81,6 +81,9 @@ def _build_parser() -> argparse.ArgumentParser:
     _add_source(prep)
     prep.add_argument("--baseline", required=True, help="the source repo's commit the first migration read")
     prep.add_argument("--select", required=True, help="glob over source paths, e.g. 'Researches/19*'")
+    prep.add_argument(
+        "--state", choices=("unlinked", "edited"), default="unlinked", help="which delta state to take (edited: files no entity names)"
+    )
     prep.add_argument("--manifest", type=Path, required=True, help="manifest directory to write entries into")
     prep.add_argument("--report", type=Path, required=True, help="where to write the report (keep it out of a code repo)")
     typed = subparsers.add_parser("prep-typed", help="write manifest entries for a corpus whose files declare their own kind")
@@ -150,6 +153,7 @@ def _prep(args: argparse.Namespace) -> int:
         select=args.select,
         manifest=args.manifest,
         report=args.report,
+        state=args.state,
     )
 
 

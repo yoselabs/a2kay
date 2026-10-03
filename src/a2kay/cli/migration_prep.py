@@ -26,7 +26,7 @@ from a2kay.core.slug import slugify
 from a2kay.services.migration.manifest import Entry, ManifestHeader, deferred_link, source_hash
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Collection, Iterable, Mapping
 
     from any_markdown import WikiLink
 
@@ -193,6 +193,27 @@ def _research_place(parts: list[str], scope: SourceScope) -> _Place | None:
     # that the file's own part survives the 48-character slug.
     inner = "/".join(parts[2:]).rsplit(".", 1)[0]
     return _Place("artifact", parent_source=parent, slug=f"{slugify(bare_folder, max_length=16)}-{slugify(inner, max_length=31)}")
+
+
+#: Files in a held folder that are not knowledge: agent config, derived indexes.
+_NOT_KNOWLEDGE = frozenset({"claude.md", "_index.md"})
+
+
+def _held_place(rel: str, held: Collection[str]) -> tuple[bool, _Place | None]:
+    """``(under a held folder, place)``. A file under a folder the vault already holds is an
+    artifact of that folder's entity — but not its readme, which that entity was made from
+    (carry-edits merges it), nor agent config or a derived index."""
+    parts = rel.split("/")
+    folder = next(("/".join(parts[:i]) for i in range(len(parts) - 1, 0, -1) if "/".join(parts[:i]) in held), None)
+    if folder is None:
+        return False, None
+    name = parts[-1].lower()
+    inner = rel[len(folder) + 1 :]
+    if (inner.lower() == "readme.md") or name in _NOT_KNOWLEDGE or not name.endswith((".md", ".pdf")):
+        return True, None
+    bare_folder = _PREFIX.sub("", folder.rsplit("/", 1)[-1])
+    stem = inner.rsplit(".", 1)[0]
+    return True, _Place("artifact", parent_source=folder, slug=f"{slugify(bare_folder, max_length=16)}-{slugify(stem, max_length=31)}")
 
 
 def _place(rel: str, scope: SourceScope) -> _Place | None:
@@ -504,13 +525,15 @@ def prep(
     *,
     taken: Mapping[str, set[str]] | None = None,
     source_links: Mapping[str, str] | None = None,
+    held: Collection[str] = (),
 ) -> PrepReport:
     """Write one manifest entry per mappable path in ``rels``; report the rest.
 
     ``taken`` holds the ids each kind already uses in the vault: a slug-named kind's id is
     its slug, unique across the vault (ADR 0043), so a second ``analysis`` becomes
     ``analysis-2`` here rather than a refused create mid-run. ``source_links`` maps a
-    linked source path to its entity's ``type/id``, for rewriting body links.
+    linked source path to its entity's ``type/id``, for rewriting body links. ``held``
+    names the folders the vault already holds: a file under one is that entity's artifact.
     """
     report = PrepReport()
     used = {kind: set(ids) for kind, ids in (taken or {}).items()}
@@ -519,7 +542,9 @@ def prep(
     header = manifest.read_header() or ManifestHeader()
     manifest.write_header(header.model_copy(update={"source_root": str(scope.root)}))
     for rel in sorted(selected):
-        place = _place(rel, scope)
+        under_held, place = _held_place(rel, held)
+        if not under_held:
+            place = _place(rel, scope)
         schema = schemas.get(place.kind) if place else None
         if place is None or schema is None:
             report.unmapped.append(rel)

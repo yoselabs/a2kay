@@ -114,8 +114,11 @@ def prep_command(
     select: str,
     manifest: Path,
     report: Path,
+    state: delta.State = "unlinked",
 ) -> int:
-    """Manifest skeletons for the ``unlinked`` files matching ``select`` (D5). Writes no vault file."""
+    """Manifest skeletons for the files in ``state`` matching ``select`` (D5): ``unlinked``,
+    or ``edited`` files no entity names — under a folder July read whole and never migrated.
+    Writes no vault file."""
     try:
         components = build_components(instance, vault_root=vault, config_root=config)
     except (NotAVaultError, OwnerConflictError) as exc:
@@ -124,21 +127,14 @@ def prep_command(
     try:
         linked = delta.linked_sources(components.layout.vault_root, components.ontology.schemas)
         schemas = components.ontology.schemas
-        source_links = {
-            source: f"{ref.type}/{ref.id}"
-            for source, uris in build_index(components.layout.vault_root, schemas).items()
-            if len(uris) == 1 and (ref := uri.parse(uris[0]))
-        }
-        taken: dict[str, set[str]] = {}
-        for entity in iter_entities(components.layout.vault_root, schemas):
-            taken.setdefault(entity.ref.type, set()).add(entity.ref.id)
+        source_links, taken, held = _vault_names(components.layout.vault_root, schemas)
     finally:
         components.close()
     scope = SourceScope.from_file(source, exclude)
     top = select.split("/", 1)[0]
     found = delta.classify(scope, (top,), linked=linked, baseline=delta.baseline_tree(source, baseline))
-    chosen = [rel for rel in found.having("unlinked") if fnmatch(rel, select) or fnmatch(rel, f"{select.rstrip('/')}/*")]
-    result = prep(scope, chosen, schemas, Manifest(manifest), taken=taken, source_links=source_links)
+    chosen = [rel for rel in found.having(state) if rel not in held and (fnmatch(rel, select) or fnmatch(rel, f"{select.rstrip('/')}/*"))]
+    result = prep(scope, chosen, schemas, Manifest(manifest), taken=taken, source_links=source_links, held=held)
     lines = ["# Prep", "", f"Select: {select}", "", f"## Entries ({len(result.written)})", "", *(f"- {r}" for r in result.written)]
     lines += ["", f"## Left in the source, no default kind ({len(result.unmapped)})", "", *(f"- {r}" for r in result.unmapped)]
     lines += ["", f"## Frontmatter did not parse, kept in the body ({len(result.unparsed)})", "", *(f"- {r}" for r in result.unparsed)]
@@ -220,13 +216,20 @@ def carry_edits_command(
         linked = delta.linked_sources(components.layout.vault_root, schemas)
         edited = set(delta.classify(scope, DEFAULT_TOPS, linked=linked, baseline=tree).having("edited"))
 
+        # An edited readme no entity names, of a folder one entity holds: that entity may
+        # have been made from it word for word (D5). A summary July wrote instead conflicts.
+        readmes = {rel: rel.rsplit("/", 1)[0] for rel in edited - index.keys() if rel.rsplit("/", 1)[-1].lower() == "readme.md"}
+        readmes = {rel: folder for rel, folder in readmes.items() if len(index.get(folder, ())) == 1}
+
         async def held() -> list[carry.Held]:
             out: list[carry.Held] = []
-            for src, uris in index.items():
-                if len(uris) == 1 and (ref := uri.parse(uris[0])):
+            pairs = [(src, uris[0], True) for src, uris in index.items() if len(uris) == 1]
+            pairs += [(rel, index[folder][0], False) for rel, folder in readmes.items()]
+            for src, entity_uri, stamp in pairs:
+                if ref := uri.parse(entity_uri):
                     current = await components.entity_router.read(type_=ref.type, id_=ref.id)
                     extra = current.frontmatter.get("extra")
-                    out.append(carry.Held(src, uris[0], current.body, extra if isinstance(extra, dict) else {}))
+                    out.append(carry.Held(src, entity_uri, current.body, extra if isinstance(extra, dict) and stamp else {}, stamp=stamp))
             return out
 
         found = carry.plan(
@@ -237,7 +240,7 @@ def carry_edits_command(
             translate=_Links(source_links, taken).rewrite,
         )
         fanned = sorted(s for s, uris in index.items() if len(uris) > 1 and s in edited)
-        unnamed = sorted(edited - index.keys())
+        unnamed = sorted(edited - index.keys() - readmes.keys())
         changed = [c for c in found.carries if c.changed]
         lines = ["# Carry edits", "", f"Mode: {'applied' if apply else 'dry run'}", "", f"## Carried ({len(changed)})", ""]
         lines += [f"- {c.source} → {c.uri}" for c in changed]
@@ -271,10 +274,9 @@ async def _apply_carries(components: Components, carries: list[carry.Carry]) -> 
             current = await components.entity_router.read(type_=ref.type, id_=ref.id)
             extra = current.frontmatter.get("extra")
             stamps = {**(extra if isinstance(extra, dict) else {}), "source_hash": item.source_hash, "k_blob": item.blob}
+            frontmatter = {"extra": stamps} if item.stamp else None
             body = item.body if item.changed else None
-            await components.entity_router.update(
-                type_=ref.type, id_=ref.id, version=current.version, frontmatter={"extra": stamps}, body=body
-            )
+            await components.entity_router.update(type_=ref.type, id_=ref.id, version=current.version, frontmatter=frontmatter, body=body)
 
 
 def _vault_names(vault: Path, schemas: dict[str, EntityType]) -> tuple[dict[str, str], dict[str, set[str]], set[str]]:

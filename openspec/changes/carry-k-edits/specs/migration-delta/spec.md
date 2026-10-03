@@ -15,3 +15,11 @@
 #### Scenario: A second run carries nothing
 - **GIVEN** a file carried once and unchanged in K since
 - **THEN** the second run neither writes nor lists it as carried
+
+### Requirement: An edited file July never migrated is prepared under its held folder
+
+`a2kay-migrate prep --state edited` SHALL take the edited files no entity names and write each as an artifact whose parent is the nearest folder the vault holds; SHALL leave that folder's readme, `CLAUDE.md`, `_index.md` and non-markdown files in the source and report them.
+
+#### Scenario: A project note July skipped
+- **GIVEN** the vault holds `Projects/900-acme` and K edited `Projects/900-acme/notes.md` since the baseline
+- **THEN** prep writes an artifact entry for it with `parent_source: Projects/900-acme`, and none for `README.md`
