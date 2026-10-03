@@ -61,20 +61,57 @@ def _run_fastmcp_serve(argv: list[str]) -> None:
         raise SystemExit(1) from exc
 
 
-def _run_token() -> None:
+def _run_token(argv: list[str]) -> None:
     """Print this instance's agent token, minting it on first use (owner bridge §6).
 
-    The token gates the shared server's agent surface; the ``.mcp.json`` recipe
-    references it via ``${A2KAY_TOKEN}``. Reads/writes only the 0600 token file
-    under the instance's derived root — never opens a DuckDB — so it is safe to run
-    with a server already up. Usage: ``export A2KAY_TOKEN=$(a2kay token)``.
+    The token gates the shared server's agent surface. ``--header-json`` prints it as
+    ``{"X-A2kay-Token": "<token>"}``, the shape Claude Code's ``headersHelper`` runs, so a
+    client config names this command and never holds the token. Reads/writes only the
+    0600 token file under the instance's derived root — never opens a DuckDB — so it is
+    safe to run with a server already up, from any folder.
     """
+    import argparse  # noqa: PLC0415
+    import json  # noqa: PLC0415
     from pathlib import Path  # noqa: PLC0415
 
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415
+    from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token  # noqa: PLC0415
+
+    parser = argparse.ArgumentParser(prog="a2kay token", add_help=False)
+    parser.add_argument("--instance", default="default")
+    parser.add_argument("--header-json", action="store_true")
+    args, _ignored = parser.parse_known_args([tok for tok in argv if tok != "token"])
+    token = resolve_server_token(VaultLayout.resolve(args.instance, Path.cwd()))
+    print(json.dumps({SERVER_TOKEN_HEADER: token}) if args.header_json else token)
+
+
+def _run_bridge(argv: list[str]) -> None:
+    """Relay MCP between stdio and the running server, for clients that only start programs.
+
+    Claude Desktop's Chat tab cannot reach an HTTP address; it starts ``a2kay bridge``. Starts
+    the login item and waits when the server is down. Usage:
+    ``a2kay bridge [--instance default] [--port 8000] [--wait 180]``.
+    """
+    import argparse  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+
+    from a2kay.core.layout import VaultLayout  # noqa: PLC0415
+    from a2kay.owner import bridge  # noqa: PLC0415
     from a2kay.transport.server_token import resolve_server_token  # noqa: PLC0415
 
-    print(resolve_server_token(VaultLayout.resolve("default", Path.cwd())))
+    parser = argparse.ArgumentParser(prog="a2kay bridge", add_help=False)
+    parser.add_argument("--instance", default="default")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--wait", type=float, default=bridge.DEFAULT_WAIT)
+    args, _ignored = parser.parse_known_args([tok for tok in argv if tok != "bridge"])
+    token = resolve_server_token(VaultLayout.resolve(args.instance, Path.cwd()))
+    url = f"http://{args.host}:{args.port}/mcp/"
+    try:
+        bridge.run(url=url, token=token, instance=args.instance, wait=args.wait)
+    except bridge.ServerUnreachableError as exc:
+        print(f"a2kay bridge: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
 
 
 def _run_snippet(argv: list[str]) -> None:
@@ -240,17 +277,15 @@ def main() -> None:
     if subcommand == "init":
         _run_init(argv)
         return
-    if subcommand == "token":
-        _run_token()
-        return
-    if subcommand == "status":
-        _run_status(argv)
-        return
-    if subcommand == "snippet":
-        _run_snippet(argv)
-        return
-    if subcommand == "owner-login-item":
-        _run_owner_login_item(argv)
+    native = {
+        "token": _run_token,
+        "bridge": _run_bridge,
+        "status": _run_status,
+        "snippet": _run_snippet,
+        "owner-login-item": _run_owner_login_item,
+    }
+    if subcommand in native:
+        native[subcommand](argv)
         return
     if subcommand == "sync":
         # `a2kay sync` is `a2kay admin sync`: one sync now, through a running server if any.

@@ -25,10 +25,10 @@ def _isolate(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 def test_token_prints_a_stable_secret(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     _isolate(monkeypatch, tmp_path)
-    _run_token()
+    _run_token(["token"])
     first = capsys.readouterr().out.strip()
     assert first  # a non-empty token
-    _run_token()
+    _run_token(["token"])
     assert capsys.readouterr().out.strip() == first  # stable across invocations
 
 
