@@ -1,7 +1,10 @@
 """The cold vault, served once per session over the in-memory fastmcp Client.
 
 Session-scoped because building it costs: the boot graph index over ~900 files, and on
-the first text question the search index, which loads the embedding model. Every module
+the first text question the search index, which loads the embedding model. The search
+index is brought up warm (lexical build, then every embedding), as a server has it once
+its search-warm service has drained: a cold index runs hybrid as keyword-only, and the
+contracts measure the server agents meet, not its first seconds. Every module
 here carries `xdist_group("coldvault")` and the Makefile runs `--dist loadgroup`, so one
 worker builds one vault and pays one model load, instead of every worker building its own.
 """
@@ -34,9 +37,18 @@ class ColdServer:
     root: Path
     components: Components
     server: FastMCP
+    warm: bool = False
 
     def ask(self, call: Call) -> Answer:
+        if call.tool == "find" and "text" in call.args and not self.warm:
+            self._warm_search()
         return ask(self.server, call)
+
+    def _warm_search(self) -> None:
+        search, schemas = self.components.search, self.components.ontology.schemas
+        search.build(self.root, schemas)
+        search.embed_pending()
+        self.warm = True
 
 
 @pytest.fixture(scope="session")
