@@ -70,10 +70,11 @@ def test_rrf_fuses_and_orders() -> None:
 
 def test_build_then_search_returns_canonical_top_hit(tmp_path: Path) -> None:
     store = SearchStore.open(tmp_path / "search.duckdb")
-    assert store.is_empty() is True
+    assert store.is_built() is False
     stats = store.build(_vault(tmp_path), _schemas())
     assert stats.files == 2
-    assert store.is_empty() is False
+    assert store.is_built() is True
+    assert store.embed_pending() == stats.chunks
 
     hits = search(store, "token bucket burst traffic rate limiting", limit=5)
     assert hits, "expected at least one hit"
@@ -98,10 +99,12 @@ def test_index_round_trips_across_reopen(tmp_path: Path) -> None:
     path = tmp_path / "search.duckdb"
     store = SearchStore.open(path)
     store.build(_vault(tmp_path), _schemas())
+    store.embed_pending()
     store.close()
 
     reopened = SearchStore.open(path)
-    assert reopened.is_empty() is False
+    assert reopened.is_built() is True
+    assert reopened.pending(1) == []
     hits = search(reopened, "rate limiter token bucket", limit=3)
     assert any(h.file.endswith("README.md") for h in hits)
     reopened.close()
@@ -111,6 +114,7 @@ def test_update_file_makes_new_content_searchable_without_touching_others(tmp_pa
     v = _vault(tmp_path)
     store = SearchStore.open(tmp_path / "search.duckdb")
     store.build(v, _schemas())
+    store.embed_pending()
     note_chunks_before = _count(store, "SELECT count(*) FROM search_chunks WHERE file='note.md'")
 
     # edit the project README with a distinctive new term, then incrementally update
@@ -152,11 +156,12 @@ def test_remove_file_drops_only_that_file(tmp_path: Path) -> None:
 
 
 def test_incremental_update_is_noop_before_build(tmp_path: Path) -> None:
-    # Before any build the table does not exist: update_file must not create a
-    # one-file index (that would suppress the lazy full build).
+    # Before any build: update_file must not create a one-file index (the build reads
+    # the file from disk anyway, and a partial index must never look built).
     store = SearchStore.open(tmp_path / "search.duckdb")
     store.update_file(_vault(tmp_path), "note.md", _schemas())
-    assert store.is_empty() is True
+    assert store.is_built() is False
+    assert store.pending(10) == []
     store.close()
 
 
@@ -315,4 +320,30 @@ def test_remove_file_keeps_lex_fresh_through_the_deferred_path(tmp_path: Path) -
     assert store._fts_is_dirty() is True
     assert store.lex("HNSW", 10) == []
     assert store._fts_is_dirty() is False
+    store.close()
+
+
+# --- embeddings after the lexical build (search-cold-start) -------------------
+
+
+def test_embedded_rows_rank_on_the_vector_leg(tmp_path: Path) -> None:
+    store = SearchStore.open(tmp_path / "search.duckdb")
+    store.build(_vault(tmp_path), _schemas())
+    query = embed.embed_query("algorithm for smoothing bursty request rates")
+    assert store.vec(query, 5) == []  # nothing embedded yet
+    store.embed_pending()
+    top = store.vec(query, 5)[0][0]
+    assert _chunk(store, top)["file"].endswith("README.md")
+    store.close()
+
+
+def test_update_file_writes_no_embedding(tmp_path: Path) -> None:
+    v = _vault(tmp_path)
+    store = SearchStore.open(tmp_path / "search.duckdb")
+    store.build(v, _schemas())
+    store.embed_pending()
+    store.update_file(v, "note.md", _schemas())
+    assert {cid for cid, _ in store.pending(100)} == {
+        int(r[0]) for r in store._conn.execute("SELECT cid FROM search_chunks WHERE file = 'note.md'").fetchall()
+    }
     store.close()

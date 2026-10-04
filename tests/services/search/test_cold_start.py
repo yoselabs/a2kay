@@ -1,0 +1,265 @@
+"""Search cold start: a lexical build that never loads the model (search-cold-start).
+
+Not marked ``model``: every test here replaces the embedder, either with one that raises
+(proving the path never reaches it) or with a deterministic fake. A test that let the real
+model load would pass whether or not the cold path touched it.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import threading
+from typing import TYPE_CHECKING, Any
+
+import pytest
+from fastmcp import Client
+
+from a2kay.serve import build_serve_server
+from a2kay.services import indexes as indexes_module
+from a2kay.services.search import embed
+from a2kay.services.search.index import SearchStore
+from a2kay.services.search_warm import make_search_warm_service
+from tests._helpers import run
+from tests._vault import init_and_build
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+    from pathlib import Path
+
+    from a2kay.app import Components
+
+
+def _no_model(*_args: object, **_kwargs: object) -> Any:
+    msg = "the embedding model must not load on this path"
+    raise AssertionError(msg)
+
+
+def _fake_vector(text: str) -> list[float]:
+    digest = hashlib.sha256(text.encode()).digest()
+    return [digest[i % len(digest)] / 255.0 for i in range(embed.EMBED_DIM)]
+
+
+def _fake_documents(texts: list[str]) -> list[list[float]]:
+    return [_fake_vector(t) for t in texts]
+
+
+@pytest.fixture(autouse=True)
+def no_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(embed, "embed_documents", _no_model)
+    monkeypatch.setattr(embed, "embed_query", _no_model)
+
+
+@pytest.fixture
+def fake_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(embed, "embed_documents", _fake_documents)
+    monkeypatch.setattr(embed, "embed_query", _fake_vector)
+
+
+def _components(tmp_path: Path) -> Components:
+    c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "cfg", pack="k")
+    (c.layout.vault_root / "zephyr-notes.md").write_text("# Zephyr\nThe quorvex relay predates every entity.\n", encoding="utf-8")
+    return c
+
+
+def _create(c: Components, id_: str, body: str) -> None:
+    run(c.entity_router.create(type_="project", id_=id_, slug=f"p{id_}", frontmatter={"title": f"P{id_}"}, body=body))
+
+
+def _count(store: SearchStore, sql: str, params: list[object] | None = None) -> int:
+    row = store._conn.execute(sql, params or []).fetchone()
+    assert row is not None
+    return int(row[0])
+
+
+def _counting(monkeypatch: pytest.MonkeyPatch, cls: type, name: str) -> list[int]:
+    calls: list[int] = []
+    original = getattr(cls, name)
+
+    def wrapper(self: object, *args: object, **kwargs: object) -> object:
+        calls.append(1)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(cls, name, wrapper)
+    return calls
+
+
+# 1 ---------------------------------------------------------------------------
+
+
+def test_cold_lex_search_never_loads_the_model(tmp_path: Path) -> None:
+    c = _components(tmp_path)
+    assert c.search.is_built() is False
+
+    res = run(c.search_router.search(query="quorvex", mode="lex"))
+
+    assert [h.file for h in res.items] == ["zephyr-notes.md"]
+    assert c.search.is_built() is True
+
+
+# 2 ---------------------------------------------------------------------------
+
+
+def test_a_create_before_the_first_search_and_an_older_file_are_both_found(tmp_path: Path) -> None:
+    c = _components(tmp_path)
+    _create(c, "21", "# Zephyr\nThe quorvex relay was also written through the verb.\n")
+
+    files = {h.file for h in run(c.search_router.search(query="quorvex", mode="lex")).items}
+
+    assert "zephyr-notes.md" in files
+    assert any("21-p21" in f for f in files)
+
+
+# 3 ---------------------------------------------------------------------------
+
+
+def test_a_cold_search_does_not_rebuild_the_graph(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    c = _components(tmp_path)
+    graph_rebuilds = _counting(monkeypatch, indexes_module.GraphIndex, "rebuild")
+    walks: list[object] = []
+    monkeypatch.setattr(indexes_module, "index_vault", lambda *a, **k: walks.append(a))
+
+    run(c.search_router.search(query="quorvex", mode="lex"))
+
+    assert graph_rebuilds == []
+    assert walks == []
+
+
+# 4 ---------------------------------------------------------------------------
+
+
+def test_an_empty_vault_builds_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "cfg", pack="kernel")
+    builds = _counting(monkeypatch, SearchStore, "build")
+
+    run(c.search_router.search(query="nothing", mode="lex"))
+    run(c.search_router.search(query="nothing", mode="lex"))
+
+    assert len(builds) == 1
+
+
+# 5 ---------------------------------------------------------------------------
+
+
+def test_a_different_marker_forces_a_rebuild(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    c = _components(tmp_path)
+    run(c.search_router.search(query="quorvex", mode="lex"))
+    c.search._conn.execute("UPDATE search_meta SET value = 'some/other-model:768:1' WHERE key = 'built'")
+    assert c.search.is_built() is False
+    builds = _counting(monkeypatch, SearchStore, "build")
+
+    run(c.search_router.search(query="quorvex", mode="lex"))
+
+    assert len(builds) == 1
+    assert c.search.is_built() is True
+
+
+# 6 ---------------------------------------------------------------------------
+
+
+def test_a_create_never_embeds_and_the_backlog_fills_later(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    c = _components(tmp_path)
+    run(c.search_router.search(query="quorvex", mode="lex"))  # built, model never loaded
+
+    _create(c, "22", "# Zephyr\nThe blarnvex scheduler.\n")
+
+    pending = "SELECT count(*) FROM search_chunks WHERE file LIKE ? AND emb IS NULL"
+    assert _count(c.search, pending, ["%22-p22%"]) > 0
+    monkeypatch.setattr(embed, "embed_documents", _fake_documents)
+    assert c.search.embed_pending() > 0
+    assert _count(c.search, "SELECT count(*) FROM search_chunks WHERE emb IS NULL") == 0
+
+
+# 7 ---------------------------------------------------------------------------
+
+
+@pytest.mark.usefixtures("fake_model")
+def test_unembedded_rows_are_skipped_by_vec_and_found_by_lex(tmp_path: Path) -> None:
+    c = _components(tmp_path)
+    c.search.build(c.layout.vault_root, c.ontology.schemas)
+
+    assert c.search.vec(_fake_vector("quorvex"), 10) == []
+    assert c.search.lex("quorvex", 10)
+    hybrid = run(c.search_router.search(query="quorvex")).items
+    assert [h.file for h in hybrid] == ["zephyr-notes.md"]
+
+    c.search.embed_pending()
+    assert c.search.vec(_fake_vector("quorvex"), 10)
+
+
+# 8 ---------------------------------------------------------------------------
+
+
+@pytest.mark.usefixtures("fake_model")
+def test_the_warm_service_builds_and_drains_the_backlog(tmp_path: Path) -> None:
+    c = _components(tmp_path)
+    service = make_search_warm_service(c, settle=0.0, tick=0.01)
+
+    async def _drive() -> None:
+        task = asyncio.create_task(service(None))
+        try:
+            for _ in range(500):
+                if c.search.is_built() and not c.search.pending(1):
+                    break
+                await asyncio.sleep(0.01)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    run(_drive())
+
+    assert c.search.is_built() is True
+    assert _count(c.search, "SELECT count(*) FROM search_chunks WHERE emb IS NULL") == 0
+
+
+@pytest.fixture
+def blocked_build(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[threading.Event, threading.Event]]:
+    """``SearchStore.build`` that signals it started and waits to be released."""
+    started, release = threading.Event(), threading.Event()
+    original: Callable[..., Any] = SearchStore.build
+
+    def build(self: SearchStore, *args: object, **kwargs: object) -> object:
+        started.set()
+        release.wait(timeout=30)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(SearchStore, "build", build)
+    yield started, release
+    release.set()
+
+
+def test_serve_is_ready_before_the_index_is(tmp_path: Path, blocked_build: tuple[threading.Event, threading.Event]) -> None:
+    started, release = blocked_build
+    c = _components(tmp_path)
+    server = build_serve_server(c)
+
+    async def _drive() -> bool:
+        async with Client(server) as client:
+            await asyncio.to_thread(started.wait, 30)
+            await client.call_tool("graph_query", {"limit": 1})
+            built_while_serving = c.search.is_built()
+            release.set()
+            return built_while_serving
+
+    assert run(_drive()) is False
+
+
+# 9 ---------------------------------------------------------------------------
+
+
+def test_another_verb_completes_while_a_cold_search_builds(tmp_path: Path, blocked_build: tuple[threading.Event, threading.Event]) -> None:
+    started, release = blocked_build
+    c = _components(tmp_path)
+
+    async def _drive() -> tuple[bool, list[str]]:
+        search = asyncio.create_task(c.search_router.search(query="quorvex", mode="lex"))
+        await asyncio.to_thread(started.wait, 30)
+        await c.graph_router.query(limit=1)
+        search_was_running = not search.done()
+        release.set()
+        return search_was_running, [h.file for h in (await search).items]
+
+    search_was_running, files = run(_drive())
+
+    assert search_was_running is True
+    assert files == ["zephyr-notes.md"]

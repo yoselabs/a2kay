@@ -39,6 +39,12 @@ class _SearchSpy:
         del vault, schemas
         return None
 
+    def is_built(self) -> bool:  # pragma: no cover - unused here
+        return True
+
+    def embed_pending(self) -> int:  # pragma: no cover - unused here
+        return 0
+
     def update_file(self, vault: Path, rel: str, schemas: dict[str, EntityType]) -> None:
         del vault, schemas
         self.updated.append(rel)

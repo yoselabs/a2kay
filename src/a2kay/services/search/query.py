@@ -45,17 +45,25 @@ def _snippet(body: str, width: int = 200) -> str:
 
 
 def search(
-    store: SearchStore, query: str, limit: int = 8, *, kinds: Collection[str] | None = None, mode: SearchMode = "hybrid"
+    store: SearchStore,
+    query: str,
+    limit: int = 8,
+    *,
+    kinds: Collection[str] | None = None,
+    mode: SearchMode = "hybrid",
+    query_vector: list[float] | None = None,
 ) -> list[Hit]:
     """Run lex+vec retrieval, RRF-fused, returning the top ``limit`` hits.
 
     ``kinds`` restricts both legs to chunks of those entity kinds. ``mode="lex"`` skips
     the embedding: a job matching exact names (the evidence matcher) has no use for it
-    and should not pay for loading the model.
+    and should not pay for loading the model. ``query_vector`` is ``query`` already
+    embedded — the verb computes it off the event loop — and is ignored in ``lex`` mode.
     """
     legs = [store.lex(query, _CANDIDATES, kinds=kinds)]
     if mode == "hybrid":
-        legs.append(store.vec(embed.embed_query(query), _CANDIDATES, kinds=kinds))
+        vector = query_vector if query_vector is not None else embed.embed_query(query)
+        legs.append(store.vec(vector, _CANDIDATES, kinds=kinds))
     hits: list[Hit] = []
     for cid, score in _rrf(*legs)[:limit]:
         row = store.chunk(cid)

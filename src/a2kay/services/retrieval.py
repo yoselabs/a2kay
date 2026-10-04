@@ -34,6 +34,7 @@ from page_tsv import Page
 from rapidfuzz import fuzz, process
 
 from a2kay.core import cursor as cursor_codec
+from a2kay.core.off_loop import to_thread_joined
 from a2kay.core.typed_errors import ValidationError
 from a2kay.core.uri import parse_anchor
 from a2kay.wire.models import EdgeRow, EntitySummary
@@ -41,6 +42,7 @@ from a2kay.wire.models import EdgeRow, EntitySummary
 if TYPE_CHECKING:
     from collections.abc import Collection
 
+    from a2kay.core.write_guard import WriteGuard
     from a2kay.services.graph_store import GraphReads, Node
     from a2kay.services.indexes import IndexSet
     from a2kay.services.search.index import SearchStore
@@ -164,21 +166,43 @@ class Retrieval:
 
     # --- search ------------------------------------------------------------
 
-    def search(self, query: str, limit: int = 8, *, kinds: Collection[str] | None = None, mode: SearchMode = "hybrid") -> list[Hit]:
-        """Hybrid keyword + semantic hits, building the index first if it is cold.
+    async def ensure_search(self, guard: WriteGuard) -> None:
+        """Build a cold search index off the event loop, serialized with every write.
 
-        The build decision is ``IndexSet``'s. It used to be the search verb's — a third
-        place that knew how to build an index, beside ``reconcile`` and ``admin.reindex``,
-        and the one that would have been missed the next time building changed.
+        The write guard, not the write scope: the scope refuses a read verb, and a build
+        touches no vault path, so there would be nothing to commit. The build runs on its
+        own cursor in one transaction, so reads on the loop keep being served meanwhile.
+        A warm index costs one marker read here. Call it before :meth:`search`.
+        """
+        if self._search is None or self._indexes is None or self._search.is_built():
+            return
+        async with guard:
+            await to_thread_joined(self._indexes.ensure)
+
+    def search(
+        self,
+        query: str,
+        limit: int = 8,
+        *,
+        kinds: Collection[str] | None = None,
+        mode: SearchMode = "hybrid",
+        query_vector: list[float] | None = None,
+    ) -> list[Hit]:
+        """Hybrid keyword + semantic hits over an index :meth:`ensure_search` has built.
+
+        The build decision is ``IndexSet``'s, reached through :meth:`ensure_search`. It used
+        to be the search verb's — a third place that knew how to build an index, beside
+        ``reconcile`` and ``admin.reindex``. It is not repeated here: a build on the loop,
+        outside the write guard, is the defect that method exists to remove. Only the
+        search index is ensured there; re-deriving the graph from a read verb was a second
+        O(vault) cost on every cold start.
         """
         from a2kay.services.search import search as run_search  # noqa: PLC0415 — pulls the embedding stack; not every Retrieval wants it
 
         if self._search is None:
             msg = "search is not configured for this instance"
             raise RuntimeError(msg)
-        if self._search.is_empty() and self._indexes is not None:
-            self._indexes.rebuild()
-        return run_search(self._search, query, limit, kinds=kinds, mode=mode)
+        return run_search(self._search, query, limit, kinds=kinds, mode=mode, query_vector=query_vector)
 
 
 def _edge_key(cursor: str | None) -> tuple[str, str] | None:

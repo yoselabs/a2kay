@@ -95,6 +95,14 @@ class Index(Protocol):
         """Re-derive this model from the whole vault."""
         ...
 
+    def ensure(self) -> None:
+        """Build this model only if it has never been built — the cold path a read may take.
+
+        Cheaper than :meth:`rebuild` and narrower: a model something else keeps current
+        does nothing here, so a read verb never re-derives it.
+        """
+        ...
+
 
 class GraphIndex:
     """The entity graph, derived from the vault's frontmatter and links."""
@@ -132,17 +140,22 @@ class GraphIndex:
         with _rebuilt_on_drift("graph", self._store.path):
             index_vault(self._vault, self._ontology.schemas, self._store)
 
+    def ensure(self) -> None:
+        """Nothing: boot indexes the graph and every write keeps it current."""
+
 
 class SearchWriter(Protocol):
-    """The three writes the search sidecar takes — what deriving an index needs of it.
+    """The writes the search sidecar takes — what deriving an index needs of it.
 
     Not :class:`~a2kay.services.search.index.SearchStore`, which also reads (``lex``,
-    ``vec``, ``chunk``, ``is_empty``) and owns a DuckDB handle. Only ``Retrieval`` needs
-    the reading half; the write path needs these three, and saying so is what lets a
-    test drive it with a spy instead of a real index on disk.
+    ``vec``, ``chunk``) and owns a DuckDB handle. Only ``Retrieval`` needs the reading
+    half; the write path needs these, plus the one question that decides a cold build,
+    and saying so is what lets a test drive it with a spy instead of a real index on disk.
     """
 
+    def is_built(self) -> bool: ...
     def build(self, vault: Path, schemas: dict[str, EntityType]) -> object: ...  # the real store returns BuildStats; this path ignores it
+    def embed_pending(self) -> int: ...
     def update_file(self, vault: Path, rel: str, schemas: dict[str, EntityType]) -> None: ...
     def remove_file(self, rel: str) -> None: ...
 
@@ -163,8 +176,16 @@ class SearchIndex:
                 self._store.update_file(self._vault, rel, self._ontology.schemas)
 
     def rebuild(self) -> None:
+        """The lexical build, then every embedding: a reindex has no warm service behind it."""
         with _rebuilt_on_drift("search", getattr(self._store, "path", None)):
             self._store.build(self._vault, self._ontology.schemas)
+            self._store.embed_pending()
+
+    def ensure(self) -> None:
+        """The lexical build when cold — no model; embeddings are background work."""
+        with _rebuilt_on_drift("search", getattr(self._store, "path", None)):
+            if not self._store.is_built():
+                self._store.build(self._vault, self._ontology.schemas)
 
 
 class IndexSet:
@@ -194,6 +215,10 @@ class IndexSet:
     def rebuild(self) -> None:
         for index in self._indexes:
             index.rebuild()
+
+    def ensure(self) -> None:
+        for index in self._indexes:
+            index.ensure()
 
 
 __all__ = ["GraphIndex", "Index", "IndexSet", "SchemaSource", "SearchIndex"]

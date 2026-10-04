@@ -62,6 +62,9 @@ class Components:
     graph: GraphStore
     audit: AuditStore
     search: SearchStore
+    #: The one metadata read path, shared by the graph and search routers and the
+    #: serve search-warm service — one search-build decision between them.
+    retrieval: Retrieval
     events: ChangeEventBus
     validation: ValidationService
     entity_store: VaultEntityStore
@@ -183,8 +186,9 @@ def build_components(
             baseline_path=layout.validation_baseline,
         )
         # First-light index so reads have backlinks and child-creates can resolve parents.
-        # The search index is NOT built here — it lazily builds on first `search` to
-        # keep cold start fast (ADR 0023 / a2kay-search design D6).
+        # The search index is NOT built here, to keep cold start fast: under `serve` the
+        # search-warm service builds it in the background, and otherwise the first
+        # `search` builds it — lexically, without the embedding model (search-cold-start).
         #
         # Incremental (changed_only): the graph is persisted, so on a normal boot it already
         # matches the vault and only out-of-band-edited files (content hash changed while the
@@ -282,7 +286,7 @@ def build_components(
             layout=layout, ontology=ontology_store, graph=graph, write_scope=write_scope, feedback=feedback_store
         )  # 5th of ≤6 (ADR 0015)
         search_router = SearchRouter(
-            layout=layout, ontology=ontology_store, store=search, graph=graph, retrieval=retrieval
+            layout=layout, ontology=ontology_store, store=search, graph=graph, retrieval=retrieval, guard=write_scope.guard
         )  # 6th of ≤6 (ADR 0023)
 
         # Wire the @audited emitter on each concrete router (ADR 0011).
@@ -302,6 +306,7 @@ def build_components(
             graph=graph,
             audit=audit,
             search=search,
+            retrieval=retrieval,
             events=events,
             validation=validation,
             entity_store=entity_store,

@@ -6,7 +6,7 @@ and runs it directly.
 
 Two serve-time concerns are handled here:
 
-* **on-serve services** (job-trigger + fs-watcher) run inside a FastMCP
+* **on-serve services** (job-trigger, fs-watcher, history, search-warm) run inside a FastMCP
   ``lifespan`` for the process lifetime, and are torn down *before* the DuckDB
   sidecars close (Invariant D) so no watcher/trigger ever touches a closed handle;
 * **connect-time instructions** — the same pitch, an ``A2KAY_MCP_INSTRUCTIONS`` env
@@ -36,6 +36,7 @@ from a2kay.services.history import recover_at_boot
 from a2kay.services.history_sweep import make_workspace_sweep_service
 from a2kay.services.history_sync import history_sync_for, make_history_sync_service
 from a2kay.services.jobs.scheduler import make_job_trigger_service
+from a2kay.services.search_warm import make_search_warm_service
 from a2kay.services.watcher import make_fs_watcher_service
 from a2kay.transport.endpoint import MCP_PATH, serve_mcp
 from a2kay.transport.server_token import ServerTokenMiddleware, resolve_server_token
@@ -154,6 +155,9 @@ def build_serve_server(
             history_sync_for(c.layout, scope=c.write_scope, history=c.history, reindex=c.admin_router.reconcile),
             request_path=c.layout.sync_request_path,
         ),
+        # Never awaited before the yield below: the handshake must not wait on the index.
+        # Its threads finish before it returns, so the store close after it is safe.
+        make_search_warm_service(c),
     )
 
     @contextlib.asynccontextmanager

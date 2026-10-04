@@ -1,0 +1,94 @@
+"""The search-warm service — the search index built and embedded in the background (search-cold-start).
+
+Without it the first ``search`` after a start paid for the whole index, and every write
+after a restart could pay for loading the embedding model. Under ``serve`` this service
+pays both instead, off the event loop and never before the MCP handshake:
+
+1. ensure the lexical index — the same guarded, threaded build a cold ``search`` runs, so
+   whichever arrives first builds it and the other finds it built;
+2. after ``settle`` seconds, embed the chunks that have none, ``EMBED_BATCH`` at a time:
+   select on the loop, embed in a thread holding nothing, store under the write guard;
+3. when nothing is pending, check again every ``tick`` — writes keep adding chunks with no
+   embedding, and this is the only thing that fills them outside ``admin.reindex``.
+
+``settle`` exists because the model import holds the GIL for much of its 12-40 s: starting
+it the instant serve comes up would slow the very calls the handshake budget protects.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import TYPE_CHECKING, Any, Protocol
+
+from a2kay.core.off_loop import to_thread_joined
+from a2kay.services.search import embed
+from a2kay.services.search.index import EMBED_BATCH
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Coroutine
+
+    from a2kay.core.write_scope import WriteScope
+    from a2kay.services.retrieval import Retrieval
+    from a2kay.services.search.index import SearchStore
+
+log = logging.getLogger(__name__)
+
+SETTLE = 30.0
+TICK = 5.0
+
+
+class _WarmComponents(Protocol):
+    @property
+    def search(self) -> SearchStore: ...
+    @property
+    def retrieval(self) -> Retrieval: ...
+    @property
+    def write_scope(self) -> WriteScope: ...
+
+
+async def embed_batch(store: SearchStore, scope: WriteScope, batch: int = EMBED_BATCH) -> int:
+    """Embed up to ``batch`` pending chunks; returns how many were pending.
+
+    The model loads (on the first call) and the vectors are computed in a thread with no
+    lock held, so a writer never waits on the import. Only storing them takes the guard.
+    """
+    todo = store.pending(batch)
+    if not todo:
+        return 0
+    vectors = await to_thread_joined(lambda: embed.embed_documents([body for _, body in todo]))
+    async with scope.guard:
+        store.fill([(cid, body, vectors[i]) for i, (cid, body) in enumerate(todo)])
+    return len(todo)
+
+
+def make_search_warm_service(
+    components: _WarmComponents, *, settle: float = SETTLE, tick: float = TICK
+) -> Callable[[Any], Coroutine[Any, Any, None]]:
+    """Build the warm-up as one of serve's services: ``async def service(ctx)``."""
+
+    async def service(_ctx: Any) -> None:
+        try:
+            await components.retrieval.ensure_search(components.write_scope.guard)
+        except Exception:
+            # The first `search` retries the build; a failed warm-up must not end serve.
+            log.exception("search warm-up: building the index failed")
+        await asyncio.sleep(settle)
+        failing = False
+        while True:
+            try:
+                done = await embed_batch(components.search, components.write_scope)
+                failing = False
+            except Exception:
+                # A missing model fails the same way every tick: say so once per streak.
+                if not failing:
+                    log.exception("search warm-up: embedding failed; hybrid search stays keyword-only until it succeeds")
+                failing = True
+                done = 0
+            if not done:
+                await asyncio.sleep(tick)
+
+    return service
+
+
+__all__ = ["SETTLE", "TICK", "embed_batch", "make_search_warm_service"]
