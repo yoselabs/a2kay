@@ -382,32 +382,30 @@ it is a naming problem, and both entities remain readable by their ids.
 - **WHEN** the vault is validated
 - **THEN** both files are reported as `duplicate_position`, and neither is blocked
 
-### Requirement: A link is written as a wikilink
-
-A value of a link field (top-level or inside an inline item) that is not written `[[target]]`
-SHALL produce a `link_format` finding. `link_format` SHALL block a write.
-
-#### Scenario: A bare evidence value is refused
-
-- **GIVEN** a person whose `statements` item has `evidence: ["acme-contract"]`
-- **WHEN** the person is written
-- **THEN** the write is refused with a `link_format` finding naming `[[acme-contract]]`
-
 ### Requirement: A link points at a kind its field accepts
 
-A link field value that resolves to an entity whose kind the field does not accept SHALL produce
-a `link_target` finding, which SHALL block a write. A value that resolves to nothing SHALL NOT
-produce one: a forward reference is allowed.
+A link field value whose target is an entity of a kind the field does not accept SHALL produce a
+`link_target` finding, which SHALL block a write. The target is the link's `type/id` anchor when
+it has one; a name with no match among the accepted kinds and exactly one match outside them SHALL
+be judged by that match. A value that resolves to nothing SHALL NOT produce one: a forward
+reference is allowed. A name with several matches among the accepted kinds is `ambiguous_ref`
+(id-links), not `link_target`.
 
 #### Scenario: A link to the wrong kind is refused
 
 - **GIVEN** `person.employer: list[link[company]]` and an existing call `intro-call`
-- **WHEN** a person is written with `employer: ["[[intro-call]]"]`
+- **WHEN** a person is written with `employer: ["intro-call"]`
+- **THEN** the write is refused with a `link_target` finding
+
+#### Scenario: An anchor at the wrong kind is refused
+
+- **GIVEN** `person.employer: list[link[company]]` and an existing person `person/12`
+- **WHEN** a person is written with `employer: ["person/12"]`
 - **THEN** the write is refused with a `link_target` finding
 
 #### Scenario: A link to a missing entity is allowed
 
-- **WHEN** a person is written with `employer: ["[[future-co]]"]` and no such entity exists
+- **WHEN** a person is written with `employer: ["Fabrikam"]` and no such entity exists
 - **THEN** no `link_target` finding is produced
 
 ### Requirement: Validation reads the ontology live
@@ -611,3 +609,27 @@ an empty mapping. `0` and `false` are values and SHALL count as present.
 - **GIVEN** `project` declares `title` required
 - **WHEN** `entity.create(type="project")` is called with no title
 - **THEN** it fails with `required_field` and nothing is written
+
+### Requirement: A link field value must be readable as a link
+
+A value of a link field (top level or inside an inline item) that cannot be read as a link SHALL
+produce a `link_format` finding, which SHALL block a write. A value is readable as a link when it
+is a non-empty `type/id`, a non-empty name, a well-formed `[[…]]`, or a `{ref, title}` mapping
+whose `ref` is a `type/id` or whose `title` is non-empty. A bare name or `type/id` SHALL NOT
+produce a finding.
+
+#### Scenario: A bare name is accepted
+
+- **GIVEN** a person whose `statements` item has `evidence: ["Acme contract"]`
+- **WHEN** the person is written
+- **THEN** no `link_format` finding is produced
+
+#### Scenario: An empty or malformed value is refused
+
+- **WHEN** a person is written with `employer: ["", "[[Acme"]`
+- **THEN** the write is refused with a `link_format` finding for each value
+
+#### Scenario: A mapping with neither ref nor title is refused
+
+- **WHEN** a person is written with `employer: [{"ref": null, "title": ""}]`
+- **THEN** the write is refused with a `link_format` finding
