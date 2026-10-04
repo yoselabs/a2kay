@@ -14,4 +14,4 @@
 
 ## 3. Owner machine
 
-- [ ] 3.1 Restart the menu bar; the rows show; a docs-only commit leaves ● alone
+- [x] 3.1 Restart the menu bar; the rows show; a docs-only commit leaves ● alone
