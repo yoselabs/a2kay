@@ -17,7 +17,7 @@ Pure: no I/O, nothing about entities. Lines inside a fenced code block are not h
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 #: A read's body budget in characters (05 §4.1): Claude Code's tool-output limit is in
 #: tokens (25K by default) and Cyrillic runs ~2.5-3 chars a token, so 24K chars is
@@ -98,16 +98,41 @@ def section(body: str, id_: str) -> str | None:
 
 
 def locate(body: str, id_: str) -> tuple[str, int] | None:
-    """Section ``id_``'s text and the body line it starts on, or ``None`` if there is none.
+    """Section ``id_``'s text and the body line it starts on, or ``None`` if there is none."""
+    span = _span(body, id_)
+    if span is None:
+        return None
+    start, end = span
+    return body[start:end], body[:start].count("\n") + 1
 
-    The line is what :func:`budgeted` takes as ``base_line``, so a line part of a section
-    is still named in lines of the whole body.
+
+def budgeted_section(body: str, id_: str, *, budget: int = READ_BODY_CHARS) -> View | None:
+    """Section ``id_`` of ``body`` through :func:`budgeted`, or ``None`` if there is none.
+
+    Every id in the view's outline is the one the whole body gives that part, so it can
+    go straight back as ``id_``: a line part counts lines of the body, and a heading keeps
+    its body-wide dedupe (the second ``### Notes`` is ``notes-2`` even when it is the
+    first under the section read).
     """
+    span = _span(body, id_)
+    if span is None:
+        return None
+    start, end = span
+    view = budgeted(body[start:end], budget=budget, base_line=body[:start].count("\n") + 1)
+    if view.outline is None:
+        return view
+    body_ids = {row.start: row.id for row in outline(body)}
+    rows = [replace(row, id=body_ids.get(start + row.start, row.id)) if row.level else row for row in view.outline]
+    return View(body=view.body, outline=rows, truncated=view.truncated)
+
+
+def _span(body: str, id_: str) -> tuple[int, int] | None:
+    """Where section ``id_`` sits in ``body``, as offsets."""
     if id_.startswith("lines:"):
         return _lines(body, id_)
     for row in outline(body):
         if row.id == id_:
-            return body[row.start : row.end], body[: row.start].count("\n") + 1
+            return row.start, row.end
     return None
 
 
@@ -192,7 +217,7 @@ def _part(lines: list[str], first: int, stop: int, offset: int, base_line: int) 
     return Section(id=ident, heading=ident, level=0, chars=chars, start=offset, end=offset + chars)
 
 
-def _lines(body: str, id_: str) -> tuple[str, int] | None:
+def _lines(body: str, id_: str) -> tuple[int, int] | None:
     m = _LINES_ID.match(id_)
     if m is None:
         return None
@@ -200,7 +225,8 @@ def _lines(body: str, id_: str) -> tuple[str, int] | None:
     lines = body.splitlines(keepends=True)
     if not 1 <= a <= b <= len(lines):
         return None
-    return "".join(lines[a - 1 : b]), a
+    start = sum(len(x) for x in lines[: a - 1])
+    return start, start + sum(len(x) for x in lines[a - 1 : b])
 
 
 __all__ = [
@@ -210,6 +236,7 @@ __all__ = [
     "Section",
     "View",
     "budgeted",
+    "budgeted_section",
     "hint",
     "lead",
     "line_parts",

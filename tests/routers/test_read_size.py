@@ -114,6 +114,20 @@ def test_section_returns_that_section(tmp_path: Path) -> None:
     assert "truncated" not in out.meta
 
 
+def test_a_sections_outline_names_ids_as_the_whole_body_does(tmp_path: Path) -> None:
+    """`### Notes` under B is `notes-2` in the body; B's own outline must say so, not `notes`."""
+    router = _router(tmp_path)
+    filler = "".join(f"\n### Part {k}\n\n{'word ' * 200}\n" for k in range(30))
+    body = "## A\n\n### Notes\n\nfirst notes\n\n## B\n\n### Notes\n\nsecond notes\n" + filler
+    _project(router, 1, body=body)
+    out = run(router.read(type_="project", id_="1", section="b"))
+    assert out.outline is not None
+    notes = next(o for o in out.outline if o.heading == "Notes")
+    assert notes.id == "notes-2"
+    again = run(router.read(type_="project", id_="1", section=notes.id))
+    assert "second notes" in again.body
+
+
 def test_star_returns_the_whole_body(tmp_path: Path) -> None:
     router = _router(tmp_path)
     body = _long_body()

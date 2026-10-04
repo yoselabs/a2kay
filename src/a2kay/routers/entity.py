@@ -531,12 +531,11 @@ def _body_view(body: str, section: str | None) -> sections.View:
         return sections.budgeted(body)
     if section == sections.ALL:
         return sections.View(body=body, outline=None, truncated=False)
-    found = sections.locate(body, section)
-    if found is None:
+    view = sections.budgeted_section(body, section)
+    if view is None:
         msg = f"unknown_section: {section!r} — pick an id from the read's outline"
         raise ValidationError(msg, details={"reason": "unknown_section", "section": section, "hint": sections.hint(body)})
-    text, line = found
-    return sections.budgeted(text, base_line=line)
+    return view
 
 
 class _Links(BaseModel):
