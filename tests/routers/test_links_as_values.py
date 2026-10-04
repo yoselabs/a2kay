@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from a2kay.core.schema import EntityType, FieldSpec
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import A2KayError, AmbiguousRefError, LinkTargetKindError
 from tests._helpers import run, statements_field
 from tests._vault import init_and_build
 
@@ -117,11 +117,11 @@ def test_a_name_shared_by_two_entities_is_refused_with_candidates(w: World) -> N
     w.create("person", "robin-vale", title="Robin Vale")
     before = w.text(w.person_file("robin-vale"))
 
-    with pytest.raises(ValidationError, match="ambiguous_ref") as caught:
+    with pytest.raises(A2KayError, match="ambiguous_ref") as caught:
         w.update("person", "robin-vale", employer=["Acme"])
 
     details = caught.value.details
-    assert details["reason"] == "ambiguous_ref"
+    assert caught.value.code == "ambiguous_ref"
     assert details["field"] == "employer"
     assert details["text"] == "Acme"
     assert sorted(c["ref"] for c in details["candidates"]) == ["company/acme", "company/acme-2"]
@@ -132,7 +132,7 @@ def test_a_name_shared_by_two_entities_is_refused_with_candidates(w: World) -> N
 def test_an_ambiguous_create_writes_nothing(w: World) -> None:
     _acme(w)
     w.create("company", "acme-2", title="Acme")
-    with pytest.raises(ValidationError, match="ambiguous_ref"):
+    with pytest.raises(AmbiguousRefError, match="ambiguous_ref"):
         w.create("person", "robin-vale", title="Robin Vale", employer=["Acme"])
     assert not w.person_file("robin-vale").exists()
 
@@ -182,14 +182,18 @@ def test_a_read_value_round_trips(w: World) -> None:
 
 def test_a_name_matching_only_another_kind_is_refused(w: World) -> None:
     w.note("intro-call")
-    with pytest.raises(ValidationError, match="link_target"):
+    with pytest.raises(LinkTargetKindError, match="link_target") as caught:
         w.create("person", "robin-vale", title="Robin Vale", employer=["intro-call"])
+    assert caught.value.code == "link_target_kind"
+    assert caught.value.details == {"field": "employer", "ref": "note/intro-call", "actual_kind": "note", "accepted_kinds": ["company"]}
 
 
 def test_an_anchor_at_the_wrong_kind_is_refused(w: World) -> None:
     w.create("person", "sam-okoro", title="Sam Okoro")
-    with pytest.raises(ValidationError, match="link_target"):
+    with pytest.raises(LinkTargetKindError, match="link_target") as caught:
         w.create("person", "robin-vale", title="Robin Vale", employer=["person/sam-okoro"])
+    assert caught.value.details["ref"] == "person/sam-okoro"
+    assert caught.value.details["actual_kind"] == "person"
 
 
 def test_a_link_to_a_missing_entity_is_allowed(w: World) -> None:

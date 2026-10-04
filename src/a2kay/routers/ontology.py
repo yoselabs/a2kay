@@ -22,7 +22,7 @@ from a2kay.core.meta_schema import validate_type_definition
 # Runtime, not TYPE_CHECKING: `EntityType.model_validate` IS the reader for a type
 # definition, so the model is used here, not only named in an annotation.
 from a2kay.core.schema import EntityType, format_cardinality
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import OntologyInvalidError
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.services.audit_middleware import audited
@@ -191,9 +191,9 @@ class OntologyRouter(verb.Router):
         reasons = validate_type_definition(definition)
         if reasons:
             msg = f"malformed_schema: {reasons[0]}"
-            raise ValidationError(
+            raise OntologyInvalidError(
                 msg,
-                details={"reason": "malformed_schema", "violations": reasons},
+                details={"type": definition.get("name"), "check": "malformed_schema", "violations": reasons},
             )
 
     def _guard_schema_consistency(self, new_schema: EntityType) -> None:
@@ -213,9 +213,9 @@ class OntologyRouter(verb.Router):
         if offending:
             first = offending[0]
             msg = f"{first.check}: {first.reason}"
-            raise ValidationError(
+            raise OntologyInvalidError(
                 msg,
-                details={"reason": "pattern_cardinality_mismatch", "check": first.check},
+                details={"type": new_schema.name, "check": first.check},
             )
 
     # --- validation helper -----------------------------------------------

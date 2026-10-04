@@ -26,7 +26,7 @@ import hashlib
 import json
 from typing import cast
 
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import CursorMismatchError, InvalidArgumentError
 
 # Version prefix. A cursor minted by an older build must be rejected rather than
 # decoded as something it is not, so the shape is checked before the payload.
@@ -41,7 +41,7 @@ def encode(key: str) -> str:
 def decode(cursor: str | None) -> str | None:
     """The key a cursor resumes after, or ``None`` for the first page.
 
-    Raises :class:`ValidationError` (``kind="input"``) on anything this module did
+    Raises ``invalid_argument`` (``argument="cursor"``) on anything this module did
     not mint — including an old-style numeric offset, which must not be mistaken
     for a key.
     """
@@ -100,20 +100,19 @@ def decode_bound(cursor: str | None, query_fingerprint: str) -> tuple[object, st
         raise _bad(cursor) from exc
     if minted_for != query_fingerprint:
         msg = "cursor was minted for another query"
-        raise ValidationError(
+        raise CursorMismatchError(
             msg,
             hint="a cursor resumes only the query that returned it; start from the first page (omit `cursor`)",
-            details={"reason": "cursor_mismatch", "retryable": False},
         )
     return value, uri
 
 
-def _bad(cursor: str) -> ValidationError:
+def _bad(cursor: str) -> InvalidArgumentError:
     msg = "malformed cursor"
-    return ValidationError(
+    return InvalidArgumentError(
         msg,
         hint="pass back the `next_cursor` from the previous page verbatim, or omit it for the first page",
-        details={"reason": "bad_cursor", "cursor": cursor[:64]},
+        details={"argument": "cursor", "value": cursor[:64]},
     )
 
 

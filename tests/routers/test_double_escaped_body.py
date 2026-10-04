@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import DoubleEscapedBodyError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService
 from tests._helpers import latest
@@ -45,7 +45,7 @@ _CORRUPT = r"# Notes\n\nThe clause says \"retention\" applies.\n\nSee the append
 
 def test_create_refuses_a_double_escaped_body(tmp_path: Path) -> None:
     router, layout = _setup(tmp_path)
-    with pytest.raises(ValidationError) as err:
+    with pytest.raises(DoubleEscapedBodyError) as err:
         asyncio.run(router.create(type_="project", id_="401", slug="ex", frontmatter={"title": "Ex"}, body=_CORRUPT))
     assert "double_escaped_body" in str(err.value)
     assert not (layout.vault_root / "Projects" / "401-ex" / "README.md").exists()
@@ -54,14 +54,14 @@ def test_create_refuses_a_double_escaped_body(tmp_path: Path) -> None:
 def test_update_refuses_a_double_escaped_body(tmp_path: Path) -> None:
     router, _layout = _setup(tmp_path)
     asyncio.run(router.create(type_="project", id_="402", slug="ex", frontmatter={"title": "Ex"}, body="real body\n"))
-    with pytest.raises(ValidationError):
+    with pytest.raises(DoubleEscapedBodyError):
         asyncio.run(router.update(type_="project", id_="402", version=latest(router, "project", "402"), body=_CORRUPT))
 
 
 def test_write_distilled_refuses_a_double_escaped_body(tmp_path: Path) -> None:
     router, _layout = _setup(tmp_path)
     asyncio.run(router.create(type_="project", id_="403", slug="ex", frontmatter={"title": "Ex"}, body="real\n"))
-    with pytest.raises(ValidationError):
+    with pytest.raises(DoubleEscapedBodyError):
         asyncio.run(router.write_distilled(type_="project", id_="403", body=_CORRUPT))
 
 

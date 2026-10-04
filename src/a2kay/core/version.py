@@ -10,8 +10,9 @@ happens to be laid out on disk:
 
 Writes pass that token back as ``version``. The write path recomputes the
 current hash immediately before writing and proceeds only on a match; a stale
-token is refused, and the store adds the current entity to the refusal so the
-caller can redo its edit. SHA-256 (stdlib) is chosen over xxhash for collision
+token is refused with ``version_conflict``, and the store adds the current entity
+to the refusal so the caller can redo its edit. Nothing is written beside the
+file: the caller's intended content goes nowhere but back to the caller. SHA-256 (stdlib) is chosen over xxhash for collision
 resistance and zero extra dependency — the canonicalization, not the hash
 function, is the load-bearing part.
 
@@ -87,9 +88,6 @@ class WriteOutcome:
     version: str  # new canonical version after the write
 
 
-_STALE_HINT = "re-read the entity and retry with the fresh version, or pass force=true"
-
-
 def check_precondition(path: Path, if_version: str | None, *, force: bool = False) -> None:
     """Raise unless the file at ``path`` is still at ``if_version`` (ADR 0020).
 
@@ -97,17 +95,13 @@ def check_precondition(path: Path, if_version: str | None, *, force: bool = Fals
     existence or location rather than its content — ``delete`` and ``move``. They
     have no intended document to merge, so :func:`write_with_precondition` does not
     fit; what they share with it is the *answer*, and that is what this makes one
-    thing: the same error type, the same ``policy`` kind on the wire envelope, and
-    the same ``retryable`` flag a self-correcting client reads. Both verbs used to
-    hand-roll the check and raise a ``ValidationError`` (kind ``input``, not
-    retryable) whose message said ``version_mismatch`` while its ``details`` said
-    ``version_conflict`` — so a client matching on the error type got a different
-    answer depending on which verb it had called, and the optimistic-concurrency
-    spec names all three as returning ``version_conflict``.
+    thing: the same ``version_conflict`` code, the same ``policy`` kind and the same
+    ``retryable`` flag a self-correcting client reads. Both verbs used to hand-roll the
+    check and raise an ``input`` error, so a client matching on the error got a
+    different answer depending on which verb it had called.
 
-    No conflict file, and no retry: there is no caller content to park beside the
-    canonical file, and nothing to re-merge against a fresher base. ``details``
-    therefore carries ``expected``/``actual`` and no ``conflict_path``.
+    No retry: there is nothing to re-merge against a fresher base. ``details`` carries
+    ``expected``/``actual``; the store that called this adds the entity as it is now.
     """
     if force or if_version is None:
         return
@@ -115,12 +109,7 @@ def check_precondition(path: Path, if_version: str | None, *, force: bool = Fals
     if current == if_version:
         return
     msg = f"version conflict on {path.name}"
-    raise VersionConflictError(
-        msg,
-        retryable=True,
-        hint=_STALE_HINT,
-        details={"expected": if_version, "actual": current},
-    )
+    raise VersionConflictError(msg, details={"expected": if_version, "actual": current})
 
 
 def write_with_precondition(
@@ -169,7 +158,7 @@ def write_with_precondition(
         current, current_version = _read_current()
 
     msg = f"version conflict on {path.name}"
-    raise VersionConflictError(msg, retryable=True, hint=_STALE_HINT, details={"expected": if_version, "actual": current_version})
+    raise VersionConflictError(msg, details={"expected": if_version, "actual": current_version})
 
 
 __all__ = [

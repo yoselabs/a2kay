@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.typed_errors import NotFoundError, ValidationError, VersionConflictError
+from a2kay.core.typed_errors import A2KayError, IdRequiredError, NotFoundError, VersionConflictError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import Entity, ValidationService
 from tests._helpers import latest, run
@@ -79,18 +79,19 @@ def test_create_rejects_content_fields_passed_via_args(tmp_path: Path) -> None:
     corrupted document with the template's literal placeholder — this must be a
     loud, immediate error instead."""
     router, _, _ = _setup(tmp_path)
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         run(router.create(type_="project", id_="137", slug="example", args={"title": "Oops"}))
-    assert exc.value.details["reason"] == "args_unexpected_keys"
-    assert "title" in exc.value.details["keys"]
+    assert exc.value.code == "invalid_argument"
+    assert exc.value.details["argument"] == "args"
+    assert "title" in exc.value.details["value"]
 
 
 def test_create_id_collision_fails(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
     run(router.create(type_="project", id_="137", slug="example", frontmatter={"title": "X"}))
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         run(router.create(type_="project", id_="137", slug="other", frontmatter={"title": "Y"}))
-    assert exc.value.details["reason"] == "id_exists"
+    assert exc.value.code == "id_exists"
 
 
 def test_read_returns_version_and_backlinks(tmp_path: Path) -> None:
@@ -202,9 +203,9 @@ def test_delete_blocked_by_required_relation(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
     run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
     run(router.create(type_="decision", id_="0001", slug="foundation", parent="136", frontmatter={"title": "Foundation", "parent": "136"}))
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         run(router.delete(type_="project", id_="136"))
-    assert exc.value.details["reason"] == "referenced_required"
+    assert exc.value.code == "referenced_required"
 
 
 def test_force_delete_proceeds(tmp_path: Path) -> None:
@@ -273,7 +274,7 @@ def test_a_slug_named_create_with_only_a_title_takes_its_id_from_the_title(tmp_p
 
 def test_a_slug_named_create_with_nothing_to_name_it_by_is_refused(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
-    with pytest.raises(ValidationError, match="id_required"):
+    with pytest.raises(IdRequiredError, match="id_required"):
         run(router.create(type_="note", frontmatter={"status": "draft"}))
 
 
@@ -298,7 +299,7 @@ def test_create_source_missing_title_blocks(tmp_path: Path) -> None:
 
     Default flipped from warn to block 2026-08-31 (R186#C4): a kind that declares
     a field required now means it. Still reported through validate_entity rather
-    than a raised ValidationError.
+    than a raised A2KayError.
     """
     _, _, ontology = _setup(tmp_path)
     validation = ValidationService(schemas=ontology)

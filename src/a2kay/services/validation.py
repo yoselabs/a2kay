@@ -14,6 +14,7 @@ the methods above — never instantiate validators directly.
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as _dt
 import io
 import re
@@ -30,7 +31,7 @@ from a2kay.core import frontmatter_io
 from a2kay.core.entity import Entity
 from a2kay.core.field_schema import CONTENT_KEYWORDS, field_schema, format_checker
 from a2kay.core.link import Link, iter_links, parse_link_fields
-from a2kay.core.uri import URIError
+from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.vault_placement import infer_shape
 from a2kay.services.files.identity import type_of
@@ -45,6 +46,7 @@ if TYPE_CHECKING:
     from jsonschema.protocols import Validator
 
     from a2kay.core.schema import CheckName, EntityType, Severity
+    from a2kay.core.uri import EntityURI
 
 
 # What a kind PROMISES is enforced; what the vault has not caught up to is warned.
@@ -192,10 +194,17 @@ def write_baseline(path: Path, mapping: dict[str, list[str]]) -> None:
 class Finding:
     """A single validation finding (``check`` + ``reason``). Severity is not carried
     here — it is the bucket a finding lands in on a :class:`ValidationResult`
-    (``warnings`` vs ``errors``) that grades it (glossary: Finding)."""
+    (``warnings`` vs ``errors``) that grades it (glossary: Finding).
+
+    ``field`` names the top-level field the finding is about, when it is about one;
+    ``facts`` carries what a refusal puts in its ``details`` beyond that (a
+    ``link_target`` finding's ``ref``, ``actual_kind`` and ``accepted_kinds``). Neither
+    takes part in equality: two findings are the same finding by check and reason."""
 
     check: CheckName
     reason: str
+    field: str | None = dataclasses.field(default=None, compare=False)
+    facts: Mapping[str, Any] | None = dataclasses.field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -365,17 +374,17 @@ def _severity_for(check: CheckName, schema: EntityType | None) -> Severity:
     return DEFAULT_SEVERITY[check]
 
 
-def _check_relation_as_field(schema: EntityType, frontmatter: dict[str, Any]) -> list[tuple[CheckName, str]]:
+def _check_relation_as_field(schema: EntityType, frontmatter: dict[str, Any]) -> list[Finding]:
     """A frontmatter key named after a child kind: a second way to store the child."""
     fields = {f.name for f in schema.fields}
     return [
-        ("relation_as_field", f"{kind}: a {kind} is stored as a file in this entity's folder, not as a field")
+        Finding("relation_as_field", f"{kind}: a {kind} is stored as a file in this entity's folder, not as a field", field=kind)
         for kind in schema.children
         if kind in frontmatter and kind not in fields
     ]
 
 
-def _check_undeclared_fields(schema: EntityType, frontmatter: dict[str, Any]) -> list[tuple[CheckName, str]]:
+def _check_undeclared_fields(schema: EntityType, frontmatter: dict[str, Any]) -> list[Finding]:
     """A key that is no field of the kind and no key the server owns (strict-kind-fields).
 
     A key named after a child kind is ``relation_as_field``'s finding, not this one.
@@ -384,7 +393,7 @@ def _check_undeclared_fields(schema: EntityType, frontmatter: dict[str, Any]) ->
     # (a test, a register payload) has not been through `OntologyStore.load`.
     known = {f.name for f in (*schema.fields, *base_fields())} | set(schema.children)
     return [
-        ("undeclared_field", f"{key}: {schema.name} declares no such field — put free-form data under `extra`")
+        Finding("undeclared_field", f"{key}: {schema.name} declares no such field — put free-form data under `extra`", field=key)
         for key in frontmatter
         if key not in known
     ]
@@ -418,7 +427,7 @@ def _normalize_for_jsonschema(value: Any) -> Any:
     return value
 
 
-def _check_fields(validator: Validator, schema: EntityType, frontmatter: dict[str, Any]) -> list[tuple[CheckName, str]]:
+def _check_fields(validator: Validator, schema: EntityType, frontmatter: dict[str, Any]) -> list[Finding]:
     """Field values against the kind's compiled JSON Schema.
 
     A required field that is absent, ``null`` or without content (``minLength``,
@@ -429,12 +438,13 @@ def _check_fields(validator: Validator, schema: EntityType, frontmatter: dict[st
     normalized = {k: _normalize_for_jsonschema(v) for k, v in frontmatter.items()}
     required = {f.name for f in schema.fields if f.required}
     missing: list[str] = []
-    out: list[tuple[CheckName, str]] = []
+    out: list[Finding] = []
     for err in validator.iter_errors(normalized):
         if err.validator == "required" and not err.path:
             missing.extend(name for name in cast("list[str]", err.validator_value) if name not in normalized)
             continue
         field_name = str(err.path[0]) if err.path else "<frontmatter>"
+        about = str(err.path[0]) if err.path else None
         empty = err.validator in CONTENT_KEYWORDS or (err.validator == "type" and err.instance is None)
         if len(err.path) == 1 and field_name in required and empty:
             missing.append(field_name)
@@ -442,10 +452,10 @@ def _check_fields(validator: Validator, schema: EntityType, frontmatter: dict[st
         if err.validator == "enum" and len(err.path) == 1:
             allowed = ", ".join(str(v) for v in cast("list[object]", err.validator_value))
             check: CheckName = "invalid_status" if field_name == "status" else "invalid_value"
-            out.append((check, f"{field_name}:{err.instance!r} is not one of {allowed}"))
+            out.append(Finding(check, f"{field_name}:{err.instance!r} is not one of {allowed}", field=about))
             continue
-        out.append(("type_coerce", f"{field_name}:{err.message}"))
-    found: list[tuple[CheckName, str]] = [("required_field", f"missing:{name}") for name in dict.fromkeys(missing)]
+        out.append(Finding("type_coerce", f"{field_name}:{err.message}", field=about))
+    found = [Finding("required_field", f"missing:{name}", field=name) for name in dict.fromkeys(missing)]
     return [*found, *out]
 
 
@@ -466,39 +476,44 @@ def _has_section(body: str, heading: str) -> bool:
     return re.search(rf"^#{{1,6}}\s+{re.escape(heading)}\s*$", body, flags=re.MULTILINE) is not None
 
 
-def _check_conditions(schema: EntityType, frontmatter: Mapping[str, Any], body: str | None) -> list[tuple[CheckName, str]]:
+def _check_conditions(schema: EntityType, frontmatter: Mapping[str, Any], body: str | None) -> list[Finding]:
     """What a kind requires while a field has a value (ontology-v2 D9)."""
-    out: list[tuple[CheckName, str]] = []
+    out: list[Finding] = []
     for rule in schema.conditions:
         if not rule.holds(frontmatter):
             continue
         why = f"required when {rule.describe()}"
-        out.extend(("required_field", f"missing:{name} ({why})") for name in rule.require if not _has_content(frontmatter.get(name)))
+        out.extend(
+            Finding("required_field", f"missing:{name} ({why})", field=name)
+            for name in rule.require
+            if not _has_content(frontmatter.get(name))
+        )
         if rule.require_one_of and not any(_has_content(frontmatter.get(name)) for name in rule.require_one_of):
-            out.append(("required_field", f"missing:one of {', '.join(rule.require_one_of)} ({why})"))
+            out.append(Finding("required_field", f"missing:one of {', '.join(rule.require_one_of)} ({why})"))
         if rule.require_section and not _has_section(body or "", rule.require_section):
-            out.append(("missing_section", f"body needs a `## {rule.require_section}` section ({why})"))
+            out.append(Finding("missing_section", f"body needs a `## {rule.require_section}` section ({why})"))
         for name, banned in rule.disallow.items():
             value = frontmatter.get(name)
             if value in banned:
                 check: CheckName = "invalid_status" if name == "status" else "invalid_value"
-                out.append((check, f"{name}:{value!r} is not allowed when {rule.describe()}"))
+                out.append(Finding(check, f"{name}:{value!r} is not allowed when {rule.describe()}", field=name))
     return out
 
 
-def _check_one_of(schema: EntityType, frontmatter: Mapping[str, Any]) -> list[tuple[CheckName, str]]:
+def _check_one_of(schema: EntityType, frontmatter: Mapping[str, Any]) -> list[Finding]:
     """A field declaring ``one_of: <list field>`` holds one of that list's values."""
-    findings: list[tuple[CheckName, str]] = []
+    findings: list[Finding] = []
     for spec in schema.fields:
         if spec.one_of is None or frontmatter.get(spec.name) is None:
             continue
         options = frontmatter.get(spec.one_of)
         if isinstance(options, list) and options and frontmatter[spec.name] not in options:
-            findings.append(("not_an_option", f"{spec.name}:{frontmatter[spec.name]!r} is not one of {spec.one_of} {list(options)}"))
+            reason = f"{spec.name}:{frontmatter[spec.name]!r} is not one of {spec.one_of} {list(options)}"
+            findings.append(Finding("not_an_option", reason, field=spec.name))
     return findings
 
 
-def _check_links(schema: EntityType, fields: Mapping[str, Any], resolver: RefResolver | None) -> list[tuple[CheckName, str]]:
+def _check_links(schema: EntityType, fields: Mapping[str, Any], resolver: RefResolver | None) -> list[Finding]:
     """``link_format`` for a value that cannot be read as a link; ``link_target`` for a link
     whose target is of a kind its field does not take (ADR 0038). A link to nothing is
     neither: a forward reference is allowed.
@@ -508,23 +523,24 @@ def _check_links(schema: EntityType, fields: Mapping[str, Any], resolver: RefRes
     write path's refusal, not this check's), and none there but exactly one outside them is
     a link to the wrong kind.
     """
-    out: list[tuple[CheckName, str]] = []
+    out: list[Finding] = []
     for where, spec, value in iter_links(schema.fields, fields):
         if not isinstance(value, Link):
-            out.append(("link_format", f"{where}:{value!r} is not a link — write type/id or a name"))
+            out.append(Finding("link_format", f"{where}:{value!r} is not a link — write type/id or a name", field=where))
             continue
         kinds = spec.link_kinds
         if kinds is None:
             continue
-        target_kind = value.ref.type if value.ref is not None else _only_match_outside(value.text, kinds, schema.name, resolver)
-        if target_kind is not None and target_kind not in kinds:
+        target = value.ref if value.ref is not None else _only_match_outside(value.text, kinds, schema.name, resolver)
+        if target is not None and target.type not in kinds:
             takes = " or ".join(sorted(kinds))
-            out.append(("link_target", f"{where}:takes a {takes}, got a {target_kind} ({value.anchor})"))
+            facts = {"ref": f"{target.type}/{target.id}", "actual_kind": target.type, "accepted_kinds": sorted(kinds)}
+            out.append(Finding("link_target", f"{where}:takes a {takes}, got a {target.type} ({value.anchor})", field=where, facts=facts))
     return out
 
 
-def _only_match_outside(text: str, kinds: frozenset[str], source_type: str, resolver: RefResolver | None) -> str | None:
-    """The kind of the one entity ``text`` names, when nothing among ``kinds`` answers to it."""
+def _only_match_outside(text: str, kinds: frozenset[str], source_type: str, resolver: RefResolver | None) -> EntityURI | None:
+    """The one entity ``text`` names, when nothing among ``kinds`` answers to it."""
     if resolver is None:
         return None
     inside, candidates = resolver.resolve(text, source_type, kinds=kinds)
@@ -534,8 +550,8 @@ def _only_match_outside(text: str, kinds: frozenset[str], source_type: str, reso
     if uri is None:
         return None
     try:
-        return parse_uri(uri).type
-    except URIError:
+        return parse_uri(uri)
+    except InvalidArgumentError:
         return None
 
 
@@ -747,11 +763,8 @@ class ValidationService:
             *_check_undeclared_fields(schema, frontmatter),
             *_check_conditions(schema, frontmatter, body),
         ]
-        for check, reason in findings:
-            if _severity_for(check, schema) == "block":
-                errors.append(Finding(check=check, reason=reason))
-            else:
-                warnings.append(Finding(check=check, reason=reason))
+        for finding in findings:
+            (errors if _severity_for(finding.check, schema) == "block" else warnings).append(finding)
 
         severity: Severity | None
         if errors:
@@ -823,7 +836,7 @@ class ValidationService:
 # --- helpers ------------------------------------------------------------------
 
 
-def _check_body_policy(schema: EntityType, body: str) -> Iterable[tuple[CheckName, str]]:
+def _check_body_policy(schema: EntityType, body: str) -> Iterable[Finding]:
     """Whether the body agrees with what the type says its body is for.
 
     Only the two policies that assert something are checked. ``optional`` asserts
@@ -833,9 +846,9 @@ def _check_body_policy(schema: EntityType, body: str) -> Iterable[tuple[CheckNam
     policy = schema.body_policy
     written = bool(body.strip())
     if policy == "none" and written:
-        yield "body_policy", "body:none — this type is described by its frontmatter, but a body was written"
+        yield Finding("body_policy", "body:none — this type is described by its frontmatter, but a body was written")
     elif policy == "expected" and not written:
-        yield "body_policy", "body:expected — this type's content belongs in its body, which is empty"
+        yield Finding("body_policy", "body:expected — this type's content belongs in its body, which is empty")
 
 
 def _iter_wikilinks(body: str) -> Iterable[tuple[int, str]]:

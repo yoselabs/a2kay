@@ -84,7 +84,7 @@ class _A2kayLLMAdapter:
         try:
             completion = asyncio.run(self._inner.complete(user=prompt, model=model))
         except AnyLLMError as exc:
-            raise LLMError(str(exc), retryable=exc.retryable, hint=exc.hint) from exc
+            raise LLMError(str(exc), retryable=exc.retryable, hint=exc.hint, details={"provider": self.name}) from exc
         return completion.text
 
     def available(self) -> bool:

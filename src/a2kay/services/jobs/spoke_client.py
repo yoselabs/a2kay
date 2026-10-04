@@ -25,10 +25,12 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from importlib.metadata import PackageNotFoundError, version
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
+from a2effect import codes
 from pydantic import BaseModel
 
+from a2kay.core.typed_errors import A2KayError
 from a2kay.transport import endpoint as mcp_endpoint
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
 
@@ -52,7 +54,34 @@ _ALIAS = {"type_": "type", "id_": "id", "format_": "format"}
 
 
 class JobSpokeError(RuntimeError):
-    """A spoke call failed — carries the verb's agent-facing prose, not a raw wire error."""
+    """A spoke call failed and no typed error stands for it — the session would not open,
+    or the server answered with a code this client does not know (a newer server).
+
+    ``envelope`` is the error envelope the server sent, when it sent one.
+    """
+
+    def __init__(self, msg: str, *, envelope: dict[str, Any] | None = None) -> None:
+        super().__init__(msg)
+        self.envelope = envelope
+
+
+def rehydrate(envelope: dict[str, Any]) -> BaseException:
+    """The typed error an envelope v2 stands for, as the verb raised it in-process.
+
+    Looked up by ``code`` in the catalogue, with the same message, hint, retryable flag and
+    details — so a job branches on a spoke failure the way an in-process caller does
+    (self-correcting-errors). An unknown code is a :class:`JobSpokeError` carrying the
+    envelope.
+    """
+    code = str(envelope.get("code") or "")
+    message = str(envelope.get("message") or code or "spoke call failed")
+    cls = _CATALOGUE.get(code)
+    if cls is None:
+        return JobSpokeError(message, envelope=envelope)
+    return cls(message, hint=envelope.get("hint"), retryable=bool(envelope.get("retryable")), details=dict(envelope.get("details") or {}))
+
+
+_CATALOGUE = codes(A2KayError)
 
 
 class JobVersionError(RuntimeError):
@@ -128,8 +157,7 @@ class SpokeClient:
         """Call verb ``name`` over the spoke; return its decoded result (a dict/list).
 
         Maps ``type_``/``id_`` onto their wire aliases, then calls the tool. A
-        verb-raised typed error surfaces as :class:`JobSpokeError` carrying the
-        agent-facing prose.
+        verb-raised typed error is raised here as the same typed error (:func:`rehydrate`).
         """
         client = self._ensure()
         args = {_ALIAS.get(k, k): v for k, v in kwargs.items()}
@@ -139,6 +167,10 @@ class SpokeClient:
     async def _call(client: Any, name: str, args: dict[str, Any]) -> Any:
         result = await client.call_tool(name, args, raise_on_error=False)
         if getattr(result, "is_error", False):
+            structured = getattr(result, "structured_content", None) or {}
+            envelope = structured.get("error") if isinstance(structured, dict) else None
+            if isinstance(envelope, dict):
+                raise rehydrate(cast("dict[str, Any]", envelope))
             prose = result.content[0].text if getattr(result, "content", None) else f"spoke call {name!r} failed"
             raise JobSpokeError(prose)
         return _decode(result)
@@ -191,4 +223,4 @@ def _server_version(client: Any) -> str | None:
     return getattr(server_info, "version", None)
 
 
-__all__ = ["JobSpokeError", "JobVersionError", "SpokeClient", "check_version"]
+__all__ = ["JobSpokeError", "JobVersionError", "SpokeClient", "check_version", "rehydrate"]

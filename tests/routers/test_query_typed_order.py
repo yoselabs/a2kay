@@ -13,7 +13,7 @@ import duckdb
 import pytest
 
 from a2kay.core import cursor as cursor_codec
-from a2kay.core.typed_errors import UnknownTypeError, ValidationError
+from a2kay.core.typed_errors import A2KayError, UnknownTypeError
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.graph_store import SCHEMA_VERSION, GraphStore
@@ -215,28 +215,29 @@ def test_a_cursor_replayed_against_another_query_is_refused(tmp_path: Path) -> N
         _capture(entity, n, arrived_at=f"2026-07-0{n}T09:00:00Z")
     first = _query(graph, type_="capture", order="when", limit=1)
     assert first.next_cursor is not None
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         _query(graph, type_="capture", order="-when", limit=1, cursor=first.next_cursor)
-    assert exc.value.details["reason"] == "cursor_mismatch"
-    with pytest.raises(ValidationError) as exc:
+    assert exc.value.code == "cursor_mismatch"
+    with pytest.raises(A2KayError) as exc:
         _query(graph, type_="capture", where={"status": "new"}, order="when", limit=1, cursor=first.next_cursor)
-    assert exc.value.details["reason"] == "cursor_mismatch"
+    assert exc.value.code == "cursor_mismatch"
 
 
 def test_an_old_style_cursor_is_refused(tmp_path: Path) -> None:
     _, graph, _ = _setup(tmp_path)
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         _query(graph, type_="capture", cursor=cursor_codec.encode("kay://entity/capture/1"))
-    assert exc.value.details["reason"] == "bad_cursor"
+    assert exc.value.code == "invalid_argument"
 
 
 # --- loud refusals (04-loud-closed-world) -----------------------------------------
 
 
 def _refusal(graph: GraphRouter, **kwargs: Any) -> dict[str, Any]:
-    with pytest.raises(ValidationError) as exc:
+    """The refusal's code and details, as one mapping."""
+    with pytest.raises(A2KayError) as exc:
         _query(graph, **kwargs)
-    return exc.value.details
+    return {"code": exc.value.code, **exc.value.details}
 
 
 def test_an_unknown_type_is_refused_with_the_registered_set(tmp_path: Path) -> None:
@@ -249,7 +250,8 @@ def test_an_unknown_type_is_refused_with_the_registered_set(tmp_path: Path) -> N
 def test_a_field_the_kind_does_not_have_is_refused(tmp_path: Path) -> None:
     _, graph, _ = _setup(tmp_path)
     details = _refusal(graph, type_="capture", where={"state": "new"})
-    assert details["reason"] == "invalid_filter"
+    assert details["code"] == "invalid_filter"
+    assert "reason" not in details
     (finding,) = details["findings"]
     assert finding["check"] == "undeclared_field"
     assert finding["field"] == "state"
@@ -292,7 +294,7 @@ def test_extra_is_not_filterable(tmp_path: Path) -> None:
 def test_an_unknown_order_field_is_refused(tmp_path: Path) -> None:
     _, graph, _ = _setup(tmp_path)
     details = _refusal(graph, type_="capture", order="-priority")
-    assert details["reason"] == "bad_order"
+    assert details["code"] == "bad_order"
     assert "when" in details["allowed"]
 
 

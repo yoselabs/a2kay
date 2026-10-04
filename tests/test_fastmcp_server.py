@@ -158,18 +158,9 @@ def test_create_then_read_roundtrips_through_the_client(tmp_path: Path) -> None:
     assert "First" in blob
 
 
-# The envelope keys the agent surface serializes (Invariant B, frozen by
-# tests/test_preservation_surfaces.py). Skill self-correction reads {kind, details}.
-_FROZEN_ENVELOPE_KEYS = {
-    "type",
-    "kind",
-    "base_kind",
-    "retryable",
-    "hint",
-    "details",
-    "cause",
-    "envelope_version",
-}
+# The envelope keys the agent surface serializes (envelope v2, frozen by
+# tests/test_preservation_surfaces.py). Skill self-correction reads {code, details}.
+_FROZEN_ENVELOPE_KEYS = {"code", "message", "hint", "retryable", "details", "envelope_version"}
 
 
 def test_typed_error_renders_the_frozen_envelope(tmp_path: Path) -> None:
@@ -190,7 +181,7 @@ def test_typed_error_renders_the_frozen_envelope(tmp_path: Path) -> None:
     assert res.is_error is True
     envelope = res.structured_content["error"]
     assert set(envelope.keys()) == _FROZEN_ENVELOPE_KEYS
-    assert envelope["type"] == "NotFoundError"
-    assert envelope["kind"] == "input"
-    # Prose still reaches the LLM channel.
-    assert res.content and res.content[0].text
+    assert envelope["code"] == "not_found"
+    assert envelope["details"] == {"ref": "project/does-not-exist"}
+    # The message reaches the LLM channel, the same string the envelope carries.
+    assert res.content[0].text == envelope["message"]

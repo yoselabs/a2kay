@@ -17,6 +17,7 @@ router supplies the ontology and graph it reads.
 
 from __future__ import annotations
 
+import contextlib
 import json
 from typing import TYPE_CHECKING, Any
 
@@ -25,12 +26,13 @@ from llm_wobble import is_double_escaped
 from a2kay.core.entity import server_owned_frontmatter
 from a2kay.core.json_util import json_fallback
 from a2kay.core.schema import effective_fields, valid_parents
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import CardinalityError, ChildTypeNotPermittedError, DoubleEscapedBodyError, VersionConflictError
 from a2kay.core.uri import ref as entity_ref
 from a2kay.services.link_resolution import read_view
 from a2kay.services.ontology_store import require_type
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
     from pathlib import Path
 
     from a2kay.core.entity import Entity
@@ -48,10 +50,7 @@ def reject_double_escaped(body: str | None) -> None:
             "Pass the text itself, not its JSON encoding. If the document really is one "
             "line that spells out escape sequences, add a line break to it."
         )
-        raise ValidationError(
-            msg,
-            details={"reason": "double_escaped_body"},
-        )
+        raise DoubleEscapedBodyError(msg)
 
 
 def frontmatter_out(entity: Entity, graph: GraphReads, schema: EntityType | None = None) -> dict[str, Any]:
@@ -75,6 +74,18 @@ def conflict_current(entity: Entity, schema: EntityType | None, graph: GraphRead
 class EntityHelpers:
     """The graph-policy checks EntityRouter's verbs run before asking the store to write."""
 
+    @contextlib.contextmanager
+    def _conflict_carries_current(self) -> Generator[None]:
+        """A ``version_conflict`` from the store leaves with ``details.current``: the
+        entity as a read returns it, so the caller redoes its edit without another read.
+        One place for update, delete and move (optimistic-concurrency)."""
+        try:
+            yield
+        except VersionConflictError as exc:
+            if exc.current is not None:
+                exc.details["current"] = conflict_current(exc.current, self._ontology.schemas.get(exc.current.type), self._graph)
+            raise
+
     # Set by EntityRouter.__init__ (declared here for the mixin's type checks).
     _vault: Path
     _ontology: OntologyStore
@@ -93,10 +104,10 @@ class EntityHelpers:
 
         No-op when there is no parent (top-level types). When the parent resolves, the
         child type MUST appear in the parent's composition (``child_type_not_permitted``,
-        whose ``details`` name the parents that WOULD accept it) and, for a card-1 child,
-        the parent MUST NOT already contain one (``cardinality_per_parent_exceeded``). Runs before the store's path/id-collision
-        check so a second card-1 child reports the cardinality reason rather than a
-        generic path clash.
+        whose message names the parents that WOULD accept it) and, for a card-1 child,
+        the parent MUST NOT already contain one (``cardinality_exceeded``, per parent).
+        Runs before the store's path/id-collision check so a second card-1 child reports
+        the cardinality code rather than a generic path clash.
         """
         if not parent_ref:
             return
@@ -118,23 +129,20 @@ class EntityHelpers:
             allowed = valid_parents(child_type, self._ontology.schemas.values())
             where = f"a {child_type} goes under: {', '.join(allowed)}" if allowed else f"no registered type composes {child_type}"
             msg = f"child_type_not_permitted: {child_type} under {parent_node.type} — {where}"
-            raise ValidationError(
+            raise ChildTypeNotPermittedError(
                 msg,
-                details={
-                    "reason": "child_type_not_permitted",
-                    "parent_type": parent_node.type,
-                    "valid_parents": allowed,
-                },
+                hint=where,
+                details={"parent_type": parent_node.type, "child_type": child_type, "permitted": sorted(comp)},
             )
         _mn, mx, _rel = comp[child_type]
         # Cardinality is a DIRECT-child count (a grandchild of the same type under a
         # nested container must never count against this parent) — one-level only,
         # never the transitive default (graph-index D-D).
         if mx == 1 and any(n.type == child_type for n in self._graph.contains(uri, transitive=False)):
-            msg = f"cardinality_per_parent_exceeded: {child_type} under {parent_node.type}"
-            raise ValidationError(
+            msg = f"cardinality_exceeded: {parent_node.type} {uri} already holds its one {child_type}"
+            raise CardinalityError(
                 msg,
-                details={"reason": "cardinality_per_parent_exceeded", "parent_type": parent_node.type},
+                details={"type": child_type, "scope": "per_parent", "limit": mx, "parent_type": parent_node.type},
             )
 
     def _required_referrers(self, uri: str) -> list[str]:

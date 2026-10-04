@@ -85,4 +85,4 @@ def test_a2kay_serve_boots_and_serves_over_real_stdio(tmp_path: Path) -> None:
     # machine-readable envelope in structured_content, not an opaque -32000.
     err = out["err"]
     assert err.is_error is True
-    assert err.structured_content["error"]["type"] == "NotFoundError"
+    assert err.structured_content["error"]["code"] == "not_found"

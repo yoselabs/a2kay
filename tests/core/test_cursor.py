@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.cursor import decode, encode
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import A2KayError, InvalidArgumentError
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.validation import ValidationService
@@ -42,10 +42,10 @@ def test_no_cursor_means_the_first_page() -> None:
 
 @pytest.mark.parametrize("bad", ["3", "not-a-cursor", "k1.@@@", "k1.", "k9.aGk=", "🙂"])
 def test_a_malformed_cursor_is_an_input_error(bad: str) -> None:
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         decode(bad)
     assert exc.value.kind == "input"
-    assert exc.value.details["reason"] == "bad_cursor"
+    assert exc.value.code == "invalid_argument"
 
 
 def _setup(tmp_path: Path, n: int) -> tuple[EntityRouter, GraphRouter]:
@@ -60,7 +60,7 @@ def _setup(tmp_path: Path, n: int) -> tuple[EntityRouter, GraphRouter]:
 
 def test_graph_query_rejects_a_malformed_cursor(tmp_path: Path) -> None:
     _entity, graph = _setup(tmp_path, 2)
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(InvalidArgumentError) as exc:
         run(graph.query(type_="note", cursor="not-a-cursor"))
     assert exc.value.kind == "input"
 

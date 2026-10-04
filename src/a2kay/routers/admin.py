@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 from a2kay.core.entity import AttachmentEntry
 from a2kay.core.events import ChangeEventBus, ChangeOp, publish_change
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import ref as entity_ref
 from a2kay.core.write_scope import WriteScope
@@ -101,7 +101,7 @@ def _parse_since(since: str | None) -> datetime | None:
         return datetime.fromisoformat(since)
     except ValueError as exc:
         msg = f"bad_since: {since!r} is not an ISO 8601 timestamp (e.g. 2026-09-24 or 2026-09-24T10:00:00Z)"
-        raise ValidationError(msg, details={"reason": "bad_since", "since": since}) from exc
+        raise InvalidArgumentError(msg, details={"argument": "since", "value": since}) from exc
 
 
 class AdminRouter(verb.Router):

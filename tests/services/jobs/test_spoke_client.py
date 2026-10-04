@@ -16,6 +16,7 @@ import pytest
 from pydantic import BaseModel
 
 import a2kay
+from a2kay.core.typed_errors import NotFoundError, VersionConflictError
 from a2kay.services.jobs import spoke_client as sc
 from a2kay.services.jobs.spoke_client import (
     JobSpokeError,
@@ -130,15 +131,66 @@ def test_list_return_decodes_to_the_bare_list(monkeypatch: pytest.MonkeyPatch) -
     assert out == [{"a": 1}, {"a": 2}]
 
 
-def test_typed_error_becomes_jobspokeerror_with_prose(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = _FakeClient(result=_FakeResult(is_error=True, prose="Input error (_NotFound): nope"))
-    client = _client_with(monkeypatch, fake)
+def _failing(envelope: dict[str, Any] | None, prose: str = "nope") -> _FakeResult:
+    result = _FakeResult(is_error=True, prose=prose)
+    result.structured_content = {"error": envelope} if envelope is not None else None
+    return result
+
+
+def _v2(code: str, **details: Any) -> dict[str, Any]:
+    return {
+        "code": code,
+        "message": f"{code}: nope",
+        "hint": "do the thing",
+        "retryable": False,
+        "details": details,
+        "envelope_version": "2",
+    }
+
+
+def test_a_typed_error_is_raised_in_the_job_as_its_own_class(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = _client_with(monkeypatch, _FakeClient(result=_failing(_v2("not_found", ref="note/missing"))))
     try:
-        with pytest.raises(JobSpokeError) as exc:
+        with pytest.raises(NotFoundError) as exc:
             client.invoke("entity_read", type_="note", id_="missing")
     finally:
         client.close()
-    assert "_NotFound" in str(exc.value)
+    assert str(exc.value) == "not_found: nope"
+    assert exc.value.details == {"ref": "note/missing"}
+    assert exc.value.hint == "do the thing"
+
+
+def test_a_stale_version_over_the_spoke_carries_current(monkeypatch: pytest.MonkeyPatch) -> None:
+    current = {"frontmatter": {"title": "Acme"}, "body": "", "version": "def"}
+    envelope = {**_v2("version_conflict", expected="abc", actual="def", current=current), "retryable": True}
+    client = _client_with(monkeypatch, _FakeClient(result=_failing(envelope)))
+    try:
+        with pytest.raises(VersionConflictError) as exc:
+            client.invoke("entity_update", type_="note", id_="acme", version="abc")
+    finally:
+        client.close()
+    assert exc.value.details["current"]["version"] == "def"
+    assert exc.value.retryable is True
+
+
+def test_an_unknown_code_is_jobspokeerror_with_the_envelope(monkeypatch: pytest.MonkeyPatch) -> None:
+    envelope = _v2("from_a_newer_server")
+    client = _client_with(monkeypatch, _FakeClient(result=_failing(envelope)))
+    try:
+        with pytest.raises(JobSpokeError) as exc:
+            client.invoke("entity_read", type_="note", id_="x")
+    finally:
+        client.close()
+    assert exc.value.envelope == envelope
+
+
+def test_an_error_without_an_envelope_is_jobspokeerror_with_prose(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = _client_with(monkeypatch, _FakeClient(result=_failing(None, prose="something broke")))
+    try:
+        with pytest.raises(JobSpokeError, match="something broke"):
+            client.invoke("entity_read", type_="note", id_="x")
+    finally:
+        client.close()
 
 
 def test_incompatible_serve_version_refused_on_connect(monkeypatch: pytest.MonkeyPatch) -> None:

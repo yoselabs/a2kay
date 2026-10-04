@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import A2KayError, IdRequiredError, ValidationFailedError
 from a2kay.core.uri import ref as entity_ref
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.validation import ValidationService
@@ -31,7 +31,7 @@ def test_a_numbered_kind_is_named_by_its_title(tmp_path: Path) -> None:
 def test_a_numbered_kind_with_no_title_is_refused(tmp_path: Path) -> None:
     """`title` is required, so a create without one never reaches the name (required-means-content)."""
     store = _store(tmp_path)
-    with pytest.raises(ValidationError, match="required_field"):
+    with pytest.raises(ValidationFailedError, match="required_field"):
         store.create("project", id_="7")
 
 
@@ -66,7 +66,7 @@ def test_a_slug_named_create_with_only_a_title_takes_its_id_from_it(tmp_path: Pa
 def test_a_slug_named_create_with_nothing_to_name_it_by_is_refused(tmp_path: Path) -> None:
     store = _store(tmp_path)
     store.create("project", id_="7", fields={"title": "Acme"})
-    with pytest.raises(ValidationError, match="id_required"):
+    with pytest.raises(IdRequiredError, match="id_required"):
         store.create("artifact", parent=entity_ref("project", "7"), fields={"status": "draft"})
 
 
@@ -90,6 +90,6 @@ def test_a_journal_with_a_parent_lands_under_it(tmp_path: Path) -> None:
 
 def test_a_nested_only_kind_still_needs_a_parent(tmp_path: Path) -> None:
     store = _store(tmp_path)
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         store.create("decision", fields={"title": "Use DuckDB"})
-    assert exc.value.details["reason"] == "parent_required"
+    assert exc.value.code == "invalid_argument"

@@ -24,7 +24,7 @@ import pytest
 from a2kay.cli.migration_writer import write_manifest
 from a2kay.core import frontmatter_io
 from a2kay.core.schema import EntityType
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import A2KayError, AmbiguousRefError
 from a2kay.services.migration.manifest import Manifest
 from a2kay.services.migration.provenance import build_index
 from tests._helpers import run
@@ -63,19 +63,20 @@ def test_the_writer_refuses_a_fanned_out_source_and_names_it(tmp_path: Path) -> 
     _seed_fanned_out(c.layout.vault_root, 3)
     entry = _note_entry("row0", body="edited", src=_SOURCE)
 
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         run(write_manifest(_manifest(tmp_path, [entry]), c.entity_router, c.layout.vault_root, c.ontology.schemas))
 
-    assert exc.value.details["reason"] == "ambiguous_source"
-    assert exc.value.details["source"] == _SOURCE
-    assert len(exc.value.details["entities"]) == 3
+    assert exc.value.code == "ambiguous_ref"
+    assert exc.value.details["argument"] == "source"
+    assert exc.value.details["text"] == _SOURCE
+    assert len(exc.value.details["candidates"]) == 3
 
 
 def test_a_dry_run_refuses_it_too(tmp_path: Path) -> None:
     """The dry run exists to find exactly this before anything is written."""
     c = _components(tmp_path)
     _seed_fanned_out(c.layout.vault_root, 3)
-    with pytest.raises(ValidationError):
+    with pytest.raises(AmbiguousRefError):
         run(
             write_manifest(
                 _manifest(tmp_path, [_note_entry("row0", src=_SOURCE)]),
@@ -93,7 +94,7 @@ def test_nothing_is_written_when_a_source_is_ambiguous(tmp_path: Path) -> None:
     _seed_fanned_out(vault, 3)
     before = (vault / "Notes" / "row0.md").read_text()
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(AmbiguousRefError):
         run(
             write_manifest(
                 _manifest(tmp_path, [_note_entry("row0", body="edited", src=_SOURCE)]), c.entity_router, vault, c.ontology.schemas

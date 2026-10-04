@@ -1,19 +1,25 @@
-"""Typed errors for a2kay, layered on top of the a2effect substrate.
+"""The error catalogue: one typed error class per code (error-catalogue D3, D4).
 
-a2effect requires every ``AppError`` subclass to declare a class-level
-``kind`` literal (one of ``input | auth | policy | infra | bug``). The
-dispatcher uses ``kind`` to map errors to MCP/CLI exit codes per ADR 0004.
+a2effect requires every concrete ``AppError`` subclass to declare a class-level ``kind``
+(``input | auth | policy | infra | bug``) and a snake_case ``code``. ``kind`` picks the
+CLI exit code and HTTP status (ADR 0004); ``code`` is what an agent or a job branches
+on, and the only machine-readable "what went wrong" on the wire — there is no
+``details.reason``. ``details`` carries exactly the fields the catalogue lists for the
+code. A raise site picks a class, never a string.
 
-Convention:
-- ``input``  — user supplied something malformed or missing (validation, URI).
-- ``policy`` — a rule (cardinality, scope, retention) said no.
+Convention for ``kind``:
+- ``input``  — the caller supplied something malformed, missing or unknown.
+- ``policy`` — a rule (cardinality, composition, a held lock, a precondition) said no.
 - ``infra``  — IO / engine / external service failure.
 - ``bug``    — invariant violation; should not reach the user under normal use.
+
+``retryable`` is true only where the same call can succeed unchanged or after a re-read:
+``version_conflict``, ``llm_failed``, ``git_failed``.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from a2effect import AppError, ErrorKind
 
@@ -21,8 +27,8 @@ if TYPE_CHECKING:
     from a2kay.core.entity import Entity
 
 
-class A2KayError(AppError):
-    """Root of every a2kay-raised typed error.
+class A2KayError(AppError, abstract=True):
+    """Root of every a2kay-raised typed error; abstract, so it is never raised itself.
 
     ``kind`` is narrowed from the base's ``ClassVar[str]`` to a2effect's ``ErrorKind``
     literal. The base is deliberately open — ``a2effect.register_error_kind`` lets a
@@ -30,170 +36,355 @@ class A2KayError(AppError):
     meant a ``kind`` with a typo in it type-checked here and failed at dispatch instead.
     """
 
-    kind: ClassVar[ErrorKind] = "bug"
+    kind: ClassVar[ErrorKind]
+
+
+# --- consumer codes: an agent can receive these from an entity verb -----------------
 
 
 class NotFoundError(A2KayError):
-    """Entity, type, or attachment was not found."""
+    """A registered type but no such entity, or a parent / link target that must exist
+    does not. ``details``: ``ref``."""
 
     kind: ClassVar[ErrorKind] = "input"
-
-
-class ValidationError(A2KayError):
-    """validate_entity returned severity=block."""
-
-    kind: ClassVar[ErrorKind] = "input"
-
-
-class CardinalityError(A2KayError):
-    """A cardinality rule (per_instance / per_parent) was violated."""
-
-    kind: ClassVar[ErrorKind] = "policy"
-
-
-class FilePatternCollisionError(A2KayError):
-    """Two types resolved to the same file_pattern."""
-
-    kind: ClassVar[ErrorKind] = "policy"
-
-
-class NoAttachmentError(A2KayError):
-    """Stub entity has no `attachment` field — download impossible."""
-
-    kind: ClassVar[ErrorKind] = "input"
-
-
-class ConversionFailedError(A2KayError):
-    """ConversionEngine returned fidelity=failed and caller asked to fail hard."""
-
-    kind: ClassVar[ErrorKind] = "infra"
+    code = "not_found"
 
 
 class UnknownTypeError(A2KayError):
-    """A verb was given a `type` that is not registered in the ontology.
-
-    Self-correcting (surface-hardening F4): `details` carry `reason="unknown_type"`,
-    the offending `type`, and the sorted `registered` type set, so an agent corrects
-    from the error alone. Raised through the single `require_type` helper. Distinct
-    from `NotFoundError` (a registered type but no such entity id)."""
+    """A verb was given a ``type`` that is not registered. ``details``: ``type``,
+    ``registered`` (sorted). Raised through the single ``require_type`` helper."""
 
     kind: ClassVar[ErrorKind] = "input"
+    code = "unknown_type"
 
 
-class AttachmentTooLargeError(A2KayError):
-    """An attachment exceeds the 1 MiB wire ceiling (surface-hardening F1).
+class AmbiguousRefError(A2KayError):
+    """A name resolves to several entities. ``details``: ``field`` (a link field) or
+    ``argument`` (an addressing parameter), ``text``, ``candidates[{ref, title}]``."""
 
-    A rule (the wire ceiling) said no, so effect category `policy`. `details` carry
-    `reason="attachment_too_large_for_wire"`, the `size`, the `limit`, the attachment
-    `uri`, and a `hint` pointing at `format="link"` + out-of-band retrieval. Both
-    `download(format="bytes")` and `fetch_resource` route bytes through the single
-    choke point that raises this — no over-ceiling binary ever crosses the wire."""
+    kind: ClassVar[ErrorKind] = "input"
+    code = "ambiguous_ref"
 
-    kind: ClassVar[ErrorKind] = "policy"
+
+class LinkTargetKindError(A2KayError):
+    """Every blocking finding is ``link_target``: a link points at a kind its field does
+    not accept. ``details``: ``field``, ``ref``, ``actual_kind``, ``accepted_kinds``."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "link_target_kind"
 
 
 class VersionConflictError(A2KayError):
     """A write's ``version`` is not the entity's current one.
 
-    ``details`` carry the expected and actual versions and, on ``update``, the
-    current entity, so the caller can redo its edit. Retryable: the caller may re-read
-    and reissue with the fresh version (or ``force=True``).
+    ``details``: ``expected``, ``actual`` and ``current`` — the entity as a read returns
+    it, with its ``version``. Retryable: the caller re-applies its change to ``current``
+    and retries with ``current.version`` (or passes ``force=True``).
     """
 
     kind: ClassVar[ErrorKind] = "policy"
+    code = "version_conflict"
+    retryable = True
+    hint = "re-apply your change to details.current and retry with its version, or pass force=true"
 
     #: The entity as it is now, set by the store that refused the write. The verb puts it
     #: on the wire in ``details["current"]``, in the same shape a read returns.
     current: Entity | None = None
 
 
-class TrustRequiredError(A2KayError):
-    """A job was asked to run from a vault that is not trusted on this machine."""
+class IdExistsError(A2KayError):
+    """A create named an id that is already taken. ``details``: ``ref``."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "id_exists"
+
+
+class ChildTypeNotPermittedError(A2KayError):
+    """A child kind is not in the parent's composition. ``details``: ``parent_type``,
+    ``child_type``, ``permitted``."""
 
     kind: ClassVar[ErrorKind] = "policy"
+    code = "child_type_not_permitted"
 
 
-class JobError(A2KayError):
-    """A job failed to run, timed out, or its file/metadata is invalid."""
+class CardinalityError(A2KayError):
+    """A per-instance or per-parent limit is reached. ``details``: ``type``, ``scope``
+    (``per_instance``/``per_parent``), ``limit``, ``parent_type`` (per parent)."""
+
+    kind: ClassVar[ErrorKind] = "policy"
+    code = "cardinality_exceeded"
+
+
+class ReferencedRequiredError(A2KayError):
+    """A delete of an entity that still contains children. ``details``: ``ref``,
+    ``referrers``."""
+
+    kind: ClassVar[ErrorKind] = "policy"
+    code = "referenced_required"
+
+
+class ValidationFailedError(A2KayError):
+    """Validation of a write returned ``block``. ``details``: ``findings[{check, field,
+    reason}]`` — every blocking finding."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "validation_failed"
+
+
+class EntityUnreadableError(A2KayError):
+    """The entity's file does not parse (fence, not a mapping, bad YAML, conflict
+    markers). ``details``: ``ref``, ``cause`` (one line). The file is left as it is."""
 
     kind: ClassVar[ErrorKind] = "infra"
+    code = "entity_unreadable"
+    hint = "fix the file by hand (an unclosed --- fence, merge markers, or frontmatter that is not a mapping), then retry"
 
 
-class LLMError(A2KayError):
-    """An LLM provider failed (auth/credit exhaustion, bad output, or missing)."""
+class DoubleEscapedBodyError(A2KayError):
+    """The body looks JSON-encoded twice."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "double_escaped_body"
+
+
+class IdRequiredError(A2KayError):
+    """A slug-named create with nothing to name the entity by. ``details``: ``type``."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "id_required"
+
+
+class ServerOwnedKeyError(A2KayError):
+    """A write names a server-owned key as a field to set or unset. ``details``:
+    ``keys``."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "server_owned_key"
+
+
+class AttachmentNameCollisionError(A2KayError):
+    """An attachment name differs from an existing one only by case or Unicode
+    normalization. ``details``: ``ref``, ``name``, ``existing``."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "attachment_name_collision"
+
+
+class AttachmentBinaryAsTextError(A2KayError):
+    """A text-named attachment holds binary bytes. ``details``: ``ref``, ``name``."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "attachment_binary_as_text"
+
+
+class LfsMissingError(A2KayError):
+    """git LFS is not available where the server commits, and the write would store a
+    binary attachment (attachments-behind-a-blob-store D5). ``details``: ``ref``,
+    ``name``. Nothing was written; install git-lfs and retry."""
+
+    kind: ClassVar[ErrorKind] = "policy"
+    code = "lfs_missing"
+
+
+class AttachmentTooLargeError(A2KayError):
+    """Attachment bytes over a limit, on ingest or on the wire. ``details``: ``size``,
+    ``limit``, ``boundary`` (``ingest``/``wire``), ``uri`` (on the wire)."""
+
+    kind: ClassVar[ErrorKind] = "policy"
+    code = "attachment_too_large"
+
+
+class NoAttachmentError(A2KayError):
+    """The entity has no attachment to return. ``details``: ``ref``."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "no_attachment"
+
+
+class AmbiguousAttachmentError(A2KayError):
+    """Several attachments and no name given. ``details``: ``ref``, ``names``."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "ambiguous_attachment"
+
+
+class InvalidFilterError(A2KayError):
+    """A query filter the ontology rules out. ``details``: ``type``, ``findings[{check,
+    field, reason, value?, allowed?}]``."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "invalid_filter"
+
+
+class BadOrderError(A2KayError):
+    """A query ``order`` names no sortable field. ``details``: ``order``, ``allowed``."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "bad_order"
+
+
+class CursorMismatchError(A2KayError):
+    """A cursor replayed against another query."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "cursor_mismatch"
+    hint = "start again from the first page of this query"
+
+
+class UnknownSectionError(A2KayError):
+    """A read names a section id the body does not have. ``details``: ``section``,
+    ``allowed`` (up to 20 ids)."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "unknown_section"
+
+
+class DuplicateValueError(A2KayError):
+    """A ``unique`` field's value is held by another entity of the kind. ``details``:
+    ``field``, ``existing`` (a ref)."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "duplicate_value"
+
+
+class VaultLockedError(A2KayError):
+    """A merge of the remote conflicted and waits for a person to resolve it in the
+    vault folder (server-owned-history D34). ``details``: ``files``."""
+
+    kind: ClassVar[ErrorKind] = "policy"
+    code = "vault_locked"
+
+
+class InvalidArgumentError(A2KayError, ValueError):
+    """A parameter's value is outside its valid set or malformed. ``details``:
+    ``argument``, ``allowed`` (when there is a set), ``value`` (when it helps).
+
+    Also a ``ValueError``: a type or id that cannot form a ``kay://`` address raises this
+    from :mod:`a2kay.core.uri`, and a reader that skips unaddressable text catches it."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "invalid_argument"
+
+
+class InternalError(A2KayError):
+    """A typed invariant break — a defect, never the caller's. The MCP boundary logs it
+    with a trace id and puts that id in ``details.trace_id``."""
+
+    kind: ClassVar[ErrorKind] = "bug"
+    code = "internal_error"
+
+
+# --- operator codes: CLI, ontology, job and serve verbs ------------------------------
+
+
+class OntologyInvalidError(A2KayError):
+    """A type definition fails its checks. ``details``: ``type``, ``check``,
+    ``violations`` (when several)."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "ontology_invalid"
+
+
+class JobInvalidError(A2KayError):
+    """A job is unknown, its metadata or args are wrong, or its kinds are missing.
+    ``details``: ``job``, ``check``, ``missing`` (for ``job_kinds_missing``)."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "job_invalid"
+
+
+class JobFailedError(A2KayError):
+    """A job failed, timed out or crashed. ``details``: ``job``, ``run_id``."""
 
     kind: ClassVar[ErrorKind] = "infra"
+    code = "job_failed"
 
 
-class GitError(A2KayError):
-    """A git operation failed: binary missing, not a repository, not configured,
-    or a nonzero git exit (the message carries git's trimmed stderr)."""
+class TrustRequiredError(A2KayError):
+    """A job was asked to run from a vault that is not trusted here. ``details``:
+    ``vault``."""
 
-    kind: ClassVar[ErrorKind] = "infra"
+    kind: ClassVar[ErrorKind] = "policy"
+    code = "trust_required"
 
 
 class NoProviderError(A2KayError):
     """A job needs an LLM but no provider is configured."""
 
     kind: ClassVar[ErrorKind] = "input"
+    code = "no_provider"
+
+
+class LLMError(A2KayError):
+    """The LLM provider failed (auth/credit exhaustion, bad output). ``details``:
+    ``provider``."""
+
+    kind: ClassVar[ErrorKind] = "infra"
+    code = "llm_failed"
+    retryable = True
+
+
+class ConversionFailedError(A2KayError):
+    """A document conversion failed. ``details``: ``name``."""
+
+    kind: ClassVar[ErrorKind] = "infra"
+    code = "conversion_failed"
 
 
 class SearchAssetMissingError(A2KayError):
-    """A bundled search asset (embedding model or DuckDB fts extension) could
-    not be loaded offline. We fail loud rather than attempt a network fetch."""
+    """A bundled search asset (embedding model or DuckDB fts extension) could not be
+    loaded offline. We fail loud rather than attempt a network fetch. ``details``:
+    ``asset``."""
 
     kind: ClassVar[ErrorKind] = "infra"
+    code = "search_asset_missing"
 
 
-class NotAVaultError(A2KayError):
-    """The folder a command was pointed at is not a knowledge base: it has no
-    ``.a2kay/pack.yml``. Only `a2kay init` makes one (init-only-vaults D1, D2)."""
-
-    kind: ClassVar[ErrorKind] = "input"
-
-
-class ReadVerbWroteError(A2KayError):
-    """A verb marked read tried to write to the vault (init-only-vaults D4). A defect in
-    that verb, never the caller's: nothing was written."""
-
-    kind: ClassVar[ErrorKind] = "bug"
-
-
-class VaultLockedError(A2KayError):
-    """The knowledge base is locked: a merge of the remote conflicted and is waiting for a
-    person to resolve it in the vault folder (server-owned-history D34). ``details`` carry
-    ``reason="merge_conflict"`` and the conflicted ``files``."""
-
-    kind: ClassVar[ErrorKind] = "policy"
-
-
-class LfsMissingError(A2KayError):
-    """git LFS is not available where the server commits, and the write would store a
-    binary attachment: committed without LFS its bytes would enter git as ordinary content
-    (attachments-behind-a-blob-store D5). ``details`` carry ``reason="lfs_missing"``.
-    Nothing was written; install git-lfs and retry."""
-
-    kind: ClassVar[ErrorKind] = "policy"
-
-
-class DerivedStoreDamagedError(A2KayError):
-    """A derived store's indexes lost rows its table holds (duckdb/duckdb#26106), found
-    while serving. The vault write itself is safe; the store is marked and the next start
-    rebuilds it from the vault. ``details`` carry ``reason="index_drift"`` and ``store``."""
+class GitError(A2KayError):
+    """A git command failed. ``details``: ``command``."""
 
     kind: ClassVar[ErrorKind] = "infra"
+    code = "git_failed"
+    retryable = True
 
 
 class OwnerConflictError(A2KayError):
     """Another live process already owns this vault's writable derived state.
 
-    Each DuckDB sidecar is opened read-write, and DuckDB takes a process-exclusive
-    OS lock on the file (one writer XOR many readers). A second a2kay process on the
-    same vault therefore cannot open the stores. Until multi-session (local-owner)
-    serving lands, only one session per vault is supported — this error carries the
-    "one at a time" guidance so the serve entrypoint can refuse cleanly instead of
-    leaking an opaque `-32000`. ``details`` carry ``reason="owner_conflict"`` and the
-    ``vault`` path. Distinct from a generic infra failure by that reason tag; the
-    original DuckDB error is chained as the cause."""
+    Each DuckDB sidecar is opened read-write, and DuckDB takes a process-exclusive OS
+    lock on the file (one writer XOR many readers), so a second a2kay process on the same
+    vault cannot open the stores. This carries the "one at a time" guidance so the serve
+    entrypoint refuses cleanly instead of leaking an opaque ``-32000``. ``details``:
+    ``vault``; the original DuckDB error is chained as the cause."""
 
     kind: ClassVar[ErrorKind] = "infra"
+    code = "owner_conflict"
+
+
+class DerivedStoreDamagedError(A2KayError):
+    """A derived store's indexes lost rows its table holds (duckdb/duckdb#26106), found
+    while serving. The vault write itself is safe; the store is marked and the next start
+    rebuilds it from the vault. ``details``: ``store``."""
+
+    kind: ClassVar[ErrorKind] = "infra"
+    code = "index_drift"
+
+
+class NotAVaultError(A2KayError):
+    """The folder a command was pointed at is not a knowledge base: it has no
+    ``.a2kay/pack.yml``. Only `a2kay init` makes one (init-only-vaults D1, D2).
+    ``details``: ``vault``."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "not_a_vault"
+
+
+def ambiguous_ref(
+    text: str, candidates: list[dict[str, Any]], *, field: str | None = None, argument: str | None = None
+) -> AmbiguousRefError:
+    """The one ``ambiguous_ref`` refusal: link fields name ``field``, addressing
+    parameters name ``argument``; ``candidates`` are ``{ref, title}``."""
+    where = field if field is not None else argument
+    msg = f"ambiguous_ref: {where} {text!r} names {len(candidates)} entities — write the one you mean as type/id"
+    details: dict[str, Any] = {"field": field} if field is not None else {"argument": argument}
+    return AmbiguousRefError(msg, details={**details, "text": text, "candidates": candidates})

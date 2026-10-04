@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.attachments import WIRE_BYTES_LIMIT
-from a2kay.core.typed_errors import NoAttachmentError, ValidationError
+from a2kay.core.typed_errors import A2KayError, NoAttachmentError
 from a2kay.core.uri import ref as entity_ref
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES
@@ -117,13 +117,13 @@ def test_bad_name_rejected_before_write(tmp_path: Path) -> None:
     router, layout = _setup(tmp_path)
     run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
     src = _drop(tmp_path, "harmless.png", b"x")
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         run(
             router.update(
                 type_="project", id_="136", version=latest(router, "project", "136"), file_path=src, attachment_name="../../etc/evil"
             )
         )
-    assert exc.value.details["reason"] == "invalid_attachment_name"
+    assert exc.value.code == "invalid_argument"
     # Nothing written outside the entity dir, and no attachments recorded.
     assert not (layout.vault_root / "etc").exists()
     assert "attachments" not in _read_fm(router, "project", "136")
@@ -153,9 +153,9 @@ def test_oversized_file_rejected_on_stat_without_being_read(tmp_path: Path) -> N
         fh.truncate(_MAX_ATTACHMENT_BYTES + 1)
     assert big.stat().st_size == _MAX_ATTACHMENT_BYTES + 1
 
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         run(router.update(type_="project", id_="136", version=latest(router, "project", "136"), file_path=str(big)))
-    assert exc.value.details["reason"] == "attachment_too_large"
+    assert exc.value.code == "attachment_too_large"
     assert not (layout.vault_root / "Projects" / "136-a2kay" / "attachments").exists()
 
 
@@ -170,32 +170,32 @@ def test_non_regular_file_rejected_before_any_read(tmp_path: Path) -> None:
 
     a_dir = tmp_path / "_ingest" / "a_directory"
     a_dir.mkdir(parents=True, exist_ok=True)
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         run(router.update(type_="project", id_="136", version=latest(router, "project", "136"), file_path=str(a_dir)))
-    assert exc.value.details["reason"] == "attachment_not_a_file"
+    assert exc.value.code == "invalid_argument"
 
     fifo = tmp_path / "_ingest" / "a_fifo"
     os.mkfifo(fifo)
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         run(router.update(type_="project", id_="136", version=latest(router, "project", "136"), file_path=str(fifo)))
-    assert exc.value.details["reason"] == "attachment_not_a_file"
+    assert exc.value.code == "invalid_argument"
 
     missing = tmp_path / "_ingest" / "nope.png"
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         run(router.update(type_="project", id_="136", version=latest(router, "project", "136"), file_path=str(missing)))
-    assert exc.value.details["reason"] == "attachment_not_a_file"
+    assert exc.value.code == "invalid_argument"
 
 
 def test_disallowed_type_rejected(tmp_path: Path) -> None:
     router, layout = _setup(tmp_path)
     run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         run(
             router.update(
                 type_="project", id_="136", version=latest(router, "project", "136"), file_path=_drop(tmp_path, "evil.sh", b"#!/bin/sh")
             )
         )
-    assert exc.value.details["reason"] == "attachment_type_not_allowed"
+    assert exc.value.code == "invalid_argument"
     assert not (layout.vault_root / "Projects" / "136-a2kay" / "attachments").exists()
 
 
@@ -230,9 +230,9 @@ def test_download_ambiguous_without_name_fails(tmp_path: Path) -> None:
     run(
         router.update(type_="project", id_="101", version=latest(router, "project", "101"), file_path=_drop(tmp_path, "system.wav", b"SYS"))
     )
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         run(router.download(type_="project", id_="101"))
-    assert exc.value.details["reason"] == "ambiguous_attachment"
+    assert exc.value.code == "ambiguous_attachment"
 
 
 def test_download_no_attachment_fails(tmp_path: Path) -> None:
@@ -247,9 +247,9 @@ def test_download_out_of_bounds_reference_refused(tmp_path: Path) -> None:
     run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
     # Craft a hostile legacy `attachment` frontmatter reference (imported/out-of-band).
     _hand_edit(layout.vault_root, router, "136", "attachment: ../../../../etc/passwd")
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         run(router.download(type_="project", id_="136"))
-    assert exc.value.details["reason"] == "attachment_out_of_bounds"
+    assert exc.value.code == "invalid_argument"
 
 
 def test_download_format_link_returns_resource_link(tmp_path: Path) -> None:

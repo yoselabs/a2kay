@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.typed_errors import NotFoundError, UnknownTypeError, ValidationError
+from a2kay.core.typed_errors import A2KayError, NotFoundError, UnknownTypeError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.ontology_store import OntologyStore, require_type
 from a2kay.services.validation import ValidationService
@@ -55,7 +55,8 @@ def test_require_type_raises_unknown_type_with_registered_set(tmp_path: Path) ->
     with pytest.raises(UnknownTypeError) as exc:
         require_type(ontology.schemas, "no_such_type")
     details = exc.value.details
-    assert details["reason"] == "unknown_type"
+    assert exc.value.code == "unknown_type"
+    assert "reason" not in details
     assert details["type"] == "no_such_type"
     assert details["registered"] == sorted(ontology.schemas)
 
@@ -73,7 +74,7 @@ def test_ontology_store_get_unknown_type_lists_registered(tmp_path: Path) -> Non
     _router, ontology = _setup(tmp_path)
     with pytest.raises(UnknownTypeError) as exc:
         ontology.get("bogus")
-    assert exc.value.details["reason"] == "unknown_type"
+    assert exc.value.code == "unknown_type"
     assert "project" in exc.value.details["registered"]
 
 
@@ -81,7 +82,7 @@ def test_read_unregistered_type_raises_unknown_type(tmp_path: Path) -> None:
     router, ontology = _setup(tmp_path)
     with pytest.raises(UnknownTypeError) as exc:
         run(router.read(type_="bogus", id_="x"))
-    assert exc.value.details["reason"] == "unknown_type"
+    assert exc.value.code == "unknown_type"
     assert exc.value.details["registered"] == sorted(ontology.schemas)
 
 
@@ -100,7 +101,7 @@ def test_download_unknown_format_lists_allowed(tmp_path: Path) -> None:
     router, _ontology = _setup(tmp_path)
     run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
     run(router.update(type_="project", id_="136", version=latest(router, "project", "136"), file_path=_drop(tmp_path, "only.png", b"ONE")))
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         run(router.download(type_="project", id_="136", name="only.png", format_="gzip"))
-    assert exc.value.details["reason"] == "invalid_format"
+    assert exc.value.code == "invalid_argument"
     assert exc.value.details["allowed"] == ["bytes", "link"]

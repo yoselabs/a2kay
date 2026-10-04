@@ -48,4 +48,4 @@ def test_unknown_type_raises_unknown_type(tmp_path: Path) -> None:
     c = _components(tmp_path)
     with pytest.raises(UnknownTypeError) as exc:
         read_entity_markdown(c.layout.vault_root, c.ontology.schemas, c.graph, "no_such_type", "x")
-    assert exc.value.details["reason"] == "unknown_type"
+    assert exc.value.code == "unknown_type"

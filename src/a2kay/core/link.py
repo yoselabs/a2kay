@@ -28,7 +28,8 @@ from typing import TYPE_CHECKING, Any, cast
 
 from any_markdown import parse_one
 
-from a2kay.core.uri import EntityURI, URIError, parse_anchor
+from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.core.uri import EntityURI, parse_anchor
 from a2kay.core.uri import parse as parse_uri
 
 if TYPE_CHECKING:
@@ -74,7 +75,7 @@ def _named(text: str, kinds: Collection[str]) -> EntityURI | None:
     """The address ``text`` spells, when it is ``type/id`` of a registered kind or a uri."""
     try:
         address = parse_uri(text) if text.startswith("kay://") else parse_anchor(text)
-    except URIError:
+    except InvalidArgumentError:
         return None
     return address if address.type in kinds else None
 

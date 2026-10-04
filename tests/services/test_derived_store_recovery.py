@@ -95,7 +95,7 @@ def test_drift_while_serving_marks_the_store_and_says_restart(tmp_path: Path, mo
         index = GraphIndex(c.layout.vault_root, c.ontology, c.graph)
         with pytest.raises(DerivedStoreDamagedError) as exc:
             index.apply(changed=["Notes/hello.md"])
-        assert exc.value.details["reason"] == "index_drift"
+        assert exc.value.code == "index_drift"
         assert derived_store.needs_rebuild(c.layout.graph_db)
     finally:
         c.close()

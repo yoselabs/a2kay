@@ -12,7 +12,7 @@ import pytest
 
 from a2kay.core.entity import Entity
 from a2kay.core.schema import EntityType, FieldSpec
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import ValidationFailedError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService
 from tests._helpers import run
@@ -56,6 +56,6 @@ def test_a_create_with_no_title_is_refused(tmp_path: Path) -> None:
         graph=v.graph,
         instance="t",
     )
-    with pytest.raises(ValidationError, match="required_field"):
+    with pytest.raises(ValidationFailedError, match="required_field"):
         run(router.create(type_="project", id_="7"))
     assert not (v.layout.vault_root / "Projects").exists() or not any((v.layout.vault_root / "Projects").iterdir())

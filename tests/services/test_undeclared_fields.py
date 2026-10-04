@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import ValidationFailedError
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.graph_indexer import index_vault
@@ -34,7 +34,7 @@ def _entity(v: Vault) -> EntityRouter:
 def test_an_unknown_key_is_refused_on_write(tmp_path: Path) -> None:
     entity = _entity(build_vault(tmp_path, pack="kernel"))
 
-    with pytest.raises(ValidationError, match="undeclared_field") as exc:
+    with pytest.raises(ValidationFailedError, match="undeclared_field") as exc:
         run(entity.create(type_="project", slug="acme", frontmatter={"title": "Acme", "mood": "cautious"}))
 
     assert "mood" in str(exc.value.details)

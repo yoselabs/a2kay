@@ -5,6 +5,7 @@ from dataclasses import FrozenInstanceError
 import pytest
 
 from a2kay.core import uri
+from a2kay.core.typed_errors import InvalidArgumentError
 
 
 def test_ref_and_str_roundtrip() -> None:
@@ -31,13 +32,13 @@ def test_an_address_canonicalizes_its_id_when_built() -> None:
     ],
 )
 def test_a_malformed_address_is_refused_where_it_is_built(type_: str, id_: str) -> None:
-    with pytest.raises(uri.URIError):
+    with pytest.raises(InvalidArgumentError):
         uri.EntityURI(type=type_, id=id_)
 
 
 def test_a_malformed_address_is_an_input_error() -> None:
     """A bad type or id off the wire is the caller's mistake, not a bug."""
-    with pytest.raises(uri.URIError) as exc:
+    with pytest.raises(InvalidArgumentError) as exc:
         uri.ref("Project", "85")
     assert exc.value.kind == "input"
 
@@ -60,7 +61,7 @@ def test_parse_extracts_type_and_id() -> None:
     ],
 )
 def test_parse_rejects_bad_input(bad: str) -> None:
-    with pytest.raises(uri.URIError):
+    with pytest.raises(InvalidArgumentError):
         uri.parse(bad)
 
 

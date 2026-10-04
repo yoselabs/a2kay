@@ -33,15 +33,22 @@ from a2kay.core import sections, vault_paths
 from a2kay.core.entity import Projection, parse_timestamp, projection_of, server_owned_frontmatter
 from a2kay.core.events import ChangeEventBus, publish_change
 from a2kay.core.schema import effective_fields
-from a2kay.core.typed_errors import NotFoundError, ValidationError, VersionConflictError
-from a2kay.core.uri import URIError, canonical_id
+from a2kay.core.typed_errors import (
+    InvalidArgumentError,
+    NotFoundError,
+    ReferencedRequiredError,
+    ServerOwnedKeyError,
+    UnknownSectionError,
+    ambiguous_ref,
+)
+from a2kay.core.uri import canonical_id
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import ref as entity_ref
 from a2kay.routers import _base as verb
-from a2kay.routers._entity_helpers import EntityHelpers, conflict_current, reject_double_escaped
+from a2kay.routers._entity_helpers import EntityHelpers, reject_double_escaped
 from a2kay.services.audit_middleware import audited
 from a2kay.services.files.store import VaultEntityStore
-from a2kay.services.link_resolution import LinkResolver, read_view, unresolved_mentions
+from a2kay.services.link_resolution import LinkResolver, read_view, target_view, unresolved_mentions
 from a2kay.wire.models import (
     CreateResult,
     DeleteResult,
@@ -272,12 +279,8 @@ class EntityRouter(EntityHelpers, verb.Router):
             # Links already in the file are anchored when they bind uniquely — on a write
             # that changes something, never as a write of their own (D7a).
             anchored = self._links.anchor_stored(type_, self._store.get(ref).fields, sent=fields.keys())
-            try:
+            with self._conflict_carries_current():
                 outcome = self._store.save(ref, set=fields, body=body, if_version=version, force=force, anchored=anchored)
-            except VersionConflictError as exc:
-                if exc.current is not None:
-                    exc.details["current"] = conflict_current(exc.current, self._ontology.schemas.get(exc.current.type), self._graph)
-                raise
             entity = outcome.entity
             changed = outcome.changed
             if incoming.projection is not None:
@@ -350,11 +353,13 @@ class EntityRouter(EntityHelpers, verb.Router):
             required_referrers = self._required_referrers(uri)
             if required_referrers and not force:
                 msg = f"referenced_required: {type_}/{id_}"
-                raise ValidationError(
+                raise ReferencedRequiredError(
                     msg,
-                    details={"reason": "referenced_required", "referrers": required_referrers},
+                    hint="delete or move its children first, or pass force=true",
+                    details={"ref": f"{ref.type}/{ref.id}", "referrers": required_referrers},
                 )
-            self._store.remove(ref, if_version=version, force=force)
+            with self._conflict_carries_current():
+                self._store.remove(ref, if_version=version, force=force)
         publish_change(self._events, ref, "deleted", instance=self._instance)
         return DeleteResult(deleted=uri, dangling_referrers=required_referrers)
 
@@ -381,7 +386,8 @@ class EntityRouter(EntityHelpers, verb.Router):
         ref = entity_ref(type_, id_)
         async with self._store.write():
             old_path = self._store.locate(ref)
-            self._store.move(ref, parent=self._parent_address(new_parent), if_version=version, force=force)
+            with self._conflict_carries_current():
+                self._store.move(ref, parent=self._parent_address(new_parent), if_version=version, force=force)
             new_path = self._store.locate(ref)
         uri = str(ref)
         publish_change(self._events, ref, "moved", instance=self._instance, old_uri=uri)
@@ -408,9 +414,9 @@ class EntityRouter(EntityHelpers, verb.Router):
         """
         if format_ not in {"bytes", "link"}:
             msg = f"unknown download format: {format_!r}"
-            raise ValidationError(
+            raise InvalidArgumentError(
                 msg,
-                details={"reason": "invalid_format", "allowed": ["bytes", "link"]},
+                details={"argument": "format", "allowed": ["bytes", "link"], "value": format_},
             )
         ref = entity_ref(type_, id_)
         if format_ == "link":
@@ -471,11 +477,13 @@ class EntityRouter(EntityHelpers, verb.Router):
         """The wire's parent (``"136"``, ``"project/136"``, a uri) as an address."""
         if not parent:
             return None
-        uri, _candidates = self._graph.resolve(parent, source_type="unknown")
-        if uri is None:
-            msg = f"parent not found or ambiguous: {parent}"
-            raise NotFoundError(msg)
-        return parse_uri(uri)
+        uri, candidates = self._graph.resolve(parent, source_type="unknown")
+        if uri is not None:
+            return parse_uri(uri)
+        if len(candidates) > 1:
+            raise ambiguous_ref(parent, [target_view(self._graph, c).model_dump() for c, _ in candidates], argument="parent")
+        msg = f"parent not found: {parent}"
+        raise NotFoundError(msg, details={"ref": parent})
 
 
 # --- the wire mapping, until mcp-wire-v2 (entity-is-fields-and-meta D9) -----------------
@@ -503,7 +511,7 @@ def _split_frontmatter(frontmatter: Mapping[str, Any], *, creating: bool) -> _In
     refused = sorted({"attachments"} & frontmatter.keys() | ({"parent"} & frontmatter.keys() if not creating else set()))
     if refused:
         msg = f"server_owned_key: {refused} are written by the server, never as fields"
-        raise ValidationError(msg, details={"reason": "server_owned_key", "keys": refused})
+        raise ServerOwnedKeyError(msg, details={"keys": refused})
     owned = {"type", "id", "updated", "created", "parent", "projection_status", "projection"}
     fields = {k: v for k, v in frontmatter.items() if k not in owned}
     projection = (
@@ -528,7 +536,7 @@ def _args_parent(args: Mapping[str, Any] | None) -> str | None:
             f"args_unexpected_keys: {unexpected} — args takes only `parent`; an entity's file name "
             "renders from its id and title, and its content goes in frontmatter"
         )
-        raise ValidationError(msg, details={"reason": "args_unexpected_keys", "keys": unexpected})
+        raise InvalidArgumentError(msg, details={"argument": "args", "allowed": ["parent"], "value": unexpected})
     parent = args.get("parent")
     return str(parent) if parent else None
 
@@ -547,7 +555,8 @@ def _body_view(body: str, section: str | None) -> sections.View:
     view = sections.budgeted_section(body, section)
     if view is None:
         msg = f"unknown_section: {section!r} — pick an id from the read's outline"
-        raise ValidationError(msg, details={"reason": "unknown_section", "section": section, "hint": sections.hint(body)})
+        allowed = sections.hint(body)
+        raise UnknownSectionError(msg, hint=f"sections: {', '.join(allowed)}", details={"section": section, "allowed": allowed})
     return view
 
 
@@ -590,7 +599,7 @@ def _links(back: list[Edge], out: list[Edge]) -> _Links:
 def _type_of(uri: str) -> str:
     try:
         return parse_uri(uri).type
-    except URIError:
+    except InvalidArgumentError:
         return "unknown"
 
 

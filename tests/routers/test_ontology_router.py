@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.schema import EntityType
-from a2kay.core.typed_errors import FilePatternCollisionError, UnknownTypeError
+from a2kay.core.typed_errors import OntologyInvalidError, UnknownTypeError
 from a2kay.routers.ontology import OntologyRouter
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import Entity, ValidationService
@@ -143,16 +143,16 @@ def test_register_collision_raises(tmp_path: Path) -> None:
     router, _store, _v = _build(tmp_path)
     asyncio.run(router.register(definition=_project_schema_dict()))
     clone = {"name": "initiative", "file_pattern": "Projects/{id}-{slug}/README.md", "when_to_use": "x"}
-    with pytest.raises(FilePatternCollisionError):
+    with pytest.raises(OntologyInvalidError):
         asyncio.run(router.register(definition=clone))
 
 
 def test_register_without_when_to_use_rejected(tmp_path: Path) -> None:
     """ontology-engine (lean-ontology): a type missing `when_to_use` fails register."""
-    from a2kay.core.typed_errors import ValidationError  # noqa: PLC0415
+    from a2kay.core.typed_errors import A2KayError  # noqa: PLC0415
 
     router, store, _v = _build(tmp_path)
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         asyncio.run(router.register(definition={"name": "bad", "file_pattern": "Bad/{slug}.md"}))
     assert "when_to_use" in str(exc.value)
     # No config file was written.
@@ -189,7 +189,7 @@ def test_describe_unknown_raises(tmp_path: Path) -> None:
     router, _store, _v = _build(tmp_path)
     with pytest.raises(UnknownTypeError) as exc:
         asyncio.run(router.describe(type_="nope"))
-    assert exc.value.details["reason"] == "unknown_type"
+    assert exc.value.code == "unknown_type"
 
 
 def test_describe_returns_the_kinds_guidance(tmp_path: Path) -> None:
@@ -225,7 +225,7 @@ def test_a_root_pattern_cannot_collide(tmp_path: Path) -> None:
     router, _store, _v = _build(tmp_path)
     asyncio.run(router.register(definition={"name": "a", "file_pattern": "Diary/{slug}.md", "when_to_use": "x"}))
     clash = {"name": "b", "root_pattern": "Diary/{slug}.md", "file_pattern": "{parent_path}/b/{slug}.md", "when_to_use": "y"}
-    with pytest.raises(FilePatternCollisionError):
+    with pytest.raises(OntologyInvalidError):
         asyncio.run(router.register(definition=clash))
 
 

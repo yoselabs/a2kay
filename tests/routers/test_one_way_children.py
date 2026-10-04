@@ -13,7 +13,7 @@ import pytest
 
 from a2kay.core.entity import Entity
 from a2kay.core.schema import EntityType, FieldSpec
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import ValidationFailedError
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.validation import ValidationService
@@ -35,7 +35,7 @@ def test_a_timeline_written_as_a_field_is_refused(tmp_path: Path) -> None:
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
 
-    with pytest.raises(ValidationError, match="relation_as_field"):
+    with pytest.raises(ValidationFailedError, match="relation_as_field"):
         run(entity.create(type_="project", slug="acme", frontmatter={"title": "Acme Rollout", "timeline": "[[timeline/x]]"}))
 
 

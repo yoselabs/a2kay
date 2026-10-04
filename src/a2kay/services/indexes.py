@@ -60,7 +60,7 @@ def _rebuilt_on_drift(name: str, path: Path | None) -> Generator[None]:
         raise DerivedStoreDamagedError(
             msg,
             hint="restart a2kay (the write you made is saved in the vault)",
-            details={"reason": "index_drift", "store": name},
+            details={"store": name},
             cause=exc,
         ) from exc
 

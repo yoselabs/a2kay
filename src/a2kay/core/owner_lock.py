@@ -50,7 +50,7 @@ def open_stores_or_conflict(open_stores: Callable[[], T], *, vault: Path) -> T:
         raise OwnerConflictError(
             msg,
             hint="Close the other a2kay session, or wait for it to exit, then retry.",
-            details={"reason": "owner_conflict", "vault": str(vault)},
+            details={"vault": str(vault)},
             cause=exc,
         ) from exc
 

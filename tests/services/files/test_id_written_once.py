@@ -56,10 +56,10 @@ def test_a_word_id_for_a_numbered_kind_is_not_found_on_read(tmp_path: Path) -> N
 
 
 def test_a_word_id_for_a_numbered_kind_is_refused_on_create(tmp_path: Path) -> None:
-    from a2kay.core.typed_errors import ValidationError  # noqa: PLC0415
+    from a2kay.core.typed_errors import A2KayError  # noqa: PLC0415
 
     router, vault = _router(tmp_path)
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         run(router.create(type_="project", id_="c1", slug="x", frontmatter={"title": "X"}))
-    assert exc.value.details["reason"] == "placement_arg_invalid"
+    assert exc.value.code == "invalid_argument"
     assert not (vault / "Projects").exists() or not any((vault / "Projects").iterdir())

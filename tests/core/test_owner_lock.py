@@ -32,7 +32,7 @@ def test_open_stores_or_conflict_translates_lock_error() -> None:
     with pytest.raises(OwnerConflictError) as ei:
         open_stores_or_conflict(opener, vault=Path("/vault"))
     err = ei.value
-    assert err.details["reason"] == "owner_conflict"
+    assert err.code == "owner_conflict"
     assert err.details["vault"] == "/vault"
     # The original DuckDB error is chained, not swallowed.
     assert isinstance(err.__cause__, duckdb.IOException)

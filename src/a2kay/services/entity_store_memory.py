@@ -36,7 +36,7 @@ from a2kay.core.entity import AttachmentEntry, Entity, Meta, Projection, server_
 from a2kay.core.item_merge import merge_fields
 from a2kay.core.link import parse_link_fields, render_link_fields
 from a2kay.core.slug import slugify
-from a2kay.core.typed_errors import NotFoundError, ValidationError, VersionConflictError
+from a2kay.core.typed_errors import IdExistsError, IdRequiredError, InvalidArgumentError, NotFoundError, VersionConflictError
 from a2kay.core.uri import EntityURI
 from a2kay.core.uri import ref as entity_ref
 from a2kay.services.entity_store import (
@@ -48,6 +48,7 @@ from a2kay.services.entity_store import (
     SaveOutcome,
     duplicate_value,
     item_keys,
+    refuse_blocked,
     refuse_server_owned,
 )
 from a2kay.services.files import attachments as rules
@@ -134,7 +135,7 @@ class MemoryEntityStore:
         held = self._held.get(str(ref))
         if held is None:
             msg = f"not_found: {ref.type}/{ref.id}"
-            raise NotFoundError(msg)
+            raise NotFoundError(msg, details={"ref": f"{ref.type}/{ref.id}"})
         return held
 
     def get(self, ref: EntityURI) -> Entity:
@@ -183,14 +184,14 @@ class MemoryEntityStore:
                 resolved_id = slugify(str(title))
             else:
                 msg = f"id_required: a {type_} is named by its id; pass an id or a title"
-                raise ValidationError(msg, details={"reason": "id_required"})
+                raise IdRequiredError(msg, details={"type": type_})
         if schema.placement.needs_parent and parent is None:
             msg = "this type requires a parent (file_pattern uses {parent_path})"
-            raise ValidationError(msg, details={"reason": "parent_required"})
+            raise InvalidArgumentError(msg, details={"argument": "parent"})
         ref = entity_ref(type_, resolved_id)
         if str(ref) in self._held:
             msg = f"id_exists: {type_}/{resolved_id}"
-            raise ValidationError(msg, details={"reason": "id_exists"})
+            raise IdExistsError(msg, details={"ref": f"{type_}/{resolved_id}"})
         now = datetime.now(UTC)
         held = _Held(
             type=type_,
@@ -270,12 +271,7 @@ class MemoryEntityStore:
             return SaveOutcome(entity=current, changed=False)
         if if_version is not None and not force and if_version != before:
             msg = f"version conflict on {ref.id}"
-            err = VersionConflictError(
-                msg,
-                retryable=True,
-                hint="re-read the entity and retry with the fresh version, or pass force=true",
-                details={"expected": if_version, "actual": before},
-            )
+            err = VersionConflictError(msg, details={"expected": if_version, "actual": before})
             err.current = current
             raise err
         if also:
@@ -290,7 +286,9 @@ class MemoryEntityStore:
         actual = current.meta.version if current.meta is not None else None
         if if_version is not None and not force and if_version != actual:
             msg = f"version conflict on {ref.id}"
-            raise VersionConflictError(msg, retryable=True, details={"expected": if_version, "actual": actual})
+            err = VersionConflictError(msg, details={"expected": if_version, "actual": actual})
+            err.current = current
+            raise err
 
     def move(self, ref: EntityURI, *, parent: EntityURI | None, if_version: str | None = None, force: bool = False) -> MoveOutcome:
         held = self._require(ref)
@@ -325,9 +323,9 @@ class MemoryEntityStore:
         held = self._require(ref)
         if data is None or name is None:
             msg = "the in-memory store takes bytes directly: pass data and name"
-            raise ValidationError(msg)
+            raise InvalidArgumentError(msg, details={"argument": "data"})
         existing = [a.model_dump() for a in held.attachments]
-        entry = rules.prepare(existing, data=data, name=name, media_type=media_type, role=role)
+        entry = rules.prepare(existing, ref=f"{ref.type}/{ref.id}", data=data, name=name, media_type=media_type, role=role)
         held.blobs[entry.name] = data
         if rules.recorded(existing, entry.name) != entry.model_dump():
             held.attachments = [AttachmentEntry.model_validate(a) for a in rules.record(existing, entry)]
@@ -362,10 +360,7 @@ class MemoryEntityStore:
         def holders(name: str, value: str) -> list[str]:
             return [uri for uri, other in self._held.items() if other.type == held.type and str(other.fields.get(name)) == value]
 
-        result = self._validation.validate_entity(held.entity())
-        if result.is_block:
-            reason = result.errors[0].reason if result.errors else "validation_block"
-            raise ValidationError(f"{result.errors[0].check}:{reason}" if result.errors else reason, details={"reason": reason})
+        refuse_blocked(self._validation.validate_entity(held.entity()))
         duplicate_value(self._schema(held.type), held.fields, holders, entity_ref(held.type, held.id))
 
 

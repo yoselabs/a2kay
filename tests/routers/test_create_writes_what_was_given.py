@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core import frontmatter_io
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import ValidationFailedError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService
 from tests._vault import add_timeline_companion
@@ -50,7 +50,7 @@ def test_a_create_holds_only_what_was_written(tmp_path: Path) -> None:
 
 def test_an_omitted_title_is_refused(tmp_path: Path) -> None:
     router, v = _setup(tmp_path)
-    with pytest.raises(ValidationError, match="required_field"):
+    with pytest.raises(ValidationFailedError, match="required_field"):
         asyncio.run(router.create(type_="project", id_="201"))
     assert not (v.layout.vault_root / "Projects" / "201-201").exists()
 

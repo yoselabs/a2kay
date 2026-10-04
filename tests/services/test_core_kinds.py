@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import A2KayError
 from a2kay.routers.ontology import OntologyRouter
 from a2kay.services.files.placement import profile_kernel_path
 from a2kay.services.ontology_store import CORE_KINDS, OntologyStore
@@ -37,9 +37,9 @@ def test_a_core_kind_survives_its_file_being_deleted(tmp_path: Path) -> None:
 def test_a_core_kind_cannot_be_deleted(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     router = OntologyRouter(v.ontology, ValidationService(schemas=v.ontology))
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         run(router.delete_type(type_="profile"))
-    assert exc.value.details["reason"] == "core_kind"
+    assert exc.value.code == "ontology_invalid"
     assert "profile" in v.ontology.schemas
 
 

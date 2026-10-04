@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.schema import EntityType
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import A2KayError, ChildTypeNotPermittedError
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
 from a2kay.routers.ontology import OntologyRouter
@@ -100,9 +100,9 @@ def test_update_child_to_flat_pattern_blocks_when_card_n(tmp_path: Path) -> None
         )
     )
     # photo is now card-n; updating it to a FLAT pattern must block (D-5)
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         asyncio.run(ontology_router.update(type_="photo", patch={"file_pattern": "{parent_path}/{slug}.md"}))
-    assert exc.value.details["reason"] == "pattern_cardinality_mismatch"
+    assert exc.value.code == "ontology_invalid"
 
 
 def test_register_parent_before_child_is_allowed_and_warns(tmp_path: Path) -> None:
@@ -197,9 +197,9 @@ def test_child_type_not_permitted_rejected(tmp_path: Path) -> None:
     # a container type with an EMPTY composition
     asyncio.run(ontology_router.register(definition={"name": "box", "file_pattern": "Boxes/{id}/README.md", "when_to_use": "x"}))
     asyncio.run(entity.create(type_="box", id_="b1", frontmatter={"title": "B"}))
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         asyncio.run(entity.create(type_="decision", parent="b1", slug="x", frontmatter={"title": "X"}))
-    assert exc.value.details["reason"] == "child_type_not_permitted"
+    assert exc.value.code == "child_type_not_permitted"
 
 
 def test_the_refusal_names_where_the_child_can_go(tmp_path: Path) -> None:
@@ -212,9 +212,11 @@ def test_the_refusal_names_where_the_child_can_go(tmp_path: Path) -> None:
     entity, ontology_router, _, _layout = _setup(tmp_path)
     asyncio.run(ontology_router.register(definition={"name": "box", "file_pattern": "Boxes/{id}/README.md", "when_to_use": "x"}))
     asyncio.run(entity.create(type_="box", id_="b1", frontmatter={"title": "B"}))
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         asyncio.run(entity.create(type_="decision", parent="b1", slug="x", frontmatter={"title": "X"}))
-    assert exc.value.details["valid_parents"] == ["project", "research"]
+    assert exc.value.code == "child_type_not_permitted"
+    assert exc.value.details == {"parent_type": "box", "child_type": "decision", "permitted": []}
+    assert exc.value.hint == "a decision goes under: project, research"
     assert "project, research" in str(exc.value)
 
 
@@ -226,9 +228,9 @@ def test_a_child_no_type_composes_says_so(tmp_path: Path) -> None:
         ontology_router.register(definition={"name": "orphan", "file_pattern": "{parent_path}/orphans/{slug}.md", "when_to_use": "x"})
     )
     asyncio.run(entity.create(type_="box", id_="b1", frontmatter={"title": "B"}))
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(ChildTypeNotPermittedError) as exc:
         asyncio.run(entity.create(type_="orphan", parent="b1", slug="x", frontmatter={"title": "X"}))
-    assert exc.value.details["valid_parents"] == []
+    assert exc.value.hint == "no registered type composes orphan"
     assert "no registered type composes orphan" in str(exc.value)
 
 
@@ -237,6 +239,7 @@ def test_second_card1_child_rejected(tmp_path: Path) -> None:
     # project auto-emits its required card-1 timeline
     asyncio.run(entity.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
     # a second timeline under the same project must be rejected on cardinality
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         asyncio.run(entity.create(type_="timeline", parent="136", slug="extra", frontmatter={"title": "Extra"}))
-    assert exc.value.details["reason"] == "cardinality_per_parent_exceeded"
+    assert exc.value.code == "cardinality_exceeded"
+    assert exc.value.details == {"type": "timeline", "scope": "per_parent", "limit": 1, "parent_type": "project"}

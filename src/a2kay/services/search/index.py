@@ -87,7 +87,7 @@ def _load_extensions(con: duckdb.DuckDBPyConnection) -> None:
         con.execute("INSTALL fts; LOAD fts;")
     except Exception as exc:
         msg = f"DuckDB fts extension could not be loaded offline (bake it into the image): {exc}"
-        raise SearchAssetMissingError(msg) from exc
+        raise SearchAssetMissingError(msg, details={"asset": "fts_extension"}) from exc
 
 
 class SearchStore:

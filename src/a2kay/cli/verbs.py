@@ -138,12 +138,14 @@ def _render(result: Any) -> str:
 
 
 def _render_error(exc: AppError) -> int:
-    """Print a typed error's prose to stderr; return its `kind` exit code (ADR 0004)."""
+    """Print a typed error to stderr — its code, message and hint, as the envelope names
+    them — and return its `kind` exit code (ADR 0004)."""
     kind = getattr(exc, "base_kind", None) or getattr(exc, "kind", "bug")
     label = _KIND_LABEL.get(kind, "Error")
-    print(f"{label} ({type(exc).__name__}): {exc}", file=sys.stderr)
-    if getattr(exc, "hint", None):
-        print(f"\nHint: {exc.hint}", file=sys.stderr)
+    envelope = exc.to_envelope_dict()
+    print(f"{label} ({envelope['code']}): {envelope['message']}", file=sys.stderr)
+    if envelope["hint"]:
+        print(f"\nHint: {envelope['hint']}", file=sys.stderr)
     override = getattr(type(exc), "cli_exit_code", None)
     return override if override is not None else _KIND_EXIT.get(kind, 70)
 

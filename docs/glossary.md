@@ -213,16 +213,32 @@ Distinct from the human message. Canonical: **reason**.
 ## Errors (the raised taxonomy)
 
 ### typed error
-A **raised exception** in the `A2KayError` taxonomy (`NotFoundError`, `ValidationError`,
-`UnknownTypeError`, …). This is control flow, distinct from a [Finding](#finding) (which is data).
-The name collision the glossary exists to prevent: a validation *`Finding`* is not a *`ValidationError`*
-exception. Code: `core/typed_errors.py`.
+A **raised exception** in the `A2KayError` taxonomy (`NotFoundError`, `ValidationFailedError`,
+`UnknownTypeError`, …), one class per [error code](#error-code). This is control flow, distinct from
+a [Finding](#finding) (which is data): a write refused for its findings raises
+`validation_failed`, whose `details.findings` carries them. Code: `core/typed_errors.py`.
+
+### error code
+The snake_case name of what went wrong (`not_found`, `version_conflict`, `invalid_argument`, …): a
+class attribute of every concrete typed error, checked when the class is defined, and the `code` of
+the wire envelope (`{code, message, hint, retryable, details, envelope_version: "2"}`). An agent or
+a job branches on it alone; there is no `details.reason`. Not a [Finding](#finding)'s `check`, which
+names one validation rule inside `details.findings`.
+
+### error catalogue
+The one list of error codes: per code, when it fires, the fields of its `details`, whether it is
+retryable, and its [effect category](#effect-category). The consumer subset is what an agent can
+receive from an entity verb; operator codes come from CLI, ontology and job verbs. Written in
+`openspec/changes/error-catalogue/design.md` D4 (archived with the change) and held by
+`tests/test_error_catalogue.py`, which fails on a code not in it.
 
 ### effect category
 The a2kit **substrate** classifier on every typed error — `input | auth | policy | infra | bug` —
 exposed as the `kind` ClassVar and the `error:<kind>` audit string. This is the **one place `kind`
 legitimately survives**, because it is upstream a2kit vocabulary A2K does not own and cannot rename.
-It is *not* the entity [Type](#type). Canonical (upstream): **`kind` (effect category)**.
+It is *not* the entity [Type](#type). Canonical (upstream): **`kind` (effect category)**. It picks
+the CLI exit code and HTTP status; since envelope v2 it is not on the wire — the
+[error code](#error-code) is.
 
 ---
 

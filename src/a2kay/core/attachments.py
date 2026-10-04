@@ -10,9 +10,8 @@ testable and reusable at both enforcement points:
   that escapes it (``..``-bearing or absolute), closing the download traversal
   (the *read* guard).
 
-Both raise ``ValidationError`` (``kind="input"``) carrying a ``details["reason"]``
-matching the change's typed reasons, in the same style as ``id_exists`` /
-``no_attachment`` elsewhere.
+Both raise ``InvalidArgumentError`` (``invalid_argument``, ``kind="input"``) whose
+``details.argument`` names the parameter at fault.
 """
 
 from __future__ import annotations
@@ -21,7 +20,7 @@ import os
 import unicodedata
 from pathlib import Path
 
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import InvalidArgumentError
 
 # Wire ceiling (surface-hardening F1). The store cap ``_MAX_ATTACHMENT_BYTES`` (100
 # MiB, in ``_entity_attachments``) governs what may be *stored*; this smaller 1 MiB
@@ -46,22 +45,22 @@ def attachment_uri(type_: str, id_: str, name: str) -> str:
 def parse_attachment_uri(uri: str) -> tuple[str, str, str]:
     """Parse ``kay://attachment/{type}/{id}/{name}`` into ``(type, id, name)``.
 
-    Raises ``ValidationError`` (``invalid_resource_uri``) for a wrong scheme or a
+    Raises ``invalid_argument`` (``argument="uri"``) for a wrong scheme or a
     path that is not exactly ``type/id/name`` — the guard runs before any lookup."""
     if not uri.startswith(_ATTACHMENT_URI_SCHEME):
         msg = f"invalid_resource_uri: {uri!r}"
-        raise ValidationError(msg, details={"reason": "invalid_resource_uri"})
+        raise InvalidArgumentError(msg, details={"argument": "uri", "value": uri})
     rest = uri[len(_ATTACHMENT_URI_SCHEME) :]
     parts = rest.split("/")
     if len(parts) != 3 or not all(parts):
         msg = f"invalid_resource_uri: {uri!r}"
-        raise ValidationError(msg, details={"reason": "invalid_resource_uri"})
+        raise InvalidArgumentError(msg, details={"argument": "uri", "value": uri})
     type_, id_, name = parts
     return type_, id_, name
 
 
 def safe_attachment_name(name: str) -> str:
-    """Reduce ``name`` to a safe bare basename, or raise ``invalid_attachment_name``.
+    """Reduce ``name`` to a safe bare basename, or raise ``invalid_argument``.
 
     Rejects an empty name, ``.``/``..``, and any name still bearing a path
     separator after basename reduction (so ``a/b.txt``, ``../evil``, ``sub/x``
@@ -70,17 +69,17 @@ def safe_attachment_name(name: str) -> str:
     """
     if not name or name in {".", ".."}:
         msg = f"invalid_attachment_name: {name!r}"
-        raise ValidationError(msg, details={"reason": "invalid_attachment_name"})
+        raise InvalidArgumentError(msg, details={"argument": "name", "value": name})
     # Any separator (``/`` on posix, ``\`` on Windows, or the platform sep) makes
     # this a path, not a name. Reject rather than silently taking the basename, so
     # a caller's intent to write elsewhere is refused loudly.
     if "/" in name or "\\" in name or os.sep in name or (os.altsep and os.altsep in name):
         msg = f"invalid_attachment_name: {name!r}"
-        raise ValidationError(msg, details={"reason": "invalid_attachment_name"})
+        raise InvalidArgumentError(msg, details={"argument": "name", "value": name})
     base = Path(name).name
     if not base or base in {".", ".."}:
         msg = f"invalid_attachment_name: {name!r}"
-        raise ValidationError(msg, details={"reason": "invalid_attachment_name"})
+        raise InvalidArgumentError(msg, details={"argument": "name", "value": name})
     # One spelling per name: macOS hands back decomposed accents, git and Linux compare bytes.
     return unicodedata.normalize("NFC", base)
 
@@ -140,7 +139,7 @@ def resolve_within(root: Path, ref: str | Path) -> Path:
 
     ``ref`` may be relative (joined onto ``root``) or absolute; either way the
     fully-resolved result MUST be inside the resolved ``root``. Anything escaping
-    (``..``-bearing or absolute-outside) raises ``attachment_out_of_bounds`` and
+    (``..``-bearing or absolute-outside) raises ``invalid_argument`` (``argument="name"``) and
     reads nothing — this is the boundary check that closes the download traversal.
     """
     root_resolved = root.resolve()
@@ -148,10 +147,7 @@ def resolve_within(root: Path, ref: str | Path) -> Path:
     resolved = (candidate if candidate.is_absolute() else (root_resolved / candidate)).resolve()
     if not resolved.is_relative_to(root_resolved):
         msg = f"attachment_out_of_bounds: {ref!r} escapes {root_resolved}"
-        raise ValidationError(
-            msg,
-            details={"reason": "attachment_out_of_bounds"},
-        )
+        raise InvalidArgumentError(msg, details={"argument": "name", "value": str(ref)})
     return resolved
 
 

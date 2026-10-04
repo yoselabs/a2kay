@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import A2KayError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService
 from tests._helpers import run
@@ -61,6 +61,6 @@ def test_collision_guard_sees_the_graph_for_a_padded_type(tmp_path: Path) -> Non
     PATH, so only the graph half of the guard can refuse it."""
     entity, _graph = _setup(tmp_path)
     run(entity.create(type_="decision", id_="0001", slug="one", parent="136", frontmatter={"title": "One"}))
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         run(entity.create(type_="decision", id_="0001", slug="different-slug", parent="136", frontmatter={"title": "Dup"}))
-    assert exc.value.details["reason"] == "id_exists"
+    assert exc.value.code == "id_exists"

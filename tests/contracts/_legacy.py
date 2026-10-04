@@ -10,7 +10,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from a2kay.core.uri import URIError, parse_anchor
+from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.core.uri import parse_anchor
 
 
 class UnexpressibleError(Exception):
@@ -46,7 +47,7 @@ def _read(args: dict[str, Any]) -> dict[str, Any]:
     ref = str(args["ref"])
     try:
         anchor = parse_anchor(ref)
-    except URIError as exc:
+    except InvalidArgumentError as exc:
         msg = f"entity_read takes type+id; it cannot resolve {ref!r} (no alias lookup)"
         raise UnexpressibleError(msg) from exc
     out: dict[str, Any] = {"type": anchor.type, "id": anchor.id}

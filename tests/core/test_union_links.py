@@ -8,7 +8,7 @@ import pytest
 
 from a2kay.core.field_types import parse, type_token_error
 from a2kay.core.schema import EntityType, FieldSpec
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import LinkTargetKindError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.graph_indexer import link_scopes
 from a2kay.services.validation import ValidationService
@@ -48,5 +48,5 @@ def test_a_union_link_accepts_each_named_kind_and_no_other(tmp_path: Path) -> No
 
     run(entity.create(type_="project", slug="a", frontmatter={"title": "A", "origin": "[[note/intro]]"}))
     run(entity.create(type_="project", slug="b", frontmatter={"title": "B", "origin": "[[person/robin-vale]]"}))
-    with pytest.raises(ValidationError, match="link_target"):
+    with pytest.raises(LinkTargetKindError, match="link_target"):
         run(entity.create(type_="project", slug="c", frontmatter={"title": "C", "origin": "[[project/other]]"}))

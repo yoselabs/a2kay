@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from a2kay.core.typed_errors import JobError, TrustRequiredError, ValidationError
+from a2kay.core.typed_errors import JobInvalidError, TrustRequiredError
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.manifest import JobRecord, discover, missing_kinds
 from a2kay.services.jobs.protocol import RESULT_MARKER
@@ -62,7 +62,7 @@ def _find(layout: VaultLayout, name: str) -> JobRecord:
         if record.path.stem == name or (record.meta and record.meta.name == name):
             return record
     msg = f"job not found: {name}"
-    raise JobError(msg, retryable=False, hint="see `a2kay admin list_jobs`")
+    raise JobInvalidError(msg, hint="see `a2kay admin list_jobs`", details={"job": name, "check": "job_not_found"})
 
 
 def resolve_trusted_record(layout: VaultLayout, name: str, *, registered: Collection[str] | None = None) -> JobRecord:
@@ -79,21 +79,21 @@ def resolve_trusted_record(layout: VaultLayout, name: str, *, registered: Collec
         msg = f"vault not trusted for jobs: {layout.vault_root}"
         raise TrustRequiredError(
             msg,
-            retryable=False,
             hint="review the jobs, then run `a2kay admin trust_vault`",
+            details={"vault": str(layout.vault_root)},
         )
     record = _find(layout, name)
     if not record.valid or record.meta is None:
         msg = f"job invalid: {record.reason}"
-        raise JobError(msg, retryable=False)
+        raise JobInvalidError(msg, details={"job": name, "check": "job_metadata_invalid"})
     missing = missing_kinds(record.meta, registered) if registered is not None else ()
     if missing:
         msg = f"job_kinds_missing: {record.meta.name} needs {', '.join(missing)}, which this vault does not register"
-        raise ValidationError(msg, details={"reason": "job_kinds_missing", "job": record.meta.name, "missing": list(missing)})
+        raise JobInvalidError(msg, details={"job": record.meta.name, "check": "job_kinds_missing", "missing": list(missing)})
     return record
 
 
-def _validate_args(args: dict[str, Any] | None) -> str | None:
+def _validate_args(job: str, args: dict[str, Any] | None) -> str | None:
     """Validate on-demand ``args`` BEFORE any spawn; return the JSON to pipe in.
 
     Args MUST be a JSON object whose serialized form fits the size cap (D-1). A
@@ -104,27 +104,15 @@ def _validate_args(args: dict[str, Any] | None) -> str | None:
         return None
     if not isinstance(args, dict):
         msg = f"job args must be a JSON object, got {type(args).__name__}"
-        raise ValidationError(
-            msg,
-            retryable=False,
-            details={"reason": "job_args_invalid"},
-        )
+        raise JobInvalidError(msg, details={"job": job, "check": "job_args_invalid"})
     try:
         encoded = json.dumps(args)
     except (TypeError, ValueError) as exc:
         msg = "job args are not JSON-serializable"
-        raise ValidationError(
-            msg,
-            retryable=False,
-            details={"reason": "job_args_invalid"},
-        ) from exc
+        raise JobInvalidError(msg, details={"job": job, "check": "job_args_invalid"}) from exc
     if len(encoded.encode("utf-8")) > _MAX_ARGS_BYTES:
         msg = f"job args exceed the {_MAX_ARGS_BYTES}-byte cap"
-        raise ValidationError(
-            msg,
-            retryable=False,
-            details={"reason": "job_args_invalid"},
-        )
+        raise JobInvalidError(msg, details={"job": job, "check": "job_args_invalid"})
     return encoded
 
 
@@ -178,7 +166,7 @@ def execute_job_subprocess(record: JobRecord, name: str, env: dict[str, str], *,
         # clear failure rather than an AttributeError three lines down.
         msg = f"job record for {record.path} has no metadata"
         raise ValueError(msg)
-    stdin_json = _validate_args(args)  # raises before any spawn on invalid args
+    stdin_json = _validate_args(meta.name, args)  # raises before any spawn on invalid args
     argv = [sys.executable, "-m", "a2kay.jobsdk", str(record.path)]
     timeout = meta.timeout_seconds
     preexec_fn = _rlimit_preexec(meta.resource_limits)

@@ -5,10 +5,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.schema import EntityType, FieldSpec
-from a2kay.core.typed_errors import (
-    FilePatternCollisionError,
-    UnknownTypeError,
-)
+from a2kay.core.typed_errors import OntologyInvalidError, UnknownTypeError
 from a2kay.services.ontology_store import OntologyStore
 
 if TYPE_CHECKING:
@@ -73,7 +70,7 @@ def test_file_pattern_collision_raises(tmp_path: Path) -> None:
     store = OntologyStore(dir_=tmp_path)
     store.upsert(_project())
     clone = EntityType(name="initiative", file_pattern="Projects/{id}-{slug}/README.md")
-    with pytest.raises(FilePatternCollisionError, match="collision"):
+    with pytest.raises(OntologyInvalidError, match="collision"):
         store.upsert(clone)
 
 
@@ -97,7 +94,7 @@ def test_delete_unknown_raises(tmp_path: Path) -> None:
     store = OntologyStore(dir_=tmp_path)
     with pytest.raises(UnknownTypeError) as exc:
         store.delete("nope")
-    assert exc.value.details["reason"] == "unknown_type"
+    assert exc.value.code == "unknown_type"
 
 
 def test_get_unknown_raises(tmp_path: Path) -> None:

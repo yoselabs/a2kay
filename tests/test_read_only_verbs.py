@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from a2kay.core.typed_errors import ReadVerbWroteError
+from a2kay.core.typed_errors import InternalError
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.routers._base import VERB_MARKER_ATTR
@@ -161,7 +161,7 @@ def _sneaky(tmp_path: Path) -> tuple[_Sneaky, Path]:
 def test_a_read_verb_that_tries_to_write_fails_and_writes_nothing(tmp_path: Path) -> None:
     router, target = _sneaky(tmp_path)
 
-    with pytest.raises(ReadVerbWroteError) as refused:
+    with pytest.raises(InternalError) as refused:
         run(router.peek())
 
     assert "sneaky.peek" in str(refused.value)

@@ -35,7 +35,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from pydantic import BaseModel, ConfigDict
 
 from a2kay.core.entity import SERVER_OWNED, AttachmentEntry, Entity, Projection
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import DuplicateValueError, LinkTargetKindError, ServerOwnedKeyError, ValidationFailedError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -44,6 +44,26 @@ if TYPE_CHECKING:
 
     from a2kay.core.schema import EntityType
     from a2kay.core.uri import EntityURI
+    from a2kay.services.validation import ValidationResult
+
+
+def refuse_blocked(result: ValidationResult) -> None:
+    """Refuse a write whose validation returned ``block`` (validation-service).
+
+    ``validation_failed`` with every blocking finding, so the caller fixes them in one
+    go; ``link_target_kind`` instead when every one is a link to a kind its field does
+    not take. A domain invariant, so both stores call it.
+    """
+    if not result.is_block:
+        return
+    blocking = list(result.errors)
+    if blocking and all(f.check == "link_target" and f.facts is not None for f in blocking):
+        first = blocking[0]
+        msg = f"link_target_kind: {first.reason}"
+        raise LinkTargetKindError(msg, details={"field": first.field, **(first.facts or {})})
+    findings = [{"check": f.check, "field": f.field, "reason": f.reason} for f in blocking]
+    msg = "validation_failed: " + "; ".join(f"{f.check}:{f.reason}" for f in blocking) if blocking else "validation_failed"
+    raise ValidationFailedError(msg, details={"findings": findings})
 
 
 def refuse_server_owned(keys: Iterable[str]) -> None:
@@ -54,7 +74,7 @@ def refuse_server_owned(keys: Iterable[str]) -> None:
     owned = sorted(set(keys) & SERVER_OWNED)
     if owned:
         msg = f"server_owned_key: {owned} are written by the server, never as fields"
-        raise ValidationError(msg, details={"reason": "server_owned_key", "keys": owned})
+        raise ServerOwnedKeyError(msg, details={"keys": owned})
 
 
 def duplicate_value(schema: EntityType, fields: Mapping[str, Any], held: Callable[[str, str], Iterable[str]], ref: EntityURI) -> None:
@@ -70,10 +90,10 @@ def duplicate_value(schema: EntityType, fields: Mapping[str, Any], held: Callabl
         others = [uri for uri in held(name, str(value)) if uri != str(ref)]
         if others:
             msg = f"duplicate_value: {others[0]} already has {name} {value!r}"
-            raise ValidationError(
+            raise DuplicateValueError(
                 msg,
                 hint=f"link {others[0]} instead of creating a second {schema.name}",
-                details={"reason": "duplicate_value", "field": name, "existing": others[0]},
+                details={"field": name, "existing": others[0]},
             )
 
 

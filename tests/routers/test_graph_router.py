@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import A2KayError
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.validation import ValidationService
@@ -118,9 +118,9 @@ def test_query_unknown_where_field_is_refused(tmp_path: Path) -> None:
     """04-loud-closed-world: a field no kind declares cannot match, so the query is
     refused with the reason instead of answering an empty page."""
     _, graph = _setup(tmp_path)
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         run(graph.query(where={"secret": "x"}))
-    assert exc.value.details["reason"] == "invalid_filter"
+    assert exc.value.code == "invalid_filter"
 
 
 def test_query_paginates(tmp_path: Path) -> None:

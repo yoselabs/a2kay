@@ -118,7 +118,7 @@ Consumer codes (an agent can receive them from an entity verb). `ref` is `type/i
 | `entity_unreadable` | the entity's file does not parse (fence, not a mapping, bad YAML, conflict markers) | `ref`, `cause` (one line) | no | infra |
 | `double_escaped_body` | body looks JSON-encoded twice | — | no | input |
 | `id_required` | a slug-named create with nothing to name the entity by (no id, slug or title) | `type` | no | input |
-| `server_owned_key` | a write names a server-owned key (`type`, `id`, `created`, `updated`, `attachments`, `projection_status`, `projection`) as a field to set or unset | `key` | no | input |
+| `server_owned_key` | a write names a server-owned key (`type`, `id`, `created`, `updated`, `attachments`, `projection_status`, `projection`) as a field to set or unset | `keys[]` (every refused key, one call) | no | input |
 | `attachment_name_collision` | an attachment name differs from an existing one only by case or Unicode normalization | `ref`, `name`, `existing` | no | input |
 | `attachment_binary_as_text` | a text-named attachment (committed as git content) holds binary bytes | `ref`, `name` | no | input |
 | `lfs_missing` | a binary attachment would be written where git LFS is not installed, so it could not be committed | `ref`, `name` | no | policy |
@@ -162,7 +162,6 @@ verbs):
 | code | when | details | retryable | kind |
 |---|---|---|---|---|
 | `ontology_invalid` | a type definition fails its checks | `type?`, `check`, `violations[]?` | no | input |
-| `template_missing` | a type names a template that does not exist | `type`, `template` | no | infra |
 | `job_invalid` | a job's metadata or args are wrong, or its kinds are missing | `job`, `check`, `missing[]?` | no | input |
 | `job_failed` | a job failed, timed out or crashed | `job`, `run_id?` | no | infra |
 | `trust_required` | job run from an untrusted vault | `vault` | no | policy |
@@ -173,9 +172,32 @@ verbs):
 | `git_failed` | a git command failed | `command` | yes | infra |
 | `owner_conflict` | another process owns the vault | `vault` | no | infra |
 | `index_drift` | a derived store's indexes lost rows; it is rebuilt on the next start | `store` | no | infra |
+| `not_a_vault` | a command was pointed at a folder with no `.a2kay/pack.yml` | `vault` | no | input |
 
 `SyncConflictError` and `SyncValidationError` are deleted by `server-owned-history` (D-H13),
 which archives first; they get no code.
+
+Settled while implementing (2026-10-05):
+
+- `template_missing` is dropped: `kinds-without-templates` removed templates, so nothing can
+  raise it. `not_a_vault` is added for `NotAVaultError`, the one typed operator error the
+  first table missed.
+- `ReadVerbWroteError` (a read verb tried to write) and `profile_kernel_unplaceable` are
+  `internal_error` (class `InternalError`, kind `bug`): both are invariant breaks. The MCP
+  boundary gives a typed `bug` the same trace id treatment as an untyped exception.
+- `URIError` folds into `invalid_argument` (`argument` = `type`, `id`, `ref` or `uri`).
+  `InvalidArgumentError` is also a `ValueError`, as `URIError` was, so a reader that skips
+  unaddressable text keeps catching it.
+- `server_owned_key` carries `keys[]`, not `key`: a write can name several, and both raise
+  sites already listed them all.
+- `child_type_not_permitted`'s parents that would accept the child move from
+  `details.valid_parents` to the envelope's `hint`; `details` is the catalogue's three
+  fields.
+- A call whose arguments do not fit the tool's schema (a missing `version` on
+  `entity_update`, an unknown parameter) is checked by FastMCP before the verb runs; a
+  middleware turns it into `invalid_argument` naming the argument, so the spec's "update
+  without a version fails `invalid_argument` naming `version`" holds on the wire. The tool
+  schema still marks `version` required; an in-process Python caller gets a `TypeError`.
 
 Mapping from today's `details.reason` strings (and reason-less raise sites):
 
@@ -230,8 +252,11 @@ Mapping from today's `details.reason` strings (and reason-less raise sites):
 | `unknown_inline_kind` | `ontology_invalid` | `check=unknown_inline_kind` |
 | `core_kind` | `ontology_invalid` | `check=core_kind` |
 | `FilePatternCollisionError`, spec reasons `file_pattern_collision`, `ordinal_without_parent`, `template_required` | `ontology_invalid` | same `check` names |
-| `TemplateMissingError` | `template_missing` | |
+| `TemplateMissingError` | — | gone with templates (`kinds-without-templates`); no code |
 | `job_kinds_missing` | `job_invalid` | `check=job_kinds_missing` |
+| "job not found", "job invalid" (`JobError`) | `job_invalid` | `check=job_not_found` / `job_metadata_invalid` |
+| `URIError` (bad type, id, anchor or uri) | `invalid_argument` | `argument=type`/`id`/`ref`/`uri` |
+| `ReadVerbWroteError` | `internal_error` | |
 | `job_args_invalid` | `job_invalid` | `check=job_args_invalid` |
 | `owner_conflict` | `owner_conflict` | |
 

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import OntologyInvalidError
 from a2kay.routers.ontology import OntologyRouter
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.validation import ValidationService
@@ -25,7 +25,7 @@ def _router(tmp_path: Path) -> tuple[OntologyRouter, OntologyStore]:
 def test_register_rejects_malformed_kind(tmp_path: Path) -> None:
     router, _store = _router(tmp_path)
     bad = {"name": "widget", "file_pattern": "Widgets/{slug}.md", "fields": [{"name": "x", "type": "flurb"}]}
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(OntologyInvalidError) as exc:
         asyncio.run(router.register(definition=bad))
     assert "malformed_schema" in str(exc.value)
     # No config file written.

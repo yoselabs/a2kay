@@ -20,7 +20,8 @@ from typing import TYPE_CHECKING, Any
 from any_markdown import Markdown, WikiLink
 
 from a2kay.core.link import Link, map_links, render_link
-from a2kay.core.uri import URIError, parse_anchor
+from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.core.uri import parse_anchor
 from a2kay.services.files.walk import entity_of, iter_indexable, read_document
 
 if TYPE_CHECKING:
@@ -91,7 +92,7 @@ def _resync_body(body: str, graph: GraphStore) -> tuple[str, int]:
             return link.text
         try:
             anchor = parse_anchor(link.anchor)
-        except URIError:
+        except InvalidArgumentError:
             return link.text  # name-only: not anchored, so not this scan's to touch
         title = _title_of(graph, anchor)
         if title is None or title == link.name:

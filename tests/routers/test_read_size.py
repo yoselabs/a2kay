@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.sections import READ_BODY_CHARS
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import A2KayError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService
 from tests._helpers import run
@@ -153,11 +153,13 @@ def test_heading_poor_body_falls_back_to_line_parts(tmp_path: Path) -> None:
 def test_unknown_section_is_refused_with_the_outline_as_hint(tmp_path: Path) -> None:
     router = _router(tmp_path)
     _project(router, 1, body=_long_body())
-    with pytest.raises(ValidationError) as caught:
+    with pytest.raises(A2KayError) as caught:
         run(router.read(type_="project", id_="1", section="nope"))
-    assert caught.value.details["reason"] == "unknown_section"
-    assert caught.value.details["hint"][:2] == ["big", "part-0"]
-    assert len(caught.value.details["hint"]) == 20
+    assert caught.value.code == "unknown_section"
+    assert caught.value.details["allowed"][:2] == ["big", "part-0"]
+    assert len(caught.value.details["allowed"]) == 20
+    assert caught.value.hint is not None
+    assert "big" in caught.value.hint
 
 
 # --- defaults ------------------------------------------------------------------------

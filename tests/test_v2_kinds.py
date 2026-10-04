@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import A2KayError, ValidationFailedError
 from a2kay.core.uri import ref as entity_ref
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.validation import ValidationService
@@ -40,7 +40,7 @@ class _Kb:
         return self.store.create(type_, parent=parent.ref if parent else None, fields=fields).entity
 
     def refused(self, type_: str, parent: Entity | None = None, **fields: Any) -> str:
-        with pytest.raises(ValidationError) as exc:
+        with pytest.raises(A2KayError) as exc:
             self.make(type_, parent, **fields)
         return str(exc.value)
 
@@ -133,7 +133,7 @@ def test_an_answered_question_names_its_answer(kb: _Kb) -> None:
 def test_a_probe_cannot_run_without_written_outcomes(kb: _Kb) -> None:
     claim = kb.make("claim", kb.project, title="X holds")
     probe = kb.make("probe", kb.project, title="Benchmark X", tests=[_link(claim)])
-    with pytest.raises(ValidationError, match="missing_section"):
+    with pytest.raises(ValidationFailedError, match="missing_section"):
         kb.store.save(probe.ref, set={"status": "running"})
     kb.store.save(probe.ref, set={"status": "running"}, body="## Outcomes\n- faster: X holds\n- slower: X fails\n")
 
@@ -147,7 +147,7 @@ def test_a_signal_needs_a_date(kb: _Kb) -> None:
 
 def test_an_ongoing_project_cannot_be_done(kb: _Kb) -> None:
     career = kb.make("project", title="Career", horizon="ongoing")
-    with pytest.raises(ValidationError, match="invalid_status"):
+    with pytest.raises(ValidationFailedError, match="invalid_status"):
         kb.store.save(career.ref, set={"status": "done"})
 
 

@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from a2kay.core.call_context import current_call
 from a2kay.core.own_writes import OwnWrites
-from a2kay.core.typed_errors import ReadVerbWroteError
+from a2kay.core.typed_errors import InternalError
 from a2kay.core.write_guard import WriteGuard
 
 if TYPE_CHECKING:
@@ -94,7 +94,7 @@ class WriteScope:
         if call is not None and call.read_only:
             # A read verb may not write (init-only-vaults D4): refuse before any file changes.
             msg = f"read verb {call.verb or '?'} tried to write to the vault"
-            raise ReadVerbWroteError(msg, details={"verb": call.verb})
+            raise InternalError(msg)
         if _OPEN.get() is not None:
             yield
             return

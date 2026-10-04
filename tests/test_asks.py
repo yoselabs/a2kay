@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from fastmcp import Client
 
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import ValidationFailedError
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.meta import MetaRouter
@@ -52,7 +52,7 @@ def test_an_answer_is_an_ordinary_update_limited_to_the_options(tmp_path: Path) 
     run(entity.update(type_=ASK_KIND, id_=id_, version=latest(entity, ASK_KIND, id_), frontmatter={"answer": "reject"}))
 
     assert run(entity.read(type_=ASK_KIND, id_=id_)).frontmatter["answer"] == "reject"
-    with pytest.raises(ValidationError, match="not_an_option"):
+    with pytest.raises(ValidationFailedError, match="not_an_option"):
         run(entity.update(type_=ASK_KIND, id_=id_, version=latest(entity, ASK_KIND, id_), frontmatter={"answer": "maybe"}))
 
 

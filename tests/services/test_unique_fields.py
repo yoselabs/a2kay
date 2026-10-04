@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.meta_schema import validate_type_definition
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import A2KayError
 from a2kay.services.entity_store_memory import MemoryEntityStore
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.validation import ValidationService
@@ -37,18 +37,18 @@ def store(request: pytest.FixtureRequest, tmp_path: Path) -> EntityStore:
 
 def test_a_second_source_with_the_same_url_is_refused(store: EntityStore) -> None:
     first = store.create("source", fields={"title": "Report", "url": _URL}).entity
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         store.create("source", fields={"title": "Report again", "url": _URL})
-    assert exc.value.details["reason"] == "duplicate_value"
+    assert exc.value.code == "duplicate_value"
     assert exc.value.details["existing"] == str(first.ref)
 
 
 def test_moving_a_source_onto_another_url_is_refused(store: EntityStore) -> None:
     store.create("source", fields={"title": "Report", "url": _URL})
     other = store.create("source", fields={"title": "Other", "url": "https://example.com/other"}).entity
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         store.save(other.ref, set={"url": _URL})
-    assert exc.value.details["reason"] == "duplicate_value"
+    assert exc.value.code == "duplicate_value"
 
 
 def test_saving_a_source_keeps_its_own_url(store: EntityStore) -> None:

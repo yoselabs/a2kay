@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any
 from a2kay.core import version
 from a2kay.core.entity import SERVER_OWNED, Entity, Meta, attachment_entries, parse_timestamp, projection_of
 from a2kay.core.link import parse_link_fields
-from a2kay.core.uri import URIError
+from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.services.files.identity import FileIdentity, identify
 
 if TYPE_CHECKING:
@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 def _identify(rel: str, doc: Document, schemas: Mapping[str, EntityType]) -> FileIdentity | None:
     try:
         return identify(rel, doc.frontmatter, schemas)
-    except URIError:
+    except InvalidArgumentError:
         return None
 
 

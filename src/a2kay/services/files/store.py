@@ -9,9 +9,10 @@ in this package, and nowhere above it (ADR 0036).
 from __future__ import annotations
 
 import contextlib
+import functools
 import shutil
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 from a2kay.core import frontmatter_io, version
 from a2kay.core.attachments import is_text_name
@@ -20,7 +21,14 @@ from a2kay.core.entity import AttachmentEntry, Entity, Projection
 from a2kay.core.item_merge import merge_fields
 from a2kay.core.link import render_link_fields
 from a2kay.core.slug import slugify
-from a2kay.core.typed_errors import LfsMissingError, ValidationError, VersionConflictError
+from a2kay.core.typed_errors import (
+    EntityUnreadableError,
+    IdExistsError,
+    IdRequiredError,
+    InvalidArgumentError,
+    LfsMissingError,
+    VersionConflictError,
+)
 from a2kay.core.uri import ref as entity_ref
 from a2kay.core.write_scope import WriteScope
 from a2kay.services.entity_store import (
@@ -32,6 +40,7 @@ from a2kay.services.entity_store import (
     SaveOutcome,
     duplicate_value,
     item_keys,
+    refuse_blocked,
     refuse_server_owned,
 )
 from a2kay.services.files import attachments as rules
@@ -53,6 +62,29 @@ if TYPE_CHECKING:
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.services.validation import ValidationService
+
+
+_Method = TypeVar("_Method", bound="Callable[..., Any]")
+
+
+def _readable(method: _Method) -> _Method:
+    """A verb's entity whose file does not parse fails ``entity_unreadable`` (error-catalogue D6).
+
+    This store is the only code that parses entity files for a verb, so the parse error
+    stops here: ``FrontmatterError`` stays inside ``core/frontmatter_io`` and never
+    crosses the store boundary as an untyped ``ValueError``. The file is not touched.
+    """
+
+    @functools.wraps(method)
+    def wrapped(self: object, ref: EntityURI, *args: Any, **kwargs: Any) -> Any:
+        try:
+            return method(self, ref, *args, **kwargs)
+        except frontmatter_io.FrontmatterError as exc:
+            cause = str(exc).splitlines()[0] if str(exc) else type(exc).__name__
+            msg = f"entity_unreadable: {ref.type}/{ref.id} does not parse ({cause})"
+            raise EntityUnreadableError(msg, details={"ref": f"{ref.type}/{ref.id}", "cause": cause}) from exc
+
+    return cast("_Method", wrapped)
 
 
 class VaultEntityStore:
@@ -108,6 +140,7 @@ class VaultEntityStore:
     def _entity(self, ref: EntityURI, path: Path, doc: Document) -> Entity:
         return parse_as(self._vault, self._placement.rel(path), doc, self._ontology.schemas, ref)
 
+    @_readable
     def get(self, ref: EntityURI) -> Entity:
         path, doc = self._read(ref)
         return self._entity(ref, path, doc)
@@ -151,7 +184,7 @@ class VaultEntityStore:
                 resolved_id = slugify(title_text)
             else:
                 msg = f"id_required: a {type_} is named by its id; pass an id or a title"
-                raise ValidationError(msg, details={"reason": "id_required"})
+                raise IdRequiredError(msg, details={"type": type_})
         args = self._placement.build_args(schema, id_=resolved_id, title=title_text, parent=parent)
         path = self._placement.path_for(schema, args)
         ref = entity_ref(type_, resolved_id)
@@ -160,7 +193,7 @@ class VaultEntityStore:
         # seen, the node catches an entity whose file the pattern would place elsewhere.
         if path.exists() or self._placement.id_on_disk(schema, args) or self._graph.get_node(str(ref)) is not None:
             msg = f"id_exists: {type_}/{resolved_id}"
-            raise ValidationError(msg, details={"reason": "id_exists"})
+            raise IdExistsError(msg, details={"ref": f"{type_}/{resolved_id}"})
 
         now = datetime.now(UTC)
         stamp_created = created or now
@@ -181,6 +214,7 @@ class VaultEntityStore:
         companions = [e for rel in emitted if (e := self._entity_at(rel)) is not None]
         return CreateOutcome(entity=self._entity(ref, path, frontmatter_io.read(path)), companions=companions)
 
+    @_readable
     def save(
         self,
         ref: EntityURI,
@@ -213,6 +247,7 @@ class VaultEntityStore:
         recorded = [e.model_dump() for e in entries]
         return self._rewrite(ref, lambda fm: fm.__setitem__("attachments", recorded))
 
+    @_readable
     def _rewrite(
         self,
         ref: EntityURI,
@@ -265,6 +300,7 @@ class VaultEntityStore:
         self._indexes.apply(changed=[self._placement.rel(path)])
         return SaveOutcome(entity=self._entity(ref, path, frontmatter_io.read(path)), changed=True)
 
+    @_readable
     def stamp_external_edit(self, ref: EntityURI, at: datetime) -> None:
         """Record that someone changed this entity's file outside a2kay, at ``at``.
 
@@ -285,10 +321,11 @@ class VaultEntityStore:
         frontmatter_io.write(path, doc.with_frontmatter(fm))
         self._indexes.apply(changed=[self._placement.rel(path)])
 
+    @_readable
     def move(self, ref: EntityURI, *, parent: EntityURI | None, if_version: str | None = None, force: bool = False) -> MoveOutcome:
         schema = self._schema(ref.type)
         old_path = self._placement.existing_path(ref.type, ref.id)
-        version.check_precondition(old_path, if_version, force=force)
+        self._check_precondition(ref, old_path, if_version, force=force)
         old_rel = self._placement.rel(old_path)
         old_captures = schema.placement.match(old_rel) or {}
         new_args: dict[str, Any] = {**old_captures, "id": ref.id}  # id preserved; only the location may change
@@ -322,6 +359,14 @@ class VaultEntityStore:
         self._indexes.apply(removed=removed, changed=[self._placement.rel(new_path), *moved])
         return MoveOutcome(entity=self._entity(ref, new_path, frontmatter_io.read(new_path)))
 
+    def _check_precondition(self, ref: EntityURI, path: Path, if_version: str | None, *, force: bool) -> None:
+        """The delete/move precondition; a stale one carries the entity as it is now."""
+        try:
+            version.check_precondition(path, if_version, force=force)
+        except VersionConflictError as exc:
+            exc.current = self._entity(ref, path, frontmatter_io.read(path))
+            raise
+
     def _move_leaf_attachments(self, old_path: Path, new_path: Path, *, entity: str) -> None:
         old_dir, new_dir = self._attachments.dir_for(old_path), self._attachments.dir_for(new_path)
         if old_dir == new_dir or not old_dir.is_dir():
@@ -330,12 +375,13 @@ class VaultEntityStore:
         shutil.move(old_dir, new_dir)
         WriteScope.touched(self._placement.rel(old_dir), self._placement.rel(new_dir), entity=entity)
 
+    @_readable
     def remove(self, ref: EntityURI, *, if_version: str | None = None, force: bool = False) -> None:
         """Delete an entity: its note and attachments directory leave the disk, and the
         removal is a commit, so history and the remote keep them (server-owned-history D10).
         """
         path = self._placement.existing_path(ref.type, ref.id)
-        version.check_precondition(path, if_version, force=force)
+        self._check_precondition(ref, path, if_version, force=force)
         rel = self._placement.rel(path)
         attachments = self._attachments.dir_for(path)
         if attachments.is_dir():
@@ -364,6 +410,7 @@ class VaultEntityStore:
 
     # --- attachments ------------------------------------------------------
 
+    @_readable
     def attach(
         self,
         ref: EntityURI,
@@ -378,18 +425,18 @@ class VaultEntityStore:
         if data is None:
             if file_path is None:
                 msg = "attach requires file_path or data"
-                raise ValidationError(msg)
+                raise InvalidArgumentError(msg, details={"argument": "file_path"})
             data, default_name = self._attachments.read_ingest_file(file_path)
             name = name or default_name
         if name is None:
             msg = "attach requires a name when bytes are supplied directly"
-            raise ValidationError(msg)
+            raise InvalidArgumentError(msg, details={"argument": "name"})
         doc = frontmatter_io.read(path)
         existing = doc.frontmatter.get("attachments")
-        entry = rules.prepare(existing, data=data, name=name, media_type=media_type, role=role)
+        entry = rules.prepare(existing, ref=f"{ref.type}/{ref.id}", data=data, name=name, media_type=media_type, role=role)
         if not is_text_name(entry.name) and not self._scope.binaries_allowed():
             msg = f"lfs_missing: {entry.name!r} is binary and git-lfs is not installed where the server commits; install git-lfs and retry"
-            raise LfsMissingError(msg, details={"reason": "lfs_missing", "name": entry.name})
+            raise LfsMissingError(msg, details={"ref": f"{ref.type}/{ref.id}", "name": entry.name})
         if self._attachments.store(path, entry, data):
             WriteScope.touched(self._placement.rel(self._attachments.dir_for(path) / entry.name), entity=str(ref))
         if rules.recorded(existing, entry.name) == entry.model_dump():
@@ -400,6 +447,7 @@ class VaultEntityStore:
         self._indexes.apply(changed=[self._placement.rel(path)])
         return entry
 
+    @_readable
     def describe_attachment(self, ref: EntityURI, name: str | None) -> AttachmentRef:
         path, doc = self._read(ref)
         chosen, bin_path, media_type, uri, stored = self._attachments.locate(ref.type, ref.id, doc, path, name)
@@ -411,6 +459,7 @@ class VaultEntityStore:
             size=stored if stored is not None else bin_path.stat().st_size,
         )
 
+    @_readable
     def read_attachment(self, ref: EntityURI, name: str | None) -> AttachmentBytes:
         path, doc = self._read(ref)
         chosen, bin_path, media_type, uri, _stored = self._attachments.locate(ref.type, ref.id, doc, path, name)
@@ -428,10 +477,7 @@ class VaultEntityStore:
         return held
 
     def _validate_or_raise(self, type_: str, doc: Document) -> None:
-        result = self._validation.validate_entity(unwritten(type_, doc, self._ontology.schemas))
-        if result.is_block:
-            reason = result.errors[0].reason if result.errors else "validation_block"
-            raise ValidationError(f"{result.errors[0].check}:{reason}" if result.errors else reason, details={"reason": reason})
+        refuse_blocked(self._validation.validate_entity(unwritten(type_, doc, self._ontology.schemas)))
 
     def _entity_at(self, rel: str) -> Entity | None:
         return parse(self._vault, rel, frontmatter_io.read(self._vault / rel), self._ontology.schemas)

@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 from a2kay.core import uri
 from a2kay.core.item_merge import replacing
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import AmbiguousRefError
 from a2kay.services.entity_store import item_keys
 from a2kay.services.migration.manifest import DEFERRED_LINK
 from a2kay.services.migration.provenance import build_index
@@ -98,12 +98,13 @@ def _one_entity_for(source_path: str, index: dict[str, list[str]]) -> str | None
     raise _ambiguous(source_path, uris)
 
 
-def _ambiguous(source_path: str, uris: list[str]) -> ValidationError:
+def _ambiguous(source_path: str, uris: list[str]) -> AmbiguousRefError:
     msg = f"{source_path} was migrated into {len(uris)} entities; an entry cannot name which"
-    return ValidationError(
+    candidates = [{"ref": f"{(t := uri.parse(u)).type}/{t.id}", "title": None} for u in uris]
+    return AmbiguousRefError(
         msg,
         hint="address those entities directly, or narrow the manifest entry to one of them",
-        details={"reason": "ambiguous_source", "source": source_path, "entities": uris},
+        details={"argument": "source", "text": source_path, "candidates": candidates},
     )
 
 

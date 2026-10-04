@@ -20,7 +20,7 @@ import pytest
 from a2kay.core import frontmatter_io
 from a2kay.core.entity import SERVER_OWNED, Entity, Projection
 from a2kay.core.link import Link
-from a2kay.core.typed_errors import ValidationError, VersionConflictError
+from a2kay.core.typed_errors import ServerOwnedKeyError, VersionConflictError
 from a2kay.core.uri import EntityURI
 from a2kay.core.uri import ref as entity_ref
 from a2kay.services.entity_store import CreateOutcome, MoveOutcome
@@ -121,6 +121,31 @@ def test_a_stale_precondition_is_refused(store: EntityStore) -> None:
     store.save(ref, set={"status": "closed"})
     with pytest.raises(VersionConflictError):
         store.save(ref, set={"status": "reopened"}, if_version="0" * 64)
+
+
+@pytest.mark.parametrize("verb", ["save", "remove", "move"])
+def test_a_stale_version_hands_back_what_won(store: EntityStore, tmp_path: Path, verb: str) -> None:
+    """optimistic-concurrency: every precondition write refuses with the entity as it is
+    now, on both adapters, and writes nothing anywhere (error-catalogue D5)."""
+    _new(store)
+    ref = entity_ref("project", "136")
+    won = store.save(ref, set={"status": "closed"}).entity
+    before = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*") if p.is_file() and ".a2kay" not in p.parts)
+    stale = "0" * 64
+    attempts = {
+        "save": lambda: store.save(ref, set={"status": "reopened"}, if_version=stale),
+        "remove": lambda: store.remove(ref, if_version=stale),
+        "move": lambda: store.move(ref, parent=None, if_version=stale),
+    }
+    with pytest.raises(VersionConflictError) as exc:
+        attempts[verb]()
+    assert exc.value.details == {"expected": stale, "actual": _version(won)}
+    assert exc.value.current is not None
+    assert _version(exc.value.current) == _version(won)
+    assert exc.value.current.fields["status"] == "closed"
+    assert store.get(ref).fields["status"] == "closed"
+    after = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*") if p.is_file() and ".a2kay" not in p.parts)
+    assert after == before, "a refused write leaves no file behind"
 
 
 def test_force_bypasses_the_precondition(store: EntityStore) -> None:
@@ -224,11 +249,11 @@ def test_minting_refuses_rather_than_clobbers_an_unindexed_file(tmp_path: Path) 
 def test_a_write_naming_a_server_owned_key_is_refused(store: EntityStore, key: str) -> None:
     _new(store)
     ref = entity_ref("project", "136")
-    with pytest.raises(ValidationError, match="server_owned_key"):
+    with pytest.raises(ServerOwnedKeyError, match="server_owned_key"):
         store.save(ref, set={key: "x"})
-    with pytest.raises(ValidationError, match="server_owned_key"):
+    with pytest.raises(ServerOwnedKeyError, match="server_owned_key"):
         store.save(ref, unset=[key])
-    with pytest.raises(ValidationError, match="server_owned_key"):
+    with pytest.raises(ServerOwnedKeyError, match="server_owned_key"):
         store.create("project", id_="137", fields={"title": "Other", key: "x"})
 
 

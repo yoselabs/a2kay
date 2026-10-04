@@ -8,7 +8,7 @@ import pytest
 
 from a2kay.core.meta_schema import validate_type_definition
 from a2kay.core.schema import EntityType, FieldSpec
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import A2KayError
 from a2kay.services.ontology_store import CORE_KINDS, OntologyStore
 
 _PERSON = (
@@ -74,9 +74,9 @@ def test_an_unknown_inline_kind_is_a_load_finding(tmp_path: Path) -> None:
 def test_upserting_a_field_of_an_unknown_inline_kind_is_refused(tmp_path: Path) -> None:
     store = _store(tmp_path)
     kind = EntityType(name="note", file_pattern="Notes/{slug}.md", fields=(FieldSpec(name="claims", type="list[claim]"),))
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         store.upsert(kind)
-    assert exc.value.details["reason"] == "unknown_inline_kind"
+    assert exc.value.code == "ontology_invalid"
 
 
 def test_meta_schema_accepts_an_inline_kind_without_a_file_pattern() -> None:

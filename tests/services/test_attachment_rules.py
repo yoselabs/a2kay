@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core import frontmatter_io
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import A2KayError
 from a2kay.core.uri import ref as entity_ref
 from a2kay.services.entity_store_memory import MemoryEntityStore
 from a2kay.services.files.store import VaultEntityStore
@@ -90,34 +90,34 @@ def test_a_decomposed_name_is_stored_composed(store: EntityStore) -> None:
 def test_a_case_twin_is_refused(store: EntityStore) -> None:
     store.attach(REF, data=PDF, name="Report.pdf")
 
-    with pytest.raises(ValidationError) as refused:
+    with pytest.raises(A2KayError) as refused:
         store.attach(REF, data=b"%PDF other", name="report.pdf")
 
-    assert refused.value.details["reason"] == "attachment_name_collision"
+    assert refused.value.code == "attachment_name_collision"
     assert store.read_attachment(REF, "Report.pdf").data == PDF
     assert len(_entries(store, REF)) == 1
 
 
 def test_binary_bytes_under_a_text_name_are_refused(store: EntityStore) -> None:
-    with pytest.raises(ValidationError) as refused:
+    with pytest.raises(A2KayError) as refused:
         store.attach(REF, data=b"a,b\n\x00\x01", name="data.csv")
 
-    assert refused.value.details["reason"] == "attachment_binary_as_text"
+    assert refused.value.code == "attachment_binary_as_text"
     assert _entries(store, REF) == []
 
 
 def test_a_disallowed_media_type_is_refused_by_both(store: EntityStore) -> None:
-    with pytest.raises(ValidationError) as refused:
+    with pytest.raises(A2KayError) as refused:
         store.attach(REF, data=b"MZ\x00", name="tool.exe")
 
-    assert refused.value.details["reason"] == "attachment_type_not_allowed"
+    assert refused.value.code == "invalid_argument"
 
 
 def test_a_traversal_name_is_refused_by_both(store: EntityStore) -> None:
-    with pytest.raises(ValidationError) as refused:
+    with pytest.raises(A2KayError) as refused:
         store.attach(REF, data=PDF, name="../evil.pdf")
 
-    assert refused.value.details["reason"] == "invalid_attachment_name"
+    assert refused.value.code == "invalid_argument"
 
 
 def test_attaching_identical_bytes_again_changes_nothing(store: EntityStore) -> None:

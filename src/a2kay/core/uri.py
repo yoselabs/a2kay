@@ -11,31 +11,19 @@ from __future__ import annotations
 import hashlib
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING
 
-from a2kay.core.typed_errors import A2KayError
+from a2kay.core.typed_errors import InvalidArgumentError
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from a2effect import ErrorKind
 
 SCHEME = "kay"
 
 _TYPE_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 _ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 _URI_RE = re.compile(r"^kay://entity/(?P<type_>[^/]+)/(?P<id>[^/]*)$")
-
-
-class URIError(A2KayError, ValueError):
-    """Raised when a type or id cannot form a kay:// address.
-
-    ``input``: the value came from a caller — a verb's ``type``/``id`` or a link's
-    anchor — so a bad one is the caller's mistake, not a bug. Still a ``ValueError``,
-    so a reader that skips unaddressable text keeps catching it.
-    """
-
-    kind: ClassVar[ErrorKind] = "input"
 
 
 @dataclass(frozen=True)
@@ -54,11 +42,11 @@ class EntityURI:
     def __post_init__(self) -> None:
         if not _TYPE_RE.match(self.type):
             msg = f"not a kay entity type: {self.type!r}"
-            raise URIError(msg)
+            raise InvalidArgumentError(msg, details={"argument": "type", "value": self.type})
         canonical = canonical_id(self.id)
         if not _ID_RE.match(canonical):
             msg = f"not a kay entity id: {self.id!r}"
-            raise URIError(msg)
+            raise InvalidArgumentError(msg, details={"argument": "id", "value": self.id})
         object.__setattr__(self, "id", canonical)
 
     def __str__(self) -> str:
@@ -78,12 +66,12 @@ def parse_anchor(text: str) -> EntityURI:
     """The address a ``type/id`` link anchor names (``research/0152`` → research 152).
 
     The anchor is the tail of the entity uri, so the same grammar decides: a bare id, an
-    uppercase type or an id with a second slash raises :class:`URIError`.
+    uppercase type or an id with a second slash raises ``invalid_argument``.
     """
     type_, sep, id_ = text.partition("/")
     if not sep:
         msg = f"not a type/id anchor: {text!r}"
-        raise URIError(msg)
+        raise InvalidArgumentError(msg, details={"argument": "ref", "value": text})
     return EntityURI(type=type_, id=id_)
 
 
@@ -106,7 +94,7 @@ def parse(s: str) -> EntityURI:
     match = _URI_RE.match(s)
     if not match:
         msg = f"not a kay entity URI: {s!r}"
-        raise URIError(msg)
+        raise InvalidArgumentError(msg, details={"argument": "uri", "value": s})
     return EntityURI(type=match["type_"], id=match["id"])  # checks both parts
 
 
@@ -140,7 +128,7 @@ def resolution_key(text: str) -> str:
     stripped = text.strip()
     try:
         anchor = parse_anchor(stripped)
-    except URIError:
+    except InvalidArgumentError:
         return canonical_id(stripped)
     return f"{anchor.type}/{anchor.id}"
 

@@ -25,9 +25,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, cast
 
 from a2kay.core.link import Link, map_links, parse_link_fields
-from a2kay.core.typed_errors import ValidationError
-from a2kay.core.uri import URIError, resolution_key
+from a2kay.core.typed_errors import InvalidArgumentError, ambiguous_ref
 from a2kay.core.uri import parse as parse_uri
+from a2kay.core.uri import resolution_key
 from a2kay.services.graph_inline_index import inline_items
 from a2kay.services.graph_store import MENTION
 from a2kay.wire.models import LinkRead, UnresolvedMention
@@ -83,7 +83,7 @@ class LinkResolver:
             return Link(ref=link.ref, text=node.title or "") if node is not None else Link(ref=link.ref, text=link.text)
         uri, candidates = self._graph.resolve(link.text, "unknown", kinds=spec.link_kinds)
         if uri is None and candidates:
-            raise _ambiguous(where, link.text, [self._view(c) for c, _ in candidates])
+            raise ambiguous_ref(link.text, [self._view(c) for c, _ in candidates], field=where)
         if uri is None and spec.link_kinds is not None:
             uri, _ = self._graph.resolve(link.text, "unknown")  # the one entity of another kind, for `link_target`
         return self._bound(uri) or Link(ref=None, text=link.text)
@@ -99,18 +99,13 @@ class LinkResolver:
             return None
         try:
             ref = parse_uri(uri)
-        except URIError:
+        except InvalidArgumentError:
             return None
         node = self._graph.get_node(uri)
         return Link(ref=ref, text=(node.title or "") if node is not None else "")
 
     def _view(self, uri: str) -> dict[str, Any]:
         return target_view(self._graph, uri).model_dump()
-
-
-def _ambiguous(where: str, text: str, candidates: list[dict[str, Any]]) -> ValidationError:
-    msg = f"ambiguous_ref: {where} {text!r} names {len(candidates)} entities — write the one you mean as type/id"
-    return ValidationError(msg, details={"reason": "ambiguous_ref", "field": where, "text": text, "candidates": candidates})
 
 
 def target_view(graph: GraphReads, uri: str) -> LinkRead:
@@ -157,7 +152,7 @@ class _ReadView:
         if target is not None:
             try:
                 return target_view(self._graph, target).model_dump()
-            except URIError:
+            except InvalidArgumentError:
                 pass
         return LinkRead(ref=None, title=link.text or link.anchor).model_dump()
 

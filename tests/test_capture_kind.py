@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import ValidationFailedError
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.validation import ValidationService
 from tests.conftest import build_vault
@@ -36,7 +36,7 @@ def test_a_dictated_idea_waits_in_the_inbox(tmp_path: Path) -> None:
 def test_absorbed_without_a_target_is_refused(tmp_path: Path) -> None:
     store = _store(tmp_path)
     capture = store.create("capture", fields={"title": "Scan"}).entity
-    with pytest.raises(ValidationError, match="absorbed_into"):
+    with pytest.raises(ValidationFailedError, match="absorbed_into"):
         store.save(capture.ref, set={"status": "absorbed"})
 
 

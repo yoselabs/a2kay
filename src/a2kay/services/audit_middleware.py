@@ -31,7 +31,7 @@ import time
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar, cast
 
-from a2kay.core.call_context import Call, current_call, entered, is_read_verb
+from a2kay.core.call_context import Call, current_call, entered, is_read_verb, stamp_trace
 from a2kay.services.audit_store import AuditEntry, AuditStore
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
 
@@ -197,6 +197,7 @@ def audited(
                         value = await func(*args, **kwargs)
                     except BaseException as exc:
                         raised = exc
+                        stamp_trace(exc, call)
                         raise
                     else:
                         return value
@@ -225,6 +226,7 @@ def audited(
                     value = func(*args, **kwargs)
                 except BaseException as exc:
                     raised = exc
+                    stamp_trace(exc, call)
                     raise
                 else:
                     return value

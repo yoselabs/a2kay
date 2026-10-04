@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.layout import VaultLayout
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import A2KayError
 from a2kay.routers.admin import AdminRouter
 from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
@@ -70,10 +70,10 @@ def test_a_malformed_since_is_an_input_error_not_a_bug(tmp_path: Path) -> None:
     timestamp, with nothing telling the caller what shape was wanted.
     """
     admin, _store = _setup(tmp_path)
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         run(admin.feedback_list(since="last tuesday"))
     assert exc.value.kind == "input"
-    assert exc.value.details["reason"] == "bad_since"
+    assert exc.value.code == "invalid_argument"
     assert "ISO 8601" in str(exc.value)
 
 

@@ -37,7 +37,15 @@ from typing import TYPE_CHECKING, Any
 from a2kay.core import attachments as att
 from a2kay.core.attachments import WIRE_BYTES_LIMIT
 from a2kay.core.entity import AttachmentEntry
-from a2kay.core.typed_errors import AttachmentTooLargeError, NoAttachmentError, NotFoundError, ValidationError
+from a2kay.core.typed_errors import (
+    AmbiguousAttachmentError,
+    AttachmentBinaryAsTextError,
+    AttachmentNameCollisionError,
+    AttachmentTooLargeError,
+    InvalidArgumentError,
+    NoAttachmentError,
+    NotFoundError,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -90,35 +98,40 @@ def _media_type_allowed(media_type: str) -> bool:
     return media_type in _ALLOWED_MEDIA_TYPES or media_type.startswith(_ALLOWED_MEDIA_PREFIXES)
 
 
+def _allowed_media() -> list[str]:
+    """The media types an attachment may have, as an agent reads them (``image/*``)."""
+    return [*(f"{prefix}*" for prefix in _ALLOWED_MEDIA_PREFIXES), *sorted(_ALLOWED_MEDIA_TYPES)]
+
+
 def _entries(existing: Sequence[Any] | None) -> list[dict[str, Any]]:
     return [dict(e) for e in (existing or []) if isinstance(e, dict)]
 
 
-def prepare(existing: Sequence[Any] | None, *, data: bytes, name: str, media_type: str | None, role: str) -> AttachmentEntry:
-    """Check an attachment against every rule and describe it; write nothing.
+def prepare(existing: Sequence[Any] | None, *, ref: str, data: bytes, name: str, media_type: str | None, role: str) -> AttachmentEntry:
+    """Check an attachment of ``ref`` (``type/id``) against every rule and describe it;
+    write nothing.
 
-    The one place the rules live, so every entity store refuses the same input for the
-    same reason and records the same entry (AGENTS.md: two backends behind one surface
-    return the same types). Raises ``ValidationError`` with ``details["reason"]``:
-    ``invalid_attachment_name``, ``attachment_name_collision``, ``attachment_too_large``,
-    ``attachment_type_not_allowed`` or ``attachment_binary_as_text``.
+    The one place the rules live, so every entity store refuses the same input with the
+    same code and records the same entry (AGENTS.md: two backends behind one surface
+    return the same types). Raises ``invalid_argument`` (a bad name or media type),
+    ``attachment_name_collision``, ``attachment_too_large`` or
+    ``attachment_binary_as_text``.
     """
     clean = att.safe_attachment_name(name)
     twin = att.name_collision([str(e.get("name") or "") for e in _entries(existing)], clean)
     if twin is not None:
         msg = f"attachment_name_collision: {clean!r} differs from {twin!r} only by case or normalization"
-        raise ValidationError(msg, details={"reason": "attachment_name_collision", "name": clean, "existing": twin})
+        raise AttachmentNameCollisionError(msg, details={"ref": ref, "name": clean, "existing": twin})
     if len(data) > _MAX_ATTACHMENT_BYTES:
-        msg = f"attachment_too_large: {len(data)} > {_MAX_ATTACHMENT_BYTES}"
-        raise ValidationError(msg, details={"reason": "attachment_too_large"})
+        raise _too_large(len(data))
     resolved = _resolve_media_type(clean, media_type)
     if not _media_type_allowed(resolved):
         msg = f"attachment_type_not_allowed: {resolved}"
-        raise ValidationError(msg, details={"reason": "attachment_type_not_allowed"})
+        raise InvalidArgumentError(msg, details={"argument": "media_type", "value": resolved, "allowed": _allowed_media()})
     # A text name is committed as ordinary git content; binary bytes under it would be too.
     if att.is_text_name(clean) and att.looks_binary(data):
         msg = f"attachment_binary_as_text: {clean!r} has a text extension but holds binary bytes; attach it under a binary extension"
-        raise ValidationError(msg, details={"reason": "attachment_binary_as_text"})
+        raise AttachmentBinaryAsTextError(msg, details={"ref": ref, "name": clean})
     return AttachmentEntry(name=clean, media_type=resolved, size=len(data), sha256=hashlib.sha256(data).hexdigest(), role=role)
 
 
@@ -148,18 +161,24 @@ def record(existing: Sequence[Any] | None, entry: AttachmentEntry) -> list[dict[
 
 def choose(names: Sequence[str], name: str | None, *, type_: str, id_: str) -> str:
     """Pick one attachment by name, or the sole one; ``no_attachment`` / ``ambiguous_attachment``."""
+    ref = f"{type_}/{id_}"
     if not names:
-        msg = f"no_attachment: {type_}/{id_}"
-        raise NoAttachmentError(msg, details={"reason": "no_attachment"})
+        msg = f"no_attachment: {ref}"
+        raise NoAttachmentError(msg, details={"ref": ref})
     if name is not None:
         if name in names:
             return name
-        msg = f"no_attachment: {type_}/{id_} name={name!r}"
-        raise NoAttachmentError(msg, details={"reason": "no_attachment"})
+        msg = f"no_attachment: {ref} name={name!r}"
+        raise NoAttachmentError(msg, hint=f"this entity's attachments are: {', '.join(names)}", details={"ref": ref})
     if len(names) > 1:
-        msg = f"ambiguous_attachment: {type_}/{id_} has {len(names)} attachments"
-        raise ValidationError(msg, details={"reason": "ambiguous_attachment"})
+        msg = f"ambiguous_attachment: {ref} has {len(names)} attachments"
+        raise AmbiguousAttachmentError(msg, hint="pass `name`", details={"ref": ref, "names": list(names)})
     return names[0]
+
+
+def _too_large(size: int) -> AttachmentTooLargeError:
+    msg = f"attachment_too_large: {size} > {_MAX_ATTACHMENT_BYTES}"
+    return AttachmentTooLargeError(msg, details={"size": size, "limit": _MAX_ATTACHMENT_BYTES, "boundary": "ingest"})
 
 
 class AttachmentStore:
@@ -176,7 +195,7 @@ class AttachmentStore:
         (attachment-ingestion §2 / design D3):
 
         * ``is_file()`` — a directory, a FIFO, or a device node is refused
-          ``attachment_not_a_file``. Reading a FIFO would block the server forever.
+          ``invalid_argument`` (``argument=file_path``). Reading a FIFO would block the server forever.
         * ``stat().st_size`` — over the store cap is refused ``attachment_too_large``
           without the bytes ever entering memory. ``_attach``'s ``len(file)`` check
           stays as a belt-and-braces guard for the internal callers that hand it
@@ -188,17 +207,10 @@ class AttachmentStore:
         src = Path(file_path)
         if not src.is_file():
             msg = f"attachment_not_a_file: {file_path}"
-            raise ValidationError(
-                msg,
-                details={"reason": "attachment_not_a_file"},
-            )
+            raise InvalidArgumentError(msg, details={"argument": "file_path", "value": file_path})
         size = src.stat().st_size
         if size > _MAX_ATTACHMENT_BYTES:
-            msg = f"attachment_too_large: {size} > {_MAX_ATTACHMENT_BYTES}"
-            raise ValidationError(
-                msg,
-                details={"reason": "attachment_too_large"},
-            )
+            raise _too_large(size)
         return src.read_bytes(), src.name
 
     def dir_for(self, entity_path: Path) -> Path:
@@ -257,14 +269,14 @@ class AttachmentStore:
 
         Returns ``(chosen_name, bin_path, media_type, uri, stored_size)``. The
         ``resolve_within`` vault-boundary check runs BEFORE any read (refusing an
-        escaping ref with ``attachment_out_of_bounds``); a missing binary raises
+        escaping ref with ``invalid_argument``); a missing binary raises
         ``NotFoundError``. Shared by ``download`` and ``fetch_resource`` so the boundary
         check and ceiling live on one code path (surface-hardening F1)."""
         chosen_name, ref, media_type = self.select(type_, id_, doc, path, name)
         bin_path = att.resolve_within(self._vault, ref)
         if not bin_path.is_file():
             msg = f"attachment binary missing: {ref}"
-            raise NotFoundError(msg)
+            raise NotFoundError(msg, details={"ref": f"{type_}/{id_}"})
         return chosen_name, bin_path, media_type, att.attachment_uri(type_, id_, chosen_name), self.stored_size(doc, chosen_name)
 
     @staticmethod
@@ -297,16 +309,11 @@ class AttachmentStore:
         """
         size = bin_path.stat().st_size
         if size > WIRE_BYTES_LIMIT:
-            msg = f"attachment_too_large_for_wire: {size} > {WIRE_BYTES_LIMIT}"
+            msg = f"attachment_too_large: {size} > {WIRE_BYTES_LIMIT} bytes, the wire ceiling"
             raise AttachmentTooLargeError(
                 msg,
-                details={
-                    "reason": "attachment_too_large_for_wire",
-                    "size": size,
-                    "limit": WIRE_BYTES_LIMIT,
-                    "uri": uri,
-                    "hint": 'use format="link" + out-of-band retrieval (served retrieval is deferred)',
-                },
+                hint='use format="link" + out-of-band retrieval (served retrieval is deferred)',
+                details={"size": size, "limit": WIRE_BYTES_LIMIT, "boundary": "wire", "uri": uri},
             )
         return bin_path.read_bytes()
 

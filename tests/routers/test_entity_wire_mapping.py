@@ -14,7 +14,7 @@ import pytest
 
 from a2kay.core import frontmatter_io
 from a2kay.core.events import ChangeEventBus
-from a2kay.core.typed_errors import ValidationError, VersionConflictError
+from a2kay.core.typed_errors import InvalidArgumentError, ServerOwnedKeyError, VersionConflictError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService
 from tests._helpers import run
@@ -81,7 +81,7 @@ def test_projection_keys_become_projection_state(tmp_path: Path) -> None:
 
 def test_a_parent_on_update_is_refused(tmp_path: Path) -> None:
     router, _ = _router(tmp_path)
-    with pytest.raises(ValidationError, match="server_owned_key"):
+    with pytest.raises(ServerOwnedKeyError, match="server_owned_key"):
         run(router.update(type_="project", id_="7", version=_read(router).version, frontmatter={"parent": "project/8"}))
 
 
@@ -104,7 +104,7 @@ def test_a_slug_names_a_slug_named_kind(tmp_path: Path) -> None:
 
 def test_args_other_than_parent_are_refused(tmp_path: Path) -> None:
     router, _ = _router(tmp_path)
-    with pytest.raises(ValidationError, match="args_unexpected_keys"):
+    with pytest.raises(InvalidArgumentError, match="args_unexpected_keys"):
         run(router.create(type_="decision", args={"parent": "project/7", "n": 3}, frontmatter={"title": "X"}))
 
 
@@ -216,7 +216,7 @@ def _with_attachment(tmp_path: Path) -> EntityRouter:
 
 def test_a_different_attachments_list_is_refused(tmp_path: Path) -> None:
     router = _with_attachment(tmp_path)
-    with pytest.raises(ValidationError, match="server_owned_key"):
+    with pytest.raises(ServerOwnedKeyError, match="server_owned_key"):
         run(router.update(type_="project", id_="7", version=_read(router).version, frontmatter={"attachments": []}))
     assert _read(router).meta["attachments"]["names"] == ["brief.txt"]
 

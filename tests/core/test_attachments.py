@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from a2kay.core.attachments import is_text_name, looks_binary, name_collision, resolve_within, safe_attachment_name
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import A2KayError
 
 
 def test_safe_attachment_name_accepts_plain_basename() -> None:
@@ -23,9 +23,9 @@ def test_safe_attachment_name_accepts_plain_basename() -> None:
 
 @pytest.mark.parametrize("bad", ["", ".", "..", "a/b.txt", "../evil", "sub/dir/x", "foo/", "/abs.txt"])
 def test_safe_attachment_name_rejects_traversal_and_separators(bad: str) -> None:
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         safe_attachment_name(bad)
-    assert exc.value.details["reason"] == "invalid_attachment_name"
+    assert exc.value.code == "invalid_argument"
 
 
 def test_resolve_within_returns_in_tree_path(tmp_path: Path) -> None:
@@ -39,17 +39,17 @@ def test_resolve_within_returns_in_tree_path(tmp_path: Path) -> None:
 def test_resolve_within_rejects_dotdot_escape(tmp_path: Path) -> None:
     root = tmp_path / "vault"
     root.mkdir(parents=True)
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         resolve_within(root, "../../etc/passwd")
-    assert exc.value.details["reason"] == "attachment_out_of_bounds"
+    assert exc.value.code == "invalid_argument"
 
 
 def test_resolve_within_rejects_absolute_escape(tmp_path: Path) -> None:
     root = tmp_path / "vault"
     root.mkdir(parents=True)
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         resolve_within(root, "/etc/passwd")
-    assert exc.value.details["reason"] == "attachment_out_of_bounds"
+    assert exc.value.code == "invalid_argument"
 
 
 def test_resolve_within_accepts_path_base(tmp_path: Path) -> None:

@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.app import init_vault
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import JobInvalidError
 from a2kay.services.jobs import run_job
 from a2kay.services.jobs.runner import _MAX_ARGS_BYTES
 from a2kay.services.jobs.trust import TrustStore
@@ -57,7 +57,7 @@ def test_non_dict_args_are_refused_before_spawning(tmp_path: Path) -> None:
         f"def run(ctx, args):\n    Path({str(sentinel)!r}).write_text('x')\n    return 1\n",
     )
     _trust(layout)
-    with pytest.raises(ValidationError):
+    with pytest.raises(JobInvalidError):
         run_job(layout, "j", args=["not", "a", "dict"])  # type: ignore[arg-type]
     assert not sentinel.exists()  # never spawned
 
@@ -73,7 +73,7 @@ def test_oversized_args_are_refused_before_spawning(tmp_path: Path) -> None:
     )
     _trust(layout)
     huge = {"blob": "x" * (_MAX_ARGS_BYTES + 10)}
-    with pytest.raises(ValidationError):
+    with pytest.raises(JobInvalidError):
         run_job(layout, "j", args=huge)
     assert not sentinel.exists()
 

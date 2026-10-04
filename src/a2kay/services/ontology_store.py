@@ -30,11 +30,7 @@ from yaml_merge import merge_into
 
 from a2kay.core.meta_schema import validate_type_definition
 from a2kay.core.schema import EntityType, FieldSpec, InlineKind, expand_inline_fields, inherit_fields
-from a2kay.core.typed_errors import (
-    FilePatternCollisionError,
-    UnknownTypeError,
-)
-from a2kay.core.typed_errors import ValidationError as A2KayValidationError
+from a2kay.core.typed_errors import OntologyInvalidError, UnknownTypeError
 from a2kay.core.write_scope import WriteScope
 
 if TYPE_CHECKING:
@@ -59,7 +55,7 @@ def require_type(schemas: dict[str, EntityType], type_: str) -> EntityType:
         msg = f"unknown_type: {type_}"
         raise UnknownTypeError(
             msg,
-            details={"reason": "unknown_type", "type": type_, "registered": sorted(schemas)},
+            details={"type": type_, "registered": sorted(schemas)},
         )
     return schema
 
@@ -230,7 +226,7 @@ class OntologyStore:
         schema, missing = expand_inline_fields(schema, self._inline)
         if missing:
             msg = f"unknown_inline_kind: {schema.name} has a field of inline kind {missing[0]!r}, which is not defined"
-            raise A2KayValidationError(msg, details={"reason": "unknown_inline_kind", "type": schema.name, "inline_kind": missing[0]})
+            raise OntologyInvalidError(msg, details={"type": schema.name, "check": "unknown_inline_kind"})
         schema = inherit_fields(schema, base_fields())
         self._check_file_pattern_unique(schema)
         self._schemas[schema.name] = schema
@@ -240,7 +236,7 @@ class OntologyStore:
         require_type(self._schemas, type_)
         if type_ in CORE_KINDS:
             msg = f"core_kind: {type_} is a kind a2kay itself depends on; override its definition, never delete it"
-            raise A2KayValidationError(msg, details={"reason": "core_kind", "type": type_})
+            raise OntologyInvalidError(msg, details={"type": type_, "check": "core_kind"})
         del self._schemas[type_]
         target = self._dir / f"{type_}.yml"
         if target.exists():
@@ -258,4 +254,4 @@ class OntologyStore:
             shared = mine & set(existing.placement.patterns())
             if shared:
                 msg = f"file_pattern collision: {schema.name!r} vs existing {name!r} both use {sorted(shared)[0]!r}"
-                raise FilePatternCollisionError(msg)
+                raise OntologyInvalidError(msg, details={"type": schema.name, "check": "file_pattern_collision"})

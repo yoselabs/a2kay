@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import A2KayError
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.validation import ValidationService
@@ -117,9 +117,9 @@ def test_journal_duplicate_date_rejected(tmp_path: Path) -> None:
     entity, _, _ = _setup(tmp_path)
     _make_project(entity)
     run(entity.create(type_="journal", parent="136", id_="2026-07-14"))
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         run(entity.create(type_="journal", parent="136", id_="2026-07-14"))
-    assert exc.value.details["reason"] == "id_exists"
+    assert exc.value.code == "id_exists"
 
 
 # --- a numbered child under a project ---------------------------------------------

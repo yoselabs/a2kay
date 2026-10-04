@@ -111,6 +111,14 @@ the complete "left a2kay" set: `page-tsv`, `git-porcelain`, `anyllm`, `anyembed`
 `llm-wobble`, `lean-wire`, `a2effect`. They arrived by adoption rather than promotion, which is why
 they were never listed — but a reader asking "what does a2kay no longer own?" needs them here.
 
+**`a2effect` 0.2.0 — evolved, not wrapped (error-catalogue, 2026-10-05).** The error `code` (a
+class attribute checked at definition like `kind`), envelope v2 (`{code, message, hint, retryable,
+details, envelope_version: "2"}`) and `codes(root)` (a hierarchy's code table, refusing a
+duplicate) went into the shelf package rather than an a2kay reshaper over the v1 envelope: two
+envelope shapes in one process, one owned by nobody, and a `code` rule that could not be enforced
+at class definition without reaching into the base. a2kay's catalogue test and the job spoke's
+rehydration both read `codes(A2KayError)`.
+
 This section said, until 2026-09-12, that the first three "ride inline in `a2kay.core`" and
 "graduate to `packages/` only on a real second consumer". Both halves were wrong: they had already
 graduated, and the second-consumer rule is not the shelf's — Article VII promotes in the moment,

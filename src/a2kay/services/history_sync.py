@@ -208,9 +208,7 @@ class MergeLock:
             return
         files = self.conflicted()
         msg = f"{LOCK_HINT}. Conflicted: {', '.join(files) or 'see `git status` in the vault'}"
-        raise VaultLockedError(
-            msg, hint="run `a2kay sync` once the markers are gone", details={"reason": "merge_conflict", "files": list(files)}
-        )
+        raise VaultLockedError(msg, hint="run `a2kay sync` once the markers are gone", details={"files": list(files)})
 
 
 def request_sync(path: Path) -> datetime:

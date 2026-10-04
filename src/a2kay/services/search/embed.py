@@ -29,7 +29,7 @@ def embed_documents(texts: list[str]) -> list[list[float]]:
     try:
         return _embedder.embed_documents(texts)
     except AnyEmbedError as exc:
-        raise SearchAssetMissingError(str(exc)) from exc
+        raise SearchAssetMissingError(str(exc), details={"asset": "embedding_model"}) from exc
 
 
 def embed_query(text: str) -> list[float]:
@@ -37,4 +37,4 @@ def embed_query(text: str) -> list[float]:
     try:
         return _embedder.embed_query(text)
     except AnyEmbedError as exc:
-        raise SearchAssetMissingError(str(exc)) from exc
+        raise SearchAssetMissingError(str(exc), details={"asset": "embedding_model"}) from exc

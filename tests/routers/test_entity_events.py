@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.events import ChangeEvent, ChangeEventBus
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import IdExistsError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService
 from tests._helpers import latest, run
@@ -77,7 +77,7 @@ def test_rejected_write_publishes_nothing(tmp_path: Path) -> None:
     run(router.create(type_="project", id_="1", slug="p1", frontmatter={"title": "P1"}))
     seen.clear()
     # A duplicate id is refused before commit → no event.
-    with pytest.raises(ValidationError):
+    with pytest.raises(IdExistsError):
         run(router.create(type_="project", id_="1", slug="p1", frontmatter={"title": "dupe"}))
     assert seen == []
 

@@ -2,7 +2,7 @@
 
 ``update`` delegated to ``core.version.write_with_precondition`` and raised
 ``VersionConflictError`` (kind ``policy``, retryable, conflict file written).
-``delete`` and ``move`` hand-rolled the same check and raised ``ValidationError``
+``delete`` and ``move`` hand-rolled the same check and raised ``A2KayError``
 (kind ``input``, not retryable, no conflict file) — with a message saying
 ``version_mismatch`` while ``details["reason"]`` said ``version_conflict``.
 

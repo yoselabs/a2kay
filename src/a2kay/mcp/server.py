@@ -16,14 +16,18 @@ from __future__ import annotations
 
 import functools
 import inspect
+import logging
 from typing import TYPE_CHECKING, Any, override
 
-from a2effect import AppError
+from a2effect import AppError, UnexpectedDefect
 from fastmcp import FastMCP
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools import FunctionTool, ToolResult
 from mcp.types import TextContent
+from pydantic import ValidationError
 
+from a2kay.core.call_context import trace_of
+from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.services.asks import AskNotices
 from a2kay.verb_derivation import derive_descriptors
 
@@ -39,19 +43,38 @@ if TYPE_CHECKING:
 # the param must be ABSENT from the tool schema (attachment-ingestion §2 / design D2)
 # — not present-and-rejected, so the model never sees a param whose only effect would
 # be to read the *server's* filesystem.
+_LOG = logging.getLogger(__name__)
+
 _LOCAL_PATH_PARAM = "file_path"
 _LOCAL_PATH_VERBS = frozenset({"entity_create", "entity_update"})
 
 
-def _error_wrap(fn: Callable[..., Any], *, drop_params: frozenset[str] = frozenset()) -> Callable[..., Any]:
-    """Render a raised :class:`AppError` as the frozen agent error wire (Invariant B).
+def error_result(exc: Exception) -> ToolResult:
+    """Any exception a tool body raised, as the agent error wire (envelope v2).
 
-    The tool body's typed error becomes an ``is_error`` :class:`ToolResult` carrying
-    prose in ``content`` (for the LLM) AND ``{"error": <envelope>}`` in
-    ``structured_content`` (the machine-readable envelope skill self-correction
-    reads). The envelope is the SAME ``AppError.to_envelope_dict()`` the App path
-    serialized, so the frozen shape is preserved byte-for-byte. Non-``AppError``
-    exceptions propagate unchanged (FastMCP renders them as masked ToolErrors).
+    An ``is_error`` :class:`ToolResult` whose ``content`` is the envelope's ``message``
+    and whose ``structured_content`` is ``{"error": <envelope>}`` — the two channels
+    cannot disagree. A typed error renders as itself. Anything else is a defect: it is
+    logged with its trace id and the caller gets ``internal_error`` carrying only that
+    id — never the original exception's text. A typed ``bug`` gets the same trace id, so
+    the log line and the envelope point at each other.
+    """
+    if isinstance(exc, AppError) and exc.kind != "bug":
+        envelope = exc.to_envelope_dict()
+    else:
+        trace_id = trace_of(exc)
+        _LOG.error("internal_error trace_id=%s", trace_id, exc_info=exc)
+        typed = exc if isinstance(exc, AppError) else UnexpectedDefect(f"internal error; trace_id={trace_id}")
+        envelope = typed.to_envelope_dict()
+        envelope["details"] = {**envelope["details"], "trace_id": trace_id}
+    return ToolResult(content=envelope["message"], structured_content={"error": envelope}, is_error=True)
+
+
+def _error_wrap(fn: Callable[..., Any], *, drop_params: frozenset[str] = frozenset()) -> Callable[..., Any]:
+    """Render whatever a tool body raised as the agent error wire (:func:`error_result`).
+
+    No failure reaches the MCP client as FastMCP's masked tool error: a typed error is
+    its own envelope, anything else is ``internal_error`` (mcp-surface).
 
     ``__signature__`` is copied from the wrapped verb so FastMCP's schema
     introspection still sees the real wire params (incl. the ``type``/``id``
@@ -70,14 +93,8 @@ def _error_wrap(fn: Callable[..., Any], *, drop_params: frozenset[str] = frozens
             kwargs.pop(name, None)
         try:
             return await fn(**kwargs)
-        except AppError as exc:
-            # ToolResult wraps a plain string into a TextContent block — prose for
-            # the LLM channel; the envelope rides structured_content for machines.
-            return ToolResult(
-                content=str(exc),
-                structured_content={"error": exc.to_envelope_dict()},
-                is_error=True,
-            )
+        except Exception as exc:  # noqa: BLE001 — the boundary: every failure leaves as an envelope
+            return error_result(exc)
 
     # __signature__ is the PEP 362 introspection target FastMCP consults; setattr
     # keeps the type checker happy without a suppression.
@@ -86,6 +103,42 @@ def _error_wrap(fn: Callable[..., Any], *, drop_params: frozenset[str] = frozens
         sig = sig.replace(parameters=[p for name, p in sig.parameters.items() if name not in drop_params])
     setattr(_wrapped, "__signature__", sig)  # noqa: B010
     return _wrapped
+
+
+class ArgumentErrorMiddleware(Middleware):
+    """A call whose arguments do not fit the tool's schema is ``invalid_argument``.
+
+    FastMCP validates the arguments before the tool body runs, so :func:`_error_wrap`
+    never sees that failure; without this it reached the client as pydantic's own text
+    and no envelope (mcp-surface: every failure carries a catalogue code).
+    ``details.argument`` names the first argument at fault — a missing ``version`` on
+    ``entity_update`` is ``invalid_argument`` naming ``version``.
+    """
+
+    @override
+    async def on_call_tool(
+        self, context: MiddlewareContext[mt.CallToolRequestParams], call_next: CallNext[mt.CallToolRequestParams, ToolResult]
+    ) -> ToolResult:
+        try:
+            return await call_next(context)
+        except Exception as exc:
+            invalid = _argument_error(exc)
+            if invalid is None:
+                raise
+            return error_result(invalid)
+
+
+def _argument_error(exc: BaseException) -> InvalidArgumentError | None:
+    """The ``invalid_argument`` a schema failure stands for, or None for any other failure."""
+    found: BaseException | None = exc
+    while found is not None and not isinstance(found, ValidationError):
+        found = found.__cause__ or found.__context__
+    if not isinstance(found, ValidationError) or not found.errors():
+        return None
+    first = found.errors()[0]
+    argument = ".".join(str(part) for part in first["loc"]) or "arguments"
+    msg = f"invalid_argument: {argument} — {first['msg']}"
+    return InvalidArgumentError(msg, details={"argument": argument})
 
 
 class AskNoticeMiddleware(Middleware):
@@ -161,6 +214,7 @@ def fastmcp_server_from_components(
     for desc in _descriptors_for(c, "mcp"):
         drop = frozenset() if same_host or desc.name not in _LOCAL_PATH_VERBS else frozenset({_LOCAL_PATH_PARAM})
         server.add_tool(FunctionTool.from_function(_error_wrap(desc.fn, drop_params=drop), name=desc.name))
+    server.add_middleware(ArgumentErrorMiddleware())
     server.add_middleware(AskNoticeMiddleware(AskNotices(graph=c.graph)))
     return server
 
@@ -201,4 +255,5 @@ def build_internal_server(c: Components) -> FastMCP:
     server = FastMCP(name="a2kay-spoke", version=_a2kay_version())
     for desc in _descriptors_for(c, "api"):
         server.add_tool(FunctionTool.from_function(_error_wrap(desc.fn), name=desc.name))
+    server.add_middleware(ArgumentErrorMiddleware())
     return server

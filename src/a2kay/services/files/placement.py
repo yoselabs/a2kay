@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, Any
 from a2kay.core import file_pattern as fp
 from a2kay.core.file_pattern import PatternError
 from a2kay.core.slug import slugify
-from a2kay.core.typed_errors import NotFoundError, ValidationError
+from a2kay.core.typed_errors import InternalError, InvalidArgumentError, NotFoundError
 from a2kay.core.uri import EntityURI
 from a2kay.core.vault_placement import PARENT_PATH
 from a2kay.services.ontology_store import require_type
@@ -72,7 +72,7 @@ class EntityPlacement:
             return self._vault / schema.placement.path_for(args)
         except PatternError as exc:
             msg = f"placement_arg_invalid: {schema.name} is placed at {schema.placement.pattern}; {exc}"
-            raise ValidationError(msg, details={"reason": "placement_arg_invalid", "type": schema.name}) from exc
+            raise InvalidArgumentError(msg, details={"argument": "args", "value": {k: str(v) for k, v in args.items()}}) from exc
 
     def existing_path(self, type_: str, id_: str) -> Path:
         """The on-disk file for ``(type, id)`` — graph node first, pattern as fallback.
@@ -91,11 +91,11 @@ class EntityPlacement:
         """The folder a child of ``parent`` is placed in: the parent's own folder."""
         if parent is None:
             msg = "this type requires a parent (file_pattern uses {parent_path})"
-            raise ValidationError(msg, details={"reason": "parent_required"})
+            raise InvalidArgumentError(msg, details={"argument": "parent"})
         node = self._graph.get_node(str(parent))
         if node is None or node.path is None:
             msg = f"parent not found: {parent}"
-            raise NotFoundError(msg)
+            raise NotFoundError(msg, details={"ref": f"{parent.type}/{parent.id}"})
         return str((self._vault / node.path).parent.relative_to(self._vault))
 
     # --- args -------------------------------------------------------------
@@ -254,7 +254,7 @@ def profile_kernel_path(schemas: dict[str, EntityType]) -> str:
     if placed is None:
         require_type(schemas, "profile")
         msg = "profile_kernel_unplaceable: the profile kind's file_pattern cannot place id 'me'"
-        raise ValidationError(msg, details={"reason": "profile_kernel_unplaceable"})
+        raise InternalError(msg)
     return placed
 
 
@@ -282,7 +282,7 @@ def resolve_entity_path(vault: Path, schemas: dict[str, EntityType], graph: Grap
         if candidate is not None and candidate.exists():
             return candidate
     msg = f"not_found: {type_}/{id_}"
-    raise NotFoundError(msg)
+    raise NotFoundError(msg, details={"ref": f"{type_}/{id_}"})
 
 
 def _guessed_path(vault: Path, schema: EntityType, id_: str) -> Path | None:

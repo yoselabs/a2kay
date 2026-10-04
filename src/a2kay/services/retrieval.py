@@ -37,7 +37,7 @@ from rapidfuzz import fuzz, process
 from a2kay.core import cursor as cursor_codec
 from a2kay.core.off_loop import to_thread_joined
 from a2kay.core.time_interval import format_interval
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.uri import parse_anchor
 from a2kay.services.asks import ASK_KIND
 from a2kay.services.query_filter import QueryShape, compile_order, compile_where
@@ -64,7 +64,7 @@ def ref_to_uri(ref: str | None) -> str | None:
     """Resolve a ``type/id`` entity ref to its canonical node URI, or ``None``.
 
     The id is canonicalized (padding-insensitive) so ``project/0136`` and ``project/136``
-    both bind the same node. A ref lacking a ``type/id`` shape raises ``URIError`` from
+    both bind the same node. A ref lacking a ``type/id`` shape raises ``InvalidArgumentError`` from
     :func:`parse_anchor`, surfacing as an input error.
     """
     if ref is None:
@@ -244,7 +244,7 @@ def _edge_key(cursor: str | None) -> tuple[str, str] | None:
         source_uri, key = json.loads(decoded)
     except (ValueError, TypeError) as exc:
         msg = "cursor is not a graph.edges cursor"
-        raise ValidationError(msg) from exc
+        raise InvalidArgumentError(msg, details={"argument": "cursor"}) from exc
     return str(source_uri), str(key)
 
 
@@ -262,7 +262,7 @@ def _restore(after: tuple[object, str] | None, sort: Sort) -> tuple[object, str]
             return float(str(value)), uri
     except ValueError as exc:
         msg = "malformed cursor"
-        raise ValidationError(msg, details={"reason": "bad_cursor"}) from exc
+        raise InvalidArgumentError(msg, details={"argument": "cursor"}) from exc
     return str(value), uri
 
 

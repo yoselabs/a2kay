@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from a2kay.core.typed_errors import NotFoundError, ValidationError
+from a2kay.core.typed_errors import NotFoundError, ValidationFailedError
 from a2kay.services.audit_middleware import AuditEmitter, audited
 from a2kay.services.audit_store import AuditStore
 
@@ -157,7 +157,7 @@ def test_validation_warn_result_surfaces_in_label() -> None:
 
 
 def test_validation_error_kind_propagates() -> None:
-    """ValidationError → result starts with ``error:input:`` (a2effect kind=input)."""
+    """A2KayError → result starts with ``error:input:`` (a2effect kind=input)."""
     em, store = _emitter()
 
     class _BlockStub:
@@ -168,9 +168,9 @@ def test_validation_error_kind_propagates() -> None:
         def create(self, *, type_: str) -> Any:
             del type_
             msg = "block"
-            raise ValidationError(msg)
+            raise ValidationFailedError(msg)
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationFailedError):
         _BlockStub(em).create(type_="project")
     rows = store.query()
     assert rows[0].result.startswith("error:input:")

@@ -72,4 +72,22 @@ def entered(call: Call) -> Generator[Call]:
         _CURRENT.reset(token)
 
 
-__all__ = ["Call", "current_call", "entered"]
+#: Where a failed call leaves its trace id on the exception, so a boundary that renders the
+#: exception after the call has ended (the MCP error wrap) names the same trace the audit
+#: row and the server log do.
+_TRACE_ATTR = "a2kay_trace_id"
+
+
+def stamp_trace(exc: BaseException, call: Call) -> None:
+    """Record on ``exc`` the trace of the call it ended (the innermost stamp wins)."""
+    if getattr(exc, _TRACE_ATTR, None) is None:
+        setattr(exc, _TRACE_ATTR, call.trace_id)
+
+
+def trace_of(exc: BaseException) -> str:
+    """The trace id ``exc`` was stamped with, or a fresh one when no call saw it."""
+    stamped = getattr(exc, _TRACE_ATTR, None)
+    return stamped if isinstance(stamped, str) else str(uuid.uuid4())
+
+
+__all__ = ["Call", "current_call", "entered", "stamp_trace", "trace_of"]

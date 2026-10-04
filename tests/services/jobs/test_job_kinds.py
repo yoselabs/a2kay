@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import A2KayError
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.manifest import JobMeta, discover, missing_kinds
 from a2kay.services.jobs.runner import resolve_trusted_record
@@ -73,9 +73,10 @@ def test_running_a_job_whose_kind_is_missing_is_refused(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     _job(layout, "needs-note", kinds=["note"])
     TrustStore(layout.trust_path).grant(layout.vault_root, layout.jobs_dir)
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(A2KayError) as exc:
         resolve_trusted_record(layout, "needs-note", registered={"profile"})
-    assert exc.value.details == {"reason": "job_kinds_missing", "job": "needs-note", "missing": ["note"]}
+    assert exc.value.code == "job_invalid"
+    assert exc.value.details == {"check": "job_kinds_missing", "job": "needs-note", "missing": ["note"]}
 
 
 def test_validate_vault_reports_a_job_whose_kind_is_missing(tmp_path: Path) -> None:

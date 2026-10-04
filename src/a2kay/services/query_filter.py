@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from a2kay.core.meta_schema import VIRTUAL_TIME_FIELD
 from a2kay.core.time_interval import interval
-from a2kay.core.typed_errors import ValidationError
+from a2kay.core.typed_errors import BadOrderError, InvalidFilterError
 from a2kay.services.graph_store import Operator, Predicate, Sort, ValueKind
 from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS
 from a2kay.services.ontology_store import require_type
@@ -184,13 +184,13 @@ def compile_where(shape: QueryShape, where: Mapping[str, str] | None) -> list[Pr
     return predicates
 
 
-def _invalid_filter(type_: str | None, findings: Sequence[dict[str, Any]]) -> ValidationError:
+def _invalid_filter(type_: str | None, findings: Sequence[dict[str, Any]]) -> InvalidFilterError:
     first = findings[0]
     msg = f"{type_ or 'query'}: {first['reason']}"
-    return ValidationError(
+    return InvalidFilterError(
         msg,
         hint="fix the filter with the values in `details.findings[].allowed`; keys take an operator suffix (`date>=`, `status!=`)",
-        details={"reason": "invalid_filter", "type": type_, "findings": list(findings), "retryable": False},
+        details={"type": type_, "findings": list(findings)},
     )
 
 
@@ -208,10 +208,10 @@ def compile_order(shape: QueryShape, order: str | None) -> Sort:
             {*_ORDER_COLUMNS, *(n for n in shape.names() if (f := shape.field(n)) is not None and f.kind != "column" and not f.is_list)}
         )
         msg = f"cannot order by {name!r}"
-        raise ValidationError(
+        raise BadOrderError(
             msg,
             hint="order by `when`, `created`, `updated`, `id`, `title` or a scalar field of the kind; prefix `-` for newest first",
-            details={"reason": "bad_order", "order": order, "allowed": allowed, "retryable": False},
+            details={"order": order, "allowed": allowed},
         )
     return Sort(name, field.kind, descending)
 

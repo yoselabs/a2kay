@@ -18,6 +18,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from a2effect import codes
+
 from a2kay.core import typed_errors as te
 from a2kay.jobsdk.ctx import (
     GraphFacade,
@@ -74,58 +76,69 @@ def test_graph_facade_surface_frozen() -> None:
 
 # --- B. agent-facing error-envelope shape -----------------------------------
 
-# Every A2KayError subclass, frozen with its effect ``kind``. Skill self-correction
-# reads {kind, details} off the envelope, so a silent kind change is a surface break.
-_FROZEN_ERROR_KINDS = {
-    "A2KayError": "bug",
-    "AttachmentTooLargeError": "policy",
-    "CardinalityError": "policy",
-    "ConversionFailedError": "infra",
-    "FilePatternCollisionError": "policy",
-    "GitError": "infra",
-    "JobError": "infra",
-    "LLMError": "infra",
-    "LfsMissingError": "policy",
-    "NoAttachmentError": "input",
-    "NoProviderError": "input",
-    "NotAVaultError": "input",
-    "NotFoundError": "input",
-    "DerivedStoreDamagedError": "infra",
-    "OwnerConflictError": "infra",
-    "ReadVerbWroteError": "bug",
-    "SearchAssetMissingError": "infra",
-    "TrustRequiredError": "policy",
-    "UnknownTypeError": "input",
-    "ValidationError": "input",
-    "VaultLockedError": "policy",
-    "VersionConflictError": "policy",
+# Every concrete A2KayError, frozen with its catalogue ``code`` and effect ``kind``. An
+# agent branches on the code and the kind picks the exit code, so a silent change to
+# either is a surface break (envelope v2, error-catalogue D4).
+_FROZEN_ERROR_TABLE = {
+    "AmbiguousAttachmentError": ("ambiguous_attachment", "input"),
+    "AmbiguousRefError": ("ambiguous_ref", "input"),
+    "AttachmentBinaryAsTextError": ("attachment_binary_as_text", "input"),
+    "AttachmentNameCollisionError": ("attachment_name_collision", "input"),
+    "AttachmentTooLargeError": ("attachment_too_large", "policy"),
+    "BadOrderError": ("bad_order", "input"),
+    "CardinalityError": ("cardinality_exceeded", "policy"),
+    "ChildTypeNotPermittedError": ("child_type_not_permitted", "policy"),
+    "ConversionFailedError": ("conversion_failed", "infra"),
+    "CursorMismatchError": ("cursor_mismatch", "input"),
+    "DerivedStoreDamagedError": ("index_drift", "infra"),
+    "DoubleEscapedBodyError": ("double_escaped_body", "input"),
+    "DuplicateValueError": ("duplicate_value", "input"),
+    "EntityUnreadableError": ("entity_unreadable", "infra"),
+    "GitError": ("git_failed", "infra"),
+    "IdExistsError": ("id_exists", "input"),
+    "IdRequiredError": ("id_required", "input"),
+    "InternalError": ("internal_error", "bug"),
+    "InvalidArgumentError": ("invalid_argument", "input"),
+    "InvalidFilterError": ("invalid_filter", "input"),
+    "JobFailedError": ("job_failed", "infra"),
+    "JobInvalidError": ("job_invalid", "input"),
+    "LLMError": ("llm_failed", "infra"),
+    "LfsMissingError": ("lfs_missing", "policy"),
+    "LinkTargetKindError": ("link_target_kind", "input"),
+    "NoAttachmentError": ("no_attachment", "input"),
+    "NoProviderError": ("no_provider", "input"),
+    "NotAVaultError": ("not_a_vault", "input"),
+    "NotFoundError": ("not_found", "input"),
+    "OntologyInvalidError": ("ontology_invalid", "input"),
+    "OwnerConflictError": ("owner_conflict", "infra"),
+    "ReferencedRequiredError": ("referenced_required", "policy"),
+    "SearchAssetMissingError": ("search_asset_missing", "infra"),
+    "ServerOwnedKeyError": ("server_owned_key", "input"),
+    "TrustRequiredError": ("trust_required", "policy"),
+    "UnknownSectionError": ("unknown_section", "input"),
+    "UnknownTypeError": ("unknown_type", "input"),
+    "ValidationFailedError": ("validation_failed", "input"),
+    "VaultLockedError": ("vault_locked", "policy"),
+    "VersionConflictError": ("version_conflict", "policy"),
 }
 
-# The envelope keys the agent surface serializes. If a swap changes this set the
-# error contract has drifted.
-_FROZEN_ENVELOPE_KEYS = {
-    "type",
-    "kind",
-    "base_kind",
-    "retryable",
-    "hint",
-    "details",
-    "cause",
-    "envelope_version",
-}
+# The envelope keys the agent surface serializes (envelope v2). If a swap changes this
+# set the error contract has drifted.
+_FROZEN_ENVELOPE_KEYS = {"code", "message", "hint", "retryable", "details", "envelope_version"}
 
 
-def test_error_taxonomy_kinds_frozen() -> None:
-    live = {c.__name__: c.kind for c in vars(te).values() if isinstance(c, type) and issubclass(c, te.A2KayError)}
-    assert live == _FROZEN_ERROR_KINDS
+def test_error_catalogue_table_frozen() -> None:
+    live = {c.__name__: (code, c.kind) for code, c in codes(te.A2KayError).items()}
+    assert live == _FROZEN_ERROR_TABLE
 
 
 def test_error_envelope_shape_frozen() -> None:
-    env = te.UnknownTypeError("nope", details={"reason": "unknown_type", "type": "x", "registered": []}).to_envelope_dict()
+    env = te.UnknownTypeError("unknown_type: x", details={"type": "x", "registered": []}).to_envelope_dict()
     assert set(env.keys()) == _FROZEN_ENVELOPE_KEYS
-    assert env["type"] == "UnknownTypeError"
-    assert env["kind"] == "input"
-    assert env["details"]["reason"] == "unknown_type"
+    assert env["envelope_version"] == "2"
+    assert env["code"] == "unknown_type"
+    assert env["message"] == "unknown_type: x"
+    assert env["details"] == {"type": "x", "registered": []}
 
 
 # --- C. tool-call telemetry label -------------------------------------------
@@ -139,8 +152,8 @@ def test_result_label_ok_warn_error() -> None:
     assert _result_label(_Warn(), None) == "warn:_Warn"
     # error label carries both the effect kind and the concrete class → the audit
     # row stays greppable by kind AND by exact error.
-    err = te.ValidationError("bad")
-    assert _result_label(None, err) == "error:input:ValidationError"
+    err = te.ValidationFailedError("bad")
+    assert _result_label(None, err) == "error:input:ValidationFailedError"
 
 
 # --- D. serve_services set + ordering ----------------------------------------
