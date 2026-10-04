@@ -135,8 +135,10 @@ class EntityRouter(EntityHelpers, verb.Router):
             frontmatter=frontmatter_out(entity),
             body=entity.body,
             version=entity.meta.version if entity.meta is not None else "",
-            backlinks=[e.source_uri for e in self._graph.backlinks(uri)],
-            outgoing=[e.target_uri for e in self._graph.outgoing(uri) if e.target_uri],
+            # One entry per linked entity, in edge order: containment plus a body
+            # mention are two edges and one neighbour.
+            backlinks=list(dict.fromkeys(e.source_uri for e in self._graph.backlinks(uri))),
+            outgoing=list(dict.fromkeys(e.target_uri for e in self._graph.outgoing(uri) if e.target_uri)),
             meta=meta_envelope(entity),
         )
 
