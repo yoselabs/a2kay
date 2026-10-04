@@ -74,7 +74,7 @@ if TYPE_CHECKING:
 # the loopback ctx calls the canonical verb, not the Python method, and only
 # LISTED-on-api verbs are mounted on that spoke (no hidden-route mode yet). This keeps the
 # job transport working without re-exposing the verb to agents.
-_SPOKE: tuple[str, ...] = ("cli", "api")
+_SPOKE: tuple[verb.Surface, ...] = ("cli", "api")
 
 
 class EntityRouter(EntityHelpers, verb.Router):

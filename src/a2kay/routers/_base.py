@@ -20,7 +20,7 @@ timeouts are all absent because a2kay's runtime never reads them.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any, Literal, TypeVar, get_args
 
 # The attribute the decorators stamp on a verb; the sole seam `verb_derivation` reads. It is
 # defined in `core` so the call context can read a verb's kind too.
@@ -31,7 +31,11 @@ if TYPE_CHECKING:
 
     from a2kay.services.audit_middleware import AuditEmitter
 
-_SURFACES = ("mcp", "api", "cli")
+#: A surface a verb can mount on. A Literal so a type checker flags a typo at the call site;
+#: `_expose` refuses an unknown name at runtime for callers the checker does not see.
+Surface = Literal["mcp", "api", "cli"]
+
+_SURFACES: tuple[Surface, ...] = get_args(Surface)
 
 _F = TypeVar("_F", bound="Callable[..., Any]")
 
@@ -48,18 +52,26 @@ class VerbMarker:
 
     kind: str
     canonical_name_override: str | None
-    expose: tuple[str, ...]
+    expose: tuple[Surface, ...]
 
 
-def _expose(surfaces: tuple[str, ...] | None) -> tuple[str, ...]:
+def _expose(surfaces: tuple[Surface, ...] | None) -> tuple[Surface, ...]:
     """Mounted surfaces for a `surfaces=` argument.
 
     Omitted → mounted on all three; an explicit tuple → those names in canonical
     order. a2kay only ever *lists* surfaces (there is no unlisted-but-mounted
-    state), so this is the full mounted-surfaces set for every a2kay verb.
+    state), so this is the full mounted-surfaces set for every a2kay verb. An
+    unknown name or an empty tuple raises: either would mount the verb nowhere.
     """
     if surfaces is None:
         return _SURFACES
+    unknown = [s for s in surfaces if s not in _SURFACES]
+    if unknown:
+        msg = f"unknown verb surface(s) {', '.join(map(repr, unknown))}; allowed: {', '.join(map(repr, _SURFACES))}"
+        raise ValueError(msg)
+    if not surfaces:
+        msg = f"surfaces=() mounts the verb on no surface; list at least one of {', '.join(map(repr, _SURFACES))}"
+        raise ValueError(msg)
     listed = set(surfaces)
     return tuple(s for s in _SURFACES if s in listed)
 
@@ -69,7 +81,7 @@ def _stamp(fn: _F, marker: VerbMarker) -> _F:
     return fn
 
 
-def read(*, surfaces: tuple[str, ...] | None = None, canonical_name_override: str | None = None) -> Callable[[_F], _F]:
+def read(*, surfaces: tuple[Surface, ...] | None = None, canonical_name_override: str | None = None) -> Callable[[_F], _F]:
     """Mark a read verb. `surfaces` restricts where it mounts (default: everywhere)."""
 
     def deco(fn: _F) -> _F:
@@ -78,7 +90,7 @@ def read(*, surfaces: tuple[str, ...] | None = None, canonical_name_override: st
     return deco
 
 
-def write(*, surfaces: tuple[str, ...] | None = None, canonical_name_override: str | None = None) -> Callable[[_F], _F]:
+def write(*, surfaces: tuple[Surface, ...] | None = None, canonical_name_override: str | None = None) -> Callable[[_F], _F]:
     """Mark a write verb. `surfaces` restricts where it mounts (default: everywhere)."""
 
     def deco(fn: _F) -> _F:
@@ -87,7 +99,7 @@ def write(*, surfaces: tuple[str, ...] | None = None, canonical_name_override: s
     return deco
 
 
-def list_(*_fields: str, surfaces: tuple[str, ...] | None = None, canonical_name_override: str | None = None) -> Callable[[_F], _F]:
+def list_(*_fields: str, surfaces: tuple[Surface, ...] | None = None, canonical_name_override: str | None = None) -> Callable[[_F], _F]:
     """Mark a list verb.
 
     The positional `_fields` are legacy list-view column names for field

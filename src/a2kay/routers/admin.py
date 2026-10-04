@@ -75,7 +75,7 @@ _KERNEL = entity_ref("profile", "me")
 
 # Operator verbs: CLI-only. `surfaces=("cli",)` is the operator surface — off the
 # MCP (claude.ai agent) surface AND off the HTTP API.
-_CLI: tuple[str, ...] = ("cli",)
+_CLI: tuple[verb.Surface, ...] = ("cli",)
 
 log = logging.getLogger(__name__)
 

@@ -50,13 +50,13 @@ _SUGGEST_CUTOFF = 60.0  # 0..100 RapidFuzz score
 
 # CLI-only operator surface (lean-mcp-surface): `query` is the MCP read-path that
 # folds these; they stay available to operators but leave the agent MCP surface.
-_CLI: tuple[str, ...] = ("cli",)
+_CLI: tuple[verb.Surface, ...] = ("cli",)
 
 # CLI + internal-spoke surface: off the agent MCP surface (the freeze pins MCP only),
 # but kept on the HTTP ``api`` surface so in-process loopback jobs (ADR-0029) can
 # invoke these graph reads over the internal spoke (only LISTED-on-api verbs are
 # mounted there — no hidden-route mode yet).
-_SPOKE: tuple[str, ...] = ("cli", "api")
+_SPOKE: tuple[verb.Surface, ...] = ("cli", "api")
 
 
 class GraphRouter(verb.Router):

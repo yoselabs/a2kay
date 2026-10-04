@@ -79,7 +79,7 @@ def _describe(schema: EntityType) -> TypeDescription:
 # Ontology CRUD is CLI-only on the MCP surface (lean-mcp-surface D-4): `intro`
 # exposes the ontology to agents; register/update-type redesign is deferred. The
 # methods + behavior stay for operators.
-_CLI: tuple[str, ...] = ("cli",)
+_CLI: tuple[verb.Surface, ...] = ("cli",)
 
 
 class OntologyRouter(verb.Router):
