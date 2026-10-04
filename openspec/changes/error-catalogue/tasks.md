@@ -3,6 +3,7 @@
 - [ ] 0.1 Before archive: rebase the MODIFIED 'Create entity resolves file pattern from schema' (entity-crud) onto the text archived by entity-is-fields-and-meta (the delta already carries its substance, with `id_required`/`id_exists` as codes) — verify `openspec validate error-catalogue --strict`
 - [ ] 0.2 Before archive: rebase the MODIFIED 'A link points at a kind its field accepts' (validation-service) onto the text archived by links-as-values (the delta already carries anchors, name judging and `ambiguous_ref`; the finding stays `link_target`, the code is `link_target_kind`) — verify `openspec validate error-catalogue --strict`
 - [ ] 0.3 Confirm the codes raised as `details.reason` by earlier changes — `server_owned_key`, `id_required` (entity-is-fields-and-meta), `attachment_name_collision`, `attachment_binary_as_text`, `lfs_missing` (attachments-behind-a-blob-store), `ambiguous_ref` (links-as-values) — each map per the design's mapping table
+- [ ] 0.4 Confirm the reasons main raises today map per the design's mapping table (re-aligned at bc1e6b4): `invalid_filter`, `bad_order`, `cursor_mismatch`, `bad_cursor`, `unknown_section`, `duplicate_value`, `parent_required`, `merge_conflict`, `index_drift` — verify `rg '"reason":' src/` lists no reason missing from the table
 
 ## 1. Shelf: a2effect 0.2.0 (tests first, in the shelf clone)
 
@@ -12,14 +13,14 @@
 
 ## 2. a2kay tests first
 
-- [ ] 2.1 Catalogue test (`tests/test_error_catalogue.py`): every `A2KayError` subclass has a code, all codes are in the design's catalogue list (a literal in the test), no duplicates, the consumer subset matches D-C2 (with `title_required` named `id_required`) plus `invalid_argument`, `internal_error`, `server_owned_key` and `attachment_name_collision`
-- [ ] 2.2 MCP catalogue test (`tests/mcp/test_every_error_is_catalogued.py`): drive every MCP tool into each failure path it has (unknown type, missing id, id collision, bad format, bad cursor, stale `if_version`, unparseable file, blocked validation, forced untyped exception) over an in-process FastMCP client; assert each result is `is_error`, carries an envelope v2, and its `code` is in the catalogue
+- [ ] 2.1 Catalogue test (`tests/test_error_catalogue.py`): every `A2KayError` subclass has a code, all codes are in the design's catalogue list (a literal in the test), no duplicates, the consumer subset matches D-C2 (with `title_required` named `id_required`) plus `invalid_argument`, `internal_error`, `server_owned_key`, `attachment_name_collision`, `invalid_filter`, `bad_order`, `cursor_mismatch`, `unknown_section`, `duplicate_value` and `vault_locked`
+- [ ] 2.2 MCP catalogue test (`tests/mcp/test_every_error_is_catalogued.py`): drive every MCP tool into each failure path it has (unknown type, missing id, id collision, bad format, bad cursor, another query's cursor, unknown `where` field, bad order, unknown section, stale `version`, unparseable file, blocked validation, forced untyped exception) over an in-process FastMCP client; assert each result is `is_error`, carries an envelope v2, and its `code` is in the catalogue
 - [ ] 2.3 Replace the v1 snapshots in `tests/test_preservation_surfaces.py` and `tests/test_fastmcp_server.py` with v2 key sets and a frozen `{class: (code, kind)}` table
-- [ ] 2.4 Version-conflict tests (file store, memory store; update, delete, move): `details` = `{expected, actual, current}`, `current.version == actual`, canonical file unchanged, no new file anywhere under the vault; retry with `current.version` succeeds
+- [ ] 2.4 Version-conflict tests (file store, memory store; update, delete, move — update already returns `current` on main, delete and move do not): `details` = `{expected, actual, current}`, `current.version == actual`, canonical file unchanged, no new file anywhere under the vault; retry with `current.version` succeeds
 - [ ] 2.5 `entity_unreadable` tests: read and update of a file with an unclosed fence, a non-mapping frontmatter and conflict markers each fail with `entity_unreadable{ref, cause}`; file bytes unchanged
 - [ ] 2.6 Validation tests: two blocking findings return `validation_failed` with both; only `link_target` findings return `link_target_kind` with its details
-- [ ] 2.7 Spoke test: a job reading a missing entity over the spoke catches `NotFoundError`; a stale `if_version` update raises `VersionConflictError` carrying `current`; an unknown code raises `JobSpokeError` with the envelope
-- [ ] 2.8 Scenario tests for the modified requirements in `self-correcting-errors`, `entity-crud`, `validation-service` (`invalid_argument` with `allowed` for `format` and `where`; `id_required`; `server_owned_key`; `attachment_name_collision`; `child_type_not_permitted` with `permitted`; `cardinality_exceeded` with `scope`). Verify: 2.1–2.8 fail before section 3
+- [ ] 2.7 Spoke test: a job reading a missing entity over the spoke catches `NotFoundError`; a stale `version` update raises `VersionConflictError` carrying `current`; an unknown code raises `JobSpokeError` with the envelope
+- [ ] 2.8 Scenario tests for the modified requirements in `self-correcting-errors`, `entity-crud`, `validation-service` (`invalid_argument` with `allowed` for `format`; `invalid_filter` findings for `where`; `bad_order`; `unknown_section` with `allowed`; `id_required`; `server_owned_key`; `attachment_name_collision`; `child_type_not_permitted` with `permitted`; `cardinality_exceeded` with `scope`). Verify: 2.1–2.8 fail before section 3
 
 ## 3. Error classes and raise sites
 

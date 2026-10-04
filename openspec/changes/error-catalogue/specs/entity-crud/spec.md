@@ -78,29 +78,29 @@ The system SHALL, on `entity.read(type, id)`, return the entity's frontmatter (i
 
 ### Requirement: Update preserves untouched fields
 
-The system SHALL, on `entity.update(type, id, frontmatter?, body?, if_version?, force?)`, merge supplied frontmatter into existing frontmatter (keys not in the call are preserved), replace the body only if `body` is supplied, and emit an audit log entry. Updates run through ValidationService and may produce warnings without blocking. When `if_version` is supplied it is enforced per the optimistic-concurrency capability (a stale token returns `version_conflict` carrying the current entity; `force` bypasses); the response includes the new post-write `version`. An existing file that cannot be parsed SHALL fail the update with `entity_unreadable` and SHALL NOT be overwritten.
+The system SHALL, on `entity.update(type, id, version, frontmatter?, body?, force?)`, merge supplied frontmatter into existing frontmatter (keys not in the call are preserved; inline-item lists merge by key), replace the body only if `body` is supplied, and emit an audit log entry. Updates run through ValidationService and may produce warnings without blocking. `version` is enforced per the optimistic-concurrency capability (a stale token returns `version_conflict` carrying the current entity; `force` bypasses); the response includes the new post-write `version`. An existing file that cannot be parsed SHALL fail the update with `entity_unreadable` and SHALL NOT be overwritten.
 
 #### Scenario: Partial frontmatter update preserves other keys
 
 - **GIVEN** entity has frontmatter `{title: "X", status: "open", owner: "Robin"}`
-- **WHEN** `entity.update(type="project", id="136", frontmatter={"status": "closed"})` is called
+- **WHEN** `entity.update(type="project", id="136", version=…, frontmatter={"status": "closed"})` is called
 - **THEN** the file's frontmatter becomes `{title: "X", status: "closed", owner: "Robin"}`
 
 #### Scenario: Update of an unparseable entity leaves the file alone
 
 - **GIVEN** the file of `(type="project", id="136")` holds frontmatter that is not a YAML mapping
-- **WHEN** `entity.update(type="project", id="136", frontmatter={"status": "closed"})` is called
+- **WHEN** `entity.update(type="project", id="136", version=…, frontmatter={"status": "closed"})` is called
 - **THEN** the call fails with code `entity_unreadable`
 - **AND** the file's bytes are unchanged
 
 ### Requirement: Delete refuses if required-relation incoming
 
-The system SHALL, on `entity.delete(type, id, if_version?, force?)`, check whether other entities reference this entity via `required_relations`. If any do, the call fails with code `referenced_required`, `details.referrers` listing them, unless the caller passes `force=true`, which proceeds with deletion and surfaces all dangling references as warnings on next `graph.validate_vault`. When `if_version` is supplied it is enforced per the optimistic-concurrency capability before deletion.
+The system SHALL, on `entity.delete(type, id, version?, force?)`, check whether the entity still contains children — entities that link to it and whose kind is listed in its kind's `children:`. If any do, the call fails with code `referenced_required`, `details.referrers` listing them, unless the caller passes `force=true`, which proceeds with deletion and surfaces all dangling references as warnings on next `graph.validate_vault`. When `version` is supplied it is enforced per the optimistic-concurrency capability before deletion.
 
 #### Scenario: Delete blocked by required relation
 
 - **GIVEN** a project P136 exists
-- **AND** an ADR has frontmatter `project: P136` (required relation per ADR schema)
+- **AND** an ADR has frontmatter `project: P136` and is a child of P136 (its kind is listed in the project's `children:`)
 - **WHEN** `entity.delete(type="project", id="P136")` is called without `force`
 - **THEN** the call fails with code `referenced_required`, `details.referrers` listing the ADR
 

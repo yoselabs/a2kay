@@ -19,12 +19,15 @@ vault that nobody reads and the agent cannot see, instead of handing back what w
 - The envelope and the `code` rule are promoted to the `a2effect` shelf package (new tag),
   not wrapped inside a2kay.
 - One catalogue: every code, when it fires, its `details` fields, and whether it is
-  retryable. The consumer subset is the one fixed in the owner's decision (16 codes); the
-  operator-only codes cover CLI, ontology and job verbs.
+  retryable. The consumer subset is the one fixed in the owner's decision (16 codes), plus
+  the refusals main already returns as reasons (`invalid_filter`, `bad_order`,
+  `cursor_mismatch`, `unknown_section`, `duplicate_value`, `vault_locked`), each keeping its
+  word as its code; the operator-only codes cover CLI, ontology and job verbs.
 - **BREAKING** `details.reason` is removed everywhere. Each of today's reason strings maps to
   a catalogue code.
 - **BREAKING** A version conflict returns the current entity and its version in
-  `details.current`. No `.conflict.*.md` sibling file is written, ever.
+  `details.current` on `delete` and `move` too (main does it for `update` already). No
+  `.conflict.*.md` sibling file is written, ever.
 - Any failure to parse an entity file (frontmatter, YAML, fence) surfaces as
   `entity_unreadable{ref, cause}`, never an untyped error.
 - An untyped exception reaching the MCP boundary becomes `internal_error` with a trace id,

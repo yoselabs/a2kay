@@ -22,6 +22,23 @@ See proposal.md for motivation. State at commit 7add8c4:
   `profile/me`.
 - No bundled job passes `if_version`, so no job depends on conflict files today.
 
+Re-aligned at bc1e6b4 (2026-10-04). Since 7add8c4, main has moved in three ways this change
+must follow rather than re-specify:
+
+- `update-merges-items`: `entity.update` requires `version` (renamed from `if_version`); a
+  stale one raises `VersionConflictError` with `details.current` in the read shape, and no
+  conflict file is written for an update. `delete`/`move` take an optional `version` and
+  answer `{expected, actual}` without `current`.
+- `typed-index-and-order`: `graph.query` refuses a bad filter as one `ValidationError`
+  with `reason="invalid_filter"` and `details.findings` (checks `undeclared_field`,
+  `invalid_value`, `bad_operator`, `type_coerce`, `not_filterable`), a bad order as
+  `bad_order`, another query's cursor as `cursor_mismatch` and a foreign one as `bad_cursor`.
+- `read-size-and-defaults`: `entity.read` refuses an unknown section as `unknown_section`.
+
+Main also raises `duplicate_value` (a `unique` field), `parent_required` (a kind placed under a
+parent, created without one), `merge_conflict` (`VaultLockedError`) and `index_drift`
+(`DerivedStoreDamagedError`), none of which the first catalogue mapped.
+
 ## Goals / Non-Goals
 
 **Goals:**
@@ -90,9 +107,9 @@ Consumer codes (an agent can receive them from an entity verb). `ref` is `type/i
 |---|---|---|---|---|
 | `not_found` | registered type, no such entity; a parent or link target that must exist does not | `ref` | no | input |
 | `unknown_type` | type not registered | `type`, `registered[]` | no | input |
-| `ambiguous_ref` | a name resolves to several entities (link, parent, migration source) | `field?` (the link field, when a link), `text`, `candidates[{ref, title}]` | no | input |
+| `ambiguous_ref` | a name resolves to several entities (link, parent, an addressing argument, migration source) | `field?` (the link field, when a link), `argument?` (the parameter, when an addressing argument), `text`, `candidates[{ref, title}]` | no | input |
 | `link_target_kind` | every blocking finding is `link_target` | `field`, `ref`, `actual_kind`, `accepted_kinds[]` | no | input |
-| `version_conflict` | `if_version` does not match | `expected`, `actual`, `current` (the entity as `read` returns it, with `version`) | yes | policy |
+| `version_conflict` | the `version` a write carries does not match | `expected`, `actual`, `current` (the entity as `read` returns it, with `version`) | yes | policy |
 | `id_exists` | create with an id already taken | `ref` | no | input |
 | `child_type_not_permitted` | child kind not in the parent's composition | `parent_type`, `child_type`, `permitted[]` | no | policy |
 | `cardinality_exceeded` | per-instance or per-parent limit reached | `type`, `scope` (`per_instance`/`per_parent`), `limit`, `parent_type?` | no | policy |
@@ -108,12 +125,28 @@ Consumer codes (an agent can receive them from an entity verb). `ref` is `type/i
 | `attachment_too_large` | bytes over a limit, on ingest or on the wire | `size`, `limit`, `boundary` (`ingest`/`wire`), `uri?` | no | policy |
 | `no_attachment` | entity has no attachment to return | `ref` | no | input |
 | `ambiguous_attachment` | several attachments, no name given | `ref`, `names[]` | no | input |
+| `invalid_filter` | a query filter the ontology rules out | `type?`, `findings[{check, field, reason, value?, allowed?}]` | no | input |
+| `bad_order` | a query `order` names no sortable field | `order`, `allowed[]` | no | input |
+| `cursor_mismatch` | a cursor replayed against another query | — | no | input |
+| `unknown_section` | a read names a section id the body does not have | `section`, `allowed[]` (up to 20 ids) | no | input |
+| `duplicate_value` | a `unique` field's value is held by another entity of the kind | `field`, `existing` (ref) | no | input |
+| `vault_locked` | a merge of the remote conflicted; writes wait for a person | `files[]` | no | policy |
 | `invalid_argument` | a parameter's value is outside its valid set or malformed | `argument`, `allowed[]?`, `value?` | no | input |
 | `internal_error` | an untyped exception, or a typed invariant break | `trace_id` | no | bug |
 
 `invalid_argument` and `internal_error` are not in the owner's initial list (D-C2). They are
-needed: the self-correcting-errors spec requires wrong-format and wrong-filter errors to carry
-their valid set, and the MCP boundary needs a code for untyped failures.
+needed: the self-correcting-errors spec requires wrong-format errors to carry their valid set,
+and the MCP boundary needs a code for untyped failures.
+
+`invalid_filter`, `bad_order`, `cursor_mismatch`, `unknown_section`, `duplicate_value` and
+`vault_locked` are what main returns today as `details.reason` (re-aligned at bc1e6b4); each
+keeps its name as its code, so an agent that learned the reason reads the same word.
+`invalid_filter` stays one code with findings rather than one code per problem: a bad filter
+usually has several, and the agent fixes them in one go. `bad_operator`, like
+`undeclared_field` and `not_filterable`, is a finding's `check` inside `invalid_filter`, not
+a code. `cursor_mismatch` is not retryable: the same call fails again; the hint says to start
+from the first page. No `busy` code: nothing on main waits for or refuses on a held lock, and
+`mcp-wire-v2`'s create dedupe answers a retried create.
 
 Five codes come from changes that archive before this one and raise them as today's
 `details.reason`: `server_owned_key` and `id_required` (`entity-is-fields-and-meta`),
@@ -139,6 +172,7 @@ verbs):
 | `search_asset_missing` | bundled embedding model or fts extension absent | `asset` | no | infra |
 | `git_failed` | a git command failed | `command` | yes | infra |
 | `owner_conflict` | another process owns the vault | `vault` | no | infra |
+| `index_drift` | a derived store's indexes lost rows; it is rebuilt on the next start | `store` | no | infra |
 
 `SyncConflictError` and `SyncValidationError` are deleted by `server-owned-history` (D-H13),
 which archives first; they get no code.
@@ -171,8 +205,15 @@ Mapping from today's `details.reason` strings (and reason-less raise sites):
 | `attachment_too_large` | `attachment_too_large` | `boundary=ingest` |
 | `attachment_too_large_for_wire` | `attachment_too_large` | `boundary=wire` |
 | `invalid_format` | `invalid_argument` | `argument=format`, `allowed` |
-| spec reason `unknown_filter_field` | `invalid_argument` | `argument=where`, `allowed` |
+| `invalid_filter` (`services/query_filter.py`) | `invalid_filter` | `findings` as main; replaces the old spec reason `unknown_filter_field` |
+| `bad_order` | `bad_order` | `order`, `allowed` |
+| `cursor_mismatch` | `cursor_mismatch` | |
 | `bad_cursor` | `invalid_argument` | `argument=cursor` |
+| `unknown_section` | `unknown_section` | `allowed` replaces `hint` in details; the hint text stays the envelope's `hint` |
+| `duplicate_value` | `duplicate_value` | `field`, `existing` |
+| `parent_required` | `invalid_argument` | `argument=parent` |
+| `merge_conflict` (`VaultLockedError`) | `vault_locked` | `files` |
+| `index_drift` (`DerivedStoreDamagedError`) | `index_drift` | `store` |
 | `bad_since` | `invalid_argument` | `argument=since` |
 | `invalid_resource_uri` | `invalid_argument` | `argument=uri` |
 | `invalid_attachment_name` | `invalid_argument` | `argument=name` |
@@ -198,6 +239,9 @@ Mapping from today's `details.reason` strings (and reason-less raise sites):
 operator reads them; no agent branches on them.
 
 ### D5 — A version conflict hands back the current entity; no conflict file
+
+Main already does this for `update` (`update-merges-items`); what is left is the code, the
+same `current` on `delete` and `move`, and deleting the dead conflict-file helper.
 
 `write_with_precondition` and `check_precondition` raise `VersionConflictError` with
 `current` = the entity built from the file as it is now, in the read model, including its

@@ -15,7 +15,8 @@ The consumer catalogue (codes an agent can receive from an entity verb) is: `not
 `validation_failed`, `entity_unreadable`, `double_escaped_body`, `id_required`,
 `server_owned_key`, `attachment_too_large`, `attachment_name_collision`,
 `attachment_binary_as_text`, `lfs_missing`, `no_attachment`,
-`ambiguous_attachment`, `invalid_argument` and `internal_error`. Operator verbs (CLI, ontology, jobs) MAY raise further catalogue codes.
+`ambiguous_attachment`, `invalid_filter`, `bad_order`, `cursor_mismatch`,
+`unknown_section`, `duplicate_value`, `vault_locked`, `invalid_argument` and `internal_error`. Operator verbs (CLI, ontology, jobs) MAY raise further catalogue codes.
 
 #### Scenario: An id collision is told by its code
 
@@ -99,7 +100,7 @@ way an in-process caller does.
 
 ### Requirement: wrong-input errors carry their valid set
 
-When a verb rejects an input because it names something outside a known set, the raised typed error SHALL carry that valid set in `details` so the agent can correct without a second exploratory round-trip. Specifically: an unknown entity type SHALL carry the sorted list of registered types; an unknown query filter field SHALL carry the sorted list of allowed fields; an unknown attachment format (`entity.download` until `mcp-wire-v2` merges it into `attachment`) SHALL carry the list of allowed formats. Each such error SHALL carry its catalogue `code`: `unknown_type` for a type, `invalid_argument` with `details.argument` naming the parameter for the others.
+When a verb rejects an input because it names something outside a known set, the raised typed error SHALL carry that valid set in `details` so the agent can correct without a second exploratory round-trip. Each such error SHALL carry its catalogue `code`. Specifically: an unknown entity type SHALL fail `unknown_type` with the sorted list of registered types; a query filter the ontology rules out SHALL fail `invalid_filter` with one finding per problem, each carrying the valid set (`allowed`) where one exists — for an unknown field, the sorted filterable fields; an unknown query order SHALL fail `bad_order` with the sortable names; an unknown read section SHALL fail `unknown_section` with valid section ids; an unknown attachment format (`entity.download` until `mcp-wire-v2` merges it into `attachment`) SHALL fail `invalid_argument` with `details.argument == "format"` and the allowed formats.
 
 #### Scenario: unknown type lists the registered types
 
@@ -109,7 +110,14 @@ When a verb rejects an input because it names something outside a known set, the
 #### Scenario: unknown filter field lists the allowed fields
 
 - **WHEN** `graph.query` is called with a `where` key outside the allowed set
-- **THEN** it fails with `code == "invalid_argument"`, `details.argument == "where"` and `details.allowed` listing the permitted fields
+- **THEN** it fails with `code == "invalid_filter"` and a finding with `check` `undeclared_field` whose `allowed` lists the permitted fields
+- **AND** `details` carries no `reason` key
+
+#### Scenario: an unknown order or section is told by its code
+
+- **WHEN** `graph.query` is called with `order="-priority"`, or `entity.read` with a `section` the body lacks
+- **THEN** the first fails with `code == "bad_order"` and `details.allowed` including `when`
+- **AND** the second fails with `code == "unknown_section"` and `details.allowed` listing section ids
 
 #### Scenario: unknown download format lists the allowed formats
 
