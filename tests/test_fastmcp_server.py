@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from typing import TYPE_CHECKING, Any
 
 from fastmcp import Client, FastMCP
@@ -64,6 +65,27 @@ def test_mcp_surface_is_exactly_the_frozen_twelve(tmp_path: Path) -> None:
 
     names = asyncio.run(_names())
     assert names == _FROZEN_MCP_TOOLS, f"surface drift: {names ^ _FROZEN_MCP_TOOLS}"
+
+
+def _descriptions(tmp_path: Path) -> dict[str, str]:
+    server = _server(tmp_path)
+
+    async def _list() -> dict[str, str]:
+        async with Client(server) as client:
+            return {t.name: t.description or "" for t in await client.list_tools()}
+
+    return asyncio.run(_list())
+
+
+def test_tool_descriptions_name_only_tools_an_agent_can_call(tmp_path: Path) -> None:
+    """A description pointing at ``graph.backlinks`` sends an agent after a tool it does not have.
+
+    MCP names are ``{router}_{leaf}``; the dotted spelling is the audit/CLI name, and
+    several dotted verbs (``ontology.describe``) are not on MCP at all.
+    """
+    dotted = re.compile(r"\b(?:admin|entity|graph|meta|ontology|search)\.[a-z_]+\b")
+    found = {name: dotted.findall(text) for name, text in _descriptions(tmp_path).items()}
+    assert {name: refs for name, refs in found.items() if refs} == {}
 
 
 # Every canonical verb a loopback job's ``ctx`` reaches over the spoke — the

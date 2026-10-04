@@ -207,10 +207,9 @@ class GraphRouter(verb.Router):
     ) -> Page[EntitySummary]:
         """Structured read over the graph — the MCP read-path (lean-mcp-surface D-1).
 
-        Folds the operator read verbs into one safe, parameterized filter: ``type``
-        (as ``list_``), ``parent`` (children, as ``contains``), ``backlinks_of``
-        (edge sources, as ``backlinks``), and ``outgoing_of`` (edge targets, as
-        ``contained_in``/``outgoing``). ``where`` filters on any field: a structural
+        One safe, parameterized filter: ``type``, ``parent`` (children),
+        ``backlinks_of`` (edge sources), and ``outgoing_of`` (edge targets).
+        ``where`` filters on any field: a structural
         key (``type``/``id``/``title``/``path``/``projection_status``) filters on its
         node column, any other key filters generically via ``node_prop``
         (generic-node-properties); an unknown key simply matches nothing. Entity refs
