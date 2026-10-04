@@ -368,6 +368,24 @@ class GraphStore:
         ).fetchall()
         return [_row_to_node(r) for r in rows]
 
+    def nodes_named(self, text: str) -> list[Node]:
+        """The nodes that answer to ``text`` as a name, ignoring case: ref, id, title, alias.
+
+        The search name tier. Link resolution stays literal (``resolve``); this is a read
+        an agent types, and ``r189`` should find ``R189``. A node whose ``type/id`` is the
+        text comes first, then by title.
+        """
+        key = resolution_key(text)
+        if not key:
+            return []
+        rows = self._conn.execute(
+            f"SELECT {_NODE_COLUMNS} FROM node WHERE uri IN (SELECT node_uri FROM node_key WHERE lower(key) = lower(?))",  # noqa: S608 — a fixed column list, the text binds
+            [key],
+        ).fetchall()
+        nodes = [_row_to_node(r) for r in rows]
+        lowered = key.lower()
+        return sorted(nodes, key=lambda n: (f"{n.type}/{n.id}".lower() != lowered, (n.title or "").lower(), n.uri))
+
     def nodes_at_paths(self, rels: Sequence[str]) -> list[Node]:
         """The nodes whose ``path`` is one of ``rels`` (vault-relative), in no order.
 
@@ -816,6 +834,7 @@ class GraphReads(Protocol):
     def get_node(self, uri: str) -> Node | None: ...
     def all_nodes(self) -> list[Node]: ...
     def nodes_at_paths(self, rels: Sequence[str]) -> list[Node]: ...
+    def nodes_named(self, text: str) -> list[Node]: ...
     def query_nodes(
         self,
         *,

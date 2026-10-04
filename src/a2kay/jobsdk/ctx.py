@@ -33,6 +33,7 @@ from a2kay.wire.models import (
     MoveResult,
     SearchHit,
     SearchMode,
+    SearchPage,
     WriteResult,
 )
 
@@ -189,7 +190,7 @@ _RESPONSE_MODELS: dict[str, Any] = {
     "entity_delete": DeleteResult,
     "entity_move": MoveResult,
     "graph_edges": Page[EdgeRow],
-    "search": Page[SearchHit],
+    "search": SearchPage,
 }
 
 

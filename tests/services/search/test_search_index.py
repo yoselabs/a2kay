@@ -76,7 +76,7 @@ def test_build_then_search_returns_canonical_top_hit(tmp_path: Path) -> None:
     assert store.is_built() is True
     assert store.embed_pending() == stats.chunks
 
-    hits = search(store, "token bucket burst traffic rate limiting", limit=5)
+    hits = search(store, "token bucket burst traffic rate limiting", limit=5).hits
     assert hits, "expected at least one hit"
     top = hits[0]
     assert top.file.endswith("README.md")
@@ -105,7 +105,7 @@ def test_index_round_trips_across_reopen(tmp_path: Path) -> None:
     reopened = SearchStore.open(path)
     assert reopened.is_built() is True
     assert reopened.pending(1) == []
-    hits = search(reopened, "rate limiter token bucket", limit=3)
+    hits = search(reopened, "rate limiter token bucket", limit=3).hits
     assert any(h.file.endswith("README.md") for h in hits)
     reopened.close()
 
@@ -124,7 +124,7 @@ def test_update_file_makes_new_content_searchable_without_touching_others(tmp_pa
     )
     store.update_file(v, "Projects/7-rate-limiter/README.md", _schemas())
 
-    hits = search(store, "zorptastic leaky bucket", limit=3)
+    hits = search(store, "zorptastic leaky bucket", limit=3).hits
     assert any(h.file.endswith("README.md") for h in hits)
     # unrelated file untouched
     note_chunks_after = _count(store, "SELECT count(*) FROM search_chunks WHERE file='note.md'")
@@ -150,7 +150,7 @@ def test_remove_file_drops_only_that_file(tmp_path: Path) -> None:
     store.remove_file("note.md")
     assert store.lex("HNSW", 10) == []  # note.md's content is gone
     # the project file still searchable (HNSW still queryable after the delete)
-    hits = search(store, "token bucket rate limiter", limit=3)
+    hits = search(store, "token bucket rate limiter", limit=3).hits
     assert any(h.file.endswith("README.md") for h in hits)
     store.close()
 
@@ -236,7 +236,7 @@ def test_body_chunks_are_unaffected_by_frontmatter_chunks(tmp_path: Path) -> Non
     v = _vault(tmp_path)
     store = SearchStore.open(tmp_path / "search.duckdb")
     store.build(v, _schemas())
-    hits = search(store, "token bucket burst traffic rate limiting", limit=5)
+    hits = search(store, "token bucket burst traffic rate limiting", limit=5).hits
     assert hits
     assert hits[0].file.endswith("README.md")
     store.close()

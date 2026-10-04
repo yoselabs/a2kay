@@ -37,6 +37,7 @@ from a2kay.core import cursor as cursor_codec
 from a2kay.core.off_loop import to_thread_joined
 from a2kay.core.typed_errors import ValidationError
 from a2kay.core.uri import parse_anchor
+from a2kay.services.asks import ASK_KIND
 from a2kay.wire.models import EdgeRow, EntitySummary
 
 if TYPE_CHECKING:
@@ -46,10 +47,12 @@ if TYPE_CHECKING:
     from a2kay.services.graph_store import GraphReads, Node
     from a2kay.services.indexes import IndexSet
     from a2kay.services.search.index import SearchStore
-    from a2kay.services.search.query import Hit
+    from a2kay.services.search.query import Hit, Results
     from a2kay.wire.models import SearchMode
 
 _SUGGEST_LIMIT = 3
+#: Kinds search never returns (an ask is a question waiting for the owner).
+_UNSEARCHED = frozenset({ASK_KIND})
 _SUGGEST_CUTOFF = 60.0  # 0..100 RapidFuzz score
 
 
@@ -187,8 +190,8 @@ class Retrieval:
         kinds: Collection[str] | None = None,
         mode: SearchMode = "hybrid",
         query_vector: list[float] | None = None,
-    ) -> list[Hit]:
-        """Hybrid keyword + semantic hits over an index :meth:`ensure_search` has built.
+    ) -> Results:
+        """Name, text and related hits, one per entity, over an index :meth:`ensure_search` built.
 
         The build decision is ``IndexSet``'s, reached through :meth:`ensure_search`. It used
         to be the search verb's — a third place that knew how to build an index, beside
@@ -196,13 +199,27 @@ class Retrieval:
         outside the write guard, is the defect that method exists to remove. Only the
         search index is ensured there; re-deriving the graph from a read verb was a second
         O(vault) cost on every cold start.
+
+        The name tier lives here because it reads the graph's ``node_key``; the search
+        store holds only text.
         """
         from a2kay.services.search import search as run_search  # noqa: PLC0415 — pulls the embedding stack; not every Retrieval wants it
 
         if self._search is None:
             msg = "search is not configured for this instance"
             raise RuntimeError(msg)
-        return run_search(self._search, query, limit, kinds=kinds, mode=mode, query_vector=query_vector)
+        named = self._named(query, kinds) if mode == "hybrid" else []
+        return run_search(self._search, query, limit, kinds=kinds, mode=mode, named=named, query_vector=query_vector)
+
+    def _named(self, query: str, kinds: Collection[str] | None) -> list[Hit]:
+        from a2kay.services.search.query import Hit  # noqa: PLC0415 — see `search`
+
+        nodes = self._graph.nodes_named(query.strip())
+        return [
+            Hit(node_uri=n.uri, type=n.type, file=n.path or "", line=1, snippet=n.title or n.id, score=1.0, match="name")
+            for n in nodes
+            if n.path and n.type not in _UNSEARCHED and (not kinds or n.type in kinds)
+        ]
 
 
 def _edge_key(cursor: str | None) -> tuple[str, str] | None:
