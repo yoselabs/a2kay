@@ -55,7 +55,7 @@ The `{n}` placeholder SHALL NOT be filled with the id. It is the entity's positi
 
 ### Requirement: Read returns frontmatter, body, and resolved relations
 
-The system SHALL, on `entity.read(type, id)`, return the entity's frontmatter, body, file path, resolved relations (incoming and outgoing edges from the graph index), and a `version` content-hash token (per the optimistic-concurrency capability) usable as an `if_version` precondition on subsequent writes. Missing entities return a typed `not_found` error.
+The system SHALL, on `entity.read(type, id)`, return the entity's frontmatter, body, file path, resolved relations (the entities linking to it and the entities it links to, from the graph index, each listed once in edge order however many edges join the pair), and a `version` content-hash token (per the optimistic-concurrency capability) usable as an `if_version` precondition on subsequent writes. Missing entities return a typed `not_found` error.
 
 #### Scenario: Read includes backlinks
 
@@ -67,6 +67,13 @@ The system SHALL, on `entity.read(type, id)`, return the entity's frontmatter, b
 
 - **WHEN** `entity.read(type="project", id="nonexistent")` is called
 - **THEN** the call returns an error with reason `not_found`
+
+#### Scenario: A neighbour joined by two edges is listed once
+
+- **GIVEN** a decision nested under `project/136` whose body also mentions `[[project/136]]`
+- **WHEN** `entity.read(type="project", id="136")` and the decision's read are called
+- **THEN** the project's backlinks list the decision once
+- **AND** the decision's outgoing list names `project/136` once
 
 ### Requirement: Update preserves untouched fields
 
