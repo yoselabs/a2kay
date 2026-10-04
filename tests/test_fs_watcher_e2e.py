@@ -17,11 +17,15 @@ import contextlib
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
+from a2kay.services import watcher
+from a2kay.services.history import commit_external_edits
 from a2kay.services.watcher import make_fs_watcher_service
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import pytest
 
 
 def test_fs_watcher_reconciles_an_out_of_band_edit(tmp_path: Path) -> None:
@@ -78,12 +82,19 @@ def _spy_reconciles(components: Any) -> list[tuple[str, list[str] | None]]:
     return calls
 
 
-def test_own_create_runs_no_reconcile(tmp_path: Path) -> None:
+def test_own_create_runs_no_reconcile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """unblock-the-loop D1: a2kay's own write is its own echo; the watcher drops it."""
     components = init_and_build("fs-watcher-own", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     calls = _spy_reconciles(components)
     seen: list[str] = []
     components.events.subscribe(lambda e: seen.append(e.op))
+    bursts: list[None] = []
+
+    async def counted_commit(*args: Any) -> Any:
+        bursts.append(None)
+        return await commit_external_edits(*args)
+
+    monkeypatch.setattr(watcher, "commit_external_edits", counted_commit)
 
     async def scenario() -> None:
         service = make_fs_watcher_service(components, debounce_ms=200)
@@ -98,6 +109,7 @@ def test_own_create_runs_no_reconcile(tmp_path: Path) -> None:
                 await svc_task
 
     asyncio.run(scenario())
+    assert bursts, "the watcher never saw the create's burst, so the filter was not exercised"
     assert calls == []
     assert seen == ["created"], "the watcher published an echo of a2kay's own create"
 

@@ -38,6 +38,8 @@ class OwnWrites:
 
     def record(self, rels: Iterable[str]) -> None:
         now = time.monotonic()
+        # Paths the watcher never asks about (filtered kinds, no watcher at all) expire here.
+        self._seen = {rel: entry for rel, entry in self._seen.items() if now - entry[1] <= self._ttl}
         for rel in rels:
             self._seen[rel] = (digest(self.vault / rel), now)
 
