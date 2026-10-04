@@ -218,7 +218,7 @@ def build_components(
         # One write scope over that guard: every vault write runs in it, and it commits
         # what each write touched to the vault's own git history (server-owned-history).
         history = GitHistory(layout.vault_root)
-        write_scope = WriteScope(guard=WriteGuard(), history=history)
+        write_scope = WriteScope(guard=WriteGuard(), history=history, vault=layout.vault_root)
         leases = LeaseRegistry()
         # While a merge of the remote waits on a person, every verb refuses (D34); the
         # emitter runs before each verb, so it holds the lock.

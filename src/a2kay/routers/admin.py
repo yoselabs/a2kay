@@ -62,6 +62,8 @@ from a2kay.wire.models import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from a2kay.core.layout import VaultLayout
     from a2kay.services.audit_store import AuditStore
     from a2kay.services.entity_store import EntityStore
@@ -262,10 +264,18 @@ class AdminRouter(verb.Router):
         # divergence events reach the in-serve trigger dispatcher
         # (a2kay-reactive-reconcile). A standalone CLI reconcile has no dispatcher, so
         # its events fire nothing.
+        return self._reconcile(None)
+
+    async def reconcile_paths(self, paths: Sequence[str]) -> ReconcileResult:
+        """``reconcile`` scoped to ``paths`` (vault-relative): what the fs-watcher runs per
+        burst. Not a verb, on no surface. Same events as ``reconcile``."""
+        return self._reconcile(paths)
+
+    def _reconcile(self, paths: Sequence[str] | None) -> ReconcileResult:
         def emit(type_: str, id_: str, _uri: str, op: ChangeOp) -> None:
             publish_change(self._events, entity_ref(type_, id_), op, instance=self._layout.instance)
 
-        report = run_reconcile(self._layout.vault_root, self._ontology.schemas, self._graph, self._indexes, on_change=emit)
+        report = run_reconcile(self._layout.vault_root, self._ontology.schemas, self._graph, self._indexes, on_change=emit, paths=paths)
         return ReconcileResult(
             created=report.created,
             modified=report.modified,

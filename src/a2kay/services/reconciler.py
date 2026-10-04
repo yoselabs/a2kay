@@ -27,12 +27,12 @@ from a2kay.services.files.identity import type_of
 from a2kay.services.files.walk import iter_indexable, read_document
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
     from pathlib import Path
 
     from a2kay.core.events import ChangeOp
     from a2kay.core.schema import EntityType
-    from a2kay.services.graph_store import GraphStore
+    from a2kay.services.graph_store import GraphStore, Node
     from a2kay.services.indexes import IndexSet
 
 
@@ -58,14 +58,24 @@ def _placed(rel: str, schemas: dict[str, EntityType]) -> bool:
     return type_of(rel, {}, schemas) is not None
 
 
-def scan(vault: Path, schemas: dict[str, EntityType], store: GraphStore) -> ReconcileReport:
-    """Diagnose divergence between the vault and the graph (no mutation)."""
+def scan(vault: Path, schemas: dict[str, EntityType], store: GraphStore, *, paths: Sequence[str] | None = None) -> ReconcileReport:
+    """Diagnose divergence between the vault and the graph (no mutation).
+
+    ``paths`` (vault-relative) scopes the scan to those files: the fs-watcher knows what a
+    burst touched, and hashing the whole vault to rediscover it was O(vault) per edit.
+    ``None`` is the full scan (boot catch-up, ``admin.reconcile``).
+    """
     report = ReconcileReport()
 
-    indexed_by_path = {n.path: n for n in store.all_nodes() if n.path}
+    if paths is None:
+        nodes = store.all_nodes()
+    else:
+        paths, nodes = _expand(vault, store, paths)
+    # A derived (fileless) node may carry its subject's path; the file's own node wins.
+    indexed_by_path = {n.path: n for n in sorted(nodes, key=lambda n: n.derived_from is None) if n.path}
     seen_paths: set[str] = set()
 
-    for path in iter_indexable(vault):
+    for path in iter_indexable(vault, paths):
         rel = str(path.relative_to(vault))
         seen_paths.add(rel)
 
@@ -90,6 +100,28 @@ def scan(vault: Path, schemas: dict[str, EntityType], store: GraphStore) -> Reco
     return report
 
 
+def _expand(vault: Path, store: GraphStore, paths: Sequence[str]) -> tuple[list[str], list[Node]]:
+    """Scoped paths and their nodes, with folders expanded.
+
+    The OS may report a folder, not its files: one moved in (expand to the files under
+    it) or one removed (expand to the nodes indexed under it).
+    """
+    nodes = store.nodes_at_paths(paths)
+    exact = {n.path for n in nodes}
+    files: list[str] = []
+    for rel in paths:
+        target = vault / rel
+        if target.is_dir():
+            # `scan` walks these through `iter_indexable`, which applies the exclusions.
+            files.extend(str(p.relative_to(vault)) for p in target.rglob("*.md"))
+            nodes.extend(store.nodes_under(rel))
+        elif not target.exists() and rel not in exact:
+            nodes.extend(store.nodes_under(rel))
+        else:
+            files.append(rel)
+    return files, nodes
+
+
 def reconcile(
     vault: Path,
     schemas: dict[str, EntityType],
@@ -97,6 +129,7 @@ def reconcile(
     indexes: IndexSet,
     *,
     on_change: Callable[[str, str, str, ChangeOp], None] | None = None,
+    paths: Sequence[str] | None = None,
 ) -> ReconcileReport:
     """Scan, then refresh every derived model so it reflects the current vault.
 
@@ -116,7 +149,7 @@ def reconcile(
     feeds the change bus (a2kay-reactive-reconcile) so out-of-band edits fire
     triggers; the reconciler itself stays decoupled from the bus.
     """
-    report = scan(vault, schemas, store)
+    report = scan(vault, schemas, store, paths=paths)
     # Read a deleted entity's identity BEFORE the refresh prunes its node — after it,
     # there is nothing left to name in the event.
     if on_change is not None:
@@ -125,7 +158,8 @@ def reconcile(
     indexes.apply(changed=[*report.created, *report.modified], removed=report.deleted)
 
     if on_change is not None:
-        by_path = {n.path: n for n in store.all_nodes() if n.path}
+        touched = [*report.created, *report.modified]
+        by_path = {n.path: n for n in store.nodes_at_paths(touched) if n.path and n.derived_from is None}
         for rel in report.created:
             node = by_path.get(rel)
             if node is not None:

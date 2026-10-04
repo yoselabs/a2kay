@@ -17,11 +17,15 @@ import contextlib
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
+from a2kay.services import watcher
+from a2kay.services.history import commit_external_edits
 from a2kay.services.watcher import make_fs_watcher_service
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import pytest
 
 
 def test_fs_watcher_reconciles_an_out_of_band_edit(tmp_path: Path) -> None:
@@ -58,6 +62,84 @@ def test_fs_watcher_reconciles_an_out_of_band_edit(tmp_path: Path) -> None:
                 await svc_task
 
     asyncio.run(scenario())
+
+
+def _spy_reconciles(components: Any) -> list[tuple[str, list[str] | None]]:
+    """Record every reconcile the watcher runs: ("full", None) or ("paths", [...])."""
+    calls: list[tuple[str, list[str] | None]] = []
+    admin = components.admin_router
+    full, scoped = admin.reconcile, admin.reconcile_paths
+
+    async def spy_full() -> Any:
+        calls.append(("full", None))
+        return await full()
+
+    async def spy_scoped(paths: list[str]) -> Any:
+        calls.append(("paths", list(paths)))
+        return await scoped(paths)
+
+    admin.reconcile, admin.reconcile_paths = spy_full, spy_scoped
+    return calls
+
+
+def test_own_create_runs_no_reconcile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """unblock-the-loop D1: a2kay's own write is its own echo; the watcher drops it."""
+    components = init_and_build("fs-watcher-own", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    calls = _spy_reconciles(components)
+    seen: list[str] = []
+    components.events.subscribe(lambda e: seen.append(e.op))
+    bursts: list[None] = []
+
+    async def counted_commit(*args: Any) -> Any:
+        bursts.append(None)
+        return await commit_external_edits(*args)
+
+    monkeypatch.setattr(watcher, "commit_external_edits", counted_commit)
+
+    async def scenario() -> None:
+        service = make_fs_watcher_service(components, debounce_ms=200)
+        svc_task = asyncio.create_task(service(SimpleNamespace(internal_url=None, transport="http")))
+        try:
+            await asyncio.sleep(0.4)
+            await components.entity_router.create(type_="note", id_="mine", slug="mine", frontmatter={"title": "Mine"})
+            await asyncio.sleep(1.5)  # well past the debounce
+        finally:
+            svc_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await svc_task
+
+    asyncio.run(scenario())
+    assert bursts, "the watcher never saw the create's burst, so the filter was not exercised"
+    assert calls == []
+    assert seen == ["created"], "the watcher published an echo of a2kay's own create"
+
+
+def test_hand_edit_reconciles_only_its_path(tmp_path: Path) -> None:
+    """A hand edit is reconciled scoped to the edited file, never as a full-vault scan."""
+    components = init_and_build("fs-watcher-scoped", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    calls = _spy_reconciles(components)
+
+    async def scenario() -> None:
+        for id_ in ("one", "two"):
+            await components.entity_router.create(type_="note", id_=id_, slug=id_, frontmatter={"title": id_})
+        service = make_fs_watcher_service(components, debounce_ms=200)
+        svc_task = asyncio.create_task(service(SimpleNamespace(internal_url=None, transport="http")))
+        try:
+            await asyncio.sleep(0.4)
+            note = components.layout.vault_root / "Notes" / "one.md"
+            note.write_text(note.read_text(encoding="utf-8") + "\nBy hand.\n", encoding="utf-8")
+            for _ in range(120):
+                if calls:
+                    break
+                await asyncio.sleep(0.1)
+        finally:
+            svc_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await svc_task
+
+    asyncio.run(scenario())
+    assert calls[0] == ("paths", ["Notes/one.md"])
+    assert ("full", None) not in calls
 
 
 def test_fs_watcher_service_is_inert_shape_without_edits(tmp_path: Path) -> None:
