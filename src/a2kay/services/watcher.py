@@ -22,10 +22,13 @@ finishes the merge re-indexes everything.
 
 Runs on **every** ``serve`` (freshness is index-only and needs no spoke); reactive
 jobs additionally fire only when the job-trigger service (the spoke) is present.
-a2kay's own writes are seen too but are harmless: ``reconcile`` is content-hash
-based, so an already-indexed file shows no divergence → no bus event, no double
-fire (worst case: a redundant scan, coalesced by the debounce), and the verb has
-already committed them, so the batch finds nothing of theirs to commit.
+
+A burst is reconciled **scoped** to its own paths, never the whole vault: a full scan
+hashes every file on the event loop (seconds to a minute on a large vault) and froze
+every session after each a2kay write. a2kay's own writes are dropped before that: the
+write scope records each path it wrote with its content hash, and a burst path whose
+bytes still match is a2kay's echo. The filter runs inside the write scope, so a write
+whose files are on disk but whose scope is still open finishes (and records) first.
 """
 
 from __future__ import annotations
@@ -40,7 +43,7 @@ from watchfiles import awatch
 
 from a2kay.core import vault_paths
 from a2kay.core.uri import EntityURI
-from a2kay.services.history import History, commit_external_edits
+from a2kay.services.history import EXTERNAL_EDIT, History, commit_external_edits
 from a2kay.services.history_sync import MergeLock
 
 if TYPE_CHECKING:
@@ -62,19 +65,25 @@ _DEFAULT_DEBOUNCE_MS = 1600
 WatchedChange = Literal["entity", "ontology"]
 
 
+def _vault_rel(path: str, layout: VaultLayout) -> Path | None:
+    # Resolved on both sides: the OS reports real paths (macOS `/private/var/...`) for a
+    # vault the layout may name through a symlink (`/var/...`).
+    try:
+        return Path(path).resolve().relative_to(layout.vault_root.resolve())
+    except ValueError:
+        return None
+
+
 def classify_change(path: str, layout: VaultLayout) -> WatchedChange | None:
     """What a changed file means to a2kay, or ``None`` when it means nothing.
 
     Judged on the path RELATIVE to the vault, so the vault-path rules apply as they do to
     the walk — and a vault that itself lives under a dot-directory is still watched.
     """
-    # Resolved on both sides: the OS reports real paths (macOS `/private/var/...`) for a
-    # vault the layout may name through a symlink (`/var/...`).
-    changed = Path(path).resolve()
-    try:
-        rel = changed.relative_to(layout.vault_root.resolve())
-    except ValueError:
+    rel = _vault_rel(path, layout)
+    if rel is None:
         return None
+    changed = Path(path).resolve()
     if changed.parent == layout.ontology_dir.resolve() and changed.suffix == ".yml":
         return "ontology"
     return "entity" if vault_paths.is_indexable(rel) else None
@@ -150,8 +159,7 @@ def make_fs_watcher_service(
                         _reload_ontology(components.ontology)
                         await components.admin_router.reindex()
                     else:
-                        report: ReconcileResult = await components.admin_router.reconcile()
-                        await stamp_hand_edits(components, [*report.created, *report.modified], at=datetime.now(UTC))
+                        await _apply_entity_burst(components, changes)
                     # The edit is the owner's; history keeps it like any other write (D9).
                     await commit_external_edits(components.write_scope, components.history)
                 except Exception:
@@ -162,6 +170,21 @@ def make_fs_watcher_service(
             raise
 
     return service
+
+
+async def _apply_entity_burst(components: _WatcherComponents, changes: set[tuple[Any, str]]) -> None:
+    """Drop a2kay's own echo, then reconcile only the paths left (unblock-the-loop D1)."""
+    layout = components.layout
+    rels = sorted({str(rel) for _change, path in changes if (rel := _vault_rel(path, layout)) is not None})
+    # Inside the scope: a write still in flight (file on disk, scope open) finishes and
+    # records its paths before the filter looks.
+    async with components.write_scope(label=EXTERNAL_EDIT, principal="fs"):
+        own = components.write_scope.own_writes
+        pending = [rel for rel in rels if own is None or not own.matches(rel)]
+        if not pending:
+            return
+        report: ReconcileResult = await components.admin_router.reconcile_paths(pending)
+        await stamp_hand_edits(components, [*report.created, *report.modified], at=datetime.now(UTC))
 
 
 async def stamp_hand_edits(components: _StampComponents, diverged: Sequence[str], *, at: datetime) -> list[str]:

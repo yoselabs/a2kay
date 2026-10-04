@@ -203,3 +203,43 @@ def test_reconcile_without_callback_is_unchanged(tmp_path: Path) -> None:
         # Back-compat: no on_change kwarg still reconciles + indexes.
         reconcile(tmp_path, schemas, store, _indexes(tmp_path, schemas, store))
         assert store.get_node("kay://entity/note/idea") is not None
+
+
+def test_scoped_scan_looks_only_at_the_given_paths(tmp_path: Path) -> None:
+    """unblock-the-loop D1: the watcher's scan touches only its burst, never the vault."""
+    schemas = _schemas()
+    _write(tmp_path / "Notes" / "same.md", "v1\n")
+    _write(tmp_path / "Notes" / "edited.md", "v1\n")
+    _write(tmp_path / "Notes" / "elsewhere.md", "v1\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, schemas, store)
+        _write(tmp_path / "Notes" / "edited.md", "v2\n")
+        _write(tmp_path / "Notes" / "elsewhere.md", "v2, not in the burst\n")
+        _write(tmp_path / "Notes" / "new.md", "fresh\n")
+        (tmp_path / "Notes" / "same.md").unlink()
+
+        report = scan(tmp_path, schemas, store, paths=["Notes/edited.md", "Notes/new.md", "Notes/same.md", "Notes/never.md"])
+
+        assert (report.created, report.modified, report.deleted, report.orphan) == (
+            ["Notes/new.md"],
+            ["Notes/edited.md"],
+            ["Notes/same.md"],
+            [],
+        )
+
+
+def test_scoped_reconcile_prunes_a_removed_folder(tmp_path: Path) -> None:
+    """The OS may report a removed folder, not its files: the nodes under it go."""
+    schemas = _schemas()
+    _write(tmp_path / "Notes" / "a.md", "a\n")
+    _write(tmp_path / "Notes" / "b.md", "b\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, schemas, store)
+        for note in (tmp_path / "Notes").iterdir():
+            note.unlink()
+        (tmp_path / "Notes").rmdir()
+
+        report = reconcile(tmp_path, schemas, store, _indexes(tmp_path, schemas, store), paths=["Notes"])
+
+        assert sorted(report.deleted) == ["Notes/a.md", "Notes/b.md"]
+        assert store.all_nodes() == []

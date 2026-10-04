@@ -60,6 +60,76 @@ def test_fs_watcher_reconciles_an_out_of_band_edit(tmp_path: Path) -> None:
     asyncio.run(scenario())
 
 
+def _spy_reconciles(components: Any) -> list[tuple[str, list[str] | None]]:
+    """Record every reconcile the watcher runs: ("full", None) or ("paths", [...])."""
+    calls: list[tuple[str, list[str] | None]] = []
+    admin = components.admin_router
+    full, scoped = admin.reconcile, admin.reconcile_paths
+
+    async def spy_full() -> Any:
+        calls.append(("full", None))
+        return await full()
+
+    async def spy_scoped(paths: list[str]) -> Any:
+        calls.append(("paths", list(paths)))
+        return await scoped(paths)
+
+    admin.reconcile, admin.reconcile_paths = spy_full, spy_scoped
+    return calls
+
+
+def test_own_create_runs_no_reconcile(tmp_path: Path) -> None:
+    """unblock-the-loop D1: a2kay's own write is its own echo; the watcher drops it."""
+    components = init_and_build("fs-watcher-own", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    calls = _spy_reconciles(components)
+    seen: list[str] = []
+    components.events.subscribe(lambda e: seen.append(e.op))
+
+    async def scenario() -> None:
+        service = make_fs_watcher_service(components, debounce_ms=200)
+        svc_task = asyncio.create_task(service(SimpleNamespace(internal_url=None, transport="http")))
+        try:
+            await asyncio.sleep(0.4)
+            await components.entity_router.create(type_="note", id_="mine", slug="mine", frontmatter={"title": "Mine"})
+            await asyncio.sleep(1.5)  # well past the debounce
+        finally:
+            svc_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await svc_task
+
+    asyncio.run(scenario())
+    assert calls == []
+    assert seen == ["created"], "the watcher published an echo of a2kay's own create"
+
+
+def test_hand_edit_reconciles_only_its_path(tmp_path: Path) -> None:
+    """A hand edit is reconciled scoped to the edited file, never as a full-vault scan."""
+    components = init_and_build("fs-watcher-scoped", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    calls = _spy_reconciles(components)
+
+    async def scenario() -> None:
+        for id_ in ("one", "two"):
+            await components.entity_router.create(type_="note", id_=id_, slug=id_, frontmatter={"title": id_})
+        service = make_fs_watcher_service(components, debounce_ms=200)
+        svc_task = asyncio.create_task(service(SimpleNamespace(internal_url=None, transport="http")))
+        try:
+            await asyncio.sleep(0.4)
+            note = components.layout.vault_root / "Notes" / "one.md"
+            note.write_text(note.read_text(encoding="utf-8") + "\nBy hand.\n", encoding="utf-8")
+            for _ in range(120):
+                if calls:
+                    break
+                await asyncio.sleep(0.1)
+        finally:
+            svc_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await svc_task
+
+    asyncio.run(scenario())
+    assert calls[0] == ("paths", ["Notes/one.md"])
+    assert ("full", None) not in calls
+
+
 def test_fs_watcher_service_is_inert_shape_without_edits(tmp_path: Path) -> None:
     # A watcher over a quiet vault publishes nothing (no phantom reconcile events),
     # and cancels cleanly — the on-serve service must not churn on its own.

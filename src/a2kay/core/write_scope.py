@@ -25,11 +25,13 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
 from a2kay.core.call_context import current_call
+from a2kay.core.own_writes import OwnWrites
 from a2kay.core.typed_errors import ReadVerbWroteError
 from a2kay.core.write_guard import WriteGuard
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
+    from pathlib import Path
 
 _log = logging.getLogger(__name__)
 
@@ -68,9 +70,12 @@ _OPEN: ContextVar[_Open | None] = ContextVar("a2kay_write_scope", default=None)
 class WriteScope:
     """Guard + history + touched-path collector. One per vault, shared by every writer."""
 
-    def __init__(self, guard: WriteGuard | None = None, history: Recorder | None = None) -> None:
+    def __init__(self, guard: WriteGuard | None = None, history: Recorder | None = None, *, vault: Path | None = None) -> None:
         self.guard = guard or WriteGuard()
         self.history = history
+        # What this process wrote, by content, so the fs-watcher can drop its own echo.
+        # ``None`` without a vault root: nothing to hash against, nothing recorded.
+        self.own_writes = OwnWrites(vault) if vault is not None else None
 
     def binaries_allowed(self) -> bool:
         """False when history could not commit a binary file now (git LFS is missing).
@@ -100,6 +105,9 @@ class WriteScope:
                 yield
             finally:
                 _OPEN.reset(token)
+                # Still under the guard: a watcher burst that waits on the guard finds the
+                # record already there.
+                self._record_own(opened)
                 await self._commit(opened)
 
     def batch(self, label: str, *, principal: str | None = None) -> contextlib.AbstractAsyncContextManager[None]:
@@ -130,6 +138,24 @@ class WriteScope:
             return
         WriteScope.touched(old, new, entity=entity)
         opened.moves.append((old, new))
+
+    def _record_own(self, opened: _Open) -> None:
+        own = self.own_writes
+        if own is None or not opened.paths:
+            return
+        rels: list[str] = []
+        for path in opened.paths:
+            if path.startswith("/"):
+                # A few writers report an absolute path; the watcher speaks vault-relative.
+                prefix = f"{own.vault}/"
+                if not path.startswith(prefix):
+                    continue
+                path = path.removeprefix(prefix)  # noqa: PLW2901 — normalized in place
+            rels.append(path)
+        try:
+            own.record(rels)
+        except OSError:  # best-effort: a missed record costs one scoped reconcile, no more
+            _log.debug("own-writes: could not record %s", rels, exc_info=True)
 
     async def _commit(self, opened: _Open) -> None:
         if self.history is None or not opened.paths:

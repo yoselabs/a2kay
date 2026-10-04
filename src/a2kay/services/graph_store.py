@@ -384,6 +384,15 @@ class GraphStore:
         ).fetchall()
         return [_row_to_node(r) for r in rows]
 
+    def nodes_under(self, rel_dir: str) -> list[Node]:
+        """The nodes whose ``path`` lies under the vault-relative folder ``rel_dir``."""
+        prefix = rel_dir.rstrip("/") + "/"
+        rows = self._conn.execute(
+            f"SELECT {_NODE_COLUMNS} FROM node WHERE starts_with(path, ?)",  # noqa: S608 — a fixed column list, value bound
+            [prefix],
+        ).fetchall()
+        return [_row_to_node(r) for r in rows]
+
     def max_numeric_id(self, type_: str) -> int:
         """The largest numeric ``id`` among this type's nodes, or ``0`` when there is none.
 
