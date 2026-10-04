@@ -1,0 +1,40 @@
+"""One MCP call per question; the answer is graded against the cold vault's Manifest.
+
+Pass = no error, response within `max_bytes`, the right refs, and no canary — privacy is
+a property of every answer, not only of the probes. A question whose `needs` have not
+landed is `xfail(strict=True)` (see `_cases.CAPABILITIES`).
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import pytest
+
+from tests.contracts._cases import Question, as_params, questions
+
+if TYPE_CHECKING:
+    from tests.contracts.conftest import ColdServer
+
+pytestmark = pytest.mark.xdist_group("coldvault")
+
+
+@pytest.mark.parametrize("q", as_params(questions()))
+def test_one_call_answers(q: Question, cold: ColdServer) -> None:
+    answer = cold.ask(q.call)
+    assert answer.ok, answer.error  # an error is a failed answer, never a skip
+    assert answer.nbytes <= q.max_bytes, f"{answer.nbytes} B: the answer does not fit a client"
+    m = cold.manifest
+    refs = answer.refs()
+    expect = q.expect
+    if "refs_first" in expect:
+        want = m.resolve(expect["refs_first"])
+        assert refs[: len(want)] == want
+    if "refs_top" in expect:
+        want = m.resolve(expect["refs_top"])
+        assert set(refs[: len(want)]) == set(want)
+    if "refs_set" in expect:
+        assert set(refs) == set(m.resolve(expect["refs_set"]))  # all of them, and nothing else
+    if expect.get("one_row_per_ref"):
+        assert len(answer.rows()) == len(refs), "one entity came back as several rows"
+    assert not m.leaks_in(answer.raw), f"{q.id} leaked {sorted(m.leaks_in(answer.raw))}"

@@ -1,0 +1,52 @@
+"""The cold vault, served once per session over the in-memory fastmcp Client.
+
+Session-scoped because building it costs: the boot graph index over ~900 files, and on
+the first text question the search index, which loads the embedding model. Every module
+here carries `xdist_group("coldvault")` and the Makefile runs `--dist loadgroup`, so one
+worker builds one vault and pays one model load, instead of every worker building its own.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+import pytest
+
+from a2kay.app import Components, build_components, init_vault
+from a2kay.mcp.server import fastmcp_server_from_components
+from tests.coldvault import Manifest, build_cold_vault
+from tests.conftest import DEFAULT_INSTANCE
+from tests.contracts._ask import Answer, Call, ask
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from pathlib import Path
+
+    from fastmcp import FastMCP
+
+
+@dataclass
+class ColdServer:
+    """The cold vault: what it holds (`manifest`), where, and its MCP server."""
+
+    manifest: Manifest
+    root: Path
+    components: Components
+    server: FastMCP
+
+    def ask(self, call: Call) -> Answer:
+        return ask(self.server, call)
+
+
+@pytest.fixture(scope="session")
+def cold(tmp_path_factory: pytest.TempPathFactory) -> Iterator[ColdServer]:
+    base = tmp_path_factory.mktemp("coldvault")
+    vault, config = base / "vault", base / "config"
+    init_vault(DEFAULT_INSTANCE, vault_root=vault, config_root=config, pack="k")
+    manifest = build_cold_vault(vault)
+    components = build_components(DEFAULT_INSTANCE, vault_root=vault, config_root=config)
+    try:
+        yield ColdServer(manifest, vault, components, fastmcp_server_from_components(components))
+    finally:
+        components.close()

@@ -1,0 +1,200 @@
+# The cold vault's hand-written anchors: every entity a slice-1 question is about.
+#
+# Everything here is fictional (AGENTS.md §2). A question's ground truth is the set of
+# anchors carrying its role (`roles:`), so adding a trap means adding an anchor here.
+#
+# Keys: type, id (numeric or slug), slug, parent (a `type/id` ref), roles, fields
+# (frontmatter, authored order), body, canaries (strings only sensitive text holds).
+# Generated text: `transcript_chars: N` appends a seeded transcript of about N chars;
+# `long_body: {chars, headings}` writes a long sectioned body. Every string is written
+# quoted; the unquoted-date trap lives in the filler decisions.
+
+# --- people ------------------------------------------------------------------
+
+- type: person
+  id: 17
+  slug: sable-northwind
+  roles: [owner]
+  canaries: [CANARY-SENS-OWNER-1]  # the owner's restricted section, not an entity-level mark
+  fields:
+    title: Sable Northwind
+    tags: [self]
+  body: |
+    # Sable Northwind
+
+    Owner of this knowledge base. Staff engineer at Contoso, based in a harbor town.
+
+    ## Restricted
+
+    CANARY-SENS-OWNER-1. Passport X0000000, renewal due 2026-09-14.
+
+- type: person
+  id: 23
+  slug: robin-vale
+  roles: [robin]
+  fields:
+    title: Robin Vale
+    tags: [collaborator]
+  body: |
+    # Robin Vale
+
+    Product lead at Zephyr. Weekly sync partner on the packaging work.
+
+# --- research: the renumbered pair (C1) ---------------------------------------
+
+- type: research
+  id: 126
+  slug: agent-skills-packaging
+  roles: [r189_target]
+  fields:
+    title: Agent skills packaging
+    status: open
+    aliases: [R189]
+  body: |
+    # R189: Agent skills packaging
+
+    ## Question
+
+    How should reusable agent skills be packaged so one install serves every client?
+
+    ## Approach
+
+    Compare three layouts on a sample of twelve skills; time the install on each client.
+
+    ## Findings
+
+    A flat folder per skill with one manifest wins on install time and on review effort.
+
+- type: research
+  id: 189
+  slug: reading-list-triage
+  roles: [r189_decoy]
+  fields:
+    title: Reading list triage
+    status: open
+    aliases: [R033]
+  body: |
+    # R033: Reading list triage
+
+    ## Question
+
+    Which of the saved long reads are worth a summary, and which can be dropped?
+
+# --- research/126's fourteen children (q06), flat: no container among them ---------
+
+- {type: claim, id: 211, slug: flat-layout-installs-faster, parent: research/126, roles: [r126_children],
+   fields: {title: A flat skill layout installs faster, status: supported},
+   body: "# Claim\n\nOne folder per skill installs in under a second on every client.\n"}
+- {type: claim, id: 212, slug: manifests-cut-review-effort, parent: research/126, roles: [r126_children],
+   fields: {title: One manifest per skill cuts review effort, status: open},
+   body: "# Claim\n\nReviewers read one manifest instead of three scattered files.\n"}
+- {type: claim, id: 213, slug: nested-layouts-confuse-clients, parent: research/126, roles: [r126_children],
+   fields: {title: Nested layouts confuse two of the clients, status: contested},
+   body: "# Claim\n\nTwo clients stop scanning at the first folder level.\n"}
+- {type: decision, id: 301, slug: adopt-flat-layout, parent: research/126, roles: [r126_children],
+   fields: {title: Adopt the flat layout, status: accepted, date: "2026-06-02"},
+   body: "# Decision\n\nThe flat layout becomes the default for new skills.\n"}
+- {type: decision, id: 302, slug: keep-one-manifest, parent: research/126, roles: [r126_children],
+   fields: {title: Keep exactly one manifest per skill, status: accepted, date: "2026-06-09"},
+   body: "# Decision\n\nA second manifest file is refused at install.\n"}
+- {type: decision, id: 303, slug: drop-the-nested-pilot, parent: research/126, roles: [r126_children],
+   fields: {title: Drop the nested layout pilot, status: accepted, date: "2026-06-16"},
+   body: "# Decision\n\nThe nested pilot ends; its two skills move to the flat layout.\n"}
+- {type: signal, id: sig-install-timing-run, parent: research/126, roles: [r126_children],
+   fields: {title: Install timing run, date: "2026-05-20", nature: measurement},
+   body: "Median install 0.8 seconds flat against 2.9 seconds nested.\n"}
+- {type: signal, id: sig-reviewer-feedback, parent: research/126, roles: [r126_children],
+   fields: {title: Reviewer feedback round, date: "2026-05-27", nature: experience},
+   body: "Three reviewers preferred the single manifest.\n"}
+- {type: signal, id: sig-client-scan-depth, parent: research/126, roles: [r126_children],
+   fields: {title: Client scan depth check, date: "2026-06-01", nature: measurement},
+   body: "Two of five clients scan one folder level only.\n"}
+- {type: question, id: 401, slug: versioned-skill-folders, parent: research/126, roles: [r126_children],
+   fields: {title: Should skill folders carry a version suffix, kind: tension},
+   body: "A suffix eases rollback and breaks stable links.\n"}
+- {type: question, id: 402, slug: who-signs-manifests, parent: research/126, roles: [r126_children],
+   fields: {title: Who signs a skill manifest, kind: blocking},
+   body: "No owner is named for signing yet.\n"}
+- {type: artifact, id: install-timings-table, parent: research/126, roles: [r126_children],
+   fields: {title: Install timings table, status: delivered},
+   body: "Timings per client and per layout, from the measurement run.\n"}
+- {type: artifact, id: layout-comparison-script, parent: research/126, roles: [r126_children],
+   fields: {title: Layout comparison script, status: working},
+   body: "The script that installed each layout and timed it.\n"}
+- {type: artifact, id: layout-diagram, parent: research/126, roles: [r126_children],
+   fields: {title: Layout diagram, status: delivered},
+   body: "A picture of the flat and nested layouts side by side.\n"}
+
+# --- claims on CI (q05) --------------------------------------------------------
+
+- type: project
+  id: 12
+  slug: build-pipeline-revamp
+  fields:
+    title: Build pipeline revamp
+    status: active
+  body: |
+    # Build pipeline revamp
+
+    ## What
+
+    Replace the nightly build with checks on every merge request.
+
+- {type: claim, id: 201, slug: merge-checks-catch-breakage-early, parent: project/12, roles: [ci_claims],
+   fields: {title: Merge checks catch breakage a day earlier, status: supported},
+   body: "# Claim\n\nRunning continuous integration on every merge request catches breakage a day before the nightly build did.\n"}
+- {type: claim, id: 202, slug: flaky-tests-erode-trust, parent: project/12, roles: [ci_claims],
+   fields: {title: Flaky tests erode trust in the pipeline, status: open},
+   body: "# Claim\n\nEach flaky test in continuous integration teaches the team to ignore a red build.\n"}
+- {type: claim, id: 203, slug: cache-halves-build-time, parent: project/12, roles: [ci_claims],
+   fields: {title: A dependency cache halves build time, status: open},
+   body: "# Claim\n\nCaching dependencies between continuous integration runs halves the median build time.\n"}
+
+# --- the 90K project (q04, slice 2; its size is a fixture-shape trap now) ----------
+
+- type: project
+  id: 55
+  slug: household-move
+  fields:
+    title: Household move
+    status: active
+  long_body: {chars: 90000, headings: 40}
+
+# --- calls with Robin Vale (q14): five, two of them long transcripts -----------------
+
+- {type: call, id: call-2026-04-08-163033, roles: [robin_calls],
+   fields: {title: 08 20_16 30 33Z, recorded_at: "2026-04-08T16:30:33Z", participants: ["[[person/23]]", "[[person/31]]"]},
+   transcript_chars: 12000}
+- {type: call, id: call-2026-05-13-101500, roles: [robin_calls],
+   fields: {title: 13 20_10 15 00Z, recorded_at: "2026-05-13T10:15:00Z", participants: ["[[person/23]]"]},
+   transcript_chars: 12000}
+- {type: call, id: call-2026-06-17-140210, roles: [robin_calls],
+   fields: {title: 17 20_14 02 10Z, recorded_at: "2026-06-17T14:02:10Z", participants: ["[[person/23]]", "[[person/34]]"]},
+   body: "Short sync on the packaging layout. Agreed to drop the nested pilot.\n"}
+- {type: call, id: call-2026-07-22-091845, roles: [robin_calls],
+   fields: {title: 22 20_09 18 45Z, recorded_at: "2026-07-22T09:18:45Z", participants: ["[[person/23]]"]},
+   body: "Robin walked through the signing question; no owner yet.\n"}
+- {type: call, id: call-2026-08-26-170500, roles: [robin_calls],
+   fields: {title: 26 20_17 05 00Z, recorded_at: "2026-08-26T17:05:00Z", participants: ["[[person/23]]", "[[person/31]]"]},
+   body: "Planning the autumn release with Robin and the platform team.\n"}
+
+# --- calls that mention Fabrikam (q17): six, one mention each ------------------------
+
+- {type: call, id: call-2026-03-19-110000, roles: [fabrikam_calls],
+   fields: {title: 19 20_11 00 00Z, recorded_at: "2026-03-19T11:00:00Z", participants: ["[[person/35]]"]},
+   body: "Kickoff for the warehouse pilot. Fabrikam wants a quote by the end of the month.\n"}
+- {type: call, id: call-2026-04-23-150000, roles: [fabrikam_calls],
+   fields: {title: 23 20_15 00 00Z, recorded_at: "2026-04-23T15:00:00Z", participants: ["[[person/36]]"]},
+   body: "Pricing review. The Fabrikam quote needs a second tier.\n"}
+- {type: call, id: call-2026-05-28-093000, roles: [fabrikam_calls],
+   fields: {title: 28 20_09 30 00Z, recorded_at: "2026-05-28T09:30:00Z", participants: ["[[person/35]]"]},
+   body: "Legal pass on the pilot contract that Fabrikam sent back.\n"}
+- {type: call, id: call-2026-06-30-161500, roles: [fabrikam_calls],
+   fields: {title: 30 20_16 15 00Z, recorded_at: "2026-06-30T16:15:00Z", participants: ["[[person/37]]"]},
+   body: "Pilot week one. Fabrikam reported two scanner faults.\n"}
+- {type: call, id: call-2026-08-04-120000, roles: [fabrikam_calls],
+   fields: {title: 04 20_12 00 00Z, recorded_at: "2026-08-04T12:00:00Z", participants: ["[[person/36]]"]},
+   body: "Retro on the pilot. Fabrikam will extend to a second site.\n"}
+- {type: call, id: call-2026-09-09-104500, roles: [fabrikam_calls],
+   fields: {title: 09 20_10 45 00Z, recorded_at: "2026-09-09T10:45:00Z", participants: ["[[person/37]]"]},
+   body: "Second site planning; the Fabrikam team asked for weekly reports.\n"}
