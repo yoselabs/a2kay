@@ -2,7 +2,7 @@
 
 ### Requirement: Incremental per-file search reindex
 
-The system SHALL support updating the search index for a single file without rebuilding the whole index: re-embedding (or removing) only that file's chunks, and marking the keyword index stale so the background refresher brings the keyword leg up to date. A full rebuild (`admin.reindex`) remains available but MUST NOT be required to reflect a single-file change.
+The system SHALL support updating the search index for a single file without rebuilding the whole index: replacing (or removing) only that file's chunks and marking the keyword index stale so the background refresher brings the keyword leg up to date. An updated chunk SHALL be written without an embedding; embedding it is background work and MUST NOT run inside the write. A full rebuild (`admin.reindex`) remains available but MUST NOT be required to reflect a single-file change. While the index is cold, an incremental update SHALL do nothing, because the build reads the file from disk.
 
 #### Scenario: Updating one file does not rebuild the whole index
 
@@ -23,14 +23,21 @@ The system SHALL support updating the search index for a single file without reb
 - **AND** the keyword refresher has settled
 - **THEN** a keyword (BM25) search for that term returns the updated file
 
+#### Scenario: A write never loads the model
+
+- **GIVEN** a built search index and an embedding model that cannot load
+- **WHEN** `entity.create` writes a new entity
+- **THEN** the create succeeds, its chunks exist without embeddings, and a later embedding pass fills them
+
 ### Requirement: Search index stays fresh on a2kay writes
 
-The system SHALL keep the search index consistent with the vault for writes performed through a2kay's own verbs: each `entity.create`, `entity.update`, `entity.delete`, and `entity.move` SHALL incrementally update the search index for the file(s) it touched. The vector leg SHALL reflect the write when the verb returns, so a default (`hybrid`) search finds an agent's own edit at once; the keyword leg SHALL reflect it once the background keyword refresher settles. (Out-of-band edits remain a reconcile/reindex concern.)
+The system SHALL keep the search index consistent with the vault for writes performed through a2kay's own verbs: each `entity.create`, `entity.update`, `entity.delete`, and `entity.move` SHALL incrementally update the search index for the file(s) it touched, so an agent's own edits are searchable without a full reindex: the keyword leg once the background keyword refresher settles, the vector leg once the search-warm service embeds the new chunks. (Out-of-band edits remain a reconcile/reindex concern.)
 
 #### Scenario: A created entity is immediately searchable
 
 - **WHEN** `entity.create` writes a new entity with distinctive content
-- **THEN** a subsequent `hybrid` search for that content returns the new entity without a manual reindex and before the keyword refresher runs
+- **AND** the keyword refresher has settled
+- **THEN** a subsequent `search` for that content returns the new entity without a manual reindex
 
 #### Scenario: A deleted entity stops appearing in search
 
@@ -78,43 +85,3 @@ A search SHALL NEVER rebuild the keyword (FTS) index. A write that changes index
 - **GIVEN** a search store whose keyword index is marked stale and a server that stopped before the rebuild
 - **WHEN** `serve` starts
 - **THEN** the refresher rebuilds the keyword index and clears the mark
-
-### Requirement: Search never builds the index on the request path
-
-A search on an empty search index SHALL NOT build it. Under `serve`, an empty search index SHALL be built by the boot catch-up task in the background, in batches, with chunk embedding off the event loop. A search while that build runs SHALL return the hits indexed so far.
-
-#### Scenario: A search on an empty index returns at once
-
-- **GIVEN** a served vault whose search index is empty and whose build has not finished
-- **WHEN** a `hybrid` search runs
-- **THEN** it returns the hits indexed so far, possibly none, without building the index
-
-#### Scenario: The boot task builds an empty index
-
-- **GIVEN** a vault with notes "Fabrikam kickoff" and "Zephyr launch" and an empty search index
-- **WHEN** `serve` starts and its boot catch-up finishes
-- **THEN** both notes are found by `hybrid` and by `lex` search
-
-### Requirement: The embedding model is warmed at serve start
-
-`serve` SHALL start loading the embedding model in the background as it starts, without waiting for it before accepting connections. The model SHALL be loaded at most once per process, even when a search or a write needs it while the warm-up is still running; such a call SHALL wait for that one load. A warm-up that fails SHALL be logged and SHALL NOT stop the server; the first call that needs the model SHALL then fail as it does without a warm-up (`SearchAssetMissingError`).
-
-#### Scenario: The first search after warm-up pays no model load
-
-- **GIVEN** a served vault whose warm-up has finished
-- **WHEN** the first `hybrid` search runs
-- **THEN** no model load happens during the search
-
-#### Scenario: A search during warm-up shares the one load
-
-- **GIVEN** a warm-up in progress, held by a slow fake model loader
-- **WHEN** a `hybrid` search needs the model
-- **THEN** the search waits for that load and returns results
-- **AND** the loader ran exactly once
-
-#### Scenario: A missing model does not stop the server
-
-- **GIVEN** an install with no embedding model on disk
-- **WHEN** `serve` starts
-- **THEN** the port accepts connections and one warning names the missing model
-- **AND** a `hybrid` search fails with `SearchAssetMissingError`

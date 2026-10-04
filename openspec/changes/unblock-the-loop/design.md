@@ -1,34 +1,39 @@
 ## Context
 
-See proposal.md for the measurements. State at commit 87f37d9:
+See proposal.md for the measurements. This draft was written at 87f37d9; two changes have
+since shipped parts of it, and it now holds only the rest:
 
-- `services/watcher.py` runs `admin_router.reconcile()` on every debounced burst of entity
-  paths. `reconcile` calls `reconciler.scan`, which walks and hashes every indexable file,
-  synchronously, inside an `async def`. The docstring calls the cost for a2kay's own writes
-  "worst case: a redundant scan"; on the live vault that scan is 20–71 s and freezes the loop.
-- `IndexSet.apply(changed=, removed=)` already re-derives exactly the paths it is given.
-  Only the scan in front of it is O(vault).
-- `WriteScope` (`core/write_scope.py`) collects every path a write touches and hands them to
-  history on outermost exit. `admin.reconcile` is a `verb.write`, which does not take the
-  write guard; it never has.
+- `watcher-own-writes` (archived): the fs-watcher drops a2kay's own writes and reconciles only
+  a burst's paths (`reconciler.scan(paths=)`, `AdminRouter.reconcile_paths`). The draft's old
+  D1/D2 are that change's design.
+- `search-cold-start` (archived): the search build is lexical and runs off the loop on its own
+  cursor; a `search-warm` serve service builds the index and fills embeddings in the
+  background; writes never embed; `core/off_loop.to_thread_joined` waits for its thread on
+  cancel. This supersedes the draft's old D5 (search never builds on the request path) and D6
+  (warm the embedder at boot) with a different design: a cold search still builds, keyword-only
+  and off the loop.
+
+State today:
+
 - `HistorySync.sync` enters the write scope, then calls `_fetch_and_merge` in a thread:
   `git fetch` (timeout 120 s), `git lfs fetch` (timeout 600 s), merge, `lfs checkout`, all
   under the scope. After a merge that changed something it calls `admin_router.reconcile`
-  (full scan again).
+  (full scan). `reconcile_paths` now exists for it to call instead.
 - `SearchIndex` marks the FTS index dirty on a write (`search_meta.fts_dirty`, persisted);
-  `lex` calls `_ensure_fts`, which rebuilds the whole index inline (~10 s at 7.4k files).
-  `Retrieval.search` builds the whole search index inline when it is empty.
-- `anyembed.LocalEmbedder._ensure_model` loads lazily on first encode and has no lock.
+  `lex` calls `_ensure_fts`, which rebuilds the whole BM25 index inline on the loop (~10 s at
+  7.4k files; 56 ms on the 890-entity bench fixture).
 - `build_components` (`app.py`) runs `index_vault(changed_only=True)` before it returns, and
   on `is_index_drift` sets `graph.db` aside and swaps in a fresh `GraphStore` before the
   frozen `Components` exists. `serve` builds components, then starts uvicorn. Uvicorn runs
   the ASGI lifespan startup **before** it binds its socket, so anything slow in the lifespan
-  delays the bind as much as anything slow in `build_components`.
+  delays the bind as much as anything slow in `build_components`. The watcher spike measured
+  52–71 s from spawn to bound port on a 6,000-entity fixture, cold or warm: a warm boot still
+  re-reads and YAML-parses every file in `iter_stored` (17.8 s of 19.7 s in a profile).
 - `OwnerDaemon.poll_once` maps a live child with a failed probe to `down`; `supervise` then
   calls `start()`, which spawns a second child and rotates `daemon.log`.
 - DuckDB is one connection per store, used only from the event loop thread (ADR-0029).
   A `cursor()` of that connection is a separate connection to the same database, safe to use
-  from another thread.
+  from another thread; search-cold-start's build already relies on it.
 
 ## Goals / Non-Goals
 
@@ -53,60 +58,6 @@ See proposal.md for the measurements. State at commit 87f37d9:
   for the session after its 30 s connect timeout.
 
 ## Decisions
-
-### D1 — Scoped reconcile is the fix; skipping own writes is an optimisation on top
-
-`reconciler.scan` and `reconciler.reconcile` gain `paths: Sequence[str] | None`. With
-`paths`, the scan looks only at those vault-relative paths:
-
-| on disk | placed by a kind | graph node | result |
-|---|---|---|---|
-| yes | yes | none | `created` |
-| yes | yes | hash differs | `modified` |
-| yes | yes | hash equal | nothing |
-| yes | no | — | `orphan` |
-| no | — | yes | `deleted` |
-| no | — | none | nothing |
-
-A path that names a directory (FSEvents may report a removed folder, not its files) expands
-to the indexable files under it plus the indexed nodes whose path is under it. `paths=None`
-keeps today's full scan, used by boot catch-up and the `admin.reconcile` verb.
-
-`AdminRouter` gains `reconcile_paths(paths)`: not a verb, on no surface, audited as
-`admin.reconcile_paths` with the path count, publishing the same `ChangeEvent`s as
-`reconcile`. The watcher and history sync call it.
-
-Scoped scan alone removes the O(vault) cost: an own write's path hashes equal to its node, so
-it costs one file read and produces nothing. The own-write record removes even that, and
-removes the reconcile call (and its audit row) for a burst that is all own writes:
-
-- On outermost exit, `WriteScope` records each touched path with the sha256 of its bytes, or
-  `None` when the path no longer exists, into an `OwnWrites` set it owns. Recording does not
-  depend on history being configured.
-- The watcher drops a burst path whose current bytes hash (or absence) matches its record,
-  and consumes the record. Entries expire after 30 s, so a stale record cannot hide a later
-  hand edit: a hand edit changes the bytes, so its hash never matches anyway.
-- A burst can arrive before the write's scope exits (a slow write, e.g. a cold embed). If the
-  watcher filtered then, the path would not be recorded yet, and a scoped reconcile racing a
-  write that has put the file on disk but not indexed it would publish a second event. So the
-  watcher enters the write scope (label "external edit", principal `fs`) **before** it
-  filters: the write finishes and records first. Filter, scoped reconcile, hand-edit stamps
-  and the batch commit all run in that one scope. Scoped, it holds the guard for a few
-  milliseconds per path, not 20–71 s.
-
-Alternative rejected: suppressing watcher events while a scope is open. A hand edit made
-during a write would be lost.
-
-### D2 — The batch commit still runs on every burst
-
-`vault-history` says a server write still dirty when the watcher's batch runs is committed by
-the batch: the safety net behind "a commit failure never fails the write". So a burst that is
-all own writes skips the reconcile but still runs `commit_external_edits` (one `git status`
-under the scope, normally finding nothing). The requirement's sentence "the watcher SHALL NOT
-need to tell a2kay's own writes from outside edits" becomes false and is restated.
-
-Ontology edits (`.a2kay/ontology/*.yml`) keep the full `admin.reindex`: a changed kind
-re-derives every entity of it.
 
 ### D3 — History sync: network outside the scope, merged paths only
 
@@ -138,8 +89,10 @@ has no such call, it is grown there (evolve, AGENTS.md §3), not hand-rolled in 
   otherwise it schedules another rebuild. A burst of writes costs one or two rebuilds.
 - At serve start, a set `fts_dirty` (a crash between write and rebuild) schedules a rebuild.
 - `lex` never rebuilds. It reads whatever FTS index exists, which may lag by the debounce
-  plus one rebuild. Hybrid search still finds a new entity at once through the vector leg,
-  which is written inline per chunk.
+  plus one rebuild. Since search-cold-start a write no longer embeds inline, so the vector leg
+  does not cover that lag either: an agent's own create is unfindable until the refresher
+  settles (about 2 s plus one rebuild). See Open questions.
+- The rebuild thread goes through `core/off_loop.to_thread_joined`, so teardown waits for it.
 - Outside `serve` (CLI, tests without the service), `SearchIndex` keeps an explicit
   `refresh_fts()` the caller can run; `admin.reindex` runs it inline as today.
 
@@ -149,26 +102,6 @@ pins it with a test that runs `lex` in a loop during a rebuild. If DuckDB raises
 conflict there, the fallback is to run the rebuild on the loop connection from the background
 task: still a ~10 s stall, but once per write burst instead of once per search, and it is
 removed for good by the store worker thread.
-
-### D5 — Search never builds an index on the request path
-
-`Retrieval.search` stops calling `IndexSet.rebuild()` on an empty search index. An empty index
-is built by boot catch-up (D7), in batches: chunks embedded in a worker thread (no DuckDB),
-rows inserted on the loop per batch, one FTS refresh at the end. A search while that runs
-returns the hits indexed so far. This happens on a first-ever boot or after an embedding
-model change, never on a normal boot (the index is persisted).
-
-### D6 — The embedder is warmed at boot
-
-`anyembed.LocalEmbedder` gains `warm()` and a lock around `_ensure_model`, so a warm-up and
-a first encode racing in two threads load the model once (shelf evolve, new `anyembed` tag).
-`a2kay.services.search.embed.warm()` wraps it and maps `AnyEmbedError` to
-`SearchAssetMissingError` like the other two calls.
-
-The serve lifespan starts `asyncio.to_thread(embed.warm)` as a task and does not await it.
-A failure (model not baked) is logged once as a WARNING; serve keeps running, and the first
-search or write raises `SearchAssetMissingError` exactly as today. A call that arrives during
-the warm-up waits on the lock for the one load already in progress.
 
 ### D7 — Bind first; boot catch-up is a background task
 
@@ -187,8 +120,7 @@ lifespan startup returns, the lifespan does only fast work inline: spoke bind, `
    between batches. A path in `removed` is re-checked against disk at apply time, so a create
    that landed meanwhile is not pruned. A path in `changed` is re-read at apply time, so a
    write that landed meanwhile is indexed as it now is.
-5. If the search index is empty, build it (D5).
-6. Log one INFO line with counts and duration.
+5. Log one INFO line with counts and duration.
 
 Boot catch-up publishes no `ChangeEvent`s, as boot indexing does not today.
 
@@ -225,13 +157,6 @@ it kills stdio sessions, and nothing supervises a stdio server.
 
 | Requirement (capability) | Scenario | Test |
 |---|---|---|
-| watcher (surface-reconciler) | own create: no reconcile | `tests/services/test_watcher.py::test_own_write_burst_runs_no_reconcile` |
-| | hand edit: that path only | `::test_hand_edit_reconciles_only_its_path` |
-| | hand delete, folder delete | `::test_hand_delete_publishes_deleted`, `::test_folder_delete_prunes_nodes_under_it` |
-| | hand edit after own write | `::test_hand_edit_after_own_write_is_reconciled` |
-| | burst before scope exit | `::test_burst_before_scope_exit_waits_then_drops` |
-| | quiet vault | existing |
-| batch (vault-history) | own-write burst still batches | `tests/services/test_history_watcher.py::test_own_write_burst_commits_leftover_dirty_write` |
 | sync (vault-history) | write during slow fetch | `tests/services/test_history_sync.py::test_write_during_slow_fetch_does_not_wait` |
 | | fetch failure takes no scope | `::test_fetch_failure_never_enters_scope` |
 | | merged paths only | `::test_sync_reconciles_only_merged_paths` |
@@ -239,19 +164,23 @@ it kills stdio sessions, and nothing supervises a stdio server.
 | | burst → one rebuild; write during rebuild → another | `::test_burst_coalesces`, `::test_write_during_rebuild_reschedules` |
 | | lex during rebuild never errors | `::test_lex_concurrent_with_rebuild` |
 | | dirty at boot | `::test_dirty_flag_at_start_schedules_rebuild` |
-| empty index (vault-search) | search does not build | `tests/services/test_retrieval.py::test_search_on_empty_index_does_not_build` |
-| embedder (vault-search) | warm once, racing call | `tests/services/search/test_embed_warm.py` |
 | bind first (serve-single-owner) | port within 3 s, read, write, delete race, drift | `tests/test_serve_boot.py` |
 | supervisor (owner-daemon-supervisor) | unresponsive, no spawn, no rotate | `tests/owner/test_daemon_supervise.py` |
 
 ## Risks / Trade-offs
 
 - [FTS overwrite under concurrent reads] → D4 risk paragraph; test 3.3 decides, fallback named.
-- [Warm-up in a thread holds the GIL during heavy imports] → the loop slows, it does not stop;
-  measured acceptable if the 3 s bind test still passes with warm-up running.
-- [Writes still embed on the loop] → 0.19 s warm for 20 chunks; the store worker thread
-  removes it later.
+- [The search-warm model import holds the GIL for much of its 12–40 s] → it waits 30 s after
+  start (search-cold-start D6); the 3 s bind test must still pass with it running.
 - [Reads during a first-ever boot see a partial graph] → rare (fresh install); preferred over
   `ECONNREFUSED` or a session-long failed server.
 - [A write waits for a catch-up batch or a sync merge with no deadline] → bounded by batch
   size and local merge time; `busy` lands with the store worker change.
+
+## Open questions
+
+- **Own-write freshness under the refresher.** Today `lex` rebuilds inline, so an agent finds
+  its own create on the next search. With D4 and no inline embedding (search-cold-start), it
+  does not until the refresher settles. Options: rebuild the keyword index for a write's own
+  file synchronously when it is small; have `search` wait for a pending refresh up to a short
+  deadline; or accept the ~2 s lag. Decide before task 3.
