@@ -158,9 +158,10 @@ proceed, and a `refused` operator alert naming the path SHALL be raised.
 
 When the on-serve watcher handles a debounced burst, history SHALL commit, as one commit
 labelled "external edit" with principal `fs`, every changed indexable path and every changed
-path under `.a2kay/` (subject to the refuse-list). The watcher SHALL NOT need to tell a2kay's
-own writes from outside edits: a verb commits before the debounce fires, so its paths are
-already clean; a server write still dirty when the batch runs SHALL be committed in the batch.
+path under `.a2kay/` (subject to the refuse-list). The watcher skips reconciling a2kay's own
+writes (surface-reconciler) but SHALL still run the batch for every burst, including one made
+only of a2kay's own writes: a verb commits before the batch runs, so its paths are already
+clean, and a server write still dirty when the batch runs SHALL be committed in the batch.
 
 #### Scenario: An edit made in an editor is committed
 
