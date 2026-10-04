@@ -59,7 +59,7 @@ class _WriteOnlyStore:
     def upsert_edge(self, edge: Edge) -> None:
         self.edges.append(edge)
 
-    def set_prop(self, node_uri: str, key: str, value: str) -> None:
+    def set_prop(self, node_uri: str, key: str, value: str, **_typed: object) -> None:
         self.props.append((node_uri, key, value))
 
     def __getattr__(self, name: str) -> Any:

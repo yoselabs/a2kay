@@ -31,8 +31,8 @@ from a2kay.services.schema_suggestions import SchemaSuggestions
 from a2kay.wire.models import (
     BrokenRefRow,
     EdgeRow,
-    EntitySummary,
     MentionClusterRow,
+    QueryPage,
     SchemaFindingRow,
     ValidateVaultReport,
     WalkEdge,
@@ -201,32 +201,31 @@ class GraphRouter(verb.Router):
         backlinks_of: str | None = None,
         outgoing_of: str | None = None,
         where: dict[str, str] | None = None,
+        order: str | None = None,
         limit: int = 50,
         cursor: str | None = None,
         transitive: bool = True,
-    ) -> Page[EntitySummary]:
-        """Structured read over the graph — the MCP read-path (lean-mcp-surface D-1).
+    ) -> QueryPage:
+        """List entities by kind, parent (transitive unless ``transitive=False``), or
+        link (``backlinks_of``/``outgoing_of``, a ``type/id`` ref).
 
-        One safe, parameterized filter: ``type``, ``parent`` (children),
-        ``backlinks_of`` (edge sources), and ``outgoing_of`` (edge targets).
-        ``where`` filters on any field: a structural
-        key (``type``/``id``/``title``/``path``/``projection_status``) filters on its
-        node column, any other key filters generically via ``node_prop``
-        (generic-node-properties); an unknown key simply matches nothing. Entity refs
-        (``type/id``) in ``parent``/
-        ``backlinks_of``/``outgoing_of`` resolve to node URIs. Returns a paginated
-        ``Page[EntitySummary]``.
+        ``where`` keys are fields of the kind, with an optional operator suffix:
+        ``{"status": "new", "date>=": "2026-07-01", "date<": "2026-08"}``. A partial date
+        is its whole span (``"2026-07"`` = July). ``when`` is every kind's domain time
+        (its date field, else ``created``). An unknown kind, field or enum value is
+        refused with the valid ones.
 
-        ``parent`` rolls up **transitively** by default (graph-index D-D): a decision
-        nested inside a stage is reachable from the top project/research. Pass
-        ``transitive=False`` for direct children only.
+        ``order``: ``when``, ``-when`` (newest first), ``created``, ``updated``, ``id``,
+        ``title`` or a scalar field. Rows carry ``when``; ``total`` counts every match.
         """
         return self._retrieval.page(
+            schemas=self._validation.schemas(),
             type_=type_,
             parent=parent,
             backlinks_of=backlinks_of,
             outgoing_of=outgoing_of,
             where=where,
+            order=order,
             limit=limit,
             cursor=cursor,
             transitive=transitive,

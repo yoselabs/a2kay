@@ -5,6 +5,7 @@ guidance: >-
   Lead with the Y-statement: In the context of …, facing …, we decided … to achieve …,
   accepting …. Then three sections: Context, Decision, Consequences.
 shape: leaf
+time: date
 body: expected
 fields:
   - name: title

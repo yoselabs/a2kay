@@ -97,6 +97,8 @@ META_SCHEMA: dict[str, Any] = {
         "children": {"type": "object", "additionalProperties": {"enum": sorted(CARDINALITY_TOKENS)}},
         # Fields no two entities of the kind share a value of (ontology-v2: a source's url).
         "unique": {"type": "array", "items": {"type": "string"}},
+        # The datetime field(s) holding when it happened; the first non-empty is `when`.
+        "time": {"anyOf": [{"type": "string", "minLength": 1}, {"type": "array", "items": {"type": "string"}, "minItems": 1}]},
         # What is required while a field has a value (ontology-v2 D9).
         "conditions": {
             "type": "array",
@@ -149,6 +151,21 @@ def validate_type_definition(raw: dict[str, Any]) -> list[str]:
     reasons.extend(_replaced_key_reasons(raw))
     reasons.extend(_condition_reasons(raw))
     reasons.extend(_unique_reasons(raw))
+    reasons.extend(_time_reasons(raw))
+    return reasons
+
+
+def _time_reasons(raw: dict[str, Any]) -> list[str]:
+    """Each ``time:`` entry names a ``datetime`` field the kind declares."""
+    time = raw.get("time")
+    named: list[object] = [time] if isinstance(time, str) else cast("list[object]", time) if isinstance(time, list) else []
+    types: dict[object, object] = {f.get("name"): f.get("type") for f in raw.get("fields") or () if isinstance(f, dict)}
+    reasons: list[str] = []
+    for name in named:
+        if name not in types:
+            reasons.append(f"time:{name!r} is not a field of this kind")
+        elif types[name] != "datetime":
+            reasons.append(f"time:{name!r} is {types[name]!r}, but a domain time must be a datetime field")
     return reasons
 
 
@@ -257,6 +274,10 @@ def _position_reasons(raw: dict[str, Any]) -> list[str]:
 #: one entity two bodies, with nothing deciding which one a reader gets.
 RESERVED_FIELD_NAMES: frozenset[str] = frozenset({"body"})
 
+#: The virtual field every kind answers to in a query: its domain time, or ``created``
+#: (02-time-and-order §5.1). A declared ``when`` would shadow it for one kind only.
+VIRTUAL_TIME_FIELD = "when"
+
 
 def _reserved_field_reasons(raw: dict[str, Any]) -> list[str]:
     """Reasons for any declared field whose name a2kay reserves.
@@ -274,10 +295,12 @@ def _reserved_field_reasons(raw: dict[str, Any]) -> list[str]:
         name = item.get("name") if isinstance(item, dict) else None
         if isinstance(name, str) and name in RESERVED_FIELD_NAMES:
             reasons.append(f"fields.{i}.name:'{name}' is a reserved name — it is the entity's body, not a frontmatter field")
+        elif name == VIRTUAL_TIME_FIELD and not inline:
+            reasons.append(f"fields.{i}.name:'{name}' is reserved — `when` is every kind's domain time; list your field under `time:`")
         # An inline item's `id` is the item's own; an entity's is the server's (D2).
         elif isinstance(name, str) and name in SERVER_OWNED and not inline:
             reasons.append(f"fields.{i}.name:'{name}' is written by the server, never as a field — a kind cannot declare it")
     return reasons
 
 
-__all__ = ["META_SCHEMA", "RESERVED_FIELD_NAMES", "validate_type_definition"]
+__all__ = ["META_SCHEMA", "RESERVED_FIELD_NAMES", "VIRTUAL_TIME_FIELD", "validate_type_definition"]

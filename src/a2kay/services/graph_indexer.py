@@ -49,11 +49,12 @@ from lean_wire import is_empty
 
 from a2kay.core.coerce import opt_str, str_seq
 from a2kay.core.entity import format_timestamp, server_owned_frontmatter
+from a2kay.core.time_interval import interval
 from a2kay.services.files.identity import type_of
 from a2kay.services.files.walk import iter_stored
 from a2kay.services.graph_edge_rules import emit_ref, wikilink_anchor
 from a2kay.services.graph_inline_index import InlineItem, emit_link, index_item_edges, inline_fields, inline_items
-from a2kay.services.graph_store import MENTION, REFERENCES, GraphReads, GraphStore, GraphWrites, Node
+from a2kay.services.graph_store import MENTION, REFERENCES, GraphReads, GraphStore, GraphWrites, Node, Prop
 from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS
 
 if TYPE_CHECKING:
@@ -266,6 +267,8 @@ def index_vault(
         if unchanged and changed_only:
             continue
         if not unchanged:
+            stamps = server_owned_frontmatter(entity)
+            when = domain_time(fields, schema, stamps.get("created"))
             store.upsert_node(
                 Node(
                     uri=uri,
@@ -277,21 +280,24 @@ def index_vault(
                     projection_status=projection_status,
                     legal_name=legal_name,
                     aliases=aliases,
-                    props=_frontmatter_props({**fields, **server_owned_frontmatter(entity)}),
+                    props=_frontmatter_props({**fields, **stamps}, schema.fields if schema is not None else None),
                     # What the file itself said, beside the resolved answers above. The
                     # path wins for both (ADR 0032, okf-type-rename); keeping the
                     # declared spelling is what lets `validate_vault` report the
                     # disagreement without re-parsing the file it just parsed.
                     declared_id=stored.declared_id,
                     declared_type=stored.declared_type,
+                    when_lo=when[0] if when else None,
+                    when_hi=when[1] if when else None,
+                    when_source=when[2] if when else None,
                 ),
             )
             nodes_upserted += 1
             # A field's declared default (ADR 0038) is what the graph records when the
             # entity leaves the field out, so a kind default is queryable although it
             # was never authored. An authored value is already a property.
-            for name, value in _defaults(fields, schema):
-                store.set_prop(uri, name, value)
+            for prop in _defaults(fields, schema):
+                store.set_prop(uri, prop.key, prop.value, num=prop.num, t_lo=prop.t_lo, t_hi=prop.t_hi)
         # Inline items (ADR 0038): only kinds with a `list[<inline kind>]` field own
         # derived nodes. Sweep the prior projection first (owner-scoped), so an edited or
         # removed item leaves no orphan, then upsert one fileless node per item.
@@ -313,7 +319,7 @@ def index_vault(
                             title=item.title,
                             path=None,
                             derived_from=uri,
-                            props=_frontmatter_props(dict(item.values)),
+                            props=_frontmatter_props(dict(item.values), item.field.fields),
                         ),
                     )
         discovered.append((uri, fields, entity.body, items, schema))
@@ -482,38 +488,79 @@ def prop_text(value: object) -> str | None:
     return None
 
 
-def _frontmatter_props(fm: dict[str, Any]) -> tuple[tuple[str, str], ...]:
-    """Project a node's scalar/list-of-scalar frontmatter into ``(key, value)`` prop pairs.
+#: The store's own stamps are times whatever the ontology says (it declares neither).
+_STAMPS: frozenset[str] = frozenset({"created", "updated"})
+
+
+def typed_prop(key: str, value: object, spec: FieldSpec | None) -> Prop | None:
+    """One property row, typed by the field's DECLARATION rather than by what YAML produced.
+
+    A quoted ``'2026-07-01'`` in a ``datetime`` field is a time; an unquoted date in a
+    ``string`` or undeclared field stays its ISO text (02-time-and-order §5.1). An ``int``
+    field carries its number, an ordered enum its rank, so a range can compare them.
+    ``None`` when ``value`` is not a scalar.
+    """
+    text = prop_text(value)
+    if text is None:
+        return None
+    if key in _STAMPS or (spec is not None and spec.type == "datetime"):
+        span = interval(value)
+        return Prop(key, text, t_lo=span[0], t_hi=span[1]) if span else Prop(key, text)
+    if spec is not None and spec.type == "int" and not isinstance(value, bool):
+        try:
+            return Prop(key, text, num=float(text))
+        except ValueError:
+            return Prop(key, text)
+    order = spec.enum_order if spec is not None else None
+    if order is not None and text in order:
+        return Prop(key, text, num=float(order.index(text)))
+    return Prop(key, text)
+
+
+def _frontmatter_props(fm: dict[str, Any], fields: Sequence[FieldSpec] | None = None) -> tuple[Prop, ...]:
+    """Project a node's scalar/list-of-scalar frontmatter into typed prop rows.
 
     Skips structural fields, ``None``/empty values, and nested objects. A list field is
-    expanded to one pair per scalar element, so a membership filter
-    (``where={tags: "x"}``) matches. Values are stringified by :func:`prop_text` (the
-    prop store is text, matching the query wire).
+    expanded to one row per scalar element, so a membership filter
+    (``where={tags: "x"}``) matches. Each row's text is :func:`prop_text`'s; its typed
+    columns come from ``fields`` (the kind's declarations), see :func:`typed_prop`.
     """
-    props: list[tuple[str, str]] = []
+    specs = {f.name: f for f in fields or ()}
+    props: list[Prop] = []
     for key, value in fm.items():
         if key in _PROP_SKIP_FIELDS or value is None:
             continue
         items: list[object] = list(value) if isinstance(value, list) else [value]
         for item in items:
-            text = prop_text(item)
-            if text is not None:
-                props.append((key, text))
+            prop = typed_prop(key, item, specs.get(key))
+            if prop is not None:
+                props.append(prop)
     return tuple(props)
 
 
-def _defaults(fm: dict[str, Any], schema: EntityType | None) -> list[tuple[str, str]]:
-    """``(field, default)`` for each field with a declared default the entity left out."""
+def _defaults(fm: dict[str, Any], schema: EntityType | None) -> list[Prop]:
+    """A typed row for each field with a declared default the entity left out."""
     if schema is None:
         return []
-    out: list[tuple[str, str]] = []
+    out: list[Prop] = []
     for f in schema.fields:
         if f.default is None or not is_empty(fm.get(f.name)):
             continue
-        text = prop_text(f.default)
-        if text is not None:
-            out.append((f.name, text))
+        prop = typed_prop(f.name, f.default, f)
+        if prop is not None:
+            out.append(prop)
     return out
+
+
+def domain_time(fm: Mapping[str, Any], schema: EntityType | None, created: object) -> tuple[datetime, datetime, str] | None:
+    """The node's ``when``: the span of its kind's first non-empty ``time:`` field, else of
+    ``created``, with the name of the one that won (02-time-and-order §5.1)."""
+    for name in schema.time_fields if schema is not None else ():
+        span = interval(fm.get(name))
+        if span is not None:
+            return span[0], span[1], name
+    span = interval(created)
+    return (span[0], span[1], "created") if span else None
 
 
 def _coerce_ref_strings(value: Any) -> list[str]:

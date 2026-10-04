@@ -5,6 +5,7 @@ when_to_use: "One day's narrative: plans, what happened, notes. Root, or under a
 guidance: >-
   The id is the date, YYYY-MM-DD. Body sections: Plan, Done, Notes, Links.
 shape: leaf
+time: date
 body: expected
 fields:
   - name: title

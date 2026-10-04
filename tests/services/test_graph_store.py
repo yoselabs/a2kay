@@ -117,7 +117,7 @@ def test_an_old_edge_table_is_rebuilt_and_every_node_re_derives(tmp_path: Path) 
     duckdb.connect(str(db)).execute("UPDATE node SET content_hash = 'abc123'").close()
 
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 17
+        assert store.schema_version == SCHEMA_VERSION == 18
         cols = [r[1] for r in store._conn.execute("PRAGMA table_info('edge')").fetchall()]
         assert cols == ["source_uri", "edge_type", "key", "text", "origin", "target_uri", "source_span"]
         assert store.edge_count() == 0
@@ -494,7 +494,7 @@ def test_a_legacy_edge_kind_table_is_rebuilt(tmp_path: Path) -> None:
     _seed_legacy_edge_kind_db(db)
 
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 17
+        assert store.schema_version == SCHEMA_VERSION == 18
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('edge')").fetchall()}
         assert {"edge_type", "key"} <= cols
         assert "edge_kind" not in cols
@@ -544,7 +544,7 @@ def test_legacy_entity_type_column_migrates_in_place_to_type(tmp_path: Path) -> 
     _seed_legacy_entity_type_node_db(db)
 
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 17
+        assert store.schema_version == SCHEMA_VERSION == 18
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('node')").fetchall()}
         assert "type" in cols
         assert "entity_type" not in cols
@@ -622,7 +622,7 @@ def test_v5_index_migrates_projection_status_in_place(tmp_path: Path) -> None:
     _seed_v5_db_without_projection_status(db)
 
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 17
+        assert store.schema_version == SCHEMA_VERSION == 18
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('node')").fetchall()}
         assert "projection_status" in cols
         nodes = store.all_nodes()
@@ -656,7 +656,7 @@ def test_v7_index_migrates_derived_from_in_place(tmp_path: Path) -> None:
     db = tmp_path / "graph.duckdb"
     _seed_v7_db_without_derived_from(db)
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 17
+        assert store.schema_version == SCHEMA_VERSION == 18
         cols = {r[1] for r in store._conn.execute("PRAGMA table_info('node')").fetchall()}
         assert "derived_from" in cols
         nodes = store.all_nodes()
