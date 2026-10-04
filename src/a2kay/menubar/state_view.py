@@ -8,9 +8,17 @@ state" lives here so it is unit-tested with no rumps/PyObjC present. The shell c
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from a2kay.owner.daemon import DaemonState
 from a2kay.services.history_sync import alert_text
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from a2kay.owner.clients import ClientStatus
+
+_SKEW_LINE = "Code changed since start — Restart to load"
 
 # The menu-bar title glyph per state — a glance tells you the daemon's health.
 _GLYPHS = {
@@ -37,6 +45,10 @@ class MenuModel:
     restart_enabled: bool
     history_line: str | None = None  # what history needs from a human, when anything
     sync_enabled: bool = False  # "Sync now" asks the running server, so only while it is up
+    skew_line: str | None = None  # only while the server runs older code than is installed
+    vault_line: str = "Vault: —"
+    inbox_line: str = "Inbox: off"
+    client_lines: tuple[str, ...] = ()
 
 
 def menu_model(
@@ -47,14 +59,19 @@ def menu_model(
     version: str | None = None,
     reason: str | None = None,
     history_alerts: tuple[str, ...] = (),
+    vault: Path | None = None,
+    inbox: Path | None = None,
+    home: Path | None = None,
+    clients: tuple[ClientStatus, ...] = (),
 ) -> MenuModel:
     """Map a daemon snapshot to the shell's icon, info row, and Restart availability.
 
-    The info row reads ``instance · state · version · :port``; a `down`/`skewed`
-    state appends its human reason so the failure is legible from the menu.
+    The info row reads ``instance · state · version · :port``; a `down`/`conflict` state
+    appends its human reason so the failure is legible from the menu. A `skewed` state gets
+    its own line instead. Below it: the vault, the inbox, and one line per client.
     """
     line = " · ".join((instance, str(state), version or "—", f":{port}"))
-    if reason and state in (DaemonState.down, DaemonState.skewed, DaemonState.conflict):
+    if reason and state in (DaemonState.down, DaemonState.conflict):
         line += f" — {reason}"
     if state is DaemonState.conflict:
         line += " — quit it, then Restart"
@@ -66,7 +83,20 @@ def menu_model(
         restart_enabled=state in _RESTARTABLE,
         history_line=history,
         sync_enabled=state is DaemonState.up,
+        skew_line=_SKEW_LINE if state is DaemonState.skewed else None,
+        vault_line=f"Vault: {_shown(vault, home)}",
+        inbox_line=f"Inbox: {_shown(inbox, home)}" if inbox is not None else "Inbox: off",
+        client_lines=tuple(f"{c.name} {c.state}" for c in clients),
     )
+
+
+def _shown(path: Path | None, home: Path | None) -> str:
+    """``path`` with the home folder written as ``~``."""
+    if path is None:
+        return "—"
+    if home is not None and path.is_relative_to(home):
+        return f"~/{path.relative_to(home)}"
+    return str(path)
 
 
 __all__ = ["MenuModel", "menu_model"]

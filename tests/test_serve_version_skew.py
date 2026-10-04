@@ -90,3 +90,23 @@ def test_server_advertises_orderable_identity_and_handshake_refuses_newer(tmp_pa
                     check_attach_version(_bump(advertised, +1), advertised)
 
     asyncio.run(scenario())
+
+
+def test_a_docs_only_commit_leaves_the_identity_alone(tmp_path: Path) -> None:
+    import subprocess  # noqa: PLC0415
+
+    git = ["git", "-C", str(tmp_path), "-c", "user.name=S", "-c", "user.email=s@example.com"]
+    pkg = tmp_path / "src" / "pkg"
+    pkg.mkdir(parents=True)
+    subprocess.run([*git, "init", "-q", "-b", "main"], check=True)
+    (pkg / "code.py").write_text("x = 1\n")
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "code"], check=True)
+    before = build_identity(pkg)
+    (tmp_path / "README.md").write_text("docs\n")
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "docs"], check=True)
+    assert build_identity(pkg) == before
+    (pkg / "code.py").write_text("x = 2\n")
+    subprocess.run([*git, "commit", "-qam", "code again"], check=True)
+    assert build_identity(pkg) != before

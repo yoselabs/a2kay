@@ -31,11 +31,13 @@ class ServerVersionSkewError(RuntimeError):
     """The attached server runs OLDER code than this client — restart it, don't attach."""
 
 
-def build_identity() -> str:
+def build_identity(package: Path | None = None) -> str:
     """``{__version__}+{count}.g{shortsha}`` in a checkout; bare ``{__version__}`` otherwise.
 
     Runs ``git`` against a2kay's own source tree (not the process cwd), so the
-    identity reflects the code that is actually loaded. Any git failure — an
+    identity reflects the code that is actually loaded. The count and the sha cover only
+    commits that change ``package`` (default: the ``a2kay`` package), so a commit touching
+    only docs, specs or the issue tracker leaves the identity unchanged. Any git failure — an
     installed wheel with no ``.git``, git missing from ``PATH`` — degrades to the
     bare package version, which makes skew undecidable (and thus tolerated).
     """
@@ -45,9 +47,11 @@ def build_identity() -> str:
     try:
         import git_porcelain as git  # noqa: PLC0415
 
-        root = Path(__file__).resolve().parent
-        count = git.run_git(root, "rev-list", "--count", "HEAD").strip()
-        sha = git.run_git(root, "rev-parse", "--short", "HEAD").strip()
+        root = package or Path(__file__).resolve().parents[1]
+        # Only commits that change the package: a docs, spec or tracker commit leaves a
+        # running server current.
+        count = git.run_git(root, "rev-list", "--count", "HEAD", "--", ".").strip()
+        sha = git.run_git(root, "rev-list", "-1", "--abbrev-commit", "HEAD", "--", ".").strip()
     except Exception:  # noqa: BLE001 — any git shortfall ⇒ degrade to the bare version
         return base
     if not count or not sha:

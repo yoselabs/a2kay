@@ -21,6 +21,7 @@ import rumps
 from a2kay.menubar.state_view import menu_model
 from a2kay.menubar.worker import Worker
 from a2kay.owner import login_item as owner_login_item
+from a2kay.owner.clients import client_statuses
 from a2kay.owner.daemon import OwnerDaemon
 
 
@@ -37,6 +38,15 @@ def _launchctl(cmd: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(cmd, capture_output=True, text=True, check=False)
 
 
+def _show(item: rumps.MenuItem, line: str | None) -> None:
+    """A line that exists only sometimes: hidden when there is nothing to say."""
+    item.title = line or ""
+    if line is None:
+        item.hide()
+    else:
+        item.show()
+
+
 def _inbox_dir() -> Path | None:
     """The inbox folder this process runs with, so toggling start-at-login keeps it."""
     folder = os.environ.get("A2KAY_INBOX_DIR")
@@ -50,13 +60,22 @@ class MenuBarApp(rumps.App):
         super().__init__("a2kay", quit_button=None)
         self._daemon = daemon or OwnerDaemon()
         self._info = rumps.MenuItem("starting…")
+        self._skew = rumps.MenuItem("")
         self._history = rumps.MenuItem("")
+        self._vault = rumps.MenuItem("Vault: —", callback=self._on_open_vault)
+        self._inbox = rumps.MenuItem("Inbox: off")
+        self._clients = [rumps.MenuItem("") for _ in range(3)]
         self._restart = rumps.MenuItem("Restart", callback=self._on_restart)
         self._sync = rumps.MenuItem("Sync now", callback=self._on_sync)
         self._login_item = rumps.MenuItem("Start at login", callback=self._on_toggle_login_item)
         self.menu = [
             self._info,
+            self._skew,
             self._history,
+            self._vault,
+            self._inbox,
+            None,
+            *self._clients,
             None,
             rumps.MenuItem("Copy .mcp.json snippet", callback=self._on_copy_snippet),
             rumps.MenuItem("Copy token", callback=self._on_copy_token),
@@ -93,14 +112,20 @@ class MenuBarApp(rumps.App):
             version=self._daemon.version,
             reason=self._daemon.reason,
             history_alerts=self._daemon.history_alerts(),
+            vault=self._daemon.vault_root,
+            inbox=_inbox_dir(),
+            home=Path.home(),
+            clients=client_statuses(Path.home()),
         )
         self.title = model.title
         self._info.title = model.status_line
-        self._history.title = model.history_line or ""
-        if model.history_line is None:
-            self._history.hide()
-        else:
-            self._history.show()
+        _show(self._skew, model.skew_line)
+        _show(self._history, model.history_line)
+        self._vault.title = model.vault_line
+        self._inbox.title = model.inbox_line
+        self._inbox.set_callback(self._on_open_inbox if _inbox_dir() is not None else None)
+        for item, line in zip(self._clients, model.client_lines, strict=False):
+            item.title = line
         self._restart.set_callback(self._on_restart if model.restart_enabled else None)
         self._sync.set_callback(self._on_sync if model.sync_enabled else None)
         self._login_item.state = int(self._login_item_status().loaded)
@@ -135,6 +160,15 @@ class MenuBarApp(rumps.App):
                 # "Start at login" with no explanation.
                 rumps.alert("Start at login failed", str(exc))
         self._refresh()
+
+    def _on_open_vault(self, _sender: object) -> None:
+        if self._daemon.vault_root is not None:
+            subprocess.run(["open", str(self._daemon.vault_root)], check=False)
+
+    def _on_open_inbox(self, _sender: object) -> None:
+        folder = _inbox_dir()
+        if folder is not None:
+            subprocess.run(["open", str(folder)], check=False)
 
     def _on_copy_snippet(self, _sender: object) -> None:
         _pbcopy(self._daemon.attach_snippet())

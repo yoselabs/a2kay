@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from pathlib import Path
 
 from a2kay.menubar.state_view import menu_model
+from a2kay.owner.clients import ClientState, ClientStatus
 from a2kay.owner.daemon import DaemonState
 
 
@@ -41,11 +43,44 @@ def test_conflict_is_a_distinct_glyph_with_a_quit_the_other_owner_line() -> None
     assert model.restart_enabled is True  # manual Restart allowed once the other owner is gone
 
 
-def test_skew_is_a_distinct_glyph_and_restartable() -> None:
+def test_skew_is_a_distinct_glyph_with_its_own_line_and_restartable() -> None:
     model = menu_model(DaemonState.skewed, version="0.1.0+8", reason="server is older")
     assert model.title == "⇡"
-    assert "server is older" in model.status_line
+    assert model.skew_line == "Code changed since start — Restart to load"
+    assert "server is older" not in model.status_line
     assert model.restart_enabled is True
+
+
+def test_no_skew_line_unless_skewed() -> None:
+    assert menu_model(DaemonState.up).skew_line is None
+    assert menu_model(DaemonState.down, reason="x").skew_line is None
+
+
+def test_vault_and_inbox_lines_use_the_home_tilde() -> None:
+    home = Path("/Users/robin")
+    model = menu_model(DaemonState.up, vault=home / "Documents/Knowledge", inbox=home / "Documents/Drop/Inbox", home=home)
+    assert model.vault_line == "Vault: ~/Documents/Knowledge"
+    assert model.inbox_line == "Inbox: ~/Documents/Drop/Inbox"
+
+
+def test_no_inbox_reads_off() -> None:
+    model = menu_model(DaemonState.up, vault=Path("/srv/vault"), inbox=None, home=Path("/Users/robin"))
+    assert model.vault_line == "Vault: /srv/vault"
+    assert model.inbox_line == "Inbox: off"
+
+
+def test_client_lines_follow_their_states() -> None:
+    clients = (
+        ClientStatus("Claude Code", ClientState.connected),
+        ClientStatus("Claude Desktop", ClientState.not_connected),
+        ClientStatus("OpenCode", ClientState.not_installed),
+    )
+    model = menu_model(DaemonState.up, clients=clients)
+    assert model.client_lines == (
+        "Claude Code ✓ connected",
+        "Claude Desktop not connected",
+        "OpenCode not installed",
+    )
 
 
 def test_missing_version_renders_a_dash() -> None:
