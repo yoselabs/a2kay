@@ -235,6 +235,9 @@ class GraphRouter(verb.Router):
     @verb.read()
     @audited("graph.validate_vault")
     async def validate_vault(self) -> ValidateVaultReport:
+        """Check the whole vault: links that resolve to nothing (``broken_refs``) and
+        entities that disagree with their type's schema (``schema_findings``).
+        """
         broken = self._graph.broken_refs()
         rows = [BrokenRefRow(source_uri=e.source_uri, link_text=e.text, reason="not_found") for e in broken]
         findings = self._validation.schema_consistency_findings()

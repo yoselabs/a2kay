@@ -88,6 +88,11 @@ def test_tool_descriptions_name_only_tools_an_agent_can_call(tmp_path: Path) -> 
     assert {name: refs for name, refs in found.items() if refs} == {}
 
 
+def test_every_tool_has_a_description(tmp_path: Path) -> None:
+    """The description is the verb's docstring; without one an agent sees only a name."""
+    assert sorted(name for name, text in _descriptions(tmp_path).items() if not text.strip()) == []
+
+
 # Every canonical verb a loopback job's ``ctx`` reaches over the spoke — the
 # internal ``api`` surface must expose all of them (sunset Phase 5).
 _LOOPBACK_VERBS = {
