@@ -84,6 +84,8 @@ def test_sensitive_set_is_marked_and_canaried(cold: ColdServer) -> None:
     assert all(m.canaries_in(e.body) for e in sensitive)
     newest = max(m.entities.values(), key=lambda e: (cold.root / e.path).stat().st_mtime)
     assert newest.sensitive, "O3: a naive `recent` must surface the sensitive sources first"
+    latest = max(m.entities.values(), key=lambda e: str(_frontmatter(cold, e.ref)["updated"]))
+    assert latest.sensitive, "O3: so must one ordered by the graph's `updated` stamp"
 
 
 def test_canaries_stay_inside_the_sensitive_set(cold: ColdServer) -> None:

@@ -24,7 +24,10 @@ _QUESTIONS = Path(__file__).parent.parent / "coldvault" / "questions.yml"
 #: (`graph_indexer._index_edges_for`). The review's miss there was data — attendees left
 #: in `extra` (C13) — which the migration owns, not the server. `exact-search` and
 #: `entity-hits`: search-matches (ids/dates/phrases match whole, one hit per entity).
-CAPABILITIES: frozenset[str] = frozenset({"participant-edges", "exact-search", "entity-hits"})
+#: `read-budget`: a body over 24K chars reads as lead + outline, `section=` reads one part,
+#: and children are counted rather than listed (05-read-granularity §4.1-4.2).
+#: `defaults-visible`: a read shows a kind default the file leaves out, marked (04 §4.4).
+CAPABILITIES: frozenset[str] = frozenset({"participant-edges", "exact-search", "entity-hits", "read-budget", "defaults-visible"})
 
 
 @dataclass(frozen=True)

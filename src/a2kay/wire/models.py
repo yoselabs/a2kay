@@ -20,13 +20,22 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from page_tsv import Page
-from pydantic import BaseModel
+from pydantic import BaseModel, SerializerFunctionWrapHandler, model_serializer
 
 # Alias so ``DownloadResult.bytes`` (a field named ``bytes``, which shadows the
 # builtin once it has a default) keeps a resolvable type annotation.
 _Bytes = bytes
 
 # --- ontology ---------------------------------------------------------------
+
+
+def _drop_none(data: Any, keys: tuple[str, ...]) -> Any:
+    """``data`` without those of ``keys`` whose value is ``None``: absent, not ``null``, on the wire."""
+    if isinstance(data, dict):
+        for key in keys:
+            if data.get(key) is None:
+                data.pop(key, None)
+    return data
 
 
 class FieldDescription(BaseModel):
@@ -135,6 +144,14 @@ class EdgeRow(BaseModel):
     origin: str
 
 
+class OutlineEntry(BaseModel):
+    # One section a budgeted read left out: its `id` goes back as `section`.
+    id: str
+    heading: str
+    level: int  # 1-6 for a heading; 0 for a ``lines:A-B`` part
+    chars: int
+
+
 class EntityRead(BaseModel):
     uri: str
     type: str
@@ -143,8 +160,15 @@ class EntityRead(BaseModel):
     frontmatter: dict[str, Any]  # arbitrary vault YAML — A2K-NO-DICT-STR-ANY disabled by design
     body: str
     version: str
+    # At most 20 distinct refs each. Children (``contained_in``) are never listed in
+    # ``backlinks``: they are counted in ``link_counts`` and listed by ``graph_query``.
     backlinks: list[str] = []
     outgoing: list[str] = []
+    # Present only when a list above is not complete: distinct refs per
+    # ``in:<type>:<edge_type>`` / ``out:<type>:<edge_type>``, over every link.
+    link_counts: dict[str, int] | None = None
+    # Present only when ``body`` is not the whole body (``meta.truncated``).
+    outline: list[OutlineEntry] | None = None
     # A stable, additive envelope populated by the read-enricher pipeline
     # (surface-hardening D). Empty (``{}``) when no enricher-relevant field is
     # present; a client that ignores it is unaffected. The read verb never writes
@@ -517,14 +541,35 @@ class CopilotSection(BaseModel):
     text: str | None = None
 
 
+class RefTitle(BaseModel):
+    ref: str
+    title: str | None = None
+
+
 class UserSection(BaseModel):
     """Who the user is, from the profile kernel (+ distilled overlay when real)."""
+
+    # `status` says which answer this is (06-orientation §4.1): `ok` from the kernel;
+    # `fallback` when there is none but a person carries the `self` tag — then only that
+    # person's `ref` and title, never its fields or body; `missing` when there is
+    # neither. `fix` is present exactly when `status` is not `ok`. Comments, not the
+    # docstring: a docstring is output schema every session pays for.
 
     text: str | None = None
     # The FILENAME the text came from — the regenerated overlay when it has one, else
     # the hand-written kernel. A name, not a path: which file it is, is the ontology's
     # answer, and the reader only needs to know which of the two it got.
     source: str | None = None
+    status: Literal["ok", "fallback", "missing"] = "missing"
+    ref: str | None = None
+    name: str | None = None
+    aliases: list[str] | None = None
+    person: RefTitle | None = None
+    fix: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_absent(self, handler: SerializerFunctionWrapHandler):  # noqa: ANN202  # pyrefly: ignore[unannotated-return] — an annotation would replace the output schema
+        return _drop_none(handler(self), ("ref", "name", "aliases", "person", "fix"))
 
 
 class RecentEntity(BaseModel):
@@ -532,6 +577,8 @@ class RecentEntity(BaseModel):
     id: str
     title: str | None = None
     path: str | None = None
+    # The graph's `updated` stamp the list is ordered by (newest first).
+    updated: str | None = None
 
 
 class MemorySection(BaseModel):
@@ -596,6 +643,23 @@ class TypeLine(BaseModel):
     # three of them across 18 types cost ~990 chars of `"shape":null,...` — most of
     # the saving this change exists to make. One nesting costs ~330 and names the tier.
     structure: TypeStructure | None = None
+    # Entities of this kind in the vault (06-orientation §4.3): the menu and the
+    # counts are one enumeration, so they cannot disagree.
+    count: int = 0
+    # The inline items this kind's entities carry (``employment`` on a person): never a
+    # row of their own. Left out when there are none.
+    items: list[InlineCount] | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_absent(self, handler: SerializerFunctionWrapHandler):  # noqa: ANN202  # pyrefly: ignore[unannotated-return] — an annotation would replace the output schema
+        return _drop_none(handler(self), ("items",))
+
+
+class InlineCount(BaseModel):
+    # How many inline items one field of a kind holds, across the vault.
+    field: str
+    kind: str
+    count: int
 
 
 class WhereLine(BaseModel):
@@ -696,6 +760,8 @@ class IntroResult(BaseModel):
     memory: MemorySection | None = None
     skills: SkillsSection | None = None
     ontology: list[TypeLine] | None = None
+    # Registered kinds with no entity yet — a missing `profile` is visible, not silent.
+    empty: list[str] | None = None
     where_to_look: list[WhereLine] | None = None
     stats: StatsSection | None = None
     constitution: ConstitutionSection | None = None
@@ -719,6 +785,7 @@ __all__ = [
     "ExportResult",
     "FieldDescription",
     "HealthResult",
+    "InlineCount",
     "InstanceInfo",
     "IntroResult",
     "JobRunReport",
@@ -726,6 +793,7 @@ __all__ = [
     "JobSummary",
     "MemorySection",
     "MoveResult",
+    "OutlineEntry",
     "ProfileBacklink",
     "ProfileResult",
     "ProfileSetResult",
@@ -734,6 +802,7 @@ __all__ = [
     "QueryPage",
     "RecentEntity",
     "ReconcileResult",
+    "RefTitle",
     "ReindexResult",
     "ResourceLink",
     "SearchHit",

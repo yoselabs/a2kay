@@ -49,6 +49,7 @@ from lean_wire import is_empty
 
 from a2kay.core.coerce import opt_str, str_seq
 from a2kay.core.entity import format_timestamp, server_owned_frontmatter
+from a2kay.core.schema import effective_fields
 from a2kay.core.time_interval import interval
 from a2kay.services.files.identity import type_of
 from a2kay.services.files.walk import iter_stored
@@ -539,17 +540,12 @@ def _frontmatter_props(fm: dict[str, Any], fields: Sequence[FieldSpec] | None = 
 
 
 def _defaults(fm: dict[str, Any], schema: EntityType | None) -> list[Prop]:
-    """A typed row for each field with a declared default the entity left out."""
+    """A typed row for each default :func:`effective_fields` filled in."""
     if schema is None:
         return []
-    out: list[Prop] = []
-    for f in schema.fields:
-        if f.default is None or not is_empty(fm.get(f.name)):
-            continue
-        prop = typed_prop(f.name, f.default, f)
-        if prop is not None:
-            out.append(prop)
-    return out
+    effective, defaulted = effective_fields(fm, schema)
+    specs = {f.name: f for f in schema.fields}
+    return [prop for name in defaulted if (prop := typed_prop(name, effective[name], specs[name])) is not None]
 
 
 def domain_time(fm: Mapping[str, Any], schema: EntityType | None, created: object) -> tuple[datetime, datetime, str] | None:

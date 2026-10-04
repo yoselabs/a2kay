@@ -574,6 +574,22 @@ class GraphStore:
         lowered = key.lower()
         return sorted(nodes, key=lambda n: (f"{n.type}/{n.id}".lower() != lowered, (n.title or "").lower(), n.uri))
 
+    def recent_nodes(self, *, limit: int) -> list[tuple[Node, str | None]]:
+        """File-backed nodes, newest ``updated`` first, each with that stamp.
+
+        ``updated`` is the server's write stamp as the indexer recorded it, so the order
+        survives a checkout that resets every file's mtime. A node without one sorts
+        last; ties fall to the uri, so the answer is total. Derived inline nodes have no
+        file and no stamp of their own, and are left out.
+        """
+        rows = self._conn.execute(
+            f"SELECT {_NODE_COLUMNS_N}, p.value FROM node n "  # noqa: S608 — a fixed column list, no caller input
+            "LEFT JOIN node_prop p ON p.node_uri = n.uri AND p.key = 'updated' "
+            "WHERE n.derived_from IS NULL ORDER BY p.value DESC NULLS LAST, n.uri LIMIT ?",
+            [limit],
+        ).fetchall()
+        return [(_row_to_node(r[:-1]), r[-1]) for r in rows]
+
     def nodes_at_paths(self, rels: Sequence[str]) -> list[Node]:
         """The nodes whose ``path`` is one of ``rels`` (vault-relative), in no order.
 
@@ -1029,6 +1045,7 @@ class GraphReads(Protocol):
     def all_nodes(self) -> list[Node]: ...
     def nodes_at_paths(self, rels: Sequence[str]) -> list[Node]: ...
     def nodes_named(self, text: str) -> list[Node]: ...
+    def recent_nodes(self, *, limit: int) -> list[tuple[Node, str | None]]: ...
     def query_nodes(
         self,
         *,

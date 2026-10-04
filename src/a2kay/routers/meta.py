@@ -100,13 +100,14 @@ class MetaRouter(verb.Router):
         if "copilot" in wanted:
             result.copilot = discovery.copilot_section(self._layout, detail=detail)
         if "user" in wanted:
-            result.user = discovery.user_section(self._layout, self._ontology.schemas, detail=detail)
+            result.user = discovery.user_section(self._layout, self._ontology.schemas, self._graph, detail=detail)
         if "memory" in wanted:
             result.memory = discovery.memory_section(self._layout, self._graph, max_entities=cap, detail=detail)
         if "skills" in wanted:
             result.skills = discovery.skills_section(self._layout, max_entities=cap)
         if "ontology" in wanted:
-            result.ontology = discovery.ontology_section(self._ontology, detail=detail)
+            catalogue = discovery.catalogue_section(self._ontology, self._graph, detail=detail)
+            result.ontology, result.empty = catalogue.ontology, catalogue.empty
         # `where_to_look` leaves the DEFAULT manifest — each type's location now rides
         # on its `ontology` line, and two arrays enumerating the same 18 names was 1036
         # chars of duplication (lean-l0-ontology D2). It is still assembled when asked
