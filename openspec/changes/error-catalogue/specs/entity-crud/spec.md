@@ -50,7 +50,7 @@ The `{n}` placeholder SHALL NOT be filled with the id. It is the entity's positi
 
 ### Requirement: Read returns frontmatter, body, and resolved relations
 
-The system SHALL, on `entity.read(type, id)`, return the entity's frontmatter, body, file path, resolved relations (the entities linking to it and the entities it links to, from the graph index, each listed once in edge order however many edges join the pair), and a `version` content-hash token (per the optimistic-concurrency capability) usable as an `if_version` precondition on subsequent writes. Missing entities return a typed `not_found` error; an entity whose file cannot be parsed returns `entity_unreadable`.
+The system SHALL, on `entity.read(type, id)`, return the entity's frontmatter (its effective fields: see "A read shows a kind's defaults"), body (within a budget: see "A long body reads as its lead and an outline"), file path, resolved relations (the entities linking to it and the entities it links to, from the graph index, each listed once however many edges join the pair, within the limits of "A read lists at most twenty links each way"), and a `version` content-hash token (per the optimistic-concurrency capability) usable as an `if_version` precondition on subsequent writes. Missing entities return a typed `not_found` error; an entity whose file cannot be parsed returns `entity_unreadable`.
 
 #### Scenario: Read includes backlinks
 

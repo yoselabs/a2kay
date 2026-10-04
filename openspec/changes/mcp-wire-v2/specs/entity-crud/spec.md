@@ -56,6 +56,18 @@ parent's folder".
 - **WHEN** the `create` tool's input schema is inspected
 - **THEN** it has no `slug`, `args`, `frontmatter`, `path` or `file_path` property
 
+#### Scenario: A slug-named create with only a title mints its id from the title
+
+- **GIVEN** `note` type with `file_pattern="Notes/{slug}.md"`
+- **WHEN** `entity.create(type="note", frontmatter={"title": "Robin Vale Intro"})` is called with no `id` and no `slug`
+- **THEN** the note is created with id `robin-vale-intro` at `Notes/robin-vale-intro.md`
+
+#### Scenario: A slug-named create with nothing to name it by is refused
+
+- **GIVEN** `note` type with `file_pattern="Notes/{slug}.md"`
+- **WHEN** `entity.create(type="note", frontmatter={"status": "draft"})` is called with no `id`, `slug` or `title`
+- **THEN** the call fails with reason `id_required` and no file is written
+
 ### Requirement: Update preserves untouched fields
 
 The system SHALL, on `update(ref, title?, fields?, unset?, body?, if_version?, force?, attach?)`, merge
