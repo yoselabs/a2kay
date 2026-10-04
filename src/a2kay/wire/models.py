@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
+from page_tsv import Page
 from pydantic import BaseModel
 
 # Alias so ``DownloadResult.bytes`` (a field named ``bytes``, which shadows the
@@ -111,6 +112,7 @@ class EntitySummary(BaseModel):
 #: How ``search`` ranks: ``hybrid`` fuses keyword and embedding hits; ``lex`` is keyword
 #: only, and never loads the embedding model.
 SearchMode = Literal["hybrid", "lex"]
+SearchMatch = Literal["name", "text", "related"]
 
 
 class EdgeRow(BaseModel):
@@ -481,6 +483,19 @@ class SearchHit(BaseModel):
     line: int
     snippet: str
     score: float
+    #: Which kind of match this is: the query IS its name (ref, id, title, alias), every
+    #: word and exact term occurs in it (`text`), or it is only similar (`related`).
+    #: Unset for `mode="lex"`.
+    match: SearchMatch | None = None
+    #: Matching passages in this entity (text tier).
+    hits: int | None = None
+
+
+class SearchPage(Page[SearchHit]):
+    """One hit per entity, best first. ``total`` counts the name and text matches,
+    however many ``limit`` kept; the related tail is never counted."""
+
+    total: int | None = None
 
 
 # --- discovery (meta.intro) -------------------------------------------------
@@ -711,7 +726,9 @@ __all__ = [
     "ReindexResult",
     "ResourceLink",
     "SearchHit",
+    "SearchMatch",
     "SearchMode",
+    "SearchPage",
     "SkillLine",
     "SkillsSection",
     "StatsSection",

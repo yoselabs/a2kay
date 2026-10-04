@@ -12,13 +12,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from page_tsv import Page
-
 from a2kay.routers import _base as verb
 from a2kay.services.audit_middleware import audited
 from a2kay.services.indexes import IndexSet
 from a2kay.services.retrieval import Retrieval
-from a2kay.wire.models import SearchHit, SearchMode
+from a2kay.wire.models import SearchHit, SearchMode, SearchPage
 
 if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
@@ -48,17 +46,26 @@ class SearchRouter(verb.Router):
 
     @verb.read(canonical_name_override="search")
     @audited("search.search")
-    async def search(self, *, query: str, limit: int = 8, kinds: list[str] | None = None, mode: SearchMode = "hybrid") -> Page[SearchHit]:
-        """Search this knowledge base for content matching ``query``.
+    async def search(self, *, query: str, limit: int = 8, kinds: list[str] | None = None, mode: SearchMode = "hybrid") -> SearchPage:
+        """Search this knowledge base for ``query``; one hit per entity, best first.
 
-        Hybrid keyword + semantic retrieval over every markdown file. Returns
-        ranked hits with ``file``/``line`` and a ``node_uri`` that joins to the
-        graph (use ``graph.backlinks`` / ``entity.read`` to go deeper). ``kinds``
-        keeps only hits of those entity kinds; ``mode="lex"`` is keyword-only.
+        Every word must occur somewhere in the entity; ids, dates (``R189``,
+        ``2026-09``) and ``"quoted phrases"`` match whole, like ``grep -w``. Each hit
+        says how it matched: ``name`` (the query is its ref, id, title or alias),
+        ``text`` (all of the query occurs in it; ``hits`` counts the passages) or
+        ``related`` (only similar — offered when nothing matched by name or text).
+        ``total`` counts the name and text matches. ``node_uri`` joins a hit to the graph
+        (``entity.read`` to open it). ``kinds`` keeps only those entity kinds;
+        ``mode="lex"`` is an any-word keyword ranking.
         """
-        hits = self._retrieval.search(query, limit, kinds=kinds, mode=mode)
-        items = [SearchHit(node_uri=h.node_uri, type=h.type, file=h.file, line=h.line, snippet=h.snippet, score=h.score) for h in hits]
-        return Page(items=items, next_cursor=None)
+        found = self._retrieval.search(query, limit, kinds=kinds, mode=mode)
+        items = [
+            SearchHit(
+                node_uri=h.node_uri, type=h.type, file=h.file, line=h.line, snippet=h.snippet, score=h.score, match=h.match, hits=h.hits
+            )
+            for h in found.hits
+        ]
+        return SearchPage(items=items, next_cursor=None, total=found.total)
 
     tools = (search,)
 

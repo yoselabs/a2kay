@@ -1,25 +1,45 @@
-"""Hybrid retrieval: lex(BM25) + vec(cosine scan) fused by RRF (ADR 0023).
+"""Tiered retrieval: name, text, related — one hit per entity (ADR 0023, 03-search §5).
 
-Reciprocal-Rank Fusion needs no score calibration across the two legs. The spike
-showed this surfaces the canonical document as top-1 without a reranker; rerank
-and graph-boost are v0.1+ (ADR 0023).
+A query is matched three ways, and each hit says which (``match``):
+
+- ``name`` — the query IS the entity's ref, id, title or alias. Found by the caller
+  (``Retrieval``, which holds the graph's ``node_key``) and handed in as ``named``.
+- ``text`` — every word and every exact term (id, date, quoted phrase) occurs somewhere
+  in the entity. Ranked by Reciprocal-Rank Fusion of BM25 and cosine over that set
+  only, so the best-written match still comes first. Counted exactly: ``total``.
+- ``related`` — semantic or partial-word matches, ranked by RRF of OR-BM25 and cosine.
+  Never counted. By default it only answers a query that has no name or text hit; an
+  identifier-only query never gets it and never loads the embedding model.
+
+``mode="lex"`` is a different question — "more like this", asked by the evidence
+matcher with a whole document as the query — and keeps an any-word BM25 ranking with a
+rank-derived score, one hit per entity.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import TYPE_CHECKING
+import re
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, Literal
 
 from a2kay.services.search import embed
+from a2kay.services.search.match import boundary_pattern, parse
 
 if TYPE_CHECKING:
-    from collections.abc import Collection
+    from collections.abc import Collection, Sequence
 
-    from a2kay.services.search.index import SearchStore
+    from a2kay.services.search.index import GroupMatch, SearchStore
     from a2kay.wire.models import SearchMode
 
-_CANDIDATES = 20
 _RRF_K = 60
+#: Candidate chunks per leg for the related tier. The cosine leg is a full scan anyway.
+_RELATED_POOL = 200
+#: Most related entities a page may carry.
+_RELATED_CAP = 50
+_SNIPPET = 240
+
+Match = Literal["name", "text", "related"]
+RelatedPolicy = Literal["fallback", "after"]
 
 
 @dataclass(frozen=True)
@@ -30,6 +50,15 @@ class Hit:
     line: int
     snippet: str
     score: float
+    match: Match | None = None
+    hits: int | None = None
+
+
+@dataclass(frozen=True)
+class Results:
+    hits: list[Hit]
+    #: Name + text entities matched, whatever ``limit`` kept; ``None`` for ``lex``.
+    total: int | None
 
 
 def _rrf(*rankings: list[tuple[int, float]], k: int = _RRF_K) -> list[tuple[int, float]]:
@@ -40,35 +69,115 @@ def _rrf(*rankings: list[tuple[int, float]], k: int = _RRF_K) -> list[tuple[int,
     return sorted(fused.items(), key=lambda x: -x[1])
 
 
-def _snippet(body: str, width: int = 200) -> str:
-    return " ".join(body.split())[:width]
+def _snippet(body: str, patterns: Sequence[str] = (), width: int = _SNIPPET) -> str:
+    """``width`` characters of ``body`` around the first match of any pattern."""
+    flat = " ".join(body.split())
+    starts = [m.start() for p in patterns if (m := re.search(p, flat))]
+    start = max(0, min(starts) - width // 4) if starts else 0
+    return flat[start : start + width]
+
+
+def _hit(store: SearchStore, cid: int, score: float, match: Match | None, hits: int | None, patterns: Sequence[str]) -> Hit | None:
+    row = store.chunk(cid)
+    if row is None:
+        return None
+    return Hit(
+        node_uri=row["node_uri"],
+        type=row["type_"],
+        file=row["file"],
+        line=row["line"],
+        snippet=_snippet(row["body"], patterns),
+        score=round(score, 6),
+        match=match,
+        hits=hits,
+    )
+
+
+def _word_pattern(word: str) -> str:
+    """A loose locator for a stemmed word in a snippet: its leading letters at a word start."""
+    stem = word[: max(4, len(word) - 3)]
+    return rf"(?i)(^|[^a-z0-9]){re.escape(stem)}"
 
 
 def search(
-    store: SearchStore, query: str, limit: int = 8, *, kinds: Collection[str] | None = None, mode: SearchMode = "hybrid"
-) -> list[Hit]:
-    """Run lex+vec retrieval, RRF-fused, returning the top ``limit`` hits.
+    store: SearchStore,
+    query: str,
+    limit: int = 8,
+    *,
+    kinds: Collection[str] | None = None,
+    mode: SearchMode = "hybrid",
+    named: Sequence[Hit] = (),
+    related: RelatedPolicy = "fallback",
+) -> Results:
+    """Name hits, then text hits, then (per ``related``) the related tail; ``limit`` entities."""
+    if mode == "lex":
+        return Results(hits=_similar(store, query, limit, kinds=kinds), total=None)
 
-    ``kinds`` restricts both legs to chunks of those entity kinds. ``mode="lex"`` skips
-    the embedding: a job matching exact names (the evidence matcher) has no use for it
-    and should not pay for loading the model.
-    """
-    legs = [store.lex(query, _CANDIDATES, kinds=kinds)]
-    if mode == "hybrid":
-        legs.append(store.vec(embed.embed_query(query), _CANDIDATES, kinds=kinds))
-    hits: list[Hit] = []
-    for cid, score in _rrf(*legs)[:limit]:
-        row = store.chunk(cid)
-        if row is None:
-            continue
-        hits.append(
-            Hit(
-                node_uri=row["node_uri"],
-                type=row["type_"],
-                file=row["file"],
-                line=row["line"],
-                snippet=_snippet(row["body"]),
-                score=round(score, 6),
-            )
-        )
-    return hits
+    parsed = parse(query)
+    named = list(named)
+    taken = {h.node_uri for h in named}
+    patterns = [boundary_pattern(t) for t in parsed.exact] + [_word_pattern(w) for w in parsed.words]
+
+    text = [m for m in store.matches(parsed.words, parsed.exact, kinds=kinds) if m.key not in taken]
+    qemb = None if parsed.is_identifier or parsed.is_empty else embed.embed_query(query)
+    if qemb is not None and len(text) > 1:
+        text = _fuse_text(store, text, qemb)
+
+    hits = list(named[:limit])
+    for m in text[: max(0, limit - len(hits))]:
+        hit = _hit(store, m.best_cid, m.score, "text", m.hits, patterns)
+        if hit is not None:
+            hits.append(hit)
+
+    room = limit - len(hits)
+    wants_related = related == "after" or (not named and not text)
+    if qemb is not None and room > 0 and wants_related:
+        seen = taken | {m.key for m in text}
+        hits.extend(_related(store, query, qemb, kinds=kinds, exclude=seen, n=min(room, _RELATED_CAP), patterns=patterns))
+    return Results(hits=hits, total=len(named) + len(text))
+
+
+def _fuse_text(store: SearchStore, text: list[GroupMatch], qemb: list[float]) -> list[GroupMatch]:
+    """The text tier, reordered by RRF of its BM25 rank and its cosine rank."""
+    cos = store.cosine_by_key(qemb, [m.key for m in text])
+    by_cos = sorted(text, key=lambda m: (-cos.get(m.key, 0.0), m.key))
+    fused: dict[str, float] = {}
+    for ranking in (text, by_cos):
+        for rank, m in enumerate(ranking):
+            fused[m.key] = fused.get(m.key, 0.0) + 1.0 / (_RRF_K + rank + 1)
+    return [replace(m, score=fused[m.key]) for m in sorted(text, key=lambda m: (-fused[m.key], m.key))]
+
+
+def _related(
+    store: SearchStore,
+    query: str,
+    qemb: list[float],
+    *,
+    kinds: Collection[str] | None,
+    exclude: set[str | None],
+    n: int,
+    patterns: Sequence[str],
+) -> list[Hit]:
+    fused = _rrf(store.lex(query, _RELATED_POOL, kinds=kinds), store.vec(qemb, _RELATED_POOL, kinds=kinds))
+    keys = store.keys_of([cid for cid, _ in fused])
+    best: dict[str, tuple[int, float]] = {}
+    for cid, score in fused:  # already best-first: the first chunk seen per key is its best
+        key = keys.get(cid)
+        if key is not None and key not in exclude and key not in best:
+            best[key] = (cid, score)
+    out: list[Hit] = []
+    for cid, score in list(best.values())[:n]:
+        hit = _hit(store, cid, score, "related", None, patterns)
+        if hit is not None:
+            out.append(hit)
+    return out
+
+
+def _similar(store: SearchStore, query: str, n: int, *, kinds: Collection[str] | None) -> list[Hit]:
+    """Any-word BM25, one hit per entity; ``score`` is ``1/(61+rank)``, the single-leg RRF it always was."""
+    out: list[Hit] = []
+    for rank, m in enumerate(store.lex_groups(query, n, kinds=kinds)):
+        hit = _hit(store, m.best_cid, 1.0 / (_RRF_K + rank + 1), None, None, ())
+        if hit is not None:
+            out.append(hit)
+    return out

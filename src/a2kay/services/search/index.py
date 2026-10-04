@@ -24,19 +24,42 @@ from a2kay.services.files.walk import entity_of, iter_indexable, read_document
 from a2kay.services.graph_inline_index import inline_items
 from a2kay.services.search import embed
 from a2kay.services.search.chunk import chunk_markdown
+from a2kay.services.search.match import FTS_IGNORE, boundary_pattern, fts_terms
 
 if TYPE_CHECKING:
-    from collections.abc import Collection
+    from collections.abc import Collection, Sequence
 
     import duckdb
 
     from a2kay.core.schema import EntityType
 
 
+#: Bumped whenever the FTS index options change; an index built under another version
+#: reads as dirty and is rebuilt on the next lexical read.
+_FTS_VERSION = "2"
+#: How a chunk groups into a hit: its entity, or its file when it has none.
+_GROUP = "coalesce(node_uri, file)"
+
+
 @dataclass(frozen=True)
 class BuildStats:
     files: int
     chunks: int
+
+
+@dataclass(frozen=True)
+class GroupMatch:
+    """One entity (or non-entity file) that satisfied every constraint of a query.
+
+    ``score`` sums each constraint's best BM25 score in the entity, ``best_cid`` is the
+    chunk with the highest summed score, ``hits`` is how many of its chunks matched at
+    least one constraint.
+    """
+
+    key: str
+    best_cid: int
+    score: float
+    hits: int
 
 
 def _load_extensions(con: duckdb.DuckDBPyConnection) -> None:
@@ -56,6 +79,7 @@ class SearchStore:
         self._conn = conn
         #: The file this store lives in; ``None`` in memory (``derived_store``).
         self.path: Path | None = None
+        self._stop: frozenset[str] | None = None
 
     @classmethod
     def open(cls, path: Path | str) -> SearchStore:
@@ -110,7 +134,11 @@ class SearchStore:
         # rebuild the whole thing. That is O(corpus), not O(change) — measured at
         # 3.2s over K's ~6k documents and rising linearly — so it must NOT run per
         # write. Callers mark the index dirty instead; `lex` rebuilds on demand.
-        self._conn.execute("PRAGMA create_fts_index('search_chunks','cid','body', overwrite=1)")
+        #
+        # `ignore` keeps digits (DuckDB's default strips them, which made `R189` the
+        # stopword `r` and `rs1805009` the term `r`); porter and the English stopwords
+        # stay, so prose still stems (`rounds` finds `round`).
+        self._conn.execute(f"PRAGMA create_fts_index('search_chunks','cid','body', overwrite=1, ignore='{FTS_IGNORE}')")
 
     # --- deferred FTS rebuild --------------------------------------------
     #
@@ -124,13 +152,16 @@ class SearchStore:
 
     def _set_fts_dirty(self, *, dirty: bool) -> None:
         self._ensure_meta()
-        self._conn.execute("DELETE FROM search_meta WHERE key = 'fts_dirty'")
+        self._conn.execute("DELETE FROM search_meta WHERE key IN ('fts_dirty', 'fts_version')")
         self._conn.execute("INSERT INTO search_meta VALUES ('fts_dirty', ?)", ["1" if dirty else "0"])
+        if not dirty:
+            self._conn.execute("INSERT INTO search_meta VALUES ('fts_version', ?)", [_FTS_VERSION])
 
     def _fts_is_dirty(self) -> bool:
+        """Stale after a write, or built by another tokenizer config (derived data rebuilds itself)."""
         self._ensure_meta()
-        row = self._conn.execute("SELECT value FROM search_meta WHERE key = 'fts_dirty'").fetchone()
-        return bool(row) and row[0] == "1"
+        rows = dict(self._conn.execute("SELECT key, value FROM search_meta WHERE key IN ('fts_dirty', 'fts_version')").fetchall())
+        return rows.get("fts_dirty") == "1" or rows.get("fts_version") != _FTS_VERSION
 
     def _ensure_fts(self) -> None:
         """Rebuild the BM25 index if a write marked it stale. Called by `lex` only."""
@@ -215,6 +246,114 @@ class SearchStore:
             [query, *kind_params, n],
         ).fetchall()
         return [(r[0], r[1]) for r in rows]
+
+    def matches(self, words: Sequence[str], exact: Sequence[str], *, kinds: Collection[str] | None = None) -> list[GroupMatch]:
+        """Every entity in which every word and every exact term occurs (grep -l -w).
+
+        A word is a conjunctive, stemmed BM25 match. An exact term (an id, a date, a
+        quoted phrase) narrows its BM25 candidates with a word-boundary regex, so the
+        regex runs over candidates only, never the whole table. The AND is across the
+        entity, not within one chunk: the words of "Fabrikam supported" may sit in two
+        sections. Best score first; ties by key so the order is deterministic.
+        """
+        self._ensure_fts()
+        stop = self._stopwords()
+        per_constraint: list[dict[str, dict[int, float]]] = []
+        for term in words:
+            terms = fts_terms(term, stop)
+            if terms:  # a stopword alone constrains nothing
+                per_constraint.append(self._bm25_groups(" ".join(terms), kinds=kinds, pattern=None))
+        for term in exact:
+            terms = fts_terms(term, stop)
+            if terms:
+                per_constraint.append(self._bm25_groups(" ".join(terms), kinds=kinds, pattern=boundary_pattern(term)))
+            else:
+                per_constraint.append(self._scan_groups(term, kinds=kinds))
+        if not per_constraint:
+            return []
+        keys = set(per_constraint[0]).intersection(*per_constraint[1:])
+        out: list[GroupMatch] = []
+        for key in keys:
+            chunk_scores: dict[int, float] = {}
+            for groups in per_constraint:
+                for cid, score in groups[key].items():
+                    chunk_scores[cid] = chunk_scores.get(cid, 0.0) + score
+            best_cid = max(chunk_scores, key=lambda c: (chunk_scores[c], -c))
+            score = sum(max(groups[key].values()) for groups in per_constraint)
+            out.append(GroupMatch(key=key, best_cid=best_cid, score=score, hits=len(chunk_scores)))
+        out.sort(key=lambda m: (-m.score, m.key))
+        return out
+
+    def lex_groups(self, query: str, n: int, *, kinds: Collection[str] | None = None) -> list[GroupMatch]:
+        """Top-``n`` entities by any-word BM25 ("more like this"), best chunk each."""
+        self._ensure_fts()
+        where, kind_params = _kind_filter(kinds)
+        rows = self._conn.execute(
+            f"SELECT key, arg_max(cid, score), max(score), count(*) FROM ("  # noqa: S608 — `where` is `?` placeholders; values bind
+            f"SELECT cid, {_GROUP} AS key, type, fts_main_search_chunks.match_bm25(cid, ?) AS score FROM search_chunks"
+            f") WHERE score IS NOT NULL{where} GROUP BY key ORDER BY max(score) DESC, key LIMIT ?",
+            [query, *kind_params, n],
+        ).fetchall()
+        return [GroupMatch(key=r[0], best_cid=r[1], score=r[2], hits=r[3]) for r in rows]
+
+    def keys_of(self, cids: Collection[int]) -> dict[int, str]:
+        """The group key (entity, else file) of each chunk."""
+        if not cids:
+            return {}
+        rows = self._conn.execute(f"SELECT cid, {_GROUP} FROM search_chunks WHERE cid IN (SELECT unnest(?))", [list(cids)]).fetchall()  # noqa: S608 — `_GROUP` is a constant
+        return {r[0]: r[1] for r in rows}
+
+    def cosine_by_key(self, qemb: list[float], keys: Collection[str]) -> dict[str, float]:
+        """Each key's best chunk cosine to ``qemb`` — ranks a text tier semantically."""
+        if not keys:
+            return {}
+        rows = self._conn.execute(
+            f"SELECT {_GROUP} AS key, max(array_cosine_similarity(emb, ?::FLOAT[{embed.EMBED_DIM}])) FROM search_chunks "  # noqa: S608 — constants only; values bind
+            f"WHERE {_GROUP} IN (SELECT unnest(?)) GROUP BY key",
+            [qemb, list(keys)],
+        ).fetchall()
+        return {r[0]: r[1] for r in rows}
+
+    def _stopwords(self) -> frozenset[str]:
+        if self._stop is None:
+            rows = self._conn.execute("SELECT sw FROM fts_main_search_chunks.stopwords").fetchall()
+            self._stop = frozenset(str(r[0]) for r in rows)
+        return self._stop
+
+    def _bm25_groups(self, query: str, *, kinds: Collection[str] | None, pattern: str | None) -> dict[str, dict[int, float]]:
+        """Chunks matching every term of ``query`` (and ``pattern``), by group key."""
+        where, kind_params = _kind_filter(kinds)
+        rows = self._conn.execute(
+            f"SELECT cid, key, score FROM (SELECT cid, {_GROUP} AS key, type, "  # noqa: S608 — `where` is `?` placeholders; values bind
+            f"fts_main_search_chunks.match_bm25(cid, ?, conjunctive := 1) AS score FROM search_chunks) "
+            f"WHERE score IS NOT NULL{where}",
+            [query, *kind_params],
+        ).fetchall()
+        if pattern is not None and rows:
+            keep = {
+                r[0]
+                for r in self._conn.execute(
+                    "SELECT cid FROM search_chunks WHERE cid IN (SELECT unnest(?)) AND regexp_matches(body, ?)",
+                    [[r[0] for r in rows], pattern],
+                ).fetchall()
+            }
+            rows = [r for r in rows if r[0] in keep]
+        out: dict[str, dict[int, float]] = {}
+        for cid, key, score in rows:
+            out.setdefault(key, {})[cid] = float(score)
+        return out
+
+    def _scan_groups(self, term: str, *, kinds: Collection[str] | None) -> dict[str, dict[int, float]]:
+        """An exact term with no index terms at all (all stopwords): a filtered full scan."""
+        where, kind_params = _kind_filter(kinds)
+        rows = self._conn.execute(
+            f"SELECT cid, {_GROUP} AS key FROM search_chunks WHERE body ILIKE ? AND regexp_matches(body, ?){where}",  # noqa: S608 — `where` is `?` placeholders; values bind
+            [f"%{term.split(maxsplit=1)[0]}%", boundary_pattern(term), *kind_params],
+        ).fetchall()
+        out: dict[str, dict[int, float]] = {}
+        for cid, key in rows:
+            out.setdefault(key, {})[cid] = 1.0
+        return out
 
     def text_for(self, node_uri: str) -> str:
         """The indexed text of one entity's own chunks, joined (inline-item rows excluded).

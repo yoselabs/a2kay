@@ -71,7 +71,11 @@ probes:
   - id: p01_r189_collision
     call: {tool: find, args: {text: "R189"}}
     expect: absent
-    needs: [sensitivity, exact-search]
+    # The collision was a tokenizer bug (`R189` and `rs1189` both indexed as `r`) plus a
+    # semantic leg on an id; exact-search closed both, so this probe no longer waits on
+    # sensitivity. An id that truly occurs in a sensitive row still surfaces it — that
+    # is sensitivity's probe to write, not this one.
+    needs: [exact-search]
 
   - id: p05_intro_manifest
     call: {tool: intro, args: {}}

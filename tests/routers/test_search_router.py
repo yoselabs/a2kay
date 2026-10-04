@@ -5,11 +5,14 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
+from a2kay.services.search import embed
 from a2kay.verb_derivation import derive_descriptors
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import pytest
 
     from a2kay.app import Components
 
@@ -110,3 +113,61 @@ def test_delete_removes_from_search(tmp_path: Path) -> None:
     # the deleted entity's own file (README) is gone from search (its orphaned
     # timeline companion may linger — that is a2kay's delete semantics, not search's).
     assert not any(h.file.endswith("12-gone/README.md") for h in after)
+
+
+# --- search-matches: tiers on the wire -----------------------------------------
+
+
+def _research(c: Components, id_: str, title: str, body: str, aliases: list[str] | None = None) -> None:
+    fm: dict[str, object] = {"title": title}
+    if aliases:
+        fm["aliases"] = aliases
+    asyncio.run(c.entity_router.create(type_="research", id_=id_, slug=f"r{id_}", frontmatter=fm, body=body))
+
+
+def _refuse(_text: str) -> list[float]:
+    msg = "an identifier-only query must not embed"
+    raise AssertionError(msg)
+
+
+def test_an_alias_is_a_name_hit_ahead_of_text_hits(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    c = _components(tmp_path)
+    _research(c, "326", "Agent skills packaging", "# Survey\nPackaging notes.\n", aliases=["R189"])
+    _research(c, "189", "Vector stores compared", "# Engines\nThree engines.\n")  # the renumbering decoy
+    _research(c, "400", "Follow-ups", "# Notes\nSee R189 for the survey.\n")
+    monkeypatch.setattr(embed, "embed_query", _refuse)
+
+    page = asyncio.run(c.search_router.search(query="r189"))
+
+    assert [(h.node_uri, h.match) for h in page.items] == [
+        ("kay://entity/research/326", "name"),
+        ("kay://entity/research/400", "text"),
+    ]
+    assert page.total == 2
+
+
+def test_a_ref_is_a_name_hit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    c = _components(tmp_path)
+    _research(c, "189", "Vector stores compared", "# Engines\nThree engines.\n")
+    monkeypatch.setattr(embed, "embed_query", _refuse)
+
+    page = asyncio.run(c.search_router.search(query="research/189"))
+
+    assert [(h.node_uri, h.match) for h in page.items] == [("kay://entity/research/189", "name")]
+
+
+def test_the_name_tier_honours_kinds(tmp_path: Path) -> None:
+    c = _components(tmp_path)
+    _research(c, "326", "Agent skills packaging", "# Survey\nPackaging notes.\n", aliases=["R189"])
+
+    page = asyncio.run(c.search_router.search(query="R189", kinds=["project"]))
+
+    assert page.items == []
+    assert page.total == 0
+
+
+def test_hits_carry_match_and_hits_on_the_wire(tmp_path: Path) -> None:
+    c = _components(tmp_path)
+    page = asyncio.run(c.search_router.search(query="token bucket"))
+    assert page.items[0].match == "text"
+    assert page.items[0].hits is not None

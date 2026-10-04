@@ -171,7 +171,7 @@ def test_search_restricted_to_statements(tmp_path: Path) -> None:
     store = SearchStore.open(tmp_path / "search.duckdb")
     store.build(v, schemas)
 
-    hits = search(store, "Acme", 10, kinds=["statement"], mode="lex")
+    hits = search(store, "Acme", 10, kinds=["statement"], mode="lex").hits
 
     assert hits
     assert {h.type for h in hits} == {"statement"}
