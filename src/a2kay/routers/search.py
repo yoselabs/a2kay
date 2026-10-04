@@ -53,7 +53,7 @@ class SearchRouter(verb.Router):
 
         Hybrid keyword + semantic retrieval over every markdown file. Returns
         ranked hits with ``file``/``line`` and a ``node_uri`` that joins to the
-        graph (use ``graph.backlinks`` / ``entity.read`` to go deeper). ``kinds``
+        graph (use ``graph_query(backlinks_of=...)`` / ``entity_read`` to go deeper). ``kinds``
         keeps only hits of those entity kinds; ``mode="lex"`` is keyword-only.
         """
         hits = self._retrieval.search(query, limit, kinds=kinds, mode=mode)

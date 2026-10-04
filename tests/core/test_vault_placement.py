@@ -61,6 +61,11 @@ def test_directory_hint_is_the_fixed_head() -> None:
     assert _NESTED.directory_hint() == "{parent_path}/decisions/{n:04}-{slug}.md"
 
 
+def test_directory_hint_of_a_fixed_path_is_the_file_itself() -> None:
+    """No placeholder: the whole pattern is the head, and it names a file, not a folder."""
+    assert _SINGLETON.directory_hint() == "Profile/me.md"
+
+
 def test_specificity_counts_literal_characters() -> None:
     assert _CONTAINER.specificity > _LEAF.specificity
 

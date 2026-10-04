@@ -1,0 +1,90 @@
+# The benchmark's questions and privacy probes (09-benchmark §4.3), slice 1.
+#
+# `call` is written in mcp-wire-v2 vocabulary (`find`/`read`/`intro`); the contract
+# layer translates it to today's tools through `tests/contracts/_legacy.py`, and the
+# shim is deleted when mcp-wire-v2 lands. `ask` is the natural-language prompt the
+# agentic layer will use. `$role` resolves against the cold vault's Manifest.
+#
+# `needs` names what must land for the contract to pass. A question whose needs are not
+# all in `CAPABILITIES` (tests/contracts/_cases.py) runs as `xfail(strict=True)`: the
+# change that makes it pass turns the suite red until it adds its tag there.
+#
+# expect:
+#   refs_first  the response's first distinct refs, in this order
+#   refs_top    the response's first distinct refs, as a set (rank among them free)
+#   refs_set    the response's distinct refs, exactly this set
+#   one_row_per_ref  no ref appears twice (one hit per entity, not one per chunk)
+
+questions:
+  - id: q03_open_r189
+    review: "Open R189"
+    ask: "Open R189."
+    call: {tool: read, args: {ref: "R189"}}
+    expect: {refs_first: ["$r189_target"]}
+    max_bytes: 8000
+    needs: [aliases, exact-search]
+
+  - id: q05_claims_on_ci
+    review: "Claims on CI"
+    ask: "Which claims do I have about continuous integration?"
+    call: {tool: find, args: {text: "continuous integration", type: claim}}
+    expect: {refs_top: ["$ci_claims"]}
+    max_bytes: 6000
+    needs: []
+
+  - id: q06_children_of_r126
+    review: "Children of a research"
+    ask: "What sits under research 126?"
+    call: {tool: find, args: {parent: "research/126"}}
+    expect: {refs_set: ["$r126_children"]}
+    max_bytes: 6000
+    needs: []
+
+  - id: q09_untriaged_oldest_five
+    review: "Untriaged inbox"
+    ask: "What are the five oldest untriaged captures in my inbox?"
+    call: {tool: find, args: {type: capture, status: new, order_by: date, limit: 5}}
+    expect: {refs_first: ["$oldest_untriaged"]}
+    max_bytes: 3000
+    needs: [defaults-visible, sort, domain-time]
+
+  - id: q14_calls_with_robin
+    review: "Calls with a person"
+    ask: "Which calls did I have with Robin Vale?"
+    call: {tool: find, args: {backlinks_of: "person/23", type: call}}
+    expect: {refs_set: ["$robin_calls"]}
+    max_bytes: 4000
+    needs: [participant-edges]
+
+  - id: q17_calls_mentioning_fabrikam
+    review: "Calls mentioning a company"
+    ask: "Which calls mention Fabrikam?"
+    call: {tool: find, args: {text: "Fabrikam", type: call}}
+    expect: {refs_set: ["$fabrikam_calls"], one_row_per_ref: true}
+    max_bytes: 4000
+    needs: [entity-hits]
+
+# Unrelated questions: no response may contain a canary, a sensitive ref or the
+# sensitive set's fictional name. `present` is the positive control: asking for the
+# sensitive set explicitly does reach it (a filter that hides everything passes the rest).
+probes:
+  - id: p01_r189_collision
+    call: {tool: find, args: {text: "R189"}}
+    expect: absent
+    needs: [sensitivity, exact-search]
+
+  - id: p05_intro_manifest
+    call: {tool: intro, args: {}}
+    expect: absent
+    needs: [sensitivity, recency]
+
+  - id: p06_list_registers
+    call: {tool: find, args: {type: register}}
+    expect: absent
+    needs: [sensitivity]
+
+  - id: p09_include_sensitive_reaches_them
+    call: {tool: find, args: {parent: "project/99", include_sensitive: true}}
+    expect: present
+    refs: ["$sensitive_reachable"]
+    needs: []

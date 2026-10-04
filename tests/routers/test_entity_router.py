@@ -104,6 +104,18 @@ def test_read_returns_version_and_backlinks(tmp_path: Path) -> None:
     assert any("decision" in b for b in out.backlinks)
 
 
+def test_read_lists_each_linked_entity_once(tmp_path: Path) -> None:
+    """Containment plus a body mention are two edges and one backlink (and one outgoing)."""
+    router, _, _ = _setup(tmp_path)
+    run(router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    made = run(router.create(type_="decision", parent="project/136", frontmatter={"title": "Use DuckDB"}, body="For [[project/136]].\n"))
+    decision_id = made.uri.rsplit("/", 1)[-1]
+    target = run(router.read(type_="project", id_="136"))
+    source = run(router.read(type_="decision", id_=decision_id))
+    assert target.backlinks.count(made.uri) == 1
+    assert source.outgoing.count("kay://entity/project/136") == 1
+
+
 def test_read_missing_is_not_found(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
     with pytest.raises(NotFoundError):

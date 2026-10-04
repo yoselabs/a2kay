@@ -9,23 +9,25 @@ dev: bootstrap
 # current 94%, not at it, so a legitimate refactor is not blocked by a percentage point.
 # Runs across every core (pytest-xdist); coverage measures each worker through its own
 # subprocess patch (`[tool.coverage.run]`) and `combine` merges them (~2.5 min, against
-# ~10 single-process). Coverage via `coverage run -m pytest` (NOT the pytest-cov plugin):
+# ~10 single-process). `--dist loadgroup` keeps each `xdist_group` on one worker: the
+# cold-vault contracts (`tests/contracts/`) then build one vault and load the embedding
+# model once, not once per worker; ungrouped tests still spread by load. Coverage via `coverage run -m pytest` (NOT the pytest-cov plugin):
 # pytest-cov's early instrumentation breaks duckdb's lazy C-extension import; this path does not.
 test:
 	rm -f .coverage .coverage.*
-	COVERAGE_CORE=sysmon uv run coverage run -m pytest -n auto -q -p no:cov
+	COVERAGE_CORE=sysmon uv run coverage run -m pytest -n auto --dist loadgroup -q -p no:cov
 	uv run coverage combine -q
 	uv run coverage report --fail-under=90
 
 # The inner loop: the same run without coverage. Iterate here; finish on `make check`.
 test-fast:
-	uv run pytest -n auto -q -p no:cov
+	uv run pytest -n auto --dist loadgroup -q -p no:cov
 
 # The same run, scoped to the two layers worth reading a report about, with no floor.
 # `make test` is the gate; this is for looking.
 cov:
 	rm -f .coverage .coverage.*
-	uv run coverage run --source=src/a2kay/routers,src/a2kay/services -m pytest -n auto -q -p no:cov
+	uv run coverage run --source=src/a2kay/routers,src/a2kay/services -m pytest -n auto --dist loadgroup -q -p no:cov
 	uv run coverage combine -q
 	uv run coverage report
 

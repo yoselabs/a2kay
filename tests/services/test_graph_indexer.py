@@ -719,6 +719,37 @@ def test_list_frontmatter_field_matches_any_member(tmp_path: Path) -> None:
         assert {n.id for n in store.query_nodes(where={"tags": "beta"}, limit=50)} == {"n"}
 
 
+def test_unquoted_yaml_dates_are_queryable_as_iso_strings(tmp_path: Path) -> None:
+    """YAML loads `2026-09-01` as a date and a timestamp as a datetime; neither is dropped."""
+    fm = "id: n\nkind: note\ndue: 2026-09-01\nseen: 2026-09-01T10:00:00Z\nmet: 2026-09-01T10:00:00+03:00\nhappened:\n  - 2026-01-02\n"
+    _write(tmp_path / "Notes" / "n.md", fm)
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _schemas(), store)
+        assert {n.id for n in store.query_nodes(where={"due": "2026-09-01"}, limit=50)} == {"n"}
+        assert {n.id for n in store.query_nodes(where={"seen": "2026-09-01T10:00:00Z"}, limit=50)} == {"n"}
+        assert {n.id for n in store.query_nodes(where={"met": "2026-09-01T10:00:00+03:00"}, limit=50)} == {"n"}
+        assert {n.id for n in store.query_nodes(where={"happened": "2026-01-02"}, limit=50)} == {"n"}
+
+
+def test_booleans_are_stored_lowercase_as_yaml_spells_them(tmp_path: Path) -> None:
+    _write(tmp_path / "Notes" / "n.md", "id: n\nkind: note\ndone: true\narchived: false\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, _schemas(), store)
+        assert {n.id for n in store.query_nodes(where={"done": "true"}, limit=50)} == {"n"}
+        assert {n.id for n in store.query_nodes(where={"archived": "false"}, limit=50)} == {"n"}
+
+
+def test_a_bool_default_is_recorded_in_the_same_spelling_as_an_authored_bool(tmp_path: Path) -> None:
+    schemas = _schemas()
+    schemas["note"] = EntityType(
+        name="note", file_pattern="Notes/{slug}.md", fields=(FieldSpec(name="pinned", type="bool", default=False),)
+    )
+    _write(tmp_path / "Notes" / "n.md", "id: n\nkind: note\n")
+    with GraphStore.open(":memory:") as store:
+        index_vault(tmp_path, schemas, store)
+        assert {n.id for n in store.query_nodes(where={"pinned": "false"}, limit=50)} == {"n"}
+
+
 def test_structural_fields_are_not_stored_as_properties(tmp_path: Path) -> None:
     _write(tmp_path / "Notes" / "n.md", "id: n\nkind: note\ntitle: Hello\ncountry: Turkey\n")
     with GraphStore.open(":memory:") as store:

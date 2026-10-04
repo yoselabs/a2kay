@@ -140,8 +140,11 @@ class VaultPlacement:
         ``Projects/{id}-{slug}/README.md`` → ``Projects/``; a pattern that starts with a
         placeholder (``{parent_path}/timeline.md``) has no fixed head and is returned
         whole, because "under its parent" is the honest answer and the pattern says it.
+        A pattern with no placeholder (``Profile/me.md``) is one file, returned as is.
         """
         pattern = self.root or self.pattern
+        if "{" not in pattern:
+            return pattern
         head = pattern.split("{", 1)[0].rstrip("/")
         return f"{head}/" if head else pattern
 
