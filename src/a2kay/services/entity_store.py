@@ -178,7 +178,15 @@ class EntityStore(Protocol):
         body: str | None = None,
         if_version: str | None = None,
         force: bool = False,
-    ) -> SaveOutcome: ...
+        anchored: Mapping[str, Any] = {},
+    ) -> SaveOutcome:
+        """Patch an entity's fields and body.
+
+        ``anchored`` holds link fields the caller did not send, re-written in anchored form
+        (links-as-values D7a). They are written only when ``set``/``unset``/``body`` change
+        something: anchoring alone never makes a write.
+        """
+        ...
 
     def set_projection(self, ref: EntityURI, projection: Projection) -> SaveOutcome:
         """Record projection state — meta, so never a field write (attachment-projection)."""

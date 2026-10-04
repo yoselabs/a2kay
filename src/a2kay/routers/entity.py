@@ -41,6 +41,7 @@ from a2kay.routers import _base as verb
 from a2kay.routers._entity_helpers import EntityHelpers, conflict_current, reject_double_escaped
 from a2kay.services.audit_middleware import audited
 from a2kay.services.files.store import VaultEntityStore
+from a2kay.services.link_resolution import LinkResolver, read_view, unresolved_mentions
 from a2kay.wire.models import (
     CreateResult,
     DeleteResult,
@@ -116,6 +117,9 @@ class EntityRouter(EntityHelpers, verb.Router):
         # publishes a ChangeEvent after it commits, and the in-serve dispatcher
         # subscribes. No bus (CLI / unit tests) → publishing is a no-op.
         self._events = events
+        # Link field values the caller names are resolved here, before the store
+        # validates and writes (links-as-values D3), so both storages receive `Link`s.
+        self._links = LinkResolver(graph, ontology)
 
     # --- reads ------------------------------------------------------------
 
@@ -137,7 +141,9 @@ class EntityRouter(EntityHelpers, verb.Router):
         ref = entity_ref(type_, id_)
         entity = self._store.get(ref)
         uri = str(ref)
-        fields, defaulted = effective_fields(entity.fields, self._ontology.schemas.get(entity.type))
+        schema = self._ontology.schemas.get(entity.type)
+        effective, defaulted = effective_fields(entity.fields, schema)
+        fields = read_view(self._graph, uri, schema, effective)
         view = _body_view(entity.body, None if is_empty(section) else section)
         links = _links(self._graph.backlinks(uri), self._graph.outgoing(uri))
         meta = meta_envelope(entity)
@@ -206,7 +212,7 @@ class EntityRouter(EntityHelpers, verb.Router):
                 type_,
                 id_=supplied_id,
                 parent=self._parent_address(parent_text),
-                fields=incoming.fields,
+                fields=self._links.resolve_input(type_, incoming.fields),
                 body=body,
                 created=incoming.created,
             )
@@ -226,6 +232,7 @@ class EntityRouter(EntityHelpers, verb.Router):
                 entity = self._store.get(entity.ref)
             path = self._store.locate(entity.ref)
             emitted = [self._store.locate(c.ref) for c in outcome.companions]
+            mentions = unresolved_mentions(self._graph, str(entity.ref))
         publish_change(self._events, entity.ref, "created", instance=self._instance)
         return CreateResult(
             uri=str(entity.ref),
@@ -233,6 +240,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             path=path,
             version=entity.meta.version if entity.meta is not None else "",
             emitted=emitted,
+            unresolved_mentions=mentions,
         )
 
     @verb.write()
@@ -260,11 +268,15 @@ class EntityRouter(EntityHelpers, verb.Router):
         sent = self._without_unchanged_defaults(ref, self._without_unchanged_attachments(ref, frontmatter or {}))
         incoming = _split_frontmatter(sent, creating=False)
         async with self._store.write():
+            fields = self._links.resolve_input(type_, incoming.fields)
+            # Links already in the file are anchored when they bind uniquely — on a write
+            # that changes something, never as a write of their own (D7a).
+            anchored = self._links.anchor_stored(type_, self._store.get(ref).fields, sent=fields.keys())
             try:
-                outcome = self._store.save(ref, set=incoming.fields, body=body, if_version=version, force=force)
+                outcome = self._store.save(ref, set=fields, body=body, if_version=version, force=force, anchored=anchored)
             except VersionConflictError as exc:
                 if exc.current is not None:
-                    exc.details["current"] = conflict_current(exc.current, self._ontology.schemas.get(exc.current.type))
+                    exc.details["current"] = conflict_current(exc.current, self._ontology.schemas.get(exc.current.type), self._graph)
                 raise
             entity = outcome.entity
             changed = outcome.changed
@@ -282,12 +294,13 @@ class EntityRouter(EntityHelpers, verb.Router):
                 entity = self._store.get(ref)
                 changed = True
             path = self._store.locate(ref)
+            mentions = unresolved_mentions(self._graph, str(ref))
         # An unchanged write is not a change: no event, so a trigger cannot re-fire on
         # an agent's identical resend of its own output.
         if changed:
             publish_change(self._events, ref, "updated", instance=self._instance)
         version_out = entity.meta.version if entity.meta is not None else ""
-        return WriteResult(uri=str(ref), path=path, version=version_out, changed=changed, warnings=[])
+        return WriteResult(uri=str(ref), path=path, version=version_out, changed=changed, warnings=[], unresolved_mentions=mentions)
 
     @verb.write(surfaces=_SPOKE)
     @audited("entity.write_distilled")

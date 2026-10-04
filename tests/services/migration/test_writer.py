@@ -156,4 +156,4 @@ def test_relations_wire_after_all_nodes_exist(tmp_path: Path) -> None:
     assert len(report.created) == 2
     # Both entities exist; the forward-referenced target resolved to a real uri.
     doc = frontmatter_io.read(c.layout.vault_root / "Notes" / "alpha.md")
-    assert doc.frontmatter.get("see_also") == ["[[note/beta]]"]
+    assert doc.frontmatter.get("see_also") == ["[[note/beta|Beta]]"]

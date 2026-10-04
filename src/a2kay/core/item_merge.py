@@ -16,6 +16,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from a2kay.core.link import Link, parse_link
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
@@ -75,9 +77,24 @@ def _find(items: Sequence[Any], item: Mapping[str, Any], key: str) -> int | None
             if candidate["id"] == item["id"]:
                 return i
             continue
-        if item.get(key) is not None and candidate.get(key) == item[key]:
+        if item.get(key) is not None and _same_key(candidate.get(key), item[key]):
             return i
     return None
+
+
+def _same_key(stored: object, sent: object) -> bool:
+    """Whether two key values name the same item. A link key (an employment's ``company``)
+    matches across spellings: a resolved link and the same link as the file stores it, or
+    a name-only link and the anchored link with that name."""
+    if not isinstance(stored, Link) and not isinstance(sent, Link):
+        return stored == sent
+    kinds = {v.ref.type for v in (stored, sent) if isinstance(v, Link) and v.ref is not None}
+    a, b = parse_link(stored, kinds), parse_link(sent, kinds)
+    if a is None or b is None:
+        return False
+    if a.ref is not None and b.ref is not None:
+        return a.ref == b.ref
+    return a.text == b.text or a.anchor == b.anchor
 
 
 __all__ = ["DELETE", "merge_fields", "merge_items", "replacing"]

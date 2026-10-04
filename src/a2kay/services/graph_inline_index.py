@@ -17,8 +17,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
+from a2kay.core.link import Link, iter_links
 from a2kay.core.uri import inline_uri
-from a2kay.services.graph_edge_rules import emit_ref, wikilink_anchor
+from a2kay.services.graph_edge_rules import emit_ref
 from a2kay.services.graph_store import Edge
 
 if TYPE_CHECKING:
@@ -68,6 +69,8 @@ def inline_items(owner_uri: str, schema: EntityType | None, fm: Mapping[str, Any
                 continue
             values = cast("Mapping[str, Any]", entry)
             title = values.get(key)
+            if isinstance(title, Link):
+                title = title.stored  # an item keyed by a link is known by the link as stored
             if not isinstance(title, str) or not title.strip():
                 continue
             authored_id = values.get("id")
@@ -78,27 +81,24 @@ def inline_items(owner_uri: str, schema: EntityType | None, fm: Mapping[str, Any
     return list(items.values())
 
 
-def link_values(fields: Iterable[FieldSpec], values: Mapping[str, Any]) -> Iterable[tuple[str, str]]:
-    """``(field name, value)`` for every string written into one of ``fields``' link fields."""
-    for spec in fields:
-        if spec.link_target is None:
-            continue
-        raw = values.get(spec.name)
-        entries: list[object] = list(cast("Sequence[object]", raw)) if isinstance(raw, list) else [raw]
-        for entry in entries:
-            if isinstance(entry, str) and entry.strip():
-                yield spec.name, entry.strip()
+def link_values(fields: Sequence[FieldSpec], values: Mapping[str, Any]) -> Iterable[tuple[str, Link]]:
+    """``(field name, link)`` for every link in one of ``fields``' link fields.
+
+    Top level only: an inline item's links are its own node's edges. A value the file
+    storage could not read as a link is ``link_format``'s to report, never an edge.
+    """
+    for _where, spec, value in iter_links([f for f in fields if f.link_target is not None], values):
+        if isinstance(value, Link):
+            yield spec.name, value
 
 
-def emit_link(store: GraphWrites, source_uri: str, field_name: str, value: str) -> None:
-    """One waiting edge named after the field. A value written ``[[x]]`` is a wikilink;
-    a bare value — refused on write, but an old file may hold one — is a
-    ``frontmatter_ref``, which binds the same way and is never reported as broken."""
-    anchor = wikilink_anchor(value)
-    if anchor is not None:
-        emit_ref(store, source_uri, field_name, anchor, origin="wikilink")
-    else:
-        emit_ref(store, source_uri, field_name, value, origin="frontmatter_ref")
+def emit_link(store: GraphWrites, source_uri: str, field_name: str, link: Link) -> None:
+    """One waiting edge named after the field, keyed on what the link names.
+
+    A value stored ``[[…]]`` is a wikilink; a bare value an old file holds is a
+    ``frontmatter_ref``, which binds the same way and is never reported as broken.
+    """
+    emit_ref(store, source_uri, field_name, link.anchor, origin="frontmatter_ref" if link.bare else "wikilink")
 
 
 def index_item_edges(owner_uri: str, item: InlineItem, store: GraphWrites) -> int:
@@ -109,8 +109,8 @@ def index_item_edges(owner_uri: str, item: InlineItem, store: GraphWrites) -> in
         Edge(source_uri=owner_uri, edge_type=item.field.name, key=item.identity, text=item.identity, origin="derived", target_uri=item.uri),
     )
     emitted = 1
-    for field_name, value in link_values(item.field.fields or (), item.values):
-        emit_link(store, item.uri, field_name, value)
+    for field_name, link in link_values(item.field.fields or (), item.values):
+        emit_link(store, item.uri, field_name, link)
         emitted += 1
     return emitted
 

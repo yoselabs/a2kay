@@ -100,7 +100,7 @@ def test_supports_backs_the_claim_and_leaves_the_others(tmp_path: Path) -> None:
     out = w.job()
 
     assert out["applied"] == 1
-    assert w.fields(claim)["evidence"] == ["[[artifact/offer|Signed offer]]"]
+    assert w.fields(claim)["evidence"] == [{"ref": "artifact/offer", "title": "Signed offer"}]
     assert "evidence" not in w.fields(other)
     assert [a["payload"]["claim"] for a in w.asks()] == [other], "the unanswered ask stays"
 
@@ -113,7 +113,7 @@ def test_contradicts_becomes_counter_evidence(tmp_path: Path) -> None:
 
     w.job()
 
-    assert w.fields(claim)["counter_evidence"] == ["[[artifact/offer|Signed offer]]"]
+    assert w.fields(claim)["counter_evidence"] == [{"ref": "artifact/offer", "title": "Signed offer"}]
 
 
 def test_unrelated_is_remembered_and_never_asked_again(tmp_path: Path) -> None:
@@ -126,7 +126,7 @@ def test_unrelated_is_remembered_and_never_asked_again(tmp_path: Path) -> None:
 
     w.job(uri)
 
-    assert w.fields(claim)["rejected_evidence"] == ["[[artifact/offer|Signed offer]]"]
+    assert w.fields(claim)["rejected_evidence"] == [{"ref": "artifact/offer", "title": "Signed offer"}]
     assert w.asks() == []
 
 

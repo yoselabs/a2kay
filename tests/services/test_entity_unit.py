@@ -76,8 +76,8 @@ def test_entity_ref_is_gone() -> None:
 
 
 class _NoResolver:
-    def resolve(self, link_text: str, source_type: str) -> tuple[None, list[tuple[str, float]]]:
-        del link_text, source_type
+    def resolve(self, link_text: str, source_type: str, *, kinds: object = None) -> tuple[None, list[tuple[str, float]]]:
+        del link_text, source_type, kinds
         return None, []
 
     def list_pending_for(self, target_name_text: str) -> list[str]:

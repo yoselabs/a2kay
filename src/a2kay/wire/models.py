@@ -176,6 +176,25 @@ class EntityRead(BaseModel):
     meta: dict[str, Any] = {}  # additive enricher envelope — A2K-NO-DICT-STR-ANY disabled by design
 
 
+class LinkRead(BaseModel):
+    """A link field value as a read returns it (links-as-values D4).
+
+    ``ref`` is the target's ``type/id`` as the graph binds it now, ``None`` while the link
+    waits. ``title`` is the target's current title, else the text as written; optional, so
+    a reader that may not see a target's title can be handed none.
+    """
+
+    ref: str | None
+    title: str | None = None
+
+
+class UnresolvedMention(BaseModel):
+    """A body ``[[…]]`` of the written entity that binds to nothing, or to several."""
+
+    text: str
+    candidates: list[LinkRead] = []
+
+
 class CreateResult(BaseModel):
     uri: str
     # The entity's id — either the one supplied or the value auto-minted for a
@@ -185,6 +204,7 @@ class CreateResult(BaseModel):
     path: str
     version: str
     emitted: list[str] = []
+    unresolved_mentions: list[UnresolvedMention] = []
 
 
 class WriteResult(BaseModel):
@@ -201,6 +221,7 @@ class WriteResult(BaseModel):
     version: str
     changed: bool = True
     warnings: list[str] = []
+    unresolved_mentions: list[UnresolvedMention] = []
 
 
 class ContextOverlayResult(BaseModel):

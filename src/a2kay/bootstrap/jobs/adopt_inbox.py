@@ -94,14 +94,13 @@ def _already_adopted(ctx: JobCtx, digest: str) -> bool:
 #: Who the asks this job creates say asked them; how it finds them again.
 _ASKER = "adopt-inbox"
 
-_CAPTURE_LINK = re.compile(r"\[\[" + CAPTURE_KIND + r"/([^|\]]+)")
 _LINK = re.compile(r"^\[\[[^\]]+\]\]$")
 
 
 def _ask_about(ctx: JobCtx, id_: str, name: str) -> None:
     ctx.create(
         type_=ASK_KIND,
-        frontmatter={"title": f"What is {name}?", "about": [f"[[{CAPTURE_KIND}/{id_}|{name}]]"], "asked_by": _ASKER},
+        frontmatter={"title": f"What is {name}?", "about": [f"{CAPTURE_KIND}/{id_}"], "asked_by": _ASKER},
         body="Answer with a link to the entity it belongs to, e.g. `[[project/7]]`, or anything else to leave it in the inbox.\n",
     )
 
@@ -114,7 +113,7 @@ def _apply_answers(ctx: JobCtx) -> int:
         answer = ask.frontmatter.get("answer")
         if not answer:
             continue
-        about = next((m.group(1) for a in ask.frontmatter.get("about") or [] if (m := _CAPTURE_LINK.match(str(a)))), None)
+        about = _about_capture(ask.frontmatter.get("about"))
         if about is not None and _LINK.match(str(answer).strip()):
             capture = ctx.read(type_=CAPTURE_KIND, id_=about)
             ctx.update(
@@ -126,6 +125,15 @@ def _apply_answers(ctx: JobCtx) -> int:
         ctx.delete(type_=ASK_KIND, id_=summary.id)
         applied += 1
     return applied
+
+
+def _about_capture(about: object) -> str | None:
+    """The id of the capture an ask is about, from the ``{ref, title}`` values a read returns."""
+    for value in about if isinstance(about, list) else []:
+        ref = value.get("ref") if isinstance(value, dict) else None
+        if isinstance(ref, str) and ref.startswith(f"{CAPTURE_KIND}/"):
+            return ref.split("/", 1)[1]
+    return None
 
 
 def _skip_reason(entry: Path, now: float) -> str | None:

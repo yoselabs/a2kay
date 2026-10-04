@@ -18,6 +18,7 @@ from a2kay.core.attachments import is_text_name
 from a2kay.core.document import Document
 from a2kay.core.entity import AttachmentEntry, Entity, Projection
 from a2kay.core.item_merge import merge_fields
+from a2kay.core.link import render_link_fields
 from a2kay.core.slug import slugify
 from a2kay.core.typed_errors import LfsMissingError, ValidationError, VersionConflictError
 from a2kay.core.uri import ref as entity_ref
@@ -165,7 +166,7 @@ class VaultEntityStore:
         stamp_created = created or now
         # What the caller wrote, then what the server writes — nothing else
         # (kinds-without-templates).
-        doc = Document(frontmatter=dict(fields), body=body or "")
+        doc = Document(frontmatter=render_link_fields(dict(fields)), body=body or "")
         render_identity(doc.frontmatter, schema=schema, type_=type_, id_=resolved_id)
         render_stamps(doc.frontmatter, created=stamp_created, updated=now)
         self._validate_or_raise(type_, doc)
@@ -189,8 +190,9 @@ class VaultEntityStore:
         body: str | None = None,
         if_version: str | None = None,
         force: bool = False,
+        anchored: Mapping[str, Any] = {},
     ) -> SaveOutcome:
-        refuse_server_owned([*set, *unset])
+        refuse_server_owned([*set, *unset, *anchored])
         dropped = frozenset(unset)
         keys = item_keys(self._schema(ref.type))
 
@@ -199,7 +201,10 @@ class VaultEntityStore:
                 fm.pop(key, None)
             fm.update(merge_fields(fm, set, keys))
 
-        return self._rewrite(ref, patch, body=body, if_version=if_version, force=force)
+        def anchor(fm: dict[str, Any]) -> None:
+            fm.update(merge_fields(fm, anchored, keys))
+
+        return self._rewrite(ref, patch, body=body, if_version=if_version, force=force, on_change=anchor if anchored else None)
 
     def set_projection(self, ref: EntityURI, projection: Projection) -> SaveOutcome:
         return self._rewrite(ref, lambda fm: render_projection(fm, projection))
@@ -216,15 +221,22 @@ class VaultEntityStore:
         body: str | None = None,
         if_version: str | None = None,
         force: bool = False,
+        on_change: Callable[[dict[str, Any]], None] | None = None,
     ) -> SaveOutcome:
         """Read-patch-write one entity's file: comments, key order and keys the patch does
-        not name survive (D5). Stamps ``updated`` only when the patch changes something."""
+        not name survive (D5). Stamps ``updated`` only when the patch changes something.
+
+        ``on_change`` is a second patch applied only to a write that changes something —
+        the anchoring of links already in the file (links-as-values D7a), which must never
+        turn a no-op into a write."""
         path = self._placement.existing_path(ref.type, ref.id)
 
-        def patched(current: Document) -> Document:
+        def patched(current: Document, *, changing: bool = False) -> Document:
             fm = dict(current.frontmatter)
             patch(fm)
-            return current.with_frontmatter(fm, body=body)
+            if changing and on_change is not None:
+                on_change(fm)
+            return current.with_frontmatter(render_link_fields(fm), body=body)
 
         # The no-op probe, and it has to read the version BEFORE patching: `merge_into`
         # (what `with_frontmatter` calls) merges into the base map IN PLACE, so patching
@@ -237,7 +249,7 @@ class VaultEntityStore:
             return SaveOutcome(entity=self._entity(ref, path, frontmatter_io.read(path)), changed=False)
 
         def merge(doc: Document) -> Document:
-            out = patched(doc)
+            out = patched(doc, changing=True)
             # System-managed timestamp (entity-crud): bump `updated`, keep `created`.
             render_stamps(out.frontmatter, created=None, updated=datetime.now(UTC))
             self._validate_or_raise(ref.type, out)
@@ -416,7 +428,7 @@ class VaultEntityStore:
         return held
 
     def _validate_or_raise(self, type_: str, doc: Document) -> None:
-        result = self._validation.validate_entity(unwritten(type_, doc))
+        result = self._validation.validate_entity(unwritten(type_, doc, self._ontology.schemas))
         if result.is_block:
             reason = result.errors[0].reason if result.errors else "validation_block"
             raise ValidationError(f"{result.errors[0].check}:{reason}" if result.errors else reason, details={"reason": reason})

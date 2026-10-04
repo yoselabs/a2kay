@@ -72,8 +72,8 @@ class _StubResolver:
         self.known = known
         self.candidates = candidates or {}
 
-    def resolve(self, link_text: str, source_type: str) -> tuple[str | None, list[tuple[str, float]]]:
-        del source_type
+    def resolve(self, link_text: str, source_type: str, *, kinds: object = None) -> tuple[str | None, list[tuple[str, float]]]:
+        del source_type, kinds
         if link_text in self.known:
             return self.known[link_text], []
         return None, self.candidates.get(link_text, [])

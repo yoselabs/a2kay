@@ -49,12 +49,13 @@ from lean_wire import is_empty
 
 from a2kay.core.coerce import opt_str, str_seq
 from a2kay.core.entity import format_timestamp, server_owned_frontmatter
+from a2kay.core.link import Link
 from a2kay.core.schema import effective_fields
 from a2kay.core.time_interval import interval
 from a2kay.services.files.identity import type_of
 from a2kay.services.files.walk import iter_stored
 from a2kay.services.graph_edge_rules import emit_ref, wikilink_anchor
-from a2kay.services.graph_inline_index import InlineItem, emit_link, index_item_edges, inline_fields, inline_items
+from a2kay.services.graph_inline_index import InlineItem, emit_link, index_item_edges, inline_fields, inline_items, link_values
 from a2kay.services.graph_store import MENTION, REFERENCES, GraphReads, GraphStore, GraphWrites, Node, Prop
 from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS
 
@@ -443,8 +444,8 @@ def _index_edges_for(
         if spec is not None and (spec.node_kind is not None or spec.inherited):
             continue  # items are nodes, indexed above; `extra` is free-form data, never an edge
         if spec is not None and spec.link_target is not None:
-            for ref_text in _coerce_ref_strings(value):
-                emit_link(store, uri, field_name, ref_text)
+            for _name, link in link_values([spec], fm):
+                emit_link(store, uri, field_name, link)
                 edges += 1
             continue
         for ref_text in _coerce_ref_strings(value):
@@ -476,6 +477,8 @@ def prop_text(value: object) -> str | None:
     date is not a ``str``, so before this an unquoted ``due: 2026-09-01`` was dropped
     and no ``where`` could find it.
     """
+    if isinstance(value, Link):
+        value = value.stored  # the spelling the file holds, as before links were values
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, datetime):

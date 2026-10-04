@@ -21,7 +21,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
-from any_markdown import Markdown, parse_one
+from any_markdown import Markdown
 from atomic_io import atomic_write_text
 from jsonschema import Draft202012Validator
 from ruamel.yaml import YAML
@@ -29,6 +29,7 @@ from ruamel.yaml import YAML
 from a2kay.core import frontmatter_io
 from a2kay.core.entity import Entity
 from a2kay.core.field_schema import CONTENT_KEYWORDS, field_schema, format_checker
+from a2kay.core.link import Link, iter_links, parse_link_fields
 from a2kay.core.uri import URIError
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.vault_placement import infer_shape
@@ -38,12 +39,12 @@ from a2kay.services.files.walk import iter_indexable
 from a2kay.services.ontology_store import base_fields
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Collection, Iterable, Sequence
     from pathlib import Path
 
     from jsonschema.protocols import Validator
 
-    from a2kay.core.schema import CheckName, EntityType, FieldSpec, Severity
+    from a2kay.core.schema import CheckName, EntityType, Severity
 
 
 # What a kind PROMISES is enforced; what the vault has not caught up to is warned.
@@ -94,11 +95,11 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     "type_mismatch": "warn",  # path vs frontmatter type disagreement (okf-type-rename)
     "duplicate_position": "warn",  # two files share a {n} in one folder (ADR 0036): a naming problem, never a block
     "schema_shape_mismatch": "warn",  # declared shape ≠ file_pattern's implied shape (D-2); authoring error
-    # A link field is the ontology saying "this is an edge" (ADR 0038). A bare value is
-    # invisible to Obsidian and, when it names nothing, waits silently instead of showing
-    # as a broken link; a link to a kind the field does not take is a wrong edge. Both
-    # are refused. A link to nothing yet is not: a forward reference is how notes get
-    # written, and `broken_ref` already reports it.
+    # A link field is the ontology saying "this is an edge" (ADR 0038). A value that
+    # cannot be read as a link is no edge at all; a link to a kind the field does not
+    # take is a wrong edge. Both are refused. A bare name is not: it is how an agent
+    # names a target, and the write resolves it (links-as-values D3). A link to nothing
+    # yet is not either: a forward reference is how notes get written.
     "link_format": "block",
     "link_target": "block",
     # A field limited to another field's values (an ask's answer to its options) holds
@@ -232,7 +233,9 @@ class RefResolver(Protocol):
     - ``candidates``: list of (uri, score) for ambiguous / fuzzy matches.
     """
 
-    def resolve(self, link_text: str, source_type: str) -> tuple[str | None, list[tuple[str, float]]]: ...
+    def resolve(
+        self, link_text: str, source_type: str, *, kinds: Collection[str] | None = None
+    ) -> tuple[str | None, list[tuple[str, float]]]: ...
 
 
 @dataclass
@@ -402,6 +405,8 @@ def _normalize_for_jsonschema(value: Any) -> Any:
     """
     if isinstance(value, _dt.datetime | _dt.date):
         return value.isoformat()
+    if isinstance(value, Link):
+        return value.anchor  # a link is a string to the schema; what it names is `_check_links`'s
     if isinstance(value, list):
         return [_normalize_for_jsonschema(v) for v in cast("Sequence[object]", value)]
     if isinstance(value, dict):
@@ -442,28 +447,6 @@ def _check_fields(validator: Validator, schema: EntityType, frontmatter: dict[st
         out.append(("type_coerce", f"{field_name}:{err.message}"))
     found: list[tuple[CheckName, str]] = [("required_field", f"missing:{name}") for name in dict.fromkeys(missing)]
     return [*found, *out]
-
-
-def _link_values(fields: Iterable[FieldSpec], values: Mapping[str, Any], path: str = "") -> Iterable[tuple[str, FieldSpec, str]]:
-    """Every value written into a link field, with where it was written.
-
-    Descends into the items of an inline-kind field, whose own link fields are links
-    too. A value that is not a string is `type_coerce`'s to report, not this walk's.
-    """
-    for spec in fields:
-        raw = values.get(spec.name)
-        if raw is None:
-            continue
-        where = f"{path}{spec.name}"
-        items: list[object] = list(cast("Sequence[object]", raw)) if isinstance(raw, list) else [raw]
-        if spec.link_target is not None:
-            for item in items:
-                if isinstance(item, str) and item.strip():
-                    yield where, spec, item
-        elif spec.node_kind is not None and spec.fields:
-            for i, item in enumerate(items):
-                if isinstance(item, dict):
-                    yield from _link_values(spec.fields, cast("Mapping[str, Any]", item), f"{where}.{i}.")
 
 
 def _has_content(value: object) -> bool:
@@ -515,29 +498,45 @@ def _check_one_of(schema: EntityType, frontmatter: Mapping[str, Any]) -> list[tu
     return findings
 
 
-def _check_links(schema: EntityType, frontmatter: Mapping[str, Any], resolver: RefResolver | None) -> list[tuple[CheckName, str]]:
-    """``link_format`` for a link not written ``[[…]]``; ``link_target`` for one that
-    resolves to a kind its field does not take (ADR 0038). An unresolved link is neither."""
+def _check_links(schema: EntityType, fields: Mapping[str, Any], resolver: RefResolver | None) -> list[tuple[CheckName, str]]:
+    """``link_format`` for a value that cannot be read as a link; ``link_target`` for a link
+    whose target is of a kind its field does not take (ADR 0038). A link to nothing is
+    neither: a forward reference is allowed.
+
+    The target is the link's own ``type/id`` when it names one. A name is judged by what it
+    matches: one match among the accepted kinds is fine, several are ``ambiguous_ref`` (the
+    write path's refusal, not this check's), and none there but exactly one outside them is
+    a link to the wrong kind.
+    """
     out: list[tuple[CheckName, str]] = []
-    for where, spec, value in _link_values(schema.fields, frontmatter):
-        link = parse_one(value)
-        if link is None:
-            out.append(("link_format", f"{where}:write [[{value.strip()}]] — a link field holds wikilinks"))
+    for where, spec, value in iter_links(schema.fields, fields):
+        if not isinstance(value, Link):
+            out.append(("link_format", f"{where}:{value!r} is not a link — write type/id or a name"))
             continue
         kinds = spec.link_kinds
-        if resolver is None or kinds is None:
+        if kinds is None:
             continue
-        uri, _ = resolver.resolve(link.anchor, schema.name)
-        if uri is None:
-            continue
-        try:
-            target_kind = parse_uri(uri).type
-        except URIError:
-            continue
-        if target_kind not in kinds:
+        target_kind = value.ref.type if value.ref is not None else _only_match_outside(value.text, kinds, schema.name, resolver)
+        if target_kind is not None and target_kind not in kinds:
             takes = " or ".join(sorted(kinds))
-            out.append(("link_target", f"{where}:takes a {takes}, got a {target_kind} ({value})"))
+            out.append(("link_target", f"{where}:takes a {takes}, got a {target_kind} ({value.anchor})"))
     return out
+
+
+def _only_match_outside(text: str, kinds: frozenset[str], source_type: str, resolver: RefResolver | None) -> str | None:
+    """The kind of the one entity ``text`` names, when nothing among ``kinds`` answers to it."""
+    if resolver is None:
+        return None
+    inside, candidates = resolver.resolve(text, source_type, kinds=kinds)
+    if inside is not None or candidates:
+        return None
+    uri, _ = resolver.resolve(text, source_type)
+    if uri is None:
+        return None
+    try:
+        return parse_uri(uri).type
+    except URIError:
+        return None
 
 
 def _aggregate_severity(*severities: Severity | None) -> Severity | None:
@@ -696,7 +695,7 @@ class ValidationService:
         type_ = self._resolve_type(rel_path, doc.frontmatter)
         if type_ is None:
             return []
-        result = self.validate_entity(unwritten(type_, doc))
+        result = self.validate_entity(unwritten(type_, doc, self._schemas))
         checks: list[str] = [e.check for e in result.errors]
         # GATE_BLOCK is empty: no check blocks at the gate that does not already
         # block at write time. Kept as the seam a future gate-only check would use.
@@ -721,8 +720,11 @@ class ValidationService:
     # --- validate_entity ---------------------------------------------------
 
     def validate_entity(self, entity: Entity) -> ValidationResult:
-        type_, frontmatter, body = entity.type, entity.fields, entity.body
+        type_, body = entity.type, entity.body
         schema = self._schemas.get(type_)
+        # A caller may hand an entity it built itself; reading its link fields here makes
+        # validation take `Link` whichever way the entity arrived. Idempotent on links.
+        frontmatter = parse_link_fields(schema.fields, entity.fields, self._schemas.keys()) if schema is not None else entity.fields
         warnings: list[Finding] = []
         errors: list[Finding] = []
 

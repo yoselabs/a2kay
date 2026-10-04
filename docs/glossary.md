@@ -372,9 +372,31 @@ needs — the job declares it instead (`__a2kay_job__["kinds"]`) and is skipped 
 
 ### link field
 **A field whose values are edges** (ADR 0038): declared `link[<kind>]`, `link[any]` or
-`list[link[…]]`. Each value is written `[[target]]` — a bare value is refused on write
-(`link_format`), and a target of a kind the field does not take is refused too
-(`link_target`). The edge is named after the field. Code: `FieldSpec.link_target`.
+`list[link[…]]`. Each value is a [Link](#link). The agent writes one as `type/id` or a name
+(`[[…]]` and a read's `{ref, title}` are accepted too); the write resolves it among the kinds
+the field takes. A value that cannot be read as a link is refused (`link_format`), a target of
+a kind the field does not take is refused (`link_target`), and a name several entities answer
+to is refused with its candidates (`ambiguous_ref`). The edge is named after the field. Code:
+`FieldSpec.link_target`.
+
+### Link
+**A link field's value as the domain holds it** (links-as-values): a target (`ref`, an entity
+address, or none) and a display text. Wikilink syntax is its stored form only — the file
+storage parses and renders it, and validation, the indexer and the write path take `Link`. A
+read shows it as `{ref, title}`: `ref` is the target the graph binds now (null while it waits),
+`title` that target's current title, else the text as written. Code: `core.link.Link`.
+
+### anchored link
+**A link stored on its target's `type/id`**: `[[company/85|Acme]]` on disk. A rename, a move or
+a namesake cannot change what it points at; the display text is kept current by
+`admin.resync_link_names`. A link the agent names unambiguously is stored anchored; a
+name-only link already in a file is anchored only when a2kay writes that entity. Avoid:
+canonical link (that is the [wikilink](#wikilink) spelling's name for the same form in prose).
+
+### waiting link
+**A link whose name matches nothing yet**: stored as written (`[[Fabrikam]]`), its edge has no
+target, and it binds when an entity answering to the name appears. A forward reference is how
+notes get written, so a waiting link is never refused. Its read is `{ref: null, title}`.
 
 ### inline kind
 **A kind whose instances live inside another entity's frontmatter**, never in a file of

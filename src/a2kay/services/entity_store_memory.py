@@ -34,6 +34,7 @@ from a2kay.core import version
 from a2kay.core.attachments import attachment_uri
 from a2kay.core.entity import AttachmentEntry, Entity, Meta, Projection, server_owned_frontmatter
 from a2kay.core.item_merge import merge_fields
+from a2kay.core.link import parse_link_fields, render_link_fields
 from a2kay.core.slug import slugify
 from a2kay.core.typed_errors import NotFoundError, ValidationError, VersionConflictError
 from a2kay.core.uri import EntityURI
@@ -80,7 +81,7 @@ class _Held:
     def entity(self) -> Entity:
         ref = EntityURI(type=self.type, id=self.id)
         draft = Entity(type=self.type, id=self.id, parent=self.parent, fields=self.fields, body=self.body, meta=self._meta("", ref))
-        stored = {**self.fields, **server_owned_frontmatter(draft)}
+        stored = {**render_link_fields(self.fields), **server_owned_frontmatter(draft)}
         return draft.model_copy(update={"meta": self._meta(version.version_of(stored, self.body), ref)})
 
     def _meta(self, version_: str, ref: EntityURI) -> Meta:
@@ -191,7 +192,15 @@ class MemoryEntityStore:
             msg = f"id_exists: {type_}/{resolved_id}"
             raise ValidationError(msg, details={"reason": "id_exists"})
         now = datetime.now(UTC)
-        held = _Held(type=type_, id=resolved_id, parent=parent, fields=dict(fields), body=body or "", created=created or now, updated=now)
+        held = _Held(
+            type=type_,
+            id=resolved_id,
+            parent=parent,
+            fields=self._links(type_, fields),
+            body=body or "",
+            created=created or now,
+            updated=now,
+        )
         self._validate_or_raise(held)
         self._held[str(ref)] = held
         return CreateOutcome(entity=held.entity())
@@ -205,13 +214,21 @@ class MemoryEntityStore:
         body: str | None = None,
         if_version: str | None = None,
         force: bool = False,
+        anchored: Mapping[str, Any] = {},
     ) -> SaveOutcome:
-        refuse_server_owned([*set, *unset])
+        refuse_server_owned([*set, *unset, *anchored])
         held = self._require(ref)
         keys = item_keys(self._schema(ref.type))
         fields = {k: v for k, v in held.fields.items() if k not in frozenset(unset)}
-        fields.update(merge_fields(fields, set, keys))
-        return self._rewrite(ref, held, fields=fields, body=held.body if body is None else body, if_version=if_version, force=force)
+        fields.update(merge_fields(fields, self._links(ref.type, set), keys))
+        also = self._links(ref.type, merge_fields(fields, anchored, keys)) if anchored else None
+        return self._rewrite(
+            ref, held, fields=fields, body=held.body if body is None else body, if_version=if_version, force=force, also=also
+        )
+
+    def _links(self, type_: str, fields: Mapping[str, Any]) -> dict[str, Any]:
+        """``fields`` with link field values as ``Link`` — what the file storage's parse gives."""
+        return parse_link_fields(self._schema(type_).fields, fields, self._ontology.schemas.keys())
 
     def set_projection(self, ref: EntityURI, projection: Projection) -> SaveOutcome:
         held = self._require(ref)
@@ -232,6 +249,7 @@ class MemoryEntityStore:
         attachments: list[AttachmentEntry] | None = None,
         if_version: str | None = None,
         force: bool = False,
+        also: Mapping[str, Any] | None = None,
     ) -> SaveOutcome:
         current = held.entity()
         candidate = _Held(
@@ -260,6 +278,8 @@ class MemoryEntityStore:
             )
             err.current = current
             raise err
+        if also:
+            candidate.fields = {**candidate.fields, **also}  # anchoring rides on a real change only
         candidate.updated = datetime.now(UTC)
         self._validate_or_raise(candidate)
         self._held[str(ref)] = candidate

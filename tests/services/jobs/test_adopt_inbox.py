@@ -249,7 +249,7 @@ def test_an_adopted_file_asks_what_it_is(tmp_path: Path, monkeypatch: Any) -> No
     _id, ask = _the_ask(w)
     assert ask["title"] == "What is scan.pdf?"
     assert ask["asked_by"] == "adopt-inbox"
-    assert ask["about"] == [f"[[capture/{dropped.stem.split('-', 1)[0]}|scan.pdf]]"]
+    assert ask["about"] == [{"ref": f"capture/{dropped.stem.split('-', 1)[0]}", "title": "scan.pdf"}]
 
 
 def test_an_answer_with_a_link_absorbs_the_capture_and_the_ask_is_gone(tmp_path: Path, monkeypatch: Any) -> None:
@@ -265,7 +265,7 @@ def test_an_answer_with_a_link_absorbs_the_capture_and_the_ask_is_gone(tmp_path:
     (dropped,) = w.adopted()
     fm = _frontmatter(dropped)
     assert out["applied"] == 1
-    assert (fm["status"], fm["absorbed_into"]) == ("absorbed", "[[project/7]]")
+    assert (fm["status"], fm["absorbed_into"]) == ("absorbed", "[[project/7|Acme]]")
     assert w.ctx.graph.query(type_="ask").items == []
 
 

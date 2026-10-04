@@ -34,8 +34,10 @@
   entities its `evidence` links reach: `documented` beats `corroborated`, and a claim with
   no evidence (or none that exists yet) is `asserted`. a2kay stores no basis — work it
   out when you read the claim, and say which it is when you repeat the claim.
-- **Write links as `[[target]]`.** `link`, `evidence` and `attributed_to` are links; a
-  bare name is refused.
+- **Name a link's target as `type/id` or by name.** `link`, `evidence` and `attributed_to`
+  are links: write `source/7` or `Acme contract`, not `[[…]]`. A name several entities
+  answer to is refused with the candidates — pick one and write its `type/id`. In the body,
+  a mention is still `[[…]]`.
 - **Confidence never becomes basis.** A source's stated confidence (high / medium / low)
   is say-so, not proof. `basis` derives only from resolved `evidence`
   (asserted < corroborated < documented). Fold a confidence signal into the `content`

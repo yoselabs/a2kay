@@ -19,7 +19,9 @@ import pytest
 
 from a2kay.core import frontmatter_io
 from a2kay.core.entity import SERVER_OWNED, Entity, Projection
+from a2kay.core.link import Link
 from a2kay.core.typed_errors import ValidationError, VersionConflictError
+from a2kay.core.uri import EntityURI
 from a2kay.core.uri import ref as entity_ref
 from a2kay.services.entity_store import CreateOutcome, MoveOutcome
 from a2kay.services.entity_store_memory import MemoryEntityStore
@@ -237,6 +239,25 @@ def test_fields_hold_the_authors_data_and_meta_the_servers(store: EntityStore) -
     assert entity.meta.created is not None
     assert entity.meta.updated is not None
     assert entity.meta.uri == "kay://entity/project/136"
+
+
+def test_both_adapters_hold_a_link_field_as_a_link(store: EntityStore) -> None:
+    store.create("project", id_="136", fields={"title": "First", "client": "[[company/acme|Acme]]", "research": ["Agents"]})
+    fields = store.get(entity_ref("project", "136")).fields
+    assert fields["client"] == Link(ref=EntityURI(type="company", id="acme"), text="Acme")
+    assert fields["research"] == [Link(ref=None, text="Agents")]
+
+
+def test_anchoring_rides_on_a_real_change_only(store: EntityStore) -> None:
+    store.create("project", id_="136", fields={"title": "First", "status": "open", "client": "[[Acme]]"})
+    ref = entity_ref("project", "136")
+    anchored = {"client": Link(ref=EntityURI(type="company", id="acme"), text="Acme")}
+
+    assert store.save(ref, set={"status": "open"}, anchored=anchored).changed is False
+    assert store.get(ref).fields["client"] == Link(ref=None, text="Acme")
+
+    assert store.save(ref, set={"status": "done"}, anchored=anchored).changed is True
+    assert store.get(ref).fields["client"] == anchored["client"]
 
 
 def test_a_create_respects_an_incoming_created(store: EntityStore) -> None:

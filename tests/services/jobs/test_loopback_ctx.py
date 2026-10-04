@@ -75,6 +75,29 @@ def test_create_maps_to_entity_create_and_rehydrates() -> None:
     assert result.uri.endswith("project/9")
 
 
+def test_link_values_and_unresolved_mentions_rehydrate_to_the_direct_shape() -> None:
+    """A link field reads as ``{ref, title}`` dicts, and a write's ``unresolved_mentions``
+    are models, over the spoke as in-process (links-as-values D4/D7)."""
+    links = [{"ref": "company/85", "title": "Acme"}, {"ref": None, "title": "Fabrikam"}]
+    mention = {"text": "Acme", "candidates": [{"ref": "company/85", "title": "Acme"}, {"ref": "company/91", "title": "Acme"}]}
+    read = {"uri": "kay://entity/person/1", "type": "person", "id": "1", "path": "p", "frontmatter": {"employer": links}}
+    read |= {"body": "", "version": "v1", "backlinks": [], "outgoing": []}
+    spoke = FakeSpoke(
+        {
+            "entity_read": read,
+            "entity_update": {"uri": "kay://entity/person/1", "path": "p", "version": "v2", "unresolved_mentions": [mention]},
+            "entity_create": {"uri": "kay://entity/note/n", "path": "n", "version": "v1", "unresolved_mentions": [mention]},
+        },
+    )
+    ctx = LoopbackCtx(spoke=spoke)
+
+    assert ctx.read(type_="person", id_="1").frontmatter["employer"] == links
+    for result in (ctx.update(type_="person", id_="1", frontmatter={}), ctx.create(type_="note", frontmatter={})):
+        (found,) = result.unresolved_mentions
+        assert found.text == "Acme"
+        assert [c.ref for c in found.candidates] == ["company/85", "company/91"]
+
+
 def test_write_verbs_route_to_canonical_names() -> None:
     spoke = FakeSpoke(
         {

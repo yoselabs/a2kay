@@ -17,10 +17,11 @@ is skipped, an unknown projection status is no projection. The raw values stay i
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from a2kay.core import version
 from a2kay.core.entity import SERVER_OWNED, Entity, Meta, attachment_entries, parse_timestamp, projection_of
+from a2kay.core.link import parse_link_fields
 from a2kay.core.uri import URIError
 from a2kay.services.files.identity import FileIdentity, identify
 
@@ -59,12 +60,23 @@ def container_of(vault: Path, parent_path: str, schemas: Mapping[str, EntityType
     return None
 
 
-def unwritten(type_: str, doc: Document) -> Entity:
+def fields_of(doc: Document, schemas: Mapping[str, EntityType], type_: str) -> dict[str, Any]:
+    """The author's keys of ``doc``, each link field value read as a ``Link`` (links-as-values D1).
+
+    The one place a stored link field is parsed: everything above the file storage sees
+    ``Link``, never ``[[…]]``.
+    """
+    fields = {k: v for k, v in doc.frontmatter.items() if k not in SERVER_OWNED}
+    schema = schemas.get(type_)
+    return parse_link_fields(schema.fields, fields, schemas.keys()) if schema is not None else fields
+
+
+def unwritten(type_: str, doc: Document, schemas: Mapping[str, EntityType]) -> Entity:
     """A composed or patched document as the entity it will be — what a write validates.
 
     No address yet, no meta: the store validates before it writes.
     """
-    return Entity(type=type_, fields={k: v for k, v in doc.frontmatter.items() if k not in SERVER_OWNED}, body=doc.body)
+    return Entity(type=type_, fields=fields_of(doc, schemas, type_), body=doc.body)
 
 
 def parse(
@@ -120,10 +132,10 @@ def _entity(
         type=ref.type,
         id=ref.id,
         parent=parent,
-        fields={k: v for k, v in fm.items() if k not in SERVER_OWNED},
+        fields=fields_of(doc, schemas, ref.type),
         body=doc.body,
         meta=meta,
     )
 
 
-__all__ = ["container_of", "parse", "parse_as", "unwritten"]
+__all__ = ["container_of", "fields_of", "parse", "parse_as", "unwritten"]

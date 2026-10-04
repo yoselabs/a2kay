@@ -81,8 +81,9 @@ def _property_schema(field: FieldSpec) -> dict[str, Any]:
     elif parsed.scalar == "object" or parsed.node_kind is not None:
         base = field_schema(field.fields) if field.fields else {"type": "object"}
     elif parsed.link_target is not None:
-        # A link is a string here; whether it is written `[[…]]` is `link_format`'s
-        # finding, which blocks, not a `type_coerce` one, which warns.
+        # A link is a string here (validation hands a `Link` over as its anchor); whether
+        # a value can be read as a link is `link_format`'s finding, which blocks, not a
+        # `type_coerce` one, which warns.
         base = {"type": "string"}
     elif parsed.enum_order is not None:
         base = {"type": "string"}

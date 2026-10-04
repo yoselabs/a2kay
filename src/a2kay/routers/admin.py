@@ -362,7 +362,7 @@ class AdminRouter(verb.Router):
     @audited("admin.profile_get")
     async def profile_get(self) -> ProfileResult:
         kernel = self._store.get(_KERNEL)
-        return ProfileResult(frontmatter=frontmatter_out(kernel), body=kernel.body)
+        return ProfileResult(frontmatter=frontmatter_out(kernel, self._graph, self._ontology.schemas.get(kernel.type)), body=kernel.body)
 
     @verb.write(surfaces=_CLI)
     @audited("admin.profile_set", redact=("body",))

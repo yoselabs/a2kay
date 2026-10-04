@@ -27,6 +27,7 @@ from a2kay.core.json_util import json_fallback
 from a2kay.core.schema import effective_fields, valid_parents
 from a2kay.core.typed_errors import ValidationError
 from a2kay.core.uri import ref as entity_ref
+from a2kay.services.link_resolution import read_view
 from a2kay.services.ontology_store import require_type
 
 if TYPE_CHECKING:
@@ -53,20 +54,21 @@ def reject_double_escaped(body: str | None) -> None:
         )
 
 
-def frontmatter_out(entity: Entity, schema: EntityType | None = None) -> dict[str, Any]:
+def frontmatter_out(entity: Entity, graph: GraphReads, schema: EntityType | None = None) -> dict[str, Any]:
     """The wire's ``frontmatter``: the entity's fields, then the server-owned keys.
 
     With ``schema``, the fields are the effective ones — each default the file leaves
-    out filled in — as ``entity_read`` shows them.
+    out filled in — and link values read as ``{ref, title}`` from ``graph``, as
+    ``entity_read`` shows them.
     """
     fields, _defaulted = effective_fields(entity.fields, schema)
-    return {**fields, **server_owned_frontmatter(entity)}
+    return {**read_view(graph, str(entity.ref), schema, fields), **server_owned_frontmatter(entity)}
 
 
-def conflict_current(entity: Entity, schema: EntityType | None = None) -> dict[str, Any]:
+def conflict_current(entity: Entity, schema: EntityType | None, graph: GraphReads) -> dict[str, Any]:
     """The current entity as a ``version_conflict`` carries it — the read's shape, JSON-safe,
     so the caller can redo its edit from the refusal without another read."""
-    frontmatter = json.loads(json.dumps(frontmatter_out(entity, schema), default=json_fallback))
+    frontmatter = json.loads(json.dumps(frontmatter_out(entity, graph, schema), default=json_fallback))
     return {"frontmatter": frontmatter, "body": entity.body, "version": entity.meta.version if entity.meta is not None else ""}
 
 

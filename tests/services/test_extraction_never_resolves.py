@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from a2kay.core.link import parse_link_fields
 from a2kay.services.graph_indexer import _index_edges_for
 from a2kay.services.graph_inline_index import inline_items
 from tests._helpers import statements_field
@@ -91,10 +92,12 @@ def test_extraction_emits_without_reading_the_graph() -> None:
         file_pattern="Companies/{slug}/README.md",
         fields=(statements_field(), FieldSpec(name="employer", type="link[person]")),
     )
-    items = inline_items(uri, schema, _FRONTMATTER)
+    # What the file storage hands the indexer: link fields already read as links.
+    fields = parse_link_fields(schema.fields, _FRONTMATTER, {"company", "person"})
+    items = inline_items(uri, schema, fields)
     assert items, "precondition: the fixture has a statement to index"
 
-    emitted = _index_edges_for(uri, _FRONTMATTER, _BODY, items, schema, store)
+    emitted = _index_edges_for(uri, fields, _BODY, items, schema, store)
 
     assert emitted == len(store.edges)
     # Every reference left pending, keyed on the text as authored — nothing bound.
