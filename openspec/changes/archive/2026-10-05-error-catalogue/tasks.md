@@ -1,7 +1,7 @@
 ## 0. Before archive: rebase deltas onto earlier changes
 
-- [ ] 0.1 Before archive: rebase the MODIFIED 'Create entity resolves file pattern from schema' (entity-crud) onto the text archived by entity-is-fields-and-meta (the delta already carries its substance, with `id_required`/`id_exists` as codes) — verify `openspec validate error-catalogue --strict`
-- [ ] 0.2 Before archive: rebase the MODIFIED 'A link points at a kind its field accepts' (validation-service) onto the text archived by links-as-values (the delta already carries anchors, name judging and `ambiguous_ref`; the finding stays `link_target`, the code is `link_target_kind`) — verify `openspec validate error-catalogue --strict`
+- [x] 0.1 Before archive: rebase the MODIFIED 'Create entity resolves file pattern from schema' (entity-crud) onto the text archived by entity-is-fields-and-meta (the delta already carries its substance, with `id_required`/`id_exists` as codes) — verify `openspec validate error-catalogue --strict`
+- [x] 0.2 Before archive: rebase the MODIFIED 'A link points at a kind its field accepts' (validation-service) onto the text archived by links-as-values (the delta already carries anchors, name judging and `ambiguous_ref`; the finding stays `link_target`, the code is `link_target_kind`) — verify `openspec validate error-catalogue --strict`
 - [x] 0.3 Confirm the codes raised as `details.reason` by earlier changes — `server_owned_key`, `id_required` (entity-is-fields-and-meta), `attachment_name_collision`, `attachment_binary_as_text`, `lfs_missing` (attachments-behind-a-blob-store), `ambiguous_ref` (links-as-values) — each map per the design's mapping table
 - [x] 0.4 Confirm the reasons main raises today map per the design's mapping table (re-aligned at bc1e6b4): `invalid_filter`, `bad_order`, `cursor_mismatch`, `bad_cursor`, `unknown_section`, `duplicate_value`, `parent_required`, `merge_conflict`, `index_drift` — verify `rg '"reason":' src/` lists no reason missing from the table
 
@@ -46,6 +46,6 @@
 
 - [ ] 6.1 Grep the vault's prompt, skill and constitution text (read-only) for `details.reason`, `conflict_path`, error class names; list what the owner must update before `mcp-wire-v2`
   - Not done here: this run was told not to touch the real vault. Left for the owner (or an agent allowed to read it) before `mcp-wire-v2`.
-- [ ] 6.2 At archive, rewrite the `optimistic-concurrency` Purpose (it still promises a conflict file)
+- [x] 6.2 At archive, rewrite the `optimistic-concurrency` Purpose (it still promises a conflict file)
 - [x] 6.3 `docs/glossary.md` gains "error code" and "error catalogue"; `docs/design/primitive-shelf.md` notes the `a2effect` promotion
-- [ ] 6.4 `make check` green across the whole codebase
+- [x] 6.4 `make check` green across the whole codebase

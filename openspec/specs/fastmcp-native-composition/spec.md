@@ -4,6 +4,7 @@
 a2kay composes its MCP server directly on `fastmcp.FastMCP`, with no `a2kit.App` and no import of any `a2kit` module in `src/a2kay`. `build_components()` stays the single composition root. Substrate that came from the framework is promoted to the shelf rather than forked, leaving a2kay holding only domain, policy, and wiring — and the migration preserves the four load-bearing surfaces so consumers see no change.
 
 ## Requirements
+
 ### Requirement: a2kay composes on FastMCP with no a2kit dependency
 
 a2kay SHALL compose its MCP server directly on `fastmcp.FastMCP`, with no
@@ -66,7 +67,10 @@ consumer validates their shape.
 The migration SHALL preserve four surfaces that a plain FastMCP composition would
 otherwise silently drop: the `jobsdk` public contract, agent-facing error-envelope
 shapes, tool-call telemetry, and `serve_services` lifecycle ordering. Each SHALL be
-covered by a snapshot/behaviour test captured before the relevant swap.
+covered by a snapshot/behaviour test. The error-envelope surface is envelope v2
+(`{code, message, hint, retryable, details, envelope_version: "2"}`, self-correcting-errors);
+its snapshot is the v2 key set plus the frozen code table, replacing the pre-swap v1
+snapshot.
 
 #### Scenario: Vault jobs keep working across the spoke swap
 
@@ -77,10 +81,11 @@ covered by a snapshot/behaviour test captured before the relevant swap.
 
 #### Scenario: Error envelopes keep their shape
 
-- **GIVEN** the agent-facing error-envelope snapshots
+- **GIVEN** the agent-facing envelope v2 snapshot
 - **WHEN** typed errors are mapped onto native `ToolResult(is_error=True)`
-- **THEN** the envelope shapes match the pre-swap snapshots, so skill self-correction
-  is unaffected
+- **THEN** every envelope has exactly the keys `code`, `message`, `hint`, `retryable`,
+  `details` and `envelope_version`, with `envelope_version` equal to `"2"`
+- **AND** its `code` is in the catalogue, so skill self-correction branches on `code`
 
 #### Scenario: Telemetry does not go dark at the serve flip
 
@@ -94,4 +99,3 @@ covered by a snapshot/behaviour test captured before the relevant swap.
 - **WHEN** the server shuts down
 - **THEN** watchers/triggers stop before the DuckDB handle closes — no write-guard/
   closed-handle race
-
