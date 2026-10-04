@@ -16,7 +16,7 @@ from duckdb_sidecar import rename_column
 if TYPE_CHECKING:
     import duckdb
 
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 18
 
 # The edge table + its indexes, named so the v12 rebuild recreates exactly what
 # `_SCHEMA_SQL` declares rather than a hand-copied twin that can drift.
@@ -92,7 +92,13 @@ CREATE TABLE IF NOT EXISTS node (
     -- so ``validate_vault`` can compare the two without re-opening every indexed file.
     -- NULL means the file declared none, which is not a mismatch.
     declared_id       TEXT,
-    declared_type     TEXT
+    declared_type     TEXT,
+    -- Domain time (02-time-and-order): the span of the kind's first non-empty ``time:``
+    -- field, else of ``created``, as naive-UTC ``[when_lo, when_hi)``. ``when_source``
+    -- names the field that won, so a real date can be told from the fallback.
+    when_lo           TIMESTAMP,
+    when_hi           TIMESTAMP,
+    when_source       TEXT
 );
 
 -- Resolution keys (kernel-identity): one row per non-structural string that
@@ -113,16 +119,30 @@ CREATE INDEX IF NOT EXISTS node_key_by_key ON node_key(key);
 -- by (key, value) so ``query where`` filters any ontology field without a schema
 -- change — the same generalization node_key gave resolution. Rebuilt with its node on
 -- every upsert; both key and value bind as parameters on the query path.
+--
+-- Typed by the ontology's declaration, not by what YAML produced (02-time-and-order):
+-- ``value`` is the canonical text every row has; ``num`` is set for an ``int`` field and
+-- for an ordered enum (its rank); ``t_lo``/``t_hi`` for a ``datetime`` field and for the
+-- store's own ``created``/``updated`` -- the naive-UTC span the value names, so
+-- ``2026-07`` is the whole month and equality is overlap.
 CREATE TABLE IF NOT EXISTS node_prop (
     node_uri TEXT NOT NULL,
     key      TEXT NOT NULL,
     value    TEXT NOT NULL,
+    num      DOUBLE,
+    t_lo     TIMESTAMP,
+    t_hi     TIMESTAMP,
     UNIQUE (node_uri, key, value)
 );
-CREATE INDEX IF NOT EXISTS node_prop_by_kv ON node_prop(key, value);
 
 {_EDGE_DDL}
 """
+
+# Created after the ladder, so a ``node_prop`` the v18 step rebuilt gets it too.
+_NODE_PROP_INDEXES = "CREATE INDEX IF NOT EXISTS node_prop_by_kv ON node_prop(key, value);"
+
+#: The node columns v18 adds, each with its SQL type.
+_V18_NODE_COLUMNS: tuple[tuple[str, str], ...] = (("when_lo", "TIMESTAMP"), ("when_hi", "TIMESTAMP"), ("when_source", "TEXT"))
 
 
 def migrate(conn: duckdb.DuckDBPyConnection) -> None:
@@ -222,6 +242,22 @@ def migrate(conn: duckdb.DuckDBPyConnection) -> None:
     # are asks in the vault, so the proposal table goes. Its pending rows are dropped:
     # the job re-asks them on its first sweep.
     conn.execute("DROP TABLE IF EXISTS evidence_proposal")
+
+    # v17 → v18 (02-time-and-order): typed props and the node's domain time. ``node_prop``
+    # is DROPPED and recreated rather than altered — DuckDB refuses ALTER on a table with a
+    # secondary index, and every row is derived anyway. The node columns are guarded ADDs.
+    # Both need a re-derive to fill, so content_hash is cleared, as v13 and v15 did: NULL
+    # here would make "not yet re-indexed" and "no domain time" the same value.
+    prop_cols = {r[1] for r in conn.execute("PRAGMA table_info('node_prop')").fetchall()}
+    if "t_lo" not in prop_cols:
+        conn.execute("DROP TABLE node_prop")
+        conn.execute(_SCHEMA_SQL)
+        conn.execute("UPDATE node SET content_hash = NULL")
+    for column, sql_type in _V18_NODE_COLUMNS:
+        if column not in cols:
+            conn.execute(f"ALTER TABLE node ADD COLUMN {column} {sql_type}")
+            conn.execute("UPDATE node SET content_hash = NULL")
+    conn.execute(_NODE_PROP_INDEXES)
 
     row = conn.execute("SELECT schema_version FROM schema_meta").fetchone()
     # v13 → v14 (ADR 0038): edges are named after the field that declares them

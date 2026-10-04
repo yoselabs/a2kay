@@ -5,6 +5,7 @@ guidance: >-
   Body sections: What it is, Takeaways (in our words), Quotes. A document without a
   URL names who provided it and carries the file as its attachment.
 shape: leaf
+time: [date, fetched]
 unique: [url]
 fields:
   - name: title

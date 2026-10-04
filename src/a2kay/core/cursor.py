@@ -22,6 +22,9 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
+import json
+from typing import cast
 
 from a2kay.core.typed_errors import ValidationError
 
@@ -59,6 +62,52 @@ def decode(cursor: str | None) -> str | None:
     return key
 
 
+#: A cursor bound to the query that minted it (02-time-and-order §5.2): it carries the
+#: last row's sort value and uri, and a fingerprint of the query, so replaying it against
+#: another filter or order is refused instead of silently resuming somewhere arbitrary.
+#: Not signed: it only carries a position, and every page re-applies the request's filters.
+_BOUND_PREFIX = "k2."
+
+
+def fingerprint(query: object) -> str:
+    """8 hex of sha256 over ``query`` as canonical JSON — what a bound cursor must match."""
+    canonical = json.dumps(query, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:8]
+
+
+def encode_bound(value: object, uri: str, query_fingerprint: str) -> str:
+    """Mint the cursor resuming after the row ``(value, uri)`` of the query fingerprinted."""
+    payload = json.dumps({"v": value, "u": uri, "f": query_fingerprint}, separators=(",", ":"), default=str)
+    return _BOUND_PREFIX + base64.urlsafe_b64encode(payload.encode("utf-8")).decode("ascii")
+
+
+def decode_bound(cursor: str | None, query_fingerprint: str) -> tuple[object, str] | None:
+    """The ``(sort value, uri)`` a bound cursor resumes after, or ``None`` for the first page.
+
+    A cursor from another build (``k1.``) or another query is refused, loud: the first is
+    ``bad_cursor``, the second ``cursor_mismatch``. The value comes back as JSON gave it;
+    the caller, which knows the sort field's type, restores it.
+    """
+    if not cursor:
+        return None
+    if not cursor.startswith(_BOUND_PREFIX):
+        raise _bad(cursor)
+    try:
+        raw = base64.b64decode(cursor[len(_BOUND_PREFIX) :].encode("ascii"), altchars=b"-_", validate=True).decode("utf-8")
+        payload = cast("dict[str, object]", json.loads(raw))
+        value, uri, minted_for = payload["v"], str(payload["u"]), str(payload["f"])
+    except (binascii.Error, UnicodeError, ValueError, TypeError, KeyError) as exc:
+        raise _bad(cursor) from exc
+    if minted_for != query_fingerprint:
+        msg = "cursor was minted for another query"
+        raise ValidationError(
+            msg,
+            hint="a cursor resumes only the query that returned it; start from the first page (omit `cursor`)",
+            details={"reason": "cursor_mismatch", "retryable": False},
+        )
+    return value, uri
+
+
 def _bad(cursor: str) -> ValidationError:
     msg = "malformed cursor"
     return ValidationError(
@@ -68,4 +117,4 @@ def _bad(cursor: str) -> ValidationError:
     )
 
 
-__all__ = ["decode", "encode"]
+__all__ = ["decode", "decode_bound", "encode", "encode_bound", "fingerprint"]

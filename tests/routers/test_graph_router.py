@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+
+from a2kay.core.typed_errors import ValidationError
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.validation import ValidationService
@@ -111,12 +114,13 @@ def test_query_where_filters_by_title(tmp_path: Path) -> None:
     assert {it.id for it in page.items} == {"300"}
 
 
-def test_query_unknown_where_field_matches_nothing(tmp_path: Path) -> None:
-    """generic-node-properties: an unknown key filters via node_prop and returns nothing
-    when no node carries it, rather than raising."""
+def test_query_unknown_where_field_is_refused(tmp_path: Path) -> None:
+    """04-loud-closed-world: a field no kind declares cannot match, so the query is
+    refused with the reason instead of answering an empty page."""
     _, graph = _setup(tmp_path)
-    page = run(graph.query(where={"secret": "x"}))
-    assert page.items == []
+    with pytest.raises(ValidationError) as exc:
+        run(graph.query(where={"secret": "x"}))
+    assert exc.value.details["reason"] == "invalid_filter"
 
 
 def test_query_paginates(tmp_path: Path) -> None:

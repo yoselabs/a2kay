@@ -2,6 +2,7 @@ name: register_item
 file_pattern: "{parent_path}/{n:04}-{slug}.md"
 when_to_use: "One item in a register, with its own status."
 shape: leaf
+time: date
 body: expected
 fields:
   - name: title

@@ -5,6 +5,7 @@ guidance: >-
   Keep what arrived as it arrived. When it is triaged, set `status` and, when it
   became something, `absorbed_into`.
 shape: leaf
+time: arrived_at
 fields:
   - name: title
     type: string

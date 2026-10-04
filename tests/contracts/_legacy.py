@@ -19,9 +19,11 @@ class UnexpressibleError(Exception):
 
 #: `find` keys that become `graph_query` arguments as they are.
 _STRUCTURAL = ("type", "parent", "backlinks_of", "outgoing_of", "limit")
+#: v2 `order_by` names → `graph_query(order=…)`. In the question file `date` means the
+#: kind's domain time — `when` on the typed index (02-time-and-order).
+_ORDER_NAMES = {"date": "when"}
 #: v2 `find` keys today's surface cannot honour, with why.
 _NO_EQUIVALENT = {
-    "order_by": "graph_query always orders by uri text",
     "fields": "graph_query rows carry no projection",
     "mode": "search has no exact mode",
 }
@@ -70,6 +72,11 @@ def _find(args: dict[str, Any]) -> tuple[str, dict[str, Any]]:
             raise UnexpressibleError(msg)
         return "search", out
     out = {key: args.pop(key) for key in _STRUCTURAL if key in args}
+    if "order_by" in args:
+        name = str(args.pop("order_by"))
+        out["order"] = _ORDER_NAMES.get(name.lstrip("-"), name.lstrip("-"))
+        if name.startswith("-"):
+            out["order"] = "-" + out["order"]
     if args:  # every other key is a field filter
         out["where"] = {key: str(value) for key, value in args.items()}
     return "graph_query", out

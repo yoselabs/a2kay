@@ -32,7 +32,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, Protocol, Self, cast
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Protocol, Self, cast
 
 from duckdb_sidecar import connect
 
@@ -42,6 +42,7 @@ from a2kay.services.graph_store_schema import migrate as _apply_schema
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Generator, Iterable, Mapping, Sequence
+    from datetime import datetime
 
     import duckdb
 
@@ -79,6 +80,21 @@ WITH RECURSIVE descendants(uri, depth) AS (
 """
 
 
+class Prop(NamedTuple):
+    """One generic property row: the canonical text, and its typed value when it has one.
+
+    ``num`` holds an ``int`` field's value or an ordered enum's rank; ``t_lo``/``t_hi`` the
+    naive-UTC span a ``datetime`` value names (02-time-and-order). A bare ``(key, value)``
+    pair is still a ``Prop`` — untyped — so callers that only filter by text are unchanged.
+    """
+
+    key: str
+    value: str
+    num: float | None = None
+    t_lo: datetime | None = None
+    t_hi: datetime | None = None
+
+
 @dataclass(frozen=True)
 class Node:
     uri: str
@@ -109,7 +125,7 @@ class Node:
     # A ``(key, value)`` pair per scalar; a list field is pre-expanded to one pair per
     # element. Folded into ``node_prop`` on upsert like ``aliases`` into ``node_key``;
     # NOT round-tripped on read.
-    props: tuple[tuple[str, str], ...] = ()
+    props: tuple[Prop | tuple[str, str], ...] = ()
     # What the FILE declared, beside the resolved ``id``/``type`` above. The path is
     # authoritative for both (ADR 0032, okf-type-rename), so a disagreement is a
     # ``validate_vault`` finding — and finding it used to mean re-opening every indexed
@@ -117,6 +133,11 @@ class Node:
     # declared none, which is not a mismatch.
     declared_id: str | None = None
     declared_type: str | None = None
+    # Domain time (02-time-and-order): the span of the kind's first non-empty ``time:``
+    # field, else of ``created``; ``when_source`` names which. ``None`` when neither exists.
+    when_lo: datetime | None = None
+    when_hi: datetime | None = None
+    when_source: str | None = None
 
 
 #: The ``node`` table's columns, in table order, named exactly as :class:`Node`'s fields.
@@ -136,6 +157,9 @@ _NODE_COLUMN_NAMES: tuple[str, ...] = (
     "derived_from",
     "declared_id",
     "declared_type",
+    "when_lo",
+    "when_hi",
+    "when_source",
 )
 _NODE_COLUMNS = ", ".join(_NODE_COLUMN_NAMES)
 _NODE_COLUMNS_N = ", ".join(f"n.{c}" for c in _NODE_COLUMN_NAMES)
@@ -171,6 +195,163 @@ class Edge:
 _EDGE_COLUMNS = "source_uri, edge_type, key, text, origin, target_uri, source_span"
 #: `origin IN (...)` for the authored origins, spelled once for the SQL below.
 _AUTHORED_SQL = "(" + ", ".join(f"'{o}'" for o in AUTHORED) + ")"
+
+
+#: How a predicate or a sort reads its field: a ``node`` column, the node's domain time,
+#: or a ``node_prop`` row by its text, its number or its time span (02-time-and-order).
+ValueKind = Literal["column", "when", "text", "num", "time"]
+Operator = Literal["=", "!=", ">=", ">", "<=", "<"]
+
+#: For a span ``[lo, hi)``: which bound each range operator compares the row's start with.
+#: ``>`` is "after the whole span", ``<=`` "starts before the span ends".
+_SPAN_RANGE: dict[str, tuple[str, int]] = {">=": (">=", 0), ">": (">=", 1), "<": ("<", 0), "<=": ("<", 1)}
+
+
+@dataclass(frozen=True)
+class Predicate:
+    """One checked ``where`` condition. Built by the caller that knows the ontology; the
+    store only compiles it. ``value`` is a span for ``when``/``time``, a float for ``num``,
+    text otherwise. A ``column`` field must be one of :data:`_QUERY_WHERE_FIELDS`."""
+
+    field: str
+    op: Operator
+    kind: ValueKind
+    value: str | float | tuple[datetime, datetime]
+
+    def sql(self) -> tuple[str, list[object]]:
+        if self.kind == "column":
+            if self.field not in _QUERY_WHERE_FIELDS:
+                msg = f"not a node column: {self.field}"
+                raise ValueError(msg)
+            return (f"n.{self.field} IS DISTINCT FROM ?" if self.op == "!=" else f"n.{self.field} = ?"), [self.value]
+        if self.kind == "when":
+            return _span_sql("n.when_lo", "n.when_hi", self.op, self._span())
+        exists = "EXISTS (SELECT 1 FROM node_prop p WHERE p.node_uri = n.uri AND p.key = ? AND {})"
+        negate = self.op == "!="
+        if self.kind == "time":
+            cond, params = _span_sql("p.t_lo", "p.t_hi", "=" if negate else self.op, self._span())
+        elif self.kind == "num":
+            cond, params = f"p.num {'=' if negate else self.op} ?", [self.value]
+        else:
+            cond, params = "p.value = ?", [self.value]
+        return ("NOT " if negate else "") + exists.format(cond), [self.field, *params]
+
+    def _span(self) -> tuple[datetime, datetime]:
+        if not isinstance(self.value, tuple):
+            msg = f"{self.field}: a time predicate needs a span"
+            raise TypeError(msg)
+        return self.value
+
+
+def _span_sql(lo_col: str, hi_col: str, op: str, span: tuple[datetime, datetime]) -> tuple[str, list[object]]:
+    """Equality is overlap; ``!=`` is no overlap; a range compares the row's start."""
+    lo, hi = span
+    if op == "=":
+        return f"({lo_col} < ? AND {hi_col} > ?)", [hi, lo]
+    if op == "!=":
+        return f"NOT ({lo_col} < ? AND {hi_col} > ?)", [hi, lo]
+    cmp, bound = _SPAN_RANGE[op]
+    return f"{lo_col} {cmp} ?", [span[bound]]
+
+
+@dataclass(frozen=True)
+class Sort:
+    """The order of a page: one field, either way, ties broken by ``uri``. ``kind="column"``
+    names a ``node`` column; ``field="uri"`` is the old order. A multi-valued property
+    sorts by its least value."""
+
+    field: str
+    kind: ValueKind
+    descending: bool = False
+
+    def expression(self) -> tuple[str, list[object]]:
+        if self.kind == "column":
+            if self.field not in {*_QUERY_WHERE_FIELDS, "uri"}:
+                msg = f"not a node column: {self.field}"
+                raise ValueError(msg)
+            return f"n.{self.field}", []
+        if self.kind == "when":
+            return "n.when_lo", []
+        column = {"time": "p.t_lo", "num": "p.num", "text": "p.value"}[self.kind]
+        return f"(SELECT min({column}) FROM node_prop p WHERE p.node_uri = n.uri AND p.key = ?)", [self.field]  # noqa: S608 — column is from the fixed map above
+
+    def after(self, key: tuple[object, str] | None) -> tuple[str, list[object]]:
+        """The keyset predicate resuming after ``key = (sort value, uri)``, NULLs last."""
+        if key is None:
+            return "", []
+        value, uri = key
+        if self.field == "uri":
+            return "uri > ?", [uri]
+        if value is None:
+            return "(sort_key IS NULL AND uri > ?)", [uri]
+        cmp = "<" if self.descending else ">"
+        return f"(sort_key {cmp} ? OR (sort_key = ? AND uri > ?) OR sort_key IS NULL)", [value, value, uri]
+
+
+@dataclass(frozen=True)
+class _Filter:
+    """The FROM/WHERE shared by a page and its count, so the two cannot disagree."""
+
+    cte: str
+    cte_params: tuple[object, ...]
+    joins: str
+    clauses: tuple[str, ...]
+    params: tuple[object, ...]
+
+    @classmethod
+    def compile(
+        cls,
+        *,
+        type_: str | None,
+        parent_uri: str | None,
+        backlinks_of: str | None,
+        outgoing_of: str | None,
+        where: Mapping[str, str] | None,
+        predicates: Sequence[Predicate],
+        transitive: bool,
+    ) -> _Filter:
+        cte = ""
+        joins = ""
+        clauses: list[str] = []
+        cte_params: list[object] = []
+        params: list[object] = []
+        # Exactly one of parent/backlinks_of/outgoing_of applies (mutually exclusive edge
+        # shapes; first-set wins deterministically).
+        if parent_uri is not None and transitive:
+            cte = _DESCENDANTS_CTE
+            cte_params = [parent_uri, _MAX_CONTAINMENT_DEPTH]
+            joins = " JOIN (SELECT DISTINCT uri FROM descendants) desc_t ON n.uri = desc_t.uri"
+        # EXISTS rather than a JOIN: a node linked twice — two spellings of one target,
+        # `[[Acme]]` and `[[Acme Co]]` — is still one node in the answer (edge-lifecycle).
+        elif parent_uri is not None:
+            clauses.append("EXISTS (SELECT 1 FROM edge e WHERE e.source_uri = n.uri AND e.target_uri = ? AND e.edge_type = 'contained_in')")
+            params.append(parent_uri)
+        elif backlinks_of is not None:
+            clauses.append("EXISTS (SELECT 1 FROM edge e WHERE e.source_uri = n.uri AND e.target_uri = ?)")
+            params.append(backlinks_of)
+        elif outgoing_of is not None:
+            clauses.append("EXISTS (SELECT 1 FROM edge e WHERE e.target_uri = n.uri AND e.source_uri = ?)")
+            params.append(outgoing_of)
+        if type_ is not None:
+            clauses.append("n.type = ?")
+            params.append(type_)
+        # The untyped spelling internal callers use: a structural key filters its column,
+        # any other key a property's text, with key and value both bound
+        # (generic-node-properties D4).
+        for field_name, value in (where or {}).items():
+            kind: ValueKind = "column" if field_name in _QUERY_WHERE_FIELDS else "text"
+            sql, bound = Predicate(field_name, "=", kind, value).sql()
+            clauses.append(sql)
+            params.extend(bound)
+        for predicate in predicates:
+            sql, bound = predicate.sql()
+            clauses.append(sql)
+            params.extend(bound)
+        return cls(cte, tuple(cte_params), joins, tuple(clauses), tuple(params))
+
+
+def _where(clauses: Sequence[str]) -> str:
+    return (" WHERE " + " AND ".join(clauses)) if clauses else ""
 
 
 class GraphStore:
@@ -267,10 +448,14 @@ class GraphStore:
         # Rebuild this node's generic properties (generic-node-properties), same replace-all
         # lifecycle as node_key so filtering stays in lockstep with the frontmatter.
         self._conn.execute("DELETE FROM node_prop WHERE node_uri = ?", [node.uri])
-        for key, value in dict.fromkeys(node.props):  # dedupe exact (key, value) pairs
-            self._conn.execute("INSERT INTO node_prop (node_uri, key, value) VALUES (?, ?, ?)", [node.uri, key, value])
+        typed = (raw if isinstance(raw, Prop) else Prop(raw[0], raw[1]) for raw in node.props)
+        rows = {(p.key, p.value): p for p in typed}  # dedupe exact (key, value) pairs
+        for prop in rows.values():
+            self._conn.execute("INSERT INTO node_prop (node_uri, key, value, num, t_lo, t_hi) VALUES (?, ?, ?, ?, ?, ?)", [node.uri, *prop])
 
-    def set_prop(self, node_uri: str, key: str, value: str) -> None:
+    def set_prop(
+        self, node_uri: str, key: str, value: str, *, num: float | None = None, t_lo: datetime | None = None, t_hi: datetime | None = None
+    ) -> None:
         """Set a single generic property (generic-node-properties D5).
 
         Replaces the node's rows for ``key`` with one ``(key, value)`` — the write path
@@ -278,7 +463,10 @@ class GraphStore:
         callable after the initial upsert.
         """
         self._conn.execute("DELETE FROM node_prop WHERE node_uri = ? AND key = ?", [node_uri, key])
-        self._conn.execute("INSERT INTO node_prop (node_uri, key, value) VALUES (?, ?, ?)", [node_uri, key, value])
+        self._conn.execute(
+            "INSERT INTO node_prop (node_uri, key, value, num, t_lo, t_hi) VALUES (?, ?, ?, ?, ?, ?)",
+            [node_uri, key, value, num, t_lo, t_hi],
+        )
 
     def props_for(self, uri: str) -> dict[str, list[str]]:
         """The properties indexed for ``uri``, each key with every value it holds.
@@ -457,59 +645,65 @@ class GraphStore:
         one row and drop another — and this store is written by the verbs, the jobs and the
         fs-watcher while a reader pages through it.
         """
-        select = f"SELECT {_NODE_COLUMNS_N} FROM node n"  # noqa: S608 — a fixed column list, no caller input
-        cte = ""
-        joins: list[str] = []
-        clauses: list[str] = []
-        cte_params: list[str | int] = []
-        params: list[str] = []
-
-        # Exactly one of parent/backlinks_of/outgoing_of applies (mutually exclusive edge
-        # shapes; first-set wins deterministically).
-        if parent_uri is not None and transitive:
-            cte = _DESCENDANTS_CTE
-            cte_params = [parent_uri, _MAX_CONTAINMENT_DEPTH]
-            joins.append("JOIN (SELECT DISTINCT uri FROM descendants) desc_t ON n.uri = desc_t.uri")
-        # EXISTS rather than a JOIN: a node linked twice — two spellings of one target,
-        # `[[Acme]]` and `[[Acme Co]]` — is still one node in the answer (edge-lifecycle).
-        elif parent_uri is not None:
-            clauses.append("EXISTS (SELECT 1 FROM edge e WHERE e.source_uri = n.uri AND e.target_uri = ? AND e.edge_type = 'contained_in')")
-            params.append(parent_uri)
-        elif backlinks_of is not None:
-            clauses.append("EXISTS (SELECT 1 FROM edge e WHERE e.source_uri = n.uri AND e.target_uri = ?)")
-            params.append(backlinks_of)
-        elif outgoing_of is not None:
-            clauses.append("EXISTS (SELECT 1 FROM edge e WHERE e.target_uri = n.uri AND e.source_uri = ?)")
-            params.append(outgoing_of)
-
-        if type_ is not None:
-            clauses.append("n.type = ?")
-            params.append(type_)
-        for field_name, value in (where or {}).items():
-            if field_name in _QUERY_WHERE_FIELDS:
-                # A structural key: the whitelisted name is a physical column, safe to
-                # inline; the value still binds as a parameter.
-                clauses.append(f"n.{field_name} = ?")
-                params.append(value)
-            else:
-                # A generic ontology property: filter via node_prop with BOTH key and
-                # value bound — no identifier is interpolated (generic-node-properties D4).
-                clauses.append("EXISTS (SELECT 1 FROM node_prop p WHERE p.node_uri = n.uri AND p.key = ? AND p.value = ?)")
-                params.append(field_name)
-                params.append(value)
-
+        found = _Filter.compile(
+            type_=type_,
+            parent_uri=parent_uri,
+            backlinks_of=backlinks_of,
+            outgoing_of=outgoing_of,
+            where=where,
+            predicates=(),
+            transitive=transitive,
+        )
+        clauses, params = list(found.clauses), list(found.params)
         if after_uri is not None:
             clauses.append("n.uri > ?")
             params.append(after_uri)
-
-        sql = cte + select
-        if joins:
-            sql += " " + " ".join(joins)
-        if clauses:
-            sql += " WHERE " + " AND ".join(clauses)
-        sql += " ORDER BY n.uri LIMIT ?"
-        rows = self._conn.execute(sql, [*cte_params, *params, limit]).fetchall()
+        sql = found.cte + f"SELECT {_NODE_COLUMNS_N} FROM node n{found.joins}{_where(clauses)} ORDER BY n.uri LIMIT ?"  # noqa: S608 — fixed SQL; values bind
+        rows = self._conn.execute(sql, [*found.cte_params, *params, limit]).fetchall()
         return [_row_to_node(r) for r in rows]
+
+    def query_page(
+        self,
+        *,
+        type_: str | None = None,
+        parent_uri: str | None = None,
+        backlinks_of: str | None = None,
+        outgoing_of: str | None = None,
+        predicates: Sequence[Predicate] = (),
+        sort: Sort,
+        limit: int,
+        after: tuple[object, str] | None = None,
+        transitive: bool = True,
+    ) -> tuple[list[tuple[Node, object]], int]:
+        """One ordered window of nodes, each with its sort value, and the total match count.
+
+        The typed sibling of :meth:`query_nodes` (02-time-and-order). ``predicates`` are
+        already checked against the ontology by the caller — this store knows SQL, not
+        kinds. The order is ``sort`` then ``uri``, NULLs last both ways, so the window is
+        total and ``after = (sort value, uri)`` resumes it by keyset: equal sort values page
+        by uri, and a node with no value for the sort field comes after every one that has.
+        ``total`` counts the same filter without the keyset.
+        """
+        found = _Filter.compile(
+            type_=type_,
+            parent_uri=parent_uri,
+            backlinks_of=backlinks_of,
+            outgoing_of=outgoing_of,
+            where=None,
+            predicates=predicates,
+            transitive=transitive,
+        )
+        base = f"FROM node n{found.joins}{_where(found.clauses)}"
+        (total,) = self._conn.execute(f"{found.cte}SELECT count(*) {base}", [*found.cte_params, *found.params]).fetchone() or (0,)
+        sort_sql, sort_params = sort.expression()
+        keyset, keyset_params = sort.after(after)
+        direction = "DESC" if sort.descending else "ASC"
+        sql = (
+            f"{found.cte}SELECT * FROM (SELECT {_NODE_COLUMNS_N}, {sort_sql} AS sort_key {base}) q"  # noqa: S608 — fixed SQL; values bind
+            f"{_where([keyset] if keyset else [])} ORDER BY sort_key {direction} NULLS LAST, uri LIMIT ?"
+        )
+        rows = self._conn.execute(sql, [*found.cte_params, *sort_params, *found.params, *keyset_params, limit]).fetchall()
+        return [(_row_to_node(r[:-1]), r[-1]) for r in rows], int(total)
 
     # --- edges -------------------------------------------------------------
 
@@ -819,6 +1013,19 @@ class GraphReads(Protocol):
         after_uri: str | None = None,
         transitive: bool = True,
     ) -> list[Node]: ...
+    def query_page(
+        self,
+        *,
+        type_: str | None = None,
+        parent_uri: str | None = None,
+        backlinks_of: str | None = None,
+        outgoing_of: str | None = None,
+        predicates: Sequence[Predicate] = (),
+        sort: Sort,
+        limit: int,
+        after: tuple[object, str] | None = None,
+        transitive: bool = True,
+    ) -> tuple[list[tuple[Node, object]], int]: ...
     def contains(self, parent_uri: str, *, transitive: bool = True) -> list[Node]: ...
     def backlinks(self, target_uri: str) -> list[Edge]: ...
     def outgoing(self, source_uri: str) -> list[Edge]: ...
@@ -846,7 +1053,9 @@ class GraphWrites(Protocol):
     """
 
     def upsert_edge(self, edge: Edge) -> None: ...
-    def set_prop(self, node_uri: str, key: str, value: str) -> None: ...
+    def set_prop(
+        self, node_uri: str, key: str, value: str, *, num: float | None = None, t_lo: datetime | None = None, t_hi: datetime | None = None
+    ) -> None: ...
 
 
 __all__ = [
@@ -860,5 +1069,10 @@ __all__ = [
     "GraphStore",
     "GraphWrites",
     "Node",
+    "Operator",
     "Origin",
+    "Predicate",
+    "Prop",
+    "Sort",
+    "ValueKind",
 ]

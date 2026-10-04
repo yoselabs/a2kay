@@ -291,6 +291,10 @@ class EntityType(_Spec):
     conditions: tuple[Condition, ...] = ()
     #: Fields no two entities of this kind may share a value of (a source's ``url``).
     unique: tuple[str, ...] = ()
+    #: The ``datetime`` field(s) holding when it happened — the kind's domain time
+    #: (02-time-and-order §5.1). The first non-empty one is the node's ``when``; with none,
+    #: ``when`` falls back to ``created``. ``when:`` is taken by conditions, hence the name.
+    time: str | tuple[str, ...] | None = None
     cardinality_per_instance: int | None = None
     validation_overrides: dict[CheckName, Severity] = Field(default_factory=dict)
     # One-line trigger describing when an agent should reach for this type
@@ -353,6 +357,13 @@ class EntityType(_Spec):
         if self.projection is not None:
             return "derived"
         return self.body or "optional"
+
+    @property
+    def time_fields(self) -> tuple[str, ...]:
+        """The declared domain-time fields, in the order they are tried; empty for none."""
+        if self.time is None:
+            return ()
+        return (self.time,) if isinstance(self.time, str) else self.time
 
     def effective_shape(self) -> Shape:
         """The type's shape: the declared ``shape`` if set, else inferred from

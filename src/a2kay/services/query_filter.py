@@ -1,0 +1,219 @@
+"""A query's ``where`` and ``order``, checked against the ontology and typed for the store.
+
+The read side of the closed world (04-loud-closed-world): the ontology knows every kind,
+every field of a kind, every enum value and every field's type, so a filter that names
+something it rules out is refused with the valid set — never answered with an empty page
+that reads as "no data". Silence is left for one case only: a free value nobody holds.
+
+The same declarations type the comparison (02-time-and-order): a ``datetime`` field
+compares as a span, so ``{"date": "2026-07"}`` is July and ``{"date>=": "2026-07-01"}`` a
+range; an ``int`` field and an ordered enum (by rank) compare as numbers; anything else is
+text, where only ``=`` and ``!=`` mean something. The store receives
+:class:`~a2kay.services.graph_store.Predicate` and :class:`~a2kay.services.graph_store.Sort`
+values and stays ontology-free.
+
+``where`` keys carry their operator as a suffix — ``field``, ``field!=``, ``field>=``,
+``field>``, ``field<=``, ``field<`` — so the wire schema stays ``dict[str, str]``.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, cast
+
+from a2kay.core.meta_schema import VIRTUAL_TIME_FIELD
+from a2kay.core.time_interval import interval
+from a2kay.core.typed_errors import ValidationError
+from a2kay.services.graph_store import Operator, Predicate, Sort, ValueKind
+from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS
+from a2kay.services.ontology_store import require_type
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from a2kay.core.schema import EntityType, FieldSpec
+
+_KEY = re.compile(r"^(?P<field>[A-Za-z_][A-Za-z0-9_.]*?)(?P<op>>=|<=|!=|>|<)?$")
+_STAMPS = ("created", "updated")
+#: Node columns ``order`` may name beside the ontology's fields; ``uri`` is the default.
+_ORDER_COLUMNS = ("id", "title", "type", "path", "uri")
+_BOOL_TEXT = {"true": "true", "false": "false", "yes": "true", "no": "false"}
+
+
+@dataclass(frozen=True)
+class _Field:
+    """What one filterable name means for the kinds in scope."""
+
+    kind: ValueKind
+    allowed: tuple[str, ...] | None = None  # enum values; None when any value goes
+    order: tuple[str, ...] | None = None  # an ordered enum's values, weakest first
+    is_bool: bool = False
+    is_list: bool = False
+
+
+def _kind_of(spec: FieldSpec) -> _Field | None:
+    """How ``spec`` compares, or ``None`` for a field no filter can read (object, inline items)."""
+    if spec.type in {"object", "list[object]"} or spec.node_kind is not None:
+        return None
+    if spec.type == "datetime":
+        return _Field("time", is_list=spec.is_list)
+    if spec.type == "int":
+        return _Field("num", is_list=spec.is_list)
+    if spec.enum_order is not None:
+        return _Field("num", allowed=spec.enum_order, order=spec.enum_order)
+    return _Field("text", allowed=spec.enum, is_bool=spec.type == "bool", is_list=spec.is_list)
+
+
+class QueryShape:
+    """The filterable fields of the kinds a query ranges over: one kind, or all of them."""
+
+    def __init__(self, schemas: Mapping[str, EntityType], type_: str | None) -> None:
+        self.type_ = type_
+        # An inline kind (a statement) has nodes of its own but no file kind: its fields
+        # are the ones its owners' `list[<inline kind>]` field carries.
+        inline = {f.node_kind: f.fields or () for s in schemas.values() for f in s.fields if f.node_kind is not None}
+        if type_ is None:
+            kinds = [s.fields for s in schemas.values()] + list(inline.values())
+        elif type_ in inline and type_ not in schemas:
+            kinds = [inline[type_]]
+        else:
+            kinds = [require_type(dict(schemas), type_).fields]
+        self._fields: dict[str, list[_Field]] = {}
+        self._opaque: set[str] = set()
+        for fields in kinds:
+            for spec in fields:
+                described = _kind_of(spec)
+                if described is None:
+                    self._opaque.add(spec.name)
+                else:
+                    self._fields.setdefault(spec.name, []).append(described)
+        for name in _STAMPS:
+            self._fields[name] = [_Field("time")]
+        self._fields[VIRTUAL_TIME_FIELD] = [_Field("when")]
+        for column in NODE_FIELD_COLUMNS:
+            self._fields[column] = [_Field("column")]
+
+    def names(self) -> list[str]:
+        return sorted(self._fields)
+
+    def field(self, name: str) -> _Field | None:
+        """The one way ``name`` compares across the kinds in scope; text when they disagree."""
+        found = self._fields.get(name)
+        if not found:
+            return None
+        kinds = {f.kind for f in found}
+        if len(kinds) > 1:
+            return _Field("text")
+        allowed = None if any(f.allowed is None for f in found) else tuple(dict.fromkeys(v for f in found for v in f.allowed or ()))
+        orders = {f.order for f in found}
+        return _Field(
+            found[0].kind,
+            allowed=allowed,
+            order=found[0].order if len(orders) == 1 else None,
+            is_bool=found[0].is_bool,
+            is_list=any(f.is_list for f in found),
+        )
+
+    def opaque(self, name: str) -> bool:
+        root = name.split(".", 1)[0]
+        return root in self._opaque or "." in name
+
+
+def _finding(check: str, field: str, reason: str, **more: Any) -> dict[str, Any]:
+    return {"check": check, "field": field, "reason": reason, **more}
+
+
+def _typed_value(name: str, op: Operator, value: str, field: _Field) -> tuple[ValueKind, object] | dict[str, Any]:  # noqa: PLR0911 — one exit per field kind
+    """The value as the store compares it, or the finding that refuses it."""
+    kind = field.kind
+    if kind in {"time", "when"}:
+        span = interval(value)
+        if span is None:
+            return _finding(
+                "type_coerce", name, f"{value!r} is not a time — write YYYY, YYYY-MM, YYYY-MM-DD or an ISO instant", value=value
+            )
+        return kind, span
+    if op not in {"=", "!="} and (kind in {"text", "column"} or (field.allowed is not None and field.order is None)):
+        return _finding("bad_operator", name, f"{name} is not ordered; only = and != apply", value=value, allowed=["=", "!="])
+    if field.allowed is not None and value not in field.allowed:
+        return _finding(
+            "invalid_value", name, f"{value!r} is not one of {', '.join(field.allowed)}", value=value, allowed=list(field.allowed)
+        )
+    if field.order is not None:
+        return "num", float(field.order.index(value))
+    if kind == "num":
+        try:
+            return "num", float(value)
+        except ValueError:
+            return _finding("type_coerce", name, f"{value!r} is not a number", value=value)
+    if field.is_bool:
+        canonical = _BOOL_TEXT.get(value.strip().lower())
+        if canonical is None:
+            return _finding("type_coerce", name, f"{value!r} is not true or false", value=value, allowed=["true", "false"])
+        return "text", canonical
+    return kind, value
+
+
+def compile_where(shape: QueryShape, where: Mapping[str, str] | None) -> list[Predicate]:
+    """Each ``where`` entry as a typed predicate; every refusal at once, in one error."""
+    predicates: list[Predicate] = []
+    findings: list[dict[str, Any]] = []
+    for key, value in (where or {}).items():
+        m = _KEY.match(key)
+        name, op = (m["field"], cast("Operator", m["op"] or "=")) if m else (key, cast("Operator", "="))
+        if shape.opaque(name):
+            findings.append(
+                _finding("not_filterable", name, f"{name} is free-form and not indexed; search its text, or declare the key as a field")
+            )
+            continue
+        field = shape.field(name)
+        if field is None:
+            findings.append(
+                _finding("undeclared_field", name, f"{name} is not a field of {shape.type_ or 'any kind'}", allowed=shape.names())
+            )
+            continue
+        typed = _typed_value(name, op, value, field)
+        if isinstance(typed, dict):
+            findings.append(typed)
+            continue
+        kind, typed_value = typed
+        predicates.append(Predicate(name, op, kind, cast("str | float | tuple[Any, Any]", typed_value)))
+    if findings:
+        raise _invalid_filter(shape.type_, findings)
+    return predicates
+
+
+def _invalid_filter(type_: str | None, findings: Sequence[dict[str, Any]]) -> ValidationError:
+    first = findings[0]
+    msg = f"{type_ or 'query'}: {first['reason']}"
+    return ValidationError(
+        msg,
+        hint="fix the filter with the values in `details.findings[].allowed`; keys take an operator suffix (`date>=`, `status!=`)",
+        details={"reason": "invalid_filter", "type": type_, "findings": list(findings), "retryable": False},
+    )
+
+
+def compile_order(shape: QueryShape, order: str | None) -> Sort:
+    """``order`` as a :class:`Sort` — ``-`` first for descending; ``None`` keeps uri order."""
+    if order is None:
+        return Sort("uri", "column")
+    descending = order.startswith("-")
+    name = order.removeprefix("-")
+    if name in _ORDER_COLUMNS:
+        return Sort(name, "column", descending)
+    field = shape.field(name)
+    if field is None or field.kind == "column" or field.is_list or shape.opaque(name):
+        allowed = sorted(
+            {*_ORDER_COLUMNS, *(n for n in shape.names() if (f := shape.field(n)) is not None and f.kind != "column" and not f.is_list)}
+        )
+        msg = f"cannot order by {name!r}"
+        raise ValidationError(
+            msg,
+            hint="order by `when`, `created`, `updated`, `id`, `title` or a scalar field of the kind; prefix `-` for newest first",
+            details={"reason": "bad_order", "order": order, "allowed": allowed, "retryable": False},
+        )
+    return Sort(name, field.kind, descending)
+
+
+__all__ = ["QueryShape", "compile_order", "compile_where"]

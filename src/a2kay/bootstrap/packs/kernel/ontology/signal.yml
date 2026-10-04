@@ -6,6 +6,7 @@ guidance: >-
   matters, Caveats. A fact about a company or person points at it in `about`; a
   measurement carries `value` and `unit`.
 shape: leaf
+time: date
 body: expected
 fields:
   - name: title

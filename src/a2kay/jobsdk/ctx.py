@@ -31,6 +31,7 @@ from a2kay.wire.models import (
     EntityRead,
     EntitySummary,
     MoveResult,
+    QueryPage,
     SearchHit,
     SearchMode,
     WriteResult,
@@ -63,7 +64,7 @@ class GraphFacade:
     def __init__(self, graph_router: GraphRouter) -> None:
         self._g = graph_router
 
-    def query(self, **kwargs: Any) -> Page[EntitySummary]:
+    def query(self, **kwargs: Any) -> QueryPage:
         """The structured graph read — `type`, `parent`, `backlinks_of`, `where`.
 
         The only `ctx.graph` call that returns a model rather than raw rows, because
@@ -183,7 +184,7 @@ class SpokeClient(Protocol):
 # — the rest of `ctx.graph` hands back raw rows a job indexes by key.
 _RESPONSE_MODELS: dict[str, Any] = {
     "entity_read": EntityRead,
-    "graph_query": Page[EntitySummary],
+    "graph_query": QueryPage,
     "entity_create": CreateResult,
     "entity_update": WriteResult,
     "entity_delete": DeleteResult,
@@ -206,8 +207,8 @@ class LoopbackGraphFacade:
     def __init__(self, spoke: SpokeClient) -> None:
         self._spoke = spoke
 
-    def query(self, **kwargs: Any) -> Page[EntitySummary]:
-        return cast("Page[EntitySummary]", _rehydrate("graph_query", self._spoke.invoke("graph_query", **kwargs)))
+    def query(self, **kwargs: Any) -> QueryPage:
+        return cast("QueryPage", _rehydrate("graph_query", self._spoke.invoke("graph_query", **kwargs)))
 
     def backlinks(self, *, type_: str, id_: str, origin: str | None = None) -> Any:
         return self._spoke.invoke("graph_backlinks", type_=type_, id_=id_, origin=origin)
@@ -297,7 +298,7 @@ class GraphFacadeLike(Protocol):
     iterates its ``.items``.
     """
 
-    def query(self, **kwargs: Any) -> Page[EntitySummary]: ...
+    def query(self, **kwargs: Any) -> QueryPage: ...
     def backlinks(self, *, type_: str, id_: str, origin: str | None = ...) -> list[dict[str, Any]]: ...
     def broken_refs(self) -> list[dict[str, Any]]: ...
     def walk(self, *, type_: str, id_: str, steps: int = ...) -> Any: ...

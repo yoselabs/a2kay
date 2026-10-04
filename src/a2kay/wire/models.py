@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
+from page_tsv import Page
 from pydantic import BaseModel
 
 # Alias so ``DownloadResult.bytes`` (a field named ``bytes``, which shadows the
@@ -106,6 +107,16 @@ class EntitySummary(BaseModel):
     # its ``derived_from`` names the entity whose frontmatter holds it.
     path: str | None = None
     derived_from: str | None = None
+    # Domain time at its precision (`2026-07`, `2026-07-09`, an instant), and `created`
+    # in `when_source` when the kind's own time field was empty (02-time-and-order).
+    when: str | None = None
+    when_source: str | None = None
+
+
+class QueryPage(Page[EntitySummary]):
+    """A ``graph.query`` page: the rows, the cursor, and how many match in all."""
+
+    total: int = 0
 
 
 #: How ``search`` ranks: ``hybrid`` fuses keyword and embedding hits; ``lex`` is keyword
@@ -706,6 +717,7 @@ __all__ = [
     "ProfileSetResult",
     "ProfileStaleness",
     "ProfileSuggestResult",
+    "QueryPage",
     "RecentEntity",
     "ReconcileResult",
     "ReindexResult",

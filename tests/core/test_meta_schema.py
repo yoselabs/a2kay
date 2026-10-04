@@ -183,3 +183,40 @@ def test_body_is_a_reserved_field_name() -> None:
     reasons = validate_type_definition({**base, "fields": [{"name": "body", "type": "string"}]})
     assert any("reserved name" in r for r in reasons), reasons
     assert validate_type_definition({**base, "fields": [{"name": "title", "type": "string"}]}) == []
+
+
+# --- domain time (02-time-and-order §5.1) ------------------------------------
+
+_TIMED_FIELDS = [{"name": "recorded_at", "type": "datetime"}, {"name": "fetched", "type": "datetime"}, {"name": "tz", "type": "string"}]
+_TIMED = {"name": "call", "file_pattern": "Calls/{slug}.md", "when_to_use": "A recorded conversation.", "fields": _TIMED_FIELDS}
+
+
+def test_time_naming_a_datetime_field_is_accepted() -> None:
+    assert validate_type_definition({**_TIMED, "time": "recorded_at"}) == []
+    assert validate_type_definition({**_TIMED, "time": ["recorded_at", "fetched"]}) == []
+
+
+def test_time_naming_a_non_datetime_field_is_refused() -> None:
+    reasons = validate_type_definition({**_TIMED, "time": "tz"})
+    assert any("time" in r and "tz" in r and "datetime" in r for r in reasons), reasons
+
+
+def test_time_naming_an_undeclared_field_is_refused() -> None:
+    reasons = validate_type_definition({**_TIMED, "time": "started"})
+    assert any("time" in r and "started" in r for r in reasons), reasons
+
+
+def test_a_kind_cannot_declare_a_field_named_when() -> None:
+    """`when` is the virtual domain-time field every kind answers to in a query."""
+    reasons = validate_type_definition({**_TIMED, "fields": [*_TIMED_FIELDS, {"name": "when", "type": "datetime"}]})
+    assert any("'when'" in r and "reserved" in r for r in reasons), reasons
+
+
+def test_every_bundled_time_key_names_a_datetime_field() -> None:
+    timed: list[str] = []
+    for path in sorted(_PACKS.glob("*/ontology/*.yml")):
+        raw = _YAML.load(path.read_text(encoding="utf-8"))
+        assert [r for r in validate_type_definition(raw) if r.startswith("time")] == [], path
+        if "time" in raw:
+            timed.append(f"{path.parent.parent.name}/{raw['name']}")
+    assert {"kernel/call", "kernel/capture", "kernel/decision", "kernel/journal", "kernel/source", "k/source"} <= set(timed)

@@ -28,20 +28,24 @@ file by accident.
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from page_tsv import Page
 from rapidfuzz import fuzz, process
 
 from a2kay.core import cursor as cursor_codec
+from a2kay.core.time_interval import format_interval
 from a2kay.core.typed_errors import ValidationError
 from a2kay.core.uri import parse_anchor
-from a2kay.wire.models import EdgeRow, EntitySummary
+from a2kay.services.query_filter import QueryShape, compile_order, compile_where
+from a2kay.wire.models import EdgeRow, EntitySummary, QueryPage
 
 if TYPE_CHECKING:
-    from collections.abc import Collection
+    from collections.abc import Collection, Mapping
 
-    from a2kay.services.graph_store import GraphReads, Node
+    from a2kay.core.schema import EntityType
+    from a2kay.services.graph_store import GraphReads, Node, Sort
     from a2kay.services.indexes import IndexSet
     from a2kay.services.search.index import SearchStore
     from a2kay.services.search.query import Hit
@@ -85,39 +89,47 @@ class Retrieval:
     def page(
         self,
         *,
+        schemas: Mapping[str, EntityType],
         type_: str | None = None,
         parent: str | None = None,
         backlinks_of: str | None = None,
         outgoing_of: str | None = None,
         where: dict[str, str] | None = None,
+        order: str | None = None,
         limit: int = 50,
         cursor: str | None = None,
         transitive: bool = True,
-    ) -> Page[EntitySummary]:
-        """One page of nodes, keyset-paginated.
+    ) -> QueryPage:
+        """One ordered page of nodes, keyset-paginated, with the total match count.
 
+        ``type``, every ``where`` key and value and ``order`` are checked against
+        ``schemas`` first (04-loud-closed-world) and typed by it (02-time-and-order).
         Cursor encoding lives here rather than at the verb: the cursor IS the ordering
-        key of the query underneath, so a wire module encoding one was a wire module
-        holding a database detail.
+        key of the query underneath, and it is bound to the query that minted it.
         """
-        # One extra row decides whether a next page exists, without a second count query.
-        nodes = self._graph.query_nodes(
+        shape = QueryShape(schemas, type_)
+        predicates = compile_where(shape, where)
+        sort = compile_order(shape, order)
+        query_print = cursor_codec.fingerprint([type_, parent, backlinks_of, outgoing_of, where or {}, order, transitive])
+        after = cursor_codec.decode_bound(cursor, query_print)
+        # One extra row decides whether a next page exists.
+        rows, total = self._graph.query_page(
             type_=type_,
             parent_uri=ref_to_uri(parent),
             backlinks_of=ref_to_uri(backlinks_of),
             outgoing_of=ref_to_uri(outgoing_of),
-            where=where,
+            predicates=predicates,
+            sort=sort,
             transitive=transitive,
             limit=limit + 1,
-            after_uri=cursor_codec.decode(cursor),
+            after=_restore(after, sort),
         )
-        has_more = len(nodes) > limit
-        window = nodes[:limit]
+        window = rows[:limit]
         next_cursor = None
-        if has_more and window:
-            last = window[-1]
-            next_cursor = cursor_codec.encode(last.uri)
-        return Page(items=[_summary(n) for n in window], next_cursor=next_cursor)
+        if len(rows) > limit and window:
+            last, value = window[-1]
+            next_cursor = cursor_codec.encode_bound(value.isoformat() if isinstance(value, datetime) else value, last.uri, query_print)
+        return QueryPage(items=[_summary(n) for n, _ in window], next_cursor=next_cursor, total=total)
 
     def edges(self, *, edge_type: str, source_type: str | None = None, limit: int = 500, cursor: str | None = None) -> Page[EdgeRow]:
         """One page of edges of ``edge_type`` — the set read a job makes instead of one
@@ -195,8 +207,36 @@ def _edge_key(cursor: str | None) -> tuple[str, str] | None:
     return str(source_uri), str(key)
 
 
+def _restore(after: tuple[object, str] | None, sort: Sort) -> tuple[object, str] | None:
+    """A cursor's sort value back in the type the column holds; JSON carried it as text."""
+    if after is None:
+        return None
+    value, uri = after
+    if value is None:
+        return None, uri
+    try:
+        if sort.kind in {"time", "when"}:
+            return datetime.fromisoformat(str(value)), uri
+        if sort.kind == "num":
+            return float(str(value)), uri
+    except ValueError as exc:
+        msg = "malformed cursor"
+        raise ValidationError(msg, details={"reason": "bad_cursor"}) from exc
+    return str(value), uri
+
+
 def _summary(node: Node) -> EntitySummary:
-    return EntitySummary(uri=node.uri, type=node.type, id=node.id, title=node.title, path=node.path, derived_from=node.derived_from)
+    when = format_interval(node.when_lo, node.when_hi) if node.when_lo and node.when_hi else None
+    return EntitySummary(
+        uri=node.uri,
+        type=node.type,
+        id=node.id,
+        title=node.title,
+        path=node.path,
+        derived_from=node.derived_from,
+        when=when,
+        when_source="created" if node.when_source == "created" else None,
+    )
 
 
 __all__ = ["Retrieval", "ref_to_uri"]
