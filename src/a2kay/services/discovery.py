@@ -13,25 +13,30 @@ L0 manifest still tells the agent more exists.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from a2kay.core import constitution as constitution_svc
 from a2kay.core import uri as kay_uri
 from a2kay.core import vault_paths
+from a2kay.core.coerce import str_seq
 from a2kay.core.schema import format_cardinality
 from a2kay.services.asks import open_asks
 from a2kay.services.files.placement import profile_kernel_path
 from a2kay.services.files.walk import read_document
+from a2kay.services.graph_inline_index import inline_fields
 from a2kay.wire.models import (
     AskLine,
     AsksSection,
     ConstitutionSection,
     CopilotSection,
+    InlineCount,
     MemorySection,
     ProfileBacklink,
     ProfileStaleness,
     ProfileSuggestResult,
     RecentEntity,
+    RefTitle,
     SkillLine,
     SkillsSection,
     StatsSection,
@@ -102,23 +107,60 @@ def copilot_section(layout: VaultLayout, *, detail: bool = False) -> CopilotSect
     return CopilotSection(text=_truncate(path.read_text(encoding="utf-8"), detail=detail))
 
 
-def user_section(layout: VaultLayout, schemas: dict[str, EntityType], *, detail: bool = False) -> UserSection:
-    """The identity kernel's body, preferring its regenerated overlay.
+_FIX_MISSING = (
+    "No owner profile. Ask the owner, then create one: "
+    'entity_create(type="profile", id="me", frontmatter={"title": <their name>, "aliases": [...]}). '
+    "Never create it silently."
+)
+_FIX_FALLBACK = (
+    "No owner profile; `person` is the self-tagged person, shown by ref and title only. "
+    'Ask the owner, then create one: entity_create(type="profile", id="me", frontmatter={"title": ...}).'
+)
+
+
+def user_section(
+    layout: VaultLayout, schemas: dict[str, EntityType], graph: GraphReads | None = None, *, detail: bool = False
+) -> UserSection:
+    """Who the owner is, in a fixed order (06-orientation §4.1), and which answer it is.
+
+    1. The profile kernel: its title, aliases and body (its regenerated overlay's body
+       when that is real) — ``ok``.
+    2. No kernel, a person tagged ``self``: that person's ref and title and nothing else —
+       its body and other fields may be sensitive — ``fallback``, with ``fix``.
+    3. Neither: ``missing``, with ``fix``. Never a bare ``null``.
 
     Where the kernel lives is asked for, never spelled: `profile_kernel_path` reads the
-    `profile` kind's own `file_pattern`, and falls back to the declared default on a vault
-    whose pack does not register that kind.
+    `profile` kind's own `file_pattern`.
     """
     vault = layout.vault_root
     kernel = profile_kernel_path(schemas)
-    distilled = vault_paths.derived_sibling(kernel)
-    for rel in (distilled, kernel):
-        if rel == distilled and _is_stub(vault, rel):
-            continue
-        body = _body(vault, rel)
-        if body is not None:
-            return UserSection(text=_truncate(body, detail=detail), source=rel.rsplit("/", 1)[-1])
-    return UserSection(text=None, source=None)
+    doc = read_document(vault, kernel)
+    if doc is not None:
+        distilled = vault_paths.derived_sibling(kernel)
+        use_overlay = not _is_stub(vault, distilled)
+        body = _body(vault, distilled) if use_overlay else doc.body
+        title = doc.frontmatter.get("title")
+        aliases = doc.frontmatter.get("aliases")
+        return UserSection(
+            status="ok",
+            ref="profile/me",
+            name=str(title) if title else None,
+            aliases=list(str_seq(aliases)) or None,
+            text=_truncate(body or "", detail=detail) or None,
+            source=(distilled if use_overlay else kernel).rsplit("/", 1)[-1],
+        )
+    person = _self_person(graph) if graph is not None else None
+    if person is not None:
+        return UserSection(status="fallback", person=person, fix=_FIX_FALLBACK)
+    return UserSection(status="missing", fix=_FIX_MISSING)
+
+
+def _self_person(graph: GraphReads) -> RefTitle | None:
+    """The one person tagged ``self``, by ref and title; ``None`` for none or several."""
+    found = graph.query_nodes(type_="person", where={"tags": "self"}, limit=2)
+    if len(found) != 1:
+        return None
+    return RefTitle(ref=f"{found[0].type}/{found[0].id}", title=found[0].title)
 
 
 def memory_section(
@@ -128,17 +170,21 @@ def memory_section(
     max_entities: int = 5,
     detail: bool = False,
 ) -> MemorySection:
-    nodes = graph.all_nodes()
-    ranked = sorted(nodes, key=lambda n: _path_mtime(layout.vault_root, n.path), reverse=True)
-    shown = ranked[:max_entities]
-    recent = [RecentEntity(type=n.type, id=n.id, title=n.title, path=n.path) for n in shown]
+    """The newest entities by the graph's ``updated`` stamp, not by file mtime.
+
+    A file's mtime is reset by every checkout, clone and bulk migration; the stamp is
+    the server's own. Inline items are not entities and are neither listed nor counted.
+    """
+    ranked = graph.recent_nodes(limit=max_entities)
+    recent = [RecentEntity(type=n.type, id=n.id, title=n.title, path=n.path, updated=stamp) for n, stamp in ranked]
+    total = sum(1 for n in graph.all_nodes() if n.derived_from is None)
 
     context = None
     context_rel = str(layout.context_distilled_path.relative_to(layout.vault_root))
     if not _is_stub(layout.vault_root, context_rel):
         context = _truncate(_body(layout.vault_root, context_rel) or "", detail=detail)
 
-    return MemorySection(recent=recent, recent_shown=len(recent), recent_total=len(nodes), context=context)
+    return MemorySection(recent=recent, recent_shown=len(recent), recent_total=total, context=context)
 
 
 def skills_section(layout: VaultLayout, *, max_entities: int = 5) -> SkillsSection:
@@ -176,6 +222,39 @@ def ontology_section(ontology: OntologyStore, *, detail: bool = False) -> list[T
             )
         lines.append(line)
     return lines
+
+
+@dataclass(frozen=True)
+class Catalogue:
+    """The menu joined to the counts: one row per file kind, and the kinds with nothing yet."""
+
+    ontology: list[TypeLine]
+    empty: list[str]
+
+
+def catalogue_section(ontology: OntologyStore, graph: GraphReads, *, detail: bool = False) -> Catalogue:
+    """:func:`ontology_section` with each row's entity count, inline items under their owner.
+
+    One enumeration for the menu and the counts (06-orientation §4.3), so a kind cannot
+    have a row and no count, or a count and no row: an inline kind (``employment``) is
+    counted under the field that holds it, never as a row. Every registered kind keeps
+    its row — a fresh vault routes by them — and the ones with no entity are also named
+    in ``empty``.
+    """
+    counts: dict[str, int] = {}
+    for n in graph.all_nodes():
+        counts[n.type] = counts.get(n.type, 0) + 1
+    lines = ontology_section(ontology, detail=detail)
+    for line in lines:
+        line.count = counts.get(line.name, 0)
+        schema = ontology.schemas.get(line.name)
+        items = [
+            InlineCount(field=f.name, kind=str(f.node_kind), count=counts.get(str(f.node_kind), 0))
+            for f in inline_fields(schema)
+            if counts.get(str(f.node_kind), 0)
+        ]
+        line.items = items or None
+    return Catalogue(ontology=lines, empty=sorted(line.name for line in lines if not line.count))
 
 
 def where_to_look_section(ontology: OntologyStore) -> list[WhereLine]:
@@ -290,6 +369,8 @@ def constitution_section(layout: VaultLayout, *, detail: bool = False) -> Consti
 
 
 __all__ = [
+    "Catalogue",
+    "catalogue_section",
     "constitution_section",
     "copilot_section",
     "memory_section",

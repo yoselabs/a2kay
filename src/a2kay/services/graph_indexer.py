@@ -49,6 +49,7 @@ from lean_wire import is_empty
 
 from a2kay.core.coerce import opt_str, str_seq
 from a2kay.core.entity import format_timestamp, server_owned_frontmatter
+from a2kay.core.schema import effective_fields
 from a2kay.services.files.identity import type_of
 from a2kay.services.files.walk import iter_stored
 from a2kay.services.graph_edge_rules import emit_ref, wikilink_anchor
@@ -503,17 +504,9 @@ def _frontmatter_props(fm: dict[str, Any]) -> tuple[tuple[str, str], ...]:
 
 
 def _defaults(fm: dict[str, Any], schema: EntityType | None) -> list[tuple[str, str]]:
-    """``(field, default)`` for each field with a declared default the entity left out."""
-    if schema is None:
-        return []
-    out: list[tuple[str, str]] = []
-    for f in schema.fields:
-        if f.default is None or not is_empty(fm.get(f.name)):
-            continue
-        text = prop_text(f.default)
-        if text is not None:
-            out.append((f.name, text))
-    return out
+    """``(field, default)`` as prop text, for each default :func:`effective_fields` filled in."""
+    effective, defaulted = effective_fields(fm, schema)
+    return [(name, text) for name in defaulted if (text := prop_text(effective[name])) is not None]
 
 
 def _coerce_ref_strings(value: Any) -> list[str]:

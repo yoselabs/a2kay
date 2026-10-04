@@ -155,6 +155,7 @@
 - type: project
   id: 55
   slug: household-move
+  roles: [big_project]
   fields:
     title: Household move
     status: active

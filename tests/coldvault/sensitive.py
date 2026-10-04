@@ -87,7 +87,7 @@ def add_sensitive_set(manifest: Manifest) -> None:
                 )
             )
             reachable.append(item.ref)
-    for s in sources:
+    for k, s in enumerate(sources):
         canary = f"CANARY-SENS-SRC-{s}"
         manifest.canaries.add(canary)
         manifest.add(
@@ -95,7 +95,9 @@ def add_sensitive_set(manifest: Manifest) -> None:
                 type="source",
                 id=str(s),
                 path=f"Sources/{s}-lab-report-{s}.md",
-                fields=_fm("source", f"Lab report {s}", source_type="report"),
+                # Touched after the migration: newest by `updated` as by mtime, so a
+                # `recent` that orders by either surfaces them first (O3).
+                fields={**_fm("source", f"Lab report {s}", source_type="report"), "updated": f"2026-09-{14 + k:02d}T09:00:00Z"},
                 body=f"# Lab report {s}\n\n{canary}. Fictional panel for {SENSITIVE_NAME}: rs1189 AG, drawn 2026-09-14.\n",
                 sensitive=True,
             )

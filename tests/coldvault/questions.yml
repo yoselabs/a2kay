@@ -24,6 +24,22 @@ questions:
     max_bytes: 8000
     needs: [aliases, exact-search]
 
+  - id: q04_read_big_project
+    review: "read too fat: project/155 = 89,735 chars"
+    ask: "What is the household move project?"
+    call: {tool: read, args: {ref: "project/55"}}
+    expect: {refs_first: ["$big_project"]}
+    max_bytes: 30000
+    needs: [read-budget]
+
+  - id: q04b_read_one_section
+    review: "no middle level of detail: no section of a document"
+    ask: "What is the status of the household move?"
+    call: {tool: read, args: {ref: "project/55", section: "status"}}
+    expect: {refs_first: ["$big_project"]}
+    max_bytes: 6000
+    needs: [read-budget]
+
   - id: q05_claims_on_ci
     review: "Claims on CI"
     ask: "Which claims do I have about continuous integration?"

@@ -97,21 +97,19 @@ def test_user_stub_distilled_falls_back_to_kernel(tmp_path: Path) -> None:
 # --- memory -----------------------------------------------------------------
 
 
-def test_memory_recency_orders_by_mtime(tmp_path: Path) -> None:
+def test_memory_recency_ignores_file_mtime(tmp_path: Path) -> None:
+    """A checkout resets every mtime; `recent` reads the graph's `updated` stamp (06 §2)."""
     layout, _o, graph, entity = _setup(tmp_path)
     run(entity.create(type_="project", id_="1", slug="older", frontmatter={"title": "Older"}))
     run(entity.create(type_="project", id_="2", slug="newer", frontmatter={"title": "Newer"}))
-    # Floor every indexed file, then bump project 2's so it is unambiguously newest
-    # (companion emits otherwise carry real-clock mtimes that dominate).
+    graph.set_prop("kay://entity/project/1", "updated", "2026-01-01T00:00:00Z")
+    graph.set_prop("kay://entity/project/2", "updated", "2026-02-01T00:00:00Z")
     nodes = graph.all_nodes()
-    for n in nodes:
-        if n.path:
-            os.utime(layout.vault_root / n.path, (1000, 1000))
-    target = next(n for n in nodes if n.id.startswith("2") and n.path)
-    assert target.path is not None
-    os.utime(layout.vault_root / target.path, (5000, 5000))
+    older = next(n for n in nodes if n.id == "1" and n.path)
+    assert older.path is not None
+    os.utime(layout.vault_root / older.path, (9_999_999_999, 9_999_999_999))  # newest file on disk
     section = discovery.memory_section(layout, graph, max_entities=5)
-    assert section.recent[0].id.startswith("2")
+    assert section.recent[0].id == "2"
     assert section.recent_total >= 2
 
 

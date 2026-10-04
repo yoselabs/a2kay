@@ -100,8 +100,9 @@ def test_read_returns_version_and_backlinks(tmp_path: Path) -> None:
     out = run(router.read(type_="project", id_="136"))
     assert out.frontmatter["title"] == "a2kay"
     assert len(out.version) == 64
-    # The decision is contained_in the project → shows as a backlink.
-    assert any("decision" in b for b in out.backlinks)
+    # The decision is contained_in the project → counted, not listed (05 §4.2).
+    assert not any("decision" in b for b in out.backlinks)
+    assert out.link_counts == {"in:decision:contained_in": 1}
 
 
 def test_read_lists_each_linked_entity_once(tmp_path: Path) -> None:

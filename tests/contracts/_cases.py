@@ -23,7 +23,10 @@ _QUESTIONS = Path(__file__).parent.parent / "coldvault" / "questions.yml"
 #: (a plain `list[string]` field) is already a `references` edge
 #: (`graph_indexer._index_edges_for`). The review's miss there was data — attendees left
 #: in `extra` (C13) — which the migration owns, not the server.
-CAPABILITIES: frozenset[str] = frozenset({"participant-edges"})
+#: `read-budget`: a body over 24K chars reads as lead + outline, `section=` reads one part,
+#: and children are counted rather than listed (05-read-granularity §4.1-4.2).
+#: `defaults-visible`: a read shows a kind default the file leaves out, marked (04 §4.4).
+CAPABILITIES: frozenset[str] = frozenset({"participant-edges", "read-budget", "defaults-visible"})
 
 
 @dataclass(frozen=True)

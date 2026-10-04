@@ -29,15 +29,16 @@ from lean_wire import is_empty
 from pydantic import BaseModel, ConfigDict, Field
 
 from a2kay.core import attachments as att
-from a2kay.core import vault_paths
-from a2kay.core.entity import Projection, parse_timestamp, projection_of
+from a2kay.core import sections, vault_paths
+from a2kay.core.entity import Projection, parse_timestamp, projection_of, server_owned_frontmatter
 from a2kay.core.events import ChangeEventBus, publish_change
+from a2kay.core.schema import effective_fields
 from a2kay.core.typed_errors import NotFoundError, ValidationError, VersionConflictError
-from a2kay.core.uri import canonical_id
+from a2kay.core.uri import URIError, canonical_id
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import ref as entity_ref
 from a2kay.routers import _base as verb
-from a2kay.routers._entity_helpers import EntityHelpers, conflict_current, frontmatter_out, reject_double_escaped
+from a2kay.routers._entity_helpers import EntityHelpers, conflict_current, reject_double_escaped
 from a2kay.services.audit_middleware import audited
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.wire.models import (
@@ -46,6 +47,7 @@ from a2kay.wire.models import (
     DownloadResult,
     EntityRead,
     MoveResult,
+    OutlineEntry,
     ResourceLink,
     WriteResult,
 )
@@ -58,7 +60,7 @@ if TYPE_CHECKING:
     from a2kay.core.uri import EntityURI
     from a2kay.core.write_scope import WriteScope
     from a2kay.services.entity_store import EntityStore
-    from a2kay.services.graph_store import GraphReads, GraphStore
+    from a2kay.services.graph_store import Edge, GraphReads, GraphStore
     from a2kay.services.indexes import SearchWriter
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.services.validation import ValidationService
@@ -119,27 +121,45 @@ class EntityRouter(EntityHelpers, verb.Router):
 
     @verb.read()
     @audited("entity.read")
-    async def read(self, *, type_: Annotated[str, Field(alias="type")], id_: Annotated[str, Field(alias="id")]) -> EntityRead:
-        """Read one entity by ``type`` and ``id``: frontmatter, body, path, and the URIs
-        linking to it (``backlinks``) and from it (``outgoing``). Pass the returned
-        ``version`` to ``entity_update``.
+    async def read(
+        self,
+        *,
+        type_: Annotated[str, Field(alias="type")],
+        id_: Annotated[str, Field(alias="id")],
+        section: str | None = None,
+    ) -> EntityRead:
+        """Read one entity by ``type`` and ``id``: frontmatter, body, links, ``version``
+        (for ``entity_update``). A body over ~24K chars returns its lead and an
+        ``outline``: pass an outline ``id`` as ``section`` (``"*"``: whole body). Up to 20
+        links each way; children and the rest are counted in ``link_counts``, listed by
+        ``graph_query``. Unset kind defaults are filled and listed in ``meta``.
         """
         ref = entity_ref(type_, id_)
         entity = self._store.get(ref)
         uri = str(ref)
+        fields, defaulted = effective_fields(entity.fields, self._ontology.schemas.get(entity.type))
+        view = _body_view(entity.body, None if is_empty(section) else section)
+        links = _links(self._graph.backlinks(uri), self._graph.outgoing(uri))
+        meta = meta_envelope(entity)
+        if defaulted:
+            meta["defaulted"] = defaulted
+        if view.truncated:
+            meta["truncated"] = True
         return EntityRead(
             uri=uri,
             type=entity.type,
             id=entity.id,
             path=self._store.locate(ref),
-            frontmatter=frontmatter_out(entity),
-            body=entity.body,
+            frontmatter={**fields, **server_owned_frontmatter(entity)},
+            body=view.body,
             version=entity.meta.version if entity.meta is not None else "",
-            # One entry per linked entity, in edge order: containment plus a body
-            # mention are two edges and one neighbour.
-            backlinks=list(dict.fromkeys(e.source_uri for e in self._graph.backlinks(uri))),
-            outgoing=list(dict.fromkeys(e.target_uri for e in self._graph.outgoing(uri) if e.target_uri)),
-            meta=meta_envelope(entity),
+            backlinks=links.backlinks,
+            outgoing=links.outgoing,
+            link_counts=links.counts,
+            outline=[OutlineEntry(id=s.id, heading=s.heading, level=s.level, chars=s.chars) for s in view.outline]
+            if view.outline is not None
+            else None,
+            meta=meta,
         )
 
     # --- writes -----------------------------------------------------------
@@ -237,13 +257,14 @@ class EntityRouter(EntityHelpers, verb.Router):
         """
         reject_double_escaped(body)
         ref = entity_ref(type_, id_)
-        incoming = _split_frontmatter(self._without_unchanged_attachments(ref, frontmatter or {}), creating=False)
+        sent = self._without_unchanged_defaults(ref, self._without_unchanged_attachments(ref, frontmatter or {}))
+        incoming = _split_frontmatter(sent, creating=False)
         async with self._store.write():
             try:
                 outcome = self._store.save(ref, set=incoming.fields, body=body, if_version=version, force=force)
             except VersionConflictError as exc:
                 if exc.current is not None:
-                    exc.details["current"] = conflict_current(exc.current)
+                    exc.details["current"] = conflict_current(exc.current, self._ontology.schemas.get(exc.current.type))
                 raise
             entity = outcome.entity
             changed = outcome.changed
@@ -418,6 +439,21 @@ class EntityRouter(EntityHelpers, verb.Router):
             return frontmatter
         return {k: v for k, v in frontmatter.items() if k != "attachments"}
 
+    def _without_unchanged_defaults(self, ref: EntityURI, frontmatter: dict[str, Any]) -> dict[str, Any]:
+        """Drop a defaulted field sent back with its default value (04 §4.4).
+
+        A read fills in the defaults the file leaves out, so an agent that edits one field
+        and sends the mapping back sends those too. Unchanged, they are no write — the
+        effective value is the same either way — and the read sent back stays a no-op.
+        A different value is an edit like any other.
+        """
+        if not frontmatter:
+            return frontmatter
+        entity = self._store.get(ref)
+        effective, defaulted = effective_fields(entity.fields, self._ontology.schemas.get(entity.type))
+        same = {name for name in defaulted if name in frontmatter and frontmatter[name] == effective[name]}
+        return {k: v for k, v in frontmatter.items() if k not in same} if same else frontmatter
+
     def _parent_address(self, parent: str | None) -> EntityURI | None:
         """The wire's parent (``"136"``, ``"project/136"``, a uri) as an address."""
         if not parent:
@@ -482,6 +518,68 @@ def _args_parent(args: Mapping[str, Any] | None) -> str | None:
         raise ValidationError(msg, details={"reason": "args_unexpected_keys", "keys": unexpected})
     parent = args.get("parent")
     return str(parent) if parent else None
+
+
+#: How many refs each link list carries; the rest are counted (05-read-granularity §4.2).
+LINKS_SHOWN = 20
+_STRUCTURAL = "contained_in"
+
+
+def _body_view(body: str, section: str | None) -> sections.View:
+    """The body a read returns: budgeted whole, one section of it, or (``*``) all of it."""
+    if section is None:
+        return sections.budgeted(body)
+    if section == sections.ALL:
+        return sections.View(body=body, outline=None, truncated=False)
+    found = sections.locate(body, section)
+    if found is None:
+        msg = f"unknown_section: {section!r} — pick an id from the read's outline"
+        raise ValidationError(msg, details={"reason": "unknown_section", "section": section, "hint": sections.hint(body)})
+    text, line = found
+    return sections.budgeted(text, base_line=line)
+
+
+class _Links(BaseModel):
+    backlinks: list[str]
+    outgoing: list[str]
+    counts: dict[str, int] | None
+
+
+def _links(back: list[Edge], out: list[Edge]) -> _Links:
+    """Each direction as distinct refs, capped; counts by kind and edge when a list is cut.
+
+    A source linked twice (a field and a body mention) is one ref. A child is a backlink
+    only through ``contained_in`` and is never listed — a container would otherwise
+    re-inline its whole subtree on every read — but a child that also mentions its
+    parent is listed for the mention.
+    """
+    by_source: dict[str, set[str]] = {}
+    for e in back:
+        by_source.setdefault(e.source_uri, set()).add(e.edge_type)
+    by_target: dict[str, set[str]] = {}
+    for e in out:
+        if e.target_uri:
+            by_target.setdefault(e.target_uri, set()).add(e.edge_type)
+    listable = sorted(u for u, kinds in by_source.items() if kinds != {_STRUCTURAL})
+    targets = sorted(by_target)
+    complete = len(listable) == len(by_source) and len(listable) <= LINKS_SHOWN and len(targets) <= LINKS_SHOWN
+    counts: dict[str, int] | None = None
+    if not complete:
+        counts = {}
+        for direction, linked in (("in", by_source), ("out", by_target)):
+            for u, kinds in linked.items():
+                for kind in kinds:
+                    key = f"{direction}:{_type_of(u)}:{kind}"
+                    counts[key] = counts.get(key, 0) + 1
+        counts = dict(sorted(counts.items()))
+    return _Links(backlinks=listable[:LINKS_SHOWN], outgoing=targets[:LINKS_SHOWN], counts=counts)
+
+
+def _type_of(uri: str) -> str:
+    try:
+        return parse_uri(uri).type
+    except URIError:
+        return "unknown"
 
 
 def meta_envelope(entity: Entity) -> dict[str, Any]:

@@ -164,9 +164,9 @@ def test_path_is_where_the_entity_is(tmp_path: Path) -> None:
 # --- the meta envelope (read-enrichers, replaced) -------------------------------------
 
 
-def test_the_envelope_is_empty_when_nothing_applies(tmp_path: Path) -> None:
+def test_the_envelope_carries_only_defaults_when_nothing_else_applies(tmp_path: Path) -> None:
     router, _ = _router(tmp_path)
-    assert _read(router).meta == {}
+    assert _read(router).meta == {"defaulted": ["status", "horizon"]}
 
 
 def test_the_envelope_lists_attachments(tmp_path: Path) -> None:

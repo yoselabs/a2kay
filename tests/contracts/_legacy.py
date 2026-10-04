@@ -47,7 +47,10 @@ def _read(args: dict[str, Any]) -> dict[str, Any]:
     except URIError as exc:
         msg = f"entity_read takes type+id; it cannot resolve {ref!r} (no alias lookup)"
         raise UnexpressibleError(msg) from exc
-    return {"type": anchor.type, "id": anchor.id}
+    out: dict[str, Any] = {"type": anchor.type, "id": anchor.id}
+    if "section" in args:
+        out["section"] = args["section"]
+    return out
 
 
 def _find(args: dict[str, Any]) -> tuple[str, dict[str, Any]]:

@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Literal
 
-from lean_wire import prune_dict
+from lean_wire import is_empty, prune_dict
 from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, model_serializer, model_validator
 
 from a2kay.core.field_types import parse as parse_field_type
@@ -432,6 +432,23 @@ def inherit_fields(schema: EntityType, base: Iterable[FieldSpec]) -> EntityType:
     own = {f.name for f in schema.fields}
     inherited = tuple(f.model_copy(update={"inherited": True}) for f in base if f.name not in own)
     return schema.model_copy(update={"fields": (*schema.fields, *inherited)}) if inherited else schema
+
+
+def effective_fields(fields: Mapping[str, Any], schema: EntityType | None) -> tuple[dict[str, Any], list[str]]:
+    """``fields`` with each declared default the entity left out, and the names it filled.
+
+    The one place a kind default becomes a value (ADR 0038). The graph indexer records
+    these as properties and ``entity_read`` shows them, marked: a query that matches
+    ``status=new`` and a read that shows the same entity cannot disagree. Absent is
+    :func:`lean_wire.is_empty` on both sides — ``0`` and ``False`` are authored values.
+    """
+    out = dict(fields)
+    defaulted: list[str] = []
+    for f in schema.fields if schema is not None else ():
+        if f.default is not None and is_empty(out.get(f.name)):
+            out[f.name] = f.default
+            defaulted.append(f.name)
+    return out, defaulted
 
 
 def valid_parents(child_type: str, schemas: Iterable[EntityType]) -> list[str]:
