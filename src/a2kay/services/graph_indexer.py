@@ -41,13 +41,14 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
 
 from any_markdown import Markdown
 from lean_wire import is_empty
 
 from a2kay.core.coerce import opt_str, str_seq
-from a2kay.core.entity import server_owned_frontmatter
+from a2kay.core.entity import format_timestamp, server_owned_frontmatter
 from a2kay.services.files.identity import type_of
 from a2kay.services.files.walk import iter_stored
 from a2kay.services.graph_edge_rules import emit_ref, wikilink_anchor
@@ -458,7 +459,27 @@ def _index_edges_for(
 # nested objects, which the projection skips; each item is a node with its own props.
 _PROP_SKIP_FIELDS = NODE_FIELD_COLUMNS
 
-_PROP_SCALARS = (str, int, float, bool)
+
+def prop_text(value: object) -> str | None:
+    """A frontmatter scalar as the prop store's text, or ``None`` when it is not a scalar.
+
+    One spelling per value, whatever YAML handed in: a bool as YAML writes it
+    (``true``/``false``), an unquoted date as ``YYYY-MM-DD``, a UTC timestamp in the
+    form a2kay writes ``created``/``updated`` in, any other timestamp as ISO 8601. A
+    date is not a ``str``, so before this an unquoted ``due: 2026-09-01`` was dropped
+    and no ``where`` could find it.
+    """
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, datetime):
+        if value.utcoffset() == timedelta(0):
+            return format_timestamp(value)
+        return value.isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, (str, int, float)):
+        return str(value).strip() or None
+    return None
 
 
 def _frontmatter_props(fm: dict[str, Any]) -> tuple[tuple[str, str], ...]:
@@ -466,23 +487,18 @@ def _frontmatter_props(fm: dict[str, Any]) -> tuple[tuple[str, str], ...]:
 
     Skips structural fields, ``None``/empty values, and nested objects. A list field is
     expanded to one pair per scalar element, so a membership filter
-    (``where={tags: "x"}``) matches. Values are stringified (the prop store is text,
-    matching the query wire).
+    (``where={tags: "x"}``) matches. Values are stringified by :func:`prop_text` (the
+    prop store is text, matching the query wire).
     """
     props: list[tuple[str, str]] = []
     for key, value in fm.items():
         if key in _PROP_SKIP_FIELDS or value is None:
             continue
-        if isinstance(value, _PROP_SCALARS):
-            text = str(value).strip()
-            if text:
+        items: list[object] = list(value) if isinstance(value, list) else [value]
+        for item in items:
+            text = prop_text(item)
+            if text is not None:
                 props.append((key, text))
-        elif isinstance(value, list):
-            for item in value:
-                if isinstance(item, _PROP_SCALARS) and not is_empty(item):
-                    text = str(item).strip()
-                    if text:
-                        props.append((key, text))
     return tuple(props)
 
 
@@ -490,7 +506,14 @@ def _defaults(fm: dict[str, Any], schema: EntityType | None) -> list[tuple[str, 
     """``(field, default)`` for each field with a declared default the entity left out."""
     if schema is None:
         return []
-    return [(f.name, str(f.default)) for f in schema.fields if f.default is not None and is_empty(fm.get(f.name))]
+    out: list[tuple[str, str]] = []
+    for f in schema.fields:
+        if f.default is None or not is_empty(fm.get(f.name)):
+            continue
+        text = prop_text(f.default)
+        if text is not None:
+            out.append((f.name, text))
+    return out
 
 
 def _coerce_ref_strings(value: Any) -> list[str]:

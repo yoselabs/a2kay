@@ -120,6 +120,10 @@ class EntityRouter(EntityHelpers, verb.Router):
     @verb.read()
     @audited("entity.read")
     async def read(self, *, type_: Annotated[str, Field(alias="type")], id_: Annotated[str, Field(alias="id")]) -> EntityRead:
+        """Read one entity by ``type`` and ``id``: frontmatter, body, path, and the URIs
+        linking to it (``backlinks``) and from it (``outgoing``). Pass the returned
+        ``version`` to ``entity_update``.
+        """
         ref = entity_ref(type_, id_)
         entity = self._store.get(ref)
         uri = str(ref)
@@ -131,8 +135,10 @@ class EntityRouter(EntityHelpers, verb.Router):
             frontmatter=frontmatter_out(entity),
             body=entity.body,
             version=entity.meta.version if entity.meta is not None else "",
-            backlinks=[e.source_uri for e in self._graph.backlinks(uri)],
-            outgoing=[e.target_uri for e in self._graph.outgoing(uri) if e.target_uri],
+            # One entry per linked entity, in edge order: containment plus a body
+            # mention are two edges and one neighbour.
+            backlinks=list(dict.fromkeys(e.source_uri for e in self._graph.backlinks(uri))),
+            outgoing=list(dict.fromkeys(e.target_uri for e in self._graph.outgoing(uri) if e.target_uri)),
             meta=meta_envelope(entity),
         )
 
@@ -155,6 +161,10 @@ class EntityRouter(EntityHelpers, verb.Router):
         attachment_media_type: str | None = None,
         attachment_role: str = "supporting",
     ) -> CreateResult:
+        """Create an entity of ``type``. ``id`` is minted when omitted (``slug`` names a
+        slug-named kind); a nested kind needs ``parent`` (``type/id``). ``frontmatter``
+        holds its fields; ``file_path`` attaches a local file. Returns the new ``version``.
+        """
         reject_double_escaped(body)
         # Normalized once, here at the verb: everything below takes plain values, so
         # nothing downstream can disagree about what an absent value means.
@@ -221,6 +231,10 @@ class EntityRouter(EntityHelpers, verb.Router):
         attachment_media_type: str | None = None,
         attachment_role: str = "supporting",
     ) -> WriteResult:
+        """Update an entity. ``version`` (from ``entity_read``) is required; a stale one is
+        refused with the current state. ``frontmatter`` is MERGED: keys you do not send
+        are kept. ``body``, when sent, replaces the body. ``force`` skips the version check.
+        """
         reject_double_escaped(body)
         ref = entity_ref(type_, id_)
         incoming = _split_frontmatter(self._without_unchanged_attachments(ref, frontmatter or {}), creating=False)
@@ -293,6 +307,9 @@ class EntityRouter(EntityHelpers, verb.Router):
         version: str | None = None,
         force: bool = False,
     ) -> DeleteResult:
+        """Delete an entity. Refused while other entities require it unless ``force``;
+        a forced delete lists those in ``dangling_referrers``.
+        """
         ref = entity_ref(type_, id_)
         uri = str(ref)
         async with self._store.write():
@@ -318,6 +335,9 @@ class EntityRouter(EntityHelpers, verb.Router):
         version: str | None = None,
         force: bool = False,
     ) -> MoveResult:
+        """Move an entity under ``new_parent`` (``type/id``). The id is kept, so links to
+        it stay valid.
+        """
         # ``move`` is id-PRESERVING relocation (ADR 0026/0030): it changes an entity's
         # location (``new_parent``) but never its id. Because links are id-anchored
         # (`[[type/id|name]]`) and the id does not change, a move rewrites zero

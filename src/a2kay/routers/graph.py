@@ -207,10 +207,9 @@ class GraphRouter(verb.Router):
     ) -> Page[EntitySummary]:
         """Structured read over the graph — the MCP read-path (lean-mcp-surface D-1).
 
-        Folds the operator read verbs into one safe, parameterized filter: ``type``
-        (as ``list_``), ``parent`` (children, as ``contains``), ``backlinks_of``
-        (edge sources, as ``backlinks``), and ``outgoing_of`` (edge targets, as
-        ``contained_in``/``outgoing``). ``where`` filters on any field: a structural
+        One safe, parameterized filter: ``type``, ``parent`` (children),
+        ``backlinks_of`` (edge sources), and ``outgoing_of`` (edge targets).
+        ``where`` filters on any field: a structural
         key (``type``/``id``/``title``/``path``/``projection_status``) filters on its
         node column, any other key filters generically via ``node_prop``
         (generic-node-properties); an unknown key simply matches nothing. Entity refs
@@ -236,6 +235,9 @@ class GraphRouter(verb.Router):
     @verb.read()
     @audited("graph.validate_vault")
     async def validate_vault(self) -> ValidateVaultReport:
+        """Check the whole vault: links that resolve to nothing (``broken_refs``) and
+        entities that disagree with their type's schema (``schema_findings``).
+        """
         broken = self._graph.broken_refs()
         rows = [BrokenRefRow(source_uri=e.source_uri, link_text=e.text, reason="not_found") for e in broken]
         findings = self._validation.schema_consistency_findings()

@@ -90,8 +90,8 @@ class MetaRouter(verb.Router):
         the first try), where their files live, KB conventions, who the user is,
         recently-touched entities, available skills, and graph stats. Pass
         ``sections=[...]`` to fetch only what you need, ``detail=True`` for fuller
-        prose, and follow up with ``ontology.describe`` for a type's fields and the
-        ``entity``/``graph`` verbs for anything deeper.
+        prose and each type's shape and child composition, and follow up with
+        ``entity_read``, ``graph_query`` or ``search`` for anything deeper.
         """
         wanted = set(sections) if sections is not None else set(_ALL_SECTIONS)
         cap = max_entities_per_section
