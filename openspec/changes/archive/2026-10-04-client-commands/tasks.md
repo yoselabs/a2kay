@@ -13,4 +13,4 @@
 
 ## 3. Owner machine
 
-- [ ] 3.1 Claude Code `headersHelper` → `a2kay token --header-json`; Desktop → `a2kay bridge`; delete the two scripts; both connect
+- [x] 3.1 Claude Code `headersHelper` → `a2kay token --header-json`; Desktop → `a2kay bridge`; delete the two scripts; both connect
