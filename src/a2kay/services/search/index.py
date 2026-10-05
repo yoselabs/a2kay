@@ -42,6 +42,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import sqlite_sidecar
 import sqlite_vec
+from anyembed import EmbeddingCache
 
 from a2kay.core.coerce import opt_str, str_seq
 from a2kay.core.typed_errors import SearchAssetMissingError
@@ -50,7 +51,6 @@ from a2kay.services.files.walk import entity_of, iter_indexable, read_document
 from a2kay.services.graph_inline_index import inline_items
 from a2kay.services.search import embed
 from a2kay.services.search.chunk import chunk_markdown
-from a2kay.services.search.embed_cache import EmbeddingCache
 from a2kay.services.search.fuzzy import SETTINGS
 from a2kay.services.search.match import FTS_CONFIG, FTS_TOKENIZE, Tokens, boundary_pattern, fold_sql, fts_terms
 

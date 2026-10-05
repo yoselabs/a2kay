@@ -45,7 +45,7 @@ dependencies = [
     { name = "a2effect" },
     { name = "any-markdown" },
     { name = "anyascii" },
-    { name = "anyembed" },
+    { name = "anyembed", extra = ["llamacpp"] },
     { name = "anyllm" },
     { name = "async-scope", extra = ["asgi"] },
     { name = "atomic-io" },
@@ -53,10 +53,8 @@ dependencies = [
     { name = "croniter" },
     { name = "fastmcp" },
     { name = "git-porcelain" },
-    { name = "huggingface-hub" },
     { name = "jsonschema" },
     { name = "lean-wire" },
-    { name = "llama-cpp-python" },
     { name = "llm-wobble" },
     { name = "managed-region" },
     { name = "mcp" },
@@ -100,7 +98,7 @@ requires-dist = [
     { name = "a2effect", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fa2effect&tag=a2effect-v0.2.0" },
     { name = "any-markdown", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-markdown&tag=any-markdown-v0.1.0" },
     { name = "anyascii", specifier = ">=0.3.2,<1" },
-    { name = "anyembed", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyembed&tag=anyembed-v0.1.0" },
+    { name = "anyembed", extras = ["llamacpp"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyembed&tag=anyembed-v0.2.0" },
     { name = "anyllm", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyllm&tag=anyllm-v0.6.0" },
     { name = "async-scope", extras = ["asgi"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasync-scope&tag=async-scope-v0.2.0" },
     { name = "atomic-io", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fatomic-io&tag=atomic-io-v0.1.0" },
@@ -108,10 +106,8 @@ requires-dist = [
     { name = "croniter", specifier = ">=2,<7" },
     { name = "fastmcp", specifier = ">=3.4,<4" },
     { name = "git-porcelain", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.3.0" },
-    { name = "huggingface-hub", specifier = ">=0.24,<2" },
     { name = "jsonschema", specifier = ">=4.20,<5" },
     { name = "lean-wire", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Flean-wire&tag=lean-wire-v0.3.0" },
-    { name = "llama-cpp-python", specifier = "==0.3.36" },
     { name = "llm-wobble", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fllm-wobble&tag=llm-wobble-v0.5.0" },
     { name = "managed-region", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmanaged-region&tag=managed-region-v0.1.0" },
     { name = "mcp", specifier = ">=1.20,<2" },
@@ -196,12 +192,18 @@ wheels = [
 
 [[package]]
 name = "anyembed"
-version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyembed&tag=anyembed-v0.1.0#6ceffbb5089eb7b8135f5b549cc0644486ab2703" }
+version = "0.2.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyembed&tag=anyembed-v0.2.0#ed3d44cb2ace229f3fd23ce7debc86c4b8743d04" }
 dependencies = [
     { name = "numpy" },
     { name = "torch" },
     { name = "transformers" },
+]
+
+[package.optional-dependencies]
+llamacpp = [
+    { name = "huggingface-hub" },
+    { name = "llama-cpp-python" },
 ]
 
 [[package]]

@@ -4,10 +4,9 @@ a2kay's choice of model is `bge-m3` (MIT, 1024-d, CLS pooling, one vector space 
 and Russian), picked on the retrieval eval, run as the GGUF Q8_0 file on `llama.cpp` (Metal
 where there is one): it scores what the `transformers` model scores (cosine >= 0.9996 per
 vector, the same nDCG on the eval) in about a quarter of the memory, and loads in seconds.
-The mechanism lives in :class:`~a2kay.services.search.gguf.LlamaCppEmbedder` (the shelf's
-``anyembed.LlamaCppEmbedder``); a2kay owns the model *choice* here and translates
-``AnyEmbedError`` into ``SearchAssetMissingError`` at the seam (fail loud on a missing baked
-model rather than a request-path download).
+The mechanism is the shelf's :class:`anyembed.LlamaCppEmbedder`; a2kay owns the model *choice*
+here and translates ``AnyEmbedError`` into ``SearchAssetMissingError`` at the seam (fail loud on
+a missing baked model rather than a request-path download).
 
 Documents and queries share one encoding — CLS pooling, L2-normalized, no query instruction
 (bge-m3 takes none) — so a query vector is comparable with every stored one.
@@ -21,10 +20,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from anyembed import AnyEmbedError
+from anyembed import AnyEmbedError, LlamaCppEmbedder
 
 from a2kay.core.typed_errors import SearchAssetMissingError
-from a2kay.services.search.gguf import LlamaCppEmbedder
 
 MODEL_NAME: str = "ggml-org/bge-m3-q8_0"
 EMBED_DIM: int = 1024
