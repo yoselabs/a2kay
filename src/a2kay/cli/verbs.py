@@ -31,8 +31,12 @@ from a2effect import AppError
 from pydantic import BaseModel
 
 from a2kay.app import build_components
+from a2kay.core.call_context import VERB_MARKER_ATTR
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError
 from a2kay.verb_derivation import derive_cli_verbs
+
+#: The verb kinds that change nothing in the vault (read-only-verbs), so may run beside an owner.
+_READ_KINDS = frozenset({"read", "list"})
 
 # kind → CLI exit code (ADR 0004). `input` collides with argparse's own usage-error
 # code 2 by design (both are "bad input").
@@ -215,6 +219,7 @@ def main(argv: list[str] | None = None) -> int:
     globals_parser.add_argument("--json", dest="_json", action="store_true")
     gopts, rest = globals_parser.parse_known_args(argv)
 
+    conflict: OwnerConflictError | None = None
     try:
         components = build_components(gopts.instance, vault_root=gopts.vault, config_root=gopts.config)
     except NotAVaultError as exc:
@@ -225,17 +230,23 @@ def main(argv: list[str] | None = None) -> int:
         if [tok for tok in rest if not tok.startswith("-")][:2] == ["admin", "sync"]:
             # A running server owns the vault: ask it to sync (server-owned-history D36).
             return _sync_through_server(gopts)
-        # Boot refusal, same contract as the serve path: another process holds the
-        # vault's write lock, so refuse cleanly on stderr with a non-zero exit —
-        # never an opaque -32000. (Verb-execution errors below map to kind codes.)
-        print(f"a2kay: {exc}", file=sys.stderr)
-        return 1
+        # Another process owns the vault. A read verb still runs, beside it, on the
+        # owner's last commit (serve-single-owner); anything else is refused below.
+        conflict = exc
+        components = build_components(gopts.instance, vault_root=gopts.vault, config_root=gopts.config, reader=True)
 
     parser, dispatch = _build_parser(components)
     ns = parser.parse_args(rest)  # argparse exits 2 on unknown/missing
     # argparse dests, underscored so a verb's own `slug`/`leaf` parameter cannot
     # collide with them — not another object's private.
     fn, specs = dispatch[(ns._slug, ns._leaf)]  # noqa: SLF001
+    if conflict is not None and getattr(fn, VERB_MARKER_ATTR).kind not in _READ_KINDS:
+        # Boot refusal, same contract as the serve path: another process holds the
+        # vault's owner lock, so refuse cleanly on stderr with a non-zero exit — never
+        # an opaque -32000. (Verb-execution errors below map to kind codes.)
+        components.close()
+        print(f"a2kay: {conflict}", file=sys.stderr)
+        return 1
     kwargs = _collect_kwargs(ns, specs)
     try:
         result = asyncio.run(fn(**kwargs))

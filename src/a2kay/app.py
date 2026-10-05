@@ -77,8 +77,9 @@ class Components:
     admin_router: AdminRouter
     meta_router: MetaRouter
     search_router: SearchRouter
-    #: This process's hold on the one-owner lock (serve-single-owner); released by `close`.
-    owner: OwnerLock
+    #: This process's hold on the one-owner lock (serve-single-owner), released by `close`;
+    #: ``None`` for a reader (``build_components(reader=True)``), which owns nothing.
+    owner: OwnerLock | None
 
     @property
     def routers(self) -> list[Router]:
@@ -102,7 +103,8 @@ class Components:
         for store in (self.search, self.audit, self.graph):
             with contextlib.suppress(Exception):
                 store.close()
-        self.owner.release()
+        if self.owner is not None:
+            self.owner.release()
 
 
 def init_vault(
@@ -154,17 +156,69 @@ def _open_owned_stores(layout: VaultLayout, stores: contextlib.ExitStack) -> tup
     return graph, audit, search
 
 
+def _open_reader_stores(layout: VaultLayout, stores: contextlib.ExitStack) -> tuple[GraphStore, AuditStore, SearchStore]:
+    """Open the stores beside another process that owns them (serve-single-owner).
+
+    The graph read-only, as the owner last committed it. Nothing the owner manages is
+    touched: no set-aside, no old-file removal, no DuckDB row migration. The search and
+    audit files open normally — SQLite serializes their writers, and a read verb only
+    appends its audit row.
+    """
+    graph = stores.enter_context(contextlib.closing(GraphStore.open(layout.graph_db, read_only=True)))
+    audit = stores.enter_context(contextlib.closing(AuditStore.open(layout.audit_db)))
+    search = stores.enter_context(contextlib.closing(SearchStore.open(layout.search_db)))
+    return graph, audit, search
+
+
+def _first_light(layout: VaultLayout, ontology: OntologyStore, graph: GraphStore, stores: contextlib.ExitStack) -> GraphStore:
+    """Bring the owner's graph up to the vault; returns the graph to use from here on.
+
+    First-light index so reads have backlinks and child-creates can resolve parents. The
+    search index is NOT built here, to keep cold start fast: under `serve` the search-warm
+    service builds it in the background, and otherwise the first `search` builds it —
+    lexically, without the embedding model (search-cold-start).
+
+    Incremental (changed_only): the graph is persisted, so on a normal boot it already
+    matches the vault and only out-of-band-edited files (content hash changed while the
+    server was down) need reprocessing. A full re-derivation of every entity's edges on
+    every boot is O(vault) and, once the vault grew past ~250 entities, pushed cold start
+    past the MCP 30s handshake so the server could not reconnect. First-ever boot (empty
+    graph) still fully indexes, since every node is absent → "changed". A forced full
+    rebuild remains available via `admin.reindex` for corruption recovery.
+    """
+    try:
+        index_vault(layout.vault_root, ontology.schemas, graph, changed_only=True)
+    except sqlite3.DatabaseError as exc:
+        # The graph file is damaged (corrupt, not a database; never busy). It is derived:
+        # set it aside and index the whole vault into a fresh one.
+        if not is_corruption(exc):
+            raise
+        with contextlib.suppress(sqlite3.Error):
+            graph.close()
+        set_aside(layout.graph_db)
+        graph = stores.enter_context(contextlib.closing(GraphStore.open(layout.graph_db)))
+        index_vault(layout.vault_root, ontology.schemas, graph)
+    return graph
+
+
 def build_components(
     instance: str = "default",
     vault_root: Path | None = None,
     config_root: Path | None = None,
+    *,
+    reader: bool = False,
 ) -> Components:
     """Open an existing vault: the stores, and the routers wired over them (no App).
 
     Refuses a folder that is not a vault (:class:`NotAVaultError`) before touching it, and
     writes nothing into a vault it opens: only :func:`init_vault` creates or refreshes vault
-    files (init-only-vaults D2, D3). Derived data (graph/audit DuckDBs, cache, tokens) lives
-    outside the vault under ``$A2KAY_CONFIG_HOME/a2kay/<instance>/``.
+    files (init-only-vaults D2, D3). Derived data (graph, search, audit, run history, the
+    owner lock, cache, tokens) lives outside the vault under
+    ``$A2KAY_CONFIG_HOME/a2kay/<instance>/``.
+
+    By default this process becomes the vault's owner, or :class:`OwnerConflictError` says
+    another process is. ``reader=True`` takes no lock and runs beside an owner: the graph
+    read-only, no index pass (``cli.verbs`` uses it for a read verb while a server runs).
     """
     layout = VaultLayout.resolve(instance, vault_root or Path.cwd(), config_root)
     if not layout.is_vault():
@@ -188,42 +242,22 @@ def build_components(
         # entrypoint's clean "one session at a time" message, never an opaque -32000.
         # Clients normally never reach this: the local-owner bridge (a2kay.owner)
         # connects them to the running serve.
-        owner = OwnerLock.acquire(layout.owner_lock, vault=layout.vault_root)
-        stores.callback(owner.release)
-        graph, audit, search = _open_owned_stores(layout, stores)
+        owner: OwnerLock | None = None
+        if reader:
+            graph, audit, search = _open_reader_stores(layout, stores)
+        else:
+            owner = OwnerLock.acquire(layout.owner_lock, vault=layout.vault_root)
+            stores.callback(owner.release)
+            graph, audit, search = _open_owned_stores(layout, stores)
+            graph = _first_light(layout, ontology_store, graph, stores)
         validation = ValidationService(
             schemas=ontology_store,
             ref_resolver=graph,
             baseline_path=layout.validation_baseline,
         )
-        # First-light index so reads have backlinks and child-creates can resolve parents.
-        # The search index is NOT built here, to keep cold start fast: under `serve` the
-        # search-warm service builds it in the background, and otherwise the first
-        # `search` builds it — lexically, without the embedding model (search-cold-start).
-        #
-        # Incremental (changed_only): the graph is persisted, so on a normal boot it already
-        # matches the vault and only out-of-band-edited files (content hash changed while the
-        # server was down) need reprocessing. A full re-derivation of every entity's edges on
-        # every boot is O(vault) and, once the vault grew past ~250 entities, pushed cold
-        # start past the MCP 30s handshake so the server could not reconnect. First-ever boot
-        # (empty graph) still fully indexes, since every node is absent → "changed". A forced
-        # full rebuild remains available via `admin.reindex` for corruption recovery.
-        try:
-            index_vault(layout.vault_root, ontology_store.schemas, graph, changed_only=True)
-        except sqlite3.DatabaseError as exc:
-            # The graph file is damaged (corrupt, not a database; never busy). It is
-            # derived: set it aside and index the whole vault into a fresh one.
-            if not is_corruption(exc):
-                raise
-            with contextlib.suppress(sqlite3.Error):
-                graph.close()
-            set_aside(layout.graph_db)
-            graph = stores.enter_context(contextlib.closing(GraphStore.open(layout.graph_db)))
-            validation = ValidationService(schemas=ontology_store, ref_resolver=graph, baseline_path=layout.validation_baseline)
-            index_vault(layout.vault_root, ontology_store.schemas, graph)
 
         # One process-global write guard + lease registry shared across the wiring.
-        # The guard serializes all writes at the single DuckDB handle (ADR-0029);
+        # The guard serializes all writes at the one set of store handles (ADR-0029);
         # the registry is the live set behind the spoke's TokenAuth (job-spoke), and the
         # audit emitter resolves a job's calls to the job through it.
         # One write scope over that guard: every vault write runs in it, and it commits

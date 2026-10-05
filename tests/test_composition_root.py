@@ -25,7 +25,7 @@ _SRC = Path(__file__).resolve().parents[1] / "src" / "a2kay"
 _SIDECAR_STORES = {"GraphStore", "AuditStore", "SearchStore"}
 
 # The composition root, and the private helpers it opens the stores through.
-_ROOTS = {("app.py", "build_components"), ("app.py", "_open_owned_stores"), ("app.py", "_open_reader_stores")}
+_ROOTS = {("app.py", "_open_owned_stores"), ("app.py", "_open_reader_stores"), ("app.py", "_first_light")}
 
 
 def _is_sidecar_open(node: ast.AST) -> bool:
