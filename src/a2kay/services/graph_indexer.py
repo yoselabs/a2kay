@@ -334,6 +334,8 @@ def index_vault(
                             path=None,
                             derived_from=uri,
                             props=_frontmatter_props(dict(item.values), item.field.fields),
+                            # An item of a field declared sensitive is at least that level.
+                            sensitivity_own=rank(item.field.sensitivity),
                         ),
                     )
         discovered.append((uri, fields, entity.body, items, schema))

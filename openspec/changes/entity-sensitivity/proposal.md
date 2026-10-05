@@ -48,6 +48,8 @@ The benchmark probes `p05` and `p06` fail on exactly this.
   surfaces, the opt-in with elicitation, job ceilings, the lowering guard and the audit fields.
 
 ### Modified Capabilities
+- `self-correcting-errors`: the consumer catalogue gains `private_withheld`, `restricted`,
+  `consent_declined`, `consent_unavailable` and `sensitivity_lower`.
 
 ## Impact
 

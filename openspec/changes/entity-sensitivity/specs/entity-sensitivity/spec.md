@@ -76,7 +76,8 @@ count of a private or restricted entity from any tool or resource:
 - a link, a related row or an ancestor whose target is withheld SHALL be `{ref, sensitivity}`
   with no title;
 - in a read body, a wikilink bound to a withheld target SHALL read `[[type/id]]`;
-- a field declared sensitive SHALL be omitted from a read and named in `withheld_fields`;
+- a field declared sensitive SHALL be omitted from a read and named in `withheld_fields`, and
+  SHALL be refused as a `find` filter, order or facet, and left out of a row's summary;
 - `intro` counts, recent rows and the owner fallback SHALL leave them out; its stats SHALL
   count them by level;
 - the entity, browse, index and intro resources SHALL leave them out or refuse them;
@@ -117,6 +118,13 @@ The CLI SHALL see everything.
 - **GIVEN** a kind whose `relationship` field is declared `sensitivity: private`
 - **WHEN** an agent reads an entity of it
 - **THEN** `relationship` is not among the fields and `withheld_fields` names it
+
+#### Scenario: A sensitive field is no filter
+
+- **GIVEN** a kind whose `mood` field is declared `sensitivity: private` and named in its summary
+- **WHEN** an agent calls `find(type=…, where={mood: …})`, or facets or orders by `mood`
+- **THEN** the call fails `private_withheld` naming the field
+- **AND** a plain `find(type=…)` lists the entities with no `mood` in their summary
 
 #### Scenario: Intro leaves the sensitive set out
 

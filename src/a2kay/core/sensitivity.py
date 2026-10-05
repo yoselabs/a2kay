@@ -68,9 +68,10 @@ PRIVATE = Visibility(1)
 FULL = Visibility(RESTRICTED_RANK)
 
 
-def require_visible(level: str | int | None, ref: str, visibility: Visibility) -> None:
+def require_visible(level: str | int | None, ref: str, visibility: Visibility, *, member: str = "ref") -> None:
     """Refuse, loudly, a call that named content above its ceiling (design D8):
-    ``restricted`` or ``private_withheld``, each carrying only the ref and the opt-in hint."""
+    ``restricted`` or ``private_withheld``, each carrying only what was named (``details``:
+    ``ref``, or ``field`` for a field declared sensitive) and the opt-in hint."""
     if visibility.admits(level):
         return
     from a2kay.core.typed_errors import PrivateWithheldError, RestrictedError  # noqa: PLC0415 — errors import nothing back
@@ -78,9 +79,9 @@ def require_visible(level: str | int | None, ref: str, visibility: Visibility) -
     value = level if isinstance(level, int) else rank(level)
     if value >= RESTRICTED_RANK:
         msg = f"restricted: {ref} needs the owner's approval"
-        raise RestrictedError(msg, details={"ref": ref})
+        raise RestrictedError(msg, details={member: ref})
     msg = f"private_withheld: {ref} is private"
-    raise PrivateWithheldError(msg, details={"ref": ref})
+    raise PrivateWithheldError(msg, details={member: ref})
 
 
 @dataclass
@@ -96,8 +97,9 @@ class Exposure:
     consent: str | None = None
 
     def saw(self, ref: str, level: str | None) -> None:
+        """Note that the response carried ``ref`` at ``level``; the highest level noted wins."""
         found = parse_level(level)
-        if found is not None:
+        if found is not None and rank(found) >= rank(self.refs.get(ref)):
             self.refs[ref] = found
 
     def lines(self) -> list[dict[str, str]] | None:

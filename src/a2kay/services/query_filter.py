@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 from a2kay.core.meta_schema import VIRTUAL_TIME_FIELD
+from a2kay.core.sensitivity import rank
 from a2kay.core.time_interval import interval
 from a2kay.core.typed_errors import BadOrderError, InvalidFilterError
 from a2kay.services.graph_store import Operator, Predicate, Sort, ValueKind
@@ -96,8 +97,12 @@ class QueryShape:
             kinds = [inline[n] if n in inline and n not in schemas else require_type(dict(schemas), n).fields for n in names]
         self._fields: dict[str, list[_Field]] = {}
         self._opaque: set[str] = set()
+        #: Each field's declared sensitivity rank, the highest among the kinds in scope.
+        self._levels: dict[str, int] = {}
         for fields in kinds:
             for spec in fields:
+                if spec.sensitivity is not None:
+                    self._levels[spec.name] = max(self._levels.get(spec.name, 0), rank(spec.sensitivity))
                 described = _kind_of(spec)
                 if described is None:
                     self._opaque.add(spec.name)
@@ -132,6 +137,10 @@ class QueryShape:
             classes=found[0].classes if len(classes) == 1 else None,
             is_link=all(f.is_link for f in found),
         )
+
+    def level(self, name: str) -> int:
+        """The sensitivity rank a field is declared with (its root, for a dotted name); 0 for none."""
+        return self._levels.get(name.split(".", 1)[0], 0)
 
     def opaque(self, name: str) -> bool:
         root = name.split(".", 1)[0]

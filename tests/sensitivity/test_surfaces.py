@@ -324,3 +324,42 @@ def test_a_passage_masks_a_link_to_a_withheld_entity(rig: Rig) -> None:
     text = " ".join(p["text"] for p in row["passages"])
     assert f"[[{rig.refs['restricted']}]]" in text
     assert reply.leaked() == []
+
+
+def _with_sensitive_fields(rig: Rig) -> str:
+    """The note kind with a private scalar field in its summary and private inline items."""
+    from a2kay.core.schema import FieldSpec  # noqa: PLC0415
+
+    schema = rig.c.ontology.get("note")
+    fields = [f.model_copy(update={"sensitivity": "private"}) if f.name == "statements" else f for f in schema.fields if not f.inherited]
+    fields.append(FieldSpec(name="mood", sensitivity="private"))
+    rig.c.ontology.upsert(schema.model_copy(update={"fields": tuple(fields), "summary": ("mood",)}))
+    made = asyncio.run(
+        rig.c.entity_router.create(
+            type_="note", title="Diary day", fields={"mood": "CANARY-FIELD", "statements": [{"content": "CANARY-FIELD felt"}]}
+        )
+    )
+    return made.ref
+
+
+def test_a_sensitive_field_is_no_filter_facet_order_or_summary(rig: Rig) -> None:
+    ref = _with_sensitive_fields(rig)
+    assert rig.call("find", {"type": "note", "where": {"mood": "CANARY-FIELD"}}).code == "private_withheld"
+    assert rig.call("find", {"type": "note", "where": {"mood!=": "x"}}).code == "private_withheld"
+    assert rig.call("find", {"type": "note", "facet": "mood"}).code == "private_withheld"
+    assert rig.call("find", {"type": "note", "order": "-mood"}).code == "private_withheld"
+    listed = rig.call("find", {"type": "note"})
+    assert ref in _refs(listed.data["items"])
+    assert listed.leaked() == []
+    opted = rig.call("find", {"type": "note", "where": {"mood": "CANARY-FIELD"}, "sensitive": {"level": "private", "reason": "asked"}})
+    assert _refs(opted.data["items"]) == {ref}
+
+
+def test_items_of_a_sensitive_inline_field_are_withheld(rig: Rig) -> None:
+    _with_sensitive_fields(rig)
+    reply = rig.call("find", {"type": "statement"})
+    assert reply.data["items"] == []
+    assert reply.leaked() == []
+    assert rig.call("find", {"type": "statement"}, answer=None).data.get("withheld") == 1
+    full = asyncio.run(rig.c.graph_router.query(type_="statement"))
+    assert len(full.items) == 1

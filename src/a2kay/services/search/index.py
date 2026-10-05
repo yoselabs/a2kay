@@ -475,9 +475,11 @@ class SearchStore:
         # the entity and its container: a new child of a restricted project is restricted
         # from its first row, whichever index ran first.
         floor = max(rank(opt_str(entity.fields.get("sensitivity"))), rank(schema.sensitivity) if schema is not None else 0)
-        known: dict[str, int] = self.levels([node_uri, *([parent] if parent else [])]) if self.levels is not None else {}
-        level = max([floor, *known.values()])
-        return [replace(r, sens=level) for r in rows]
+        uris = list({r.node_uri for r in rows if r.node_uri} | ({parent} if parent else set()))
+        known: dict[str, int] = self.levels(uris) if self.levels is not None else {}
+        level = max(floor, known.get(node_uri, 0), known.get(parent, 0) if parent else 0)
+        # An inline item's row also takes its own node's level (a field declared sensitive).
+        return [replace(r, sens=max(level, known.get(r.node_uri, 0) if r.node_uri else 0)) for r in rows]
 
     def update_file(self, vault: Path, rel: str, schemas: dict[str, EntityType]) -> None:
         """Replace just ``rel``'s chunks (delete + insert, ``emb = NULL``) in one transaction.

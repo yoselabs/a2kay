@@ -156,8 +156,11 @@ class EntityRouter(EntityHelpers, verb.Router):
         visibility = await visibility_for(sensitive)
         address = self._address(ref, visibility)
         entity = self._store.get(address)
-        view = entity_view(entity, self._ontology.schemas.get(entity.type), self._graph, section=section, visibility=visibility)
-        note_exposed([(view.ref, view.sensitivity)])
+        schema = self._ontology.schemas.get(entity.type)
+        view = entity_view(entity, schema, self._graph, section=section, visibility=visibility)
+        # The entity's own level, and the level of each sensitive field the read showed.
+        shown = [f.sensitivity for f in (schema.fields if schema is not None else ()) if f.sensitivity and f.name in view.fields]
+        note_exposed([(view.ref, view.sensitivity), *((view.ref, level) for level in shown)])
         return view
 
     # --- writes -----------------------------------------------------------

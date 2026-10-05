@@ -91,6 +91,13 @@ no title. In a read body, a `[[…]]` whose mention edge binds to a withheld tar
 `[[type/id]]`: the anchor and the display text may both be the sensitive name. Inside a
 withheld entity nothing is shown at all, so masking applies to visible entities only.
 
+### D9a. A sensitive field is no filter
+
+A field declared sensitive above the caller's level is refused as a `where` key, an `order` or
+a `facet` (each would confirm or list its values), and left out of a row's `summary`. An item
+of an inline-kind field declared sensitive is a node at least that level, so it is withheld
+like an entity.
+
 ### D10. The opt-in
 
 `sensitive: {level: private|restricted, reason}` on `find` and `read`. `private` raises the
@@ -124,3 +131,8 @@ for normal calls (left out of the line).
   them alone could leak. The canary contract test calls every tool and resource and catches it.
 - Restricted is unreachable for a client without elicitation (headless `claude -p`): the
   CLI remains, and the menubar unlock is the documented fallback for a later change.
+- A wikilink cut by a passage's window edge is not masked; a whole one is.
+- Markdown no kind places, inside a sensitive container's folder, is indexed at normal. It is
+  never a `find` row (only entities are), but it is in the keyword pool.
+- `intro`'s asks section and an ask's `about` are not filtered (asks are the owner's own).
+- A job's ceiling is normal for every job; a per-job ceiling from its manifest is not built.

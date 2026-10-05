@@ -151,6 +151,11 @@ class Retrieval:
         """
         types = None if is_empty(type_) else type_
         shape = QueryShape(schemas, types)
+        # A field declared sensitive is no filter, order or facet above the caller's level:
+        # each would confirm or list its values (entity-sensitivity).
+        for name in [*(_field_of(k) for k in where or {}), (order or "").removeprefix("-"), facet or ""]:
+            if name:
+                require_visible(shape.level(name), name, visibility, member="field")
         predicates = compile_where(shape, where)
         sort = compile_order(shape, order)
         kinds = _addressable(schemas)
@@ -401,7 +406,7 @@ class Retrieval:
         visibility: Visibility,
         shown: Mapping[str, _Shown] | None = None,
     ) -> list[EntityRow]:
-        summaries = self._summaries(nodes, schemas)
+        summaries = self._summaries(nodes, schemas, visibility)
         children = self._graph.child_counts([n.uri for n in nodes], visibility=visibility)
         out: list[EntityRow] = []
         for node in nodes:
@@ -426,9 +431,10 @@ class Retrieval:
             )
         return out
 
-    def _summaries(self, nodes: Sequence[Node], schemas: Mapping[str, EntityType]) -> dict[str, str]:
-        """Each row's ``summary`` from the index: ``field=value`` joined by `` · `` (D14)."""
-        wanted = {n.uri: schemas[n.type] for n in nodes if n.type in schemas and schemas[n.type].summary}
+    def _summaries(self, nodes: Sequence[Node], schemas: Mapping[str, EntityType], visibility: Visibility) -> dict[str, str]:
+        """Each row's ``summary`` from the index: ``field=value`` joined by `` · `` (D14); a
+        field declared above ``visibility`` is left out."""
+        wanted = {n.uri: _visible_summary(schemas[n.type], visibility) for n in nodes if n.type in schemas and schemas[n.type].summary}
         if not wanted:
             return {}
         props: set[str] = set()
@@ -686,6 +692,20 @@ class _Scope:
     def counting(self, visibility: Visibility) -> _Scope:
         """The same filter under ``visibility``: what is matched before the withheld are cut."""
         return replace(self, visibility=visibility)
+
+
+def _field_of(key: str) -> str:
+    """A ``where`` key's field name, before any operator suffix (``date>=`` → ``date``)."""
+    for op in (">=", "<=", "!=", ">", "<"):
+        if key.endswith(op):
+            return key.removesuffix(op)
+    return key
+
+
+def _visible_summary(schema: EntityType, visibility: Visibility) -> EntityType:
+    """``schema`` with its summary cut to the fields ``visibility`` admits."""
+    hidden = {f.name for f in schema.fields if f.sensitivity is not None and not visibility.admits(f.sensitivity)}
+    return schema.model_copy(update={"summary": tuple(n for n in schema.summary if n not in hidden)}) if hidden else schema
 
 
 def _addressable(schemas: Mapping[str, EntityType]) -> set[str]:

@@ -36,6 +36,10 @@ def _calls(rig: Rig) -> dict[str, list[dict[str, Any]]]:
             {"order": "-when", "limit": 50},
             {"parent": r["restricted"]},
             {"backlinks_of": r["source"]},
+            # A field declared sensitive is no filter or facet: either would confirm or list values.
+            {"type": "person", "where": {"relationship.status": "x"}},
+            {"type": "person", "facet": "relationship"},
+            {"type": "person", "facet": "tags"},
         ],
         "read": [
             {"ref": r["note"]},
