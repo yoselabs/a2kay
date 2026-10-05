@@ -134,7 +134,7 @@ override-dependencies = ["typer>=0.25,<1"]
 # a2kay clones + builds anywhere (no local-filesystem dependency). uv.lock pins
 # the exact commit. For local co-development of shelf + a2kay, override to a path
 # source in an uncommitted uv.toml — never commit the path form.
-a2effect = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/a2effect", tag = "a2effect-v0.1.0" }
+a2effect = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/a2effect", tag = "a2effect-v0.2.0" }
 # page-tsv and lean-wire must name the SAME tag. The shelf's tags are namespaced
 # (`<package>-vX.Y.Z`) but repo-wide: each is a snapshot of every package. page-tsv
 # depends on lean-wire, and uv resolves that transitive dependency out of page-tsv's
