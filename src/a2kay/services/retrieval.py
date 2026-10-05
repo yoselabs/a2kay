@@ -30,7 +30,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from lean_wire import is_empty
 from page_tsv import Page
@@ -70,6 +70,11 @@ _SUGGEST_CUTOFF = 60.0  # 0..100 RapidFuzz score
 _FACET_VALUES = 20
 #: Most entities a related tier offers.
 _RELATED_POOL = 50
+#: Longest passage text a row shows: the words around the match, not the section.
+PASSAGE_CHARS = 160
+#: The rows of a page that name their linked entities: the top of the page, where an agent
+#: reads on; further down, the links cost a quarter of the page and are one ``find`` away.
+NEIGHBOUR_ROWS = 10
 #: Edge types the engine names itself; every other is a field of a kind (ADR 0038).
 _ENGINE_EDGES = frozenset({MENTION, CONTAINED_IN, REFERENCES})
 _ENTITY_PREFIX = "kay://entity/"
@@ -108,7 +113,7 @@ class Retrieval:
 
     # --- paged node queries -----------------------------------------------
 
-    def page(
+    async def page(
         self,
         *,
         schemas: Mapping[str, EntityType],
@@ -160,7 +165,7 @@ class Retrieval:
             edge_type=edge_type,
         )
         if text is not None and text.strip():
-            return self._text_page(
+            return await self._text_page(
                 text.strip(),
                 scope,
                 sort=sort,
@@ -183,7 +188,7 @@ class Retrieval:
         facets = self._facets(facet_on, scope) if facet_on is not None else None
         return FindPage(items=items, next_cursor=next_cursor, total=total, facets=facets)
 
-    def _text_page(
+    async def _text_page(
         self,
         text: str,
         scope: _Scope,
@@ -230,9 +235,8 @@ class Retrieval:
         fills = fuzzy.SETTINGS.fill and not found.lookup and len(evidence) < shown_upto
         if (not matched or fills) and not ordered and not found.exact_only:
             leg = graph_leg_rank(self._graph, text, schemas.keys(), unsearched=_UNSEARCHED) if fuzzy.SETTINGS.graph > 0 else GraphLeg()
-            pool = fuzzy.rank(
-                self._search, [text, *phrasings], vectors, graph=leg.ranked, answers=leg.answers, n=_RELATED_POOL + len(evidence)
-            )
+            found_related = fuzzy.candidates(self._search, [text, *phrasings], vectors, graph=leg.ranked, n=_RELATED_POOL + len(evidence))
+            pool = await fuzzy.rerank(self._search, text, found_related, leg.answers)
             related_owners = self._owners([r.key for r in pool])
             for r in pool:
                 owner = related_owners.get(r.key)
@@ -266,15 +270,19 @@ class Retrieval:
         from a2kay.services.search import query as tiered  # noqa: PLC0415 — see `_text_page`
 
         shown: dict[str, _Shown] = {}
-        neighbours = self._neighbours([n.uri for n in nodes], set(evidence))
+        neighbours = self._neighbours([n.uri for n in nodes[:NEIGHBOUR_ROWS]], set(evidence))
         for node in nodes:
             ev = evidence.get(node.uri)
             if ev is None:
                 continue
             passages: list[Passage] = []
             for cid in ev.cids:
-                found = tiered.passage(store, cid, patterns)
-                if found is not None and found[1] and found[1] != node.title and all(p.text != found[1] for p in passages):
+                # A second passage only when it opens another section: two windows of one
+                # section are one `read` away, and doubled the page (find-fuzzy-tier D7).
+                found = tiered.passage(store, cid, patterns, width=PASSAGE_CHARS)
+                if found is None or not found[1] or found[1] == node.title:
+                    continue
+                if all(p.section != found[0] and p.text != found[1] for p in passages):
                     passages.append(Passage(section=found[0], text=found[1]))
             shown[node.uri] = _Shown(ev.match, ev.hits, passages or None, neighbours.get(node.uri) or None)
         return shown
@@ -282,21 +290,23 @@ class Retrieval:
     def _neighbours(self, uris: Sequence[str], in_results: set[str]) -> dict[str, list[Neighbour]]:
         """Up to :data:`_NEIGHBOURS` linked entities per uri: those in the results first, then
         declared links and containment, then body mentions."""
-        ends: dict[str, list[tuple[str, str]]] = {}
+        ends: dict[str, list[tuple[str, str, Literal["in", "out"]]]] = {}
         for uri in uris:
-            edges = [*self._graph.outgoing(uri), *self._graph.backlinks(uri)]
-            pairs = [(e.target_uri if e.source_uri == uri else e.source_uri, e.edge_type) for e in edges]
-            ends[uri] = [(other, edge) for other, edge in pairs if other is not None and other != uri]
-        nodes = {n.uri: n for n in self._graph.nodes_at_uris(list({o for pairs in ends.values() for o, _ in pairs}))}
+            pairs: list[tuple[str | None, str, Literal["in", "out"]]] = [
+                *((e.target_uri, e.edge_type, "out") for e in self._graph.outgoing(uri)),
+                *((e.source_uri, e.edge_type, "in") for e in self._graph.backlinks(uri)),
+            ]
+            ends[uri] = [(other, edge, way) for other, edge, way in pairs if other is not None and other != uri]
+        nodes = {n.uri: n for n in self._graph.nodes_at_uris(list({o for pairs in ends.values() for o, _, _ in pairs}))}
         out: dict[str, list[Neighbour]] = {}
-        for uri, pairs in ends.items():
+        for uri, linked in ends.items():
             seen: dict[str, Neighbour] = {}
-            ranked = sorted(pairs, key=lambda p: (p[0] not in in_results, p[1] in {MENTION, REFERENCES}))
-            for other, edge in ranked:
+            ranked = sorted(linked, key=lambda p: (p[0] not in in_results, p[1] in {MENTION, REFERENCES}))
+            for other, edge, way in ranked:
                 node = nodes.get(other)
                 if node is None or node.derived_from is not None or node.type in _UNSEARCHED or other in seen:
                     continue
-                seen[other] = Neighbour(ref=ref_of(other), title=node.title, type=node.type, edge=edge)
+                seen[other] = Neighbour(ref=ref_of(other), title=node.title, type=node.type, edge=edge, dir=way)
                 if len(seen) >= _NEIGHBOURS:
                     break
             out[uri] = list(seen.values())

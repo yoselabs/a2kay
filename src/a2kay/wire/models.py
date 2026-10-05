@@ -137,8 +137,9 @@ class Passage(_Lean):
 
 
 class Neighbour(_Lean):
-    """An entity linked to a row, and the edge that links them (a field, ``mention``,
-    ``contained_in``)."""
+    """An entity linked to a row, the edge that links them (a field, ``mention``,
+    ``contained_in``) and which way it points: ``out`` from the row (the row is
+    ``contained_in`` it), ``in`` to the row (it is ``contained_in`` the row)."""
 
     _OMIT: ClassVar[tuple[str, ...]] = ("title",)
 
@@ -146,6 +147,7 @@ class Neighbour(_Lean):
     title: str | None = None
     type: str
     edge: str
+    dir: Literal["in", "out"]
 
 
 class EntityRow(_Lean):

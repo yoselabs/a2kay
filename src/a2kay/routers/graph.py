@@ -218,7 +218,10 @@ class GraphRouter(verb.Router):
         transitive: bool = True,
     ) -> FindPage:
         """Find entities by words, ids, kind, parent, links or field values, in one call. `text`: every word must occur;
-        ids, dates and "quoted phrases" match whole; each row says how it matched (name, text, related). `parent`,
+        ids, dates and "quoted phrases" match whole; each row says how it matched (name, text, related). Related
+        rows are close in meaning and not counted in the total; `text` may be a list: the question first, then other
+        wordings (another language, a note's own words) that widen only those. A text row carries passages (the
+        `section` that `read(ref, section)` opens) and related entities (their `edge`, dir in|out). `parent`,
         `backlinks_of`, `outgoing_of` take `type/id` or a name (`parent` "/" lists the roots); `edge` narrows a link
         to one field. `where` keys take >=, <, != …; dates may be partial ("2026-07"); "@live" matches a status class.
         `order` "-when" is newest first. Returns rows and their total; `facet` counts them by one field. An unknown
@@ -233,7 +236,7 @@ class GraphRouter(verb.Router):
             for phrasing in texts:
                 wanted = self._retrieval.wants_vector(phrasing)
                 vectors.append(await to_thread_joined(lambda p=phrasing: embed.embed_query(p)) if wanted else None)
-        return self._retrieval.page(
+        return await self._retrieval.page(
             schemas=self._validation.schemas(),
             text=texts[0] if texts else None,
             type_=type_,

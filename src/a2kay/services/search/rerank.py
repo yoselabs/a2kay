@@ -62,6 +62,8 @@ class LocalReranker:
         self._batch = batch
         self._offline = offline
         self._lock = threading.Lock()
+        #: Held while the model runs: two threads in one model at once is not supported.
+        self._run = threading.Lock()
         self._loaded: tuple[Any, Any, str] | None = None
 
     def _ensure(self) -> tuple[Any, Any, str]:
@@ -89,14 +91,17 @@ class LocalReranker:
             return self._loaded
 
     def score(self, query: str, passages: Sequence[str]) -> list[float]:
-        """P(relevant) of each passage to ``query``, in the passages' order."""
+        """P(relevant) of each passage to ``query``, in the passages' order.
+
+        Called from worker threads (a ``find`` each); one at a time on the one model.
+        """
         if not passages:
             return []
         import torch  # noqa: PLC0415 — heavy, lazy
 
         tok, net, device = self._ensure()
         out: list[float] = []
-        with torch.no_grad():
+        with self._run, torch.no_grad():
             for i in range(0, len(passages), self._batch):
                 chunk = list(passages[i : i + self._batch])
                 limits = {"padding": True, "max_length": self.model.max_tokens, "return_tensors": "pt"}

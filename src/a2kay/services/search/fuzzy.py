@@ -13,13 +13,17 @@ counted. Its pipeline:
    entities and orders them by how well they answer it.
 
 What comes back is an ordered list of entities, each with its best chunks: the rows'
-order, and the passages a row shows.
+order, and the passages a row shows. Steps 1-2 are :func:`candidates` (index reads, on
+the caller's thread); step 3 is :func:`rerank`, whose model call alone runs in a worker
+thread — a cross-encoder takes 0.3-1 s, and on the event loop it stalled every verb.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+
+from a2kay.core.off_loop import to_thread_joined
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -71,20 +75,18 @@ class Related:
     score: float
 
 
-def rank(
+def candidates(
     store: SearchStore,
     texts: Sequence[str],
     vectors: Sequence[list[float] | None],
     *,
     graph: Sequence[str] = (),
-    answers: Sequence[str] = (),
     n: int,
 ) -> list[Related]:
-    """Up to ``n`` keys similar to ``texts`` (the first is the question), best first.
+    """Up to ``n`` keys similar to ``texts`` (the first is the question), in fused order.
 
     ``vectors`` holds each text embedded (``None`` where it is not). ``graph`` is the
-    graph leg: keys already ranked by the caller, best first; ``answers`` are those of
-    them the graph holds to be what was asked for, which the reranker cannot see.
+    graph leg: keys already ranked by the caller, best first.
     """
     first = SETTINGS.first_weight if len(texts) > 1 else 1.0
     legs: list[tuple[list[int], float]] = []
@@ -111,10 +113,7 @@ def rank(
             scores[key] = score
         if len(grouped[key]) < SETTINGS.passages:
             grouped[key].append(cid)
-    out = [Related(k, tuple(c), scores[k]) for k, c in grouped.items()]
-    if SETTINGS.rerank is not None and out:
-        out = _rerank(store, texts[0], out, answers)
-    return out
+    return [Related(k, tuple(c), scores[k]) for k, c in grouped.items()]
 
 
 def _rrf(legs: Sequence[tuple[list[int], float]]) -> list[tuple[int, float]]:
@@ -125,17 +124,25 @@ def _rrf(legs: Sequence[tuple[list[int], float]]) -> list[tuple[int, float]]:
     return sorted(fused.items(), key=lambda x: -x[1])  # stable: ties keep leg order
 
 
-def _rerank(store: SearchStore, question: str, found: list[Related], answers: Sequence[str]) -> list[Related]:
-    """The top :attr:`Settings.rerank_depth` entities reordered by the reranker; the rest after."""
-    from a2kay.services.search import rerank  # noqa: PLC0415 — pulls the model stack only when on
+async def rerank(store: SearchStore, question: str, found: list[Related], answers: Sequence[str] = ()) -> list[Related]:
+    """The top :attr:`Settings.rerank_depth` entities reordered by the reranker; the rest after.
+
+    ``answers`` are the keys the graph leg holds to be what was asked for, which the
+    reranker cannot see. The passages are read here; only the model call leaves the
+    calling thread. With the reranker off (or nothing found), ``found`` as it is.
+    """
+    if SETTINGS.rerank is None or not found:
+        return found
+    from a2kay.services.search import rerank as model_  # noqa: PLC0415 — pulls the model stack only when on
 
     head, tail = found[: SETTINGS.rerank_depth], found[SETTINGS.rerank_depth :]
     cids = [cid for r in head for cid in r.cids]
     headers = store.headers(cids)
     bodies = {cid: (row["body"] if (row := store.chunk(cid)) is not None else "") for cid in cids}
     passages = [f"{headers.get(cid, '')}\n{bodies[cid]}".strip() for cid in cids]
-    model = SETTINGS.rerank or rerank.DEFAULT
-    scores = dict(zip(cids, rerank.score(question, passages, model), strict=True))
+    model = SETTINGS.rerank
+    scored = await to_thread_joined(lambda: model_.score(question, passages, model))
+    scores = dict(zip(cids, scored, strict=True))
     answered = set(answers) if SETTINGS.graph > 0 else set()
     ranked: list[tuple[float, int, Related]] = []
     for position, r in enumerate(head):

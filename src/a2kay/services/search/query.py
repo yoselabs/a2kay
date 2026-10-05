@@ -73,6 +73,10 @@ def _rrf(*rankings: list[tuple[int, float]], k: int = _RRF_K) -> list[tuple[int,
     return sorted(fused.items(), key=lambda x: -x[1])
 
 
+#: The ATX heading lines a chunk opens with.
+_LEADING_HEADINGS = re.compile(r"\A(?:[ \t]*#{1,6}[ \t][^\n]*\n+)+")
+
+
 def _snippet(body: str, patterns: Sequence[str] = (), width: int = _SNIPPET) -> str:
     """``width`` characters of ``body`` around the first match of any pattern."""
     flat = " ".join(body.split())
@@ -208,10 +212,16 @@ def snippet(store: SearchStore, cid: int, patterns: Sequence[str]) -> str | None
     return None if row is None else _snippet(row["body"], patterns)
 
 
-def passage(store: SearchStore, cid: int, patterns: Sequence[str]) -> tuple[str | None, str] | None:
-    """Chunk ``cid`` as a passage: the section ``read`` opens on it, and its window around the match."""
+def passage(store: SearchStore, cid: int, patterns: Sequence[str], *, width: int = _SNIPPET) -> tuple[str | None, str] | None:
+    """Chunk ``cid`` as a passage: the section ``read`` opens on it, and its ``width``-char
+    window around the match. The headings the chunk opens with are left out: the section
+    names them, and the first is mostly the row's own title again."""
     row = store.chunk(cid)
-    return None if row is None else (row["section"], _snippet(row["body"], patterns))
+    if row is None:
+        return None
+    body = str(row["body"])
+    text = _LEADING_HEADINGS.sub("", body)
+    return row["section"], _snippet(text if text.strip() else body, patterns, width)
 
 
 def wants_vector(store: SearchStore, query: str, mode: SearchMode) -> bool:

@@ -12,10 +12,12 @@ reranker is the suite's stub (``tests/conftest.py``) unless a test sets its own.
 from __future__ import annotations
 
 import asyncio
+import threading
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from a2kay.services.retrieval import NEIGHBOUR_ROWS, PASSAGE_CHARS
 from a2kay.services.search import rerank
 from tests._vault import init_and_build
 
@@ -104,7 +106,34 @@ def test_a_row_shows_passages_with_the_section_read_opens_and_its_linked_entitie
     assert row.passages[0].section == "pool-sizing"
     assert "twenty" in run(c.entity_router.read(ref=row.ref, section=row.passages[0].section)).body
     assert row.related
-    assert (row.related[0].ref, row.related[0].type, row.related[0].edge) == ("project/1", "project", "contained_in")
+    assert (row.related[0].ref, row.related[0].type, row.related[0].edge, row.related[0].dir) == (
+        "project/1",
+        "project",
+        "contained_in",
+        "out",
+    )
+
+
+def test_a_neighbour_says_which_way_its_edge_points(c: Components) -> None:
+    run(c.entity_router.create(type_="project", id_="1", title="Checkout pool", body="The connection pool project."))
+    run(c.entity_router.create(type_="decision", title="Twenty connections", parent="project/1", body="The connection pool holds twenty."))
+    rows = {row.ref: row for row in run(c.graph_router.query(text="connection pool")).items}
+    project = rows["project/1"]
+    assert project.related
+    assert [(n.type, n.edge, n.dir) for n in project.related] == [("decision", "contained_in", "in")]
+
+
+def test_a_second_passage_only_from_another_section_and_no_passage_runs_long(c: Components) -> None:
+    filler = " ".join(["The connection pool holds twenty and the pool grows on demand."] * 30)
+    run(c.entity_router.create(type_="capture", id_="1", title="Pools", body=f"## Sizing\n\n{filler}\n"))
+    two = f"## Sizing\n\nThe connection pool holds twenty.\n\n## Growth\n\n{filler}\n"
+    run(c.entity_router.create(type_="capture", id_="2", title="Pool growth", body=two))
+    rows = {row.ref: row for row in run(c.graph_router.query(text="connection pool")).items}
+    one_section = rows["capture/1"].passages or []
+    assert [p.section for p in one_section] == ["sizing"]  # several chunks, one section: one passage
+    sections = [p.section for p in rows["capture/2"].passages or []]
+    assert len(sections) == len(set(sections))
+    assert all(len(p.text) <= PASSAGE_CHARS for row in rows.values() for p in row.passages or [])
 
 
 def test_a_one_word_lookup_that_matches_is_not_padded(c: Components) -> None:
@@ -112,3 +141,45 @@ def test_a_one_word_lookup_that_matches_is_not_padded(c: Components) -> None:
     run(c.entity_router.create(type_="capture", id_="2", title="Unrelated", body="A call about the garden."))
     page = run(c.graph_router.query(text="Fabrikam"))
     assert _rows(page) == [("capture/1", "text")]
+
+
+def test_another_verb_completes_while_the_reranker_runs(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
+    started, release = threading.Event(), threading.Event()
+
+    def slow(_question: str, passages: Sequence[str], _model: str = rerank.DEFAULT) -> list[float]:
+        started.set()
+        assert release.wait(timeout=30), "the reranker was never released: it ran on the event loop"
+        return [0.5] * len(passages)
+
+    monkeypatch.setattr(rerank, "score", slow)
+    run(c.entity_router.create(type_="capture", id_="1", title="Pool sizing", body="The connection pool holds twenty."))
+    run(c.entity_router.create(type_="capture", id_="2", title="Swimming pool rota", body="Who cleans the pool on Fridays."))
+
+    async def _both() -> tuple[Any, Any]:
+        find = asyncio.create_task(c.graph_router.query(text="connection pool"))
+        assert await asyncio.to_thread(started.wait, 30)
+        other = await c.entity_router.read(ref="capture/2")  # the loop is free while the model runs
+        release.set()
+        return other, await find
+
+    other, page = run(_both())
+    assert other.title == "Swimming pool rota"
+    assert ("capture/2", "related") in _rows(page)
+
+
+def test_a_passage_leaves_out_the_heading_its_section_already_names(c: Components) -> None:
+    run(c.entity_router.create(type_="capture", id_="1", title="Pool sizing", body="# Pool sizing\n\nThe connection pool holds twenty."))
+    row = run(c.graph_router.query(text="connection pool")).items[0]
+    assert row.passages
+    assert row.passages[0].text == "The connection pool holds twenty."
+
+
+def test_only_the_first_rows_name_their_linked_entities(c: Components) -> None:
+    run(c.entity_router.create(type_="person", id_="1", title="Robin Vale"))
+    for i in range(1, NEIGHBOUR_ROWS + 3):
+        body = "The connection pool, said [[person/1|Robin]]."
+        run(c.entity_router.create(type_="capture", id_=str(i), title=f"Pool note {i}", body=body))
+    rows = run(c.graph_router.query(text="connection pool", type_="capture")).items
+    assert len(rows) == NEIGHBOUR_ROWS + 2
+    assert all(row.related for row in rows[:NEIGHBOUR_ROWS])
+    assert not any(row.related for row in rows[NEIGHBOUR_ROWS:])

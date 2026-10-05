@@ -244,6 +244,12 @@ def routes(ontology: OntologyStore, kinds_by_count: Sequence[str]) -> list[Route
     if latest is not None:
         out.append(Route(ask=f"The latest {latest}", call=f'find(type="{latest}", order="-when", limit=1)'))
     out.append(Route(ask="Open an old code or a name (R189, a title)", call='find(text="R189")'))
+    out.append(
+        Route(
+            ask="A question in your words, and other wordings of it; rows show passages (read(ref, section) opens one) and links",
+            call='find(text=["what did we decide about caching", "cache TTL decision"])',
+        )
+    )
     top = next(iter(kinds_by_count), None) or next(iter(sorted(schemas)), None)
     if top is not None:
         out.append(Route(ask=f"What fields does a {top} have?", call=f'intro(kind="{top}")'))

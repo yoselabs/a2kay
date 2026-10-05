@@ -61,3 +61,10 @@ def test_a_route_is_parsed_as_written() -> None:
     call = parse_call('find(type="capture", where={"status": "@open"}, order="when")')
     assert call == Call(tool="find", args={"type": "capture", "where": {"status": "@open"}, "order": "when"})
     assert json.dumps(parse_call('intro(sections=["user"])').args) == '{"sections": ["user"]}'
+
+
+def test_a_route_asks_in_several_phrasings_and_names_what_a_row_carries(cold: ColdServer) -> None:
+    fuzzy = [r for r in _routes(cold) if isinstance(parse_call(r["call"]).args.get("text"), list)]
+    assert fuzzy, "no route shows `text` as a list of phrasings"
+    assert "passages" in fuzzy[0]["ask"]
+    assert "read(ref, section)" in fuzzy[0]["ask"]
