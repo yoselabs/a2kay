@@ -30,11 +30,17 @@ latency for quality is accepted (reranker on by default).
 - **A cross-encoder reranker** (`BAAI/bge-reranker-v2-m3`, Apache-2.0, EN + RU) reorders the top
   30 related entities by their best two chunks, on by default. Local, non-generative, offline, as
   the embedder is (ADR 0042 §5 unchanged).
-- **A multilingual embedder.** `BAAI/bge-m3` (MIT, 1024-d, CLS pooling) replaces
-  `bge-small-en-v1.5`. The index rebuilds once (the built marker names the model).
-- **Rows carry passages and neighbours.** A row of a text query carries `passages` (at most two:
-  `{section, text}`, `section` being the id `read(ref, section)` opens) in place of `snippet`, and
-  `related` (at most three linked entities: `{ref, title, type, edge}`).
+- **A multilingual embedder.** `bge-m3` (MIT, 1024-d, CLS pooling) as GGUF Q8_0 on llama.cpp
+  (Metal) replaces `bge-small-en-v1.5`; each chunk is embedded under its context header. The
+  index rebuilds once (the built marker names the model).
+- **Entities first, and vectors that outlive the index.** The warm service embeds entities, then
+  calls, then artifacts; an embedding cache beside the index keeps every vector by (model, text),
+  so a rebuild re-embeds nothing it embedded before.
+- **The reranker runs off the event loop.**
+- **Rows carry passages and neighbours.** A row of a text query carries `passages` (at most two,
+  from different sections: `{section, text}`, `section` being the id `read(ref, section)` opens)
+  in place of `snippet`, and, on the first ten rows, `related` (at most three linked entities:
+  `{ref, title, type, edge, dir}`).
 - **Chunks know where they sit.** Each chunk records its section id, heading path, its entity's
   title and parent (`SCHEMA_VERSION` 3) — what a passage names and what a context header reads.
 
@@ -53,20 +59,23 @@ None.
 
 ## Impact
 
-- Code: `services/search/{fuzzy,rerank,chunk,index,query,embed}.py`, new `services/graph_leg.py`,
+- Code: `services/search/{fuzzy,rerank,chunk,index,query,embed}.py`, new `services/search/{gguf,embed_cache}.py`
+  (copies of the shelf's `anyembed` v0.2.0 until it is tagged), new `services/graph_leg.py`,
   `services/retrieval.py`, `routers/graph.py` (`find`), `wire/models.py` (`Passage`, `Neighbour`),
   `services/search_warm.py`, `scripts/prefetch_assets.py`.
-- Models: `BAAI/bge-m3` (~2.2 GB on disk, ~1.1 GB resident at fp16) and `BAAI/bge-reranker-v2-m3`
-  (~2.2 GB on disk, ~1.1 GB resident at fp16) replace `bge-small-en-v1.5` (130 MB). Both run on
-  torch, already a dependency through `anyembed`; no new package.
-- Latency (eval, warm, M3 Max): a `find(text=…)` takes 0.71 s p50 / 0.98 s p95 as shipped
-  (bge-m3 on CPU through `anyembed`, reranker on MPS) against 18 / 21 ms on main; exact-only texts
-  are unchanged (~2 ms, no model). With the embedder on MPS too: 0.50 / 0.74 s. On a CPU-only host
-  the reranker is several seconds.
-- Shelf: `anyembed` gains a `device` (MPS/CUDA when present) — on CPU `bge-m3` indexes a 40k-chunk
-  vault in hours, not minutes; the reranker seam is shaped to be promoted as `anyrerank`.
+- Models: `ggml-org/bge-m3-Q8_0-GGUF` (~0.6 GB on disk, ~1.2 GB resident) and
+  `BAAI/bge-reranker-v2-m3` (~2.2 GB on disk, ~1.1 GB resident at fp16 on MPS) replace
+  `bge-small-en-v1.5` (130 MB). New dependency: `llama-cpp-python` 0.3.36 (pinned; builds
+  llama.cpp from source).
+- Latency (eval, warm, M3 Max, load 6-12): a `find(text=…)` takes 0.45-0.55 s p50 / 0.58-0.76 s
+  p95 against 18 / 21 ms on main; exact-only texts are unchanged (~2 ms, no model). On a
+  CPU-only host the reranker is several seconds.
+- Shelf: `anyembed` v0.2.0 gains `LlamaCppEmbedder` (the `[llamacpp]` extra) and
+  `EmbeddingCache` (branch `work/anyembed-llamacpp`, to be tagged); the reranker seam is shaped to
+  be promoted as `anyrerank`.
 - Wire: the tool list grows by the `text` list schema; a text-query page grows by the passages
   and neighbours (measured in design.md).
-- Data: every instance rebuilds and re-embeds its search index once.
+- Data: every instance rebuilds and re-embeds its search index once; `embed-cache.sqlite` is new
+  derived data beside it.
 - Not in scope: Russian stemming, the corrective widening pass and `coverage` label, learned
   sparse retrieval, recency ("latest X"), a date-aware ranker.

@@ -9,11 +9,14 @@ for the CLI (`a2kay search search`) and the job spoke only, never on MCP.
 With `text`, `find` SHALL return a page of **entities**, at most one row per entity, and a
 `total`. Each row SHALL carry `ref` (`type/id`), `type`, `id`, `title`, `match`, for a `text`
 match `hits`, and, for a `text` or `related` row, `passages` — at most two of the entity's best
-chunks, each `{section, text}`: `section` the id `read(ref, section)` opens on that chunk (a
-heading slug deduped as `read` dedupes it, or `lines:A-B` outside any heading; absent for a
-frontmatter statement), `text` the window around the first matched term — and every row
-`related`: at most three entities linked to it, each `{ref, title, type, edge}`, those also in
-the page first, then declared links and containment, then body mentions; and nothing that names storage or a fused rank: no `file`, `line`, `path`, `node_uri`
+chunks, the second only when it opens another section, each `{section, text}`: `section` the
+id `read(ref, section)` opens on that chunk (a heading slug deduped as `read` dedupes it, or
+`lines:A-B` outside any heading; absent for a frontmatter statement), `text` at most 160
+characters around the first matched term, leaving out the headings the chunk opens with — and,
+on the first ten rows of a page, `related`: at most three entities linked to the row, each
+`{ref, title, type, edge, dir}` (`dir` `out` when the row's edge points at it, `in` when its
+edge points at the row), those also in the page first, then declared links and containment,
+then body mentions; and nothing that names storage or a fused rank: no `file`, `line`, `path`, `node_uri`
 or `score`. `find` has no `mode`. Chunks are ranked individually and then grouped by owning
 entity; a chunk owned by a derived statement node SHALL count for the statement's subject
 entity; content with no owning entity SHALL NOT be returned. `type` (one kind or a list) and
@@ -157,13 +160,73 @@ index is cold and must be built first. The evidence-matching job uses it.
 - **GIVEN** a decision inside project `Checkout` whose section "Pool sizing" says "the connection pool holds twenty"
 - **WHEN** `find(text="connection pool")` is called
 - **THEN** its row's first passage has `section` `pool-sizing`, which `read(ref, section="pool-sizing")` opens
-- **AND** its `related` names the project with `edge` `contained_in`
+- **AND** its `related` names the project with `edge` `contained_in` and `dir` `out`
+- **AND** the project's own row names the decision with `edge` `contained_in` and `dir` `in`
+
+#### Scenario: A page stays lean
+
+- **GIVEN** an entity whose matching chunks all sit in one section that opens with a heading
+- **WHEN** `find(text=…)` returns it
+- **THEN** its row has one passage, without that heading, of at most 160 characters
+- **AND** rows past the tenth carry no `related`
 
 #### Scenario: A word query before any embedding keeps its tiers
 
 - **GIVEN** a built search index with no chunk embedded yet
 - **WHEN** `find(text="Fabrikam")` is called
 - **THEN** the entity that says "Fabrikam" is a `text` row and the embedding model is not loaded
+
+### Requirement: the embedding backend lives in the substrate-neutral anyembed package
+
+The local embedding mechanism SHALL be the shape of the `anyembed` package (an `Embedder` interface,
+a `LocalEmbedder` transformers backend and a `LlamaCppEmbedder` GGUF backend on `llama.cpp`), which
+SHALL NOT depend on a2kay, a2kit, or a2effect. a2kay SHALL embed with `bge-m3` as the GGUF Q8_0 file
+(`ggml-org/bge-m3-Q8_0-GGUF`) on `llama.cpp`, GPU-offloaded where the build has one (Metal), with CLS
+pooling and L2 normalization for documents and queries alike and no query instruction; its model id
+names the quantization (`ggml-org/bge-m3-q8_0`). Until the shelf tags `anyembed` v0.2.0, a2kay SHALL
+hold a verbatim copy of `LlamaCppEmbedder` and `EmbeddingCache` and SHALL drop it for the tagged
+package. a2kay SHALL consume it through a seam that owns the model *choice* (`MODEL_NAME`/`EMBED_DIM`)
+and translates `AnyEmbedError` into a2kay's `SearchAssetMissingError` (fail loud on a missing baked
+model, never a request-path download). A loaded model SHALL be freed before interpreter teardown, so
+a process that embedded exits cleanly.
+
+#### Scenario: the package carries no host coupling and owns the heavy deps
+
+- **WHEN** the `anyembed` package source (or a2kay's copy of it) is inspected
+- **THEN** it imports no `a2kay`, `a2kit`, or `a2effect` module
+- **AND** each backend's dependencies (`torch`/`transformers`/`numpy`; `llama-cpp-python` in the `[llamacpp]` extra) are declared by the package; a2kay declares `llama-cpp-python` itself only while it holds the copy
+
+#### Scenario: a2kay translates a missing model at the seam
+
+- **WHEN** the baked embedding model cannot be loaded offline
+- **THEN** the embedder raises `AnyEmbedError`
+- **AND** a2kay's `embed_documents`/`embed_query` surface it as `SearchAssetMissingError`
+
+#### Scenario: documents and queries share one encoding
+
+- **WHEN** the same text is embedded as a document and as a query
+- **THEN** the two vectors are the same unit vector
+
+### Requirement: The search index warms in the background under serve
+
+Under `serve`, the system SHALL run a search-warm service that builds a cold search index and then embeds every chunk that has no embedding, continuing for the process lifetime so chunks written later are embedded too. It SHALL embed entities first, then calls, then artifacts, then markdown no kind places, so the `related` tier serves the entities while documents are still being embedded. Each chunk SHALL be embedded under its context header (kind · title · parent title · heading path). The service MUST NOT delay the MCP handshake: the serve lifespan SHALL NOT wait for it before accepting calls. It SHALL embed in small batches without holding the write guard while the model loads or vectors are computed, so writes interleave. On shutdown it SHALL finish any in-flight thread before the search store is closed.
+
+#### Scenario: Serve is ready before the index is
+
+- **WHEN** the serve lifespan starts on a vault with a cold search index
+- **THEN** the lifespan yields before the index build has finished
+
+#### Scenario: The warm service leaves a built, embedded index
+
+- **GIVEN** the warm service has run on a cold vault
+- **WHEN** it reaches an idle pass
+- **THEN** the built marker is set, no chunk lacks an embedding, and the next `search` builds nothing
+
+#### Scenario: Entities are embedded before documents
+
+- **GIVEN** a built index holding chunks of a note, a call, an artifact and markdown no kind places, none embedded
+- **WHEN** the pending chunks are listed
+- **THEN** the note's come first, then the call's, then the artifact's, then the markdown's
 
 ## ADDED Requirements
 
@@ -174,14 +237,22 @@ that reads the first phrasing with up to two best chunks of each of the top 30 f
 each chunk under its context header (kind · title · parent title · heading path); an entity's
 score is its best chunk's, and its passages are shown in the reranker's order. Entities past the
 top 30 SHALL follow in fused order. The reranker SHALL load offline, lazily, and only for a text
-that has a `related` tier; a missing model SHALL fail loud as `SearchAssetMissingError` naming the
-`rerank_model` asset. A text made only of exact terms SHALL NOT load it.
+that has a `related` tier, on the GPU when there is one (MPS), else the CPU; a missing model SHALL
+fail loud as `SearchAssetMissingError` naming the `rerank_model` asset. A text made only of exact
+terms SHALL NOT load it. The model call SHALL run off the event loop, one call at a time, so other
+verbs are served while it runs; the candidates are read before it.
 
 #### Scenario: The reranker decides the related order
 
 - **GIVEN** two notes that both say "stripes", one about a zebra
 - **WHEN** `find(text="animal stripes")` is called with a reranker that prefers the zebra
 - **THEN** the zebra note is the first `related` row
+
+#### Scenario: Another verb completes while the reranker runs
+
+- **GIVEN** a `find(text=…)` whose reranker call is in progress
+- **WHEN** a cheap read verb is called concurrently
+- **THEN** it completes before the `find` does
 
 #### Scenario: An identifier never loads the reranker
 
@@ -209,3 +280,25 @@ has no graph leg.
 
 - **WHEN** `find(text="what did we decide about caching")` is called
 - **THEN** the graph leg is empty
+
+### Requirement: Embeddings outlive the index
+
+The system SHALL keep every computed vector in an embedding cache — its own SQLite file
+(`embed-cache.sqlite`) beside `search.sqlite`, never dropped or rebuilt with the index — keyed by the
+model id and the hash of the exact text embedded (context header included). Embedding a chunk SHALL
+read its vector from the cache when one is there and compute (and store) it otherwise. The cache SHALL
+be bounded: past a row cap the least recently used rows are evicted, and once the first full
+embedding pass after a build drains, the rows that pass did not use are pruned. A damaged or
+unreadable cache file is derived data and SHALL be set aside like the index.
+
+#### Scenario: A rebuilt index embeds nothing it embedded before
+
+- **GIVEN** a built and embedded index
+- **WHEN** the index is rebuilt (or a fresh `search.sqlite` is built beside the same cache) and embedded again
+- **THEN** no vector is computed and every chunk has the vector it had
+
+#### Scenario: A full pass prunes what the vault no longer has
+
+- **GIVEN** a built and embedded index
+- **WHEN** a file is deleted and the index is rebuilt and embedded
+- **THEN** the cache no longer holds that file's vectors, and holds every other

@@ -60,9 +60,21 @@ Per English category, main → kept stack (E4): exact_id 0.874 → 0.890, exact_
 decoy 0.905 → 0.986. Russian: crosslingual 0.144 → 0.937, name_script 0.674 → 0.946, keyword
 0.979 → 1.000, exact_phrase 1.000 → 1.000, recency 0.741 → 0.995.
 
-As shipped (bge-m3 through `anyembed` on CPU, reranker on MPS, passages and neighbours on the
-rows) the full eval reproduces E4 exactly — EN 0.854, overall 0.869, RU 0.960 — at 714 / 978 ms
-p50 / p95; with the eval's phrasings, EN 0.858. The ladder rows embed on MPS, hence lower latency.
+As first wired on the spike (bge-m3 through `anyembed` on CPU, reranker on MPS) the full eval
+reproduced E4 exactly — EN 0.854, overall 0.869, RU 0.960 — at 714 / 978 ms p50 / p95.
+
+As shipped (Alex, 2026-10-05: on by default, quality first): bge-m3 as GGUF Q8_0 on llama.cpp
+Metal, the context header on (D6), reranker on MPS off the event loop:
+
+| run | EN | EN mono | overall | RU | p50 / p95 ms |
+|---|---:|---:|---:|---:|---:|
+| GGUF, header off | 0.854 | 0.840 | 0.869 | 0.960 | 404 / 567 |
+| **GGUF, header on (shipped)** | **0.867** | **0.854** | **0.880** | **0.960** | 447-554 / 582-762 |
+| shipped + the eval's phrasings | 0.870 | 0.857 | 0.883 | 0.960 | 574 / 772 |
+
+Latency runs had the 1-minute load average at 6-12 (other processes on the machine); quality
+numbers are deterministic. The GGUF embedder reproduces the PyTorch E4 numbers exactly with the
+header off (`docs/research/embedder-speed-quality.md`).
 
 What the rerank does to candidates: with the reranker off, bge-m3 reaches English Recall@20 0.859
 (bge-small 0.716) and nDCG@10 0.672; the reranker turns the same candidates into 0.854. The
@@ -103,15 +115,25 @@ multihop by 5 more points and cost recency 1.7 (gate). Known limit: stakeholder 
 survive into edges (`stakeholders` become `mention`s), so a reviewer's projects are reached like
 an owner's — m01 keeps two decoys in its top five.
 
-**D5. Embedder `bge-m3`.** The only candidate that passed the gate: +12.6 EN, +3.2 EN mono,
-Russian +44.5. MIT; CLS pooling, so `anyembed.LocalEmbedder` runs it unchanged (1024-d, no query
-instruction). granite-r2 scored a little higher overall but lost keyword and paraphrase; Qwen3
-lost paraphrase and needs last-token pooling `anyembed` lacks.
+**D5. Embedder `bge-m3`, as GGUF Q8_0 on llama.cpp.** The only candidate that passed the gate:
++12.6 EN, +3.2 EN mono, Russian +44.5. MIT; CLS pooling, 1024-d, no query instruction.
+granite-r2 scored a little higher overall but lost keyword and paraphrase; Qwen3 lost paraphrase.
+It ships as `ggml-org/bge-m3-Q8_0-GGUF` on `llama-cpp-python` 0.3.36 (Metal): cosine >= 0.9996
+per vector against the transformers model, the same eval numbers, ~1.2 GB resident against ~5 GB,
+seconds to load, ~8 ms per query embedding (`docs/research/embedder-speed-quality.md`). One
+encoding for both sides: CLS pooling, L2-normalized, truncation at 512 tokens keeping the special
+tokens, one sequence per decode (`n_ctx = n_batch = 512`; bigger batches ran slower on Metal).
+The model id names the quantization (`ggml-org/bge-m3-q8_0`), so the built marker and the
+embedding cache never mix Q8 vectors with fp32 ones. The backend is promoted to the shelf as
+`anyembed.LlamaCppEmbedder` (v0.2.0, the `[llamacpp]` extra); a2kay holds a verbatim copy
+(`services/search/gguf.py`) until that tag exists. llama.cpp's Metal teardown aborts the process
+when a model is freed during interpreter teardown, so a loaded model is closed `atexit`.
 
-**D6. Context header in the embedding stays off (open).** Computed and stored per chunk
-(`title`, `parent`, `heading`, `section` columns) and read by the reranker; embedding it is one
-flag (`SETTINGS.ctx_prefix`). On bge-m3 it gave +1.4 EN, recency +12.8, fuzzy_decision +2.8, no
-category down — under the +2 bar. Free at query time; costs one re-embed. Alex's call.
+**D6. Each chunk is embedded under its context header (Alex, 2026-10-05).** kind · title ·
+parent title · heading path, the header the reranker reads. Re-measured on the shipped GGUF
+embedder: EN 0.854 -> 0.867, EN mono 0.840 -> 0.854, overall 0.869 -> 0.880, RU held; recency
++12.5, fuzzy_decision +2.8, no category down by more than 0.2. Under the ladder's +2 bar, kept
+on Alex's call: free at query time.
 
 **D7. Rows carry `passages` and `related`; `snippet` goes.** A text-query row carries up to two
 passages `{section, text}` (the best chunks: the text tier's by BM25, the related tier's in
@@ -119,37 +141,74 @@ reranker order; a section id is the one `read(ref, section)` opens — a heading
 `read` dedupes it, or `lines:A-B` outside any heading; none for a frontmatter statement) and up
 to three linked entities `{ref, title, type, edge}` — those also in the results first, then
 declared links and containment, then body mentions. `snippet` was the first passage's text and
-is dropped from `find` rows (the spoke `search` keeps it). The `dir` of an edge is not shown
-(Alex's shape): `contained_in` reads both ways.
+is dropped from `find` rows (the spoke `search` keeps it). Each neighbour carries `dir`
+(Alex, 2026-10-05): `out` when the row's edge points at it, `in` when its edge points at the
+row — without it `contained_in` read both ways. The page is trimmed (wire bytes below): a second
+passage only when it opens another section, passage text at most 160 characters without the
+headings the chunk opens with (the section names them; the first is mostly the title again),
+neighbours only on the first ten rows.
 
-**D8. Where the work runs.** The reranker runs inside `Retrieval.page`, on the event loop, as
-the BM25 and cosine legs already do (sub-millisecond each). At ~0.3-1.8 s per call that blocks
-other verbs. Not solved in the spike — see Risks.
+**D8. Where the work runs.** The candidates (BM25, cosine, graph legs, the reranker's passages)
+are read on the event loop, as before; only the cross-encoder call leaves it, in a joined worker
+thread (`fuzzy.rerank`, `Retrieval.page` is async). One call at a time on the one model. The
+query embedding already ran in a thread; it shares the llama.cpp context with the indexer, so a
+query waits behind at most one batch (`EMBED_BATCH` 16, down from 64).
+
+**D9. Entities are embedded first.** The warm service embeds in the order entities (every kind
+but these), calls, artifacts, markdown no kind places — an expression index on the pending rows
+(`SCHEMA_VERSION` 4), so the next batch is a range read, not a sort. Keyword search works
+throughout; the `related` tier's dense leg serves whatever is embedded.
+
+**D10. An embedding cache outside the index.** `embed-cache.sqlite` beside `search.sqlite`, keyed
+by (model id, sha256 of the exact text embedded, header included); a rebuild after damage, a
+schema bump or a tokenizer change reads the vectors back instead of re-embedding the vault. LRU
+past 500k rows; the first full pass after a build prunes the rows it did not use. Promoted with
+the embedder as `anyembed.EmbeddingCache`.
 
 ## Wire bytes (E6)
 
 Measured as an agent receives them (in-memory `fastmcp.Client`, compact JSON, as
 `tests/contracts/test_mcp_tool_list.py` does):
 
-- Tool list: 7,935 B → 7,978 B (+43 B, the `text` list schema); budget 12,288 B.
-- A text-query `find` page (limit 20) over the 108 eval queries: mean 5,133 B → 8,316 B (+62 %),
-  median 5,788 → 9,452 B, max 8,483 → 13,584 B. The growth is the second passage and the three
-  neighbours per row. Trimming candidates: one passage for related rows past the tenth, no
-  passage that only repeats the title heading.
+- Tool list: 7,935 B → 7,978 B (+43 B, the `text` list schema) → 8,294 B shipped (the description
+  names the list form, passages and related entities); budget 12,288 B.
+- A text-query `find` page (limit 20) over the 108 eval queries: main 5,133 B mean; spike
+  8,851 B mean / 10,922 median / 14,025 max (with `dir`, before trimming); shipped 7,415 /
+  9,008 / 10,980 B (+44 % over main). Of the trimmed page, passages are ~38 % and neighbours
+  ~28 %; past the tenth row neighbours are gone.
+
+## Scale run (6,000 fictional entities)
+
+The serve warm service over the scale fixture vault (6,002 files, 39 MB of generated text, 21,207
+chunks, all of them entities — the fixture has no calls or artifacts), M3 Max, load 5-13:
+
+- Lexical build 6.1 s; keyword search works from there on.
+- First chunk embedded 46 s after the warm service started (the GGUF load, beside the first
+  `find` loading the reranker); every chunk embedded at 606 s — 35 chunks/s.
+- A rebuild of the index reads all 21,207 vectors from the cache: 8.9 s instead of 606 s. The
+  cache file is 100 MB, the index 117 MB.
+- RSS: 1.4-1.5 GB while embedding and after (GGUF + reranker loaded); peak 5.4 GB, at the
+  reranker's load (its fp32 weights are read before the fp16 copy moves to MPS).
+- `find(text=…)` while the vault is being embedded: 3.0-3.6 s (the reranker shares the GPU with
+  llama.cpp, and the query embedding waits behind a batch); the first call, loading the
+  reranker, 45 s. After: 1.4-2.0 s, of which the reranker is 1.7 s — 60 passages of the
+  fixture's dense 1,100-char chunks at up to 512 tokens each, against ~0.45 s on the eval's
+  short notes. The fixture's word salad is a pessimistic case; a shorter reranker input is the
+  lever if real vaults show the same.
 
 ## Risks / Trade-offs
 
-- [Event-loop blocking] → run the text branch of `page` in a worker thread (`to_thread_joined`;
-  the search and graph connections are `check_same_thread=False`), or split candidate gathering
-  from the rerank so only the model call leaves the loop. Must land before `serve` uses it.
-- [CPU-only hosts] → bge-m3 on CPU embeds ~17 chunks/s (a 40k-chunk vault ≈ 40 min in the warm
-  service) and 67 ms per query; the reranker on CPU is seconds per call. `anyembed` should gain a
-  `device` (MPS/CUDA when present); `SETTINGS.rerank = None` is the escape hatch.
-- [RAM] → bge-m3 ~2.2 GB fp32 on CPU (~1.1 GB fp16), the reranker ~1.1 GB fp16 on MPS; against
-  ~130 MB for bge-small. Disk: ~2.2 GB each in the image.
-- [Tests load bge-m3] → the `model`-marked tests embed with the real model; the suite's first
-  model load grows from ~1 s to ~20 s. The reranker never loads in the suite (`tests/conftest.py`
-  stubs `rerank.score`).
+- [CPU-only hosts] → llama.cpp runs bge-m3 on CPU too (the image builds it); the reranker on CPU
+  is seconds per call. `SETTINGS.rerank = None` is the escape hatch.
+- [Indexing time] → ~25 chunks/s on Metal (about 50 min for an 85M-char vault); the cache makes
+  it once per vault, not once per rebuild. See the scale run below.
+- [Query waits behind a batch] → the query embedding and the indexer share one llama.cpp
+  context; a query waits at most one 16-chunk batch (~0.6 s) while the vault is being embedded.
+- [RAM] → bge-m3 GGUF ~1.2 GB resident (weights mmapped), the reranker ~1.1 GB fp16 on MPS.
+- [llama.cpp builds from source] → `llama-cpp-python` has no macOS/Linux wheel on PyPI for this
+  build; install compiles llama.cpp (~1 min; uv caches it); the image installs a compiler.
+- [Tests load bge-m3] → the `model`-marked tests embed with the real GGUF model (a few seconds).
+  The reranker never loads in the suite (`tests/conftest.py` stubs `rerank.score`).
 - [Eval is small] → 93 English queries; one query moves a category of eight by ~1.2 points.
   The gate is coarse; the large steps (E2, E3, E4) are far beyond noise, the small ones are not.
 - [Graph leg false positives] → a capitalised common word that opens a title seeds the walk; the
@@ -157,11 +216,14 @@ Measured as an agent receives them (in-memory `fastmcp.Client`, compact JSON, as
 
 ## Migration Plan
 
-`SCHEMA_VERSION` 3 and the model in the built marker: every index is cold once and rebuilds and
-re-embeds in the warm service. `scripts/prefetch_assets.py` bakes bge-m3 and the reranker.
+`SCHEMA_VERSION` 4 and the model in the built marker: every index is cold once and rebuilds and
+re-embeds in the warm service, entities first; from then on a rebuild reads the embedding cache.
+`scripts/prefetch_assets.py` bakes the bge-m3 GGUF and the reranker; `scripts/offline_smoke.py`
+loads both offline.
 
 ## Open Questions
 
-- D6: embed the context header (+1.4 EN, recency +12.8)?
-- D7: show `dir` on `related` entries (`contained_in` is ambiguous without it)?
-- Promote the reranker seam to the shelf as `anyrerank` now, or on a second consumer?
+- Tag the shelf's `anyembed` v0.2.0 (`work/anyembed-llamacpp`), then swap a2kay's copies
+  (`services/search/gguf.py`, `embed_cache.py`) for the package.
+- Promote the reranker seam to the shelf as `anyrerank`.
+- Chunk boundaries on `sections.outline` (task 2.3) and the image build (task 5.4) are deferred.
