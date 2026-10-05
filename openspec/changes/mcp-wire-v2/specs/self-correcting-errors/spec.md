@@ -14,6 +14,12 @@ When a verb rejects an input because it names something outside a known set, the
 - **WHEN** `find` is called with a `where` key outside the allowed set
 - **THEN** it fails with `code == "invalid_filter"` and a finding with `check` `undeclared_field` whose `allowed` lists the permitted fields
 
+#### Scenario: an unknown order or section is told by its code
+
+- **WHEN** `find` is called with `order="-priority"`, or `read` with a `section` the body lacks
+- **THEN** the first fails with `code == "bad_order"` and `details.allowed` including `when`
+- **AND** the second fails with `code == "unknown_section"` and `details.allowed` listing section ids
+
 #### Scenario: unknown download format lists the allowed formats
 
 - **WHEN** `attachment` is called with a `format` other than `bytes` or `link`

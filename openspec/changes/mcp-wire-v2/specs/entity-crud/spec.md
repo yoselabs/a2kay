@@ -104,7 +104,7 @@ post-write version.
 - **WHEN** `update(ref="project/136", version=…, fields={"owner": "Sam Okoro"}, unset=["owner"])` is called
 - **THEN** it fails with `invalid_argument` and nothing is written
 
-#### Scenario: Update of an unparseable entity leaves it alone
+#### Scenario: Update of an unparseable entity leaves the file alone
 
 - **GIVEN** the stored document of `project/136` holds frontmatter that is not a mapping
 - **WHEN** `update(ref="project/136", version=…, fields={"status": "closed"})` is called

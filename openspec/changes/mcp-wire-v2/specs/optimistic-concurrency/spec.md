@@ -54,6 +54,12 @@ comparison. No conflict file is written.
 - **AND** `details.current` carries the current fields, body and `meta.version`
 - **AND** no conflict file is created and the stored entity is unchanged
 
+#### Scenario: Retrying with the current version succeeds
+
+- **GIVEN** the conflict above
+- **WHEN** the agent re-applies its change and updates with `version` set to `details.current.version`
+- **THEN** the write succeeds
+
 #### Scenario: An update without a version is refused
 
 - **WHEN** `update` is called without `version`
