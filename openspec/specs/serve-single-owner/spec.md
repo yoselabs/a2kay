@@ -97,9 +97,9 @@ granularity SHALL NOT degrade to a single ambient principal when N clients share
 
 When another process holds the owner lock, a CLI verb marked read or list SHALL run against the
 owner's last committed state instead of refusing: the CLI opens the graph read-only, does not
-run the start-up index pass, and touches no derived file the owner manages. A CLI verb that is
-not marked read or list SHALL refuse with `OwnerConflictError`, as before. `admin sync` keeps
-asking the running server to sync.
+run the start-up index pass, touches no derived file the owner manages, and appends no audit
+line (audit-log: only the owner appends). A CLI verb that is not marked read or list SHALL
+refuse with `OwnerConflictError`, as before. `admin sync` keeps asking the running server to sync.
 
 #### Scenario: Doctor reads the graph while a server runs
 

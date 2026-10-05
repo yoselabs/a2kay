@@ -1,7 +1,7 @@
 # store-lifecycle Specification
 
 ## Purpose
-One SQLite open helper for every sidecar store (graph, search, audit, run history), so they open, transact and recognise damage the same way. Opening a store creates its parent directory, and every store supports an in-memory target, which is what makes the services testable without a filesystem.
+One SQLite open helper for every sidecar store (graph, search, run history), so they open, transact and recognise damage the same way; and one start-time sweep of the files no store can read any more. Opening a store creates its parent directory, and every store supports an in-memory target, which is what makes the services testable without a filesystem.
 
 ## Requirements
 
@@ -30,13 +30,14 @@ and SHALL NOT touch the filesystem, so tests and ephemeral uses never create fil
 
 ### Requirement: the open helper is the single connection factory for sidecar stores
 
-Every sidecar store (graph, search, audit, run history) SHALL acquire its SQLite connections
+Every SQLite sidecar store (graph, search, run history) SHALL acquire its SQLite connections
 through one shared open helper rather than hand-rolling target normalization, parent-directory
 creation, pragmas and `sqlite3.connect`. The helper SHALL open in autocommit mode with explicit
 transactions, in WAL mode with `synchronous=NORMAL`, with a busy timeout, and SHALL load any
 extension the store names, failing with an error that names the extension. Each store retains
 its own schema and query surface; only connection acquisition and the shared failure tests
-(corruption, integrity, set-aside) are common. No sidecar store opens DuckDB.
+(corruption, integrity, set-aside) are common. No store opens DuckDB, and no module imports it.
+The audit log is a file, not a SQLite store (audit-log).
 
 #### Scenario: a store opens through the shared helper
 
@@ -53,3 +54,25 @@ its own schema and query surface; only connection acquisition and the shared fai
 
 - **WHEN** a store file is opened read-only through the helper
 - **THEN** reads return the last committed state and a write fails without changing the file
+
+### Requirement: The owner deletes files no store can read
+
+On start, the owner SHALL delete, in the instance's derived-data directory, every DuckDB file
+the previous stores left — any file whose name contains `.duckdb`, including `.wal`,
+`.migrated`, `.rebuild` and `.corrupt-*` copies — and the previous audit database
+`audit.sqlite` with its `-wal` and `-shm` files. A CLI reader running beside an owner SHALL NOT
+delete any of them. Files set aside from the current SQLite stores (`*.sqlite.corrupt-*`) SHALL
+NOT be deleted.
+
+#### Scenario: First start after the upgrade
+
+- **GIVEN** a derived-data directory holding `graph.duckdb`, `graph.duckdb.wal`, `search.duckdb.rebuild`, `audit.duckdb.migrated`, `runs.duckdb`, `graph.duckdb.corrupt-20260101T000000Z`, `audit.sqlite`, `audit.sqlite-wal` and `graph.sqlite.corrupt-20260101T000000Z`
+- **WHEN** a2kay starts as the owner
+- **THEN** every one of them is gone except `graph.sqlite.corrupt-20260101T000000Z`
+- **AND** every entity is in `graph.sqlite`
+
+#### Scenario: A reader deletes nothing
+
+- **GIVEN** a server owns the vault and the derived-data directory holds `audit.duckdb`
+- **WHEN** a CLI read verb runs beside it
+- **THEN** `audit.duckdb` is still there

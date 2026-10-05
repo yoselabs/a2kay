@@ -948,15 +948,3 @@ response SHALL come from one graph query, never one query per row.
 
 - **WHEN** one of those decisions is read
 - **THEN** its `ancestors` row for project `1` has `children` 3
-
-### Requirement: The old DuckDB graph file is removed on start
-
-On start, the owner SHALL remove a `graph.duckdb` left in the derived-data directory by the
-previous store, with its `.wal` and `.rebuild` files, and SHALL NOT remove files set aside for a
-post-mortem (`*.corrupt-*`). The SQLite graph SHALL then be built from the vault by the normal
-start-up index pass.
-
-#### Scenario: First start after the upgrade
-- **GIVEN** a derived-data directory holding `graph.duckdb`, `graph.duckdb.wal`, `graph.duckdb.rebuild` and `graph.duckdb.corrupt-20260101T000000Z`
-- **WHEN** a2kay starts
-- **THEN** the first three are gone, the `.corrupt-*` file remains, and every entity is in `graph.sqlite`

@@ -166,39 +166,6 @@ requirement does not add an autonomous trigger.
 - **WHEN** a spawned job raises or exceeds its timeout
 - **THEN** the spawner still revokes the lease on exit (no leaked live token)
 
-### Requirement: job_status reports the outcome of a run
-
-`job_status` SHALL report the result of the most recent (or a named) job run:
-status (success / failed / timed-out), duration, and any structured result or
-error the job produced. The outcome of every run SHALL be persisted to a durable
-run-history store (a SQLite file at `runs.sqlite`, one append-only row per run with
-its name, status, duration, result/error, and UTC start / finish timestamps), so
-`job_status` reflects runs that completed in an earlier `serve` process. The
-in-memory last-run table is replaced by this store; the store is the single source
-of truth read by both `job_status` and the scheduler's "is this job due" check. A
-`runs.duckdb` left by the previous store SHALL be migrated as the audit log's is.
-
-#### Scenario: status after a successful run
-
-- **WHEN** a job completes successfully and `job_status` is called
-- **THEN** it reports success with the run duration and the job's result
-
-#### Scenario: status survives a serve restart
-
-- **WHEN** a job ran in a prior `serve` process and `serve` is restarted
-- **THEN** `job_status` for that job still reports the recorded outcome from the durable store
-
-#### Scenario: each run appends a history row
-
-- **WHEN** a job runs (via the scheduler or `admin run_job`)
-- **THEN** a new row is appended to the run-history store with its status, duration, and timestamps
-
-#### Scenario: run history from the DuckDB store survives the upgrade
-
-- **GIVEN** a `runs.duckdb` holding a fictional `digest` run that finished at 03:00 UTC
-- **WHEN** the run-history store opens
-- **THEN** `last_run_at("digest")` is 03:00 UTC and `runs.duckdb.migrated` exists
-
 ### Requirement: The job subprocess runs under resource limits
 
 The system SHALL apply operating-system resource limits to every job subprocess,
@@ -239,3 +206,31 @@ SHALL report it as `job_kinds_missing` at `info` severity.
 - **GIVEN** a trusted job declaring `kinds: ["note"]` on a vault with no `note` kind
 - **WHEN** the scheduler ticks and the vault is validated
 - **THEN** the job does not run, and `validate_vault` reports `job_kinds_missing` naming `note`
+
+### Requirement: job_status reports a run from the run-history store
+
+`job_status` SHALL report the result of the most recent (or a named) job run:
+status (success / failed / timed-out), duration, and any structured result or
+error the job produced. The outcome of every run SHALL be persisted to a durable
+run-history store (a SQLite file at `runs.sqlite`, one append-only row per run with
+its name, status, duration, result/error, and UTC start / finish timestamps), so
+`job_status` reflects runs that completed in an earlier `serve` process. The
+in-memory last-run table is replaced by this store; the store is the single source
+of truth read by both `job_status` and the scheduler's "is this job due" check. A
+`runs.duckdb` left by an earlier store is not read; the owner deletes it on start
+(store-lifecycle).
+
+#### Scenario: status after a successful run
+
+- **WHEN** a job completes successfully and `job_status` is called
+- **THEN** it reports success with the run duration and the job's result
+
+#### Scenario: status survives a serve restart
+
+- **WHEN** a job ran in a prior `serve` process and `serve` is restarted
+- **THEN** `job_status` for that job still reports the recorded outcome from the durable store
+
+#### Scenario: each run appends a history row
+
+- **WHEN** a job runs (via the scheduler or `admin run_job`)
+- **THEN** a new row is appended to the run-history store with its status, duration, and timestamps

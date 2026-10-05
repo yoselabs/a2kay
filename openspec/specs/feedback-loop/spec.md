@@ -66,7 +66,7 @@ The system SHALL NOT treat feedback files as ontology entities. Feedback files S
 
 ### Requirement: Feedback auto-correlates a recent audit-log window
 
-The system SHALL, at feedback-write time, read a recent window of `audit_log` rows for the current `instance` (bounded by a recent time span and a row cap) and embed them into the feedback body as a compact, human-readable trail (verb, result, latency). The embedded rows SHALL carry only already-redacted audit fields (no bodies, no un-redacted args). When the audit log is empty or disabled the feedback SHALL still be written, with an empty trail.
+The system SHALL, at feedback-write time, read a recent window of audit entries for the current `instance` (bounded by a recent time span and a row cap) from the tail of the audit log — the current `audit.jsonl`, and the newest rotated file when the window reaches back into it — and embed them into the feedback body as a compact, human-readable trail (verb, result, latency). The embedded rows SHALL carry only already-redacted audit fields (no bodies, no un-redacted args). When the audit log is empty or disabled the feedback SHALL still be written, with an empty trail.
 
 #### Scenario: recent activity is attached as the story
 
