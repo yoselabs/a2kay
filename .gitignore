@@ -29,3 +29,6 @@ htmlcov/
 scratchpad/
 .fixtures/
 .pyrefly_cache/
+
+# `make eval-retrieval` output; the baseline worth keeping lives under docs/research/.
+.eval/

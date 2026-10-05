@@ -1,4 +1,4 @@
-.PHONY: bootstrap test test-fast cov lint format typecheck archlint guard preset spell deps check clean dev fixture-vault
+.PHONY: bootstrap test test-fast cov lint format typecheck archlint guard preset spell deps check clean dev fixture-vault eval-retrieval
 
 bootstrap:
 	uv sync
@@ -47,6 +47,14 @@ typecheck:
 # inline suppressions needed.
 archlint:
 	uv run lint-imports
+
+# Ranking quality of `find(text=...)`: nDCG@10, Recall@20, MRR and latency per query
+# category over a fictional bilingual vault (`tests/retrieval_eval/`). Warm: it embeds
+# every chunk first, so it loads the embedding model (~1 min). Not part of `check` —
+# only its 5-query cold smoke test is. Report: `.eval/retrieval/report.{md,json}`;
+# the committed baseline is `docs/research/retrieval-eval-baseline.md`.
+eval-retrieval:
+	uv run python -m tests.retrieval_eval --out-dir .eval/retrieval
 
 # Definition of Done — the full gate across the whole codebase, no carve-outs.
 # The shelf's gate (`guard lint typecheck spell deps test`) plus a2kay's own `archlint`.

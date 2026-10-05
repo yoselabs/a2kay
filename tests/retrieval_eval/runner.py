@@ -1,0 +1,356 @@
+"""Run `queries.yml` through `find(text=...)` over the eval vault and score the ranking.
+
+Each query is one call of the `find` verb (`GraphRouter.query`), in-process, as an agent's
+`find` reaches it. Metrics, per query and then averaged per category and overall:
+
+- **nDCG@10** — gain `2**grade - 1`, log2 discount, normalized by the ideal ordering of
+  every judged entity.
+- **Recall@20** — share of the answer set (grade >= 2) in the first 20 rows.
+- **MRR** — 1 / rank of the first answer (grade >= 2) in the first 20 rows, else 0.
+
+`warm=True` embeds every chunk first (the served state once search-warm has drained), so
+the text tier is fused with cosine and the related tier has a vector leg. `warm=False`
+is the cold index: keyword only, no model load — what the smoke test runs.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import math
+import statistics
+import subprocess
+import tempfile
+import time
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from ruamel.yaml import YAML
+
+from a2kay.app import build_components, init_vault
+from a2kay.services.search import embed
+from tests.retrieval_eval import Corpus, build_eval_vault
+
+if TYPE_CHECKING:
+    from collections.abc import Generator, Sequence
+
+    from a2kay.app import Components
+
+QUERIES = Path(__file__).with_name("queries.yml")
+CATEGORIES = (
+    "exact_id",
+    "exact_phrase",
+    "keyword",
+    "paraphrase",
+    "crosslingual",
+    "name_script",
+    "fuzzy_decision",
+    "multihop",
+    "recency",
+    "decoy",
+)
+ANSWER = 2  #: a grade at or above this is part of the answer set
+NDCG_K = 10
+RECALL_K = 20
+_INSTANCE = "kay-eval"
+
+
+@dataclass(frozen=True)
+class Judgment:
+    key: str
+    grade: int
+    reason: str
+
+
+@dataclass(frozen=True)
+class Query:
+    id: str
+    category: str
+    lang: str
+    text: str
+    judgments: tuple[Judgment, ...]
+    derive: dict[str, str] | None = None
+
+    def grades(self, corpus: Corpus) -> dict[str, int]:
+        """Grade by ref; anything not listed is 0."""
+        return {corpus.ref(j.key): j.grade for j in self.judgments}
+
+
+def load_queries(path: Path = QUERIES) -> list[Query]:
+    data = YAML(typ="safe").load(path.read_text(encoding="utf-8"))
+    return [
+        Query(
+            id=str(q["id"]),
+            category=str(q["category"]),
+            lang=str(q["lang"]),
+            text=str(q["text"]),
+            judgments=tuple(Judgment(str(j["key"]), int(j["grade"]), str(j["reason"])) for j in q["judgments"]),
+            derive=dict(q["derive"]) if q.get("derive") else None,
+        )
+        for q in data
+    ]
+
+
+# --- metrics -----------------------------------------------------------------------
+
+
+def dcg(grades: Sequence[int]) -> float:
+    return sum((2**g - 1) / math.log2(rank + 2) for rank, g in enumerate(grades))
+
+
+def ndcg_at(ranked: Sequence[str], grades: dict[str, int], k: int = NDCG_K) -> float:
+    ideal = dcg(sorted(grades.values(), reverse=True)[:k])
+    return 0.0 if ideal == 0 else dcg([grades.get(r, 0) for r in ranked[:k]]) / ideal
+
+
+def recall_at(ranked: Sequence[str], grades: dict[str, int], k: int = RECALL_K) -> float:
+    answers = {r for r, g in grades.items() if g >= ANSWER}
+    return 0.0 if not answers else len(answers & set(ranked[:k])) / len(answers)
+
+
+def reciprocal_rank(ranked: Sequence[str], grades: dict[str, int], k: int = RECALL_K) -> float:
+    for rank, ref in enumerate(ranked[:k], start=1):
+        if grades.get(ref, 0) >= ANSWER:
+            return 1.0 / rank
+    return 0.0
+
+
+def percentile(values: Sequence[float], pct: float) -> float:
+    ordered = sorted(values)
+    if not ordered:
+        return 0.0
+    index = min(len(ordered) - 1, max(0, math.ceil(pct / 100 * len(ordered)) - 1))
+    return ordered[index]
+
+
+# --- the vault -----------------------------------------------------------------------
+
+
+@dataclass
+class EvalVault:
+    """The eval corpus on disk, opened, its search index built (and embedded when warm)."""
+
+    corpus: Corpus
+    components: Components
+    root: Path
+    chunks: int
+    warm: bool
+
+
+def open_eval_vault(base: Path, *, warm: bool) -> EvalVault:
+    vault, config = base / "vault", base / "config"
+    init_vault(_INSTANCE, vault_root=vault, config_root=config, pack="k")
+    corpus = build_eval_vault(vault)
+    components = build_components(_INSTANCE, vault_root=vault, config_root=config)
+    stats = components.search.build(vault, components.ontology.schemas)
+    if warm:
+        components.search.embed_pending()
+    return EvalVault(corpus, components, vault, stats.chunks, warm)
+
+
+@dataclass
+class Row:
+    ref: str
+    match: str | None
+    grade: int
+
+
+@dataclass
+class QueryResult:
+    id: str
+    category: str
+    lang: str
+    text: str
+    rows: list[Row]
+    ndcg10: float
+    recall20: float
+    mrr: float
+    latency_ms: float
+    missing: list[str] = field(default_factory=list)
+
+
+def run_queries(ev: EvalVault, queries: Sequence[Query], *, limit: int = RECALL_K) -> list[QueryResult]:
+    """One `find(text=...)` per query, timed; the verb is the one `find` serves."""
+    router = ev.components.graph_router
+
+    async def _all() -> list[QueryResult]:
+        await router.query(text="warm-up query", limit=1)  # first-call costs stay out of the timings
+        out: list[QueryResult] = []
+        for q in queries:
+            started = time.perf_counter()
+            page = await router.query(text=q.text, limit=limit)
+            elapsed = (time.perf_counter() - started) * 1000
+            grades = q.grades(ev.corpus)
+            ranked = [row.ref for row in page.items]
+            rows = [Row(row.ref, row.match, grades.get(row.ref, 0)) for row in page.items]
+            missing = [r for r, g in grades.items() if g >= ANSWER and r not in ranked]
+            out.append(
+                QueryResult(
+                    id=q.id,
+                    category=q.category,
+                    lang=q.lang,
+                    text=q.text,
+                    rows=rows,
+                    ndcg10=ndcg_at(ranked, grades),
+                    recall20=recall_at(ranked, grades),
+                    mrr=reciprocal_rank(ranked, grades),
+                    latency_ms=elapsed,
+                    missing=missing,
+                )
+            )
+        return out
+
+    return asyncio.run(_all())
+
+
+# --- the report ----------------------------------------------------------------------
+
+
+@dataclass
+class Summary:
+    n: int
+    ndcg10: float
+    recall20: float
+    mrr: float
+    p50_ms: float
+    p95_ms: float
+
+
+def summarize(results: Sequence[QueryResult]) -> Summary:
+    lat = [r.latency_ms for r in results]
+    return Summary(
+        n=len(results),
+        ndcg10=statistics.fmean(r.ndcg10 for r in results) if results else 0.0,
+        recall20=statistics.fmean(r.recall20 for r in results) if results else 0.0,
+        mrr=statistics.fmean(r.mrr for r in results) if results else 0.0,
+        p50_ms=percentile(lat, 50),
+        p95_ms=percentile(lat, 95),
+    )
+
+
+@dataclass
+class Report:
+    meta: dict[str, Any]
+    overall: Summary
+    by_category: dict[str, Summary]
+    results: list[QueryResult]
+
+    def to_json(self) -> str:
+        return json.dumps(asdict(self), ensure_ascii=False, indent=2)
+
+    def worst(self, n: int = 10) -> list[QueryResult]:
+        return sorted(self.results, key=lambda r: (r.ndcg10, r.recall20, r.id))[:n]
+
+    def to_markdown(self, corpus: Corpus, *, worst: int = 10) -> str:
+        titles = {e.ref: e.title for e in corpus.entities.values()}
+        m = self.meta
+        lines = [
+            "# Retrieval eval report",
+            "",
+            f"- Mode: **{'warm (BM25 + embeddings)' if m['warm'] else 'cold (keyword only, no embeddings)'}**",
+            f"- Commit: `{m['git_sha']}` · embedding model: `{m['model']}`",
+            f"- Corpus: {m['entities']} entities ({m['anchors']} anchors, {m['filler']} filler), {m['chunks']} chunks",
+            f"- Queries: {self.overall.n} · total runtime {m['runtime_s']:.1f} s (vault build {m['setup_s']:.1f} s)",
+            f"- Metrics: nDCG@{NDCG_K} (gain 2^g-1), Recall@{RECALL_K} and MRR over the answer set (grade >= {ANSWER})",
+            "",
+            "## By category",
+            "",
+            "| category | n | nDCG@10 | Recall@20 | MRR | p50 ms | p95 ms |",
+            "|---|---:|---:|---:|---:|---:|---:|",
+        ]
+        for name, s in [*self.by_category.items(), ("**overall**", self.overall)]:
+            lines.append(f"| {name} | {s.n} | {s.ndcg10:.3f} | {s.recall20:.3f} | {s.mrr:.3f} | {s.p50_ms:.1f} | {s.p95_ms:.1f} |")
+        lines += ["", f"## The {worst} worst queries (by nDCG@10)", ""]
+        for r in self.worst(worst):
+            lines.append(f"### {r.id} · {r.category} · `{r.text}`")
+            lines.append("")
+            lines.append(f"nDCG@10 {r.ndcg10:.3f} · Recall@20 {r.recall20:.3f} · MRR {r.mrr:.3f} · {len(r.rows)} rows")
+            lines.append("")
+            if r.rows:
+                lines.append(
+                    "Returned (top 5): "
+                    + "; ".join(f"`{row.ref}` {_short(titles.get(row.ref, ''))} [{row.match}, g{row.grade}]" for row in r.rows[:5])
+                )
+            else:
+                lines.append("Returned: nothing.")
+            if r.missing:
+                lines.append("")
+                lines.append("Missed answers: " + "; ".join(f"`{ref}` {_short(titles.get(ref, ''))}" for ref in r.missing))
+            lines.append("")
+        return "\n".join(lines) + "\n"
+
+
+def _short(title: str, width: int = 48) -> str:
+    return title if len(title) <= width else title[: width - 1] + "…"
+
+
+def _git_sha() -> str:
+    try:
+        out = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True, cwd=Path(__file__).parent)
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+    return out.stdout.strip()
+
+
+def evaluate(queries: Sequence[Query] | None = None, *, warm: bool = True, base: Path | None = None) -> tuple[Report, Corpus]:
+    """Build the vault, run `queries` (all by default), and return the report."""
+    queries = list(queries) if queries is not None else load_queries()
+    with _workdir(base) as work:
+        started = time.perf_counter()
+        ev = open_eval_vault(work, warm=warm)
+        setup = time.perf_counter() - started
+        try:
+            results = run_queries(ev, queries)
+        finally:
+            ev.components.close()
+        runtime = time.perf_counter() - started
+    corpus = ev.corpus
+    by_category = {c: summarize([r for r in results if r.category == c]) for c in CATEGORIES if any(r.category == c for r in results)}
+    meta = {
+        "warm": warm,
+        "git_sha": _git_sha(),
+        "model": embed.MODEL_NAME,
+        "entities": len(corpus.entities),
+        "anchors": len(corpus.anchors),
+        "filler": len(corpus.filler),
+        "chunks": ev.chunks,
+        "setup_s": round(setup, 2),
+        "runtime_s": round(runtime, 2),
+    }
+    return Report(meta, summarize(results), by_category, results), corpus
+
+
+@contextmanager
+def _workdir(base: Path | None) -> Generator[Path]:
+    """`base` as given, or a temporary directory removed afterwards."""
+    if base is not None:
+        yield base
+        return
+    with tempfile.TemporaryDirectory(prefix="a2kay-retrieval-eval-") as tmp:
+        yield Path(tmp)
+
+
+def write_report(report: Report, corpus: Corpus, out_dir: Path) -> tuple[Path, Path]:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    json_path, md_path = out_dir / "report.json", out_dir / "report.md"
+    json_path.write_text(report.to_json(), encoding="utf-8")
+    md_path.write_text(report.to_markdown(corpus), encoding="utf-8")
+    return json_path, md_path
+
+
+__all__ = [
+    "CATEGORIES",
+    "EvalVault",
+    "Query",
+    "Report",
+    "evaluate",
+    "load_queries",
+    "ndcg_at",
+    "open_eval_vault",
+    "recall_at",
+    "reciprocal_rank",
+    "run_queries",
+    "write_report",
+]

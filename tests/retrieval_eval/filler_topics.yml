@@ -1,0 +1,280 @@
+# The retrieval eval's filler vocabulary (see `filler.py`): subjects no query asks about.
+#
+# `reserved` lists the stems an anchor topic owns; no filler title or sentence may start
+# a word with one (`test_smoke.py`). Names are invented (AGENTS.md §2). `{n}`, `{m}` and
+# `{person}` are filled from the seeded generator.
+
+reserved:
+- sync
+- offline
+- crdt
+- harbor
+- cache
+- ttl
+- billing
+- invoice
+- coinwell
+- vat
+- saml
+- sso
+- identity
+- pricing
+- price
+- discount
+- porto
+- offsite
+- outage
+- checkout
+- postmortem
+- hire
+- hiring
+- interview
+- candidate
+- warehouse
+- columnar
+- dashboard
+- churn
+- vector
+- embedding
+- onboarding
+- buddy
+- redesign
+- contrast
+- tomato
+- garden
+- standup
+- robin
+- lev
+- tessa
+- oren
+- nadia
+- ivo
+- vera
+- kai
+- petr
+- mila
+- zephyr
+- northwind
+- contoso
+- fabrikam
+- acme
+- litware
+- синхрон
+- офлайн
+- кэш
+- биллинг
+- счёт
+- счет
+- налог
+- ндс
+- цен
+- скидк
+- порту
+- выездн
+- сбой
+- найм
+- собесед
+- кандидат
+- хранилищ
+- отток
+- огород
+- помидор
+- полив
+- стендап
+- робин
+- лев
+- надя
+- пётр
+- петр
+- тесса
+- иво
+first_names:
+- Alder
+- Briar
+- Cove
+- Dale
+- Ember
+- Fern
+- Garnet
+- Hollis
+- Iris
+- Jory
+- Linden
+- Marlow
+- Nell
+- Orrin
+- Pell
+- Quill
+- Sorrel
+- Thea
+- Umber
+- Wynn
+last_names:
+- Ashby
+- Brindle
+- Dunmore
+- Elsworth
+- Fallowmere
+- Gorsefield
+- Hartwell
+- Inchcombe
+- Kettleby
+- Larkspur
+- Mossgrove
+- Nettlebed
+- Oakhurst
+- Pebbleton
+topics:
+- lang: en
+  project: Team podcast
+  titles:
+  - Episode {n} edit
+  - Podcast intro music
+  - Guest list for season two
+  - Microphone setup
+  - Episode {n} notes
+  sentences:
+  - Episode {n} runs {m} minutes after cutting the long pauses.
+  - The guest for episode {n} prefers recording in the morning.
+  - '{person} will mix the audio and add the intro jingle.'
+  - We trimmed the cold open to under a minute.
+  - Background hum came from the laptop charger; record on battery next time.
+  - Show notes go out with links to every book mentioned.
+  - Listeners asked for chapter markers in longer episodes.
+  - The second microphone needs a foam cover against plosives.
+- lang: en
+  project: Community choir
+  titles:
+  - Rehearsal {n}
+  - Concert programme
+  - Sheet music order
+  - Alto section notes
+  - Choir rota
+  sentences:
+  - Rehearsal {n} focused on the second movement; the altos came in early twice.
+  - '{person} brought copies of the new score for the tenors.'
+  - The hall is booked on Wednesdays from seven until nine.
+  - We agreed to sing the closing piece a cappella.
+  - Warm-ups will start with humming scales for ten minutes.
+  - The winter concert programme has {n} pieces and one encore.
+  - Folders with sheet music stay in the cupboard by the piano.
+- lang: en
+  project: Sourdough baking
+  titles:
+  - Starter feeding log
+  - Rye loaf attempt {n}
+  - Oven temperature notes
+  - Flour order
+  - Baking day {n}
+  sentences:
+  - Fed the starter at a one-to-one ratio; it doubled in {n} hours.
+  - The rye loaf was dense; next time a longer proof.
+  - '{person} suggested steam in the first twenty minutes of the bake.'
+  - Crumb was open and even after the overnight retard in the fridge.
+  - Bought a {m} kilo sack of stoneground flour.
+  - Scoring at a shallow angle gave a better ear on the crust.
+  - The kitchen was cold, so the bulk ferment ran past six hours.
+- lang: en
+  project: Chess club
+  titles:
+  - Club night {n}
+  - Opening repertoire
+  - Tournament pairings
+  - Endgame study
+  - Puzzle set {n}
+  sentences:
+  - 'Club night {n}: eleven players, two boards short.'
+  - '{person} won the blitz round with the London system.'
+  - Rook endgames remain our weakest area; study Lucena positions.
+  - The spring tournament uses Swiss pairings over five rounds.
+  - We bought {m} new clocks for the beginners' table.
+  - A puzzle set of thirty tactics goes out every Monday.
+- lang: en
+  project: Photo archive scanning
+  titles:
+  - Scanning batch {n}
+  - Album labels
+  - Negatives inventory
+  - Scanner settings
+  - Family album {n}
+  sentences:
+  - Batch {n} covered {m} slides from the old carousel trays.
+  - Scanning at 2400 dpi keeps file sizes manageable.
+  - '{person} labelled the albums by decade on the spine.'
+  - Several negatives have mould spots; clean with isopropyl alcohol.
+  - Filenames follow year, roll and frame number.
+  - Faces in the group shots still need names before the reunion.
+- lang: en
+  project: Bicycle maintenance
+  titles:
+  - Chain replacement
+  - Brake pad check
+  - Winter tyre swap
+  - Ride log {n}
+  - Gear tuning
+  sentences:
+  - Replaced the chain after {m} kilometres; cassette still fine.
+  - Front brake pads are down to two millimetres.
+  - '{person} lent a torque wrench for the stem bolts.'
+  - Switched to studded tyres for the icy months.
+  - Rear derailleur needed a quarter turn on the barrel adjuster.
+  - Ride {n} along the canal path took ninety minutes.
+- lang: ru
+  project: Хоровой кружок
+  titles:
+  - Репетиция {n}
+  - Программа концерта
+  - Партии альтов
+  - Ноты для теноров
+  - Распевка
+  sentences:
+  - На репетиции {n} разбирали вторую часть, альты дважды вступили раньше.
+  - '{person} принёс новые ноты для теноров.'
+  - Зал свободен по средам с семи до девяти вечера.
+  - Договорились петь финальную вещь без сопровождения.
+  - Распевку начинаем с мычания на гаммах, десять минут.
+  - В программе зимнего концерта {n} произведений и одно на бис.
+- lang: ru
+  project: Домашняя выпечка
+  titles:
+  - Закваска — кормление
+  - Ржаной хлеб, попытка {n}
+  - Температура духовки
+  - Мука
+  - День выпечки {n}
+  sentences:
+  - Покормил закваску один к одному, поднялась вдвое за {n} часов.
+  - Ржаной хлеб вышел плотным, в следующий раз дольше расстойка.
+  - '{person} советует пар в первые двадцать минут выпечки.'
+  - Мякиш ровный и пористый после ночи в холодильнике.
+  - Купил мешок цельнозерновой муки на {m} килограммов.
+  - Надрез под острым углом даёт красивый гребешок на корке.
+- lang: ru
+  project: Шахматный клуб
+  titles:
+  - Клубный вечер {n}
+  - Дебютный репертуар
+  - Жеребьёвка турнира
+  - Эндшпиль
+  - Задачи {n}
+  sentences:
+  - 'Клубный вечер {n}: одиннадцать игроков, не хватило двух досок.'
+  - '{person} выиграл блиц, играя лондонскую систему.'
+  - Ладейные окончания — наше слабое место, разбираем позицию Лусены.
+  - Весенний турнир по швейцарской системе в пять туров.
+  - Купили {m} новых часов для стола новичков.
+- lang: ru
+  project: Переезд в новую квартиру
+  titles:
+  - Список коробок
+  - Грузчики
+  - Мебель в гостиную
+  - Переезд — день {n}
+  - Ключи и показания
+  sentences:
+  - Упаковали {m} коробок с книгами, подписали маркером по комнатам.
+  - '{person} договорился с грузчиками на субботу на девять утра.'
+  - Диван не проходит в дверь, придётся снимать подлокотники.
+  - Показания приборов учёта воды сфотографировал в день переезда.
+  - Шкаф собирали два вечера, не хватило трёх шурупов.
+  - Соседи снизу попросили не сверлить после восьми.

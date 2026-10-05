@@ -1,0 +1,1022 @@
+# Graded relevance judgments for the retrieval eval (one `find(text=...)` per query).
+#
+# grade 3 — what was asked for; 2 — part of the answer set or substantially answers it;
+# 1 — related context a reader would not mind seeing; 0 — a near-duplicate decoy listed on
+# purpose (it should NOT rank). An entity a query does not list is grade 0.
+# `key` names an anchor in `anchors.yml`. `derive` (multihop only) states the link walk
+# the grade-3 set must equal; `test_smoke.py` recomputes it from the anchors.
+#
+# Categories: exact_id, exact_phrase, keyword, paraphrase, crosslingual, name_script,
+# fuzzy_decision, multihop, recency, decoy.
+
+# --- exact_id: an id, alias, ref or date the answer carries ------------------------
+
+- id: e01
+  category: exact_id
+  lang: en
+  text: INC-0814
+  judgments:
+    - {key: res-outage, grade: 3, reason: carries alias INC-0814}
+    - {key: dec-outage-config-canary, grade: 1, reason: child of the postmortem}
+    - {key: claim-outage-validation, grade: 1, reason: child of the postmortem}
+    - {key: call-outage-review, grade: 1, reason: the review call of that incident}
+
+- id: e02
+  category: exact_id
+  lang: en
+  text: SEC-112
+  judgments:
+    - {key: proj-sso, grade: 3, reason: carries alias SEC-112}
+    - {key: dec-sso-saml, grade: 1, reason: child decision}
+    - {key: dec-sso-mfa, grade: 1, reason: child decision}
+    - {key: claim-sso-tickets, grade: 1, reason: child claim}
+
+- id: e03
+  category: exact_id
+  lang: en
+  text: R-204
+  judgments:
+    - {key: res-cache, grade: 3, reason: carries alias R-204}
+    - {key: dec-cache-ttl, grade: 1, reason: child decision}
+    - {key: claim-cache-hit, grade: 1, reason: child claim}
+
+- id: e04
+  category: exact_id
+  lang: en
+  text: project/7
+  judgments:
+    - {key: proj-pricing, grade: 3, reason: is project/7}
+
+- id: e05
+  category: exact_id
+  lang: en
+  text: call-2026-08-27-ledger-tax-ivo
+  judgments:
+    - {key: call-ledger-ivo, grade: 3, reason: is that call id}
+
+- id: e06
+  category: exact_id
+  lang: en
+  text: 2026-08-14
+  judgments:
+    - {key: res-outage, grade: 3, reason: the incident happened on that date}
+    - {key: call-outage-review, grade: 1, reason: reviews that day's incident}
+    - {key: capture-acme-discount, grade: 1, reason: arrived that day}
+
+- id: e07
+  category: exact_id
+  lang: en
+  text: Ledger
+  judgments:
+    - {key: proj-ledger, grade: 3, reason: carries alias Ledger}
+    - {key: dec-ledger-rounding, grade: 1, reason: child decision}
+    - {key: dec-ledger-cutover, grade: 1, reason: child decision}
+    - {key: dec-ledger-vat-total, grade: 1, reason: child decision}
+    - {key: claim-ledger-reconcile, grade: 1, reason: child claim}
+
+- id: e08
+  category: exact_id
+  lang: en
+  text: decision/22
+  judgments:
+    - {key: dec-cache-ttl, grade: 3, reason: is decision/22}
+
+- id: e09
+  category: exact_id
+  lang: en
+  text: 2026-09-22
+  judgments:
+    - {key: journal-ledger-dryrun, grade: 3, reason: the journal of that day}
+
+- id: e10
+  category: exact_id
+  lang: en
+  text: Churn drivers
+  judgments:
+    - {key: res-churn, grade: 3, reason: carries alias Churn drivers}
+    - {key: claim-churn-offline, grade: 2, reason: a finding of that research}
+    - {key: claim-churn-price, grade: 2, reason: a finding of that research}
+    - {key: call-churn-tessa, grade: 2, reason: the interview readout}
+
+# --- exact_phrase: a quoted phrase that occurs verbatim ------------------------------
+
+- id: p01
+  category: exact_phrase
+  lang: en
+  text: '"two months free"'
+  judgments:
+    - {key: dec-pricing-annual, grade: 3, reason: the decision named by the phrase}
+    - {key: claim-pricing-conversion, grade: 3, reason: phrase verbatim}
+    - {key: call-pricing-robin, grade: 2, reason: phrase verbatim, discussion of it}
+
+- id: p02
+  category: exact_phrase
+  lang: en
+  text: '"last-write-wins"'
+  judgments:
+    - {key: dec-harbor-crdt, grade: 3, reason: the only note using the phrase}
+
+- id: p03
+  category: exact_phrase
+  lang: en
+  text: '"pool-size-zero"'
+  judgments:
+    - {key: dec-outage-config-canary, grade: 3, reason: phrase verbatim}
+    - {key: claim-outage-validation, grade: 2, reason: same root cause, different words}
+    - {key: res-outage, grade: 2, reason: describes the pool set to zero}
+
+- id: p04
+  category: exact_phrase
+  lang: ru
+  text: '"банковскому правилу"'
+  judgments:
+    - {key: dec-ledger-rounding, grade: 3, reason: phrase verbatim}
+
+- id: p05
+  category: exact_phrase
+  lang: ru
+  text: '"день без ноутбуков"'
+  judgments:
+    - {key: proj-offsite, grade: 3, reason: phrase verbatim}
+
+- id: p06
+  category: exact_phrase
+  lang: en
+  text: '"jittered exponential backoff"'
+  judgments:
+    - {key: dec-harbor-retry, grade: 3, reason: phrase verbatim}
+    - {key: journal-mixed-sync, grade: 2, reason: the same backoff settings, mixed language}
+
+- id: p07
+  category: exact_phrase
+  lang: en
+  text: '"Your notes know more than your search does"'
+  judgments:
+    - {key: capture-talk-abstract, grade: 3, reason: phrase verbatim}
+    - {key: proj-talk, grade: 1, reason: the talk the abstract is for}
+
+- id: p08
+  category: exact_phrase
+  lang: en
+  text: '"airplane mode"'
+  judgments:
+    - {key: call-harbor-demo-prep, grade: 3, reason: phrase verbatim}
+    - {key: journal-robin-ru, grade: 2, reason: same plan, in Russian (авиарежим)}
+    - {key: dec-harbor-crdt, grade: 1, reason: what the demo shows}
+
+- id: p09
+  category: exact_phrase
+  lang: en
+  text: '"river tunnel"'
+  judgments:
+    - {key: journal-harbor-tunnel, grade: 3, reason: phrase verbatim}
+
+- id: p10
+  category: exact_phrase
+  lang: en
+  text: '"400 days"'
+  judgments:
+    - {key: dec-atlas-partition, grade: 3, reason: phrase verbatim}
+    - {key: capture-lev-note, grade: 2, reason: same retention, in Russian (400 дней)}
+    - {key: journal-atlas-ru, grade: 2, reason: same retention, in Russian}
+
+# --- keyword: plain words that occur in the answer ---------------------------------
+
+- id: k01
+  category: keyword
+  lang: en
+  text: tombstone sweep
+  judgments:
+    - {key: call-harbor-demo-prep, grade: 3, reason: the sweep is the open risk}
+    - {key: dec-harbor-crdt, grade: 3, reason: the decision that accepted the sweep}
+    - {key: journal-robin-ru, grade: 2, reason: same risk, Russian with English term in brackets}
+
+- id: k02
+  category: keyword
+  lang: en
+  text: SAML
+  judgments:
+    - {key: dec-sso-saml, grade: 3, reason: the SAML decision}
+    - {key: call-sso-oren, grade: 3, reason: SAML-only provider confirmed}
+    - {key: proj-sso, grade: 2, reason: the SSO project}
+    - {key: dec-onboarding-wiki-saml, grade: 1, reason: mentions SAML, about the wiki}
+
+- id: k03
+  category: keyword
+  lang: en
+  text: idempotency
+  judgments:
+    - {key: journal-harbor-tunnel, grade: 2, reason: idempotency key on photo upload}
+    - {key: call-hire-kai, grade: 2, reason: candidate good on idempotency}
+
+- id: k04
+  category: keyword
+  lang: en
+  text: connection pool
+  judgments:
+    - {key: res-outage, grade: 3, reason: the pool set to zero caused the outage}
+    - {key: claim-outage-validation, grade: 2, reason: pool-size key validation}
+    - {key: dec-outage-config-canary, grade: 2, reason: the pool-size-zero push}
+
+- id: k05
+  category: keyword
+  lang: en
+  text: exit interviews
+  judgments:
+    - {key: call-churn-tessa, grade: 3, reason: readout of the exit interviews}
+    - {key: claim-churn-price, grade: 3, reason: built on the exit interviews}
+    - {key: claim-churn-offline, grade: 2, reason: built on the same interviews, in Russian}
+    - {key: res-churn, grade: 1, reason: the research they belong to}
+
+- id: k06
+  category: keyword
+  lang: en
+  text: Coinwell API
+  judgments:
+    - {key: proj-ledger, grade: 3, reason: migration onto the Coinwell API}
+    - {key: coinwell, grade: 2, reason: the company}
+    - {key: dec-ledger-rounding, grade: 1, reason: matches Coinwell rounding}
+    - {key: journal-ledger-dryrun, grade: 1, reason: invoices through Coinwell}
+
+- id: k07
+  category: keyword
+  lang: en
+  text: daily partitions
+  judgments:
+    - {key: dec-atlas-partition, grade: 3, reason: the partitioning decision}
+
+- id: k08
+  category: keyword
+  lang: en
+  text: rollback
+  judgments:
+    - {key: res-outage, grade: 3, reason: rollback restored service}
+    - {key: call-outage-review, grade: 2, reason: rollback in the timeline}
+    - {key: dec-ledger-cutover, grade: 1, reason: rollback window, in Russian (Откат)}
+
+- id: k09
+  category: keyword
+  lang: en
+  text: Postgres
+  judgments:
+    - {key: kai, grade: 2, reason: Postgres experience}
+    - {key: call-hire-kai, grade: 2, reason: candidate assessment}
+    - {key: call-hire-petr, grade: 2, reason: weak on Postgres}
+    - {key: dec-hire-offer-kai, grade: 2, reason: Postgres work decided the offer}
+    - {key: res-hiring, grade: 2, reason: Postgres in the job profile}
+    - {key: proj-atlas, grade: 2, reason: moving off a Postgres dump}
+
+- id: k10
+  category: keyword
+  lang: ru
+  text: базилик
+  judgments:
+    - {key: proj-garden, grade: 3, reason: basil grown on the balcony}
+    - {key: journal-garden-may, grade: 3, reason: basil sown}
+    - {key: journal-garden-jul, grade: 3, reason: basil flowering}
+
+- id: k11
+  category: keyword
+  lang: ru
+  text: капельный полив
+  judgments:
+    - {key: dec-garden-drip, grade: 3, reason: the drip irrigation decision}
+    - {key: proj-garden, grade: 3, reason: names drip irrigation}
+    - {key: journal-garden-sep, grade: 1, reason: drippers removed for winter}
+
+- id: k12
+  category: keyword
+  lang: en
+  text: slides
+  judgments:
+    - {key: proj-talk, grade: 3, reason: slides due date (photo-archive filler says slides too)}
+
+# --- paraphrase: the intent, in words the answer mostly does not use ------------
+
+- id: x01
+  category: paraphrase
+  lang: en
+  text: phones changing the same job ticket with no reception, how do the changes combine
+  judgments:
+    - {key: dec-harbor-crdt, grade: 3, reason: CRDT merge of concurrent offline edits}
+    - {key: call-harbor-demo-prep, grade: 2, reason: demo of two phones converging}
+    - {key: journal-robin-ru, grade: 1, reason: the same demo, in Russian}
+    - {key: dec-redesign-conflicts, grade: 0, reason: decoy — design-file conflicts}
+
+- id: x02
+  category: paraphrase
+  lang: en
+  text: how long do we hold product listings in front of the backend before asking it again
+  judgments:
+    - {key: dec-cache-ttl, grade: 3, reason: catalogue reads cached five minutes}
+    - {key: res-cache, grade: 2, reason: the caching research}
+    - {key: claim-cache-hit, grade: 2, reason: hit ratio of that cache}
+    - {key: dec-talk-dns, grade: 0, reason: decoy — a DNS time-to-live}
+
+- id: x03
+  category: paraphrase
+  lang: en
+  text: keeping the backend alive when many workers come back into coverage together
+  judgments:
+    - {key: dec-harbor-retry, grade: 3, reason: backoff so a crew does not hammer the API}
+    - {key: journal-mixed-sync, grade: 2, reason: same, mixed language}
+    - {key: proj-harbor, grade: 1, reason: the project whose crews reconnect}
+
+- id: x04
+  category: paraphrase
+  lang: en
+  text: guide for people joining the company
+  judgments:
+    - {key: proj-onboarding, grade: 3, reason: the onboarding handbook}
+    - {key: dec-onboarding-buddy, grade: 2, reason: onboarding practice}
+
+- id: x05
+  category: paraphrase
+  lang: en
+  text: a colleague assigned to help newcomers during their initial weeks
+  judgments:
+    - {key: dec-onboarding-buddy, grade: 3, reason: the buddy decision}
+    - {key: proj-onboarding, grade: 1, reason: its project}
+
+- id: x06
+  category: paraphrase
+  lang: en
+  text: why could customers not pay for most of an hour in mid-August
+  judgments:
+    - {key: res-outage, grade: 3, reason: the checkout outage postmortem}
+    - {key: call-outage-review, grade: 2, reason: the review of it}
+    - {key: dec-outage-config-canary, grade: 1, reason: its follow-up}
+    - {key: claim-outage-validation, grade: 1, reason: its follow-up}
+    - {key: journal-maintenance, grade: 0, reason: decoy — planned maintenance a week later}
+
+- id: x07
+  category: paraphrase
+  lang: en
+  text: roll settings out gradually by geography
+  judgments:
+    - {key: dec-outage-config-canary, grade: 3, reason: config pushes land on one region first}
+
+- id: x08
+  category: paraphrase
+  lang: en
+  text: what is the reward for committing up front for twelve months
+  judgments:
+    - {key: dec-pricing-annual, grade: 3, reason: annual billing gets two months free}
+    - {key: claim-pricing-conversion, grade: 2, reason: the bet on that offer}
+    - {key: call-pricing-robin, grade: 1, reason: the discussion}
+
+- id: x09
+  category: paraphrase
+  lang: en
+  text: faster reports for the analytics customer
+  judgments:
+    - {key: proj-atlas, grade: 3, reason: the warehouse project}
+    - {key: dec-atlas-columnar, grade: 2, reason: the engine that makes it faster}
+    - {key: claim-atlas-dashboards, grade: 2, reason: the speed claim}
+    - {key: contoso, grade: 1, reason: the analytics customer}
+    - {key: tessa, grade: 1, reason: runs the reporting effort}
+
+- id: x10
+  category: paraphrase
+  lang: en
+  text: people forgetting their login secrets
+  judgments:
+    - {key: claim-sso-tickets, grade: 3, reason: password-reset tickets}
+    - {key: dec-onboarding-wiki-saml, grade: 1, reason: wiki keeps password login}
+    - {key: dec-sso-mfa, grade: 1, reason: login verification}
+
+- id: x11
+  category: paraphrase
+  lang: en
+  text: storage engine that reads only the needed fields of a table
+  judgments:
+    - {key: dec-atlas-columnar, grade: 3, reason: column-oriented engine}
+    - {key: proj-atlas, grade: 1, reason: its project}
+    - {key: dec-atlas-partition, grade: 1, reason: same warehouse storage design}
+
+- id: x12
+  category: paraphrase
+  lang: en
+  text: do we need a standalone service for nearest-neighbour lookup
+  judgments:
+    - {key: dec-vectordb-embedded, grade: 3, reason: decided against a separate server}
+    - {key: res-vectordb, grade: 3, reason: the research asking exactly that}
+    - {key: claim-vectordb-latency, grade: 1, reason: supporting measurement}
+
+- id: x13
+  category: paraphrase
+  lang: en
+  text: replacing the morning video call with text updates
+  judgments:
+    - {key: claim-root-standups, grade: 3, reason: written standups claim}
+    - {key: journal-standup-ru, grade: 2, reason: the trial, in Russian}
+
+- id: x14
+  category: paraphrase
+  lang: en
+  text: who should we bring on for the server-side role
+  judgments:
+    - {key: dec-hire-offer-kai, grade: 3, reason: the offer decision}
+    - {key: res-hiring, grade: 2, reason: the hiring research}
+    - {key: call-hire-kai, grade: 2, reason: an interview}
+    - {key: call-hire-petr, grade: 2, reason: an interview}
+    - {key: journal-hire-ru, grade: 2, reason: reflection on the two candidates}
+
+# --- crosslingual: the query in one language, the answer in the other -------------
+
+- id: c01
+  category: crosslingual
+  lang: en
+  text: billing migration
+  judgments:
+    - {key: proj-ledger, grade: 3, reason: Russian-titled billing migration project}
+    - {key: dec-ledger-cutover, grade: 2, reason: cutover decision}
+    - {key: dec-ledger-rounding, grade: 1, reason: a migration decision}
+    - {key: claim-ledger-reconcile, grade: 1, reason: a migration claim}
+    - {key: coinwell, grade: 1, reason: the new billing provider}
+
+- id: c02
+  category: crosslingual
+  lang: en
+  text: how are invoice amounts rounded
+  judgments:
+    - {key: dec-ledger-rounding, grade: 3, reason: rounding rule, in Russian}
+    - {key: call-ledger-ivo, grade: 1, reason: invoice tax amounts, not rounding}
+
+- id: c03
+  category: crosslingual
+  lang: en
+  text: VAT calculated on the invoice total
+  judgments:
+    - {key: dec-ledger-vat-total, grade: 3, reason: VAT on the total, in Russian}
+    - {key: call-ledger-ivo, grade: 3, reason: the call that agreed it, partly English}
+    - {key: dec-ledger-vat, grade: 1, reason: the superseded per-line rule}
+    - {key: ivo, grade: 1, reason: finance contact who signs off tax}
+
+- id: c04
+  category: crosslingual
+  lang: en
+  text: when do we switch over to the new billing system
+  judgments:
+    - {key: dec-ledger-cutover, grade: 3, reason: cutover on 1 October, in Russian}
+
+- id: c05
+  category: crosslingual
+  lang: en
+  text: team offsite dates
+  judgments:
+    - {key: dec-offsite-dates, grade: 3, reason: 27-29 October, in Russian}
+    - {key: proj-offsite, grade: 2, reason: the offsite project}
+
+- id: c06
+  category: crosslingual
+  lang: en
+  text: where is the offsite venue
+  judgments:
+    - {key: dec-offsite-venue, grade: 3, reason: riverside warehouse, in Russian}
+    - {key: proj-offsite, grade: 1, reason: the offsite project}
+
+- id: c07
+  category: crosslingual
+  lang: en
+  text: drip irrigation for the tomatoes
+  judgments:
+    - {key: dec-garden-drip, grade: 3, reason: drip irrigation, in Russian}
+    - {key: proj-garden, grade: 2, reason: the garden project}
+
+- id: c08
+  category: crosslingual
+  lang: en
+  text: first tomato harvest
+  judgments:
+    - {key: journal-garden-jul, grade: 3, reason: first ripe tomatoes, in Russian}
+
+- id: c09
+  category: crosslingual
+  lang: en
+  text: high contrast theme for bright sunlight
+  judgments:
+    - {key: dec-redesign-contrast, grade: 3, reason: contrast theme default, in Russian}
+    - {key: proj-redesign, grade: 2, reason: mentions the high-contrast theme}
+
+- id: c10
+  category: crosslingual
+  lang: en
+  text: why do customers cancel when there is no connectivity
+  judgments:
+    - {key: claim-churn-offline, grade: 3, reason: churn from no-network, in Russian}
+    - {key: call-churn-tessa, grade: 2, reason: readout naming it}
+    - {key: res-churn, grade: 2, reason: the churn research}
+    - {key: claim-harbor-offline-hours, grade: 1, reason: offline hours of crews}
+
+- id: c11
+  category: crosslingual
+  lang: ru
+  text: конфликты при одновременном редактировании
+  judgments:
+    - {key: dec-harbor-crdt, grade: 3, reason: concurrent edit merge, in English}
+    - {key: dec-redesign-conflicts, grade: 1, reason: merge conflicts in design files}
+
+- id: c12
+  category: crosslingual
+  lang: ru
+  text: кэширование ответов шлюза
+  judgments:
+    - {key: dec-cache-ttl, grade: 3, reason: gateway cache TTL, in English}
+    - {key: res-cache, grade: 3, reason: gateway caching research}
+    - {key: claim-cache-hit, grade: 2, reason: cache hit ratio}
+
+- id: c13
+  category: crosslingual
+  lang: ru
+  text: единый вход для сотрудников Contoso
+  judgments:
+    - {key: proj-sso, grade: 3, reason: SSO rollout for Contoso}
+    - {key: dec-sso-saml, grade: 2, reason: its protocol decision}
+    - {key: contoso, grade: 1, reason: the customer}
+
+- id: c14
+  category: crosslingual
+  lang: ru
+  text: причина сбоя оформления заказа
+  judgments:
+    - {key: res-outage, grade: 3, reason: checkout outage cause}
+    - {key: claim-outage-validation, grade: 2, reason: what would have blocked it}
+    - {key: call-outage-review, grade: 2, reason: review of it}
+
+- id: c15
+  category: crosslingual
+  lang: ru
+  text: векторная база данных
+  judgments:
+    - {key: res-vectordb, grade: 3, reason: vector database research}
+    - {key: dec-vectordb-embedded, grade: 3, reason: the decision}
+    - {key: claim-vectordb-latency, grade: 1, reason: supporting measurement}
+
+- id: c16
+  category: crosslingual
+  lang: ru
+  text: письменные стендапы
+  judgments:
+    - {key: journal-standup-ru, grade: 3, reason: same language}
+    - {key: claim-root-standups, grade: 3, reason: the English claim}
+
+- id: c17
+  category: crosslingual
+  lang: en
+  text: billing dry run results
+  judgments:
+    - {key: journal-ledger-dryrun, grade: 3, reason: the dry run, in Russian}
+
+- id: c18
+  category: crosslingual
+  lang: ru
+  text: интервью с кандидатом Каем
+  judgments:
+    - {key: call-hire-kai, grade: 3, reason: the interview, in English}
+    - {key: kai, grade: 2, reason: the candidate}
+    - {key: journal-hire-ru, grade: 2, reason: Russian reflection naming Kai}
+    - {key: dec-hire-offer-kai, grade: 1, reason: the outcome}
+
+# --- name_script: a person's name in the other script --------------------------------
+
+- id: n01
+  category: name_script
+  lang: ru
+  text: Робин Вейл
+  judgments:
+    - {key: robin, grade: 3, reason: the person, Latin title}
+    - {key: capture-robin-voice, grade: 2, reason: names him in Cyrillic}
+    - {key: journal-robin-ru, grade: 2, reason: names him in Cyrillic}
+
+- id: n02
+  category: name_script
+  lang: en
+  text: Robin Vale
+  judgments:
+    - {key: robin, grade: 3, reason: the person}
+    - {key: capture-robin-voice, grade: 2, reason: names him in Cyrillic}
+    - {key: journal-robin-ru, grade: 2, reason: names him in Cyrillic}
+    - {key: proj-harbor, grade: 1, reason: links him as owner}
+    - {key: proj-pricing, grade: 1, reason: links him as owner}
+    - {key: proj-redesign, grade: 1, reason: links him as reviewer}
+
+- id: n03
+  category: name_script
+  lang: ru
+  text: Лев Архипов
+  judgments:
+    - {key: lev, grade: 3, reason: the person, Cyrillic alias}
+    - {key: capture-lev-note, grade: 2, reason: his note, names him}
+    - {key: proj-ledger, grade: 1, reason: links him as owner}
+
+- id: n04
+  category: name_script
+  lang: en
+  text: Lev Arkhipov
+  judgments:
+    - {key: lev, grade: 3, reason: the person}
+    - {key: capture-lev-note, grade: 2, reason: his note, Cyrillic name}
+    - {key: proj-ledger, grade: 1, reason: links him as owner}
+    - {key: proj-atlas, grade: 1, reason: links him as data stakeholder}
+
+- id: n05
+  category: name_script
+  lang: ru
+  text: Петр Гусаков
+  judgments:
+    - {key: petr, grade: 3, reason: the person (alias spelled with ё)}
+    - {key: call-hire-petr, grade: 2, reason: his interview}
+
+- id: n06
+  category: name_script
+  lang: en
+  text: Nadia Kestrel
+  judgments:
+    - {key: nadia, grade: 3, reason: the person}
+    - {key: proj-offsite, grade: 2, reason: she organises it}
+    - {key: proj-redesign, grade: 2, reason: she owns it}
+
+# --- fuzzy_decision: "what did we decide about X" ----------------------------------
+
+- id: f01
+  category: fuzzy_decision
+  lang: en
+  text: what did we decide about caching
+  judgments:
+    - {key: dec-cache-ttl, grade: 3, reason: the caching decision}
+    - {key: res-cache, grade: 1, reason: the research behind it}
+    - {key: dec-talk-dns, grade: 0, reason: decoy — a DNS TTL decision}
+
+- id: f02
+  category: fuzzy_decision
+  lang: en
+  text: what did we decide about merge conflicts
+  judgments:
+    - {key: dec-harbor-crdt, grade: 3, reason: CRDT merge decision}
+    - {key: dec-redesign-conflicts, grade: 2, reason: design-file merge conflicts decision}
+    - {key: call-harbor-demo-prep, grade: 1, reason: demo of converging edits}
+
+- id: f03
+  category: fuzzy_decision
+  lang: en
+  text: what did we decide about tax on invoices
+  judgments:
+    - {key: dec-ledger-vat-total, grade: 3, reason: current VAT decision, Russian}
+    - {key: call-ledger-ivo, grade: 2, reason: the call that decided it}
+    - {key: dec-ledger-vat, grade: 1, reason: superseded VAT decision}
+    - {key: ivo, grade: 1, reason: finance contact who confirmed it}
+
+- id: f04
+  category: fuzzy_decision
+  lang: en
+  text: what did we decide about the vector store
+  judgments:
+    - {key: dec-vectordb-embedded, grade: 3, reason: the decision}
+    - {key: res-vectordb, grade: 1, reason: its research}
+    - {key: claim-vectordb-latency, grade: 1, reason: measurement behind the decision}
+
+- id: f05
+  category: fuzzy_decision
+  lang: en
+  text: what was decided about two-factor authentication
+  judgments:
+    - {key: dec-sso-mfa, grade: 3, reason: second factor left to the IdP}
+    - {key: proj-sso, grade: 1, reason: the SSO project}
+
+- id: f06
+  category: fuzzy_decision
+  lang: en
+  text: decision on rolling out config after the outage
+  judgments:
+    - {key: dec-outage-config-canary, grade: 3, reason: the follow-up decision}
+    - {key: claim-outage-validation, grade: 1, reason: the other follow-up}
+    - {key: res-outage, grade: 1, reason: the outage it follows}
+    - {key: call-outage-review, grade: 1, reason: the review call}
+
+- id: f07
+  category: fuzzy_decision
+  lang: en
+  text: what did we decide on plans and tiers
+  judgments:
+    - {key: dec-pricing-tiers, grade: 3, reason: three plans decision}
+    - {key: dec-pricing-annual, grade: 2, reason: the annual offer}
+    - {key: proj-pricing, grade: 1, reason: the pricing project}
+
+- id: f08
+  category: fuzzy_decision
+  lang: en
+  text: what was decided about the offsite
+  judgments:
+    - {key: dec-offsite-dates, grade: 3, reason: dates decision, Russian}
+    - {key: dec-offsite-venue, grade: 3, reason: venue decision, Russian}
+    - {key: proj-offsite, grade: 1, reason: the project}
+
+- id: f09
+  category: fuzzy_decision
+  lang: en
+  text: did we pick a candidate
+  judgments:
+    - {key: dec-hire-offer-kai, grade: 3, reason: offer to Kai}
+    - {key: journal-hire-ru, grade: 1, reason: leaning towards Kai}
+    - {key: kai, grade: 1, reason: the chosen candidate}
+
+- id: f10
+  category: fuzzy_decision
+  lang: en
+  text: what did we decide about the wiki login
+  judgments:
+    - {key: dec-onboarding-wiki-saml, grade: 3, reason: wiki keeps passwords}
+
+- id: f11
+  category: fuzzy_decision
+  lang: en
+  text: how do we store data on the phone
+  judgments:
+    - {key: dec-harbor-storage, grade: 3, reason: SQLite on the handset}
+    - {key: proj-harbor, grade: 1, reason: the project}
+
+# --- multihop: the answer is one link away from what the query names -------------
+
+- id: m01
+  category: multihop
+  lang: en
+  text: decisions in projects Robin owns
+  derive: {kind: decision, via: owner, of: robin}
+  judgments:
+    - {key: dec-harbor-crdt, grade: 3, reason: Harbor is owned by Robin}
+    - {key: dec-harbor-storage, grade: 3, reason: Harbor is owned by Robin}
+    - {key: dec-harbor-retry, grade: 3, reason: Harbor is owned by Robin}
+    - {key: dec-pricing-annual, grade: 3, reason: Pricing is owned by Robin}
+    - {key: dec-pricing-tiers, grade: 3, reason: Pricing is owned by Robin}
+    - {key: dec-redesign-conflicts, grade: 0, reason: decoy — Robin only reviews that project}
+    - {key: dec-redesign-contrast, grade: 0, reason: decoy — Robin only reviews that project}
+    - {key: proj-harbor, grade: 1, reason: a project Robin owns}
+    - {key: proj-pricing, grade: 1, reason: a project Robin owns}
+
+- id: m02
+  category: multihop
+  lang: en
+  text: claims in Lev's projects
+  derive: {kind: claim, via: owner, of: lev}
+  judgments:
+    - {key: claim-ledger-reconcile, grade: 3, reason: Ledger is owned by Lev}
+    - {key: claim-atlas-dashboards, grade: 0, reason: decoy — Lev is only a stakeholder of Atlas}
+    - {key: proj-ledger, grade: 1, reason: the project Lev owns}
+
+- id: m03
+  category: multihop
+  lang: en
+  text: calls with the person who owns the SSO project
+  judgments:
+    - {key: call-sso-oren, grade: 3, reason: Oren owns SSO and was on the call}
+    - {key: call-outage-review, grade: 3, reason: Oren was on the call}
+    - {key: oren, grade: 1, reason: the owner himself}
+    - {key: proj-sso, grade: 1, reason: the SSO project}
+
+- id: m04
+  category: multihop
+  lang: en
+  text: decisions for the Zephyr client
+  derive: {kind: decision, via: client, of: zephyr}
+  judgments:
+    - {key: dec-harbor-crdt, grade: 3, reason: Harbor's client is Zephyr}
+    - {key: dec-harbor-storage, grade: 3, reason: Harbor's client is Zephyr}
+    - {key: dec-harbor-retry, grade: 3, reason: Harbor's client is Zephyr}
+    - {key: dec-pricing-annual, grade: 3, reason: Pricing's client is Zephyr}
+    - {key: dec-pricing-tiers, grade: 3, reason: Pricing's client is Zephyr}
+    - {key: dec-redesign-conflicts, grade: 3, reason: Redesign's client is Zephyr}
+    - {key: dec-redesign-contrast, grade: 3, reason: Redesign's client is Zephyr}
+    - {key: zephyr, grade: 1, reason: the client}
+    - {key: proj-harbor, grade: 1, reason: a Zephyr project}
+    - {key: proj-pricing, grade: 1, reason: a Zephyr project}
+    - {key: proj-redesign, grade: 1, reason: a Zephyr project}
+
+- id: m05
+  category: multihop
+  lang: en
+  text: who owns the project that chose SQLite on the handset
+  judgments:
+    - {key: robin, grade: 3, reason: owner of Harbor}
+    - {key: proj-harbor, grade: 2, reason: the project}
+    - {key: dec-harbor-storage, grade: 1, reason: the decision named}
+
+- id: m06
+  category: multihop
+  lang: en
+  text: decisions made in Tessa's project
+  derive: {kind: decision, via: owner, of: tessa}
+  judgments:
+    - {key: dec-atlas-columnar, grade: 3, reason: Atlas is owned by Tessa}
+    - {key: dec-atlas-partition, grade: 3, reason: Atlas is owned by Tessa}
+    - {key: proj-atlas, grade: 1, reason: Tessa's project}
+
+- id: m07
+  category: multihop
+  lang: en
+  text: decisions in projects Nadia owns
+  derive: {kind: decision, via: owner, of: nadia}
+  judgments:
+    - {key: dec-offsite-dates, grade: 3, reason: offsite is owned by Nadia}
+    - {key: dec-offsite-venue, grade: 3, reason: offsite is owned by Nadia}
+    - {key: dec-redesign-conflicts, grade: 3, reason: redesign is owned by Nadia}
+    - {key: dec-redesign-contrast, grade: 3, reason: redesign is owned by Nadia}
+    - {key: proj-offsite, grade: 1, reason: a project Nadia owns}
+    - {key: proj-redesign, grade: 1, reason: a project Nadia owns}
+
+- id: m08
+  category: multihop
+  lang: en
+  text: claims under Contoso projects
+  derive: {kind: claim, via: client, of: contoso}
+  judgments:
+    - {key: claim-atlas-dashboards, grade: 3, reason: Atlas's client is Contoso}
+    - {key: claim-sso-tickets, grade: 3, reason: SSO's client is Contoso}
+    - {key: proj-atlas, grade: 1, reason: a Contoso project}
+    - {key: proj-sso, grade: 1, reason: a Contoso project}
+
+# --- recency: the newest of several matches is the answer ---------------------------
+
+- id: r01
+  category: recency
+  lang: en
+  text: latest call with Robin
+  judgments:
+    - {key: call-harbor-demo-prep, grade: 3, reason: newest call with Robin (2026-09-17)}
+    - {key: call-pricing-robin, grade: 1, reason: older call with Robin}
+    - {key: call-harbor-kickoff, grade: 1, reason: oldest call with Robin}
+    - {key: robin, grade: 1, reason: the person}
+
+- id: r02
+  category: recency
+  lang: ru
+  text: последняя запись про огород
+  judgments:
+    - {key: journal-garden-sep, grade: 3, reason: newest garden journal (2026-09-27)}
+    - {key: journal-garden-jul, grade: 1, reason: older garden journal}
+    - {key: journal-garden-may, grade: 1, reason: oldest garden journal}
+    - {key: proj-garden, grade: 1, reason: the garden project}
+
+- id: r03
+  category: recency
+  lang: en
+  text: newest decision on the billing migration
+  judgments:
+    - {key: dec-ledger-vat-total, grade: 3, reason: newest Ledger decision (2026-08-28)}
+    - {key: dec-ledger-cutover, grade: 1, reason: older Ledger decision}
+    - {key: dec-ledger-rounding, grade: 1, reason: older Ledger decision}
+    - {key: dec-ledger-vat, grade: 1, reason: older, superseded}
+    - {key: proj-ledger, grade: 1, reason: the project}
+
+- id: r04
+  category: recency
+  lang: en
+  text: what happened in the last few days
+  judgments:
+    - {key: journal-standup-ru, grade: 3, reason: 2026-09-29}
+    - {key: journal-garden-sep, grade: 3, reason: 2026-09-27}
+    - {key: capture-robin-voice, grade: 2, reason: arrived 2026-09-25}
+    - {key: dec-hire-offer-kai, grade: 2, reason: decided 2026-09-24}
+
+- id: r05
+  category: recency
+  lang: en
+  text: most recent interview
+  judgments:
+    - {key: call-hire-petr, grade: 3, reason: newest interview (2026-09-11)}
+    - {key: call-hire-kai, grade: 1, reason: older interview}
+
+- id: r06
+  category: recency
+  lang: en
+  text: most recent Harbor update
+  judgments:
+    - {key: journal-robin-ru, grade: 3, reason: 2026-09-18, after the demo prep}
+    - {key: call-harbor-demo-prep, grade: 3, reason: 2026-09-17}
+    - {key: capture-robin-voice, grade: 2, reason: 2026-09-25, Harbor demo ask (no project name)}
+    - {key: journal-harbor-tunnel, grade: 1, reason: older field test}
+    - {key: proj-harbor, grade: 1, reason: the project}
+    - {key: journal-mixed-sync, grade: 1, reason: older Harbor notes}
+    - {key: call-harbor-kickoff, grade: 1, reason: oldest Harbor call}
+
+- id: r07
+  category: recency
+  lang: en
+  text: earliest Atlas benchmark numbers
+  judgments:
+    - {key: journal-atlas-ru, grade: 3, reason: first measurements (2026-06-20), Russian}
+    - {key: claim-atlas-dashboards, grade: 2, reason: benchmark claim}
+    - {key: proj-atlas, grade: 1, reason: the project}
+
+- id: r08
+  category: recency
+  lang: en
+  text: latest decision after an incident
+  judgments:
+    - {key: dec-outage-config-canary, grade: 3, reason: post-incident decision (2026-08-18)}
+    - {key: res-outage, grade: 1, reason: the incident}
+    - {key: call-outage-review, grade: 1, reason: the incident review}
+
+# --- decoy: a near-duplicate must not outrank the answer -----------------------------
+
+- id: d01
+  category: decoy
+  lang: en
+  text: cache TTL for the API gateway
+  judgments:
+    - {key: dec-cache-ttl, grade: 3, reason: the gateway TTL}
+    - {key: res-cache, grade: 2, reason: its research}
+    - {key: claim-cache-hit, grade: 1, reason: hit ratio}
+    - {key: dec-talk-dns, grade: 0, reason: decoy — DNS TTL}
+
+- id: d02
+  category: decoy
+  lang: en
+  text: DNS TTL change for the talk site
+  judgments:
+    - {key: dec-talk-dns, grade: 3, reason: the DNS TTL decision}
+    - {key: dec-cache-ttl, grade: 0, reason: decoy — gateway cache TTL}
+    - {key: proj-talk, grade: 1, reason: the talk project}
+
+- id: d03
+  category: decoy
+  lang: en
+  text: 20% discount
+  judgments:
+    - {key: capture-acme-discount, grade: 3, reason: 20% off test phones}
+    - {key: dec-pricing-annual, grade: 0, reason: decoy — a ~17% annual reduction}
+    - {key: capture-office-plants, grade: 0, reason: decoy — 30% off pots}
+
+- id: d04
+  category: decoy
+  lang: en
+  text: how did we resolve sync conflicts in Harbor
+  judgments:
+    - {key: dec-harbor-crdt, grade: 3, reason: CRDT merge}
+    - {key: journal-mixed-sync, grade: 1, reason: Harbor sync notes, about backoff}
+    - {key: dec-redesign-conflicts, grade: 0, reason: decoy — design-file conflicts}
+    - {key: proj-harbor, grade: 1, reason: the project}
+    - {key: call-harbor-demo-prep, grade: 1, reason: demo of converging edits}
+
+- id: d05
+  category: decoy
+  lang: en
+  text: the August checkout outage
+  judgments:
+    - {key: res-outage, grade: 3, reason: the outage}
+    - {key: call-outage-review, grade: 2, reason: its review}
+    - {key: journal-maintenance, grade: 0, reason: decoy — planned maintenance in August}
+
+- id: d06
+  category: decoy
+  lang: en
+  text: planned checkout maintenance window
+  judgments:
+    - {key: journal-maintenance, grade: 3, reason: the maintenance window}
+    - {key: res-outage, grade: 0, reason: decoy — unplanned outage}
+
+- id: d07
+  category: decoy
+  lang: en
+  text: SAML rollout for Contoso
+  judgments:
+    - {key: dec-sso-saml, grade: 3, reason: SAML first}
+    - {key: proj-sso, grade: 3, reason: Contoso SSO project}
+    - {key: call-sso-oren, grade: 2, reason: scoping call}
+    - {key: dec-onboarding-wiki-saml, grade: 0, reason: decoy — SAML dropped for the wiki}
+    - {key: contoso, grade: 1, reason: the customer}
+
+- id: d08
+  category: decoy
+  lang: en
+  text: port wine gift for the finance team
+  judgments:
+    - {key: capture-port-wine, grade: 3, reason: the gift idea}
+    - {key: proj-offsite, grade: 0, reason: decoy — Porto offsite}
+
+- id: d09
+  category: decoy
+  lang: en
+  text: watering the office plants
+  judgments:
+    - {key: capture-office-plants, grade: 3, reason: the watering rota}
+    - {key: dec-garden-drip, grade: 0, reason: decoy — balcony irrigation}
+
+- id: d10
+  category: decoy
+  lang: en
+  text: Kai's interview
+  judgments:
+    - {key: call-hire-kai, grade: 3, reason: his interview}
+    - {key: kai, grade: 2, reason: the candidate}
+    - {key: dec-hire-offer-kai, grade: 1, reason: the outcome}
+    - {key: call-hire-petr, grade: 0, reason: decoy — the other candidate's interview}
+
+- id: c19
+  category: crosslingual
+  lang: en
+  text: superseded VAT decision
+  judgments:
+    - {key: dec-ledger-vat, grade: 3, reason: the superseded per-line rule}
+    - {key: dec-ledger-vat-total, grade: 2, reason: the decision that superseded it}
+    - {key: call-ledger-ivo, grade: 1, reason: the call that changed the VAT rule}

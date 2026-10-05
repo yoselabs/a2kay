@@ -1,0 +1,1194 @@
+# The retrieval eval's hand-written anchors: every entity a query is judged against.
+#
+# Everything here is invented (AGENTS.md §2): people, companies, projects, numbers.
+# Content is in English, Russian, and a few mixed-language notes, written with
+# paraphrase variety on purpose, so a query and its answer often share no word.
+#
+# Keys: key (symbolic; `queries.yml` judges by it), type, id, slug, parent (a key),
+# fields (frontmatter, authored order; `title` first), body. A `{person:key}` style
+# link is written as `[[ref|Title]]` by the builder: `{{robin}}` in a body or a field
+# value becomes a wiki link to that anchor.
+#
+# The corpus "today" is 2026-09-30.
+
+# --- people ------------------------------------------------------------------
+
+- key: sable
+  type: person
+  id: 1
+  slug: sable-northwind
+  fields: {title: Sable Northwind, tags: [self]}
+  body: |
+    # Sable Northwind
+
+    Owner of this knowledge base. Staff engineer, writes most notes in English, some in Russian.
+
+- key: robin
+  type: person
+  id: 2
+  slug: robin-vale
+  fields: {title: Robin Vale, tags: [collaborator]}
+  body: |
+    # Robin Vale
+
+    Product lead at {{zephyr}}. Owns the Harbor offline work and the pricing experiment.
+    Prefers short written updates over meetings; weekly sync on Thursdays.
+
+- key: lev
+  type: person
+  id: 3
+  slug: lev-arkhipov
+  fields: {title: Lev Arkhipov, aliases: [Лев Архипов], tags: [collaborator]}
+  body: |
+    # Lev Arkhipov
+
+    Инженер данных в {{northwind}}. Ведёт перенос биллинга. Пишет заметки по-русски.
+
+- key: tessa
+  type: person
+  id: 4
+  slug: tessa-quill
+  fields: {title: Tessa Quill, tags: [collaborator]}
+  body: |
+    # Tessa Quill
+
+    Analytics lead at {{contoso}}. Runs the Atlas warehouse effort and the churn study.
+
+- key: oren
+  type: person
+  id: 5
+  slug: oren-sallow
+  fields: {title: Oren Sallow, tags: [collaborator]}
+  body: |
+    # Oren Sallow
+
+    Security lead at {{fabrikam}}. Our contact for identity, audits and access reviews.
+
+- key: nadia
+  type: person
+  id: 6
+  slug: nadia-kestrel
+  fields: {title: Nadia Kestrel, aliases: [Надя Кестрел], tags: [collaborator]}
+  body: |
+    # Nadia Kestrel
+
+    Дизайнер продукта. Отвечает за редизайн мобильного приложения и за выездную встречу команды.
+
+- key: ivo
+  type: person
+  id: 7
+  slug: ivo-marsh
+  fields: {title: Ivo Marsh, tags: [contact]}
+  body: |
+    # Ivo Marsh
+
+    Finance controller at {{northwind}}. Signs off invoices and anything touching tax.
+
+- key: vera
+  type: person
+  id: 8
+  slug: vera-polyn
+  fields: {title: Vera Polyn, tags: [collaborator]}
+  body: |
+    # Vera Polyn
+
+    People-ops partner. Owns the onboarding handbook and coordinates hiring loops.
+
+- key: gus
+  type: person
+  id: 9
+  slug: gus-fenwick
+  fields: {title: Gus Fenwick, tags: [contact]}
+  body: |
+    # Gus Fenwick
+
+    External recruiter at {{litware}}. Sends backend candidates.
+
+- key: kai
+  type: person
+  id: 10
+  slug: kai-brightwater
+  fields: {title: Kai Brightwater, tags: [candidate]}
+  body: |
+    # Kai Brightwater
+
+    Backend candidate, eight years of Go and Postgres. Strong on queues, weaker on frontend.
+
+- key: petr
+  type: person
+  id: 11
+  slug: petr-gusakov
+  fields: {title: Petr Gusakov, aliases: [Пётр Гусаков], tags: [candidate]}
+  body: |
+    # Petr Gusakov
+
+    Кандидат на позицию бэкенд-разработчика. Rust и Kotlin, опыт с очередями сообщений.
+
+- key: mila
+  type: person
+  id: 12
+  slug: mila-thornbury
+  fields: {title: Mila Thornbury, tags: [contact]}
+  body: |
+    # Mila Thornbury
+
+    Program chair of Driftwood Summit. Our contact for the search talk.
+
+# --- companies ---------------------------------------------------------------
+
+- key: acme
+  type: company
+  id: 1
+  slug: acme
+  fields: {title: Acme, website: "https://acme.example"}
+  body: |
+    # Acme
+
+    Hardware reseller. We buy test phones from them.
+
+- key: fabrikam
+  type: company
+  id: 2
+  slug: fabrikam
+  fields: {title: Fabrikam, website: "https://fabrikam.example"}
+  body: |
+    # Fabrikam
+
+    Identity-heavy enterprise customer; Oren Sallow is the security contact.
+
+- key: contoso
+  type: company
+  id: 3
+  slug: contoso
+  fields: {title: Contoso, website: "https://contoso.example"}
+  body: |
+    # Contoso
+
+    Analytics customer. Wants single sign-on for every employee before renewal.
+
+- key: zephyr
+  type: company
+  id: 4
+  slug: zephyr
+  fields: {title: Zephyr, website: "https://zephyr.example"}
+  body: |
+    # Zephyr
+
+    Mobile-first customer with field crews; their staff work underground and in basements a lot.
+
+- key: northwind
+  type: company
+  id: 5
+  slug: northwind
+  fields: {title: Northwind, website: "https://northwind.example"}
+  body: |
+    # Northwind
+
+    Логистическая компания. Наш крупнейший клиент по выставлению счетов.
+
+- key: coinwell
+  type: company
+  id: 6
+  slug: coinwell
+  fields: {title: Coinwell, website: "https://coinwell.example"}
+  body: |
+    # Coinwell
+
+    Payment processor. Card acquiring, invoicing API, recurring charges.
+
+- key: litware
+  type: company
+  id: 7
+  slug: litware
+  fields: {title: Litware, website: "https://litware.example"}
+  body: |
+    # Litware
+
+    Recruiting agency and occasional hardware broker.
+
+# --- P1 Harbor: offline sync (owner Robin) ------------------------------------
+
+- key: proj-harbor
+  type: project
+  id: 1
+  slug: harbor-offline-sync
+  fields:
+    title: Harbor offline sync
+    status: active
+    client: "{{zephyr}}"
+    stakeholders:
+      - {person: "{{robin}}", role: owner}
+      - {person: "{{sable}}", role: engineering}
+  body: |
+    # Harbor offline sync
+
+    ## What
+
+    Let Zephyr field crews keep working with no signal: edits are stored on the handset
+    and replayed when the network returns. Owner: {{robin}}.
+
+    ## Why
+
+    Crews lose coverage in tunnels and basements for hours; today they fall back to paper.
+
+- key: dec-harbor-crdt
+  type: decision
+  id: 1
+  parent: proj-harbor
+  slug: crdt-merge
+  fields: {title: Merge concurrent edits with CRDTs, status: accepted, date: "2026-06-18"}
+  body: |
+    # Merge concurrent edits with CRDTs
+
+    In the context of two handsets editing the same work order while disconnected, facing
+    silent overwrites under last-write-wins, we decided to model each work order as a
+    CRDT (an add-wins map with per-field registers), to achieve convergence without a
+    server round trip, accepting larger payloads and a tombstone sweep.
+
+- key: dec-harbor-storage
+  type: decision
+  id: 2
+  parent: proj-harbor
+  slug: sqlite-on-device
+  fields: {title: SQLite as the on-device store, status: accepted, date: "2026-06-25"}
+  body: |
+    # SQLite as the on-device store
+
+    We keep the local queue and the document cache in SQLite on the handset rather than a
+    key-value store: queries over pending operations are relational, and the platform
+    ships it.
+
+- key: dec-harbor-retry
+  type: decision
+  id: 3
+  parent: proj-harbor
+  slug: retry-backoff
+  fields: {title: Exponential backoff for replaying queued edits, status: accepted, date: "2026-07-09"}
+  body: |
+    # Exponential backoff for replaying queued edits
+
+    When connectivity comes back the handset drains its outbox with jittered exponential
+    backoff (1 s base, 5 min cap) so a whole crew reconnecting at a depot does not hammer
+    the API at once.
+
+- key: claim-harbor-offline-hours
+  type: claim
+  id: 1
+  parent: proj-harbor
+  slug: crews-offline-hours
+  fields: {title: Field crews spend over two hours a day without coverage, status: supported}
+  body: |
+    # Field crews spend over two hours a day without coverage
+
+    ## Claim
+
+    A typical Zephyr technician is out of network reach for more than two hours per shift.
+
+    ## Reasoning
+
+    Telemetry from the pilot handsets showed median 2.4 h of no connectivity per shift.
+
+- key: call-harbor-kickoff
+  type: call
+  id: call-2026-06-11-harbor-kickoff
+  fields:
+    title: Harbor kickoff with Robin
+    recorded_at: "2026-06-11T15:00:00Z"
+    participants: ["{{robin}}", "{{sable}}"]
+    projects: ["{{proj-harbor}}"]
+  body: |
+    Robin walked through how crews work today: they print work orders in the morning and
+    retype notes at night. Agreed scope: offline edit of work orders, photo attachments
+    later. Robin wants a demo for Zephyr leadership by September.
+
+- key: call-harbor-demo-prep
+  type: call
+  id: call-2026-09-17-harbor-demo-prep
+  fields:
+    title: Harbor demo prep with Robin
+    recorded_at: "2026-09-17T14:00:00Z"
+    participants: ["{{robin}}", "{{sable}}"]
+    projects: ["{{proj-harbor}}"]
+  body: |
+    Rehearsed the leadership demo. Robin asked to show two phones editing the same order in
+    airplane mode and then converging. Risk: tombstone sweep not done, payloads grow.
+    Action: Sable finishes the sweep before the 24th.
+
+- key: journal-harbor-tunnel
+  type: journal
+  id: 2026-08-05
+  fields: {title: Tunnel test day, date: "2026-08-05"}
+  body: |
+    Rode along with a crew into the river tunnel. Lost signal for 3 hours. The app kept
+    every edit; replay after exit took 40 seconds. One duplicate photo upload — check the
+    idempotency key.
+
+# --- P2 Ledger: billing migration (owner Lev), mostly Russian ---------------
+
+- key: proj-ledger
+  type: project
+  id: 2
+  slug: ledger-billing-migration
+  fields:
+    title: Миграция биллинга на Coinwell
+    aliases: [Ledger]
+    status: active
+    client: "{{northwind}}"
+    stakeholders:
+      - {person: "{{lev}}", role: owner}
+      - {person: "{{ivo}}", role: finance}
+  body: |
+    # Миграция биллинга на Coinwell
+
+    ## Что
+
+    Перенести выставление счетов Northwind со старой самописной системы на платёжный
+    API Coinwell. Ответственный: {{lev}}.
+
+    ## Зачем
+
+    Старая система не умеет частичные возвраты, а сверка с бухгалтерией занимает неделю.
+
+- key: dec-ledger-rounding
+  type: decision
+  id: 4
+  parent: proj-ledger
+  slug: rounding-bankers
+  fields: {title: Округление сумм по банковскому правилу, status: accepted, date: "2026-07-02"}
+  body: |
+    # Округление сумм по банковскому правилу
+
+    Решили округлять суммы в счетах до копеек по банковскому правилу (половина — к
+    чётному), как в Coinwell, чтобы итоговые суммы совпадали с выпиской до копейки.
+    Старая система округляла вверх, из-за этого сверка расходилась на несколько рублей в месяц.
+
+- key: dec-ledger-cutover
+  type: decision
+  id: 5
+  parent: proj-ledger
+  slug: cutover-month-start
+  fields: {title: Переключение в первый день месяца, status: accepted, date: "2026-08-20"}
+  body: |
+    # Переключение в первый день месяца
+
+    Переходим на новую систему 1 октября, а не посреди расчётного периода: так не нужно
+    делить один счёт между двумя системами. Откат — до 3 октября включительно.
+
+- key: dec-ledger-vat
+  type: decision
+  id: 6
+  parent: proj-ledger
+  slug: vat-per-line
+  fields: {title: НДС считаем по каждой строке, status: superseded, date: "2026-07-15", superseded_by: "{{dec-ledger-vat-total}}"}
+  body: |
+    # НДС считаем по каждой строке
+
+    Налог на добавленную стоимость рассчитывается для каждой позиции счёта отдельно.
+
+- key: dec-ledger-vat-total
+  type: decision
+  id: 7
+  parent: proj-ledger
+  slug: vat-on-total
+  fields: {title: НДС считаем от итоговой суммы счёта, status: accepted, date: "2026-08-28"}
+  body: |
+    # НДС считаем от итоговой суммы счёта
+
+    Отменяет решение о расчёте налога по строкам: {{ivo}} подтвердил, что бухгалтерия
+    Northwind сверяет налог по итогу. Расчёт по строкам давал расхождение до 0,05 на счёт.
+
+- key: claim-ledger-reconcile
+  type: claim
+  id: 2
+  parent: proj-ledger
+  slug: reconcile-one-day
+  fields: {title: Сверка займёт один день вместо недели, status: open}
+  body: |
+    # Сверка займёт один день вместо недели
+
+    ## Утверждение
+
+    После переноса на Coinwell ежемесячная сверка с бухгалтерией займёт не больше одного дня.
+
+    ## Как проверить
+
+    Засечь время сверки за октябрь.
+
+- key: call-ledger-ivo
+  type: call
+  id: call-2026-08-27-ledger-tax-ivo
+  fields:
+    title: Звонок с Иво про налог
+    recorded_at: "2026-08-27T10:00:00Z"
+    participants: ["{{ivo}}", "{{lev}}"]
+    projects: ["{{proj-ledger}}"]
+  body: |
+    Ivo explained that Northwind's accountants check VAT on the invoice total, not per line.
+    Лев предложил пересчитать налог от итоговой суммы; Иво согласен. Mixed call: half in
+    English, half in Russian.
+
+- key: journal-ledger-dryrun
+  type: journal
+  id: 2026-09-22
+  fields: {title: Пробный прогон биллинга, date: "2026-09-22"}
+  body: |
+    Пробный прогон: 1 240 счетов Northwind выставлены через Coinwell в тестовой среде.
+    Расхождений с выпиской нет. Два счёта упали из-за пустого ИНН — поправить валидацию.
+
+# --- P3 Atlas: analytics warehouse (owner Tessa) ----------------------------
+
+- key: proj-atlas
+  type: project
+  id: 3
+  slug: atlas-warehouse
+  fields:
+    title: Atlas analytics warehouse
+    status: active
+    client: "{{contoso}}"
+    stakeholders:
+      - {person: "{{tessa}}", role: owner}
+      - {person: "{{lev}}", role: data}
+  body: |
+    # Atlas analytics warehouse
+
+    ## What
+
+    Move Contoso's reporting off the nightly Postgres dump onto a columnar store, so the
+    Monday dashboards stop timing out. Owner: {{tessa}}.
+
+- key: dec-atlas-columnar
+  type: decision
+  id: 8
+  parent: proj-atlas
+  slug: columnar-store
+  fields: {title: Adopt a columnar engine for reporting, status: accepted, date: "2026-05-14"}
+  body: |
+    # Adopt a columnar engine for reporting
+
+    Reporting queries scan a few columns over hundreds of millions of rows; a
+    column-oriented engine reads a fraction of the bytes. Row store stays for writes.
+
+- key: dec-atlas-partition
+  type: decision
+  id: 9
+  parent: proj-atlas
+  slug: partition-by-day
+  fields: {title: Partition fact tables by day, status: accepted, date: "2026-06-03"}
+  body: |
+    # Partition fact tables by day
+
+    Fact tables are split into daily partitions; anything older than 400 days moves to cold
+    storage. Hourly partitions produced too many tiny files.
+
+- key: claim-atlas-dashboards
+  type: claim
+  id: 3
+  parent: proj-atlas
+  slug: dashboards-under-two-seconds
+  fields: {title: Monday dashboards will load in under two seconds, status: supported}
+  body: |
+    # Monday dashboards will load in under two seconds
+
+    Benchmarks on a copy of last quarter's data: p95 1.4 s against 38 s on the old dump.
+
+- key: journal-atlas-ru
+  type: journal
+  id: 2026-06-20
+  fields: {title: Атлас — первые замеры, date: "2026-06-20"}
+  body: |
+    Первые замеры на колоночном хранилище: отчёт по выручке за квартал строится за 1,4
+    секунды вместо 38. Лев предлагает хранить сырые события ещё 400 дней, потом в архив.
+
+# --- P4 SSO rollout for Contoso (owner Oren) ---------------------------------
+
+- key: proj-sso
+  type: project
+  id: 4
+  slug: sso-rollout-contoso
+  fields:
+    title: Single sign-on rollout for Contoso
+    aliases: [SEC-112]
+    status: active
+    client: "{{contoso}}"
+    stakeholders:
+      - {person: "{{oren}}", role: owner}
+  body: |
+    # SEC-112: Single sign-on rollout for Contoso
+
+    ## What
+
+    Contoso wants every employee to log in with their corporate identity provider before
+    the renewal. Owner: {{oren}}.
+
+- key: dec-sso-saml
+  type: decision
+  id: 10
+  parent: proj-sso
+  slug: saml-first
+  fields: {title: Ship SAML before OIDC, status: accepted, date: "2026-07-21"}
+  body: |
+    # Ship SAML before OIDC
+
+    Contoso's identity provider only speaks SAML 2.0 today, so SAML ships first and OIDC
+    follows next quarter. Just-in-time provisioning on first login; SCIM later.
+
+- key: dec-sso-mfa
+  type: decision
+  id: 11
+  parent: proj-sso
+  slug: enforce-mfa-at-idp
+  fields: {title: Leave second factor to the customer's identity provider, status: accepted, date: "2026-07-28"}
+  body: |
+    # Leave second factor to the customer's identity provider
+
+    We do not add our own one-time codes for federated users: the customer's provider
+    already enforces two-step verification, and a second prompt annoys people.
+
+- key: claim-sso-tickets
+  type: claim
+  id: 4
+  parent: proj-sso
+  slug: fewer-password-tickets
+  fields: {title: Federated login will cut password-reset tickets by half, status: open}
+  body: |
+    # Federated login will cut password-reset tickets by half
+
+    Roughly 50% of Contoso support tickets are forgotten passwords. With their directory
+    as the only login, those go to their own IT desk.
+
+- key: call-sso-oren
+  type: call
+  id: call-2026-07-20-sso-oren
+  fields:
+    title: SSO scoping with Oren
+    recorded_at: "2026-07-20T09:30:00Z"
+    participants: ["{{oren}}", "{{sable}}"]
+    projects: ["{{proj-sso}}"]
+  body: |
+    Oren confirmed the identity provider supports SAML only; OIDC is on their roadmap for
+    spring. He wants an audit trail of every federated login for the yearly review.
+
+# --- P5 Balcony garden (personal, Russian) ----------------------------------
+
+- key: proj-garden
+  type: project
+  id: 5
+  slug: balcony-garden
+  fields:
+    title: Балконный огород
+    status: active
+    stakeholders:
+      - {person: "{{sable}}", role: owner}
+  body: |
+    # Балконный огород
+
+    Помидоры черри, базилик и перец в ящиках на южном балконе. Капельный полив от бочки.
+
+- key: dec-garden-drip
+  type: decision
+  id: 12
+  parent: proj-garden
+  slug: drip-irrigation
+  fields: {title: Капельный полив вместо ручного, status: accepted, date: "2026-05-02"}
+  body: |
+    # Капельный полив вместо ручного
+
+    Поставили капельницы с таймером: два раза в день по десять минут. Ручной полив не
+    успевал в жару, листья желтели.
+
+- key: journal-garden-may
+  type: journal
+  id: 2026-05-10
+  fields: {title: Огород — высадка, date: "2026-05-10"}
+  body: |
+    Высадил рассаду помидоров в ящики, базилик посеял прямо в грунт. Ночью было +9, укрыл плёнкой.
+
+- key: journal-garden-jul
+  type: journal
+  id: 2026-07-18
+  fields: {title: Огород — первый урожай, date: "2026-07-18"}
+  body: |
+    Первые спелые помидоры черри, около полкило. Базилик пошёл в цвет — прищипнул верхушки.
+
+- key: journal-garden-sep
+  type: journal
+  id: 2026-09-27
+  fields: {title: Огород — конец сезона, date: "2026-09-27"}
+  body: |
+    Сезон заканчивается: собрал последние помидоры, зелёные дозревают на подоконнике.
+    Капельницы снял и промыл, бочку слил до весны.
+
+- key: capture-office-plants
+  type: capture
+  id: 1
+  slug: office-plants-watering
+  fields: {title: Watering rota for the office plants, status: new, arrived_at: "2026-09-03T09:00:00Z"}
+  body: |
+    Someone needs to water the ficus and the ferns in the meeting room on Fridays. Self-watering
+    pots from Acme are 30% off.
+
+# --- P6 Search talk at Driftwood Summit (owner Sable) -----------------------------------
+
+- key: proj-talk
+  type: project
+  id: 6
+  slug: devconf-search-talk
+  fields:
+    title: Driftwood Summit talk on hybrid search
+    status: active
+    stakeholders:
+      - {person: "{{sable}}", role: owner}
+      - {person: "{{mila}}", role: program-chair}
+  body: |
+    # Driftwood Summit talk on hybrid search
+
+    A 30-minute talk: why keyword ranking and embeddings need each other, with numbers
+    from a personal notes vault. Program chair: {{mila}}. Slides due 2026-10-20.
+
+- key: dec-talk-dns
+  type: decision
+  id: 13
+  parent: proj-talk
+  slug: dns-ttl-sixty
+  fields: {title: Lower the DNS TTL of the talk site to 60 seconds, status: accepted, date: "2026-09-08"}
+  body: |
+    # Lower the DNS TTL of the talk site to 60 seconds
+
+    The demo site moves hosts the week before the conference; a 60-second time-to-live
+    on its DNS records keeps the switch quick.
+
+- key: claim-talk-hybrid
+  type: claim
+  id: 5
+  parent: proj-talk
+  slug: hybrid-beats-either
+  fields: {title: Hybrid ranking beats keyword or vectors alone on personal notes, status: open}
+  body: |
+    # Hybrid ranking beats keyword or vectors alone on personal notes
+
+    Fusing BM25 and dense similarity should beat either leg on a notes corpus with many
+    short entries. Needs a benchmark with graded judgments, not anecdotes.
+
+- key: capture-talk-abstract
+  type: capture
+  id: 2
+  slug: talk-abstract-draft
+  fields: {title: Talk abstract draft, status: triaged, arrived_at: "2026-08-12T09:00:00Z"}
+  body: |
+    Abstract: "Your notes know more than your search does." Why exact ids, paraphrases and
+    two languages break naive retrieval, and what fixed it.
+
+# --- P7 Pricing experiment (owner Robin) -----------------------------------
+
+- key: proj-pricing
+  type: project
+  id: 7
+  slug: pricing-tiers-experiment
+  fields:
+    title: Pricing tiers experiment
+    status: active
+    client: "{{zephyr}}"
+    stakeholders:
+      - {person: "{{robin}}", role: owner}
+      - {person: "{{ivo}}", role: finance}
+  body: |
+    # Pricing tiers experiment
+
+    Test three plans (Starter, Team, Fleet) against the single flat price. Owner: {{robin}}.
+
+- key: dec-pricing-annual
+  type: decision
+  id: 14
+  parent: proj-pricing
+  slug: annual-discount
+  fields: {title: Annual billing gets two months free, status: accepted, date: "2026-08-11"}
+  body: |
+    # Annual billing gets two months free
+
+    Customers who pay for a year up front pay for ten months. Equivalent to roughly a 17%
+    reduction; easier to explain than a percentage.
+
+- key: dec-pricing-tiers
+  type: decision
+  id: 15
+  parent: proj-pricing
+  slug: three-tiers
+  fields: {title: Three plans keyed to crew size, status: accepted, date: "2026-07-30"}
+  body: |
+    # Three plans keyed to crew size
+
+    Starter up to 5 technicians, Team up to 50, Fleet above that. Per-seat price falls as
+    the plan grows; Fleet includes priority support.
+
+- key: claim-pricing-conversion
+  type: claim
+  id: 6
+  parent: proj-pricing
+  slug: annual-lifts-prepay
+  fields: {title: Two free months will double prepaid signups, status: open}
+  body: |
+    # Two free months will double prepaid signups
+
+    Today 12% of new customers pay yearly. The bet is that a concrete "two months free"
+    offer moves that to around 25%.
+
+- key: capture-acme-discount
+  type: capture
+  id: 3
+  slug: acme-phone-discount
+  fields: {title: Acme offers 20% off test phones, status: parked, arrived_at: "2026-08-14T09:00:00Z"}
+  body: |
+    Acme sales emailed: 20% discount on a batch of ten test phones if ordered before month end.
+
+- key: call-pricing-robin
+  type: call
+  id: call-2026-08-10-pricing-robin
+  fields:
+    title: Pricing review with Robin
+    recorded_at: "2026-08-10T16:00:00Z"
+    participants: ["{{robin}}", "{{ivo}}", "{{sable}}"]
+    projects: ["{{proj-pricing}}"]
+  body: |
+    Robin argued "two months free" reads better than a percentage. Ivo checked the revenue
+    impact: acceptable if prepaid share grows above 20%. Agreed to ship on the 11th.
+
+# --- P8 Team offsite in Porto (owner Nadia), Russian ---------------------------
+
+- key: proj-offsite
+  type: project
+  id: 8
+  slug: porto-offsite
+  fields:
+    title: Выездная встреча команды в Порту
+    status: active
+    stakeholders:
+      - {person: "{{nadia}}", role: owner}
+  body: |
+    # Выездная встреча команды в Порту
+
+    Три дня в конце октября: планирование на следующий год и один день без ноутбуков.
+    Организует {{nadia}}. Бюджет — до 1 500 евро на человека.
+
+- key: dec-offsite-dates
+  type: decision
+  id: 16
+  parent: proj-offsite
+  slug: dates-late-october
+  fields: {title: Даты выездной встречи — 27–29 октября, status: accepted, date: "2026-09-02"}
+  body: |
+    # Даты выездной встречи — 27–29 октября
+
+    Выбрали 27–29 октября: после закрытия квартала и до праздников. Перелёты дешевле во вторник.
+
+- key: dec-offsite-venue
+  type: decision
+  id: 17
+  parent: proj-offsite
+  slug: venue-old-warehouse
+  fields: {title: Площадка — бывший склад у реки, status: accepted, date: "2026-09-10"}
+  body: |
+    # Площадка — бывший склад у реки
+
+    Сняли переоборудованный склад на набережной: один большой зал и две переговорные.
+    Гостиница в десяти минутах пешком.
+
+- key: capture-port-wine
+  type: capture
+  id: 4
+  slug: port-wine-gift
+  fields: {title: Port wine as a client gift, status: new, arrived_at: "2026-09-15T09:00:00Z"}
+  body: |
+    Idea: send a bottle of port to the Northwind finance team after the billing cutover.
+
+# --- P9 Onboarding handbook (owner Vera) ------------------------------------
+
+- key: proj-onboarding
+  type: project
+  id: 9
+  slug: onboarding-handbook
+  fields:
+    title: Onboarding handbook
+    status: active
+    stakeholders:
+      - {person: "{{vera}}", role: owner}
+  body: |
+    # Onboarding handbook
+
+    One place a new hire reads in week one: accounts, tools, who to ask, first tasks.
+    Owner: {{vera}}.
+
+- key: dec-onboarding-buddy
+  type: decision
+  id: 18
+  parent: proj-onboarding
+  slug: buddy-for-thirty-days
+  fields: {title: Every new hire gets a buddy for thirty days, status: accepted, date: "2026-06-30"}
+  body: |
+    # Every new hire gets a buddy for thirty days
+
+    A named colleague, not the manager, answers small questions for the first month.
+    Exit survey said people did not want to bother their manager with trivia.
+
+- key: dec-onboarding-wiki-saml
+  type: decision
+  id: 19
+  parent: proj-onboarding
+  slug: no-saml-for-wiki
+  fields: {title: Internal wiki keeps password login, status: accepted, date: "2026-07-05"}
+  body: |
+    # Internal wiki keeps password login
+
+    We considered putting the internal wiki behind SAML and dropped it: the wiki vendor
+    charges extra for it and only twelve people use the wiki.
+
+# --- P10 Mobile app redesign (owner Nadia; Robin only a stakeholder) -------------
+
+- key: proj-redesign
+  type: project
+  id: 10
+  slug: mobile-app-redesign
+  fields:
+    title: Mobile app redesign
+    status: active
+    client: "{{zephyr}}"
+    stakeholders:
+      - {person: "{{nadia}}", role: owner}
+      - {person: "{{robin}}", role: reviewer}
+  body: |
+    # Mobile app redesign
+
+    New navigation and a high-contrast theme for outdoor use. Owner: {{nadia}}; {{robin}}
+    reviews the flows.
+
+- key: dec-redesign-conflicts
+  type: decision
+  id: 20
+  parent: proj-redesign
+  slug: design-file-branching
+  fields: {title: Resolve design-file conflicts with branches, status: accepted, date: "2026-07-12"}
+  body: |
+    # Resolve design-file conflicts with branches
+
+    Two designers editing the same screen caused merge conflicts in the design files. Each
+    designer now works on a branch and merges after review.
+
+- key: dec-redesign-contrast
+  type: decision
+  id: 21
+  parent: proj-redesign
+  slug: high-contrast-default
+  fields: {title: Высококонтрастная тема по умолчанию, status: accepted, date: "2026-08-04"}
+  body: |
+    # Высококонтрастная тема по умолчанию
+
+    На ярком солнце экран почти не читается, поэтому контрастная тема включена по умолчанию.
+    Тёмную тему оставили в настройках.
+
+# --- R1 API gateway caching (alias R-204) -------------------------------------
+
+- key: res-cache
+  type: research
+  id: 1
+  slug: api-gateway-caching
+  fields: {title: API gateway caching, aliases: [R-204], status: closed}
+  body: |
+    # R-204: API gateway caching
+
+    ## Question
+
+    Which responses can the gateway keep, and for how long, without serving stale prices?
+
+    ## Findings
+
+    Catalogue reads are 80% of traffic and change hourly at most. Price reads must be fresh.
+
+- key: dec-cache-ttl
+  type: decision
+  id: 22
+  parent: res-cache
+  slug: gateway-ttl-300
+  fields: {title: Gateway cache TTL of 300 seconds for catalogue reads, status: accepted, date: "2026-04-22"}
+  body: |
+    # Gateway cache TTL of 300 seconds for catalogue reads
+
+    Catalogue responses are cached at the edge for five minutes; price endpoints bypass the
+    cache entirely. Purge on publish.
+
+- key: claim-cache-hit
+  type: claim
+  id: 7
+  parent: res-cache
+  slug: hit-ratio-seventy
+  fields: {title: A five-minute cache will absorb seventy percent of reads, status: supported}
+  body: |
+    # A five-minute cache will absorb seventy percent of reads
+
+    Replay of a day of logs against a 300 s cache gave a 72% hit ratio on catalogue routes.
+
+# --- R2 Vector database choice -------------------------------------------------
+
+- key: res-vectordb
+  type: research
+  id: 2
+  slug: vector-database-choice
+  fields: {title: Choosing a vector database, status: closed}
+  body: |
+    # Choosing a vector database
+
+    ## Question
+
+    Do we need a dedicated vector server, or does an embedded index inside the existing
+    database suffice for a few million chunks?
+
+- key: dec-vectordb-embedded
+  type: decision
+  id: 23
+  parent: res-vectordb
+  slug: embedded-index
+  fields: {title: Use an embedded vector index, no separate server, status: accepted, date: "2026-05-28"}
+  body: |
+    # Use an embedded vector index, no separate server
+
+    At our scale (under five million chunks) an index inside SQLite answers in under 30 ms.
+    A separate server adds a deployment, backups and a network hop for no gain.
+
+- key: claim-vectordb-latency
+  type: claim
+  id: 8
+  parent: res-vectordb
+  slug: brute-force-fast-enough
+  fields: {title: Exhaustive scan stays under 50 ms up to a million vectors, status: supported}
+  body: |
+    # Exhaustive scan stays under 50 ms up to a million vectors
+
+    Measured: 384-dimensional float32, one million rows, 41 ms on a laptop core.
+
+# --- R3 Churn at Zephyr (mixed language) ------------------------------------
+
+- key: res-churn
+  type: research
+  id: 3
+  slug: zephyr-churn-drivers
+  fields: {title: Почему уходят клиенты Zephyr, aliases: [Churn drivers], status: open}
+  body: |
+    # Почему уходят клиенты Zephyr
+
+    ## Вопрос
+
+    Why do small Zephyr crews cancel after the first quarter? Гипотезы: нет офлайн-режима,
+    сложная настройка, цена за место.
+
+- key: claim-churn-offline
+  type: claim
+  id: 9
+  parent: res-churn
+  slug: offline-gap-drives-cancellations
+  fields: {title: Клиенты уходят из-за отсутствия работы без сети, status: supported}
+  body: |
+    # Клиенты уходят из-за отсутствия работы без сети
+
+    ## Утверждение
+
+    Главная причина отказов в первый квартал — приложение бесполезно там, где нет связи.
+
+    ## Основание
+
+    В 14 из 22 интервью с ушедшими клиентами это названо первой причиной.
+
+- key: claim-churn-price
+  type: claim
+  id: 10
+  parent: res-churn
+  slug: price-not-main-reason
+  fields: {title: Price is not the main reason small crews leave, status: contested}
+  body: |
+    # Price is not the main reason small crews leave
+
+    Only 3 of 22 exit interviews named cost first. Tessa disputes the sample: big accounts
+    were not interviewed.
+
+- key: call-churn-tessa
+  type: call
+  id: call-2026-09-09-churn-tessa
+  fields:
+    title: Churn interviews readout with Tessa
+    recorded_at: "2026-09-09T13:00:00Z"
+    participants: ["{{tessa}}", "{{sable}}"]
+  body: |
+    Tessa summarised 22 exit interviews. Most small crews left because the app stopped
+    working without coverage; a few named setup effort. She wants bigger accounts
+    interviewed before we call price a non-issue.
+
+# --- R4 Hiring a backend engineer (mixed) --------------------------------------
+
+- key: res-hiring
+  type: research
+  id: 4
+  slug: backend-hire
+  fields: {title: Найм бэкенд-разработчика, aliases: [Backend hire], status: open}
+  body: |
+    # Найм бэкенд-разработчика
+
+    Ищем одного сильного бэкенд-разработчика: очереди, Postgres, дежурства. Рекрутер — {{gus}}.
+
+- key: call-hire-kai
+  type: call
+  id: call-2026-09-04-interview-kai
+  fields:
+    title: Interview with Kai Brightwater
+    recorded_at: "2026-09-04T11:00:00Z"
+    participants: ["{{kai}}", "{{sable}}", "{{vera}}"]
+  body: |
+    System design round: Kai designed a job queue with retries and dead letters, good on
+    idempotency, vague on observability. Recommend a second round on debugging.
+
+- key: call-hire-petr
+  type: call
+  id: call-2026-09-11-interview-petr
+  fields:
+    title: Собеседование с Петром Гусаковым
+    recorded_at: "2026-09-11T11:00:00Z"
+    participants: ["{{petr}}", "{{sable}}", "{{vera}}"]
+  body: |
+    Раунд по проектированию: Пётр спроектировал очередь задач с повторами и отложенной
+    доставкой. Сильный в Rust, слабо знает Postgres. Рекомендую ещё один раунд по базам данных.
+
+- key: dec-hire-offer-kai
+  type: decision
+  id: 24
+  parent: res-hiring
+  slug: offer-to-kai
+  fields: {title: Make an offer to Kai, status: accepted, date: "2026-09-24"}
+  body: |
+    # Make an offer to Kai
+
+    After the second round Kai is the stronger fit for on-call and Postgres work. Petr is
+    kept warm for a Rust role next year.
+
+- key: journal-hire-ru
+  type: journal
+  id: 2026-09-12
+  fields: {title: Мысли после собеседований, date: "2026-09-12"}
+  body: |
+    Два кандидата: Кай сильнее в базах данных, Пётр — в Rust. Для дежурств важнее базы.
+    Склоняюсь к Каю, но хочу второй раунд у обоих.
+
+# --- R5 Checkout outage postmortem (alias INC-0814) ----------------------------
+
+- key: res-outage
+  type: research
+  id: 5
+  slug: checkout-outage-postmortem
+  fields: {title: Checkout outage postmortem, aliases: [INC-0814], status: closed}
+  body: |
+    # INC-0814: Checkout outage postmortem
+
+    ## What happened
+
+    On 2026-08-14 checkout returned errors for 47 minutes. A config push set the payment
+    client's connection pool to zero. Rollback restored service.
+
+- key: dec-outage-config-canary
+  type: decision
+  id: 25
+  parent: res-outage
+  slug: canary-config-pushes
+  fields: {title: Config changes go to one region first, status: accepted, date: "2026-08-18"}
+  body: |
+    # Config changes go to one region first
+
+    Every configuration push now lands on a single region for 30 minutes before the rest.
+    The pool-size-zero push would have hit 1/6 of traffic instead of all of it.
+
+- key: claim-outage-validation
+  type: claim
+  id: 11
+  parent: res-outage
+  slug: schema-check-catches-it
+  fields: {title: A schema check on config would have blocked the bad push, status: supported}
+  body: |
+    # A schema check on config would have blocked the bad push
+
+    A minimum of 1 on the pool-size key, validated in CI, rejects the change that caused it.
+
+- key: call-outage-review
+  type: call
+  id: call-2026-08-15-outage-review
+  fields:
+    title: Outage review
+    recorded_at: "2026-08-15T09:00:00Z"
+    participants: ["{{oren}}", "{{sable}}"]
+  body: |
+    Walked the timeline of yesterday's checkout failure: alert at 14:02, rollback at 14:49.
+    Paging worked; the runbook pointed at the wrong dashboard.
+
+- key: journal-maintenance
+  type: journal
+  id: 2026-08-21
+  fields: {title: Planned checkout maintenance, date: "2026-08-21"}
+  body: |
+    Scheduled maintenance window for checkout tonight 02:00–02:30: database minor upgrade.
+    Announced two days ahead; no customer impact expected.
+
+# --- free-standing notes: claims, captures, journals --------------------------
+
+- key: claim-root-standups
+  type: claim
+  id: 12
+  slug: async-standups
+  fields: {title: Written standups save the team three hours a week, status: open}
+  body: |
+    # Written standups save the team three hours a week
+
+    Replacing the daily video standup with a written thread frees about 25 minutes per
+    person per day. Needs a two-week trial.
+
+- key: capture-robin-voice
+  type: capture
+  id: 5
+  slug: robin-voice-memo
+  fields: {title: Голосовая заметка от Робина Вейла, status: new, arrived_at: "2026-09-25T09:00:00Z"}
+  body: |
+    Робин Вейл прислал голосовое: руководство Zephyr хочет показ офлайн-режима до конца
+    сентября и спрашивает про цену для больших бригад.
+
+- key: journal-robin-ru
+  type: journal
+  id: 2026-09-18
+  fields: {title: После созвона с Робином, date: "2026-09-18"}
+  body: |
+    Созвон с Робином Вейлом про демо: показываем два телефона в авиарежиме, потом
+    синхронизация. Надо доделать очистку надгробий (tombstones), иначе данные растут.
+
+- key: capture-lev-note
+  type: capture
+  id: 6
+  slug: lev-archive-note
+  fields: {title: Заметка Льва про архив, status: new, arrived_at: "2026-09-05T09:00:00Z"}
+  body: |
+    Лев Архипов: сырые события старше 400 дней переносить в холодное хранилище раз в неделю, не каждую ночь.
+
+- key: journal-standup-ru
+  type: journal
+  id: 2026-09-29
+  fields: {title: Письменные стендапы — неделя первая, date: "2026-09-29"}
+  body: |
+    Первая неделя без ежедневного созвона: отчёты пишем в общий тред. Времени на встречи
+    ушло вдвое меньше, но двое забывали писать.
+
+- key: capture-reading
+  type: capture
+  id: 7
+  slug: reading-list-ranking
+  fields: {title: Reading list on ranking, status: parked, arrived_at: "2026-07-01T09:00:00Z"}
+  body: |
+    Papers to read: reciprocal rank fusion, learned sparse retrieval, cross-encoder
+    rerankers, query expansion with a small model.
+
+- key: journal-mixed-sync
+  type: journal
+  id: 2026-07-10
+  fields: {title: Harbor sync notes, date: "2026-07-10"}
+  body: |
+    Backoff поставили 1 секунда база, потолок 5 минут, с джиттером. Robin просил не
+    устраивать штурм API, когда вся бригада возвращается на базу одновременно.
