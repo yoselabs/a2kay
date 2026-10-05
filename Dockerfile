@@ -40,6 +40,10 @@ ENV HF_HOME=/opt/cache/hf \
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
+# llama-cpp-python (the GGUF embedder) builds llama.cpp from source: a compiler and cmake.
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
@@ -47,7 +51,7 @@ COPY src ./src
 RUN uv sync --frozen --no-dev --extra-index-url "${TORCH_INDEX_URL}"
 
 COPY scripts ./scripts
-# Bake the embedding model and docling models; check sqlite-vec loads.
+# Bake the embedding model (bge-m3 GGUF), the reranker and docling models; check sqlite-vec loads.
 RUN mkdir -p "${HF_HOME}" "${HOME}" && /opt/venv/bin/python scripts/prefetch_assets.py
 
 # ---- runtime: lean, offline -------------------------------------------------
@@ -58,6 +62,9 @@ ENV HF_HOME=/opt/cache/hf \
     TRANSFORMERS_OFFLINE=1 \
     PATH=/opt/venv/bin:$PATH \
     A2KIT_CONFIG_HOME=/derived
+
+# llama.cpp's CPU backend links OpenMP.
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /opt/venv /opt/venv
 COPY --from=builder /opt/cache /opt/cache

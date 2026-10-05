@@ -212,6 +212,12 @@ class VaultLayout:
         return self.derived_root / "search.sqlite"
 
     @property
+    def embed_cache(self) -> Path:
+        # find-fuzzy-tier: vectors by (model, exact text), beside the index and never
+        # rebuilt with it — a rebuilt index reads them back instead of re-embedding.
+        return self.derived_root / "embed-cache.sqlite"
+
+    @property
     def runs_db(self) -> Path:
         # job-scheduler: durable run history (one append-only row per job run).
         # Its own SQLite sidecar; replaces the process-local last-run dict so

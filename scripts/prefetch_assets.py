@@ -17,15 +17,14 @@ from __future__ import annotations
 
 import sys
 
-from a2kay.services.search.embed import MODEL_NAME
+from a2kay.services.search.embed import GGUF_FILE, GGUF_REPO
 
 
 def _prefetch_embedding_model() -> None:
-    from transformers import AutoModel, AutoTokenizer
+    from huggingface_hub import hf_hub_download
 
-    print(f"[prefetch] embedding model: {MODEL_NAME}", flush=True)
-    AutoTokenizer.from_pretrained(MODEL_NAME)
-    AutoModel.from_pretrained(MODEL_NAME)
+    print(f"[prefetch] embedding model: {GGUF_REPO}/{GGUF_FILE}", flush=True)
+    hf_hub_download(repo_id=GGUF_REPO, filename=GGUF_FILE)
 
 
 def _prefetch_rerank_model() -> None:

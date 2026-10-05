@@ -144,7 +144,7 @@ def _open_owned_stores(layout: VaultLayout, stores: contextlib.ExitStack) -> tup
     # rebuilt from the vault (derived_store). A file SQLite cannot read at all (not a
     # database, a corrupt header) would fail the open below; it is derived, so it is set
     # aside too and rebuilt (sqlite-search D7, sqlite-graph-and-logs D5).
-    for derived in (layout.graph_db, layout.search_db):
+    for derived in (layout.graph_db, layout.search_db, layout.embed_cache):
         if needs_rebuild(derived) or unreadable(derived):
             set_aside(derived)
     # Files no store reads any more: every DuckDB leftover and the SQLite audit log
@@ -153,7 +153,7 @@ def _open_owned_stores(layout: VaultLayout, stores: contextlib.ExitStack) -> tup
     _ = remove_leftovers(layout.derived_root)
     graph = stores.enter_context(contextlib.closing(GraphStore.open(layout.graph_db)))
     audit = stores.enter_context(contextlib.closing(AuditStore.open(layout.audit_log)))
-    search = stores.enter_context(contextlib.closing(SearchStore.open(layout.search_db)))
+    search = stores.enter_context(contextlib.closing(SearchStore.open(layout.search_db, cache=layout.embed_cache)))
     return graph, audit, search
 
 
@@ -167,7 +167,7 @@ def _open_reader_stores(layout: VaultLayout, stores: contextlib.ExitStack) -> tu
     """
     graph = stores.enter_context(contextlib.closing(GraphStore.open(layout.graph_db, read_only=True)))
     audit = stores.enter_context(contextlib.closing(AuditStore.open(layout.audit_log, read_only=True)))
-    search = stores.enter_context(contextlib.closing(SearchStore.open(layout.search_db)))
+    search = stores.enter_context(contextlib.closing(SearchStore.open(layout.search_db, cache=layout.embed_cache)))
     return graph, audit, search
 
 

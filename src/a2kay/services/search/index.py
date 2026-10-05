@@ -19,7 +19,13 @@ worker thread or another process's reader never sees half an index.
 
 Lexical first (search-cold-start). ``build`` and ``update_file`` write chunks with
 ``emb = NULL`` and never import the embedding stack; ``embed_pending`` fills the
-vectors afterwards.
+vectors afterwards — entities first, then calls, then artifacts, then markdown no kind
+places (:data:`EMBED_ORDER`), so the fuzzy tier serves the entities early.
+
+Vectors also go to an embedding cache (``embed-cache.sqlite``, beside this file and never
+rebuilt with it), keyed by the model and the exact text embedded: a rebuild after damage
+or a schema change reads them back instead of re-embedding the vault. After the first
+full pass over a build, the cache drops what that pass did not use.
 """
 
 from __future__ import annotations
@@ -27,6 +33,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import time
 from dataclasses import dataclass
 from functools import cache
 from importlib import resources
@@ -43,6 +50,7 @@ from a2kay.services.files.walk import entity_of, iter_indexable, read_document
 from a2kay.services.graph_inline_index import inline_items
 from a2kay.services.search import embed
 from a2kay.services.search.chunk import chunk_markdown
+from a2kay.services.search.embed_cache import EmbeddingCache
 from a2kay.services.search.fuzzy import SETTINGS
 from a2kay.services.search.match import FTS_CONFIG, FTS_TOKENIZE, Tokens, boundary_pattern, fold_sql, fts_terms
 
@@ -56,15 +64,25 @@ if TYPE_CHECKING:
 
 #: Bump when the chunk table's shape or what goes into a chunk changes: the next open
 #: then sees a stale marker and rebuilds.
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 #: What a built index was built with. The `(MODEL_NAME, EMBED_DIM)` pair is the
 #: boundary `embed.py` names, and the tokenizer decides what a keyword matches; an index
 #: built under another one is cold, and the cold path rebuilds it (sqlite-search D4).
 BUILT_MARKER = f"{embed.MODEL_NAME}:{embed.EMBED_DIM}:{SCHEMA_VERSION}:{FTS_CONFIG}"
 
-#: Rows embedded per batch. Small, so a writer waiting behind one waits briefly.
-EMBED_BATCH = 64
+#: Rows embedded per batch. Small, so a writer waiting behind one waits briefly — and a
+#: query embedding, which shares the model with the indexer, waits behind one batch.
+EMBED_BATCH = 16
+
+#: The embedding cache's file, beside ``search.sqlite``.
+EMBED_CACHE_FILE = "embed-cache.sqlite"
+
+#: The order chunks are embedded in: entities, then calls, then artifacts, then markdown
+#: no kind places (``type`` NULL). Calls and artifacts are long and many; an entity is
+#: what a fuzzy question is mostly about. An index expression, so the next batch is a
+#: range read, not a sort of everything pending.
+EMBED_ORDER = "(CASE WHEN type IS NULL THEN 3 WHEN type = 'artifact' THEN 2 WHEN type = 'call' THEN 1 ELSE 0 END)"
 
 #: Most terms an any-word query asks for: the rarest, as Lucene's MoreLikeThis does. FTS5
 #: scores every matching row, and a whole document's common words match nearly all of
@@ -127,7 +145,7 @@ _SCHEMA = (
     "CREATE INDEX search_chunks_file ON search_chunks(file)",
     "CREATE INDEX search_chunks_key ON search_chunks(coalesce(node_uri, file))",
     "CREATE INDEX search_chunks_node ON search_chunks(node_uri)",
-    "CREATE INDEX search_chunks_pending ON search_chunks(cid) WHERE emb IS NULL",
+    f"CREATE INDEX search_chunks_pending ON search_chunks({EMBED_ORDER}, cid) WHERE emb IS NULL",
     "CREATE INDEX search_chunks_embedded ON search_chunks(cid) WHERE emb IS NOT NULL",
     # What the keyword index reads: the body folded before the tokenizer sees it. A view,
     # so `rebuild` and `integrity-check` read the same folded text the triggers write; a
@@ -219,10 +237,12 @@ def _phrase(terms: Sequence[str]) -> str:
 class SearchStore:
     """Owns search.sqlite: a writer connection and a reader connection."""
 
-    def __init__(self, conn: sqlite3.Connection, writer: sqlite3.Connection | None = None) -> None:
+    def __init__(self, conn: sqlite3.Connection, writer: sqlite3.Connection | None = None, cache: EmbeddingCache | None = None) -> None:
         #: The reader. Every read path runs here; under WAL it never waits for the writer.
         self._conn = conn
         self._writer = writer or conn
+        #: Vectors by (model, text), kept across rebuilds; ``None`` for an in-memory index.
+        self.cache = cache
         self._wlock = threading.RLock()
         #: The file this store lives in; ``None`` in memory (``derived_store``).
         self.path: Path | None = None
@@ -238,7 +258,8 @@ class SearchStore:
         self._stemmer: Tokens | None = None
 
     @classmethod
-    def open(cls, path: Path | str) -> SearchStore:
+    def open(cls, path: Path | str, *, cache: Path | None = None) -> SearchStore:
+        """The index at ``path``, its embedding cache at ``cache`` (default: beside it)."""
         if str(path) == ":memory:":
             # One connection: a private in-memory database is per connection, and a
             # shared-cache one would lock tables instead of reading a snapshot.
@@ -246,11 +267,13 @@ class SearchStore:
         p = Path(path)
         p.parent.mkdir(parents=True, exist_ok=True)
         writer = _connect(str(p))
-        store = cls(_connect(str(p)), writer)
+        store = cls(_connect(str(p)), writer, EmbeddingCache(cache or p.with_name(EMBED_CACHE_FILE)))
         store.path = p
         return store
 
     def close(self) -> None:
+        if self.cache is not None:
+            self.cache.close()
         if self._stemmer is not None:
             self._stemmer.close()
         if self._writer is not self._conn:
@@ -293,6 +316,7 @@ class SearchStore:
         while the event loop keeps reading: a reader sees the previous index or the
         finished one, never a dropped table.
         """
+        started = time.time()
         rows: list[_Row] = []
         file_count = 0
         for path in iter_indexable(vault):
@@ -313,6 +337,8 @@ class SearchStore:
             for ddl in _TRIGGERS:
                 con.execute(ddl)
             con.execute("INSERT OR REPLACE INTO search_meta VALUES ('built', ?)", [BUILT_MARKER])
+            # The first full embedding pass after this build prunes the cache (`settle_cache`).
+            con.execute("INSERT OR REPLACE INTO search_meta VALUES ('built_at', ?)", [repr(started)])
         # The build wrote the whole index through the WAL; fold it back so the WAL does
         # not stay the size of the index.
         with self._wlock:
@@ -322,14 +348,41 @@ class SearchStore:
     # --- embeddings, filled after the lexical build ------------------------
 
     def pending(self, limit: int) -> list[Pending]:
-        """Up to ``limit`` chunks that have no embedding yet, each with the text to embed."""
+        """Up to ``limit`` chunks that have no embedding yet, in :data:`EMBED_ORDER`, each
+        with the text to embed."""
         if not self._table_exists():
             return []
         rows = self._rows(
-            f"SELECT c.cid, c.body, c.type, c.title, p.title, c.heading {_WITH_PARENT} WHERE c.emb IS NULL ORDER BY c.cid LIMIT ?",
+            f"WITH todo AS (SELECT cid, {EMBED_ORDER} AS rank FROM search_chunks WHERE emb IS NULL "  # noqa: S608 — constants only
+            f"ORDER BY {EMBED_ORDER}, cid LIMIT ?) "
+            f"SELECT c.cid, c.body, c.type, c.title, p.title, c.heading {_WITH_PARENT} "
+            "JOIN todo ON todo.cid = c.cid ORDER BY todo.rank, c.cid",
             [limit],
         )
         return [Pending(int(r[0]), str(r[1]), embed_text(str(r[1]), header(r[2], r[3], r[4], r[5]))) for r in rows]
+
+    def vectors(self, todo: Sequence[Pending]) -> list[list[float]]:
+        """Each pending chunk's vector: from the cache where it holds one, else embedded (and
+        cached). Loads the model only for a miss; safe in a worker thread."""
+        texts = [p.text for p in todo]
+        if self.cache is None:
+            return embed.embed_documents(texts)
+        return self.cache.embed(embed.MODEL_NAME, texts, embed.embed_documents)
+
+    def settle_cache(self) -> int:
+        """After the first full pass over a build, drop the cached vectors that pass did not
+        use: the vault no longer has their text. Call when nothing is pending; returns how
+        many rows went."""
+        if self.cache is None or not self._table_exists():
+            return 0
+        built = self._row("SELECT value FROM search_meta WHERE key = 'built_at'")
+        settled = self._row("SELECT value FROM search_meta WHERE key = 'cache_settled'")
+        if built is None or (settled is not None and settled[0] == built[0]):
+            return 0
+        gone = self.cache.prune(unused_since=float(built[0]))
+        with self._write() as con:
+            con.execute("INSERT OR REPLACE INTO search_meta VALUES ('cache_settled', ?)", [built[0]])
+        return gone
 
     def headers(self, cids: Collection[int]) -> dict[int, str]:
         """Each chunk's context header: kind · title · parent title · heading path."""
@@ -365,9 +418,10 @@ class SearchStore:
         """
         done = 0
         while todo := self.pending(batch):
-            vectors = embed.embed_documents([p.text for p in todo])
+            vectors = self.vectors(todo)
             self.fill([(p.cid, p.body, vectors[i]) for i, p in enumerate(todo)])
             done += len(todo)
+        self.settle_cache()
         return done
 
     # --- incremental updates (reindex-on-write) --------------------------

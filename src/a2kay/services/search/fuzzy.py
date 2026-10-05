@@ -40,9 +40,9 @@ class Settings:
 
     #: The related tier fills the page after the name and text rows, not only when they are empty.
     fill: bool = True
-    #: Embed each chunk under its context header (kind · title · parent title · headings).
-    #: Off: +1.4 English nDCG on bge-m3, under the ladder's +2 bar (an open decision).
-    ctx_prefix: bool = False
+    #: Embed each chunk under its context header (kind · title · parent title · headings):
+    #: what a chunk is part of, which its own text rarely says (find-fuzzy-tier D6).
+    ctx_prefix: bool = True
     #: The reranker (a key of ``rerank.MODELS``); ``None`` keeps the fused order.
     rerank: str | None = "bge-reranker-v2-m3"
     #: Entities the reranker reads, from the top of the fused order.

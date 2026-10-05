@@ -137,7 +137,7 @@ def test_a_failed_store_open_strands_no_handle(tmp_path: Path, monkeypatch: pyte
         opened.append(store)
         return store
 
-    def _boom(path: Path | str) -> SearchStore:
+    def _boom(path: Path | str, **_kwargs: object) -> SearchStore:
         msg = "search store refused to open"
         raise RuntimeError(msg)
 

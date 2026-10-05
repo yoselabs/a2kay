@@ -22,7 +22,6 @@ import logging
 from typing import TYPE_CHECKING, Any, Protocol
 
 from a2kay.core.off_loop import to_thread_joined
-from a2kay.services.search import embed
 from a2kay.services.search.index import EMBED_BATCH
 
 if TYPE_CHECKING:
@@ -50,13 +49,16 @@ class _WarmComponents(Protocol):
 async def embed_batch(store: SearchStore, scope: WriteScope, batch: int = EMBED_BATCH) -> int:
     """Embed up to ``batch`` pending chunks; returns how many were pending.
 
-    The model loads (on the first call) and the vectors are computed in a thread with no
-    lock held, so a writer never waits on the import. Only storing them takes the guard.
+    The model loads (on the first call) and the vectors are computed — or read back from the
+    embedding cache — in a thread with no lock held, so a writer never waits on the import.
+    Only storing them takes the guard.
     """
     todo = store.pending(batch)
     if not todo:
+        # A full pass is through: the cache drops what it did not use (once per build).
+        await to_thread_joined(store.settle_cache)
         return 0
-    vectors = await to_thread_joined(lambda: embed.embed_documents([p.text for p in todo]))
+    vectors = await to_thread_joined(lambda: store.vectors(todo))
     async with scope.guard:
         store.fill([(p.cid, p.body, vectors[i]) for i, p in enumerate(todo)])
     return len(todo)

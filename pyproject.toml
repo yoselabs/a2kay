@@ -40,6 +40,12 @@ dependencies = [
     # The reranker seam is the `anyrerank` candidate (find-fuzzy-tier).
     "torch>=2.12,<3",
     "transformers>=5.9,<6",
+    # The embedder (`services/search/gguf.py`): bge-m3 as GGUF Q8_0 on llama.cpp (Metal),
+    # pinned to the build the parity check ran on (cosine >= 0.9996 against transformers).
+    # Builds llama.cpp from source on install. `huggingface-hub` finds the baked file.
+    # Both move behind `anyembed[llamacpp]` once anyembed-v0.2.0 is tagged.
+    "llama-cpp-python==0.3.36",
+    "huggingface-hub>=0.24,<2",
     "git-porcelain",
     "atomic-io",
     "sqlite-sidecar",
