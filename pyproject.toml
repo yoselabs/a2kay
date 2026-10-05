@@ -35,6 +35,11 @@ dependencies = [
     "convert-md[documents]",
     "anyllm",
     "anyembed",
+    # Direct: the related tier's cross-encoder (`services/search/rerank.py`) loads a
+    # sequence classifier itself; `anyembed` only brings these in for its embedder.
+    # The reranker seam is the `anyrerank` candidate (find-fuzzy-tier).
+    "torch>=2.12,<3",
+    "transformers>=5.9,<6",
     "git-porcelain",
     "atomic-io",
     "sqlite-sidecar",

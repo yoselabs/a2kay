@@ -29,7 +29,7 @@ from a2kay.services.validation import ValidationService
 from tests._vault import init_and_build, install_fixture_kinds
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Sequence
     from pathlib import Path
 
     from a2kay.app import Components
@@ -191,3 +191,17 @@ def components(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Compo
     )
     yield built
     built.close()
+
+
+@pytest.fixture(autouse=True)
+def _no_reranker(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The suite never loads the cross-encoder (find-fuzzy-tier): every passage scores
+    alike, so the related tier keeps its fused order. A test that wants an order sets
+    its own `rerank.score`; the retrieval eval (`python -m tests.retrieval_eval`) does not
+    load this file and runs the real model."""
+    from a2kay.services.search import rerank  # noqa: PLC0415 — keep the suite's import graph as it was
+
+    def same(_question: str, passages: Sequence[str], _model: str = rerank.DEFAULT) -> list[float]:
+        return [0.5] * len(passages)
+
+    monkeypatch.setattr(rerank, "score", same)

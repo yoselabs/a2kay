@@ -18,8 +18,8 @@ order, and the passages a row shows.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Literal
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -33,31 +33,30 @@ POOL = 200
 
 @dataclass
 class Settings:
-    """The tier's knobs. One instance (:data:`SETTINGS`); the retrieval eval sets it per run."""
+    """The tier's tuning, as the retrieval ladder chose it (find-fuzzy-tier design.md).
+
+    One instance (:data:`SETTINGS`); the retrieval eval sets fields per run to compare.
+    """
 
     #: The related tier fills the page after the name and text rows, not only when they are empty.
-    fill: bool = False
+    fill: bool = True
     #: Embed each chunk under its context header (kind · title · parent title · headings).
+    #: Off: +1.4 English nDCG on bge-m3, under the ladder's +2 bar (an open decision).
     ctx_prefix: bool = False
     #: The reranker (a key of ``rerank.MODELS``); ``None`` keeps the fused order.
-    rerank: str | None = None
+    rerank: str | None = "bge-reranker-v2-m3"
     #: Entities the reranker reads, from the top of the fused order.
     rerank_depth: int = 30
-    #: Passages per entity the reranker reads (and a row may show).
+    #: Passages per entity the reranker reads (and a row shows).
     passages: int = 2
-    #: ``pure`` orders by the reranker alone; ``position`` blends it with the fused rank (qmd).
-    blend: Literal["pure", "position"] = "pure"
     #: Weight of the graph leg in the fusion; 0 turns it off.
-    graph: float = 0.0
-    #: What the graph leg adds to a reranked answer's score: ``boost / (1 + rank / 5)``.
-    #: The reranker reads text, and the text of "a decision in a project Robin owns" never
-    #: says Robin; without this it demotes exactly what the graph found.
-    graph_boost: float = 0.0
-    #: How fast the boost decays down the graph's order of answers; 0 boosts every answer alike.
-    graph_decay: float = 0.2
+    graph: float = 1.0
+    #: What the graph's answers gain after the rerank, all alike. The reranker reads text,
+    #: and the text of "a decision in a project Robin owns" never says Robin; without this
+    #: it demotes exactly what the graph found.
+    graph_boost: float = 0.5
     #: Weight of the first phrasing's legs against each extra phrasing's (1.0 each).
     first_weight: float = 2.0
-    extra: dict[str, object] = field(default_factory=dict)
 
 
 SETTINGS = Settings()
@@ -137,17 +136,12 @@ def _rerank(store: SearchStore, question: str, found: list[Related], answers: Se
     passages = [f"{headers.get(cid, '')}\n{bodies[cid]}".strip() for cid in cids]
     model = SETTINGS.rerank or rerank.DEFAULT
     scores = dict(zip(cids, rerank.score(question, passages, model), strict=True))
-    by_graph = {k: i for i, k in enumerate(answers)} if SETTINGS.graph > 0 else {}
+    answered = set(answers) if SETTINGS.graph > 0 else set()
     ranked: list[tuple[float, int, Related]] = []
     for position, r in enumerate(head):
         # A row shows its passages in the reranker's order, best first.
         ordered = tuple(sorted(r.cids, key=lambda c: -scores[c]))
-        best = scores[ordered[0]]
-        if SETTINGS.blend == "position":
-            w = 0.75 if position < 3 else 0.60 if position < 10 else 0.40
-            best = w * (1.0 / (position + 1)) + (1 - w) * best
-        if r.key in by_graph:
-            best += SETTINGS.graph_boost / (1 + by_graph[r.key] * SETTINGS.graph_decay)
+        best = scores[ordered[0]] + (SETTINGS.graph_boost if r.key in answered else 0.0)
         ranked.append((best, position, Related(r.key, ordered, best)))
     ranked.sort(key=lambda x: (-x[0], x[1]))
     return [r for _, _, r in ranked] + tail

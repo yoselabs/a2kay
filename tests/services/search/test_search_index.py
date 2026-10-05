@@ -52,14 +52,15 @@ def _count(store: SearchStore, sql: str) -> int:
     return int(row[0])
 
 
-def test_embed_shape_and_query_prefix() -> None:
+def test_embed_shape_and_query_without_instruction() -> None:
     docs = embed.embed_documents(["hello world", "another passage"])
     assert len(docs) == 2
     assert all(len(v) == embed.EMBED_DIM for v in docs)
-    # query embedding differs from the raw-passage embedding of the same text
+    # bge-m3 takes no query instruction: a query embeds as the same text would as a passage
     raw = embed.embed_documents(["token bucket"])[0]
     q = embed.embed_query("token bucket")
-    assert q != raw
+    assert len(q) == embed.EMBED_DIM
+    assert sum(a * b for a, b in zip(q, raw, strict=True)) > 0.99
 
 
 def test_rrf_fuses_and_orders() -> None:

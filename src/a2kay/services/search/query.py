@@ -161,6 +161,9 @@ class Tiers:
     patterns: list[str]
     #: An id, date or quoted phrase only: it never embeds and never has a related tier.
     exact_only: bool
+    #: One word and nothing else ("Fabrikam"): a lookup, whose matches are its answer — the
+    #: related tier does not pad it once the word matched (find-fuzzy-tier).
+    lookup: bool = False
 
 
 def tiers(store: SearchStore, query: str) -> Tiers:
@@ -171,6 +174,7 @@ def tiers(store: SearchStore, query: str) -> Tiers:
         text=store.matches(parsed.words, parsed.exact),
         patterns=patterns,
         exact_only=parsed.is_identifier or parsed.is_empty,
+        lookup=len(parsed.words) == 1 and not parsed.exact,
     )
 
 
@@ -202,6 +206,12 @@ def snippet(store: SearchStore, cid: int, patterns: Sequence[str]) -> str | None
     """The window of chunk ``cid`` around the first matched term."""
     row = store.chunk(cid)
     return None if row is None else _snippet(row["body"], patterns)
+
+
+def passage(store: SearchStore, cid: int, patterns: Sequence[str]) -> tuple[str | None, str] | None:
+    """Chunk ``cid`` as a passage: the section ``read`` opens on it, and its window around the match."""
+    row = store.chunk(cid)
+    return None if row is None else (row["section"], _snippet(row["body"], patterns))
 
 
 def wants_vector(store: SearchStore, query: str, mode: SearchMode) -> bool:

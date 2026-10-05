@@ -27,9 +27,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     _apply(args.set)
     if args.embedder:
-        from a2kay.services.search import embed  # noqa: PLC0415 — after argument parsing
+        from tests.retrieval_eval.embedders import select  # noqa: PLC0415 — after argument parsing
 
-        embed.select(args.embedder)
+        select(args.embedder)
     queries = load_queries()
     if args.only:
         wanted = set(args.only)

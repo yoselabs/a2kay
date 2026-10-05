@@ -49,7 +49,7 @@ from a2kay.services.graph_leg import GraphLeg
 from a2kay.services.graph_leg import rank as graph_leg_rank
 from a2kay.services.graph_store import CONTAINED_IN, MENTION, REFERENCES, ROOTS, FacetOn
 from a2kay.services.query_filter import FILTER_COLUMNS, QueryShape, compile_order, compile_where
-from a2kay.wire.models import EdgeRow, EntityRow, Facets, FacetValue, FindPage, SearchHit
+from a2kay.wire.models import EdgeRow, EntityRow, Facets, FacetValue, FindPage, Neighbour, Passage, SearchHit
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping, Sequence
@@ -216,16 +216,17 @@ class Retrieval:
             # A title or alias that starts with the text is a name too, after the exact ones.
             named += [n.uri for n in self._graph.nodes_prefixed(text) if n.type not in _UNSEARCHED and n.uri not in named]
         named = [u for u in named if allowed is None or u in allowed]
-        evidence: dict[str, tuple[str, str | None, int | None]] = dict.fromkeys(named, ("name", None, None))
+        evidence: dict[str, _Evidence] = dict.fromkeys(named, _Evidence("name"))
         owners = self._owners([m.key for m in found.text])
         ranked = [m for m in found.text if (o := owners.get(m.key)) is not None and (allowed is None or o in allowed)]
         ranked = tiered.fuse_text(self._search, ranked, vectors[0])
         for m in ranked:
             owner = owners[m.key]
             if owner not in evidence:
-                evidence[owner] = ("text", tiered.snippet(self._search, m.best_cid, found.patterns), m.hits)
+                evidence[owner] = _Evidence("text", m.top or (m.best_cid,), m.hits)
         matched = list(evidence)
-        if (not matched or fuzzy.SETTINGS.fill) and not ordered and not found.exact_only:
+        fills = fuzzy.SETTINGS.fill and not found.lookup
+        if (not matched or fills) and not ordered and not found.exact_only:
             leg = graph_leg_rank(self._graph, text, schemas.keys(), unsearched=_UNSEARCHED) if fuzzy.SETTINGS.graph > 0 else GraphLeg()
             pool = fuzzy.rank(
                 self._search, [text, *phrasings], vectors, graph=leg.ranked, answers=leg.answers, n=_RELATED_POOL + len(evidence)
@@ -234,7 +235,7 @@ class Retrieval:
             for r in pool:
                 owner = related_owners.get(r.key)
                 if owner is not None and (allowed is None or owner in allowed) and owner not in evidence:
-                    evidence[owner] = ("related", tiered.snippet(self._search, r.cids[0], found.patterns), None)
+                    evidence[owner] = _Evidence("related", r.cids)
         total = len(matched)
         facets = self._facets(facet_on, scope.within(matched)) if facet_on is not None else None
         if ordered:
@@ -252,8 +253,52 @@ class Retrieval:
             next_cursor = cursor_codec.encode_bound(offset + limit, "", print_) if len(keys) > offset + limit else None
             by_uri = {n.uri: n for n in self._graph.nodes_at_uris(window_keys)}
             nodes = [by_uri[u] for u in window_keys if u in by_uri]
-        items = self._rows(nodes, schemas, evidence)
+        items = self._rows(nodes, schemas, self._shown(self._search, nodes, evidence, found.patterns))
         return FindPage(items=items, next_cursor=next_cursor, total=total, facets=facets)
+
+    def _shown(
+        self, store: SearchStore, nodes: Sequence[Node], evidence: Mapping[str, _Evidence], patterns: Sequence[str]
+    ) -> dict[str, _Shown]:
+        """What each row of a text query shows: how it matched, its passages (the section
+        ``read`` opens, and the words there) and the entities linked to it."""
+        from a2kay.services.search import query as tiered  # noqa: PLC0415 — see `_text_page`
+
+        shown: dict[str, _Shown] = {}
+        neighbours = self._neighbours([n.uri for n in nodes], set(evidence))
+        for node in nodes:
+            ev = evidence.get(node.uri)
+            if ev is None:
+                continue
+            passages: list[Passage] = []
+            for cid in ev.cids:
+                found = tiered.passage(store, cid, patterns)
+                if found is not None and found[1] and found[1] != node.title and all(p.text != found[1] for p in passages):
+                    passages.append(Passage(section=found[0], text=found[1]))
+            shown[node.uri] = _Shown(ev.match, ev.hits, passages or None, neighbours.get(node.uri) or None)
+        return shown
+
+    def _neighbours(self, uris: Sequence[str], in_results: set[str]) -> dict[str, list[Neighbour]]:
+        """Up to :data:`_NEIGHBOURS` linked entities per uri: those in the results first, then
+        declared links and containment, then body mentions."""
+        ends: dict[str, list[tuple[str, str]]] = {}
+        for uri in uris:
+            edges = [*self._graph.outgoing(uri), *self._graph.backlinks(uri)]
+            pairs = [(e.target_uri if e.source_uri == uri else e.source_uri, e.edge_type) for e in edges]
+            ends[uri] = [(other, edge) for other, edge in pairs if other is not None and other != uri]
+        nodes = {n.uri: n for n in self._graph.nodes_at_uris(list({o for pairs in ends.values() for o, _ in pairs}))}
+        out: dict[str, list[Neighbour]] = {}
+        for uri, pairs in ends.items():
+            seen: dict[str, Neighbour] = {}
+            ranked = sorted(pairs, key=lambda p: (p[0] not in in_results, p[1] in {MENTION, REFERENCES}))
+            for other, edge in ranked:
+                node = nodes.get(other)
+                if node is None or node.derived_from is not None or node.type in _UNSEARCHED or other in seen:
+                    continue
+                seen[other] = Neighbour(ref=ref_of(other), title=node.title, type=node.type, edge=edge)
+                if len(seen) >= _NEIGHBOURS:
+                    break
+            out[uri] = list(seen.values())
+        return out
 
     def _owners(self, keys: Sequence[str]) -> dict[str, str]:
         """Each search key's entity: itself, or the entity an inline item belongs to. A key
@@ -270,13 +315,13 @@ class Retrieval:
         self,
         nodes: Sequence[Node],
         schemas: Mapping[str, EntityType],
-        evidence: Mapping[str, tuple[str, str | None, int | None]] | None = None,
+        shown: Mapping[str, _Shown] | None = None,
     ) -> list[EntityRow]:
         summaries = self._summaries(nodes, schemas)
         children = self._graph.child_counts([n.uri for n in nodes])
         out: list[EntityRow] = []
         for node in nodes:
-            match, snippet, hits = (evidence or {}).get(node.uri, (None, None, None))
+            row = (shown or {}).get(node.uri, _NOT_SHOWN)
             out.append(
                 EntityRow(
                     ref=ref_of(node.uri),
@@ -288,9 +333,10 @@ class Retrieval:
                     derived_from=ref_of(node.derived_from) if node.derived_from else None,
                     summary=summaries.get(node.uri),
                     children=children.get(node.uri),
-                    match=cast("SearchMatch | None", match),
-                    snippet=snippet,
-                    hits=hits,
+                    match=cast("SearchMatch | None", row.match),
+                    hits=row.hits,
+                    passages=row.passages,
+                    related=row.related,
                 )
             )
         return out
@@ -479,6 +525,31 @@ def _restore(after: tuple[object, str] | None, sort: Sort) -> tuple[object, str]
         msg = "malformed cursor"
         raise InvalidArgumentError(msg, details={"argument": "cursor"}) from exc
     return str(value), uri
+
+
+@dataclass(frozen=True)
+class _Evidence:
+    """How a text query reached an entity: the tier, its best chunks (best first), and
+    how many of its chunks matched (the text tier only)."""
+
+    match: str
+    cids: tuple[int, ...] = ()
+    hits: int | None = None
+
+
+@dataclass(frozen=True)
+class _Shown:
+    """What a text query's row carries beside the entity itself."""
+
+    match: str | None = None
+    hits: int | None = None
+    passages: list[Passage] | None = None
+    related: list[Neighbour] | None = None
+
+
+_NOT_SHOWN = _Shown()
+#: Most linked entities a row names.
+_NEIGHBOURS = 3
 
 
 @dataclass(frozen=True)

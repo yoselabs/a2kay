@@ -164,6 +164,8 @@ class GroupMatch:
     best_cid: int
     score: float
     hits: int
+    #: Its best chunks, best first: what a row shows as passages.
+    top: tuple[int, ...] = ()
 
 
 @cache
@@ -499,9 +501,9 @@ class SearchStore:
             for groups in per_constraint:
                 for cid, score in groups[key].items():
                     chunk_scores[cid] = chunk_scores.get(cid, 0.0) + score
-            best_cid = max(chunk_scores, key=lambda c: (chunk_scores[c], -c))
+            top = sorted(chunk_scores, key=lambda c: (-chunk_scores[c], c))
             score = sum(max(groups[key].values()) for groups in per_constraint)
-            out.append(GroupMatch(key=key, best_cid=best_cid, score=score, hits=len(chunk_scores)))
+            out.append(GroupMatch(key=key, best_cid=top[0], score=score, hits=len(chunk_scores), top=tuple(top[:2])))
         out.sort(key=lambda m: (-m.score, m.key))
         return out
 

@@ -18,8 +18,10 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import resource
 import statistics
 import subprocess
+import sys
 import tempfile
 import time
 from contextlib import contextmanager
@@ -364,6 +366,8 @@ def evaluate(
         "filler": len(corpus.filler),
         "chunks": ev.chunks,
         "setup_s": round(setup, 2),
+        # macOS reports bytes, Linux kilobytes.
+        "peak_rss_mb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1 << 20 if sys.platform == "darwin" else 1 << 10)),
         "runtime_s": round(runtime, 2),
     }
     return Report(meta, summarize(results), by_category, results, by_lang, by_category_en), corpus

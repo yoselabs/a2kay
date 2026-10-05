@@ -126,16 +126,51 @@ class RefTitle(_Lean):
     children: int | None = None
 
 
+class Passage(_Lean):
+    """Where a text query matched inside an entity: the section ``read(ref, section)``
+    opens, and the words around the match. No section for a frontmatter statement."""
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("section",)
+
+    section: str | None = None
+    text: str
+
+
+class Neighbour(_Lean):
+    """An entity linked to a row, and the edge that links them (a field, ``mention``,
+    ``contained_in``)."""
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("title",)
+
+    ref: str
+    title: str | None = None
+    type: str
+    edge: str
+
+
 class EntityRow(_Lean):
     """One entity as ``find`` lists it: who it is, when it happened, and how it matched.
 
     ``when`` is its domain time at its precision, with ``when_source`` ``created`` when
     the kind's own time field was empty. ``summary`` is the kind's declared one-line
-    summary. ``match``, ``snippet`` and ``hits`` are set when the query had ``text``.
-    ``derived_from`` is the ref of the entity that holds an inline item.
+    summary. ``match``, ``hits``, ``passages`` (at most two, each with the section ``read``
+    opens) and ``related`` (at most three linked entities) are set when the query had
+    ``text``. ``derived_from`` is the ref of the entity that holds an
+    inline item.
     """
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("title", "when", "when_source", "derived_from", "summary", "children", "match", "snippet", "hits")
+    _OMIT: ClassVar[tuple[str, ...]] = (
+        "title",
+        "when",
+        "when_source",
+        "derived_from",
+        "summary",
+        "children",
+        "match",
+        "hits",
+        "passages",
+        "related",
+    )
 
     ref: str
     type: str
@@ -148,8 +183,9 @@ class EntityRow(_Lean):
     # How many entities it directly contains, when it contains any.
     children: int | None = None
     match: SearchMatch | None = None
-    snippet: str | None = None
     hits: int | None = None
+    passages: list[Passage] | None = None
+    related: list[Neighbour] | None = None
 
 
 class FacetValue(BaseModel):

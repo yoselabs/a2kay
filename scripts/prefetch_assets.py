@@ -28,6 +28,17 @@ def _prefetch_embedding_model() -> None:
     AutoModel.from_pretrained(MODEL_NAME)
 
 
+def _prefetch_rerank_model() -> None:
+    from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+    from a2kay.services.search.rerank import DEFAULT, MODELS
+
+    name = MODELS[DEFAULT].name
+    print(f"[prefetch] rerank model: {name}", flush=True)
+    AutoTokenizer.from_pretrained(name)
+    AutoModelForSequenceClassification.from_pretrained(name)
+
+
 def _check_sqlite_vec() -> None:
     from a2kay.services.search.index import SearchStore
 
@@ -54,6 +65,7 @@ def _prefetch_docling_models() -> None:
 
 def main() -> int:
     _prefetch_embedding_model()
+    _prefetch_rerank_model()
     _check_sqlite_vec()
     _prefetch_docling_models()
     print("[prefetch] all assets baked.", flush=True)
