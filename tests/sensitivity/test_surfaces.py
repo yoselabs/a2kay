@@ -298,3 +298,29 @@ def test_an_agent_may_raise_a_mark(rig: Rig) -> None:
 
 def test_visibility_constants_order() -> None:
     assert NORMAL.ceiling < PRIVATE.ceiling < FULL.ceiling
+
+
+def test_the_internal_spoke_sees_normal_only(rig: Rig) -> None:
+    """The other job backend: a loopback job's calls arrive over the spoke, never as the CLI."""
+    from fastmcp import Client  # noqa: PLC0415
+
+    from a2kay.mcp.server import build_internal_server  # noqa: PLC0415
+
+    async def go() -> Any:
+        async with Client(build_internal_server(rig.c)) as client:
+            result = await client.call_tool("graph_query", {"type": "decision"})
+        return result.structured_content
+
+    found = asyncio.run(go())
+    rows = {r["ref"] for r in found.get("result", found)["items"]}
+    assert rig.refs["private_child"] not in rows
+    assert rig.refs["decision"] in rows
+
+
+@pytest.mark.model
+def test_a_passage_masks_a_link_to_a_withheld_entity(rig: Rig) -> None:
+    reply = rig.call("find", {"text": "Checked"})
+    (row,) = [r for r in reply.data["items"] if r["ref"] == rig.refs["note"]]
+    text = " ".join(p["text"] for p in row["passages"])
+    assert f"[[{rig.refs['restricted']}]]" in text
+    assert reply.leaked() == []
