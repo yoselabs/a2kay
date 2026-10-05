@@ -149,7 +149,7 @@ def _open_owned_stores(layout: VaultLayout, stores: contextlib.ExitStack) -> tup
     remove(layout.legacy_search_db)
     remove(layout.legacy_graph_db)
     graph = stores.enter_context(contextlib.closing(GraphStore.open(layout.graph_db)))
-    audit = stores.enter_context(contextlib.closing(AuditStore.open(layout.audit_db)))
+    audit = stores.enter_context(contextlib.closing(AuditStore.open(layout.audit_db, legacy=layout.legacy_audit_db)))
     search = stores.enter_context(contextlib.closing(SearchStore.open(layout.search_db)))
     return graph, audit, search
 

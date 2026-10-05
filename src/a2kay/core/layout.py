@@ -207,6 +207,11 @@ class VaultLayout:
 
     @property
     def audit_db(self) -> Path:
+        return self.derived_root / "audit.sqlite"
+
+    @property
+    def legacy_audit_db(self) -> Path:
+        """The DuckDB audit log before sqlite-graph-and-logs; its rows move on first open."""
         return self.derived_root / "audit.duckdb"
 
     @property
@@ -223,9 +228,14 @@ class VaultLayout:
     @property
     def runs_db(self) -> Path:
         # job-scheduler: durable run history (one append-only row per job run).
-        # Its own single-writer DuckDB sidecar; replaces the process-local
-        # last-run dict so `job_status` survives a serve restart and the
-        # scheduler's "is this job due?" check has a durable `last_run_at`.
+        # Its own SQLite sidecar; replaces the process-local last-run dict so
+        # `job_status` survives a serve restart and the scheduler's "is this job
+        # due?" check has a durable `last_run_at`.
+        return self.derived_root / "runs.sqlite"
+
+    @property
+    def legacy_runs_db(self) -> Path:
+        """The DuckDB run history before sqlite-graph-and-logs; its rows move on first open."""
         return self.derived_root / "runs.duckdb"
 
     @property

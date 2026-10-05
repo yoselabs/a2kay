@@ -44,8 +44,20 @@ def test_query_filters_by_time_range() -> None:
         assert len(rows) == 1
 
 
+def test_a_time_window_filters_in_time_order() -> None:
+    """audit-log "A time window filters in time order"."""
+    with AuditStore.open(":memory:") as store:
+        day = datetime(2026, 7, 1, tzinfo=UTC)
+        for hour in (9, 10, 11):
+            store.append(AuditEntry(verb=f"v{hour}", args_redacted={}, result="ok", latency_ms=0, ts=day + timedelta(hours=hour)))
+        rows = store.query(since=day + timedelta(hours=9, minutes=30), until=day + timedelta(hours=10, minutes=30))
+        assert [r.verb for r in rows] == ["v10"]
+        assert rows[0].ts == day + timedelta(hours=10)
+        assert rows[0].ts.tzinfo is UTC
+
+
 def test_persists_to_disk(tmp_path: Path) -> None:
-    target = tmp_path / "audit.duckdb"
+    target = tmp_path / "audit.sqlite"
     with AuditStore.open(target) as store:
         store.append(AuditEntry(verb="x", args_redacted={"a": 1}, result="ok", latency_ms=0))
     # Reopen and confirm the row survived.

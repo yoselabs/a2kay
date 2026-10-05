@@ -5,7 +5,6 @@ import sqlite3
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
-import duckdb
 import pytest
 
 from a2kay.app import build_components
@@ -79,20 +78,19 @@ def test_entity_router_publishes_to_the_components_change_bus(tmp_path: Path) ->
 
 
 def _is_closed(store: GraphStore | AuditStore | SearchStore) -> bool:
-    """True if `store`'s DuckDB connection has been closed.
+    """True if `store`'s SQLite connections have been closed.
 
-    There is no public predicate for this, and a second open of the same file in the
-    same process succeeds regardless (verified against duckdb 1.x) — so re-building is
-    NOT evidence of release. Executing on a closed connection raising
-    `ConnectionException` is the only signal available. The search store is SQLite
-    (`ProgrammingError` on a closed connection) and holds a writer handle as well.
+    There is no public predicate for this, and a second open of the same file succeeds
+    regardless — so re-building is NOT evidence of release. Executing on a closed
+    connection raising `ProgrammingError` is the only signal available. The search store
+    holds a writer handle as well.
     """
     conns = [store._conn, *([store._writer] if isinstance(store, SearchStore) else [])]
     closed = []
     for conn in conns:
         try:
             conn.execute("SELECT 1")
-        except (duckdb.ConnectionException, sqlite3.ProgrammingError):
+        except sqlite3.ProgrammingError:
             closed.append(True)
         else:
             closed.append(False)
@@ -100,12 +98,11 @@ def _is_closed(store: GraphStore | AuditStore | SearchStore) -> bool:
 
 
 def test_close_releases_every_sidecar_handle(tmp_path: Path) -> None:
-    """`Components.close` closes all three DuckDB sidecars, and is idempotent.
+    """`Components.close` closes all three sidecars, and is idempotent.
 
-    The sidecars hold a process-exclusive lock across processes, so a handle nobody
-    closes keeps a second `a2kay serve` on the same vault refused for the life of this
-    one. Closing twice must stay safe — teardown runs from a `finally` that cannot know
-    what already ran.
+    `close` also releases the owner lock, so a Components nobody closes keeps a second
+    `a2kay serve` on the same vault refused for the life of this one. Closing twice must
+    stay safe — teardown runs from a `finally` that cannot know what already ran.
     """
     c = init_and_build(instance="kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     assert not _is_closed(c.graph), "sanity: the store should be open before close()"
@@ -133,8 +130,8 @@ def test_a_failed_store_open_strands_no_handle(tmp_path: Path, monkeypatch: pyte
         opened.append(store)
         return store
 
-    def _spy_audit(path: Path | str) -> AuditStore:
-        store = real_audit_open(path)
+    def _spy_audit(path: Path | str, *, legacy: Path | None = None) -> AuditStore:
+        store = real_audit_open(path, legacy=legacy)
         opened.append(store)
         return store
 

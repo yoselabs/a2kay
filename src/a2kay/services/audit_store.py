@@ -1,17 +1,19 @@
-"""AuditStore — append-only DuckDB sidecar for the audit log.
+"""AuditStore — append-only SQLite sidecar for the audit log (``audit.sqlite``).
 
 Per ADR 0011 and the audit-log spec, one row per verb invocation (MCP or CLI).
 Bodies and binaries are redacted before reaching this layer; the store only
-INSERTs and SELECTs. Application code never UPDATEs or DELETEs rows.
+INSERTs and SELECTs. Application code never UPDATEs or DELETEs rows. Not derived:
+a corrupt file is reported, never set aside. The first open copies the rows of the
+previous ``audit.duckdb`` (``legacy_duckdb``).
 
 Schema v2 (v1 lacked ``session_id``; its rows stay readable with a null session id):
     audit_log(
-        ts               TIMESTAMP,
+        ts               TEXT,          -- UTC, fixed-width ISO (sqlite_sidecar.to_text)
         instance         TEXT,
         principal        TEXT,          -- 'mcp:<client>' | 'job:<name>' | 'cli' (v1: session id)
         session_id       TEXT,          -- the MCP session id, when the call had one
         verb             TEXT,
-        args_redacted    JSON,
+        args_redacted    TEXT,          -- JSON
         result           TEXT,          -- 'ok' | 'warn:<reason>' | 'error:<reason>'
         latency_ms       INTEGER,
         trace_id         TEXT,
@@ -25,37 +27,37 @@ import json
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Self
-
-from duckdb_sidecar import connect
+from typing import TYPE_CHECKING, Any, Self, cast
 
 from a2kay.core.json_util import json_fallback
+from a2kay.services.legacy_duckdb import adopt, as_utc
+from a2kay.services.sqlite_sidecar import connect, from_text, to_text
 
 if TYPE_CHECKING:
+    import sqlite3
     from pathlib import Path
-
-    import duckdb
 
 SCHEMA_VERSION = 2
 
-_SCHEMA_SQL = """
-CREATE TABLE IF NOT EXISTS audit_log (
-    ts              TIMESTAMP NOT NULL,
+_SCHEMA_SQL = (
+    """CREATE TABLE IF NOT EXISTS audit_log (
+    ts              TEXT NOT NULL,
     instance        TEXT NOT NULL,
     principal       TEXT,
     verb            TEXT NOT NULL,
-    args_redacted   JSON,
+    args_redacted   TEXT,
     result          TEXT NOT NULL,
     latency_ms      INTEGER,
     trace_id        TEXT NOT NULL,
-    schema_version  INTEGER NOT NULL
-);
+    schema_version  INTEGER NOT NULL,
+    session_id      TEXT
+)""",
+    "CREATE INDEX IF NOT EXISTS audit_by_ts ON audit_log(ts)",
+    "CREATE INDEX IF NOT EXISTS audit_by_verb ON audit_log(verb)",
+)
 
-ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS session_id TEXT;
-
-CREATE INDEX IF NOT EXISTS audit_by_ts ON audit_log(ts);
-CREATE INDEX IF NOT EXISTS audit_by_verb ON audit_log(verb);
-"""
+#: The columns, in the order an INSERT names them — and the order the DuckDB rows are read.
+_COLUMNS = ("ts", "instance", "principal", "session_id", "verb", "args_redacted", "result", "latency_ms", "trace_id", "schema_version")
 
 
 @dataclass
@@ -73,15 +75,23 @@ class AuditEntry:
 
 
 class AuditStore:
-    """DuckDB-backed audit log. Append-only at application level."""
+    """SQLite-backed audit log. Append-only at application level."""
 
-    def __init__(self, conn: duckdb.DuckDBPyConnection) -> None:
+    def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
 
     @classmethod
-    def open(cls, path: Path | str) -> AuditStore:
+    def open(cls, path: Path | str, *, legacy: Path | None = None) -> AuditStore:
+        """Open the log at ``path``; ``legacy`` names the previous ``audit.duckdb``, whose
+        rows the first open copies before renaming it ``*.migrated``."""
         store = cls(connect(path))
-        store._migrate()
+        try:
+            store._migrate()
+            if legacy is not None:
+                adopt(store._conn, legacy, table="audit_log", columns=_COLUMNS, decode=_from_duckdb, target=path)
+        except BaseException:
+            store.close()
+            raise
         return store
 
     def close(self) -> None:
@@ -94,7 +104,8 @@ class AuditStore:
         self.close()
 
     def _migrate(self) -> None:
-        self._conn.execute(_SCHEMA_SQL)
+        for statement in _SCHEMA_SQL:
+            self._conn.execute(statement)
 
     @property
     def schema_version(self) -> int:
@@ -110,7 +121,7 @@ class AuditStore:
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
-                entry.ts,
+                to_text(entry.ts),
                 entry.instance,
                 entry.principal,
                 entry.session_id,
@@ -145,12 +156,13 @@ class AuditStore:
         if result_prefix is not None:
             clauses.append("result LIKE ?")
             params.append(f"{result_prefix}%")
+        # Fixed-width UTC text on both sides, so text order is time order.
         if since is not None:
             clauses.append("ts >= ?")
-            params.append(since)
+            params.append(to_text(since))
         if until is not None:
             clauses.append("ts <= ?")
-            params.append(until)
+            params.append(to_text(until))
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
 
         # strings above and every VALUE is a `?` bind — nothing here is caller text.
@@ -167,8 +179,8 @@ class AuditStore:
         return [_row_to_entry(r) for r in rows]
 
     def count(self) -> int:
-        row = self._conn.execute("SELECT count(*) FROM audit_log").fetchone()
-        return int(row[0]) if row else 0
+        row = cast("tuple[int] | None", self._conn.execute("SELECT count(*) FROM audit_log").fetchone())
+        return row[0] if row else 0
 
 
 def _row_to_entry(row: tuple[Any, ...]) -> AuditEntry:
@@ -176,7 +188,7 @@ def _row_to_entry(row: tuple[Any, ...]) -> AuditEntry:
     if isinstance(args, str):
         args = json.loads(args)
     return AuditEntry(
-        ts=row[0],
+        ts=from_text(row[0], aware=True),
         instance=row[1],
         principal=row[2],
         verb=row[3],
@@ -187,6 +199,25 @@ def _row_to_entry(row: tuple[Any, ...]) -> AuditEntry:
         schema_version=int(row[8]),
         session_id=row[9],
     )
+
+
+def _from_duckdb(row: dict[str, Any]) -> list[object]:
+    """One ``audit.duckdb`` row as this store writes it. DuckDB's ``TIMESTAMP`` held the
+    aware UTC stamp as naive local time; JSON came back as text."""
+    ts = as_utc(row["ts"], naive_is_local=True)
+    args = row["args_redacted"]
+    return [
+        to_text(ts) if ts is not None else None,
+        row["instance"],
+        row["principal"],
+        row["session_id"],
+        row["verb"],
+        args if isinstance(args, str) or args is None else json.dumps(args, default=json_fallback),
+        row["result"],
+        row["latency_ms"],
+        row["trace_id"],
+        row["schema_version"],
+    ]
 
 
 __all__ = ["SCHEMA_VERSION", "AuditEntry", "AuditStore"]

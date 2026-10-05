@@ -214,8 +214,8 @@ def run_job(
 
     Records the outcome to ``history`` if given (the caller's shared single-writer
     handle), else opens its own handle on ``layout.runs_db`` for the standalone
-    path. Passing the shared handle avoids two read-write DuckDB connections to
-    the same file in one process. ``registered`` is the vault's kinds, for the
+    path. Passing the shared handle avoids a second connection to the same file
+    in one process. ``registered`` is the vault's kinds, for the
     missing-kind refusal (ADR 0037).
     """
     record = resolve_trusted_record(layout, name, registered=registered)
@@ -225,7 +225,7 @@ def run_job(
     result = execute_job_subprocess(record, name, env, args=args)
     finished_at = datetime.now(UTC)
 
-    store = history or RunHistoryStore.open(layout.runs_db)
+    store = history or RunHistoryStore.open(layout.runs_db, legacy=layout.legacy_runs_db)
     try:
         store.record(result, started_at=started_at, finished_at=finished_at)
     finally:

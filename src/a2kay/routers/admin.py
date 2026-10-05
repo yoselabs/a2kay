@@ -451,10 +451,10 @@ class AdminRouter(verb.Router):
     @verb.read(surfaces=_CLI)
     @audited("admin.job_status")
     async def job_status(self, *, name: str) -> JobStatusReport:
-        # Run history is its own single-writer sidecar, never a build_components
-        # store (the DirectCtx job subprocess re-opens those, and runs.duckdb must
-        # not be in that set). Open it transiently to read the last outcome.
-        with RunHistoryStore.open(self._layout.runs_db) as history:
+        # Run history is its own sidecar, never a build_components store (the
+        # DirectCtx job subprocess re-opens those). Open it transiently to read the
+        # last outcome.
+        with RunHistoryStore.open(self._layout.runs_db, legacy=self._layout.legacy_runs_db) as history:
             row = history.last(name)
         if row is None:
             return JobStatusReport(name=name, found=False)

@@ -8,9 +8,10 @@ from one place while it runs.
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import sqlite3
 from typing import TYPE_CHECKING, Any
 
-import duckdb
 import mcp.types
 import pytest
 from fastmcp import Client
@@ -124,17 +125,13 @@ def test_audit_rows_are_schema_version_2_with_session_id() -> None:
 
 
 def test_version_1_rows_stay_readable(tmp_path: Path) -> None:
-    path = tmp_path / "audit.duckdb"
-    conn = duckdb.connect(str(path))
-    conn.execute(
-        """CREATE TABLE audit_log (ts TIMESTAMP NOT NULL, instance TEXT NOT NULL, principal TEXT,
-        verb TEXT NOT NULL, args_redacted JSON, result TEXT NOT NULL, latency_ms INTEGER,
-        trace_id TEXT NOT NULL, schema_version INTEGER NOT NULL)"""
-    )
-    conn.execute(
-        "INSERT INTO audit_log VALUES (now(), 'old', 'sess-1', 'entity.read', '{}', 'ok', 3, 'tr-1', 1)",
-    )
-    conn.close()
+    path = tmp_path / "audit.sqlite"
+    AuditStore.open(path).close()
+    with contextlib.closing(sqlite3.connect(path)) as conn, conn:  # a v1 row: session id as principal
+        conn.execute(
+            "INSERT INTO audit_log (ts, instance, principal, verb, args_redacted, result, latency_ms, trace_id, schema_version) "
+            "VALUES ('2026-07-01 09:00:00.000000', 'old', 'sess-1', 'entity.read', '{}', 'ok', 3, 'tr-1', 1)",
+        )
 
     with AuditStore.open(path) as store:
         old = store.query()

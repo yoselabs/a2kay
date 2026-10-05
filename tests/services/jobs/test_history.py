@@ -28,7 +28,7 @@ def _result(
 
 
 def test_record_then_last_roundtrips(tmp_path: Path) -> None:
-    store = RunHistoryStore.open(tmp_path / "runs.duckdb")
+    store = RunHistoryStore.open(tmp_path / "runs.sqlite")
     started = datetime(2026, 6, 28, 9, 0, tzinfo=UTC)
     finished = started + timedelta(milliseconds=12)
     store.record(_result(result={"uri": "kay://project/7"}), started_at=started, finished_at=finished)
@@ -46,7 +46,7 @@ def test_record_then_last_roundtrips(tmp_path: Path) -> None:
 
 
 def test_last_returns_the_most_recent_row(tmp_path: Path) -> None:
-    store = RunHistoryStore.open(tmp_path / "runs.duckdb")
+    store = RunHistoryStore.open(tmp_path / "runs.sqlite")
     t0 = datetime(2026, 6, 28, 9, 0, tzinfo=UTC)
     store.record(_result(status="failed", error="boom"), started_at=t0, finished_at=t0)
     t1 = t0 + timedelta(minutes=5)
@@ -60,14 +60,14 @@ def test_last_returns_the_most_recent_row(tmp_path: Path) -> None:
 
 
 def test_unknown_job_returns_none(tmp_path: Path) -> None:
-    store = RunHistoryStore.open(tmp_path / "runs.duckdb")
+    store = RunHistoryStore.open(tmp_path / "runs.sqlite")
     assert store.last("never-run") is None
     assert store.last_run_at("never-run") is None
     store.close()
 
 
 def test_rows_survive_a_reopen(tmp_path: Path) -> None:
-    path = tmp_path / "runs.duckdb"
+    path = tmp_path / "runs.sqlite"
     t0 = datetime(2026, 6, 28, 9, 0, tzinfo=UTC)
     store = RunHistoryStore.open(path)
     store.record(_result(), started_at=t0, finished_at=t0)

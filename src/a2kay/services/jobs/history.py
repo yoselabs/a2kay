@@ -1,10 +1,11 @@
-"""RunHistoryStore — append-only DuckDB sidecar for job run history (job-scheduler).
+"""RunHistoryStore — append-only SQLite sidecar for job run history (job-scheduler).
 
 Replaces the process-local ``_LAST_RUN`` dict: every job run (driven by the
 scheduler or by ``admin run_job``) appends one row, so ``job_status`` survives a
 serve restart and the scheduler's "is this job due?" check reads a durable
 ``last_run_at``. Mirrors :class:`AuditStore` — opened once per process as the
-single writer, append-only at the application level (no UPDATE/DELETE).
+single writer, append-only at the application level (no UPDATE/DELETE). The first
+open copies the rows of the previous ``runs.duckdb`` (``legacy_duckdb``).
 
 Schema v1::
 
@@ -12,10 +13,10 @@ Schema v1::
         name            TEXT,
         status          TEXT,          -- 'success' | 'failed' | 'timed-out'
         duration_ms     INTEGER,
-        result          JSON,          -- the job's structured result, or NULL
+        result          TEXT,          -- JSON: the job's structured result, or NULL
         error           TEXT,
-        started_at      TIMESTAMPTZ,
-        finished_at     TIMESTAMPTZ,
+        started_at      TEXT,          -- UTC, fixed-width ISO (sqlite_sidecar.to_text)
+        finished_at     TEXT,
         schema_version  INTEGER
     )
 """
@@ -24,37 +25,37 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Self
-
-from duckdb_sidecar import connect
+from typing import TYPE_CHECKING, Any, Self, cast
 
 from a2kay.core.json_util import json_fallback
+from a2kay.services.legacy_duckdb import adopt, as_utc
+from a2kay.services.sqlite_sidecar import connect, from_text, to_text
 
 if TYPE_CHECKING:
+    import sqlite3
     from datetime import datetime
     from pathlib import Path
-
-    import duckdb
 
     from a2kay.services.jobs.runner import JobRunResult
 
 SCHEMA_VERSION = 1
 
-_SCHEMA_SQL = """
-CREATE TABLE IF NOT EXISTS job_runs (
+_SCHEMA_SQL = (
+    """CREATE TABLE IF NOT EXISTS job_runs (
     name            TEXT NOT NULL,
     status          TEXT NOT NULL,
     duration_ms     INTEGER NOT NULL,
-    result          JSON,
+    result          TEXT,
     error           TEXT,
-    started_at      TIMESTAMPTZ NOT NULL,
-    finished_at     TIMESTAMPTZ NOT NULL,
+    started_at      TEXT NOT NULL,
+    finished_at     TEXT NOT NULL,
     schema_version  INTEGER NOT NULL
-);
+)""",
+    "CREATE INDEX IF NOT EXISTS job_runs_by_name ON job_runs(name)",
+    "CREATE INDEX IF NOT EXISTS job_runs_by_finished ON job_runs(finished_at)",
+)
 
-CREATE INDEX IF NOT EXISTS job_runs_by_name ON job_runs(name);
-CREATE INDEX IF NOT EXISTS job_runs_by_finished ON job_runs(finished_at);
-"""
+_COLUMNS = ("name", "status", "duration_ms", "result", "error", "started_at", "finished_at", "schema_version")
 
 
 @dataclass(frozen=True)
@@ -69,15 +70,24 @@ class RunRow:
 
 
 class RunHistoryStore:
-    """DuckDB-backed run history. Append-only at the application level."""
+    """SQLite-backed run history. Append-only at the application level."""
 
-    def __init__(self, conn: duckdb.DuckDBPyConnection) -> None:
+    def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
 
     @classmethod
-    def open(cls, path: Path | str) -> RunHistoryStore:
+    def open(cls, path: Path | str, *, legacy: Path | None = None) -> RunHistoryStore:
+        """Open the history at ``path``; ``legacy`` names the previous ``runs.duckdb``,
+        whose rows the first open copies before renaming it ``*.migrated``."""
         store = cls(connect(path))
-        store._conn.execute(_SCHEMA_SQL)
+        try:
+            for statement in _SCHEMA_SQL:
+                store._conn.execute(statement)
+            if legacy is not None:
+                adopt(store._conn, legacy, table="job_runs", columns=_COLUMNS, decode=_from_duckdb, target=path)
+        except BaseException:
+            store.close()
+            raise
         return store
 
     def close(self) -> None:
@@ -108,8 +118,8 @@ class RunHistoryStore:
                 result.duration_ms,
                 None if result.result is None else json.dumps(result.result, default=json_fallback),
                 result.error,
-                started_at,
-                finished_at,
+                to_text(started_at),
+                to_text(finished_at),
                 SCHEMA_VERSION,
             ],
         )
@@ -130,8 +140,11 @@ class RunHistoryStore:
 
     def last_run_at(self, name: str) -> datetime | None:
         """The latest finish time for ``name`` (the scheduler's due check), or None."""
-        row = self._conn.execute("SELECT max(finished_at) FROM job_runs WHERE name = ?", [name]).fetchone()
-        return row[0] if row and row[0] is not None else None
+        # Fixed-width UTC text: the greatest text is the latest time.
+        row = cast(
+            "tuple[str | None] | None", self._conn.execute("SELECT max(finished_at) FROM job_runs WHERE name = ?", [name]).fetchone()
+        )
+        return from_text(row[0], aware=True) if row and row[0] is not None else None
 
 
 def _row_to_run(row: tuple[Any, ...]) -> RunRow:
@@ -144,9 +157,25 @@ def _row_to_run(row: tuple[Any, ...]) -> RunRow:
         duration_ms=int(row[2]),
         result=result,
         error=row[4],
-        started_at=row[5],
-        finished_at=row[6],
+        started_at=from_text(row[5], aware=True),
+        finished_at=from_text(row[6], aware=True),
     )
+
+
+def _from_duckdb(row: dict[str, Any]) -> list[object]:
+    """One ``runs.duckdb`` row as this store writes it (``TIMESTAMPTZ`` came back aware)."""
+    started, finished = as_utc(row["started_at"], naive_is_local=False), as_utc(row["finished_at"], naive_is_local=False)
+    result = row["result"]
+    return [
+        row["name"],
+        row["status"],
+        row["duration_ms"],
+        result if isinstance(result, str) or result is None else json.dumps(result, default=json_fallback),
+        row["error"],
+        to_text(started) if started is not None else None,
+        to_text(finished) if finished is not None else None,
+        row["schema_version"],
+    ]
 
 
 __all__ = ["SCHEMA_VERSION", "RunHistoryStore", "RunRow"]
