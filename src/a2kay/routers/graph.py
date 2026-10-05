@@ -204,7 +204,7 @@ class GraphRouter(verb.Router):
     async def query(
         self,
         *,
-        text: str | None = None,
+        text: str | list[str] | None = None,
         type_: Annotated[str | list[str] | None, Field(alias="type")] = None,
         parent: str | None = None,
         backlinks_of: str | None = None,
@@ -224,16 +224,18 @@ class GraphRouter(verb.Router):
         `order` "-when" is newest first. Returns rows and their total; `facet` counts them by one field. An unknown
         kind, field or value is refused with the valid ones.
         """
-        vector = None
-        if text is not None and text.strip():
+        texts = _phrasings(text)
+        vectors: list[list[float] | None] = []
+        if texts:
             await self._retrieval.ensure_search(self._guard)
             # Embed only a word text over embedded chunks, and off the loop: an id, date or
             # phrase is matched whole and never loads the model.
-            if self._retrieval.wants_vector(text):
-                vector = await to_thread_joined(lambda: embed.embed_query(text))
+            for phrasing in texts:
+                wanted = self._retrieval.wants_vector(phrasing)
+                vectors.append(await to_thread_joined(lambda p=phrasing: embed.embed_query(p)) if wanted else None)
         return self._retrieval.page(
             schemas=self._validation.schemas(),
-            text=text,
+            text=texts[0] if texts else None,
             type_=type_,
             parent=parent,
             backlinks_of=backlinks_of,
@@ -245,7 +247,9 @@ class GraphRouter(verb.Router):
             limit=limit,
             cursor=cursor,
             transitive=transitive,
-            query_vector=vector,
+            query_vector=vectors[0] if vectors else None,
+            phrasings=texts[1:],
+            phrasing_vectors=vectors[1:],
         )
 
     @verb.read(surfaces=_CLI)
@@ -407,3 +411,11 @@ class GraphRouter(verb.Router):
 
 
 __all__ = ["GraphRouter"]
+
+
+def _phrasings(text: str | list[str] | None) -> list[str]:
+    """``text`` as its phrasings, the question first: stripped, blanks and repeats dropped."""
+    if text is None:
+        return []
+    raw = [text] if isinstance(text, str) else text
+    return list(dict.fromkeys(t.strip() for t in raw if t.strip()))

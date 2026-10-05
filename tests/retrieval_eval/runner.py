@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Any
 from ruamel.yaml import YAML
 
 from a2kay.app import build_components, init_vault
-from a2kay.services.search import embed
+from a2kay.services.search import embed, fuzzy
 from tests.retrieval_eval import Corpus, build_eval_vault
 
 if TYPE_CHECKING:
@@ -72,6 +72,9 @@ class Query:
     text: str
     judgments: tuple[Judgment, ...]
     derive: dict[str, str] | None = None
+    #: Other phrasings a calling agent would write for the same question (fictional);
+    #: sent beside `text` as a list only when the run asks for them.
+    alt_phrasings: tuple[str, ...] = ()
 
     def grades(self, corpus: Corpus) -> dict[str, int]:
         """Grade by ref; anything not listed is 0."""
@@ -88,6 +91,7 @@ def load_queries(path: Path = QUERIES) -> list[Query]:
             text=str(q["text"]),
             judgments=tuple(Judgment(str(j["key"]), int(j["grade"]), str(j["reason"])) for j in q["judgments"]),
             derive=dict(q["derive"]) if q.get("derive") else None,
+            alt_phrasings=tuple(str(a) for a in q.get("alt_phrasings") or ()),
         )
         for q in data
     ]
@@ -171,8 +175,12 @@ class QueryResult:
     missing: list[str] = field(default_factory=list)
 
 
-def run_queries(ev: EvalVault, queries: Sequence[Query], *, limit: int = RECALL_K) -> list[QueryResult]:
-    """One `find(text=...)` per query, timed; the verb is the one `find` serves."""
+def run_queries(ev: EvalVault, queries: Sequence[Query], *, limit: int = RECALL_K, phrasings: bool = False) -> list[QueryResult]:
+    """One `find(text=...)` per query, timed; the verb is the one `find` serves.
+
+    With ``phrasings``, a query that carries ``alt_phrasings`` is sent as the list
+    ``[text, *alt_phrasings]``, as a calling agent that rewrote it would.
+    """
     router = ev.components.graph_router
 
     async def _all() -> list[QueryResult]:
@@ -180,7 +188,8 @@ def run_queries(ev: EvalVault, queries: Sequence[Query], *, limit: int = RECALL_
         out: list[QueryResult] = []
         for q in queries:
             started = time.perf_counter()
-            page = await router.query(text=q.text, limit=limit)
+            text: str | list[str] = [q.text, *q.alt_phrasings] if phrasings and q.alt_phrasings else q.text
+            page = await router.query(text=text, limit=limit)
             elapsed = (time.perf_counter() - started) * 1000
             grades = q.grades(ev.corpus)
             ranked = [row.ref for row in page.items]
@@ -236,6 +245,10 @@ class Report:
     overall: Summary
     by_category: dict[str, Summary]
     results: list[QueryResult]
+    #: Per query language; English is the headline (most of the content is English).
+    by_lang: dict[str, Summary] = field(default_factory=dict)
+    #: Per category over English queries only: the table a change is judged by.
+    by_category_en: dict[str, Summary] = field(default_factory=dict)
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False, indent=2)
@@ -261,7 +274,13 @@ class Report:
             "|---|---:|---:|---:|---:|---:|---:|",
         ]
         for name, s in [*self.by_category.items(), ("**overall**", self.overall)]:
-            lines.append(f"| {name} | {s.n} | {s.ndcg10:.3f} | {s.recall20:.3f} | {s.mrr:.3f} | {s.p50_ms:.1f} | {s.p95_ms:.1f} |")
+            lines.append(_summary_row(name, s))
+        if self.by_lang:
+            lines += ["", "## By query language", "", *_TABLE_HEAD]
+            lines += [_summary_row(name, s) for name, s in self.by_lang.items()]
+        if self.by_category_en:
+            lines += ["", "## By category, English queries only (the headline)", "", *_TABLE_HEAD]
+            lines += [_summary_row(name, s) for name, s in self.by_category_en.items()]
         lines += ["", f"## The {worst} worst queries (by nDCG@10)", ""]
         shown = self.worst(worst)
         for r in shown:
@@ -277,6 +296,13 @@ class Report:
 
     def worst_of(self, category: str) -> QueryResult:
         return sorted((r for r in self.results if r.category == category), key=lambda r: (r.ndcg10, r.recall20, r.id))[0]
+
+
+_TABLE_HEAD = ("| slice | n | nDCG@10 | Recall@20 | MRR | p50 ms | p95 ms |", "|---|---:|---:|---:|---:|---:|---:|")
+
+
+def _summary_row(name: str, s: Summary) -> str:
+    return f"| {name} | {s.n} | {s.ndcg10:.3f} | {s.recall20:.3f} | {s.mrr:.3f} | {s.p50_ms:.1f} | {s.p95_ms:.1f} |"
 
 
 def _query_block(r: QueryResult, titles: dict[str, str]) -> list[str]:
@@ -309,7 +335,9 @@ def _git_sha() -> str:
     return out.stdout.strip()
 
 
-def evaluate(queries: Sequence[Query] | None = None, *, warm: bool = True, base: Path | None = None) -> tuple[Report, Corpus]:
+def evaluate(
+    queries: Sequence[Query] | None = None, *, warm: bool = True, base: Path | None = None, phrasings: bool = False
+) -> tuple[Report, Corpus]:
     """Build the vault, run `queries` (all by default), and return the report."""
     queries = list(queries) if queries is not None else load_queries()
     with _workdir(base) as work:
@@ -317,16 +345,20 @@ def evaluate(queries: Sequence[Query] | None = None, *, warm: bool = True, base:
         ev = open_eval_vault(work, warm=warm)
         setup = time.perf_counter() - started
         try:
-            results = run_queries(ev, queries)
+            results = run_queries(ev, queries, phrasings=phrasings)
         finally:
             ev.components.close()
         runtime = time.perf_counter() - started
     corpus = ev.corpus
-    by_category = {c: summarize([r for r in results if r.category == c]) for c in CATEGORIES if any(r.category == c for r in results)}
+    by_category = _by_category(results)
+    by_lang = {lang: summarize([r for r in results if r.lang == lang]) for lang in ("en", "ru") if any(r.lang == lang for r in results)}
+    by_category_en = _by_category([r for r in results if r.lang == "en"])
     meta = {
         "warm": warm,
+        "phrasings": phrasings,
         "git_sha": _git_sha(),
         "model": embed.MODEL_NAME,
+        "settings": asdict(fuzzy.SETTINGS),
         "entities": len(corpus.entities),
         "anchors": len(corpus.anchors),
         "filler": len(corpus.filler),
@@ -334,7 +366,11 @@ def evaluate(queries: Sequence[Query] | None = None, *, warm: bool = True, base:
         "setup_s": round(setup, 2),
         "runtime_s": round(runtime, 2),
     }
-    return Report(meta, summarize(results), by_category, results), corpus
+    return Report(meta, summarize(results), by_category, results, by_lang, by_category_en), corpus
+
+
+def _by_category(results: Sequence[QueryResult]) -> dict[str, Summary]:
+    return {c: summarize([r for r in results if r.category == c]) for c in CATEGORIES if any(r.category == c for r in results)}
 
 
 @contextmanager

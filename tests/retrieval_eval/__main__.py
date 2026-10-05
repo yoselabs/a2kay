@@ -17,18 +17,45 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out-dir", type=Path, default=Path(".eval/retrieval"), help="where report.json and report.md go")
     parser.add_argument("--cold", action="store_true", help="no embeddings: keyword ranking only")
     parser.add_argument("--only", nargs="*", default=None, help="query ids or categories to run (default: all)")
+    parser.add_argument("--lang", choices=("en", "ru"), default=None, help="only queries written in this language")
+    parser.add_argument("--phrasings", action="store_true", help="send a query's alt_phrasings beside it, as a list")
+    parser.add_argument("--set", nargs="*", default=[], metavar="KNOB=VALUE", help="related-tier knobs (fuzzy.Settings) for this run")
     args = parser.parse_args(argv)
+    _apply(args.set)
     queries = load_queries()
     if args.only:
         wanted = set(args.only)
         queries = [q for q in queries if q.id in wanted or q.category in wanted]
-    report, corpus = evaluate(queries, warm=not args.cold)
+    if args.lang:
+        queries = [q for q in queries if q.lang == args.lang]
+    report, corpus = evaluate(queries, warm=not args.cold, phrasings=args.phrasings)
     json_path, md_path = write_report(report, corpus, args.out_dir)
     s = report.overall
     scores = f"nDCG@10 {s.ndcg10:.3f} · Recall@20 {s.recall20:.3f} · MRR {s.mrr:.3f}"
     print(f"{s.n} queries ({'warm' if report.meta['warm'] else 'cold'}) · {scores} · p50 {s.p50_ms:.1f} ms · p95 {s.p95_ms:.1f} ms")
+    for lang, ls in report.by_lang.items():
+        print(f"  {lang}: n={ls.n} nDCG@10 {ls.ndcg10:.3f} · Recall@20 {ls.recall20:.3f} · MRR {ls.mrr:.3f}")
     print(f"report: {md_path}  {json_path}")
     return 0
+
+
+def _apply(knobs: list[str]) -> None:
+    """Set ``fuzzy.SETTINGS`` fields from ``name=value`` pairs, typed by each field's default."""
+    from a2kay.services.search import fuzzy  # noqa: PLC0415 — after argument parsing
+
+    for knob in knobs:
+        name, _, raw = knob.partition("=")
+        current = getattr(fuzzy.SETTINGS, name)
+        value: object = raw
+        if isinstance(current, bool):
+            value = raw.lower() in {"1", "true", "yes", "on"}
+        elif isinstance(current, int):
+            value = int(raw)
+        elif isinstance(current, float):
+            value = float(raw)
+        elif raw.lower() in {"none", ""}:
+            value = None
+        setattr(fuzzy.SETTINGS, name, value)
 
 
 if __name__ == "__main__":

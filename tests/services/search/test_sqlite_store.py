@@ -17,7 +17,7 @@ from a2kay.core.typed_errors import DerivedStoreDamagedError
 from a2kay.services.derived_store import needs_rebuild, set_aside
 from a2kay.services.indexes import SearchIndex
 from a2kay.services.search import embed
-from a2kay.services.search.index import LEX_TERMS, SearchStore, integrity_ok
+from a2kay.services.search.index import LEX_TERMS, SearchStore, _Row, integrity_ok
 from a2kay.services.search.query import _word_pattern, search
 
 if TYPE_CHECKING:
@@ -96,8 +96,8 @@ def test_a_failed_update_keeps_the_files_previous_chunks(tmp_path: Path, monkeyp
     store, v = _built(tmp_path)
     (v / "note.md").write_text("# Misc\nnew text wibblewob.\n", encoding="utf-8")
 
-    def broken(*_: object) -> list[tuple[None, None, str, int, str]]:
-        return [(None, None, "note.md", 1, None)]  # type: ignore[list-item]  # body NOT NULL: the insert fails after the delete
+    def broken(*_: object) -> list[_Row]:
+        return [_Row(None, None, "note.md", 1, None)]  # type: ignore[arg-type]  # body NOT NULL: the insert fails after the delete
 
     monkeypatch.setattr(store, "_chunk_rows", broken)
     with pytest.raises(sqlite3.IntegrityError):
@@ -124,9 +124,9 @@ def test_the_only_virtual_table_is_the_keyword_index_and_vectors_are_dim_float32
     store, _ = _built(tmp_path)
     virtual = store._conn.execute("SELECT name FROM sqlite_master WHERE sql LIKE 'CREATE VIRTUAL TABLE%'").fetchall()
     assert virtual == [("search_fts",)]
-    cid, body = store.pending(1)[0]
-    store.fill([(cid, body, [0.5] * embed.EMBED_DIM)])
-    assert store._conn.execute("SELECT length(emb) FROM search_chunks WHERE cid = ?", [cid]).fetchone() == (4 * embed.EMBED_DIM,)
+    row = store.pending(1)[0]
+    store.fill([(row.cid, row.body, [0.5] * embed.EMBED_DIM)])
+    assert store._conn.execute("SELECT length(emb) FROM search_chunks WHERE cid = ?", [row.cid]).fetchone() == (4 * embed.EMBED_DIM,)
     store.close()
 
 

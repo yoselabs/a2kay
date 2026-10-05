@@ -350,7 +350,7 @@ def test_update_file_writes_no_embedding(tmp_path: Path) -> None:
     store.build(v, _schemas())
     store.embed_pending()
     store.update_file(v, "note.md", _schemas())
-    assert {cid for cid, _ in store.pending(100)} == {
+    assert {p.cid for p in store.pending(100)} == {
         int(r[0]) for r in store._conn.execute("SELECT cid FROM search_chunks WHERE file = 'note.md'").fetchall()
     }
     store.close()

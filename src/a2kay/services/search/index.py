@@ -43,6 +43,7 @@ from a2kay.services.files.walk import entity_of, iter_indexable, read_document
 from a2kay.services.graph_inline_index import inline_items
 from a2kay.services.search import embed
 from a2kay.services.search.chunk import chunk_markdown
+from a2kay.services.search.fuzzy import SETTINGS
 from a2kay.services.search.match import FTS_CONFIG, FTS_TOKENIZE, Tokens, boundary_pattern, fold_sql, fts_terms
 
 if TYPE_CHECKING:
@@ -55,7 +56,7 @@ if TYPE_CHECKING:
 
 #: Bump when the chunk table's shape or what goes into a chunk changes: the next open
 #: then sees a stale marker and rebuilds.
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 #: What a built index was built with. The `(MODEL_NAME, EMBED_DIM)` pair is the
 #: boundary `embed.py` names, and the tokenizer decides what a keyword matches; an index
@@ -70,7 +71,47 @@ EMBED_BATCH = 64
 #: them (364 ms against 36 ms on DuckDB for a 4k-char text, sqlite-search D6).
 LEX_TERMS = 25
 
-_Row = tuple[str | None, str | None, str, int, str]
+
+@dataclass(frozen=True)
+class _Row:
+    """One chunk as written: whose it is, where, its text, and what its context header reads."""
+
+    node_uri: str | None
+    type_: str | None
+    file: str
+    line: int
+    body: str
+    #: The entity's title, on its chunks — what a chunk's context header names it by.
+    title: str | None = None
+    #: The entity a chunk's entity sits in (an inline item's owner, a decision's project).
+    parent: str | None = None
+    #: The headings above the chunk, ``" > "``-joined.
+    heading: str | None = None
+    #: The section ``read(ref, section)`` opens on it.
+    section: str | None = None
+
+    def values(self) -> tuple[object, ...]:
+        return (self.node_uri, self.type_, self.file, self.line, self.body, self.title, self.parent, self.heading, self.section)
+
+
+_INSERT = "INSERT INTO search_chunks(node_uri, type, file, line, body, title, parent, heading, section) VALUES (?,?,?,?,?,?,?,?,?)"
+
+#: A chunk's own row and the row carrying its parent's title (that entity's first titled chunk).
+_WITH_PARENT = (
+    "FROM search_chunks c LEFT JOIN search_chunks p "
+    "ON p.cid = (SELECT min(cid) FROM search_chunks WHERE node_uri = c.parent AND title IS NOT NULL)"
+)
+
+
+@dataclass(frozen=True)
+class Pending:
+    """A chunk with no vector yet: what to embed, and the body a vector is stored against."""
+
+    cid: int
+    body: str
+    #: ``body`` under its context header (kind · title · parent title · heading path).
+    text: str
+
 
 #: How a chunk groups into a hit: its entity, or its file when it has none.
 _GROUP = "coalesce(c.node_uri, c.file)"
@@ -82,7 +123,7 @@ _SCHEMA = (
     # `emb` sits before `body`: a scan that reads only the vector (or asks whether it is
     # NULL) stops at the record header instead of walking a long body's overflow pages.
     "CREATE TABLE search_chunks(cid INTEGER PRIMARY KEY, node_uri TEXT, type TEXT, file TEXT NOT NULL, "
-    "line INTEGER NOT NULL, emb BLOB, body TEXT NOT NULL)",
+    "line INTEGER NOT NULL, emb BLOB, body TEXT NOT NULL, title TEXT, parent TEXT, heading TEXT, section TEXT)",
     "CREATE INDEX search_chunks_file ON search_chunks(file)",
     "CREATE INDEX search_chunks_key ON search_chunks(coalesce(node_uri, file))",
     "CREATE INDEX search_chunks_node ON search_chunks(node_uri)",
@@ -265,7 +306,7 @@ class SearchStore:
             con.execute("DROP TABLE IF EXISTS search_chunks")
             for ddl in _SCHEMA:
                 con.execute(ddl)
-            con.executemany("INSERT INTO search_chunks(node_uri, type, file, line, body) VALUES (?,?,?,?,?)", rows)
+            con.executemany(_INSERT, [r.values() for r in rows])
             con.execute("INSERT INTO search_fts(search_fts) VALUES ('rebuild')")
             for ddl in _TRIGGERS:
                 con.execute(ddl)
@@ -278,12 +319,25 @@ class SearchStore:
 
     # --- embeddings, filled after the lexical build ------------------------
 
-    def pending(self, limit: int) -> list[tuple[int, str]]:
-        """Up to ``limit`` ``(cid, body)`` rows that have no embedding yet."""
+    def pending(self, limit: int) -> list[Pending]:
+        """Up to ``limit`` chunks that have no embedding yet, each with the text to embed."""
         if not self._table_exists():
             return []
-        rows = self._rows("SELECT cid, body FROM search_chunks WHERE emb IS NULL ORDER BY cid LIMIT ?", [limit])
-        return [(int(r[0]), str(r[1])) for r in rows]
+        rows = self._rows(
+            f"SELECT c.cid, c.body, c.type, c.title, p.title, c.heading {_WITH_PARENT} WHERE c.emb IS NULL ORDER BY c.cid LIMIT ?",
+            [limit],
+        )
+        return [Pending(int(r[0]), str(r[1]), embed_text(str(r[1]), header(r[2], r[3], r[4], r[5]))) for r in rows]
+
+    def headers(self, cids: Collection[int]) -> dict[int, str]:
+        """Each chunk's context header: kind · title · parent title · heading path."""
+        if not cids:
+            return {}
+        rows = self._rows(
+            f"SELECT c.cid, c.type, c.title, p.title, c.heading {_WITH_PARENT} WHERE c.cid IN (SELECT value FROM json_each(?))",  # noqa: S608 — constants only
+            [_json_list(cids)],
+        )
+        return {int(r[0]): header(r[1], r[2], r[3], r[4]) for r in rows}
 
     def fill(self, rows: Sequence[tuple[int, str, list[float]]]) -> None:
         """Store ``(cid, body, vector)`` embeddings computed from :meth:`pending` rows.
@@ -309,8 +363,8 @@ class SearchStore:
         """
         done = 0
         while todo := self.pending(batch):
-            vectors = embed.embed_documents([body for _, body in todo])
-            self.fill([(cid, body, vectors[i]) for i, (cid, body) in enumerate(todo)])
+            vectors = embed.embed_documents([p.text for p in todo])
+            self.fill([(p.cid, p.body, vectors[i]) for i, p in enumerate(todo)])
             done += len(todo)
         return done
 
@@ -336,12 +390,17 @@ class SearchStore:
         # Non-entity markdown is still searchable — its chunks carry no `node_uri`.
         entity = entity_of(vault, rel, doc, schemas)
         if entity is None:
-            return [(None, None, rel, c.line, c.text) for c in chunk_markdown(doc.body)]
+            return [_Row(None, None, rel, c.line, c.text, heading=_path(c.headings), section=c.section) for c in chunk_markdown(doc.body)]
         if entity.type in _UNSEARCHED_KINDS:
             return []
         node_uri = str(entity.ref)
-        rows: list[_Row] = [(node_uri, entity.type, rel, c.line, c.text) for c in chunk_markdown(entity.body)]
-        rows.extend(_frontmatter_chunk_rows(node_uri, entity.type, entity.fields, schemas.get(entity.type), rel))
+        title = entity.title
+        parent = str(entity.parent) if entity.parent is not None else None
+        rows = [
+            _Row(node_uri, entity.type, rel, c.line, c.text, title, parent, _path(c.headings), c.section)
+            for c in chunk_markdown(entity.body)
+        ]
+        rows.extend(_frontmatter_chunk_rows(node_uri, entity.type, entity.fields, schemas.get(entity.type), rel, parent))
         return rows
 
     def update_file(self, vault: Path, rel: str, schemas: dict[str, EntityType]) -> None:
@@ -357,7 +416,7 @@ class SearchStore:
         rows = self._chunk_rows(vault, rel, schemas)
         with self._write() as con:
             con.execute("DELETE FROM search_chunks WHERE file = ?", [rel])
-            con.executemany("INSERT INTO search_chunks(node_uri, type, file, line, body) VALUES (?,?,?,?,?)", rows)
+            con.executemany(_INSERT, [r.values() for r in rows])
 
     def remove_file(self, rel: str) -> None:
         """Drop ``rel``'s chunks from the index (delete/move-away)."""
@@ -537,10 +596,34 @@ class SearchStore:
         return [(r[0], r[1]) for r in rows]
 
     def chunk(self, cid: int) -> dict[str, Any] | None:
-        row = self._row("SELECT node_uri, type, file, line, body FROM search_chunks WHERE cid = ?", [cid])
+        row = self._row("SELECT node_uri, type, file, line, body, section FROM search_chunks WHERE cid = ?", [cid])
         if row is None:
             return None
-        return {"node_uri": row[0], "type_": row[1], "file": row[2], "line": row[3], "body": row[4]}
+        return {"node_uri": row[0], "type_": row[1], "file": row[2], "line": row[3], "body": row[4], "section": row[5]}
+
+    def best_by_key(self, qemb: list[float] | None, keys: Collection[str]) -> dict[str, int]:
+        """Each key's chunk nearest ``qemb``; without a vector (or an embedded chunk), its first chunk."""
+        if not keys:
+            return {}
+        best: dict[str, tuple[float, int]] = {}
+        if qemb is not None:
+            rows = self._rows(
+                f"SELECT {_GROUP} AS key, c.cid, 1.0 - vec_distance_cosine(c.emb, ?) FROM search_chunks c "  # noqa: S608 — constants only
+                f"WHERE {_GROUP} IN (SELECT value FROM json_each(?)) AND c.emb IS NOT NULL",
+                [_vec(qemb), _json_list(keys)],
+            )
+            for key, cid, sim in rows:
+                if key not in best or float(sim) > best[key][0]:
+                    best[key] = (float(sim), int(cid))
+        out = {k: cid for k, (_s, cid) in best.items()}
+        rest = [k for k in keys if k not in out]
+        if rest:
+            rows = self._rows(
+                f"SELECT {_GROUP} AS key, min(c.cid) FROM search_chunks c WHERE {_GROUP} IN (SELECT value FROM json_each(?)) GROUP BY key",  # noqa: S608 — constants only
+                [_json_list(rest)],
+            )
+            out.update({r[0]: int(r[1]) for r in rows})
+        return out
 
 
 @cache
@@ -573,6 +656,7 @@ def _frontmatter_chunk_rows(
     fm: dict[str, Any],
     schema: EntityType | None,
     rel: str,
+    parent: str | None,
 ) -> list[_Row]:
     """Round 5 frontmatter chunks for one already-resolved entity.
 
@@ -584,10 +668,25 @@ def _frontmatter_chunk_rows(
     ``line`` is the frontmatter line (1): these rows join by ``node_uri``, not line.
     """
     rows: list[_Row] = []
-    rows.extend((item.uri, item.kind, rel, 1, item.title) for item in inline_items(node_uri, schema, fm))
+    # An item's context is the entity that holds it.
+    rows.extend(_Row(item.uri, item.kind, rel, 1, item.title, parent=node_uri) for item in inline_items(node_uri, schema, fm))
     title = opt_str(fm.get("title"))
     aliases = str_seq(fm.get("aliases"))
     identity_text = "\n".join([title, *aliases] if title is not None else aliases)
     if identity_text.strip():
-        rows.append((node_uri, type_, rel, 1, identity_text))
+        rows.append(_Row(node_uri, type_, rel, 1, identity_text, title, parent))
     return rows
+
+
+def _path(headings: Sequence[str]) -> str | None:
+    return " > ".join(headings) if headings else None
+
+
+def header(kind: str | None, title: str | None, parent_title: str | None, heading: str | None) -> str:
+    """A chunk's context header: what it is a part of, which its own text rarely says."""
+    return " · ".join(p for p in (kind, title, parent_title, heading) if p)
+
+
+def embed_text(body: str, ctx: str) -> str:
+    """What gets embedded for a chunk: its body, under its context header when that is on."""
+    return f"{ctx}\n{body}" if SETTINGS.ctx_prefix and ctx else body

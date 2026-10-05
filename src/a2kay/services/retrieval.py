@@ -123,6 +123,8 @@ class Retrieval:
         cursor: str | None = None,
         transitive: bool = True,
         query_vector: list[float] | None = None,
+        phrasings: Sequence[str] = (),
+        phrasing_vectors: Sequence[list[float] | None] = (),
     ) -> FindPage:
         """One page of entities, with the total match count and, with ``facet``, counts.
 
@@ -143,7 +145,7 @@ class Retrieval:
         edge_type = _edge(schemas, types, edge, linked=backlinks_uri is not None or outgoing_uri is not None)
         facet_on = _facet(shape, facet)
         query_print = cursor_codec.fingerprint(
-            [text, types, parent_uri, backlinks_uri, outgoing_uri, edge_type, where or {}, order, facet, transitive]
+            [text, types, parent_uri, backlinks_uri, outgoing_uri, edge_type, where or {}, order, facet, transitive, list(phrasings)]
         )
         after = cursor_codec.decode_bound(cursor, query_print)
         scope = _Scope(
@@ -166,7 +168,8 @@ class Retrieval:
                 after=after,
                 print_=query_print,
                 schemas=schemas,
-                query_vector=query_vector,
+                vectors=[query_vector, *phrasing_vectors],
+                phrasings=phrasings,
             )
         rows, total = self._graph.query_page(**scope.kwargs(), sort=sort, limit=limit + 1, after=_restore(after, sort))
         window = rows[:limit]
@@ -190,9 +193,15 @@ class Retrieval:
         after: tuple[object, str] | None,
         print_: str,
         schemas: Mapping[str, EntityType],
-        query_vector: list[float] | None,
+        vectors: Sequence[list[float] | None],
+        phrasings: Sequence[str],
     ) -> FindPage:
-        """``find(text=…)``: name, text and related rows, one per entity, over the filtered set."""
+        """``find(text=…)``: name, text and related rows, one per entity, over the filtered set.
+
+        ``text`` alone decides the name and text tiers and the total; ``phrasings`` (the
+        caller's other wordings of it) only widen the related tier.
+        """
+        from a2kay.services.search import fuzzy  # noqa: PLC0415 — see below
         from a2kay.services.search import query as tiered  # noqa: PLC0415 — pulls the embedding stack; not every Retrieval wants it
 
         if self._search is None:
@@ -208,19 +217,20 @@ class Retrieval:
         evidence: dict[str, tuple[str, str | None, int | None]] = dict.fromkeys(named, ("name", None, None))
         owners = self._owners([m.key for m in found.text])
         ranked = [m for m in found.text if (o := owners.get(m.key)) is not None and (allowed is None or o in allowed)]
-        ranked = tiered.fuse_text(self._search, ranked, query_vector)
+        ranked = tiered.fuse_text(self._search, ranked, vectors[0])
         for m in ranked:
             owner = owners[m.key]
             if owner not in evidence:
                 evidence[owner] = ("text", tiered.snippet(self._search, m.best_cid, found.patterns), m.hits)
         matched = list(evidence)
-        if not matched and not ordered and not found.exact_only:
-            pool = tiered.related_keys(self._search, text, query_vector, exclude=set(), n=_RELATED_POOL)
-            related_owners = self._owners([k for k, _ in pool])
-            for key, cid in pool:
-                owner = related_owners.get(key)
+        if (not matched or fuzzy.SETTINGS.fill) and not ordered and not found.exact_only:
+            graph_leg = self._graph_leg(text) if fuzzy.SETTINGS.graph > 0 else []
+            pool = fuzzy.rank(self._search, [text, *phrasings], vectors, graph=graph_leg, n=_RELATED_POOL + len(evidence))
+            related_owners = self._owners([r.key for r in pool])
+            for r in pool:
+                owner = related_owners.get(r.key)
                 if owner is not None and (allowed is None or owner in allowed) and owner not in evidence:
-                    evidence[owner] = ("related", tiered.snippet(self._search, cid, found.patterns), None)
+                    evidence[owner] = ("related", tiered.snippet(self._search, r.cids[0], found.patterns), None)
         total = len(matched)
         facets = self._facets(facet_on, scope.within(matched)) if facet_on is not None else None
         if ordered:
@@ -240,6 +250,9 @@ class Retrieval:
             nodes = [by_uri[u] for u in window_keys if u in by_uri]
         items = self._rows(nodes, schemas, evidence)
         return FindPage(items=items, next_cursor=next_cursor, total=total, facets=facets)
+
+    def _graph_leg(self, text: str) -> list[str]:  # noqa: ARG002 — E3 fills it
+        return []
 
     def _owners(self, keys: Sequence[str]) -> dict[str, str]:
         """Each search key's entity: itself, or the entity an inline item belongs to. A key
