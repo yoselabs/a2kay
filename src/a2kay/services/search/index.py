@@ -37,6 +37,7 @@ import sqlite_vec
 
 from a2kay.core.coerce import opt_str, str_seq
 from a2kay.core.typed_errors import SearchAssetMissingError
+from a2kay.services import sqlite_sidecar
 from a2kay.services.asks import ASK_KIND
 from a2kay.services.files.walk import entity_of, iter_indexable, read_document
 from a2kay.services.graph_inline_index import inline_items
@@ -46,6 +47,7 @@ from a2kay.services.search.match import FTS_TOKENIZE, boundary_pattern, fts_term
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
+    from contextlib import AbstractContextManager
 
     from a2kay.core.schema import EntityType
 
@@ -66,10 +68,6 @@ EMBED_BATCH = 64
 #: scores every matching row, and a whole document's common words match nearly all of
 #: them (364 ms against 36 ms on DuckDB for a 4k-char text, sqlite-search D6).
 LEX_TERMS = 25
-
-#: The primary result codes that mean the file itself is damaged. Busy and locked are
-#: `OperationalError`s too — a subclass of `DatabaseError` — and are not damage.
-_DAMAGE_CODES = frozenset({sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB})
 
 _Row = tuple[str | None, str | None, str, int, str]
 
@@ -129,56 +127,17 @@ def _stopwords() -> frozenset[str]:
     return frozenset(w for w in text.split() if w)
 
 
-def _connect(target: str, *, uri: bool) -> sqlite3.Connection:
+def _connect(target: str) -> sqlite3.Connection:
     """Autocommit (transactions are explicit), WAL, and sqlite-vec loaded."""
-    conn = sqlite3.connect(target, uri=uri, check_same_thread=False, isolation_level=None, timeout=10.0)
     try:
-        conn.enable_load_extension(True)  # noqa: FBT003 — stdlib positional flag
-        sqlite_vec.load(conn)
-        conn.enable_load_extension(False)  # noqa: FBT003
-    except (AttributeError, sqlite3.OperationalError) as exc:
-        conn.close()
-        msg = f"sqlite-vec could not be loaded (this Python's sqlite3 must allow extensions): {exc}"
-        raise SearchAssetMissingError(msg, details={"asset": "sqlite_vec"}) from exc
-    try:
-        # The first statement that reads the file: one that is not a database fails here.
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA synchronous=NORMAL")
-    except sqlite3.Error:
-        conn.close()
-        raise
-    return conn
+        return sqlite_sidecar.connect(target, extensions={"sqlite_vec": sqlite_vec.load})
+    except sqlite_sidecar.ExtensionUnavailableError as exc:
+        raise SearchAssetMissingError(str(exc), details={"asset": "sqlite_vec"}) from exc
 
 
-def is_corruption(exc: BaseException) -> bool:
-    """Whether ``exc`` says the SQLite file is damaged (corrupt, or not a database at all).
-
-    Never a busy or locked database: those are `OperationalError`, a `DatabaseError`
-    subclass, and waiting is their cure, not a rebuild.
-    """
-    code = cast("int | None", getattr(exc, "sqlite_errorcode", None)) if isinstance(exc, sqlite3.DatabaseError) else None
-    return code is not None and code & 0xFF in _DAMAGE_CODES
-
-
-def unreadable(path: Path) -> bool:
-    """Whether a search file exists at ``path`` that SQLite cannot open as a database.
-
-    A probe on a fresh connection, cheap enough for every start: it reads the header and
-    the schema, not every page (that is :func:`integrity_ok`).
-    """
-    if not path.exists():
-        return False
-    try:
-        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
-    except sqlite3.Error:
-        return False
-    try:
-        conn.execute("SELECT count(*) FROM sqlite_master").fetchone()
-    except sqlite3.DatabaseError as exc:
-        return is_corruption(exc)
-    finally:
-        conn.close()
-    return False
+def _fts_integrity(conn: sqlite3.Connection) -> None:
+    if conn.execute("SELECT count(*) FROM sqlite_master WHERE name = 'search_fts'").fetchone() == (1,):
+        conn.execute("INSERT INTO search_fts(search_fts) VALUES ('integrity-check')")
 
 
 def integrity_ok(path: Path) -> bool:
@@ -188,20 +147,7 @@ def integrity_ok(path: Path) -> bool:
     FTS5 index after another connection's writes while a fresh one said `ok` (its cached
     FTS5 structure is stale for the pragma, not for queries; sqlite-search D7).
     """
-    try:
-        conn = sqlite3.connect(f"file:{path}?mode=rw", uri=True, isolation_level=None)
-    except sqlite3.Error:
-        return False
-    try:
-        if conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
-            return False
-        if conn.execute("SELECT count(*) FROM sqlite_master WHERE name = 'search_fts'").fetchone() == (1,):
-            conn.execute("INSERT INTO search_fts(search_fts) VALUES ('integrity-check')")
-    except sqlite3.Error:
-        return False
-    finally:
-        conn.close()
-    return True
+    return sqlite_sidecar.integrity_ok(path, extra=_fts_integrity)
 
 
 class _Stemmer:
@@ -276,11 +222,11 @@ class SearchStore:
         if str(path) == ":memory:":
             # One connection: a private in-memory database is per connection, and a
             # shared-cache one would lock tables instead of reading a snapshot.
-            return cls(_connect(":memory:", uri=False))
+            return cls(_connect(":memory:"))
         p = Path(path)
         p.parent.mkdir(parents=True, exist_ok=True)
-        writer = _connect(str(p), uri=False)
-        store = cls(_connect(str(p), uri=False), writer)
+        writer = _connect(str(p))
+        store = cls(_connect(str(p)), writer)
         store.path = p
         return store
 
@@ -299,8 +245,8 @@ class SearchStore:
 
     # --- writes ---------------------------------------------------------------
 
-    def _write(self) -> _Txn:
-        return _Txn(self._writer, self._wlock)
+    def _write(self) -> AbstractContextManager[sqlite3.Connection]:
+        return sqlite_sidecar.transaction(self._writer, lock=self._wlock)
 
     def is_built(self) -> bool:
         """Whether a build under the current model, dimension and schema finished.
@@ -617,29 +563,6 @@ class SearchStore:
         if row is None:
             return None
         return {"node_uri": row[0], "type_": row[1], "file": row[2], "line": row[3], "body": row[4]}
-
-
-class _Txn:
-    """``BEGIN IMMEDIATE`` … ``COMMIT`` on the writer, under the writer lock; rolls back on error."""
-
-    def __init__(self, conn: sqlite3.Connection, lock: threading.RLock) -> None:
-        self._conn = conn
-        self._lock = lock
-
-    def __enter__(self) -> sqlite3.Connection:
-        self._lock.acquire()
-        try:
-            self._conn.execute("BEGIN IMMEDIATE")
-        except BaseException:
-            self._lock.release()
-            raise
-        return self._conn
-
-    def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
-        try:
-            self._conn.execute("ROLLBACK" if exc_type is not None else "COMMIT")
-        finally:
-            self._lock.release()
 
 
 @cache

@@ -46,7 +46,8 @@ from a2kay.services.history_sync import MergeLock
 from a2kay.services.indexes import IndexSet
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.retrieval import Retrieval
-from a2kay.services.search.index import SearchStore, unreadable
+from a2kay.services.search.index import SearchStore
+from a2kay.services.sqlite_sidecar import unreadable
 from a2kay.services.validation import ValidationService
 
 if TYPE_CHECKING:
