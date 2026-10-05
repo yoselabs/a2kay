@@ -179,7 +179,9 @@ pyrefly-includes-omitted = []
 # import-linter contracts (the layer DAG, spine isolation). No shelf equivalent: the
 # shelf's architectural rules are authored in Rego. `test-fast` is the parallel inner
 # loop (pytest-xdist, no coverage): a2kay's serial gate is ~300s, the shelf's is not.
-make-targets-extra = ["archlint", "app", "clean", "dev", "fixture-vault", "test-fast"]
+# `eval-retrieval` scores a2kay's own search ranking (tests/retrieval_eval/); the shelf has
+# no search to score.
+make-targets-extra = ["archlint", "app", "clean", "dev", "eval-retrieval", "fixture-vault", "test-fast"]
 # The shelf's own: `catalog`/`advisory` maintain its ledger, `bootstrap-verify`
 # onboards consumers, `sync`/`test-browser` serve packages a2kay does not have.
 make-targets-omitted = ["catalog", "advisory", "bootstrap-verify", "sync", "test-browser"]

@@ -263,23 +263,38 @@ class Report:
         for name, s in [*self.by_category.items(), ("**overall**", self.overall)]:
             lines.append(f"| {name} | {s.n} | {s.ndcg10:.3f} | {s.recall20:.3f} | {s.mrr:.3f} | {s.p50_ms:.1f} | {s.p95_ms:.1f} |")
         lines += ["", f"## The {worst} worst queries (by nDCG@10)", ""]
-        for r in self.worst(worst):
-            lines.append(f"### {r.id} · {r.category} · `{r.text}`")
-            lines.append("")
-            lines.append(f"nDCG@10 {r.ndcg10:.3f} · Recall@20 {r.recall20:.3f} · MRR {r.mrr:.3f} · {len(r.rows)} rows")
-            lines.append("")
-            if r.rows:
-                lines.append(
-                    "Returned (top 5): "
-                    + "; ".join(f"`{row.ref}` {_short(titles.get(row.ref, ''))} [{row.match}, g{row.grade}]" for row in r.rows[:5])
-                )
-            else:
-                lines.append("Returned: nothing.")
-            if r.missing:
-                lines.append("")
-                lines.append("Missed answers: " + "; ".join(f"`{ref}` {_short(titles.get(ref, ''))}" for ref in r.missing))
-            lines.append("")
+        shown = self.worst(worst)
+        for r in shown:
+            lines += _query_block(r, titles)
+        # The overall worst can all be one category; the worst of every other one shows
+        # what fails there too.
+        rest = [self.worst_of(c) for c in self.by_category if c not in {r.category for r in shown}]
+        if rest:
+            lines += ["## The worst query of every other category", ""]
+            for r in rest:
+                lines += _query_block(r, titles)
         return "\n".join(lines) + "\n"
+
+    def worst_of(self, category: str) -> QueryResult:
+        return sorted((r for r in self.results if r.category == category), key=lambda r: (r.ndcg10, r.recall20, r.id))[0]
+
+
+def _query_block(r: QueryResult, titles: dict[str, str]) -> list[str]:
+    lines = [
+        f"### {r.id} · {r.category} · `{r.text}`",
+        "",
+        f"nDCG@10 {r.ndcg10:.3f} · Recall@20 {r.recall20:.3f} · MRR {r.mrr:.3f} · {len(r.rows)} rows",
+        "",
+    ]
+    if r.rows:
+        top = "; ".join(f"`{row.ref}` {_short(titles.get(row.ref, ''))} [{row.match}, g{row.grade}]" for row in r.rows[:5])
+        lines.append(f"Returned (top 5): {top}")
+    else:
+        lines.append("Returned: nothing.")
+    if r.missing:
+        lines += ["", "Missed answers: " + "; ".join(f"`{ref}` {_short(titles.get(ref, ''))}" for ref in r.missing)]
+    lines.append("")
+    return lines
 
 
 def _short(title: str, width: int = 48) -> str:
