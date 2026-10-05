@@ -1,17 +1,17 @@
-"""Single composition root: only `build_components` opens the DuckDB sidecars.
+"""Single composition root: only `build_components` opens the sidecar stores.
 
 Phase 3.3 of `sunset-a2kit-dependency`. The strangler's correctness rests on a
 single wiring root: both the App path (`app_from_components`) and the FastMCP path
 (`fastmcp_server_from_components`) compose the SAME wired `Components`. If a second
 site opened `GraphStore`/`AuditStore`/`SearchStore`, the two serve paths could
-diverge and — because each DuckDB sidecar holds a *process-exclusive* lock — a
-stray second handle would also deadlock the owner (and break Invariant D's ordered
-teardown, which assumes one owner of each handle).
+diverge, a store could be opened without the owner lock held first
+(serve-single-owner), and Invariant D's ordered teardown, which assumes one owner of
+each handle, would break.
 
-So this guard asserts the three lock-holding sidecar stores are opened in exactly
-one place: `a2kay.app.build_components`. (`OntologyStore` is deliberately excluded:
-it is a stateless file-backed loader with no lock, legitimately built standalone by
-a standalone CLI. This guard is about the *lock-holding* stores.)
+So this guard asserts the three sidecar stores are opened in exactly one place:
+`a2kay.app.build_components` and the private helpers it opens them through.
+(`OntologyStore` is deliberately excluded: it is a stateless file-backed loader,
+legitimately built standalone by a standalone CLI.)
 """
 
 from __future__ import annotations
@@ -21,11 +21,11 @@ from pathlib import Path
 
 _SRC = Path(__file__).resolve().parents[1] / "src" / "a2kay"
 
-# The stores whose `.open(...)` acquires a process-exclusive DuckDB lock.
+# The stores the composition root owns.
 _SIDECAR_STORES = {"GraphStore", "AuditStore", "SearchStore"}
 
-# The one function allowed to open them.
-_ROOT = ("app.py", "build_components")
+# The composition root, and the private helpers it opens the stores through.
+_ROOTS = {("app.py", "build_components"), ("app.py", "_open_owned_stores"), ("app.py", "_open_reader_stores")}
 
 
 def _is_sidecar_open(node: ast.AST) -> bool:
@@ -58,7 +58,8 @@ def test_only_build_components_opens_the_sidecar_stores() -> None:
             if _is_sidecar_open(node):
                 sites.add((path.name, _enclosing_function(parents, node)))
 
-    assert sites == {_ROOT}, (
-        f"DuckDB sidecar stores must be opened ONLY in {_ROOT[0]}::{_ROOT[1]} "
+    assert sites, "the guard found no open at all: its matcher is stale"
+    assert sites <= _ROOTS, (
+        f"sidecar stores must be opened ONLY by app.build_components' helpers {sorted(_ROOTS)} "
         f"(the single composition root); found opens at: {sorted(sites)}"
     )

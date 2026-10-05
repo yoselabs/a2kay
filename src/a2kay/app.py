@@ -22,7 +22,7 @@ from a2kay.bootstrap.install import DEFAULT_PACK, install_bootstrap
 from a2kay.core.events import ChangeEventBus
 from a2kay.core.layout import VaultLayout
 from a2kay.core.leases import LeaseRegistry
-from a2kay.core.owner_lock import open_stores_or_conflict
+from a2kay.core.owner_lock import OwnerLock
 from a2kay.core.typed_errors import NotAVaultError
 from a2kay.core.write_guard import WriteGuard
 from a2kay.core.write_scope import WriteScope
@@ -77,6 +77,8 @@ class Components:
     admin_router: AdminRouter
     meta_router: MetaRouter
     search_router: SearchRouter
+    #: This process's hold on the one-owner lock (serve-single-owner); released by `close`.
+    owner: OwnerLock
 
     @property
     def routers(self) -> list[Router]:
@@ -90,16 +92,17 @@ class Components:
         ]
 
     def close(self) -> None:
-        """Close the three sidecars (two DuckDB, one SQLite), in reverse open order.
+        """Close the three sidecars in reverse open order, then let go of the owner lock.
 
-        Every store's ``close`` is idempotent, so calling this twice is safe. Each
-        is closed inside its own ``suppress`` because a failure to close one must
-        not strand the other two — the whole point of this method is that nothing
-        is left open.
+        Every store's ``close`` is idempotent, and so is the lock's ``release``, so calling
+        this twice is safe. Each is closed inside its own ``suppress`` because a failure to
+        close one must not strand the others — the whole point of this method is that
+        nothing is left open.
         """
         for store in (self.search, self.audit, self.graph):
             with contextlib.suppress(Exception):
                 store.close()
+        self.owner.release()
 
 
 def init_vault(
@@ -129,6 +132,28 @@ def init_vault(
     return layout
 
 
+def _open_owned_stores(layout: VaultLayout, stores: contextlib.ExitStack) -> tuple[GraphStore, AuditStore, SearchStore]:
+    """Prepare and open the derived stores — only ever with the owner lock held.
+
+    Each handle is pushed on ``stores``, so a failure part-way strands none of them.
+    """
+    # A store damaged while serving was marked; set it aside before opening it, so it is
+    # rebuilt from the vault (derived_store). A file SQLite cannot read at all (not a
+    # database, a corrupt header) would fail the open below; it is derived, so it is set
+    # aside too and rebuilt (sqlite-search D7, sqlite-graph-and-logs D5).
+    for derived in (layout.graph_db, layout.search_db):
+        if needs_rebuild(derived) or unreadable(derived):
+            set_aside(derived)
+    # The DuckDB indexes before sqlite-search and sqlite-graph-and-logs: nothing opens
+    # them any more, and the SQLite ones are built from the vault.
+    remove(layout.legacy_search_db)
+    remove(layout.legacy_graph_db)
+    graph = stores.enter_context(contextlib.closing(GraphStore.open(layout.graph_db)))
+    audit = stores.enter_context(contextlib.closing(AuditStore.open(layout.audit_db)))
+    search = stores.enter_context(contextlib.closing(SearchStore.open(layout.search_db)))
+    return graph, audit, search
+
+
 def build_components(
     instance: str = "default",
     vault_root: Path | None = None,
@@ -150,42 +175,22 @@ def build_components(
     ontology_store = OntologyStore.for_layout(layout)
     ontology_store.load()
 
-    # A second process on this vault cannot open the read-write DuckDB sidecars
-    # (DuckDB holds a process-exclusive lock; the SQLite search file does not refuse a
-    # second process, so the graph's lock alone is the one-owner rule). Translate that specific failure into a
-    # typed OwnerConflictError so the serve entrypoint refuses cleanly with a clear
-    # "one session at a time" message instead of an opaque -32000. Clients normally
-    # never reach this: the local-owner bridge (a2kay.owner) connects them to the
-    # running serve. This is the refusal for a process that opens the stores anyway.
-    #
-    # The three opens are staged on an ExitStack so a failure part-way through does not
-    # strand the handles already open: DuckDB's lock is process-exclusive, so a leaked
-    # GraphStore makes the NEXT `build_components` in this process fail as an owner
-    # conflict — a misleading error for what was really a SearchStore problem. The stack
-    # covers every step below that can still raise (notably `index_vault`, which walks
-    # the whole vault) and is disarmed with `pop_all` only once `Components` exists to
-    # own the handles. From there `Components.close` is the release.
-    # A store damaged while serving was marked; set it aside before opening it, so it is
-    # rebuilt from the vault (derived_store). A file SQLite cannot read at all (not a
-    # database, a corrupt header) would fail the open below; it is derived, so it is set
-    # aside too and rebuilt (sqlite-search D7, sqlite-graph-and-logs D5).
-    for derived in (layout.graph_db, layout.search_db):
-        if needs_rebuild(derived) or unreadable(derived):
-            set_aside(derived)
-    # The DuckDB indexes before sqlite-search and sqlite-graph-and-logs: nothing opens
-    # them any more, and the SQLite ones are built from the vault.
-    remove(layout.legacy_search_db)
-    remove(layout.legacy_graph_db)
+    # Everything below is staged on an ExitStack so a failure part-way through strands
+    # nothing: not the owner lock (a held lock would refuse the NEXT serve on this vault as
+    # an owner conflict — a misleading error for what was really, say, a SearchStore
+    # problem), and not a store handle. The stack covers every step that can still raise
+    # (notably `index_vault`, which walks the whole vault) and is disarmed with `pop_all`
+    # only once `Components` exists to own them. From there `Components.close` releases.
     stores = contextlib.ExitStack()
     with stores:
-        graph, audit, search = open_stores_or_conflict(
-            lambda: (
-                stores.enter_context(contextlib.closing(GraphStore.open(layout.graph_db))),
-                stores.enter_context(contextlib.closing(AuditStore.open(layout.audit_db))),
-                stores.enter_context(contextlib.closing(SearchStore.open(layout.search_db))),
-            ),
-            vault=layout.vault_root,
-        )
+        # The one-owner rule (serve-single-owner): taken before any derived file is
+        # touched, so a second process refuses with OwnerConflictError — the serve
+        # entrypoint's clean "one session at a time" message, never an opaque -32000.
+        # Clients normally never reach this: the local-owner bridge (a2kay.owner)
+        # connects them to the running serve.
+        owner = OwnerLock.acquire(layout.owner_lock, vault=layout.vault_root)
+        stores.callback(owner.release)
+        graph, audit, search = _open_owned_stores(layout, stores)
         validation = ValidationService(
             schemas=ontology_store,
             ref_resolver=graph,
@@ -327,4 +332,5 @@ def build_components(
             admin_router=admin_router,
             meta_router=meta_router,
             search_router=search_router,
+            owner=owner,
         )
