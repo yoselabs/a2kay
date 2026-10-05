@@ -29,9 +29,6 @@ import sqlite3
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Protocol
 
-import duckdb
-from duckdb_sidecar import is_index_drift
-
 from a2kay.core.typed_errors import DerivedStoreDamagedError
 from a2kay.services.derived_store import mark_for_rebuild
 from a2kay.services.graph_indexer import index_vault
@@ -49,15 +46,15 @@ if TYPE_CHECKING:
 def _rebuilt_on_drift(name: str, path: Path | None) -> Generator[None]:
     """Turn a damaged index into a marked store and a typed "restart" error.
 
-    Damage is DuckDB's index drift (the graph) or SQLite corruption (the search file;
-    never a busy or locked database). DuckDB invalidates the database after its fatal,
-    and a corrupt SQLite file is not repaired in place, so nothing more is done in this
-    process; the file write that came before is already safe in the vault.
+    Damage is SQLite corruption — a corrupt database or a file that is not one; never a
+    busy or locked database, which waits rather than rebuilds. A corrupt file is not
+    repaired in place, so nothing more is done in this process; the file write that came
+    before is already safe in the vault.
     """
     try:
         yield
-    except (duckdb.Error, sqlite3.DatabaseError) as exc:
-        if not (is_index_drift(exc) if isinstance(exc, duckdb.Error) else is_corruption(exc)):
+    except sqlite3.DatabaseError as exc:
+        if not is_corruption(exc):
             raise
         mark_for_rebuild(path)
         msg = f"index_drift: the {name} index is damaged; restart a2kay and it is rebuilt from the vault"

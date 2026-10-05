@@ -8,10 +8,10 @@ Two homes, deliberately split:
   pitch on every device.
 
 - **Derived data + secrets** live under ``$A2KAY_CONFIG_HOME/a2kay/`` and NEVER
-  enter the vault or its git history: the instance registry, ``graph.duckdb``,
-  ``activity.duckdb``, ``audit.duckdb``, the conversion cache, and provider
-  tokens. All of it is reconstructable from the vault (the graph) or is a
-  machine-local secret (tokens).
+  enter the vault or its git history: the instance registry, ``graph.sqlite``,
+  ``search.sqlite``, ``audit.sqlite``, ``runs.sqlite``, the ``owner.lock``, the
+  conversion cache, and provider tokens. All of it is reconstructable from the vault
+  (graph, search), a machine-local log (audit, runs) or a machine-local secret (tokens).
 
 A vault is also kept git-ready: a2kay's regions of ``.gitignore`` and ``.gitattributes``
 are kept current by ``a2kay init``. Writing them is all this module does with
@@ -192,11 +192,18 @@ class VaultLayout:
 
     @property
     def graph_db(self) -> Path:
+        # Its own SQLite file in WAL mode; one owner writes, another process may read.
+        return self.derived_root / "graph.sqlite"
+
+    @property
+    def legacy_graph_db(self) -> Path:
+        """The DuckDB graph before sqlite-graph-and-logs; removed on start (D5)."""
         return self.derived_root / "graph.duckdb"
 
     @property
-    def activity_db(self) -> Path:
-        return self.derived_root / "activity.duckdb"
+    def owner_lock(self) -> Path:
+        """The file whose ``flock`` is the one-owner rule (serve-single-owner)."""
+        return self.derived_root / "owner.lock"
 
     @property
     def audit_db(self) -> Path:

@@ -9,14 +9,13 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-import duckdb
 import pytest
 
 from a2kay.core import cursor as cursor_codec
 from a2kay.core.typed_errors import A2KayError, UnknownTypeError
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
-from a2kay.services.graph_store import SCHEMA_VERSION, GraphStore
+from a2kay.services.sqlite_sidecar import from_text
 from a2kay.services.validation import ValidationService
 from tests._helpers import run
 from tests.conftest import build_vault
@@ -24,6 +23,7 @@ from tests.conftest import build_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.services.graph_store import GraphStore
     from a2kay.wire.models import FindPage
 
 
@@ -60,7 +60,8 @@ def test_a_declared_field_is_indexed_typed(tmp_path: Path) -> None:
     _call(entity, "kickoff", "2026-07-09T13:00:00+03:00", duration_sec=1800, strength="asserted")
     sql = "SELECT key, num, t_lo FROM node_prop WHERE node_uri LIKE 'kay://entity/call/%'"
     rows = {key: (num, t_lo) for key, num, t_lo in store.connection().execute(sql).fetchall()}
-    assert rows["recorded_at"] == (None, datetime(2026, 7, 9, 10))  # noqa: DTZ001 — naive UTC
+    assert rows["recorded_at"] == (None, "2026-07-09 10:00:00.000000"), "fixed-width text: text order is time order"
+    assert from_text(rows["recorded_at"][1]) == datetime(2026, 7, 9, 10)  # noqa: DTZ001 — naive UTC
     assert rows["duration_sec"][0] == 1800
     assert rows["strength"][0] == 1  # felt < asserted: the rank, so a range can compare it
     assert rows["created"][1] is not None  # the store's own stamps are times too
@@ -296,29 +297,3 @@ def test_an_unknown_order_field_is_refused(tmp_path: Path) -> None:
     details = _refusal(graph, type_="capture", order="-priority")
     assert details["code"] == "bad_order"
     assert "when" in details["allowed"]
-
-
-# --- schema v19 -----------------------------------------------------------------
-
-
-def test_an_untyped_prop_table_is_rebuilt_and_every_node_re_derives(tmp_path: Path) -> None:
-    db = tmp_path / "graph.duckdb"
-    conn = duckdb.connect(str(db))
-    conn.execute("CREATE TABLE schema_meta (schema_version INTEGER PRIMARY KEY)")
-    conn.execute("INSERT INTO schema_meta VALUES (17)")
-    conn.execute(
-        "CREATE TABLE node (uri TEXT PRIMARY KEY, type TEXT NOT NULL, id TEXT NOT NULL, title TEXT, path TEXT, "
-        "content_hash TEXT, projection_status TEXT, derived_from TEXT, declared_id TEXT, declared_type TEXT)"
-    )
-    conn.execute("CREATE TABLE node_prop (node_uri TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, UNIQUE (node_uri, key, value))")
-    conn.execute("CREATE INDEX node_prop_by_kv ON node_prop(key, value)")
-    conn.execute("INSERT INTO node VALUES ('kay://entity/capture/1', 'capture', '1', 'C', 'Inbox/1-c.md', 'abc', NULL, NULL, NULL, NULL)")
-    conn.execute("INSERT INTO node_prop VALUES ('kay://entity/capture/1', 'status', 'new')")
-    conn.close()
-    with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 19
-        cols = [r[1] for r in store.connection().execute("PRAGMA table_info('node_prop')").fetchall()]
-        assert cols == ["node_uri", "key", "value", "num", "t_lo", "t_hi"]
-        node = store.get_node("kay://entity/capture/1")
-        assert node is not None
-        assert node.content_hash is None, "the next pass must re-derive the typed rows"

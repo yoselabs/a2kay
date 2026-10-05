@@ -1,23 +1,21 @@
-"""A derived store whose indexes drifted is set aside and rebuilt, never repaired.
+"""A damaged derived store is set aside and rebuilt, never repaired.
 
-The graph and search sidecars are read models of the vault (``indexes``). The search
-file is SQLite and is set aside the same way when it is corrupt (sqlite-search). DuckDB can
-leave one with ART indexes missing rows the table holds (duckdb/duckdb#26106: a WAL
-replayed after an unclean exit, then checkpointed by a normal close); the next delete of
-those rows is fatal. A PRIMARY KEY or UNIQUE index cannot be dropped and rebuilt, so the
-file cannot be fixed in place — and it never needs to be: the vault holds the truth.
+The graph and search sidecars are read models of the vault (``indexes``), both SQLite. A
+corrupt file is not fixed in place — and it never needs to be: the vault holds the truth.
 
-Found while serving, the damage cannot be fixed in that process either: DuckDB
-invalidates the database after the fatal. The store is marked, the caller is told to
-restart, and the next start sets the file aside before opening it.
+Found while serving, the damage is not fixed in that process either: the store is
+marked, the caller is told to restart, and the next start sets the file aside before
+opening it.
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from a2kay.services import sqlite_sidecar
+
 if TYPE_CHECKING:
+    from datetime import datetime
     from pathlib import Path
 
 #: Beside the store file: "rebuild this before opening it".
@@ -39,22 +37,15 @@ def needs_rebuild(path: Path) -> bool:
 
 
 def set_aside(path: Path, *, at: datetime | None = None) -> list[Path]:
-    """Move the store file and its WAL out of the way, keep them for a post-mortem, and
-    clear the mark. Returns where they went. The next open starts an empty store."""
-    stamp = (at or datetime.now(UTC)).strftime("%Y%m%dT%H%M%SZ")
-    moved: list[Path] = []
-    # DuckDB keeps `<name>.wal`; SQLite keeps `<name>-wal` and `<name>-shm`.
-    for src in (path, *(path.with_name(path.name + sfx) for sfx in (".wal", "-wal", "-shm"))):
-        if src.exists():
-            dst = src.with_name(f"{src.name}.corrupt-{stamp}")
-            src.rename(dst)
-            moved.append(dst)
+    """Move the store file and its ``-wal``/``-shm`` out of the way, keep them for a
+    post-mortem, and clear the mark. Returns where they went. The next open starts empty."""
+    moved = sqlite_sidecar.set_aside(path, at=at)
     _mark(path).unlink(missing_ok=True)
     return moved
 
 
 def remove(path: Path) -> None:
-    """Delete a store no code opens any more: the file, its DuckDB WAL and its mark.
+    """Delete a DuckDB store no code opens any more: the file, its ``.wal`` and its mark.
 
     Never a ``.corrupt-*`` copy: those were kept for a post-mortem on purpose.
     """

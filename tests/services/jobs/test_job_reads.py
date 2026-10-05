@@ -29,7 +29,7 @@ from a2kay.core.schema import EntityType
 
 
 def _router(tmp_path: Path) -> tuple[GraphRouter, GraphStore]:
-    graph = GraphStore.open(tmp_path / "graph.duckdb")
+    graph = GraphStore.open(tmp_path / "graph.sqlite")
     # The query checks `type` against the ontology (04-loud-closed-world), so the kinds
     # these hand-built nodes claim must be registered.
     company = EntityType(name="company", file_pattern="Companies/{n:03}-{slug}/README.md", fields=(statements_field(),))

@@ -146,7 +146,7 @@ def test_declared_shape_disagreeing_with_pattern_flagged() -> None:
 
 def test_shape_mismatch_surfaces_in_validate_vault(tmp_path: Path) -> None:
     schemas = {"area": EntityType(name="area", file_pattern="Areas/{id}-{slug}/README.md", shape="leaf")}
-    graph = GraphStore.open(tmp_path / "g.duckdb")
+    graph = GraphStore.open(tmp_path / "g.sqlite")
     validation = ValidationService(schemas=schemas, ref_resolver=graph)
     graph_router = GraphRouter(graph=graph, validation=validation, vault=tmp_path)
     report = asyncio.run(graph_router.validate_vault())
@@ -172,7 +172,7 @@ def test_composition_unknown_type_warns_in_validate_vault_for_loaded_drift(tmp_p
             children={"ghost": "0..n"},
         ),
     }
-    graph = GraphStore.open(tmp_path / "g.duckdb")
+    graph = GraphStore.open(tmp_path / "g.sqlite")
     validation = ValidationService(schemas=schemas, ref_resolver=graph)
     graph_router = GraphRouter(graph=graph, validation=validation, vault=tmp_path)
     report = asyncio.run(graph_router.validate_vault())

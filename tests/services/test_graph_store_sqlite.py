@@ -1,0 +1,117 @@
+"""The graph store's SQL where SQLite and DuckDB differ (sqlite-graph-and-logs D2, D3).
+
+Each test pins one statement that had to change dialect: a bare ``CAST`` turning ``P095``
+into 0, ASCII-only ``lower``, a list parameter, the binding ``UPDATE … FROM``, a time
+read back as text.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import datetime, timedelta
+from typing import TYPE_CHECKING
+
+import pytest
+
+from a2kay.services.graph_store import Edge, GraphStore, Node, Predicate, Prop, Sort
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+def _at(day: int) -> datetime:
+    return datetime(2026, 7, day)  # noqa: DTZ001 — the graph stores naive UTC on purpose
+
+
+def _task(store: GraphStore, n: int, due: int | None) -> None:
+    props: tuple[Prop, ...] = ()
+    if due is not None:
+        props = (Prop("due", f"2026-07-{due:02d}", t_lo=_at(due), t_hi=_at(due) + timedelta(days=1)),)
+    store.upsert_node(Node(uri=f"kay://entity/task/{n}", type="task", id=str(n), title=f"Task {n}", props=props))
+
+
+def test_max_numeric_id_ignores_ids_that_are_not_numbers() -> None:
+    with GraphStore.open(":memory:") as store:
+        for id_ in ("7", "12", "P095", "morgan", "3a"):
+            store.upsert_node(Node(uri=f"kay://entity/project/{id_}", type="project", id=id_))
+        assert store.max_numeric_id("project") == 12
+        assert store.max_numeric_id("person") == 0
+
+
+def test_a_name_matches_whatever_its_case_beyond_ascii() -> None:
+    with GraphStore.open(":memory:") as store:
+        store.upsert_node(Node(uri="kay://entity/company/1", type="company", id="1", title="Ärztekammer Zephyr"))
+        assert [n.uri for n in store.nodes_named("ärztekammer zephyr")] == ["kay://entity/company/1"]
+        assert [n.uri for n in store.nodes_prefixed("ÄRZTE")] == ["kay://entity/company/1"]
+
+
+def test_a_long_within_list_binds_as_one_parameter() -> None:
+    with GraphStore.open(":memory:") as store:
+        for n in range(50):
+            _task(store, n, None)
+        within = [f"kay://entity/task/{n}" for n in range(0, 40_000, 2)]
+        rows, total = store.query_page(type_="task", sort=Sort("uri", "column"), limit=100, within=within)
+        assert total == 25
+        assert len(rows) == 25
+        assert len(store.nodes_at_uris(within)) == 25
+        assert store.child_counts(within) == {}
+
+
+def test_a_time_sort_reads_back_datetimes_and_resumes_by_keyset() -> None:
+    """graph-index "A time sort reads back a datetime"."""
+    with GraphStore.open(":memory:") as store:
+        for n, due in ((1, 15), (2, 1), (3, None), (4, 1), (5, 9)):
+            _task(store, n, due)
+        sort = Sort("due", "time")
+        first, total = store.query_page(type_="task", sort=sort, limit=2)
+        assert total == 5
+        assert [(node.id, value) for node, value in first] == [("2", _at(1)), ("4", _at(1))]
+        last_node, last_value = first[-1]
+        rest, _ = store.query_page(type_="task", sort=sort, limit=10, after=(last_value, last_node.uri))
+        assert [(node.id, value) for node, value in rest] == [("5", _at(9)), ("1", _at(15)), ("3", None)]
+        down, _ = store.query_page(type_="task", sort=Sort("due", "time", descending=True), limit=10)
+        assert [node.id for node, _ in down] == ["1", "5", "2", "4", "3"]
+
+
+def test_a_time_predicate_compares_in_time_order() -> None:
+    with GraphStore.open(":memory:") as store:
+        for n, due in ((1, 15), (2, 1), (3, None), (5, 9)):
+            _task(store, n, due)
+        after = Predicate("due", ">=", "time", (_at(9), _at(10)))
+        rows, total = store.query_page(type_="task", predicates=[after], sort=Sort("uri", "column"), limit=10)
+        assert total == 2
+        assert sorted(node.id for node, _ in rows) == ["1", "5"]
+        on = Predicate("due", "=", "time", (_at(1), _at(2)))
+        assert store.match_uris(type_="task", predicates=[on]) == {"kay://entity/task/2"}
+
+
+def test_when_columns_read_back_as_datetimes() -> None:
+    with GraphStore.open(":memory:") as store:
+        store.upsert_node(Node(uri="kay://entity/call/1", type="call", id="1", when_lo=_at(3), when_hi=_at(4), when_source="recorded_at"))
+        node = store.get_node("kay://entity/call/1")
+        assert node is not None
+        assert (node.when_lo, node.when_hi) == (_at(3), _at(4))
+        assert store.created_with("call", "fp", since=_at(1)) == []
+
+
+def test_binding_counts_the_rows_it_bound() -> None:
+    with GraphStore.open(":memory:") as store:
+        store.upsert_node(Node(uri="kay://entity/note/1", type="note", id="1"))
+        store.upsert_node(Node(uri="kay://entity/note/2", type="note", id="2"))
+        for src in ("1", "2"):
+            store.upsert_edge(Edge(source_uri=f"kay://entity/note/{src}", edge_type="mention", key="Acme", text="Acme", origin="wikilink"))
+        store.upsert_node(Node(uri="kay://entity/company/acme", type="company", id="acme", title="Acme"))
+        assert store.bind_all_pending() == 2
+        assert store.pending_edges() == []
+
+
+def test_a_read_only_store_reads_and_refuses_a_write(tmp_path: Path) -> None:
+    db = tmp_path / "graph.sqlite"
+    with GraphStore.open(db) as owner:
+        owner.upsert_node(Node(uri="kay://entity/note/1", type="note", id="1", title="Zephyr"))
+        with GraphStore.open(db, read_only=True) as reader:
+            assert reader.get_node("kay://entity/note/1") is not None
+            owner.upsert_node(Node(uri="kay://entity/note/2", type="note", id="2"))
+            assert reader.get_node("kay://entity/note/2") is not None, "a reader sees each commit"
+            with pytest.raises(sqlite3.OperationalError, match="readonly"):
+                reader.upsert_node(Node(uri="kay://entity/note/3", type="note", id="3"))

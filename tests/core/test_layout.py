@@ -29,7 +29,7 @@ def test_config_paths_live_in_vault_dot_a2kay(tmp_path: Path) -> None:
 
 def test_derived_paths_live_outside_vault(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
-    for p in (layout.graph_db, layout.activity_db, layout.audit_db, layout.cache_dir, layout.tokens_path):
+    for p in (layout.graph_db, layout.owner_lock, layout.audit_db, layout.runs_db, layout.cache_dir, layout.tokens_path):
         assert tmp_path / "config" in p.parents
         assert tmp_path / "vault" not in p.parents
 
@@ -112,7 +112,7 @@ def test_cloned_vault_reregisters_without_rebootstrap(tmp_path: Path) -> None:
 
 
 def test_derived_graph_rebuilds_from_vault(tmp_path: Path) -> None:
-    """Deleting graph.duckdb loses nothing: reindex rebuilds it from vault files."""
+    """Deleting graph.sqlite loses nothing: reindex rebuilds it from vault files."""
     layout = _layout(tmp_path)
     layout.ensure_derived()
     note_dir = layout.vault_root / "Notes"

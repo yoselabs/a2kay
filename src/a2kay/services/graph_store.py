@@ -1,8 +1,14 @@
-"""GraphStore — DuckDB-backed graph index sidecar.
+"""GraphStore — SQLite-backed graph index sidecar.
 
 Per ADR 0006/0012, the graph is *derived*: the vault of `.md` files is the
-source of truth, and ``graph.duckdb`` is a rebuildable index. If the file
-disappears, ``admin.reindex`` recreates it.
+source of truth, and ``graph.sqlite`` is a rebuildable index. If the file
+disappears, ``admin.reindex`` recreates it. One connection, WAL mode: another
+process reads the last commit through ``GraphStore.open(path, read_only=True)``.
+
+Times are fixed-width ISO text in the file (``sqlite_sidecar.to_text``). Every bound
+parameter goes through :meth:`GraphStore._exec`, which formats a ``datetime``; every time
+read goes through ``from_text`` — the node's domain time and a time sort's value. Nothing
+else in the store sees the text form (sqlite-graph-and-logs D3).
 
 Schema v1 (see openspec/.../graph-index/spec.md):
 
@@ -29,22 +35,21 @@ by ``GraphIndexer`` and ``ValidationService.set_ref_resolver(graph_store)``.
 
 from __future__ import annotations
 
+import json
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Protocol, Self, cast
-
-from duckdb_sidecar import connect
 
 from a2kay.core.uri import node_keys, resolution_key
 from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS, SCHEMA_VERSION
 from a2kay.services.graph_store_schema import migrate as _apply_schema
+from a2kay.services.sqlite_sidecar import connect, from_text, to_text, transaction
 
 if TYPE_CHECKING:
+    import sqlite3
     from collections.abc import Collection, Generator, Iterable, Mapping, Sequence
-    from datetime import datetime
-
-    import duckdb
 
 
 #: Structural node columns a ``query`` ``where`` filter targets directly on the column
@@ -257,7 +262,7 @@ class Predicate:
             if self.field not in _QUERY_WHERE_FIELDS:
                 msg = f"not a node column: {self.field}"
                 raise ValueError(msg)
-            return (f"n.{self.field} IS DISTINCT FROM ?" if self.op == "!=" else f"n.{self.field} = ?"), [self.value]
+            return (f"n.{self.field} IS NOT ?" if self.op == "!=" else f"n.{self.field} = ?"), [self.value]
         if self.kind == "when":
             return _span_sql("n.when_lo", "n.when_hi", self.op, self._span())
         exists = "EXISTS (SELECT 1 FROM node_prop p WHERE p.node_uri = n.uri AND p.key = ? AND {})"
@@ -389,8 +394,8 @@ class _Filter:
             clauses.append(f"n.type IN ({', '.join('?' for _ in type_)})" if type_ else "FALSE")
             params.extend(type_)
         if within is not None:
-            clauses.append("list_contains(?, n.uri)")
-            params.append(list(within))
+            clauses.append(f"n.uri IN {_JSON_LIST}")
+            params.append(_json(within))
         # The untyped spelling internal callers use: a structural key filters its column,
         # any other key a property's text, with key and value both bound
         # (generic-node-properties D4).
@@ -410,16 +415,35 @@ def _where(clauses: Sequence[str]) -> str:
     return (" WHERE " + " AND ".join(clauses)) if clauses else ""
 
 
-class GraphStore:
-    """Thin wrapper around a DuckDB file with the schema applied lazily.
+#: ``x IN`` a list bound as ONE JSON-array parameter: no placeholder per value, so no
+#: ceiling on how many (SQLite allows 32,766 variables; a full index unbinds more keys).
+_JSON_LIST = "(SELECT value FROM json_each(?))"
 
-    Use ``GraphStore.open(path)`` to obtain a store; pass ``":memory:"`` in
-    tests. The store is single-threaded by design (DuckDB connection is not
-    thread-safe across processes); the server is async + single-process so
-    this is sufficient for v0.1.
+
+def _json(values: Iterable[str]) -> str:
+    return json.dumps(list(values))
+
+
+def _param(value: object) -> object:
+    """A bound value as the file holds it: a ``datetime`` is fixed-width ISO text."""
+    return to_text(value) if isinstance(value, datetime) else value
+
+
+def _fold(text: str) -> str:
+    """The case-folded spelling ``node_key.fold`` holds and the name tier compares."""
+    return text.lower()
+
+
+class GraphStore:
+    """Thin wrapper around one SQLite connection with the schema applied on open.
+
+    Use ``GraphStore.open(path)`` to obtain a store; pass ``":memory:"`` in tests. One
+    connection, shared by every caller in the owning process (SQLite's serialized mode
+    makes that safe; the write guard keeps writes one at a time). Another process opens
+    the file ``read_only`` and reads the last commit.
     """
 
-    def __init__(self, conn: duckdb.DuckDBPyConnection) -> None:
+    def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
         # Nodes whose keys changed since the last bind, and every key they gained or
         # lost. Unbound in one statement at the start of `bind_all_pending` rather than
@@ -434,10 +458,18 @@ class GraphStore:
         self.path: Path | None = None
 
     @classmethod
-    def open(cls, path: Path | str) -> GraphStore:
-        store = cls(connect(path))
+    def open(cls, path: Path | str, *, read_only: bool = False) -> GraphStore:
+        """Open the graph at ``path`` (``":memory:"`` for none).
+
+        ``read_only`` reads another process's graph as last committed: no schema step
+        runs and every write fails (serve-single-owner, a CLI read beside the owner).
+        """
+        conn = connect(path, read_only=read_only)
+        conn.create_function("py_lower", 1, str.lower, deterministic=True)
+        store = cls(conn)
         store.path = None if str(path) == ":memory:" else Path(path)
-        store._migrate()
+        if not read_only:
+            store._migrate()
         return store
 
     def close(self) -> None:
@@ -452,32 +484,36 @@ class GraphStore:
     # --- migrations --------------------------------------------------------
 
     def _migrate(self) -> None:
-        """Apply the DDL + in-place migration ladder (``graph_store_schema.migrate``,
-        split out for AK014 500-SLOC) to this connection."""
+        """Create the schema, or empty a file of another version (``graph_store_schema``)."""
         _apply_schema(self._conn)
+
+    def _exec(self, sql: str, params: Sequence[object] = ()) -> sqlite3.Cursor:
+        """Run ``sql`` with every ``datetime`` parameter in the file's text form."""
+        return self._conn.execute(sql, [_param(p) for p in params])
+
+    def _one(self, sql: str, params: Sequence[object] = ()) -> tuple[Any, ...] | None:
+        return cast("tuple[Any, ...] | None", self._exec(sql, params).fetchone())
+
+    def _all(self, sql: str, params: Sequence[object] = ()) -> list[tuple[Any, ...]]:
+        return cast("list[tuple[Any, ...]]", self._exec(sql, params).fetchall())
 
     @property
     def schema_version(self) -> int:
-        row = self._conn.execute("SELECT schema_version FROM schema_meta").fetchone()
+        row = self._one("SELECT schema_version FROM schema_meta")
         return int(row[0]) if row else 0
 
     # --- transaction context ----------------------------------------------
 
     @contextmanager
     def transaction(self) -> Generator[None]:
-        self._conn.execute("BEGIN")
-        try:
+        """One unit, committed whole or not at all; nests as a savepoint inside another."""
+        with transaction(self._conn):
             yield
-        except BaseException:
-            self._conn.execute("ROLLBACK")
-            raise
-        else:
-            self._conn.execute("COMMIT")
 
     # --- nodes -------------------------------------------------------------
 
     def upsert_node(self, node: Node) -> None:
-        self._conn.execute(
+        self._exec(
             f"""
             INSERT INTO node ({_NODE_COLUMNS})
             VALUES ({", ".join("?" * len(_NODE_COLUMN_NAMES))})
@@ -493,9 +529,9 @@ class GraphStore:
         keys = frozenset() if node.derived_from else node_keys(node.type, node.id, node.title, node.aliases, node.legal_name)
         old = self._keys_of(node.uri)
         if keys != old:
-            self._conn.execute("DELETE FROM node_key WHERE node_uri = ?", [node.uri])
+            self._exec("DELETE FROM node_key WHERE node_uri = ?", [node.uri])
             for key in sorted(keys):
-                self._conn.execute("INSERT INTO node_key (node_uri, key) VALUES (?, ?)", [node.uri, key])
+                self._exec("INSERT INTO node_key (node_uri, key, fold) VALUES (?, ?, ?)", [node.uri, key, _fold(key)])
             # A reference naming any key this node gained or lost may now bind
             # differently — to it, to nothing (a namesake makes it ambiguous), or to
             # something else. Unbound by the next bind step, which binds it again.
@@ -503,11 +539,11 @@ class GraphStore:
             self._changed_keys |= keys | old
         # Rebuild this node's generic properties (generic-node-properties), same replace-all
         # lifecycle as node_key so filtering stays in lockstep with the frontmatter.
-        self._conn.execute("DELETE FROM node_prop WHERE node_uri = ?", [node.uri])
+        self._exec("DELETE FROM node_prop WHERE node_uri = ?", [node.uri])
         typed = (raw if isinstance(raw, Prop) else Prop(raw[0], raw[1]) for raw in node.props)
         rows = {(p.key, p.value): p for p in typed}  # dedupe exact (key, value) pairs
         for prop in rows.values():
-            self._conn.execute("INSERT INTO node_prop (node_uri, key, value, num, t_lo, t_hi) VALUES (?, ?, ?, ?, ?, ?)", [node.uri, *prop])
+            self._exec("INSERT INTO node_prop (node_uri, key, value, num, t_lo, t_hi) VALUES (?, ?, ?, ?, ?, ?)", [node.uri, *prop])
 
     def set_prop(
         self, node_uri: str, key: str, value: str, *, num: float | None = None, t_lo: datetime | None = None, t_hi: datetime | None = None
@@ -518,8 +554,8 @@ class GraphStore:
         for a value the entity did not author (a field's declared ``default``, ADR 0038),
         callable after the initial upsert.
         """
-        self._conn.execute("DELETE FROM node_prop WHERE node_uri = ? AND key = ?", [node_uri, key])
-        self._conn.execute(
+        self._exec("DELETE FROM node_prop WHERE node_uri = ? AND key = ?", [node_uri, key])
+        self._exec(
             "INSERT INTO node_prop (node_uri, key, value, num, t_lo, t_hi) VALUES (?, ?, ?, ?, ?, ?)",
             [node_uri, key, value, num, t_lo, t_hi],
         )
@@ -530,13 +566,13 @@ class GraphStore:
         A list, not one value: a list field is stored as one row per element, and a flat
         ``{key: value}`` would keep whichever row came last. Keys and values are sorted.
         """
-        rows = self._conn.execute("SELECT key, value FROM node_prop WHERE node_uri = ? ORDER BY key, value", [uri]).fetchall()
+        rows = self._all("SELECT key, value FROM node_prop WHERE node_uri = ? ORDER BY key, value", [uri])
         props: dict[str, list[str]] = {}
         for key, value in rows:
             props.setdefault(key, []).append(value)
         return props
 
-    def connection(self) -> duckdb.DuckDBPyConnection:
+    def connection(self) -> sqlite3.Connection:
         """The graph database's connection, for a feature that keeps its own SQL.
 
         Evidence verification and schema suggestions query the graph's tables and, for
@@ -547,31 +583,29 @@ class GraphStore:
         return self._conn
 
     def get_node(self, uri: str) -> Node | None:
-        row = self._conn.execute(
+        row = self._one(
             f"SELECT {_NODE_COLUMNS} FROM node WHERE uri = ?",  # noqa: S608 — a fixed column list, no caller input
             [uri],
-        ).fetchone()
+        )
         if row is None:
             return None
         return _row_to_node(row)
 
     def _keys_of(self, uri: str) -> frozenset[str]:
-        return frozenset(r[0] for r in self._conn.execute("SELECT key FROM node_key WHERE node_uri = ?", [uri]).fetchall())
+        return frozenset(r[0] for r in self._all("SELECT key FROM node_key WHERE node_uri = ?", [uri]))
 
     def _unbind(self, *, targets: Collection[str], keys: Collection[str]) -> None:
         """Clear the target of every written reference bound to one of ``targets`` or
         naming one of ``keys``. They wait again, and :meth:`bind_all_pending` decides."""
         if not targets and not keys:
             return
-        target_list = ", ".join("?" for _ in targets) or "NULL"
-        key_list = ", ".join("?" for _ in keys) or "NULL"
-        self._conn.execute(
+        self._exec(
             f"""
             UPDATE edge SET target_uri = NULL
             WHERE origin IN {_AUTHORED_SQL} AND target_uri IS NOT NULL
-              AND (target_uri IN ({target_list}) OR key IN ({key_list}))
-            """,  # noqa: S608 — constants and placeholders only; every value binds
-            [*targets, *keys],
+              AND (target_uri IN {_JSON_LIST} OR key IN {_JSON_LIST})
+            """,  # noqa: S608 — constants only; every value binds
+            [_json(targets), _json(keys)],
         )
 
     def delete_node(self, uri: str) -> None:
@@ -582,10 +616,10 @@ class GraphStore:
         new parent re-derives from the path — is dropped.
         """
         self._unbind(targets=[uri], keys=self._keys_of(uri))
-        self._conn.execute("DELETE FROM edge WHERE target_uri = ?", [uri])
-        self._conn.execute("DELETE FROM node WHERE uri = ?", [uri])
-        self._conn.execute("DELETE FROM node_key WHERE node_uri = ?", [uri])
-        self._conn.execute("DELETE FROM node_prop WHERE node_uri = ?", [uri])
+        self._exec("DELETE FROM edge WHERE target_uri = ?", [uri])
+        self._exec("DELETE FROM node WHERE uri = ?", [uri])
+        self._exec("DELETE FROM node_key WHERE node_uri = ?", [uri])
+        self._exec("DELETE FROM node_prop WHERE node_uri = ?", [uri])
 
     def delete_derived_from(self, subject_uri: str) -> None:
         """Drop every node derived from ``subject_uri`` and those nodes' outgoing edges.
@@ -598,18 +632,18 @@ class GraphStore:
         leaving an orphan node or edge on a live index (the full-rebuild path is
         already clean).
         """
-        self._conn.execute(
+        self._exec(
             "DELETE FROM edge WHERE source_uri IN (SELECT uri FROM node WHERE derived_from = ?)",
             [subject_uri],
         )
-        self._conn.execute("DELETE FROM node_key WHERE node_uri IN (SELECT uri FROM node WHERE derived_from = ?)", [subject_uri])
-        self._conn.execute("DELETE FROM node_prop WHERE node_uri IN (SELECT uri FROM node WHERE derived_from = ?)", [subject_uri])
-        self._conn.execute("DELETE FROM node WHERE derived_from = ?", [subject_uri])
+        self._exec("DELETE FROM node_key WHERE node_uri IN (SELECT uri FROM node WHERE derived_from = ?)", [subject_uri])
+        self._exec("DELETE FROM node_prop WHERE node_uri IN (SELECT uri FROM node WHERE derived_from = ?)", [subject_uri])
+        self._exec("DELETE FROM node WHERE derived_from = ?", [subject_uri])
 
     def all_nodes(self) -> list[Node]:
-        rows = self._conn.execute(
+        rows = self._all(
             f"SELECT {_NODE_COLUMNS} FROM node",  # noqa: S608 — a fixed column list, no caller input
-        ).fetchall()
+        )
         return [_row_to_node(r) for r in rows]
 
     def nodes_named(self, text: str) -> list[Node]:
@@ -622,10 +656,10 @@ class GraphStore:
         key = resolution_key(text)
         if not key:
             return []
-        rows = self._conn.execute(
-            f"SELECT {_NODE_COLUMNS} FROM node WHERE uri IN (SELECT node_uri FROM node_key WHERE lower(key) = lower(?))",  # noqa: S608 — a fixed column list, the text binds
-            [key],
-        ).fetchall()
+        rows = self._all(
+            f"SELECT {_NODE_COLUMNS} FROM node WHERE uri IN (SELECT node_uri FROM node_key WHERE fold = ?)",  # noqa: S608 — a fixed column list, the text binds
+            [_fold(key)],
+        )
         nodes = [_row_to_node(r) for r in rows]
         lowered = key.lower()
         return sorted(nodes, key=lambda n: (f"{n.type}/{n.id}".lower() != lowered, (n.title or "").lower(), n.uri))
@@ -638,12 +672,12 @@ class GraphStore:
         last; ties fall to the uri, so the answer is total. Derived inline nodes have no
         file and no stamp of their own, and are left out.
         """
-        rows = self._conn.execute(
+        rows = self._all(
             f"SELECT {_NODE_COLUMNS_N}, p.value FROM node n "  # noqa: S608 — a fixed column list, no caller input
             "LEFT JOIN node_prop p ON p.node_uri = n.uri AND p.key = 'updated' "
             "WHERE n.derived_from IS NULL ORDER BY p.value DESC NULLS LAST, n.uri LIMIT ?",
             [limit],
-        ).fetchall()
+        )
         return [(_row_to_node(r[:-1]), r[-1]) for r in rows]
 
     def nodes_at_paths(self, rels: Sequence[str]) -> list[Node]:
@@ -655,27 +689,26 @@ class GraphStore:
         """
         if not rels:
             return []
-        placeholders = ", ".join("?" for _ in rels)
-        rows = self._conn.execute(
-            f"SELECT {_NODE_COLUMNS} FROM node WHERE path IN ({placeholders})",  # noqa: S608 — placeholders only, values are bound
-            list(rels),
-        ).fetchall()
+        rows = self._all(
+            f"SELECT {_NODE_COLUMNS} FROM node WHERE path IN {_JSON_LIST}",  # noqa: S608 — a fixed column list; the paths bind
+            [_json(rels)],
+        )
         return [_row_to_node(r) for r in rows]
 
     def nodes_at_uris(self, uris: Sequence[str]) -> list[Node]:
         """The nodes at ``uris``, in no order; a uri with no node is left out."""
         if not uris:
             return []
-        rows = self._conn.execute(f"SELECT {_NODE_COLUMNS} FROM node WHERE list_contains(?, uri)", [list(uris)]).fetchall()  # noqa: S608 — a fixed column list; the uris bind
+        rows = self._all(f"SELECT {_NODE_COLUMNS} FROM node WHERE uri IN {_JSON_LIST}", [_json(uris)])  # noqa: S608 — a fixed column list; the uris bind
         return [_row_to_node(r) for r in rows]
 
     def nodes_under(self, rel_dir: str) -> list[Node]:
         """The nodes whose ``path`` lies under the vault-relative folder ``rel_dir``."""
         prefix = rel_dir.rstrip("/") + "/"
-        rows = self._conn.execute(
-            f"SELECT {_NODE_COLUMNS} FROM node WHERE starts_with(path, ?)",  # noqa: S608 — a fixed column list, value bound
-            [prefix],
-        ).fetchall()
+        rows = self._all(
+            f"SELECT {_NODE_COLUMNS} FROM node WHERE substr(path, 1, ?) = ?",  # noqa: S608 — a fixed column list, value bound
+            [len(prefix), prefix],
+        )
         return [_row_to_node(r) for r in rows]
 
     def max_numeric_id(self, type_: str) -> int:
@@ -684,14 +717,15 @@ class GraphStore:
         What id-minting asks. The vault walk it replaces read and frontmatter-parsed every
         ``.md`` in the vault on every create, to compute one number the index already holds.
 
-        Non-numeric ids (``morgan``, ``P095``) are not candidates and ``TRY_CAST`` drops
-        them to NULL rather than raising — ids are canonical here (ADR 0032), so a padded
-        ``085`` is stored as ``85`` and no padding survives to confuse the maximum.
+        Non-numeric ids (``morgan``, ``P095``) are not candidates: only an all-digit id is
+        cast (a bare ``CAST`` would read ``P095`` as 0 and ``3a`` as 3). Ids are canonical
+        here (ADR 0032), so a padded ``085`` is stored as ``85`` and no padding survives to
+        confuse the maximum.
         """
-        row = self._conn.execute(
-            "SELECT MAX(TRY_CAST(id AS BIGINT)) FROM node WHERE type = ?",
+        row = self._one(
+            "SELECT MAX(CAST(id AS INTEGER)) FROM node WHERE type = ? AND id GLOB '[0-9]*' AND id NOT GLOB '*[^0-9]*'",
             [type_],
-        ).fetchone()
+        )
         return int(row[0]) if row and row[0] is not None else 0
 
     def pending(self) -> list[str]:
@@ -702,9 +736,9 @@ class GraphStore:
         sweep. ``pending`` is a query — running is in-memory, only pending→done/
         failed persists — so this re-derives cheaply from the index each call.
         """
-        rows = self._conn.execute(
+        rows = self._all(
             "SELECT uri FROM node WHERE projection_status = 'pending' ORDER BY uri",
-        ).fetchall()
+        )
         return [r[0] for r in rows]
 
     def contains(self, parent_uri: str, *, transitive: bool = True) -> list[Node]:
@@ -732,7 +766,7 @@ class GraphStore:
     ) -> list[Node]:
         """Structured node query folding ``list_``/``contains``/``backlinks``/``outgoing``.
 
-        Compiles to PARAMETERIZED DuckDB — every value binds as a ``?`` placeholder.
+        Compiles to PARAMETERIZED SQL — every value binds as a ``?`` placeholder.
         A structural ``where`` key (:data:`_QUERY_WHERE_FIELDS`) filters on its physical
         node column (the whitelisted name is safe to inline; the value binds). Any other
         key filters generically via ``node_prop`` (generic-node-properties D4), with BOTH
@@ -765,7 +799,7 @@ class GraphStore:
             clauses.append("n.uri > ?")
             params.append(after_uri)
         sql = found.cte + f"SELECT {_NODE_COLUMNS_N} FROM node n{found.joins}{_where(clauses)} ORDER BY n.uri LIMIT ?"  # noqa: S608 — fixed SQL; values bind
-        rows = self._conn.execute(sql, [*found.cte_params, *params, limit]).fetchall()
+        rows = self._all(sql, [*found.cte_params, *params, limit])
         return [_row_to_node(r) for r in rows]
 
     def query_page(
@@ -805,7 +839,7 @@ class GraphStore:
             within=within,
         )
         base = f"FROM node n{found.joins}{_where(found.clauses)}"
-        (total,) = self._conn.execute(f"{found.cte}SELECT count(*) {base}", [*found.cte_params, *found.params]).fetchone() or (0,)
+        (total,) = self._one(f"{found.cte}SELECT count(*) {base}", [*found.cte_params, *found.params]) or (0,)
         sort_sql, sort_params = sort.expression()
         keyset, keyset_params = sort.after(after)
         direction = "DESC" if sort.descending else "ASC"
@@ -813,8 +847,9 @@ class GraphStore:
             f"{found.cte}SELECT * FROM (SELECT {_NODE_COLUMNS_N}, {sort_sql} AS sort_key {base}) q"  # noqa: S608 — fixed SQL; values bind
             f"{_where([keyset] if keyset else [])} ORDER BY sort_key {direction} NULLS LAST, uri LIMIT ?"
         )
-        rows = self._conn.execute(sql, [*found.cte_params, *sort_params, *found.params, *keyset_params, limit]).fetchall()
-        return [(_row_to_node(r[:-1]), r[-1]) for r in rows], int(total)
+        rows = self._all(sql, [*found.cte_params, *sort_params, *found.params, *keyset_params, limit])
+        timed = sort.kind in {"time", "when"}
+        return [(_row_to_node(r[:-1]), from_text(r[-1]) if timed and r[-1] is not None else r[-1]) for r in rows], int(total)
 
     def facet(
         self,
@@ -865,7 +900,7 @@ class GraphStore:
             f"{found.cte}SELECT {value} AS v, count(DISTINCT n.uri) AS c FROM node n{found.joins}{join}"  # noqa: S608 — fixed SQL; values bind
             f"{_where(found.clauses)} GROUP BY v ORDER BY c DESC, v NULLS LAST LIMIT ?"
         )
-        rows = self._conn.execute(sql, [*found.cte_params, *join_params, *found.params, limit]).fetchall()
+        rows = self._all(sql, [*found.cte_params, *join_params, *found.params, limit])
         return [(None if v is None else str(v), int(c)) for v, c in rows]
 
     def match_uris(
@@ -891,7 +926,7 @@ class GraphStore:
             edge_type=edge_type,
         )
         sql = f"{found.cte}SELECT n.uri FROM node n{found.joins}{_where(found.clauses)}"  # noqa: S608 — fixed SQL; values bind
-        return {str(r[0]) for r in self._conn.execute(sql, [*found.cte_params, *found.params]).fetchall()}
+        return {str(r[0]) for r in self._all(sql, [*found.cte_params, *found.params])}
 
     def field_values(self, uris: Sequence[str], props: Sequence[str], links: Sequence[str]) -> dict[str, dict[str, list[str]]]:
         """Each node's values of ``props`` (its ``node_prop`` text) and of ``links`` (the
@@ -901,18 +936,18 @@ class GraphStore:
         if not uris:
             return out
         if props:
-            for uri, key, value in self._conn.execute(
-                "SELECT node_uri, key, value FROM node_prop WHERE list_contains(?, node_uri) AND list_contains(?, key) "
+            for uri, key, value in self._all(
+                f"SELECT node_uri, key, value FROM node_prop WHERE node_uri IN {_JSON_LIST} AND key IN {_JSON_LIST} "  # noqa: S608 — constants only; values bind
                 "ORDER BY node_uri, key, value",
-                [list(uris), list(props)],
-            ).fetchall():
+                [_json(uris), _json(props)],
+            ):
                 out.setdefault(uri, {}).setdefault(key, []).append(str(value))
         if links:
-            for uri, key, value in self._conn.execute(
-                "SELECT source_uri, edge_type, coalesce(target_uri, text) FROM edge "
-                "WHERE list_contains(?, source_uri) AND list_contains(?, edge_type) ORDER BY source_uri, edge_type, key",
-                [list(uris), list(links)],
-            ).fetchall():
+            for uri, key, value in self._all(
+                "SELECT source_uri, edge_type, coalesce(target_uri, text) FROM edge "  # noqa: S608 — constants only; values bind
+                f"WHERE source_uri IN {_JSON_LIST} AND edge_type IN {_JSON_LIST} ORDER BY source_uri, edge_type, key",
+                [_json(uris), _json(links)],
+            ):
                 out.setdefault(uri, {}).setdefault(key, []).append(str(value))
         return out
 
@@ -920,31 +955,31 @@ class GraphStore:
         """How many entities each of ``uris`` directly contains — one query for a whole response."""
         if not uris:
             return {}
-        rows = self._conn.execute(
-            "SELECT target_uri, count(DISTINCT source_uri) FROM edge WHERE edge_type = 'contained_in' "
-            "AND list_contains(?, target_uri) GROUP BY target_uri",
-            [list(uris)],
-        ).fetchall()
+        rows = self._all(
+            "SELECT target_uri, count(DISTINCT source_uri) FROM edge WHERE edge_type = 'contained_in' "  # noqa: S608 — constants only; values bind
+            f"AND target_uri IN {_JSON_LIST} GROUP BY target_uri",
+            [_json(uris)],
+        )
         return {str(u): int(n) for u, n in rows}
 
     def nodes_prefixed(self, text: str, *, limit: int = 20) -> list[Node]:
         """Nodes whose title or an alias starts with ``text``, ignoring case, and is not
         ``text`` itself — the name tier's prefix half, served from ``node_key``."""
-        key = text.strip().lower()
+        key = _fold(text.strip())
         if not key:
             return []
-        rows = self._conn.execute(
+        rows = self._all(
             f"SELECT {_NODE_COLUMNS} FROM node WHERE derived_from IS NULL AND uri IN "  # noqa: S608 — a fixed column list, the text binds
-            "(SELECT node_uri FROM node_key WHERE starts_with(lower(key), ?) AND lower(key) <> ?) "
-            "ORDER BY lower(coalesce(title, id)), uri LIMIT ?",
-            [key, key, limit],
-        ).fetchall()
+            "(SELECT node_uri FROM node_key WHERE substr(fold, 1, ?) = ? AND fold <> ?) "
+            "ORDER BY py_lower(coalesce(title, id)), uri LIMIT ?",
+            [len(key), key, key, limit],
+        )
         return [_row_to_node(r) for r in rows]
 
     def link_ends(self, uri: str) -> list[LinkEnd]:
         """Every edge into and out of ``uri`` with the node at its other end — one query,
         titles joined from the nodes, so a read lists its links without a read per row."""
-        rows = self._conn.execute(
+        rows = self._all(
             """
             SELECT 'out', e.edge_type, e.key, e.text, e.origin, e.target_uri, n.type, n.title, n.derived_from IS NOT NULL
             FROM edge e LEFT JOIN node n ON n.uri = e.target_uri WHERE e.source_uri = ?
@@ -953,7 +988,7 @@ class GraphStore:
             FROM edge e LEFT JOIN node n ON n.uri = e.source_uri WHERE e.target_uri = ?
             """,
             [uri, uri],
-        ).fetchall()
+        )
         return [
             LinkEnd(
                 dir=cast("Literal['in', 'out']", d),
@@ -978,11 +1013,11 @@ class GraphStore:
         seen = {uri}
         current = uri
         for _ in range(_MAX_CONTAINMENT_DEPTH):
-            row = self._conn.execute(
+            row = self._one(
                 "SELECT target_uri FROM edge WHERE source_uri = ? AND edge_type = 'contained_in' AND target_uri IS NOT NULL "
                 "ORDER BY target_uri LIMIT 1",
                 [current],
-            ).fetchone()
+            )
             if row is None or row[0] in seen:
                 break
             node = self.get_node(row[0])
@@ -996,11 +1031,11 @@ class GraphStore:
     def created_with(self, type_: str, fingerprint: str, *, since: datetime) -> list[str]:
         """Uris of ``type_`` whose create fingerprint is ``fingerprint``, created at or after
         ``since`` — naive UTC, as the store's ``created`` stamp is held."""
-        rows = self._conn.execute(
+        rows = self._all(
             "SELECT n.uri FROM node n WHERE n.type = ? AND n.create_fp = ? AND EXISTS "
             "(SELECT 1 FROM node_prop p WHERE p.node_uri = n.uri AND p.key = 'created' AND p.t_lo >= ?) ORDER BY n.uri",
             [type_, fingerprint, since],
-        ).fetchall()
+        )
         return [str(r[0]) for r in rows]
 
     # --- edges -------------------------------------------------------------
@@ -1013,7 +1048,7 @@ class GraphStore:
         row, and the first place it was written stays its span; a target already bound
         is kept unless this emit carries one.
         """
-        self._conn.execute(
+        self._exec(
             f"""
             INSERT INTO edge ({_EDGE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (source_uri, edge_type, key) DO UPDATE SET
@@ -1025,18 +1060,19 @@ class GraphStore:
 
     def edge_count(self) -> int:
         """How many edges the graph holds."""
-        return int(self._conn.execute("SELECT count(*) FROM edge").fetchone()[0])  # type: ignore[index]
+        row = self._one("SELECT count(*) FROM edge")
+        return int(row[0]) if row else 0
 
     def delete_edges_from(self, source_uri: str) -> None:
         """Remove every edge originating from ``source_uri`` — used before
         re-indexing a single entity to drop stale links."""
-        self._conn.execute("DELETE FROM edge WHERE source_uri = ?", [source_uri])
+        self._exec("DELETE FROM edge WHERE source_uri = ?", [source_uri])
 
     def _edges(self, where: str, params: Sequence[object] = ()) -> list[Edge]:
-        rows = self._conn.execute(
+        rows = self._all(
             f"SELECT {_EDGE_COLUMNS} FROM edge WHERE {where} ORDER BY source_uri, edge_type, key",  # noqa: S608 — callers pass fixed predicates; values bind
             list(params),
-        ).fetchall()
+        )
         return [_row_to_edge(r) for r in rows]
 
     def backlinks(self, target_uri: str) -> list[Edge]:
@@ -1062,10 +1098,10 @@ class GraphStore:
             where.append("(e.source_uri, e.key) > (?, ?)")
             params.extend(after)
         cols = ", ".join(f"e.{c.strip()}" for c in _EDGE_COLUMNS.split(","))
-        rows = self._conn.execute(
+        rows = self._all(
             f"SELECT {cols} FROM edge e WHERE {' AND '.join(where)} ORDER BY e.source_uri, e.key LIMIT ?",  # noqa: S608 — fixed predicates; values bind
             [*params, limit],
-        ).fetchall()
+        )
         return [_row_to_edge(r) for r in rows]
 
     def pending_edges(self) -> list[Edge]:
@@ -1115,7 +1151,7 @@ class GraphStore:
             sql += f" JOIN node n ON n.uri = k.node_uri AND n.type IN ({', '.join('?' for _ in kinds)})"
             params.extend(kinds)
         sql += " WHERE k.key = ? ORDER BY k.node_uri"
-        uris = [r[0] for r in self._conn.execute(sql, [*params, key]).fetchall()]
+        uris = [r[0] for r in self._all(sql, [*params, key])]
         if len(uris) == 1:
             return uris[0], []
         return None, [(u, 1.0) for u in uris]
@@ -1124,8 +1160,8 @@ class GraphStore:
         """The container entity that OWNS the directory ``rel_path_prefix``, if indexed.
 
         The parent of a child whose ``file_pattern`` carries a ``{parent_path}``
-        capture. Two conditions, and both were missing from the ``path LIKE
-        '<prefix>/%' LIMIT 1`` this replaces:
+        capture. Two conditions, and both were missing from the "path under the prefix,
+        ``LIMIT 1``" lookup this replaces:
 
         - **Directly inside.** The old pattern matched at any depth, so a child at
           ``Projects/alpha/decisions/pick.md`` matched its own parent prefix and was
@@ -1144,16 +1180,16 @@ class GraphStore:
         if not container_types:
             return None
         placeholders = ", ".join("?" for _ in container_types)
-        rows = self._conn.execute(
+        rows = self._all(
             f"""
             SELECT uri FROM node
-            WHERE path LIKE ?
-              AND strpos(substr(path, ?), '/') = 0
+            WHERE substr(path, 1, ?) = ?
+              AND instr(substr(path, ?), '/') = 0
               AND type IN ({placeholders})
             ORDER BY path LIMIT 1
             """,  # noqa: S608 — placeholders only; every value binds
-            [f"{rel_path_prefix}/%", len(rel_path_prefix) + 2, *container_types],
-        ).fetchall()
+            [len(rel_path_prefix) + 1, f"{rel_path_prefix}/", len(rel_path_prefix) + 2, *container_types],
+        )
         return str(rows[0][0]) if rows else None
 
     def bind_all_pending(self, scopes: Mapping[tuple[str, str], Collection[str]] | None = None) -> int:
@@ -1172,13 +1208,13 @@ class GraphStore:
         self._unbind(targets=sorted(self._changed_nodes), keys=sorted(self._changed_keys))
         self._changed_nodes.clear()
         self._changed_keys.clear()
-        groups = self._conn.execute(
+        groups = self._all(
             f"""
             SELECT DISTINCT n.type, e.edge_type, e.key
             FROM edge e JOIN node n ON n.uri = e.source_uri
             WHERE e.target_uri IS NULL AND e.origin IN {_AUTHORED_SQL}
             """,  # noqa: S608 — a constant predicate only
-        ).fetchall()
+        )
         bindings: list[tuple[str, str, str, str]] = []
         for source_type, edge_type, key in groups:
             uri, _candidates = self._resolve_key(key, (scopes or {}).get((source_type, edge_type)))
@@ -1203,7 +1239,7 @@ class GraphStore:
         if not nestable_types:
             return []
         placeholders = ", ".join("?" for _ in nestable_types)
-        rows = self._conn.execute(
+        rows = self._all(
             f"""
             SELECT n.uri, n.type, n.path FROM node n
             WHERE n.path IS NOT NULL AND n.derived_from IS NULL
@@ -1211,7 +1247,7 @@ class GraphStore:
               AND NOT EXISTS (SELECT 1 FROM edge e WHERE e.source_uri = n.uri AND e.edge_type = 'contained_in')
             """,  # noqa: S608 — placeholders only; every value binds
             list(nestable_types),
-        ).fetchall()
+        )
         return [(r[0], r[1], r[2]) for r in rows]
 
     def bind_containment(self, pairs: Iterable[tuple[str, str]], container_types: Collection[str]) -> int:
@@ -1250,18 +1286,24 @@ class GraphStore:
         statement. Only ``target_uri`` changes; how the reference was written stays."""
         if not bindings:
             return 0
-        values = ", ".join("(?, ?, ?, ?)" for _ in bindings)
-        row = self._conn.execute(
+        cursor = self._exec(
             f"""
             UPDATE edge SET target_uri = v.uri
-            FROM (VALUES {values}) AS v(source_type, edge_type, key, uri), node n
+            FROM (
+                SELECT value ->> 0 AS source_type, value ->> 1 AS edge_type, value ->> 2 AS key, value ->> 3 AS uri
+                FROM json_each(?)
+            ) AS v, node n
             WHERE edge.target_uri IS NULL AND edge.origin IN {_AUTHORED_SQL}
               AND n.uri = edge.source_uri AND n.type = v.source_type
               AND edge.edge_type = v.edge_type AND edge.key = v.key
-            """,  # noqa: S608 — placeholders and constants only; every value binds
-            [value for binding in bindings for value in binding],
-        ).fetchone()
-        return int(row[0]) if row else 0
+            """,  # noqa: S608 — constants only; the bindings bind as one JSON array
+            [json.dumps([list(b) for b in bindings])],
+        )
+        return cursor.rowcount  # an UPDATE first, so sqlite3 counts it (a WITH first reads -1)
+
+
+#: The node columns that hold a time, as text in the file and a ``datetime`` on a Node.
+_NODE_TIME_COLUMNS = frozenset({"when_lo", "when_hi"})
 
 
 def _row_to_node(row: tuple[Any, ...]) -> Node:
@@ -1269,9 +1311,13 @@ def _row_to_node(row: tuple[Any, ...]) -> Node:
 
     Positional, so every SELECT here goes through that one column list. It used to be
     spelled out at each of the five call sites, which is four chances for a new column to
-    reach the table and never the model.
+    reach the table and never the model. A time column is parsed back here, once.
     """
-    return Node(**dict(zip(_NODE_COLUMN_NAMES, row, strict=True)))
+    values = dict(zip(_NODE_COLUMN_NAMES, row, strict=True))
+    for column in _NODE_TIME_COLUMNS:
+        if values[column] is not None:
+            values[column] = from_text(values[column])
+    return Node(**values)
 
 
 def _row_to_edge(row: tuple[Any, ...]) -> Edge:

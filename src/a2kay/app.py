@@ -13,12 +13,10 @@ from __future__ import annotations
 
 import contextlib
 import os
+import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
-
-import duckdb
-from duckdb_sidecar import is_index_drift
 
 from a2kay.bootstrap.install import DEFAULT_PACK, install_bootstrap
 from a2kay.core.events import ChangeEventBus
@@ -47,7 +45,7 @@ from a2kay.services.indexes import IndexSet
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.retrieval import Retrieval
 from a2kay.services.search.index import SearchStore
-from a2kay.services.sqlite_sidecar import unreadable
+from a2kay.services.sqlite_sidecar import is_corruption, unreadable
 from a2kay.services.validation import ValidationService
 
 if TYPE_CHECKING:
@@ -168,17 +166,16 @@ def build_components(
     # the whole vault) and is disarmed with `pop_all` only once `Components` exists to
     # own the handles. From there `Components.close` is the release.
     # A store damaged while serving was marked; set it aside before opening it, so it is
-    # rebuilt from the vault (derived_store, duckdb/duckdb#26106).
+    # rebuilt from the vault (derived_store). A file SQLite cannot read at all (not a
+    # database, a corrupt header) would fail the open below; it is derived, so it is set
+    # aside too and rebuilt (sqlite-search D7, sqlite-graph-and-logs D5).
     for derived in (layout.graph_db, layout.search_db):
-        if needs_rebuild(derived):
+        if needs_rebuild(derived) or unreadable(derived):
             set_aside(derived)
-    # A search file SQLite cannot read at all (not a database, a corrupt header) would
-    # fail the open below; it is derived, so it is set aside and built cold (D7).
-    if unreadable(layout.search_db):
-        set_aside(layout.search_db)
-    # The DuckDB search index before sqlite-search: nothing opens it any more, and the
-    # SQLite one is built cold like any cold index (D8).
+    # The DuckDB indexes before sqlite-search and sqlite-graph-and-logs: nothing opens
+    # them any more, and the SQLite ones are built from the vault.
     remove(layout.legacy_search_db)
+    remove(layout.legacy_graph_db)
     stores = contextlib.ExitStack()
     with stores:
         graph, audit, search = open_stores_or_conflict(
@@ -208,12 +205,12 @@ def build_components(
         # full rebuild remains available via `admin.reindex` for corruption recovery.
         try:
             index_vault(layout.vault_root, ontology_store.schemas, graph, changed_only=True)
-        except duckdb.Error as exc:
-            # The graph's indexes lost rows (duckdb/duckdb#26106). It is derived: set it
-            # aside and index the whole vault into a fresh one.
-            if not is_index_drift(exc):
+        except sqlite3.DatabaseError as exc:
+            # The graph file is damaged (corrupt, not a database; never busy). It is
+            # derived: set it aside and index the whole vault into a fresh one.
+            if not is_corruption(exc):
                 raise
-            with contextlib.suppress(duckdb.Error):
+            with contextlib.suppress(sqlite3.Error):
                 graph.close()
             set_aside(layout.graph_db)
             graph = stores.enter_context(contextlib.closing(GraphStore.open(layout.graph_db)))

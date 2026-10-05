@@ -2,8 +2,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import duckdb
-
 from a2kay.services.graph_store import SCHEMA_VERSION, Edge, GraphStore, Node
 
 if TYPE_CHECKING:
@@ -76,80 +74,6 @@ def test_pending_bare_declared_relation_is_not_a_broken_ref() -> None:
         assert store.broken_refs() == []
 
 
-def _seed_v9_db_without_authored(path: Path) -> None:
-    """Build a graph DB at schema v9 with no ``authored`` edge column, one bound and
-    one pending edge — the shape the v9→v10 migration must preserve."""
-    conn = duckdb.connect(str(path))
-    conn.execute("CREATE TABLE schema_meta (schema_version INTEGER PRIMARY KEY)")
-    conn.execute("INSERT INTO schema_meta (schema_version) VALUES (9)")
-    conn.execute(
-        """
-        CREATE TABLE node (
-            uri TEXT PRIMARY KEY, type TEXT NOT NULL, id TEXT NOT NULL,
-            title TEXT, path TEXT, content_hash TEXT, projection_status TEXT, derived_from TEXT
-        )
-        """,
-    )
-    conn.execute(
-        """
-        CREATE TABLE edge (
-            source_uri TEXT NOT NULL, target_uri TEXT, edge_type TEXT NOT NULL,
-            origin TEXT NOT NULL, source_span TEXT, confidence REAL DEFAULT 1.0,
-            target_name_text TEXT,
-            UNIQUE (source_uri, edge_type, target_uri, target_name_text)
-        )
-        """,
-    )
-    conn.execute("INSERT INTO node VALUES ('kay://entity/note/n1', 'note', 'n1', 'N1', 'Notes/n1.md', NULL, NULL, NULL)")
-    conn.execute(
-        "INSERT INTO edge (source_uri, target_uri, edge_type, origin, target_name_text) "
-        "VALUES ('kay://entity/note/n1', NULL, 'wikilink', 'pending', 'globex')",
-    )
-    conn.close()
-
-
-def test_an_old_edge_table_is_rebuilt_and_every_node_re_derives(tmp_path: Path) -> None:
-    """v15 (edge-lifecycle): the old rows cannot be converted — their text was dropped on
-    binding — and need not be, because every edge is derived. The table is recreated
-    empty in the new shape, and a cleared content_hash makes the next pass refill it."""
-    db = tmp_path / "graph.duckdb"
-    _seed_v9_db_without_authored(db)
-    duckdb.connect(str(db)).execute("UPDATE node SET content_hash = 'abc123'").close()
-
-    with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 19
-        cols = [r[1] for r in store._conn.execute("PRAGMA table_info('edge')").fetchall()]
-        assert cols == ["source_uri", "edge_type", "key", "text", "origin", "target_uri", "source_span"]
-        assert store.edge_count() == 0
-        node = store.get_node("kay://entity/note/n1")
-        assert node is not None
-        assert node.content_hash is None
-
-
-def test_v12_index_gains_declared_columns_and_is_forced_to_re_derive(tmp_path: Path) -> None:
-    """The v12→v13 migration clears ``content_hash`` so the next index pass re-derives.
-
-    Every other guarded ADD COLUMN here leaves existing rows NULL, because NULL is a real
-    value for those columns. For ``declared_id``/``declared_type`` it is not: NULL means
-    "the file declared none", so leaving it would make an un-migrated row indistinguishable
-    from a file with no ``id:`` — and `validate_vault` would report zero mismatches on an
-    upgraded vault rather than failing. Boot re-indexes with ``changed_only=True``, and a
-    NULL content_hash is what makes every node count as changed.
-    """
-    db = tmp_path / "graph.duckdb"
-    _seed_v9_db_without_authored(db)  # a node row carrying neither declared column
-    duckdb.connect(str(db)).execute("UPDATE node SET content_hash = 'abc123'").close()
-
-    with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION
-        cols = {r[1] for r in store._conn.execute("PRAGMA table_info('node')").fetchall()}
-        assert {"declared_id", "declared_type"} <= cols
-        node = store.get_node("kay://entity/note/n1")
-        assert node is not None
-        assert node.declared_id is None
-        assert node.content_hash is None, "a stale hash would let changed_only skip the re-derive"
-
-
 def test_resolve_exact_id_returns_uri() -> None:
     with _store() as store:
         store.upsert_node(Node(uri="kay://entity/company/globex", type="company", id="globex", title="Globex"))
@@ -215,7 +139,7 @@ def test_transaction_rolls_back_on_error() -> None:
 
 
 def test_open_creates_parent_dir(tmp_path: Path) -> None:
-    target = tmp_path / "nested" / "deep" / "graph.duckdb"
+    target = tmp_path / "nested" / "deep" / "graph.sqlite"
     with GraphStore.open(target) as store:
         assert store.schema_version == SCHEMA_VERSION
     assert target.exists()
@@ -452,108 +376,7 @@ def test_query_nodes_parent_transitive_combines_with_type_filter() -> None:
         assert {n.uri for n in rows} == {item}
 
 
-# --- migration: edge_kind → edge_type (okf-type-rename, v3 → v4) -------------
-
-
-def _seed_legacy_edge_kind_db(path: Path) -> None:
-    """Build a graph DB carrying the pre-rename ``edge_kind`` column at schema v3."""
-    conn = duckdb.connect(str(path))
-    conn.execute("CREATE TABLE schema_meta (schema_version INTEGER PRIMARY KEY)")
-    conn.execute("INSERT INTO schema_meta (schema_version) VALUES (3)")
-    conn.execute(
-        """
-        CREATE TABLE node (
-            uri TEXT PRIMARY KEY, entity_type TEXT NOT NULL, id TEXT NOT NULL,
-            title TEXT, path TEXT, content_hash TEXT
-        )
-        """,
-    )
-    conn.execute(
-        """
-        CREATE TABLE edge (
-            source_uri TEXT NOT NULL, target_uri TEXT, edge_kind TEXT NOT NULL,
-            origin TEXT NOT NULL, source_span TEXT, confidence REAL DEFAULT 1.0,
-            target_name_text TEXT,
-            UNIQUE (source_uri, edge_kind, target_uri, target_name_text)
-        )
-        """,
-    )
-    conn.execute("INSERT INTO node VALUES ('kay://entity/project/p1', 'project', 'p1', 'P1', 'Projects/p1.md', NULL)")
-    conn.execute("INSERT INTO node VALUES ('kay://entity/timeline/t1', 'timeline', 't1', 'T1', 'Projects/t1.md', NULL)")
-    conn.execute(
-        "INSERT INTO edge (source_uri, target_uri, edge_kind, origin) "
-        "VALUES ('kay://entity/timeline/t1', 'kay://entity/project/p1', 'contained_in', 'contained_in')",
-    )
-    conn.close()
-
-
-def test_a_legacy_edge_kind_table_is_rebuilt(tmp_path: Path) -> None:
-    """Opening a legacy DB renames the node ``entity_type`` → ``type`` in place, and
-    rebuilds the edge table in the current shape (v15): nodes survive, edges re-derive."""
-    db = tmp_path / "graph.duckdb"
-    _seed_legacy_edge_kind_db(db)
-
-    with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 19
-        cols = {r[1] for r in store._conn.execute("PRAGMA table_info('edge')").fetchall()}
-        assert {"edge_type", "key"} <= cols
-        assert "edge_kind" not in cols
-        assert len(store.all_nodes()) == 2
-        assert store.edge_count() == 0
-
-
-# --- migration: node entity_type → type (type-identifier-convention, v4 → v5) -
-
-
-def _seed_legacy_entity_type_node_db(path: Path) -> None:
-    """Build a graph DB at schema v4 carrying the pre-rename node ``entity_type`` column."""
-    conn = duckdb.connect(str(path))
-    conn.execute("CREATE TABLE schema_meta (schema_version INTEGER PRIMARY KEY)")
-    conn.execute("INSERT INTO schema_meta (schema_version) VALUES (4)")
-    conn.execute(
-        """
-        CREATE TABLE node (
-            uri TEXT PRIMARY KEY, entity_type TEXT NOT NULL, id TEXT NOT NULL,
-            title TEXT, path TEXT, content_hash TEXT
-        )
-        """,
-    )
-    conn.execute(
-        """
-        CREATE TABLE edge (
-            source_uri TEXT NOT NULL, target_uri TEXT, edge_type TEXT NOT NULL,
-            origin TEXT NOT NULL, source_span TEXT, confidence REAL DEFAULT 1.0,
-            target_name_text TEXT,
-            UNIQUE (source_uri, edge_type, target_uri, target_name_text)
-        )
-        """,
-    )
-    conn.execute("INSERT INTO node VALUES ('kay://entity/project/p1', 'project', 'p1', 'P1', 'Projects/p1.md', NULL)")
-    conn.execute("INSERT INTO node VALUES ('kay://entity/timeline/t1', 'timeline', 't1', 'T1', 'Projects/t1.md', NULL)")
-    conn.execute(
-        "INSERT INTO edge (source_uri, target_uri, edge_type, origin) "
-        "VALUES ('kay://entity/timeline/t1', 'kay://entity/project/p1', 'contained_in', 'contained_in')",
-    )
-    conn.close()
-
-
-def test_legacy_entity_type_column_migrates_in_place_to_type(tmp_path: Path) -> None:
-    """Opening a v4 DB renames the node ``entity_type`` → ``type`` column in place:
-    the node rows survive and the version bumps to current. Edges are rebuilt (v15)."""
-    db = tmp_path / "graph.duckdb"
-    _seed_legacy_entity_type_node_db(db)
-
-    with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 19
-        cols = {r[1] for r in store._conn.execute("PRAGMA table_info('node')").fetchall()}
-        assert "type" in cols
-        assert "entity_type" not in cols
-        nodes = store.all_nodes()
-        assert len(nodes) == 2
-        assert {n.type for n in nodes} == {"project", "timeline"}
-
-
-# --- migration + queue: projection_status column (v5 → v6) -------------------
+# --- queue: projection_status column ----------------------------------------
 
 
 def test_projection_status_indexed_and_queryable() -> None:
@@ -588,80 +411,7 @@ def test_pending_lists_pending_uris() -> None:
         assert store.pending() == ["kay://entity/artifact/1"]
 
 
-def _seed_v5_db_without_projection_status(path: Path) -> None:
-    """Build a graph DB at schema v5 with no ``projection_status`` node column."""
-    conn = duckdb.connect(str(path))
-    conn.execute("CREATE TABLE schema_meta (schema_version INTEGER PRIMARY KEY)")
-    conn.execute("INSERT INTO schema_meta (schema_version) VALUES (5)")
-    conn.execute(
-        """
-        CREATE TABLE node (
-            uri TEXT PRIMARY KEY, type TEXT NOT NULL, id TEXT NOT NULL,
-            title TEXT, path TEXT, content_hash TEXT
-        )
-        """,
-    )
-    conn.execute(
-        """
-        CREATE TABLE edge (
-            source_uri TEXT NOT NULL, target_uri TEXT, edge_type TEXT NOT NULL,
-            origin TEXT NOT NULL, source_span TEXT, confidence REAL DEFAULT 1.0,
-            target_name_text TEXT,
-            UNIQUE (source_uri, edge_type, target_uri, target_name_text)
-        )
-        """,
-    )
-    conn.execute("INSERT INTO node VALUES ('kay://entity/project/p1', 'project', 'p1', 'P1', 'Projects/p1.md', NULL)")
-    conn.close()
-
-
-def test_v5_index_migrates_projection_status_in_place(tmp_path: Path) -> None:
-    """Opening a pre-v6 DB adds ``projection_status`` in place (existing rows null),
-    no rebuild: pre-existing rows survive and the version bumps to current."""
-    db = tmp_path / "graph.duckdb"
-    _seed_v5_db_without_projection_status(db)
-
-    with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 19
-        cols = {r[1] for r in store._conn.execute("PRAGMA table_info('node')").fetchall()}
-        assert "projection_status" in cols
-        nodes = store.all_nodes()
-        assert len(nodes) == 1
-        # The pre-existing row is present with a null status (not projecting).
-        assert nodes[0].projection_status is None
-
-
 # --- derived nodes (reify-statements) -----------------------------------------
-
-
-def _seed_v7_db_without_derived_from(path: Path) -> None:
-    """Build a graph DB at schema v7 with no ``derived_from`` node column."""
-    conn = duckdb.connect(str(path))
-    conn.execute("CREATE TABLE schema_meta (schema_version INTEGER PRIMARY KEY)")
-    conn.execute("INSERT INTO schema_meta (schema_version) VALUES (7)")
-    conn.execute(
-        """
-        CREATE TABLE node (
-            uri TEXT PRIMARY KEY, type TEXT NOT NULL, id TEXT NOT NULL,
-            title TEXT, path TEXT, content_hash TEXT, projection_status TEXT
-        )
-        """,
-    )
-    conn.execute("INSERT INTO node VALUES ('kay://entity/project/p1', 'project', 'p1', 'P1', 'Projects/p1.md', NULL, NULL)")
-    conn.close()
-
-
-def test_v7_index_migrates_derived_from_in_place(tmp_path: Path) -> None:
-    """Opening a pre-v8 DB adds ``derived_from`` in place (existing rows null), no rebuild."""
-    db = tmp_path / "graph.duckdb"
-    _seed_v7_db_without_derived_from(db)
-    with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 19
-        cols = {r[1] for r in store._conn.execute("PRAGMA table_info('node')").fetchall()}
-        assert "derived_from" in cols
-        nodes = store.all_nodes()
-        assert len(nodes) == 1
-        assert nodes[0].derived_from is None
 
 
 def test_derived_node_round_trips() -> None:
@@ -705,24 +455,29 @@ def test_resolve_skips_derived_nodes() -> None:
         assert candidates == []
 
 
-def test_v13_index_is_forced_to_re_derive(tmp_path: Path) -> None:
-    """ADR 0038 renamed edges after their fields and dropped the stored `basis`. The new
-    names come from each vault's ontology, so the migration cannot rewrite the rows; it
-    clears ``content_hash`` so the next incremental pass re-derives every entity."""
-    db = tmp_path / "graph.duckdb"
+# --- schema version: another one is a rebuild, not a ladder (sqlite-graph-and-logs D4) ---
+
+
+def test_another_schema_version_is_emptied_for_a_rebuild(tmp_path: Path) -> None:
+    """graph-index "Upgrading the graph re-derives every entity once": nothing stored
+    under an older shape survives, and the next index pass derives every entity again."""
+    db = tmp_path / "graph.sqlite"
     with GraphStore.open(db) as store:
         store.upsert_node(Node(uri="kay://entity/note/n1", type="note", id="n1", content_hash="abc123"))
-        store._conn.execute("UPDATE schema_meta SET schema_version = 13")
+        store.upsert_edge(Edge(source_uri="kay://entity/note/n1", edge_type="has_statement", key="x", text="x", origin="derived"))
+        store.connection().execute("UPDATE schema_meta SET schema_version = 13")
 
     with GraphStore.open(db) as store:
         assert store.schema_version == SCHEMA_VERSION
-        node = store.get_node("kay://entity/note/n1")
-        assert node is not None
-        assert node.content_hash is None
+        assert store.all_nodes() == []
+        assert store.edge_count() == 0
 
+
+def test_a_current_graph_is_left_alone(tmp_path: Path) -> None:
+    db = tmp_path / "graph.sqlite"
     with GraphStore.open(db) as store:
         store.upsert_node(Node(uri="kay://entity/note/n1", type="note", id="n1", content_hash="def456"))
-    with GraphStore.open(db) as store:  # a current index is left alone
+    with GraphStore.open(db) as store:
         node = store.get_node("kay://entity/note/n1")
         assert node is not None
         assert node.content_hash == "def456"

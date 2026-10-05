@@ -1,25 +1,25 @@
-"""GraphStore's DDL + in-place migration ladder.
+"""GraphStore's DDL and its one migration rule: another schema version is a rebuild.
 
-Split out of ``graph_store.py`` (AK014 500-SLOC): the schema SQL and the guarded
-step-per-``SCHEMA_VERSION`` migration ladder are a self-contained, append-only
-concern that ``GraphStore._migrate`` delegates to on every ``open()``.
-``GraphStore`` owns the read/write API against the resulting tables; this module
-owns only what the tables look like and how an older on-disk DB gets there.
+Split out of ``graph_store.py`` (AK014 500-SLOC). ``GraphStore`` owns the read/write API
+against the tables; this module owns what they look like.
+
+There is no migration ladder (sqlite-graph-and-logs D4). The graph is derived, so a file
+written under another ``SCHEMA_VERSION`` is emptied and the next index pass re-derives
+every entity. That replaced nineteen guarded steps, two of them column renames DuckDB
+would only take after dropping and rebuilding the table's indexes.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import sqlite3
+from typing import cast
 
-from duckdb_sidecar import rename_column
+from a2kay.services.sqlite_sidecar import transaction
 
-if TYPE_CHECKING:
-    import duckdb
+#: Bump on any change to the tables below: an open at another version empties the file.
+#: 20 is the first SQLite schema (19 was DuckDB's last).
+SCHEMA_VERSION = 20
 
-SCHEMA_VERSION = 19
-
-# The edge table + its indexes, named so the v12 rebuild recreates exactly what
-# `_SCHEMA_SQL` declares rather than a hand-copied twin that can drift.
 # The ``node`` columns that MIRROR a frontmatter key — declared once, because three
 # things need the same answer and used to spell it out separately: this DDL, what
 # ``graph.query(where=…)`` may filter on structurally
@@ -70,6 +70,7 @@ _EDGE_DDL = """CREATE TABLE IF NOT EXISTS edge (
 );
 
 CREATE INDEX IF NOT EXISTS edge_by_target ON edge(target_uri);
+CREATE INDEX IF NOT EXISTS edge_by_type ON edge(edge_type, target_uri);
 """
 
 _SCHEMA_SQL = f"""
@@ -94,28 +95,35 @@ CREATE TABLE IF NOT EXISTS node (
     declared_id       TEXT,
     declared_type     TEXT,
     -- Domain time (02-time-and-order): the span of the kind's first non-empty ``time:``
-    -- field, else of ``created``, as naive-UTC ``[when_lo, when_hi)``. ``when_source``
+    -- field, else of ``created``, as naive-UTC ``[when_lo, when_hi)`` in fixed-width ISO
+    -- text (``sqlite_sidecar.to_text``), so text order is time order. ``when_source``
     -- names the field that won, so a real date can be told from the fallback.
-    when_lo           TIMESTAMP,
-    when_hi           TIMESTAMP,
+    when_lo           TEXT,
+    when_hi           TEXT,
     when_source       TEXT,
     -- What a create of this entity would fingerprint as (mcp-wire-v2 D15): a retried
     -- create within its window returns this node instead of making a twin.
     create_fp         TEXT
 );
+CREATE INDEX IF NOT EXISTS node_by_type ON node(type);
+CREATE INDEX IF NOT EXISTS node_by_path ON node(path);
+CREATE INDEX IF NOT EXISTS node_by_derived_from ON node(derived_from);
 
 -- Resolution keys (kernel-identity): one row per non-structural string that
 -- resolves to a node — each alias and the legal_name. NOT a per-field column:
 -- the field's canonical home is the entity frontmatter; this is only the
 -- equality index that link resolution consults. Rebuilt with its node on every
 -- upsert. Generic (key, not field-named) by design — new identity strings never
--- require a schema change.
+-- require a schema change. ``fold`` is the key lowercased by Python, because SQLite's
+-- ``lower`` folds ASCII only and the name tier ignores case in every script.
 CREATE TABLE IF NOT EXISTS node_key (
     node_uri TEXT NOT NULL,
     key      TEXT NOT NULL,
+    fold     TEXT NOT NULL,
     UNIQUE (node_uri, key)
 );
 CREATE INDEX IF NOT EXISTS node_key_by_key ON node_key(key);
+CREATE INDEX IF NOT EXISTS node_key_by_fold ON node_key(fold);
 
 -- Generic node properties (generic-node-properties): one row per scalar frontmatter
 -- field (and one per element of a list field) that is NOT a structural column. Keyed
@@ -126,160 +134,57 @@ CREATE INDEX IF NOT EXISTS node_key_by_key ON node_key(key);
 -- Typed by the ontology's declaration, not by what YAML produced (02-time-and-order):
 -- ``value`` is the canonical text every row has; ``num`` is set for an ``int`` field and
 -- for an ordered enum (its rank); ``t_lo``/``t_hi`` for a ``datetime`` field and for the
--- store's own ``created``/``updated`` -- the naive-UTC span the value names, so
--- ``2026-07`` is the whole month and equality is overlap.
+-- store's own ``created``/``updated`` -- the naive-UTC span the value names, as fixed-width
+-- ISO text, so ``2026-07`` is the whole month and equality is overlap.
 CREATE TABLE IF NOT EXISTS node_prop (
     node_uri TEXT NOT NULL,
     key      TEXT NOT NULL,
     value    TEXT NOT NULL,
-    num      DOUBLE,
-    t_lo     TIMESTAMP,
-    t_hi     TIMESTAMP,
+    num      REAL,
+    t_lo     TEXT,
+    t_hi     TEXT,
     UNIQUE (node_uri, key, value)
 );
+CREATE INDEX IF NOT EXISTS node_prop_by_kv ON node_prop(key, value);
 
 {_EDGE_DDL}
 """
 
-# Created after the ladder, so a ``node_prop`` the v18 step rebuilt gets it too.
-_NODE_PROP_INDEXES = "CREATE INDEX IF NOT EXISTS node_prop_by_kv ON node_prop(key, value);"
 
-#: The node columns v18 adds, each with its SQL type; v19 adds ``create_fp``.
-_V18_NODE_COLUMNS: tuple[tuple[str, str], ...] = (
-    ("when_lo", "TIMESTAMP"),
-    ("when_hi", "TIMESTAMP"),
-    ("when_source", "TEXT"),
-    ("create_fp", "TEXT"),
-)
+def _statements(script: str) -> list[str]:
+    """``script`` cut into whole statements (``executescript`` would COMMIT first)."""
+    out: list[str] = []
+    pending = ""
+    for line in script.splitlines(keepends=True):
+        pending += line
+        if sqlite3.complete_statement(pending):
+            out.append(pending.strip())
+            pending = ""
+    return out
 
 
-def migrate(conn: duckdb.DuckDBPyConnection) -> None:
-    """Apply the schema DDL, then walk the guarded in-place migration ladder up to
-    :data:`SCHEMA_VERSION`. Every step is idempotent (a column-presence or
-    table-existence guard), so calling this on an already-current DB is a no-op
-    beyond the version read. Called once per :meth:`GraphStore.open`.
+def migrate(conn: sqlite3.Connection) -> None:
+    """Create the schema on an empty file; empty a file written under another version.
+
+    Called once per :meth:`GraphStore.open`, as one transaction. Emptying is safe because
+    nothing in the graph is canonical: the next ``changed_only`` index pass finds no node
+    and derives them all.
     """
-    conn.execute(_SCHEMA_SQL)
-    # v1 → v2: add content_hash to pre-existing node tables.
-    cols = {r[1] for r in conn.execute("PRAGMA table_info('node')").fetchall()}
-    if "content_hash" not in cols:
-        conn.execute("ALTER TABLE node ADD COLUMN content_hash TEXT")
-    # v5 → v6 (attachment-projection D-2): add the nullable projection_status
-    # column in place. Guarded ADD COLUMN, mirroring the content_hash guard —
-    # existing rows get NULL (not projecting) and the graph is rebuildable, so
-    # no full re-scan is needed. The column is the durable projection queue.
-    if "projection_status" not in cols:
-        conn.execute("ALTER TABLE node ADD COLUMN projection_status TEXT")
-    # v6 → v7 (kernel-identity): the node_key resolution index is created by
-    # _SCHEMA_SQL (IF NOT EXISTS). It is rebuildable from files, so existing
-    # vaults populate it on the next reindex — no in-place data migration.
-    # v2 → v5: the node classifier column has had three spellings across
-    # history — ``kind`` (pre-okf), the okf-type-rename spelling, and now
-    # ``type`` (type-identifier-convention). Both historical guards land the
-    # column directly on ``type`` so any already-indexed rows survive without a
-    # full re-scan.
-    #
-    # Both go through the shelf's ``rename_column`` rather than a bare ALTER:
-    # DuckDB refuses to rename a column while any secondary index exists on the
-    # table, so the table's indexes have to be dropped and rebuilt around the
-    # rename. That used to be spelled out here for ``edge`` (which has two) and
-    # skipped for ``node`` (which then had none) — a distinction that stopped being
-    # true the moment ``node_by_derived_from`` was added below, and which the guard
-    # above it has been silently carrying since. ``rename_column`` reads the real
-    # index set, so neither table depends on a comment staying accurate; it returns
-    # False when there is nothing to rename, which is every already-migrated vault.
-    rename_column(conn, table="node", old="kind", new="type")
-    rename_column(conn, table="node", old="entity_type", new="type")
-    # v3 → v4 renamed the edge's `edge_kind` → `edge_type` the same way; superseded by
-    # v15 below, which rebuilds the edge table.
-    # v7 → v8 (reify-statements D3): add the nullable derived_from column — the
-    # owner URI a derived (fileless statement) node was projected from; NULL for
-    # file-backed nodes. Guarded ADD COLUMN mirrors the content_hash/projection_status
-    # precedent; rebuildable, so no re-scan. Done AFTER the node column RENAMEs above:
-    # DuckDB refuses to rename a column while any index exists on the table, so the
-    # derived_from index must be created only once those renames are complete.
-    if "derived_from" not in cols:
-        conn.execute("ALTER TABLE node ADD COLUMN derived_from TEXT")
-    conn.execute("CREATE INDEX IF NOT EXISTS node_by_derived_from ON node(derived_from)")
-    # NB: deliberately NO secondary index on node(id)/node(title). Investigated
-    # 2026-07-11 as a fix for reindex CPU: DuckDB's optimizer seq-scans a
-    # few-thousand-row table regardless (it won't use them at this scale), AND an
-    # ART index on node(title) — which for reified statement nodes holds the full
-    # statement text — trips the "Failed to delete all rows from index" fatal under
-    # the upsert DELETE+INSERT churn. The real fix for the O(n^2) reindex was making
-    # per-write / boot / reconcile all use index_vault(changed_only=True); indexing
-    # was both useless and unsafe here.
-    # v8 → v9 (generic-node-properties): the node_prop table is created by _SCHEMA_SQL
-    # (IF NOT EXISTS). It is rebuildable from files, so an existing index gains the
-    # empty table and repopulates on the next reindex — no in-place data migration,
-    # mirroring node_key's introduction. Only the version bump records it.
-    # v9 → v10, v11 → v12: `authored` was added to edge and `wikilink` edge types were
-    # renamed `mention`, both in place. Superseded by v15, which rebuilds the table.
-    # v12 → v13 (a2kay-641.7): the frontmatter's own ``id:`` and ``type:`` spellings,
-    # stored beside the resolved ones. `validate_vault` used to recover them by re-reading
-    # every indexed node file — a second parse of what extraction already had and threw
-    # away, O(vault) disk reads per call.
-    #
-    # Unlike every guarded ADD COLUMN above, this one BACKFILLS, by clearing content_hash
-    # so the next index pass treats every node as changed. The others could leave NULL
-    # because NULL was a real value there (not projecting, not derived). Here NULL means
-    # "the file declared no id", so leaving it would make "not yet re-indexed" and "no
-    # declared id" the same value — and `validate_vault` would quietly report zero
-    # mismatches on an upgraded vault instead of failing. One boot pays a full re-derive.
-    if "declared_id" not in cols:
-        conn.execute("ALTER TABLE node ADD COLUMN declared_id TEXT")
-        conn.execute("ALTER TABLE node ADD COLUMN declared_type TEXT")
-        conn.execute("UPDATE node SET content_hash = NULL")
-
-    # v14 → v15 (edge-lifecycle): one row per reference as written, keyed by
-    # (source, edge_type, key), with `origin` fixed at creation and `target_uri` the only
-    # thing binding changes. The old table's identity had NULLs in its UNIQUE key and
-    # dropped the text on binding, so its rows cannot be converted — and they need not
-    # be: every edge is derived. The table is DROPPED and recreated rather than altered
-    # (DuckDB refuses ALTER on a table with secondary indexes, and v12 showed its ART
-    # index will not take a mass UPDATE), and clearing content_hash makes the next index
-    # pass re-derive every entity, which refills it and rebuilds `node_key` with every
-    # key a node answers to.
-    edge_cols = {r[1] for r in conn.execute("PRAGMA table_info('edge')").fetchall()}
-    if "key" not in edge_cols:
-        conn.execute("DROP TABLE edge")
-        conn.execute(_EDGE_DDL)
-        conn.execute("UPDATE node SET content_hash = NULL")
-
-    # v16 → v17 (a2kay-dhl.4): evidence matching is a kernel-pack job whose proposals
-    # are asks in the vault, so the proposal table goes. Its pending rows are dropped:
-    # the job re-asks them on its first sweep.
-    conn.execute("DROP TABLE IF EXISTS evidence_proposal")
-
-    # v17 → v18 (02-time-and-order): typed props and the node's domain time. ``node_prop``
-    # is DROPPED and recreated rather than altered — DuckDB refuses ALTER on a table with a
-    # secondary index, and every row is derived anyway. The node columns are guarded ADDs.
-    # Both need a re-derive to fill, so content_hash is cleared, as v13 and v15 did: NULL
-    # here would make "not yet re-indexed" and "no domain time" the same value.
-    prop_cols = {r[1] for r in conn.execute("PRAGMA table_info('node_prop')").fetchall()}
-    if "t_lo" not in prop_cols:
-        conn.execute("DROP TABLE node_prop")
-        conn.execute(_SCHEMA_SQL)
-        conn.execute("UPDATE node SET content_hash = NULL")
-    for column, sql_type in _V18_NODE_COLUMNS:
-        if column not in cols:
-            conn.execute(f"ALTER TABLE node ADD COLUMN {column} {sql_type}")
-            conn.execute("UPDATE node SET content_hash = NULL")
-    conn.execute(_NODE_PROP_INDEXES)
-
-    row = conn.execute("SELECT schema_version FROM schema_meta").fetchone()
-    # v13 → v14 (ADR 0038): edges are named after the field that declares them
-    # (`has_statement` → `statements`, `about` → `link`, `supported_by` → `evidence`) and
-    # the graph no longer stores a `basis`. Nothing here can rename those rows correctly
-    # — the new names come from each vault's ontology — so clear content_hash and let
-    # the next index pass re-derive every entity, as v13 did. Re-deriving an owner
-    # sweeps its old item nodes, with their `basis`, and all its old edges.
-    if row is not None and int(row[0]) < 14:
-        conn.execute("UPDATE node SET content_hash = NULL")
-    if row is None:
+    names = cast(
+        "list[tuple[str]]", conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").fetchall()
+    )
+    tables = sorted(name for (name,) in names)
+    row = None
+    if "schema_meta" in tables:
+        row = cast("tuple[int] | None", conn.execute("SELECT schema_version FROM schema_meta").fetchone())
+    if row is not None and row[0] == SCHEMA_VERSION:
+        return
+    with transaction(conn):
+        for table in tables:
+            conn.execute(f'DROP TABLE "{table}"')
+        for statement in _statements(_SCHEMA_SQL):
+            conn.execute(statement)
         conn.execute("INSERT INTO schema_meta (schema_version) VALUES (?)", [SCHEMA_VERSION])
-    elif int(row[0]) < SCHEMA_VERSION:
-        conn.execute("UPDATE schema_meta SET schema_version = ?", [SCHEMA_VERSION])
 
 
-__all__ = ["SCHEMA_VERSION", "migrate"]
+__all__ = ["NODE_FIELD_COLUMNS", "SCHEMA_VERSION", "migrate"]

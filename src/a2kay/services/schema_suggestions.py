@@ -9,10 +9,10 @@ tests, instead of on the wire (architecture review candidate 4).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
-    import duckdb
+    import sqlite3
 
 
 @dataclass(frozen=True)
@@ -35,7 +35,7 @@ class MentionCluster:
 class SchemaSuggestions:
     """Read-only queries that point at schema the vault is missing."""
 
-    def __init__(self, conn: duckdb.DuckDBPyConnection) -> None:
+    def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
 
     def mention_clusters(self, min_sources: int = 5) -> list[MentionCluster]:
@@ -90,6 +90,7 @@ class SchemaSuggestions:
             """,
             [min_sources],
         ).fetchall()
+        rows = cast("list[tuple[Any, ...]]", rows)
         return [
             MentionCluster(
                 source_type=r[0],
