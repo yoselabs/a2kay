@@ -1,0 +1,8639 @@
+{
+  "meta": {
+    "warm": true,
+    "git_sha": "c7cdc64",
+    "model": "BAAI/bge-small-en-v1.5",
+    "entities": 378,
+    "anchors": 98,
+    "filler": 280,
+    "chunks": 773,
+    "setup_s": 35.1,
+    "runtime_s": 41.43
+  },
+  "overall": {
+    "n": 108,
+    "ndcg10": 0.5776416757481974,
+    "recall20": 0.6277777777777778,
+    "mrr": 0.6322025106338832,
+    "p50_ms": 15.931291040033102,
+    "p95_ms": 19.096583127975464
+  },
+  "by_category": {
+    "exact_id": {
+      "n": 10,
+      "ndcg10": 0.8738352965969225,
+      "recall20": 0.925,
+      "mrr": 1.0,
+      "p50_ms": 2.21195793710649,
+      "p95_ms": 13.035333016887307
+    },
+    "exact_phrase": {
+      "n": 10,
+      "ndcg10": 0.8756267900982764,
+      "recall20": 0.7666666666666667,
+      "mrr": 1.0,
+      "p50_ms": 2.0855001639574766,
+      "p95_ms": 3.1414590775966644
+    },
+    "keyword": {
+      "n": 12,
+      "ndcg10": 0.8097193648093711,
+      "recall20": 0.8055555555555555,
+      "mrr": 0.9333333333333332,
+      "p50_ms": 12.356249848380685,
+      "p95_ms": 12.89191609248519
+    },
+    "paraphrase": {
+      "n": 14,
+      "ndcg10": 0.5432419971715086,
+      "recall20": 0.7428571428571429,
+      "mrr": 0.5943877551020408,
+      "p50_ms": 17.21429219469428,
+      "p95_ms": 29.110792092978954
+    },
+    "crosslingual": {
+      "n": 19,
+      "ndcg10": 0.13352002033889748,
+      "recall20": 0.12280701754385966,
+      "mrr": 0.2210526315789474,
+      "p50_ms": 16.17054082453251,
+      "p95_ms": 19.427707884460688
+    },
+    "name_script": {
+      "n": 6,
+      "ndcg10": 0.8224277305959414,
+      "recall20": 0.75,
+      "mrr": 1.0,
+      "p50_ms": 12.952332850545645,
+      "p95_ms": 15.836749924346805
+    },
+    "fuzzy_decision": {
+      "n": 11,
+      "ndcg10": 0.6340393986771257,
+      "recall20": 0.8181818181818182,
+      "mrr": 0.5681818181818182,
+      "p50_ms": 17.104499973356724,
+      "p95_ms": 18.043499905616045
+    },
+    "multihop": {
+      "n": 8,
+      "ndcg10": 0.23157269682917986,
+      "recall20": 0.33125,
+      "mrr": 0.24544817927170867,
+      "p50_ms": 16.326041892170906,
+      "p95_ms": 18.728333059698343
+    },
+    "recency": {
+      "n": 8,
+      "ndcg10": 0.2773350983155677,
+      "recall20": 0.3541666666666667,
+      "mrr": 0.15,
+      "p50_ms": 16.62954082712531,
+      "p95_ms": 19.096583127975464
+    },
+    "decoy": {
+      "n": 10,
+      "ndcg10": 0.9051517259118687,
+      "recall20": 0.95,
+      "mrr": 0.9142857142857143,
+      "p50_ms": 13.223999878391623,
+      "p95_ms": 16.628250014036894
+    }
+  },
+  "results": [
+    {
+      "id": "e01",
+      "category": "exact_id",
+      "lang": "en",
+      "text": "INC-0814",
+      "rows": [
+        {
+          "ref": "research/5",
+          "match": "name",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 0.8176035833928884,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 2.6104168500751257,
+      "missing": []
+    },
+    {
+      "id": "e02",
+      "category": "exact_id",
+      "lang": "en",
+      "text": "SEC-112",
+      "rows": [
+        {
+          "ref": "project/4",
+          "match": "name",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 0.8176035833928884,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 2.6383749209344387,
+      "missing": []
+    },
+    {
+      "id": "e03",
+      "category": "exact_id",
+      "lang": "en",
+      "text": "R-204",
+      "rows": [
+        {
+          "ref": "research/1",
+          "match": "name",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 0.8609101556836468,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 2.1195418667048216,
+      "missing": []
+    },
+    {
+      "id": "e04",
+      "category": "exact_id",
+      "lang": "en",
+      "text": "project/7",
+      "rows": [
+        {
+          "ref": "project/7",
+          "match": "name",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 1.0,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 2.1615419536828995,
+      "missing": []
+    },
+    {
+      "id": "e05",
+      "category": "exact_id",
+      "lang": "en",
+      "text": "call-2026-08-27-ledger-tax-ivo",
+      "rows": [
+        {
+          "ref": "call/call-2026-08-27-ledger-tax-ivo",
+          "match": "name",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 1.0,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 1.9466672092676163,
+      "missing": []
+    },
+    {
+      "id": "e06",
+      "category": "exact_id",
+      "lang": "en",
+      "text": "2026-08-14",
+      "rows": [
+        {
+          "ref": "research/5",
+          "match": "text",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 0.8609101556836468,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 2.6540830731391907,
+      "missing": []
+    },
+    {
+      "id": "e07",
+      "category": "exact_id",
+      "lang": "en",
+      "text": "Ledger",
+      "rows": [
+        {
+          "ref": "project/2",
+          "match": "name",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 0.7822575827866781,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 13.035333016887307,
+      "missing": []
+    },
+    {
+      "id": "e08",
+      "category": "exact_id",
+      "lang": "en",
+      "text": "decision/22",
+      "rows": [
+        {
+          "ref": "decision/22",
+          "match": "name",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 1.0,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 2.21195793710649,
+      "missing": []
+    },
+    {
+      "id": "e09",
+      "category": "exact_id",
+      "lang": "en",
+      "text": "2026-09-22",
+      "rows": [
+        {
+          "ref": "journal/2026-09-22",
+          "match": "name",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 1.0,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 1.78920803591609,
+      "missing": []
+    },
+    {
+      "id": "e10",
+      "category": "exact_id",
+      "lang": "en",
+      "text": "Churn drivers",
+      "rows": [
+        {
+          "ref": "research/3",
+          "match": "name",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 0.5990679050294765,
+      "recall20": 0.25,
+      "mrr": 1.0,
+      "latency_ms": 12.055249884724617,
+      "missing": [
+        "claim/9",
+        "claim/10",
+        "call/call-2026-09-09-churn-tessa"
+      ]
+    },
+    {
+      "id": "p01",
+      "category": "exact_phrase",
+      "lang": "en",
+      "text": "\"two months free\"",
+      "rows": [
+        {
+          "ref": "decision/14",
+          "match": "text",
+          "grade": 3
+        },
+        {
+          "ref": "call/call-2026-08-10-pricing-robin",
+          "match": "text",
+          "grade": 2
+        },
+        {
+          "ref": "claim/6",
+          "match": "text",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 0.9594535145926796,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 2.1927920170128345,
+      "missing": []
+    },
+    {
+      "id": "p02",
+      "category": "exact_phrase",
+      "lang": "en",
+      "text": "\"last-write-wins\"",
+      "rows": [
+        {
+          "ref": "decision/1",
+          "match": "text",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 1.0,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 1.9047921523451805,
+      "missing": []
+    },
+    {
+      "id": "p03",
+      "category": "exact_phrase",
+      "lang": "en",
+      "text": "\"pool-size-zero\"",
+      "rows": [
+        {
+          "ref": "decision/25",
+          "match": "text",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 0.6735439182299785,
+      "recall20": 0.3333333333333333,
+      "mrr": 1.0,
+      "latency_ms": 1.8399578984826803,
+      "missing": [
+        "claim/11",
+        "research/5"
+      ]
+    },
+    {
+      "id": "p04",
+      "category": "exact_phrase",
+      "lang": "ru",
+      "text": "\"банковскому правилу\"",
+      "rows": [
+        {
+          "ref": "decision/4",
+          "match": "text",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 1.0,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 1.8659159541130066,
+      "missing": []
+    },
+    {
+      "id": "p05",
+      "category": "exact_phrase",
+      "lang": "ru",
+      "text": "\"день без ноутбуков\"",
+      "rows": [
+        {
+          "ref": "project/8",
+          "match": "text",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 1.0,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 3.1414590775966644,
+      "missing": []
+    },
+    {
+      "id": "p06",
+      "category": "exact_phrase",
+      "lang": "en",
+      "text": "\"jittered exponential backoff\"",
+      "rows": [
+        {
+          "ref": "decision/3",
+          "match": "text",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 0.7871546029909718,
+      "recall20": 0.5,
+      "mrr": 1.0,
+      "latency_ms": 2.1635829471051693,
+      "missing": [
+        "journal/2026-07-10"
+      ]
+    },
+    {
+      "id": "p07",
+      "category": "exact_phrase",
+      "lang": "en",
+      "text": "\"Your notes know more than your search does\"",
+      "rows": [
+        {
+          "ref": "capture/2",
+          "match": "text",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 0.9173194127129571,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 2.1479169372469187,
+      "missing": []
+    },
+    {
+      "id": "p08",
+      "category": "exact_phrase",
+      "lang": "en",
+      "text": "\"airplane mode\"",
+      "rows": [
+        {
+          "ref": "call/call-2026-09-17-harbor-demo-prep",
+          "match": "text",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 0.7452525342261976,
+      "recall20": 0.5,
+      "mrr": 1.0,
+      "latency_ms": 1.8932078965008259,
+      "missing": [
+        "journal/2026-09-18"
+      ]
+    },
+    {
+      "id": "p09",
+      "category": "exact_phrase",
+      "lang": "en",
+      "text": "\"river tunnel\"",
+      "rows": [
+        {
+          "ref": "journal/2026-08-05",
+          "match": "text",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 1.0,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 2.760334173217416,
+      "missing": []
+    },
+    {
+      "id": "p10",
+      "category": "exact_phrase",
+      "lang": "en",
+      "text": "\"400 days\"",
+      "rows": [
+        {
+          "ref": "decision/9",
+          "match": "text",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 0.6735439182299785,
+      "recall20": 0.3333333333333333,
+      "mrr": 1.0,
+      "latency_ms": 2.0855001639574766,
+      "missing": [
+        "capture/6",
+        "journal/2026-06-20"
+      ]
+    },
+    {
+      "id": "k01",
+      "category": "keyword",
+      "lang": "en",
+      "text": "tombstone sweep",
+      "rows": [
+        {
+          "ref": "call/call-2026-09-17-harbor-demo-prep",
+          "match": "text",
+          "grade": 3
+        },
+        {
+          "ref": "decision/1",
+          "match": "text",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 0.8838695436828513,
+      "recall20": 0.6666666666666666,
+      "mrr": 1.0,
+      "latency_ms": 12.89191609248519,
+      "missing": [
+        "journal/2026-09-18"
+      ]
+    },
+    {
+      "id": "k02",
+      "category": "keyword",
+      "lang": "en",
+      "text": "SAML",
+      "rows": [
+        {
+          "ref": "decision/10",
+          "match": "text",
+          "grade": 3
+        },
+        {
+          "ref": "call/call-2026-07-20-sso-oren",
+          "match": "text",
+          "grade": 3
+        },
+        {
+          "ref": "decision/19",
+          "match": "text",
+          "grade": 1
+        }
+      ],
+      "ndcg10": 0.892810613176776,
+      "recall20": 0.6666666666666666,
+      "mrr": 1.0,
+      "latency_ms": 11.710833059623837,
+      "missing": [
+        "project/4"
+      ]
+    },
+    {
+      "id": "k03",
+      "category": "keyword",
+      "lang": "en",
+      "text": "idempotency",
+      "rows": [
+        {
+          "ref": "call/call-2026-09-04-interview-kai",
+          "match": "text",
+          "grade": 2
+        },
+        {
+          "ref": "journal/2026-08-05",
+          "match": "text",
+          "grade": 2
+        }
+      ],
+      "ndcg10": 1.0,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 12.67204200848937,
+      "missing": []
+    },
+    {
+      "id": "k04",
+      "category": "keyword",
+      "lang": "en",
+      "text": "connection pool",
+      "rows": [
+        {
+          "ref": "research/5",
+          "match": "text",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 0.6735439182299785,
+      "recall20": 0.3333333333333333,
+      "mrr": 1.0,
+      "latency_ms": 12.40162504836917,
+      "missing": [
+        "claim/11",
+        "decision/25"
+      ]
+    },
+    {
+      "id": "k05",
+      "category": "keyword",
+      "lang": "en",
+      "text": "exit interviews",
+      "rows": [
+        {
+          "ref": "call/call-2026-09-09-churn-tessa",
+          "match": "text",
+          "grade": 3
+        },
+        {
+          "ref": "claim/10",
+          "match": "text",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 0.855349530090474,
+      "recall20": 0.6666666666666666,
+      "mrr": 1.0,
+      "latency_ms": 12.300000060349703,
+      "missing": [
+        "claim/9"
+      ]
+    },
+    {
+      "id": "k06",
+      "category": "keyword",
+      "lang": "en",
+      "text": "Coinwell API",
+      "rows": [
+        {
+          "ref": "company/6",
+          "match": "text",
+          "grade": 2
+        },
+        {
+          "ref": "project/2",
+          "match": "text",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 0.7549787836402747,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 12.356249848380685,
+      "missing": []
+    },
+    {
+      "id": "k07",
+      "category": "keyword",
+      "lang": "en",
+      "text": "daily partitions",
+      "rows": [
+        {
+          "ref": "decision/9",
+          "match": "text",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 1.0,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 12.163624865934253,
+      "missing": []
+    },
+    {
+      "id": "k08",
+      "category": "keyword",
+      "lang": "en",
+      "text": "rollback",
+      "rows": [
+        {
+          "ref": "call/call-2026-08-15-outage-review",
+          "match": "text",
+          "grade": 2
+        },
+        {
+          "ref": "research/5",
+          "match": "text",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 0.7895959410076381,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 12.155500007793307,
+      "missing": []
+    },
+    {
+      "id": "k09",
+      "category": "keyword",
+      "lang": "en",
+      "text": "Postgres",
+      "rows": [
+        {
+          "ref": "call/call-2026-09-11-interview-petr",
+          "match": "text",
+          "grade": 2
+        },
+        {
+          "ref": "research/4",
+          "match": "text",
+          "grade": 2
+        },
+        {
+          "ref": "person/10",
+          "match": "text",
+          "grade": 2
+        },
+        {
+          "ref": "project/3",
+          "match": "text",
+          "grade": 2
+        },
+        {
+          "ref": "decision/24",
+          "match": "text",
+          "grade": 2
+        }
+      ],
+      "ndcg10": 0.892210845475489,
+      "recall20": 0.8333333333333334,
+      "mrr": 1.0,
+      "latency_ms": 12.37670797854662,
+      "missing": [
+        "call/call-2026-09-04-interview-kai"
+      ]
+    },
+    {
+      "id": "k10",
+      "category": "keyword",
+      "lang": "ru",
+      "text": "базилик",
+      "rows": [
+        {
+          "ref": "journal/2026-07-18",
+          "match": "text",
+          "grade": 3
+        },
+        {
+          "ref": "project/5",
+          "match": "text",
+          "grade": 3
+        },
+        {
+          "ref": "journal/2026-05-10",
+          "match": "text",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 1.0,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 12.210375163704157,
+      "missing": []
+    },
+    {
+      "id": "k11",
+      "category": "keyword",
+      "lang": "ru",
+      "text": "капельный полив",
+      "rows": [
+        {
+          "ref": "decision/12",
+          "match": "name",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 0.5874203951744313,
+      "recall20": 0.5,
+      "mrr": 1.0,
+      "latency_ms": 12.367874849587679,
+      "missing": [
+        "project/5"
+      ]
+    },
+    {
+      "id": "k12",
+      "category": "keyword",
+      "lang": "en",
+      "text": "slides",
+      "rows": [
+        {
+          "ref": "decision/47",
+          "match": "text",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-03-07",
+          "match": "text",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-23",
+          "match": "text",
+          "grade": 0
+        },
+        {
+          "ref": "decision/46",
+          "match": "text",
+          "grade": 0
+        },
+        {
+          "ref": "project/6",
+          "match": "text",
+          "grade": 3
+        },
+        {
+          "ref": "capture/30",
+          "match": "text",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-26",
+          "match": "text",
+          "grade": 0
+        },
+        {
+          "ref": "capture/32",
+          "match": "text",
+          "grade": 0
+        },
+        {
+          "ref": "capture/31",
+          "match": "text",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-03",
+          "match": "text",
+          "grade": 0
+        },
+        {
+          "ref": "claim/30",
+          "match": "text",
+          "grade": 0
+        },
+        {
+          "ref": "decision/50",
+          "match": "text",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-08",
+          "match": "text",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.38685280723454163,
+      "recall20": 1.0,
+      "mrr": 0.2,
+      "latency_ms": 12.512207962572575,
+      "missing": []
+    },
+    {
+      "id": "x01",
+      "category": "paraphrase",
+      "lang": "en",
+      "text": "phones changing the same job ticket with no reception, how do the changes combine",
+      "rows": [
+        {
+          "ref": "claim/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-17-harbor-demo-prep",
+          "match": "related",
+          "grade": 2
+        },
+        {
+          "ref": "call/call-2026-09-04-interview-kai",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/25",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/1",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/14",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-06-11-harbor-kickoff",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.4258585090471857,
+      "recall20": 1.0,
+      "mrr": 0.5,
+      "latency_ms": 19.10308306105435,
+      "missing": []
+    },
+    {
+      "id": "x02",
+      "category": "paraphrase",
+      "lang": "en",
+      "text": "how long do we hold product listings in front of the backend before asking it again",
+      "rows": [
+        {
+          "ref": "research/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/1",
+          "match": "related",
+          "grade": 2
+        },
+        {
+          "ref": "person/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/16",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/54",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/30",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/8",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/14",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-03-22-0800-3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/27",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-17-1000-2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-09-0900-4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/55",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/52",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/11",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.1821252421493118,
+      "recall20": 0.3333333333333333,
+      "mrr": 0.5,
+      "latency_ms": 23.201582953333855,
+      "missing": [
+        "decision/22",
+        "claim/7"
+      ]
+    },
+    {
+      "id": "x03",
+      "category": "paraphrase",
+      "lang": "en",
+      "text": "keeping the backend alive when many workers come back into coverage together",
+      "rows": [
+        {
+          "ref": "research/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "person/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/3",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "person/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-09-churn-tessa",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/49",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-03-07",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/48",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-03-1000-19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/32",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-26",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/31",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-23",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/30",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.3881345103028465,
+      "recall20": 0.5,
+      "mrr": 0.25,
+      "latency_ms": 29.110792092978954,
+      "missing": [
+        "journal/2026-07-10"
+      ]
+    },
+    {
+      "id": "x04",
+      "category": "paraphrase",
+      "lang": "en",
+      "text": "guide for people joining the company",
+      "rows": [
+        {
+          "ref": "person/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/18",
+          "match": "related",
+          "grade": 2
+        },
+        {
+          "ref": "person/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/8",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/9",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "project/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-17-harbor-demo-prep",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-06-11-harbor-kickoff",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-12",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.4498025437342832,
+      "recall20": 1.0,
+      "mrr": 0.5,
+      "latency_ms": 16.521000070497394,
+      "missing": []
+    },
+    {
+      "id": "x05",
+      "category": "paraphrase",
+      "lang": "en",
+      "text": "a colleague assigned to help newcomers during their initial weeks",
+      "rows": [
+        {
+          "ref": "project/9",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "decision/18",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "claim/12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/8",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/28",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-06-11-harbor-kickoff",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/14",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/20",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/30",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/26",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/4",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.7098097413968655,
+      "recall20": 1.0,
+      "mrr": 0.5,
+      "latency_ms": 17.21429219469428,
+      "missing": []
+    },
+    {
+      "id": "x06",
+      "category": "paraphrase",
+      "lang": "en",
+      "text": "why could customers not pay for most of an hour in mid-August",
+      "rows": [
+        {
+          "ref": "decision/14",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-04-22-1200-11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-04-23-1600-9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/38",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/18",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-05",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/40",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-06-01",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/37",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.0,
+      "recall20": 0.0,
+      "mrr": 0.0,
+      "latency_ms": 20.024500088766217,
+      "missing": [
+        "research/5",
+        "call/call-2026-08-15-outage-review"
+      ]
+    },
+    {
+      "id": "x07",
+      "category": "paraphrase",
+      "lang": "en",
+      "text": "roll settings out gradually by geography",
+      "rows": [
+        {
+          "ref": "decision/48",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/47",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/30",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-04-28-1700-20",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-05-12-1400-18",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-03-07",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/29",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/31",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-04-16",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-23",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-03-1000-19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/49",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/25",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "decision/46",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/3",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.0,
+      "recall20": 1.0,
+      "mrr": 0.07142857142857142,
+      "latency_ms": 16.55929093249142,
+      "missing": []
+    },
+    {
+      "id": "x08",
+      "category": "paraphrase",
+      "lang": "en",
+      "text": "what is the reward for committing up front for twelve months",
+      "rows": [
+        {
+          "ref": "decision/14",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "claim/6",
+          "match": "related",
+          "grade": 2
+        },
+        {
+          "ref": "call/call-2026-08-10-pricing-robin",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "decision/52",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/18",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-03-03",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/16",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/37",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/34",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/54",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/55",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-04-05",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/33",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/36",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-15-1000-23",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-06-28-1700-16",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 1.0,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 18.354292027652264,
+      "missing": []
+    },
+    {
+      "id": "x09",
+      "category": "paraphrase",
+      "lang": "en",
+      "text": "faster reports for the analytics customer",
+      "rows": [
+        {
+          "ref": "decision/8",
+          "match": "related",
+          "grade": 2
+        },
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "company/3",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "person/4",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "journal/2026-08-21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/14",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/23",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/3",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.7445983572400368,
+      "recall20": 0.6666666666666666,
+      "mrr": 1.0,
+      "latency_ms": 16.80641691200435,
+      "missing": [
+        "claim/3"
+      ]
+    },
+    {
+      "id": "x10",
+      "category": "paraphrase",
+      "lang": "en",
+      "text": "people forgetting their login secrets",
+      "rows": [
+        {
+          "ref": "decision/19",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "claim/4",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "decision/11",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "call/call-2026-07-20-sso-oren",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/18",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/8",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-05",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-09-churn-tessa",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-15-outage-review",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.7276545800191442,
+      "recall20": 1.0,
+      "mrr": 0.5,
+      "latency_ms": 15.96429105848074,
+      "missing": []
+    },
+    {
+      "id": "x11",
+      "category": "paraphrase",
+      "lang": "en",
+      "text": "storage engine that reads only the needed fields of a table",
+      "rows": [
+        {
+          "ref": "decision/8",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "decision/9",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "claim/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/49",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/26",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/23",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/31",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-11-interview-petr",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.938506417451168,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 18.817916978150606,
+      "missing": []
+    },
+    {
+      "id": "x12",
+      "category": "paraphrase",
+      "lang": "en",
+      "text": "do we need a standalone service for nearest-neighbour lookup",
+      "rows": [
+        {
+          "ref": "research/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/2",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "project/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/23",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "call/call-2026-08-15-outage-review",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/8",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-20-sso-oren",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-10-pricing-robin",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-23",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/8",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "journal/2026-08-21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/30",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.6236091991060886,
+      "recall20": 1.0,
+      "mrr": 0.5,
+      "latency_ms": 17.085833940654993,
+      "missing": []
+    },
+    {
+      "id": "x13",
+      "category": "paraphrase",
+      "lang": "en",
+      "text": "replacing the morning video call with text updates",
+      "rows": [
+        {
+          "ref": "claim/12",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "call/call-2026-09-09-0900-4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/14",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-30",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-06-11-harbor-kickoff",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-03-22-0800-3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-04-25-1500-24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-15-1000-23",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-03-03",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/35",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-16",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-17-1000-2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-09-churn-tessa",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-27-ledger-tax-ivo",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/55",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.7871546029909718,
+      "recall20": 0.5,
+      "mrr": 1.0,
+      "latency_ms": 17.06908317282796,
+      "missing": [
+        "journal/2026-09-29"
+      ]
+    },
+    {
+      "id": "x14",
+      "category": "paraphrase",
+      "lang": "en",
+      "text": "who should we bring on for the server-side role",
+      "rows": [
+        {
+          "ref": "decision/24",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "research/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/23",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/4",
+          "match": "related",
+          "grade": 2
+        },
+        {
+          "ref": "person/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-03-19-1700-1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-03-10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-04-23",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/27",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/7",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.628134256963218,
+      "recall20": 0.4,
+      "mrr": 1.0,
+      "latency_ms": 17.249417025595903,
+      "missing": [
+        "call/call-2026-09-04-interview-kai",
+        "call/call-2026-09-11-interview-petr",
+        "journal/2026-09-12"
+      ]
+    },
+    {
+      "id": "c01",
+      "category": "crosslingual",
+      "lang": "en",
+      "text": "billing migration",
+      "rows": [
+        {
+          "ref": "decision/14",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/6",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "research/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-10-pricing-robin",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-27-ledger-tax-ivo",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-03-03",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/35",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-04-25-1500-24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-15-1000-23",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/7",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.0489700682528835,
+      "recall20": 0.0,
+      "mrr": 0.0,
+      "latency_ms": 14.974083052948117,
+      "missing": [
+        "project/2",
+        "decision/5"
+      ]
+    },
+    {
+      "id": "c02",
+      "category": "crosslingual",
+      "lang": "en",
+      "text": "how are invoice amounts rounded",
+      "rows": [
+        {
+          "ref": "company/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-27-ledger-tax-ivo",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "person/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-04-interview-kai",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-06-28-1700-16",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/14",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/42",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-03-1000-19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-03-19-1700-14",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/8",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-07",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-05-12-1400-18",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/25",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-22",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.08268058728704288,
+      "recall20": 0.0,
+      "mrr": 0.0,
+      "latency_ms": 16.786749940365553,
+      "missing": [
+        "decision/4"
+      ]
+    },
+    {
+      "id": "c03",
+      "category": "crosslingual",
+      "lang": "en",
+      "text": "VAT calculated on the invoice total",
+      "rows": [
+        {
+          "ref": "call/call-2026-08-27-ledger-tax-ivo",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "person/7",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "company/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/14",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/20",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-04-23-1600-9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/37",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/18",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-06",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/40",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-10-pricing-robin",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-21",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.6180299280149257,
+      "recall20": 0.5,
+      "mrr": 1.0,
+      "latency_ms": 16.279082978144288,
+      "missing": [
+        "decision/7"
+      ]
+    },
+    {
+      "id": "c04",
+      "category": "crosslingual",
+      "lang": "en",
+      "text": "when do we switch over to the new billing system",
+      "rows": [
+        {
+          "ref": "decision/14",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-04-interview-kai",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/52",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-06-28",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/42",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/45",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/16",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-05-16",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-03-25-1500-22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/36",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/35",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-03-06-1700-21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-06-28-1700-16",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.0,
+      "recall20": 0.0,
+      "mrr": 0.0,
+      "latency_ms": 17.63529097661376,
+      "missing": [
+        "decision/5"
+      ]
+    },
+    {
+      "id": "c05",
+      "category": "crosslingual",
+      "lang": "en",
+      "text": "team offsite dates",
+      "rows": [
+        {
+          "ref": "project/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/25",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/43",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/26",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/42",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/26",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/23",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-03-11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-07",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-06-11-harbor-kickoff",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/27",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.0,
+      "recall20": 0.0,
+      "mrr": 0.0,
+      "latency_ms": 14.815707923844457,
+      "missing": [
+        "decision/16",
+        "project/8"
+      ]
+    },
+    {
+      "id": "c06",
+      "category": "crosslingual",
+      "lang": "en",
+      "text": "where is the offsite venue",
+      "rows": [
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/25",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-06-22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-24-1000-6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-05-01",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/31",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/35",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/45",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/43",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/26",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/27",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/42",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-03-11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/26",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/23",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-07",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.0,
+      "recall20": 0.0,
+      "mrr": 0.0,
+      "latency_ms": 15.016542049124837,
+      "missing": [
+        "decision/17"
+      ]
+    },
+    {
+      "id": "c07",
+      "category": "crosslingual",
+      "lang": "en",
+      "text": "drip irrigation for the tomatoes",
+      "rows": [
+        {
+          "ref": "capture/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/40",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/38",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-04-23-1600-9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-26",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/71",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/47",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-04-22-1200-11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/37",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/23",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/20",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/18",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-26-1300-40",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.0,
+      "recall20": 0.0,
+      "mrr": 0.0,
+      "latency_ms": 15.931291040033102,
+      "missing": [
+        "decision/12",
+        "project/5"
+      ]
+    },
+    {
+      "id": "c08",
+      "category": "crosslingual",
+      "lang": "en",
+      "text": "first tomato harvest",
+      "rows": [
+        {
+          "ref": "call/call-2026-04-23-1600-9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/36",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-23-1100-10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-05-27",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-06-12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-04-22-1200-11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/37",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/20",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/18",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/40",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/8",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-06-01",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/38",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/23",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.0,
+      "recall20": 0.0,
+      "mrr": 0.0,
+      "latency_ms": 15.01650013960898,
+      "missing": [
+        "journal/2026-07-18"
+      ]
+    },
+    {
+      "id": "c09",
+      "category": "crosslingual",
+      "lang": "en",
+      "text": "high contrast theme for bright sunlight",
+      "rows": [
+        {
+          "ref": "project/10",
+          "match": "related",
+          "grade": 2
+        },
+        {
+          "ref": "company/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/20",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/20",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-04-23-1600-9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/37",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/18",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/32",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-05-16-0900-27",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/41",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-03-27-1000-25",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-06-20-1800-26",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/56",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-06-08",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/37",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/40",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/15",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.3373519727104165,
+      "recall20": 0.5,
+      "mrr": 1.0,
+      "latency_ms": 16.048958990722895,
+      "missing": [
+        "decision/21"
+      ]
+    },
+    {
+      "id": "c10",
+      "category": "crosslingual",
+      "lang": "en",
+      "text": "why do customers cancel when there is no connectivity",
+      "rows": [
+        {
+          "ref": "research/3",
+          "match": "related",
+          "grade": 2
+        },
+        {
+          "ref": "claim/1",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "research/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/14",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-15-outage-review",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-10-pricing-robin",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.33546830695106533,
+      "recall20": 0.3333333333333333,
+      "mrr": 1.0,
+      "latency_ms": 17.302499851211905,
+      "missing": [
+        "claim/9",
+        "call/call-2026-09-09-churn-tessa"
+      ]
+    },
+    {
+      "id": "c11",
+      "category": "crosslingual",
+      "lang": "ru",
+      "text": "конфликты при одновременном редактировании",
+      "rows": [
+        {
+          "ref": "journal/2026-09-12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/57",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/39",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/40",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-03-21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-04-08",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-05-07",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-04",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/20",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/46",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-11-interview-petr",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/55",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/63",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/17",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-16",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-05-05",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-04-11-0800-29",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/41",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-05-03",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.0,
+      "recall20": 0.0,
+      "mrr": 0.0,
+      "latency_ms": 18.260625191032887,
+      "missing": [
+        "decision/1"
+      ]
+    },
+    {
+      "id": "c12",
+      "category": "crosslingual",
+      "lang": "ru",
+      "text": "кэширование ответов шлюза",
+      "rows": [
+        {
+          "ref": "project/19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-26",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/71",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/20",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-03-30",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-14",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/43",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-16",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-29",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/69",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/51",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-05-12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/17",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-05-09",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/49",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-02-1700-39",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/48",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.0,
+      "recall20": 0.0,
+      "mrr": 0.0,
+      "latency_ms": 16.463124891743064,
+      "missing": [
+        "decision/22",
+        "research/1",
+        "claim/7"
+      ]
+    },
+    {
+      "id": "c13",
+      "category": "crosslingual",
+      "lang": "ru",
+      "text": "единый вход для сотрудников Contoso",
+      "rows": [
+        {
+          "ref": "company/3",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "decision/59",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/57",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/4",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "journal/2026-03-30",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/70",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/66",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/37",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/51",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/56",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/46",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/39",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-04",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/50",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-06-20-1800-26",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/38",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.39476768271066054,
+      "recall20": 0.5,
+      "mrr": 0.2,
+      "latency_ms": 19.427707884460688,
+      "missing": [
+        "decision/10"
+      ]
+    },
+    {
+      "id": "c14",
+      "category": "crosslingual",
+      "lang": "ru",
+      "text": "причина сбоя оформления заказа",
+      "rows": [
+        {
+          "ref": "claim/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/57",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/55",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/50",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-27",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-29",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/20",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-02-1700-39",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/49",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-26",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/71",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/63",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/42",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-05-03",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-04-11-0800-29",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-15-1500-32",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.0,
+      "recall20": 0.0,
+      "mrr": 0.0,
+      "latency_ms": 17.443708842620254,
+      "missing": [
+        "research/5",
+        "claim/11",
+        "call/call-2026-08-15-outage-review"
+      ]
+    },
+    {
+      "id": "c15",
+      "category": "crosslingual",
+      "lang": "ru",
+      "text": "векторная база данных",
+      "rows": [
+        {
+          "ref": "journal/2026-09-12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-11-interview-petr",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/16",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/8",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/17",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-27",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-05-10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/42",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-05-16-0900-27",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/40",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/59",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/57",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/46",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/42",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.0,
+      "recall20": 0.0,
+      "mrr": 0.0,
+      "latency_ms": 16.112291952595115,
+      "missing": [
+        "research/2",
+        "decision/23"
+      ]
+    },
+    {
+      "id": "c16",
+      "category": "crosslingual",
+      "lang": "ru",
+      "text": "письменные стендапы",
+      "rows": [
+        {
+          "ref": "journal/2026-09-29",
+          "match": "name",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 0.6131471927654584,
+      "recall20": 0.5,
+      "mrr": 1.0,
+      "latency_ms": 12.736666016280651,
+      "missing": [
+        "claim/12"
+      ]
+    },
+    {
+      "id": "c17",
+      "category": "crosslingual",
+      "lang": "en",
+      "text": "billing dry run results",
+      "rows": [
+        {
+          "ref": "decision/14",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/16",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/30",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/14",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-09-0900-4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-16",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-03-22-0800-3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-17-1000-2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-27-ledger-tax-ivo",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-15-outage-review",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/3",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.0,
+      "recall20": 0.0,
+      "mrr": 0.0,
+      "latency_ms": 16.17054082453251,
+      "missing": [
+        "journal/2026-09-22"
+      ]
+    },
+    {
+      "id": "c18",
+      "category": "crosslingual",
+      "lang": "ru",
+      "text": "интервью с кандидатом Каем",
+      "rows": [
+        {
+          "ref": "project/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-11-interview-petr",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-04-04-0900-37",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-03-21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/20",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-18",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/37",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/42",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/40",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-05-16-0900-27",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/51",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-27-ledger-tax-ivo",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/71",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-04-17",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-06-08",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.0,
+      "recall20": 0.0,
+      "mrr": 0.0,
+      "latency_ms": 17.817666055634618,
+      "missing": [
+        "call/call-2026-09-04-interview-kai",
+        "person/10",
+        "journal/2026-09-12"
+      ]
+    },
+    {
+      "id": "n01",
+      "category": "name_script",
+      "lang": "ru",
+      "text": "Робин Вейл",
+      "rows": [
+        {
+          "ref": "capture/5",
+          "match": "related",
+          "grade": 2
+        },
+        {
+          "ref": "journal/2026-09-18",
+          "match": "related",
+          "grade": 2
+        },
+        {
+          "ref": "project/18",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/56",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/55",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/50",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-04-04-0900-37",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/75",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/17",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-05-10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/51",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-05-25-1300-38",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-05-18",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/72",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/52",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/54",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/46",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.47078692139073114,
+      "recall20": 0.6666666666666666,
+      "mrr": 1.0,
+      "latency_ms": 15.269750030711293,
+      "missing": [
+        "person/2"
+      ]
+    },
+    {
+      "id": "n02",
+      "category": "name_script",
+      "lang": "en",
+      "text": "Robin Vale",
+      "rows": [
+        {
+          "ref": "person/2",
+          "match": "name",
+          "grade": 3
+        },
+        {
+          "ref": "project/7",
+          "match": "text",
+          "grade": 1
+        },
+        {
+          "ref": "project/10",
+          "match": "text",
+          "grade": 1
+        },
+        {
+          "ref": "project/1",
+          "match": "text",
+          "grade": 1
+        }
+      ],
+      "ndcg10": 0.7402055249749849,
+      "recall20": 0.3333333333333333,
+      "mrr": 1.0,
+      "latency_ms": 12.952332850545645,
+      "missing": [
+        "capture/5",
+        "journal/2026-09-18"
+      ]
+    },
+    {
+      "id": "n03",
+      "category": "name_script",
+      "lang": "ru",
+      "text": "Лев Архипов",
+      "rows": [
+        {
+          "ref": "person/3",
+          "match": "name",
+          "grade": 3
+        },
+        {
+          "ref": "capture/6",
+          "match": "text",
+          "grade": 2
+        }
+      ],
+      "ndcg10": 0.9467676761267002,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 12.944458052515984,
+      "missing": []
+    },
+    {
+      "id": "n04",
+      "category": "name_script",
+      "lang": "en",
+      "text": "Lev Arkhipov",
+      "rows": [
+        {
+          "ref": "person/3",
+          "match": "name",
+          "grade": 3
+        },
+        {
+          "ref": "project/2",
+          "match": "text",
+          "grade": 1
+        }
+      ],
+      "ndcg10": 0.7768062610832324,
+      "recall20": 0.5,
+      "mrr": 1.0,
+      "latency_ms": 12.461542151868343,
+      "missing": [
+        "capture/6"
+      ]
+    },
+    {
+      "id": "n05",
+      "category": "name_script",
+      "lang": "ru",
+      "text": "Петр Гусаков",
+      "rows": [
+        {
+          "ref": "person/11",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "call/call-2026-09-11-interview-petr",
+          "match": "related",
+          "grade": 2
+        },
+        {
+          "ref": "journal/2026-05-06",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-02-1700-39",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/49",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-26-1300-40",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/61",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-05-09",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/45",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/43",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-16-0800-31",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/62",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/43",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-03-30",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/51",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/63",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/59",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/57",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 1.0,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 15.836749924346805,
+      "missing": []
+    },
+    {
+      "id": "n06",
+      "category": "name_script",
+      "lang": "en",
+      "text": "Nadia Kestrel",
+      "rows": [
+        {
+          "ref": "person/6",
+          "match": "name",
+          "grade": 3
+        },
+        {
+          "ref": "project/10",
+          "match": "text",
+          "grade": 2
+        },
+        {
+          "ref": "project/8",
+          "match": "text",
+          "grade": 2
+        }
+      ],
+      "ndcg10": 1.0,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 13.109416933730245,
+      "missing": []
+    },
+    {
+      "id": "f01",
+      "category": "fuzzy_decision",
+      "lang": "en",
+      "text": "what did we decide about caching",
+      "rows": [
+        {
+          "ref": "research/1",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "claim/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/22",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "decision/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/36",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/39",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/18",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/23",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/38",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-04-interview-kai",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-23-1100-10",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.5897053367440438,
+      "recall20": 1.0,
+      "mrr": 0.3333333333333333,
+      "latency_ms": 18.043499905616045,
+      "missing": []
+    },
+    {
+      "id": "f02",
+      "category": "fuzzy_decision",
+      "lang": "en",
+      "text": "what did we decide about merge conflicts",
+      "rows": [
+        {
+          "ref": "decision/20",
+          "match": "related",
+          "grade": 2
+        },
+        {
+          "ref": "decision/1",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "research/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-17-harbor-demo-prep",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "decision/43",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-04-interview-kai",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/25",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/25",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/28",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/14",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/42",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/25",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.8354477690556398,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 16.771707916632295,
+      "missing": []
+    },
+    {
+      "id": "f03",
+      "category": "fuzzy_decision",
+      "lang": "en",
+      "text": "what did we decide about tax on invoices",
+      "rows": [
+        {
+          "ref": "person/7",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "call/call-2026-08-27-ledger-tax-ivo",
+          "match": "related",
+          "grade": 2
+        },
+        {
+          "ref": "company/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/14",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-06-11-harbor-kickoff",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-10-pricing-robin",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-06",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/40",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/2",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.29447745979650064,
+      "recall20": 0.5,
+      "mrr": 0.5,
+      "latency_ms": 17.104499973356724,
+      "missing": [
+        "decision/7"
+      ]
+    },
+    {
+      "id": "f04",
+      "category": "fuzzy_decision",
+      "lang": "en",
+      "text": "what did we decide about the vector store",
+      "rows": [
+        {
+          "ref": "research/2",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "decision/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/23",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "claim/8",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/8",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-04-interview-kai",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-11-interview-petr",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/37",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/10",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.6064099318909533,
+      "recall20": 1.0,
+      "mrr": 0.3333333333333333,
+      "latency_ms": 16.714415978640318,
+      "missing": []
+    },
+    {
+      "id": "f05",
+      "category": "fuzzy_decision",
+      "lang": "en",
+      "text": "what was decided about two-factor authentication",
+      "rows": [
+        {
+          "ref": "decision/11",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "decision/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/4",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "call/call-2026-09-17-harbor-demo-prep",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-04-interview-kai",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-20-sso-oren",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/49",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-26",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.9737576937588317,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 17.32075004838407,
+      "missing": []
+    },
+    {
+      "id": "f06",
+      "category": "fuzzy_decision",
+      "lang": "en",
+      "text": "decision on rolling out config after the outage",
+      "rows": [
+        {
+          "ref": "call/call-2026-08-15-outage-review",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "research/5",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "decision/25",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "claim/11",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "call/call-2026-05-12-1400-18",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-03-1000-19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/48",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/49",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-23",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/47",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-04-28-1700-20",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-04-1600-17",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/46",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.6495984642601907,
+      "recall20": 1.0,
+      "mrr": 0.3333333333333333,
+      "latency_ms": 17.446250189095736,
+      "missing": []
+    },
+    {
+      "id": "f07",
+      "category": "fuzzy_decision",
+      "lang": "en",
+      "text": "what did we decide on plans and tiers",
+      "rows": [
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "decision/15",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "journal/2026-08-21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-06-11-harbor-kickoff",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-09-0900-4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-17-harbor-demo-prep",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/43",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-04-interview-kai",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/20",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/17",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/26",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.5766666455144387,
+      "recall20": 0.5,
+      "mrr": 0.5,
+      "latency_ms": 17.65458402223885,
+      "missing": [
+        "decision/14"
+      ]
+    },
+    {
+      "id": "f08",
+      "category": "fuzzy_decision",
+      "lang": "en",
+      "text": "what was decided about the offsite",
+      "rows": [
+        {
+          "ref": "decision/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/25",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-17-harbor-demo-prep",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/43",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-05-26",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/26",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-27-ledger-tax-ivo",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-06-28",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/27",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/7",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.0,
+      "recall20": 0.0,
+      "mrr": 0.0,
+      "latency_ms": 16.02274994365871,
+      "missing": [
+        "decision/16",
+        "decision/17"
+      ]
+    },
+    {
+      "id": "f09",
+      "category": "fuzzy_decision",
+      "lang": "en",
+      "text": "did we pick a candidate",
+      "rows": [
+        {
+          "ref": "person/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/10",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "project/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/24",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "person/12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-09-churn-tessa",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/28",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-17-harbor-demo-prep",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/43",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/16",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/13",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.4483700844277832,
+      "recall20": 1.0,
+      "mrr": 0.25,
+      "latency_ms": 15.846125083044171,
+      "missing": []
+    },
+    {
+      "id": "f10",
+      "category": "fuzzy_decision",
+      "lang": "en",
+      "text": "what did we decide about the wiki login",
+      "rows": [
+        {
+          "ref": "decision/19",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "claim/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-20-sso-oren",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/28",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/14",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-23-1100-10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-05-27",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-06-12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/36",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/29",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-16",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 1.0,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 17.035083146765828,
+      "missing": []
+    },
+    {
+      "id": "f11",
+      "category": "fuzzy_decision",
+      "lang": "en",
+      "text": "how do we store data on the phone",
+      "rows": [
+        {
+          "ref": "decision/2",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "company/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-17-harbor-demo-prep",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/8",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/23",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/49",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/34",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/10",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 1.0,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 17.313250107690692,
+      "missing": []
+    },
+    {
+      "id": "m01",
+      "category": "multihop",
+      "lang": "en",
+      "text": "decisions in projects Robin owns",
+      "rows": [
+        {
+          "ref": "person/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-10-pricing-robin",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "call/call-2026-06-11-harbor-kickoff",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-17-harbor-demo-prep",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "person/8",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/36",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/20",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/15",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "person/29",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/1",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "claim/10",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.038233122446104474,
+      "recall20": 0.4,
+      "mrr": 0.058823529411764705,
+      "latency_ms": 16.80041686631739,
+      "missing": [
+        "decision/2",
+        "decision/3",
+        "decision/14"
+      ]
+    },
+    {
+      "id": "m02",
+      "category": "multihop",
+      "lang": "en",
+      "text": "claims in Lev's projects",
+      "rows": [
+        {
+          "ref": "person/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/2",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "claim/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/73",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/17",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/59",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/38",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-16",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/48",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/39",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-05-20-1500-28",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/60",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/42",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/58",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/57",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/12",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.08268058728704288,
+      "recall20": 0.0,
+      "mrr": 0.0,
+      "latency_ms": 16.27458306029439,
+      "missing": [
+        "claim/2"
+      ]
+    },
+    {
+      "id": "m03",
+      "category": "multihop",
+      "lang": "en",
+      "text": "calls with the person who owns the SSO project",
+      "rows": [
+        {
+          "ref": "call/call-2026-07-20-sso-oren",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "person/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/8",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/4",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-27-ledger-tax-ivo",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-09-churn-tessa",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/12",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.598262106472065,
+      "recall20": 0.5,
+      "mrr": 1.0,
+      "latency_ms": 17.422375036403537,
+      "missing": [
+        "call/call-2026-08-15-outage-review"
+      ]
+    },
+    {
+      "id": "m04",
+      "category": "multihop",
+      "lang": "en",
+      "text": "decisions for the Zephyr client",
+      "rows": [
+        {
+          "ref": "company/4",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "research/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "claim/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-06-11-harbor-kickoff",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "call/call-2026-08-10-pricing-robin",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/10",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "person/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-16-0800-31",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/8",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.05258896158779656,
+      "recall20": 0.0,
+      "mrr": 0.0,
+      "latency_ms": 16.930917045101523,
+      "missing": [
+        "decision/1",
+        "decision/2",
+        "decision/3",
+        "decision/14",
+        "decision/15",
+        "decision/20",
+        "decision/21"
+      ]
+    },
+    {
+      "id": "m05",
+      "category": "multihop",
+      "lang": "en",
+      "text": "who owns the project that chose SQLite on the handset",
+      "rows": [
+        {
+          "ref": "decision/2",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 2
+        },
+        {
+          "ref": "decision/23",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/2",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "decision/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/8",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-17-harbor-demo-prep",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/4",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.6289425859831145,
+      "recall20": 1.0,
+      "mrr": 0.5,
+      "latency_ms": 18.728333059698343,
+      "missing": []
+    },
+    {
+      "id": "m06",
+      "category": "multihop",
+      "lang": "en",
+      "text": "decisions made in Tessa's project",
+      "rows": [
+        {
+          "ref": "person/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-09-churn-tessa",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "call/call-2026-09-04-interview-kai",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/28",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/14",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/25",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/17",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/20",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-09-0900-4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/48",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-16",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/8",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/13",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.036141170562262355,
+      "recall20": 0.0,
+      "mrr": 0.0,
+      "latency_ms": 16.326041892170906,
+      "missing": [
+        "decision/8",
+        "decision/9"
+      ]
+    },
+    {
+      "id": "m07",
+      "category": "multihop",
+      "lang": "en",
+      "text": "decisions in projects Nadia owns",
+      "rows": [
+        {
+          "ref": "person/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/8",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/8",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "project/10",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "person/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/73",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-26",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/71",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/20",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "person/14",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-26-1300-40",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-16-0800-31",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/4",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.049837281716586725,
+      "recall20": 0.25,
+      "mrr": 0.07142857142857142,
+      "latency_ms": 16.223750077188015,
+      "missing": [
+        "decision/16",
+        "decision/17",
+        "decision/21"
+      ]
+    },
+    {
+      "id": "m08",
+      "category": "multihop",
+      "lang": "en",
+      "text": "claims under Contoso projects",
+      "rows": [
+        {
+          "ref": "company/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/4",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "claim/4",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "decision/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "person/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-04-17",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/62",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-05-12-1400-18",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/17",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-11-interview-petr",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-18",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.36589575857846646,
+      "recall20": 0.5,
+      "mrr": 0.3333333333333333,
+      "latency_ms": 15.685457969084382,
+      "missing": [
+        "claim/3"
+      ]
+    },
+    {
+      "id": "r01",
+      "category": "recency",
+      "lang": "en",
+      "text": "latest call with Robin",
+      "rows": [
+        {
+          "ref": "call/call-2026-08-10-pricing-robin",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "person/2",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "call/call-2026-06-11-harbor-kickoff",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "call/call-2026-09-17-harbor-demo-prep",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "decision/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-27-ledger-tax-ivo",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-09-churn-tessa",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/29",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/18",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/31",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/27",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/43",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/13",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.6010163832324856,
+      "recall20": 1.0,
+      "mrr": 0.25,
+      "latency_ms": 16.636958112940192,
+      "missing": []
+    },
+    {
+      "id": "r02",
+      "category": "recency",
+      "lang": "ru",
+      "text": "последняя запись про огород",
+      "rows": [
+        {
+          "ref": "journal/2026-05-10",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "journal/2026-09-27",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "journal/2026-07-18",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "project/5",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "call/call-2026-08-27-ledger-tax-ivo",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-29",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/17",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-18",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-05-05",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/42",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/46",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-07",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/40",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/8",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/41",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.7413544377111377,
+      "recall20": 1.0,
+      "mrr": 0.5,
+      "latency_ms": 19.096583127975464,
+      "missing": []
+    },
+    {
+      "id": "r03",
+      "category": "recency",
+      "lang": "en",
+      "text": "newest decision on the billing migration",
+      "rows": [
+        {
+          "ref": "decision/14",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-10-pricing-robin",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-27-ledger-tax-ivo",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/15",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.0,
+      "recall20": 0.0,
+      "mrr": 0.0,
+      "latency_ms": 16.62954082712531,
+      "missing": [
+        "decision/7"
+      ]
+    },
+    {
+      "id": "r04",
+      "category": "recency",
+      "lang": "en",
+      "text": "what happened in the last few days",
+      "rows": [
+        {
+          "ref": "research/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/38",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-06-05-1100-12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-05",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/23",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-15-outage-review",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/16",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/18",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/26",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/29",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/8",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-09-0900-4",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.0,
+      "recall20": 0.0,
+      "mrr": 0.0,
+      "latency_ms": 17.910582944750786,
+      "missing": [
+        "journal/2026-09-29",
+        "journal/2026-09-27",
+        "capture/5",
+        "decision/24"
+      ]
+    },
+    {
+      "id": "r05",
+      "category": "recency",
+      "lang": "en",
+      "text": "most recent interview",
+      "rows": [
+        {
+          "ref": "call/call-2026-09-04-interview-kai",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "call/call-2026-09-09-churn-tessa",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/29",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-16",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/8",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/26",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/28",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/14",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-09-0900-4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-17-1000-2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/18",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/2",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.1310456303875653,
+      "recall20": 0.0,
+      "mrr": 0.0,
+      "latency_ms": 15.458458103239536,
+      "missing": [
+        "call/call-2026-09-11-interview-petr"
+      ]
+    },
+    {
+      "id": "r06",
+      "category": "recency",
+      "lang": "en",
+      "text": "most recent Harbor update",
+      "rows": [
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "journal/2026-07-10",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "person/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-06-11-harbor-kickoff",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "call/call-2026-09-17-harbor-demo-prep",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "journal/2026-08-21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-09-0900-4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/29",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/8",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-16",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/51",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/64",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/15",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.3306791081332346,
+      "recall20": 0.3333333333333333,
+      "mrr": 0.2,
+      "latency_ms": 15.989250037819147,
+      "missing": [
+        "journal/2026-09-18",
+        "capture/5"
+      ]
+    },
+    {
+      "id": "r07",
+      "category": "recency",
+      "lang": "en",
+      "text": "earliest Atlas benchmark numbers",
+      "rows": [
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "person/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/3",
+          "match": "related",
+          "grade": 2
+        },
+        {
+          "ref": "project/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-03-1000-19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/47",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-23",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/28",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-05-12-1400-18",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/49",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-04-28-1700-20",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/30",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-04-1600-17",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/48",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-03",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/50",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/31",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/46",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.244020131890605,
+      "recall20": 0.5,
+      "mrr": 0.25,
+      "latency_ms": 16.987374983727932,
+      "missing": [
+        "journal/2026-06-20"
+      ]
+    },
+    {
+      "id": "r08",
+      "category": "recency",
+      "lang": "en",
+      "text": "latest decision after an incident",
+      "rows": [
+        {
+          "ref": "research/5",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "journal/2026-08-21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-15-outage-review",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "decision/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/25",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-17-harbor-demo-prep",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/26",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/16",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-17-1000-2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/51",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/43",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-11-1100-5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/36",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.17056509516951313,
+      "recall20": 0.0,
+      "mrr": 0.0,
+      "latency_ms": 15.953541966155171,
+      "missing": [
+        "decision/25"
+      ]
+    },
+    {
+      "id": "d01",
+      "category": "decoy",
+      "lang": "en",
+      "text": "cache TTL for the API gateway",
+      "rows": [
+        {
+          "ref": "research/1",
+          "match": "related",
+          "grade": 2
+        },
+        {
+          "ref": "decision/22",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "decision/13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/7",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "company/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-15-1800-33",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/20",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/8",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/20",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-23",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.8354477690556398,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 15.964207937940955,
+      "missing": []
+    },
+    {
+      "id": "d02",
+      "category": "decoy",
+      "lang": "en",
+      "text": "DNS TTL change for the talk site",
+      "rows": [
+        {
+          "ref": "decision/13",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "decision/22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/6",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "person/12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/25",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-15-1800-33",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/37",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/20",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/69",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-26",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/36",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.9828422279067397,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 16.628250014036894,
+      "missing": []
+    },
+    {
+      "id": "d03",
+      "category": "decoy",
+      "lang": "en",
+      "text": "20% discount",
+      "rows": [
+        {
+          "ref": "capture/3",
+          "match": "text",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 1.0,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 12.883540941402316,
+      "missing": []
+    },
+    {
+      "id": "d04",
+      "category": "decoy",
+      "lang": "en",
+      "text": "how did we resolve sync conflicts in Harbor",
+      "rows": [
+        {
+          "ref": "journal/2026-07-10",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "decision/20",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-06-11-harbor-kickoff",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-17-harbor-demo-prep",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "person/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/1",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "project/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/28",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/14",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-05",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-16",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-09-0900-4",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.5082125638294386,
+      "recall20": 1.0,
+      "mrr": 0.14285714285714285,
+      "latency_ms": 16.5924159809947,
+      "missing": []
+    },
+    {
+      "id": "d05",
+      "category": "decoy",
+      "lang": "en",
+      "text": "the August checkout outage",
+      "rows": [
+        {
+          "ref": "research/5",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "call/call-2026-08-15-outage-review",
+          "match": "related",
+          "grade": 2
+        },
+        {
+          "ref": "journal/2026-08-21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-09-churn-tessa",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-27-ledger-tax-ivo",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/36",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/36",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/3",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 1.0,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 16.362625174224377,
+      "missing": []
+    },
+    {
+      "id": "d06",
+      "category": "decoy",
+      "lang": "en",
+      "text": "planned checkout maintenance window",
+      "rows": [
+        {
+          "ref": "journal/2026-08-21",
+          "match": "text",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 1.0,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 12.934958096593618,
+      "missing": []
+    },
+    {
+      "id": "d07",
+      "category": "decoy",
+      "lang": "en",
+      "text": "SAML rollout for Contoso",
+      "rows": [
+        {
+          "ref": "project/4",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "decision/10",
+          "match": "related",
+          "grade": 3
+        },
+        {
+          "ref": "company/3",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-20-sso-oren",
+          "match": "related",
+          "grade": 2
+        },
+        {
+          "ref": "claim/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-04-17",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/25",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/17",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.9797621641006701,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 15.579374972730875,
+      "missing": []
+    },
+    {
+      "id": "d08",
+      "category": "decoy",
+      "lang": "en",
+      "text": "port wine gift for the finance team",
+      "rows": [
+        {
+          "ref": "capture/4",
+          "match": "text",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 1.0,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 13.223999878391623,
+      "missing": []
+    },
+    {
+      "id": "d09",
+      "category": "decoy",
+      "lang": "en",
+      "text": "watering the office plants",
+      "rows": [
+        {
+          "ref": "capture/1",
+          "match": "text",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 1.0,
+      "recall20": 1.0,
+      "mrr": 1.0,
+      "latency_ms": 12.6032920088619,
+      "missing": []
+    },
+    {
+      "id": "d10",
+      "category": "decoy",
+      "lang": "en",
+      "text": "Kai's interview",
+      "rows": [
+        {
+          "ref": "call/call-2026-09-04-interview-kai",
+          "match": "text",
+          "grade": 3
+        }
+      ],
+      "ndcg10": 0.7452525342261976,
+      "recall20": 0.5,
+      "mrr": 1.0,
+      "latency_ms": 12.140833074226975,
+      "missing": [
+        "person/10"
+      ]
+    },
+    {
+      "id": "c19",
+      "category": "crosslingual",
+      "lang": "en",
+      "text": "superseded VAT decision",
+      "rows": [
+        {
+          "ref": "call/call-2026-08-27-ledger-tax-ivo",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "research/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-06",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/40",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/21",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/14",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-21",
+          "match": "related",
+          "grade": 0
+        }
+      ],
+      "ndcg10": 0.10646464774659967,
+      "recall20": 0.0,
+      "mrr": 0.0,
+      "latency_ms": 15.207415912300348,
+      "missing": [
+        "decision/6",
+        "decision/7"
+      ]
+    }
+  ]
+}
