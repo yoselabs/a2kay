@@ -10,13 +10,13 @@ import textwrap
 from typing import TYPE_CHECKING
 
 import pytest
+from sqlite_sidecar import is_corruption, unreadable
 
 from a2kay.core.typed_errors import DerivedStoreDamagedError
 from a2kay.services.derived_store import needs_rebuild, set_aside
 from a2kay.services.indexes import SearchIndex
 from a2kay.services.search import embed
 from a2kay.services.search.index import LEX_TERMS, SearchStore, integrity_ok
-from a2kay.services.sqlite_sidecar import is_corruption, unreadable
 
 if TYPE_CHECKING:
     from pathlib import Path

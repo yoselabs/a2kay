@@ -37,6 +37,7 @@ dependencies = [
     "anyembed",
     "git-porcelain",
     "atomic-io",
+    "sqlite-sidecar",
     "managed-region",
     # The double-encode detector: an agent that string-formats its tool call sends a
     # body already JSON-encoded, then encodes it again. `create`/`update` refuse those.
@@ -148,6 +149,7 @@ anyembed = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages
 git-porcelain = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/git-porcelain", tag = "git-porcelain-v0.3.0" }
 atomic-io = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/atomic-io", tag = "atomic-io-v0.1.0" }
 managed-region = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/managed-region", tag = "managed-region-v0.1.0" }
+sqlite-sidecar = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/sqlite-sidecar", tag = "sqlite-sidecar-v0.1.0" }
 llm-wobble = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/llm-wobble", tag = "llm-wobble-v0.5.0" }
 yaml-merge = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/yaml-merge", tag = "yaml-merge-v0.1.0" }
 any-markdown = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-markdown", tag = "any-markdown-v0.1.0" }

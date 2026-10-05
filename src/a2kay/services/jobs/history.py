@@ -26,8 +26,9 @@ import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Self, cast
 
+from sqlite_sidecar import connect, from_text, to_text
+
 from a2kay.core.json_util import json_fallback
-from a2kay.services.sqlite_sidecar import connect, from_text, to_text
 
 if TYPE_CHECKING:
     import sqlite3

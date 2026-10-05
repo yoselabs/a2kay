@@ -14,7 +14,7 @@ from __future__ import annotations
 import sqlite3
 from typing import cast
 
-from a2kay.services.sqlite_sidecar import transaction
+from sqlite_sidecar import transaction
 
 #: Bump on any change to the tables below: an open at another version empties the file.
 #: 20 is the first SQLite schema (19 was DuckDB's last).

@@ -18,6 +18,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from sqlite_sidecar import is_corruption, unreadable
+
 from a2kay.bootstrap.install import DEFAULT_PACK, install_bootstrap
 from a2kay.core.events import ChangeEventBus
 from a2kay.core.layout import VaultLayout
@@ -45,7 +47,6 @@ from a2kay.services.indexes import IndexSet
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.retrieval import Retrieval
 from a2kay.services.search.index import SearchStore
-from a2kay.services.sqlite_sidecar import is_corruption, unreadable
 from a2kay.services.validation import ValidationService
 
 if TYPE_CHECKING:

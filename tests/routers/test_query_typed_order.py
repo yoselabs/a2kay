@@ -10,12 +10,12 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from sqlite_sidecar import from_text
 
 from a2kay.core import cursor as cursor_codec
 from a2kay.core.typed_errors import A2KayError, UnknownTypeError
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
-from a2kay.services.sqlite_sidecar import from_text
 from a2kay.services.validation import ValidationService
 from tests._helpers import run
 from tests.conftest import build_vault

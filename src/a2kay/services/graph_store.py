@@ -42,10 +42,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Protocol, Self, cast
 
+from sqlite_sidecar import connect, from_text, to_text, transaction
+
 from a2kay.core.uri import node_keys, resolution_key
 from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS, SCHEMA_VERSION
 from a2kay.services.graph_store_schema import migrate as _apply_schema
-from a2kay.services.sqlite_sidecar import connect, from_text, to_text, transaction
 
 if TYPE_CHECKING:
     import sqlite3

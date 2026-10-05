@@ -33,11 +33,11 @@ from importlib import resources
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
+import sqlite_sidecar
 import sqlite_vec
 
 from a2kay.core.coerce import opt_str, str_seq
 from a2kay.core.typed_errors import SearchAssetMissingError
-from a2kay.services import sqlite_sidecar
 from a2kay.services.asks import ASK_KIND
 from a2kay.services.files.walk import entity_of, iter_indexable, read_document
 from a2kay.services.graph_inline_index import inline_items

@@ -29,10 +29,11 @@ import sqlite3
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Protocol
 
+from sqlite_sidecar import is_corruption
+
 from a2kay.core.typed_errors import DerivedStoreDamagedError
 from a2kay.services.derived_store import mark_for_rebuild
 from a2kay.services.graph_indexer import index_vault
-from a2kay.services.sqlite_sidecar import is_corruption
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
