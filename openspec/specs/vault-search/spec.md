@@ -363,18 +363,17 @@ a `LocalEmbedder` transformers backend and a `LlamaCppEmbedder` GGUF backend on 
 SHALL NOT depend on a2kay, a2kit, or a2effect. a2kay SHALL embed with `bge-m3` as the GGUF Q8_0 file
 (`ggml-org/bge-m3-Q8_0-GGUF`) on `llama.cpp`, GPU-offloaded where the build has one (Metal), with CLS
 pooling and L2 normalization for documents and queries alike and no query instruction; its model id
-names the quantization (`ggml-org/bge-m3-q8_0`). Until the shelf tags `anyembed` v0.2.0, a2kay SHALL
-hold a verbatim copy of `LlamaCppEmbedder` and `EmbeddingCache` and SHALL drop it for the tagged
-package. a2kay SHALL consume it through a seam that owns the model *choice* (`MODEL_NAME`/`EMBED_DIM`)
+names the quantization (`ggml-org/bge-m3-q8_0`). a2kay SHALL depend on `anyembed[llamacpp]` at a
+tagged release and SHALL hold no copy of it. a2kay SHALL consume it through a seam that owns the model *choice* (`MODEL_NAME`/`EMBED_DIM`)
 and translates `AnyEmbedError` into a2kay's `SearchAssetMissingError` (fail loud on a missing baked
 model, never a request-path download). A loaded model SHALL be freed before interpreter teardown, so
 a process that embedded exits cleanly.
 
 #### Scenario: the package carries no host coupling and owns the heavy deps
 
-- **WHEN** the `anyembed` package source (or a2kay's copy of it) is inspected
+- **WHEN** the `anyembed` package source is inspected
 - **THEN** it imports no `a2kay`, `a2kit`, or `a2effect` module
-- **AND** each backend's dependencies (`torch`/`transformers`/`numpy`; `llama-cpp-python` in the `[llamacpp]` extra) are declared by the package; a2kay declares `llama-cpp-python` itself only while it holds the copy
+- **AND** each backend's dependencies (`torch`/`transformers`/`numpy`; `llama-cpp-python` in the `[llamacpp]` extra) are declared by the package; a2kay declares neither `llama-cpp-python` nor `huggingface-hub` itself
 
 #### Scenario: a2kay translates a missing model at the seam
 
@@ -402,7 +401,19 @@ than a silent mixing of incompatible vectors.
 
 ### Requirement: The search index warms in the background under serve
 
-Under `serve`, the system SHALL run a search-warm service that builds a cold search index and then embeds every chunk that has no embedding, continuing for the process lifetime so chunks written later are embedded too. It SHALL embed entities first, then calls, then artifacts, then markdown no kind places, so the `related` tier serves the entities while documents are still being embedded. Each chunk SHALL be embedded under its context header (kind · title · parent title · heading path). The service MUST NOT delay the MCP handshake: the serve lifespan SHALL NOT wait for it before accepting calls. It SHALL embed in small batches without holding the write guard while the model loads or vectors are computed, so writes interleave. On shutdown it SHALL finish any in-flight thread before the search store is closed.
+Under `serve`, the system SHALL run a search-warm service that builds a cold search index and then
+embeds every chunk that has no embedding, continuing for the process lifetime so chunks written
+later are embedded too. It SHALL embed entities first, then calls, then artifacts, then markdown no
+kind places, so the `related` tier serves the entities while documents are still being embedded.
+Each chunk SHALL be embedded under its context header (kind · title · parent title · heading path).
+The service MUST NOT delay the MCP handshake: the serve lifespan SHALL NOT wait for it before
+accepting calls. Once its first embedding batch has run, it SHALL load the related tier's reranker,
+once, off the event loop, so the first `find(text=…)` does not pay that load; it SHALL hold a claim
+on that load from its start until the load ends, and a reranker that cannot be loaded SHALL be
+logged and SHALL NOT end the service (the claim is released and `find` loads it, failing loud). It
+SHALL embed in small batches without holding the write guard while the model loads or vectors are
+computed, so writes interleave. On shutdown it SHALL finish any in-flight thread before the search
+store is closed.
 
 #### Scenario: Serve is ready before the index is
 
@@ -420,6 +431,18 @@ Under `serve`, the system SHALL run a search-warm service that builds a cold sea
 - **GIVEN** a built index holding chunks of a note, a call, an artifact and markdown no kind places, none embedded
 - **WHEN** the pending chunks are listed
 - **THEN** the note's come first, then the call's, then the artifact's, then the markdown's
+
+#### Scenario: The reranker is loaded after the first embedding batch
+
+- **GIVEN** the warm service has started on a vault with chunks to embed
+- **WHEN** its first embedding batch has run
+- **THEN** it loads the reranker once, and releases its claim when the load ends
+
+#### Scenario: A missing reranker does not stop the warm service
+
+- **GIVEN** a reranker that cannot be loaded offline
+- **WHEN** the warm service runs
+- **THEN** every chunk is still embedded and the claim on the reranker is released
 
 ### Requirement: A cold search does not block other calls
 
@@ -499,13 +522,15 @@ An exact term SHALL match whole, as `grep -w` would, where a word character is a
 ### Requirement: The related tier is reranked
 
 The `related` tier SHALL be reordered by a local cross-encoder reranker (`BAAI/bge-reranker-v2-m3`)
-that reads the first phrasing with up to two best chunks of each of the top 30 fused entities,
-each chunk under its context header (kind · title · parent title · heading path); an entity's
-score is its best chunk's, and its passages are shown in the reranker's order. Entities past the
-top 30 SHALL follow in fused order. The reranker SHALL load offline, lazily, and only for a text
-that has a `related` tier, on the GPU when there is one (MPS), else the CPU; a missing model SHALL
-fail loud as `SearchAssetMissingError` naming the `rerank_model` asset. A text made only of exact
-terms SHALL NOT load it. The model call SHALL run off the event loop, one call at a time, so other
+that reads the first phrasing with up to two best chunks of each of the top 30 fused entities, each
+chunk under its context header (kind · title · parent title · heading path); an entity's score is
+its best chunk's, and its passages are shown in the reranker's order. Entities past the top 30 SHALL
+follow in fused order. The reranker SHALL load offline — ahead of time under `serve` (the
+search-warm service), else lazily and only for a text that has a `related` tier — on the GPU when
+there is one (MPS), else the CPU; a missing model SHALL fail loud as `SearchAssetMissingError`
+naming the `rerank_model` asset. A text made only of exact terms SHALL NOT load it. While the
+search-warm service holds its claim on the load, a `find` SHALL NOT wait for it: the `related` tier
+keeps its fused order. The model call SHALL run off the event loop, one call at a time, so other
 verbs are served while it runs; the candidates are read before it.
 
 #### Scenario: The reranker decides the related order
@@ -524,6 +549,12 @@ verbs are served while it runs; the candidates are read before it.
 
 - **WHEN** `find(text="R-204")` is called
 - **THEN** every row is a `name` or `text` row and the reranker is not loaded
+
+#### Scenario: A find during the warm-up keeps the fused order
+
+- **GIVEN** serve's warm service is still loading the reranker
+- **WHEN** `find(text="connection pool")` is called
+- **THEN** the `related` rows come in fused order and the reranker is not called
 
 ### Requirement: A question that names an entity reaches its neighbourhood
 

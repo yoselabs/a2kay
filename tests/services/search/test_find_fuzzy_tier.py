@@ -183,3 +183,43 @@ def test_only_the_first_rows_name_their_linked_entities(c: Components) -> None:
     assert len(rows) == NEIGHBOUR_ROWS + 2
     assert all(row.related for row in rows[:NEIGHBOUR_ROWS])
     assert not any(row.related for row in rows[NEIGHBOUR_ROWS:])
+
+
+def test_a_find_while_the_reranker_warms_keeps_the_fused_order_rather_than_wait(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
+    def never(_question: str, _passages: Sequence[str], _model: str = rerank.DEFAULT) -> list[float]:
+        msg = "a find must not wait on a reranker the warm service is still loading"
+        raise AssertionError(msg)
+
+    monkeypatch.setattr(rerank, "score", never)
+    run(c.entity_router.create(type_="capture", id_="1", title="Pool sizing", body="The connection pool holds twenty."))
+    run(c.entity_router.create(type_="capture", id_="2", title="Swimming pool rota", body="Who cleans the pool on Fridays."))
+    rerank.expect()
+    page = run(c.graph_router.query(text="connection pool"))
+    assert ("capture/2", "related") in _rows(page)
+
+
+def test_once_warmed_the_reranker_orders_the_related_tier_again(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
+    def prefers_zebra(_question: str, passages: Sequence[str], _model: str = rerank.DEFAULT) -> list[float]:
+        return [1.0 if "zebra" in p else 0.1 for p in passages]
+
+    monkeypatch.setattr(rerank, "score", prefers_zebra)
+    run(c.entity_router.create(type_="capture", id_="1", title="Stripes", body="Stripes on a shirt, stripes on a flag."))
+    run(c.entity_router.create(type_="capture", id_="2", title="Savanna", body="A zebra has stripes."))
+    rerank.expect()
+    rerank.warm()
+    related = [r for r, m in _rows(run(c.graph_router.query(text="animal stripes"))) if m == "related"]
+    assert related[0] == "capture/2"
+
+
+def test_a_failed_warm_up_hands_the_load_back_to_find(monkeypatch: pytest.MonkeyPatch) -> None:
+    from a2kay.core.typed_errors import SearchAssetMissingError  # noqa: PLC0415
+
+    def missing(_model: str = rerank.DEFAULT) -> None:
+        msg = "no reranker"
+        raise SearchAssetMissingError(msg, details={"asset": "rerank_model"})
+
+    monkeypatch.setattr(rerank, "load", missing)
+    rerank.expect()
+    with pytest.raises(SearchAssetMissingError):
+        rerank.warm()
+    assert not rerank.warming()

@@ -129,11 +129,15 @@ async def rerank(store: SearchStore, question: str, found: list[Related], answer
 
     ``answers`` are the keys the graph leg holds to be what was asked for, which the
     reranker cannot see. The passages are read here; only the model call leaves the
-    calling thread. With the reranker off (or nothing found), ``found`` as it is.
+    calling thread. With the reranker off, still loading in serve's warm-up (reranker-warmup:
+    the fused order now beats a wait of tens of seconds), or nothing found: ``found`` as it is.
     """
     if SETTINGS.rerank is None or not found:
         return found
     from a2kay.services.search import rerank as model_  # noqa: PLC0415 — pulls the model stack only when on
+
+    if model_.warming(SETTINGS.rerank):
+        return found
 
     head, tail = found[: SETTINGS.rerank_depth], found[SETTINGS.rerank_depth :]
     cids = [cid for r in head for cid in r.cids]

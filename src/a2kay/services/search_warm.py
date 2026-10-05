@@ -8,7 +8,11 @@ pays both instead, off the event loop and never before the MCP handshake:
    whichever arrives first builds it and the other finds it built;
 2. after ``settle`` seconds, embed the chunks that have none, ``EMBED_BATCH`` at a time:
    select on the loop, embed in a thread holding nothing, store under the write guard;
-3. when nothing is pending, check again every ``tick`` — writes keep adding chunks with no
+3. once the first embedding batch has run (the embedder is up), load the reranker, once, so
+   the first ``find(text=…)`` does not pay its cold load; the service claims that load from
+   its start, and a ``find`` that lands before it finishes keeps the fused order rather than
+   wait (reranker-warmup);
+4. when nothing is pending, check again every ``tick`` — writes keep adding chunks with no
    embedding, and this is the only thing that fills them outside ``admin.reindex``.
 
 ``settle`` exists because the model import holds the GIL for much of its 12-40 s: starting
@@ -22,6 +26,8 @@ import logging
 from typing import TYPE_CHECKING, Any, Protocol
 
 from a2kay.core.off_loop import to_thread_joined
+from a2kay.services.search import rerank
+from a2kay.services.search.fuzzy import SETTINGS
 from a2kay.services.search.index import EMBED_BATCH
 
 if TYPE_CHECKING:
@@ -64,12 +70,31 @@ async def embed_batch(store: SearchStore, scope: WriteScope, batch: int = EMBED_
     return len(todo)
 
 
+async def warm_reranker(model: str) -> None:
+    """Load the reranker off the loop; a failure is logged and the load handed back to ``find``."""
+    try:
+        await to_thread_joined(lambda: rerank.warm(model))
+    except Exception:
+        # A missing model must not end serve; the next `find` loads it and fails loud there.
+        log.exception("search warm-up: loading the reranker failed; find loads it on demand")
+
+
 def make_search_warm_service(
     components: _WarmComponents, *, settle: float = SETTLE, tick: float = TICK
 ) -> Callable[[Any], Coroutine[Any, Any, None]]:
     """Build the warm-up as one of serve's services: ``async def service(ctx)``."""
 
     async def service(_ctx: Any) -> None:
+        model = SETTINGS.rerank
+        if model is not None:
+            rerank.expect(model)
+        try:
+            await _run(model)
+        finally:
+            if model is not None:
+                rerank.release(model)
+
+    async def _run(model: str | None) -> None:
         try:
             await components.retrieval.ensure_search(components.write_scope.guard)
         except Exception:
@@ -87,10 +112,13 @@ def make_search_warm_service(
                     log.exception("search warm-up: embedding failed; hybrid search stays keyword-only until it succeeds")
                 failing = True
                 done = 0
+            if model is not None:
+                await warm_reranker(model)
+                model = None
             if not done:
                 await asyncio.sleep(tick)
 
     return service
 
 
-__all__ = ["SETTLE", "TICK", "embed_batch", "make_search_warm_service"]
+__all__ = ["SETTLE", "TICK", "embed_batch", "make_search_warm_service", "warm_reranker"]

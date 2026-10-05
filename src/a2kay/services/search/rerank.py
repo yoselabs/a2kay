@@ -10,8 +10,14 @@ lazily, offline; score pairs in batches on the fastest device) sits in
 shelf as ``anyrerank`` when a second consumer appears. A missing model fails loud as
 ``SearchAssetMissingError``, as the embedder does.
 
-Tests never load it: they replace :func:`score` (the module-level seam, as with
-``embed.embed_query``).
+Under ``serve`` the search-warm service loads it ahead of the first ``find``
+(reranker-warmup): it claims the model with :func:`expect` when it starts and loads it with
+:func:`warm` once the embedder is up. While that claim stands, :func:`warming` is true and a
+``find`` keeps the fused order rather than wait for the load; without a warm service (CLI, tests) the first
+:func:`score` loads it inline, as before.
+
+Tests never load it: they replace :func:`score` and :func:`load` (the module-level seams, as
+with ``embed.embed_query``).
 """
 
 from __future__ import annotations
@@ -65,6 +71,10 @@ class LocalReranker:
         #: Held while the model runs: two threads in one model at once is not supported.
         self._run = threading.Lock()
         self._loaded: tuple[Any, Any, str] | None = None
+
+    def load(self) -> None:
+        """Load the model now (blocking), if it is not loaded."""
+        self._ensure()
 
     def _ensure(self) -> tuple[Any, Any, str]:
         with self._lock:
@@ -120,11 +130,45 @@ def _sigmoid(x: float) -> float:
 
 
 _rerankers: dict[str, LocalReranker] = {}
+#: Models a warm-up has claimed and not yet finished loading.
+_warming: set[str] = set()
+
+
+def _reranker(model: str) -> LocalReranker:
+    reranker = _rerankers.get(model)
+    if reranker is None:
+        reranker = _rerankers.setdefault(model, LocalReranker(MODELS[model]))
+    return reranker
 
 
 def score(query: str, passages: Sequence[str], model: str = DEFAULT) -> list[float]:
     """P(relevant) of each passage to ``query`` under ``model`` (a key of :data:`MODELS`)."""
-    reranker = _rerankers.get(model)
-    if reranker is None:
-        reranker = _rerankers.setdefault(model, LocalReranker(MODELS[model]))
-    return reranker.score(query, passages)
+    return _reranker(model).score(query, passages)
+
+
+def load(model: str = DEFAULT) -> None:
+    """Load ``model`` now (blocking); a missing model raises ``SearchAssetMissingError``."""
+    _reranker(model).load()
+
+
+def expect(model: str = DEFAULT) -> None:
+    """Claim the load of ``model`` for a warm-up: until :func:`warm` or :func:`release`, :func:`warming` is true."""
+    _warming.add(model)
+
+
+def release(model: str = DEFAULT) -> None:
+    """Drop the claim: the next :func:`score` loads the model itself."""
+    _warming.discard(model)
+
+
+def warming(model: str = DEFAULT) -> bool:
+    """Whether a warm-up holds the load of ``model`` (a ``find`` should not wait on it)."""
+    return model in _warming
+
+
+def warm(model: str = DEFAULT) -> None:
+    """Load ``model`` for a warm-up, then drop its claim whether the load succeeded or not."""
+    try:
+        load(model)
+    finally:
+        release(model)

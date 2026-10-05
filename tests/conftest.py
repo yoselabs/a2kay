@@ -195,7 +195,7 @@ def components(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Compo
 
 @pytest.fixture(autouse=True)
 def _no_reranker(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The suite never loads the cross-encoder (find-fuzzy-tier): every passage scores
+    """The suite never loads the cross-encoder (find-fuzzy-tier, reranker-warmup): every passage scores
     alike, so the related tier keeps its fused order. A test that wants an order sets
     its own `rerank.score`; the retrieval eval (`python -m tests.retrieval_eval`) does not
     load this file and runs the real model."""
@@ -205,3 +205,6 @@ def _no_reranker(monkeypatch: pytest.MonkeyPatch) -> None:
         return [0.5] * len(passages)
 
     monkeypatch.setattr(rerank, "score", same)
+    # Nor does the warm service load it; and no test inherits another's warm-up claim.
+    monkeypatch.setattr(rerank, "load", lambda _model=rerank.DEFAULT: None)
+    monkeypatch.setattr(rerank, "_warming", set())

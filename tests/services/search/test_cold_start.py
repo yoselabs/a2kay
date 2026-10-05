@@ -18,7 +18,7 @@ from fastmcp import Client
 from a2kay.app import build_components, init_vault
 from a2kay.serve import build_serve_server
 from a2kay.services import indexes as indexes_module
-from a2kay.services.search import embed
+from a2kay.services.search import embed, rerank
 from a2kay.services.search.index import SearchStore
 from a2kay.services.search_warm import make_search_warm_service
 from tests._helpers import run
@@ -221,6 +221,78 @@ def test_the_warm_service_builds_and_drains_the_backlog(tmp_path: Path) -> None:
 
     assert c.search.is_built() is True
     assert _count(c.search, "SELECT count(*) FROM search_chunks WHERE emb IS NULL") == 0
+
+
+def _drive_until(service: Callable[[Any], Any], done: Callable[[], bool]) -> None:
+    async def _drive() -> None:
+        task = asyncio.create_task(service(None))
+        try:
+            for _ in range(500):
+                if done():
+                    break
+                await asyncio.sleep(0.01)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    run(_drive())
+
+
+def test_the_warm_service_loads_the_reranker_once_after_the_first_embed_batch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    c = _components(tmp_path)
+    events: list[str] = []
+
+    def documents(texts: list[str]) -> list[list[float]]:
+        events.append("embed")
+        return _fake_documents(texts)
+
+    def load(_model: str = rerank.DEFAULT) -> None:
+        assert rerank.warming(), "a find during the load must see it claimed"
+        events.append("rerank")
+
+    monkeypatch.setattr(embed, "embed_documents", documents)
+    monkeypatch.setattr(rerank, "load", load)
+    _drive_until(make_search_warm_service(c, settle=0.0, tick=0.01), lambda: "rerank" in events and not c.search.pending(1))
+
+    assert events.count("rerank") == 1
+    assert events.index("rerank") > events.index("embed")
+    assert not rerank.warming()
+
+
+def test_the_reranker_is_claimed_from_the_start_and_released_on_shutdown(tmp_path: Path) -> None:
+    c = _components(tmp_path)
+    seen: list[bool] = []
+
+    # A find that lands in the settle window, before any model has loaded, does not pay for the reranker.
+    def look() -> bool:
+        seen.append(rerank.warming())
+        return len(seen) > 5
+
+    _drive_until(make_search_warm_service(c, settle=60.0), look)
+    assert all(seen[1:])  # the first look is before the service has run
+    assert not rerank.warming()
+
+
+@pytest.mark.usefixtures("fake_model")
+def test_a_missing_reranker_does_not_stop_the_warm_service(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from a2kay.core.typed_errors import SearchAssetMissingError  # noqa: PLC0415
+
+    c = _components(tmp_path)
+    tried: list[str] = []
+
+    def missing(model: str = rerank.DEFAULT) -> None:
+        tried.append(model)
+        msg = "no reranker"
+        raise SearchAssetMissingError(msg, details={"asset": "rerank_model"})
+
+    monkeypatch.setattr(rerank, "load", missing)
+    _create(c, "1", "Quorvex relay notes.")
+    service = make_search_warm_service(c, settle=0.0, tick=0.01)
+    _drive_until(service, lambda: bool(tried) and c.search.is_built() and not c.search.pending(1))
+
+    assert tried == [rerank.DEFAULT]
+    assert not c.search.pending(1)
+    assert not rerank.warming()  # handed back: the next find loads it, and fails loud there
 
 
 @pytest.fixture
