@@ -32,8 +32,8 @@ calls `build_components` before it knows the verb, so every CLI verb needs the l
 `connect(target, *, extensions=(), read_only=False, timeout=10.0)` opens autocommit
 (`isolation_level=None`), `check_same_thread=False`, creates the parent dir, passes `":memory:"`
 through, runs each extension loader, sets `journal_mode=WAL` and `synchronous=NORMAL`.
-`read_only` opens `file:…?mode=ro`. `Transaction(conn, lock)` is `BEGIN IMMEDIATE` … `COMMIT`,
-`ROLLBACK` on error. `is_corruption`, `unreadable(path)` and `integrity_ok(path, extra=())`
+`read_only` opens `file:…?mode=ro`. `transaction(conn, lock=)` is `BEGIN IMMEDIATE` … `COMMIT`,
+`ROLLBACK` on error, and a savepoint inside an open transaction. `is_corruption`, `unreadable(path)` and `integrity_ok(path, extra=())`
 move from `search/index.py`; `set_aside` moves the file with `-wal`/`-shm`. `to_text(dt)` /
 `from_text(s)` are the timestamp codec (D3). Search, graph, audit and runs all open through it.
 It is shaped to be lifted to a shelf package `sqlite-sidecar` beside `duckdb-sidecar` (D9).
@@ -99,15 +99,15 @@ releases the descriptor at zero. DuckDB behaved this way (a second open in one p
 succeeded), and tests build two `Components` over one vault in one process. The descriptor is
 opened close-on-exec, so a job subprocess does not inherit it.
 
-`build_components(…, shared=False)` takes the lock before touching any derived file (set-aside,
-old-file removal, the audit/run migration, the index pass) and `Components.close` releases it.
-With `shared=True` (the CLI only), a lock held elsewhere yields reader `Components` instead of
-an error: the graph opens read-only (`mode=ro`) and is not migrated, the boot index pass is
-skipped, and `Components.owner` is `False`. `cli/verbs.main` then runs a read or list verb and
-refuses any other with the same `OwnerConflictError` text. The search and audit files are
+`build_components(…)` takes the lock before touching any derived file (set-aside, old-file
+removal, the audit/run migration, the index pass) and `Components.close` releases it.
+`build_components(…, reader=True)` takes no lock: the graph opens read-only (`mode=ro`) and is not
+migrated, the boot index pass is skipped, and `Components.owner` is `None`. `cli/verbs.main`
+tries to own the vault; on `OwnerConflictError` it builds a reader, runs a read or list verb, and
+refuses any other with the conflict's text. The search and audit files are
 opened normally: SQLite serializes their writers, and a read verb only appends an audit row.
-`serve`, `admin run_job`'s in-process job context, `migrate`, `delta` and `convert_v2` keep
-`shared=False`.
+`serve`, `admin run_job`'s in-process job context, `migrate`, `delta` and `convert_v2` always
+own (no reader path).
 
 Rejected: a lock per store file (three locks, one rule); `fcntl.lockf` (per process, released
 when *any* descriptor on the file closes — a stray `open().close()` would drop it).

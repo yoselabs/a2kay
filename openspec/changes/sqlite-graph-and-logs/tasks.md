@@ -14,7 +14,7 @@
 
 - [x] 3.1 Tests: a child process holding the lock makes `build_components` refuse with `owner_conflict`; a killed child's lock is free; one process may build twice; `close` releases; a job subprocess does not inherit the descriptor
 - [x] 3.2 Tests: with an owner running, `a2kay graph doctor` and `a2kay admin locate` succeed from the CLI, `a2kay entity create` refuses and writes nothing
-- [x] 3.3 `core/owner_lock.OwnerLock`; `build_components(shared=…)`, reader `Components`; `cli/verbs.main` gate
+- [x] 3.3 `core/owner_lock.OwnerLock`; `build_components(reader=…)`, reader `Components`; `cli/verbs.main` gate
 
 ## 4. Audit and run history (tests first)
 
@@ -24,7 +24,7 @@
 
 ## 5. DuckDB out
 
-- [x] 5.1 import-linter: only `a2kay.services.legacy_duckdb` imports `duckdb`/`duckdb_sidecar`
+- [x] 5.1 import-linter: only `a2kay.services.legacy_duckdb` imports `duckdb`
 - [x] 5.2 Remove `duckdb-sidecar` from dependencies and sources; docstrings and comments naming DuckDB stores
 - [x] 5.3 `tests/contracts`: same passed/xfail set (xfail q09, p06)
 - [x] 5.4 `make check` green over the whole tree; `openspec validate sqlite-graph-and-logs --strict`
