@@ -162,7 +162,7 @@ def test_search_restricted_to_statements(tmp_path: Path) -> None:
         '---\ntype: project\ntitle: Other\nstatements:\n  - content: "Robin works at Acme"\n---\n# Other\n', encoding="utf-8"
     )
     schemas = {"project": EntityType(name="project", file_pattern="Projects/{id}-{slug}/README.md", fields=(statements_field(),))}
-    store = SearchStore.open(tmp_path / "search.duckdb")
+    store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, schemas)
 
     hits = search(store, "Acme", 10, kinds=["statement"], mode="lex").hits

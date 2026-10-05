@@ -7,8 +7,8 @@ recipe. The embedding mechanism (load, encode, pool, normalize) lives in
 `AnyEmbedError` into a2kay's `SearchAssetMissingError` at the seam (fail loud on a
 missing baked model rather than a request-path download).
 
-The `(MODEL_NAME, EMBED_DIM)` pair is the state boundary: the DuckDB search schema is
-`FLOAT[EMBED_DIM]`, so a model/dim change means the index must be rebuilt.
+The `(MODEL_NAME, EMBED_DIM)` pair is the state boundary: the search index stores
+`EMBED_DIM` float32 vectors, so a model/dim change means the index must be rebuilt.
 """
 
 from __future__ import annotations

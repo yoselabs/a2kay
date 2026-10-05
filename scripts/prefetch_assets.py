@@ -1,8 +1,10 @@
+# ruff: noqa: INP001, PLC0415, T201, TRY300 — a build-stage script: lazy heavy imports, progress on stdout
 """Bake every offline asset a2kay needs at runtime into the image (ADR 0023).
 
 The deployable container is network-isolated at runtime, so the embedding model,
-the document-conversion models, and the DuckDB `fts` extension must all be
-present on disk before serving. Run this in the image BUILD stage; the runtime
+and the document-conversion models must be present on disk before serving, and
+the `sqlite-vec` extension (shipped in its wheel) must load into this Python's
+`sqlite3` — a build without loadable extensions is caught here, not at first search. Run this in the image BUILD stage; the runtime
 stage then loads everything with `HF_HUB_OFFLINE=1` and never reaches the network.
 
 Idempotent and fail-loud: a download error aborts the build rather than shipping a
@@ -26,13 +28,11 @@ def _prefetch_embedding_model() -> None:
     AutoModel.from_pretrained(MODEL_NAME)
 
 
-def _prefetch_duckdb_extensions() -> None:
-    import duckdb
+def _check_sqlite_vec() -> None:
+    from a2kay.services.search.index import SearchStore
 
-    print("[prefetch] DuckDB extensions: fts", flush=True)
-    con = duckdb.connect()
-    con.execute("INSTALL fts;")
-    con.close()
+    print("[prefetch] sqlite-vec loads into sqlite3", flush=True)
+    SearchStore.open(":memory:").close()  # raises SearchAssetMissingError if it cannot
 
 
 def _prefetch_docling_models() -> None:
@@ -54,7 +54,7 @@ def _prefetch_docling_models() -> None:
 
 def main() -> int:
     _prefetch_embedding_model()
-    _prefetch_duckdb_extensions()
+    _check_sqlite_vec()
     _prefetch_docling_models()
     print("[prefetch] all assets baked.", flush=True)
     return 0

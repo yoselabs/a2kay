@@ -204,9 +204,13 @@ class VaultLayout:
 
     @property
     def search_db(self) -> Path:
-        # ADR 0023: native search index. Its own DuckDB file (separate connection
-        # from the graph's single-writer handle); the graph-join is logical via
-        # node_uri, and a later graph-boost can ATTACH the graph db for SQL joins.
+        # ADR 0023: native search index. Its own SQLite file in WAL mode (a writer and
+        # readers, in this process or another); the graph-join is logical via node_uri.
+        return self.derived_root / "search.sqlite"
+
+    @property
+    def legacy_search_db(self) -> Path:
+        """The DuckDB search index before sqlite-search; removed on start (D8)."""
         return self.derived_root / "search.duckdb"
 
     @property

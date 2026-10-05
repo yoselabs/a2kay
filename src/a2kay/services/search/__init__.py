@@ -1,4 +1,4 @@
-"""Native DuckDB hybrid search (ADR 0023): local embeddings + cosine scan + FTS + RRF."""
+"""Native SQLite hybrid search (ADR 0023): local embeddings + sqlite-vec cosine scan + FTS5 + RRF."""
 
 from __future__ import annotations
 

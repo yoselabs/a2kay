@@ -8,7 +8,7 @@ import pytest
 
 from a2kay.core.schema import EntityType
 from a2kay.services.search import embed
-from a2kay.services.search.index import SearchStore
+from a2kay.services.search.index import SearchStore, integrity_ok
 from a2kay.services.search.query import _rrf, search
 from tests._helpers import claim_uri, statements_field
 
@@ -69,7 +69,7 @@ def test_rrf_fuses_and_orders() -> None:
 
 
 def test_build_then_search_returns_canonical_top_hit(tmp_path: Path) -> None:
-    store = SearchStore.open(tmp_path / "search.duckdb")
+    store = SearchStore.open(tmp_path / "search.sqlite")
     assert store.is_built() is False
     stats = store.build(_vault(tmp_path), _schemas())
     assert stats.files == 2
@@ -86,7 +86,7 @@ def test_build_then_search_returns_canonical_top_hit(tmp_path: Path) -> None:
 
 
 def test_lex_leg_finds_exact_term(tmp_path: Path) -> None:
-    store = SearchStore.open(tmp_path / "search.duckdb")
+    store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(_vault(tmp_path), _schemas())
     # 'HNSW' is a rare exact token only in note.md — BM25 leg must surface it.
     lex = store.lex("HNSW", 10)
@@ -96,7 +96,7 @@ def test_lex_leg_finds_exact_term(tmp_path: Path) -> None:
 
 
 def test_index_round_trips_across_reopen(tmp_path: Path) -> None:
-    path = tmp_path / "search.duckdb"
+    path = tmp_path / "search.sqlite"
     store = SearchStore.open(path)
     store.build(_vault(tmp_path), _schemas())
     store.embed_pending()
@@ -112,7 +112,7 @@ def test_index_round_trips_across_reopen(tmp_path: Path) -> None:
 
 def test_update_file_makes_new_content_searchable_without_touching_others(tmp_path: Path) -> None:
     v = _vault(tmp_path)
-    store = SearchStore.open(tmp_path / "search.duckdb")
+    store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, _schemas())
     store.embed_pending()
     note_chunks_before = _count(store, "SELECT count(*) FROM search_chunks WHERE file='note.md'")
@@ -134,7 +134,7 @@ def test_update_file_makes_new_content_searchable_without_touching_others(tmp_pa
 
 def test_update_file_keeps_lex_leg_fresh(tmp_path: Path) -> None:
     v = _vault(tmp_path)
-    store = SearchStore.open(tmp_path / "search.duckdb")
+    store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, _schemas())
     (v / "note.md").write_text("# Misc\nA brand new rare token wibblewob appears here.\n", encoding="utf-8")
     store.update_file(v, "note.md", _schemas())
@@ -145,7 +145,7 @@ def test_update_file_keeps_lex_leg_fresh(tmp_path: Path) -> None:
 
 def test_remove_file_drops_only_that_file(tmp_path: Path) -> None:
     v = _vault(tmp_path)
-    store = SearchStore.open(tmp_path / "search.duckdb")
+    store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, _schemas())
     store.remove_file("note.md")
     assert store.lex("HNSW", 10) == []  # note.md's content is gone
@@ -158,36 +158,29 @@ def test_remove_file_drops_only_that_file(tmp_path: Path) -> None:
 def test_incremental_update_is_noop_before_build(tmp_path: Path) -> None:
     # Before any build: update_file must not create a one-file index (the build reads
     # the file from disk anyway, and a partial index must never look built).
-    store = SearchStore.open(tmp_path / "search.duckdb")
+    store = SearchStore.open(tmp_path / "search.sqlite")
     store.update_file(_vault(tmp_path), "note.md", _schemas())
     assert store.is_built() is False
     assert store.pending(10) == []
     store.close()
 
 
-def test_build_creates_no_hnsw_index(tmp_path: Path) -> None:
-    # The vec query ranks by cosine similarity DESC, which DuckDB's HNSW cannot
-    # accelerate — so no HNSW index should be built (dead weight + corruption risk).
-    store = SearchStore.open(tmp_path / "search.duckdb")
+def test_the_index_is_sqlite_fts5_with_sqlite_vec_loaded(tmp_path: Path) -> None:
+    # BM25 is FTS5; the cosine leg is sqlite-vec's scalar scan, no ANN index to drift.
+    store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(_vault(tmp_path), _schemas())
-    names = [r[0] for r in store._conn.execute("SELECT index_name FROM duckdb_indexes() WHERE table_name='search_chunks'").fetchall()]
-    assert "hnsw_emb" not in names
-    store.close()
-
-
-def test_vss_extension_not_loaded(tmp_path: Path) -> None:
-    # array_cosine_similarity is a core function; with no HNSW index, vss is not needed.
-    store = SearchStore.open(tmp_path / "search.duckdb")
-    loaded = {r[0] for r in store._conn.execute("SELECT extension_name FROM duckdb_extensions() WHERE loaded").fetchall()}
-    assert "vss" not in loaded
-    assert "fts" in loaded  # FTS is still required for the BM25 leg
+    sql = {r[0]: r[1] for r in store._conn.execute("SELECT name, sql FROM sqlite_master WHERE name LIKE 'search_%'").fetchall()}
+    assert "fts5" in sql["search_fts"]
+    assert not any("vec0" in (ddl or "") for ddl in sql.values())
+    assert store._conn.execute("SELECT vec_version()").fetchone()
+    assert store._conn.execute("PRAGMA journal_mode").fetchone() == ("wal",)
     store.close()
 
 
 def test_distilled_overlays_not_indexed(tmp_path: Path) -> None:
     v = _vault(tmp_path)
     (v / "me.distilled.md").write_text("# Distilled\nthis overlay must not be searchable zzqq\n", encoding="utf-8")
-    store = SearchStore.open(tmp_path / "search.duckdb")
+    store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, _schemas())
     lex = store.lex("zzqq", 10)
     assert lex == []
@@ -204,7 +197,7 @@ def test_statement_content_is_searchable_and_joins_to_statement_node(tmp_path: P
         '---\nkind: project\nid: 7\ntitle: Rate Limiter\nstatements:\n  - content: "Robin\'s employer is Acme"\n---\n# Rate Limiter\n',
         encoding="utf-8",
     )
-    store = SearchStore.open(tmp_path / "search.duckdb")
+    store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, _schemas())
     lex = store.lex("Robin employer Acme", 10)
     node_uris = {_chunk(store, cid)["node_uri"] for cid, _ in lex}
@@ -223,7 +216,7 @@ def test_title_and_aliases_are_searchable(tmp_path: Path) -> None:
         "# Rate Limiter\nHandles burst traffic via token refill.\n",
         encoding="utf-8",
     )
-    store = SearchStore.open(tmp_path / "search.duckdb")
+    store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, _schemas())
     lex = store.lex("Zorptastic Governor", 10)
     node_uris = {_chunk(store, cid)["node_uri"] for cid, _ in lex}
@@ -234,7 +227,7 @@ def test_title_and_aliases_are_searchable(tmp_path: Path) -> None:
 def test_body_chunks_are_unaffected_by_frontmatter_chunks(tmp_path: Path) -> None:
     """Frontmatter chunks are additive — the body still chunks and hits as before."""
     v = _vault(tmp_path)
-    store = SearchStore.open(tmp_path / "search.duckdb")
+    store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, _schemas())
     hits = search(store, "token bucket burst traffic rate limiting", limit=5).hits
     assert hits
@@ -246,7 +239,7 @@ def test_update_file_emits_statement_and_title_chunks(tmp_path: Path) -> None:
     """Round 5, incremental path: an a2kay-written entity's statements are
     immediately searchable via `update_file`, not only a full rebuild."""
     v = _vault(tmp_path)
-    store = SearchStore.open(tmp_path / "search.duckdb")
+    store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, _schemas())
     (v / "Projects" / "7-rate-limiter" / "README.md").write_text(
         '---\nkind: project\nid: 7\ntitle: Rate Limiter\nstatements:\n  - content: "Robin\'s employer is Acme"\n---\n# Rate Limiter\n',
@@ -264,62 +257,76 @@ def test_top_level_archive_folder_not_indexed(tmp_path: Path) -> None:
     v = _vault(tmp_path)
     (v / "Archive").mkdir()
     (v / "Archive" / "legacy.md").write_text("# Legacy\nthis quokkawomp content must not be searchable\n", encoding="utf-8")
-    store = SearchStore.open(tmp_path / "search.duckdb")
+    store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, _schemas())
     lex = store.lex("quokkawomp", 10)
     assert lex == []
     store.close()
 
 
-# --- deferred FTS rebuild (R186#C5) -----------------------------------------
+# --- per-file FTS (spike/sqlite-search) -------------------------------------
 
 
-def test_update_file_defers_the_fts_rebuild(tmp_path: Path) -> None:
-    """A write marks BM25 stale instead of rebuilding it.
+def _fts_ok(store: SearchStore) -> None:
+    # On a fresh connection: a long-lived one can report a stale FTS5 structure (D7).
+    assert store.path is not None
+    assert integrity_ok(store.path)
 
-    The rebuild is O(corpus) — measured at 3.2s over K's ~6k documents — so
-    paying it per write made a migration batch quadratic. `lex` pays it once.
+
+def test_update_file_reindexes_that_file_in_the_same_transaction(tmp_path: Path) -> None:
+    """A write's own rows are searchable at once: no dirty flag, no rebuild on read.
+
+    DuckDB's FTS was a static index rebuilt from the whole corpus (3.2s over ~6k
+    documents); FTS5's triggers index exactly the rows a write replaces.
     """
     v = _vault(tmp_path)
-    store = SearchStore.open(tmp_path / "search.duckdb")
+    store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, _schemas())
-    assert store._fts_is_dirty() is False
+    other = _count(store, "SELECT count(*) FROM search_chunks WHERE file != 'note.md'")
     (v / "note.md").write_text("# Misc\nrare token wibblewob.\n", encoding="utf-8")
     store.update_file(v, "note.md", _schemas())
-    assert store._fts_is_dirty() is True  # deferred, not rebuilt
-    store.lex("wibblewob", 10)
-    assert store._fts_is_dirty() is False  # the read paid for it
+    assert not _count(store, "SELECT count(*) FROM search_meta WHERE key LIKE 'fts%'")
+    assert {_chunk(store, cid)["file"] for cid, _ in store.lex("wibblewob", 10)} == {"note.md"}
+    assert store.lex("HNSW", 10) == []  # the old text left the index with its rows
+    assert _count(store, "SELECT count(*) FROM search_chunks WHERE file != 'note.md'") == other
+    _fts_ok(store)
     store.close()
 
 
-def test_deferred_rebuild_survives_a_reopen(tmp_path: Path) -> None:
-    """The stale marker is a row in the db, not instance state.
-
-    A crash between the write and the next read must not leave a stale BM25
-    index looking fresh.
-    """
+def test_a_reader_on_another_connection_sees_each_committed_write(tmp_path: Path) -> None:
+    """A second handle (another process's, in production) reads while this one writes."""
     v = _vault(tmp_path)
-    store = SearchStore.open(tmp_path / "search.duckdb")
+    store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, _schemas())
+    other = SearchStore.open(tmp_path / "search.sqlite")
+    assert other.lex("HNSW", 10)
     (v / "note.md").write_text("# Misc\nrare token wibblewob.\n", encoding="utf-8")
     store.update_file(v, "note.md", _schemas())
-    store.close()  # simulate the process dying before any search
-
-    reopened = SearchStore.open(tmp_path / "search.duckdb")
-    assert reopened._fts_is_dirty() is True
-    lex = reopened.lex("wibblewob", 10)
-    assert {_chunk(reopened, cid)["file"] for cid, _ in lex} == {"note.md"}
-    reopened.close()
+    assert other.lex("wibblewob", 10)
+    assert other.lex("HNSW", 10) == []
+    other.close()
+    store.close()
 
 
-def test_remove_file_keeps_lex_fresh_through_the_deferred_path(tmp_path: Path) -> None:
+def test_a_failed_write_leaves_the_index_as_it_was(tmp_path: Path) -> None:
     v = _vault(tmp_path)
-    store = SearchStore.open(tmp_path / "search.duckdb")
+    store = SearchStore.open(tmp_path / "search.sqlite")
+    store.build(v, _schemas())
+    with pytest.raises(RuntimeError), store._write() as con:
+        con.execute("DELETE FROM search_chunks WHERE file = 'note.md'")
+        raise RuntimeError
+    assert store.lex("HNSW", 10)
+    _fts_ok(store)
+    store.close()
+
+
+def test_remove_file_drops_its_rows_from_the_fts_index(tmp_path: Path) -> None:
+    v = _vault(tmp_path)
+    store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, _schemas())
     store.remove_file("note.md")
-    assert store._fts_is_dirty() is True
     assert store.lex("HNSW", 10) == []
-    assert store._fts_is_dirty() is False
+    _fts_ok(store)
     store.close()
 
 
@@ -327,7 +334,7 @@ def test_remove_file_keeps_lex_fresh_through_the_deferred_path(tmp_path: Path) -
 
 
 def test_embedded_rows_rank_on_the_vector_leg(tmp_path: Path) -> None:
-    store = SearchStore.open(tmp_path / "search.duckdb")
+    store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(_vault(tmp_path), _schemas())
     query = embed.embed_query("algorithm for smoothing bursty request rates")
     assert store.vec(query, 5) == []  # nothing embedded yet
@@ -339,11 +346,25 @@ def test_embedded_rows_rank_on_the_vector_leg(tmp_path: Path) -> None:
 
 def test_update_file_writes_no_embedding(tmp_path: Path) -> None:
     v = _vault(tmp_path)
-    store = SearchStore.open(tmp_path / "search.duckdb")
+    store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, _schemas())
     store.embed_pending()
     store.update_file(v, "note.md", _schemas())
     assert {cid for cid, _ in store.pending(100)} == {
         int(r[0]) for r in store._conn.execute("SELECT cid FROM search_chunks WHERE file = 'note.md'").fetchall()
     }
+    store.close()
+
+
+def test_a_second_handle_opens_and_reads_while_a_write_is_in_flight(tmp_path: Path) -> None:
+    """A build or update holds the write lock; another handle still opens and reads the last commit."""
+    v = _vault(tmp_path)
+    store = SearchStore.open(tmp_path / "search.sqlite")
+    store.build(v, _schemas())
+    with store._write() as con:
+        con.execute("DELETE FROM search_chunks")
+        other = SearchStore.open(tmp_path / "search.sqlite")
+        assert other.lex("HNSW", 10)  # the uncommitted delete is invisible
+        other.close()
+    assert store.lex("HNSW", 10) == []
     store.close()

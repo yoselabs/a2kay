@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+import sqlite3
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import duckdb
 import pytest
 
+from a2kay.app import build_components
+from a2kay.core.write_guard import WriteGuard
 from a2kay.services.audit_store import AuditStore
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.jobs.scheduler import make_job_trigger_service
@@ -81,13 +84,19 @@ def _is_closed(store: GraphStore | AuditStore | SearchStore) -> bool:
     There is no public predicate for this, and a second open of the same file in the
     same process succeeds regardless (verified against duckdb 1.x) — so re-building is
     NOT evidence of release. Executing on a closed connection raising
-    `ConnectionException` is the only signal available.
+    `ConnectionException` is the only signal available. The search store is SQLite
+    (`ProgrammingError` on a closed connection) and holds a writer handle as well.
     """
-    try:
-        store._conn.execute("SELECT 1")
-    except duckdb.ConnectionException:
-        return True
-    return False
+    conns = [store._conn, *([store._writer] if isinstance(store, SearchStore) else [])]
+    closed = []
+    for conn in conns:
+        try:
+            conn.execute("SELECT 1")
+        except (duckdb.ConnectionException, sqlite3.ProgrammingError):
+            closed.append(True)
+        else:
+            closed.append(False)
+    return all(closed)
 
 
 def test_close_releases_every_sidecar_handle(tmp_path: Path) -> None:
@@ -143,3 +152,42 @@ def test_a_failed_store_open_strands_no_handle(tmp_path: Path, monkeypatch: pyte
     assert len(opened) == 2, "expected graph + audit to have opened before the failure"
     for store in opened:
         assert _is_closed(store), f"{type(store).__name__} was stranded open"
+
+
+# --- sqlite-search: the search file at start --------------------------------------
+
+
+def test_first_start_removes_the_old_duckdb_search_file(tmp_path: Path) -> None:
+    """vault-search "The old DuckDB search file is removed on start"."""
+    c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    asyncio.run(c.entity_router.create(type_="project", id_="1", title="Zephyrine rollout"))
+    c.close()
+    derived = tmp_path / "config" / "a2kay" / "kay-test"
+    old = [derived / "search.duckdb", derived / "search.duckdb.wal", derived / "search.duckdb.rebuild"]
+    kept = derived / "search.duckdb.corrupt-20260101T000000Z"
+    for path in (*old, kept):
+        path.write_bytes(b"fictional old index")
+
+    c = build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    assert [p for p in old if p.exists()] == []
+    assert kept.exists()
+    asyncio.run(c.retrieval.ensure_search(WriteGuard()))
+    assert [h.node_uri for h in c.retrieval.search("zephyrine").hits] == ["kay://entity/project/1"]
+    assert (derived / "search.sqlite").exists()
+    c.close()
+
+
+def test_a_search_file_that_is_not_a_database_is_set_aside_on_start(tmp_path: Path) -> None:
+    """graph-index "A corrupt search file on start is set aside"."""
+    c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c.close()
+    derived = tmp_path / "config" / "a2kay" / "kay-test"
+    for name in ("search.sqlite", "search.sqlite-wal", "search.sqlite-shm"):
+        (derived / name).unlink(missing_ok=True)
+    (derived / "search.sqlite").write_bytes(b"not a database, a fictional ledger " * 200)
+
+    c = build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    assert c.search is not None
+    assert c.search.is_built() is False
+    assert len(list(derived.glob("search.sqlite.corrupt-*"))) == 1
+    c.close()

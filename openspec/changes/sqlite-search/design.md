@@ -93,10 +93,14 @@ much as the query it is trimming); a Python stemmer (a second stemmer that can d
 `index.is_corruption(exc)` is true for a `sqlite3.DatabaseError` whose extended code is
 `SQLITE_CORRUPT*` or `SQLITE_NOTADB` — never `SQLITE_BUSY`/`SQLITE_LOCKED`, which are
 `OperationalError`s, a subclass of `DatabaseError`. `indexes._rebuilt_on_drift` treats it as it
-treats DuckDB's index drift: mark for rebuild, raise `DerivedStoreDamagedError`. At start, a
-search file that fails to open as corrupt is set aside and opened fresh (cold), as a drifted
-graph is. `index.integrity_ok(path)` runs `PRAGMA integrity_check` and FTS5 `'integrity-check'`
-on a **fresh** connection: the spike saw the pragma report a malformed FTS5 index on a long-lived
+treats DuckDB's index drift: mark for rebuild, raise `DerivedStoreDamagedError`. At start,
+`index.unreadable(path)` probes the file on a fresh read-only connection (header and schema
+only, cheap on every start); a file it cannot read as a database is set aside and the store
+opens empty (cold), as a drifted graph is. The probe sits beside the `needs_rebuild` check, not
+inside an open, so `build_components` stays the only place a sidecar is opened.
+A deeper check, `index.integrity_ok(path)`, runs `PRAGMA integrity_check` and FTS5
+`'integrity-check'` on a **fresh** connection (tests and diagnosis, not every start: it reads
+every page): the spike saw the pragma report a malformed FTS5 index on a long-lived
 reader in 10 of 40 cycles while a fresh connection and the writer said `ok` (stale structure
 cached on the connection; its `MATCH` results were correct). `set_aside` also moves `-wal`/`-shm`.
 

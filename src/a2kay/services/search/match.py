@@ -14,20 +14,22 @@ gets no semantic tail and never loads the embedding model.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Collection
 
-#: The FTS index's `ignore` option: everything that is not a lowercase letter or digit
-#: separates terms. Digits are kept, so `r189` is one term (DuckDB's default strips them,
-#: which reduced `R189` to the stopword `r`).
-FTS_IGNORE = r"(\.|[^a-z0-9])+"
+#: The FTS5 tokenizer: a run of letters and digits is one term, everything else
+#: separates, diacritics fold (`café` is `cafe`), and porter stems prose (`rounds` finds
+#: `round`). Digits are kept and porter leaves a term ending in one alone, so `r189`,
+#: `rs1805009` and `2026` index whole.
+FTS_TOKENIZE = "porter unicode61 remove_diacritics 2"
 
 _PHRASE_RE = re.compile(r'"([^"]*)"')
-#: One term as `FTS_IGNORE` leaves it: a run of lowercase letters and digits.
-_TERM_RE = re.compile(r"[a-z0-9]+")
+#: One term as `FTS_TOKENIZE` cuts it: a run of letters and digits (`_` separates).
+_TERM_RE = re.compile(r"[^\W_]+")
 #: Separators that, inside a token, make it an identifier (`call/2026-08-01`, `a_b`, `e.g`).
 _ID_INNER = frozenset("/-_.:")
 #: Punctuation a token may carry at its edges without it being part of the token.
@@ -82,13 +84,18 @@ def boundary_pattern(term: str) -> str:
     return rf"(?i)(^|[^a-z0-9]){body}($|[^a-z0-9])"
 
 
+def _fold(text: str) -> str:
+    """Lowercased, diacritics removed — what `remove_diacritics 2` does to a term."""
+    return "".join(ch for ch in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(ch))
+
+
 def fts_terms(text: str, stopwords: Collection[str]) -> list[str]:
-    """The terms the FTS index would make of ``text``, stopwords dropped.
+    """The terms the FTS index would make of ``text`` (before stemming), stopwords dropped.
 
-    A conjunctive `match_bm25` requires every query term, a stopword included — and a
-    stopword is never in the index — so a constraint is passed to BM25 as these terms.
+    The index keeps stopwords; a query drops them, so `notes about the budget` asks for
+    `notes` and `budget` only, as it did when the index left them out.
     """
-    return [t for t in _TERM_RE.findall(text.lower()) if t not in stopwords]
+    return [t for t in _TERM_RE.findall(_fold(text)) if t not in stopwords]
 
 
-__all__ = ["FTS_IGNORE", "ParsedQuery", "boundary_pattern", "fts_terms", "is_identifier_token", "parse"]
+__all__ = ["FTS_TOKENIZE", "ParsedQuery", "boundary_pattern", "fts_terms", "is_identifier_token", "parse"]

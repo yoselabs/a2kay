@@ -332,8 +332,8 @@ class ConversionFailedError(A2KayError):
 
 
 class SearchAssetMissingError(A2KayError):
-    """A bundled search asset (embedding model or DuckDB fts extension) could not be
-    loaded offline. We fail loud rather than attempt a network fetch. ``details``:
+    """A bundled search asset (the embedding model, or the sqlite-vec extension this
+    Python's ``sqlite3`` must be able to load) could not be loaded offline. We fail loud rather than attempt a network fetch. ``details``:
     ``asset``."""
 
     kind: ClassVar[ErrorKind] = "infra"
@@ -362,9 +362,10 @@ class OwnerConflictError(A2KayError):
 
 
 class DerivedStoreDamagedError(A2KayError):
-    """A derived store's indexes lost rows its table holds (duckdb/duckdb#26106), found
-    while serving. The vault write itself is safe; the store is marked and the next start
-    rebuilds it from the vault. ``details``: ``store``."""
+    """A derived store is damaged, found while serving: the graph's DuckDB indexes lost
+    rows its table holds (duckdb/duckdb#26106), or the SQLite search file is corrupt.
+    The vault write itself is safe; the store is marked and the next start rebuilds it
+    from the vault. ``details``: ``store``."""
 
     kind: ClassVar[ErrorKind] = "infra"
     code = "index_drift"

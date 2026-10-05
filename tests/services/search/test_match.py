@@ -6,10 +6,11 @@ Pure, no model, no store.
 from __future__ import annotations
 
 import re
+import sqlite3
 
 import pytest
 
-from a2kay.services.search.match import boundary_pattern, fts_terms, is_identifier_token, parse
+from a2kay.services.search.match import FTS_TOKENIZE, boundary_pattern, fts_terms, is_identifier_token, parse
 
 
 @pytest.mark.parametrize(
@@ -76,3 +77,13 @@ def test_fts_terms_mirror_the_index_tokenizer() -> None:
     assert fts_terms("call/2026-08-01", stop) == ["call", "2026", "08", "01"]
     assert fts_terms("Robin's call with Acme", stop) == ["robin", "call", "acme"]
     assert fts_terms("the", stop) == []
+
+
+@pytest.mark.parametrize("text", ["R189 rs1805009 2026-09-14 call/2026-08-01 a_b e.g", "Café naïve résumé x-ray v2.0"])
+def test_fts_terms_cut_text_where_the_fts5_tokenizer_does(text: str) -> None:
+    """Before stemming, a query's terms are the index's terms: ids and dates stay whole, accents fold."""
+    con = sqlite3.connect(":memory:")
+    con.execute(f"CREATE VIRTUAL TABLE f USING fts5(b, tokenize='{FTS_TOKENIZE.removeprefix('porter ')}')")
+    con.execute("CREATE VIRTUAL TABLE v USING fts5vocab(f, 'instance')")
+    con.execute("INSERT INTO f VALUES (?)", [text])
+    assert [r[0] for r in con.execute("SELECT term FROM v ORDER BY offset")] == fts_terms(text, ())

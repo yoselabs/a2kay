@@ -25,6 +25,7 @@ carried a docstring explaining the absent call instead of simply not making one.
 
 from __future__ import annotations
 
+import sqlite3
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Protocol
 
@@ -34,6 +35,7 @@ from duckdb_sidecar import is_index_drift
 from a2kay.core.typed_errors import DerivedStoreDamagedError
 from a2kay.services.derived_store import mark_for_rebuild
 from a2kay.services.graph_indexer import index_vault
+from a2kay.services.search.index import is_corruption
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
@@ -45,15 +47,17 @@ if TYPE_CHECKING:
 
 @contextmanager
 def _rebuilt_on_drift(name: str, path: Path | None) -> Generator[None]:
-    """Turn a drifted index into a marked store and a typed "restart" error.
+    """Turn a damaged index into a marked store and a typed "restart" error.
 
-    DuckDB invalidates the database after this fatal, so nothing more can be done in this
+    Damage is DuckDB's index drift (the graph) or SQLite corruption (the search file;
+    never a busy or locked database). DuckDB invalidates the database after its fatal,
+    and a corrupt SQLite file is not repaired in place, so nothing more is done in this
     process; the file write that came before is already safe in the vault.
     """
     try:
         yield
-    except duckdb.Error as exc:
-        if not is_index_drift(exc):
+    except (duckdb.Error, sqlite3.DatabaseError) as exc:
+        if not (is_index_drift(exc) if isinstance(exc, duckdb.Error) else is_corruption(exc)):
             raise
         mark_for_rebuild(path)
         msg = f"index_drift: the {name} index is damaged; restart a2kay and it is rebuilt from the vault"
@@ -148,7 +152,7 @@ class SearchWriter(Protocol):
     """The writes the search sidecar takes — what deriving an index needs of it.
 
     Not :class:`~a2kay.services.search.index.SearchStore`, which also reads (``lex``,
-    ``vec``, ``chunk``) and owns a DuckDB handle. Only ``Retrieval`` needs the reading
+    ``vec``, ``chunk``) and owns the SQLite connections. Only ``Retrieval`` needs the reading
     half; the write path needs these, plus the one question that decides a cold build,
     and saying so is what lets a test drive it with a spy instead of a real index on disk.
     """

@@ -1,6 +1,7 @@
 """A derived store whose indexes drifted is set aside and rebuilt, never repaired.
 
-The graph and search sidecars are read models of the vault (``indexes``). DuckDB can
+The graph and search sidecars are read models of the vault (``indexes``). The search
+file is SQLite and is set aside the same way when it is corrupt (sqlite-search). DuckDB can
 leave one with ART indexes missing rows the table holds (duckdb/duckdb#26106: a WAL
 replayed after an unclean exit, then checkpointed by a normal close); the next delete of
 those rows is fatal. A PRIMARY KEY or UNIQUE index cannot be dropped and rebuilt, so the
@@ -42,7 +43,8 @@ def set_aside(path: Path, *, at: datetime | None = None) -> list[Path]:
     clear the mark. Returns where they went. The next open starts an empty store."""
     stamp = (at or datetime.now(UTC)).strftime("%Y%m%dT%H%M%SZ")
     moved: list[Path] = []
-    for src in (path, path.with_name(path.name + ".wal")):
+    # DuckDB keeps `<name>.wal`; SQLite keeps `<name>-wal` and `<name>-shm`.
+    for src in (path, *(path.with_name(path.name + sfx) for sfx in (".wal", "-wal", "-shm"))):
         if src.exists():
             dst = src.with_name(f"{src.name}.corrupt-{stamp}")
             src.rename(dst)
@@ -51,4 +53,13 @@ def set_aside(path: Path, *, at: datetime | None = None) -> list[Path]:
     return moved
 
 
-__all__ = ["MARK_SUFFIX", "mark_for_rebuild", "needs_rebuild", "set_aside"]
+def remove(path: Path) -> None:
+    """Delete a store no code opens any more: the file, its DuckDB WAL and its mark.
+
+    Never a ``.corrupt-*`` copy: those were kept for a post-mortem on purpose.
+    """
+    for src in (path, path.with_name(path.name + ".wal"), _mark(path)):
+        src.unlink(missing_ok=True)
+
+
+__all__ = ["MARK_SUFFIX", "mark_for_rebuild", "needs_rebuild", "remove", "set_aside"]

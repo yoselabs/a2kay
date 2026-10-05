@@ -88,7 +88,7 @@ def test_asks_are_not_knowledge(tmp_path: Path) -> None:
     entity = _entity(v)
     _ask(entity, "Is Acme the client of the Zorptastic rollout?")
     run(entity.create(type_="company", id_="1", title="Zorptastic Acme"))
-    store = SearchStore.open(tmp_path / "search.duckdb")
+    store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v.layout.vault_root, v.ontology.schemas)
 
     types = {store.chunk(cid)["type_"] for cid, _ in store.lex("Zorptastic", 20)}  # type: ignore[index]

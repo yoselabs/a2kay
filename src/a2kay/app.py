@@ -36,7 +36,7 @@ from a2kay.routers.ontology import OntologyRouter
 from a2kay.routers.search import SearchRouter
 from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
-from a2kay.services.derived_store import needs_rebuild, set_aside
+from a2kay.services.derived_store import needs_rebuild, remove, set_aside
 from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.graph_indexer import index_vault
@@ -46,7 +46,7 @@ from a2kay.services.history_sync import MergeLock
 from a2kay.services.indexes import IndexSet
 from a2kay.services.ontology_store import OntologyStore
 from a2kay.services.retrieval import Retrieval
-from a2kay.services.search.index import SearchStore
+from a2kay.services.search.index import SearchStore, unreadable
 from a2kay.services.validation import ValidationService
 
 if TYPE_CHECKING:
@@ -91,7 +91,7 @@ class Components:
         ]
 
     def close(self) -> None:
-        """Close the three DuckDB sidecars, in reverse open order.
+        """Close the three sidecars (two DuckDB, one SQLite), in reverse open order.
 
         Every store's ``close`` is idempotent, so calling this twice is safe. Each
         is closed inside its own ``suppress`` because a failure to close one must
@@ -170,6 +170,13 @@ def build_components(
     for derived in (layout.graph_db, layout.search_db):
         if needs_rebuild(derived):
             set_aside(derived)
+    # A search file SQLite cannot read at all (not a database, a corrupt header) would
+    # fail the open below; it is derived, so it is set aside and built cold (D7).
+    if unreadable(layout.search_db):
+        set_aside(layout.search_db)
+    # The DuckDB search index before sqlite-search: nothing opens it any more, and the
+    # SQLite one is built cold like any cold index (D8).
+    remove(layout.legacy_search_db)
     stores = contextlib.ExitStack()
     with stores:
         graph, audit, search = open_stores_or_conflict(

@@ -3,8 +3,8 @@
 # Serves the a2kay surfaces over HTTP. With a2kit 0.44 `serve --transport http`
 # multiplexes the MCP surface under /mcp and the REST API under /api (narrow with
 # --select 'surface=mcp'). Every ML/extension asset (embedding model, docling
-# models, DuckDB fts) is BAKED at build so the runtime container needs no
-# network. Multi-stage: a heavy builder bakes deps + assets, a lean runtime
+# models; sqlite-vec ships in its wheel and is load-checked) is BAKED at build so
+# the runtime container needs no network. Multi-stage: a heavy builder bakes deps + assets, a lean runtime
 # copies the venv and the asset caches.
 #
 # The internal spoke (first-party jobs over a 0600 UDS, ADR-0029) IS enabled here:
@@ -47,7 +47,7 @@ COPY src ./src
 RUN uv sync --frozen --no-dev --extra-index-url "${TORCH_INDEX_URL}"
 
 COPY scripts ./scripts
-# Bake the embedding model, docling models, and the DuckDB fts extension.
+# Bake the embedding model and docling models; check sqlite-vec loads.
 RUN mkdir -p "${HF_HOME}" "${HOME}" && /opt/venv/bin/python scripts/prefetch_assets.py
 
 # ---- runtime: lean, offline -------------------------------------------------

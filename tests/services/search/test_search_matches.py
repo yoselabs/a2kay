@@ -59,7 +59,7 @@ def store(tmp_path_factory: pytest.TempPathFactory) -> Iterator[SearchStore]:
     base = tmp_path_factory.mktemp("matches")
     v = base / "vault"
     _corpus(v)
-    s = SearchStore.open(base / "search.duckdb")
+    s = SearchStore.open(base / "search.sqlite")
     s.build(v, _schemas())
     s.embed_pending()  # warm, as serve's search-warm leaves it: the dense half has vectors
     yield s
@@ -72,7 +72,7 @@ def cold_store(tmp_path_factory: pytest.TempPathFactory) -> Iterator[SearchStore
     base = tmp_path_factory.mktemp("matches-cold")
     v = base / "vault"
     _corpus(v)
-    s = SearchStore.open(base / "search.duckdb")
+    s = SearchStore.open(base / "search.sqlite")
     s.build(v, _schemas())
     yield s
     s.close()
@@ -177,18 +177,6 @@ def test_lex_mode_is_an_or_query_for_more_like_this(store: SearchStore) -> None:
     assert [h.node_uri for h in hits] == [_uri("research/326")]
     assert hits[0].match is None
     assert hits[0].score > 0
-
-
-def test_an_index_built_with_the_old_tokenizer_is_rebuilt_on_read(tmp_path: Path) -> None:
-    v = tmp_path / "vault"
-    _corpus(v)
-    s = SearchStore.open(tmp_path / "search.duckdb")
-    s.build(v, _schemas())
-    s._conn.execute("PRAGMA create_fts_index('search_chunks','cid','body', overwrite=1)")  # today's defaults
-    s._conn.execute("DELETE FROM search_meta WHERE key = 'fts_version'")
-    assert s._fts_is_dirty() is True
-    assert [h.node_uri for h in search(s, "R189").hits] == [_uri("research/326")]
-    s.close()
 
 
 def test_a_word_query_on_an_unembedded_index_keeps_its_tiers_without_the_model(cold_store: SearchStore, no_embedder: None) -> None:
