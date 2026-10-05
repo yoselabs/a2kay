@@ -65,3 +65,25 @@ resource SHALL be MCP-only, read-only, and additive — it SHALL NOT alter or sh
 - **WHEN** the App is built
 - **THEN** `kay://entity`, `kay://entity/{type}`, and `kay://entity/{type}/{id}` are all registered on the MCP surface
 - **AND** the browse tier does not shadow or alter the index or content resources
+
+## ADDED Requirements
+
+### Requirement: kay://intro mirrors the intro manifest
+
+The system SHALL expose an MCP resource `kay://intro` whose read returns the default (L0)
+`intro` manifest rendered as `text/markdown` from the same `IntroResult` the `intro` tool
+returns: the owner, the map with its routes, the kind menu with counts, and the constitution's
+global rules. It SHALL be additive: the `intro` tool stays the orientation entry point, because
+an MCP client fetches a resource only when something asks it to. The resource SHALL be read-only
+and MCP-only.
+
+#### Scenario: the resource matches the tool
+
+- **GIVEN** a vault with a profile kernel titled "Robin Vale" and two projects
+- **WHEN** an MCP client reads `kay://intro` and calls `intro()`
+- **THEN** the markdown names "Robin Vale", lists `project` with count 2, and lists the same routes as the tool's `map.routes`
+
+#### Scenario: the tool stays
+
+- **WHEN** the MCP tool list is inspected with `kay://intro` registered
+- **THEN** `intro` is still a tool
