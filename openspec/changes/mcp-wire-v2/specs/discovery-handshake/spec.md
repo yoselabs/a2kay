@@ -312,10 +312,13 @@ can call").
 ### Requirement: intro(kind) returns one kind's structure
 
 `intro(kind=<name>)` SHALL return that kind alone, instead of the manifest: its `when_to_use`,
-`time`, `summary`, its fields as `{name, type, required, default?, enum?, classes?, targets?}`
-(`targets` the kinds a link field accepts; an inline kind shown as a field whose `fields` are
-the inline kind's own), and its parent and child kinds, each with its `when_to_use` and, for a
-child, its cardinality. An inline kind asked for by name SHALL return its fields and
+`time`, `summary`, every field it has with the whole of its declaration as
+`{name, type, required, list?, default?, enum?, classes?, targets?, one_of?, inherited_from?, fields?}`
+(`list` true for a list field; `targets` the kinds a link field accepts; `one_of` the field whose
+values this one must be among; `inherited_from` the definition a field comes from when the kind
+does not declare it itself; an inline kind shown as a field whose `fields` are the inline kind's
+own, each defined the same way), and its parent and child kinds, each with its `when_to_use`
+and, for a child, its cardinality. No part of a field's declaration SHALL be dropped. An inline kind asked for by name SHALL return its fields and
 `inline_in`, the kinds that hold it. An unregistered kind SHALL fail `unknown_type` with the registered set.
 The same structure SHALL be what a write refused for its fields carries (self-correcting-errors).
 
@@ -332,6 +335,12 @@ The same structure SHALL be what a write refused for its fields carries (self-co
 - **WHEN** `intro(kind="person")` is called
 - **THEN** its `employment` field carries `fields` listing the inline kind's fields
 - **AND** `intro(kind="employment")` returns the inline kind's fields with `inline_in` `["person"]`
+
+#### Scenario: every part of a field's declaration comes back
+
+- **GIVEN** the `ask` kind, whose `answer` is `one_of` its `options` list and whose `title` comes from the base definition
+- **WHEN** `intro(kind="ask")` is called
+- **THEN** its `answer` field carries `one_of` `options`, its `options` field carries `list` true, and its `aliases` field carries `inherited_from` `base`
 
 #### Scenario: an unknown kind is refused
 

@@ -20,7 +20,10 @@ holding a digit or an inner `/`, `-`, `_`, `.` or `:`) or a double-quoted phrase
 match only whole, at word boundaries, as `grep -w` would. Rows SHALL come in three tiers, in
 this order, each labelled by `match`:
 
-- `name`: the text is the entity's ref, id, title or one of its aliases;
+- `name`: the text is the entity's ref, id, title or one of its aliases; then, for a text of
+  three characters or more, the entities whose title or an alias starts with it, ignoring case,
+  after every exact name — served from the graph index, so it answers before the search index
+  is built;
 - `text`: every word and every exact term occurs somewhere in the entity, across its chunks;
   `hits` counts the matching chunks; the tier SHALL be ordered by reciprocal-rank fusion of
   its keyword rank and its dense rank computed over that tier only;
@@ -121,6 +124,13 @@ index is cold and must be built first. The evidence-matching job uses it.
 - **WHEN** `find(text="r189")` is called
 - **THEN** research `326` comes first with `match` `name`, then research `400` with `match` `text`, and `total` is two
 - **AND** research `189` is not returned
+
+#### Scenario: A title prefix is a name hit after the exact ones
+
+- **GIVEN** a project titled "Acme" and a project titled "Acme Rollout"
+- **WHEN** `find(text="acme")` is called
+- **THEN** the "Acme" project is the first row and the "Acme Rollout" project comes after it, both `match` `name`
+- **AND** `find(text="ac")` returns no `name` row for either
 
 #### Scenario: Related answers only when nothing else does
 

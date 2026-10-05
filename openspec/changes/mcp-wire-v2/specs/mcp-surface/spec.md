@@ -243,3 +243,22 @@ be marked idempotent. `openWorldHint` SHALL be false on every tool.
 
 - **WHEN** the annotations of `delete` are inspected
 - **THEN** `destructiveHint` is true and `readOnlyHint` is false
+
+### Requirement: A renderer may add HTML to a tool result's meta
+
+The MCP server SHALL accept an optional renderer, called with the tool's MCP name and its
+structured result after a successful call. When it returns HTML, the result SHALL carry it in
+`_meta["a2kay/html"]`; the result's `structuredContent` and text content SHALL be exactly what
+they are without a renderer. A failing call is never rendered. With no renderer registered,
+no result changes.
+
+#### Scenario: a registered renderer adds HTML beside the result
+
+- **GIVEN** a renderer that renders `read` results
+- **WHEN** `read(ref="project/1")` is called
+- **THEN** the result's `_meta["a2kay/html"]` holds the HTML and its `structuredContent` equals the result without a renderer
+
+#### Scenario: no renderer, no change
+
+- **WHEN** the server is built without a renderer and `read` is called
+- **THEN** the result carries no `a2kay/html`

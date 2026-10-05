@@ -56,6 +56,13 @@ the wire, merges the doors, and lands last in the binding chain.
 - An enum field may declare lifecycle classes (`live`, `open`, `done`); `find` filters by
   `@class`, `map` counts `live`.
 - No tool publishes an output schema; that pays for `find` inside the 12 KB budget.
+- For the web UI's needs, also useful to agents (`docs/research/mcp-feedback/ui-needs-response.md`,
+  "Added to mcp-wire-v2 now"): `find(parent="/")` lists the roots; `find`, `ancestors` and `links`
+  rows carry `children` when above zero; `order` takes `title`; `intro(kind=…)` returns every
+  part of every field's declaration and `ontology describe` drops nothing; the `name` tier also
+  matches a title or alias prefix of three characters or more, after exact names; an optional
+  renderer may add `_meta["a2kay/html"]` to a result; a call from the UI is audited as `ui`.
+  The change feed is a later change.
 - Every MCP tool gets MCP annotations; the entity resource renders from the entity; operators
   get a CLI-only `a2kay admin locate <type/id>`.
 - Five contract tests hold the line: a vocabulary scan, a `list_tools()` snapshot with the
@@ -131,6 +138,7 @@ None.
   `core`.
 - `intro-regen`: retired.
 - `distilled-overlay`: the context-overlay write is retired with it.
+- `audit-log`: a call from the web UI's client is attributed to principal `ui`.
 
 ## Impact
 

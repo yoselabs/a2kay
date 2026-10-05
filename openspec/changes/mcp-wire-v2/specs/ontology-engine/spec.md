@@ -39,3 +39,16 @@ enum values; anything else SHALL fail the meta-schema naming the value. Class na
 
 - **WHEN** a class lists `archived`, which is not in the enum, or `new` appears in both `open` and `done`
 - **THEN** validation fails naming the value
+
+### Requirement: A kind's description drops no part of a field
+
+The operator's `a2kay ontology describe <kind>` SHALL describe each field with the same
+definition `intro(kind=…)` returns (discovery-handshake), so neither drops a declared
+`one_of`, lifecycle `classes`, an inline kind's nested fields or where an inherited field
+comes from, and SHALL carry the kind's `time`, `summary` and `unique`.
+
+#### Scenario: describe keeps one_of and the nested fields
+
+- **WHEN** `ontology.describe("person")` is called on the kernel pack
+- **THEN** its `employment` field carries the inline kind's `fields`
+- **AND** `ontology.describe("ask")`'s `answer` field carries `one_of` `options`

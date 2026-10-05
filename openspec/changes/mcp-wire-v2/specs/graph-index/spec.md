@@ -90,6 +90,12 @@ A filter the ontology rules out SHALL be refused, never answered with an empty p
 - **WHEN** it is passed to `find(type="capture", order="-when", limit=1, cursor=...)`
 - **THEN** it fails `cursor_mismatch`
 
+#### Scenario: order by title, both ways
+
+- **GIVEN** projects titled "Acme Rollout", "Fabrikam Pilot" and "Contoso Move"
+- **WHEN** `find(type="project", order="title")` and `find(type="project", order="-title")` are called
+- **THEN** the first returns Acme, Contoso, Fabrikam and the second the reverse
+
 #### Scenario: an unknown order is refused
 
 - **WHEN** `find(type="capture", order="-priority")` is called
@@ -144,3 +150,35 @@ no `summary`.
 - **GIVEN** a store that refuses every document read
 - **WHEN** `find(type="project")` is called
 - **THEN** the rows carry their summaries and no document was read
+
+### Requirement: The roots of the tree are parent "/"
+
+`find(parent="/")` SHALL return the entities that sit under no other entity: no
+`contained_in` edge from them, and no inline item. It SHALL combine with every other filter
+(`type`, `where`, `order`, `text`, `facet`), and SHALL be the one spelling of "no parent" — no
+new parameter. `"/"` is not a ref or a name, so it is never resolved.
+
+#### Scenario: the roots of one kind
+
+- **GIVEN** project `1` at the root, project `2` at the root, and decision `3` under project `1`
+- **WHEN** `find(parent="/")` is called
+- **THEN** projects `1` and `2` are returned and decision `3` is not
+- **AND** `find(parent="/", type="decision")` returns no row
+
+### Requirement: A row naming a container carries its child count
+
+A `find` row, a `read`'s `ancestors` row and a `read`'s `links` row SHALL carry `children`,
+the number of entities directly contained in the entity it names (`contained_in` edges into
+it), when that number is above zero, and SHALL leave it out otherwise. The counts for one
+response SHALL come from one graph query, never one query per row.
+
+#### Scenario: a container row says how many children it has
+
+- **GIVEN** project `1` holding three decisions, and project `2` holding none
+- **WHEN** `find(type="project")` is called
+- **THEN** project `1`'s row has `children` 3 and project `2`'s row has no `children`
+
+#### Scenario: a breadcrumb row carries the count
+
+- **WHEN** one of those decisions is read
+- **THEN** its `ancestors` row for project `1` has `children` 3
