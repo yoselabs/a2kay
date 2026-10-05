@@ -171,12 +171,12 @@ requirement does not add an autonomous trigger.
 `job_status` SHALL report the result of the most recent (or a named) job run:
 status (success / failed / timed-out), duration, and any structured result or
 error the job produced. The outcome of every run SHALL be persisted to a durable
-single-writer run-history store (a DuckDB sidecar at `runs.duckdb`, one
-append-only row per run with its name, status, duration, result/error, and start
-/ finish timestamps), so `job_status` reflects runs that completed in an earlier
-`serve` process. The in-memory last-run table is replaced by this store; the
-store is the single source of truth read by both `job_status` and the scheduler's
-"is this job due" check.
+run-history store (a SQLite file at `runs.sqlite`, one append-only row per run with
+its name, status, duration, result/error, and UTC start / finish timestamps), so
+`job_status` reflects runs that completed in an earlier `serve` process. The
+in-memory last-run table is replaced by this store; the store is the single source
+of truth read by both `job_status` and the scheduler's "is this job due" check. A
+`runs.duckdb` left by the previous store SHALL be migrated as the audit log's is.
 
 #### Scenario: status after a successful run
 
@@ -192,6 +192,12 @@ store is the single source of truth read by both `job_status` and the scheduler'
 
 - **WHEN** a job runs (via the scheduler or `admin run_job`)
 - **THEN** a new row is appended to the run-history store with its status, duration, and timestamps
+
+#### Scenario: run history from the DuckDB store survives the upgrade
+
+- **GIVEN** a `runs.duckdb` holding a fictional `digest` run that finished at 03:00 UTC
+- **WHEN** the run-history store opens
+- **THEN** `last_run_at("digest")` is 03:00 UTC and `runs.duckdb.migrated` exists
 
 ### Requirement: The job subprocess runs under resource limits
 

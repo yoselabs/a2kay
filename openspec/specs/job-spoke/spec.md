@@ -65,12 +65,11 @@ serve process and SHALL NOT be written into the vault or any synced location.
 
 ### Requirement: Writes are serialized at the single shared store handle
 
-a2kay SHALL serialize all writes through the one `SINGLETON` DuckDB store handle
-shared by the spoke and the public listener (a single write-lock / write-task), so
-a job-write and an agent-write cannot interleave and corrupt the store. Each write
-SHALL be a short, per-file transaction, and a long-running job SHALL NOT hold the
-write path across its whole span. The write serialization SHALL apply to every
-writer (spoke jobs and public agents alike).
+a2kay SHALL serialize all writes through the one set of store handles the owner opened, shared
+by the spoke and the public listener (a single write-lock / write-task), so a job-write and an
+agent-write cannot interleave and corrupt the store. Each write SHALL be a short, per-file
+transaction, and a long-running job SHALL NOT hold the write path across its whole span. The
+write serialization SHALL apply to every writer (spoke jobs and public agents alike).
 
 #### Scenario: Concurrent writers do not corrupt the store
 

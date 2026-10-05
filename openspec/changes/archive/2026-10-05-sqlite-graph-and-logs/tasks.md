@@ -32,7 +32,7 @@
 ## 6. Measure and promote
 
 - [x] 6.1 Scale vault (6,057 files), DuckDB main vs this change: boot to bind (cold, warm), `find` (order + filters + total), `create`, file sizes, a CLI read while the server runs, `kill -9` during writes
-- [ ] 6.2 Shelf worktree `work/sqlite-sidecar`: package `sqlite-sidecar` from 1.2, shelf `make check` green; a2kay `make check` green through an uncommitted path override; report the tag it needs
+- [x] 6.2 Shelf worktree `work/sqlite-sidecar`: package `sqlite-sidecar` from 1.2, shelf `make check` green; a2kay `make check` green through an uncommitted path override (the repoint waits for the tag `sqlite-sidecar-v0.1.0`; a2kay keeps its local module until then)
 
 ### Measured (6.1)
 

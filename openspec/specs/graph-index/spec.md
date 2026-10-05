@@ -1,19 +1,25 @@
 # graph-index Specification
 
 ## Purpose
-The derived graph over the vault, persisted as a DuckDB sidecar: nodes classified from their paths and frontmatter, edges extracted from declared relations and explicit wikilinks only, and statements reified into fileless nodes with deterministic identity. It answers the structural questions the file tree cannot — backlinks filtered by edge origin, bounded BFS walks, broken refs with an enriched diagnosis, containment, and queryable columns like projection status and aliases. Edges carry origin, source span, and confidence, so a caller can always tell what a link was inferred from.
+The derived graph over the vault, persisted as a SQLite sidecar: nodes classified from their paths and frontmatter, edges extracted from declared relations and explicit wikilinks only, and statements reified into fileless nodes with deterministic identity. It answers the structural questions the file tree cannot — backlinks filtered by edge origin, bounded BFS walks, broken refs with an enriched diagnosis, containment, and queryable columns like projection status and aliases. Edges carry origin, source span, and confidence, so a caller can always tell what a link was inferred from.
 
 ## Requirements
 
 ### Requirement: Graph index persists as DuckDB sidecar
 
-The system SHALL maintain a derived graph index in a DuckDB sidecar file at `$A2KIT_CONFIG_HOME/a2kay/<instance>/graph.duckdb`. The index is derived from vault frontmatter and body parse; it is fully rebuildable from files via `admin.reindex`. No graph data is canonical — files always are.
+The system SHALL maintain a derived graph index in a SQLite sidecar file (WAL mode) at `$A2KIT_CONFIG_HOME/a2kay/<instance>/graph.sqlite`. The index is derived from vault frontmatter and body parse; it is fully rebuildable from files via `admin.reindex`. No graph data is canonical — files always are. Typed values are stored so that their order is kept: a number as `REAL`, a time as fixed-width ISO 8601 text in UTC, and a time read back from the store is a `datetime` again.
 
 #### Scenario: Index rebuilt from vault
 
-- **WHEN** the DuckDB sidecar is deleted and `admin.reindex()` is called
+- **WHEN** the SQLite sidecar is deleted and `admin.reindex()` is called
 - **THEN** the graph index is rebuilt by scanning the vault
 - **AND** subsequent `graph.backlinks` calls return the same results as before deletion
+
+#### Scenario: A time sort reads back a datetime
+
+- **GIVEN** tasks with `due` 2026-07-01 and 2026-07-15
+- **WHEN** a page is sorted by `due`
+- **THEN** each row's sort value is a `datetime`, in time order
 
 ### Requirement: Edges carry origin, source_span, and confidence
 
@@ -573,14 +579,21 @@ worked out by its reader from the `strength` of each entity its `evidence` edges
 
 ### Requirement: Upgrading the graph re-derives every entity once
 
-The graph schema step introduced with this change SHALL make the next index pass re-derive every
-entity, so edges under old names and stored `basis` properties do not survive the upgrade.
+A graph file written under another schema version SHALL be emptied when the store opens and
+re-derived from the vault by the next index pass, so nothing stored under an old shape survives
+an upgrade. There is no in-place migration of graph data.
 
 #### Scenario: Old edge names are gone after upgrade
 
-- **GIVEN** a graph index holding `has_statement` and `supported_by` edges
-- **WHEN** the store opens at the new schema version and the vault is indexed incrementally
+- **GIVEN** a graph file holding `has_statement` and `supported_by` edges under an older schema version
+- **WHEN** the store opens at the current schema version and the vault is indexed incrementally
 - **THEN** no `has_statement` or `supported_by` edge remains
+
+#### Scenario: Another schema version is rebuilt
+
+- **GIVEN** a graph file whose schema version is not the current one
+- **WHEN** a2kay starts
+- **THEN** every entity of the vault is in the graph and the schema version is the current one
 
 ### Requirement: What a reference binds to follows the graph as it is now
 
@@ -637,15 +650,15 @@ one row, and two spellings of one target (`[[Acme]]`, `[[Acme Co]]`) are two row
 
 ### Requirement: A derived store with drifted indexes is rebuilt from the vault
 
-When the graph store raises DuckDB's index-drift failure, or the search store raises a SQLite corruption error (a corrupt database or a file that is not a database; never a busy or locked error), a2kay SHALL NOT try to repair the file. On start, a drift hit while indexing SHALL set the graph file aside (`<file>.corrupt-<stamp>`, its WAL too) and index the whole vault into a fresh one, and a search file that fails to open as corrupt SHALL be set aside (with its `-wal` and `-shm`) and opened empty. While serving, a drift or corruption SHALL mark the store for rebuild and fail the call with `DerivedStoreDamagedError`; the next start SHALL set a marked store aside before opening it. An integrity check of the SQLite file SHALL run on a fresh connection, never on a long-lived one.
+When the graph store or the search store raises a SQLite corruption error (a corrupt database or a file that is not a database; never a busy or locked error), a2kay SHALL NOT try to repair the file. On start, a graph or search file that SQLite cannot read SHALL be set aside (`<file>.corrupt-<stamp>`, with its `-wal` and `-shm`) and opened empty, and corruption hit while indexing the graph SHALL set the graph file aside and index the whole vault into a fresh one. While serving, corruption SHALL mark the store for rebuild and fail the call with `DerivedStoreDamagedError`; the next start SHALL set a marked store aside before opening it. An integrity check of a SQLite file SHALL run on a fresh connection, never on a long-lived one.
 
 #### Scenario: Drift on start heals
-- **GIVEN** a graph store whose indexing raises the index-drift failure
+- **GIVEN** a graph store whose indexing raises a SQLite corruption error
 - **WHEN** a2kay starts
-- **THEN** the old file is kept as `graph.duckdb.corrupt-<stamp>` and every entity is readable from the rebuilt store
+- **THEN** the old file is kept as `graph.sqlite.corrupt-<stamp>` and every entity is readable from the rebuilt store
 
 #### Scenario: Drift while serving asks for a restart
-- **WHEN** an index update raises the index-drift failure
+- **WHEN** a graph index update raises a SQLite corruption error
 - **THEN** the call fails with `DerivedStoreDamagedError`, and the next start rebuilds that store
 
 #### Scenario: A corrupt search file while serving asks for a restart
@@ -660,6 +673,11 @@ When the graph store raises DuckDB's index-drift failure, or the search store ra
 - **GIVEN** a `search.sqlite` that is not a database
 - **WHEN** a2kay starts
 - **THEN** the file is kept as `search.sqlite.corrupt-<stamp>` and a fresh index is opened cold
+
+#### Scenario: A graph file that is not a database is set aside on start
+- **GIVEN** a `graph.sqlite` that is not a database
+- **WHEN** a2kay starts
+- **THEN** the file is kept as `graph.sqlite.corrupt-<stamp>` and every entity is readable from the rebuilt store
 
 ### Requirement: A whole-vault index drops the nodes of files that are gone
 
@@ -718,7 +736,7 @@ equality lookup on the property matches; a declared field's typed value is recor
 
 ### Requirement: Structured query folds the read verbs and refuses what the ontology rules out
 
-The system SHALL provide a `query({text?, type?, parent?, backlinks_of?, outgoing_of?, edge?, where?, order?, facet?, limit?, cursor?, transitive?})` operation — the MCP tool `find`, the CLI `a2kay graph query`, the spoke `graph_query` — that compiles to parameterized DuckDB over the node/edge/node_prop tables and returns a page of entity rows with `next_cursor` and `total`, the number of entities that match whatever `limit` keeps. A row SHALL be `{ref, type, id, title}`, plus `when` and `when_source` as "Every node has a domain time" says, `summary` as "A row carries its kind's summary" says, and, when `text` is given, `match`, `snippet` and `hits` (vault-search); no path and no URI. A row for an inline item SHALL carry `derived_from`, the ref of the entity that holds it. It SHALL fold the read verbs: `type` (one kind or a list) filters by kind (as `list_`), `parent` returns the children nested in that entity (as `contains`, transitively unless `transitive=False`), `backlinks_of` returns the source entities of edges into that entity (as `backlinks`), and `outgoing_of` returns the target entities of edges from that entity (as `contained_in`/`outgoing`). `edge` narrows `backlinks_of` and `outgoing_of` to edges of that type (a link field's name, `mention`, or `contained_in`), so every owner of an entity is `find(backlinks_of=…, edge="owner")`; an `edge` the ontology does not know for the kinds in scope SHALL be an `invalid_filter` finding with check `undeclared_edge` and `allowed` the known edge types, and an `edge` with neither `backlinks_of` nor `outgoing_of` SHALL fail `invalid_argument` (`details.argument == "edge"`). `parent`, `backlinks_of` and `outgoing_of` SHALL take a ref or a name (mcp-surface). `find` is the sole MCP read-path for these folds and for text search; `list_`, `backlinks`, `contains`, `contained_in`, `outgoing` and `search` remain off the MCP surface.
+The system SHALL provide a `query({text?, type?, parent?, backlinks_of?, outgoing_of?, edge?, where?, order?, facet?, limit?, cursor?, transitive?})` operation — the MCP tool `find`, the CLI `a2kay graph query`, the spoke `graph_query` — that compiles to parameterized SQL over the node/edge/node_prop tables and returns a page of entity rows with `next_cursor` and `total`, the number of entities that match whatever `limit` keeps. A row SHALL be `{ref, type, id, title}`, plus `when` and `when_source` as "Every node has a domain time" says, `summary` as "A row carries its kind's summary" says, and, when `text` is given, `match`, `snippet` and `hits` (vault-search); no path and no URI. A row for an inline item SHALL carry `derived_from`, the ref of the entity that holds it. It SHALL fold the read verbs: `type` (one kind or a list) filters by kind (as `list_`), `parent` returns the children nested in that entity (as `contains`, transitively unless `transitive=False`), `backlinks_of` returns the source entities of edges into that entity (as `backlinks`), and `outgoing_of` returns the target entities of edges from that entity (as `contained_in`/`outgoing`). `edge` narrows `backlinks_of` and `outgoing_of` to edges of that type (a link field's name, `mention`, or `contained_in`), so every owner of an entity is `find(backlinks_of=…, edge="owner")`; an `edge` the ontology does not know for the kinds in scope SHALL be an `invalid_filter` finding with check `undeclared_edge` and `allowed` the known edge types, and an `edge` with neither `backlinks_of` nor `outgoing_of` SHALL fail `invalid_argument` (`details.argument == "edge"`). `parent`, `backlinks_of` and `outgoing_of` SHALL take a ref or a name (mcp-surface). `find` is the sole MCP read-path for these folds and for text search; `list_`, `backlinks`, `contains`, `contained_in`, `outgoing` and `search` remain off the MCP surface.
 
 A `where` key SHALL name a field of the kinds in `type` (or, without `type`, of any registered kind, inline kinds included), a structural node column (`type`, `id`, `title`, `projection_status`), `created`, `updated`, or `when`; it MAY carry an operator suffix: `=` (none), `!=`, `>=`, `>`, `<=`, `<`. `path` SHALL NOT be a structural key. Comparison SHALL follow the field's declared type: a `datetime` field, `created`, `updated` and `when` compare as time spans, where a partial date is its whole span (`"2026-07"` is July), equality is overlap, `>=` and `<` compare span starts, `>` means after the whole span and `<=` means starting before it ends; an `int` field compares as a number; an ordered enum compares by rank; any other field compares as text, where only `=` and `!=` apply. A value `@<class>` on an enum field that declares lifecycle classes SHALL match the values of that class (ontology-engine). A list field matches when any element does. A kind's declared default counts as its value when the entity omits the field. Filters combine with logical AND and apply before any text ranking. All values and keys SHALL bind as query parameters, so the operation exposes no raw SQL or string-interpolated filter.
 
@@ -930,3 +948,15 @@ response SHALL come from one graph query, never one query per row.
 
 - **WHEN** one of those decisions is read
 - **THEN** its `ancestors` row for project `1` has `children` 3
+
+### Requirement: The old DuckDB graph file is removed on start
+
+On start, the owner SHALL remove a `graph.duckdb` left in the derived-data directory by the
+previous store, with its `.wal` and `.rebuild` files, and SHALL NOT remove files set aside for a
+post-mortem (`*.corrupt-*`). The SQLite graph SHALL then be built from the vault by the normal
+start-up index pass.
+
+#### Scenario: First start after the upgrade
+- **GIVEN** a derived-data directory holding `graph.duckdb`, `graph.duckdb.wal`, `graph.duckdb.rebuild` and `graph.duckdb.corrupt-20260101T000000Z`
+- **WHEN** a2kay starts
+- **THEN** the first three are gone, the `.corrupt-*` file remains, and every entity is in `graph.sqlite`
