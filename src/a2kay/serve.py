@@ -7,7 +7,7 @@ and runs it directly.
 Two serve-time concerns are handled here:
 
 * **on-serve services** (job-trigger, fs-watcher, history, search-warm) run inside a FastMCP
-  ``lifespan`` for the process lifetime, and are torn down *before* the DuckDB
+  ``lifespan`` for the process lifetime, and are torn down *before* the
   sidecars close (Invariant D) so no watcher/trigger ever touches a closed handle;
 * **connect-time instructions** — the same pitch, an ``A2KAY_MCP_INSTRUCTIONS`` env
   override still wins over the built-in default (ADR 0022).
@@ -148,7 +148,7 @@ def build_serve_server(
     starts a2kay's on-serve services in the frozen order (job-trigger, then
     fs-watcher — Invariant D) as background tasks for the process lifetime. On
     shutdown it cancels+drains the services, stops the spoke server, and only
-    then closes the graph/audit/search DuckDB handles — so neither a service nor
+    then closes the graph/audit/search handles — so neither a service nor
     a loopback job ever races a closed store. When ``enable_spoke`` is ``False``
     the spoke is not bound and the job-trigger service is inert (the in-memory
     MCP-surface test path); real ``serve`` always enables it.
@@ -233,8 +233,8 @@ def serve(
     launches with cwd ``/``, and ``uv run --project`` moves cwd to the checkout.
 
     Always co-resides the internal spoke on an ephemeral loopback port so spawned
-    jobs funnel back through the one core. ``build_components`` opens the DuckDB
-    sidecars eagerly; the caller (``a2kay.__main__``) translates an
+    jobs funnel back through the one core. ``build_components`` takes the owner
+    lock and opens the sidecars eagerly; the caller (``a2kay.__main__``) translates an
     :class:`OwnerConflictError` into a clean "one session at a time" refusal, so
     this stays a thin build-then-run.
     """

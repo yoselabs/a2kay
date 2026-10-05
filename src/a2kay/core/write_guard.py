@@ -1,7 +1,7 @@
 """WriteGuard — one process-global write lock over the shared store handle.
 
 The internal spoke runs a second listener in the same ``serve`` process, sharing
-the one ``SINGLETON`` DuckDB connection with the public MCP/API listener. The
+the one set of store connections with the public MCP/API listener. The
 shared handle gives no concurrency safety, so write serialization is a2kay's own
 responsibility (ADR-0029's write-serialization caveat).
 
@@ -9,8 +9,7 @@ a2kay's write verbs are ``async def`` over that single connection (which is
 "single-threaded by design"), and they ``await`` mid-transaction (file I/O,
 index updates). Without a lock, coroutine A can yield between its ``BEGIN`` and
 ``COMMIT`` and let coroutine B issue a second ``BEGIN`` on the same connection —
-DuckDB does not support concurrent transactions on one connection, so the store
-corrupts.
+one connection holds one transaction, so B's writes would land inside A's.
 
 ``WriteGuard`` wraps a single :class:`asyncio.Lock` (correct because verbs are
 invoked directly on the event loop — no thread offload). Every ``@write()`` verb wraps

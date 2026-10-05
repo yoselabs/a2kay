@@ -113,7 +113,7 @@ class VaultEntityStore:
         # which models exist is decided here, once.
         self._indexes = IndexSet.of(vault_root, ontology, graph, search)
         # The one write scope (server-owned-history D1): it serializes writes at the single
-        # DuckDB handle (ADR-0029 / job-spoke) and commits what each write touched. This
+        # set of store handles (ADR-0029 / job-spoke) and commits what each write touched. This
         # store reports every path it writes, moves or removes to it. Standalone
         # construction gets its own, with no history.
         self._scope = write_scope or WriteScope()

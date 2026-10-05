@@ -362,8 +362,8 @@ class OwnerConflictError(A2KayError):
 
 
 class DerivedStoreDamagedError(A2KayError):
-    """A derived store is damaged, found while serving: the graph's DuckDB indexes lost
-    rows its table holds (duckdb/duckdb#26106), or the SQLite search file is corrupt.
+    """A derived store is damaged, found while serving: the graph or search SQLite file is
+    corrupt or not a database (never busy or locked).
     The vault write itself is safe; the store is marked and the next start rebuilds it
     from the vault. ``details``: ``store``."""
 

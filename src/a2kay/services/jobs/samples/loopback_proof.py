@@ -24,7 +24,7 @@ def run(ctx: JobCtx) -> dict[str, Any]:
     type_, id_ = "project", "777"
 
     # Write: create an entity. In loopback mode this round-trips over the spoke
-    # and lands through the core while serve still holds the DuckDB.
+    # and lands through the core while serve still owns the stores.
     created = ctx.create(type_=type_, id_=id_, title="Loopback Proof")
 
     # Read: fetch it back; fields stay a dict (re-hydrated to the same model).

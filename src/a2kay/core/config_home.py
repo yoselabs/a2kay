@@ -51,7 +51,7 @@ def migrate_legacy_config(config_root: Path) -> Path | None:
 
     Both the old and new layouts keep the data under a `a2kay/` namespace dir, so this
     moves ``<legacy_root>/a2kay`` → ``<config_root>/a2kay`` (carrying the instance
-    DuckDBs, registry, trust). Guarded: only when the source exists, the destination
+    stores, registry, trust). Guarded: only when the source exists, the destination
     does not, and they differ — so it runs at most once and never clobbers new data.
     Returns the destination it moved to, else ``None``.
     """

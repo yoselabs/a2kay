@@ -1,6 +1,6 @@
 """The local-owner bridge — one long-lived ``serve`` process, and how a client reaches it.
 
-DuckDB is single-writer, so exactly one process may hold a vault's sidecars. Everything
+Exactly one process owns a vault's sidecars (the owner lock, ``core.owner_lock``). Everything
 here exists to make that one process reliable and addressable:
 
 - :mod:`~a2kay.owner.daemon` — the supervisor that spawns ``a2kay serve`` as a child and

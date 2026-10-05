@@ -7,9 +7,9 @@ and the FS watcher already skip it (the same class of exclusion as `*.distilled.
 this store therefore never re-indexes, never touches search, and publishes no
 `ChangeEvent`. Feedback is meta-commentary about the tool, not an ontology entity.
 
-Why markdown-in-git and not a DuckDB sidecar (the `AuditStore` shape): feedback is
+Why markdown-in-git and not a SQLite sidecar (the `AuditStore` shape): feedback is
 low-volume, qualitative, and *wants* to be diffed, reviewed, and turned into a PR — git
-is the right substrate. The high-volume uniform audit log stays in DuckDB and is
+is the right substrate. The high-volume uniform audit log stays in SQLite and is
 *consumed* here (a recent window is embedded as the "story / raw data").
 """
 

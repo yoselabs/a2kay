@@ -240,7 +240,7 @@ def fastmcp_server_from_components(
     is an async
     context-manager factory ``(server) -> AsyncIterator`` that FastMCP enters for
     the serve process — a2kay uses it to run its ``serve_services`` and tear them
-    down *before* the DuckDB handles close (Invariant D). Both default to ``None``
+    down *before* the store handles close (Invariant D). Both default to ``None``
     so the in-memory test path (register-only, no serve) stays trivial.
 
     ``same_host`` says whether the caller necessarily shares a filesystem with this

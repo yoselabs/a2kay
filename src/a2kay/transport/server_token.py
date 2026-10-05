@@ -1,7 +1,7 @@
 """Agent-surface bearer token — the static gate on the shared local server (owner bridge §6).
 
 The always-on server binds loopback TCP so many Claude Code sessions can attach to one
-process (one DuckDB writer). Loopback is reachable by any same-host process, so — unlike
+process (one owner of the stores). Loopback is reachable by any same-host process, so — unlike
 the job spoke's per-lease token (:mod:`a2kay.transport.spoke_auth`) or a 0700 UDS's unix perms — the
 agent surface needs its own secret. This mints a **stable** per-instance token to a 0600
 file under the instance's derived root and reuses it across restarts, so the ``.mcp.json``

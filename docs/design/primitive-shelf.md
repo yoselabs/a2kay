@@ -55,7 +55,7 @@ wrong fit under Apache-2.0.
 | primitive | import | stop caring about | call sites |
 |---|---|---|---|
 | `atomic-write` | `from atomic_io import atomic_write_text` | partial writes / crash-torn files (tempfile → fsync → `os.replace`) | `core/frontmatter_io.py:write` · `services/ontology_store.py:_persist` |
-| `duckdb-sidecar` | `from duckdb_sidecar import connect, is_lock_conflict, rename_column` | DuckDB connect boilerplate (target normalize · mkdir parent · `":memory:"` passthrough), **and since v0.2.0** the two hazards that follow an open connection: telling a second writer's `IOException` from a missing file's, and the drop-rename-recreate dance a column rename needs while an index exists | `services/graph_store.py:open` · `services/audit_store.py:open` · `services/search/index.py:open` · `services/jobs/history.py:open` · `core/owner_lock.py` · `services/graph_store_schema.py:migrate` (×3) |
+| `sqlite-sidecar` (local, shelf candidate) | `from a2kay.services import sqlite_sidecar` | the SQLite sidecar dance (mkdir parent · `":memory:"` passthrough · autocommit + explicit `BEGIN IMMEDIATE` · WAL · extension load) and what was learned, not read: busy is not corruption, an integrity check needs a fresh connection, `-wal`/`-shm` travel with the file, a time column is fixed-width text | `services/graph_store.py:open` · `services/search/index.py:_connect` · `services/audit_store.py:open` · `services/jobs/history.py:open` · `services/derived_store.py:set_aside` · `services/indexes.py:_rebuilt_on_drift` · `app.py` |
 | `managed-region` | `from managed_region import replace_region` | idempotent, prose-preserving machine-owned block between markers (direnv/terraform pattern) | `services/projection.py:replace_region` |
 | `slugify` (local) | `from a2kay.core.slug import slugify` | four copies of one filename convention — the length cap and the empty-input fallback are parameters, not forks | `services/bibliography.py` · `services/feedback_store.py` · `bootstrap/jobs/adopt_inbox.py` · `services/migration/manifest.py` |
 | `derived-path` (local) | `from a2kay.core.vault_paths import is_derived, is_indexable` | "is this path machine-written?" — the predicate behind the indexer skip, the event-free rule and the sync exclusion | `services/graph_indexer.py` · `services/reconciler.py` · `services/watcher.py` · `services/discovery.py` · `routers/entity.py` · `core/layout.py` |
@@ -75,6 +75,8 @@ counterintuitive negative twin that adding a secondary index to a small table ma
 row in the file rather than instance state. Recorded here because the next audit will re-find the
 comments at `graph_indexer.py:267` and `search/index.py:105` and should know they were already
 promoted, as knowledge.
+
+**`duckdb-sidecar` retired 2026-10-05 (sqlite-graph-and-logs).** Every store moved to SQLite, so a2kay no longer depends on it; its row above became `sqlite-sidecar`, the same dance for SQLite with four consumers (two derived indexes that set aside and rebuild, two logs that never do). The one-owner rule it used to imply is now `core/owner_lock.py` — an explicit re-entrant `flock`, the first sighting of a `process-lock` primitive (WATCH below).
 
 | `any-markdown` | `from any_markdown import Markdown, anchor_of, parse_one` | where markdown hides its code — reading a `[[wikilink]]` that is really a syntax example, and rewriting one inside backticks | `services/graph_indexer.py` (edge extraction) · `services/validation.py:_iter_wikilinks` (gate + report) · `services/graph_edge_rules.py:wikilink_anchor` · `services/link_names.py:_resync_body` (the write path) |
 
@@ -151,7 +153,7 @@ on the grounds that `opt_str` is built on its `is_empty`. Two reasons against:
 
 | primitive | stop caring about | call sites | note |
 |---|---|---|---|
-| `eventlog` | append-only DuckDB + JSON payload log | `services/audit_store.py` · `services/jobs/history` | folds into the `DuckDBSidecar` helper (dry-store-lifecycle change) |
+| `eventlog` | append-only SQLite + JSON payload log | `services/audit_store.py` · `services/jobs/history` | both open through `sqlite_sidecar` and share the one-time DuckDB row move (`legacy_duckdb.adopt`); the logs themselves still differ in schema and query |
 | `clock` | an injectable "now" so a test need not freeze the world | `services/jobs/scheduler.py:42` (a function) · `services/feedback_store.py:103` (a default-arg lambda) | two spellings of one thing |
 | `keyset-cursor` | mint/read an opaque page cursor and decide whether a next page exists | `routers/entity.py:list_` · `routers/graph.py:query` | **extracted locally to `core/cursor.py`** — was two `int(cursor)` calls on caller text (a malformed cursor was a 500) over two OFFSET cursors that shifted under any interleaved write. Still count 2, so it stays here rather than going to the shelf; the duplication is gone either way |
 | `thread-join-on-cancel` | a cancelled `asyncio.to_thread` leaves its thread running past the lock release or store close that follows | `services/retrieval.py:ensure_search` · `routers/search.py:search` · `services/search_warm.py:embed_batch` | **extracted locally to `core/off_loop.py`** (search-cold-start). One consumer so far; its natural shelf home is `async-scope` (evolve, not a new piece) |
@@ -162,6 +164,7 @@ on the grounds that `opt_str` is built on its `is_empty`. Two reasons against:
 | primitive | stop caring about | site |
 |---|---|---|
 | `rank-fusion` | reciprocal rank fusion (k=60) | `services/search/query.py` |
+| `process-lock` | an exclusive, non-blocking, kernel-released file lock, re-entrant within a process and not inherited by children | `core/owner_lock.py` |
 | `log-denoise` | drop exactly one benign third-party ERROR record, pass everything else | `serve.py` (the second site, `net_transport.py`, was retired) |
 | `procrun` | subprocess + timeout + rlimit + sentinel-marked stdout | `services/jobs/runner.py` (tangled with trust — see `dirtrust`) |
 | `redact` | payload field redaction | `services/audit_middleware` |

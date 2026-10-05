@@ -14,6 +14,7 @@ would quietly widen the contract.
 from __future__ import annotations
 
 import ast
+import importlib.util
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -125,7 +126,15 @@ def test_every_module_a_contract_names_exists() -> None:
     for contract in _contracts():
         for key in ("source_modules", "forbidden_modules"):
             named.update(contract.get(key, ()))
-    missing = {m for m in named if not (SRC / m.replace(".", "/")).is_dir() and not (SRC / f"{m.replace('.', '/')}.py").is_file()}
+    # A third-party name (`duckdb`) exists when it is installed: a contract over a dropped
+    # dependency is as stale as one over a renamed module.
+    missing = {
+        m
+        for m in named
+        if not (SRC / m.replace(".", "/")).is_dir()
+        and not (SRC / f"{m.replace('.', '/')}.py").is_file()
+        and (m.startswith("a2kay") or importlib.util.find_spec(m) is None)
+    }
     assert not missing, f"contracts name modules that do not exist: {sorted(missing)}"
 
 

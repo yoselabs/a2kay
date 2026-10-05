@@ -1,4 +1,4 @@
-"""Shared JSON helpers for the DuckDB sidecar stores.
+"""Shared JSON helpers for the sidecar stores.
 
 The audit log and the job run-history store both persist a free-form payload as
 a JSON column. They share one coercion fallback so the canonical impl lives in a

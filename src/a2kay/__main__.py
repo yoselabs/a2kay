@@ -17,7 +17,7 @@ def _subcommand(argv: list[str]) -> str | None:
     """The CLI subcommand — the first token that is neither a flag nor a flag's value.
 
     ``serve`` / ``token`` / ``status`` / ``snippet`` are handled here natively (all but
-    ``serve`` open no DuckDB); every other command is a router verb, dispatched to the
+    ``serve`` open no store); every other command is a router verb, dispatched to the
     native verb CLI (:func:`a2kay.cli.verbs.main`).
     """
     skip = False
@@ -38,7 +38,7 @@ def _run_fastmcp_serve(argv: list[str]) -> None:
     internal spoke binds an ephemeral loopback port itself, so there is no
     socket-path flag. Unknown flags the FastMCP path does not consume are tolerated
     and ignored. ``build_components`` (inside ``serve``)
-    opens the DuckDB sidecars eagerly, so an already-running session surfaces as
+    takes the owner lock eagerly, so an already-running session surfaces as
     :class:`OwnerConflictError` — refused cleanly on stderr, never an opaque
     ``-32000``.
     """
@@ -67,7 +67,7 @@ def _run_token(argv: list[str]) -> None:
     The token gates the shared server's agent surface. ``--header-json`` prints it as
     ``{"X-A2kay-Token": "<token>"}``, the shape Claude Code's ``headersHelper`` runs, so a
     client config names this command and never holds the token. Reads/writes only the
-    0600 token file under the instance's derived root — never opens a DuckDB — so it is
+    0600 token file under the instance's derived root — never opens a store — so it is
     safe to run with a server already up, from any folder.
     """
     import argparse  # noqa: PLC0415
@@ -119,7 +119,7 @@ def _run_snippet(argv: list[str]) -> None:
 
     The canonical attach recipe (url + port + the `X-A2kay-Token` header, token
     inlined and resolved), so a session attaches with no hand-editing. Reads/writes
-    only the 0600 token file — never opens a DuckDB — so it is safe with a server up.
+    only the 0600 token file — never opens a store — so it is safe with a server up.
     Usage: ``a2kay snippet --port 8000``.
     """
     import argparse  # noqa: PLC0415
@@ -261,13 +261,13 @@ def main() -> None:
 
     Any ``a2kay serve`` is served by a2kay's FastMCP path — public listener +
     co-resident loopback-TCP spoke. ``token`` / ``status`` / ``snippet`` are a2kay-native
-    owner-bridge helpers (no DuckDB). Every other command is a router verb,
+    owner-bridge helpers (no store). Every other command is a router verb,
     dispatched to the native verb CLI (:func:`a2kay.cli.verbs.main`).
 
-    The verb CLI opens the DuckDB sidecars eagerly; if another process on this vault
-    already holds the write lock, that surfaces as :class:`OwnerConflictError`, which
-    it refuses cleanly on stderr with a non-zero exit — never an opaque ``-32000``
-    traceback. (stdout is the MCP protocol channel; diagnostics go to stderr.)
+    The verb CLI opens the sidecars eagerly; if another process on this vault already
+    holds the owner lock, a read verb runs beside it and any other verb is refused
+    (:class:`OwnerConflictError`) cleanly on stderr with a non-zero exit — never an
+    opaque ``-32000`` traceback. (stdout is the MCP protocol channel; diagnostics go to stderr.)
     """
     argv = sys.argv[1:]
     subcommand = _subcommand(argv)

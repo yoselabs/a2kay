@@ -3,7 +3,7 @@
 The shared-server mechanism ships already (`a2kay serve --transport http` + the
 token gate + `a2kay status` + the version-skew handshake). This is the missing
 *lifecycle owner*: a supervisor that spawns `a2kay serve` as a **child process**
-(never in-process — a DuckDB owner-conflict or crash must leave the supervisor
+(never in-process — an owner-conflict or crash must leave the supervisor
 alive to report it), decides `up`/`down`/`skewed` through the **same** status path
 a human's `a2kay status` uses, and stops it gracefully so serve's lifespan runs
 Invariant-D teardown before exit.
@@ -185,7 +185,7 @@ class OwnerDaemon:
         """Gracefully stop the child (SIGTERM), so serve's lifespan tears down in order.
 
         SIGTERM lets serve's ``_lifespan`` run Invariant-D teardown (services + spoke
-        down, then the DuckDB handles close) before the process exits. A child that
+        down, then the store handles close) before the process exits. A child that
         does not exit within ``timeout`` is escalated to SIGKILL so Quit never hangs.
         """
         proc = self._proc

@@ -1,6 +1,6 @@
 """``EntityStore`` — the interface every entity storage satisfies.
 
-The vault's ``.md`` file is the only complete copy of an entity. ``graph.duckdb`` is a
+The vault's ``.md`` file is the only complete copy of an entity. ``graph.sqlite`` is a
 partial projection of its frontmatter and ``search.sqlite`` a lossy chunk index; neither
 can reconstruct one. So reads split by cost, and this is the half that opens the
 document: every read of an entity's content, and every write of any kind.

@@ -5,9 +5,10 @@ instant its one second. Storing every time as ``[lo, hi)`` is what lets one comp
 serve every precision: equality is overlap, so ``{"date": "2026-07"}`` finds a day in
 July and a month-precision ``2026-07`` alike, and a range compares interval starts.
 
-The bounds are **naive UTC**. DuckDB compares a tz-aware Python value with a
-``TIMESTAMP`` column through the session time zone — the prototype shifted ``10:00Z`` to
-``13:00`` until the zone was forced — so nothing tz-aware is ever bound.
+The bounds are **naive UTC**. The graph stores them as fixed-width ISO text
+(``sqlite_sidecar.to_text``); a tz-aware value bound into the DuckDB graph had been
+shifted through the session time zone (``10:00Z`` became ``13:00``), so nothing
+tz-aware is ever bound.
 
 ``format_interval`` is the inverse for display: the precision is the width.
 """

@@ -52,7 +52,6 @@ dependencies = [
     { name = "convert-md", extra = ["documents"] },
     { name = "croniter" },
     { name = "duckdb" },
-    { name = "duckdb-sidecar" },
     { name = "fastmcp" },
     { name = "git-porcelain" },
     { name = "jsonschema" },
@@ -104,7 +103,6 @@ requires-dist = [
     { name = "convert-md", extras = ["documents"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fconvert-md&tag=convert-md-v0.10.0" },
     { name = "croniter", specifier = ">=2,<7" },
     { name = "duckdb", specifier = ">=1.1,<2" },
-    { name = "duckdb-sidecar", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fduckdb-sidecar&tag=duckdb-sidecar-v0.3.0" },
     { name = "fastmcp", specifier = ">=3.4,<4" },
     { name = "git-porcelain", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.3.0" },
     { name = "jsonschema", specifier = ">=4.20,<5" },
@@ -1038,14 +1036,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/56/8f/65fc623b51448f2bfba1a9ec6ab3debb4664c0876c0113a5e782600b53ac/duckdb-1.5.3-cp314-cp314-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:d0405eae18ec6e8210a471c97dbfe87a7e4d605274b7fe572a1f276e92158f13", size = 21455828, upload-time = "2026-05-20T11:55:23.847Z" },
     { url = "https://files.pythonhosted.org/packages/2b/db/d0274cbe9f5fe219f77c0bdf900ac77103569e83c102a4225ce04cbc607d/duckdb-1.5.3-cp314-cp314-win_amd64.whl", hash = "sha256:33ae08b3e818d7613d8936744b67718c2062c2f530376895bfd89efb51b81538", size = 13640011, upload-time = "2026-05-20T11:55:26.276Z" },
     { url = "https://files.pythonhosted.org/packages/07/5d/8f1899b8bef291caf953992fcd6c24df9f29387a35645e58c2504a5ca473/duckdb-1.5.3-cp314-cp314-win_arm64.whl", hash = "sha256:746433e49bbc667b4df283153415fbe37e9083e0eff6c3cd6e54de7536869cd4", size = 14411554, upload-time = "2026-05-20T11:55:29.037Z" },
-]
-
-[[package]]
-name = "duckdb-sidecar"
-version = "0.3.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fduckdb-sidecar&tag=duckdb-sidecar-v0.3.0#8fda24c3c83bf44d2b4da86f2c527bb346df3364" }
-dependencies = [
-    { name = "duckdb" },
 ]
 
 [[package]]
