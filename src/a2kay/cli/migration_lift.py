@@ -90,16 +90,33 @@ async def _apply(components: Components, step: lift.Step) -> list[tuple[str, str
             before = store.get(ref).meta
             prior = before.updated if before is not None else None
             if change.set or change.body is not None:
-                current = await components.entity_router.read(ref=change.ref)
-                try:
-                    await components.entity_router.update(
-                        ref=change.ref, version=current.meta.version, fields=change.set or None, body=change.body
-                    )
-                except A2KayError as exc:
-                    failed.append((change.ref, exc.code))
+                code = await _update(components, change)
+                if code is not None:
+                    failed.append((change.ref, code))
                     continue
             store.restamp(ref, created=change.created, updated=prior)
     return failed
+
+
+async def _update(components: Components, change: lift.Change, attempts: int = 3) -> str | None:
+    """Write one change; the error code when it is refused, else ``None``.
+
+    A step's earlier writes can re-touch a later entity while the loop awaits (a retitled
+    target's link labels are resynced in the files that link it), so a version read just
+    before the update can already be stale: a ``version_conflict`` re-reads and retries.
+    """
+    code: str | None = None
+    for _ in range(attempts):
+        current = await components.entity_router.read(ref=change.ref)
+        try:
+            await components.entity_router.update(ref=change.ref, version=current.meta.version, fields=change.set or None, body=change.body)
+        except A2KayError as exc:
+            code = exc.code
+            if code != "version_conflict":
+                return code
+            continue
+        return None
+    return code
 
 
 __all__ = ["lift_command"]
