@@ -196,9 +196,9 @@ def test_child_type_not_permitted_rejected(tmp_path: Path) -> None:
     entity, ontology_router, _, _layout = _setup(tmp_path)
     # a container type with an EMPTY composition
     asyncio.run(ontology_router.register(definition={"name": "box", "file_pattern": "Boxes/{id}/README.md", "when_to_use": "x"}))
-    asyncio.run(entity.create(type_="box", id_="b1", frontmatter={"title": "B"}))
+    asyncio.run(entity.create(type_="box", id_="b1", title="B"))
     with pytest.raises(A2KayError) as exc:
-        asyncio.run(entity.create(type_="decision", parent="b1", slug="x", frontmatter={"title": "X"}))
+        asyncio.run(entity.create(type_="decision", parent="b1", title="X"))
     assert exc.value.code == "child_type_not_permitted"
 
 
@@ -211,9 +211,9 @@ def test_the_refusal_names_where_the_child_can_go(tmp_path: Path) -> None:
     """
     entity, ontology_router, _, _layout = _setup(tmp_path)
     asyncio.run(ontology_router.register(definition={"name": "box", "file_pattern": "Boxes/{id}/README.md", "when_to_use": "x"}))
-    asyncio.run(entity.create(type_="box", id_="b1", frontmatter={"title": "B"}))
+    asyncio.run(entity.create(type_="box", id_="b1", title="B"))
     with pytest.raises(A2KayError) as exc:
-        asyncio.run(entity.create(type_="decision", parent="b1", slug="x", frontmatter={"title": "X"}))
+        asyncio.run(entity.create(type_="decision", parent="b1", title="X"))
     assert exc.value.code == "child_type_not_permitted"
     assert exc.value.details == {"parent_type": "box", "child_type": "decision", "permitted": []}
     assert exc.value.hint == "a decision goes under: project, research"
@@ -227,9 +227,9 @@ def test_a_child_no_type_composes_says_so(tmp_path: Path) -> None:
     asyncio.run(
         ontology_router.register(definition={"name": "orphan", "file_pattern": "{parent_path}/orphans/{slug}.md", "when_to_use": "x"})
     )
-    asyncio.run(entity.create(type_="box", id_="b1", frontmatter={"title": "B"}))
+    asyncio.run(entity.create(type_="box", id_="b1", title="B"))
     with pytest.raises(ChildTypeNotPermittedError) as exc:
-        asyncio.run(entity.create(type_="orphan", parent="b1", slug="x", frontmatter={"title": "X"}))
+        asyncio.run(entity.create(type_="orphan", parent="b1", title="X"))
     assert exc.value.hint == "no registered type composes orphan"
     assert "no registered type composes orphan" in str(exc.value)
 
@@ -237,9 +237,9 @@ def test_a_child_no_type_composes_says_so(tmp_path: Path) -> None:
 def test_second_card1_child_rejected(tmp_path: Path) -> None:
     entity, _, _, _layout = _setup(tmp_path, companion=True)
     # project auto-emits its required card-1 timeline
-    asyncio.run(entity.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    asyncio.run(entity.create(type_="project", id_="136", title="a2kay"))
     # a second timeline under the same project must be rejected on cardinality
     with pytest.raises(A2KayError) as exc:
-        asyncio.run(entity.create(type_="timeline", parent="136", slug="extra", frontmatter={"title": "Extra"}))
+        asyncio.run(entity.create(type_="timeline", parent="136", title="Extra"))
     assert exc.value.code == "cardinality_exceeded"
     assert exc.value.details == {"type": "timeline", "scope": "per_parent", "limit": 1, "parent_type": "project"}

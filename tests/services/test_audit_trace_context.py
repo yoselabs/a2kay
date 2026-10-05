@@ -157,9 +157,7 @@ def test_mcp_sessions_carry_the_client_name_and_their_own_session_id(tmp_path: P
             cb = Client(StreamableHttpTransport(url), client_info=info)
             async with ca, cb:
                 for client, id_ in ((ca, "601"), (cb, "602")):
-                    wrote = await client.call_tool(
-                        "entity_create", {"type": "project", "id": id_, "slug": f"p-{id_}", "frontmatter": {"title": id_}}
-                    )
+                    wrote = await client.call_tool("create", {"type": "project", "id": id_, "title": f"P {id_}"})
                     assert not wrote.is_error, wrote.content
             rows.extend(c.audit.query(verb="entity.create"))
 
@@ -179,9 +177,7 @@ def test_a_job_call_over_the_spoke_is_attributed_to_the_job_and_its_run(tmp_path
 
     async def scenario() -> None:
         async with serve_spoke(c) as url, connect(url, headers={SPOKE_TOKEN_HEADER: token}) as client:
-            wrote = await client.call_tool(
-                "entity_create", {"type": "project", "id": "300", "slug": "job", "frontmatter": {"title": "Job"}}
-            )
+            wrote = await client.call_tool("entity_create", {"type": "project", "id": "300", "title": "Job"})
             assert not wrote.is_error, wrote.content
 
     asyncio.run(scenario())

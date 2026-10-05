@@ -27,6 +27,7 @@ from a2kay.services.jobs.scheduler import JobScheduler
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
 from a2kay.services.projection import PROJECTION_END, PROJECTION_START
+from a2kay.wire.models import Attach
 from tests._spoke_rig import serve_spoke
 from tests._vault import init_and_build
 
@@ -37,7 +38,7 @@ pytestmark = pytest.mark.net
 
 
 def _drop(tmp_path: Path, name: str, data: bytes) -> str:
-    """Stage ``data`` as a real file named ``name``; return its path for ``file_path``.
+    """Stage ``data`` as a real file named ``name``; return its path for ``attach.local_file``.
 
     Bytes reach the vault only via a path the server reads itself — the inline
     ``file: bytes`` param is gone (attachment-ingestion §1).
@@ -63,7 +64,7 @@ def test_projecting_create_fires_projection_job_and_fills_the_region(tmp_path: P
 
     async def scenario() -> None:
         # A parent project exists (artifact is a child of project via composition).
-        await components.entity_router.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"})
+        await components.entity_router.create(type_="project", id_="136", title="a2kay")
 
         async with serve_spoke(components) as uds:
             spawner = JobSpawner(layout, components.leases)
@@ -74,30 +75,30 @@ def test_projecting_create_fires_projection_job_and_fills_the_region(tmp_path: P
                 # marks pending + publishes artifact.created → project-attachment fires.
                 await components.entity_router.create(
                     type_="artifact",
-                    slug="deck",
-                    parent="136",
-                    frontmatter={"parent": "136", "title": "Deck"},
-                    file_path=_drop(tmp_path, "deck.html", _HTML),
-                    attachment_role="source",
+                    id_="deck",
+                    parent="project/136",
+                    title="Deck",
+                    attach=Attach(local_file=_drop(tmp_path, "deck.html", _HTML), role="source"),
                 )
                 # Let the reactive dispatch (and any self-trigger re-fire) settle.
                 for _ in range(50):
                     await asyncio.sleep(0.1)
                     await scheduler.drain()
-                    read = await components.entity_router.read(type_="artifact", id_="deck")
-                    if read.frontmatter.get("projection_status") == "done":
+                    read = await components.entity_router.read(ref="artifact/deck")
+                    if read.meta.projection is not None and read.meta.projection.status == "done":
                         break
             finally:
                 unsubscribe()
 
-            read = await components.entity_router.read(type_="artifact", id_="deck")
-            assert read.frontmatter.get("projection_status") == "done"
+            read = await components.entity_router.read(ref="artifact/deck")
+            # The read surfaces projection state in meta, never in fields.
+            assert read.meta.projection is not None
+            assert read.meta.projection.status == "done"
+            assert "projection_status" not in read.fields
             # The managed region holds the converted markdown.
             assert PROJECTION_START in read.body
             assert PROJECTION_END in read.body
             assert "hello projection world" in read.body.lower()
-            # The read enricher surfaces projection status in meta.
-            assert read.meta.get("projection", {}).get("status") == "done"
 
     asyncio.run(scenario())
 

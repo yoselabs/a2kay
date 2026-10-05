@@ -46,6 +46,8 @@ _field_item: dict[str, Any] = {
         "enum": {"type": "array", "minItems": 1},
         # The name of a list[string] field of the same kind whose values this one is among.
         "one_of": {"type": "string"},
+        # Lifecycle classes over an enum's values (mcp-wire-v2 D17): `live`, `open`, `done`.
+        "classes": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}},
         # Nested sub-fields for object / list[object] types; each item is itself a
         # field definition (recursive).
         "fields": {"type": "array", "items": {"$ref": "#/$defs/field"}},
@@ -97,6 +99,8 @@ META_SCHEMA: dict[str, Any] = {
         "children": {"type": "object", "additionalProperties": {"enum": sorted(CARDINALITY_TOKENS)}},
         # Fields no two entities of the kind share a value of (ontology-v2: a source's url).
         "unique": {"type": "array", "items": {"type": "string"}},
+        # The fields a `find` row summarizes the entity by (mcp-wire-v2 D14), at most four.
+        "summary": {"type": "array", "items": {"type": "string"}},
         # The datetime field(s) holding when it happened; the first non-empty is `when`.
         "time": {"anyOf": [{"type": "string", "minLength": 1}, {"type": "array", "items": {"type": "string"}, "minItems": 1}]},
         # What is required while a field has a value (ontology-v2 D9).
@@ -152,6 +156,32 @@ def validate_type_definition(raw: dict[str, Any]) -> list[str]:
     reasons.extend(_condition_reasons(raw))
     reasons.extend(_unique_reasons(raw))
     reasons.extend(_time_reasons(raw))
+    reasons.extend(_summary_reasons(raw))
+    return reasons
+
+
+#: Most fields a kind's `summary` may name: a row stays one short string.
+SUMMARY_MAX = 4
+
+
+def _summary_reasons(raw: dict[str, Any]) -> list[str]:
+    """Each ``summary`` entry names a top-level scalar or single-link field; at most four."""
+    summary = raw.get("summary")
+    if not isinstance(summary, list):
+        return []
+    named = cast("list[object]", summary)
+    types: dict[object, object] = {f.get("name"): f.get("type", "string") for f in raw.get("fields") or () if isinstance(f, dict)}
+    reasons: list[str] = []
+    if len(named) > SUMMARY_MAX:
+        reasons.append(f"summary:{named[SUMMARY_MAX]!r} is entry {SUMMARY_MAX + 1} — a summary names at most {SUMMARY_MAX} fields")
+    for name in named:
+        if name not in types:
+            reasons.append(f"summary:{name!r} is not a field of this kind")
+            continue
+        token = types[name]
+        parsed = parse_field_type(token) if isinstance(token, str) else None
+        if parsed is None or parsed.is_list or parsed.node_kind is not None or token in {"object", "list[object]"}:
+            reasons.append(f"summary:{name!r} is {token!r}; a summary names scalar or single-link fields only")
     return reasons
 
 
@@ -235,7 +265,28 @@ def _field_reasons(fields: object, path: str) -> list[str]:
         names = {f.get("name") for f in cast("list[object]", fields) if isinstance(f, dict)}
         if isinstance(one_of, str) and one_of not in names:
             reasons.append(f"{path}.{i}.one_of:{one_of!r} is not a field of this kind")
+        reasons.extend(_class_reasons(field.get("classes"), values, f"{path}.{i}.classes"))
         reasons.extend(_field_reasons(field.get("fields"), f"{path}.{i}.fields"))
+    return reasons
+
+
+def _class_reasons(classes: object, values: list[object], path: str) -> list[str]:
+    """Each class lists values of the field's enum, and no value is in two classes."""
+    if not isinstance(classes, dict):
+        return []
+    if not values:
+        return [f"{path}:classes group an enum's values, and this field has none"]
+    reasons: list[str] = []
+    seen: dict[object, str] = {}
+    for name, members in cast("dict[str, object]", classes).items():
+        listed: list[object] = cast("list[object]", members) if isinstance(members, list) else []
+        for value in listed:
+            if value not in values:
+                reasons.append(f"{path}.{name}:{value!r} is not one of the field's values {values}")
+            elif value in seen:
+                reasons.append(f"{path}.{name}:{value!r} is already in class {seen[value]!r}")
+            else:
+                seen[value] = name
     return reasons
 
 
@@ -303,4 +354,4 @@ def _reserved_field_reasons(raw: dict[str, Any]) -> list[str]:
     return reasons
 
 
-__all__ = ["META_SCHEMA", "RESERVED_FIELD_NAMES", "VIRTUAL_TIME_FIELD", "validate_type_definition"]
+__all__ = ["META_SCHEMA", "RESERVED_FIELD_NAMES", "SUMMARY_MAX", "VIRTUAL_TIME_FIELD", "validate_type_definition"]

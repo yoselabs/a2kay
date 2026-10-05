@@ -22,6 +22,7 @@ from a2kay.core.typed_errors import AmbiguousRefError
 from a2kay.services.entity_store import item_keys
 from a2kay.services.migration.manifest import DEFERRED_LINK
 from a2kay.services.migration.provenance import build_index
+from a2kay.wire.models import Attach
 
 if TYPE_CHECKING:
     import re
@@ -55,6 +56,19 @@ def _entity_frontmatter(entry: Entry) -> dict[str, Any]:
     extra["source_hash"] = entry.source_hash
     fm["extra"] = extra
     return fm
+
+
+#: Keys a migrated frontmatter may carry that the server writes itself; ``created`` is
+#: carried as the create's provenance seed, the rest are dropped.
+_SERVER_KEYS = frozenset({"type", "id", "parent", "created", "updated", "attachments", "projection_status", "projection"})
+
+
+def _split(fm: Mapping[str, Any]) -> tuple[str, dict[str, Any], str | None]:
+    """``(title, fields, created)`` from a migrated frontmatter."""
+    title = fm.get("title")
+    created = fm.get("created")
+    fields = {k: v for k, v in fm.items() if k not in _SERVER_KEYS and k != "title"}
+    return (str(title) if title else ""), fields, (str(created) if created else None)
 
 
 def stamped(frontmatter: Mapping[str, Any], key: str) -> Any:
@@ -214,17 +228,18 @@ async def write_manifest(
         if existing is not None:
             resolved[entry.source_path] = existing
             parsed = uri.parse(existing)
-            current = await entity_router.read(type_=parsed.type, id_=parsed.id)
-            if stamped(current.frontmatter, "source_hash") == entry.source_hash:
+            current = await entity_router.read(ref=f"{parsed.type}/{parsed.id}")
+            if stamped(current.fields, "source_hash") == entry.source_hash:
                 report.skipped.append(entry.source_path)
                 continue
             report.updated.append(entry.source_path)
             if not dry_run:
+                title, fields, _created = _split(_entity_frontmatter(entry))
                 await entity_router.update(
-                    type_=parsed.type,
-                    id_=parsed.id,
-                    version=current.version,
-                    frontmatter=_replacing_lists(current.frontmatter, _entity_frontmatter(entry), schemas.get(parsed.type)),
+                    ref=current.ref,
+                    version=current.meta.version,
+                    title=title or None,
+                    fields=_replacing_lists(current.fields, fields, schemas.get(parsed.type)),
                     body=entry.clean_body,
                 )
         else:
@@ -232,24 +247,28 @@ async def write_manifest(
             if dry_run:
                 resolved[entry.source_path] = None
             else:
-                fm = dict(entry.frontmatter)
-                slug = fm.pop("slug", None)
+                slug = entry.frontmatter.get("slug")
                 parent = None
                 if entry.parent_source:
                     parent_uri = resolved.get(entry.parent_source) or _one_entity_for(entry.parent_source, index)
                     if parent_uri is not None:
                         ref = uri.parse(parent_uri)
                         parent = f"{ref.type}/{ref.id}"
+                title, fields, created = _split(_entity_frontmatter(entry))
+                kind = schemas.get(entry.target_kind)
+                # A slug-named kind is named by its id; the manifest's `slug` is that id.
+                slug_named = kind is not None and not ({"id", "n"} & set(kind.placement.placeholders))
                 res = await entity_router.create(
                     type_=entry.target_kind,
-                    id_=entry.id,
-                    slug=slug,
+                    id_=entry.id or (str(slug) if slug and slug_named else None),
+                    title=title,
                     parent=parent,
-                    frontmatter={**_entity_frontmatter(entry), **_early_links(entry, schemas.get(entry.target_kind), resolved, index)},
+                    fields={**fields, **_early_links(entry, kind, resolved, index)},
                     body=entry.clean_body,
-                    file_path=str(source_root / entry.attachment) if entry.attachment and source_root else None,
+                    attach=Attach(local_file=str(source_root / entry.attachment)) if entry.attachment and source_root else None,
+                    created=created,
                 )
-                resolved[entry.source_path] = res.uri
+                resolved[entry.source_path] = str(uri.parse_anchor(res.ref))
         if entry.relations:
             needs_relations.append(entry)
 
@@ -275,7 +294,7 @@ async def _resolve_deferred_links(
         if self_uri is None:
             continue
         ref = uri.parse(self_uri)
-        current = await entity_router.read(type_=ref.type, id_=ref.id)
+        current = await entity_router.read(ref=f"{ref.type}/{ref.id}", section="*")
         if not DEFERRED_LINK.search(current.body):
             continue
 
@@ -287,7 +306,7 @@ async def _resolve_deferred_links(
             return f"[[{t.type}/{t.id}|{match.group(2)}]]"
 
         body = DEFERRED_LINK.sub(swap, current.body)
-        await entity_router.update(type_=ref.type, id_=ref.id, version=current.version, body=body)
+        await entity_router.update(ref=current.ref, version=current.meta.version, body=body)
 
 
 async def _wire_relations(
@@ -318,8 +337,8 @@ async def _wire_relations(
             name: (links if name in fields and fields[name].is_list else links[0]) for name, links in rel_fm.items()
         }
         if collapsed:
-            current = await entity_router.read(type_=parsed.type, id_=parsed.id)
-            await entity_router.update(type_=parsed.type, id_=parsed.id, version=current.version, frontmatter=collapsed)
+            current = await entity_router.read(ref=f"{parsed.type}/{parsed.id}")
+            await entity_router.update(ref=current.ref, version=current.meta.version, fields=collapsed)
 
 
 __all__ = ["WriteReport", "write_manifest"]

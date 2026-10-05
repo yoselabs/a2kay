@@ -24,10 +24,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from a2kay.bootstrap.install import BOOTSTRAP_JOB_NAMES, resolve_pack_chain
-from a2kay.core import frontmatter_io
 from a2kay.core.entity import parse_timestamp
-from a2kay.core.frontmatter_io import Document, FrontmatterError
 from a2kay.core.slug import slugify
+from a2kay.services.files import documents
+from a2kay.services.files.documents import Document, DocumentError
 from a2kay.services.files.render import render_identity
 from a2kay.services.ontology_store import OntologyStore, base_fields
 
@@ -151,8 +151,8 @@ def _walk(vault: Path, blockers: list[str]) -> list[_File]:
         if _SKIP_DIRS & set(rel.parts) or path.name.endswith(".distilled.md") or any(p.endswith(".attachments") for p in rel.parts):
             continue
         try:
-            doc = frontmatter_io.read(path)
-        except FrontmatterError as exc:
+            doc = documents.read(path)
+        except DocumentError as exc:
             blockers.append(f"{rel}: frontmatter does not parse ({exc})")
             continue
         if doc.frontmatter.get("type"):
@@ -594,7 +594,7 @@ def apply(vault: Path, plan_: Plan, *, ontology_dir: Path, jobs_dir: Path, pack:
     for rel, doc in sorted(plan_.writes.items()):
         path = vault / rel
         path.parent.mkdir(parents=True, exist_ok=True)
-        frontmatter_io.write(path, doc)
+        documents.write(path, doc)
     touched = plan_.touched()
     for old, new in plan_.moves.items():
         touched |= {str(Path(old).parent / f"{Path(old).stem}.attachments"), str(Path(new).parent / f"{Path(new).stem}.attachments")}

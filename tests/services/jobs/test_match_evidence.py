@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 
 _CLAIM = "Robin works at Acme"
 _OTHER = "Robin lives in Lisbon"
+_URI = "kay://entity/"
 
 
 class _World:
@@ -31,33 +32,32 @@ class _World:
         self.ctx = JobContext(
             entity_router=c.entity_router, graph_router=c.graph_router, meta_router=c.meta_router, search_router=c.search_router
         )
-        run(self.c.entity_router.create(type_="project", id_="7", frontmatter={"title": "Acme Rollout"}))
+        run(self.c.entity_router.create(type_="project", id_="7", title="Acme Rollout"))
 
-    def claim(self, title: str = _CLAIM, **fm: Any) -> str:
-        created = run(self.c.entity_router.create(type_="claim", parent="project/7", frontmatter={"title": title, **fm}))
-        return created.uri
+    def claim(self, title: str = _CLAIM, **fields: Any) -> str:
+        created = run(self.c.entity_router.create(type_="claim", parent="project/7", title=title, fields=fields or None))
+        return _URI + created.ref
 
-    def artifact(self, slug: str = "offer", **fm: Any) -> str:
-        created = run(
-            self.c.entity_router.create(type_="artifact", slug=slug, parent="project/7", frontmatter={"title": "Signed offer", **fm})
-        )
-        return created.uri
+    def artifact(self, id_: str = "offer", title: str = "Signed offer") -> str:
+        created = run(self.c.entity_router.create(type_="artifact", id_=id_, parent="project/7", title=title))
+        return _URI + created.ref
 
     def job(self, *uris: str) -> dict[str, Any]:
         return match_evidence.run(self.ctx, {"node_uris": list(uris)} if uris else {})
 
     def asks(self) -> list[dict[str, Any]]:
-        return [self.ctx.read(type_="ask", id_=a.id).frontmatter for a in self.ctx.graph.query(type_="ask").items]
+        """Each open ask as its fields plus its title."""
+        reads = [self.ctx.read(ref=a.ref) for a in self.ctx.graph.query(type_="ask").items]
+        return [{**r.fields, "title": r.title} for r in reads]
 
     def answer(self, value: str, claim_uri: str) -> None:
-        for summary in self.ctx.graph.query(type_="ask").items:
-            ask = self.ctx.read(type_="ask", id_=summary.id)
-            if ask.frontmatter["payload"]["claim"] == claim_uri:
-                self.ctx.update(type_="ask", id_=summary.id, version=ask.version, frontmatter={"answer": value})
+        for row in self.ctx.graph.query(type_="ask").items:
+            ask = self.ctx.read(ref=row.ref)
+            if ask.fields["payload"]["claim"] == claim_uri:
+                self.ctx.update(ref=ask.ref, version=ask.meta.version, fields={"answer": value})
 
     def fields(self, claim_uri: str) -> dict[str, Any]:
-        type_, id_ = claim_uri.removeprefix("kay://entity/").split("/", 1)
-        return dict(self.ctx.read(type_=type_, id_=id_).frontmatter)
+        return dict(self.ctx.read(ref=claim_uri.removeprefix(_URI)).fields)
 
 
 def _world(tmp_path: Path) -> _World:
@@ -83,9 +83,9 @@ def test_a_document_beside_the_claim_is_asked_about(tmp_path: Path) -> None:
 def test_a_note_is_not_evidence(tmp_path: Path) -> None:
     w = _world(tmp_path)
     w.claim()
-    created = run(w.c.entity_router.create(type_="note", slug="idea", frontmatter={"title": "Idea"}))
+    created = run(w.c.entity_router.create(type_="note", title="Idea"))
 
-    w.job(created.uri)
+    w.job(_URI + created.ref)
 
     assert w.asks() == []
 
@@ -145,14 +145,8 @@ def test_a_claim_backed_by_a_documented_document_is_not_open(tmp_path: Path) -> 
     w = _world(tmp_path)
     first = w.artifact("contract", title="Contract")
     claim = w.claim()
-    run(
-        w.c.entity_router.update(
-            type_="claim",
-            id_=claim.rsplit("/", 1)[-1],
-            version=latest(w.c.entity_router, "claim", claim.rsplit("/", 1)[-1]),
-            frontmatter={"evidence": ["[[artifact/contract|Contract]]"]},
-        )
-    )
+    ref = claim.removeprefix(_URI)
+    run(w.c.entity_router.update(ref=ref, version=latest(w.c.entity_router, ref), fields={"evidence": ["[[artifact/contract|Contract]]"]}))
     second = w.artifact()
 
     w.job(first, second)
@@ -202,12 +196,10 @@ def test_an_unlinked_document_matches_on_its_text(tmp_path: Path) -> None:
     w = _world(tmp_path)
     w.claim("Robin signed the Zorptastic offer")
     created = run(
-        w.c.entity_router.create(
-            type_="source", slug="scan", frontmatter={"title": "Scan"}, body="The Zorptastic offer, signed by Robin on 2026-09-01.\n"
-        )
+        w.c.entity_router.create(type_="source", id_="scan", title="Scan", body="The Zorptastic offer, signed by Robin on 2026-09-01.\n")
     )
 
-    w.job(created.uri)
+    w.job(_URI + created.ref)
 
     (ask,) = w.asks()
-    assert ask["payload"]["document"] == created.uri
+    assert ask["payload"]["document"] == _URI + created.ref

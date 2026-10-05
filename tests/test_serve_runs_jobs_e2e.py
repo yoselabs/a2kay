@@ -43,7 +43,7 @@ _TRIGGERED_JOB = (
     '__a2kay_job__ = {"name": "serve-proof", "triggers": ["note.created"], "timeout_seconds": 60}\n'
     "\n"
     "def run(ctx):\n"
-    '    ctx.create(type_="project", id_="787", slug="served-proof", frontmatter={"title": "Served Proof"})\n'
+    '    ctx.create(type_="project", id_="787", title="Served Proof")\n'
     '    return {"id": "787"}\n'
 )
 
@@ -72,12 +72,12 @@ async def _run_service_and_trigger(components: Any, *, settle: float) -> None:
             assert components.events._subscribers, "on-serve service did not subscribe to the change bus"
             # A committed write publishes note.created → the service's scheduler
             # matches the trigger and dispatches serve-proof off the loop.
-            await components.entity_router.create(type_="note", slug="trigger", frontmatter={"title": "Trigger"})
+            await components.entity_router.create(type_="note", title="Trigger")
             # Poll (bounded) for the reactive job's effect; the project appears
             # only if the job actually ran through the real service + spoke.
             for _ in range(int(settle / 0.02)):
                 with contextlib.suppress(NotFoundError):
-                    await components.entity_router.read(type_="project", id_="787")
+                    await components.entity_router.read(ref="project/787")
                     return
                 await asyncio.sleep(0.02)
             # Loop fell through: nothing fired. The service must still be alive
@@ -97,8 +97,8 @@ def test_real_on_serve_service_fires_a_reactive_job_over_a_trusted_vault(tmp_pat
     asyncio.run(_run_service_and_trigger(components, settle=10.0))
 
     # The reactive job's write landed in the core, and the run recorded success.
-    read = asyncio.run(components.entity_router.read(type_="project", id_="787"))
-    assert read.frontmatter["title"] == "Served Proof"
+    read = asyncio.run(components.entity_router.read(ref="project/787"))
+    assert read.title == "Served Proof"
     history = RunHistoryStore.open(layout.runs_db)
     row = history.last("serve-proof")
     history.close()
@@ -116,7 +116,7 @@ def test_untrusted_vault_runs_the_scheduler_but_executes_nothing(tmp_path: Path)
 
     # The job was dispatched but refused before spawning: no project, no history row.
     with contextlib.suppress(NotFoundError):
-        asyncio.run(components.entity_router.read(type_="project", id_="787"))
+        asyncio.run(components.entity_router.read(ref="project/787"))
         msg = "untrusted vault executed a job — trust gate breached"
         raise AssertionError(msg)
     history = RunHistoryStore.open(layout.runs_db)

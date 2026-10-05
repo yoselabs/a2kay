@@ -35,7 +35,7 @@ def _setup(tmp_path: Path) -> tuple[MetaRouter, EntityRouter, VaultLayout, Graph
 
 def test_suggest_profile_returns_packet_and_mutates_nothing(tmp_path: Path) -> None:
     meta, entity, layout, graph = _setup(tmp_path)
-    run(entity.create(type_="profile", id_="me", frontmatter={"title": "Robin"}, body="I am Robin."))
+    run(entity.create(type_="profile", id_="me", title="Robin", body="I am Robin."))
     kernel = layout.vault_root / "Profile" / "me.md"
     before = kernel.read_text(encoding="utf-8")
     nodes_before = len(graph.all_nodes())
@@ -44,7 +44,7 @@ def test_suggest_profile_returns_packet_and_mutates_nothing(tmp_path: Path) -> N
 
     assert out.has_kernel is True
     assert out.current_kernel is not None
-    assert "entity.update" in out.guidance
+    assert 'update(ref="profile/me"' in out.guidance
     # Mutates nothing.
     assert kernel.read_text(encoding="utf-8") == before
     assert len(graph.all_nodes()) == nodes_before
@@ -55,7 +55,7 @@ def test_suggest_profile_degrades_without_a_kernel(tmp_path: Path) -> None:
     out = run(meta.suggest_profile())
     assert out.has_kernel is False
     assert out.current_kernel is None
-    assert "entity.create" in out.guidance
+    assert 'create(type="profile", id="me"' in out.guidance
 
 
 def test_suggest_profile_is_cli_only(tmp_path: Path) -> None:

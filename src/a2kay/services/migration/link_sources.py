@@ -35,8 +35,8 @@ _PREFIX = re.compile(r"^\d+[a-z]?-")
 
 
 class _Entities(Protocol):
-    async def read(self, *, type_: str, id_: str) -> EntityRead: ...
-    async def update(self, *, type_: str, id_: str, version: str, frontmatter: dict[str, Any]) -> object: ...
+    async def read(self, *, ref: str, section: str | None = None) -> EntityRead: ...
+    async def update(self, *, ref: str, version: str, fields: dict[str, Any] | None = None) -> object: ...
 
 
 @dataclass
@@ -115,10 +115,10 @@ async def apply(link_plan: LinkPlan, entities: _Entities) -> int:
     """
     for uri, source in sorted(link_plan.stamps.items()):
         ref = uri_mod.parse(uri)
-        current = await entities.read(type_=ref.type, id_=ref.id)
-        extra = dict(current.frontmatter.get("extra") or {})
+        current = await entities.read(ref=f"{ref.type}/{ref.id}")
+        extra = dict(current.fields.get("extra") or {})
         extra["k_source"] = source
-        await entities.update(type_=ref.type, id_=ref.id, version=current.version, frontmatter={"extra": extra})
+        await entities.update(ref=current.ref, version=current.meta.version, fields={"extra": extra})
     return len(link_plan.stamps)
 
 

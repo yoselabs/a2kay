@@ -16,7 +16,7 @@ from duckdb_sidecar import rename_column
 if TYPE_CHECKING:
     import duckdb
 
-SCHEMA_VERSION = 18
+SCHEMA_VERSION = 19
 
 # The edge table + its indexes, named so the v12 rebuild recreates exactly what
 # `_SCHEMA_SQL` declares rather than a hand-copied twin that can drift.
@@ -98,7 +98,10 @@ CREATE TABLE IF NOT EXISTS node (
     -- names the field that won, so a real date can be told from the fallback.
     when_lo           TIMESTAMP,
     when_hi           TIMESTAMP,
-    when_source       TEXT
+    when_source       TEXT,
+    -- What a create of this entity would fingerprint as (mcp-wire-v2 D15): a retried
+    -- create within its window returns this node instead of making a twin.
+    create_fp         TEXT
 );
 
 -- Resolution keys (kernel-identity): one row per non-structural string that
@@ -141,8 +144,13 @@ CREATE TABLE IF NOT EXISTS node_prop (
 # Created after the ladder, so a ``node_prop`` the v18 step rebuilt gets it too.
 _NODE_PROP_INDEXES = "CREATE INDEX IF NOT EXISTS node_prop_by_kv ON node_prop(key, value);"
 
-#: The node columns v18 adds, each with its SQL type.
-_V18_NODE_COLUMNS: tuple[tuple[str, str], ...] = (("when_lo", "TIMESTAMP"), ("when_hi", "TIMESTAMP"), ("when_source", "TEXT"))
+#: The node columns v18 adds, each with its SQL type; v19 adds ``create_fp``.
+_V18_NODE_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("when_lo", "TIMESTAMP"),
+    ("when_hi", "TIMESTAMP"),
+    ("when_source", "TEXT"),
+    ("create_fp", "TEXT"),
+)
 
 
 def migrate(conn: duckdb.DuckDBPyConnection) -> None:

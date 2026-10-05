@@ -43,7 +43,7 @@ def run(ctx: JobCtx) -> dict[str, Any]:
     from a2kay.core.typed_errors import NotFoundError  # noqa: PLC0415 — kept local to the job
 
     try:
-        kernel = ctx.read(type_=_PROFILE_TYPE, id_=_PROFILE_ID)
+        kernel = ctx.read(ref=f"{_PROFILE_TYPE}/{_PROFILE_ID}")
     except NotFoundError:
         return {"distilled": False, "reason": "no_kernel"}
     kernel_body = kernel.body or ""
@@ -70,7 +70,7 @@ def run(ctx: JobCtx) -> dict[str, Any]:
     )
     narrative = ctx.llm.complete(prompt).strip()
 
-    ctx.write_distilled(type_=_PROFILE_TYPE, id_=_PROFILE_ID, body=narrative)
+    ctx.write_distilled(ref=f"{_PROFILE_TYPE}/{_PROFILE_ID}", body=narrative)
 
     return {
         "distilled": True,

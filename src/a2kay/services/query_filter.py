@@ -13,7 +13,9 @@ text, where only ``=`` and ``!=`` mean something. The store receives
 values and stays ontology-free.
 
 ``where`` keys carry their operator as a suffix — ``field``, ``field!=``, ``field>=``,
-``field>``, ``field<=``, ``field<`` — so the wire schema stays ``dict[str, str]``.
+``field>``, ``field<=``, ``field<`` — so the wire schema stays ``dict[str, str]``. A value
+``@<class>`` on an enum field that declares lifecycle classes matches the class's values
+(mcp-wire-v2 D17). ``path`` is storage, not a field: no filter or order names it.
 """
 
 from __future__ import annotations
@@ -36,8 +38,13 @@ if TYPE_CHECKING:
 
 _KEY = re.compile(r"^(?P<field>[A-Za-z_][A-Za-z0-9_.]*?)(?P<op>>=|<=|!=|>|<)?$")
 _STAMPS = ("created", "updated")
-#: Node columns ``order`` may name beside the ontology's fields; ``uri`` is the default.
-_ORDER_COLUMNS = ("id", "title", "type", "path", "uri")
+#: Node columns ``order`` may name beside the ontology's fields. Without an ``order`` the
+#: page is in ``uri`` order — by ref — which no caller names.
+_ORDER_COLUMNS = ("id", "title", "type")
+#: The node columns a filter may name. ``path`` is a column the store keeps for itself.
+FILTER_COLUMNS: frozenset[str] = NODE_FIELD_COLUMNS - {"path"}
+#: A ``where`` value naming a lifecycle class starts with this.
+CLASS_PREFIX = "@"
 _BOOL_TEXT = {"true": "true", "false": "false", "yes": "true", "no": "false"}
 
 
@@ -50,6 +57,8 @@ class _Field:
     order: tuple[str, ...] | None = None  # an ordered enum's values, weakest first
     is_bool: bool = False
     is_list: bool = False
+    classes: Mapping[str, tuple[str, ...]] | None = None  # lifecycle classes over the enum
+    is_link: bool = False
 
 
 def _kind_of(spec: FieldSpec) -> _Field | None:
@@ -61,24 +70,30 @@ def _kind_of(spec: FieldSpec) -> _Field | None:
     if spec.type == "int":
         return _Field("num", is_list=spec.is_list)
     if spec.enum_order is not None:
-        return _Field("num", allowed=spec.enum_order, order=spec.enum_order)
-    return _Field("text", allowed=spec.enum, is_bool=spec.type == "bool", is_list=spec.is_list)
+        return _Field("num", allowed=spec.enum_order, order=spec.enum_order, classes=spec.classes)
+    return _Field(
+        "text",
+        allowed=spec.enum,
+        is_bool=spec.type == "bool",
+        is_list=spec.is_list,
+        classes=spec.classes,
+        is_link=spec.link_target is not None,
+    )
 
 
 class QueryShape:
-    """The filterable fields of the kinds a query ranges over: one kind, or all of them."""
+    """The filterable fields of the kinds a query ranges over: some kinds, or all of them."""
 
-    def __init__(self, schemas: Mapping[str, EntityType], type_: str | None) -> None:
-        self.type_ = type_
+    def __init__(self, schemas: Mapping[str, EntityType], type_: str | Sequence[str] | None) -> None:
+        names = [type_] if isinstance(type_, str) else list(type_) if type_ is not None else None
+        self.type_ = ", ".join(names) if names else None
         # An inline kind (a statement) has nodes of its own but no file kind: its fields
         # are the ones its owners' `list[<inline kind>]` field carries.
         inline = {f.node_kind: f.fields or () for s in schemas.values() for f in s.fields if f.node_kind is not None}
-        if type_ is None:
+        if names is None:
             kinds = [s.fields for s in schemas.values()] + list(inline.values())
-        elif type_ in inline and type_ not in schemas:
-            kinds = [inline[type_]]
         else:
-            kinds = [require_type(dict(schemas), type_).fields]
+            kinds = [inline[n] if n in inline and n not in schemas else require_type(dict(schemas), n).fields for n in names]
         self._fields: dict[str, list[_Field]] = {}
         self._opaque: set[str] = set()
         for fields in kinds:
@@ -91,7 +106,7 @@ class QueryShape:
         for name in _STAMPS:
             self._fields[name] = [_Field("time")]
         self._fields[VIRTUAL_TIME_FIELD] = [_Field("when")]
-        for column in NODE_FIELD_COLUMNS:
+        for column in FILTER_COLUMNS:
             self._fields[column] = [_Field("column")]
 
     def names(self) -> list[str]:
@@ -107,12 +122,15 @@ class QueryShape:
             return _Field("text")
         allowed = None if any(f.allowed is None for f in found) else tuple(dict.fromkeys(v for f in found for v in f.allowed or ()))
         orders = {f.order for f in found}
+        classes = {tuple(sorted((k, tuple(v)) for k, v in (f.classes or {}).items())) for f in found}
         return _Field(
             found[0].kind,
             allowed=allowed,
             order=found[0].order if len(orders) == 1 else None,
             is_bool=found[0].is_bool,
             is_list=any(f.is_list for f in found),
+            classes=found[0].classes if len(classes) == 1 else None,
+            is_link=all(f.is_link for f in found),
         )
 
     def opaque(self, name: str) -> bool:
@@ -127,6 +145,8 @@ def _finding(check: str, field: str, reason: str, **more: Any) -> dict[str, Any]
 def _typed_value(name: str, op: Operator, value: str, field: _Field) -> tuple[ValueKind, object] | dict[str, Any]:  # noqa: PLR0911 — one exit per field kind
     """The value as the store compares it, or the finding that refuses it."""
     kind = field.kind
+    if value.startswith(CLASS_PREFIX) and field.allowed is not None:
+        return _class_value(name, op, value, field)
     if kind in {"time", "when"}:
         span = interval(value)
         if span is None:
@@ -153,6 +173,19 @@ def _typed_value(name: str, op: Operator, value: str, field: _Field) -> tuple[Va
             return _finding("type_coerce", name, f"{value!r} is not true or false", value=value, allowed=["true", "false"])
         return "text", canonical
     return kind, value
+
+
+def _class_value(name: str, op: Operator, value: str, field: _Field) -> tuple[ValueKind, object] | dict[str, Any]:
+    """``@<class>``: the class's values, or the finding naming the classes there are."""
+    classes = field.classes or {}
+    members = classes.get(value.removeprefix(CLASS_PREFIX))
+    if members is None:
+        allowed = [f"{CLASS_PREFIX}{c}" for c in classes]
+        reason = f"{value!r} is not a class of {name}" + (f"; its classes are {', '.join(allowed)}" if allowed else "; it declares none")
+        return _finding("invalid_value", name, reason, value=value, allowed=allowed)
+    if op not in {"=", "!="}:
+        return _finding("bad_operator", name, f"{value!r} is a class; only = and != apply", value=value, allowed=["=", "!="])
+    return "any", tuple(members)
 
 
 def compile_where(shape: QueryShape, where: Mapping[str, str] | None) -> list[Predicate]:
@@ -216,4 +249,4 @@ def compile_order(shape: QueryShape, order: str | None) -> Sort:
     return Sort(name, field.kind, descending)
 
 
-__all__ = ["QueryShape", "compile_order", "compile_where"]
+__all__ = ["CLASS_PREFIX", "FILTER_COLUMNS", "QueryShape", "compile_order", "compile_where"]

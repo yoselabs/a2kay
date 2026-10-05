@@ -20,9 +20,9 @@ from typing import TYPE_CHECKING, Any
 from any_markdown import Markdown
 from ruamel.yaml import YAML
 
-from a2kay.core import frontmatter_io
 from a2kay.core.entity import parse_timestamp
 from a2kay.core.slug import slugify
+from a2kay.services.files import documents
 from a2kay.services.migration.manifest import Entry, ManifestHeader, deferred_link, source_hash
 
 if TYPE_CHECKING:
@@ -320,11 +320,11 @@ def _read(rel: str, data: bytes, report: PrepReport) -> tuple[dict[str, Any], st
         return {}, f"The attached `{rel.rsplit('/', 1)[-1]}`.", rel
     text = data.decode("utf-8", errors="replace")
     try:
-        doc = frontmatter_io.parse(text)
-    except frontmatter_io.FrontmatterError:
+        doc = documents.parse(text)
+    except documents.DocumentError:
         try:
-            doc = frontmatter_io.parse(_quote_colon_values(text))
-        except frontmatter_io.FrontmatterError:
+            doc = documents.parse(_quote_colon_values(text))
+        except documents.DocumentError:
             report.unparsed.append(rel)
             return {}, text, None
         report.repaired.append(rel)

@@ -26,11 +26,11 @@ from a2kay.core.typed_errors import OntologyInvalidError
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.services.audit_middleware import audited
+from a2kay.services.discovery import field_definition
 from a2kay.services.validation import ValidationService, schema_findings
 from a2kay.wire.models import (
     CheckEntry,
     DeletedType,
-    FieldDescription,
     TypeDescription,
     TypeSummary,
     TypeValidation,
@@ -56,16 +56,10 @@ def _describe(schema: EntityType) -> TypeDescription:
         file_pattern=schema.file_pattern,
         root_pattern=schema.root_pattern,
         shape=schema.effective_shape(),
-        fields=[
-            FieldDescription(
-                name=f.name,
-                type=f.type,
-                required=f.required,
-                enum=list(f.allowed_values) if f.allowed_values is not None else None,
-                default=f.default,
-            )
-            for f in schema.fields
-        ],
+        fields=[field_definition(f) for f in schema.fields],
+        time=list(schema.time_fields),
+        summary=list(schema.summary),
+        unique=list(schema.unique),
         children={kind: format_cardinality(mn, mx) for kind, (mn, mx, _name) in schema.composition().items()},
         on_create_emit=list(schema.on_create_emit),
         conditions=[c.model_dump(mode="json") for c in schema.conditions],

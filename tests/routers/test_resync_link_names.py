@@ -29,8 +29,8 @@ def _setup(tmp_path: Path) -> tuple[AdminRouter, EntityRouter, GraphRouter, Vaul
 
 def test_resync_updates_stale_display_name(tmp_path: Path) -> None:
     admin, entity, _, layout = _setup(tmp_path)
-    run(entity.create(type_="project", id_="199", slug="solo", frontmatter={"title": "Real Title"}))
-    run(entity.create(type_="note", slug="n1", frontmatter={"title": "N"}, body="See [[project/199|Stale]] here.\n"))
+    run(entity.create(type_="project", id_="199", title="Real Title"))
+    run(entity.create(type_="note", title="N1", body="See [[project/199|Stale]] here.\n"))
     run(admin.reindex())
 
     result = run(admin.resync_link_names())
@@ -43,8 +43,8 @@ def test_resync_updates_stale_display_name(tmp_path: Path) -> None:
 
 def test_resync_is_idempotent(tmp_path: Path) -> None:
     admin, entity, _, _ = _setup(tmp_path)
-    run(entity.create(type_="project", id_="199", slug="solo", frontmatter={"title": "Real Title"}))
-    run(entity.create(type_="note", slug="n1", frontmatter={"title": "N"}, body="See [[project/199|Real Title]].\n"))
+    run(entity.create(type_="project", id_="199", title="Real Title"))
+    run(entity.create(type_="note", title="N1", body="See [[project/199|Real Title]].\n"))
     run(admin.reindex())
 
     result = run(admin.resync_link_names())
@@ -53,8 +53,8 @@ def test_resync_is_idempotent(tmp_path: Path) -> None:
 
 def test_resync_leaves_anchor_untouched(tmp_path: Path) -> None:
     admin, entity, _, layout = _setup(tmp_path)
-    run(entity.create(type_="project", id_="199", slug="solo", frontmatter={"title": "Real Title"}))
-    run(entity.create(type_="note", slug="n1", frontmatter={"title": "N"}, body="[[project/199|Whatever]]\n"))
+    run(entity.create(type_="project", id_="199", title="Real Title"))
+    run(entity.create(type_="note", title="N1", body="[[project/199|Whatever]]\n"))
     run(admin.reindex())
     run(admin.resync_link_names())
     body = (layout.vault_root / "Notes" / "n1.md").read_text(encoding="utf-8")
@@ -64,9 +64,9 @@ def test_resync_leaves_anchor_untouched(tmp_path: Path) -> None:
 def test_resync_leaves_a_code_span_example_alone(tmp_path: Path) -> None:
     # A [[anchor|name]] inside `code` or a fence is documentation of the syntax, not a link.
     admin, entity, _, layout = _setup(tmp_path)
-    run(entity.create(type_="project", id_="199", slug="solo", frontmatter={"title": "Real Title"}))
+    run(entity.create(type_="project", id_="199", title="Real Title"))
     body = "Write `[[project/199|Stale]]` to link.\n\n```\n[[project/199|Stale]]\n```\n\nLive: [[project/199|Stale]]\n"
-    run(entity.create(type_="note", slug="n1", frontmatter={"title": "N"}, body=body))
+    run(entity.create(type_="note", title="N1", body=body))
     run(admin.reindex())
 
     result = run(admin.resync_link_names())

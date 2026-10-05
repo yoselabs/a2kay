@@ -17,7 +17,9 @@ from page_tsv import Page
 from pydantic import Field
 
 from a2kay.core import uri as kay_uri
+from a2kay.core.off_loop import to_thread_joined
 from a2kay.core.uri import canonical_id
+from a2kay.core.write_guard import WriteGuard
 from a2kay.routers import _base as verb
 from a2kay.services.audit_middleware import audited
 from a2kay.services.files.identity import position_clashes
@@ -28,11 +30,12 @@ from a2kay.services.jobs.manifest import discover as discover_jobs
 from a2kay.services.jobs.manifest import missing_kinds
 from a2kay.services.retrieval import Retrieval
 from a2kay.services.schema_suggestions import SchemaSuggestions
+from a2kay.services.search import embed
 from a2kay.wire.models import (
     BrokenRefRow,
     EdgeRow,
+    FindPage,
     MentionClusterRow,
-    QueryPage,
     SchemaFindingRow,
     ValidateVaultReport,
     WalkEdge,
@@ -71,6 +74,7 @@ class GraphRouter(verb.Router):
         retrieval: Retrieval | None = None,
         jobs_dir: Path | None = None,
         suggestions: SchemaSuggestions | None = None,
+        guard: WriteGuard | None = None,
     ) -> None:
         super().__init__()
         self._graph: GraphReads = graph  # reads only (architecture review 4)
@@ -80,6 +84,8 @@ class GraphRouter(verb.Router):
         # For the `job_kinds_missing` finding (ADR 0037); `None` reports no jobs.
         self._jobs_dir = jobs_dir
         self._retrieval = retrieval or Retrieval(graph=graph)
+        # The process-wide write guard: a cold text search builds the search sidecar first.
+        self._guard = guard or WriteGuard()
 
     @verb.list_("source_uri", "edge_type", "origin", surfaces=_SPOKE)
     @audited("graph.backlinks")
@@ -191,47 +197,56 @@ class GraphRouter(verb.Router):
             frontier = next_frontier
         return WalkResult(nodes=sorted(visited), edges=edges_seen)
 
-    @verb.read()
+    @verb.read(mcp_name="find")
     @audited("graph.query")
     async def query(
         self,
         *,
-        type_: Annotated[str | None, Field(alias="type")] = None,
+        text: str | None = None,
+        type_: Annotated[str | list[str] | None, Field(alias="type")] = None,
         parent: str | None = None,
         backlinks_of: str | None = None,
         outgoing_of: str | None = None,
+        edge: str | None = None,
         where: dict[str, str] | None = None,
         order: str | None = None,
-        limit: int = 50,
+        facet: str | None = None,
+        limit: int = 20,
         cursor: str | None = None,
         transitive: bool = True,
-    ) -> QueryPage:
-        """List entities by kind, parent (transitive unless ``transitive=False``), or
-        link (``backlinks_of``/``outgoing_of``, a ``type/id`` ref).
-
-        ``where`` keys are fields of the kind, with an optional operator suffix:
-        ``{"status": "new", "date>=": "2026-07-01", "date<": "2026-08"}``. A partial date
-        is its whole span (``"2026-07"`` = July). ``when`` is every kind's domain time
-        (its date field, else ``created``). An unknown kind, field or enum value is
-        refused with the valid ones.
-
-        ``order``: ``when``, ``-when`` (newest first), ``created``, ``updated``, ``id``,
-        ``title`` or a scalar field. Rows carry ``when``; ``total`` counts every match.
+    ) -> FindPage:
+        """Find entities by words, ids, kind, parent, links or field values, in one call. `text`: every word must occur;
+        ids, dates and "quoted phrases" match whole; each row says how it matched (name, text, related). `parent`,
+        `backlinks_of`, `outgoing_of` take `type/id` or a name (`parent` "/" lists the roots); `edge` narrows a link
+        to one field. `where` keys take >=, <, != …; dates may be partial ("2026-07"); "@live" matches a status class.
+        `order` "-when" is newest first. Returns rows and their total; `facet` counts them by one field. An unknown
+        kind, field or value is refused with the valid ones.
         """
+        vector = None
+        if text is not None and text.strip():
+            await self._retrieval.ensure_search(self._guard)
+            # Embed only a word text over embedded chunks, and off the loop: an id, date or
+            # phrase is matched whole and never loads the model.
+            if self._retrieval.wants_vector(text):
+                vector = await to_thread_joined(lambda: embed.embed_query(text))
         return self._retrieval.page(
             schemas=self._validation.schemas(),
+            text=text,
             type_=type_,
             parent=parent,
             backlinks_of=backlinks_of,
             outgoing_of=outgoing_of,
+            edge=edge,
             where=where,
             order=order,
+            facet=facet,
             limit=limit,
             cursor=cursor,
             transitive=transitive,
+            query_vector=vector,
         )
 
-    @verb.read()
+    @verb.read(surfaces=_CLI)
     @audited("graph.validate_vault")
     async def validate_vault(self) -> ValidateVaultReport:
         """Check the whole vault: links that resolve to nothing (``broken_refs``) and

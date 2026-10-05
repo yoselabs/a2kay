@@ -134,15 +134,20 @@ def test_the_bibliographies_are_never_edited(tmp_path: Path, monkeypatch: Any) -
 
 
 def test_rerunning_does_not_duplicate_and_does_not_abort(tmp_path: Path, monkeypatch: Any) -> None:
-    """An id collision means it was already promoted; report it and carry on."""
+    """A re-run re-sends the same create under the same explicit id: the create dedupe
+    answers it with the entity already promoted (entity-crud), so nothing doubles and
+    nothing errors."""
     w = _world(tmp_path, monkeypatch)
     _shared(w)
     w.run(apply=True)
+    (first,) = w.sources_on_disk()
+    before = first.read_bytes()
 
     second = w.run(apply=True)
-    assert second["created"] == 0
-    assert "error" in second["proposals"][0]
-    assert len(w.sources_on_disk()) == 1
+    assert second["created"] == 0, "a deduplicated create (changed=False) promoted nothing"
+    assert "error" not in second["proposals"][0]
+    assert w.sources_on_disk() == [first]
+    assert first.read_bytes() == before
 
 
 def test_an_unconfigured_vault_is_a_clean_no_op(tmp_path: Path, monkeypatch: Any) -> None:

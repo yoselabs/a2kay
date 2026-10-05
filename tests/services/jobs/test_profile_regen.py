@@ -10,17 +10,15 @@ from __future__ import annotations
 
 from typing import Any, override
 
-from page_tsv import Page
-
 from a2kay.bootstrap.jobs import profile_regen
 from a2kay.core.typed_errors import NotFoundError
-from a2kay.wire.models import EntityRead, EntitySummary, WriteResult
+from a2kay.wire.models import EntityMeta, EntityRead, EntityRow, FindPage, WriteResult
 from tests._helpers import FakeCtxBase
 
 
 def _Read(body: str) -> EntityRead:  # noqa: N802 — reads as the class it replaced
     """The wire model the real `ctx.read` returns — see `test_project_attachment`."""
-    return EntityRead(uri="kay://entity/profile/me", type="profile", id="me", path="Profile/me.md", frontmatter={}, body=body, version="v1")
+    return EntityRead(ref="profile/me", type="profile", id="me", title="Robin Vale", body=body, meta=EntityMeta(version="v1"))
 
 
 class _GraphFacade:
@@ -54,21 +52,20 @@ class _FakeCtx(FakeCtxBase):
         self.llm = _StubLLM(llm_out)
         self.written: list[dict[str, Any]] = []
         self.updated: list[dict[str, Any]] = []
+        self.reads: list[str] = []
 
     @override
-    def read(self, *, type_: str, id_: str) -> EntityRead:
+    def read(self, *, ref: str, section: str | None = None) -> EntityRead:
+        self.reads.append(ref)
         if self._kernel is None:
             msg = "profile kernel not found"
             raise NotFoundError(msg)
         return _Read(self._kernel)
 
     @override
-    def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> Page[EntitySummary]:
-        items = [
-            EntitySummary(uri=f"kay://entity/note/{i}", type="note", id=str(i), title=t, path=f"Notes/{i}.md")
-            for i, t in enumerate(self._notes)
-        ]
-        return Page(items=items, next_cursor=None)
+    def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> FindPage:
+        items = [EntityRow(ref=f"note/{i}", type="note", id=str(i), title=t) for i, t in enumerate(self._notes)]
+        return FindPage(items=items, next_cursor=None, total=len(items))
 
     @override
     def write_distilled(self, **kwargs: Any) -> None:
@@ -77,7 +74,7 @@ class _FakeCtx(FakeCtxBase):
     @override
     def update(self, **kwargs: Any) -> WriteResult:  # pragma: no cover - must never be called
         self.updated.append(kwargs)
-        return WriteResult(uri="kay://entity/profile/me", path="Profile/me.md", version="v2")
+        return WriteResult(ref="profile/me", version="v2")
 
 
 def test_regen_distills_and_writes_the_overlay_without_touching_the_kernel() -> None:
@@ -92,7 +89,8 @@ def test_regen_distills_and_writes_the_overlay_without_touching_the_kernel() -> 
 
     assert len(ctx.written) == 1
     written = ctx.written[0]
-    assert written["type_"] == "profile" and written["id_"] == "me"
+    assert ctx.reads == ["profile/me"]
+    assert written["ref"] == "profile/me"
     assert written["body"] == "Robin builds knowledge substrates."  # stripped
     assert ctx.updated == [], "the job must never mutate the kernel"
     assert result["distilled"] is True

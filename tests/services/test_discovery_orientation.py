@@ -31,12 +31,17 @@ def _self_person(entity: EntityRouter) -> str:
         entity.create(
             type_="person",
             id_="17",
-            slug="sable-northwind",
-            frontmatter={"title": "Sable Northwind", "tags": ["self"], "aliases": ["Sable"]},
+            title="Sable Northwind",
+            fields={"tags": ["self"], "aliases": ["Sable"]},
             body=f"# Sable\n\n## Restricted\n\n{_SECRET}.\n",
         )
     )
-    return made.uri
+    return made.ref
+
+
+def _robin_at_acme(entity: EntityRouter) -> None:
+    run(entity.create(type_="company", id_="12", title="Acme"))
+    run(entity.create(type_="person", id_="5", title="Robin", fields={"employment": [{"company": "[[company/12]]", "role": "Engineer"}]}))
 
 
 # --- user --------------------------------------------------------------------------
@@ -44,11 +49,7 @@ def _self_person(entity: EntityRouter) -> str:
 
 def test_user_from_the_profile_kernel(tmp_path: Path) -> None:
     v, entity = _setup(tmp_path)
-    run(
-        entity.create(
-            type_="profile", id_="me", frontmatter={"title": "Robin Vale", "aliases": ["Robin"]}, body="Who I am: an architect.\n"
-        )
-    )
+    run(entity.create(type_="profile", id_="me", title="Robin Vale", fields={"aliases": ["Robin"]}, body="Who I am: an architect.\n"))
     user = discovery.user_section(v.layout, v.ontology.schemas, v.graph)
     assert user.status == "ok"
     assert user.ref == "profile/me"
@@ -70,7 +71,7 @@ def test_user_falls_back_to_the_self_tagged_person_by_ref_and_title_only(tmp_pat
     assert user.aliases is None  # nothing of the person but its ref and title
     assert _SECRET not in user.model_dump_json()
     assert user.fix is not None
-    assert "entity_create" in user.fix
+    assert "create(" in user.fix
 
 
 def test_user_missing_says_so_and_names_the_fix(tmp_path: Path) -> None:
@@ -79,40 +80,62 @@ def test_user_missing_says_so_and_names_the_fix(tmp_path: Path) -> None:
     assert user.status == "missing"
     assert user.person is None
     assert user.fix is not None
-    assert 'entity_create(type="profile", id="me"' in user.fix
+    assert 'create(type="profile", id="me"' in user.fix
 
 
-# --- memory.recent -----------------------------------------------------------------
+def test_user_section_leaves_absent_values_out_and_names_no_file(tmp_path: Path) -> None:
+    """Absent values are left out, not sent as null; the section carries no file name."""
+    v, _ = _setup(tmp_path)
+    wire = discovery.user_section(v.layout, v.ontology.schemas, v.graph).model_dump(mode="json")
+    assert set(wire) == {"status", "fix"}
+    assert ".md" not in str(wire)
 
 
-def test_recent_orders_by_the_graphs_updated_not_file_mtime(tmp_path: Path) -> None:
+# --- map ---------------------------------------------------------------------------
+
+
+def test_map_recent_follows_domain_time_not_the_updated_stamp(tmp_path: Path) -> None:
+    """`recent` is ordered by `when`, which a migration or reindex does not move."""
     v, entity = _setup(tmp_path)
-    for n in (1, 2, 3):
-        run(entity.create(type_="project", id_=str(n), slug=f"p{n}", frontmatter={"title": f"P{n}"}))
-    stamps = {"1": "2026-03-01T00:00:00Z", "2": "2026-09-01T00:00:00Z", "3": "2026-06-01T00:00:00Z"}
-    for n, stamp in stamps.items():
-        v.graph.set_prop(f"kay://entity/project/{n}", "updated", stamp)
-    memory = discovery.memory_section(v.layout, v.graph, max_entities=3)
-    assert [r.id for r in memory.recent] == ["2", "3", "1"]
-    assert memory.recent[0].updated == "2026-09-01T00:00:00Z"
+    arrivals = {"a": "2026-03-01T09:00:00Z", "b": "2026-09-01T09:00:00Z", "c": "2026-06-01T09:00:00Z"}
+    refs = {}
+    for name, arrived in arrivals.items():
+        refs[name] = run(entity.create(type_="capture", title=f"Note {name}", fields={"arrived_at": arrived})).ref
+    # The server's `updated` stamp says the opposite order; the map must not follow it.
+    for name, stamp in {"a": "2026-12-01T00:00:00Z", "b": "2026-01-01T00:00:00Z", "c": "2026-02-01T00:00:00Z"}.items():
+        v.graph.set_prop(f"kay://entity/{refs[name]}", "updated", stamp)
+    rows = {k.kind: k for k in discovery.map_section(v.ontology, v.graph, detail=True).kinds}
+    assert [r.ref for r in rows["capture"].recent] == [refs["b"], refs["c"], refs["a"]]
+    assert all(r.when for r in rows["capture"].recent)
 
 
-def test_recent_skips_derived_inline_nodes(tmp_path: Path) -> None:
+def test_map_lists_no_inline_kind(tmp_path: Path) -> None:
+    """An inline item (`employment` on a person) is never a kind of its own on the map."""
     v, entity = _setup(tmp_path)
-    run(entity.create(type_="company", id_="12", slug="acme", frontmatter={"title": "Acme"}))
-    run(
-        entity.create(
-            type_="person",
-            id_="5",
-            slug="robin",
-            frontmatter={"title": "Robin", "employment": [{"company": "[[company/12]]", "role": "Engineer"}]},
-        )
-    )
-    derived = [n for n in v.graph.all_nodes() if n.derived_from is not None]
-    assert derived, "the fixture must make an inline item node"
-    memory = discovery.memory_section(v.layout, v.graph, max_entities=50)
-    assert {r.type for r in memory.recent} == {"company", "person"}
-    assert memory.recent_total == len(v.graph.all_nodes()) - len(derived)
+    _robin_at_acme(entity)
+    assert any(n.derived_from is not None for n in v.graph.all_nodes()), "the fixture must make an inline item node"
+    kinds = {k.kind: k.count for k in discovery.map_section(v.ontology, v.graph).kinds}
+    assert kinds == {"company": 1, "person": 1}
+
+
+def test_map_caps_kinds_and_recent_at_l0_and_lists_all_at_l1(tmp_path: Path) -> None:
+    v, entity = _setup(tmp_path)
+    for i in range(6):
+        run(entity.create(type_="capture", title=f"Capture {i}", fields={"arrived_at": f"2026-07-0{i + 1}T09:00:00Z"}))
+    project = run(entity.create(type_="project", title="Zephyr rollout")).ref
+    run(entity.create(type_="decision", title="Ship Zephyr in May", parent=project))
+    for kind in ("company", "person", "source", "research"):
+        run(entity.create(type_=kind, title=f"One {kind}"))
+    l0 = discovery.map_section(v.ontology, v.graph)
+    l1 = discovery.map_section(v.ontology, v.graph, detail=True)
+    assert len(l0.kinds) == discovery.MAP_KINDS_L0
+    assert len(l1.kinds) > len(l0.kinds)
+    assert l0.kinds[0].kind == "capture"
+    assert len(l0.kinds[0].recent) == 2
+    assert len(l1.kinds[0].recent) == 5
+    # most entities first, ties by name
+    keys = [(-k.count, k.kind) for k in l1.kinds]
+    assert keys == sorted(keys)
 
 
 # --- the menu joined to the counts ---------------------------------------------------
@@ -120,16 +143,8 @@ def test_recent_skips_derived_inline_nodes(tmp_path: Path) -> None:
 
 def test_menu_rows_carry_counts_and_zero_kinds_are_listed_as_empty(tmp_path: Path) -> None:
     v, entity = _setup(tmp_path)
-    run(entity.create(type_="project", id_="1", slug="p", frontmatter={"title": "P"}))
-    run(entity.create(type_="company", id_="12", slug="acme", frontmatter={"title": "Acme"}))
-    run(
-        entity.create(
-            type_="person",
-            id_="5",
-            slug="robin",
-            frontmatter={"title": "Robin", "employment": [{"company": "[[company/12]]", "role": "Engineer"}]},
-        )
-    )
+    run(entity.create(type_="project", id_="1", title="P"))
+    _robin_at_acme(entity)
     menu = discovery.catalogue_section(v.ontology, v.graph)
     rows = {line.name: line for line in menu.ontology}
     assert rows["project"].count == 1

@@ -10,7 +10,7 @@ import sys
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core import frontmatter_io
-from tests._helpers import latest
+from a2kay.wire.models import Attach
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -33,12 +33,13 @@ def _git(cwd: Path, *args: str) -> str:
 
 def _vault(tmp_path: Path) -> Components:
     c = init_and_build("verify", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
-    run(c.entity_router.create(type_="project", id_="7", frontmatter={"title": "Acme Rollout"}))
+    run(c.entity_router.create(type_="project", id_="7", title="Acme Rollout"))
     src = tmp_path / "_in"
     src.mkdir()
     for name, data in (("deck.pdf", PDF), ("notes.csv", b"a,b\n"), ("gone.pdf", PDF), ("scan.pdf", PDF)):
         (src / name).write_bytes(data)
-        run(c.entity_router.update(type_="project", id_="7", version=latest(c.entity_router, "project", "7"), file_path=str(src / name)))
+        version = run(c.entity_router.read(ref="project/7")).meta.version
+        run(c.entity_router.update(ref="project/7", version=version, attach=Attach(local_file=str(src / name))))
     return c
 
 

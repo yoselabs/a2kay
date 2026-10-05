@@ -17,10 +17,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from a2kay.core.attachments import attachments_dir
 from a2kay.core.entity import AttachmentEntry
 from a2kay.core.events import ChangeEventBus, ChangeOp, publish_change
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.uri import parse as parse_uri
+from a2kay.core.uri import parse_anchor
 from a2kay.core.uri import ref as entity_ref
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
@@ -53,6 +55,7 @@ from a2kay.wire.models import (
     JobRunReport,
     JobStatusReport,
     JobSummary,
+    LocateResult,
     ProfileResult,
     ProfileSetResult,
     ReconcileResult,
@@ -474,6 +477,20 @@ class AdminRouter(verb.Router):
         store.revoke(self._layout.vault_root)
         return TrustResult(vault=str(self._layout.vault_root), trusted=False)
 
+    @verb.read(surfaces=_CLI)
+    @audited("admin.locate")
+    async def locate(self, *, ref: str) -> LocateResult:
+        """Where an entity is stored: its vault-relative file, its attachment folder, its graph node.
+
+        The one place a path is a result (mcp-wire-v2 D5): an operator's question, never an
+        agent's, so it is CLI-only.
+        """
+        address = parse_anchor(ref)
+        file = self._store.locate(address)
+        entity = self._store.get(address)
+        folder = attachments_dir(Path(file)).as_posix() if entity.meta is not None and entity.meta.attachments else None
+        return LocateResult(ref=f"{address.type}/{address.id}", file=file, attachments=folder, node=str(address))
+
     tools = (
         health,
         history_status,
@@ -495,6 +512,7 @@ class AdminRouter(verb.Router):
         job_status,
         trust_vault,
         untrust_vault,
+        locate,
     )
 
 

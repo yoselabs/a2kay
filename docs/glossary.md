@@ -145,8 +145,11 @@ still a classifier and so uses the same word: in A2K, **every classifier is a `t
 `edge_kind`.
 
 ### ref
-A frontmatter **reference** to another entity, before it is resolved to a URI. Canonical: **ref**.
-Code: `frontmatter_ref`, `BrokenRef`. A ref is one origin of an [Edge](#edge).
+Two uses, one word. **On the wire** (mcp-wire-v2): an entity's address, `type/id`
+(`project/85`) — what every MCP result names an entity by and what `read`, `update`, `delete`
+and `attachment` take as `ref`; see [the agent wire](#the-agent-wire-mcp-wire-v2). **In the
+graph**: a frontmatter reference to another entity, before it is resolved to a URI. Code:
+`frontmatter_ref`, `BrokenRef`. A graph ref is one origin of an [Edge](#edge).
 
 ### mention
 A `[[...]]` link written in body prose. Canonical: **mention**. Code: `edge_type="mention"`.
@@ -528,15 +531,54 @@ contract), returned by a verb/resource and consumed by another.
 resource template and every response `uri` field. The resolved URI embeds the bare
 VALUES (`kay://entity/project/85`), never the Python-local `type_`/`id_` spelling.
 
-### attachment uri (resource_link)
-`kay://attachment/{type}/{id}/{name}` — a durable handle to one raw
-[attachment](#entity) of an entity, addressing the same `(type, id, name)` key the
-`download` verb resolves. Canonical: **resource_link** (a `{uri, name, media_type,
-size}` value, no bytes). `download(format="link")` returns one; `fetch_resource(uri)`
-resolves it to bytes under the 1 MiB **wire ceiling** (`WIRE_BYTES_LIMIT`) — a binary
-over the ceiling is refused (`attachment_too_large_for_wire`), never streamed, and its
-resource_link is the handle a future served-retrieval change resolves. Parallel to the
-entity uri; a2kay-internal, not an OKF contract.
+### attachment uri
+`kay://attachment/{type}/{id}/{name}` — the store's internal handle to one raw attachment.
+Never on the wire: an agent names an attachment by `(ref, name)` and gets it with
+`attachment(ref, name, format)` — its bytes under the 1 MiB **wire ceiling**
+(`WIRE_BYTES_LIMIT`, refused over it with `attachment_too_large`), or with `format="link"` its
+name, type and size. `download`, `fetch_resource` and the resource_link went with mcp-wire-v2.
+
+---
+
+## The agent wire (mcp-wire-v2)
+
+What an agent sees over MCP: eight prefix-free tools — `intro`, `find`, `read`, `create`,
+`update`, `delete`, `attachment`, `feedback` — that speak entities, fields and kinds. **No path
+on the wire**: no MCP argument or result carries `path`, `frontmatter`, `file`, `file_path`,
+`slug`, `args`, `node_uri`, `score` or a `kay://` URI (a contract test scans for them). The
+operator's `a2kay admin locate <type/id>` is the one place a file location is a result.
+
+### name addressing
+An addressing argument (`ref`, `parent`, `backlinks_of`, `outgoing_of`) takes a `type/id`, or a
+**name**: a string one entity answers to, ignoring case — its id, title, an alias or its legal
+name (the graph's `node_key`). Several answer → `ambiguous_ref` with candidates; none →
+`not_found`, pointing at `find`. A `type/id` naming nothing is `not_found`, never retried as a
+name. Code: `services/addressing.py`.
+
+### wire fields and meta
+`read` returns `fields` — the effective fields (defaults filled, listed in `meta.defaulted`), a
+link as `{ref, title}`, without `title` and without any server-owned key — and `meta`, the
+server's envelope (`created`, `updated`, `version`, `attachments`, `projection?`). Distinct from
+the store's [`Meta`](#meta), which holds a `uri`. Code: `EntityRead`, `EntityMeta`
+(`wire/models.py`), built once by `services/entity_view.py`.
+
+### find
+The one MCP read-path: `text` (the search tiers `name` / `text` / `related`), `type`, `parent`
+(`"/"` = the roots), `backlinks_of`, `outgoing_of` with `edge`, `where` with operator suffixes
+and partial dates, `order`, `facet`, a query-bound cursor. It is the graph router's `query`
+verb under its MCP name; the spoke and CLI keep `graph_query` / `a2kay graph query`.
+
+### facet
+`find(facet=<field>)`: counts of the whole match set by one field (or `type`), up to 20
+`{value, count}`, a link field's value as its ref. The generic answer to "how many by X".
+
+### summary
+A kind's `summary:` — up to four scalar or single-link fields — rendered on its `find` rows as
+one string, `status=active · horizon=bounded · part_of=project/12`, from the index alone.
+
+### lifecycle class
+An enum field's `classes:` (`live`, `open`, `done`, …) group its values. `find(where={"status":
+"@open"})` matches a class; `intro`'s map counts the `live` class.
 
 ---
 

@@ -6,6 +6,7 @@ guidance: >-
   became something, `absorbed_into`.
 shape: leaf
 time: arrived_at
+summary: [arrived_at, status, subtype]
 fields:
   - name: title
     type: string
@@ -14,6 +15,7 @@ fields:
     type: string
     required: false
     enum: [new, parked, triaged, absorbed, dropped]
+    classes: {open: [new, parked], done: [triaged, absorbed, dropped]}
     default: new
   - name: subtype
     type: string

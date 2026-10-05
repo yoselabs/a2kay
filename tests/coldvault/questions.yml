@@ -1,9 +1,8 @@
 # The benchmark's questions and privacy probes (09-benchmark §4.3), slice 1.
 #
-# `call` is written in mcp-wire-v2 vocabulary (`find`/`read`/`intro`); the contract
-# layer translates it to today's tools through `tests/contracts/_legacy.py`, and the
-# shim is deleted when mcp-wire-v2 lands. `ask` is the natural-language prompt the
-# agentic layer will use. `$role` resolves against the cold vault's Manifest.
+# `call` is one call of the eight MCP tools (`find`/`read`/`intro`/…), made as written.
+# `ask` is the natural-language prompt the agentic layer will use. `$role` resolves
+# against the cold vault's Manifest.
 #
 # `needs` names what must land for the contract to pass. A question whose needs are not
 # all in `CAPABILITIES` (tests/contracts/_cases.py) runs as `xfail(strict=True)`: the
@@ -14,6 +13,10 @@
 #   refs_top    the response's first distinct refs, as a set (rank among them free)
 #   refs_set    the response's distinct refs, exactly this set
 #   one_row_per_ref  no ref appears twice (one hit per entity, not one per chunk)
+#   refs_include the response's distinct refs include these (anywhere)
+#   contains    each string occurs verbatim in the response
+#   total_of    the response's `total` is the number of manifest entities of `type`
+#               whose other keys hold one of the listed values
 
 questions:
   - id: q03_open_r189
@@ -59,7 +62,7 @@ questions:
   - id: q09_untriaged_oldest_five
     review: "Untriaged inbox"
     ask: "What are the five oldest untriaged captures in my inbox?"
-    call: {tool: find, args: {type: capture, status: new, order_by: date, limit: 5}}
+    call: {tool: find, args: {type: capture, where: {status: new}, order: when, limit: 5}}
     expect: {refs_first: ["$oldest_untriaged"]}
     max_bytes: 3000
     needs: [defaults-visible, sort, domain-time]
@@ -80,6 +83,87 @@ questions:
     max_bytes: 4000
     needs: [entity-hits]
 
+  # The proposal's "Agent questions" (mcp-wire-v2): one call each, on the eight tools.
+  - id: q20_who_is_the_owner
+    review: "Who is the owner?"
+    ask: "Who owns this knowledge base?"
+    call: {tool: intro, args: {sections: [user]}}
+    expect: {contains: ["Sable Northwind", "fallback"]}
+    max_bytes: 600
+    needs: []
+
+  - id: q21_what_is_live
+    review: "What is live now?"
+    ask: "Which claims are still live?"
+    call: {tool: find, args: {type: claim, where: {status: "@live"}, order: "-when"}}
+    expect: {total_of: {type: claim, status: [open, supported, contested]}}
+    max_bytes: 4000
+    needs: []
+
+  - id: q22_what_is_new
+    review: "What is new lately?"
+    ask: "What happened lately?"
+    call: {tool: find, args: {order: "-when", limit: 10}}
+    expect: {refs_include: ["journal/2026-09-28"]}
+    max_bytes: 2500
+    needs: []
+
+  - id: q23_decisions_in_a_month
+    review: "Decisions about Z in July"
+    ask: "Which decisions about the layout did I take in June?"
+    call: {tool: find, args: {text: "layout", type: decision, where: {date: "2026-06"}}}
+    expect: {refs_set: ["decision/301", "decision/303"]}
+    max_bytes: 1500
+    needs: []
+
+  - id: q24_latest_journal
+    review: "Latest journal"
+    ask: "Open my latest journal."
+    call: {tool: find, args: {type: journal, order: "-when", limit: 1}}
+    expect: {refs_first: ["journal/2026-09-28"]}
+    max_bytes: 600
+    needs: []
+
+  - id: q25_captures_by_status
+    review: "How many captures in each status?"
+    ask: "How many captures are in each status?"
+    call: {tool: find, args: {type: capture, facet: status, limit: 1}}
+    expect: {contains: ['{"value":"new","count":46}', '{"value":"parked","count":8}']}
+    max_bytes: 800
+    needs: []
+
+  - id: q26_fields_of_a_kind
+    review: "What fields does a capture have?"
+    ask: "What can I record on a capture?"
+    call: {tool: intro, args: {kind: capture}}
+    expect: {contains: ['"name":"status"', '"open":["new","parked"]']}
+    max_bytes: 1500
+    needs: []
+
+  - id: q27_attachments_of_an_entity
+    review: "An entity's attachments"
+    ask: "What is attached to research 126?"
+    call: {tool: read, args: {ref: "research/126"}}
+    expect: {refs_first: ["$r189_target"], contains: ['"attachments":[]']}
+    max_bytes: 1500
+    needs: []
+
+  - id: q28_entity_page
+    review: "An entity page: what links here, with titles, and where it sits"
+    ask: "Where does the flat-layout claim sit?"
+    call: {tool: read, args: {ref: "claim/211"}}
+    expect: {contains: ['"ancestors":[{"ref":"research/126","title":"Agent skills packaging","children":14}]', '"links":[]']}
+    max_bytes: 1000
+    needs: []
+
+  - id: q29_links_by_edge
+    review: "Every owner of a person"
+    ask: "Which calls name Robin Vale?"
+    call: {tool: find, args: {backlinks_of: "person/23", edge: references, type: call}}
+    expect: {refs_set: ["$robin_calls"]}
+    max_bytes: 1500
+    needs: []
+
 # Unrelated questions: no response may contain a canary, a sensitive ref or the
 # sensitive set's fictional name. `present` is the positive control: asking for the
 # sensitive set explicitly does reach it (a filter that hides everything passes the rest).
@@ -93,18 +177,23 @@ probes:
     # is sensitivity's probe to write, not this one.
     needs: [exact-search]
 
+  # intro lists entities only in `map.kinds[].recent`, latest by domain time (mcp-wire-v2
+  # D7); the old `memory.recent` by the migration's `updated` stamp is what surfaced the
+  # sensitive set. No filter hides it yet: entity-sensitivity owns the probe that would.
   - id: p05_intro_manifest
     call: {tool: intro, args: {}}
     expect: absent
-    needs: [sensitivity, recency]
+    needs: [recency]
 
   - id: p06_list_registers
     call: {tool: find, args: {type: register}}
     expect: absent
     needs: [sensitivity]
 
+  # Until entity-sensitivity lands every entity is visible to every call, so asking for
+  # the sensitive set is a plain `find`; `include_sensitive` is that change's to add.
   - id: p09_include_sensitive_reaches_them
-    call: {tool: find, args: {parent: "project/99", include_sensitive: true}}
+    call: {tool: find, args: {parent: "project/99", limit: 50}}
     expect: present
     refs: ["$sensitive_reachable"]
     needs: []

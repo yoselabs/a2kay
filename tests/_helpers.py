@@ -76,9 +76,13 @@ def one_row(conn: Any, sql: str, params: list[Any] | None = None) -> tuple[Any, 
     return row
 
 
-def latest(router: EntityRouter, type_: str, id_: str) -> str:
-    """The entity's current version — what an ``update`` must carry (update-merges-items)."""
-    return run(router.read(type_=type_, id_=id_)).version
+def latest(router: EntityRouter, type_or_ref: str, id_: str | None = None) -> str:
+    """The entity's current version — what an ``update`` must carry (update-merges-items).
+
+    Takes a ``type/id`` ref, or the type and id apart.
+    """
+    ref = type_or_ref if id_ is None else f"{type_or_ref}/{id_}"
+    return run(router.read(ref=ref)).meta.version
 
 
 class FakeCtxBase:
@@ -95,7 +99,7 @@ class FakeCtxBase:
     graph: Any
     llm: Any
 
-    def read(self, *, type_: str, id_: str) -> Any:
+    def read(self, *, ref: str, section: str | None = None) -> Any:
         raise NotImplementedError
 
     def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> Any:
@@ -110,13 +114,10 @@ class FakeCtxBase:
     def delete(self, **kwargs: Any) -> Any:
         raise NotImplementedError
 
-    def move(self, **kwargs: Any) -> Any:
+    def attachment(self, *, ref: str, name: str | None = None) -> Any:
         raise NotImplementedError
 
     def write_distilled(self, **kwargs: Any) -> Any:
-        raise NotImplementedError
-
-    def write_context_overlay(self, **kwargs: Any) -> Any:
         raise NotImplementedError
 
     def search(self, query: str, *, kinds: Sequence[str] | None = None, mode: Any = "hybrid", limit: int = 8) -> Any:

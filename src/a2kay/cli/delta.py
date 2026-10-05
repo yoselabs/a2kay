@@ -247,8 +247,8 @@ def carry_edits_command(
             pairs += [(rel, index[folder][0], True) for rel, folder in readmes.items()]
             for src, entity_uri, readme in pairs:
                 if ref := uri.parse(entity_uri):
-                    current = await components.entity_router.read(type_=ref.type, id_=ref.id)
-                    extra = current.frontmatter.get("extra")
+                    current = await components.entity_router.read(ref=f"{ref.type}/{ref.id}")
+                    extra = current.fields.get("extra")
                     out.append(carry.Held(src, entity_uri, current.body, _held_extra(extra, readme=readme), readme=readme))
             return out
 
@@ -311,8 +311,8 @@ def fill_bodies_command(
                 ref = uri.parse(uris[0]) if len(uris) == 1 else None
                 if rel is None or ref is None or ref.type == "register":
                     continue
-                current = await components.entity_router.read(type_=ref.type, id_=ref.id)
-                extra = current.frontmatter.get("extra")
+                current = await components.entity_router.read(ref=f"{ref.type}/{ref.id}")
+                extra = current.fields.get("extra")
                 out.append(carry.Held(rel, uris[0], current.body, extra if isinstance(extra, dict) else {}, readme=rel != src))
             return out
 
@@ -343,15 +343,14 @@ async def _apply_carries(components: Components, carries: list[carry.Carry], mes
         for item in carries:
             ref = uri.parse(item.uri)
             assert ref is not None  # noqa: S101 — every uri came from the index
-            current = await components.entity_router.read(type_=ref.type, id_=ref.id)
-            extra = current.frontmatter.get("extra")
+            current = await components.entity_router.read(ref=f"{ref.type}/{ref.id}")
+            extra = current.fields.get("extra")
             ours = extra if isinstance(extra, dict) else {}
             stamps = {**ours, "k_readme_blob": item.blob} if item.readme else {**ours, "source_hash": item.source_hash, "k_blob": item.blob}
             if item.k_frontmatter and "k_frontmatter" not in ours:
                 stamps["k_frontmatter"] = dict(item.k_frontmatter)
-            frontmatter = {"extra": stamps}
             body = item.body if item.changed else None
-            await components.entity_router.update(type_=ref.type, id_=ref.id, version=current.version, frontmatter=frontmatter, body=body)
+            await components.entity_router.update(ref=current.ref, version=current.meta.version, fields={"extra": stamps}, body=body)
 
 
 def _vault_names(vault: Path, schemas: dict[str, EntityType]) -> tuple[dict[str, str], dict[str, set[str]], set[str]]:

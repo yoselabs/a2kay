@@ -30,7 +30,6 @@ from pathlib import Path
 from atomic_io import atomic_write_text
 from managed_region import replace_region
 
-from a2kay.core import vault_paths
 from a2kay.core.attachments import TEXT_EXTENSIONS
 from a2kay.core.config_home import default_config_root, migrate_legacy_config
 
@@ -81,11 +80,11 @@ _PROMPT_STUB = """\
 
 <!-- This feeds the `copilot` section of the `intro` discovery handshake
      (ADR 0015) — hand-authored KB-wide conventions surfaced to an agent inside
-     intro. (The short connect-time server-instructions pitch is a separate
-     fixed constant in app.py, not this file.) Edit freely; it travels with the
-     vault. -->
+     intro. (The short connect-time server-instructions pitch is built by the
+     server from the owner profile, not from this file.) Edit freely; it travels
+     with the vault. -->
 
-This is a personal knowledge base. Use the `intro` verb to
+This is a personal knowledge base. Call `intro` to
 discover what is here before reading or writing.
 """
 
@@ -141,11 +140,6 @@ class VaultLayout:
     @property
     def prompt_path(self) -> Path:
         return self.dot_a2kay / "prompt.md"
-
-    @property
-    def context_distilled_path(self) -> Path:
-        """Distilled active-context overlay surfaced by `meta.intro` (ADR 0015/0016)."""
-        return self.dot_a2kay / ("context" + vault_paths.DERIVED_SUFFIX)
 
     @property
     def constitution_path(self) -> Path:

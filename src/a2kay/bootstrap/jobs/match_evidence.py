@@ -44,7 +44,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     from a2kay.jobsdk import JobCtx
-    from a2kay.wire.models import EdgeRow, EntityRead, EntitySummary
+    from a2kay.wire.models import EdgeRow, EntityRead, EntityRow
 
 __a2kay_job__: dict[str, Any] = {
     "name": "match-evidence",
@@ -106,13 +106,21 @@ def _get(obj: Any, key: str) -> Any:
     return obj.get(key) if isinstance(obj, dict) else getattr(obj, key, None)
 
 
+_URI = "kay://entity/"
+
+
 def _type_id(uri: str) -> tuple[str, str]:
-    type_, id_ = uri.removeprefix("kay://entity/").split("/", 1)
+    type_, id_ = uri.removeprefix(_URI).split("/", 1)
     return type_, id_
 
 
-def _all(ctx: JobCtx, type_: str | None) -> list[EntitySummary]:
-    out: list[EntitySummary] = []
+def _row_uri(ref: str) -> str:
+    """A ``type/id`` ref as the graph uri the edges this job reads are keyed by."""
+    return f"{_URI}{ref}"
+
+
+def _all(ctx: JobCtx, type_: str | None) -> list[EntityRow]:
+    out: list[EntityRow] = []
     cursor: str | None = None
     while True:
         page = ctx.graph.query(type_=type_, limit=_PAGE, cursor=cursor)
@@ -136,22 +144,22 @@ def _edges(ctx: JobCtx, edge_type: str) -> list[EdgeRow]:
 def _read(ctx: JobCtx, uri: str) -> EntityRead | None:
     """The entity at ``uri``, or ``None`` when it is gone (an event can outlive its entity)."""
     try:
-        return ctx.read(type_=_type_id(uri)[0], id_=_type_id(uri)[1])
+        return ctx.read(ref=uri.removeprefix(_URI))
     except Exception:  # noqa: BLE001 — not-found arrives as a typed error direct, a spoke error over loopback
         return None
 
 
 def _strength(entity: EntityRead) -> str | None:
-    authored = entity.frontmatter.get("strength")
+    authored = entity.fields.get("strength")
     return str(authored) if authored else _DEFAULT_STRENGTH.get(entity.type)
 
 
 def _is_document(entity: EntityRead) -> bool:
-    return _strength(entity) is not None or bool(entity.frontmatter.get("attachments"))
+    return _strength(entity) is not None or bool(entity.meta.attachments)
 
 
 def _link(entity: EntityRead) -> str:
-    title = entity.frontmatter.get("title")
+    title = entity.title
     anchor = f"{entity.type}/{entity.id}"
     return f"[[{anchor}|{title}]]" if title else f"[[{anchor}]]"
 
@@ -166,10 +174,11 @@ def _uri(entity: EntityRead) -> str:
 def _open_claims(ctx: JobCtx) -> dict[str, _Claim]:
     claims: dict[str, _Claim] = {}
     for summary in _all(ctx, CLAIM):
-        claim = _read(ctx, summary.uri)
-        if claim is None or str(claim.frontmatter.get("status") or "open") not in _OPEN_STATUSES:
+        uri = _row_uri(summary.ref)
+        claim = _read(ctx, uri)
+        if claim is None or str(claim.fields.get("status") or "open") not in _OPEN_STATUSES:
             continue
-        claims[summary.uri] = _Claim(uri=summary.uri, title=str(claim.frontmatter.get("title") or ""), anchors=frozenset({summary.uri}))
+        claims[uri] = _Claim(uri=uri, title=claim.title or "", anchors=frozenset({uri}))
     anchors: dict[str, set[str]] = {uri: {uri} for uri in claims}
     for edge_type in (_CONTAINED_IN, _ABOUT):
         for edge in _edges(ctx, edge_type):
@@ -196,7 +205,7 @@ def _answered_pairs(ctx: JobCtx) -> set[tuple[str, str]]:
 def _my_asks(ctx: JobCtx) -> list[EntityRead]:
     found: list[EntityRead] = []
     for summary in ctx.graph.query(type_="ask", where={"asked_by": ASKER}, limit=10_000).items:
-        ask = _read(ctx, summary.uri)
+        ask = _read(ctx, _row_uri(summary.ref))
         if ask is not None:
             found.append(ask)
     return found
@@ -206,20 +215,22 @@ def _my_asks(ctx: JobCtx) -> list[EntityRead]:
 
 
 def _apply(ctx: JobCtx, ask: EntityRead) -> None:
-    raw = ask.frontmatter.get("payload")
+    raw = ask.fields.get("payload")
     payload: dict[str, Any] = cast("dict[str, Any]", raw) if isinstance(raw, dict) else {}
-    field = _FIELD_FOR.get(str(ask.frontmatter.get("answer")))
+    field = _FIELD_FOR.get(str(ask.fields.get("answer")))
     claim = _read(ctx, str(payload.get("claim", ""))) if payload.get("claim") else None
     if claim is not None and field is not None:
-        existing = [str(v) for v in cast("list[object]", claim.frontmatter.get(field) or [])]
-        link = str(payload.get("link"))
-        if link not in existing:
-            ctx.update(type_=claim.type, id_=claim.id, version=claim.version, frontmatter={field: [*existing, link]})
-    ctx.delete(type_="ask", id_=ask.id)
+        # A read shows each link as `{ref, title}`; sent back as they are, they write unchanged.
+        existing = list(cast("list[object]", claim.fields.get(field) or []))
+        held = {v.get("ref") for v in existing if isinstance(v, dict)}
+        document = str(payload.get("document", "")).removeprefix(_URI)
+        if document not in held:
+            ctx.update(ref=claim.ref, version=claim.meta.version, fields={field: [*existing, str(payload.get("link"))]})
+    ctx.delete(ref=ask.ref)
 
 
 def _apply_answers(ctx: JobCtx, asks: list[EntityRead]) -> int:
-    answered = [a for a in asks if a.frontmatter.get("answer")]
+    answered = [a for a in asks if a.fields.get("answer")]
     for ask in answered:
         _apply(ctx, ask)
     return len(answered)
@@ -260,23 +271,23 @@ def _candidates(ctx: JobCtx, document: EntityRead, opens: dict[str, _Claim]) -> 
             if claim.uri in related:
                 bonus, why = _SELF_BONUS, related[claim.uri][1]
             found[claim.uri] = _Candidate(claim, _GRAPH_BASE + bonus, why)
-    text = " ".join(filter(None, [str(document.frontmatter.get("title") or ""), document.body or ""])).strip()
+    text = " ".join(filter(None, [document.title or "", document.body or ""])).strip()
     if document.body and document.body.strip():
         for hit in ctx.search(text[:_QUERY_CHARS], kinds=[CLAIM], mode="lex", limit=_SEARCH_ROWS).items:
-            claim = opens.get(hit.node_uri or "")
+            claim = opens.get(_row_uri(hit.ref))
             if claim is not None and claim.uri not in found:
                 found[claim.uri] = _Candidate(claim, float(hit.score), "its text matches the claim")
     return sorted(found.values(), key=lambda c: (-c.score, c.claim.uri))
 
 
 def _ask(ctx: JobCtx, document: EntityRead, candidate: _Candidate) -> None:
-    title = document.frontmatter.get("title") or document.id
+    title = document.title or document.id
     claim = candidate.claim
     claim_type, claim_id = _type_id(claim.uri)
     ctx.create(
         type_="ask",
-        frontmatter={
-            "title": f'Does "{title}" bear on "{claim.title}"?',
+        title=f'Does "{title}" bear on "{claim.title}"?',
+        fields={
             "about": [_link(document), f"[[{claim_type}/{claim_id}]]"],
             "options": [SUPPORTS, CONTRADICTS, UNRELATED],
             "asked_by": ASKER,
@@ -315,8 +326,8 @@ def _asked(asks: list[EntityRead]) -> set[tuple[str, str]]:
     """The (claim, document) pairs an open ask already proposes."""
     pairs: set[tuple[str, str]] = set()
     for ask in asks:
-        raw = ask.frontmatter.get("payload")
-        if ask.frontmatter.get("answer") or not isinstance(raw, dict):
+        raw = ask.fields.get("payload")
+        if ask.fields.get("answer") or not isinstance(raw, dict):
             continue
         payload = cast("dict[str, Any]", raw)
         pairs.add((str(payload.get("claim")), str(payload.get("document"))))
@@ -329,13 +340,13 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
     opens = _open_claims(ctx)
     skip = _answered_pairs(ctx) | _asked(asks)
     changed = _changed(args)
-    still_open = sum(1 for a in asks if not a.frontmatter.get("answer"))
+    still_open = sum(1 for a in asks if not a.fields.get("answer"))
     asked = 0
     if changed:
         for uri in changed:
             asked += _match(ctx, uri, opens, skip, _MAX_OPEN - still_open - asked)
         return {"mode": "reactive", "applied": applied, "asked": asked}
-    documents = [s.uri for s in _all(ctx, None) if not s.derived_from]
+    documents = [_row_uri(s.ref) for s in _all(ctx, None) if not s.derived_from]
     random.shuffle(documents)
     started = time.monotonic()
     for uri in documents:

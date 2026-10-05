@@ -7,6 +7,7 @@ guidance: >-
   measurement carries `value` and `unit`.
 shape: leaf
 time: date
+summary: [date, nature, strength, status]
 body: expected
 fields:
   - name: title
@@ -42,6 +43,7 @@ fields:
     type: string
     required: false
     enum: [live, superseded, withdrawn]
+    classes: {live: [live], done: [superseded, withdrawn]}
     default: live
   - name: superseded_by
     type: link[signal]

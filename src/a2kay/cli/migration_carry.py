@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from a2kay.core import frontmatter_io
+from a2kay.services.files import documents
 from a2kay.services.migration.delta import blob_id
 
 if TYPE_CHECKING:
@@ -216,8 +216,8 @@ def _text_lines(text: str) -> set[str]:
 def _split(text: str) -> tuple[object, str]:
     """``(frontmatter, body)``; a block that does not parse compares as its text."""
     try:
-        doc = frontmatter_io.parse(text)
-    except frontmatter_io.FrontmatterError:
+        doc = documents.parse(text)
+    except documents.DocumentError:
         if text.startswith("---\n") and "\n---\n" in text[4:]:
             head, body = text[4:].split("\n---\n", 1)
             return head, body

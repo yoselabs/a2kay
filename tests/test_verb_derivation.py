@@ -1,21 +1,22 @@
-"""a2kay-native verb derivation (sunset-a2kit-dependency Phase 6a).
+"""a2kay-native verb derivation (fastmcp-native-composition, mcp-wire-v2 D2).
 
-`mcp.server._descriptors_for` composes the FastMCP server off three fields per
-router verb: the canonical `name`, the network `expose` surfaces, and the bound
-`fn`. Phase 6a replaces a2kit's `_build_descriptors` with a2kay's own
-`derive_descriptors` over the routers' `tools` tuples. These tests pin:
+`mcp.server._descriptors_for` composes the FastMCP servers off each router verb: its spoke
+`name` (`<router>_<leaf>`), its MCP name (`mcp_name`, else the leaf), the network `expose`
+surfaces, its MCP hints, and the bound `fn`. These tests pin:
 
-  * the derived surface matches the frozen golden (name → expose) for every verb
-    — the durable guarantee that a2kay's own `@read/@write/@list_` markers (Phase 7.1)
-    reproduce the exact verb surface;
-  * each `fn` is bound to its router instance (closes over its stores).
+  * the derived surface matches the frozen golden (spoke name → (MCP name, expose)) for
+    every verb — the durable guarantee that the `@read/@write/@list_` markers reproduce
+    the exact verb surface;
+  * each `fn` is bound to its router instance (closes over its stores);
+  * the CLI names a verb by its leaf, whatever its MCP name.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from a2kay.verb_derivation import derive_descriptors
+from a2kay.routers import _base as verb
+from a2kay.verb_derivation import derive_cli_verbs, derive_descriptors
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -23,9 +24,8 @@ if TYPE_CHECKING:
 
     from a2kay.app import Components
 
-# The full derived surface: canonical name → the network surfaces it is exposed on
-# (`cli`-only admin/ontology verbs expose nothing). Captured from a2kit's
-# `_build_descriptors` before the swap; the durable contract for the native path.
+# The full derived surface: spoke name → the network surfaces it is exposed on
+# (`cli`-only admin/ontology verbs expose nothing).
 _GOLDEN: dict[str, list[str]] = {
     "admin_audit_log": [],
     "admin_baseline_validation": [],
@@ -39,6 +39,7 @@ _GOLDEN: dict[str, list[str]] = {
     "admin_instance_info": [],
     "admin_job_status": [],
     "admin_list_jobs": [],
+    "admin_locate": [],
     "admin_profile_get": [],
     "admin_profile_set": [],
     "admin_reconcile": [],
@@ -47,11 +48,9 @@ _GOLDEN: dict[str, list[str]] = {
     "admin_run_job": [],
     "admin_trust_vault": [],
     "admin_untrust_vault": [],
+    "entity_attachment": ["mcp", "api"],
     "entity_create": ["mcp", "api"],
     "entity_delete": ["mcp", "api"],
-    "entity_download": ["mcp", "api"],
-    "entity_fetch_resource": ["mcp", "api"],
-    "entity_move": ["mcp", "api"],
     "entity_read": ["mcp", "api"],
     "entity_update": ["mcp", "api"],
     "entity_write_distilled": ["api"],
@@ -64,20 +63,22 @@ _GOLDEN: dict[str, list[str]] = {
     "graph_edges": ["api"],
     "graph_pending": ["api"],
     "graph_query": ["mcp", "api"],
-    "graph_validate_vault": ["mcp", "api"],
+    "graph_validate_vault": [],
     "graph_walk": ["api"],
     "meta_feedback": ["mcp", "api"],
     "meta_intro": ["mcp", "api"],
     "meta_suggest_profile": [],
-    "meta_write_context_overlay": ["api"],
     "ontology_delete_type": [],
     "ontology_describe": [],
     "ontology_list_types": [],
     "ontology_register": [],
     "ontology_update": [],
     "ontology_validate_type": [],
-    "search": ["mcp", "api"],
+    "search_search": ["api"],
 }
+
+#: The MCP names that differ from the leaf.
+_MCP_NAMES = {"graph_query": "find"}
 
 
 def _components(tmp_path: Path) -> Components:
@@ -96,3 +97,26 @@ def test_fn_is_bound_to_its_router(tmp_path: Path) -> None:
         for d in derive_descriptors(router):
             # A bound method, which is the point: `fn` closes over this router's stores.
             assert getattr(d.fn, "__self__", None) is router
+
+
+def test_mcp_name_is_the_leaf_unless_the_verb_declares_one(tmp_path: Path) -> None:
+    c = _components(tmp_path)
+    for router in c.routers:
+        for d in derive_descriptors(router):
+            leaf = d.name.removeprefix(f"{router.slug}_")
+            assert d.mcp_name == _MCP_NAMES.get(d.name, leaf), d.name
+
+
+def test_the_cli_names_a_verb_by_its_leaf(tmp_path: Path) -> None:
+    c = _components(tmp_path)
+    leaves = {leaf for leaf, _fn in derive_cli_verbs(c.graph_router)}
+    assert "query" in leaves
+    assert "find" not in leaves
+
+
+def test_a_write_carries_its_hints(tmp_path: Path) -> None:
+    c = _components(tmp_path)
+    by_name = {d.name: d for router in c.routers for d in derive_descriptors(router)}
+    assert by_name["entity_create"].hints == verb.ADDS
+    assert by_name["entity_delete"].hints == verb.CHANGES
+    assert by_name["entity_read"].hints == verb.READ_HINTS

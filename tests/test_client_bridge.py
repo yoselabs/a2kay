@@ -22,7 +22,6 @@ from a2kay.owner import bridge
 from a2kay.serve import build_agent_http_app, build_serve_server
 from a2kay.transport.endpoint import serve_mcp
 from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token
-from tests._helpers import structured
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -62,9 +61,7 @@ def test_a_stdio_client_uses_the_server_through_the_bridge(tmp_path: Path) -> No
         async with serve_mcp(build_agent_http_app(server, token)) as url:
             port = url.split(":")[2].split("/")[0]
             async with Client(StreamableHttpTransport(url, headers={SERVER_TOKEN_HEADER: token})) as direct:
-                made = await direct.call_tool(
-                    "entity_create", {"type": "project", "id": "701", "slug": "p-701", "frontmatter": {"title": "Relayed"}}
-                )
+                made = await direct.call_tool("create", {"type": "project", "id": "701", "title": "Relayed"})
                 assert not made.is_error, made.content
             transport = StdioTransport(
                 command=sys.executable,
@@ -74,9 +71,10 @@ def test_a_stdio_client_uses_the_server_through_the_bridge(tmp_path: Path) -> No
             )
             async with Client(transport) as relayed:
                 names = {t.name for t in await relayed.list_tools()}
-                assert {"entity_read", "entity_create", "search"} <= names
-                read = await relayed.call_tool("entity_read", {"type": "project", "id": "701"})
-                assert structured(read)["id"] == "701"
+                assert {"read", "create", "find"} <= names
+                read = await relayed.call_tool("read", {"ref": "project/701"})
+                assert isinstance(read.data, dict)
+                assert (read.data["ref"], read.data["title"]) == ("project/701", "Relayed")
 
     asyncio.run(scenario())
     c.close()

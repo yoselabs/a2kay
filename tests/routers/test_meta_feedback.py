@@ -49,7 +49,7 @@ def test_feedback_persists_one_record_and_one_audit_row(tmp_path: Path) -> None:
     assert isinstance(out, FeedbackResult)
     files = list(layout.feedback_dir.glob("*.md"))
     assert len(files) == 1
-    assert out.path == str(files[0].relative_to(layout.vault_root))
+    assert out.id == files[0].stem
     rows = audit.query(verb="meta.feedback")
     assert len(rows) == 1
     assert rows[0].verb == "meta.feedback"
@@ -62,7 +62,7 @@ def test_minimal_call_defaults_kind_ux_and_omits_suggestion(tmp_path: Path) -> N
 
     assert out.kind == "ux"
     assert out.source_tool == "a2kay"
-    text = (layout.vault_root / out.path).read_text(encoding="utf-8")
+    text = (layout.feedback_dir / f"{out.id}.md").read_text(encoding="utf-8")
     assert "suggestion:" not in text
 
 

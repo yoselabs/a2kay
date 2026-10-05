@@ -1,14 +1,11 @@
-"""The MCP surface freeze (mcp-surface capability, lean-mcp-surface).
+"""The MCP surface freeze (mcp-surface, mcp-wire-v2 D1/D2).
 
-The agent-facing MCP surface is exactly twelve tools. This test enumerates every
+The agent-facing MCP surface is exactly eight prefix-free tools. This test enumerates every
 router's MCP-visible verb (``"mcp" in descriptor.expose``) via a2kay's own
-``verb_derivation`` over ``build_components`` and asserts the set equals the frozen
-twelve, so an accidental re-exposure fails CI. ``download`` rejoins the surface
-(entity-attachments) and ``fetch_resource`` is added (surface-hardening): both are
-node-/uri-scoped and vault-boundary-checked, so they are safe on the agent surface;
-``meta_feedback`` is the 12th (feedback-loop) — an in-band friction write.
-It also asserts the folded/demoted operator verbs are off MCP and that the removed
-verbs ``exists``/``next_id``/``convert``/``sync`` no longer exist on any surface.
+``verb_derivation`` over ``build_components`` and asserts the set of MCP names equals the
+frozen eight, so an accidental re-exposure fails CI. It also asserts the folded and demoted
+verbs are off MCP, that the spoke keeps what loopback jobs call, and that the removed verbs
+no longer exist on any surface.
 """
 
 from __future__ import annotations
@@ -21,39 +18,7 @@ from tests._vault import init_and_build
 if TYPE_CHECKING:
     from pathlib import Path
 
-# The frozen surface (design "Surface invariant"). Canonical verb names: router
-# verbs carry a ``<slug>_`` prefix; ``search`` pins a bare name via
-# ``canonical_name_override``.
-_FROZEN_MCP_TOOLS = {
-    "entity_create",
-    "entity_update",
-    "entity_delete",
-    "entity_move",
-    "entity_read",
-    "search",
-    "graph_query",
-    "graph_validate_vault",
-    "meta_intro",
-    "meta_feedback",
-    "entity_download",
-    "entity_fetch_resource",
-}
-
-# The human-facing verb leaves the frozen set maps to (create/update/.../download/fetch_resource).
-_FROZEN_LEAVES = {
-    "create",
-    "update",
-    "delete",
-    "move",
-    "read",
-    "search",
-    "query",
-    "validate_vault",
-    "intro",
-    "feedback",
-    "download",
-    "fetch_resource",
-}
+_FROZEN_MCP_TOOLS = {"intro", "find", "read", "create", "update", "delete", "attachment", "feedback"}
 
 
 def _tools(tmp_path: Path) -> list[tuple[str, VerbDescriptor]]:
@@ -62,19 +27,22 @@ def _tools(tmp_path: Path) -> list[tuple[str, VerbDescriptor]]:
     return [(router.slug, d) for router in c.routers for d in derive_descriptors(router)]
 
 
-def test_mcp_surface_is_exactly_the_lean_twelve(tmp_path: Path) -> None:
-    mcp_visible = {d.name for _slug, d in _tools(tmp_path) if "mcp" in d.expose}
+def test_mcp_surface_is_exactly_the_lean_eight(tmp_path: Path) -> None:
+    mcp_visible = {d.mcp_name for _slug, d in _tools(tmp_path) if "mcp" in d.expose}
     assert mcp_visible == _FROZEN_MCP_TOOLS, f"MCP surface drift: {mcp_visible ^ _FROZEN_MCP_TOOLS}"
 
 
-def test_mcp_surface_maps_to_exactly_the_twelve_leaves(tmp_path: Path) -> None:
-    # Strip the slug prefix (search/sync are already bare) to compare leaves.
-    leaves = set()
-    for slug, d in _tools(tmp_path):
-        if "mcp" not in d.expose:
-            continue
-        leaves.add(d.name.removeprefix(f"{slug}_"))
-    assert leaves == _FROZEN_LEAVES, f"leaf drift: {leaves ^ _FROZEN_LEAVES}"
+def test_mcp_names_are_unique(tmp_path: Path) -> None:
+    names = [d.mcp_name for _slug, d in _tools(tmp_path) if "mcp" in d.expose]
+    assert len(names) == len(set(names))
+
+
+def test_one_verb_has_three_names(tmp_path: Path) -> None:
+    """fastmcp-native-composition: `read` on MCP, `entity_read` on the spoke; `find` is `graph_query`."""
+    by_spoke = {d.name: d for _slug, d in _tools(tmp_path)}
+    assert by_spoke["entity_read"].mcp_name == "read"
+    assert by_spoke["graph_query"].mcp_name == "find"
+    assert by_spoke["search_search"].mcp_name == "search"
 
 
 # Every demoted operator verb is absent from the agent MCP surface.
@@ -88,8 +56,9 @@ _DEMOTED = {
     "graph_mention_clusters",
     "graph_pending",
     "graph_edges",
+    "graph_validate_vault",
+    "search_search",
     "meta_suggest_profile",
-    "meta_write_context_overlay",
     "ontology_list_types",
     "ontology_describe",
     "ontology_register",
@@ -97,12 +66,11 @@ _DEMOTED = {
     "ontology_delete_type",
     "ontology_validate_type",
     "admin_reconcile",
+    "admin_locate",
 }
 
-# The subset that in-process loopback jobs (ADR-0029) invoke over the internal UDS
-# spoke. These stay UNLISTED (callable, hidden) on the ``api`` surface so the job
-# transport keeps working; they are STILL absent from the agent MCP surface. Every
-# other demoted verb is fully CLI-only (off both remote surfaces).
+# The subset that in-process loopback jobs (ADR-0029) invoke over the internal spoke. These
+# stay on the ``api`` surface; they are STILL absent from the agent MCP surface.
 _SPOKE_CALLABLE = {
     "entity_write_distilled",
     "graph_backlinks",
@@ -110,7 +78,7 @@ _SPOKE_CALLABLE = {
     "graph_walk",
     "graph_pending",
     "graph_edges",
-    "meta_write_context_overlay",
+    "search_search",
 }
 
 
@@ -130,8 +98,6 @@ def test_fully_cli_only_verbs_are_off_every_remote_surface(tmp_path: Path) -> No
 
 
 def test_loopback_spoke_verbs_stay_callable_on_api_but_off_mcp(tmp_path: Path) -> None:
-    # The loopback job transport is the internal HTTP/spoke surface (``api``): these
-    # verbs must remain callable there (UNLISTED), while never re-entering MCP.
     by_name = {d.name: d for _slug, d in _tools(tmp_path)}
     for name in _SPOKE_CALLABLE:
         tool = by_name[name]
@@ -141,11 +107,8 @@ def test_loopback_spoke_verbs_stay_callable_on_api_but_off_mcp(tmp_path: Path) -
 
 def test_removed_verbs_are_gone(tmp_path: Path) -> None:
     names = {d.name for _slug, d in _tools(tmp_path)}
-    assert not any(n.endswith("exists") for n in names), "exists must be removed from every surface"
-    assert not any(n.endswith("next_id") for n in names), "next_id must be removed from every surface"
-    assert not any(n.endswith("convert") for n in names), "convert must be removed from every surface"
-    # `upload` is superseded by create(file=) + projection (ADR 0033) — gone everywhere.
-    assert not any(n.endswith("upload") for n in names), "upload must be removed from every surface"
-    # History is the server's own (server-owned-history D13): no sync verb, no hook installer.
+    for leaf in ("exists", "next_id", "convert", "upload", "download", "fetch_resource", "move", "write_context_overlay"):
+        assert not any(n.endswith(f"_{leaf}") for n in names), f"{leaf} must be removed from every surface"
+    # History is the server's own (server-owned-history D13): no sync verb on a network surface.
     assert not any(n in {"sync", "admin_synchronize"} or n.endswith("synchronize") for n in names), "sync must be on no surface"
     assert not any(n.endswith("install_precommit_hook") for n in names), "the pre-commit hook verb is gone"

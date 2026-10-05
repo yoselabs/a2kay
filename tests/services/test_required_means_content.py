@@ -47,7 +47,7 @@ def test_zero_and_false_are_values() -> None:
     assert _missing({"count": 0, "done": False}, *specs) == []
 
 
-def test_a_create_with_no_title_is_refused(tmp_path: Path) -> None:
+def test_a_create_with_a_blank_title_is_refused(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     router = EntityRouter(
         vault_root=v.layout.vault_root,
@@ -57,5 +57,5 @@ def test_a_create_with_no_title_is_refused(tmp_path: Path) -> None:
         instance="t",
     )
     with pytest.raises(ValidationFailedError, match="required_field"):
-        run(router.create(type_="project", id_="7"))
+        run(router.create(type_="project", id_="7", title="  "))
     assert not (v.layout.vault_root / "Projects").exists() or not any((v.layout.vault_root / "Projects").iterdir())

@@ -15,7 +15,6 @@ from fastmcp import Client
 from mcp.types import TextContent
 
 from tests.coldvault.manifest import ordered_refs
-from tests.contracts._legacy import UnexpressibleError, translate
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
@@ -23,7 +22,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class Call:
-    """One call in mcp-wire-v2 vocabulary, as `questions.yml` writes it."""
+    """One MCP call, as `questions.yml` writes it: a tool of the eight and its arguments."""
 
     tool: str
     args: dict[str, Any]
@@ -57,12 +56,8 @@ class Answer:
 
 
 def ask(server: FastMCP, call: Call) -> Answer:
-    """Translate `call` to today's tool and make that one call."""
-    try:
-        name, args = translate(call.tool, call.args)
-    except UnexpressibleError as exc:
-        return Answer(raw="", error=f"today's surface cannot express this call: {exc}")
-    return asyncio.run(_call(server, name, args))
+    """Make that one call."""
+    return asyncio.run(_call(server, call.tool, call.args))
 
 
 async def _call(server: FastMCP, name: str, args: dict[str, Any]) -> Answer:

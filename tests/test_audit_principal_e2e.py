@@ -33,8 +33,8 @@ pytestmark = pytest.mark.net
 
 async def _create(client: Any, id_: str) -> Any:
     return await client.call_tool(
-        "entity_create",
-        {"type": "project", "id": id_, "slug": f"p-{id_}", "frontmatter": {"title": id_}},
+        "create",
+        {"type": "project", "id": id_, "title": id_},
     )
 
 

@@ -15,13 +15,14 @@ import pytest
 from fastmcp import Client
 
 from a2kay.core.typed_errors import ValidationFailedError
+from a2kay.core.uri import ref as entity_ref
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.meta import MetaRouter
 from a2kay.services.asks import ASK_KIND, AskNotices, open_asks
 from a2kay.services.search.index import SearchStore
 from a2kay.services.validation import ValidationService
-from tests._helpers import latest, run
+from tests._helpers import run
 from tests._vault import init_and_build
 from tests.conftest import build_vault
 
@@ -36,9 +37,14 @@ def _entity(v: Vault) -> EntityRouter:
     return EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
 
 
-def _ask(entity: EntityRouter, title: str, **fm: Any) -> str:
-    created = run(entity.create(type_=ASK_KIND, slug="q", frontmatter={"title": title, "asked_by": "test", **fm}))
-    return created.uri.rsplit("/", 1)[-1]
+def _ask(entity: EntityRouter, title: str, **fields: Any) -> str:
+    """The new ask's ref."""
+    return run(entity.create(type_=ASK_KIND, title=title, fields={"asked_by": "test", **fields})).ref
+
+
+def _answer(entity: EntityRouter, ref: str, answer: str) -> None:
+    version = run(entity.read(ref=ref)).meta.version
+    run(entity.update(ref=ref, version=version, fields={"answer": answer}))
 
 
 # --- the kind ------------------------------------------------------------------
@@ -47,31 +53,33 @@ def _ask(entity: EntityRouter, title: str, **fm: Any) -> str:
 def test_an_answer_is_an_ordinary_update_limited_to_the_options(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     entity = _entity(v)
-    id_ = _ask(entity, "Does the offer back the claim?", options=["accept", "reject"])
+    ref = _ask(entity, "Does the offer back the claim?", options=["accept", "reject"])
 
-    run(entity.update(type_=ASK_KIND, id_=id_, version=latest(entity, ASK_KIND, id_), frontmatter={"answer": "reject"}))
+    _answer(entity, ref, "reject")
 
-    assert run(entity.read(type_=ASK_KIND, id_=id_)).frontmatter["answer"] == "reject"
+    assert run(entity.read(ref=ref)).fields["answer"] == "reject"
     with pytest.raises(ValidationFailedError, match="not_an_option"):
-        run(entity.update(type_=ASK_KIND, id_=id_, version=latest(entity, ASK_KIND, id_), frontmatter={"answer": "maybe"}))
+        _answer(entity, ref, "maybe")
 
 
 def test_an_ask_without_options_takes_any_answer(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     entity = _entity(v)
-    id_ = _ask(entity, "What is scan.pdf?")
+    ref = _ask(entity, "What is scan.pdf?")
 
-    run(entity.update(type_=ASK_KIND, id_=id_, version=latest(entity, ASK_KIND, id_), frontmatter={"answer": "[[project/7]]"}))
+    _answer(entity, ref, "[[project/7]]")
 
-    assert run(entity.read(type_=ASK_KIND, id_=id_)).frontmatter["answer"] == "[[project/7]]"
+    assert run(entity.read(ref=ref)).fields["answer"] == "[[project/7]]"
 
 
 def test_an_ask_is_stored_under_asks(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     entity = _entity(v)
-    id_ = _ask(entity, "What is scan.pdf?")
+    ref = _ask(entity, "What is scan.pdf?")
+    id_ = ref.rpartition("/")[2]
 
-    assert run(entity.read(type_=ASK_KIND, id_=id_)).path == f"Asks/{int(id_):03}-what-is-scan-pdf.md"
+    # Where it is stored is the operator's question (`admin locate`), never the wire's.
+    assert entity._store.locate(entity_ref(ASK_KIND, id_)) == f"Asks/{int(id_):03}-what-is-scan-pdf.md"
 
 
 @pytest.mark.model
@@ -79,7 +87,7 @@ def test_asks_are_not_knowledge(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     entity = _entity(v)
     _ask(entity, "Is Acme the client of the Zorptastic rollout?")
-    run(entity.create(type_="company", id_="1", slug="acme", frontmatter={"title": "Zorptastic Acme"}))
+    run(entity.create(type_="company", id_="1", title="Zorptastic Acme"))
     store = SearchStore.open(tmp_path / "search.duckdb")
     store.build(v.layout.vault_root, v.ontology.schemas)
 
@@ -102,7 +110,7 @@ def test_intro_counts_open_asks_at_l0_and_lists_them_at_l1(tmp_path: Path) -> No
     for q in ("First?", "Second?", "Third?"):
         _ask(entity, q, about=["[[project/7]]"])
     answered = _ask(entity, "Answered?")
-    run(entity.update(type_=ASK_KIND, id_=answered, version=latest(entity, ASK_KIND, answered), frontmatter={"answer": "yes"}))
+    _answer(entity, answered, "yes")
 
     l0 = run(_meta(v).intro(sections=["asks"])).asks
     l1 = run(_meta(v).intro(sections=["asks"], detail=True)).asks
@@ -184,7 +192,7 @@ def test_open_asks_skips_answered_ones(tmp_path: Path) -> None:
     entity = _entity(v)
     _ask(entity, "Open?")
     done = _ask(entity, "Done?")
-    run(entity.update(type_=ASK_KIND, id_=done, version=latest(entity, ASK_KIND, done), frontmatter={"answer": "x"}))
+    _answer(entity, done, "x")
 
     assert [a.question for a in open_asks(v.graph)] == ["Open?"]
 
@@ -197,13 +205,13 @@ def test_a_tool_result_carries_the_notice(tmp_path: Path) -> None:
 
     async def scenario() -> tuple[list[str], list[str]]:
         async with Client(server) as client:
-            await client.call_tool("meta_intro", {"sections": ["stats"]})
+            await client.call_tool("intro", {"sections": ["stats"]})
             run_in_thread = await asyncio.to_thread(
-                lambda: run(c.entity_router.create(type_=ASK_KIND, slug="q", frontmatter={"title": "What is scan.pdf?", "asked_by": "t"}))
+                lambda: run(c.entity_router.create(type_=ASK_KIND, title="What is scan.pdf?", fields={"asked_by": "t"}))
             )
-            assert run_in_thread.uri
-            first = await client.call_tool("meta_intro", {"sections": ["stats"]})
-            second = await client.call_tool("meta_intro", {"sections": ["stats"]})
+            assert run_in_thread.ref
+            first = await client.call_tool("intro", {"sections": ["stats"]})
+            second = await client.call_tool("intro", {"sections": ["stats"]})
             return [getattr(b, "text", "") for b in first.content], [getattr(b, "text", "") for b in second.content]
 
     first, second = asyncio.run(scenario())

@@ -40,17 +40,17 @@ def _setup(tmp_path: Path) -> list[str]:
     c = build_components("default", vault_root=tmp_path / "v", config_root=tmp_path / "c")
 
     async def made_in_july() -> None:
-        def held(source: str, title: str) -> dict[str, object]:
-            return {"title": title, "extra": {"k_source": source}}
+        def held(source: str) -> dict[str, object]:
+            return {"extra": {"k_source": source}}
 
         router = c.entity_router
-        robin = held("People/901-robin-vale", "Robin Vale")
-        await router.create(type_="person", slug="robin-vale", frontmatter=robin, body="Runs payments at Acme.\n")
-        alpha = held("Researches/012-alpha/notes.md", "Alpha")
-        await router.create(type_="research", slug="alpha", frontmatter=alpha, body="Queues back up.\n")
+        robin = held("People/901-robin-vale")
+        await router.create(type_="person", title="Robin Vale", fields=robin, body="Runs payments at Acme.\n")
+        alpha = held("Researches/012-alpha/notes.md")
+        await router.create(type_="research", title="Alpha", fields=alpha, body="Queues back up.\n")
         # Made word for word: nothing to fill.
         beta = _NOTES.replace("queue", "cache")
-        await router.create(type_="research", slug="beta", frontmatter=held("Researches/013-beta/notes.md", "Beta"), body=beta)
+        await router.create(type_="research", title="Beta", fields=held("Researches/013-beta/notes.md"), body=beta)
 
     asyncio.run(made_in_july())
     c.close()
@@ -112,9 +112,9 @@ def test_a_section_the_vault_kept_is_not_written_twice(tmp_path: Path) -> None:
     c = build_components("default", vault_root=tmp_path / "v", config_root=tmp_path / "c")
 
     async def rewrite() -> None:
-        cur = await c.entity_router.read(type_="research", id_="alpha")
+        cur = await c.entity_router.read(ref="research/alpha")
         body = "Summary.\n\n## Kept\n\nThe first finding is that the queue backs up every Monday morning.\n"
-        await c.entity_router.update(type_="research", id_="alpha", version=cur.version, body=body)
+        await c.entity_router.update(ref="research/alpha", version=cur.meta.version, body=body)
 
     asyncio.run(rewrite())
     c.close()

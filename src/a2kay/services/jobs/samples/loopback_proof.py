@@ -25,16 +25,16 @@ def run(ctx: JobCtx) -> dict[str, Any]:
 
     # Write: create an entity. In loopback mode this round-trips over the spoke
     # and lands through the core while serve still holds the DuckDB.
-    created = ctx.create(type_=type_, id_=id_, slug="loopback-proof", frontmatter={"title": "Loopback Proof"})
+    created = ctx.create(type_=type_, id_=id_, title="Loopback Proof")
 
-    # Read: fetch it back; frontmatter stays a dict (re-hydrated to the same model).
-    fetched = ctx.read(type_=type_, id_=id_)
+    # Read: fetch it back; fields stay a dict (re-hydrated to the same model).
+    fetched = ctx.read(ref=created.ref)
 
     # Write again: stamp a field, proving repeated writes serialize through the core.
-    updated = ctx.update(type_=type_, id_=id_, version=fetched.version, frontmatter={"extra": {"proven": True}})
+    updated = ctx.update(ref=created.ref, version=fetched.meta.version, fields={"extra": {"proven": True}})
 
     return {
-        "uri": created.uri,
-        "title": fetched.frontmatter["title"],
+        "ref": created.ref,
+        "title": fetched.title,
         "version": updated.version,
     }

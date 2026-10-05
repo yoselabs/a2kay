@@ -27,13 +27,13 @@ from atomic_io import atomic_write_text
 from jsonschema import Draft202012Validator
 from ruamel.yaml import YAML
 
-from a2kay.core import frontmatter_io
 from a2kay.core.entity import Entity
 from a2kay.core.field_schema import CONTENT_KEYWORDS, field_schema, format_checker
 from a2kay.core.link import Link, iter_links, parse_link_fields
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.vault_placement import infer_shape
+from a2kay.services.files import documents
 from a2kay.services.files.identity import type_of
 from a2kay.services.files.parse import unwritten
 from a2kay.services.files.walk import iter_indexable
@@ -703,8 +703,8 @@ class ValidationService:
         cannot be resolved falls through to ``validate_entity``'s unknown-type path.
         """
         try:
-            doc = frontmatter_io.read(vault_root / rel_path)
-        except frontmatter_io.FrontmatterError:
+            doc = documents.read(vault_root / rel_path)
+        except documents.DocumentError:
             return ["frontmatter_parse"]
         except OSError:
             return []

@@ -87,9 +87,10 @@ def test_read_real_entity_carries_meta_envelope_read_only(tmp_path: Path) -> Non
         type_, id_ = row
         validation = ValidationService(schemas=schemas, ref_resolver=gs)
         router = EntityRouter(vault_root=VAULT, ontology=store, validation=validation, graph=gs, instance="kay-demo")
-        read = asyncio.run(router.read(type_=type_, id_=id_))
-        assert isinstance(read.meta, dict), "read response must carry a meta envelope"
+        read = asyncio.run(router.read(ref=f"{type_}/{id_}"))
+        assert read.meta.version, "read response must carry a meta envelope with its version"
         nodes_after = one_row(gs._conn, "SELECT count(*) FROM node")[0]
         edges_after = one_row(gs._conn, "SELECT count(*) FROM edge")[0]
     assert (nodes_before, edges_before) == (nodes_after, edges_after), "read must not mutate the graph"
-    print(f"\nreal-vault read: ({type_}/{id_}) meta_keys={sorted(read.meta)} nodes={nodes_after} edges={edges_after}")
+    meta_keys = sorted(read.meta.model_dump(exclude_none=True))
+    print(f"\nreal-vault read: ({type_}/{id_}) meta_keys={meta_keys} nodes={nodes_after} edges={edges_after}")

@@ -233,15 +233,17 @@ class EntityStore(Protocol):
         role: str = "supporting",
     ) -> AttachmentEntry: ...
 
-    def read_attachment(self, ref: EntityURI, name: str | None) -> AttachmentBytes: ...
+    def read_attachment(self, ref: EntityURI, name: str | None, *, limit: int = ...) -> AttachmentBytes:
+        """One attachment's bytes, refused over ``limit`` (the wire ceiling by default)."""
+        ...
 
     def describe_attachment(self, ref: EntityURI, name: str | None) -> AttachmentRef: ...
 
     def locate(self, ref: EntityURI) -> str:
-        """Transitional: where the entity is stored, for a wire that still reports a path.
+        """Where the entity is stored, vault-relative — for operators (``admin locate``) only.
 
-        The one path on this interface, kept only until ``mcp-wire-v2`` removes ``path``
-        from the wire. The memory store answers with the location the entity would have.
+        The one path on this interface; no agent-facing result carries it. The memory store
+        answers with the location the entity would have.
         """
         ...
 

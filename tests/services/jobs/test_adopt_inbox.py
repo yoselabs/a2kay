@@ -2,7 +2,7 @@
 
 Driven against a **real** `JobContext` over a real `EntityRouter`, not a fake ctx:
 the whole point of the sweep is that it produces a genuine quarantined entity with
-genuine attached bytes through the same `file_path` ingress a session uses, so a
+genuine attached bytes through the same `attach` ingress a session uses, so a
 fake `create` would test nothing that matters.
 
 Every byte lands under `tmp_path`; `A2KAY_INBOX_DIR` and `A2KAY_VAULT` are set per
@@ -16,7 +16,6 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from a2kay.bootstrap.jobs import adopt_inbox
-from a2kay.core import frontmatter_io
 from a2kay.jobsdk.ctx import JobContext
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
@@ -29,6 +28,7 @@ from tests.conftest import build_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.wire.models import EntityRead
     from tests.conftest import Vault
 
 # Old enough to be settled without making the tests sleep.
@@ -47,7 +47,7 @@ class _World:
     def router_create_project(self) -> None:
         from tests._helpers import run  # noqa: PLC0415
 
-        run(self.router.create(type_="project", id_="7", slug="acme", frontmatter={"title": "Acme"}))
+        run(self.router.create(type_="project", id_="7", title="Acme"))
 
     def sweep(self) -> dict[str, Any]:
         return adopt_inbox.run(self.ctx, {})
@@ -155,17 +155,17 @@ def test_adoption_quarantines_the_file_and_touches_nothing_else(tmp_path: Path, 
 
     files = w.adopted()
     assert len(files) == 1
-    fm = _frontmatter(files[0])
-    assert (fm["status"], fm["subtype"], fm["source"]) == ("new", "file", "drop"), "an adopted file waits in the inbox"
-    assert fm["title"] == "KDL-panel.pdf"
-    assert fm["origin_path"] == str(src)
-    assert fm["sha256"] and len(fm["sha256"]) == 64
-    assert fm["arrived_at"]
+    (capture,) = _captures(w)
+    fields = capture.fields
+    assert (fields["status"], fields["subtype"], fields["source"]) == ("new", "file", "drop"), "an adopted file waits in the inbox"
+    assert capture.title == "KDL-panel.pdf"
+    assert fields["origin_path"] == str(src)
+    assert fields["sha256"] and len(fields["sha256"]) == 64
+    assert fields["arrived_at"]
 
     # The bytes rode in as the entity's attachment.
-    stored = files[0].parent / f"{files[0].stem}.attachments" / "KDL-panel.pdf"
-    assert stored.read_bytes() == b"%PDF-1.4 panel"
-    assert [a["name"] for a in fm["attachments"]] == ["KDL-panel.pdf"]
+    assert [a.name for a in capture.meta.attachments] == ["KDL-panel.pdf"]
+    assert w.ctx.attachment(ref=capture.ref, name="KDL-panel.pdf").bytes == b"%PDF-1.4 panel"
 
     # Nothing else in the vault was created or modified: the inbox file and the ask
     # about it. Auto-linking is the wrong-link hazard the design forbids.
@@ -227,16 +227,16 @@ def test_distinct_files_sharing_a_name_do_not_collide(tmp_path: Path, monkeypatc
     assert len(w.adopted()) == 2, "different bytes are different captures"
 
 
-def _frontmatter(path: Path) -> dict[str, Any]:
-    return frontmatter_io.read(path).frontmatter
+def _captures(w: _World) -> list[EntityRead]:
+    return [w.ctx.read(ref=row.ref) for row in w.ctx.graph.query(type_="capture").items]
 
 
 # --- the ask -------------------------------------------------------------------
 
 
-def _the_ask(w: _World) -> tuple[str, dict[str, Any]]:
-    (summary,) = w.ctx.graph.query(type_="ask").items
-    return summary.id, w.ctx.read(type_="ask", id_=summary.id).frontmatter
+def _the_ask(w: _World) -> EntityRead:
+    (row,) = w.ctx.graph.query(type_="ask").items
+    return w.ctx.read(ref=row.ref)
 
 
 def test_an_adopted_file_asks_what_it_is(tmp_path: Path, monkeypatch: Any) -> None:
@@ -245,11 +245,11 @@ def test_an_adopted_file_asks_what_it_is(tmp_path: Path, monkeypatch: Any) -> No
 
     w.sweep()
 
-    (dropped,) = w.adopted()
-    _id, ask = _the_ask(w)
-    assert ask["title"] == "What is scan.pdf?"
-    assert ask["asked_by"] == "adopt-inbox"
-    assert ask["about"] == [{"ref": f"capture/{dropped.stem.split('-', 1)[0]}", "title": "scan.pdf"}]
+    (capture,) = _captures(w)
+    ask = _the_ask(w)
+    assert ask.title == "What is scan.pdf?"
+    assert ask.fields["asked_by"] == "adopt-inbox"
+    assert ask.fields["about"] == [{"ref": capture.ref, "title": "scan.pdf"}]
 
 
 def test_an_answer_with_a_link_absorbs_the_capture_and_the_ask_is_gone(tmp_path: Path, monkeypatch: Any) -> None:
@@ -257,15 +257,14 @@ def test_an_answer_with_a_link_absorbs_the_capture_and_the_ask_is_gone(tmp_path:
     w.router_create_project()
     w.drop("scan.pdf", b"%PDF-1.4 scan")
     w.sweep()
-    id_, _ = _the_ask(w)
-    w.ctx.update(type_="ask", id_=id_, version=w.ctx.read(type_="ask", id_=id_).version, frontmatter={"answer": "[[project/7]]"})
+    ask = _the_ask(w)
+    w.ctx.update(ref=ask.ref, version=ask.meta.version, fields={"answer": "[[project/7]]"})
 
     out = w.sweep()
 
-    (dropped,) = w.adopted()
-    fm = _frontmatter(dropped)
+    (capture,) = _captures(w)
     assert out["applied"] == 1
-    assert (fm["status"], fm["absorbed_into"]) == ("absorbed", "[[project/7|Acme]]")
+    assert (capture.fields["status"], capture.fields["absorbed_into"]) == ("absorbed", {"ref": "project/7", "title": "Acme"})
     assert w.ctx.graph.query(type_="ask").items == []
 
 
@@ -273,11 +272,11 @@ def test_any_other_answer_leaves_the_capture_new(tmp_path: Path, monkeypatch: An
     w = _world(tmp_path, monkeypatch)
     w.drop("scan.pdf", b"%PDF-1.4 scan")
     w.sweep()
-    id_, _ = _the_ask(w)
-    w.ctx.update(type_="ask", id_=id_, version=w.ctx.read(type_="ask", id_=id_).version, frontmatter={"answer": "junk, ignore it"})
+    ask = _the_ask(w)
+    w.ctx.update(ref=ask.ref, version=ask.meta.version, fields={"answer": "junk, ignore it"})
 
     w.sweep()
 
-    (dropped,) = w.adopted()
-    assert _frontmatter(dropped)["status"] == "new"
+    (capture,) = _captures(w)
+    assert capture.fields["status"] == "new"
     assert w.ctx.graph.query(type_="ask").items == []

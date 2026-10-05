@@ -28,36 +28,51 @@ file by accident.
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
+from lean_wire import is_empty
 from page_tsv import Page
 from rapidfuzz import fuzz, process
 
 from a2kay.core import cursor as cursor_codec
+from a2kay.core.meta_schema import VIRTUAL_TIME_FIELD
 from a2kay.core.off_loop import to_thread_joined
 from a2kay.core.time_interval import format_interval
-from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.core.typed_errors import InvalidArgumentError, InvalidFilterError
 from a2kay.core.uri import parse_anchor
+from a2kay.services import addressing
+from a2kay.services.addressing import ref_of
 from a2kay.services.asks import ASK_KIND
-from a2kay.services.query_filter import QueryShape, compile_order, compile_where
-from a2kay.wire.models import EdgeRow, EntitySummary, QueryPage
+from a2kay.services.graph_store import CONTAINED_IN, MENTION, REFERENCES, ROOTS, FacetOn
+from a2kay.services.query_filter import FILTER_COLUMNS, QueryShape, compile_order, compile_where
+from a2kay.wire.models import EdgeRow, EntityRow, Facets, FacetValue, FindPage, SearchHit
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping
+    from collections.abc import Collection, Mapping, Sequence
 
     from a2kay.core.schema import EntityType
     from a2kay.core.write_guard import WriteGuard
-    from a2kay.services.graph_store import GraphReads, Node, Sort
+    from a2kay.services.graph_store import GraphReads, Node, Predicate, Sort
     from a2kay.services.indexes import IndexSet
     from a2kay.services.search.index import SearchStore
     from a2kay.services.search.query import Hit, Results
-    from a2kay.wire.models import SearchMode
+    from a2kay.wire.models import SearchMatch, SearchMode
 
 _SUGGEST_LIMIT = 3
 #: Kinds search never returns (an ask is a question waiting for the owner).
 _UNSEARCHED = frozenset({ASK_KIND})
 _SUGGEST_CUTOFF = 60.0  # 0..100 RapidFuzz score
+#: Most values a facet counts (graph-index: "A query can count its rows by one field").
+_FACET_VALUES = 20
+#: Most entities a related tier offers.
+_RELATED_POOL = 50
+#: Edge types the engine names itself; every other is a field of a kind (ADR 0038).
+_ENGINE_EDGES = frozenset({MENTION, CONTAINED_IN, REFERENCES})
+_ENTITY_PREFIX = "kay://entity/"
+#: Shortest text whose prefix is a name hit: two letters would name half the vault.
+_PREFIX_MIN = 3
 
 
 def ref_to_uri(ref: str | None) -> str | None:
@@ -95,46 +110,206 @@ class Retrieval:
         self,
         *,
         schemas: Mapping[str, EntityType],
-        type_: str | None = None,
+        text: str | None = None,
+        type_: str | list[str] | None = None,
         parent: str | None = None,
         backlinks_of: str | None = None,
         outgoing_of: str | None = None,
+        edge: str | None = None,
         where: dict[str, str] | None = None,
         order: str | None = None,
-        limit: int = 50,
+        facet: str | None = None,
+        limit: int = 20,
         cursor: str | None = None,
         transitive: bool = True,
-    ) -> QueryPage:
-        """One ordered page of nodes, keyset-paginated, with the total match count.
+        query_vector: list[float] | None = None,
+    ) -> FindPage:
+        """One page of entities, with the total match count and, with ``facet``, counts.
 
-        ``type``, every ``where`` key and value and ``order`` are checked against
-        ``schemas`` first (04-loud-closed-world) and typed by it (02-time-and-order).
-        Cursor encoding lives here rather than at the verb: the cursor IS the ordering
-        key of the query underneath, and it is bound to the query that minted it.
+        ``type``, every ``where`` key and value, ``edge``, ``order`` and ``facet`` are
+        checked against ``schemas`` first (04-loud-closed-world) and typed by it
+        (02-time-and-order); the addressing arguments take a ref or a name. With ``text``
+        the filters narrow the candidates before the text is ranked (vault-search). The
+        cursor is bound to the query that minted it.
         """
-        shape = QueryShape(schemas, type_)
+        types = None if is_empty(type_) else type_
+        shape = QueryShape(schemas, types)
         predicates = compile_where(shape, where)
         sort = compile_order(shape, order)
-        query_print = cursor_codec.fingerprint([type_, parent, backlinks_of, outgoing_of, where or {}, order, transitive])
-        after = cursor_codec.decode_bound(cursor, query_print)
-        # One extra row decides whether a next page exists.
-        rows, total = self._graph.query_page(
-            type_=type_,
-            parent_uri=ref_to_uri(parent),
-            backlinks_of=ref_to_uri(backlinks_of),
-            outgoing_of=ref_to_uri(outgoing_of),
-            predicates=predicates,
-            sort=sort,
-            transitive=transitive,
-            limit=limit + 1,
-            after=_restore(after, sort),
+        kinds = _addressable(schemas)
+        parent_uri = ROOTS if parent is not None and parent.strip() == ROOTS else self._existing(parent, kinds, "parent")
+        backlinks_uri = self._existing(backlinks_of, kinds, "backlinks_of")
+        outgoing_uri = self._existing(outgoing_of, kinds, "outgoing_of")
+        edge_type = _edge(schemas, types, edge, linked=backlinks_uri is not None or outgoing_uri is not None)
+        facet_on = _facet(shape, facet)
+        query_print = cursor_codec.fingerprint(
+            [text, types, parent_uri, backlinks_uri, outgoing_uri, edge_type, where or {}, order, facet, transitive]
         )
+        after = cursor_codec.decode_bound(cursor, query_print)
+        scope = _Scope(
+            type_=types,
+            parent_uri=parent_uri,
+            backlinks_of=backlinks_uri,
+            outgoing_of=outgoing_uri,
+            predicates=predicates,
+            transitive=transitive,
+            edge_type=edge_type,
+        )
+        if text is not None and text.strip():
+            return self._text_page(
+                text.strip(),
+                scope,
+                sort=sort,
+                ordered=order is not None,
+                facet_on=facet_on,
+                limit=limit,
+                after=after,
+                print_=query_print,
+                schemas=schemas,
+                query_vector=query_vector,
+            )
+        rows, total = self._graph.query_page(**scope.kwargs(), sort=sort, limit=limit + 1, after=_restore(after, sort))
         window = rows[:limit]
         next_cursor = None
         if len(rows) > limit and window:
             last, value = window[-1]
             next_cursor = cursor_codec.encode_bound(value.isoformat() if isinstance(value, datetime) else value, last.uri, query_print)
-        return QueryPage(items=[_summary(n) for n, _ in window], next_cursor=next_cursor, total=total)
+        items = self._rows([n for n, _ in window], schemas)
+        facets = self._facets(facet_on, scope) if facet_on is not None else None
+        return FindPage(items=items, next_cursor=next_cursor, total=total, facets=facets)
+
+    def _text_page(
+        self,
+        text: str,
+        scope: _Scope,
+        *,
+        sort: Sort,
+        ordered: bool,
+        facet_on: FacetOn | None,
+        limit: int,
+        after: tuple[object, str] | None,
+        print_: str,
+        schemas: Mapping[str, EntityType],
+        query_vector: list[float] | None,
+    ) -> FindPage:
+        """``find(text=…)``: name, text and related rows, one per entity, over the filtered set."""
+        from a2kay.services.search import query as tiered  # noqa: PLC0415 — pulls the embedding stack; not every Retrieval wants it
+
+        if self._search is None:
+            msg = "search is not configured for this instance"
+            raise RuntimeError(msg)
+        allowed = self._graph.match_uris(**scope.kwargs()) if scope.narrows() else None
+        found = tiered.tiers(self._search, text)
+        named = [n.uri for n in self._graph.nodes_named(text) if n.derived_from is None and n.type not in _UNSEARCHED]
+        if len(text) >= _PREFIX_MIN:
+            # A title or alias that starts with the text is a name too, after the exact ones.
+            named += [n.uri for n in self._graph.nodes_prefixed(text) if n.type not in _UNSEARCHED and n.uri not in named]
+        named = [u for u in named if allowed is None or u in allowed]
+        evidence: dict[str, tuple[str, str | None, int | None]] = dict.fromkeys(named, ("name", None, None))
+        owners = self._owners([m.key for m in found.text])
+        ranked = [m for m in found.text if (o := owners.get(m.key)) is not None and (allowed is None or o in allowed)]
+        ranked = tiered.fuse_text(self._search, ranked, query_vector)
+        for m in ranked:
+            owner = owners[m.key]
+            if owner not in evidence:
+                evidence[owner] = ("text", tiered.snippet(self._search, m.best_cid, found.patterns), m.hits)
+        matched = list(evidence)
+        if not matched and not ordered and not found.exact_only:
+            pool = tiered.related_keys(self._search, text, query_vector, exclude=set(), n=_RELATED_POOL)
+            related_owners = self._owners([k for k, _ in pool])
+            for key, cid in pool:
+                owner = related_owners.get(key)
+                if owner is not None and (allowed is None or owner in allowed) and owner not in evidence:
+                    evidence[owner] = ("related", tiered.snippet(self._search, cid, found.patterns), None)
+        total = len(matched)
+        facets = self._facets(facet_on, scope.within(matched)) if facet_on is not None else None
+        if ordered:
+            rows, _count = self._graph.query_page(**scope.within(matched).kwargs(), sort=sort, limit=limit + 1, after=_restore(after, sort))
+            window = rows[:limit]
+            next_cursor = None
+            if len(rows) > limit and window:
+                last, value = window[-1]
+                next_cursor = cursor_codec.encode_bound(value.isoformat() if isinstance(value, datetime) else value, last.uri, print_)
+            nodes = [n for n, _ in window]
+        else:
+            offset = int(str(after[0])) if after is not None and after[0] is not None else 0
+            keys = list(evidence)
+            window_keys = keys[offset : offset + limit]
+            next_cursor = cursor_codec.encode_bound(offset + limit, "", print_) if len(keys) > offset + limit else None
+            by_uri = {n.uri: n for n in self._graph.nodes_at_uris(window_keys)}
+            nodes = [by_uri[u] for u in window_keys if u in by_uri]
+        items = self._rows(nodes, schemas, evidence)
+        return FindPage(items=items, next_cursor=next_cursor, total=total, facets=facets)
+
+    def _owners(self, keys: Sequence[str]) -> dict[str, str]:
+        """Each search key's entity: itself, or the entity an inline item belongs to. A key
+        that is no entity (a markdown file no kind places) has none."""
+        uris = [k for k in keys if k.startswith(_ENTITY_PREFIX)]
+        return {n.uri: n.derived_from or n.uri for n in self._graph.nodes_at_uris(uris)}
+
+    def _existing(self, text: str | None, kinds: set[str], argument: str) -> str | None:
+        if is_empty(text) or text is None:
+            return None
+        return str(addressing.resolve_existing(self._graph, text, kinds=kinds, argument=argument))
+
+    def _rows(
+        self,
+        nodes: Sequence[Node],
+        schemas: Mapping[str, EntityType],
+        evidence: Mapping[str, tuple[str, str | None, int | None]] | None = None,
+    ) -> list[EntityRow]:
+        summaries = self._summaries(nodes, schemas)
+        children = self._graph.child_counts([n.uri for n in nodes])
+        out: list[EntityRow] = []
+        for node in nodes:
+            match, snippet, hits = (evidence or {}).get(node.uri, (None, None, None))
+            out.append(
+                EntityRow(
+                    ref=ref_of(node.uri),
+                    type=node.type,
+                    id=node.id,
+                    title=node.title,
+                    when=format_interval(node.when_lo, node.when_hi) if node.when_lo and node.when_hi else None,
+                    when_source="created" if node.when_source == "created" else None,
+                    derived_from=ref_of(node.derived_from) if node.derived_from else None,
+                    summary=summaries.get(node.uri),
+                    children=children.get(node.uri),
+                    match=cast("SearchMatch | None", match),
+                    snippet=snippet,
+                    hits=hits,
+                )
+            )
+        return out
+
+    def _summaries(self, nodes: Sequence[Node], schemas: Mapping[str, EntityType]) -> dict[str, str]:
+        """Each row's ``summary`` from the index: ``field=value`` joined by `` · `` (D14)."""
+        wanted = {n.uri: schemas[n.type] for n in nodes if n.type in schemas and schemas[n.type].summary}
+        if not wanted:
+            return {}
+        props: set[str] = set()
+        links: set[str] = set()
+        for schema in wanted.values():
+            specs = {f.name: f for f in schema.fields}
+            for name in schema.summary:
+                spec = specs.get(name)
+                (links if spec is not None and spec.link_target is not None else props).add(name)
+        values = self._graph.field_values(list(wanted), sorted(props), sorted(links))
+        out: dict[str, str] = {}
+        for uri, schema in wanted.items():
+            held = values.get(uri, {})
+            parts = []
+            for name in schema.summary:
+                shown = [ref_of(v) for v in held.get(name, []) if v]
+                if shown:
+                    parts.append(f"{name}={', '.join(shown)}")
+            if parts:
+                out[uri] = " · ".join(parts)
+        return out
+
+    def _facets(self, facet_on: FacetOn, scope: _Scope) -> Facets:
+        counted = self._graph.facet(facet_on, **scope.kwargs(), limit=_FACET_VALUES)
+        values = [FacetValue(value=ref_of(v) if v is not None else None, count=c) for v, c in counted]
+        return Facets(field=facet_on.field, values=values)
 
     def edges(self, *, edge_type: str, source_type: str | None = None, limit: int = 500, cursor: str | None = None) -> Page[EdgeRow]:
         """One page of edges of ``edge_type`` — the set read a job makes instead of one
@@ -194,6 +369,12 @@ class Retrieval:
         async with guard:
             await to_thread_joined(self._indexes.ensure)
 
+    def wants_vector(self, text: str) -> bool:
+        """Whether a ``find(text=…)`` needs ``text`` embedded (see :func:`search.wants_vector`)."""
+        from a2kay.services.search import wants_vector  # noqa: PLC0415 — see `search`
+
+        return self._search is not None and wants_vector(self._search, text, "hybrid")
+
     def search(
         self,
         query: str,
@@ -222,6 +403,26 @@ class Retrieval:
             raise RuntimeError(msg)
         named = self._named(query, kinds) if mode == "hybrid" else []
         return run_search(self._search, query, limit, kinds=kinds, mode=mode, named=named, query_vector=query_vector)
+
+    def hits(self, found: Sequence[Hit]) -> list[SearchHit]:
+        """Search hits on the spoke's wire: one per entity, named by ``ref`` with its title.
+
+        A hit on markdown no kind places has no entity to name and is left out.
+        """
+        nodes = {n.uri: n for n in self._graph.nodes_at_uris([h.node_uri for h in found if h.node_uri])}
+        return [
+            SearchHit(
+                ref=ref_of(h.node_uri),
+                type=h.type or nodes[h.node_uri].type,
+                title=nodes[h.node_uri].title,
+                snippet=h.snippet,
+                score=h.score,
+                match=h.match,
+                hits=h.hits,
+            )
+            for h in found
+            if h.node_uri is not None and h.node_uri in nodes
+        ]
 
     def _named(self, query: str, kinds: Collection[str] | None) -> list[Hit]:
         from a2kay.services.search.query import Hit  # noqa: PLC0415 — see `search`
@@ -266,18 +467,82 @@ def _restore(after: tuple[object, str] | None, sort: Sort) -> tuple[object, str]
     return str(value), uri
 
 
-def _summary(node: Node) -> EntitySummary:
-    when = format_interval(node.when_lo, node.when_hi) if node.when_lo and node.when_hi else None
-    return EntitySummary(
-        uri=node.uri,
-        type=node.type,
-        id=node.id,
-        title=node.title,
-        path=node.path,
-        derived_from=node.derived_from,
-        when=when,
-        when_source="created" if node.when_source == "created" else None,
+@dataclass(frozen=True)
+class _Scope:
+    """The structural half of a ``find``: what narrows the entities before any text ranks them."""
+
+    type_: str | list[str] | None
+    parent_uri: str | None
+    backlinks_of: str | None
+    outgoing_of: str | None
+    predicates: Sequence[Predicate]
+    transitive: bool
+    edge_type: str | None
+    within_uris: tuple[str, ...] | None = None
+
+    def kwargs(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "type_": self.type_,
+            "parent_uri": self.parent_uri,
+            "backlinks_of": self.backlinks_of,
+            "outgoing_of": self.outgoing_of,
+            "predicates": self.predicates,
+            "transitive": self.transitive,
+            "edge_type": self.edge_type,
+        }
+        if self.within_uris is not None:
+            out["within"] = list(self.within_uris)
+        return out
+
+    def narrows(self) -> bool:
+        return any(v is not None for v in (self.type_, self.parent_uri, self.backlinks_of, self.outgoing_of)) or bool(self.predicates)
+
+    def within(self, uris: Sequence[str]) -> _Scope:
+        return replace(self, within_uris=tuple(uris))
+
+
+def _addressable(schemas: Mapping[str, EntityType]) -> set[str]:
+    """The kinds a ``type/id`` may name: every file kind and every inline kind."""
+    inline = {f.node_kind for s in schemas.values() for f in s.fields if f.node_kind is not None}
+    return {*schemas, *inline}
+
+
+def _edge(schemas: Mapping[str, EntityType], types: str | list[str] | None, edge: str | None, *, linked: bool) -> str | None:
+    """``edge`` checked: it narrows a link walk, and names an edge the kinds in scope know."""
+    if is_empty(edge) or edge is None:
+        return None
+    if not linked:
+        msg = "invalid_argument: edge narrows backlinks_of or outgoing_of; pass one of them"
+        raise InvalidArgumentError(msg, details={"argument": "edge", "value": edge})
+    names = [types] if isinstance(types, str) else types
+    kinds = [schemas[n] for n in names if n in schemas] if names else list(schemas.values())
+    known = {f.name for s in kinds for f in s.fields if f.link_target is not None or f.node_kind is not None}
+    allowed = sorted(known | _ENGINE_EDGES)
+    if edge in allowed:
+        return edge
+    reason = f"{edge!r} is no edge of {', '.join(names or ['any kind'])}"
+    finding = {"check": "undeclared_edge", "field": "edge", "reason": reason}
+    msg = f"edge: {reason}"
+    raise InvalidFilterError(
+        msg,
+        hint="pick an edge from `details.findings[].allowed`",
+        details={"type": ", ".join(names) if names else None, "findings": [{**finding, "value": edge, "allowed": allowed}]},
     )
+
+
+def _facet(shape: QueryShape, facet: str | None) -> FacetOn | None:
+    """What ``facet`` counts by, or ``invalid_argument`` naming the fields it may."""
+    if is_empty(facet) or facet is None:
+        return None
+    if facet == "type" or facet in FILTER_COLUMNS:
+        return FacetOn(facet, "column")
+    field = shape.field(facet)
+    if field is not None and facet != VIRTUAL_TIME_FIELD and not shape.opaque(facet) and field.kind not in {"column", "when"}:
+        return FacetOn(facet, "link" if field.is_link else "prop")
+    allowed = sorted({n for n in shape.names() if n != VIRTUAL_TIME_FIELD} | {"type"})
+    msg = f"invalid_argument: cannot count by {facet!r}"
+    details = {"argument": "facet", "value": facet, "allowed": allowed}
+    raise InvalidArgumentError(msg, hint="facet by a field from `details.allowed`", details=details)
 
 
 __all__ = ["Retrieval", "ref_to_uri"]

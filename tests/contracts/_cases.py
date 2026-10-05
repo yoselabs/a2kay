@@ -27,7 +27,11 @@ _QUESTIONS = Path(__file__).parent.parent / "coldvault" / "questions.yml"
 #: `read-budget`: a body over 24K chars reads as lead + outline, `section=` reads one part,
 #: and children are counted rather than listed (05-read-granularity §4.1-4.2).
 #: `defaults-visible`: a read shows a kind default the file leaves out, marked (04 §4.4).
-CAPABILITIES: frozenset[str] = frozenset({"participant-edges", "exact-search", "entity-hits", "read-budget", "defaults-visible"})
+#: `aliases`: an addressing argument takes a name one entity answers to (mcp-wire-v2 D4).
+#: `recency`: intro shows the latest entities by domain time, not by a stamp (D7).
+CAPABILITIES: frozenset[str] = frozenset(
+    {"participant-edges", "exact-search", "entity-hits", "read-budget", "defaults-visible", "aliases", "recency"}
+)
 
 
 @dataclass(frozen=True)

@@ -6,6 +6,7 @@ guidance: >-
   accepting …. Then three sections: Context, Decision, Consequences.
 shape: leaf
 time: date
+summary: [date, status]
 body: expected
 fields:
   - name: title
@@ -15,6 +16,7 @@ fields:
     type: string
     required: false
     enum: [accepted, superseded, reversed]
+    classes: {live: [accepted], done: [superseded, reversed]}
     default: accepted
   - name: date
     type: datetime

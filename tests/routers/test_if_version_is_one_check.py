@@ -2,7 +2,7 @@
 
 ``update`` delegated to ``core.version.write_with_precondition`` and raised
 ``VersionConflictError`` (kind ``policy``, retryable, conflict file written).
-``delete`` and ``move`` hand-rolled the same check and raised ``A2KayError``
+``delete`` and ``move`` (now a reparenting ``update``) hand-rolled the same check and raised ``A2KayError``
 (kind ``input``, not retryable, no conflict file) — with a message saying
 ``version_mismatch`` while ``details["reason"]`` said ``version_conflict``.
 
@@ -36,24 +36,24 @@ def _setup(tmp_path: Path) -> EntityRouter:
     v = build_vault(tmp_path, pack="kernel")
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
-    run(entity.create(type_="project", id_="alpha", slug="alpha", frontmatter={"title": "Alpha"}))
-    run(entity.create(type_="project", id_="beta", slug="beta", frontmatter={"title": "Beta"}))
-    run(entity.create(type_="note", id_="n1", slug="n1", frontmatter={"title": "N1"}))
+    run(entity.create(type_="project", id_="alpha", title="Alpha"))
+    run(entity.create(type_="project", id_="beta", title="Beta"))
+    run(entity.create(type_="note", id_="n1", title="N1"))
     return entity
 
 
 def _verbs(entity: EntityRouter) -> dict[str, Callable[..., Any]]:
     return {
-        "update": lambda **kw: entity.update(type_="note", id_="n1", body="new\n", **kw),
-        "delete": lambda **kw: entity.delete(type_="note", id_="n1", **kw),
-        "move": lambda **kw: entity.move(type_="artifact", id_="deck", new_parent="project/beta", **kw),
+        "update": lambda **kw: entity.update(ref="note/n1", body="new\n", **kw),
+        "delete": lambda **kw: entity.delete(ref="note/n1", **kw),
+        "reparent": lambda **kw: entity.update(ref="artifact/deck", parent="project/beta", **kw),
     }
 
 
-@pytest.mark.parametrize("verb", ["update", "delete", "move"])
+@pytest.mark.parametrize("verb", ["update", "delete", "reparent"])
 def test_a_stale_if_version_raises_one_error_type(tmp_path: Path, verb: str) -> None:
     entity = _setup(tmp_path)
-    run(entity.create(type_="artifact", id_="deck", slug="deck", parent="project/alpha", frontmatter={"title": "Deck"}))
+    run(entity.create(type_="artifact", id_="deck", title="Deck", parent="project/alpha"))
 
     with pytest.raises(VersionConflictError) as exc:
         run(_verbs(entity)[verb](version=STALE))
@@ -64,18 +64,18 @@ def test_a_stale_if_version_raises_one_error_type(tmp_path: Path, verb: str) -> 
     assert exc.value.details["actual"] != STALE
 
 
-@pytest.mark.parametrize("verb", ["update", "delete", "move"])
+@pytest.mark.parametrize("verb", ["update", "delete", "reparent"])
 def test_force_still_overrides_a_stale_if_version(tmp_path: Path, verb: str) -> None:
     entity = _setup(tmp_path)
-    run(entity.create(type_="artifact", id_="deck", slug="deck", parent="project/alpha", frontmatter={"title": "Deck"}))
+    run(entity.create(type_="artifact", id_="deck", title="Deck", parent="project/alpha"))
 
     run(_verbs(entity)[verb](version=STALE, force=True))
 
 
-@pytest.mark.parametrize("verb", ["delete", "move"])
+@pytest.mark.parametrize("verb", ["delete", "reparent"])
 def test_a_matching_if_version_is_honoured(tmp_path: Path, verb: str) -> None:
     entity = _setup(tmp_path)
-    run(entity.create(type_="artifact", id_="deck", slug="deck", parent="project/alpha", frontmatter={"title": "Deck"}))
-    fresh = run(entity.read(type_="artifact", id_="deck")).version if verb == "move" else run(entity.read(type_="note", id_="n1")).version
+    run(entity.create(type_="artifact", id_="deck", title="Deck", parent="project/alpha"))
+    fresh = run(entity.read(ref="artifact/deck" if verb == "reparent" else "note/n1")).meta.version
 
     run(_verbs(entity)[verb](version=fresh))

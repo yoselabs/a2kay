@@ -495,55 +495,40 @@ layers = [
 ]
 
 [[tool.importlinter.contracts]]
-# Markdown file I/O stays behind whoever owns the document. Today nothing owns it —
-# fifteen modules read and write `.md` directly, six of them routers — which is the
-# coupling the `a2kay-641` sequence exists to remove: a store nobody is forced to go
-# through is optional, and an optional store gets bypassed.
-#
-# As of `a2kay-641.2` the store exists, and the six entity-write entries are gone.
-#
-# THE IGNORE LIST IS THE ALLOWLIST, and it is how the migration stays honest. It names
-# every direct importer as of this contract's introduction, so the contract is kept
-# from its first commit. Each later change DELETES its own entries. A module that
-# should have been migrated and was not still has its line here, and the line says
-# which change should have removed it.
+# The markdown file format has one owner (layer-contract, mcp-wire-v2 D12.3). A knowledge
+# engine whose consumers see entities keeps its knowledge of markdown files in one
+# package, so a storage word cannot leak back onto the wire through a module that happens
+# to hold a document. Outside `core`, only `a2kay.services.files` imports the frontmatter
+# reader, the document value or the file-pattern engine: the file storage (ADR 0036), the
+# shared walk, the parse that names a parent from disk, the placement, and `documents` —
+# the format for a file that is no entity (feedback records, the one-shot migrations, the
+# pre-commit gate). The ignore list names only that package's modules.
 #
 # `allow_indirect_imports` keeps this about DIRECT readers: a router calling a service
 # that reads a file is not a router reading a file.
-name = "markdown I/O has one owner: frontmatter_io is not a general import"
+name = "the markdown format has one owner: only services.files imports frontmatter_io, document, file_pattern"
 type = "forbidden"
 source_modules = [
+    "a2kay.app",
     "a2kay.routers",
     "a2kay.services",
+    "a2kay.wire",
+    "a2kay.transport",
     "a2kay.bootstrap",
+    "a2kay.cli",
+    "a2kay.mcp",
+    "a2kay.owner",
+    "a2kay.menubar",
+    "a2kay.serve",
+    "a2kay.jobsdk",
+    "a2kay.verb_derivation",
 ]
-forbidden_modules = ["a2kay.core.frontmatter_io"]
+forbidden_modules = ["a2kay.core.frontmatter_io", "a2kay.core.document", "a2kay.core.file_pattern"]
 allow_indirect_imports = true
 ignore_imports = [
-    # THE OWNER. The file storage (`a2kay.services.files`, ADR 0036) is what this
-    # contract funnels everything else through. Not an exemption — the destination.
-    # `files.walk` is the one read every walker shares: the indexer, search, discovery,
-    # the bibliography, the reconciler and migration provenance take documents from it
-    # and no longer parse a file themselves.
-    "a2kay.services.files.store -> a2kay.core.frontmatter_io",
-    "a2kay.services.files.walk -> a2kay.core.frontmatter_io",
-    # `files.parse` opens a container's file to name an entity's parent from disk.
-    "a2kay.services.files.parse -> a2kay.core.frontmatter_io",
-    # The file storage's writer for a derived file anchored on no entity
-    # (`.a2kay/context.distilled.md`), which `meta.write_context_overlay` used to write
-    # itself (architecture review 6).
-    "a2kay.services.files.documents -> a2kay.core.frontmatter_io",
-    # PERMANENT — not entities. The entity store covers entities and their templates;
-    # feedback keeps the owner it has, or the store becomes file I/O re-wrapping file I/O.
-    "a2kay.services.feedback_store -> a2kay.core.frontmatter_io",
-    # PERMANENT — the pre-commit gate walks the paths it was handed and checks each
-    # file's own content, and a file it cannot parse is a `frontmatter_parse` finding —
-    # so it needs the parse error that the file storage's total read swallows.
-    "a2kay.services.validation -> a2kay.core.frontmatter_io",
-    # ONE-SHOT — the ontology-v2 conversion rewrites files of kinds the v2 ontology no
-    # longer defines, so no store built on v2 can read them (ADR 0043). Delete with the
-    # module once every vault is converted.
-    "a2kay.services.migration.ontology_v2 -> a2kay.core.frontmatter_io",
+    "a2kay.services.files.* -> a2kay.core.frontmatter_io",
+    "a2kay.services.files.* -> a2kay.core.document",
+    "a2kay.services.files.* -> a2kay.core.file_pattern",
 ]
 
 [[tool.importlinter.contracts]]
@@ -601,30 +586,6 @@ forbidden_modules = ["a2kay.services"]
 ignore_imports = [
     "a2kay.services.graph_store -> a2kay.services.graph_store_schema",
 ]
-
-[[tool.importlinter.contracts]]
-# How an entity looks on disk is the file storage's rendering (ADR 0036). The pattern
-# engine that turns a kind's `file_pattern` into paths and back is read by the file
-# storage and by `core` itself (`vault_placement` wraps it, `meta_schema` refuses a `{n}`
-# with no parent) — nowhere else. Five modules used to answer "which entity is this
-# file?" for themselves, and they disagreed.
-name = "file layout has one reader: only the file storage imports the pattern engine"
-type = "forbidden"
-source_modules = [
-    "a2kay.app",
-    "a2kay.routers",
-    "a2kay.services",
-    "a2kay.wire",
-    "a2kay.bootstrap",
-    "a2kay.cli",
-    "a2kay.mcp",
-    "a2kay.owner",
-    "a2kay.serve",
-    "a2kay.jobsdk",
-]
-forbidden_modules = ["a2kay.core.file_pattern"]
-allow_indirect_imports = true
-ignore_imports = ["a2kay.services.files.placement -> a2kay.core.file_pattern"]
 
 [[tool.importlinter.contracts]]
 # The domain entity is `type · id · parent · fields · body · meta` (ADR 0036,

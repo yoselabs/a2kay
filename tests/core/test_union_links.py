@@ -42,11 +42,11 @@ def test_a_union_link_accepts_each_named_kind_and_no_other(tmp_path: Path) -> No
     v.ontology.upsert(project.model_copy(update={"fields": (*project.fields, FieldSpec(name="origin", type="link[note|person]"))}))
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
-    run(entity.create(type_="note", slug="intro", frontmatter={"title": "Intro"}))
-    run(entity.create(type_="person", slug="robin-vale", frontmatter={"title": "Robin Vale"}))
-    run(entity.create(type_="project", slug="other", frontmatter={"title": "Other"}))
+    run(entity.create(type_="note", title="Intro"))
+    run(entity.create(type_="person", title="Robin Vale"))
+    run(entity.create(type_="project", title="Other"))
 
-    run(entity.create(type_="project", slug="a", frontmatter={"title": "A", "origin": "[[note/intro]]"}))
-    run(entity.create(type_="project", slug="b", frontmatter={"title": "B", "origin": "[[person/robin-vale]]"}))
+    run(entity.create(type_="project", title="A", fields={"origin": "[[note/intro]]"}))
+    run(entity.create(type_="project", title="B", fields={"origin": "[[person/robin-vale]]"}))
     with pytest.raises(LinkTargetKindError, match="link_target"):
-        run(entity.create(type_="project", slug="c", frontmatter={"title": "C", "origin": "[[project/other]]"}))
+        run(entity.create(type_="project", title="C", fields={"origin": "[[project/other]]"}))

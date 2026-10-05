@@ -31,7 +31,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from a2kay.core import version
-from a2kay.core.attachments import attachment_uri
+from a2kay.core.attachments import WIRE_BYTES_LIMIT, attachment_uri
 from a2kay.core.entity import AttachmentEntry, Entity, Meta, Projection, server_owned_frontmatter
 from a2kay.core.item_merge import merge_fields
 from a2kay.core.link import parse_link_fields, render_link_fields
@@ -52,6 +52,7 @@ from a2kay.services.entity_store import (
     refuse_server_owned,
 )
 from a2kay.services.files import attachments as rules
+from a2kay.services.files.attachments import wire_too_large
 from a2kay.services.ontology_store import require_type
 
 if TYPE_CHECKING:
@@ -180,7 +181,7 @@ class MemoryEntityStore:
             if schema.placement.mints_numeric_id:
                 self._minted[type_] = self._minted.get(type_, 0) + 1
                 resolved_id = str(self._minted[type_])
-            elif title not in (None, ""):
+            elif title is not None and str(title).strip():  # a blank title names nothing
                 resolved_id = slugify(str(title))
             else:
                 msg = f"id_required: a {type_} is named by its id; pass an id or a title"
@@ -342,9 +343,11 @@ class MemoryEntityStore:
             size=entry.size if entry is not None else len(data),
         )
 
-    def read_attachment(self, ref: EntityURI, name: str | None) -> AttachmentBytes:
+    def read_attachment(self, ref: EntityURI, name: str | None, *, limit: int = WIRE_BYTES_LIMIT) -> AttachmentBytes:
         located = self.describe_attachment(ref, name)
         _chosen, data = self._pick(ref, name)
+        if len(data) > limit:
+            raise wire_too_large(len(data), limit, ref=f"{ref.type}/{ref.id}", name=located.name)
         return AttachmentBytes(
             name=located.name, media_type=located.media_type, uri=located.uri, filename=located.filename, size=len(data), data=data
         )

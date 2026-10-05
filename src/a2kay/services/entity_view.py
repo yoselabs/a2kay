@@ -1,0 +1,173 @@
+"""An entity as ``read`` returns it — one builder, every consumer (mcp-wire-v2 D3, D19).
+
+The ``read`` verb, a ``version_conflict``'s ``details.current`` and the
+``kay://entity/{type}/{id}`` resource all show the same entity the same way, so the shape
+is built here once: the effective fields with links as ``{ref, title}``, the budgeted body,
+the typed ``meta``, the containment chain (``ancestors``) and the authored links of the
+entity in one list (``links``), capped, with ``link_counts`` when anything was left out.
+
+Everything but the body comes from the graph index: the titles of the ancestors and of the
+linked entities are joined in one query, never read per row.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from any_markdown import Markdown
+
+from a2kay.core import sections
+from a2kay.core.entity import format_timestamp
+from a2kay.core.schema import effective_fields
+from a2kay.core.typed_errors import UnknownSectionError
+from a2kay.core.uri import resolution_key
+from a2kay.services.addressing import ref_of
+from a2kay.services.graph_store import CONTAINED_IN, MENTION
+from a2kay.services.link_resolution import read_view
+from a2kay.wire.models import AttachmentInfo, EntityMeta, EntityRead, LinkRow, OutlineEntry, ProjectionInfo, RefTitle
+
+if TYPE_CHECKING:
+    from a2kay.core.entity import Entity
+    from a2kay.core.schema import EntityType
+    from a2kay.services.graph_store import GraphReads, LinkEnd
+
+#: How many links a read lists; the rest are counted (05-read-granularity §4.2).
+LINKS_SHOWN = 20
+#: The type a waiting link is counted under in ``link_counts``.
+WAITING = "waiting"
+_ENTITY = "kay://entity/"
+
+
+def entity_view(entity: Entity, schema: EntityType | None, graph: GraphReads, *, section: str | None = None) -> EntityRead:
+    """``entity`` as ``read`` returns it; ``section`` picks one part of a long body."""
+    uri = str(entity.ref)
+    effective, defaulted = effective_fields(entity.fields, schema)
+    shown = read_view(graph, uri, schema, effective)
+    fields = {k: v for k, v in shown.items() if k != "title"}
+    view = _body_view(entity.body, section)
+    links, counts = link_rows(graph, uri, entity.body)
+    chain = graph.ancestors(uri)
+    children = graph.child_counts([n.uri for n in chain] + [f"{_ENTITY}{r.ref}" for r in links if r.ref])
+    links = [r.model_copy(update={"children": children.get(f"{_ENTITY}{r.ref}")}) if r.ref else r for r in links]
+    meta = meta_of(entity)
+    if defaulted:
+        meta = meta.model_copy(update={"defaulted": defaulted})
+    if view.truncated:
+        meta = meta.model_copy(update={"truncated": True})
+    outline = [OutlineEntry(id=s.id, heading=s.heading, level=s.level, chars=s.chars) for s in view.outline] if view.outline else None
+    return EntityRead(
+        ref=f"{entity.type}/{entity.id}",
+        type=entity.type,
+        id=entity.id,
+        title=entity.title,
+        ancestors=[RefTitle(ref=ref_of(n.uri), title=n.title, children=children.get(n.uri)) for n in chain],
+        fields=fields,
+        body=view.body,
+        meta=meta,
+        outline=outline,
+        links=links,
+        link_counts=counts,
+    )
+
+
+def meta_of(entity: Entity) -> EntityMeta:
+    """The entity's server-owned envelope, as the wire shows it."""
+    meta = entity.meta
+    if meta is None:
+        return EntityMeta()
+    projection = None
+    if meta.projection is not None:
+        p = meta.projection
+        projection = ProjectionInfo(status=p.status, engine=p.engine, fidelity=p.fidelity, reason=p.reason)
+    return EntityMeta(
+        created=format_timestamp(meta.created) if meta.created is not None else None,
+        updated=format_timestamp(meta.updated) if meta.updated is not None else None,
+        version=meta.version,
+        attachments=[
+            AttachmentInfo(name=a.name, media_type=a.media_type, size=a.size, role=a.role, sha256=a.sha256) for a in meta.attachments
+        ],
+        projection=projection,
+    )
+
+
+def link_rows(graph: GraphReads, uri: str, body: str = "") -> tuple[list[LinkRow], dict[str, int] | None]:
+    """The authored links of ``uri`` as rows, capped at :data:`LINKS_SHOWN`, and their counts.
+
+    Containment is never a row (the parent is ``ancestors``, the children ``find(parent=…)``)
+    and neither is an edge to or from an inline item. Rows are distinct on
+    ``(ref, edge, dir)`` — a waiting one on its text — and ordered: link fields before
+    ``mention``, ``out`` before ``in``, then by edge, then by ref. ``link_counts`` is set
+    whenever a link was left out: a child, or a row past the cap.
+    """
+    sources = _mention_sources(body)
+    rows: dict[tuple[str, str, str], LinkRow] = {}
+    children = 0
+    counted: dict[str, set[str]] = {}
+    for end in graph.link_ends(uri):
+        if end.other_derived or end.origin == "derived":
+            continue
+        if end.edge_type == CONTAINED_IN:
+            if end.dir == "in":
+                children += 1
+                _count(counted, end)
+            continue
+        row = _row(end, sources)
+        key = (row.ref or f"?{row.title}", row.edge, row.dir)
+        if key not in rows:
+            rows[key] = row
+            _count(counted, end)
+    ordered = sorted(rows.values(), key=lambda r: (r.edge == MENTION, r.dir != "out", r.edge, r.ref or "", r.title or ""))
+    if not children and len(ordered) <= LINKS_SHOWN:
+        return ordered, None
+    counts = {key: len(others) for key, others in sorted(counted.items())}
+    return ordered[:LINKS_SHOWN], counts
+
+
+def _row(end: LinkEnd, sources: dict[str, str]) -> LinkRow:
+    ref = ref_of(end.other) if end.other is not None else None
+    text = None
+    if end.edge_type == MENTION:
+        text = sources.get(end.key, end.text) if end.dir == "out" else end.text
+    # A waiting link has no title to show but the text it was written as.
+    title = end.other_title if end.other is not None else (text or end.text)
+    return LinkRow(ref=ref, title=title, edge=end.edge_type, dir=end.dir, text=text)
+
+
+def _count(counted: dict[str, set[str]], end: LinkEnd) -> None:
+    kind = end.other_type if end.other is not None and end.other_type else WAITING
+    counted.setdefault(f"{end.dir}:{kind}:{end.edge_type}", set()).add(end.other or f"?{end.text}")
+
+
+def _mention_sources(body: str) -> dict[str, str]:
+    """Each body wikilink's source as written (``project/85|Acme``), by the key it binds by."""
+    out: dict[str, str] = {}
+    if not body or "[[" not in body:
+        return out
+    for link in Markdown(body).wikilinks:
+        source = link.anchor if link.name is None else f"{link.anchor}|{link.name}"
+        out.setdefault(resolution_key(link.anchor), source)
+    return out
+
+
+def _body_view(body: str, section: str | None) -> sections.View:
+    """The body a read returns: budgeted whole, one section of it, or (``*``) all of it."""
+    if section is None or not section.strip():
+        return sections.budgeted(body)
+    if section == sections.ALL:
+        return sections.View(body=body, outline=None, truncated=False)
+    view = sections.budgeted_section(body, section)
+    if view is None:
+        msg = f"unknown_section: {section!r} — pick an id from the read's outline"
+        allowed = sections.hint(body)
+        raise UnknownSectionError(msg, hint=f"sections: {', '.join(allowed)}", details={"section": section, "allowed": allowed})
+    return view
+
+
+def current_view(entity: Entity, schema: EntityType | None, graph: GraphReads) -> dict[str, Any]:
+    """The entity as a ``version_conflict`` carries it in ``details.current``: the read's
+    shape, JSON-safe, so the caller redoes its edit without another read."""
+    dumped: dict[str, Any] = entity_view(entity, schema, graph, section=sections.ALL).model_dump(mode="json")
+    return dumped
+
+
+__all__ = ["LINKS_SHOWN", "current_view", "entity_view", "link_rows", "meta_of"]

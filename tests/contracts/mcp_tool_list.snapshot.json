@@ -1,0 +1,636 @@
+[
+ {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "description": "Get an entity's attachment: its bytes (up to 1 MiB) or, with `format` \"link\", its name, type and size. `name`\npicks one; without it, the only one.",
+  "inputSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "format": {
+     "default": "bytes",
+     "type": "string"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "ref": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "ref"
+   ],
+   "type": "object"
+  },
+  "meta": {
+   "fastmcp": {
+    "tags": []
+   }
+  },
+  "name": "attachment"
+ },
+ {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false
+  },
+  "description": "Create an entity of `type` titled `title`. Omit `id` to have one minted. `parent` and link fields take\n`type/id` or a name. Safe to retry after a timeout: an identical create within 15 minutes returns the first\nentity.",
+  "inputSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "attach": {
+     "anyOf": [
+      {
+       "additionalProperties": false,
+       "description": "A file on the server's own filesystem to store as an attachment (same host only).\n\n``name`` defaults to the file's basename; ``role`` ``source`` feeds a projecting\nkind's body.",
+       "properties": {
+        "local_file": {
+         "type": "string"
+        },
+        "media_type": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "default": null
+        },
+        "name": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "default": null
+        },
+        "role": {
+         "default": "supporting",
+         "type": "string"
+        }
+       },
+       "required": [
+        "local_file"
+       ],
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "body": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "fields": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "parent": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "title": {
+     "type": "string"
+    },
+    "type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "title"
+   ],
+   "type": "object"
+  },
+  "meta": {
+   "fastmcp": {
+    "tags": []
+   }
+  },
+  "name": "create"
+ },
+ {
+  "annotations": {
+   "destructiveHint": true,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": false
+  },
+  "description": "Delete an entity. Refused while it holds children, unless `force`; the result then names them. History keeps\nit.",
+  "inputSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "force": {
+     "default": false,
+     "type": "boolean"
+    },
+    "ref": {
+     "type": "string"
+    },
+    "version": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "ref"
+   ],
+   "type": "object"
+  },
+  "meta": {
+   "fastmcp": {
+    "tags": []
+   }
+  },
+  "name": "delete"
+ },
+ {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false
+  },
+  "description": "Report friction: a tool or response that was unhandy, confusing or missing. `situation`: what you were doing;\n`friction`: what got in the way; `suggestion`: how it should behave; `kind`: ux, bug, gap or confusion.",
+  "inputSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "friction": {
+     "type": "string"
+    },
+    "kind": {
+     "default": "ux",
+     "type": "string"
+    },
+    "situation": {
+     "type": "string"
+    },
+    "suggestion": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "situation",
+    "friction"
+   ],
+   "type": "object"
+  },
+  "meta": {
+   "fastmcp": {
+    "tags": []
+   }
+  },
+  "name": "feedback"
+ },
+ {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "description": "Find entities by words, ids, kind, parent, links or field values, in one call. `text`: every word must occur;\nids, dates and \"quoted phrases\" match whole; each row says how it matched (name, text, related). `parent`,\n`backlinks_of`, `outgoing_of` take `type/id` or a name (`parent` \"/\" lists the roots); `edge` narrows a link\nto one field. `where` keys take >=, <, != …; dates may be partial (\"2026-07\"); \"@live\" matches a status class.\n`order` \"-when\" is newest first. Returns rows and their total; `facet` counts them by one field. An unknown\nkind, field or value is refused with the valid ones.",
+  "inputSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "backlinks_of": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "cursor": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "edge": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "facet": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "limit": {
+     "default": 20,
+     "type": "integer"
+    },
+    "order": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "outgoing_of": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "parent": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "text": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "transitive": {
+     "default": true,
+     "type": "boolean"
+    },
+    "type": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "where": {
+     "anyOf": [
+      {
+       "additionalProperties": {
+        "type": "string"
+       },
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  },
+  "meta": {
+   "fastmcp": {
+    "tags": []
+   }
+  },
+  "name": "find"
+ },
+ {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "description": "Call this first. Who the owner is, the kinds of entity with counts, what is live and new, and the one call for\ncommon questions (map.routes). `intro(kind=…)` returns one kind's fields and where it fits. `sections` picks\nparts; `detail` says more.",
+  "inputSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "detail": {
+     "default": false,
+     "type": "boolean"
+    },
+    "kind": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "max_entities_per_section": {
+     "default": 5,
+     "type": "integer"
+    },
+    "sections": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  },
+  "meta": {
+   "fastmcp": {
+    "tags": []
+   }
+  },
+  "name": "intro"
+ },
+ {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "description": "Read one entity by `ref` (`type/id` or a name): title, ancestors, fields (links as {ref, title}, defaults\nfilled in), body, meta (its version is what `update` takes), and up to 20 links in and out with titles and\nedge names; more with `find(backlinks_of=…, edge=…)`. A long body comes back as its lead and an outline: pass\nan outline id as `section` (\"*\" for all).",
+  "inputSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "ref": {
+     "type": "string"
+    },
+    "section": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "ref"
+   ],
+   "type": "object"
+  },
+  "meta": {
+   "fastmcp": {
+    "tags": []
+   }
+  },
+  "name": "read"
+ },
+ {
+  "annotations": {
+   "destructiveHint": true,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": false
+  },
+  "description": "Change an entity: `fields` sets (the rest are kept), `unset` removes, `body` replaces, `parent` moves it (its\nref and links stay). `version` comes from `read`; a stale one is refused with the current entity; `force`\nskips the check.",
+  "inputSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "attach": {
+     "anyOf": [
+      {
+       "additionalProperties": false,
+       "description": "A file on the server's own filesystem to store as an attachment (same host only).\n\n``name`` defaults to the file's basename; ``role`` ``source`` feeds a projecting\nkind's body.",
+       "properties": {
+        "local_file": {
+         "type": "string"
+        },
+        "media_type": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "default": null
+        },
+        "name": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "default": null
+        },
+        "role": {
+         "default": "supporting",
+         "type": "string"
+        }
+       },
+       "required": [
+        "local_file"
+       ],
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "body": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "fields": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "force": {
+     "default": false,
+     "type": "boolean"
+    },
+    "parent": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "ref": {
+     "type": "string"
+    },
+    "title": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "unset": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "version": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "ref",
+    "version"
+   ],
+   "type": "object"
+  },
+  "meta": {
+   "fastmcp": {
+    "tags": []
+   }
+  },
+  "name": "update"
+ }
+]

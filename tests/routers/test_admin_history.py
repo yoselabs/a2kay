@@ -72,7 +72,7 @@ def test_status_reports_state_and_what_is_not_committed_by_reason(tmp_path: Path
 
 def test_push_runs_one_attempt_now(tmp_path: Path) -> None:
     c, remote = _vault_with_remote(tmp_path, "hist-push")
-    run(c.entity_router.create(type_="note", slug="acme", frontmatter={"title": "Acme"}))
+    run(c.entity_router.create(type_="note", title="Acme"))
     local = _git(c.layout.vault_root, "rev-parse", "HEAD").strip()
 
     result = run(c.admin_router.history_push())
@@ -88,7 +88,7 @@ def test_sync_merges_the_remote_reindexes_and_pushes(tmp_path: Path) -> None:
     (other / "Notes" / "fabrikam.md").write_text("---\ntype: note\ntitle: Fabrikam\n---\nFrom the laptop.\n", encoding="utf-8")
     _commit_all(other, "laptop note")
     _git(other, "push", "-q")
-    run(c.entity_router.create(type_="note", slug="acme", frontmatter={"title": "Acme"}))
+    run(c.entity_router.create(type_="note", title="Acme"))
 
     result = run(c.admin_router.sync())
 

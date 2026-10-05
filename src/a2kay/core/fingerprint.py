@@ -1,0 +1,61 @@
+"""The create fingerprint: what makes two creates the same create (mcp-wire-v2 D15).
+
+An LLM client retries a create after a timeout and sends no request id, so the server
+recognises the retry by its content: the kind, the parent, the fields without server-owned
+keys, the body and the bytes of any attachment. The same function runs on both sides of
+the check — the create verb over what it is about to write, the graph indexer over what
+the vault holds — so it is spelled once, here, and reads a link by what it names
+(:attr:`~a2kay.core.link.Link.anchor`), never by its display text.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import date, datetime
+from typing import TYPE_CHECKING, Any, cast
+
+from a2kay.core.entity import SERVER_OWNED
+from a2kay.core.link import Link
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+
+def create_fingerprint(type_: str, parent: str | None, fields: Mapping[str, Any], body: str | None, attachments: Sequence[str] = ()) -> str:
+    """A SHA-256 over the create's content; ``attachments`` are the attached bytes' SHA-256s."""
+    canonical = {
+        "type": type_,
+        "parent": parent or "",
+        "fields": {k: _canonical(v) for k, v in sorted(fields.items()) if k not in SERVER_OWNED and v is not None},
+        "body": _body(body),
+        "attachments": sorted(attachments),
+    }
+    return hashlib.sha256(json.dumps(canonical, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+def _canonical(value: Any) -> Any:  # noqa: PLR0911 — one exit per value kind
+    if isinstance(value, Link):
+        return value.anchor
+    if isinstance(value, datetime | date):
+        return value.isoformat()
+    if isinstance(value, dict):
+        mapping = cast("dict[object, object]", value)
+        return {str(k): _canonical(v) for k, v in sorted(mapping.items(), key=lambda kv: str(kv[0])) if v is not None}
+    if isinstance(value, list):
+        return [_canonical(v) for v in cast("list[object]", value)]
+    if isinstance(value, tuple):
+        return [_canonical(v) for v in cast("tuple[object, ...]", value)]
+    if isinstance(value, str | int | float | bool):
+        return value
+    return str(value)
+
+
+def _body(body: str | None) -> str:
+    """The body as a write would compare it: LF line ends, no trailing blanks."""
+    if not body:
+        return ""
+    return "\n".join(line.rstrip() for line in body.replace("\r\n", "\n").split("\n")).strip()
+
+
+__all__ = ["create_fingerprint"]

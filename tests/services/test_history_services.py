@@ -121,7 +121,7 @@ def _watch(c: Components, until: Any, *, act: Any) -> None:
 
 def test_an_edit_made_in_an_editor_is_committed_as_an_external_edit(tmp_path: Path) -> None:
     c = _components(tmp_path, "watch-edit")
-    asyncio.run(c.entity_router.create(type_="note", slug="orient", frontmatter={"title": "Orient"}))
+    asyncio.run(c.entity_router.create(type_="note", id_="orient", title="Orient"))
     note = c.layout.vault_root / "Notes" / "orient.md"
 
     async def edit() -> None:
@@ -138,7 +138,7 @@ def test_a_verb_write_is_not_recommitted_by_the_watcher(tmp_path: Path) -> None:
     c = _components(tmp_path, "watch-verb")
 
     async def create() -> None:
-        await c.entity_router.create(type_="note", slug="acme", frontmatter={"title": "Acme"})
+        await c.entity_router.create(type_="note", id_="acme", title="Acme")
 
     before = _count(c)
     _watch(c, lambda: False, act=create)
@@ -150,7 +150,7 @@ def test_a_verb_write_is_not_recommitted_by_the_watcher(tmp_path: Path) -> None:
 def test_while_a_merge_conflict_locks_the_vault_the_watcher_stands_aside(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     c = _components(tmp_path, "watch-locked")
     vault = c.layout.vault_root
-    asyncio.run(c.entity_router.create(type_="note", slug="robin", frontmatter={"title": "Robin Vale"}, body="Met at Acme.\n"))
+    asyncio.run(c.entity_router.create(type_="note", id_="robin", title="Robin Vale", body="Met at Acme.\n"))
     note = vault / "Notes" / "robin.md"
     who = ("-c", "user.name=S", "-c", "user.email=s@example.com")
     _git(vault, "checkout", "-q", "-b", "laptop")

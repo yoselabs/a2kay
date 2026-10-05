@@ -294,28 +294,32 @@ class AttachmentStore:
         return None
 
     @staticmethod
-    def bytes_or_refuse(bin_path: Path, *, uri: str) -> bytes:
-        """Read ``bin_path``'s bytes, or refuse if over the 1 MiB wire ceiling.
+    def bytes_or_refuse(bin_path: Path, *, ref: str, name: str, limit: int = WIRE_BYTES_LIMIT) -> bytes:
+        """Read ``bin_path``'s bytes, or refuse if over ``limit`` (the 1 MiB wire ceiling).
 
-        The single byte-emitting choke point (surface-hardening F1 / D3): both
-        ``download(format="bytes")`` and ``fetch_resource`` route through it, so no
-        binary over ``WIRE_BYTES_LIMIT`` ever crosses the MCP wire. The ceiling
+        The single byte-emitting choke point (surface-hardening F1 / D3): the
+        ``attachment`` verb routes through it, so no binary over ``WIRE_BYTES_LIMIT``
+        ever crosses the MCP wire; a job on the spoke passes the store cap. The ceiling
         decides on the **actual** on-disk size (``stat()``), never the frontmatter-
         recorded ``attachments[].size`` — a safety ceiling must not trust a mutable,
         out-of-band-editable field, and the ``stat()`` is free since we are about to
         read the file. Over the ceiling → ``AttachmentTooLargeError`` (``policy``)
-        carrying size/limit/uri/hint; the resource_link is the durable handle for
-        out-of-band retrieval.
+        carrying size, limit, ref and name; ``(ref, name)`` is the durable handle.
         """
         size = bin_path.stat().st_size
-        if size > WIRE_BYTES_LIMIT:
-            msg = f"attachment_too_large: {size} > {WIRE_BYTES_LIMIT} bytes, the wire ceiling"
-            raise AttachmentTooLargeError(
-                msg,
-                hint='use format="link" + out-of-band retrieval (served retrieval is deferred)',
-                details={"size": size, "limit": WIRE_BYTES_LIMIT, "boundary": "wire", "uri": uri},
-            )
+        if size > limit:
+            raise wire_too_large(size, limit, ref=ref, name=name)
         return bin_path.read_bytes()
 
 
-__all__ = ["_MAX_ATTACHMENT_BYTES", "AttachmentEntry", "AttachmentStore", "choose", "prepare", "record", "recorded"]
+def wire_too_large(size: int, limit: int, *, ref: str, name: str) -> AttachmentTooLargeError:
+    """The refusal of attachment bytes over the wire ceiling (resource-retrieval)."""
+    msg = f"attachment_too_large: {size} > {limit} bytes, the wire ceiling"
+    return AttachmentTooLargeError(
+        msg,
+        hint='call `attachment` again with format="link" for its name, type and size',
+        details={"size": size, "limit": limit, "boundary": "wire", "ref": ref, "name": name},
+    )
+
+
+__all__ = ["_MAX_ATTACHMENT_BYTES", "AttachmentEntry", "AttachmentStore", "choose", "prepare", "record", "recorded", "wire_too_large"]

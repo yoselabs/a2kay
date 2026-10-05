@@ -40,14 +40,14 @@ def _source(tmp_path: Path, *rels: str) -> SourceScope:
     return SourceScope(root)
 
 
-def _create(c: Components, kind: str, slug: str, **frontmatter: object) -> str:
-    res = run(c.entity_router.create(type_=kind, slug=slug, frontmatter={"title": slug.title(), **frontmatter}))
-    return res.uri
+def _create(c: Components, kind: str, slug: str, **fields: object) -> str:
+    """The new entity's uri — what a link-sources plan is keyed by."""
+    res = run(c.entity_router.create(type_=kind, id_=slug, title=slug.title(), fields=fields))
+    return f"kay://entity/{res.ref}"
 
 
 def _extra(c: Components, uri_: str) -> dict:
-    type_, id_ = uri_.removeprefix("kay://entity/").split("/", 1)
-    return dict(run(c.entity_router.read(type_=type_, id_=id_)).frontmatter.get("extra") or {})
+    return dict(run(c.entity_router.read(ref=uri_.removeprefix("kay://entity/"))).fields.get("extra") or {})
 
 
 def test_one_match_is_stamped_and_other_extra_kept(tmp_path: Path) -> None:

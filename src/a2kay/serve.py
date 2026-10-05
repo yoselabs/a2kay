@@ -29,9 +29,10 @@ import os
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, override
 
-from a2kay.app import _INTRO_PITCH, build_components
+from a2kay.app import build_components
 from a2kay.mcp.resources import register_entity_resources
 from a2kay.mcp.server import build_internal_server, fastmcp_server_from_components
+from a2kay.services.discovery import connect_pitch
 from a2kay.services.history import recover_at_boot
 from a2kay.services.history_sweep import make_workspace_sweep_service
 from a2kay.services.history_sync import history_sync_for, make_history_sync_service
@@ -51,9 +52,15 @@ if TYPE_CHECKING:
     from a2kay.app import Components
 
 
-def _resolve_instructions() -> str:
-    """Connect-time server-instructions pitch; env wins over the default (ADR 0022)."""
-    return os.environ.get("A2KAY_MCP_INSTRUCTIONS") or _INTRO_PITCH
+def resolve_instructions(c: Components) -> str:
+    """Connect-time server-instructions pitch; env wins over the default (ADR 0022).
+
+    The default names the owner from the profile kernel (discovery-handshake). The FastMCP
+    server takes one instructions string, so it is computed when the server is built: per
+    session under stdio (one session per process), once per start under the shared HTTP
+    server — the fallback the spec allows where a transport cannot recompute it.
+    """
+    return os.environ.get("A2KAY_MCP_INSTRUCTIONS") or connect_pitch(c.entity_store, c.graph)
 
 
 class _SseWriterNoiseFilter(logging.Filter):
@@ -191,11 +198,11 @@ def build_serve_server(
 
     server = fastmcp_server_from_components(
         c,
-        instructions=_resolve_instructions(),
+        instructions=resolve_instructions(c),
         lifespan=_lifespan,
         same_host=is_same_host(transport, host),
     )
-    register_entity_resources(server, vault=c.layout.vault_root, ontology=c.ontology, graph=c.graph, audit=c.emitter)
+    register_entity_resources(server, store=c.entity_store, ontology=c.ontology, graph=c.graph, intro=c.meta_router.intro, audit=c.emitter)
     return server
 
 
@@ -247,4 +254,4 @@ def serve(
         uvicorn.run(build_agent_http_app(server, token), host=host, port=port, log_level="warning")
 
 
-__all__ = ["build_agent_http_app", "build_serve_server", "is_same_host", "serve"]
+__all__ = ["build_agent_http_app", "build_serve_server", "is_same_host", "resolve_instructions", "serve"]

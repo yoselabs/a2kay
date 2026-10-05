@@ -37,4 +37,13 @@ def test_one_call_answers(q: Question, cold: ColdServer) -> None:
         assert set(refs) == set(m.resolve(expect["refs_set"]))  # all of them, and nothing else
     if expect.get("one_row_per_ref"):
         assert len(answer.rows()) == len(refs), "one entity came back as several rows"
+    if "refs_include" in expect:
+        assert set(m.resolve(expect["refs_include"])) <= set(refs)
+    for text in expect.get("contains", ()):
+        assert text in answer.raw, f"{q.id}: {text!r} not in the answer"
+    if "total_of" in expect:
+        spec = dict(expect["total_of"])
+        type_ = spec.pop("type")
+        want = sum(1 for e in m.of_type(type_) if all(e.value(k) in values for k, values in spec.items()))
+        assert answer.data()["total"] == want
     assert not m.leaks_in(answer.raw), f"{q.id} leaked {sorted(m.leaks_in(answer.raw))}"

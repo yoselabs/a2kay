@@ -1,6 +1,7 @@
 name: project
 file_pattern: Projects/{slug}/README.md
 when_to_use: "An undertaking: bounded (ends) or ongoing (career, home). An inquiry is a research."
+summary: [status, horizon, part_of]
 guidance: >-
   Body sections: What, Why, Scope, Out of scope. A bounded project inside an ongoing
   one names it in `part_of`.

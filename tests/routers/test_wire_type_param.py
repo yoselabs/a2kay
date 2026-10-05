@@ -1,18 +1,16 @@
-"""OKF wire-param invariant: the entity classifier surfaces as ``type`` (okf-type-rename D-D).
+"""The addressing arguments on the wire (mcp-wire-v2 D4, okf-type-rename D-D).
 
-The Python identifier is ``type_`` (``type`` is a builtin), exposed on the
-MCP wire via ``Annotated[str, Field(alias="type")]``. FastMCP builds each tool's
-emitted schema from the verb signature (carrying the aliased annotation) — so the
-wire property is ``type`` while the Python param binds ``type_``. This pins the
-emitted MCP tool schema for ``create`` and ``read`` so a dropped alias (which would
-leak ``type_`` onto the wire) fails CI, AND proves a ``type``-keyed call binds and
-round-trips end to end — driven through the real FastMCP server (no a2kit App).
+An existing entity is addressed by one ``ref`` (``type/id`` or a name) on ``read``,
+``update``, ``delete`` and ``attachment``; ``create`` names the entity it makes by ``type``
+and ``title`` (and an optional ``id``). The Python identifiers are ``type_``/``id_``
+(``type``/``id`` are builtins), exposed through ``Field(alias=…)`` — so a dropped alias,
+which would leak ``type_`` onto the wire, fails here. Driven through the real FastMCP server.
 """
 
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fastmcp import Client
 
@@ -23,61 +21,49 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-def _wire_props(tmp_path: Path, tool_name: str) -> set[str]:
+def _schemas(tmp_path: Path) -> dict[str, dict[str, Any]]:
     c = init_and_build("wire-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     server = fastmcp_server_from_components(c)
 
-    async def _run() -> set[str]:
+    async def _run() -> dict[str, dict[str, Any]]:
         async with Client(server) as client:
-            for t in await client.list_tools():
-                if t.name == tool_name:
-                    return set(t.inputSchema.get("properties", {}))
-        msg = f"no such MCP tool: {tool_name}"
-        raise AssertionError(msg)
+            return {t.name: t.inputSchema for t in await client.list_tools()}
 
     return asyncio.run(_run())
 
 
-def test_create_exposes_classifier_as_type(tmp_path: Path) -> None:
-    props = _wire_props(tmp_path, "entity_create")
-    assert "type" in props, f"entity_create must expose the classifier as `type`; got {sorted(props)}"
-    assert "kind" not in props
-    assert "type_" not in props, "the Python identifier must not leak onto the wire"
+def test_an_existing_entity_is_addressed_by_one_ref(tmp_path: Path) -> None:
+    schemas = _schemas(tmp_path)
+    for tool in ("read", "update", "delete", "attachment"):
+        props = set(schemas[tool]["properties"])
+        assert "ref" in props, f"{tool} takes `ref`; got {sorted(props)}"
+        assert "ref" in schemas[tool]["required"], tool
+        assert not props & {"type", "id", "type_", "id_", "uri", "path"}, f"{tool} must not take {sorted(props)}"
 
 
-def test_read_exposes_classifier_as_type(tmp_path: Path) -> None:
-    props = _wire_props(tmp_path, "entity_read")
-    assert "type" in props, f"entity_read must expose the classifier as `type`; got {sorted(props)}"
-    assert "kind" not in props
-    assert "type_" not in props
+def test_create_names_its_entity_by_type_and_title(tmp_path: Path) -> None:
+    props = set(_schemas(tmp_path)["create"]["properties"])
+    assert {"type", "title", "id", "parent", "fields", "body"} <= props
+    assert not props & {"type_", "id_", "kind", "slug", "args", "frontmatter", "path", "file_path"}
 
 
-def test_read_exposes_id_bare(tmp_path: Path) -> None:
-    """``id`` surfaces bare on the wire; the Python ``id_`` must not leak (builtins-shadowing)."""
-    props = _wire_props(tmp_path, "entity_read")
-    assert "id" in props, f"entity_read must expose the identity as `id`; got {sorted(props)}"
-    assert "id_" not in props, "the Python identifier `id_` must not leak onto the wire"
+def test_update_cannot_change_an_id(tmp_path: Path) -> None:
+    """entity-crud: "update cannot change an id" — it has `ref` and `parent`, no id or path."""
+    props = set(_schemas(tmp_path)["update"]["properties"])
+    assert {"ref", "parent", "fields", "unset", "version"} <= props
+    assert not props & {"id", "new_id", "new_path", "path"}
 
 
-def test_download_exposes_id_and_format_bare(tmp_path: Path) -> None:
-    """``download`` exposes ``id``/``format`` bare; ``id_``/``format_`` must not leak."""
-    props = _wire_props(tmp_path, "entity_download")
-    assert {"type", "id", "format"} <= props, f"entity_download must expose type/id/format; got {sorted(props)}"
-    assert "id_" not in props
-    assert "format_" not in props
-
-
-def test_type_keyed_create_binds_and_persists(tmp_path: Path) -> None:
-    """A ``type``/``id``-keyed wire call binds to ``type_``/``id_`` and persists ``type:``/``id:``."""
+def test_a_type_keyed_create_binds_and_reads_back(tmp_path: Path) -> None:
     c = init_and_build("wire-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     server = fastmcp_server_from_components(c)
 
-    async def _run() -> None:
+    async def _run() -> Any:
         async with Client(server) as client:
-            args = {"type": "note", "id": "hello", "slug": "hello", "frontmatter": {"title": "Hello"}, "body": "hi"}
-            await client.call_tool("entity_create", args)
+            created = await client.call_tool("create", {"type": "project", "title": "Acme Rollout"})
+            return await client.call_tool("read", {"ref": created.data["ref"]})
 
-    asyncio.run(_run())
-    persisted = (tmp_path / "vault" / "Notes" / "hello.md").read_text()
-    assert "type: note" in persisted
-    assert "id: hello" in persisted
+    read = asyncio.run(_run()).structured_content
+    assert read["type"] == "project"
+    assert read["title"] == "Acme Rollout"
+    assert read["ref"] == f"project/{read['id']}"

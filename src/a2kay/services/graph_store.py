@@ -56,6 +56,9 @@ if TYPE_CHECKING:
 #: ``node_prop`` (generic-node-properties D4) — new ontology fields never extend this set.
 _QUERY_WHERE_FIELDS: frozenset[str] = NODE_FIELD_COLUMNS
 
+#: The ``parent_uri`` that means "under no parent": the roots of the tree (``find(parent="/")``).
+ROOTS = "/"
+
 #: Depth bound for the transitive ``contained_in`` descent (graph-index D-D): real
 #: containment is shallow (project → stage → register → item = 3); this is a safety
 #: cap against a pathological/cyclic edge set, not a real limit.
@@ -138,6 +141,9 @@ class Node:
     when_lo: datetime | None = None
     when_hi: datetime | None = None
     when_source: str | None = None
+    # The create fingerprint (mcp-wire-v2 D15): type, parent, fields, body and attached
+    # bytes, hashed. ``None`` for a derived node.
+    create_fp: str | None = None
 
 
 #: The ``node`` table's columns, in table order, named exactly as :class:`Node`'s fields.
@@ -160,6 +166,7 @@ _NODE_COLUMN_NAMES: tuple[str, ...] = (
     "when_lo",
     "when_hi",
     "when_source",
+    "create_fp",
 )
 _NODE_COLUMNS = ", ".join(_NODE_COLUMN_NAMES)
 _NODE_COLUMNS_N = ", ".join(f"n.{c}" for c in _NODE_COLUMN_NAMES)
@@ -192,6 +199,33 @@ class Edge:
     source_span: str | None = None
 
 
+@dataclass(frozen=True)
+class LinkEnd:
+    """One edge seen from one of its ends: which way it points, and who is at the other end.
+
+    ``other`` is ``None`` while an ``out`` edge waits for its target. ``other_derived`` says
+    the other end is an inline item, which a read does not list as a link.
+    """
+
+    dir: Literal["in", "out"]
+    edge_type: str
+    key: str
+    text: str
+    origin: Origin
+    other: str | None
+    other_type: str | None = None
+    other_title: str | None = None
+    other_derived: bool = False
+
+
+@dataclass(frozen=True)
+class FacetOn:
+    """What a facet counts by: a ``node`` column, a property, or a link field's targets."""
+
+    field: str
+    kind: Literal["column", "prop", "link"]
+
+
 _EDGE_COLUMNS = "source_uri, edge_type, key, text, origin, target_uri, source_span"
 #: `origin IN (...)` for the authored origins, spelled once for the SQL below.
 _AUTHORED_SQL = "(" + ", ".join(f"'{o}'" for o in AUTHORED) + ")"
@@ -199,7 +233,7 @@ _AUTHORED_SQL = "(" + ", ".join(f"'{o}'" for o in AUTHORED) + ")"
 
 #: How a predicate or a sort reads its field: a ``node`` column, the node's domain time,
 #: or a ``node_prop`` row by its text, its number or its time span (02-time-and-order).
-ValueKind = Literal["column", "when", "text", "num", "time"]
+ValueKind = Literal["column", "when", "text", "num", "time", "any"]
 Operator = Literal["=", "!=", ">=", ">", "<=", "<"]
 
 #: For a span ``[lo, hi)``: which bound each range operator compares the row's start with.
@@ -216,7 +250,7 @@ class Predicate:
     field: str
     op: Operator
     kind: ValueKind
-    value: str | float | tuple[datetime, datetime]
+    value: str | float | tuple[datetime, datetime] | tuple[str, ...]
 
     def sql(self) -> tuple[str, list[object]]:
         if self.kind == "column":
@@ -228,7 +262,10 @@ class Predicate:
             return _span_sql("n.when_lo", "n.when_hi", self.op, self._span())
         exists = "EXISTS (SELECT 1 FROM node_prop p WHERE p.node_uri = n.uri AND p.key = ? AND {})"
         negate = self.op == "!="
-        if self.kind == "time":
+        if self.kind == "any":
+            values = list(cast("tuple[str, ...]", self.value))
+            cond, params = (f"p.value IN ({', '.join('?' for _ in values)})" if values else "FALSE"), list(values)
+        elif self.kind == "time":
             cond, params = _span_sql("p.t_lo", "p.t_hi", "=" if negate else self.op, self._span())
         elif self.kind == "num":
             cond, params = f"p.num {'=' if negate else self.op} ?", [self.value]
@@ -237,10 +274,10 @@ class Predicate:
         return ("NOT " if negate else "") + exists.format(cond), [self.field, *params]
 
     def _span(self) -> tuple[datetime, datetime]:
-        if not isinstance(self.value, tuple):
+        if not isinstance(self.value, tuple) or len(self.value) != 2:
             msg = f"{self.field}: a time predicate needs a span"
             raise TypeError(msg)
-        return self.value
+        return cast("tuple[datetime, datetime]", self.value)
 
 
 def _span_sql(lo_col: str, hi_col: str, op: str, span: tuple[datetime, datetime]) -> tuple[str, list[object]]:
@@ -302,13 +339,15 @@ class _Filter:
     def compile(
         cls,
         *,
-        type_: str | None,
+        type_: str | Sequence[str] | None,
         parent_uri: str | None,
         backlinks_of: str | None,
         outgoing_of: str | None,
         where: Mapping[str, str] | None,
         predicates: Sequence[Predicate],
         transitive: bool,
+        edge_type: str | None = None,
+        within: Sequence[str] | None = None,
     ) -> _Filter:
         cte = ""
         joins = ""
@@ -317,7 +356,12 @@ class _Filter:
         params: list[object] = []
         # Exactly one of parent/backlinks_of/outgoing_of applies (mutually exclusive edge
         # shapes; first-set wins deterministically).
-        if parent_uri is not None and transitive:
+        if parent_uri == ROOTS:
+            # The roots (graph-index): no parent edge, and not an inline item.
+            clauses.append(
+                "n.derived_from IS NULL AND NOT EXISTS (SELECT 1 FROM edge r WHERE r.source_uri = n.uri AND r.edge_type = 'contained_in')"
+            )
+        elif parent_uri is not None and transitive:
             cte = _DESCENDANTS_CTE
             cte_params = [parent_uri, _MAX_CONTAINMENT_DEPTH]
             joins = " JOIN (SELECT DISTINCT uri FROM descendants) desc_t ON n.uri = desc_t.uri"
@@ -326,15 +370,27 @@ class _Filter:
         elif parent_uri is not None:
             clauses.append("EXISTS (SELECT 1 FROM edge e WHERE e.source_uri = n.uri AND e.target_uri = ? AND e.edge_type = 'contained_in')")
             params.append(parent_uri)
-        elif backlinks_of is not None:
-            clauses.append("EXISTS (SELECT 1 FROM edge e WHERE e.source_uri = n.uri AND e.target_uri = ?)")
-            params.append(backlinks_of)
-        elif outgoing_of is not None:
-            clauses.append("EXISTS (SELECT 1 FROM edge e WHERE e.target_uri = n.uri AND e.source_uri = ?)")
-            params.append(outgoing_of)
-        if type_ is not None:
+        elif backlinks_of is not None or outgoing_of is not None:
+            # `edge` narrows the walk to one edge type (mcp-wire-v2 D14): every owner of a
+            # person is `backlinks_of=person, edge=owner`.
+            narrow = " AND e.edge_type = ?" if edge_type is not None else ""
+            if backlinks_of is not None:
+                clauses.append("EXISTS (SELECT 1 FROM edge e WHERE e.source_uri = n.uri AND e.target_uri = ?" + narrow + ")")  # noqa: S608 — a fixed fragment; values bind
+                params.append(backlinks_of)
+            else:
+                clauses.append("EXISTS (SELECT 1 FROM edge e WHERE e.target_uri = n.uri AND e.source_uri = ?" + narrow + ")")  # noqa: S608 — a fixed fragment; values bind
+                params.append(outgoing_of)
+            if edge_type is not None:
+                params.append(edge_type)
+        if isinstance(type_, str):
             clauses.append("n.type = ?")
             params.append(type_)
+        elif type_ is not None:
+            clauses.append(f"n.type IN ({', '.join('?' for _ in type_)})" if type_ else "FALSE")
+            params.extend(type_)
+        if within is not None:
+            clauses.append("list_contains(?, n.uri)")
+            params.append(list(within))
         # The untyped spelling internal callers use: a structural key filters its column,
         # any other key a property's text, with key and value both bound
         # (generic-node-properties D4).
@@ -606,6 +662,13 @@ class GraphStore:
         ).fetchall()
         return [_row_to_node(r) for r in rows]
 
+    def nodes_at_uris(self, uris: Sequence[str]) -> list[Node]:
+        """The nodes at ``uris``, in no order; a uri with no node is left out."""
+        if not uris:
+            return []
+        rows = self._conn.execute(f"SELECT {_NODE_COLUMNS} FROM node WHERE list_contains(?, uri)", [list(uris)]).fetchall()  # noqa: S608 — a fixed column list; the uris bind
+        return [_row_to_node(r) for r in rows]
+
     def nodes_under(self, rel_dir: str) -> list[Node]:
         """The nodes whose ``path`` lies under the vault-relative folder ``rel_dir``."""
         prefix = rel_dir.rstrip("/") + "/"
@@ -708,7 +771,7 @@ class GraphStore:
     def query_page(
         self,
         *,
-        type_: str | None = None,
+        type_: str | Sequence[str] | None = None,
         parent_uri: str | None = None,
         backlinks_of: str | None = None,
         outgoing_of: str | None = None,
@@ -717,6 +780,8 @@ class GraphStore:
         limit: int,
         after: tuple[object, str] | None = None,
         transitive: bool = True,
+        edge_type: str | None = None,
+        within: Sequence[str] | None = None,
     ) -> tuple[list[tuple[Node, object]], int]:
         """One ordered window of nodes, each with its sort value, and the total match count.
 
@@ -725,7 +790,8 @@ class GraphStore:
         kinds. The order is ``sort`` then ``uri``, NULLs last both ways, so the window is
         total and ``after = (sort value, uri)`` resumes it by keyset: equal sort values page
         by uri, and a node with no value for the sort field comes after every one that has.
-        ``total`` counts the same filter without the keyset.
+        ``total`` counts the same filter without the keyset. ``edge_type`` narrows a link
+        walk; ``within`` keeps only those uris (the entities a text matched).
         """
         found = _Filter.compile(
             type_=type_,
@@ -735,6 +801,8 @@ class GraphStore:
             where=None,
             predicates=predicates,
             transitive=transitive,
+            edge_type=edge_type,
+            within=within,
         )
         base = f"FROM node n{found.joins}{_where(found.clauses)}"
         (total,) = self._conn.execute(f"{found.cte}SELECT count(*) {base}", [*found.cte_params, *found.params]).fetchone() or (0,)
@@ -747,6 +815,193 @@ class GraphStore:
         )
         rows = self._conn.execute(sql, [*found.cte_params, *sort_params, *found.params, *keyset_params, limit]).fetchall()
         return [(_row_to_node(r[:-1]), r[-1]) for r in rows], int(total)
+
+    def facet(
+        self,
+        facet: FacetOn,
+        *,
+        type_: str | Sequence[str] | None = None,
+        parent_uri: str | None = None,
+        backlinks_of: str | None = None,
+        outgoing_of: str | None = None,
+        predicates: Sequence[Predicate] = (),
+        transitive: bool = True,
+        edge_type: str | None = None,
+        within: Sequence[str] | None = None,
+        limit: int = 20,
+    ) -> list[tuple[str | None, int]]:
+        """The match set of :meth:`query_page`'s filter counted by one field.
+
+        Up to ``limit`` ``(value, count)``, count descending then value; an entity with no
+        value counts under ``None``; a list field counts each element; a link field's value
+        is its target uri (the text as written while it waits).
+        """
+        found = _Filter.compile(
+            type_=type_,
+            parent_uri=parent_uri,
+            backlinks_of=backlinks_of,
+            outgoing_of=outgoing_of,
+            where=None,
+            predicates=predicates,
+            transitive=transitive,
+            edge_type=edge_type,
+            within=within,
+        )
+        join_params: list[object] = []
+        if facet.kind == "column":
+            if facet.field not in _QUERY_WHERE_FIELDS:
+                msg = f"not a node column: {facet.field}"
+                raise ValueError(msg)
+            value, join = f"n.{facet.field}", ""
+        elif facet.kind == "link":
+            value = "coalesce(f.target_uri, f.text)"
+            join = " LEFT JOIN edge f ON f.source_uri = n.uri AND f.edge_type = ?"
+            join_params.append(facet.field)
+        else:
+            value = "f.value"
+            join = " LEFT JOIN node_prop f ON f.node_uri = n.uri AND f.key = ?"
+            join_params.append(facet.field)
+        sql = (
+            f"{found.cte}SELECT {value} AS v, count(DISTINCT n.uri) AS c FROM node n{found.joins}{join}"  # noqa: S608 — fixed SQL; values bind
+            f"{_where(found.clauses)} GROUP BY v ORDER BY c DESC, v NULLS LAST LIMIT ?"
+        )
+        rows = self._conn.execute(sql, [*found.cte_params, *join_params, *found.params, limit]).fetchall()
+        return [(None if v is None else str(v), int(c)) for v, c in rows]
+
+    def match_uris(
+        self,
+        *,
+        type_: str | Sequence[str] | None = None,
+        parent_uri: str | None = None,
+        backlinks_of: str | None = None,
+        outgoing_of: str | None = None,
+        predicates: Sequence[Predicate] = (),
+        transitive: bool = True,
+        edge_type: str | None = None,
+    ) -> set[str]:
+        """Every uri :meth:`query_page`'s filter matches — the candidates a text is ranked over."""
+        found = _Filter.compile(
+            type_=type_,
+            parent_uri=parent_uri,
+            backlinks_of=backlinks_of,
+            outgoing_of=outgoing_of,
+            where=None,
+            predicates=predicates,
+            transitive=transitive,
+            edge_type=edge_type,
+        )
+        sql = f"{found.cte}SELECT n.uri FROM node n{found.joins}{_where(found.clauses)}"  # noqa: S608 — fixed SQL; values bind
+        return {str(r[0]) for r in self._conn.execute(sql, [*found.cte_params, *found.params]).fetchall()}
+
+    def field_values(self, uris: Sequence[str], props: Sequence[str], links: Sequence[str]) -> dict[str, dict[str, list[str]]]:
+        """Each node's values of ``props`` (its ``node_prop`` text) and of ``links`` (the
+        target uri, or the text while the link waits) — what a row summary is built from,
+        with no file opened."""
+        out: dict[str, dict[str, list[str]]] = {}
+        if not uris:
+            return out
+        if props:
+            for uri, key, value in self._conn.execute(
+                "SELECT node_uri, key, value FROM node_prop WHERE list_contains(?, node_uri) AND list_contains(?, key) "
+                "ORDER BY node_uri, key, value",
+                [list(uris), list(props)],
+            ).fetchall():
+                out.setdefault(uri, {}).setdefault(key, []).append(str(value))
+        if links:
+            for uri, key, value in self._conn.execute(
+                "SELECT source_uri, edge_type, coalesce(target_uri, text) FROM edge "
+                "WHERE list_contains(?, source_uri) AND list_contains(?, edge_type) ORDER BY source_uri, edge_type, key",
+                [list(uris), list(links)],
+            ).fetchall():
+                out.setdefault(uri, {}).setdefault(key, []).append(str(value))
+        return out
+
+    def child_counts(self, uris: Sequence[str]) -> dict[str, int]:
+        """How many entities each of ``uris`` directly contains — one query for a whole response."""
+        if not uris:
+            return {}
+        rows = self._conn.execute(
+            "SELECT target_uri, count(DISTINCT source_uri) FROM edge WHERE edge_type = 'contained_in' "
+            "AND list_contains(?, target_uri) GROUP BY target_uri",
+            [list(uris)],
+        ).fetchall()
+        return {str(u): int(n) for u, n in rows}
+
+    def nodes_prefixed(self, text: str, *, limit: int = 20) -> list[Node]:
+        """Nodes whose title or an alias starts with ``text``, ignoring case, and is not
+        ``text`` itself — the name tier's prefix half, served from ``node_key``."""
+        key = text.strip().lower()
+        if not key:
+            return []
+        rows = self._conn.execute(
+            f"SELECT {_NODE_COLUMNS} FROM node WHERE derived_from IS NULL AND uri IN "  # noqa: S608 — a fixed column list, the text binds
+            "(SELECT node_uri FROM node_key WHERE starts_with(lower(key), ?) AND lower(key) <> ?) "
+            "ORDER BY lower(coalesce(title, id)), uri LIMIT ?",
+            [key, key, limit],
+        ).fetchall()
+        return [_row_to_node(r) for r in rows]
+
+    def link_ends(self, uri: str) -> list[LinkEnd]:
+        """Every edge into and out of ``uri`` with the node at its other end — one query,
+        titles joined from the nodes, so a read lists its links without a read per row."""
+        rows = self._conn.execute(
+            """
+            SELECT 'out', e.edge_type, e.key, e.text, e.origin, e.target_uri, n.type, n.title, n.derived_from IS NOT NULL
+            FROM edge e LEFT JOIN node n ON n.uri = e.target_uri WHERE e.source_uri = ?
+            UNION ALL
+            SELECT 'in', e.edge_type, e.key, e.text, e.origin, e.source_uri, n.type, n.title, n.derived_from IS NOT NULL
+            FROM edge e LEFT JOIN node n ON n.uri = e.source_uri WHERE e.target_uri = ?
+            """,
+            [uri, uri],
+        ).fetchall()
+        return [
+            LinkEnd(
+                dir=cast("Literal['in', 'out']", d),
+                edge_type=t,
+                key=k,
+                text=x,
+                origin=cast("Origin", o),
+                other=other,
+                other_type=other_kind,
+                other_title=title,
+                other_derived=bool(derived),
+            )
+            for d, t, k, x, o, other, other_kind, title, derived in rows
+        ]
+
+    def ancestors(self, uri: str) -> list[Node]:
+        """The containment chain of ``uri``, root first, its parent last.
+
+        A cycle or a chain past the containment depth bound ends the walk; it never fails.
+        """
+        chain: list[Node] = []
+        seen = {uri}
+        current = uri
+        for _ in range(_MAX_CONTAINMENT_DEPTH):
+            row = self._conn.execute(
+                "SELECT target_uri FROM edge WHERE source_uri = ? AND edge_type = 'contained_in' AND target_uri IS NOT NULL "
+                "ORDER BY target_uri LIMIT 1",
+                [current],
+            ).fetchone()
+            if row is None or row[0] in seen:
+                break
+            node = self.get_node(row[0])
+            if node is None:
+                break
+            chain.append(node)
+            seen.add(node.uri)
+            current = node.uri
+        return list(reversed(chain))
+
+    def created_with(self, type_: str, fingerprint: str, *, since: datetime) -> list[str]:
+        """Uris of ``type_`` whose create fingerprint is ``fingerprint``, created at or after
+        ``since`` — naive UTC, as the store's ``created`` stamp is held."""
+        rows = self._conn.execute(
+            "SELECT n.uri FROM node n WHERE n.type = ? AND n.create_fp = ? AND EXISTS "
+            "(SELECT 1 FROM node_prop p WHERE p.node_uri = n.uri AND p.key = 'created' AND p.t_lo >= ?) ORDER BY n.uri",
+            [type_, fingerprint, since],
+        ).fetchall()
+        return [str(r[0]) for r in rows]
 
     # --- edges -------------------------------------------------------------
 
@@ -1044,6 +1299,7 @@ class GraphReads(Protocol):
     def get_node(self, uri: str) -> Node | None: ...
     def all_nodes(self) -> list[Node]: ...
     def nodes_at_paths(self, rels: Sequence[str]) -> list[Node]: ...
+    def nodes_at_uris(self, uris: Sequence[str]) -> list[Node]: ...
     def nodes_named(self, text: str) -> list[Node]: ...
     def recent_nodes(self, *, limit: int) -> list[tuple[Node, str | None]]: ...
     def query_nodes(
@@ -1061,7 +1317,7 @@ class GraphReads(Protocol):
     def query_page(
         self,
         *,
-        type_: str | None = None,
+        type_: str | Sequence[str] | None = None,
         parent_uri: str | None = None,
         backlinks_of: str | None = None,
         outgoing_of: str | None = None,
@@ -1070,7 +1326,40 @@ class GraphReads(Protocol):
         limit: int,
         after: tuple[object, str] | None = None,
         transitive: bool = True,
+        edge_type: str | None = None,
+        within: Sequence[str] | None = None,
     ) -> tuple[list[tuple[Node, object]], int]: ...
+    def facet(
+        self,
+        facet: FacetOn,
+        *,
+        type_: str | Sequence[str] | None = None,
+        parent_uri: str | None = None,
+        backlinks_of: str | None = None,
+        outgoing_of: str | None = None,
+        predicates: Sequence[Predicate] = (),
+        transitive: bool = True,
+        edge_type: str | None = None,
+        within: Sequence[str] | None = None,
+        limit: int = 20,
+    ) -> list[tuple[str | None, int]]: ...
+    def field_values(self, uris: Sequence[str], props: Sequence[str], links: Sequence[str]) -> dict[str, dict[str, list[str]]]: ...
+    def match_uris(
+        self,
+        *,
+        type_: str | Sequence[str] | None = None,
+        parent_uri: str | None = None,
+        backlinks_of: str | None = None,
+        outgoing_of: str | None = None,
+        predicates: Sequence[Predicate] = (),
+        transitive: bool = True,
+        edge_type: str | None = None,
+    ) -> set[str]: ...
+    def link_ends(self, uri: str) -> list[LinkEnd]: ...
+    def child_counts(self, uris: Sequence[str]) -> dict[str, int]: ...
+    def nodes_prefixed(self, text: str, *, limit: int = ...) -> list[Node]: ...
+    def ancestors(self, uri: str) -> list[Node]: ...
+    def created_with(self, type_: str, fingerprint: str, *, since: datetime) -> list[str]: ...
     def contains(self, parent_uri: str, *, transitive: bool = True) -> list[Node]: ...
     def backlinks(self, target_uri: str) -> list[Edge]: ...
     def outgoing(self, source_uri: str) -> list[Edge]: ...
@@ -1108,11 +1397,14 @@ __all__ = [
     "CONTAINED_IN",
     "MENTION",
     "REFERENCES",
+    "ROOTS",
     "SCHEMA_VERSION",
     "Edge",
+    "FacetOn",
     "GraphReads",
     "GraphStore",
     "GraphWrites",
+    "LinkEnd",
     "Node",
     "Operator",
     "Origin",

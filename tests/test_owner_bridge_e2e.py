@@ -25,7 +25,6 @@ from fastmcp.client.transports import StreamableHttpTransport
 from a2kay.serve import build_agent_http_app, build_serve_server
 from a2kay.transport.endpoint import serve_mcp
 from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token
-from tests._helpers import structured
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -41,8 +40,8 @@ def _client(url: str, token: str | None) -> Client:
 
 async def _create(client: Any, id_: str, title: str) -> Any:
     return await client.call_tool(
-        "entity_create",
-        {"type": "project", "id": id_, "slug": f"p-{id_}", "frontmatter": {"title": title}},
+        "create",
+        {"type": "project", "id": id_, "title": title},
     )
 
 
@@ -66,11 +65,11 @@ def test_two_sessions_one_token_gated_server(tmp_path: Path) -> None:
                 assert not wb.is_error, wb.content
                 # Each reads the OTHER's write → one shared single-writer store, no lock conflict.
                 ra, rb = await asyncio.gather(
-                    ca.call_tool("entity_read", {"type": "project", "id": "602"}),
-                    cb.call_tool("entity_read", {"type": "project", "id": "601"}),
+                    ca.call_tool("read", {"ref": "project/602"}),
+                    cb.call_tool("read", {"ref": "project/601"}),
                 )
-                assert structured(ra)["id"] == "602"
-                assert structured(rb)["id"] == "601"
+                assert ra.data["ref"] == "project/602"
+                assert rb.data["ref"] == "project/601"
 
             # Each write is attributed to its own session — two distinct, non-null session ids.
             sessions = {e.session_id for e in c.audit.query(verb="entity.create")}

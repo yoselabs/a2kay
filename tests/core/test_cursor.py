@@ -54,7 +54,7 @@ def _setup(tmp_path: Path, n: int) -> tuple[EntityRouter, GraphRouter]:
     entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
     graph = GraphRouter(graph=v.graph, validation=validation, vault=v.layout.vault_root)
     for i in range(1, n + 1):
-        run(entity.create(type_="note", id_=f"n{i:02d}", slug=f"n{i:02d}", frontmatter={"title": f"N{i}"}))
+        run(entity.create(type_="note", id_=f"n{i:02d}", title=f"N{i}"))
     return entity, graph
 
 
@@ -71,7 +71,7 @@ def test_graph_query_pages_are_stable_across_an_interleaved_write(tmp_path: Path
     assert [i.id for i in first.items] == ["n01", "n02", "n03"]
 
     # A row that sorts BEFORE the open cursor — exactly what shifts an offset.
-    run(entity.create(type_="note", id_="n00", slug="n00", frontmatter={"title": "N0"}))
+    run(entity.create(type_="note", id_="n00", title="N0"))
 
     second = run(graph.query(type_="note", limit=3, cursor=first.next_cursor))
     assert [i.id for i in second.items] == ["n04", "n05", "n06"]

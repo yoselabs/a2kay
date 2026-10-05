@@ -44,8 +44,8 @@ _E2E_JOB = (
     '__a2kay_job__ = {"name": "profile-regen-e2e", "schedule": "1s", "triggers": ["profile.updated"], "timeout_seconds": 60}\n'
     "\n"
     "def run(ctx):\n"
-    '    kernel = ctx.read(type_="profile", id_="me")\n'
-    '    ctx.write_distilled(type_="profile", id_="me", body="DISTILLED OVERLAY :: " + (kernel.body or "")[:24])\n'
+    '    kernel = ctx.read(ref="profile/me")\n'
+    '    ctx.write_distilled(ref="profile/me", body="DISTILLED OVERLAY :: " + (kernel.body or "")[:24])\n'
     '    return {"distilled": True}\n'
 )
 
@@ -67,7 +67,7 @@ def test_profile_regen_fires_via_schedule_and_trigger_and_writes_the_overlay(tmp
 
     async def scenario() -> None:
         # The kernel must exist for the job to read and for `profile.updated` to fire.
-        await components.entity_router.create(type_="profile", id_="me", frontmatter={"title": "Robin"})
+        await components.entity_router.create(type_="profile", id_="me", title="Robin Vale")
 
         async with serve_spoke(components) as uds:
             spawner = JobSpawner(layout, components.leases)
@@ -85,13 +85,13 @@ def test_profile_regen_fires_via_schedule_and_trigger_and_writes_the_overlay(tmp
 
                 # discovery now reads the real overlay, not the kernel.
                 user = discovery.user_section(layout, components.ontology.schemas)
-                assert user.source == "me.distilled.md"
-                assert "DISTILLED OVERLAY" in (user.text or "")
+                assert user.status == "ok"
+                assert "DISTILLED OVERLAY" in (user.text or ""), "the user section reads the overlay's body, not the kernel's"
 
                 # --- trigger arm: a kernel update fires the same job -------------
                 minted.clear()
-                kernel = await components.entity_router.read(type_="profile", id_="me")
-                await components.entity_router.update(type_="profile", id_="me", version=kernel.version, frontmatter={"title": "Robin II"})
+                kernel = await components.entity_router.read(ref="profile/me")
+                await components.entity_router.update(ref="profile/me", version=kernel.meta.version, title="Robin Vale II")
                 await asyncio.sleep(0.1)  # let on_change discover + schedule
                 await scheduler.drain()
                 assert minted, "the trigger arm never fired the job on profile.updated"

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from a2kay.core.uri import EntityURI
 from a2kay.services.graph_store import Node
 from tests._helpers import run
 from tests._vault import init_and_build
@@ -16,20 +17,23 @@ from tests._vault import init_and_build
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from a2kay.app import Components
 
-def _setup(tmp_path: Path):
+
+def _setup(tmp_path: Path) -> tuple[Components, EntityURI]:
     c = init_and_build("prune", vault_root=tmp_path / "v", config_root=tmp_path / "c", pack="kernel")
-    target = run(c.entity_router.create(type_="research", slug="alpha", frontmatter={"title": "Alpha"}))
-    run(c.entity_router.create(type_="research", slug="beta", frontmatter={"title": "Beta"}, body="See [[research/alpha]].\n"))
-    return c, target
+    created = run(c.entity_router.create(type_="research", title="Alpha"))
+    run(c.entity_router.create(type_="research", title="Beta", body="See [[research/alpha]].\n"))
+    type_, id_ = created.ref.split("/")
+    return c, EntityURI(type=type_, id=id_)
 
 
 def test_reindex_drops_the_node_of_a_deleted_file_and_its_link_shows_broken(tmp_path: Path) -> None:
     c, target = _setup(tmp_path)
-    (c.layout.vault_root / target.path).unlink()
+    (c.layout.vault_root / c.entity_store.locate(target)).unlink()
     result = run(c.admin_router.reindex())
     assert result.nodes_after < result.nodes_before
-    assert c.graph.get_node(target.uri) is None
+    assert c.graph.get_node(str(target)) is None
     report = run(c.graph_router.doctor())
     assert [b.link_text for b in report.broken_refs] == ["research/alpha"]
 
@@ -45,7 +49,7 @@ def test_reindex_drops_items_a_kind_no_longer_declares(tmp_path: Path) -> None:
     # The v2 conversion removed `statements` from kinds whose files remain: nothing
     # re-derives those items, and the sweep ran only for kinds that still had the field.
     c, target = _setup(tmp_path)
-    stale = Node(uri="kay://entity/statement/0123abcd", type="statement", id="0123abcd", title="old", derived_from=target.uri)
+    stale = Node(uri="kay://entity/statement/0123abcd", type="statement", id="0123abcd", title="old", derived_from=str(target))
     c.graph.upsert_node(stale)
     run(c.admin_router.reindex())
     assert c.graph.get_node(stale.uri) is None

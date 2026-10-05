@@ -40,7 +40,7 @@ def _components(tmp_path: Path) -> Components:
     vault.mkdir()
     _git(vault, "init", "-q", "-b", "main")
     c = init_and_build("stamp", vault_root=vault, config_root=tmp_path / "config")
-    run(c.entity_router.create(type_="note", id_="orient", frontmatter={"title": "Orient"}))
+    run(c.entity_router.create(type_="note", id_="orient", title="Orient"))
     _git(vault, "add", "-A")
     _git(vault, "-c", "user.name=S", "-c", "user.email=s@example.com", "commit", "-qm", "bootstrap")
     return c

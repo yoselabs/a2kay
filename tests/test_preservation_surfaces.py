@@ -47,9 +47,9 @@ _FROZEN_CTX_SURFACE = {
     "create",
     "update",
     "delete",
-    "move",
+    "attachment",
     "write_distilled",
-    "write_context_overlay",
+    "search",
     "llm",
 }
 _FROZEN_GRAPH_FACADE = {"backlinks", "broken_refs", "walk", "pending"}

@@ -1,7 +1,8 @@
-"""`file_path` is schema-gated on same-host (attachment-ingestion §2, mcp-surface).
+"""`attach` is schema-gated on same-host (attachment-ingestion §2, mcp-surface).
 
 Bytes no longer cross the wire at all: the public inline `file: bytes` param is
-gone (§1), and the replacement `file_path` asks the server to read its **own**
+gone (§1), and the replacement — `attach.local_file`, one object since mcp-wire-v2
+replaced `file_path` + `attachment_*` — asks the server to read its **own**
 filesystem. That is only meaningful when the caller shares that filesystem, so
 off-host the param is withheld by **schema absence** — not present-and-rejected.
 A param the model cannot see is a param it cannot be talked into misusing.
@@ -27,20 +28,7 @@ from tests._vault import init_and_build
 if TYPE_CHECKING:
     from pathlib import Path
 
-_FROZEN_MCP_TOOLS = {
-    "entity_create",
-    "entity_update",
-    "entity_delete",
-    "entity_move",
-    "entity_read",
-    "search",
-    "graph_query",
-    "graph_validate_vault",
-    "meta_intro",
-    "meta_feedback",
-    "entity_download",
-    "entity_fetch_resource",
-}
+_FROZEN_MCP_TOOLS = {"intro", "find", "read", "create", "update", "delete", "attachment", "feedback"}
 
 
 def _schemas(tmp_path: Path, *, transport: str, host: str) -> tuple[dict[str, Any], set[str]]:
@@ -75,31 +63,32 @@ def test_same_host_predicate() -> None:
 # --- schema presence --------------------------------------------------------
 
 
-def test_stdio_exposes_file_path(tmp_path: Path) -> None:
+def test_stdio_exposes_attach(tmp_path: Path) -> None:
     schemas, _ = _schemas(tmp_path, transport="stdio", host="127.0.0.1")
-    assert "file_path" in _params(schemas["entity_create"])
-    assert "file_path" in _params(schemas["entity_update"])
+    assert "attach" in _params(schemas["create"])
+    assert "attach" in _params(schemas["update"])
 
 
-def test_loopback_http_exposes_file_path(tmp_path: Path) -> None:
+def test_loopback_http_exposes_attach(tmp_path: Path) -> None:
     """The owner daemon's own configuration — the one that must keep working."""
     schemas, _ = _schemas(tmp_path, transport="http", host="127.0.0.1")
-    assert "file_path" in _params(schemas["entity_create"])
-    assert "file_path" in _params(schemas["entity_update"])
+    assert "attach" in _params(schemas["create"])
+    assert "attach" in _params(schemas["update"])
 
 
-def test_routable_bind_hides_file_path(tmp_path: Path) -> None:
+def test_routable_bind_hides_attach(tmp_path: Path) -> None:
     schemas, _ = _schemas(tmp_path, transport="http", host="0.0.0.0")
-    assert "file_path" not in _params(schemas["entity_create"])
-    assert "file_path" not in _params(schemas["entity_update"])
+    assert "attach" not in _params(schemas["create"])
+    assert "attach" not in _params(schemas["update"])
     # Only that one param is withheld — the verbs are otherwise whole.
-    for verb in ("entity_create", "entity_update"):
-        assert "attachment_name" in _params(schemas[verb])
-        assert "type" in _params(schemas[verb])
+    assert {"type", "title", "fields"} <= _params(schemas["create"])
+    assert {"ref", "version", "fields"} <= _params(schemas["update"])
+    # And no schema still carries the local-file object in a definition.
+    assert "local_file" not in str(schemas["create"])
 
 
 def test_gating_changes_params_never_the_tool_set(tmp_path: Path) -> None:
-    """The frozen twelve is a tool-set invariant; this change touches parameters only."""
+    """The frozen eight is a tool-set invariant; this gate touches parameters only."""
     _, stdio_tools = _schemas(tmp_path / "a", transport="stdio", host="127.0.0.1")
     _, loopback_tools = _schemas(tmp_path / "b", transport="http", host="127.0.0.1")
     _, remote_tools = _schemas(tmp_path / "c", transport="http", host="0.0.0.0")

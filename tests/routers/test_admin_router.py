@@ -82,7 +82,7 @@ def test_instance_info(tmp_path: Path) -> None:
 
 def test_reindex_reports_counts(tmp_path: Path) -> None:
     admin, entity, _ = _setup(tmp_path)
-    run(entity.create(type_="project", id_="1", slug="p", frontmatter={"title": "P"}))
+    run(entity.create(type_="project", id_="1", title="P"))
     out = run(admin.reindex())
     assert out.nodes_after >= 1
 
@@ -136,7 +136,7 @@ def test_reconcile_emits_nothing_for_orphans(tmp_path: Path) -> None:
 
 def test_audit_log_readback(tmp_path: Path) -> None:
     admin, entity, _ = _setup(tmp_path)
-    run(entity.create(type_="project", id_="1", slug="p", frontmatter={"title": "P"}))
+    run(entity.create(type_="project", id_="1", title="P"))
     rows = run(admin.audit_log(verb="entity.create"))
     assert any(r["verb"] == "entity.create" and r["result"].startswith(("ok", "warn")) for r in rows)
 
@@ -154,7 +154,7 @@ def test_profile_get_set(tmp_path: Path) -> None:
 
 def test_export_vault_snapshots_files(tmp_path: Path) -> None:
     admin, entity, _ = _setup(tmp_path)
-    run(entity.create(type_="project", id_="1", slug="p", frontmatter={"title": "P"}))
+    run(entity.create(type_="project", id_="1", title="P"))
     out = run(admin.export_vault(dest=str(tmp_path / "snapshot")))
     assert out.files_copied >= 1
     assert (tmp_path / "snapshot" / "Projects" / "001-p" / "README.md").exists()

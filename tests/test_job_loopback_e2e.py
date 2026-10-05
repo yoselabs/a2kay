@@ -62,8 +62,8 @@ def test_loopback_job_writes_through_the_core_while_serve_holds_the_db(tmp_path:
             assert result.result["title"] == "Loopback Proof"
 
             # The parent — same single-writer store — sees the job's writes.
-            read = await components.entity_router.read(type_="project", id_="777")
-            assert read.frontmatter["extra"]["proven"] is True
+            read = await components.entity_router.read(ref="project/777")
+            assert read.fields["extra"]["proven"] is True
 
     asyncio.run(scenario())
 

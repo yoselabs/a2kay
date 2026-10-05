@@ -18,16 +18,15 @@ router supplies the ontology and graph it reads.
 from __future__ import annotations
 
 import contextlib
-import json
 from typing import TYPE_CHECKING, Any
 
 from llm_wobble import is_double_escaped
 
 from a2kay.core.entity import server_owned_frontmatter
-from a2kay.core.json_util import json_fallback
 from a2kay.core.schema import effective_fields, valid_parents
 from a2kay.core.typed_errors import CardinalityError, ChildTypeNotPermittedError, DoubleEscapedBodyError, VersionConflictError
 from a2kay.core.uri import ref as entity_ref
+from a2kay.services.entity_view import current_view
 from a2kay.services.link_resolution import read_view
 from a2kay.services.ontology_store import require_type
 
@@ -54,12 +53,8 @@ def reject_double_escaped(body: str | None) -> None:
 
 
 def frontmatter_out(entity: Entity, graph: GraphReads, schema: EntityType | None = None) -> dict[str, Any]:
-    """The wire's ``frontmatter``: the entity's fields, then the server-owned keys.
-
-    With ``schema``, the fields are the effective ones — each default the file leaves
-    out filled in — and link values read as ``{ref, title}`` from ``graph``, as
-    ``entity_read`` shows them.
-    """
+    """The profile kernel's fields as the operator's ``admin profile`` shows them: the
+    effective fields with links as ``{ref, title}``, then the server-owned keys."""
     fields, _defaulted = effective_fields(entity.fields, schema)
     return {**read_view(graph, str(entity.ref), schema, fields), **server_owned_frontmatter(entity)}
 
@@ -67,8 +62,7 @@ def frontmatter_out(entity: Entity, graph: GraphReads, schema: EntityType | None
 def conflict_current(entity: Entity, schema: EntityType | None, graph: GraphReads) -> dict[str, Any]:
     """The current entity as a ``version_conflict`` carries it — the read's shape, JSON-safe,
     so the caller can redo its edit from the refusal without another read."""
-    frontmatter = json.loads(json.dumps(frontmatter_out(entity, graph, schema), default=json_fallback))
-    return {"frontmatter": frontmatter, "body": entity.body, "version": entity.meta.version if entity.meta is not None else ""}
+    return current_view(entity, schema, graph)
 
 
 class EntityHelpers:
@@ -78,7 +72,7 @@ class EntityHelpers:
     def _conflict_carries_current(self) -> Generator[None]:
         """A ``version_conflict`` from the store leaves with ``details.current``: the
         entity as a read returns it, so the caller redoes its edit without another read.
-        One place for update, delete and move (optimistic-concurrency)."""
+        One place for update and delete (optimistic-concurrency)."""
         try:
             yield
         except VersionConflictError as exc:

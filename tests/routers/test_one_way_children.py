@@ -36,7 +36,7 @@ def test_a_timeline_written_as_a_field_is_refused(tmp_path: Path) -> None:
     entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
 
     with pytest.raises(ValidationFailedError, match="relation_as_field"):
-        run(entity.create(type_="project", slug="acme", frontmatter={"title": "Acme Rollout", "timeline": "[[timeline/x]]"}))
+        run(entity.create(type_="project", title="Acme Rollout", fields={"timeline": "[[timeline/x]]"}))
 
 
 def test_the_doctor_reports_one_on_disk_and_the_index_ignores_it(tmp_path: Path) -> None:

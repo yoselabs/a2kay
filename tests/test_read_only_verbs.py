@@ -14,6 +14,7 @@ from a2kay.routers import _base as verb
 from a2kay.routers._base import VERB_MARKER_ATTR
 from a2kay.services.audit_middleware import AuditEmitter, audited
 from a2kay.services.audit_store import AuditStore
+from a2kay.wire.models import Attach
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -44,13 +45,8 @@ def _populated(tmp_path: Path) -> Components:
     _git(vault, "-c", "user.name=S", "-c", "user.email=s@example.com", "commit", "-qm", "init")
     brief = tmp_path / "brief.txt"
     brief.write_text("Acme rollout brief\n", encoding="utf-8")
-    acme = {"title": "Acme Rollout"}
-    run(c.entity_router.create(type_="project", id_="7", slug="acme-rollout", frontmatter=acme, file_path=str(brief)))
-    run(
-        c.entity_router.create(
-            type_="person", id_="12", slug="robin-vale", frontmatter={"title": "Robin Vale"}, body="Works on [[project/7]].\n"
-        )
-    )
+    run(c.entity_router.create(type_="project", id_="7", title="Acme Rollout", attach=Attach(local_file=str(brief))))
+    run(c.entity_router.create(type_="person", id_="12", title="Robin Vale", body="Works on [[project/7]].\n"))
     run(c.admin_router.profile_set(body="# Me\n\nI build things.\n", frontmatter={"title": "Sam Okoro"}))
     return c
 
@@ -64,12 +60,12 @@ def _read_calls(c: Components) -> dict[str, Callable[[], Any]]:
         "admin.health": admin.health,
         "admin.history_status": admin.history_status,
         "admin.instance_info": admin.instance_info,
-        "admin.job_status": lambda: admin.job_status(name="intro-regen"),
+        "admin.job_status": lambda: admin.job_status(name="profile-regen"),
         "admin.list_jobs": admin.list_jobs,
+        "admin.locate": lambda: admin.locate(ref="project/7"),
         "admin.profile_get": admin.profile_get,
-        "entity.download": lambda: entity.download(type_="project", id_="7"),
-        "entity.fetch_resource": lambda: entity.fetch_resource(uri="kay://attachment/project/7/brief.txt"),
-        "entity.read": lambda: entity.read(type_="person", id_="12"),
+        "entity.attachment": lambda: entity.attachment(ref="project/7", name="brief.txt"),
+        "entity.read": lambda: entity.read(ref="person/12"),
         "graph.backlinks": lambda: graph.backlinks(type_="project", id_="7"),
         "graph.broken_refs": graph.broken_refs,
         "graph.contained_in": lambda: graph.contained_in(type_="project", id_="7"),

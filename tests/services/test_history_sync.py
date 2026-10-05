@@ -310,7 +310,7 @@ def test_work_from_another_machine_fast_forwards_and_is_indexed(tmp_path: Path) 
 def test_both_machines_wrote_different_entities_so_the_sync_merges_and_pushes(tmp_path: Path) -> None:
     c, remote, other = _vault_with_remote(tmp_path, "sync-merge")
     _publish(other, "Notes/fabrikam.md", _note("Fabrikam"))
-    run(c.entity_router.create(type_="note", slug="acme", frontmatter={"title": "Acme"}))
+    run(c.entity_router.create(type_="note", id_="acme", title="Acme"))
 
     result = run(_sync(c).sync())
 
@@ -326,7 +326,7 @@ def test_both_machines_wrote_different_entities_so_the_sync_merges_and_pushes(tm
 
 def test_a_hand_edit_waiting_for_the_watcher_is_committed_before_the_merge(tmp_path: Path) -> None:
     c, _, other = _vault_with_remote(tmp_path, "sync-pending-edit")
-    run(c.entity_router.create(type_="note", slug="sam", frontmatter={"title": "Sam Okoro"}))
+    run(c.entity_router.create(type_="note", id_="sam", title="Sam Okoro"))
     run(_sync(c).sync())
     _git(other, "pull", "-q")
     _publish(other, "Notes/fabrikam.md", _note("Fabrikam"))
@@ -365,15 +365,13 @@ def test_a_merge_that_would_overwrite_a_local_file_is_blocked_and_changes_nothin
 def _conflicted(tmp_path: Path, name: str) -> tuple[Components, Path, Path]:
     """A vault whose sync conflicted on Notes/robin.md: both sides changed its body."""
     c, remote, other = _vault_with_remote(tmp_path, name)
-    run(c.entity_router.create(type_="note", slug="robin", frontmatter={"title": "Robin Vale"}, body="Met at Acme.\n"))
+    run(c.entity_router.create(type_="note", id_="robin", title="Robin Vale", body="Met at Acme.\n"))
     run(_sync(c).sync())
     _git(other, "pull", "-q")
     note = "Notes/robin.md"
     text = (other / note).read_text(encoding="utf-8").replace("Met at Acme.", "Met at Acme, in Lisbon.")
     _publish(other, note, text)
-    run(
-        c.entity_router.update(type_="note", id_="robin", version=latest(c.entity_router, "note", "robin"), body="Met at Acme, in Porto.\n")
-    )
+    run(c.entity_router.update(ref="note/robin", version=latest(c.entity_router, "note/robin"), body="Met at Acme, in Porto.\n"))
     result = run(_sync(c).sync())
     assert result.state == "conflict"
     return c, remote, other
@@ -386,11 +384,11 @@ def test_a_conflict_locks_reads_and_writes_and_names_the_file(tmp_path: Path) ->
     assert read_status(c.layout.history_status_path).conflicted == ("Notes/robin.md",)
     assert "<<<<<<<" in (vault / "Notes" / "robin.md").read_text(encoding="utf-8")
     with pytest.raises(VaultLockedError) as read_refused:
-        run(c.entity_router.read(type_="note", id_="robin"))
+        run(c.entity_router.read(ref="note/robin"))
     assert "Notes/robin.md" in str(read_refused.value)
     assert "a2kay sync" in str(read_refused.value)
     with pytest.raises(VaultLockedError):
-        run(c.entity_router.create(type_="note", slug="fabrikam", frontmatter={"title": "Fabrikam"}))
+        run(c.entity_router.create(type_="note", id_="fabrikam", title="Fabrikam"))
     assert run(c.admin_router.health()).history.state == "conflict"
 
 
@@ -448,7 +446,7 @@ def test_sync_after_a_hand_fix_finishes_the_merge_and_unlocks(tmp_path: Path) ->
     assert MergeLock(vault).locked() is False
     assert len(_git(vault, "show", "-s", "--format=%P", "HEAD").split()) == 2
     assert _remote_head(remote) == _git(vault, "rev-parse", "HEAD").strip()
-    entity = run(c.entity_router.read(type_="note", id_="robin"))
+    entity = run(c.entity_router.read(ref="note/robin"))
     assert "Lisbon and Porto" in entity.body
     assert read_status(c.layout.history_status_path).conflicted == ()
 
@@ -457,4 +455,4 @@ def test_aborting_the_merge_with_git_releases_the_lock(tmp_path: Path) -> None:
     c, _, _ = _conflicted(tmp_path, "lock-abort")
     _git(c.layout.vault_root, "merge", "--abort")
 
-    run(c.entity_router.read(type_="note", id_="robin"))
+    run(c.entity_router.read(ref="note/robin"))

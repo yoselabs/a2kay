@@ -1,24 +1,47 @@
-"""LoopbackCtx: same job-facing surface as DirectCtx, backed by the spoke.
+"""LoopbackCtx: same job-facing surface as JobContext, backed by the spoke.
 
 A job's ``run(ctx)`` must behave identically whether ``ctx`` drives the routers
-in-process (DirectCtx) or funnels every call back over a2kit's internal spoke
+in-process (JobContext) or funnels every call back over a2kay's internal spoke
 (LoopbackCtx). These tests pin the contract with a fake spoke client (anything
 with ``invoke(name, **kwargs)``): each ``ctx`` method maps to the right canonical
-verb, and mapped results are re-hydrated into the same response models DirectCtx
-returns, so ``.frontmatter["title"]`` and attribute access both keep working.
+verb, and every result is re-hydrated into the same response model JobContext
+returns, so ``.fields["status"]`` and attribute access both keep working.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
+import pytest
+
 from a2kay.core.typed_errors import NoProviderError
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from pydantic import BaseModel
+
+    from a2kay.jobsdk.ctx import JobCtx
     from a2kay.services.llm import LLMAdapter
 
 from a2kay.jobsdk.ctx import JobContext, LoopbackCtx
-from a2kay.wire.models import CreateResult, EntityRead
+from a2kay.wire.models import (
+    AttachmentInfo,
+    AttachmentResult,
+    CreateResult,
+    DeleteResult,
+    EntityMeta,
+    EntityRead,
+    EntityRow,
+    FindPage,
+    LinkRead,
+    LinkRow,
+    RefTitle,
+    SearchHit,
+    SearchPage,
+    UnresolvedMention,
+    WriteResult,
+)
 
 
 class FakeSpoke:
@@ -28,51 +51,50 @@ class FakeSpoke:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self._responses = responses or {}
 
-    def invoke(self, name: str, **kwargs: Any) -> Any:
+    def invoke(self, name: str, /, **kwargs: Any) -> Any:
         self.calls.append((name, kwargs))
         return self._responses.get(name, {})
 
 
 def test_read_maps_to_entity_read_and_rehydrates_model() -> None:
     payload = {
-        "uri": "kay://entity/project/7",
+        "ref": "project/7",
         "type": "project",
         "id": "7",
-        "path": "Projects/7-x/README.md",
-        "frontmatter": {"title": "Seven", "status": "active"},
+        "title": "Seven",
+        "fields": {"status": "active"},
         "body": "hello",
-        "version": "v1",
-        "backlinks": [],
-        "outgoing": [],
+        "meta": {"version": "v1"},
+        "links": [],
     }
     spoke = FakeSpoke({"entity_read": payload})
     ctx = LoopbackCtx(spoke=spoke)
 
-    result = ctx.read(type_="project", id_="7")
+    result = ctx.read(ref="project/7")
 
-    # The spoke posts to a2kit's api (HTTP) surface, which binds each verb param by
-    # its Python name — the wire ``type``/``id`` aliases are honored only on MCP. So
-    # the job's Python ``type_``/``id_`` are forwarded by Python name to the spoke.
-    assert spoke.calls == [("entity_read", {"type_": "project", "id_": "7"})]
-    # Re-hydrated to the same model DirectCtx returns: attribute access works...
+    # The job's Python names are forwarded verbatim; the UDS SpokeClient maps any
+    # Python-quirked ones (``type_``/``id_``) onto the wire aliases.
+    assert spoke.calls == [("entity_read", {"ref": "project/7", "section": None})]
+    # Re-hydrated to the same model JobContext returns: attribute access works...
     assert isinstance(result, EntityRead)
     assert result.body == "hello"
-    # ...and frontmatter stays a dict (key access, not a namespace).
-    assert result.frontmatter["title"] == "Seven"
+    assert result.meta.version == "v1"
+    # ...and fields stays a dict (key access, not a namespace).
+    assert result.fields["status"] == "active"
 
 
 def test_create_maps_to_entity_create_and_rehydrates() -> None:
-    payload = {"uri": "kay://entity/project/9", "path": "Projects/9-n/README.md", "version": "v1", "emitted": []}
+    payload = {"ref": "project/9", "version": "v1", "emitted": []}
     spoke = FakeSpoke({"entity_create": payload})
     ctx = LoopbackCtx(spoke=spoke)
 
-    result = ctx.create(type_="project", id_="9", slug="n", frontmatter={"title": "Nine"})
+    result = ctx.create(type_="project", id_="9", title="Nine", fields={"status": "active"})
 
     name, kwargs = spoke.calls[0]
     assert name == "entity_create"
-    assert kwargs == {"type_": "project", "id_": "9", "slug": "n", "frontmatter": {"title": "Nine"}}
+    assert kwargs == {"type_": "project", "id_": "9", "title": "Nine", "fields": {"status": "active"}}
     assert isinstance(result, CreateResult)
-    assert result.uri.endswith("project/9")
+    assert result.ref == "project/9"
 
 
 def test_link_values_and_unresolved_mentions_rehydrate_to_the_direct_shape() -> None:
@@ -80,19 +102,19 @@ def test_link_values_and_unresolved_mentions_rehydrate_to_the_direct_shape() -> 
     are models, over the spoke as in-process (links-as-values D4/D7)."""
     links = [{"ref": "company/85", "title": "Acme"}, {"ref": None, "title": "Fabrikam"}]
     mention = {"text": "Acme", "candidates": [{"ref": "company/85", "title": "Acme"}, {"ref": "company/91", "title": "Acme"}]}
-    read = {"uri": "kay://entity/person/1", "type": "person", "id": "1", "path": "p", "frontmatter": {"employer": links}}
-    read |= {"body": "", "version": "v1", "backlinks": [], "outgoing": []}
+    read = {"ref": "person/1", "type": "person", "id": "1", "title": "Robin Vale", "fields": {"employer": links}}
+    read |= {"body": "", "meta": {"version": "v1"}, "links": []}
     spoke = FakeSpoke(
         {
             "entity_read": read,
-            "entity_update": {"uri": "kay://entity/person/1", "path": "p", "version": "v2", "unresolved_mentions": [mention]},
-            "entity_create": {"uri": "kay://entity/note/n", "path": "n", "version": "v1", "unresolved_mentions": [mention]},
+            "entity_update": {"ref": "person/1", "version": "v2", "unresolved_mentions": [mention]},
+            "entity_create": {"ref": "note/n", "version": "v1", "unresolved_mentions": [mention]},
         },
     )
     ctx = LoopbackCtx(spoke=spoke)
 
-    assert ctx.read(type_="person", id_="1").frontmatter["employer"] == links
-    for result in (ctx.update(type_="person", id_="1", frontmatter={}), ctx.create(type_="note", frontmatter={})):
+    assert ctx.read(ref="person/1").fields["employer"] == links
+    for result in (ctx.update(ref="person/1", version="v1", fields={}), ctx.create(type_="note", title="N", fields={})):
         (found,) = result.unresolved_mentions
         assert found.text == "Acme"
         assert [c.ref for c in found.candidates] == ["company/85", "company/91"]
@@ -101,30 +123,38 @@ def test_link_values_and_unresolved_mentions_rehydrate_to_the_direct_shape() -> 
 def test_write_verbs_route_to_canonical_names() -> None:
     spoke = FakeSpoke(
         {
-            "entity_update": {"uri": "kay://entity/project/1", "path": "p", "version": "v1"},
-            "entity_delete": {"deleted": "kay://entity/project/1"},
-            "entity_move": {"uri": "kay://entity/project/2", "old_path": "a", "new_path": "b"},
+            "entity_update": {"ref": "project/1", "version": "v1"},
+            "entity_delete": {"ref": "project/1"},
         },
     )
     ctx = LoopbackCtx(spoke=spoke)
 
-    ctx.update(type_="project", id_="1", frontmatter={"x": 1})
-    ctx.delete(type_="project", id_="1")
-    ctx.move(type_="project", id_="1", new_parent="2")
+    ctx.update(ref="project/1", version="v0", fields={"x": 1})
+    ctx.update(ref="project/1", version="v1", parent="area/2")  # a reparent is an update; no `move` verb
+    ctx.delete(ref="project/1")
 
     routed = [name for name, _ in spoke.calls]
-    assert routed == ["entity_update", "entity_delete", "entity_move"]
+    assert routed == ["entity_update", "entity_update", "entity_delete"]
+
+
+def test_attachment_routes_to_entity_attachment_bounded_by_the_store() -> None:
+    """A job is not the wire: its attachment read is bounded by the store cap (design D11)."""
+    spoke = FakeSpoke({"entity_attachment": {"ref": "project/1", "name": "a.pdf"}})
+
+    LoopbackCtx(spoke=spoke).attachment(ref="project/1", name="a.pdf")
+
+    assert spoke.calls == [("entity_attachment", {"ref": "project/1", "name": "a.pdf", "bound": "store"})]
 
 
 def test_write_distilled_routes_to_canonical_verb() -> None:
-    spoke = FakeSpoke({"entity_write_distilled": {"uri": "kay://entity/profile/me", "path": "Profile/me.distilled.md", "version": "v1"}})
+    spoke = FakeSpoke({"entity_write_distilled": {"ref": "profile/me", "version": "v1"}})
     ctx = LoopbackCtx(spoke=spoke)
 
-    ctx.write_distilled(type_="profile", id_="me", body="distilled")
+    ctx.write_distilled(ref="profile/me", body="distilled")
 
     name, kwargs = spoke.calls[0]
     assert name == "entity_write_distilled"
-    assert kwargs == {"type_": "profile", "id_": "me", "body": "distilled"}
+    assert kwargs == {"ref": "profile/me", "body": "distilled"}
 
 
 def test_jobcontext_write_distilled_delegates_to_entity_router() -> None:
@@ -132,44 +162,16 @@ def test_jobcontext_write_distilled_delegates_to_entity_router() -> None:
         def __init__(self) -> None:
             self.calls: list[dict[str, Any]] = []
 
-        async def write_distilled(self, **kwargs: Any) -> dict[str, Any]:
+        async def write_distilled(self, **kwargs: Any) -> WriteResult:
             self.calls.append(kwargs)
-            return {"path": "Profile/me.distilled.md"}
+            return WriteResult(ref="profile/me", version="v1")
 
     entity = FakeEntity()
     ctx = JobContext(entity_router=entity, graph_router=object(), meta_router=object())  # type: ignore[arg-type]
 
-    ctx.write_distilled(type_="profile", id_="me", body="distilled")
+    ctx.write_distilled(ref="profile/me", body="distilled")
 
-    assert entity.calls == [{"type_": "profile", "id_": "me", "body": "distilled"}]
-
-
-def test_write_context_overlay_routes_to_canonical_verb() -> None:
-    spoke = FakeSpoke({"meta_write_context_overlay": {"path": ".a2kay/context.distilled.md", "version": "v1"}})
-    ctx = LoopbackCtx(spoke=spoke)
-
-    ctx.write_context_overlay(body="active context")
-
-    name, kwargs = spoke.calls[0]
-    assert name == "meta_write_context_overlay"
-    assert kwargs == {"body": "active context"}
-
-
-def test_jobcontext_write_context_overlay_delegates_to_meta_router() -> None:
-    class FakeMeta:
-        def __init__(self) -> None:
-            self.calls: list[dict[str, Any]] = []
-
-        async def write_context_overlay(self, **kwargs: Any) -> dict[str, Any]:
-            self.calls.append(kwargs)
-            return {"path": ".a2kay/context.distilled.md"}
-
-    meta = FakeMeta()
-    ctx = JobContext(entity_router=object(), graph_router=object(), meta_router=meta)  # type: ignore[arg-type]
-
-    ctx.write_context_overlay(body="active context")
-
-    assert meta.calls == [{"body": "active context"}]
+    assert entity.calls == [{"ref": "profile/me", "body": "distilled"}]
 
 
 def test_graph_facade_routes_to_graph_verbs() -> None:
@@ -211,19 +213,19 @@ def test_list_rehydrates_a_page_so_dot_items_is_the_list() -> None:
 
     The Page-returning verb was once missing from the rehydration map, so the spoke
     handed back the raw decoded dict and `.items` resolved to `dict.items` — the bound
-    method, which is not iterable. Both bundled jobs that sample recent entities
-    (`bootstrap/jobs/intro_regen.py`, `profile_regen.py`) read `.items`, and both are
-    schedule-driven, so the spoke is the only path they run in.
+    method, which is not iterable. `profile_regen` reads `.items` and is
+    schedule-driven, so the spoke is the only path it runs in.
 
     `ctx.list` reaches `graph_query` now: the `entity.list` verb it used to call was a
     narrower spelling of the same index query (a2kay-641.5).
     """
     payload = {
         "items": [
-            {"uri": "kay://entity/note/a", "type": "note", "id": "a", "title": "Alpha", "path": "Notes/a.md"},
-            {"uri": "kay://entity/note/b", "type": "note", "id": "b", "title": "Beta", "path": "Notes/b.md"},
+            {"ref": "note/a", "type": "note", "id": "a", "title": "Alpha"},
+            {"ref": "note/b", "type": "note", "id": "b", "title": "Beta"},
         ],
         "next_cursor": None,
+        "total": 2,
     }
     spoke = FakeSpoke({"graph_query": payload})
     ctx = LoopbackCtx(spoke=spoke)
@@ -231,5 +233,109 @@ def test_list_rehydrates_a_page_so_dot_items_is_the_list() -> None:
     page = ctx.list(type_="note", limit=15)
 
     assert spoke.calls == [("graph_query", {"type_": "note", "limit": 15, "cursor": None})]
-    assert [getattr(row, "title", None) for row in page.items] == ["Alpha", "Beta"]
+    assert isinstance(page, FindPage)
+    assert [row.title for row in page.items] == ["Alpha", "Beta"]
     assert page.next_cursor is None
+
+
+# --- both backends return the same models (mcp-wire-v2 task 4.1) -----------------
+
+_READ = EntityRead(
+    ref="claim/c1",
+    type="claim",
+    id="c1",
+    title="Acme ships in Q3",
+    ancestors=[RefTitle(ref="project/7", title="Zephyr")],
+    fields={"status": "open", "owner": {"ref": "person/robin-vale", "title": "Robin Vale"}},
+    body="Body.\n",
+    meta=EntityMeta(
+        created="2026-01-02T03:04:05Z",
+        version="v3",
+        attachments=[AttachmentInfo(name="a.bin", media_type="application/octet-stream", size=4, role="source")],
+    ),
+    links=[LinkRow(ref="document/d1", title="Contoso deck", edge="supports", dir="in")],
+)
+_PAGE = FindPage(items=[EntityRow(ref="note/a", type="note", id="a", title="Alpha")], next_cursor="c2", total=3)
+_MENTION = UnresolvedMention(text="Acme", candidates=[LinkRead(ref="company/85", title="Acme")])
+_CREATE = CreateResult(ref="note/n", version="v1", warnings=["w"], unresolved_mentions=[_MENTION], emitted=["task/t1"])
+_WRITE = WriteResult(ref="note/n", version="v2", changed=False)
+_DELETE = DeleteResult(ref="note/n", dangling_referrers=["task/t1"])
+# Not valid UTF-8 and not ASCII: the bytes only survive the spoke if they travel as base64.
+_ATTACHMENT = AttachmentResult(ref="claim/c1", name="a.bin", media_type="application/octet-stream", size=4, bytes=b"\x00\xff\xfe\x80")
+_DISTILLED = WriteResult(ref="profile/me", version="v4")
+_SEARCH = SearchPage(
+    items=[SearchHit(ref="note/a", type="note", title="Alpha", snippet="…alpha…", score=0.5, match="text", hits=2)], total=1
+)
+
+
+class _FakeRouter:
+    """Every router a JobContext wraps, answering each verb with its canned model."""
+
+    async def read(self, **_: Any) -> EntityRead:
+        return _READ
+
+    async def create(self, **_: Any) -> CreateResult:
+        return _CREATE
+
+    async def update(self, **_: Any) -> WriteResult:
+        return _WRITE
+
+    async def delete(self, **_: Any) -> DeleteResult:
+        return _DELETE
+
+    async def attachment(self, **_: Any) -> AttachmentResult:
+        return _ATTACHMENT
+
+    async def write_distilled(self, **_: Any) -> WriteResult:
+        return _DISTILLED
+
+    async def query(self, **_: Any) -> FindPage:
+        return _PAGE
+
+    async def search(self, **_: Any) -> SearchPage:
+        return _SEARCH
+
+
+_CASES: list[tuple[str, str, BaseModel, Callable[[JobCtx], Any]]] = [
+    ("read", "entity_read", _READ, lambda ctx: ctx.read(ref="claim/c1")),
+    ("list", "graph_query", _PAGE, lambda ctx: ctx.list(type_="note")),
+    ("graph.query", "graph_query", _PAGE, lambda ctx: ctx.graph.query(type_="note", where={"status": "open"})),
+    ("create", "entity_create", _CREATE, lambda ctx: ctx.create(type_="note", title="N")),
+    ("update", "entity_update", _WRITE, lambda ctx: ctx.update(ref="note/n", version="v1", fields={"x": 1})),
+    ("delete", "entity_delete", _DELETE, lambda ctx: ctx.delete(ref="note/n")),
+    ("attachment", "entity_attachment", _ATTACHMENT, lambda ctx: ctx.attachment(ref="claim/c1", name="a.bin")),
+    ("write_distilled", "entity_write_distilled", _DISTILLED, lambda ctx: ctx.write_distilled(ref="profile/me", body="d")),
+    ("search", "search_search", _SEARCH, lambda ctx: ctx.search("alpha")),
+]
+
+
+@pytest.mark.parametrize(("verb", "spoke_name", "model", "call"), _CASES, ids=[c[0] for c in _CASES])
+def test_both_backends_return_the_same_model(verb: str, spoke_name: str, model: BaseModel, call: Callable[[JobCtx], Any]) -> None:
+    """Every ctx verb returns the same model type, equal field for field, in-process and over the spoke.
+
+    The spoke payload is the model's JSON form — what the spoke's wire carries — so this
+    is the round trip a loopback job sees (AGENTS.md §2: two backends behind one surface
+    return the same types).
+    """
+    router = _FakeRouter()
+    direct = JobContext(entity_router=router, graph_router=router, meta_router=object(), search_router=router)  # type: ignore[arg-type]
+    spoke = FakeSpoke({spoke_name: model.model_dump(mode="json")})
+    loopback = LoopbackCtx(spoke=spoke)
+
+    in_process = call(direct)
+    over_spoke = call(loopback)
+
+    assert [name for name, _ in spoke.calls] == [spoke_name], verb
+    assert type(in_process) is type(model)
+    assert type(over_spoke) is type(in_process)
+    assert over_spoke == in_process
+
+
+def test_attachment_bytes_round_trip_the_spoke_as_bytes() -> None:
+    """An attachment's bytes reach a loopback job as ``bytes``, not their base64 text."""
+    spoke = FakeSpoke({"entity_attachment": _ATTACHMENT.model_dump(mode="json")})
+
+    result = LoopbackCtx(spoke=spoke).attachment(ref="claim/c1", name="a.bin")
+
+    assert isinstance(result.bytes, bytes)
+    assert result.bytes == b"\x00\xff\xfe\x80"

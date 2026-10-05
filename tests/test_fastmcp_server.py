@@ -5,7 +5,7 @@
 methods (which already close over their constructor-injected stores) as tools.
 These tests pin the same agent-facing behavior the App path guarantees:
 
-  * the MCP surface is exactly the frozen twelve (mirrors
+  * the MCP surface is exactly the frozen eight (mirrors
     `test_mcp_surface_invariant` on the App path);
   * a real verb round-trips end-to-end through an in-memory `fastmcp.Client`
     (create → read), calling the same router method the App path calls;
@@ -18,7 +18,8 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-from typing import TYPE_CHECKING, Any
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any, cast
 
 from fastmcp import Client, FastMCP
 
@@ -28,22 +29,11 @@ from tests._vault import init_and_build
 if TYPE_CHECKING:
     from pathlib import Path
 
-# The frozen agent-facing surface (design "Surface invariant"), identical to the
-# set `test_mcp_surface_invariant` freezes on the App path.
-_FROZEN_MCP_TOOLS = {
-    "entity_create",
-    "entity_update",
-    "entity_delete",
-    "entity_move",
-    "entity_read",
-    "search",
-    "graph_query",
-    "graph_validate_vault",
-    "meta_intro",
-    "meta_feedback",
-    "entity_download",
-    "entity_fetch_resource",
-}
+    from a2kay.app import Components
+
+# The frozen agent-facing surface (mcp-surface), identical to the set
+# `test_mcp_surface_invariant` freezes.
+_FROZEN_MCP_TOOLS = {"intro", "find", "read", "create", "update", "delete", "attachment", "feedback"}
 
 
 def _server(tmp_path: Path) -> FastMCP:
@@ -56,7 +46,7 @@ def test_returns_plain_fastmcp(tmp_path: Path) -> None:
     assert isinstance(server, FastMCP)
 
 
-def test_mcp_surface_is_exactly_the_frozen_twelve(tmp_path: Path) -> None:
+def test_mcp_surface_is_exactly_the_frozen_eight(tmp_path: Path) -> None:
     server = _server(tmp_path)
 
     async def _names() -> set[str]:
@@ -80,8 +70,9 @@ def _descriptions(tmp_path: Path) -> dict[str, str]:
 def test_tool_descriptions_name_only_tools_an_agent_can_call(tmp_path: Path) -> None:
     """A description pointing at ``graph.backlinks`` sends an agent after a tool it does not have.
 
-    MCP names are ``{router}_{leaf}``; the dotted spelling is the audit/CLI name, and
-    several dotted verbs (``ontology.describe``) are not on MCP at all.
+    MCP names are the leaf (``read``) or a declared MCP name (``find``); the dotted spelling
+    is the audit/CLI name, and several dotted verbs (``ontology.describe``) are not on MCP at
+    all. The full names-resolve scan is ``tests/contracts/test_mcp_names_resolve.py``.
     """
     dotted = re.compile(r"\b(?:admin|entity|graph|meta|ontology|search)\.[a-z_]+\b")
     found = {name: dotted.findall(text) for name, text in _descriptions(tmp_path).items()}
@@ -93,23 +84,23 @@ def test_every_tool_has_a_description(tmp_path: Path) -> None:
     assert sorted(name for name, text in _descriptions(tmp_path).items() if not text.strip()) == []
 
 
-# Every canonical verb a loopback job's ``ctx`` reaches over the spoke — the
-# internal ``api`` surface must expose all of them (sunset Phase 5).
+# Every spoke verb a loopback job's ``ctx`` reaches — the internal ``api`` surface must
+# expose all of them, under their `<router>_<leaf>` spoke names.
 _LOOPBACK_VERBS = {
     "entity_read",
     "entity_create",
     "entity_update",
     "entity_delete",
-    "entity_move",
+    "entity_attachment",
     "entity_write_distilled",
-    "meta_write_context_overlay",
     "graph_backlinks",
     "graph_broken_refs",
     "graph_walk",
     "graph_pending",
     "graph_edges",
-    # `ctx.list` and `ctx.graph.query` are the same verb now (a2kay-641.5).
+    # `ctx.list` and `ctx.graph.query` are the same verb (a2kay-641.5).
     "graph_query",
+    "search_search",
 }
 
 
@@ -126,7 +117,7 @@ def test_internal_server_exposes_the_full_loopback_surface(tmp_path: Path) -> No
     assert not missing, f"internal spoke surface missing loopback verbs: {missing}"
 
 
-def test_internal_surface_is_wider_than_the_mcp_twelve(tmp_path: Path) -> None:
+def test_internal_surface_is_wider_than_the_mcp_eight(tmp_path: Path) -> None:
     c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
 
     async def _names(server: FastMCP) -> set[str]:
@@ -135,7 +126,7 @@ def test_internal_surface_is_wider_than_the_mcp_twelve(tmp_path: Path) -> None:
 
     internal = asyncio.run(_names(build_internal_server(c)))
     # `entity_write_distilled` is api-only (surfaces=_SPOKE) — on the spoke, off
-    # the agent-facing twelve. Its presence here proves the surface widened.
+    # the agent-facing eight. Its presence here proves the surface widened.
     assert "entity_write_distilled" in internal
     assert "entity_write_distilled" not in _FROZEN_MCP_TOOLS
 
@@ -145,11 +136,8 @@ def test_create_then_read_roundtrips_through_the_client(tmp_path: Path) -> None:
 
     async def _roundtrip() -> object:
         async with Client(server) as client:
-            await client.call_tool(
-                "entity_create",
-                {"type": "project", "id": "p1", "slug": "p1", "frontmatter": {"title": "First"}},
-            )
-            return await client.call_tool("entity_read", {"type": "project", "id": "p1"})
+            await client.call_tool("create", {"type": "project", "id": "p1", "title": "First"})
+            return await client.call_tool("read", {"ref": "project/p1"})
 
     res: Any = asyncio.run(_roundtrip())
     # The read result carries the created entity — assert its title survives the
@@ -175,7 +163,7 @@ def test_typed_error_renders_the_frozen_envelope(tmp_path: Path) -> None:
 
     async def _err() -> Any:
         async with Client(server) as client:
-            return await client.call_tool("entity_read", {"type": "project", "id": "does-not-exist"}, raise_on_error=False)
+            return await client.call_tool("read", {"ref": "project/does-not-exist"}, raise_on_error=False)
 
     res: Any = asyncio.run(_err())
     assert res.is_error is True
@@ -185,3 +173,40 @@ def test_typed_error_renders_the_frozen_envelope(tmp_path: Path) -> None:
     assert envelope["details"] == {"ref": "project/does-not-exist"}
     # The message reaches the LLM channel, the same string the envelope carries.
     assert res.content[0].text == envelope["message"]
+
+
+def test_two_verbs_with_one_mcp_name_refuse_to_compose(tmp_path: Path) -> None:
+    """mcp-surface: a name collision fails server construction, never shadows a tool."""
+    import pytest  # noqa: PLC0415 — only this test raises
+
+    from a2kay.routers import _base as verb  # noqa: PLC0415
+
+    c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+
+    class _Twin(verb.Router):
+        slug = "twin"
+
+        @verb.write()
+        async def update(self) -> None:
+            """A second `update`."""
+
+        tools = (update,)
+
+    twinned = SimpleNamespace(routers=[*c.routers, _Twin()], graph=c.graph)
+    with pytest.raises(ValueError, match="'update'"):
+        fastmcp_server_from_components(cast("Components", twinned))
+
+
+def test_read_without_an_output_schema_still_returns_structured_content(tmp_path: Path) -> None:
+    """mcp-surface: no tool publishes an `outputSchema`, and a result still carries structure."""
+    server = _server(tmp_path)
+
+    async def _run() -> Any:
+        async with Client(server) as client:
+            tools = {t.name: t for t in await client.list_tools()}
+            created = await client.call_tool("create", {"type": "project", "title": "Acme Rollout"})
+            return tools["read"], await client.call_tool("read", {"ref": created.data["ref"]})
+
+    tool, res = asyncio.run(_run())
+    assert tool.outputSchema is None
+    assert res.structured_content["title"] == "Acme Rollout"

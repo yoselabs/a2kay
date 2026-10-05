@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 import inspect
+import re
 from typing import TYPE_CHECKING
 
+import pytest
+
+from a2kay.core.schema import FieldSpec
+from a2kay.core.typed_errors import InvalidArgumentError, UnknownTypeError
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.meta import MetaRouter
@@ -12,6 +17,7 @@ from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
 from a2kay.services.validation import ValidationService
 from a2kay.verb_derivation import derive_descriptors
+from a2kay.wire.models import IntroResult
 from tests._helpers import run
 from tests._vault import init_and_build
 from tests.conftest import build_vault
@@ -38,17 +44,15 @@ def _setup(tmp_path: Path) -> tuple[MetaRouter, EntityRouter, VaultLayout, Ontol
 
 
 def test_default_intro_returns_all_sections(tmp_path: Path) -> None:
-    meta, *_ = _setup(tmp_path)
+    meta, _e, layout, *_ = _setup(tmp_path)
+    layout.constitution_path.write_text("## global\n\nrule\n", encoding="utf-8")
     out = run(meta.intro())
-    assert out.copilot is not None
-    assert out.memory is not None
-    assert out.skills is not None
-    assert out.ontology is not None
-    assert out.stats is not None
-    # `where_to_look` deliberately left the DEFAULT manifest (lean-l0-ontology D2) —
-    # each type's location now rides on its `ontology` line. It is still assembled on
-    # request or at L1, which tests/test_lean_l0_ontology.py pins.
-    assert out.where_to_look is None
+    for name in ("copilot", "user", "map", "skills", "ontology", "stats", "constitution"):
+        assert getattr(out, name) is not None, name
+    wire = out.model_dump(mode="json")
+    for gone in ("where_to_look", "memory", "inbox", "verification"):
+        assert gone not in IntroResult.model_fields
+        assert gone not in wire
 
 
 def test_section_filter_narrows_manifest(tmp_path: Path) -> None:
@@ -57,8 +61,19 @@ def test_section_filter_narrows_manifest(tmp_path: Path) -> None:
     assert out.ontology is not None
     assert out.stats is not None
     assert out.copilot is None
-    assert out.memory is None
+    assert out.map is None
+    assert out.user is None
     assert out.skills is None
+
+
+@pytest.mark.parametrize("name", ["types", "memory", "where_to_look"])
+def test_an_unknown_section_is_refused(tmp_path: Path, name: str) -> None:
+    """discovery-handshake: a name that is no section fails, never is ignored."""
+    meta, *_ = _setup(tmp_path)
+    with pytest.raises(InvalidArgumentError) as err:
+        run(meta.intro(sections=[name]))
+    assert err.value.details["argument"] == "sections"
+    assert {"ontology", "map"} <= set(err.value.details["allowed"])
 
 
 def test_ontology_section_lists_each_kind_once(tmp_path: Path) -> None:
@@ -98,24 +113,27 @@ def test_ontology_section_surfaces_shape(tmp_path: Path) -> None:
     assert decision.shape == "leaf"
 
 
-def test_stats_sum_to_node_total_and_broken_refs(tmp_path: Path) -> None:
+def test_stats_reflect_the_live_graph(tmp_path: Path) -> None:
     meta, entity, _l, _o, graph = _setup(tmp_path)
-    run(entity.create(type_="project", id_="1", slug="p", frontmatter={"title": "P"}))
+    run(entity.create(type_="project", id_="1", title="P"))
     out = run(meta.intro(sections=["stats"]))
     assert out.stats is not None
-    assert out.stats.nodes_total == len(graph.all_nodes())
-    assert sum(kc.count for kc in out.stats.per_type) == out.stats.nodes_total
+    assert out.stats.nodes_total == len(graph.all_nodes()) == 1
     assert out.stats.broken_refs == len(graph.broken_refs())
+    assert "per_type" not in out.stats.model_dump()
 
 
-def test_l0_caps_memory_and_signals_more(tmp_path: Path) -> None:
+def test_l0_caps_the_map_and_l1_says_more(tmp_path: Path) -> None:
     meta, entity, *_ = _setup(tmp_path)
-    for i in range(4):
-        run(entity.create(type_="project", id_=str(i + 1), slug=f"p{i}", frontmatter={"title": f"P{i}"}))
-    out = run(meta.intro(sections=["memory"], max_entities_per_section=2))
-    assert out.memory is not None
-    assert out.memory.recent_shown == 2
-    assert out.memory.recent_total > out.memory.recent_shown
+    for i in range(6):
+        run(entity.create(type_="project", id_=str(i + 1), title=f"P{i}"))
+    l0 = run(meta.intro(sections=["map"]))
+    l1 = run(meta.intro(sections=["map"], detail=True))
+    assert l0.map is not None and l1.map is not None
+    [project] = [k for k in l0.map.kinds if k.kind == "project"]
+    assert project.count == 6
+    assert len(project.recent) == 2
+    assert len(next(k for k in l1.map.kinds if k.kind == "project").recent) == 5
 
 
 def test_detail_expands_prose(tmp_path: Path) -> None:
@@ -178,7 +196,7 @@ def test_l0_serialized_size_is_bounded(tmp_path: Path) -> None:
     """L0 default manifest stays compact (≈400-token target → char ceiling)."""
     meta, entity, *_ = _setup(tmp_path)
     for i in range(20):
-        run(entity.create(type_="project", id_=str(i + 1), slug=f"p{i}", frontmatter={"title": f"Project number {i}"}))
+        run(entity.create(type_="project", id_=str(i + 1), title=f"Project number {i}"))
     out = run(meta.intro())
     size = len(out.model_dump_json())
     # Ceiling already sat at 4517 on main before signal/purchase_list (pre-existing
@@ -198,7 +216,7 @@ def test_l0_stays_bounded_with_open_asks(tmp_path: Path) -> None:
     """The `asks` section must fit inside the ceiling: at L0 it is a count."""
     meta, entity, _layout, _ontology, _graph = _setup(tmp_path)
     for i in range(20):
-        run(entity.create(type_="ask", slug=f"q{i}", frontmatter={"title": f"Does document {i} back the claim?", "asked_by": "test"}))
+        run(entity.create(type_="ask", title=f"Does document {i} back the claim?", fields={"asked_by": "test"}))
 
     out = run(meta.intro())
     assert out.asks is not None
@@ -207,9 +225,15 @@ def test_l0_stays_bounded_with_open_asks(tmp_path: Path) -> None:
 
 
 def test_intro_description_is_self_orienting(tmp_path: Path) -> None:
+    """discovery-handshake: the description says to call it first, names what it returns,
+    and never talks about storage."""
     doc = inspect.getdoc(MetaRouter.intro) or ""
-    assert "first" in doc.lower()
-    assert "ontology" in doc.lower()
+    lowered = doc.lower()
+    assert "first" in lowered
+    for named in ("owner", "kinds", "live", "new", "routes", "intro(kind="):
+        assert named in lowered, named
+    for word in ("path", "file", "folder", "frontmatter"):
+        assert not re.search(rf"\b{word}s?\b", lowered), word
 
 
 def test_intro_discoverable_without_server_instructions(tmp_path: Path) -> None:
@@ -219,3 +243,110 @@ def test_intro_discoverable_without_server_instructions(tmp_path: Path) -> None:
     # Verbs carry their slug-qualified canonical name.
     assert "meta_intro" in meta_tools
     assert "mcp" in meta_tools["meta_intro"].expose  # on the flat catalog, not CLI-only
+    assert meta_tools["meta_intro"].mcp_name == "intro"
+
+
+# --- map (discovery-handshake: intro maps the vault from the graph) ---------------------
+
+_MIGRATED = "2026-08-15T12:00:00Z"
+
+
+def test_the_map_counts_and_orders_by_domain_time(tmp_path: Path) -> None:
+    """Three captures, all `created` by one migration: `recent` follows `arrived_at`."""
+    meta, entity, *_ = _setup(tmp_path)
+    refs = {}
+    for arrived in ("2026-07-20", "2026-06-01", "2026-07-03"):
+        made = run(
+            entity.create(type_="capture", title=f"Arrived {arrived}", fields={"arrived_at": f"{arrived}T09:00:00Z"}, created=_MIGRATED)
+        )
+        refs[arrived] = made.ref
+    run(entity.create(type_="project", title="Contoso audit"))
+    out = run(meta.intro())
+    assert out.map is not None
+    kinds = [k.kind for k in out.map.kinds]
+    assert kinds.index("capture") < kinds.index("project")
+    [capture] = [k for k in out.map.kinds if k.kind == "capture"]
+    assert capture.count == 3
+    assert [r.ref for r in capture.recent] == [refs["2026-07-20"], refs["2026-07-03"]]
+
+
+def test_live_counts_the_live_class(tmp_path: Path) -> None:
+    meta, entity, _l, ontology, _g = _setup(tmp_path)
+    project = ontology.get("project")
+    status = FieldSpec(
+        name="status",
+        enum=("scoping", "active", "blocked", "closed", "done"),
+        classes={"live": ("active", "blocked"), "done": ("closed",)},
+        default="scoping",
+    )
+    ontology.upsert(project.model_copy(update={"fields": tuple(status if f.name == "status" else f for f in project.fields)}))
+    for state in ("active", "blocked", "closed"):
+        run(entity.create(type_="project", title=f"Fabrikam {state}", fields={"status": state}))
+    out = run(meta.intro(sections=["map"]))
+    assert out.map is not None
+    [row] = [k for k in out.map.kinds if k.kind == "project"]
+    assert row.live == 2
+
+
+def test_live_is_absent_when_the_kind_declares_no_live_class(tmp_path: Path) -> None:
+    meta, entity, *_ = _setup(tmp_path)
+    run(entity.create(type_="company", title="Acme"))
+    out = run(meta.intro(sections=["map"]))
+    assert out.map is not None
+    [row] = [k for k in out.map.kinds if k.kind == "company"]
+    assert row.live is None
+    assert "live" not in row.model_dump(mode="json")
+
+
+def test_a_route_is_rendered_only_where_it_applies(tmp_path: Path) -> None:
+    meta, entity, _l, ontology, _g = _setup(tmp_path)
+    ontology.delete("journal")
+    run(entity.create(type_="capture", title="A dictated idea"))
+    out = run(meta.intro(sections=["map"]))
+    assert out.map is not None
+    calls = [r.call for r in out.map.routes]
+    assert any(c.startswith('find(type="capture"') for c in calls), calls
+    assert not any("journal" in r.call or "journal" in r.ask for r in out.map.routes)
+
+
+# --- intro(kind=…) ---------------------------------------------------------------------
+
+
+def test_intro_kind_returns_one_kinds_structure(tmp_path: Path) -> None:
+    meta, *_ = _setup(tmp_path)
+    out = run(meta.intro(kind="capture"))
+    assert out.kind is not None
+    kind = out.kind
+    assert kind.kind == "capture"
+    assert kind.when_to_use
+    assert kind.time == ["arrived_at"]
+    fields = {f.name: f for f in kind.fields}
+    assert fields["title"].required is True
+    status = fields["status"]
+    assert status.enum == ["new", "parked", "triaged", "absorbed", "dropped"]
+    assert status.default == "new"
+    assert status.classes == {"open": ["new", "parked"], "done": ["triaged", "absorbed", "dropped"]}
+    for section in ("user", "map", "ontology", "stats", "copilot"):
+        assert getattr(out, section) is None, section
+
+
+def test_an_inline_kind_shows_as_a_field_of_its_owner(tmp_path: Path) -> None:
+    meta, *_ = _setup(tmp_path)
+    person = run(meta.intro(kind="person")).kind
+    assert person is not None
+    [employment] = [f for f in person.fields if f.name == "employment"]
+    assert employment.fields is not None
+    assert {"company", "role", "since", "until"} <= {f.name for f in employment.fields}
+    inline = run(meta.intro(kind="employment")).kind
+    assert inline is not None
+    assert inline.inline_in == ["person"]
+    assert {"company", "role"} <= {f.name for f in inline.fields}
+    [company] = [f for f in inline.fields if f.name == "company"]
+    assert company.targets == ["company"]
+
+
+def test_an_unknown_kind_is_refused(tmp_path: Path) -> None:
+    meta, _e, _l, ontology, _g = _setup(tmp_path)
+    with pytest.raises(UnknownTypeError) as err:
+        run(meta.intro(kind="meeting"))
+    assert err.value.details["registered"] == sorted(ontology.schemas)

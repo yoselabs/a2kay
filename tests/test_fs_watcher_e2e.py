@@ -35,7 +35,7 @@ def test_fs_watcher_reconciles_an_out_of_band_edit(tmp_path: Path) -> None:
 
     async def scenario() -> None:
         # A tracked note, indexed through the normal write path.
-        await components.entity_router.create(type_="note", id_="orient", slug="orient", frontmatter={"title": "Orient"})
+        await components.entity_router.create(type_="note", id_="orient", title="Orient")
         seen.clear()  # drop the create event; we only care about the out-of-band edit
 
         service = make_fs_watcher_service(components, debounce_ms=200)
@@ -101,7 +101,7 @@ def test_own_create_runs_no_reconcile(tmp_path: Path, monkeypatch: pytest.Monkey
         svc_task = asyncio.create_task(service(SimpleNamespace(internal_url=None, transport="http")))
         try:
             await asyncio.sleep(0.4)
-            await components.entity_router.create(type_="note", id_="mine", slug="mine", frontmatter={"title": "Mine"})
+            await components.entity_router.create(type_="note", id_="mine", title="Mine")
             await asyncio.sleep(1.5)  # well past the debounce
         finally:
             svc_task.cancel()
@@ -121,7 +121,7 @@ def test_hand_edit_reconciles_only_its_path(tmp_path: Path) -> None:
 
     async def scenario() -> None:
         for id_ in ("one", "two"):
-            await components.entity_router.create(type_="note", id_=id_, slug=id_, frontmatter={"title": id_})
+            await components.entity_router.create(type_="note", id_=id_, title=id_)
         service = make_fs_watcher_service(components, debounce_ms=200)
         svc_task = asyncio.create_task(service(SimpleNamespace(internal_url=None, transport="http")))
         try:

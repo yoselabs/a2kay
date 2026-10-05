@@ -4,11 +4,10 @@ The `intro` char ceiling stood in for a ~400-token target and had been raised th
 times, because 75% of the manifest was the type menu: `ontology` (3675) plus
 `where_to_look` (1036) of 6291 chars, both enumerating the same 18 names.
 
-Two fixes, one principle — the L0 menu answers *which kind, and where does it live*:
-
-* a type's location rides on its own line instead of a parallel array keyed by name;
-* `shape` / `composition` are write-time structure, so they move
-  to L1 beside the verb that already owns write-time detail (`ontology.describe`).
+The principle: the L0 menu answers *which kind*. `shape` / `composition` are
+write-time structure, so they are L1; one kind's fields are `intro(kind=…)`. Where a
+kind's files live left the manifest altogether (mcp-wire-v2): no `where_to_look`, no
+location on a type line.
 
 The budget assertions live here too, including the share one: a bare total records only
 that the budget broke, while the share attributes what broke it — which is precisely
@@ -20,10 +19,14 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+import pytest
+
+from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.meta import MetaRouter
 from a2kay.services.validation import ValidationService
+from a2kay.wire.models import TypeLine
 from tests._helpers import run
 from tests.conftest import build_vault
 
@@ -39,6 +42,9 @@ if TYPE_CHECKING:
 # 5500 is a ceiling coming DOWN from 6800 after three raises (design D3) — not a number
 # nudged up to fit. The share assertion below is the one that does the real work: it
 # attributes a future regression instead of absorbing it.
+#
+# mcp-wire-v2 (`map` paid for by removing `memory`, `where_to_look`, `stats.per_type`
+# and locations) measured 4167 on the loaded vault: the ceiling holds unchanged.
 _CEILING = 5500
 _MENU_SHARE = 0.65
 
@@ -55,14 +61,16 @@ def _setup(tmp_path: Path) -> tuple[MetaRouter, EntityRouter]:
 # --- the lean type line -------------------------------------------------------
 
 
-def test_l0_type_line_is_name_trigger_and_location(tmp_path: Path) -> None:
+def test_l0_type_line_is_name_trigger_and_count(tmp_path: Path) -> None:
+    """The menu routes by kind; where a kind's files live is not an agent's concern (mcp-wire-v2)."""
     meta, _e = _setup(tmp_path)
     out = run(meta.intro(sections=["ontology"]))
     assert out.ontology
+    assert "location" not in TypeLine.model_fields
     for line in out.ontology:
         assert line.name
         assert line.when_to_use, f"{line.name} lost its routing trigger"
-        assert line.location, f"{line.name} lost its location"
+        assert "location" not in line.model_dump(mode="json")
 
 
 def test_l0_omits_write_time_structure(tmp_path: Path) -> None:
@@ -82,31 +90,18 @@ def test_l1_is_a_strict_superset(tmp_path: Path) -> None:
         assert line.structure is not None
         assert line.structure.shape in ("leaf", "container")
         assert line.structure.composition is not None
-        assert line.location  # and it keeps the new field too
-
-
-def test_location_on_the_type_line_matches_where_to_look(tmp_path: Path) -> None:
-    """The merge must not drift from the section it replaces."""
-    meta, _e = _setup(tmp_path)
-    out = run(meta.intro(sections=["ontology", "where_to_look"], detail=True))
-    assert out.ontology and out.where_to_look
-    by_type = {w.type: w.location for w in out.where_to_look}
-    assert {line.name: line.location for line in out.ontology} == by_type
 
 
 # --- the default manifest -----------------------------------------------------
 
 
-def test_where_to_look_leaves_the_default_manifest(tmp_path: Path) -> None:
+def test_where_to_look_is_gone_from_every_tier(tmp_path: Path) -> None:
+    """mcp-wire-v2 removed the section: it is in no manifest, and asking for it is refused."""
     meta, _e = _setup(tmp_path)
-    assert run(meta.intro()).where_to_look is None
-
-
-def test_where_to_look_is_still_returned_when_asked_for(tmp_path: Path) -> None:
-    """Explicit beats default: nothing that depends on the section loses it."""
-    meta, _e = _setup(tmp_path)
-    assert run(meta.intro(sections=["where_to_look"])).where_to_look is not None
-    assert run(meta.intro(detail=True)).where_to_look is not None
+    for out in (run(meta.intro()), run(meta.intro(detail=True))):
+        assert "where_to_look" not in out.model_dump(mode="json")
+    with pytest.raises(InvalidArgumentError):
+        run(meta.intro(sections=["where_to_look"]))
 
 
 # --- the budget ---------------------------------------------------------------
@@ -115,7 +110,7 @@ def test_where_to_look_is_still_returned_when_asked_for(tmp_path: Path) -> None:
 def _loaded_intro(tmp_path: Path):
     meta, entity = _setup(tmp_path)
     for i in range(20):
-        run(entity.create(type_="project", id_=str(i + 1), slug=f"p{i}", frontmatter={"title": f"Project number {i}"}))
+        run(entity.create(type_="project", id_=str(i + 1), title=f"Project number {i}"))
     return run(meta.intro())
 
 
@@ -140,3 +135,15 @@ def test_the_type_menu_is_not_most_of_the_manifest(tmp_path: Path) -> None:
     menu = len(json.dumps([json.loads(t.model_dump_json(exclude_none=True)) for t in out.ontology or []], separators=(",", ":")))
     budget = _MENU_SHARE * _CEILING
     assert menu < budget, f"type menu is {menu} chars, over its {budget:.0f} share of the {_CEILING} ceiling"
+
+
+def test_the_ontology_section_is_under_60_percent_of_the_default_manifest(tmp_path: Path) -> None:
+    """discovery-handshake: the `ontology` section is less than 60% of the serialized L0 result.
+
+    Measured at 2351 of 4167 chars (56%) after mcp-wire-v2 removed `memory`,
+    `where_to_look`, `stats.per_type` and the per-kind locations, and added `map`.
+    """
+    out = _loaded_intro(tmp_path)
+    total = len(out.model_dump_json())
+    menu = len(json.dumps([json.loads(t.model_dump_json(exclude_none=True)) for t in out.ontology or []], separators=(",", ":")))
+    assert menu < 0.6 * total, f"ontology is {menu} of {total} chars"

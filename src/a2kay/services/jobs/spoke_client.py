@@ -153,7 +153,7 @@ class SpokeClient:
         )
         raise JobSpokeError(msg)
 
-    def invoke(self, name: str, **kwargs: Any) -> Any:
+    def invoke(self, name: str, /, **kwargs: Any) -> Any:
         """Call verb ``name`` over the spoke; return its decoded result (a dict/list).
 
         Maps ``type_``/``id_`` onto their wire aliases, then calls the tool. A

@@ -9,13 +9,15 @@ runtime — never on the write path — and is wired two ways:
 - **backstop:** a ``schedule`` sweep re-projects any entity left ``pending`` (a
   crash between mark-pending and completion), enumerated via ``ctx.graph.pending()``.
 
-For each target it: reads the entity, checks it is still ``projection_status:
-pending`` (idempotent guard — a ``done`` entity is a clean no-op, which also breaks
-the self-trigger loop its own ``ctx.update`` would otherwise cause), locates the
-source attachment on disk (read-only), runs the opinionated converter through the
-``project`` seam, writes the converted markdown into the machine-exclusive managed
-body region via ``ctx.update`` (the INDEXED path → reindex updates the status
-column), and sets ``projection_status`` to ``done`` (or ``failed`` + the reason).
+For each target it: reads the entity, checks its ``meta.projection`` is still
+``pending`` (idempotent guard — a ``done`` entity is a clean no-op, which also breaks
+the self-trigger loop its own ``ctx.update`` would otherwise cause), gets the source
+attachment's bytes with ``ctx.attachment`` (bounded by the attachment store cap, never
+read from disk by path), runs the opinionated converter through the ``project`` seam,
+writes the converted markdown into the machine-exclusive managed body region via
+``ctx.update`` (the INDEXED path → reindex updates the status column), and records the
+projection ``done`` (or ``failed`` + the reason) through ``update``'s spoke-only
+``projection``.
 
 Writes funnel through ``ctx.update`` (not ``write_distilled``) so the status column
 and search index stay current and the entity remains one addressable note.
@@ -27,9 +29,9 @@ from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-    from pathlib import Path
 
     from a2kay.jobsdk import JobCtx
+    from a2kay.wire.models import AttachmentInfo, EntityRead
 
 
 __a2kay_job__ = {
@@ -44,43 +46,9 @@ __a2kay_job__ = {
 _SOURCE_ROLE = "source"
 
 
-def _source_attachment(frontmatter: dict[str, Any]) -> dict[str, object] | None:
-    entries: Sequence[object] = frontmatter.get("attachments") or []
-    for raw in entries:
-        if not isinstance(raw, dict):
-            continue
-        entry = cast("dict[str, object]", raw)
-        if entry.get("role") == _SOURCE_ROLE and entry.get("name"):
-            return entry
-    return None
-
-
-def _sha256(path: Path) -> str:
-    import hashlib  # noqa: PLC0415 — kept local to the sandboxed job
-
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        while chunk := handle.read(1024 * 1024):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def _source_file(entity_file: Path, frontmatter: dict[str, Any]) -> tuple[Path | None, str]:
-    """The source attachment's file, or why there is none to project."""
-    from a2kay.core.attachments import attachments_dir  # noqa: PLC0415 — kept local to the sandboxed job
-
-    source = _source_attachment(frontmatter)
-    if source is None:
-        return None, "no_source_attachment"
-    path = attachments_dir(entity_file) / str(source["name"])
-    if not path.is_file():
-        return None, "attachment_missing"
-    # The bytes on disk must be the ones recorded: an unfetched LFS pointer holds the
-    # attachment's name and none of its content (attachments-behind-a-blob-store D9).
-    recorded = source.get("sha256")
-    if isinstance(recorded, str) and _sha256(path) != recorded:
-        return None, "attachment_unverified"
-    return path, ""
+def _source(entity: EntityRead) -> AttachmentInfo | None:
+    """The entity's source attachment, the one that feeds its body."""
+    return next((a for a in entity.meta.attachments if a.role == _SOURCE_ROLE and a.name), None)
 
 
 def _changed(args: object) -> list[str]:
@@ -90,52 +58,51 @@ def _changed(args: object) -> list[str]:
 
 
 def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
-    import os  # noqa: PLC0415 — kept local to the sandboxed job
+    import hashlib  # noqa: PLC0415 — kept local to the sandboxed job
+    import tempfile  # noqa: PLC0415
     from pathlib import Path  # noqa: PLC0415
 
     from a2kay.services.projection import project, render_region, replace_region  # noqa: PLC0415
 
-    vault_root = Path(os.environ.get("A2KAY_VAULT", "."))
-
-    def _uri_to_type_id(uri: str) -> tuple[str | None, str | None]:
-        # kay://entity/{type}/{id}
-        tail = uri.rsplit("/", 2)
-        return (tail[-2], tail[-1]) if len(tail) >= 2 else (None, None)
+    def _fail(ref: str, entity: EntityRead, uri: str, reason: str) -> dict[str, Any]:
+        ctx.update(ref=ref, version=entity.meta.version, projection={"status": "failed", "reason": reason})
+        return {"uri": uri, "projected": False, "reason": reason}
 
     def _project_one(uri: str) -> dict[str, Any]:
-        type_, id_ = _uri_to_type_id(uri)
-        if type_ is None or id_ is None:
+        ref = uri.removeprefix("kay://entity/")
+        if "/" not in ref:
             return {"uri": uri, "projected": False, "reason": "bad_uri"}
-        entity = ctx.read(type_=type_, id_=id_)
+        entity = ctx.read(ref=ref)
         # Idempotent guard: only a pending entity is projected. A done/failed/absent
         # status is a clean no-op — this is also what stops the self-trigger loop the
         # job's own ctx.update would otherwise cause.
-        projection = entity.meta.get("projection")
-        if not isinstance(projection, dict) or cast("dict[str, object]", projection).get("status") != "pending":
+        if entity.meta.projection is None or entity.meta.projection.status != "pending":
             return {"uri": uri, "projected": False, "reason": "not_pending"}
-        attachment_path, reason = _source_file(vault_root / entity.path, entity.frontmatter)
-        if attachment_path is None:
-            ctx.update(
-                type_=type_, id_=id_, version=entity.version, frontmatter={"projection_status": "failed", "projection": {"reason": reason}}
-            )
-            return {"uri": uri, "projected": False, "reason": reason}
-
-        result = project(attachment_path)
+        found = _source(entity)
+        if found is None:
+            return _fail(ref, entity, uri, "no_source_attachment")
+        name = found.name
+        source = ctx.attachment(ref=ref, name=name)
+        # The bytes must be the ones recorded: an unfetched LFS pointer holds the
+        # attachment's name and none of its content (attachments-behind-a-blob-store D9).
+        if found.sha256 is not None and hashlib.sha256(source.bytes or b"").hexdigest() != found.sha256:
+            return _fail(ref, entity, uri, "attachment_unverified")
+        with tempfile.TemporaryDirectory() as scratch:
+            attachment_path = Path(scratch) / name
+            attachment_path.write_bytes(source.bytes or b"")
+            result = project(attachment_path)
         new_body = replace_region(entity.body or "", render_region(result))
         status = "failed" if result.fidelity == "failed" else "done"
         ctx.update(
-            type_=type_,
-            id_=id_,
-            version=entity.version,
+            ref=ref,
+            version=entity.meta.version,
             body=new_body,
-            frontmatter={
-                "projection_status": status,
-                "projection": {
-                    "engine": result.engine,
-                    "fidelity": result.fidelity,
-                    "lost": list(result.lost),
-                    "warnings": list(result.warnings),
-                },
+            projection={
+                "status": status,
+                "engine": result.engine,
+                "fidelity": result.fidelity,
+                "lost": list(result.lost),
+                "warnings": list(result.warnings),
             },
         )
         return {"uri": uri, "projected": True, "status": status, "engine": result.engine, "fidelity": result.fidelity}

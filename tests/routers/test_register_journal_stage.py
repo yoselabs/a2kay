@@ -29,8 +29,12 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphRouter, VaultLayout]:
     return entity, graph_router, layout
 
 
-def _make_project(entity: EntityRouter, id_: str = "136", slug: str = "a2kay") -> None:
-    run(entity.create(type_="project", id_=id_, slug=slug, frontmatter={"title": "a2kay"}))
+def _make_project(entity: EntityRouter, id_: str = "136", title: str = "a2kay") -> None:
+    run(entity.create(type_="project", id_=id_, title=title))
+
+
+def _id(ref: str) -> int:
+    return int(ref.rpartition("/")[2])
 
 
 # --- register + register_item (register-kind) --------------------------------
@@ -39,32 +43,28 @@ def _make_project(entity: EntityRouter, id_: str = "136", slug: str = "a2kay") -
 def test_register_created_under_a_project(tmp_path: Path) -> None:
     entity, _, layout = _setup(tmp_path)
     _make_project(entity)
-    run(entity.create(type_="register", parent="136", slug="risks", frontmatter={"title": "Risks"}))
+    run(entity.create(type_="register", parent="136", title="Risks"))
     assert (layout.vault_root / "Projects" / "136-a2kay" / "registers" / "risks" / "README.md").exists()
 
 
 def test_register_item_nested_with_stable_ordinals_never_reused(tmp_path: Path) -> None:
     entity, _, layout = _setup(tmp_path)
     _make_project(entity)
-    run(entity.create(type_="register", parent="136", slug="risks", frontmatter={"title": "Risks"}))
-    first = run(entity.create(type_="register_item", parent="register/risks", slug="scope-creep", frontmatter={"title": "Scope creep"}))
+    run(entity.create(type_="register", parent="136", title="Risks"))
+    first = run(entity.create(type_="register_item", parent="register/risks", title="Scope creep"))
     # The FILENAME carries the pattern's zero-padding ({n:04}); the id does not.
-    # Identity is canonical (ADR 0032), so `first.id` is "1" and the file is "0001-".
+    # Identity is canonical (ADR 0032), so `first.ref` is "register_item/1" and the file is "0001-".
     assert (layout.vault_root / "Projects" / "136-a2kay" / "registers" / "risks" / "0001-scope-creep.md").exists()
-    second = run(
-        entity.create(type_="register_item", parent="register/risks", slug="vendor-lockin", frontmatter={"title": "Vendor lock-in"})
-    )
-    assert int(second.id) == int(first.id) + 1
+    second = run(entity.create(type_="register_item", parent="register/risks", title="Vendor lock-in"))
+    assert _id(second.ref) == _id(first.ref) + 1
 
     # Deleting the first item never frees its ordinal for reuse (never-reused ids).
-    # `create` returns the CANONICAL id (ADR 0032), so it is handed straight back to
+    # `create` returns the CANONICAL ref (ADR 0032), so it is handed straight back to
     # `delete` — this used to need an explicit unpad, because minting returned the
     # padded spelling and nothing else in the system agreed with it.
-    run(entity.delete(type_="register_item", id_=first.id))
-    third = run(
-        entity.create(type_="register_item", parent="register/risks", slug="budget-overrun", frontmatter={"title": "Budget overrun"})
-    )
-    assert int(third.id) > int(second.id)
+    run(entity.delete(ref=first.ref))
+    third = run(entity.create(type_="register_item", parent="register/risks", title="Budget overrun"))
+    assert _id(third.ref) > _id(second.ref)
 
 
 def test_register_item_out_of_vocab_status_validates_clean(tmp_path: Path) -> None:
@@ -75,8 +75,8 @@ def test_register_item_out_of_vocab_status_validates_clean(tmp_path: Path) -> No
         entity.create(
             type_="register",
             parent="136",
-            slug="hypotheses",
-            frontmatter={"title": "Hypotheses", "item_kind": "hypothesis", "status_vocab": ["open", "validated", "killed"]},
+            title="Hypotheses",
+            fields={"item_kind": "hypothesis", "status_vocab": ["open", "validated", "killed"]},
         )
     )
     # "parked" is not in status_vocab — create must still succeed, no enum block.
@@ -84,21 +84,21 @@ def test_register_item_out_of_vocab_status_validates_clean(tmp_path: Path) -> No
         entity.create(
             type_="register_item",
             parent="register/hypotheses",
-            slug="ai-adoption",
-            frontmatter={"title": "AI adoption", "status": "parked"},
+            title="AI adoption",
+            fields={"status": "parked"},
         )
     )
-    read = run(entity.read(type_="register_item", id_=out.id))
-    assert read.frontmatter["status"] == "parked"
+    read = run(entity.read(ref=out.ref))
+    assert read.fields["status"] == "parked"
 
 
 def test_hypotheses_queried_across_the_vault_via_item_kind(tmp_path: Path) -> None:
     entity, graph, _ = _setup(tmp_path)
-    _make_project(entity, id_="136", slug="a2kay")
-    _make_project(entity, id_="137", slug="other")
-    run(entity.create(type_="register", parent="136", slug="hyp-a", frontmatter={"title": "Hyp A", "item_kind": "hypothesis"}))
-    run(entity.create(type_="register", parent="137", slug="hyp-b", frontmatter={"title": "Hyp B", "item_kind": "hypothesis"}))
-    run(entity.create(type_="register", parent="136", slug="not-hyp", frontmatter={"title": "Leads", "item_kind": "lead"}))
+    _make_project(entity, id_="136", title="a2kay")
+    _make_project(entity, id_="137", title="other")
+    run(entity.create(type_="register", parent="136", title="Hyp A", fields={"item_kind": "hypothesis"}))
+    run(entity.create(type_="register", parent="137", title="Hyp B", fields={"item_kind": "hypothesis"}))
+    run(entity.create(type_="register", parent="136", title="Leads", fields={"item_kind": "lead"}))
     page = run(graph.query(type_="register", where={"item_kind": "hypothesis"}))
     assert {i.id for i in page.items} == {"hyp-a", "hyp-b"}
 
@@ -109,16 +109,17 @@ def test_hypotheses_queried_across_the_vault_via_item_kind(tmp_path: Path) -> No
 def test_journal_entry_created_for_a_date(tmp_path: Path) -> None:
     entity, _, layout = _setup(tmp_path)
     _make_project(entity)
-    run(entity.create(type_="journal", parent="136", id_="2026-07-14"))
+    run(entity.create(type_="journal", parent="136", id_="2026-07-14", title="2026-07-14"))
     assert (layout.vault_root / "Projects" / "136-a2kay" / "journal" / "2026" / "07" / "2026-07-14.md").exists()
 
 
 def test_journal_duplicate_date_rejected(tmp_path: Path) -> None:
     entity, _, _ = _setup(tmp_path)
     _make_project(entity)
-    run(entity.create(type_="journal", parent="136", id_="2026-07-14"))
+    run(entity.create(type_="journal", parent="136", id_="2026-07-14", title="2026-07-14"))
+    # A different entry for the same date — an identical one would be a retry, not a duplicate.
     with pytest.raises(A2KayError) as exc:
-        run(entity.create(type_="journal", parent="136", id_="2026-07-14"))
+        run(entity.create(type_="journal", parent="136", id_="2026-07-14", title="Second entry", body="Other notes.\n"))
     assert exc.value.code == "id_exists"
 
 
@@ -127,11 +128,9 @@ def test_journal_duplicate_date_rejected(tmp_path: Path) -> None:
 
 def test_a_decisions_filename_is_padded_and_its_id_is_not(tmp_path: Path) -> None:
     entity, _, layout = _setup(tmp_path)
-    run(entity.create(type_="project", id_="134", slug="Globex Analytics-presale", frontmatter={"title": "Globex Analytics presale"}))
-    out = run(entity.create(type_="decision", parent="134", slug="scope", frontmatter={"title": "Scope"}))
+    run(entity.create(type_="project", id_="134", title="Contoso presale"))
+    out = run(entity.create(type_="decision", parent="134", title="Scope"))
     # Padding is the file_pattern's ({n:04}), never the id's — see ADR 0032. The
-    # returned path carries the padded filename; the returned id is canonical.
-    rel = "Projects/134-Globex Analytics-presale/decisions/0001-scope.md"
-    assert out.path == rel
-    assert out.id == "1"
-    assert (layout.vault_root / rel).exists()
+    # file carries the padded filename; the returned ref is canonical.
+    assert out.ref == "decision/1"
+    assert (layout.vault_root / "Projects/134-contoso-presale/decisions/0001-scope.md").exists()

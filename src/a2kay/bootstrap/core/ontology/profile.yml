@@ -14,4 +14,11 @@ fields:
   - name: legal_name
     type: string
     required: false
+  # The owner line of the connect-time instructions names these (mcp-wire-v2 D9).
+  - name: role
+    type: string
+    required: false
+  - name: employer
+    type: link[any]
+    required: false
 cardinality_per_instance: 1

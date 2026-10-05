@@ -40,7 +40,7 @@ _TRIGGERED_JOB = (
     '__a2kay_job__ = {"name": "on-note-edit", "triggers": ["note.updated"], "timeout_seconds": 60}\n'
     "\n"
     "def run(ctx):\n"
-    '    ctx.create(type_="project", id_="881", slug="from-reconcile", frontmatter={"title": "From Reconcile"})\n'
+    '    ctx.create(type_="project", id_="881", title="From Reconcile")\n'
     '    return {"id": "881"}\n'
 )
 
@@ -62,7 +62,7 @@ def test_out_of_band_edit_reconciled_in_process_fires_a_triggered_job(tmp_path: 
 
     async def scenario() -> None:
         # A tracked note exists and is indexed (through the normal write path).
-        await components.entity_router.create(type_="note", id_="orient", slug="orient", frontmatter={"title": "Orient"})
+        await components.entity_router.create(type_="note", id_="orient", title="Orient")
 
         async with serve_spoke(components) as uds:
             spawner = JobSpawner(layout, components.leases)
@@ -85,10 +85,10 @@ def test_out_of_band_edit_reconciled_in_process_fires_a_triggered_job(tmp_path: 
                     await asyncio.sleep(0.1)
                     await scheduler.drain()
                     with suppress(NotFoundError):
-                        read = await components.entity_router.read(type_="project", id_="881")
+                        read = await components.entity_router.read(ref="project/881")
                         break
                 assert read is not None, "reconcile's triggered job never wrote project/881"
-                assert read.frontmatter["title"] == "From Reconcile"
+                assert read.title == "From Reconcile"
             finally:
                 unsubscribe()
 

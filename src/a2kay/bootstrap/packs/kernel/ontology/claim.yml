@@ -18,6 +18,7 @@ fields:
     type: string
     required: false
     enum: [open, supported, contested, refuted, retired]
+    classes: {live: [open, supported, contested], done: [refuted, retired]}
     default: open
   - name: evidence
     type: list[link[signal|source|call|artifact]]

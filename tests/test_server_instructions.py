@@ -1,10 +1,10 @@
-"""The MCP connect-time `intro` pitch (a2kay-server-instructions).
+"""The MCP connect-time instructions, with the owner line (discovery-handshake, mcp-wire-v2 D9).
 
-a2kay populates the advisory MCP `server.instructions` field with a fixed "call
-`intro` first" pitch so clients that surface it orient a cold agent at connect time.
-The serve path resolves it via `serve._resolve_instructions`; it is best-effort and
-additive: an `A2KAY_MCP_INSTRUCTIONS` env override wins (env beats code, ADR 0022),
-the pitch reads no files, and discovery via `intro` works regardless.
+a2kay populates the advisory MCP ``server.instructions`` field so clients that surface it
+orient a cold agent at connect time: who the owner is (from the profile kernel only), that
+entities are addressed ``type/id``, to call ``intro`` first and to report friction with
+``feedback``. Deterministic, at most 600 characters, never read from ``.a2kay/prompt.md``,
+and an ``A2KAY_MCP_INSTRUCTIONS`` env value wins (env beats code, ADR 0022).
 """
 
 from __future__ import annotations
@@ -12,44 +12,97 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any
 
-from a2kay.serve import _resolve_instructions
+from fastmcp import Client
+
+from a2kay.serve import build_serve_server, resolve_instructions
+from a2kay.services.discovery import PITCH_MAX
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-
-def test_default_pitch_is_populated_and_mentions_intro() -> None:
-    instructions = _resolve_instructions()
-    assert instructions, "default connect-time pitch should be populated"
-    assert "intro" in instructions.lower()
+    from a2kay.app import Components
 
 
-def test_default_pitch_advertises_the_feedback_verb() -> None:
-    # feedback-loop D6: the cold-start channel tells agents to report friction.
-    instructions = _resolve_instructions().lower()
-    assert "feedback" in instructions
+def _vault(tmp_path: Path) -> Components:
+    # The `k` pack: it has the `company` kind an employer links to.
+    return init_and_build("instr-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
 
 
-def test_env_override_wins_over_default(monkeypatch: Any) -> None:
+def _with_kernel(c: Components) -> None:
+    asyncio.run(c.entity_router.create(type_="company", title="Acme", id_="7"))
+    asyncio.run(
+        c.entity_router.create(
+            type_="profile",
+            id_="me",
+            title="Robin Vale",
+            fields={"legal_name": "Robin Q. Vale-Smythe", "role": "Engineer", "employer": "[[company/7]]"},
+            body="Private notes nobody else reads.",
+        )
+    )
+
+
+def test_the_owner_line_names_the_kernel_title_role_and_employer(tmp_path: Path, monkeypatch: Any) -> None:
+    monkeypatch.delenv("A2KAY_MCP_INSTRUCTIONS", raising=False)
+    c = _vault(tmp_path)
+    _with_kernel(c)
+    text = resolve_instructions(c)
+    assert "Robin Vale" in text
+    assert "Engineer" in text
+    assert "Acme" in text
+    assert "Vale-Smythe" not in text, "never the legal name"
+    assert "Private notes" not in text, "never the kernel's body"
+    assert "`intro`" in text
+    assert "`feedback`" in text
+    assert len(text) <= PITCH_MAX
+
+
+def test_without_a_kernel_the_line_says_so_and_names_intro(tmp_path: Path, monkeypatch: Any) -> None:
+    monkeypatch.delenv("A2KAY_MCP_INSTRUCTIONS", raising=False)
+    text = resolve_instructions(_vault(tmp_path))
+    assert "No owner profile yet" in text
+    assert "`intro`" in text
+    assert len(text) <= PITCH_MAX
+
+
+def test_the_pitch_teaches_no_path_conventions(tmp_path: Path, monkeypatch: Any) -> None:
+    monkeypatch.delenv("A2KAY_MCP_INSTRUCTIONS", raising=False)
+    text = resolve_instructions(_vault(tmp_path)).lower()
+    assert "path" not in text
+    assert "id and path conventions" not in text
+    assert "type/id" in text
+
+
+def test_env_override_wins_over_default(tmp_path: Path, monkeypatch: Any) -> None:
     monkeypatch.setenv("A2KAY_MCP_INSTRUCTIONS", "CUSTOM OPERATOR PITCH")
-    assert _resolve_instructions() == "CUSTOM OPERATOR PITCH"
+    assert resolve_instructions(_vault(tmp_path)) == "CUSTOM OPERATOR PITCH"
 
 
-def test_pitch_does_not_read_prompt_md(tmp_path: Path) -> None:
-    # The pitch is a fixed constant, not sourced from `.a2kay/prompt.md`; deleting
-    # that file must not affect it.
-    c = init_and_build("instr-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-    prompt = c.layout.prompt_path
-    if prompt.exists():
-        prompt.unlink()
-    assert _resolve_instructions(), "pitch is populated regardless of prompt.md presence"
+def test_pitch_does_not_read_prompt_md(tmp_path: Path, monkeypatch: Any) -> None:
+    monkeypatch.delenv("A2KAY_MCP_INSTRUCTIONS", raising=False)
+    c = _vault(tmp_path)
+    before = resolve_instructions(c)
+    c.layout.prompt_path.write_text("SOMETHING ELSE ENTIRELY\n", encoding="utf-8")
+    assert resolve_instructions(c) == before
+
+
+def test_the_served_session_carries_the_pitch(tmp_path: Path, monkeypatch: Any) -> None:
+    monkeypatch.delenv("A2KAY_MCP_INSTRUCTIONS", raising=False)
+    c = _vault(tmp_path)
+    _with_kernel(c)
+    server = build_serve_server(c, transport="stdio", host="127.0.0.1")
+
+    async def _init() -> str | None:
+        async with Client(server) as client:
+            return client.initialize_result.instructions if client.initialize_result else None
+
+    served = asyncio.run(_init())
+    assert served is not None
+    assert "Robin Vale" in served
 
 
 def test_intro_still_works_with_pitch_populated(tmp_path: Path) -> None:
     # The pitch is additive: discovery via intro is unchanged.
-    c = init_and_build("instr-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    c = _vault(tmp_path)
     out = asyncio.run(c.meta_router.intro())
-    assert out is not None
-    # intro returns a typed manifest with the discovery sections.
-    assert hasattr(out, "ontology")
+    assert out.ontology is not None

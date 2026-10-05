@@ -1,26 +1,26 @@
-"""MetaRouter — the discovery handshake (ADR 0015).
+"""MetaRouter — the discovery handshake (ADR 0015) and the friction report.
 
-A cold agent calls ``intro`` first to learn the knowledge base's shape:
-its ontology, ID/path conventions, who the user is, what is active, and what
-skills exist. ``intro`` assembles an IMA-style manifest from existing sources
-only (no mutation) under progressive-disclosure token tiers — L0 (~400 tok,
-default) head-truncates prose and caps entity lists; L1 (``detail=True``)
-expands. Deeper detail comes from follow-up CRUD/graph verbs, not ``intro``.
+A cold agent calls ``intro`` first to learn the knowledge base's shape: who the owner
+is, the kinds of entity with their counts, what is live and new, and the one call for
+each everyday question (``map``). ``intro`` assembles its manifest from existing sources
+only (no mutation) under progressive-disclosure tiers — L0 by default, L1 with
+``detail=True``. ``intro(kind=…)`` returns one kind's structure instead.
 
 This is the 5th top-level router (≤6 cap from spike S5).
 """
 
 from __future__ import annotations
 
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 import a2kay
+from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
 from a2kay.services import discovery
 from a2kay.services.audit_middleware import audited
-from a2kay.services.files.documents import write_document
-from a2kay.wire.models import ContextOverlayResult, FeedbackResult, IntroResult, ProfileSuggestResult
+from a2kay.wire.models import FeedbackResult, IntroResult, ProfileSuggestResult
 
 if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
@@ -28,27 +28,12 @@ if TYPE_CHECKING:
     from a2kay.services.graph_store import GraphReads, GraphStore
     from a2kay.services.ontology_store import OntologyStore
 
-_ALL_SECTIONS = (
-    "copilot",
-    "user",
-    "memory",
-    "skills",
-    "ontology",
-    "where_to_look",
-    "stats",
-    "constitution",
-    "asks",
-)
+#: Every section ``intro`` assembles, in the order the manifest carries them.
+SECTIONS = ("copilot", "user", "map", "skills", "ontology", "empty", "stats", "constitution", "asks")
 
 # CLI-only operator surface (lean-mcp-surface): specialized profile tooling stays
 # off the agent MCP surface.
 _CLI: tuple[verb.Surface, ...] = ("cli",)
-
-# CLI + internal-spoke surface: off the agent MCP surface (the freeze pins MCP only),
-# but kept on the HTTP ``api`` surface so loopback jobs (ADR-0029) can write the
-# context overlay over the internal spoke (only LISTED-on-api verbs are mounted
-# there — no hidden-route mode yet).
-_SPOKE: tuple[verb.Surface, ...] = ("cli", "api")
 
 
 class MetaRouter(verb.Router):
@@ -68,7 +53,7 @@ class MetaRouter(verb.Router):
         self._ontology = ontology
         self._graph: GraphReads = graph  # reads only (architecture review 4)
         # The shared write scope (one per serve process, also held by the entity store) so
-        # the overlay and feedback writes serialize with entity writes and are committed.
+        # the feedback write serializes with entity writes and is committed.
         self._write_scope = write_scope or WriteScope()
         # The friction sink (feedback-loop). Optional so unit tests that don't
         # exercise feedback can omit it; app wiring always injects it.
@@ -79,43 +64,42 @@ class MetaRouter(verb.Router):
     async def intro(
         self,
         *,
+        kind: str | None = None,
         sections: list[str] | None = None,
         detail: bool = False,
         max_entities_per_section: int = 5,
     ) -> IntroResult:
-        """Call this FIRST to orient in this knowledge base.
-
-        Returns a compact manifest: the ontology type menu (each registered type
-        paired with its ``when_to_use`` trigger, so you route to the right type on
-        the first try), where their files live, KB conventions, who the user is,
-        recently-touched entities, available skills, and graph stats. Pass
-        ``sections=[...]`` to fetch only what you need, ``detail=True`` for fuller
-        prose and each type's shape and child composition, and follow up with
-        ``entity_read``, ``graph_query`` or ``search`` for anything deeper.
+        """Call this first. Who the owner is, the kinds of entity with counts, what is live and new, and the one call for
+        common questions (map.routes). `intro(kind=…)` returns one kind's fields and where it fits. `sections` picks
+        parts; `detail` says more.
         """
-        wanted = set(sections) if sections is not None else set(_ALL_SECTIONS)
-        cap = max_entities_per_section
+        if kind is not None and kind.strip():
+            return IntroResult(kind=discovery.kind_structure(self._ontology, kind.strip()))
+        unknown = sorted(set(sections or ()) - set(SECTIONS))
+        if unknown:
+            msg = f"invalid_argument: no intro section {unknown[0]!r}"
+            raise InvalidArgumentError(msg, details={"argument": "sections", "value": unknown, "allowed": list(SECTIONS)})
+        return self._manifest(set(sections) if sections is not None else set(SECTIONS), detail=detail, cap=max_entities_per_section)
 
+    def _manifest(self, wanted: set[str], *, detail: bool, cap: int) -> IntroResult:
+        """The sections in ``wanted``, assembled from existing sources only."""
         result = IntroResult()
         if "copilot" in wanted:
             result.copilot = discovery.copilot_section(self._layout, detail=detail)
         if "user" in wanted:
             result.user = discovery.user_section(self._layout, self._ontology.schemas, self._graph, detail=detail)
-        if "memory" in wanted:
-            result.memory = discovery.memory_section(self._layout, self._graph, max_entities=cap, detail=detail)
+        if "map" in wanted:
+            result.map = discovery.map_section(self._ontology, self._graph, detail=detail)
         if "skills" in wanted:
             result.skills = discovery.skills_section(self._layout, max_entities=cap)
-        if "ontology" in wanted:
+        if wanted & {"ontology", "empty"}:
             catalogue = discovery.catalogue_section(self._ontology, self._graph, detail=detail)
-            result.ontology, result.empty = catalogue.ontology, catalogue.empty
-        # `where_to_look` leaves the DEFAULT manifest — each type's location now rides
-        # on its `ontology` line, and two arrays enumerating the same 18 names was 1036
-        # chars of duplication (lean-l0-ontology D2). It is still assembled when asked
-        # for by name or at L1, so nothing that depends on the section loses it.
-        if "where_to_look" in wanted and (detail or sections is not None):
-            result.where_to_look = discovery.where_to_look_section(self._ontology)
+            if "ontology" in wanted:
+                result.ontology = catalogue.ontology
+            if "empty" in wanted:
+                result.empty = catalogue.empty
         if "stats" in wanted:
-            result.stats = discovery.stats_section(self._graph)
+            result.stats = discovery.stats_section(self._layout, self._graph)
         if "constitution" in wanted:
             result.constitution = discovery.constitution_section(self._layout, detail=detail)
         if "asks" in wanted:
@@ -130,39 +114,13 @@ class MetaRouter(verb.Router):
         Returns a NON-MUTATING proposal packet: your current full kernel, the
         entities projecting your identity (backlinks), recent activity, and a
         staleness read. Draft prose enriching the kernel from these signals, show
-        it to the user, and apply the approved edit with
-        ``entity.update(type="profile", id="me", body=...)``. This verb never
-        mutates the kernel — the overlay (`me.distilled.md`) is auto-regenerated;
-        the kernel stays human-gated (ADR 0016).
+        it to the user, and apply the approved edit with an ``update`` of
+        ``profile/me``. This verb never mutates the kernel — the overlay
+        (`me.distilled.md`) is auto-regenerated; the kernel stays human-gated (ADR 0016).
         """
         return discovery.profile_suggestion(self._layout, self._graph, self._ontology.schemas)
 
-    @verb.write(surfaces=_SPOKE)
-    @audited("meta.write_context_overlay")
-    async def write_context_overlay(
-        self,
-        *,
-        body: str,
-        frontmatter: dict[str, object] | None = None,
-    ) -> ContextOverlayResult:
-        """Write the discovery memory overlay at `.a2kay/context.distilled.md`.
-
-        The context overlay (distilled-overlay) is a regen target, not an entity:
-        it is anchored on NO entity, so — unlike ``entity.write_distilled`` — it
-        needs no type/id and writes a fixed path. Like every overlay it is
-        indexer-skipped (``*.distilled.md``), so this does NOT re-index, does NOT
-        touch search, and does NOT publish a ``ChangeEvent`` (an overlay write must
-        never reach the trigger bus, or the regen job could self-fire). Still
-        ``@audited`` (accountability) and inside the write scope (single-writer).
-        """
-        overlay = self._layout.context_distilled_path
-        async with self._write_scope():
-            written = write_document(overlay, frontmatter or {}, body)
-            WriteScope.touched(str(overlay.relative_to(self._layout.vault_root)))
-        # `.a2kay/` lives under the vault root, so the overlay path is vault-relative.
-        return ContextOverlayResult(path=str(overlay.relative_to(self._layout.vault_root)), version=written)
-
-    @verb.write()
+    @verb.write(hints=verb.ADDS)
     @audited("meta.feedback", redact=("situation", "friction", "suggestion"))
     async def feedback(
         self,
@@ -172,14 +130,8 @@ class MetaRouter(verb.Router):
         suggestion: str | None = None,
         kind: str = "ux",
     ) -> FeedbackResult:
-        """Report friction: call this when a verb or response was unhandy, confusing, or missing.
-
-        `situation` = what you were doing; `friction` = what got in the way; optional
-        `suggestion` = how it should behave; `kind` ∈ `ux`|`bug`|`gap`|`confusion`
-        (default `ux`). The report is saved as a diffable markdown note in the vault
-        (`.a2kay/feedback/`) with an auto-attached trail of your recent calls — it is
-        NOT a knowledge entity: it never enters the graph, search, or `intro`, and this
-        write does not re-index or publish a change event.
+        """Report friction: a tool or response that was unhandy, confusing or missing. `situation`: what you were doing;
+        `friction`: what got in the way; `suggestion`: how it should behave; `kind`: ux, bug, gap or confusion.
         """
         if self._feedback is None:  # unwired unit context — nothing to persist
             msg = "feedback store is not wired on this MetaRouter"
@@ -194,9 +146,9 @@ class MetaRouter(verb.Router):
                 a2kay_version=a2kay.__version__,
             )
             WriteScope.touched(record.path)
-        return FeedbackResult(path=record.path, kind=record.kind, ts=record.ts, source_tool=record.source_tool)
+        return FeedbackResult(id=PurePosixPath(record.path).stem, kind=record.kind, ts=record.ts, source_tool=record.source_tool)
 
-    tools = (intro, suggest_profile, write_context_overlay, feedback)
+    tools = (intro, suggest_profile, feedback)
 
 
-__all__ = ["MetaRouter"]
+__all__ = ["SECTIONS", "MetaRouter"]

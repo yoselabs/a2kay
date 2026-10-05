@@ -106,6 +106,9 @@ class FieldSpec(_Spec):
     # field of the same kind whose values this one must be among (an ask's ``answer``
     # is one of its ``options``). An empty or absent list leaves the value free.
     one_of: str | None = None
+    # Lifecycle classes over the enum's values (mcp-wire-v2 D17): class name → values.
+    # `find(where={"status": "@open"})` matches a class; `intro`'s map counts `live`.
+    classes: dict[str, tuple[str, ...]] | None = None
     # What the graph records for an entity that leaves the field out (ADR 0038). Never
     # written into the entity's file.
     default: str | int | bool | None = None
@@ -295,6 +298,9 @@ class EntityType(_Spec):
     #: (02-time-and-order §5.1). The first non-empty one is the node's ``when``; with none,
     #: ``when`` falls back to ``created``. ``when:`` is taken by conditions, hence the name.
     time: str | tuple[str, ...] | None = None
+    #: The fields a ``find`` row summarizes an entity by, in order (mcp-wire-v2 D14): at
+    #: most four top-level scalar or single-link fields, checked by the meta-schema.
+    summary: tuple[str, ...] = ()
     cardinality_per_instance: int | None = None
     validation_overrides: dict[CheckName, Severity] = Field(default_factory=dict)
     # One-line trigger describing when an agent should reach for this type

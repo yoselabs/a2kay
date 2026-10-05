@@ -40,8 +40,8 @@ def test_resync_link_names_rewrites_a_stale_display_name(tmp_path: Path) -> None
     v = build_vault(tmp_path)
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
-    run(entity.create(type_="project", id_="199", slug="solo", frontmatter={"title": "Acme Rollout"}))
-    run(entity.create(type_="note", slug="n1", frontmatter={"title": "N"}, body="See [[project/199|Old Name]].\n"))
+    run(entity.create(type_="project", id_="199", title="Acme Rollout"))
+    run(entity.create(type_="note", id_="n1", title="N", body="See [[project/199|Old Name]].\n"))
     store = VaultEntityStore(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
 
     out = run(resync_link_names(store, v.graph, v.ontology.schemas, v.layout.vault_root))

@@ -19,6 +19,17 @@ a2kay init            # make the current folder a knowledge base (the only comma
 a2kay serve           # every other command refuses a folder `a2kay init` has not made a vault
 ```
 
+## The MCP surface
+
+An agent sees eight tools: `intro` (call it first: the owner, the kinds with counts, what is
+live and new, the one call per everyday question), `find` (words, ids, kind, parent, links and
+field values in one call), `read`, `create`, `update`, `delete`, `attachment` and `feedback`.
+Every result names an entity as `type/id`; every addressing argument also takes a name one
+entity answers to. No file path, frontmatter or `kay://` URI reaches the agent; the tool list
+fits 12 KB (`tests/contracts/mcp_tool_list.snapshot.json` pins it). Operators keep the CLI
+(`a2kay <router> <verb>`, e.g. `a2kay admin locate project/85`); bundled and vault jobs reach the
+same verbs over the internal spoke as `<router>_<verb>`.
+
 ## Known limitations
 
 - **One session per vault (for now).** Each session opens the vault's DuckDB sidecars

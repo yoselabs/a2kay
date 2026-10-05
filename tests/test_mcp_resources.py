@@ -1,7 +1,9 @@
-"""Entities as readable MCP resources (a2kay-mcp-resources).
+"""Entities, and the intro manifest, as readable MCP resources (a2kay-mcp-resources).
 
-`kay://entity/{type_}/{id_}` returns an entity's canonical markdown; `kay://entity`
-is a compact types index. Both are MCP-only, additive, and read-only. The resources
+`kay://entity/{type_}/{id_}` renders an entity as markdown from the model `read` returns
+(mcp-wire-v2 D8), never the file on disk; `kay://entity/{type_}` browses one kind as
+`ref | title`; `kay://entity` is a compact kinds index; `kay://intro` mirrors the L0 intro.
+All are MCP-only, additive, and read-only. The resources
 are registered on a real FastMCP server and read through a real client, so the URI
 template's binding to the handler's parameters and the MIME type a client receives
 are both under test — a capturing stand-in exercised neither, and hid a template
@@ -32,7 +34,9 @@ if TYPE_CHECKING:
 def _resources(tmp_path: Path, *, audit: bool = True) -> tuple[FastMCP, Components]:
     c = init_and_build("res-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
     mcp = FastMCP("res-test")
-    register_entity_resources(mcp, vault=c.layout.vault_root, ontology=c.ontology, graph=c.graph, audit=c.emitter if audit else None)
+    register_entity_resources(
+        mcp, store=c.entity_store, ontology=c.ontology, graph=c.graph, intro=c.meta_router.intro, audit=c.emitter if audit else None
+    )
     return mcp, c
 
 
@@ -72,24 +76,28 @@ def _tool_names(c: Components) -> set[str]:
 
 def test_entity_resource_returns_markdown(tmp_path: Path) -> None:
     mcp, c = _resources(tmp_path)
-    asyncio.run(c.entity_router.create(type_="note", id_="alpha", slug="alpha", frontmatter={"title": "Alpha"}, body="resource body"))
+    asyncio.run(c.entity_router.create(type_="note", id_="alpha", title="Alpha", body="resource body"))
 
     assert _registered(mcp).get("kay://entity/{type_}/{id_}") == "text/markdown"
 
     out = _read(mcp, "kay://entity/note/alpha")
+    assert out.startswith("# Alpha\n")
+    assert "ref: `note/alpha`" in out
     assert "resource body" in out
-    assert "type: note" in out
+    assert not out.startswith("---"), "a rendering of the entity, not the file's frontmatter block"
 
 
 def test_resource_matches_entity_verb(tmp_path: Path) -> None:
     mcp, c = _resources(tmp_path)
-    asyncio.run(c.entity_router.create(type_="note", id_="beta", slug="beta", frontmatter={"title": "Beta"}, body="shared content"))
+    asyncio.run(c.entity_router.create(type_="note", id_="beta", title="Beta", body="shared content"))
 
     resource_md = _read(mcp, "kay://entity/note/beta")
-    read = asyncio.run(c.entity_router.read(type_="note", id_="beta"))
-    # The verb parses the same file the resource returns verbatim.
+    read = asyncio.run(c.entity_router.read(ref="note/beta"))
+    # The resource renders the same model the verb returns: title, ref and body.
+    assert read.title is not None
+    assert resource_md.startswith(f"# {read.title}\n")
+    assert f"`{read.ref}`" in resource_md
     assert read.body in resource_md
-    assert f"type: {read.type}" in resource_md
 
 
 def test_missing_id_resource_raises(tmp_path: Path) -> None:
@@ -104,12 +112,13 @@ def test_unknown_type_resource_raises(tmp_path: Path) -> None:
 
 def test_index_lists_types_not_documents(tmp_path: Path) -> None:
     mcp, c = _resources(tmp_path)
-    asyncio.run(c.entity_router.create(type_="note", id_="one", slug="one", frontmatter={"title": "One"}, body="a"))
-    asyncio.run(c.entity_router.create(type_="note", id_="two", slug="two", frontmatter={"title": "Two"}, body="b"))
+    asyncio.run(c.entity_router.create(type_="note", id_="one", title="One", body="a"))
+    asyncio.run(c.entity_router.create(type_="note", id_="two", title="Two", body="b"))
 
     out = _read(mcp, "kay://entity")
     assert "note" in out
-    assert "kay://entity/{type_}/{id_}" in out  # advertises the address shape
+    assert "read(ref)" in out  # points at the verb
+    assert "kay://entity/{type_}/{id_}" in out  # and advertises the address shape
     # It lists types with counts, not per-document URIs.
     assert "kay://entity/note/one" not in out
     assert "kay://entity/note/two" not in out
@@ -132,8 +141,8 @@ def test_resources_are_mcp_only_and_additive(tmp_path: Path) -> None:
 
 def test_browse_lists_entities_of_a_type(tmp_path: Path) -> None:
     mcp, c = _resources(tmp_path)
-    asyncio.run(c.entity_router.create(type_="note", id_="one", slug="one", frontmatter={"title": "First"}, body="a"))
-    asyncio.run(c.entity_router.create(type_="note", id_="two", slug="two", frontmatter={"title": "Two"}, body="b"))
+    asyncio.run(c.entity_router.create(type_="note", id_="one", title="First", body="a"))
+    asyncio.run(c.entity_router.create(type_="note", id_="two", title="Two", body="b"))
 
     assert _registered(mcp).get("kay://entity/{type_}") == "text/markdown"
 
@@ -141,26 +150,27 @@ def test_browse_lists_entities_of_a_type(tmp_path: Path) -> None:
     assert "one" in out
     assert "two" in out
     assert "First" in out  # title when set
-    assert "kay://entity/note/one" in out
-    assert "kay://entity/note/two" in out
+    assert "| note/one | First |" in out
+    assert "| note/two | Two |" in out
+    assert "kay://entity/note/one" not in out, "rows name entities by ref, not by URI"
 
 
 def test_browse_excludes_other_types(tmp_path: Path) -> None:
     mcp, c = _resources(tmp_path)
-    asyncio.run(c.entity_router.create(type_="note", id_="kept", slug="kept", frontmatter={"title": "Kept"}, body="a"))
+    asyncio.run(c.entity_router.create(type_="note", id_="kept", title="Kept", body="a"))
     # Seed a person so a non-note entity exists; it must not appear in the note listing.
-    asyncio.run(c.entity_router.create(type_="person", id_="301", slug="alice", frontmatter={"title": "Alice"}))
+    asyncio.run(c.entity_router.create(type_="person", id_="301", title="Alice"))
 
     out = _read(mcp, "kay://entity/note")
-    assert "kept" in out
-    assert "alice" not in out
-    assert "kay://entity/person/301" not in out
+    assert "note/kept" in out
+    assert "Alice" not in out
+    assert "person/301" not in out
 
 
 def test_browse_empty_type_lists_nothing(tmp_path: Path) -> None:
     mcp, _ = _resources(tmp_path)
     out = _read(mcp, "kay://entity/note")  # registered type, no entities
-    assert "kay://entity/note/" not in out  # no rows
+    assert "note/" not in out  # no rows
     assert out.strip()  # but a header is still returned (not empty/None)
 
 
@@ -182,7 +192,7 @@ def test_three_resource_tiers_compose(tmp_path: Path) -> None:
 
 def test_resource_read_emits_one_audit_record(tmp_path: Path) -> None:
     mcp, c = _resources(tmp_path)
-    asyncio.run(c.entity_router.create(type_="note", id_="logged", slug="logged", frontmatter={"title": "Logged"}, body="x"))
+    asyncio.run(c.entity_router.create(type_="note", id_="logged", title="Logged", body="x"))
 
     before = c.audit.count()
     _read(mcp, "kay://entity/note/logged")
@@ -213,12 +223,48 @@ def test_index_and_browse_reads_are_recorded(tmp_path: Path) -> None:
 
 def test_resource_read_without_emitter_records_nothing(tmp_path: Path) -> None:
     _, c = _resources(tmp_path)
-    asyncio.run(c.entity_router.create(type_="note", id_="quiet", slug="quiet", frontmatter={"title": "Quiet"}, body="x"))
+    asyncio.run(c.entity_router.create(type_="note", id_="quiet", title="Quiet", body="x"))
     before = c.audit.count()
 
     # Register a second set of resources with NO emitter → reads record nothing.
     noaudit = FastMCP("res-test-noaudit")
-    register_entity_resources(noaudit, vault=c.layout.vault_root, ontology=c.ontology, graph=c.graph, audit=None)
+    register_entity_resources(noaudit, store=c.entity_store, ontology=c.ontology, graph=c.graph, intro=c.meta_router.intro, audit=None)
     out = _read(noaudit, "kay://entity/note/quiet")
     assert "x" in out  # read still works
     assert c.audit.count() == before  # nothing recorded
+
+
+# --- the rendering carries no storage keys, and a link as its ref and title -----------
+
+
+def test_the_rendering_shows_a_link_by_ref_and_title_and_no_storage_key(tmp_path: Path) -> None:
+    mcp, c = _resources(tmp_path)
+    asyncio.run(c.entity_router.create(type_="person", id_="12", title="Robin Vale"))
+    asyncio.run(c.entity_router.create(type_="project", id_="85", title="Acme Rollout", fields={"origin": "person/12"}, body="Plan."))
+    out = _read(mcp, "kay://entity/project/85")
+    assert out.startswith("# Acme Rollout\n")
+    assert '- origin: person/12 "Robin Vale"' in out
+    for storage in ("created:", "updated:", "version", "attachments:", "projection_status"):
+        assert storage not in out
+    assert out.rstrip().endswith("Plan.")
+
+
+# --- kay://intro mirrors the intro manifest ---------------------------------------------
+
+
+def test_the_intro_resource_matches_the_tool(tmp_path: Path) -> None:
+    mcp, c = _resources(tmp_path)
+    asyncio.run(c.entity_router.create(type_="project", id_="1", title="Acme Rollout"))
+    asyncio.run(c.entity_router.create(type_="project", id_="2", title="Fabrikam Pilot"))
+    assert _registered(mcp).get("kay://intro") == "text/markdown"
+    out = _read(mcp, "kay://intro")
+    intro = asyncio.run(c.meta_router.intro())
+    assert intro.map is not None
+    assert "- project: 2" in out
+    for route in intro.map.routes:
+        assert route.call in out
+
+
+def test_the_intro_tool_stays(tmp_path: Path) -> None:
+    _mcp, c = _resources(tmp_path)
+    assert any(d.mcp_name == "intro" for router in c.routers for d in derive_descriptors(router) if "mcp" in d.expose)

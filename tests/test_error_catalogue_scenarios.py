@@ -24,8 +24,10 @@ from a2kay.core.typed_errors import (
     ValidationFailedError,
     VersionConflictError,
 )
+from a2kay.core.uri import ref as entity_ref
 from a2kay.jobsdk.ctx import LoopbackCtx
 from a2kay.services.jobs.spoke_client import SpokeClient
+from a2kay.wire.models import Attach
 from tests._helpers import run
 from tests._spoke_rig import serve_spoke
 from tests._vault import init_and_build
@@ -47,29 +49,31 @@ def _files(c: Components) -> list[str]:
 
 
 def _acme(c: Components) -> str:
-    """Company stand-in: a project ``acme``, read once; returns the version the agent holds."""
-    run(c.entity_router.create(type_="project", id_="7", slug="acme", frontmatter={"title": "Acme", "status": "open"}))
-    return run(c.entity_router.read(type_="project", id_="7")).version
+    """Company stand-in: a project ``acme`` with a decision under it, read once; returns the
+    version the agent holds."""
+    run(c.entity_router.create(type_="project", id_="7", title="Acme", fields={"status": "open"}))
+    run(c.entity_router.create(type_="project", id_="8", title="Fabrikam"))
+    return run(c.entity_router.read(ref="project/7")).meta.version
 
 
 def _someone_else_saves(c: Components) -> str:
     """Sam Okoro edits the same entity in between; returns the version that won."""
-    held = run(c.entity_router.read(type_="project", id_="7")).version
-    return run(c.entity_router.update(type_="project", id_="7", version=held, frontmatter={"status": "closed"})).version
+    held = run(c.entity_router.read(ref="project/7")).meta.version
+    return run(c.entity_router.update(ref="project/7", version=held, fields={"status": "closed"})).version
 
 
 # --- optimistic-concurrency: a conflict hands back what won ------------------------
 
 
-@pytest.mark.parametrize("verb", ["update", "delete", "move"])
+@pytest.mark.parametrize("verb", ["update", "delete", "reparent"])
 def test_a_stale_write_is_refused_with_the_current_entity(c: Components, verb: str) -> None:
     stale = _acme(c)
     won = _someone_else_saves(c)
     before = _files(c)
     attempts = {
-        "update": lambda: c.entity_router.update(type_="project", id_="7", version=stale, frontmatter={"status": "paused"}),
-        "delete": lambda: c.entity_router.delete(type_="project", id_="7", version=stale),
-        "move": lambda: c.entity_router.move(type_="project", id_="7", version=stale),
+        "update": lambda: c.entity_router.update(ref="project/7", version=stale, fields={"status": "paused"}),
+        "delete": lambda: c.entity_router.delete(ref="project/7", version=stale),
+        "reparent": lambda: c.entity_router.update(ref="project/7", version=stale, parent="project/8"),
     }
 
     with pytest.raises(VersionConflictError) as caught:
@@ -81,8 +85,8 @@ def test_a_stale_write_is_refused_with_the_current_entity(c: Components, verb: s
     assert set(details) == {"expected", "actual", "current"}
     assert details["expected"] == stale
     assert details["actual"] == won
-    assert details["current"]["version"] == won
-    assert details["current"]["frontmatter"]["status"] == "closed"
+    assert details["current"]["meta"]["version"] == won
+    assert details["current"]["fields"]["status"] == "closed"
     assert _files(c) == before, "no conflict file, no side file, nothing moved or deleted"
 
 
@@ -90,12 +94,12 @@ def test_retrying_with_the_current_version_succeeds(c: Components) -> None:
     stale = _acme(c)
     _someone_else_saves(c)
     with pytest.raises(VersionConflictError) as caught:
-        run(c.entity_router.update(type_="project", id_="7", version=stale, frontmatter={"status": "paused"}))
+        run(c.entity_router.update(ref="project/7", version=stale, fields={"status": "paused"}))
 
     current = caught.value.details["current"]
-    run(c.entity_router.update(type_="project", id_="7", version=current["version"], frontmatter={"status": "paused"}))
+    run(c.entity_router.update(ref="project/7", version=current["meta"]["version"], fields={"status": "paused"}))
 
-    assert run(c.entity_router.read(type_="project", id_="7")).frontmatter["status"] == "paused"
+    assert run(c.entity_router.read(ref="project/7")).fields["status"] == "paused"
 
 
 # --- self-correcting-errors: an unreadable file is a typed error -------------------
@@ -110,13 +114,13 @@ _BROKEN = {
 @pytest.mark.parametrize("broken", sorted(_BROKEN))
 def test_an_unparseable_file_is_entity_unreadable_and_left_alone(c: Components, broken: str) -> None:
     version = _acme(c)
-    path = c.layout.vault_root / run(c.entity_router.read(type_="project", id_="7")).path
+    path = c.layout.vault_root / c.entity_store.locate(entity_ref("project", "7"))
     path.write_text(_BROKEN[broken], encoding="utf-8")
     bytes_before = path.read_bytes()
 
     for call in (
-        lambda: c.entity_router.read(type_="project", id_="7"),
-        lambda: c.entity_router.update(type_="project", id_="7", version=version, frontmatter={"status": "closed"}),
+        lambda: c.entity_router.read(ref="project/7"),
+        lambda: c.entity_router.update(ref="project/7", version=version, fields={"status": "closed"}),
     ):
         with pytest.raises(EntityUnreadableError) as caught:
             run(call())
@@ -134,7 +138,7 @@ def test_an_unparseable_file_is_entity_unreadable_and_left_alone(c: Components, 
 def test_two_blocking_findings_come_back_together(c: Components) -> None:
     before = _files(c)
     with pytest.raises(ValidationFailedError) as caught:
-        run(c.entity_router.create(type_="project", id_="8", slug="nameless", frontmatter={"mood": "cautious"}))
+        run(c.entity_router.create(type_="project", id_="8", title="", fields={"mood": "cautious"}))
 
     assert caught.value.code == "validation_failed"
     findings = caught.value.details["findings"]
@@ -149,21 +153,21 @@ def test_two_blocking_findings_come_back_together(c: Components) -> None:
 def test_an_id_collision_names_the_existing_entity(c: Components) -> None:
     _acme(c)
     with pytest.raises(IdExistsError) as caught:
-        run(c.entity_router.create(type_="project", id_="7", slug="other", frontmatter={"title": "Other"}))
+        run(c.entity_router.create(type_="project", id_="7", title="Other"))
     assert caught.value.code == "id_exists"
     assert caught.value.details == {"ref": "project/7"}
 
 
 def test_a_slug_named_create_with_nothing_to_name_it_by(c: Components) -> None:
     with pytest.raises(IdRequiredError) as caught:
-        run(c.entity_router.create(type_="note", frontmatter={"status": "draft"}))
+        run(c.entity_router.create(type_="note", title=" ", fields={"status": "draft"}))
     assert caught.value.details == {"type": "note"}
 
 
 def test_a_server_owned_key_is_refused_by_its_code(c: Components) -> None:
     version = _acme(c)
     with pytest.raises(ServerOwnedKeyError) as caught:
-        run(c.entity_router.update(type_="project", id_="7", version=version, frontmatter={"attachments": [{"name": "x"}]}))
+        run(c.entity_router.update(ref="project/7", version=version, fields={"attachments": [{"name": "x"}]}))
     assert caught.value.code == "server_owned_key"
     assert caught.value.details == {"keys": ["attachments"]}
 
@@ -174,12 +178,12 @@ def test_an_attachment_name_differing_only_by_case_collides(c: Components, tmp_p
         drop = tmp_path / "drop" / name
         drop.parent.mkdir(exist_ok=True)
         drop.write_bytes(b"\x89PNG" + name.encode())
-    version = run(c.entity_router.read(type_="project", id_="7")).version
-    run(c.entity_router.update(type_="project", id_="7", version=version, file_path=str(tmp_path / "drop" / "Deck.png")))
-    version = run(c.entity_router.read(type_="project", id_="7")).version
+    version = run(c.entity_router.read(ref="project/7")).meta.version
+    run(c.entity_router.update(ref="project/7", version=version, attach=Attach(local_file=str(tmp_path / "drop" / "Deck.png"))))
+    version = run(c.entity_router.read(ref="project/7")).meta.version
 
     with pytest.raises(AttachmentNameCollisionError) as caught:
-        run(c.entity_router.update(type_="project", id_="7", version=version, file_path=str(tmp_path / "drop" / "deck.png")))
+        run(c.entity_router.update(ref="project/7", version=version, attach=Attach(local_file=str(tmp_path / "drop" / "deck.png"))))
 
     assert caught.value.details == {"ref": "project/7", "name": "deck.png", "existing": "Deck.png"}
 
@@ -193,16 +197,16 @@ def test_a_job_over_the_spoke_catches_the_typed_errors(c: Components) -> None:
     stale = _acme(c)
     _someone_else_saves(c)
     with contextlib.suppress(NotFoundError):  # a vault with no profile/me already
-        run(c.entity_router.delete(type_="profile", id_="me", force=True))
+        run(c.entity_router.delete(ref="profile/me", force=True))
 
     def job(url: str) -> dict[str, Any]:
         spoke = SpokeClient(url, token)
         try:
             with pytest.raises(VersionConflictError) as caught:
-                spoke.invoke("entity_update", type_="project", id_="7", version=stale, frontmatter={"status": "paused"})
-            assert caught.value.details["current"]["frontmatter"]["status"] == "closed"
+                spoke.invoke("entity_update", ref="project/7", version=stale, fields={"status": "paused"})
+            assert caught.value.details["current"]["fields"]["status"] == "closed"
             with pytest.raises(NotFoundError):
-                spoke.invoke("entity_read", type_="project", id_="404")
+                spoke.invoke("entity_read", ref="project/404")
             # profile-regen's own `except NotFoundError` now matches over the spoke.
             return profile_regen.run(LoopbackCtx(spoke=spoke))
         finally:

@@ -41,17 +41,25 @@ def _setup(tmp_path: Path) -> list[str]:
 
     async def made_in_july() -> None:
         def held(source: str) -> dict[str, object]:
-            return {"title": "Notes", "extra": {"k_source": source}}
+            return {"extra": {"k_source": source}}
 
         alpha_body = "Related: earlier work.\n\n# Notes\n\nOne.\n\nTwo.\n\nThree.\n"
-        await c.entity_router.create(type_="research", slug="alpha", frontmatter=held("Researches/012-alpha/notes.md"), body=alpha_body)
+        await c.entity_router.create(
+            type_="research", id_="alpha", title="Notes", fields=held("Researches/012-alpha/notes.md"), body=alpha_body
+        )
         beta_body = "# Notes\n\nOne.\n\nTwo (as the vault says).\n\nThree.\n"
-        await c.entity_router.create(type_="research", slug="beta", frontmatter=held("Researches/013-beta/notes.md"), body=beta_body)
+        await c.entity_router.create(
+            type_="research", id_="beta", title="Notes", fields=held("Researches/013-beta/notes.md"), body=beta_body
+        )
         # Made from its readme, word for word plus a Related line: the readme's edit merges into it.
         gamma_body = "Related: x.\n\n# Gamma\n"
-        await c.entity_router.create(type_="research", slug="gamma", frontmatter=held("Researches/014-gamma"), body=gamma_body)
-        await c.entity_router.create(type_="research", slug="delta-1", frontmatter=held("Researches/015-delta/rows.md"), body="Row 1.\n")
-        await c.entity_router.create(type_="research", slug="delta-2", frontmatter=held("Researches/015-delta/rows.md"), body="Row 2.\n")
+        await c.entity_router.create(type_="research", id_="gamma", title="Notes", fields=held("Researches/014-gamma"), body=gamma_body)
+        await c.entity_router.create(
+            type_="research", id_="delta-1", title="Notes", fields=held("Researches/015-delta/rows.md"), body="Row 1.\n"
+        )
+        await c.entity_router.create(
+            type_="research", id_="delta-2", title="Notes", fields=held("Researches/015-delta/rows.md"), body="Row 2.\n"
+        )
 
     asyncio.run(made_in_july())
     c.close()
@@ -160,7 +168,7 @@ def test_a_file_written_after_the_baseline_merges_from_the_version_the_writer_to
     c = build_components("default", vault_root=tmp_path / "v", config_root=tmp_path / "c")
     extra = {"k_source": "Researches/016-later/notes.md", "source_hash": hashlib.sha256(written.encode()).hexdigest()}
     body = "Related: alpha.\n\n# Later\n\nFirst.\n"
-    asyncio.run(c.entity_router.create(type_="research", slug="later", frontmatter={"title": "Later", "extra": extra}, body=body))
+    asyncio.run(c.entity_router.create(type_="research", id_="later", title="Later", fields={"extra": extra}, body=body))
     c.close()
     (k / "Researches/016-later/notes.md").write_text(written + "\nSecond.\n", encoding="utf-8")
     assert main([*argv, "--apply"]) == 0
@@ -176,9 +184,9 @@ def test_a_base_version_git_does_not_store_appends_what_the_vault_lacks(tmp_path
     c = build_components("default", vault_root=tmp_path / "v", config_root=tmp_path / "c")
 
     async def stamp() -> None:
-        cur = await c.entity_router.read(type_="research", id_="beta")
-        extra = {**cur.frontmatter["extra"], "k_blob": "0" * 40, "source_hash": "1" * 64}
-        await c.entity_router.update(type_="research", id_="beta", version=cur.version, frontmatter={"extra": extra})
+        cur = await c.entity_router.read(ref="research/beta")
+        extra = {**cur.fields["extra"], "k_blob": "0" * 40, "source_hash": "1" * 64}
+        await c.entity_router.update(ref="research/beta", version=cur.meta.version, fields={"extra": extra})
 
     asyncio.run(stamp())
     c.close()

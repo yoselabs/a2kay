@@ -220,3 +220,97 @@ def test_every_bundled_time_key_names_a_datetime_field() -> None:
         if "time" in raw:
             timed.append(f"{path.parent.parent.name}/{raw['name']}")
     assert {"kernel/call", "kernel/capture", "kernel/decision", "kernel/journal", "kernel/source", "k/source"} <= set(timed)
+
+
+# --- summary (ontology-engine: a kind may declare the fields that summarize it) ---------
+
+_SUMMARIZED_FIELDS = [
+    {"name": "title", "type": "string", "required": True},
+    {"name": "status", "type": "string"},
+    {"name": "horizon", "type": "string", "enum": ["bounded", "ongoing"]},
+    {"name": "part_of", "type": "link[project]"},
+    {"name": "owner", "type": "link[person]"},
+    {"name": "team", "type": "list[link[person]]"},
+    {"name": "budget", "type": "object", "fields": [{"name": "amount", "type": "int"}]},
+]
+_SUMMARIZED = {
+    "name": "project",
+    "file_pattern": "Projects/{id}-{slug}/README.md",
+    "when_to_use": "An undertaking.",
+    "fields": _SUMMARIZED_FIELDS,
+}
+
+
+def _summary_reasons(summary: list[str]) -> list[str]:
+    return [r for r in validate_type_definition({**_SUMMARIZED, "summary": summary}) if r.startswith("summary")]
+
+
+def test_a_summary_of_scalar_and_link_fields_is_accepted() -> None:
+    assert validate_type_definition({**_SUMMARIZED, "summary": ["status", "horizon", "part_of"]}) == []
+
+
+def test_a_list_field_in_a_summary_is_refused_naming_it() -> None:
+    reasons = _summary_reasons(["status", "team"])
+    assert len(reasons) == 1
+    assert "'team'" in reasons[0]
+
+
+def test_an_object_or_undeclared_field_in_a_summary_is_refused_naming_it() -> None:
+    assert any("'budget'" in r for r in _summary_reasons(["budget"]))
+    assert any("'stage'" in r for r in _summary_reasons(["stage"]))
+
+
+def test_a_fifth_summary_entry_is_refused_naming_it() -> None:
+    reasons = _summary_reasons(["status", "horizon", "part_of", "owner", "title"])
+    assert len(reasons) == 1
+    assert "'title'" in reasons[0]
+
+
+def test_bundled_kinds_declare_a_valid_summary_with_domain_time_first() -> None:
+    summarized: set[str] = set()
+    for path in sorted(_PACKS.glob("*/ontology/*.yml")):
+        raw = _YAML.load(path.read_text(encoding="utf-8"))
+        assert [r for r in validate_type_definition(raw) if r.startswith("summary")] == [], path
+        if "summary" not in raw:
+            continue
+        summarized.add(raw["name"])
+        if isinstance(raw.get("time"), str):
+            assert raw["summary"][0] == raw["time"], path
+    assert {"project", "research", "call", "decision", "signal", "capture"} <= summarized
+
+
+# --- classes (ontology-engine: an enum may group its values into lifecycle classes) -----
+
+_CAPTURE_STATUS = ["new", "parked", "triaged", "absorbed", "dropped"]
+
+
+def _with_classes(classes: dict[str, list[str]]) -> list[str]:
+    status = {"name": "status", "type": "string", "enum": _CAPTURE_STATUS, "classes": classes}
+    return validate_type_definition(
+        {"name": "capture", "file_pattern": "Inbox/{id}-{slug}.md", "when_to_use": "Arrived unsorted.", "fields": [status]}
+    )
+
+
+def test_classes_over_enum_values_are_accepted() -> None:
+    assert _with_classes({"open": ["new", "parked"], "done": ["triaged", "absorbed", "dropped"]}) == []
+
+
+def test_a_class_value_outside_the_enum_is_refused_naming_it() -> None:
+    reasons = _with_classes({"open": ["new", "parked"], "done": ["archived"]})
+    assert len(reasons) == 1
+    assert "'archived'" in reasons[0]
+
+
+def test_a_value_in_two_classes_is_refused_naming_it() -> None:
+    reasons = _with_classes({"open": ["new", "parked"], "done": ["new", "dropped"]})
+    assert len(reasons) == 1
+    assert "'new'" in reasons[0]
+
+
+def test_bundled_status_enums_declare_valid_classes() -> None:
+    for path in sorted(_PACKS.glob("*/ontology/*.yml")):
+        raw = _YAML.load(path.read_text(encoding="utf-8"))
+        assert [r for r in validate_type_definition(raw) if "classes" in r] == [], path
+        for field in raw.get("fields") or []:
+            if field.get("name") == "status" and field.get("enum"):
+                assert field.get("classes"), f"{path}: status enum without classes"

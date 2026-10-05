@@ -1,7 +1,7 @@
 """discovery.profile_suggestion — the non-mutating kernel-edit proposal packet (ADR 0016).
 
 Deterministic assembly: the full kernel body + identity signals (backlinks,
-recency, type counts, staleness) + guidance pointing at entity.update. Reads only;
+recency, type counts, staleness) + guidance pointing at update. Reads only;
 mutates nothing. Degrades cleanly when no kernel exists.
 """
 
@@ -34,9 +34,9 @@ def _vault(tmp_path: Path) -> tuple[VaultLayout, OntologyStore, GraphStore, Enti
 def test_packet_returns_full_kernel_and_signals(tmp_path: Path) -> None:
     layout, ontology, graph, entity = _vault(tmp_path)
     long_body = "I am Robin. " + ("Lots of identity prose. " * 80)  # > intro truncation
-    run(entity.create(type_="profile", id_="me", frontmatter={"title": "Robin"}, body=long_body))
+    run(entity.create(type_="profile", id_="me", title="Robin", body=long_body))
     # A project that links to the profile projects identity onto it.
-    run(entity.create(type_="project", id_="1", slug="p", frontmatter={"title": "P"}, body="Owner [[me]]."))
+    run(entity.create(type_="project", id_="1", title="P", body="Owner [[me]]."))
 
     out = discovery.profile_suggestion(layout, graph, ontology.schemas)
 
@@ -46,13 +46,13 @@ def test_packet_returns_full_kernel_and_signals(tmp_path: Path) -> None:
     assert len(out.current_kernel) > 600
     assert out.recent  # recently-touched entities present
     assert any(kc.type == "project" for kc in out.type_counts)
-    assert "entity.update" in out.guidance
+    assert 'update(ref="profile/me"' in out.guidance
 
 
 def test_backlinks_are_surfaced_as_identity_projection(tmp_path: Path) -> None:
     layout, ontology, graph, entity = _vault(tmp_path)
-    run(entity.create(type_="profile", id_="me", frontmatter={"title": "Robin"}, body="me"))
-    run(entity.create(type_="project", id_="9", slug="proj", frontmatter={"title": "Proj"}, body="See [[me]]."))
+    run(entity.create(type_="profile", id_="me", title="Robin", body="me"))
+    run(entity.create(type_="project", id_="9", title="Proj", body="See [[me]]."))
 
     out = discovery.profile_suggestion(layout, graph, ontology.schemas)
 
@@ -62,7 +62,7 @@ def test_backlinks_are_surfaced_as_identity_projection(tmp_path: Path) -> None:
 
 def test_assembler_mutates_nothing(tmp_path: Path) -> None:
     layout, ontology, graph, entity = _vault(tmp_path)
-    run(entity.create(type_="profile", id_="me", frontmatter={"title": "Robin"}, body="me"))
+    run(entity.create(type_="profile", id_="me", title="Robin", body="me"))
     kernel = layout.vault_root / "Profile" / "me.md"
     before = kernel.read_text(encoding="utf-8")
     nodes_before = len(graph.all_nodes())
@@ -80,5 +80,5 @@ def test_no_kernel_degrades_cleanly(tmp_path: Path) -> None:
 
     assert out.has_kernel is False
     assert out.current_kernel is None
-    assert "entity.create" in out.guidance
+    assert 'create(type="profile", id="me"' in out.guidance
     assert out.staleness.kernel_is_stale is False

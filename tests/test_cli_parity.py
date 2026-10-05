@@ -32,10 +32,10 @@ if TYPE_CHECKING:
 # surfaces=; per-surface MCP visibility is asserted below via `expose`.
 _EXPECTED: dict[str, set[str]] = {
     "ontology": {"list_types", "describe", "register", "update", "delete_type", "validate_type"},
-    "entity": {"read", "create", "update", "delete", "move", "write_distilled", "download"},
+    "entity": {"read", "create", "update", "delete", "write_distilled", "attachment"},
     "graph": {"query", "backlinks", "broken_refs", "contains", "contained_in", "walk", "validate_vault", "mention_clusters", "pending"},
     "admin": {"health", "instance_info", "reindex", "reconcile", "audit_log", "profile_get", "profile_set", "export_vault"},
-    "meta": {"intro", "suggest_profile", "write_context_overlay"},
+    "meta": {"intro", "suggest_profile", "feedback"},
 }
 
 
@@ -91,10 +91,10 @@ def test_frozen_data_verbs_are_on_mcp(tmp_path: Path) -> None:
         "entity_create",
         "entity_update",
         "entity_delete",
-        "entity_move",
+        "entity_attachment",
         "graph_query",
-        "graph_validate_vault",
         "meta_intro",
+        "meta_feedback",
     }
     on_mcp = {d.name for _, d in _registry(tmp_path) if "mcp" in d.expose}
     assert frozen <= on_mcp, f"frozen data verbs missing from MCP: {frozen - on_mcp}"

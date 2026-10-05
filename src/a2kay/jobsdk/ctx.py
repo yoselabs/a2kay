@@ -6,33 +6,31 @@ touching a2kay internals. All writes go through the real EntityRouter, so
 validation + activity logging are identical to interactive verbs. ``ctx.llm`` is
 resolved lazily and only when the job declared ``needs: ["llm"]``.
 
-A job's ``ctx`` code is Python, so it uses the Python-quirked identity params
-``type_``/``id_`` (``type``/``id`` shadow builtins; see the glossary Contexts
-rule). :class:`JobContext` (direct) calls the async routers whose classifier
-param is ``type_``/``id_`` by Python name. :class:`LoopbackCtx` forwards the same
-``type_``/``id_`` to its :class:`SpokeClient`, whose UDS implementation
-(:class:`~a2kay.services.jobs.spoke_client.SpokeClient`) maps them onto the
-verbs' MCP wire aliases (``type``/``id``) — the one place that quirk is bridged,
-so ``ctx`` and its callers stay in Python names throughout.
+An entity is addressed by ``ref`` (``type/id``), as on every surface (mcp-wire-v2 D11);
+``create`` takes the Python-quirked ``type_``/``id_`` (``type``/``id`` shadow builtins;
+see the glossary Contexts rule). :class:`JobContext` (direct) calls the async routers by
+Python name. :class:`LoopbackCtx` forwards the same names to its :class:`SpokeClient`,
+whose UDS implementation (:class:`~a2kay.services.jobs.spoke_client.SpokeClient`) maps
+them onto the verbs' wire aliases (``type``/``id``) — the one place that quirk is bridged.
+Both backends return the same models; ``tests/services/jobs/test_loopback_ctx.py`` pins it.
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar, cast
 
 from page_tsv import Page
 
 from a2kay.core.typed_errors import NoProviderError
 from a2kay.wire.models import (
+    AttachmentResult,
     CreateResult,
     DeleteResult,
     EdgeRow,
     EntityRead,
-    EntitySummary,
-    MoveResult,
-    QueryPage,
-    SearchHit,
+    FindPage,
     SearchMode,
     SearchPage,
     WriteResult,
@@ -65,8 +63,8 @@ class GraphFacade:
     def __init__(self, graph_router: GraphRouter) -> None:
         self._g = graph_router
 
-    def query(self, **kwargs: Any) -> QueryPage:
-        """The structured graph read — `type`, `parent`, `backlinks_of`, `where`.
+    def query(self, **kwargs: Any) -> FindPage:
+        """The structured graph read — `type`, `parent`, `backlinks_of`, `where`, `text`.
 
         The only `ctx.graph` call that returns a model rather than raw rows, because
         it is the one a job iterates: `.items` on a decoded dict is `dict.items`, the
@@ -112,10 +110,10 @@ class JobContext:
 
     # --- entity surface (delegates to EntityRouter — validated + logged) ----
 
-    def read(self, *, type_: str, id_: str) -> EntityRead:
-        return _run(self._entity.read(type_=type_, id_=id_))
+    def read(self, *, ref: str, section: str | None = None) -> EntityRead:
+        return _run(self._entity.read(ref=ref, section=section))
 
-    def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> Page[EntitySummary]:
+    def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> FindPage:
         """One page of a type's entities. A thin name over ``ctx.graph.query``.
 
         There is no `entity.list` verb behind this any more: `graph.query` answered the
@@ -133,16 +131,14 @@ class JobContext:
     def delete(self, **kwargs: Any) -> DeleteResult:
         return _run(self._entity.delete(**kwargs))
 
-    def move(self, **kwargs: Any) -> MoveResult:
-        return _run(self._entity.move(**kwargs))
+    def attachment(self, *, ref: str, name: str | None = None) -> AttachmentResult:
+        """One attachment's bytes, bounded by the attachment store cap (a job is not the wire)."""
+        return _run(self._entity.attachment(ref=ref, name=name, bound="store"))
 
     def write_distilled(self, **kwargs: Any) -> Any:
         return _run(self._entity.write_distilled(**kwargs))
 
-    def write_context_overlay(self, **kwargs: Any) -> Any:
-        return _run(self._meta.write_context_overlay(**kwargs))
-
-    def search(self, query: str, *, kinds: Sequence[str] | None = None, mode: SearchMode = "hybrid", limit: int = 8) -> Page[SearchHit]:
+    def search(self, query: str, *, kinds: Sequence[str] | None = None, mode: SearchMode = "hybrid", limit: int = 8) -> SearchPage:
         """Ranked hits for ``query``, only of ``kinds`` when given; ``lex`` skips embeddings."""
         if self._search is None:
             msg = "this ctx was built without a search router"
@@ -172,12 +168,12 @@ class SpokeClient(Protocol):
     Python-name kwargs to a call over the internal spoke.
     """
 
-    def invoke(self, name: str, **kwargs: Any) -> Any: ...
+    def invoke(self, name: str, /, **kwargs: Any) -> Any: ...
 
 
-# Canonical verb → response model. Re-hydrating the decoded JSON into the same
+# Spoke verb → response model. Re-hydrating the decoded JSON into the same
 # model ``JobContext`` returns keeps a job's ``run(ctx)`` byte-for-byte identical
-# across both backends (e.g. ``ctx.read(...).frontmatter["title"]`` still works).
+# across both backends (e.g. ``ctx.read(...).fields["status"]`` works on either).
 # Every entity verb is mapped, so `ctx.<verb>()` returns the same model whichever
 # backend is behind it. A Page is mapped for the same reason: a job reads `.items`, and
 # on a raw decoded dict that is `dict.items`, the bound method, which is not iterable.
@@ -185,20 +181,26 @@ class SpokeClient(Protocol):
 # — the rest of `ctx.graph` hands back raw rows a job indexes by key.
 _RESPONSE_MODELS: dict[str, Any] = {
     "entity_read": EntityRead,
-    "graph_query": QueryPage,
+    "graph_query": FindPage,
     "entity_create": CreateResult,
     "entity_update": WriteResult,
     "entity_delete": DeleteResult,
-    "entity_move": MoveResult,
+    "entity_attachment": AttachmentResult,
+    "entity_write_distilled": WriteResult,
     "graph_edges": Page[EdgeRow],
-    "search": SearchPage,
+    "search_search": SearchPage,
 }
 
 
 def _rehydrate(name: str, result: Any) -> Any:
+    """The decoded spoke result as the model the in-process backend returns.
+
+    Through JSON, not ``model(**result)``: a value the wire carries in its JSON form (an
+    attachment's bytes, base64) is restored by the same codec that wrote it.
+    """
     model = _RESPONSE_MODELS.get(name)
     if model is not None and isinstance(result, dict):
-        return model(**result)
+        return model.model_validate_json(json.dumps(result))
     return result
 
 
@@ -208,8 +210,8 @@ class LoopbackGraphFacade:
     def __init__(self, spoke: SpokeClient) -> None:
         self._spoke = spoke
 
-    def query(self, **kwargs: Any) -> QueryPage:
-        return cast("QueryPage", _rehydrate("graph_query", self._spoke.invoke("graph_query", **kwargs)))
+    def query(self, **kwargs: Any) -> FindPage:
+        return cast("FindPage", _rehydrate("graph_query", self._spoke.invoke("graph_query", **kwargs)))
 
     def backlinks(self, *, type_: str, id_: str, origin: str | None = None) -> Any:
         return self._spoke.invoke("graph_backlinks", type_=type_, id_=id_, origin=origin)
@@ -247,16 +249,16 @@ class LoopbackCtx:
         self.graph = LoopbackGraphFacade(spoke)
         self._llm = llm
 
-    def _call(self, name: str, **kwargs: Any) -> Any:
-        """Invoke `name` over the spoke, rehydrated into its response model."""
-        return _rehydrate(name, self._spoke.invoke(name, **kwargs))
+    def _call(self, verb_name: str, /, **kwargs: Any) -> Any:
+        """Invoke `verb_name` over the spoke, rehydrated into its response model."""
+        return _rehydrate(verb_name, self._spoke.invoke(verb_name, **kwargs))
 
     # --- entity surface (same signatures as JobContext) ---------------------
 
-    def read(self, *, type_: str, id_: str) -> EntityRead:
-        return cast("EntityRead", self._call("entity_read", type_=type_, id_=id_))
+    def read(self, *, ref: str, section: str | None = None) -> EntityRead:
+        return cast("EntityRead", self._call("entity_read", ref=ref, section=section))
 
-    def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> Page[EntitySummary]:
+    def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> FindPage:
         return self.graph.query(type_=type_, limit=limit, cursor=cursor)
 
     def create(self, **kwargs: Any) -> CreateResult:
@@ -268,17 +270,14 @@ class LoopbackCtx:
     def delete(self, **kwargs: Any) -> DeleteResult:
         return cast("DeleteResult", self._call("entity_delete", **kwargs))
 
-    def move(self, **kwargs: Any) -> MoveResult:
-        return cast("MoveResult", self._call("entity_move", **kwargs))
+    def attachment(self, *, ref: str, name: str | None = None) -> AttachmentResult:
+        return cast("AttachmentResult", self._call("entity_attachment", ref=ref, name=name, bound="store"))
 
     def write_distilled(self, **kwargs: Any) -> Any:
         return self._call("entity_write_distilled", **kwargs)
 
-    def write_context_overlay(self, **kwargs: Any) -> Any:
-        return self._call("meta_write_context_overlay", **kwargs)
-
-    def search(self, query: str, *, kinds: Sequence[str] | None = None, mode: SearchMode = "hybrid", limit: int = 8) -> Page[SearchHit]:
-        return cast("Page[SearchHit]", self._call("search", query=query, kinds=kinds, mode=mode, limit=limit))
+    def search(self, query: str, *, kinds: Sequence[str] | None = None, mode: SearchMode = "hybrid", limit: int = 8) -> SearchPage:
+        return cast("SearchPage", self._call("search_search", query=query, kinds=kinds, mode=mode, limit=limit))
 
     # --- llm ----------------------------------------------------------------
 
@@ -299,7 +298,7 @@ class GraphFacadeLike(Protocol):
     iterates its ``.items``.
     """
 
-    def query(self, **kwargs: Any) -> QueryPage: ...
+    def query(self, **kwargs: Any) -> FindPage: ...
     def backlinks(self, *, type_: str, id_: str, origin: str | None = ...) -> list[dict[str, Any]]: ...
     def broken_refs(self) -> list[dict[str, Any]]: ...
     def walk(self, *, type_: str, id_: str, steps: int = ...) -> Any: ...
@@ -330,15 +329,14 @@ class JobCtx(Protocol):
         assignable would refuse `JobContext.graph: GraphFacade` for being a subtype."""
         ...
 
-    def read(self, *, type_: str, id_: str) -> EntityRead: ...
-    def list(self, *, type_: str, limit: int = ..., cursor: str | None = ...) -> Page[EntitySummary]: ...
+    def read(self, *, ref: str, section: str | None = ...) -> EntityRead: ...
+    def list(self, *, type_: str, limit: int = ..., cursor: str | None = ...) -> FindPage: ...
     def create(self, **kwargs: Any) -> CreateResult: ...
     def update(self, **kwargs: Any) -> WriteResult: ...
     def delete(self, **kwargs: Any) -> DeleteResult: ...
-    def move(self, **kwargs: Any) -> MoveResult: ...
+    def attachment(self, *, ref: str, name: str | None = ...) -> AttachmentResult: ...
     def write_distilled(self, **kwargs: Any) -> Any: ...
-    def write_context_overlay(self, **kwargs: Any) -> Any: ...
-    def search(self, query: str, *, kinds: Sequence[str] | None = ..., mode: SearchMode = ..., limit: int = ...) -> Page[SearchHit]: ...
+    def search(self, query: str, *, kinds: Sequence[str] | None = ..., mode: SearchMode = ..., limit: int = ...) -> SearchPage: ...
 
     @property
     def llm(self) -> LLMAdapter: ...

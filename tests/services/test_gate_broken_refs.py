@@ -49,8 +49,8 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, VaultLayout, ValidationService
 _README = "Projects/301-ex/README.md"
 
 
-def _project_with_body(router: EntityRouter, body: str, *, id_: str = "301", slug: str = "ex") -> None:
-    asyncio.run(router.create(type_="project", id_=id_, slug=slug, frontmatter={"title": "Ex"}, body=body))
+def _project_with_body(router: EntityRouter, body: str, *, id_: str = "301") -> None:
+    asyncio.run(router.create(type_="project", id_=id_, title="Ex", body=body))
 
 
 def test_a_forward_reference_is_writable(tmp_path: Path) -> None:
@@ -67,7 +67,7 @@ def test_the_gate_lets_that_forward_reference_through(tmp_path: Path) -> None:
 
 def test_a_resolvable_link_does_not_block_either(tmp_path: Path) -> None:
     router, layout, validation = _setup(tmp_path)
-    asyncio.run(router.create(type_="project", id_="302", slug="target", frontmatter={"title": "Target"}))
+    asyncio.run(router.create(type_="project", id_="302", title="Target"))
     _project_with_body(router, "Depends on [[project/302]].")
     assert validation.gate([_README], vault_root=layout.vault_root) == []
 
@@ -114,7 +114,7 @@ def test_malformed_yaml_blocks_the_gate_instead_of_crashing_it(tmp_path: Path) -
 def test_one_malformed_file_does_not_stop_the_gate_reaching_the_others(tmp_path: Path) -> None:
     router, layout, validation = _setup(tmp_path)
     _project_with_body(router, "fine")
-    asyncio.run(router.create(type_="project", id_="303", slug="second", frontmatter={"title": "Second"}))
+    asyncio.run(router.create(type_="project", id_="303", title="Second"))
     (layout.vault_root / _README).write_text("---\ntitle: [unclosed\n---\nbody\n", encoding="utf-8")
     second = "Projects/303-second/README.md"
     (layout.vault_root / second).write_text("---\n\tbad: indent\n---\nbody\n", encoding="utf-8")

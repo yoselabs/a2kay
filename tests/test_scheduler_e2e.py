@@ -43,9 +43,9 @@ _SCHEDULED_JOB = (
     '__a2kay_job__ = {"name": "scheduled-proof", "schedule": "1s", "timeout_seconds": 60}\n'
     "\n"
     "def run(ctx):\n"
-    '    ctx.create(type_="project", id_="778", slug="scheduled-proof", frontmatter={"title": "Scheduled Proof"})\n'
-    '    version = ctx.read(type_="project", id_="778").version\n'
-    '    ctx.update(type_="project", id_="778", version=version, frontmatter={"extra": {"scheduled": True}})\n'
+    '    ctx.create(type_="project", id_="778", title="Scheduled Proof")\n'
+    '    version = ctx.read(ref="project/778").meta.version\n'
+    '    ctx.update(ref="project/778", version=version, fields={"extra": {"scheduled": True}})\n'
     '    return {"id": "778"}\n'
 )
 
@@ -79,8 +79,8 @@ def test_scheduler_fires_a_due_job_through_the_spoke_into_the_core(tmp_path: Pat
             await scheduler.drain()
 
             # The parent — same single-writer store — sees the job's writes.
-            read = await components.entity_router.read(type_="project", id_="778")
-            assert read.frontmatter["extra"]["scheduled"] is True
+            read = await components.entity_router.read(ref="project/778")
+            assert read.fields["extra"]["scheduled"] is True
 
     asyncio.run(scenario())
 

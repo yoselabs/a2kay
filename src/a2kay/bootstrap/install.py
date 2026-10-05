@@ -45,7 +45,6 @@ _MARKER_VERSION = 1
 # (the trust gate). Shared across packs — not pack-specific.
 BOOTSTRAP_JOB_NAMES: tuple[str, ...] = (
     "profile_regen",
-    "intro_regen",
     "project_attachment",
     "adopt_inbox",
     "extract_shared_sources",

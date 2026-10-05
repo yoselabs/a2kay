@@ -37,7 +37,7 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, Vault]:
 
 
 def _project(router: EntityRouter, id_: str = "137") -> None:
-    asyncio.run(router.create(type_="project", id_=id_, frontmatter={"title": "Ex"}))
+    asyncio.run(router.create(type_="project", id_=id_, title="Ex"))
 
 
 def test_a_create_holds_only_what_was_written(tmp_path: Path) -> None:
@@ -49,17 +49,23 @@ def test_a_create_holds_only_what_was_written(tmp_path: Path) -> None:
 
 
 def test_an_omitted_title_is_refused(tmp_path: Path) -> None:
+    router, _v = _setup(tmp_path)
+    with pytest.raises(TypeError, match="title"):
+        asyncio.run(router.create(type_="project", id_="201"))  # type: ignore[call-arg]
+
+
+def test_a_blank_title_is_refused(tmp_path: Path) -> None:
     router, v = _setup(tmp_path)
     with pytest.raises(ValidationFailedError, match="required_field"):
-        asyncio.run(router.create(type_="project", id_="201"))
-    assert not (v.layout.vault_root / "Projects" / "201-201").exists()
+        asyncio.run(router.create(type_="project", id_="201", title=""))
+    assert not list((v.layout.vault_root / "Projects").glob("201-*"))
 
 
 def test_a_child_file_carries_no_parent_key(tmp_path: Path) -> None:
     """The parent is where the file sits; a `parent:` key would be a second answer."""
     router, v = _setup(tmp_path)
     _project(router)
-    asyncio.run(router.create(type_="artifact", slug="brief", parent="project/137", frontmatter={"title": "Brief"}))
+    asyncio.run(router.create(type_="artifact", title="Brief", parent="project/137"))
     doc = frontmatter_io.read(v.layout.vault_root / "Projects" / "137-ex" / "artifacts" / "brief.md")
     assert "parent" not in doc.frontmatter
     assert doc.frontmatter["created"] == doc.frontmatter["updated"]
@@ -78,7 +84,7 @@ def test_a_starting_value_is_the_fields_default(tmp_path: Path) -> None:
     """The file holds no `status`; the graph answers the kind's default."""
     router, v = _setup(tmp_path)
     _project(router)
-    created = asyncio.run(router.create(type_="decision", parent="project/137", frontmatter={"title": "Use DuckDB"}))
-    doc = frontmatter_io.read(v.layout.vault_root / created.path)
+    created = asyncio.run(router.create(type_="decision", parent="project/137", title="Use DuckDB"))
+    doc = frontmatter_io.read(v.layout.vault_root / "Projects" / "137-ex" / "decisions" / "0001-use-duckdb.md")
     assert "status" not in doc.frontmatter
-    assert v.graph.props_for(created.uri)["status"] == ["accepted"]
+    assert v.graph.props_for(f"kay://entity/{created.ref}")["status"] == ["accepted"]

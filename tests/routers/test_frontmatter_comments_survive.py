@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService
-from tests._helpers import latest, run
+from tests._helpers import run
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -45,11 +45,12 @@ def _annotate(path: Path) -> None:
 
 def test_update_preserves_the_authors_comments(tmp_path: Path) -> None:
     entity, root = _router(tmp_path)
-    out = run(entity.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    path = root / out.path
+    run(entity.create(type_="project", id_="136", title="a2kay"))
+    path = root / "Projects" / "136-a2kay" / "README.md"
     _annotate(path)
 
-    run(entity.update(type_="project", id_="136", version=latest(entity, "project", "136"), frontmatter={"status": "active"}))
+    version = run(entity.read(ref="project/136")).meta.version
+    run(entity.update(ref="project/136", version=version, fields={"status": "active"}))
 
     text = path.read_text()
     assert LEADING in text

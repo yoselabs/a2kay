@@ -33,11 +33,11 @@ def _base(tmp_path: Path) -> list[str]:
 
 
 def test_create_then_read_roundtrips(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    create = ["entity", "create", "--type", "project", "--id", "p1", "--slug", "p1", "--frontmatter", '{"title":"Hello"}']
+    create = ["entity", "create", "--type", "project", "--id", "p1", "--title", "Hello"]
     rc = main([*_base(tmp_path), *create])
     assert rc == 0
     capsys.readouterr()
-    rc = main([*_base(tmp_path), "entity", "read", "--type", "project", "--id", "p1"])
+    rc = main([*_base(tmp_path), "entity", "read", "--ref", "project/p1"])
     assert rc == 0
     out = capsys.readouterr().out
     assert "Hello" in out
@@ -45,7 +45,7 @@ def test_create_then_read_roundtrips(tmp_path: Path, capsys: pytest.CaptureFixtu
 
 
 def test_not_found_exits_input_code_with_stderr(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    rc = main([*_base(tmp_path), "entity", "read", "--type", "project", "--id", "ghost"])
+    rc = main([*_base(tmp_path), "entity", "read", "--ref", "project/ghost"])
     assert rc == 2  # NotFoundError.kind == "input" → exit 2
     captured = capsys.readouterr()
     assert captured.err  # prose on stderr
@@ -56,7 +56,7 @@ def test_a2kit_style_dashed_flags_are_rejected(tmp_path: Path) -> None:
     # The alias divergence: a2kay honors Field(alias) so it is --type/--id; a2kit's
     # --type-/--id- (derived from the raw param name) no longer exist.
     with pytest.raises(SystemExit) as exc:
-        main([*_base(tmp_path), "entity", "read", "--type-", "project", "--id-", "p1"])
+        main([*_base(tmp_path), "entity", "create", "--type-", "project", "--id-", "p1", "--title", "Hello"])
     assert exc.value.code == 2
 
 
@@ -71,7 +71,7 @@ def test_unknown_slug_and_leaf_exit_2(tmp_path: Path) -> None:
 
 def test_missing_required_flag_exits_2(tmp_path: Path) -> None:
     with pytest.raises(SystemExit) as exc:
-        main([*_base(tmp_path), "entity", "read", "--type", "project"])  # missing --id
+        main([*_base(tmp_path), "entity", "create", "--type", "project"])  # missing --title
     assert exc.value.code == 2
 
 

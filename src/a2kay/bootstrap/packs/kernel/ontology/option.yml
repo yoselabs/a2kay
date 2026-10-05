@@ -15,6 +15,7 @@ fields:
     type: string
     required: false
     enum: [proposed, designed, built, refused, parked]
+    classes: {live: [proposed, designed], open: [parked], done: [built, refused]}
     default: proposed
   - name: supported_by
     type: list[link[claim]]

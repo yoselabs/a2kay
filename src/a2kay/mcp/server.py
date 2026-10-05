@@ -23,7 +23,7 @@ from a2effect import AppError, UnexpectedDefect
 from fastmcp import FastMCP
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools import FunctionTool, ToolResult
-from mcp.types import TextContent
+from mcp.types import TextContent, ToolAnnotations
 from pydantic import ValidationError
 
 from a2kay.core.call_context import trace_of
@@ -40,13 +40,22 @@ if TYPE_CHECKING:
 
 
 # Verbs carrying a server-reads-a-local-path param, and the param itself. Off-host
-# the param must be ABSENT from the tool schema (attachment-ingestion §2 / design D2)
-# — not present-and-rejected, so the model never sees a param whose only effect would
-# be to read the *server's* filesystem.
+# the param must be ABSENT from the tool schema (mcp-surface: "A local-file attach is
+# registered only when the server and the caller share a host") — not
+# present-and-rejected, so the model never sees a param whose only effect would be to
+# read the *server's* filesystem.
 _LOG = logging.getLogger(__name__)
 
-_LOCAL_PATH_PARAM = "file_path"
-_LOCAL_PATH_VERBS = frozenset({"entity_create", "entity_update"})
+_LOCAL_PATH_PARAM = "attach"
+_LOCAL_PATH_VERBS = frozenset({"create", "update"})
+#: Parameters only a job or the operator may send, never shown to an agent: a job writes
+#: an entity's projection state through `update` and reads an attachment bounded by the
+#: store cap; a migration seeds `created`. An agent does none of these.
+_SPOKE_ONLY_PARAMS: dict[str, frozenset[str]] = {
+    "create": frozenset({"created"}),
+    "update": frozenset({"projection"}),
+    "attachment": frozenset({"bound"}),
+}
 
 
 def error_result(exc: Exception) -> ToolResult:
@@ -141,6 +150,33 @@ def _argument_error(exc: BaseException) -> InvalidArgumentError | None:
     return InvalidArgumentError(msg, details={"argument": argument})
 
 
+#: Where a rendering rides: the result's ``_meta``, never its structured content.
+HTML_META_KEY = "a2kay/html"
+
+
+class RenderMiddleware(Middleware):
+    """Add the renderer's HTML to a successful result's ``_meta`` (mcp-surface).
+
+    The structured content and the text stay exactly what they were; a failed call is never
+    rendered.
+    """
+
+    def __init__(self, renderer: Callable[[str, dict[str, Any]], str | None]) -> None:
+        self._render = renderer
+
+    @override
+    async def on_call_tool(
+        self, context: MiddlewareContext[mt.CallToolRequestParams], call_next: CallNext[mt.CallToolRequestParams, ToolResult]
+    ) -> ToolResult:
+        result = await call_next(context)
+        if result.is_error or not isinstance(result.structured_content, dict):
+            return result
+        html = self._render(context.message.name, result.structured_content)
+        if html is not None:
+            result.meta = {**(result.meta or {}), HTML_META_KEY: html}
+        return result
+
+
 class AskNoticeMiddleware(Middleware):
     """Append the ask notice, when there is one, to a tool result (asks).
 
@@ -174,7 +210,7 @@ def _session_of(context: MiddlewareContext[Any]) -> str:
 def _descriptors_for(c: Components, surface: str) -> list[Any]:
     """Every verb across all routers mounted on the given network ``surface``.
 
-    ``surface`` is ``"mcp"`` (the agent-facing twelve) or ``"api"`` (the wider
+    ``surface`` is ``"mcp"`` (the agent-facing eight) or ``"api"`` (the wider
     internal/spoke set — every verb a loopback job's ``ctx`` reaches). Derived by
     :func:`~a2kay.verb_derivation.derive_descriptors` over each router's ``tools``
     tuple; needs no DI container because a2kay verbs declare no injected params
@@ -189,13 +225,16 @@ def fastmcp_server_from_components(
     instructions: str | None = None,
     lifespan: Any = None,
     same_host: bool = True,
+    renderer: Callable[[str, dict[str, Any]], str | None] | None = None,
 ) -> FastMCP:
     """Compose the a2kay MCP server on a plain ``fastmcp.FastMCP``.
 
-    Registers each MCP-exposed router verb as a FastMCP tool under its canonical
-    name (``entity_read``, ``search``, ...). The bound method already carries the
-    verb's real deps, so the tool body IS the router method — one composition root
-    (``build_components``).
+    Registers each MCP-exposed router verb as a FastMCP tool under its MCP name
+    (``read``, ``find``, ...) with its docstring as the description, its hints as MCP
+    annotations, and no output schema (mcp-wire-v2 D18: results still carry structured
+    content; the schemas were 57 % of the tool list). Two verbs with one MCP name refuse
+    to compose. The bound method already carries the verb's real deps, so the tool body
+    IS the router method — one composition root (``build_components``).
 
     ``instructions`` sets the connect-time server-instructions pitch. ``lifespan``
     is an async
@@ -206,16 +245,36 @@ def fastmcp_server_from_components(
 
     ``same_host`` says whether the caller necessarily shares a filesystem with this
     server — stdio, or an HTTP bind that only its own machine can reach. When false,
-    ``file_path`` is dropped from ``create``/``update``'s advertised schema (design
-    D2). It defaults true because every non-serve caller (the in-memory test path,
-    the internal spoke) is by construction in-process.
+    ``attach`` is dropped from ``create``/``update``'s advertised schema. It defaults
+    true because every non-serve caller (the in-memory test path, the internal spoke)
+    is by construction in-process.
+
+    ``renderer`` is the optional HTML hook: its output rides in a result's
+    ``_meta["a2kay/html"]``, never in its structured content.
     """
     server = FastMCP(name="a2kay", version=_a2kay_version(), instructions=instructions, lifespan=lifespan)
+    seen: dict[str, str] = {}
     for desc in _descriptors_for(c, "mcp"):
-        drop = frozenset() if same_host or desc.name not in _LOCAL_PATH_VERBS else frozenset({_LOCAL_PATH_PARAM})
-        server.add_tool(FunctionTool.from_function(_error_wrap(desc.fn, drop_params=drop), name=desc.name))
+        if desc.mcp_name in seen:
+            msg = f"two verbs share the MCP name {desc.mcp_name!r}: {seen[desc.mcp_name]} and {desc.name}"
+            raise ValueError(msg)
+        seen[desc.mcp_name] = desc.name
+        drop = _SPOKE_ONLY_PARAMS.get(desc.mcp_name, frozenset())
+        if not same_host and desc.mcp_name in _LOCAL_PATH_VERBS:
+            drop |= {_LOCAL_PATH_PARAM}
+        annotations = ToolAnnotations(
+            readOnlyHint=desc.hints.read_only,
+            destructiveHint=desc.hints.destructive,
+            idempotentHint=desc.hints.idempotent,
+            openWorldHint=False,
+        )
+        wrapped = _error_wrap(desc.fn, drop_params=drop)
+        server.add_tool(FunctionTool.from_function(wrapped, name=desc.mcp_name, annotations=annotations, output_schema=None))
     server.add_middleware(ArgumentErrorMiddleware())
     server.add_middleware(AskNoticeMiddleware(AskNotices(graph=c.graph)))
+    if renderer is not None:
+        # The optional HTML hook (mcp-surface): no renderer, no change to any result.
+        server.add_middleware(RenderMiddleware(renderer))
     return server
 
 
@@ -240,8 +299,8 @@ def build_internal_server(c: Components) -> FastMCP:
 
     Same machinery as :func:`fastmcp_server_from_components`, but registers the
     wider ``api`` surface — every verb a loopback job's ``ctx`` reaches
-    (``entity_read``/``…_write_distilled``, ``meta_write_context_overlay``,
-    ``graph_*``), not just the agent-facing twelve. It shares ``c``'s router
+    (``entity_read``/``…_write_distilled``, ``graph_*``), under their spoke names,
+    not just the agent-facing eight. It shares ``c``'s router
     instances and store handles, so a job's writes funnel back through the one
     single-writer core — no second DB open. Served over a Unix socket by
     :mod:`a2kay.transport.endpoint` inside the serve lifespan (sunset).
@@ -249,8 +308,8 @@ def build_internal_server(c: Components) -> FastMCP:
     No connect-time instructions and no a2kay service-lifespan: this server is
     not agent-facing, and its serve lifecycle is owned by ``serve.py`` (which
     tears it down before the store handles close — Invariant D). The verb params
-    bind by their **wire alias** (``type``/``id``), same as the MCP surface; the
-    loopback ``ctx`` maps its Python ``type_``/``id_`` onto those aliases.
+    bind by their **wire alias** (``type``), same as the MCP surface; the loopback
+    ``ctx`` maps its Python ``type_`` onto that alias.
     """
     server = FastMCP(name="a2kay-spoke", version=_a2kay_version())
     for desc in _descriptors_for(c, "api"):

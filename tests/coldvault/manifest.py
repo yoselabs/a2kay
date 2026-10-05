@@ -16,6 +16,8 @@ from typing import Any
 MIGRATION_STAMP = "2026-07-15T09:00:00Z"
 
 _URI_RE = re.compile(r"kay://entity/([a-z][a-z0-9_]*)/([A-Za-z0-9._-]+)")
+#: A bare `type/id` ref, as every mcp-wire-v2 result names an entity.
+_REF_RE = re.compile(r"([a-z][a-z0-9_]*)/([A-Za-z0-9._-]+)")
 
 
 @dataclass(frozen=True)
@@ -130,9 +132,8 @@ class Manifest:
 
 
 def refs_in(raw: str) -> set[str]:
-    """Every entity a response names: `kay://` uris anywhere, and `{type, id}` objects.
-
-    A walk, not only a regex: intro's `memory.recent` rows carry `type` + `id` and no uri.
+    """Every entity a response names: `kay://` uris anywhere, `{type, id}` objects, and any
+    string that is a whole `type/id` ref (a link row's `ref`, an ancestor, a map's recent row).
     """
     found = {f"{t}/{i}" for t, i in _URI_RE.findall(raw)}
     try:
@@ -146,8 +147,9 @@ def refs_in(raw: str) -> set[str]:
 def ordered_refs(data: Any, *, bare_uris: bool = False) -> list[str]:
     """Refs in document order, one per occurrence: `uri`/`node_uri` keys and `{type, id}` objects.
 
-    A row with both a `uri` and a `type`+`id` counts once. `bare_uris` also takes uri
-    strings under any key (backlink lists) — the privacy sweep wants those; ranking does not.
+    A row with both a `uri` and a `type`+`id` counts once. `bare_uris` also takes uri strings
+    and whole `type/id` strings under any key (link rows, ancestors) — the privacy sweep wants
+    those; ranking does not.
     """
     out: list[str] = []
 
@@ -165,6 +167,9 @@ def ordered_refs(data: Any, *, bare_uris: bool = False) -> list[str]:
                 visit(item)
         elif bare_uris and isinstance(node, str):
             out.extend(f"{t}/{i}" for t, i in _URI_RE.findall(node))
+            whole = _REF_RE.fullmatch(node)
+            if whole:
+                out.append(f"{whole[1]}/{whole[2]}")
 
     visit(data)
     return out

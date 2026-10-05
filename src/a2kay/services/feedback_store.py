@@ -21,9 +21,8 @@ from typing import TYPE_CHECKING
 from lean_wire import is_empty, prune_dict
 from pydantic import BaseModel, ConfigDict, field_validator
 
-from a2kay.core import frontmatter_io
-from a2kay.core.document import Document
 from a2kay.core.slug import slugify
+from a2kay.services.files.documents import read_fields, write_document
 
 if TYPE_CHECKING:
     import builtins
@@ -132,7 +131,7 @@ class FeedbackStore:
             path=str(path.relative_to(self._layout.vault_root)),
         )
         body = self._render_body(situation, friction, suggestion, instance, ts)
-        frontmatter_io.write(path, Document(frontmatter=record.frontmatter(), body=body))
+        write_document(path, record.frontmatter(), body)
         return record
 
     def list(
@@ -148,11 +147,9 @@ class FeedbackStore:
             return []
         records: list[FeedbackRecord] = []
         for file in directory.glob("*.md"):
-            try:
-                doc = frontmatter_io.read(file)
-            except (frontmatter_io.FrontmatterError, OSError):
+            fm = read_fields(file)
+            if fm is None:
                 continue
-            fm = doc.frontmatter
             rec_kind = str(fm.get("kind", "ux"))
             rec_source = str(fm.get("source_tool", "a2kay"))
             rec_ts = str(fm.get("ts", ""))

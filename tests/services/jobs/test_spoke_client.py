@@ -77,27 +77,27 @@ def _client_with(monkeypatch: pytest.MonkeyPatch, fake: _FakeClient) -> SpokeCli
 
 
 def test_invoke_maps_type_id_onto_wire_aliases(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = _FakeClient(result=_FakeResult(data={"uri": "note/x"}))
+    fake = _FakeClient(result=_FakeResult(data={"ref": "note/x"}))
     client = _client_with(monkeypatch, fake)
     try:
-        out = client.invoke("entity_read", type_="note", id_="x")
+        out = client.invoke("entity_create", type_="note", id_="x", title="T")
     finally:
         client.close()
-    assert out == {"uri": "note/x"}
+    assert out == {"ref": "note/x"}
     name, args = fake.calls[0]
-    assert name == "entity_read"
-    assert args == {"type": "note", "id": "x"}  # type_/id_ mapped to the wire alias
+    assert name == "entity_create"
+    assert args == {"type": "note", "id": "x", "title": "T"}  # type_/id_ mapped to the wire alias
 
 
 def test_invoke_passes_non_alias_kwargs_verbatim(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = _FakeClient(result=_FakeResult(data={"uri": "note/x"}))
+    fake = _FakeClient(result=_FakeResult(data={"ref": "note/x"}))
     client = _client_with(monkeypatch, fake)
     try:
-        client.invoke("entity_create", type_="note", id_="x", slug="x", frontmatter={"title": "T"})
+        client.invoke("entity_update", ref="note/x", version="v1", fields={"status": "open"})
     finally:
         client.close()
     _name, args = fake.calls[0]
-    assert args == {"type": "note", "id": "x", "slug": "x", "frontmatter": {"title": "T"}}
+    assert args == {"ref": "note/x", "version": "v1", "fields": {"status": "open"}}
 
 
 def test_model_return_decodes_to_the_clean_dict(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -152,7 +152,7 @@ def test_a_typed_error_is_raised_in_the_job_as_its_own_class(monkeypatch: pytest
     client = _client_with(monkeypatch, _FakeClient(result=_failing(_v2("not_found", ref="note/missing"))))
     try:
         with pytest.raises(NotFoundError) as exc:
-            client.invoke("entity_read", type_="note", id_="missing")
+            client.invoke("entity_read", ref="note/missing")
     finally:
         client.close()
     assert str(exc.value) == "not_found: nope"
@@ -161,15 +161,15 @@ def test_a_typed_error_is_raised_in_the_job_as_its_own_class(monkeypatch: pytest
 
 
 def test_a_stale_version_over_the_spoke_carries_current(monkeypatch: pytest.MonkeyPatch) -> None:
-    current = {"frontmatter": {"title": "Acme"}, "body": "", "version": "def"}
+    current = {"ref": "note/acme", "type": "note", "id": "acme", "title": "Acme", "fields": {}, "body": "", "meta": {"version": "def"}}
     envelope = {**_v2("version_conflict", expected="abc", actual="def", current=current), "retryable": True}
     client = _client_with(monkeypatch, _FakeClient(result=_failing(envelope)))
     try:
         with pytest.raises(VersionConflictError) as exc:
-            client.invoke("entity_update", type_="note", id_="acme", version="abc")
+            client.invoke("entity_update", ref="note/acme", version="abc")
     finally:
         client.close()
-    assert exc.value.details["current"]["version"] == "def"
+    assert exc.value.details["current"]["meta"]["version"] == "def"
     assert exc.value.retryable is True
 
 
@@ -178,7 +178,7 @@ def test_an_unknown_code_is_jobspokeerror_with_the_envelope(monkeypatch: pytest.
     client = _client_with(monkeypatch, _FakeClient(result=_failing(envelope)))
     try:
         with pytest.raises(JobSpokeError) as exc:
-            client.invoke("entity_read", type_="note", id_="x")
+            client.invoke("entity_read", ref="note/x")
     finally:
         client.close()
     assert exc.value.envelope == envelope
@@ -188,7 +188,7 @@ def test_an_error_without_an_envelope_is_jobspokeerror_with_prose(monkeypatch: p
     client = _client_with(monkeypatch, _FakeClient(result=_failing(None, prose="something broke")))
     try:
         with pytest.raises(JobSpokeError, match="something broke"):
-            client.invoke("entity_read", type_="note", id_="x")
+            client.invoke("entity_read", ref="note/x")
     finally:
         client.close()
 
@@ -197,7 +197,7 @@ def test_incompatible_serve_version_refused_on_connect(monkeypatch: pytest.Monke
     fake = _FakeClient(version="2.0.0")  # a major ahead of a2kay 0.x
     client = _client_with(monkeypatch, fake)
     with pytest.raises(JobVersionError):
-        client.invoke("entity_read", type_="note", id_="x")
+        client.invoke("entity_read", ref="note/x")
     client.close()
 
 
@@ -207,6 +207,6 @@ def test_client_version_is_the_running_a2kay(monkeypatch: pytest.MonkeyPatch) ->
     fake = _FakeClient(version=a2kay.__version__)
     client = _client_with(monkeypatch, fake)
     try:
-        client.invoke("entity_read", type_="note", id_="x")
+        client.invoke("entity_read", ref="note/x")
     finally:
         client.close()

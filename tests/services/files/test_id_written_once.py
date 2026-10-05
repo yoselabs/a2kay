@@ -26,25 +26,25 @@ def _router(tmp_path: Path) -> tuple[EntityRouter, Path]:
 
 def test_a_numbered_folder_holds_the_id_and_frontmatter_does_not(tmp_path: Path) -> None:
     router, vault = _router(tmp_path)
-    result = run(router.create(type_="project", id_="85", slug="acme", frontmatter={"title": "Acme"}))
-    assert result.path == "Projects/085-acme/README.md"
-    assert result.uri == "kay://entity/project/85"
-    fm = frontmatter_io.read(vault / result.path).frontmatter
+    result = run(router.create(type_="project", id_="85", title="Acme"))
+    assert result.ref == "project/85"
+    fm = frontmatter_io.read(vault / "Projects/085-acme/README.md").frontmatter
     assert "id" not in fm
     assert fm["type"] == "project"
 
 
 def test_a_slug_named_kind_keeps_its_id_in_frontmatter(tmp_path: Path) -> None:
     router, vault = _router(tmp_path)
-    result = run(router.create(type_="note", slug="pricing-ideas", frontmatter={"title": "Pricing"}))
-    assert frontmatter_io.read(vault / result.path).frontmatter["id"] == "pricing-ideas"
+    result = run(router.create(type_="note", id_="pricing-ideas", title="Pricing"))
+    assert result.ref == "note/pricing-ideas"
+    assert frontmatter_io.read(vault / "Notes/pricing-ideas.md").frontmatter["id"] == "pricing-ideas"
 
 
 def test_a_numbered_entity_reads_back_with_its_id(tmp_path: Path) -> None:
     router, _ = _router(tmp_path)
-    run(router.create(type_="project", id_="85", slug="acme", frontmatter={"title": "Acme"}))
-    padded = run(router.read(type_="project", id_="085"))
-    assert (padded.id, padded.uri) == ("85", "kay://entity/project/85")
+    run(router.create(type_="project", id_="85", title="Acme"))
+    padded = run(router.read(ref="project/085"))
+    assert (padded.id, padded.ref) == ("85", "project/85")
 
 
 def test_a_word_id_for_a_numbered_kind_is_not_found_on_read(tmp_path: Path) -> None:
@@ -52,7 +52,7 @@ def test_a_word_id_for_a_numbered_kind_is_not_found_on_read(tmp_path: Path) -> N
 
     router, _ = _router(tmp_path)
     with pytest.raises(NotFoundError):
-        run(router.read(type_="project", id_="nope"))
+        run(router.read(ref="project/nope"))
 
 
 def test_a_word_id_for_a_numbered_kind_is_refused_on_create(tmp_path: Path) -> None:
@@ -60,6 +60,6 @@ def test_a_word_id_for_a_numbered_kind_is_refused_on_create(tmp_path: Path) -> N
 
     router, vault = _router(tmp_path)
     with pytest.raises(A2KayError) as exc:
-        run(router.create(type_="project", id_="c1", slug="x", frontmatter={"title": "X"}))
+        run(router.create(type_="project", id_="c1", title="X"))
     assert exc.value.code == "invalid_argument"
     assert not (vault / "Projects").exists() or not any((vault / "Projects").iterdir())

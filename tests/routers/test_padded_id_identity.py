@@ -4,7 +4,7 @@ ADR 0032: "Numeric ids are padding-insensitive **everywhere**: node identity,
 ``[[kind/id]]`` / bare ``[[id]]`` resolution, and the mismatch check." The indexer
 honoured that (the file storage's ``identify`` canonicalizes); the entity router did not
 (``_entity_helpers._uri`` built the URI from the raw value), so a padded id produced
-a ``CreateResult.uri`` naming a node the graph does not contain, and the graph half
+a ``CreateResult.uri`` (now ``ref``) naming a node the graph does not contain, and the graph half
 of ``create``'s id-collision guard could never fire.
 
 ``decision`` is ``{parent_path}/decisions/{n:04}-{slug}.md`` — a shipped padded type,
@@ -34,33 +34,33 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphStore]:
     layout, ontology, graph = v.layout, v.ontology, v.graph
     validation = ValidationService(schemas=ontology, ref_resolver=graph)
     entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
-    run(entity.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    run(entity.create(type_="project", id_="136", title="a2kay"))
     return entity, graph
 
 
-def test_create_with_a_padded_id_returns_a_uri_the_graph_contains(tmp_path: Path) -> None:
+def test_create_with_a_padded_id_returns_a_ref_the_graph_contains(tmp_path: Path) -> None:
     entity, graph = _setup(tmp_path)
-    out = run(entity.create(type_="decision", id_="0001", slug="one", parent="136", frontmatter={"title": "One"}))
-    assert graph.get_node(out.uri) is not None, f"{out.uri} names no node"
+    out = run(entity.create(type_="decision", id_="0001", title="One", parent="136"))
+    assert graph.get_node(f"kay://entity/{out.ref}") is not None, f"{out.ref} names no node"
 
 
-def test_minted_id_returns_a_uri_the_graph_contains(tmp_path: Path) -> None:
+def test_minted_id_returns_a_ref_the_graph_contains(tmp_path: Path) -> None:
     entity, graph = _setup(tmp_path)
-    out = run(entity.create(type_="decision", slug="minted", parent="136", frontmatter={"title": "Minted"}))
-    assert graph.get_node(out.uri) is not None, f"{out.uri} names no node"
+    out = run(entity.create(type_="decision", title="Minted", parent="136"))
+    assert graph.get_node(f"kay://entity/{out.ref}") is not None, f"{out.ref} names no node"
 
 
 def test_read_accepts_the_padded_spelling(tmp_path: Path) -> None:
     entity, _graph = _setup(tmp_path)
-    run(entity.create(type_="decision", id_="0007", slug="seven", parent="136", frontmatter={"title": "Seven"}))
-    assert run(entity.read(type_="decision", id_="0007")).uri == run(entity.read(type_="decision", id_="7")).uri
+    run(entity.create(type_="decision", id_="0007", title="Seven", parent="136"))
+    assert run(entity.read(ref="decision/0007")).ref == run(entity.read(ref="decision/7")).ref == "decision/7"
 
 
 def test_collision_guard_sees_the_graph_for_a_padded_type(tmp_path: Path) -> None:
-    """A second create with the same id but a different slug lands on a different
-    PATH, so only the graph half of the guard can refuse it."""
+    """A second create with the same id but a different title (so a different slug)
+    lands on a different PATH, so only the graph half of the guard can refuse it."""
     entity, _graph = _setup(tmp_path)
-    run(entity.create(type_="decision", id_="0001", slug="one", parent="136", frontmatter={"title": "One"}))
+    run(entity.create(type_="decision", id_="0001", title="One", parent="136"))
     with pytest.raises(A2KayError) as exc:
-        run(entity.create(type_="decision", id_="0001", slug="different-slug", parent="136", frontmatter={"title": "Dup"}))
+        run(entity.create(type_="decision", id_="0001", title="Dup", parent="136"))
     assert exc.value.code == "id_exists"

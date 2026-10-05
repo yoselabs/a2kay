@@ -28,9 +28,9 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphRouter]:
 
 def test_contains_lists_nested_adrs(tmp_path: Path) -> None:
     entity, graph = _setup(tmp_path)
-    run(entity.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    run(entity.create(type_="decision", id_="0001", slug="one", parent="136", frontmatter={"title": "One", "parent": "136"}))
-    run(entity.create(type_="decision", id_="0002", slug="two", parent="136", frontmatter={"title": "Two", "parent": "136"}))
+    run(entity.create(type_="project", id_="136", title="a2kay"))
+    run(entity.create(type_="decision", id_="0001", parent="project/136", title="One"))
+    run(entity.create(type_="decision", id_="0002", parent="project/136", title="Two"))
     children = run(graph.contains(type_="project", id_="136"))
     adr_ids = {c["id"] for c in children if c["type"] == "decision"}
     # ADR ids are numeric → canonicalized padding-insensitive (ADR 0032): the
@@ -40,8 +40,8 @@ def test_contains_lists_nested_adrs(tmp_path: Path) -> None:
 
 def test_backlinks_filter_by_origin(tmp_path: Path) -> None:
     entity, graph = _setup(tmp_path)
-    run(entity.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    run(entity.create(type_="decision", id_="0001", slug="one", parent="136", frontmatter={"title": "One", "parent": "136"}))
+    run(entity.create(type_="project", id_="136", title="a2kay"))
+    run(entity.create(type_="decision", id_="0001", parent="project/136", title="One"))
     contained = run(graph.backlinks(type_="project", id_="136", origin="contained_in"))
     assert all(e["origin"] == "contained_in" for e in contained)
     assert any("decision" in e["source_uri"] or "timeline" in e["source_uri"] for e in contained)
@@ -49,8 +49,8 @@ def test_backlinks_filter_by_origin(tmp_path: Path) -> None:
 
 def test_broken_refs_carry_fuzzy_suggestions(tmp_path: Path) -> None:
     entity, graph = _setup(tmp_path)
-    run(entity.create(type_="note", slug="globex", frontmatter={"title": "Globex"}))
-    run(entity.create(type_="note", slug="other", frontmatter={"title": "Other"}, body="see [[Globx]] typo\n"))
+    run(entity.create(type_="note", title="Globex"))
+    run(entity.create(type_="note", title="Other", body="see [[Globx]] typo\n"))
     broken = run(graph.broken_refs())
     typo = next((b for b in broken if b["link_text"] == "Globx"), None)
     assert typo is not None
@@ -59,8 +59,8 @@ def test_broken_refs_carry_fuzzy_suggestions(tmp_path: Path) -> None:
 
 def test_walk_returns_neighbors(tmp_path: Path) -> None:
     entity, graph = _setup(tmp_path)
-    run(entity.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    run(entity.create(type_="decision", id_="0001", slug="one", parent="136", frontmatter={"title": "One", "parent": "136"}))
+    run(entity.create(type_="project", id_="136", title="a2kay"))
+    run(entity.create(type_="decision", id_="0001", parent="project/136", title="One"))
     result = run(graph.walk(type_="project", id_="136"))
     assert "kay://entity/project/136" in result.nodes
     assert len(result.nodes) >= 2  # at least the timeline + decision neighbors
@@ -72,7 +72,7 @@ def test_walk_returns_neighbors(tmp_path: Path) -> None:
 def test_query_by_kind_folds_list(tmp_path: Path) -> None:
     entity, graph = _setup(tmp_path)
     for i in range(3):
-        run(entity.create(type_="project", id_=str(200 + i), slug=f"p{i}", frontmatter={"title": f"P{i}"}))
+        run(entity.create(type_="project", id_=str(200 + i), title=f"P{i}"))
     page = run(graph.query(type_="project"))
     ids = {it.id for it in page.items}
     assert {"200", "201", "202"} <= ids
@@ -81,9 +81,9 @@ def test_query_by_kind_folds_list(tmp_path: Path) -> None:
 
 def test_query_by_parent_folds_contains(tmp_path: Path) -> None:
     entity, graph = _setup(tmp_path)
-    run(entity.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    run(entity.create(type_="decision", id_="0001", slug="one", parent="136", frontmatter={"title": "One", "parent": "136"}))
-    run(entity.create(type_="decision", id_="0002", slug="two", parent="136", frontmatter={"title": "Two", "parent": "136"}))
+    run(entity.create(type_="project", id_="136", title="a2kay"))
+    run(entity.create(type_="decision", id_="0001", parent="project/136", title="One"))
+    run(entity.create(type_="decision", id_="0002", parent="project/136", title="Two"))
     page = run(graph.query(parent="project/136"))
     adr_ids = {it.id for it in page.items if it.type == "decision"}
     assert {"1", "2"} <= adr_ids
@@ -91,25 +91,25 @@ def test_query_by_parent_folds_contains(tmp_path: Path) -> None:
 
 def test_query_by_backlinks_of_folds_backlinks(tmp_path: Path) -> None:
     entity, graph = _setup(tmp_path)
-    run(entity.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    run(entity.create(type_="decision", id_="0001", slug="one", parent="136", frontmatter={"title": "One", "parent": "136"}))
+    run(entity.create(type_="project", id_="136", title="a2kay"))
+    run(entity.create(type_="decision", id_="0001", parent="project/136", title="One"))
     page = run(graph.query(backlinks_of="project/136"))
-    assert any("decision" in it.uri or "timeline" in it.uri for it in page.items)
+    assert any(it.type in {"decision", "timeline"} for it in page.items)
 
 
 def test_query_by_outgoing_of_folds_outgoing(tmp_path: Path) -> None:
     entity, graph = _setup(tmp_path)
-    run(entity.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    run(entity.create(type_="decision", id_="0001", slug="one", parent="136", frontmatter={"title": "One", "parent": "136"}))
+    run(entity.create(type_="project", id_="136", title="a2kay"))
+    run(entity.create(type_="decision", id_="0001", parent="project/136", title="One"))
     page = run(graph.query(outgoing_of="decision/1"))
     # decision/1's contained_in edge targets the project.
-    assert any(it.uri == "kay://entity/project/136" for it in page.items)
+    assert any(it.ref == "project/136" for it in page.items)
 
 
 def test_query_where_filters_by_title(tmp_path: Path) -> None:
     entity, graph = _setup(tmp_path)
-    run(entity.create(type_="project", id_="300", slug="alpha", frontmatter={"title": "Alpha"}))
-    run(entity.create(type_="project", id_="301", slug="beta", frontmatter={"title": "Beta"}))
+    run(entity.create(type_="project", id_="300", title="Alpha"))
+    run(entity.create(type_="project", id_="301", title="Beta"))
     page = run(graph.query(type_="project", where={"title": "Alpha"}))
     assert {it.id for it in page.items} == {"300"}
 
@@ -126,7 +126,7 @@ def test_query_unknown_where_field_is_refused(tmp_path: Path) -> None:
 def test_query_paginates(tmp_path: Path) -> None:
     entity, graph = _setup(tmp_path)
     for i in range(5):
-        run(entity.create(type_="project", id_=str(400 + i), slug=f"p{i}", frontmatter={"title": f"P{i}"}))
+        run(entity.create(type_="project", id_=str(400 + i), title=f"P{i}"))
     page1 = run(graph.query(type_="project", limit=2))
     assert len(page1.items) == 2
     assert page1.next_cursor is not None
@@ -139,10 +139,10 @@ def test_query_paginates(tmp_path: Path) -> None:
 
 def _seed_register_tree(entity: EntityRouter) -> None:
     """project → register → register_item: an item two levels below the project."""
-    run(entity.create(type_="project", id_="134", slug="Globex Analytics-presale", frontmatter={"title": "Globex Analytics presale"}))
-    run(entity.create(type_="decision", parent="134", slug="scope", frontmatter={"title": "Scope"}))
-    run(entity.create(type_="register", parent="134", slug="risks", frontmatter={"title": "Risks"}))
-    run(entity.create(type_="register_item", parent="register/risks", slug="scope-creep", frontmatter={"title": "Scope creep"}))
+    run(entity.create(type_="project", id_="134", title="Acme presale"))
+    run(entity.create(type_="decision", parent="project/134", title="Scope"))
+    run(entity.create(type_="register", parent="project/134", title="Risks"))
+    run(entity.create(type_="register_item", parent="register/risks", title="Scope creep"))
 
 
 def test_contains_default_transitive_reaches_nested_children(tmp_path: Path) -> None:
@@ -182,7 +182,7 @@ def test_second_register_under_same_project_is_not_blocked_by_transitive_rollup(
     register_item is now transitively "contained in" the project."""
     entity, graph = _setup(tmp_path)
     _seed_register_tree(entity)
-    run(entity.create(type_="register", parent="134", slug="tasks", frontmatter={"title": "Tasks"}))
+    run(entity.create(type_="register", parent="project/134", title="Tasks"))
     children = run(graph.contains(type_="project", id_="134", transitive=False))
     assert {c["id"] for c in children if c["type"] == "register"} == {"risks", "tasks"}
 
@@ -191,8 +191,8 @@ def test_a_padded_id_reads_the_same_node_as_its_bare_form(tmp_path: Path) -> Non
     """ADR 0032: numeric ids are padding-insensitive everywhere, the four
     (type, id) read verbs included — `085` and `85` are one entity."""
     entity, graph = _setup(tmp_path)
-    run(entity.create(type_="project", id_="85", slug="acme", frontmatter={"title": "Acme"}))
-    run(entity.create(type_="decision", id_="0001", slug="one", parent="85", frontmatter={"title": "One", "parent": "85"}))
+    run(entity.create(type_="project", id_="85", title="Acme"))
+    run(entity.create(type_="decision", id_="0001", parent="project/85", title="One"))
 
     assert run(graph.backlinks(type_="project", id_="085")) == run(graph.backlinks(type_="project", id_="85")) != []
     assert run(graph.contains(type_="project", id_="085")) == run(graph.contains(type_="project", id_="85")) != []
@@ -217,8 +217,8 @@ def _setup_with_expiring_notes(tmp_path: Path) -> tuple[EntityRouter, GraphRoute
 
 def test_an_entity_past_its_expires_date_is_reported(tmp_path: Path) -> None:
     entity, graph = _setup_with_expiring_notes(tmp_path)
-    run(entity.create(type_="note", frontmatter={"title": "Old market fact", "expires": "2020-01-01"}))
-    run(entity.create(type_="note", frontmatter={"title": "Fresh fact", "expires": "2999-01-01"}))
+    run(entity.create(type_="note", title="Old market fact", fields={"expires": "2020-01-01"}))
+    run(entity.create(type_="note", title="Fresh fact", fields={"expires": "2999-01-01"}))
     report = run(graph.validate_vault())
     expired = [row for row in report.schema_findings if row.check == "expired"]
     assert len(expired) == 1

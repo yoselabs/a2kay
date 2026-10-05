@@ -22,32 +22,20 @@ from typing import TYPE_CHECKING, Any
 from anyio import ClosedResourceError
 from fastmcp import Client
 
-from a2kay.app import _INTRO_PITCH
 from a2kay.serve import (
     _install_sse_writer_noise_filter,
-    _resolve_instructions,
     _SseWriterNoiseFilter,
     build_serve_server,
+    resolve_instructions,
 )
+from a2kay.services.discovery import connect_pitch
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-_FROZEN_MCP_TOOLS = {
-    "entity_create",
-    "entity_update",
-    "entity_delete",
-    "entity_move",
-    "entity_read",
-    "search",
-    "graph_query",
-    "graph_validate_vault",
-    "meta_intro",
-    "meta_feedback",
-    "entity_download",
-    "entity_fetch_resource",
-}
+# mcp-surface (mcp-wire-v2): exactly these eight, with no router prefix.
+_FROZEN_MCP_TOOLS = {"read", "find", "create", "update", "delete", "attachment", "intro", "feedback"}
 
 
 def _components(tmp_path: Path) -> Any:
@@ -60,10 +48,7 @@ def test_serve_server_serves_tools_and_entity_resources(tmp_path: Path) -> None:
 
     async def _drive() -> tuple[set[str], set[str], str]:
         async with Client(server) as client:
-            await client.call_tool(
-                "entity_create",
-                {"type": "project", "id": "p1", "slug": "p1", "frontmatter": {"title": "First"}},
-            )
+            await client.call_tool("create", {"type": "project", "id": "p1", "title": "First"})
             tools = {t.name for t in await client.list_tools()}
             resources = {str(r.uri) for r in await client.list_resources()}
             index = await client.read_resource("kay://entity")
@@ -74,7 +59,7 @@ def test_serve_server_serves_tools_and_entity_resources(tmp_path: Path) -> None:
     assert tools == _FROZEN_MCP_TOOLS
     # The entity index + browse resources are served (the template is a resource
     # template, so it surfaces via read, not the static list).
-    assert "kay://entity" in resources
+    assert {"kay://entity", "kay://intro"} <= resources
     assert "# a2kay entities" in index_text
 
 
@@ -119,11 +104,12 @@ def test_lifespan_stops_services_before_closing_stores(tmp_path: Path, monkeypat
     assert events == ["service-stopped", "service-stopped", "close-graph", "close-audit", "close-search"]
 
 
-def test_instructions_env_wins_over_default(monkeypatch: Any) -> None:
+def test_instructions_env_wins_over_default(tmp_path: Path, monkeypatch: Any) -> None:
+    c = _components(tmp_path)
     monkeypatch.delenv("A2KAY_MCP_INSTRUCTIONS", raising=False)
-    assert _resolve_instructions() == _INTRO_PITCH
+    assert resolve_instructions(c) == connect_pitch(c.entity_store, c.graph)
     monkeypatch.setenv("A2KAY_MCP_INSTRUCTIONS", "custom pitch")
-    assert _resolve_instructions() == "custom pitch"
+    assert resolve_instructions(c) == "custom pitch"
 
 
 def _sse_record(msg: str, exc: BaseException | None) -> logging.LogRecord:

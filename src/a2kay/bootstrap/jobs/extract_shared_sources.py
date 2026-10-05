@@ -79,12 +79,15 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:  # job signature i
         }
         if apply_changes:
             try:
-                ctx.create(type_="source", id_=entry.id, frontmatter=to_fields(entry))
+                fields = to_fields(entry)
+                title = str(fields.pop("title", "") or entry.id)
+                made = ctx.create(type_="source", id_=entry.id, title=title, fields=fields)
             except Exception as exc:  # noqa: BLE001 — one bad citation must not abort the run
                 record["error"] = str(exc)
             else:
-                record["created"] = True
-                created += 1
+                # A rerun's create is the first one again (the create dedupe): not a new source.
+                record["created"] = made.changed
+                created += int(made.changed)
         proposals.append(record)
 
     return {

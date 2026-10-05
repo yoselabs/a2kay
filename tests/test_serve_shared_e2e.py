@@ -26,7 +26,6 @@ from fastmcp.client.transports import StreamableHttpTransport
 
 from a2kay.serve import build_serve_server
 from a2kay.transport.endpoint import MCP_PATH, serve_mcp
-from tests._helpers import structured
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -37,8 +36,8 @@ pytestmark = pytest.mark.net
 
 async def _create(client: Any, id_: str, title: str) -> Any:
     return await client.call_tool(
-        "entity_create",
-        {"type": "project", "id": id_, "slug": f"p-{id_}", "frontmatter": {"title": title}},
+        "create",
+        {"type": "project", "id": id_, "title": title},
     )
 
 
@@ -58,10 +57,10 @@ def test_two_concurrent_clients_share_one_serve_process(tmp_path: Path) -> None:
                 assert not wb.is_error, wb.content
                 # Each session reads the OTHER's write → one shared single-writer store.
                 ra, rb = await asyncio.gather(
-                    ca.call_tool("entity_read", {"type": "project", "id": "502"}),
-                    cb.call_tool("entity_read", {"type": "project", "id": "501"}),
+                    ca.call_tool("read", {"ref": "project/502"}),
+                    cb.call_tool("read", {"ref": "project/501"}),
                 )
-                assert structured(ra)["id"] == "502"
-                assert structured(rb)["id"] == "501"
+                assert ra.data["ref"] == "project/502"
+                assert rb.data["ref"] == "project/501"
 
     asyncio.run(scenario())

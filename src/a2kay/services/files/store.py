@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 from a2kay.core import frontmatter_io, version
-from a2kay.core.attachments import is_text_name
+from a2kay.core.attachments import WIRE_BYTES_LIMIT, is_text_name
 from a2kay.core.document import Document
 from a2kay.core.entity import AttachmentEntry, Entity, Projection
 from a2kay.core.item_merge import merge_fields
@@ -180,7 +180,7 @@ class VaultEntityStore:
         if resolved_id is None:
             if schema.placement.mints_numeric_id:
                 resolved_id = self._placement.mint_id(type_)
-            elif title_text is not None:
+            elif title_text is not None and title_text.strip():  # a blank title names nothing
                 resolved_id = slugify(title_text)
             else:
                 msg = f"id_required: a {type_} is named by its id; pass an id or a title"
@@ -460,10 +460,10 @@ class VaultEntityStore:
         )
 
     @_readable
-    def read_attachment(self, ref: EntityURI, name: str | None) -> AttachmentBytes:
+    def read_attachment(self, ref: EntityURI, name: str | None, *, limit: int = WIRE_BYTES_LIMIT) -> AttachmentBytes:
         path, doc = self._read(ref)
         chosen, bin_path, media_type, uri, _stored = self._attachments.locate(ref.type, ref.id, doc, path, name)
-        payload = self._attachments.bytes_or_refuse(bin_path, uri=uri)
+        payload = self._attachments.bytes_or_refuse(bin_path, ref=f"{ref.type}/{ref.id}", name=chosen, limit=limit)
         return AttachmentBytes(name=chosen, media_type=media_type, uri=uri, filename=bin_path.name, data=payload, size=len(payload))
 
     # --- internals --------------------------------------------------------

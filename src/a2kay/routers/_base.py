@@ -6,7 +6,7 @@ canonical name, its network surfaces, and the bound method — all via
 
   1. anchor the router MRO with a `slug` namespace contract and an inert `__init__`
      (each router does its own dependency wiring, calling bare `super().__init__()`);
-  2. stamp each verb with a `VerbMarker` carrying the name-override + mounted surfaces.
+  2. stamp each verb with a `VerbMarker` carrying its MCP name, mounted surfaces and MCP hints.
 
 The decorators return the function **unchanged** (a metadata stamp, no wrapping), so
 `@audited` and `functools.wraps` name-preservation are undisturbed
@@ -41,18 +41,43 @@ _F = TypeVar("_F", bound="Callable[..., Any]")
 
 
 @dataclass(frozen=True)
+class Hints:
+    """The MCP behaviour annotations a verb carries (mcp-wire-v2 D6).
+
+    ``openWorldHint`` is false for every a2kay verb (the vault is a closed world), so it is
+    not a field. A read verb is read-only, non-destructive and idempotent by construction;
+    a write verb declares its own.
+    """
+
+    read_only: bool
+    destructive: bool
+    idempotent: bool
+
+
+#: The hints every read and list verb carries.
+READ_HINTS = Hints(read_only=True, destructive=False, idempotent=True)
+#: A write that adds (create, feedback): repeating it adds again.
+ADDS = Hints(read_only=False, destructive=False, idempotent=False)
+#: A write that replaces or removes what is there (update, delete).
+CHANGES = Hints(read_only=False, destructive=True, idempotent=True)
+
+
+@dataclass(frozen=True)
 class VerbMarker:
-    """The verb metadata a2kay reads: kind, name-override, and mounted surfaces.
+    """The verb metadata a2kay reads: kind, MCP name, mounted surfaces, MCP hints.
 
     `expose` is the mounted surfaces in canonical `mcp, api, cli` order;
     `verb_derivation` strips `cli` for the network surfaces. `kind`
     (read/write/list) does not change derivation; a read or list verb may not write
-    to the vault, which the write scope enforces (init-only-vaults D4).
+    to the vault, which the write scope enforces (init-only-vaults D4). `mcp_name`
+    renames the verb on MCP only (`find` for the graph router's `query`); the CLI and
+    the job spoke keep the leaf (fastmcp-native-composition).
     """
 
     kind: str
-    canonical_name_override: str | None
+    mcp_name: str | None
     expose: tuple[Surface, ...]
+    hints: Hints = READ_HINTS
 
 
 def _expose(surfaces: tuple[Surface, ...] | None) -> tuple[Surface, ...]:
@@ -81,25 +106,26 @@ def _stamp(fn: _F, marker: VerbMarker) -> _F:
     return fn
 
 
-def read(*, surfaces: tuple[Surface, ...] | None = None, canonical_name_override: str | None = None) -> Callable[[_F], _F]:
+def read(*, surfaces: tuple[Surface, ...] | None = None, mcp_name: str | None = None) -> Callable[[_F], _F]:
     """Mark a read verb. `surfaces` restricts where it mounts (default: everywhere)."""
 
     def deco(fn: _F) -> _F:
-        return _stamp(fn, VerbMarker("read", canonical_name_override, _expose(surfaces)))
+        return _stamp(fn, VerbMarker("read", mcp_name, _expose(surfaces)))
 
     return deco
 
 
-def write(*, surfaces: tuple[Surface, ...] | None = None, canonical_name_override: str | None = None) -> Callable[[_F], _F]:
-    """Mark a write verb. `surfaces` restricts where it mounts (default: everywhere)."""
+def write(*, surfaces: tuple[Surface, ...] | None = None, mcp_name: str | None = None, hints: Hints = CHANGES) -> Callable[[_F], _F]:
+    """Mark a write verb. `surfaces` restricts where it mounts (default: everywhere);
+    `hints` are its MCP annotations (default: it changes what is there)."""
 
     def deco(fn: _F) -> _F:
-        return _stamp(fn, VerbMarker("write", canonical_name_override, _expose(surfaces)))
+        return _stamp(fn, VerbMarker("write", mcp_name, _expose(surfaces), hints))
 
     return deco
 
 
-def list_(*_fields: str, surfaces: tuple[Surface, ...] | None = None, canonical_name_override: str | None = None) -> Callable[[_F], _F]:
+def list_(*_fields: str, surfaces: tuple[Surface, ...] | None = None, mcp_name: str | None = None) -> Callable[[_F], _F]:
     """Mark a list verb.
 
     The positional `_fields` are legacy list-view column names for field
@@ -108,7 +134,7 @@ def list_(*_fields: str, surfaces: tuple[Surface, ...] | None = None, canonical_
     """
 
     def deco(fn: _F) -> _F:
-        return _stamp(fn, VerbMarker("list", canonical_name_override, _expose(surfaces)))
+        return _stamp(fn, VerbMarker("list", mcp_name, _expose(surfaces)))
 
     return deco
 

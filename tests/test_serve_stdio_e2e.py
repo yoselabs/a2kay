@@ -25,20 +25,8 @@ from a2kay.app import init_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
-_FROZEN_MCP_TOOLS = {
-    "entity_create",
-    "entity_update",
-    "entity_delete",
-    "entity_move",
-    "entity_read",
-    "search",
-    "graph_query",
-    "graph_validate_vault",
-    "meta_intro",
-    "meta_feedback",
-    "entity_download",
-    "entity_fetch_resource",
-}
+# mcp-surface (mcp-wire-v2): exactly these eight, with no router prefix.
+_FROZEN_MCP_TOOLS = {"read", "find", "create", "update", "delete", "attachment", "intro", "feedback"}
 
 
 def _transport(tmp_path: Path) -> StdioTransport:
@@ -61,25 +49,22 @@ def test_a2kay_serve_boots_and_serves_over_real_stdio(tmp_path: Path) -> None:
     async def _drive() -> dict[str, Any]:
         async with Client(transport) as client:
             tools = {t.name for t in await client.list_tools()}
-            await client.call_tool(
-                "entity_create",
-                {"type": "project", "id": "p1", "slug": "p1", "frontmatter": {"title": "Smoke"}},
-            )
-            read = await client.call_tool("entity_read", {"type": "project", "id": "p1"})
-            err = await client.call_tool("entity_read", {"type": "project", "id": "ghost"}, raise_on_error=False)
+            await client.call_tool("create", {"type": "project", "id": "p1", "title": "Smoke"})
+            read = await client.call_tool("read", {"ref": "project/p1"})
+            err = await client.call_tool("read", {"ref": "project/ghost"}, raise_on_error=False)
             return {"tools": tools, "read": read, "err": err}
 
     out = asyncio.run(_drive())
 
-    # The flipped entrypoint serves exactly the frozen twelve.
+    # The flipped entrypoint serves exactly the frozen eight.
     assert out["tools"] == _FROZEN_MCP_TOOLS
 
     # The write round-trips: the created title survives the real wire.
     read = out["read"]
     read_text = read.content[0].text if read.content else ""
     assert "Smoke" in read_text
-    assert isinstance(read.structured_content, dict)
-    assert read.structured_content["id"] == "p1"
+    assert isinstance(read.data, dict)
+    assert read.data["ref"] == "project/p1"
 
     # Invariant B holds over real stdio: a typed error is an is_error result with the
     # machine-readable envelope in structured_content, not an opaque -32000.

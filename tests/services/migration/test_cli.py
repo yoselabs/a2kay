@@ -84,7 +84,7 @@ def test_write_then_dry_run_is_all_skip(tmp_path: Path, capsys: pytest.CaptureFi
 def test_link_sources_dry_run_then_apply(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     init_vault(vault_root=tmp_path / "v", config_root=tmp_path / "c")
     c = build_components("default", vault_root=tmp_path / "v", config_root=tmp_path / "c")
-    asyncio.run(c.entity_router.create(type_="research", slug="alpha", frontmatter={"title": "Alpha"}))
+    asyncio.run(c.entity_router.create(type_="research", id_="alpha", title="Alpha"))
     c.close()
     (tmp_path / "k" / "Researches" / "012-alpha").mkdir(parents=True)
     (tmp_path / "k" / "Researches" / "012-alpha" / "readme.md").write_text("x", encoding="utf-8")
@@ -144,8 +144,8 @@ def test_prep_typed_writes_entries_and_a_report(tmp_path: Path, capsys: pytest.C
 def test_prep_edited_takes_edited_files_no_entity_names(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     init_vault(vault_root=tmp_path / "v", config_root=tmp_path / "c")
     c = build_components("default", vault_root=tmp_path / "v", config_root=tmp_path / "c")
-    held = {"title": "Acme", "extra": {"k_source": "Projects/900-acme"}}
-    asyncio.run(c.entity_router.create(type_="research", slug="acme", frontmatter=held))
+    held = {"extra": {"k_source": "Projects/900-acme"}}
+    asyncio.run(c.entity_router.create(type_="research", id_="acme", title="Acme", fields=held))
     c.close()
     k = tmp_path / "k" / "Projects" / "900-acme"
     k.mkdir(parents=True)
@@ -168,8 +168,8 @@ def test_prep_edited_takes_edited_files_no_entity_names(tmp_path: Path, capsys: 
 def test_prep_covered_takes_unchanged_files_no_entity_names(tmp_path: Path) -> None:
     init_vault(vault_root=tmp_path / "v", config_root=tmp_path / "c")
     c = build_components("default", vault_root=tmp_path / "v", config_root=tmp_path / "c")
-    held = {"title": "Acme", "extra": {"k_source": "Projects/900-acme"}}
-    asyncio.run(c.entity_router.create(type_="research", slug="acme", frontmatter=held))
+    held = {"extra": {"k_source": "Projects/900-acme"}}
+    asyncio.run(c.entity_router.create(type_="research", id_="acme", title="Acme", fields=held))
     c.close()
     k = tmp_path / "k" / "Projects" / "900-acme"
     k.mkdir(parents=True)

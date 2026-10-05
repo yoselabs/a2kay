@@ -27,7 +27,7 @@ def _components(tmp_path: Path):
 
 def test_resolve_and_read_returns_canonical_markdown(tmp_path: Path) -> None:
     c = _components(tmp_path)
-    asyncio.run(c.entity_router.create(type_="note", id_="alpha", slug="alpha", frontmatter={"title": "Alpha"}, body="hello body"))
+    asyncio.run(c.entity_router.create(type_="note", id_="alpha", title="Alpha", body="hello body"))
 
     path = resolve_entity_path(c.layout.vault_root, c.ontology.schemas, c.graph, "note", "alpha")
     assert path.exists()

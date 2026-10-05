@@ -41,18 +41,18 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, AdminRouter, SearchStore, Path
 
 def test_delete_prunes_the_node_it_removed_the_file_for(tmp_path: Path) -> None:
     entity, _admin, _search, _root = _setup(tmp_path)
-    run(entity.create(type_="note", id_="n1", slug="n1", frontmatter={"title": "N1"}))
+    run(entity.create(type_="note", id_="n1", title="N1"))
     uri = "kay://entity/note/n1"
     assert entity._graph.get_node(uri) is not None
 
-    run(entity.delete(type_="note", id_="n1"))
+    run(entity.delete(ref="note/n1"))
 
     assert entity._graph.get_node(uri) is None, "the file is gone and the node is not"
 
 
 def test_an_out_of_band_edit_refreshes_search_too(tmp_path: Path) -> None:
     entity, admin, search, root = _setup(tmp_path)
-    run(entity.create(type_="note", id_="n1", slug="n1", body="the original wording\n", frontmatter={"title": "N1"}))
+    run(entity.create(type_="note", id_="n1", title="N1", body="the original wording\n"))
     search.build(root, entity._ontology.schemas)
     assert search.lex("original", 5), "precondition: the original wording is indexed"
 
@@ -66,7 +66,7 @@ def test_an_out_of_band_edit_refreshes_search_too(tmp_path: Path) -> None:
 
 def test_an_out_of_band_delete_drops_the_file_from_search(tmp_path: Path) -> None:
     entity, admin, search, root = _setup(tmp_path)
-    run(entity.create(type_="note", id_="n1", slug="n1", body="a saxophone appeared\n", frontmatter={"title": "N1"}))
+    run(entity.create(type_="note", id_="n1", title="N1", body="a saxophone appeared\n"))
     search.build(root, entity._ontology.schemas)
     assert search.lex("saxophone", 5)
 

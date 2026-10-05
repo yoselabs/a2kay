@@ -39,14 +39,14 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, VaultLayout, OntologyStore, Va
 def test_project_emits_timeline_from_composition_without_declaration(tmp_path: Path) -> None:
     router, layout, ontology, _validation = _setup(tmp_path)
     assert ontology.get("project").on_create_emit == ()  # not hand-declared
-    out = asyncio.run(router.create(type_="project", id_="137", slug="ex", frontmatter={"title": "Ex"}))
+    out = asyncio.run(router.create(type_="project", id_="137", title="Ex"))
     assert (layout.vault_root / "Projects" / "137-ex" / "timeline.md").exists()
-    assert any("timeline.md" in e for e in out.emitted)
+    assert any(e.startswith("timeline/") for e in out.emitted)
 
 
 def test_research_emits_timeline_from_composition(tmp_path: Path) -> None:
     router, layout, _ontology, _validation = _setup(tmp_path)
-    asyncio.run(router.create(type_="research", id_="141", slug="ex", frontmatter={"title": "Ex"}))
+    asyncio.run(router.create(type_="research", id_="141", title="Ex"))
     assert (layout.vault_root / "Researches" / "141-ex" / "timeline.md").exists()
 
 
@@ -55,14 +55,14 @@ def test_explicit_on_create_emit_does_not_double_emit(tmp_path: Path) -> None:
     # Force an explicit declaration alongside the required card-1 composition.
     project = ontology.get("project")
     ontology.upsert(project.model_copy(update={"on_create_emit": ("timeline",)}))
-    out = asyncio.run(router.create(type_="project", id_="150", slug="ex", frontmatter={"title": "Ex"}))
-    emitted_timelines = [e for e in out.emitted if "timeline.md" in e]
+    out = asyncio.run(router.create(type_="project", id_="150", title="Ex"))
+    emitted_timelines = [e for e in out.emitted if e.startswith("timeline/")]
     assert len(emitted_timelines) == 1  # exactly one, no duplicate
 
 
 def test_no_transitive_emit_cascade(tmp_path: Path) -> None:
     router, layout, _ontology, _validation = _setup(tmp_path)
-    asyncio.run(router.create(type_="project", id_="160", slug="ex", frontmatter={"title": "Ex"}))
+    asyncio.run(router.create(type_="project", id_="160", title="Ex"))
     # timeline has no companions of its own → nothing nested under the emitted timeline.
     timeline = layout.vault_root / "Projects" / "160-ex" / "timeline.md"
     assert timeline.exists()

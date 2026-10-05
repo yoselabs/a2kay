@@ -15,6 +15,7 @@ import pytest
 from a2kay.core.typed_errors import LfsMissingError
 from a2kay.services.history import sweep_workspace
 from a2kay.services.history_sync import MergeLock, history_sync_for
+from a2kay.wire.models import Attach
 from tests._helpers import latest
 from tests._vault import init_and_build
 
@@ -70,7 +71,7 @@ def _vault(tmp_path: Path, *, remote: bool = False) -> Components:
         _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(bare))
         _git(vault, "remote", "add", "origin", str(bare))
         _git(vault, "push", "-q", "-u", "origin", "main")
-    run(c.entity_router.create(type_="project", id_="7", frontmatter={"title": "Acme"}))
+    run(c.entity_router.create(type_="project", id_="7", title="Acme"))
     return c
 
 
@@ -94,12 +95,14 @@ def test_a_binary_is_committed_as_a_pointer_and_text_as_content(tmp_path: Path) 
 
     run(
         c.entity_router.update(
-            type_="project", id_="7", version=latest(c.entity_router, "project", "7"), file_path=_drop(tmp_path, "scan.png", PNG)
+            ref="project/7", version=latest(c.entity_router, "project/7"), attach=Attach(local_file=_drop(tmp_path, "scan.png", PNG))
         )
     )
     run(
         c.entity_router.update(
-            type_="project", id_="7", version=latest(c.entity_router, "project", "7"), file_path=_drop(tmp_path, "data.json", b'{"a": 1}\n')
+            ref="project/7",
+            version=latest(c.entity_router, "project/7"),
+            attach=Attach(local_file=_drop(tmp_path, "data.json", b'{"a": 1}\n')),
         )
     )
 
@@ -112,16 +115,18 @@ def test_a_binary_is_committed_as_a_pointer_and_text_as_content(tmp_path: Path) 
 def test_a_moved_entity_keeps_its_binary_in_lfs(tmp_path: Path) -> None:
     c = _vault(tmp_path)
     vault = c.layout.vault_root
-    run(c.entity_router.create(type_="project", id_="8", slug="fabrikam", frontmatter={"title": "Fabrikam"}))
-    run(c.entity_router.create(type_="artifact", id_="deck", slug="deck", parent="project/7", frontmatter={"title": "Deck"}))
+    run(c.entity_router.create(type_="project", id_="8", title="Fabrikam"))
+    run(c.entity_router.create(type_="artifact", id_="deck", parent="project/7", title="Deck"))
     run(
         c.entity_router.update(
-            type_="artifact", id_="deck", version=latest(c.entity_router, "artifact", "deck"), file_path=_drop(tmp_path, "scan.png", PNG)
+            ref="artifact/deck",
+            version=latest(c.entity_router, "artifact/deck"),
+            attach=Attach(local_file=_drop(tmp_path, "scan.png", PNG)),
         )
     )
     before = set(_git(vault, "ls-files").splitlines())
 
-    run(c.entity_router.move(type_="artifact", id_="deck", new_parent="project/8"))
+    run(c.entity_router.update(ref="artifact/deck", version=latest(c.entity_router, "artifact/deck"), parent="project/8"))
 
     moved = [p for p in _git(vault, "ls-files").splitlines() if p.endswith("scan.png")]
     assert len(moved) == 1
@@ -145,7 +150,7 @@ def test_a_pushed_binary_reaches_a_fresh_clone_as_bytes(tmp_path: Path) -> None:
     c = _vault(tmp_path, remote=True)
     run(
         c.entity_router.update(
-            type_="project", id_="7", version=latest(c.entity_router, "project", "7"), file_path=_drop(tmp_path, "scan.png", PNG)
+            ref="project/7", version=latest(c.entity_router, "project/7"), attach=Attach(local_file=_drop(tmp_path, "scan.png", PNG))
         )
     )
 
@@ -206,7 +211,7 @@ def test_a_clone_holding_pointers_gets_bytes_on_its_first_sync(tmp_path: Path) -
     c = _vault(tmp_path, remote=True)
     run(
         c.entity_router.update(
-            type_="project", id_="7", version=latest(c.entity_router, "project", "7"), file_path=_drop(tmp_path, "scan.png", PNG)
+            ref="project/7", version=latest(c.entity_router, "project/7"), attach=Attach(local_file=_drop(tmp_path, "scan.png", PNG))
         )
     )
     assert _sync(c).push_now().state == "ok"
@@ -231,7 +236,7 @@ def test_without_lfs_a_binary_attach_is_refused_and_nothing_written(tmp_path: Pa
     with pytest.raises(LfsMissingError):
         run(
             c.entity_router.update(
-                type_="project", id_="7", version=latest(c.entity_router, "project", "7"), file_path=_drop(tmp_path, "scan.png", PNG)
+                ref="project/7", version=latest(c.entity_router, "project/7"), attach=Attach(local_file=_drop(tmp_path, "scan.png", PNG))
             )
         )
 
@@ -240,7 +245,7 @@ def test_without_lfs_a_binary_attach_is_refused_and_nothing_written(tmp_path: Pa
     # A text attachment still goes through: git needs no LFS for it.
     run(
         c.entity_router.update(
-            type_="project", id_="7", version=latest(c.entity_router, "project", "7"), file_path=_drop(tmp_path, "data.json", b"{}\n")
+            ref="project/7", version=latest(c.entity_router, "project/7"), attach=Attach(local_file=_drop(tmp_path, "data.json", b"{}\n"))
         )
     )
     assert _committed(vault, f"{ATT}/data.json") == b"{}\n"

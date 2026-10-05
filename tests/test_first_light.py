@@ -29,12 +29,12 @@ def test_create_adr_backlinks_and_audits(tmp_path: Path) -> None:
     routers, _ = _routers(tmp_path)
     entity, admin = routers["entity"], routers["admin"]
 
-    proj = run(entity.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    proj = run(entity.create(type_="project", id_="136", title="a2kay"))
     assert proj.emitted == []  # ontology-v2: a project emits no companion
 
-    run(entity.create(type_="decision", id_="0014", slug="example", parent="136", frontmatter={"title": "Example", "parent": "136"}))
+    run(entity.create(type_="decision", id_="0014", parent="project/136", title="Example"))
     # The ADR is contained_in the project: a child is counted, not listed (05 §4.2).
-    proj_read = run(entity.read(type_="project", id_="136"))
+    proj_read = run(entity.read(ref="project/136"))
     assert proj_read.link_counts == {"in:decision:contained_in": 1}
 
     # Audit log recorded the writes.
@@ -46,8 +46,8 @@ def test_create_adr_backlinks_and_audits(tmp_path: Path) -> None:
 def test_a_stale_version_is_refused_with_the_current_entity(tmp_path: Path) -> None:
     routers, vault = _routers(tmp_path)
     entity = routers["entity"]
-    run(entity.create(type_="project", id_="1", frontmatter={"title": "P"}))
-    read = run(entity.read(type_="project", id_="1"))
+    run(entity.create(type_="project", id_="1", title="P"))
+    read = run(entity.read(ref="project/1"))
 
     # Simulate an external (Obsidian) edit landing after our read.
     readme = vault / "Projects" / "001-p" / "README.md"
@@ -56,12 +56,16 @@ def test_a_stale_version_is_refused_with_the_current_entity(tmp_path: Path) -> N
     canonical_before = readme.read_text(encoding="utf-8")
 
     with pytest.raises(VersionConflictError) as exc:
-        run(entity.update(type_="project", id_="1", body="my version\n", version=read.version))
+        run(entity.update(ref="project/1", body="my version\n", version=read.meta.version))
 
     # Canonical preserved, nothing parked beside it; the refusal carries what is there now.
     assert readme.read_text(encoding="utf-8") == canonical_before
     assert not list((vault / "Projects" / "001-p").glob("README.conflict.*.md"))
-    assert exc.value.details["current"]["frontmatter"]["status"] == "edited-elsewhere"
+    # ...in the read shape (mcp-wire-v2): fields and meta, as `read` returns them.
+    current = exc.value.details["current"]
+    assert current["ref"] == "project/1"
+    assert current["fields"]["status"] == "edited-elsewhere"
+    assert current["meta"]["version"] != read.meta.version
 
 
 def test_readme_documents_second_instance_onboarding() -> None:

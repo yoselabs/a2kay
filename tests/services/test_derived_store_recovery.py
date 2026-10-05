@@ -43,7 +43,7 @@ def test_setting_aside_moves_the_file_its_wal_and_the_mark(tmp_path: Path) -> No
 
 def _vault(tmp_path: Path) -> tuple[Path, Path]:
     c = init_and_build("d", vault_root=tmp_path / "vault", config_root=tmp_path / "cfg")
-    run(c.entity_router.create(type_="note", id_="hello", frontmatter={"title": "Hello"}))
+    run(c.entity_router.create(type_="note", id_="hello", title="Hello"))
     graph_db = c.layout.graph_db
     c.close()
     return tmp_path / "vault", graph_db
@@ -52,7 +52,7 @@ def _vault(tmp_path: Path) -> tuple[Path, Path]:
 def _rebuilt(tmp_path: Path) -> Any:
     c = app.build_components("d", vault_root=tmp_path / "vault", config_root=tmp_path / "cfg")
     try:
-        return run(c.entity_router.read(type_="note", id_="hello")).frontmatter["title"]
+        return run(c.entity_router.read(ref="note/hello")).title
     finally:
         c.close()
 

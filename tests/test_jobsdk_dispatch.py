@@ -47,7 +47,7 @@ def test_loopback_mode_builds_loopbackctx_without_opening_stores(tmp_path: Path,
             captured["url"] = url
             captured["token"] = token
 
-        def invoke(self, name: str, **kwargs: Any) -> Any:  # pragma: no cover - not exercised here
+        def invoke(self, name: str, /, **kwargs: Any) -> Any:  # pragma: no cover - not exercised here
             return {}
 
         def close(self) -> None: ...
@@ -83,6 +83,10 @@ def test_standalone_mode_builds_directctx_in_process(tmp_path: Path, monkeypatch
 def test_loopbackctx_and_jobcontext_share_the_entity_surface() -> None:
     # Cheap guard: both ctx types expose the same class-level job-facing methods
     # (``graph`` is an instance attr, set in __init__, so it is checked separately).
-    methods = {"read", "list", "create", "update", "delete", "move", "llm"}
+    methods = {"read", "list", "create", "update", "delete", "attachment", "write_distilled", "search", "llm"}
     assert methods <= set(dir(LoopbackCtx))
     assert methods <= set(dir(JobContext))
+    # Retired by mcp-wire-v2: a reparent is `update(parent=)`, the context overlay is gone.
+    for retired in ("move", "write_context_overlay"):
+        assert not hasattr(LoopbackCtx, retired)
+        assert not hasattr(JobContext, retired)

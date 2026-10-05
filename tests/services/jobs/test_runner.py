@@ -48,13 +48,13 @@ def test_trusted_job_creates_validated_entity(tmp_path: Path) -> None:
         "mkproj",
         "__a2kay_job__ = {'name': 'mkproj', 'timeout_seconds': 60}\n"
         "def run(ctx):\n"
-        "    r = ctx.create(type_='project', id_='42', slug='from-job', frontmatter={'title': 'From Job'})\n"
-        "    return {'uri': r.uri}\n",
+        "    r = ctx.create(type_='project', id_='42', title='From Job')\n"
+        "    return {'ref': r.ref}\n",
     )
     _trust(layout)
     result = run_job(layout, "mkproj")
     assert result.status == "success", result.error
-    assert result.result["uri"].endswith("project/42")
+    assert result.result["ref"] == "project/42"
     # The entity file was actually written through the validated path.
     assert (layout.vault_root / "Projects" / "042-from-job" / "README.md").exists()
     # The run was recorded durably: a fresh store handle (a later serve process)

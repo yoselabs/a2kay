@@ -17,12 +17,13 @@ the no-dict-str-any lint is disabled in the lint target for this reason.
 
 from __future__ import annotations
 
-from typing import Any, Literal
+import builtins
+from typing import Any, ClassVar, Literal
 
 from page_tsv import Page
-from pydantic import BaseModel, SerializerFunctionWrapHandler, model_serializer
+from pydantic import BaseModel, ConfigDict, SerializerFunctionWrapHandler, model_serializer
 
-# Alias so ``DownloadResult.bytes`` (a field named ``bytes``, which shadows the
+# Alias so ``AttachmentResult.bytes`` (a field named ``bytes``, which shadows the
 # builtin once it has a default) keeps a resolvable type annotation.
 _Bytes = bytes
 
@@ -36,14 +37,6 @@ def _drop_none(data: Any, keys: tuple[str, ...]) -> Any:
             if data.get(key) is None:
                 data.pop(key, None)
     return data
-
-
-class FieldDescription(BaseModel):
-    name: str
-    type: str = "string"
-    required: bool = False
-    enum: list[str] | None = None
-    default: str | int | bool | None = None
 
 
 class TypeSummary(BaseModel):
@@ -69,7 +62,11 @@ class TypeDescription(BaseModel):
     # populated (declared value, else inferred from file_pattern) so a cold agent
     # reads a type's shape without re-deriving it.
     shape: str
-    fields: list[FieldDescription] = []
+    # Every field, defined as `intro(kind=…)` defines it (ontology-engine): nothing dropped.
+    fields: list[KindField] = []
+    time: list[str] = []
+    summary: list[str] = []
+    unique: list[str] = []
     # What this kind contains: child kind → cardinality token ("1", "0..n", ...).
     children: dict[str, str] = {}
     on_create_emit: list[str] = []
@@ -105,27 +102,77 @@ class TypeValidation(BaseModel):
 # --- entity -----------------------------------------------------------------
 
 
-class EntitySummary(BaseModel):
-    """Scalar row for ``graph.query`` — opts items into page-tsv encoding."""
+class _Lean(BaseModel):
+    """A wire model that leaves out its optional members while they are unset.
 
-    uri: str
+    ``_OMIT`` names the members that are absent rather than ``null`` on the wire. A
+    member whose ``null`` means something (a waiting link's ``ref``) is not listed.
+    """
+
+    _OMIT: ClassVar[tuple[str, ...]] = ()
+
+    @model_serializer(mode="wrap")
+    def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
+        return _drop_none(handler(self), self._OMIT)
+
+
+class RefTitle(_Lean):
+    """An entity named by its ``type/id`` ref and its title; ``children`` when it holds any."""
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("children",)
+
+    ref: str
+    title: str | None = None
+    children: int | None = None
+
+
+class EntityRow(_Lean):
+    """One entity as ``find`` lists it: who it is, when it happened, and how it matched.
+
+    ``when`` is its domain time at its precision, with ``when_source`` ``created`` when
+    the kind's own time field was empty. ``summary`` is the kind's declared one-line
+    summary. ``match``, ``snippet`` and ``hits`` are set when the query had ``text``.
+    ``derived_from`` is the ref of the entity that holds an inline item.
+    """
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("title", "when", "when_source", "derived_from", "summary", "children", "match", "snippet", "hits")
+
+    ref: str
     type: str
     id: str
     title: str | None = None
-    # A file-backed entity's path. An inline item (a statement) has no file of its own;
-    # its ``derived_from`` names the entity whose frontmatter holds it.
-    path: str | None = None
-    derived_from: str | None = None
-    # Domain time at its precision (`2026-07`, `2026-07-09`, an instant), and `created`
-    # in `when_source` when the kind's own time field was empty (02-time-and-order).
     when: str | None = None
     when_source: str | None = None
+    derived_from: str | None = None
+    summary: str | None = None
+    # How many entities it directly contains, when it contains any.
+    children: int | None = None
+    match: SearchMatch | None = None
+    snippet: str | None = None
+    hits: int | None = None
 
 
-class QueryPage(Page[EntitySummary]):
-    """A ``graph.query`` page: the rows, the cursor, and how many match in all."""
+class FacetValue(BaseModel):
+    value: str | None
+    count: int
+
+
+class Facets(BaseModel):
+    """Counts of the whole match set by one field (``find(facet=…)``)."""
+
+    field: str
+    values: list[FacetValue] = []
+
+
+class FindPage(Page[EntityRow]):
+    """A ``find`` page: the rows, the cursor, how many match in all, and the facet counts."""
 
     total: int = 0
+    facets: Facets | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
+        return _drop_none(handler(self), ("next_cursor", "facets"))
 
 
 #: How ``search`` ranks: ``hybrid`` fuses keyword and embedding hits; ``lex`` is keyword
@@ -152,28 +199,89 @@ class OutlineEntry(BaseModel):
     chars: int
 
 
-class EntityRead(BaseModel):
-    uri: str
+class LinkRow(_Lean):
+    """One authored link of a read entity (mcp-wire-v2 D19).
+
+    ``dir`` is ``out`` for a link the entity holds, ``in`` for one held to it. ``edge`` is
+    the link field's name, or ``mention`` for a body wikilink. ``ref`` is null while the
+    link waits for its target; ``title`` is then the text as written. ``text`` is a
+    mention's wikilink source, so a client matches each body link to its row.
+    """
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("text", "children")
+
+    ref: str | None
+    title: str | None = None
+    edge: str
+    dir: Literal["in", "out"]
+    text: str | None = None
+    children: int | None = None
+
+
+class AttachmentInfo(_Lean):
+    """One attachment of an entity, as a read shows it; ``attachment`` gets its bytes.
+    ``sha256`` is the recorded hash of its bytes, absent for an entry recorded before hashes."""
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("sha256",)
+
+    name: str
+    media_type: str
+    size: int
+    role: str
+    sha256: str | None = None
+
+
+class ProjectionInfo(_Lean):
+    """An attachment-projecting entity's projection state."""
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("engine", "fidelity", "reason")
+
+    status: str
+    engine: str | None = None
+    fidelity: str | None = None
+    reason: str | None = None
+
+
+class EntityMeta(_Lean):
+    """What the server keeps about an entity: never a field, never written as one.
+
+    ``version`` is what a later ``update`` passes. ``defaulted`` names the fields shown
+    with their kind's default; ``truncated`` says the body is its lead and an outline.
+    """
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("created", "updated", "projection", "defaulted", "truncated")
+
+    created: str | None = None
+    updated: str | None = None
+    version: str = ""
+    attachments: list[AttachmentInfo] = []
+    projection: ProjectionInfo | None = None
+    defaulted: list[str] | None = None
+    truncated: bool | None = None
+
+
+class EntityRead(_Lean):
+    """One entity as ``read`` returns it, on every surface (mcp-wire-v2 D3, D19).
+
+    ``fields`` are the effective fields (defaults filled, a link as ``{ref, title}``),
+    without ``title`` and without any server-owned key. ``ancestors`` is the containment
+    chain, root first, the parent last. ``links`` lists up to 20 authored links in and
+    out; ``link_counts`` totals them per ``<dir>:<type>:<edge>`` when any was left out.
+    """
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("title", "outline", "link_counts")
+
+    ref: str
     type: str
     id: str
-    path: str
-    frontmatter: dict[str, Any]  # arbitrary vault YAML — A2K-NO-DICT-STR-ANY disabled by design
-    body: str
-    version: str
-    # At most 20 distinct refs each. Children (``contained_in``) are never listed in
-    # ``backlinks``: they are counted in ``link_counts`` and listed by ``graph_query``.
-    backlinks: list[str] = []
-    outgoing: list[str] = []
-    # Present only when a list above is not complete: distinct refs per
-    # ``in:<type>:<edge_type>`` / ``out:<type>:<edge_type>``, over every link.
-    link_counts: dict[str, int] | None = None
-    # Present only when ``body`` is not the whole body (``meta.truncated``).
+    title: str | None = None
+    ancestors: list[RefTitle] = []
+    fields: dict[str, Any] = {}  # arbitrary vault YAML — A2K-NO-DICT-STR-ANY disabled by design
+    body: str = ""
+    meta: EntityMeta = EntityMeta()
     outline: list[OutlineEntry] | None = None
-    # A stable, additive envelope populated by the read-enricher pipeline
-    # (surface-hardening D). Empty (``{}``) when no enricher-relevant field is
-    # present; a client that ignores it is unaffected. The read verb never writes
-    # domain fields here directly — only the pipeline does.
-    meta: dict[str, Any] = {}  # additive enricher envelope — A2K-NO-DICT-STR-ANY disabled by design
+    links: list[LinkRow] = []
+    link_counts: dict[str, int] | None = None
 
 
 class LinkRead(BaseModel):
@@ -195,20 +303,8 @@ class UnresolvedMention(BaseModel):
     candidates: list[LinkRead] = []
 
 
-class CreateResult(BaseModel):
-    uri: str
-    # The entity's id — either the one supplied or the value auto-minted for a
-    # numeric-{id}/{n} type (lean-mcp-surface D-2). Explicit so a caller reads the
-    # minted id without parsing the uri.
-    id: str = ""
-    path: str
-    version: str
-    emitted: list[str] = []
-    unresolved_mentions: list[UnresolvedMention] = []
-
-
-class WriteResult(BaseModel):
-    """What a write returns. ``changed`` is part of the contract, not a convenience.
+class WriteResult(_Lean):
+    """What ``update`` returns. ``changed`` is part of the contract, not a convenience.
 
     An agent re-sending content it already sent is ordinary, and without this flag it is
     indistinguishable from a real edit — the caller cannot tell whether its write did
@@ -216,29 +312,29 @@ class WriteResult(BaseModel):
     whether it changed something is incomplete (AGENTS.md §2).
     """
 
-    uri: str
-    path: str
+    _OMIT: ClassVar[tuple[str, ...]] = ()
+
+    ref: str
     version: str
     changed: bool = True
     warnings: list[str] = []
     unresolved_mentions: list[UnresolvedMention] = []
 
 
-class ContextOverlayResult(BaseModel):
-    """Result of a fixed-path context-overlay write (no entity uri — the context
-    overlay is anchored on no entity; see distilled-overlay)."""
+class CreateResult(WriteResult):
+    """What ``create`` returns: the new entity's ref (its id minted when none was given),
+    its version, and the companions created beside it as refs. A retried create returns
+    the first entity with ``changed`` false and a ``deduplicated:`` warning."""
 
-    path: str
-    version: str
+    emitted: list[str] = []
 
 
 class FeedbackResult(BaseModel):
-    """Result of a `meta.feedback` write — the persisted friction report (feedback-loop).
+    """Result of a ``feedback`` write — the persisted friction report (feedback-loop).
 
-    No entity uri (feedback is not a kind); `path` is the vault-relative markdown
-    file under `.a2kay/feedback/`."""
+    ``id`` names the record; feedback is not a kind, so it is no ref."""
 
-    path: str
+    id: str
     kind: str
     ts: str
     source_tool: str
@@ -254,44 +350,54 @@ class BaselineResult(BaseModel):
 
 
 class DeleteResult(BaseModel):
-    deleted: str
+    """What ``delete`` returns; ``dangling_referrers`` are the children a forced delete left."""
+
+    ref: str
     dangling_referrers: list[str] = []
 
 
-class MoveResult(BaseModel):
-    uri: str
-    old_path: str
-    new_path: str
+class AttachmentResult(_Lean):
+    """One attachment of ``ref``: its bytes, or with ``format="link"`` only its handle.
 
+    ``(ref, name)`` is the durable handle: it stays valid for a later ``attachment`` call
+    even when the bytes are too large to cross the wire.
+    """
 
-class ResourceLink(BaseModel):
-    """A durable handle to an attachment, carrying no bytes (surface-hardening F1).
+    _OMIT: ClassVar[tuple[str, ...]] = ("bytes",)
+    # Bytes travel as base64 in JSON: an attachment is binary as often as it is text.
+    model_config = ConfigDict(ser_json_bytes="base64", val_json_bytes="base64")
 
-    ``download(format="link")`` returns one instead of the raw payload; a client
-    resolves it with ``fetch_resource(uri)``. The ``uri`` uses the a2kay-internal
-    scheme ``kay://attachment/{type}/{id}/{name}`` (parallel to the
-    ``kay://entity/{type}/{id}`` resource). Not the MCP protocol ``ResourceLink``
-    type (the framework offers no emit hook) — a plain a2kay response model."""
-
-    uri: str
+    ref: str
     name: str
     media_type: str | None = None
     size: int = 0
-
-
-class DownloadResult(BaseModel):
-    # ``filename`` is the legacy field (kept for back-compat with existing
-    # callers); ``name`` is the attachment's recorded name (entity-attachments).
-    # For ``format="bytes"`` ``bytes`` carries the raw payload (subject to the 1 MiB
-    # wire ceiling). ``format="link"`` populates ``link`` with a durable resource_link
-    # and no bytes (surface-hardening F1) — no bytes are ever base64'd through the model.
-    filename: str
-    name: str = ""
-    media_type: str | None = None
-    link: ResourceLink | None = None
     # ``bytes`` shadows the builtin in the class namespace once it carries a
     # default, so annotate it through an alias to keep the type resolvable.
-    bytes: _Bytes = b""
+    bytes: _Bytes | None = None
+
+
+class Attach(BaseModel):
+    """A file on the server's own filesystem to store as an attachment (same host only).
+
+    ``name`` defaults to the file's basename; ``role`` ``source`` feeds a projecting
+    kind's body.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    local_file: str
+    name: str | None = None
+    media_type: str | None = None
+    role: str = "supporting"
+
+
+class LocateResult(BaseModel):
+    """Where an entity is stored — the operator's view, CLI only (``admin locate``)."""
+
+    ref: str
+    file: str
+    attachments: str | None = None
+    node: str
 
 
 # --- graph ------------------------------------------------------------------
@@ -527,20 +633,22 @@ class TrustResult(BaseModel):
     trusted: bool
 
 
-class SearchHit(BaseModel):
-    """One hybrid-search result chunk (ADR 0023). ``node_uri``/``type`` are null
-    for non-entity content (journals, calls). ``file``/``line`` locate the hit;
-    ``node_uri`` joins it to the graph."""
+class SearchHit(_Lean):
+    """One entity a spoke or CLI ``search`` found (ADR 0023, mcp-wire-v2 D16).
 
-    node_uri: str | None = None
-    type: str | None = None
-    file: str
-    line: int
+    Named by ``ref``. ``score`` is the fused rank the evidence job reads; agents never see
+    it (their search is ``find(text=…)``). ``match`` is unset for ``mode="lex"``.
+    """
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("title", "match", "hits")
+
+    ref: str
+    type: str
+    title: str | None = None
     snippet: str
     score: float
     #: Which kind of match this is: the query IS its name (ref, id, title, alias), every
     #: word and exact term occurs in it (`text`), or it is only similar (`related`).
-    #: Unset for `mode="lex"`.
     match: SearchMatch | None = None
     #: Matching passages in this entity (text tier).
     hits: int | None = None
@@ -562,35 +670,22 @@ class CopilotSection(BaseModel):
     text: str | None = None
 
 
-class RefTitle(BaseModel):
-    ref: str
-    title: str | None = None
-
-
-class UserSection(BaseModel):
+class UserSection(_Lean):
     """Who the user is, from the profile kernel (+ distilled overlay when real)."""
 
     # `status` says which answer this is (06-orientation §4.1): `ok` from the kernel;
     # `fallback` when there is none but a person carries the `self` tag — then only that
     # person's `ref` and title, never its fields or body; `missing` when there is
-    # neither. `fix` is present exactly when `status` is not `ok`. Comments, not the
-    # docstring: a docstring is output schema every session pays for.
+    # neither. `fix` is present exactly when `status` is not `ok`.
+    _OMIT: ClassVar[tuple[str, ...]] = ("text", "ref", "name", "aliases", "person", "fix")
 
     text: str | None = None
-    # The FILENAME the text came from — the regenerated overlay when it has one, else
-    # the hand-written kernel. A name, not a path: which file it is, is the ontology's
-    # answer, and the reader only needs to know which of the two it got.
-    source: str | None = None
     status: Literal["ok", "fallback", "missing"] = "missing"
     ref: str | None = None
     name: str | None = None
     aliases: list[str] | None = None
     person: RefTitle | None = None
     fix: str | None = None
-
-    @model_serializer(mode="wrap")
-    def _drop_absent(self, handler: SerializerFunctionWrapHandler):  # noqa: ANN202  # pyrefly: ignore[unannotated-return] — an annotation would replace the output schema
-        return _drop_none(handler(self), ("ref", "name", "aliases", "person", "fix"))
 
 
 class RecentEntity(BaseModel):
@@ -602,13 +697,39 @@ class RecentEntity(BaseModel):
     updated: str | None = None
 
 
-class MemorySection(BaseModel):
-    """Recently-touched entities + optional distilled context overlay."""
+class RecentRow(_Lean):
+    """One entity of a kind, latest by domain time."""
 
-    recent: list[RecentEntity] = []
-    recent_shown: int = 0
-    recent_total: int = 0
-    context: str | None = None
+    _OMIT: ClassVar[tuple[str, ...]] = ("title", "when")
+
+    ref: str
+    title: str | None = None
+    when: str | None = None
+
+
+class MapKind(_Lean):
+    """One kind on the map: how many, how many live, and the latest few by ``when``."""
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("live",)
+
+    kind: str
+    count: int
+    live: int | None = None
+    recent: list[RecentRow] = []
+
+
+class Route(BaseModel):
+    """An everyday question and the one call that answers it in this vault."""
+
+    ask: str
+    call: str
+
+
+class MapSection(BaseModel):
+    """The vault's shape from the graph: kinds by count, and the call per common question."""
+
+    kinds: list[MapKind] = []
+    routes: list[Route] = []
 
 
 class SkillLine(BaseModel):
@@ -621,59 +742,13 @@ class SkillsSection(BaseModel):
 
 
 class TypeStructure(BaseModel):
-    """A type's write-time shape — L1 only (lean-l0-ontology D1).
-
-    Not routing information: an agent choosing a kind needs the trigger and the
-    location, and needs this once it is actually shaping the entity — at which point
-    `ontology.describe` gives it this plus the full field schema.
-    """
+    """A type's write-time shape — L1 only (lean-l0-ontology D1)."""
 
     # Effective file shape ("leaf" | "container"), so an agent learns which types are
     # per-node folders.
     shape: str = "container"
     # Parent→child composition: child type → cardinality token ("1", "0..n", ...).
-    # Empty for leaf types. Lets an agent read a type's child structure (ADR 0027).
     composition: dict[str, str] = {}
-
-
-class TypeLine(BaseModel):
-    """One-line ontology summary per registered type — the intro type menu.
-
-    L0 answers the only question a cold agent has at connect time — *which kind do I
-    reach for, and where does it live* — with three fields: ``name``,
-    ``when_to_use`` (lean-ontology D-4), and ``location``.
-
-    The rest is write-time structure and is **L1-only** (``detail=True``), because
-    shaping an entity is a later step that already has a verb: ``ontology.describe``
-    returns the full field schema and constitution slice for one kind. Keeping it out
-    of L0 is what let the manifest ceiling come down rather than up a fourth time
-    (lean-l0-ontology D1/D3).
-
-    ``location`` used to live in a parallel ``where_to_look`` array keyed by name;
-    both enumerated all 18 types, and a type's location is a property of the type
-    (D2). The standalone section still exists for callers that ask for it.
-    """
-
-    name: str
-    # One-line trigger describing when to reach for this type (lean-ontology D-4).
-    when_to_use: str = ""
-    # Where this type's files live, derived from its file_pattern (e.g. "Projects/").
-    location: str = ""
-    # L1-only write-time structure. Nested under ONE optional field rather than three
-    # optional fields: pydantic serializes an unset field as an explicit `null`, so
-    # three of them across 18 types cost ~990 chars of `"shape":null,...` — most of
-    # the saving this change exists to make. One nesting costs ~330 and names the tier.
-    structure: TypeStructure | None = None
-    # Entities of this kind in the vault (06-orientation §4.3): the menu and the
-    # counts are one enumeration, so they cannot disagree.
-    count: int = 0
-    # The inline items this kind's entities carry (``employment`` on a person): never a
-    # row of their own. Left out when there are none.
-    items: list[InlineCount] | None = None
-
-    @model_serializer(mode="wrap")
-    def _drop_absent(self, handler: SerializerFunctionWrapHandler):  # noqa: ANN202  # pyrefly: ignore[unannotated-return] — an annotation would replace the output schema
-        return _drop_none(handler(self), ("items",))
 
 
 class InlineCount(BaseModel):
@@ -683,11 +758,27 @@ class InlineCount(BaseModel):
     count: int
 
 
-class WhereLine(BaseModel):
-    """Where a type's files live, derived from its file_pattern."""
+class TypeLine(_Lean):
+    """One routing line per registered kind — the intro menu.
 
-    type: str
-    location: str
+    L0 answers the question a cold agent has at connect time — *which kind do I reach
+    for* — with its name, its ``when_to_use`` trigger and its count. The write-time
+    structure is L1-only (``detail=True``); one kind's fields are ``intro(kind=…)``.
+    """
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("structure", "items")
+
+    name: str
+    # One-line trigger describing when to reach for this type (lean-ontology D-4).
+    when_to_use: str = ""
+    # L1-only write-time structure, nested under ONE optional member.
+    structure: TypeStructure | None = None
+    # Entities of this kind in the vault (06-orientation §4.3): the menu and the
+    # counts are one enumeration, so they cannot disagree.
+    count: int = 0
+    # The inline items this kind's entities carry (``employment`` on a person): never a
+    # row of their own. Left out when there are none.
+    items: list[InlineCount] | None = None
 
 
 class TypeCount(BaseModel):
@@ -696,9 +787,63 @@ class TypeCount(BaseModel):
 
 
 class StatsSection(BaseModel):
+    """The graph's size, its waiting links, and markdown ``find`` cannot reach."""
+
     nodes_total: int = 0
-    per_type: list[TypeCount] = []
     broken_refs: int = 0
+    unindexed_files: int = 0
+
+
+class KindField(_Lean):
+    """One field of a kind as ``intro(kind=…)`` shows it.
+
+    ``targets`` are the kinds a link field accepts; an inline kind shows as a field whose
+    ``fields`` are the inline kind's own.
+    """
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("list", "default", "enum", "classes", "targets", "one_of", "inherited_from", "fields")
+
+    name: str
+    type: str
+    required: bool = False
+    # True for a list field; left out otherwise. Named as the wire names it, so the members
+    # below spell the builtin `builtins.list`.
+    list: bool | None = None
+    default: str | int | bool | None = None
+    enum: builtins.list[str] | None = None
+    classes: dict[str, builtins.list[str]] | None = None
+    targets: builtins.list[str] | None = None
+    # The field (a list of the same kind) whose values this one must be among.
+    one_of: str | None = None
+    # Where a field the kind does not declare itself comes from (``base``).
+    inherited_from: str | None = None
+    fields: builtins.list[KindField] | None = None
+
+
+class KindLink(_Lean):
+    """A kind this one sits under, or one it holds, with when to reach for it."""
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("cardinality",)
+
+    kind: str
+    when_to_use: str = ""
+    cardinality: str | None = None
+
+
+class KindStructure(_Lean):
+    """One kind's structure: what ``intro(kind=…)`` returns, and what a write refused for
+    its fields carries in ``details.kind``."""
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("time", "summary", "parents", "children", "inline_in")
+
+    kind: str
+    when_to_use: str = ""
+    time: list[str] | None = None
+    summary: list[str] | None = None
+    fields: list[KindField] = []
+    parents: list[KindLink] | None = None
+    children: list[KindLink] | None = None
+    inline_in: list[str] | None = None
 
 
 class AskLine(BaseModel):
@@ -727,8 +872,7 @@ class ConstitutionSection(BaseModel):
     """Ingestion-constitution spine for `intro` (ingestion-constitution).
 
     Connect-time view: the `global` rules that bind every entity, plus the list of
-    non-`global` scope headings (the domains). The scoped rule bodies are the
-    write-time slice, delivered by `ontology.describe`, not inlined here.
+    non-`global` scope headings (the domains).
     """
 
     global_rules: str | None = None
@@ -755,7 +899,7 @@ class ProfileSuggestResult(BaseModel):
 
     Deterministic assembly: the current kernel body (full, untruncated) plus the
     identity signals an agent needs to draft a kernel edit. The agent drafts the
-    prose, shows the user, and applies via `entity.update`; this verb mutates
+    prose, shows the user, and applies it with an `update`; this verb mutates
     nothing.
     """
 
@@ -769,63 +913,99 @@ class ProfileSuggestResult(BaseModel):
     guidance: str = ""
 
 
-class IntroResult(BaseModel):
-    """The discovery manifest returned by `meta.intro` (ADR 0015).
+class IntroResult(_Lean):
+    """The discovery manifest returned by ``intro`` (ADR 0015), or one kind's structure.
 
-    Every section is optional so the `sections=` filter and graceful
-    degradation can omit what is absent or unrequested.
+    Every section is optional so the ``sections=`` filter and graceful degradation can
+    omit what is absent or unrequested; an absent section is left out of the wire.
     """
+
+    _OMIT: ClassVar[tuple[str, ...]] = (
+        "copilot",
+        "user",
+        "map",
+        "skills",
+        "ontology",
+        "empty",
+        "stats",
+        "constitution",
+        "asks",
+        "kind",
+    )
 
     copilot: CopilotSection | None = None
     user: UserSection | None = None
-    memory: MemorySection | None = None
+    map: MapSection | None = None
     skills: SkillsSection | None = None
     ontology: list[TypeLine] | None = None
     # Registered kinds with no entity yet — a missing `profile` is visible, not silent.
     empty: list[str] | None = None
-    where_to_look: list[WhereLine] | None = None
     stats: StatsSection | None = None
     constitution: ConstitutionSection | None = None
     asks: AsksSection | None = None
+    kind: KindStructure | None = None
 
 
 __all__ = [
     "AskLine",
     "AsksSection",
+    "Attach",
+    "AttachmentInfo",
+    "AttachmentProblem",
+    "AttachmentResult",
+    "AttachmentVerifyReport",
+    "BaselineResult",
     "BrokenRefRow",
     "CheckEntry",
     "ConstitutionSection",
-    "ContextOverlayResult",
     "CopilotSection",
     "CreateResult",
     "DeleteResult",
     "DeletedType",
-    "DownloadResult",
     "EdgeRow",
+    "EntityMeta",
     "EntityRead",
+    "EntityRow",
     "ExportResult",
-    "FieldDescription",
+    "FacetValue",
+    "Facets",
+    "FeedbackResult",
+    "FindPage",
     "HealthResult",
+    "HistoryReport",
+    "HistoryStatusResult",
+    "HistorySyncResult",
     "InlineCount",
     "InstanceInfo",
     "IntroResult",
     "JobRunReport",
     "JobStatusReport",
     "JobSummary",
-    "MemorySection",
-    "MoveResult",
+    "KindField",
+    "KindLink",
+    "KindStructure",
+    "LinkRead",
+    "LinkRow",
+    "LocateResult",
+    "MapKind",
+    "MapSection",
+    "MentionClusterRow",
     "OutlineEntry",
+    "PendingPaths",
     "ProfileBacklink",
     "ProfileResult",
     "ProfileSetResult",
     "ProfileStaleness",
     "ProfileSuggestResult",
-    "QueryPage",
+    "ProjectionInfo",
     "RecentEntity",
+    "RecentRow",
     "ReconcileResult",
     "RefTitle",
     "ReindexResult",
-    "ResourceLink",
+    "ResyncNamesResult",
+    "Route",
+    "SchemaFindingRow",
     "SearchHit",
     "SearchMatch",
     "SearchMode",
@@ -838,11 +1018,12 @@ __all__ = [
     "TypeDescription",
     "TypeLine",
     "TypeStructure",
+    "TypeSummary",
     "TypeValidation",
+    "UnresolvedMention",
     "UserSection",
     "ValidateVaultReport",
     "WalkEdge",
     "WalkResult",
-    "WhereLine",
     "WriteResult",
 ]

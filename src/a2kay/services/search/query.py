@@ -132,8 +132,7 @@ def search(
     qemb = query_vector
     if qemb is None and wants_vector(store, query, mode):
         qemb = embed.embed_query(query)
-    if qemb is not None and len(text) > 1:
-        text = _fuse_text(store, text, qemb)
+    text = fuse_text(store, text, qemb)
 
     hits = list(named[:limit])
     for m in text[: max(0, limit - len(hits))]:
@@ -147,6 +146,62 @@ def search(
         seen = taken | {m.key for m in text}
         hits.extend(_related(store, query, qemb, kinds=kinds, exclude=seen, n=min(room, _RELATED_CAP), patterns=patterns))
     return Results(hits=hits, total=len(named) + len(text))
+
+
+@dataclass(frozen=True)
+class Tiers:
+    """A text's ``text`` tier, unranked by the dense leg, and how to show and widen it.
+
+    ``find`` (graph-index, vault-search) narrows these to the entities its filters
+    admit before it ranks or counts them, which :func:`search` cannot: it cuts to
+    ``limit`` first.
+    """
+
+    text: list[GroupMatch]
+    patterns: list[str]
+    #: An id, date or quoted phrase only: it never embeds and never has a related tier.
+    exact_only: bool
+
+
+def tiers(store: SearchStore, query: str) -> Tiers:
+    """Every entity (or non-entity file) in which every word and exact term of ``query`` occurs."""
+    parsed = parse(query)
+    patterns = [boundary_pattern(t) for t in parsed.exact] + [_word_pattern(w) for w in parsed.words]
+    return Tiers(
+        text=store.matches(parsed.words, parsed.exact),
+        patterns=patterns,
+        exact_only=parsed.is_identifier or parsed.is_empty,
+    )
+
+
+def fuse_text(store: SearchStore, text: list[GroupMatch], qemb: list[float] | None) -> list[GroupMatch]:
+    """The text tier in RRF order of its keyword and dense ranks; keyword order without a vector."""
+    if qemb is None or len(text) < 2:
+        return text
+    return _fuse_text(store, text, qemb)
+
+
+def related_keys(store: SearchStore, query: str, qemb: list[float] | None, *, exclude: set[str], n: int) -> list[tuple[str, int]]:
+    """Up to ``n`` ``(key, best chunk)`` only similar to ``query``, best first."""
+    legs = [store.lex(query, _RELATED_POOL)]
+    if qemb is not None:
+        legs.append(store.vec(qemb, _RELATED_POOL))
+    fused = _rrf(*legs)
+    keys = store.keys_of([cid for cid, _ in fused])
+    best: dict[str, int] = {}
+    for cid, _score in fused:
+        key = keys.get(cid)
+        if key is not None and key not in exclude and key not in best:
+            best[key] = cid
+            if len(best) >= n:
+                break
+    return list(best.items())
+
+
+def snippet(store: SearchStore, cid: int, patterns: Sequence[str]) -> str | None:
+    """The window of chunk ``cid`` around the first matched term."""
+    row = store.chunk(cid)
+    return None if row is None else _snippet(row["body"], patterns)
 
 
 def wants_vector(store: SearchStore, query: str, mode: SearchMode) -> bool:

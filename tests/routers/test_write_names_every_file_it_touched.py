@@ -8,7 +8,7 @@ written but not named is a file no index knows about, with no error anywhere.
 Two verbs write more than the file they were asked for, and both under-reported:
 
 - ``create`` auto-emits companions (every child a kind requires exactly once).
-- ``move`` on a CONTAINER relocates the whole directory, so every descendant's
+- reparenting (``update(parent=…)``) a CONTAINER relocates the whole directory, so every descendant's
   indexed path stops existing.
 """
 
@@ -38,23 +38,25 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphStore, Path]:
 
 def test_create_indexes_the_companions_it_emitted(tmp_path: Path) -> None:
     entity, graph, root = _setup(tmp_path)
-    out = run(entity.create(type_="project", id_="alpha", slug="alpha", frontmatter={"title": "Alpha"}))
+    out = run(entity.create(type_="project", id_="alpha", title="Alpha"))
 
     assert out.emitted, "precondition: this type auto-emits a companion"
-    for rel in out.emitted:
-        assert (root / rel).exists(), rel
-        node = next((n for n in graph.all_nodes() if n.path == rel), None)
-        assert node is not None, f"{rel} was written and never indexed"
+    for ref in out.emitted:
+        node = graph.get_node(f"kay://entity/{ref}")
+        assert node is not None, f"{ref} was written and never indexed"
+        assert node.path, ref
+        assert (root / node.path).exists(), node.path
 
 
-def test_moving_a_container_reindexes_its_descendants(tmp_path: Path) -> None:
+def test_reparenting_a_container_reindexes_its_descendants(tmp_path: Path) -> None:
     entity, graph, _root = _setup(tmp_path)
-    run(entity.create(type_="project", id_="alpha", slug="alpha", frontmatter={"title": "Alpha"}))
-    run(entity.create(type_="project", id_="beta", slug="beta", frontmatter={"title": "Beta"}))
-    run(entity.create(type_="register", id_="risks", slug="risks", parent="project/alpha", frontmatter={"title": "Risks"}))
-    run(entity.create(type_="register_item", id_="1", slug="pick", parent="register/risks", frontmatter={"title": "Pick"}))
+    run(entity.create(type_="project", id_="alpha", title="Alpha"))
+    run(entity.create(type_="project", id_="beta", title="Beta"))
+    run(entity.create(type_="register", id_="risks", title="Risks", parent="project/alpha"))
+    run(entity.create(type_="register_item", id_="1", title="Pick", parent="register/risks"))
 
-    run(entity.move(type_="register", id_="risks", new_parent="project/beta"))
+    version = run(entity.read(ref="register/risks")).meta.version
+    run(entity.update(ref="register/risks", version=version, parent="project/beta"))
 
     stale = [n.path for n in graph.all_nodes() if n.path and n.path.startswith("Projects/alpha/registers/")]
     assert stale == [], f"nodes still indexed at paths that no longer exist: {stale}"

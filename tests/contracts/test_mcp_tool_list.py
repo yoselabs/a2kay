@@ -1,0 +1,104 @@
+"""The MCP tool list: eight tools, annotated, no output schema, inside 12 KB, as committed.
+
+mcp-wire-v2 D12.2 (mcp-surface: "The MCP tool list stays inside a size budget", "Every MCP
+tool is annotated", "MCP tool names carry no router prefix").
+
+Measured with this method — a fresh vault, the in-memory ``fastmcp.Client``, compact JSON
+of ``list_tools()`` with unset members left out:
+
+- baseline bc1e6b4: 12 tools, 23,411 B, of which output schemas 13,387 B (9,832 B without);
+- this change (impl/mcp-wire-v2): 8 tools, no output schemas, 7,935 B (``SNAPSHOT``); the
+  budget is 12,288 B.
+
+A change to any description or schema fails ``test_the_tool_list_is_the_committed_snapshot``
+and shows the difference. Regenerate on purpose with ``A2KAY_UPDATE_SNAPSHOT=1``.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from tests.contracts._surface import TOOLS, compact, components, tool_list
+
+if TYPE_CHECKING:
+    from typing import Any
+
+SNAPSHOT = Path(__file__).parent / "mcp_tool_list.snapshot.json"
+#: The budget every agent context pays for a2kay's tool list.
+BUDGET = 12_288
+
+#: (readOnly, destructive, idempotent) per tool — design D6. openWorld is false for all.
+HINTS: dict[str, tuple[bool, bool, bool]] = {
+    "intro": (True, False, True),
+    "find": (True, False, True),
+    "read": (True, False, True),
+    "attachment": (True, False, True),
+    "create": (False, False, False),
+    "feedback": (False, False, False),
+    "update": (False, True, True),
+    "delete": (False, True, True),
+}
+
+
+def _tools(tmp_path: Path) -> list[dict[str, Any]]:
+    return tool_list(components(tmp_path))
+
+
+def test_exactly_the_eight_tools(tmp_path: Path) -> None:
+    assert {t["name"] for t in _tools(tmp_path)} == TOOLS
+
+
+def test_no_tool_name_carries_a_router_prefix(tmp_path: Path) -> None:
+    prefixes = ("entity_", "graph_", "meta_", "search_", "admin_", "ontology_")
+    assert [t["name"] for t in _tools(tmp_path) if t["name"].startswith(prefixes)] == []
+
+
+def test_no_tool_publishes_an_output_schema(tmp_path: Path) -> None:
+    assert [t["name"] for t in _tools(tmp_path) if "outputSchema" in t] == []
+
+
+def test_every_tool_carries_the_four_annotations(tmp_path: Path) -> None:
+    for tool in _tools(tmp_path):
+        notes = tool["annotations"]
+        read_only, destructive, idempotent = HINTS[tool["name"]]
+        assert notes["readOnlyHint"] is read_only, tool["name"]
+        assert notes["destructiveHint"] is destructive, tool["name"]
+        assert notes["idempotentHint"] is idempotent, tool["name"]
+        assert notes["openWorldHint"] is False, tool["name"]
+
+
+def test_every_tool_has_a_description(tmp_path: Path) -> None:
+    assert [t["name"] for t in _tools(tmp_path) if not (t.get("description") or "").strip()] == []
+
+
+def test_the_tool_list_fits_the_budget(tmp_path: Path) -> None:
+    size = len(compact(_tools(tmp_path)).encode())
+    assert size <= BUDGET, f"list_tools() is {size} B, over the {BUDGET} B budget"
+
+
+def test_the_tool_list_is_the_committed_snapshot(tmp_path: Path) -> None:
+    served = json.loads(compact(sorted(_tools(tmp_path), key=lambda t: t["name"])))
+    if os.environ.get("A2KAY_UPDATE_SNAPSHOT"):
+        SNAPSHOT.write_text(json.dumps(served, indent=1, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+    committed = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+    assert served == committed, "the MCP surface changed: review the diff, then regenerate the snapshot"
+
+
+def test_a_routable_bind_hides_attach_and_keeps_the_tool_set(tmp_path: Path) -> None:
+    c = components(tmp_path)
+    near = {t["name"]: t for t in tool_list(c, same_host=True)}
+    far = {t["name"]: t for t in tool_list(c, same_host=False)}
+    assert set(near) == set(far) == TOOLS
+    for name in ("create", "update"):
+        assert "attach" in near[name]["inputSchema"]["properties"]
+        assert "attach" not in far[name]["inputSchema"]["properties"]
+
+
+def test_spoke_only_arguments_are_not_shown_to_an_agent(tmp_path: Path) -> None:
+    tools = {t["name"]: t["inputSchema"]["properties"] for t in _tools(tmp_path)}
+    assert "created" not in tools["create"]
+    assert "projection" not in tools["update"]
+    assert "bound" not in tools["attachment"]

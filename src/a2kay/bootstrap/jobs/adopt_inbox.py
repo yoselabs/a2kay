@@ -47,6 +47,7 @@ from a2kay.services.files.attachments import (
     _media_type_allowed,
     _resolve_media_type,
 )
+from a2kay.wire.models import Attach
 
 if TYPE_CHECKING:
     from a2kay.jobsdk import JobCtx
@@ -100,7 +101,8 @@ _LINK = re.compile(r"^\[\[[^\]]+\]\]$")
 def _ask_about(ctx: JobCtx, id_: str, name: str) -> None:
     ctx.create(
         type_=ASK_KIND,
-        frontmatter={"title": f"What is {name}?", "about": [f"{CAPTURE_KIND}/{id_}"], "asked_by": _ASKER},
+        title=f"What is {name}?",
+        fields={"about": [f"{CAPTURE_KIND}/{id_}"], "asked_by": _ASKER},
         body="Answer with a link to the entity it belongs to, e.g. `[[project/7]]`, or anything else to leave it in the inbox.\n",
     )
 
@@ -109,20 +111,19 @@ def _apply_answers(ctx: JobCtx) -> int:
     """Apply every answered ask this job created, then delete it. Returns how many."""
     applied = 0
     for summary in ctx.graph.query(type_=ASK_KIND, where={"asked_by": _ASKER}, limit=1000).items:
-        ask = ctx.read(type_=ASK_KIND, id_=summary.id)
-        answer = ask.frontmatter.get("answer")
+        ask = ctx.read(ref=summary.ref)
+        answer = ask.fields.get("answer")
         if not answer:
             continue
-        about = _about_capture(ask.frontmatter.get("about"))
+        about = _about_capture(ask.fields.get("about"))
         if about is not None and _LINK.match(str(answer).strip()):
-            capture = ctx.read(type_=CAPTURE_KIND, id_=about)
+            capture = ctx.read(ref=f"{CAPTURE_KIND}/{about}")
             ctx.update(
-                type_=CAPTURE_KIND,
-                id_=about,
-                version=capture.version,
-                frontmatter={"absorbed_into": str(answer).strip(), "status": ABSORBED},
+                ref=capture.ref,
+                version=capture.meta.version,
+                fields={"absorbed_into": str(answer).strip(), "status": ABSORBED},
             )
-        ctx.delete(type_=ASK_KIND, id_=summary.id)
+        ctx.delete(ref=summary.ref)
         applied += 1
     return applied
 
@@ -182,8 +183,8 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 â€
 
         created = ctx.create(
             type_=CAPTURE_KIND,
-            frontmatter={
-                "title": entry.name,
+            title=entry.name,
+            fields={
                 "status": "new",
                 "subtype": "file",
                 "source": "drop",
@@ -191,11 +192,9 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001 â€
                 "origin_path": str(entry),
                 "arrived_at": datetime.now(UTC).isoformat(),
             },
-            file_path=str(entry),
-            attachment_name=entry.name,
-            attachment_role="source",
+            attach=Attach(local_file=str(entry), name=entry.name, role="source"),
         )
-        id_ = created.uri.rsplit("/", 1)[-1]
+        id_ = created.ref.split("/", 1)[1]
         _ask_about(ctx, id_, entry.name)
         known.add(digest)
         adopted += 1

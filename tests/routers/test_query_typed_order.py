@@ -24,7 +24,7 @@ from tests.conftest import build_vault
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.wire.models import QueryPage
+    from a2kay.wire.models import FindPage
 
 
 def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphRouter, GraphStore]:
@@ -35,20 +35,20 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphRouter, GraphStore]:
 
 
 def _capture(entity: EntityRouter, n: int, **fields: Any) -> None:
-    run(entity.create(type_="capture", id_=str(n), slug=f"c{n}", frontmatter={"title": f"Capture {n}", **fields}))
+    run(entity.create(type_="capture", id_=str(n), title=f"Capture {n}", fields=fields))
 
 
 def _call(entity: EntityRouter, slug: str, recorded_at: str, **fields: Any) -> None:
     # A call is named by its start time; the id only has to be unique here.
     id_ = f"2026-07-01_10-00-{ord(slug[0]) % 60:02d}Z"
-    run(entity.create(type_="call", id_=id_, frontmatter={"title": f"Call {slug}", "recorded_at": recorded_at, **fields}))
+    run(entity.create(type_="call", id_=id_, title=f"Call {slug}", fields={"recorded_at": recorded_at, **fields}))
 
 
-def _ids(page: QueryPage) -> list[str]:
+def _ids(page: FindPage) -> list[str]:
     return [it.id for it in page.items]
 
 
-def _query(graph: GraphRouter, **kwargs: Any) -> QueryPage:
+def _query(graph: GraphRouter, **kwargs: Any) -> FindPage:
     return run(graph.query(**kwargs))
 
 
@@ -199,9 +199,9 @@ def test_total_counts_every_match_not_the_page(tmp_path: Path) -> None:
 
 def test_total_holds_under_a_transitive_parent(tmp_path: Path) -> None:
     entity, graph, _ = _setup(tmp_path)
-    run(entity.create(type_="project", id_="136", slug="zephyr", frontmatter={"title": "Zephyr"}))
+    run(entity.create(type_="project", id_="136", title="Zephyr"))
     for n, slug in enumerate(["one", "two", "three"], start=1):
-        run(entity.create(type_="decision", id_=f"000{n}", slug=slug, parent="136", frontmatter={"title": slug}))
+        run(entity.create(type_="decision", id_=f"000{n}", parent="project/136", title=slug))
     page = _query(graph, parent="project/136", type_="decision", limit=1)
     assert page.total == 3
 
@@ -298,7 +298,7 @@ def test_an_unknown_order_field_is_refused(tmp_path: Path) -> None:
     assert "when" in details["allowed"]
 
 
-# --- schema v18 -----------------------------------------------------------------
+# --- schema v19 -----------------------------------------------------------------
 
 
 def test_an_untyped_prop_table_is_rebuilt_and_every_node_re_derives(tmp_path: Path) -> None:
@@ -316,7 +316,7 @@ def test_an_untyped_prop_table_is_rebuilt_and_every_node_re_derives(tmp_path: Pa
     conn.execute("INSERT INTO node_prop VALUES ('kay://entity/capture/1', 'status', 'new')")
     conn.close()
     with GraphStore.open(db) as store:
-        assert store.schema_version == SCHEMA_VERSION == 18
+        assert store.schema_version == SCHEMA_VERSION == 19
         cols = [r[1] for r in store.connection().execute("PRAGMA table_info('node_prop')").fetchall()]
         assert cols == ["node_uri", "key", "value", "num", "t_lo", "t_hi"]
         node = store.get_node("kay://entity/capture/1")

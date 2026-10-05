@@ -71,12 +71,19 @@ def _spoke_token() -> str | None:
         return None
 
 
+#: The MCP client name the web UI introduces itself by, and the principal its calls carry
+#: (audit-log). The minimal marker: the UI is an MCP client like any other, so its
+#: ``clientInfo.name`` is what tells it apart; no separate transport or token.
+UI_CLIENT_NAME = "a2kay-ui"
+UI_PRINCIPAL = "ui"
+
+
 def resolve_call(leases: LeaseRegistry | None, verb: str | None = None) -> Call:
     """Who is calling, decided once when a verb call starts (the one principal resolver).
 
-    ``job:<name>`` when the request carries a live spoke lease, ``mcp:<client name>`` on an
-    MCP session (the session id kept beside it, so two sessions of one client stay
-    apart), ``cli`` otherwise.
+    ``job:<name>`` when the request carries a live spoke lease, ``ui`` on an MCP session whose
+    client is the web UI (``a2kay-ui``), ``mcp:<client name>`` on any other MCP session (the
+    session id kept beside it, so two sessions of one client stay apart), ``cli`` otherwise.
     """
     ctx = _session()
     if ctx is None:
@@ -95,7 +102,8 @@ def resolve_call(leases: LeaseRegistry | None, verb: str | None = None) -> Call:
         name = params.clientInfo.name if params is not None and params.clientInfo.name else "unknown"
     except Exception:  # noqa: BLE001 — a context without an initialized session
         name = "unknown"
-    return Call(principal=f"mcp:{name}", verb=verb, session_id=session_id)
+    principal = UI_PRINCIPAL if name == UI_CLIENT_NAME else f"mcp:{name}"
+    return Call(principal=principal, verb=verb, session_id=session_id)
 
 
 def _result_label(value: Any, raised: BaseException | None) -> str:

@@ -19,6 +19,7 @@ fields:
     type: string
     required: false
     enum: [open, answered, dissolved]
+    classes: {live: [open], done: [answered, dissolved]}
     default: open
   - name: about
     type: list[link[any]]

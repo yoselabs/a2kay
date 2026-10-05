@@ -1,18 +1,19 @@
-"""EntityRouter — the MCP verbs over :class:`~a2kay.services.entity_store.EntityStore`.
+"""EntityRouter — the entity verbs over :class:`~a2kay.services.entity_store.EntityStore`.
 
-Generic CRUD over any registered type, keyed by ``(type, id)``. The router knows the
-wire: which arguments an agent may send, what shape comes back, what is audited, and
-what is announced on the change bus. It does not know where anything is stored.
+Generic CRUD over any registered type, addressed by ``ref`` (``type/id``, or a name one
+entity answers to — mcp-wire-v2 D4). The router knows the wire: which arguments an agent
+may send, what shape comes back, what is audited, and what is announced on the change
+bus. It does not know where anything is stored.
 
-Every ``Path`` operation — pattern resolution, templates, atomic writes, the
-version precondition, id minting, attachment bytes, relocation, index refresh —
-belongs to the store. What stays here is the part that is genuinely about the verb:
+Every ``Path`` operation — pattern resolution, atomic writes, the version precondition,
+id minting, attachment bytes, relocation, index refresh — belongs to the store. What
+stays here is the part that is genuinely about the verb:
 
-1. normalizing what arrived off the wire (one notion of absence, once),
+1. normalizing what arrived off the wire (one notion of absence, once), and resolving the
+   addressing arguments through :mod:`a2kay.services.addressing`,
 2. the graph POLICY checks — may this type sit under that parent, would deleting this
    orphan a structural child — which are about what an entity may *be*,
-3. the mapping between the wire's ``frontmatter`` and the entity's fields and meta
-   (entity-is-fields-and-meta D9), until ``mcp-wire-v2`` changes the wire,
+3. the create fingerprint that turns a retried create into the first one (D15),
 4. ``@audited`` (ADR 0011) and the post-commit ``ChangeEvent``.
 
 A write takes the store's critical section for its whole body (``async with
@@ -22,69 +23,79 @@ and re-indexes, and per-call locking would let another writer land between any t
 
 from __future__ import annotations
 
-from datetime import datetime
-from typing import TYPE_CHECKING, Annotated, Any
+import contextlib
+import hashlib
+from collections.abc import Mapping
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from lean_wire import is_empty
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 
-from a2kay.core import attachments as att
-from a2kay.core import sections, vault_paths
-from a2kay.core.entity import Projection, parse_timestamp, projection_of, server_owned_frontmatter
+from a2kay.core.attachments import WIRE_BYTES_LIMIT
+from a2kay.core.entity import SERVER_OWNED, Projection, parse_timestamp, projection_of
 from a2kay.core.events import ChangeEventBus, publish_change
+from a2kay.core.fingerprint import create_fingerprint
 from a2kay.core.schema import effective_fields
 from a2kay.core.typed_errors import (
+    IdExistsError,
     InvalidArgumentError,
-    NotFoundError,
+    LinkTargetKindError,
     ReferencedRequiredError,
     ServerOwnedKeyError,
-    UnknownSectionError,
-    ambiguous_ref,
+    UnknownTypeError,
+    ValidationFailedError,
+    VersionConflictError,
 )
 from a2kay.core.uri import canonical_id
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import ref as entity_ref
 from a2kay.routers import _base as verb
 from a2kay.routers._entity_helpers import EntityHelpers, reject_double_escaped
+from a2kay.services import addressing
 from a2kay.services.audit_middleware import audited
+from a2kay.services.discovery import kind_structure
+from a2kay.services.entity_view import entity_view
+from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES
 from a2kay.services.files.store import VaultEntityStore
-from a2kay.services.link_resolution import LinkResolver, read_view, target_view, unresolved_mentions
+from a2kay.services.link_resolution import LinkResolver, unresolved_mentions
 from a2kay.wire.models import (
+    Attach,
+    AttachmentResult,
     CreateResult,
     DeleteResult,
-    DownloadResult,
     EntityRead,
-    MoveResult,
-    OutlineEntry,
-    ResourceLink,
     WriteResult,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-    from pathlib import Path
+    from collections.abc import AsyncGenerator, Generator
 
     from a2kay.core.entity import Entity
     from a2kay.core.uri import EntityURI
     from a2kay.core.write_scope import WriteScope
     from a2kay.services.entity_store import EntityStore
-    from a2kay.services.graph_store import Edge, GraphReads, GraphStore
+    from a2kay.services.graph_store import GraphReads, GraphStore
     from a2kay.services.indexes import SearchWriter
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.services.validation import ValidationService
 
 
-# CLI-only surface (lean-mcp-surface D-4). ``surfaces=("cli",)`` mounts a verb on
-# the CLI ONLY — off the MCP agent surface AND off the HTTP API. The verb + its
-# behavior stay; only its MCP visibility is removed (internal callers unaffected).
-
-# CLI + internal-spoke surface. Demoted off the agent MCP surface (the lean-surface
-# freeze pins MCP only), but kept on the HTTP ``api`` surface so in-process loopback
-# jobs (a2kay-job-loopback / ADR-0029) can invoke it over the internal UDS spoke —
-# the loopback ctx calls the canonical verb, not the Python method, and only
-# LISTED-on-api verbs are mounted on that spoke (no hidden-route mode yet). This keeps the
-# job transport working without re-exposing the verb to agents.
+# CLI + internal-spoke surface: off the agent MCP surface, but on the HTTP ``api``
+# surface so in-process loopback jobs (ADR-0029) can invoke it over the internal spoke.
 _SPOKE: tuple[verb.Surface, ...] = ("cli", "api")
+
+#: How long a create stays the one a retry returns (mcp-wire-v2 D15).
+DEDUPE_WINDOW = timedelta(minutes=15)
+
+#: The checks that refuse a write for its fields; their refusal carries the kind.
+_FIELD_CHECKS = frozenset(
+    {"undeclared_field", "required_field", "type_coerce", "invalid_value", "invalid_status", "link_format", "link_target"}
+)
+
+#: The wire's `attach` member names, by the argument name the store reports.
+_ATTACH_ARGUMENTS = {"file_path": "attach.local_file", "name": "attach.name", "media_type": "attach.media_type"}
 
 
 class EntityRouter(EntityHelpers, verb.Router):
@@ -108,8 +119,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         self._ontology = ontology
         self._graph: GraphReads = graph  # reads only (architecture review 4)
         self._instance = instance
-        # Documents and every write. The router holds no vault path of its own beyond
-        # the one it passes here; `store` is injectable so a test can drive the verbs
+        # Documents and every write. `store` is injectable so a test can drive the verbs
         # against an in-memory adapter with no vault on disk.
         self._store: EntityStore = store or VaultEntityStore(
             vault_root=vault_root,
@@ -120,9 +130,8 @@ class EntityRouter(EntityHelpers, verb.Router):
             search=search,
             write_scope=write_scope,
         )
-        # Post-commit change bus (change-events). Optional like search: a write
-        # publishes a ChangeEvent after it commits, and the in-serve dispatcher
-        # subscribes. No bus (CLI / unit tests) → publishing is a no-op.
+        # Post-commit change bus (change-events). No bus (CLI / unit tests) → publishing
+        # is a no-op.
         self._events = events
         # Link field values the caller names are resolved here, before the store
         # validates and writes (links-as-values D3), so both storages receive `Link`s.
@@ -132,498 +141,364 @@ class EntityRouter(EntityHelpers, verb.Router):
 
     @verb.read()
     @audited("entity.read")
-    async def read(
-        self,
-        *,
-        type_: Annotated[str, Field(alias="type")],
-        id_: Annotated[str, Field(alias="id")],
-        section: str | None = None,
-    ) -> EntityRead:
-        """Read one entity by ``type`` and ``id``: frontmatter, body, links, ``version``
-        (for ``entity_update``). A body over ~24K chars returns its lead and an
-        ``outline``: pass an outline ``id`` as ``section`` (``"*"``: whole body). Up to 20
-        links each way; children and the rest are counted in ``link_counts``, listed by
-        ``graph_query``. Unset kind defaults are filled and listed in ``meta``.
+    async def read(self, *, ref: str, section: str | None = None) -> EntityRead:
+        """Read one entity by `ref` (`type/id` or a name): title, ancestors, fields (links as {ref, title}, defaults
+        filled in), body, meta (its version is what `update` takes), and up to 20 links in and out with titles and
+        edge names; more with `find(backlinks_of=…, edge=…)`. A long body comes back as its lead and an outline: pass
+        an outline id as `section` ("*" for all).
         """
-        ref = entity_ref(type_, id_)
-        entity = self._store.get(ref)
-        uri = str(ref)
-        schema = self._ontology.schemas.get(entity.type)
-        effective, defaulted = effective_fields(entity.fields, schema)
-        fields = read_view(self._graph, uri, schema, effective)
-        view = _body_view(entity.body, None if is_empty(section) else section)
-        links = _links(self._graph.backlinks(uri), self._graph.outgoing(uri))
-        meta = meta_envelope(entity)
-        if defaulted:
-            meta["defaulted"] = defaulted
-        if view.truncated:
-            meta["truncated"] = True
-        return EntityRead(
-            uri=uri,
-            type=entity.type,
-            id=entity.id,
-            path=self._store.locate(ref),
-            frontmatter={**fields, **server_owned_frontmatter(entity)},
-            body=view.body,
-            version=entity.meta.version if entity.meta is not None else "",
-            backlinks=links.backlinks,
-            outgoing=links.outgoing,
-            link_counts=links.counts,
-            outline=[OutlineEntry(id=s.id, heading=s.heading, level=s.level, chars=s.chars) for s in view.outline]
-            if view.outline is not None
-            else None,
-            meta=meta,
-        )
+        address = self._address(ref)
+        entity = self._store.get(address)
+        return entity_view(entity, self._ontology.schemas.get(entity.type), self._graph, section=section)
 
     # --- writes -----------------------------------------------------------
 
-    @verb.write()
+    @verb.write(hints=verb.ADDS)
     @audited("entity.create")
     async def create(
         self,
         *,
         type_: Annotated[str, Field(alias="type")],
+        title: str,
         id_: Annotated[str | None, Field(alias="id")] = None,
-        slug: str | None = None,
         parent: str | None = None,
-        frontmatter: dict[str, Any] | None = None,
+        fields: dict[str, Any] | None = None,
         body: str | None = None,
-        args: dict[str, Any] | None = None,
-        file_path: str | None = None,
-        attachment_name: str | None = None,
-        attachment_media_type: str | None = None,
-        attachment_role: str = "supporting",
+        attach: Attach | None = None,
+        created: str | None = None,
     ) -> CreateResult:
-        """Create an entity of ``type``. ``id`` is minted when omitted (``slug`` names a
-        slug-named kind); a nested kind needs ``parent`` (``type/id``). ``frontmatter``
-        holds its fields; ``file_path`` attaches a local file. Returns the new ``version``.
+        """Create an entity of `type` titled `title`. Omit `id` to have one minted. `parent` and link fields take
+        `type/id` or a name. Safe to retry after a timeout: an identical create within 15 minutes returns the first
+        entity.
         """
         reject_double_escaped(body)
-        # Normalized once, here at the verb: everything below takes plain values, so
-        # nothing downstream can disagree about what an absent value means.
-        # `is_empty`, not `is None`: an agent that sends `id: ""` means the same thing as
-        # one that omits it, and the guard used to disagree — `"" is None` is False, so
-        # nothing minted, `{id}` rendered empty, and the path came out
-        # `Projects/-alpha/README.md` with a leading hyphen while the URI said `alpha`.
+        attach = _attach_of(attach)
+        # Normalized once, here at the verb: everything below takes plain values.
         supplied_id = None if is_empty(id_) else canonical_id(id_)
-        incoming = _split_frontmatter(frontmatter or {}, creating=True)
-        args_parent = _args_parent(args)  # validated even when `parent` is given
-        parent_text = parent or args_parent or incoming.parent
-        schema = self._schema(type_)
-        if supplied_id is None and slug and not ({"id", "n"} & set(schema.placement.placeholders)):
-            # A slug-named kind is named by its id; the wire's `slug` is that id.
-            supplied_id = canonical_id(slug)
-        async with self._store.write():
-            self._check_composition_or_raise(child_type=type_, parent_ref=parent_text)
+        given = _fields_in(fields or {}, argument="fields")
+        if "title" in given:
+            msg = "invalid_argument: title is its own argument, not a field"
+            raise InvalidArgumentError(msg, details={"argument": "fields", "value": ["title"]})
+        parent_ref = self._parent(parent)
+        attach_sha = _sha256_of(attach.local_file) if attach is not None else None
+        async with self._store.write(), self._refusal_carries_kind(type_):
+            self._check_composition_or_raise(child_type=type_, parent_ref=_ref_text(parent_ref))
+            resolved = self._links.resolve_input(type_, {"title": title, **given})
+            fingerprint = create_fingerprint(type_, _ref_text(parent_ref), resolved, body, [attach_sha] if attach_sha else [])
+            first = self._first_create(type_, fingerprint, supplied_id)
+            if first is not None:
+                return first
             outcome = self._store.create(
-                type_,
-                id_=supplied_id,
-                parent=self._parent_address(parent_text),
-                fields=self._links.resolve_input(type_, incoming.fields),
-                body=body,
-                created=incoming.created,
+                type_, id_=supplied_id, parent=parent_ref, fields=resolved, body=body, created=parse_timestamp(created)
             )
             entity = outcome.entity
-            if incoming.projection is not None:
-                entity = self._store.set_projection(entity.ref, incoming.projection).entity
-            if file_path is not None:
-                self._store.attach(
-                    entity.ref,
-                    file_path=file_path,
-                    name=attachment_name,
-                    media_type=attachment_media_type,
-                    role=attachment_role,
-                )
+            if attach is not None:
+                with _attach_arguments():
+                    self._store.attach(
+                        entity.ref, file_path=attach.local_file, name=attach.name, media_type=attach.media_type, role=attach.role
+                    )
                 # Re-read: the attachment changed the entity, so the version the caller
                 # is handed must be the one stored now, not before.
                 entity = self._store.get(entity.ref)
-            path = self._store.locate(entity.ref)
-            emitted = [self._store.locate(c.ref) for c in outcome.companions]
+            emitted = [f"{c.type}/{c.id}" for c in outcome.companions]
             mentions = unresolved_mentions(self._graph, str(entity.ref))
         publish_change(self._events, entity.ref, "created", instance=self._instance)
         return CreateResult(
-            uri=str(entity.ref),
-            id=entity.id,
-            path=path,
-            version=entity.meta.version if entity.meta is not None else "",
+            ref=f"{entity.type}/{entity.id}",
+            version=_version(entity),
+            changed=True,
             emitted=emitted,
             unresolved_mentions=mentions,
         )
 
-    @verb.write()
+    @verb.write(hints=verb.CHANGES)
     @audited("entity.update")
     async def update(
         self,
         *,
-        type_: Annotated[str, Field(alias="type")],
-        id_: Annotated[str, Field(alias="id")],
+        ref: str,
         version: str,
-        frontmatter: dict[str, Any] | None = None,
+        title: str | None = None,
+        parent: str | None = None,
+        fields: dict[str, Any] | None = None,
+        unset: list[str] | None = None,
         body: str | None = None,
         force: bool = False,
-        file_path: str | None = None,
-        attachment_name: str | None = None,
-        attachment_media_type: str | None = None,
-        attachment_role: str = "supporting",
+        attach: Attach | None = None,
+        projection: dict[str, Any] | None = None,
     ) -> WriteResult:
-        """Update an entity. ``version`` (from ``entity_read``) is required; a stale one is
-        refused with the current state. ``frontmatter`` is MERGED: keys you do not send
-        are kept. ``body``, when sent, replaces the body. ``force`` skips the version check.
+        """Change an entity: `fields` sets (the rest are kept), `unset` removes, `body` replaces, `parent` moves it (its
+        ref and links stay). `version` comes from `read`; a stale one is refused with the current entity; `force`
+        skips the check.
         """
         reject_double_escaped(body)
-        ref = entity_ref(type_, id_)
-        sent = self._without_unchanged_defaults(ref, self._without_unchanged_attachments(ref, frontmatter or {}))
-        incoming = _split_frontmatter(sent, creating=False)
-        async with self._store.write():
-            fields = self._links.resolve_input(type_, incoming.fields)
+        attach = _attach_of(attach)
+        address = self._address(ref)
+        removed = list(dict.fromkeys(unset or ()))
+        given = _fields_in(fields or {}, argument="fields")
+        _fields_in(dict.fromkeys(removed), argument="unset")
+        both = sorted(set(given) & set(removed))
+        if both:
+            msg = f"invalid_argument: {both} are both set and unset"
+            raise InvalidArgumentError(msg, details={"argument": "unset", "value": both})
+        if title is not None:
+            given["title"] = title
+        sent = self._without_unchanged_defaults(address, given)
+        new_parent = self._parent(parent) if parent is not None else None
+        async with self._store.write(), self._refusal_carries_kind(address.type):
+            current = self._store.get(address)
+            fields_in = self._links.resolve_input(address.type, sent)
             # Links already in the file are anchored when they bind uniquely — on a write
             # that changes something, never as a write of their own (D7a).
-            anchored = self._links.anchor_stored(type_, self._store.get(ref).fields, sent=fields.keys())
+            anchored = self._links.anchor_stored(address.type, current.fields, sent=fields_in.keys())
+            # `version` is checked first, even when nothing but the parent changes, so a stale
+            # parent-only update is `version_conflict` before anything else is asked.
             with self._conflict_carries_current():
-                outcome = self._store.save(ref, set=fields, body=body, if_version=version, force=force, anchored=anchored)
-            entity = outcome.entity
-            changed = outcome.changed
-            if incoming.projection is not None:
-                projected = self._store.set_projection(ref, incoming.projection)
-                entity, changed = projected.entity, changed or projected.changed
-            if file_path is not None:
-                self._store.attach(
-                    ref,
-                    file_path=file_path,
-                    name=attachment_name,
-                    media_type=attachment_media_type,
-                    role=attachment_role,
+                _require_version(current, version, force=force)
+            with self._conflict_carries_current():
+                outcome = self._store.save(
+                    address, set=fields_in, unset=removed, body=body, if_version=version, force=force, anchored=anchored
                 )
-                entity = self._store.get(ref)
+            changed = outcome.changed
+            if new_parent is not None and current.parent != new_parent:
+                self._check_composition_or_raise(child_type=address.type, parent_ref=_ref_text(new_parent))
+                self._store.move(address, parent=new_parent, if_version=None, force=force)
                 changed = True
-            path = self._store.locate(ref)
-            mentions = unresolved_mentions(self._graph, str(ref))
+            if projection is not None:
+                projected = self._store.set_projection(address, _projection(projection))
+                changed = changed or projected.changed
+            if attach is not None:
+                with _attach_arguments():
+                    self._store.attach(
+                        address, file_path=attach.local_file, name=attach.name, media_type=attach.media_type, role=attach.role
+                    )
+                changed = True
+            entity = self._store.get(address)
+            mentions = unresolved_mentions(self._graph, str(address))
         # An unchanged write is not a change: no event, so a trigger cannot re-fire on
         # an agent's identical resend of its own output.
         if changed:
-            publish_change(self._events, ref, "updated", instance=self._instance)
-        version_out = entity.meta.version if entity.meta is not None else ""
-        return WriteResult(uri=str(ref), path=path, version=version_out, changed=changed, warnings=[], unresolved_mentions=mentions)
+            publish_change(self._events, address, "updated", instance=self._instance)
+        return WriteResult(ref=f"{address.type}/{address.id}", version=_version(entity), changed=changed, unresolved_mentions=mentions)
 
     @verb.write(surfaces=_SPOKE)
     @audited("entity.write_distilled")
-    async def write_distilled(
-        self,
-        *,
-        type_: Annotated[str, Field(alias="type")],
-        id_: Annotated[str, Field(alias="id")],
-        body: str,
-        frontmatter: dict[str, Any] | None = None,
-    ) -> WriteResult:
+    async def write_distilled(self, *, ref: str, body: str, fields: dict[str, Any] | None = None) -> WriteResult:
         """Write an entity's ``*.distilled.md`` overlay sibling (distilled-overlay).
 
         The overlay is a regen target (ADR 0016), not an entity: it is anchored on an
         existing entity (missing → ``not_found``) and written at the entity file's stem
-        plus ``.distilled.md`` (e.g. ``me.md`` → ``me.distilled.md``), so it can only
-        ever append the suffix and never clobber the kernel.
-
-        Deliberately diverges from the create/update post-commit shape: overlays are
-        indexer-skipped, so the store refreshes no derived model for them and this
-        publishes no ChangeEvent (a distilled write must never reach the trigger bus, or
-        a regen job could re-fire on its own output). Still ``@audited``
-        (accountability) and still inside the store's write scope (single-writer).
+        plus ``.distilled.md``, so it can only ever append the suffix and never clobber the
+        kernel. Overlays are indexer-skipped, so the store refreshes no derived model for
+        them and this publishes no ChangeEvent (a distilled write must never reach the
+        trigger bus, or a regen job could re-fire on its own output). Still ``@audited``
+        and inside the store's write scope (single-writer).
         """
+        from a2kay.core import vault_paths  # noqa: PLC0415 — the overlay suffix only this spoke verb names
+
         reject_double_escaped(body)
-        ref = entity_ref(type_, id_)
+        address = self._address(ref)
         async with self._store.write():
-            overlay = self._store.write_overlay(ref, suffix=vault_paths.DERIVED_SUFFIX, fields=frontmatter or {}, body=body)
-        return WriteResult(uri=str(ref), path=overlay.location, version=overlay.version, changed=True, warnings=[])
+            overlay = self._store.write_overlay(address, suffix=vault_paths.DERIVED_SUFFIX, fields=fields or {}, body=body)
+        return WriteResult(ref=f"{address.type}/{address.id}", version=overlay.version, changed=True)
 
-    @verb.write()
+    @verb.write(hints=verb.CHANGES)
     @audited("entity.delete")
-    async def delete(
-        self,
-        *,
-        type_: Annotated[str, Field(alias="type")],
-        id_: Annotated[str, Field(alias="id")],
-        version: str | None = None,
-        force: bool = False,
-    ) -> DeleteResult:
-        """Delete an entity. Refused while other entities require it unless ``force``;
-        a forced delete lists those in ``dangling_referrers``.
+    async def delete(self, *, ref: str, version: str | None = None, force: bool = False) -> DeleteResult:
+        """Delete an entity. Refused while it holds children, unless `force`; the result then names them. History keeps
+        it.
         """
-        ref = entity_ref(type_, id_)
-        uri = str(ref)
+        address = self._address(ref)
+        uri = str(address)
         async with self._store.write():
-            required_referrers = self._required_referrers(uri)
-            if required_referrers and not force:
-                msg = f"referenced_required: {type_}/{id_}"
+            required = [addressing.ref_of(u) for u in self._required_referrers(uri)]
+            if required and not force:
+                msg = f"referenced_required: {address.type}/{address.id}"
                 raise ReferencedRequiredError(
                     msg,
                     hint="delete or move its children first, or pass force=true",
-                    details={"ref": f"{ref.type}/{ref.id}", "referrers": required_referrers},
+                    details={"ref": f"{address.type}/{address.id}", "referrers": required},
                 )
             with self._conflict_carries_current():
-                self._store.remove(ref, if_version=version, force=force)
-        publish_change(self._events, ref, "deleted", instance=self._instance)
-        return DeleteResult(deleted=uri, dangling_referrers=required_referrers)
-
-    @verb.write()
-    @audited("entity.move")
-    async def move(
-        self,
-        *,
-        type_: Annotated[str, Field(alias="type")],
-        id_: Annotated[str, Field(alias="id")],
-        new_parent: str | None = None,
-        version: str | None = None,
-        force: bool = False,
-    ) -> MoveResult:
-        """Move an entity under ``new_parent`` (``type/id``). The id is kept, so links to
-        it stay valid.
-        """
-        # ``move`` is id-PRESERVING relocation (ADR 0026/0030): it changes an entity's
-        # location (``new_parent``) but never its id. Because links are id-anchored
-        # (`[[type/id|name]]`) and the id does not change, a move rewrites zero
-        # referrers. Re-identifying an entity (changing its id) is a separate future
-        # operation — it would have to rewrite both frontmatter refs AND wikilinks,
-        # which the removed referrer-rewrite never did.
-        ref = entity_ref(type_, id_)
-        async with self._store.write():
-            old_path = self._store.locate(ref)
-            with self._conflict_carries_current():
-                self._store.move(ref, parent=self._parent_address(new_parent), if_version=version, force=force)
-            new_path = self._store.locate(ref)
-        uri = str(ref)
-        publish_change(self._events, ref, "moved", instance=self._instance, old_uri=uri)
-        return MoveResult(uri=uri, old_path=old_path, new_path=new_path)
+                self._store.remove(address, if_version=version, force=force)
+        publish_change(self._events, address, "deleted", instance=self._instance)
+        return DeleteResult(ref=f"{address.type}/{address.id}", dangling_referrers=required)
 
     # --- attachments (entity-attachments) ---------------------------------
 
     @verb.read()
-    @audited("entity.download")
-    async def download(
+    @audited("entity.attachment")
+    async def attachment(
         self,
         *,
-        type_: Annotated[str, Field(alias="type")],
-        id_: Annotated[str, Field(alias="id")],
+        ref: str,
         name: str | None = None,
         format_: Annotated[str, Field(alias="format")] = "bytes",
-    ) -> DownloadResult:
-        """Return an attachment of ``(type, id)``, node-scoped and vault-confined.
-
-        ``name`` picks the attachment (else the sole one, else ``ambiguous_attachment``).
-        The resolved path is boundary-checked BEFORE any read (``attachment_out_of_bounds``).
-        ``format="bytes"`` returns the bytes under the 1 MiB wire ceiling; ``format="link"``
-        returns a durable ``kay://attachment/...`` resource_link, no bytes (F1).
+        bound: Literal["wire", "store"] = "wire",
+    ) -> AttachmentResult:
+        """Get an entity's attachment: its bytes (up to 1 MiB) or, with `format` "link", its name, type and size. `name`
+        picks one; without it, the only one.
         """
         if format_ not in {"bytes", "link"}:
-            msg = f"unknown download format: {format_!r}"
-            raise InvalidArgumentError(
-                msg,
-                details={"argument": "format", "allowed": ["bytes", "link"], "value": format_},
-            )
-        ref = entity_ref(type_, id_)
+            msg = f"unknown attachment format: {format_!r}"
+            raise InvalidArgumentError(msg, details={"argument": "format", "allowed": ["bytes", "link"], "value": format_})
+        address = self._address(ref)
+        wire_ref = f"{address.type}/{address.id}"
         if format_ == "link":
-            located = self._store.describe_attachment(ref, name)
-            link = ResourceLink(uri=located.uri, name=located.name, media_type=located.media_type, size=located.size)
-            return DownloadResult(filename=located.filename, name=located.name, media_type=located.media_type, link=link)
-        found = self._store.read_attachment(ref, name)
-        return DownloadResult(filename=found.filename, name=found.name, bytes=found.data, media_type=found.media_type)
+            located = self._store.describe_attachment(address, name)
+            return AttachmentResult(ref=wire_ref, name=located.name, media_type=located.media_type, size=located.size)
+        # The spoke is not the agent wire: a job is bounded by the attachment store cap.
+        limit = WIRE_BYTES_LIMIT if bound == "wire" else _MAX_ATTACHMENT_BYTES
+        found = self._store.read_attachment(address, name, limit=limit)
+        return AttachmentResult(ref=wire_ref, name=found.name, media_type=found.media_type, size=found.size, bytes=found.data)
 
-    @verb.read()
-    @audited("entity.fetch_resource")
-    async def fetch_resource(self, *, uri: str) -> DownloadResult:
-        """Resolve a ``kay://attachment/{type}/{id}/{name}`` resource_link to bytes (F1/D2).
+    tools = (read, create, update, delete, write_distilled, attachment)
 
-        The additive agent-facing retrieval verb (no Claude client auto-fetches a link).
-        Reuses download's one code path — the store's ``read_attachment``, which does the
-        parse + select + ``resolve_within`` boundary check before any read, and applies
-        the 1 MiB ceiling. Attachment-only (entity markdown stays ``read`` /
-        ``kay://entity``).
+    # --- helpers ----------------------------------------------------------
+
+    def _kinds(self) -> set[str]:
+        schemas = self._ontology.schemas
+        inline = {f.node_kind for s in schemas.values() for f in s.fields if f.node_kind is not None}
+        return {*schemas, *inline}
+
+    def _address(self, ref: str) -> EntityURI:
+        return addressing.resolve(self._graph, ref, kinds=self._kinds(), argument="ref")
+
+    def _parent(self, parent: str | None) -> EntityURI | None:
+        """The wire's ``parent`` (a ref or a name) as an address that exists."""
+        if is_empty(parent) or parent is None:
+            return None
+        return addressing.resolve_existing(self._graph, parent, kinds=self._kinds(), argument="parent")
+
+    @contextlib.asynccontextmanager
+    async def _refusal_carries_kind(self, kind: str) -> AsyncGenerator[None]:
+        """A write refused for its fields leaves with ``details.kind``: the structure
+        ``intro(kind=…)`` returns, so the caller corrects the write without another call
+        (self-correcting-errors). Any other refusal is left as it is."""
+        try:
+            yield
+        except (ValidationFailedError, LinkTargetKindError) as exc:
+            findings = exc.details.get("findings")
+            checks = {f.get("check") for f in findings if isinstance(f, dict)} if isinstance(findings, list) else set()
+            if isinstance(exc, LinkTargetKindError) or checks & _FIELD_CHECKS:
+                with contextlib.suppress(UnknownTypeError):
+                    exc.details["kind"] = kind_structure(self._ontology, kind).model_dump(mode="json")
+            raise
+
+    def _first_create(self, type_: str, fingerprint: str, supplied_id: str | None) -> CreateResult | None:
+        """The entity this create is a retry of, as the create's result; ``None`` to proceed.
+
+        An explicit id that is taken by an entity with the same fingerprint is the same
+        no-op (whenever it was made); taken by different content it is ``id_exists``.
         """
-        type_, id_, name = att.parse_attachment_uri(uri)
-        found = self._store.read_attachment(entity_ref(type_, id_), name)
-        return DownloadResult(filename=found.filename, name=found.name, bytes=found.data, media_type=found.media_type)
+        if supplied_id is not None:
+            existing = entity_ref(type_, supplied_id)
+            node = self._graph.get_node(str(existing))
+            if node is None:
+                return None
+            if node.create_fp == fingerprint:
+                return _deduplicated(self._store.get(existing))
+            msg = f"id_exists: {type_}/{supplied_id}"
+            raise IdExistsError(msg, details={"ref": f"{type_}/{supplied_id}"})
+        since = (datetime.now(UTC) - DEDUPE_WINDOW).replace(tzinfo=None)
+        for uri in self._graph.created_with(type_, fingerprint, since=since):
+            return _deduplicated(self._store.get(parse_uri(uri)))
+        return None
 
-    tools = (read, create, update, delete, move, write_distilled, download, fetch_resource)
-
-    def _without_unchanged_attachments(self, ref: EntityURI, frontmatter: dict[str, Any]) -> dict[str, Any]:
-        """Drop an ``attachments`` key that equals the stored attachments (unchanged-attachments-pass).
-
-        A read puts the attachments in ``frontmatter``, so an agent that edits one field
-        and sends the mapping back sends them too. Unchanged, they are no write; a
-        different list stays in, and is refused as a server-owned key.
-        """
-        if "attachments" not in frontmatter:
-            return frontmatter
-        meta = self._store.get(ref).meta
-        stored: list[dict[str, Any]] = [a.model_dump() for a in meta.attachments] if meta is not None else []
-        if frontmatter["attachments"] != stored:
-            return frontmatter
-        return {k: v for k, v in frontmatter.items() if k != "attachments"}
-
-    def _without_unchanged_defaults(self, ref: EntityURI, frontmatter: dict[str, Any]) -> dict[str, Any]:
+    def _without_unchanged_defaults(self, ref: EntityURI, fields: dict[str, Any]) -> dict[str, Any]:
         """Drop a defaulted field sent back with its default value (04 §4.4).
 
         A read fills in the defaults the file leaves out, so an agent that edits one field
-        and sends the mapping back sends those too. Unchanged, they are no write — the
+        and sends the fields back sends those too. Unchanged, they are no write — the
         effective value is the same either way — and the read sent back stays a no-op.
-        A different value is an edit like any other.
         """
-        if not frontmatter:
-            return frontmatter
+        if not fields:
+            return fields
         entity = self._store.get(ref)
         effective, defaulted = effective_fields(entity.fields, self._ontology.schemas.get(entity.type))
-        same = {name for name in defaulted if name in frontmatter and frontmatter[name] == effective[name]}
-        return {k: v for k, v in frontmatter.items() if k not in same} if same else frontmatter
-
-    def _parent_address(self, parent: str | None) -> EntityURI | None:
-        """The wire's parent (``"136"``, ``"project/136"``, a uri) as an address."""
-        if not parent:
-            return None
-        uri, candidates = self._graph.resolve(parent, source_type="unknown")
-        if uri is not None:
-            return parse_uri(uri)
-        if len(candidates) > 1:
-            raise ambiguous_ref(parent, [target_view(self._graph, c).model_dump() for c, _ in candidates], argument="parent")
-        msg = f"parent not found: {parent}"
-        raise NotFoundError(msg, details={"ref": parent})
+        same = {name for name in defaulted if name in fields and fields[name] == effective[name]}
+        return {k: v for k, v in fields.items() if k not in same} if same else fields
 
 
-# --- the wire mapping, until mcp-wire-v2 (entity-is-fields-and-meta D9) -----------------
+# --- the wire mapping ----------------------------------------------------------------
 
 
-class _Incoming(BaseModel):
-    """A wire ``frontmatter`` split into what the store takes."""
-
-    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
-
-    fields: dict[str, Any]
-    created: datetime | None = None
-    projection: Projection | None = None
-    parent: str | None = None
+def _fields_in(fields: Mapping[str, Any], *, argument: str) -> dict[str, Any]:
+    """``fields`` as the store takes them; a server-owned key is refused, never dropped."""
+    owned = sorted(SERVER_OWNED & set(fields))
+    if owned:
+        msg = f"server_owned_key: {owned} are written by the server, never as fields"
+        raise ServerOwnedKeyError(msg, hint=f"leave {', '.join(owned)} out of `{argument}`", details={"keys": owned})
+    return dict(fields)
 
 
-def _split_frontmatter(frontmatter: Mapping[str, Any], *, creating: bool) -> _Incoming:
-    """Fields, a ``created`` seed, projection state and a parent, from a wire mapping.
+def _projection(raw: Mapping[str, Any]) -> Projection:
+    """A job's projection state, as the store records it."""
+    found = projection_of(raw.get("status"), raw)
+    if found is None:
+        msg = f"invalid_argument: projection status {raw.get('status')!r} is not pending, done or failed"
+        raise InvalidArgumentError(msg, details={"argument": "projection", "allowed": ["pending", "done", "failed"]})
+    return found
 
-    ``type``, ``id`` and ``updated`` are dropped: the verb's own arguments and the
-    store's stamp decide them. ``created`` seeds a create and is dropped on an update.
-    ``attachments`` is refused (attachments are written by attaching), and so is
-    ``parent`` on an update (an entity changes parent by ``entity.move``).
-    """
-    refused = sorted({"attachments"} & frontmatter.keys() | ({"parent"} & frontmatter.keys() if not creating else set()))
-    if refused:
-        msg = f"server_owned_key: {refused} are written by the server, never as fields"
-        raise ServerOwnedKeyError(msg, details={"keys": refused})
-    owned = {"type", "id", "updated", "created", "parent", "projection_status", "projection"}
-    fields = {k: v for k, v in frontmatter.items() if k not in owned}
-    projection = (
-        projection_of(frontmatter.get("projection_status"), frontmatter.get("projection")) if "projection_status" in frontmatter else None
+
+def _attach_of(attach: Attach | Mapping[str, Any] | None) -> Attach | None:
+    """``attach`` as the model: a job calling the verb in-process may hand the mapping the
+    wire would have validated."""
+    return Attach.model_validate(attach) if isinstance(attach, Mapping) else attach
+
+
+def _ref_text(address: EntityURI | None) -> str | None:
+    return None if address is None else f"{address.type}/{address.id}"
+
+
+def _require_version(entity: Entity, version: str, *, force: bool) -> None:
+    """Refuse a write whose ``version`` is not the entity's current one (optimistic-concurrency)."""
+    actual = _version(entity)
+    if force or actual == version:
+        return
+    msg = f"version_conflict: {entity.type}/{entity.id} is at another version"
+    err = VersionConflictError(msg, details={"expected": version, "actual": actual})
+    err.current = entity
+    raise err
+
+
+def _version(entity: Entity) -> str:
+    return entity.meta.version if entity.meta is not None else ""
+
+
+def _deduplicated(entity: Entity) -> CreateResult:
+    ref = f"{entity.type}/{entity.id}"
+    return CreateResult(
+        ref=ref,
+        version=_version(entity),
+        changed=False,
+        warnings=[f"deduplicated: an identical create made {ref} moments ago; this is that entity"],
     )
-    parent = frontmatter.get("parent")
-    return _Incoming(
-        fields=fields,
-        created=parse_timestamp(frontmatter.get("created")) if creating else None,
-        projection=projection,
-        parent=str(parent) if creating and parent else None,
-    )
 
 
-def _args_parent(args: Mapping[str, Any] | None) -> str | None:
-    """``args.parent``; any other ``args`` key is refused — a name renders from the entity."""
-    if not args:
+def _sha256_of(local_file: str) -> str | None:
+    """The SHA-256 of a file to attach, for the create fingerprint; ``None`` when it cannot
+    be read — the attach itself then reports why."""
+    path = Path(local_file).expanduser()
+    if not path.is_file():
         return None
-    unexpected = sorted(set(args) - {"parent"})
-    if unexpected:
-        msg = (
-            f"args_unexpected_keys: {unexpected} — args takes only `parent`; an entity's file name "
-            "renders from its id and title, and its content goes in frontmatter"
-        )
-        raise InvalidArgumentError(msg, details={"argument": "args", "allowed": ["parent"], "value": unexpected})
-    parent = args.get("parent")
-    return str(parent) if parent else None
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        while chunk := handle.read(1024 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
-#: How many refs each link list carries; the rest are counted (05-read-granularity §4.2).
-LINKS_SHOWN = 20
-_STRUCTURAL = "contained_in"
-
-
-def _body_view(body: str, section: str | None) -> sections.View:
-    """The body a read returns: budgeted whole, one section of it, or (``*``) all of it."""
-    if section is None:
-        return sections.budgeted(body)
-    if section == sections.ALL:
-        return sections.View(body=body, outline=None, truncated=False)
-    view = sections.budgeted_section(body, section)
-    if view is None:
-        msg = f"unknown_section: {section!r} — pick an id from the read's outline"
-        allowed = sections.hint(body)
-        raise UnknownSectionError(msg, hint=f"sections: {', '.join(allowed)}", details={"section": section, "allowed": allowed})
-    return view
-
-
-class _Links(BaseModel):
-    backlinks: list[str]
-    outgoing: list[str]
-    counts: dict[str, int] | None
-
-
-def _links(back: list[Edge], out: list[Edge]) -> _Links:
-    """Each direction as distinct refs, capped; counts by kind and edge when a list is cut.
-
-    A source linked twice (a field and a body mention) is one ref. A child is a backlink
-    only through ``contained_in`` and is never listed — a container would otherwise
-    re-inline its whole subtree on every read — but a child that also mentions its
-    parent is listed for the mention.
-    """
-    by_source: dict[str, set[str]] = {}
-    for e in back:
-        by_source.setdefault(e.source_uri, set()).add(e.edge_type)
-    by_target: dict[str, set[str]] = {}
-    for e in out:
-        if e.target_uri:
-            by_target.setdefault(e.target_uri, set()).add(e.edge_type)
-    listable = sorted(u for u, kinds in by_source.items() if kinds != {_STRUCTURAL})
-    targets = sorted(by_target)
-    complete = len(listable) == len(by_source) and len(listable) <= LINKS_SHOWN and len(targets) <= LINKS_SHOWN
-    counts: dict[str, int] | None = None
-    if not complete:
-        counts = {}
-        for direction, linked in (("in", by_source), ("out", by_target)):
-            for u, kinds in linked.items():
-                for kind in kinds:
-                    key = f"{direction}:{_type_of(u)}:{kind}"
-                    counts[key] = counts.get(key, 0) + 1
-        counts = dict(sorted(counts.items()))
-    return _Links(backlinks=listable[:LINKS_SHOWN], outgoing=targets[:LINKS_SHOWN], counts=counts)
-
-
-def _type_of(uri: str) -> str:
+@contextlib.contextmanager
+def _attach_arguments() -> Generator[None]:
+    """An attach refusal names the wire's ``attach.*`` member, not the store's argument."""
     try:
-        return parse_uri(uri).type
-    except InvalidArgumentError:
-        return "unknown"
+        yield
+    except InvalidArgumentError as exc:
+        argument = exc.details.get("argument")
+        if isinstance(argument, str) and argument in _ATTACH_ARGUMENTS:
+            exc.details["argument"] = _ATTACH_ARGUMENTS[argument]
+        raise
 
 
-def meta_envelope(entity: Entity) -> dict[str, Any]:
-    """The read's additive ``meta`` envelope, from the entity's typed meta.
-
-    ``attachments`` as ``{count, has_raw, names}`` when there are any; ``projection`` as
-    ``{status, engine?, fidelity?}`` for a projecting entity. ``{}`` when neither applies.
-    """
-    out: dict[str, Any] = {}
-    meta = entity.meta
-    if meta is None:
-        return out
-    if meta.attachments:
-        names = [a.name for a in meta.attachments]
-        out["attachments"] = {"count": len(names), "has_raw": True, "names": names}
-    if meta.projection is not None:
-        projection: dict[str, Any] = {"status": meta.projection.status}
-        if meta.projection.engine is not None:
-            projection["engine"] = meta.projection.engine
-        if meta.projection.fidelity is not None:
-            projection["fidelity"] = meta.projection.fidelity
-        out["projection"] = projection
-    return out
-
-
-__all__ = ["EntityRouter"]
+__all__ = ["DEDUPE_WINDOW", "EntityRouter"]

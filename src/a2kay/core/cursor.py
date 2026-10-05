@@ -111,7 +111,7 @@ def _bad(cursor: str) -> InvalidArgumentError:
     msg = "malformed cursor"
     return InvalidArgumentError(
         msg,
-        hint="pass back the `next_cursor` from the previous page verbatim, or omit it for the first page",
+        hint="pass back the cursor a previous page returned, verbatim, or omit `cursor` for the first page",
         details={"argument": "cursor", "value": cursor[:64]},
     )
 

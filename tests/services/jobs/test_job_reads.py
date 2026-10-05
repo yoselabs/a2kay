@@ -17,7 +17,7 @@ from a2kay.services.graph_store import Edge, GraphStore, Node
 from a2kay.services.search.index import SearchStore
 from a2kay.services.search.query import search
 from a2kay.services.validation import ValidationService
-from a2kay.wire.models import EdgeRow, EntitySummary, SearchHit
+from a2kay.wire.models import EdgeRow, EntityRow, SearchHit
 from tests._helpers import run, statements_field
 
 if TYPE_CHECKING:
@@ -102,10 +102,8 @@ def test_a_summary_names_the_owner_of_an_inline_item(tmp_path: Path) -> None:
     page = run(router.query(type_="statement"))
     (company,) = run(router.query(type_="company")).items
 
-    assert page.items[0].derived_from == "kay://entity/company/1"
-    assert page.items[0].path is None
+    assert page.items[0].derived_from == "company/1"
     assert company.derived_from is None
-    assert company.path == "Companies/001-acme/README.md"
 
 
 class _FakeSpoke:
@@ -113,7 +111,7 @@ class _FakeSpoke:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self._responses = responses
 
-    def invoke(self, name: str, **kwargs: Any) -> Any:
+    def invoke(self, name: str, /, **kwargs: Any) -> Any:
         self.calls.append((name, kwargs))
         return self._responses.get(name)
 
@@ -126,15 +124,8 @@ def test_loopback_ctx_reads_edges_and_searches_over_the_spoke() -> None:
         "text": "Offer",
         "origin": "frontmatter_ref",
     }
-    hit = {
-        "node_uri": "kay://entity/company/1#statement-000",
-        "type": "statement",
-        "file": "Companies/001-acme/README.md",
-        "line": 1,
-        "snippet": "x",
-        "score": 1.0,
-    }
-    spoke = _FakeSpoke({"graph_edges": {"items": [edge], "next_cursor": None}, "search": {"items": [hit], "next_cursor": None}})
+    hit = {"ref": "statement/1#statement-000", "type": "statement", "snippet": "x", "score": 1.0}
+    spoke = _FakeSpoke({"graph_edges": {"items": [edge], "next_cursor": None}, "search_search": {"items": [hit], "next_cursor": None}})
     ctx = LoopbackCtx(spoke=spoke)
 
     edges: Page[EdgeRow] = ctx.graph.edges(edge_type="evidence", limit=500)
@@ -144,7 +135,7 @@ def test_loopback_ctx_reads_edges_and_searches_over_the_spoke() -> None:
     assert isinstance(hits.items[0], SearchHit)
     assert spoke.calls == [
         ("graph_edges", {"edge_type": "evidence", "source_type": None, "limit": 500, "cursor": None}),
-        ("search", {"query": "Acme", "kinds": ["statement"], "mode": "lex", "limit": 8}),
+        ("search_search", {"query": "Acme", "kinds": ["statement"], "mode": "lex", "limit": 8}),
     ]
 
 
@@ -181,5 +172,11 @@ def test_search_restricted_to_statements(tmp_path: Path) -> None:
     store.close()
 
 
-def test_summary_model_allows_a_fileless_row() -> None:
-    assert EntitySummary(uri="kay://entity/company/1#statement-000", type="statement", id="1#statement-000").path is None
+def test_a_row_carries_no_file_and_drops_its_unset_members() -> None:
+    row = EntityRow(ref="statement/1#statement-000", type="statement", id="1#statement-000", derived_from="company/1")
+    assert row.model_dump() == {
+        "ref": "statement/1#statement-000",
+        "type": "statement",
+        "id": "1#statement-000",
+        "derived_from": "company/1",
+    }

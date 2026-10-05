@@ -15,13 +15,14 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from fastmcp import Client
 
+from a2kay.app import build_components, init_vault
 from a2kay.serve import build_serve_server
 from a2kay.services import indexes as indexes_module
 from a2kay.services.search import embed
 from a2kay.services.search.index import SearchStore
 from a2kay.services.search_warm import make_search_warm_service
 from tests._helpers import run
-from tests._vault import init_and_build
+from tests._vault import init_and_build, install_fixture_kinds
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -57,13 +58,24 @@ def fake_model(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _components(tmp_path: Path) -> Components:
-    c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "cfg", pack="k")
-    (c.layout.vault_root / "zephyr-notes.md").write_text("# Zephyr\nThe quorvex relay predates every entity.\n", encoding="utf-8")
-    return c
+    vault, config = tmp_path / "vault", tmp_path / "cfg"
+    layout = init_vault("kay-test", vault_root=vault, config_root=config, pack="k")
+    install_fixture_kinds(layout.ontology_dir)
+    notes = layout.vault_root / "Notes"
+    notes.mkdir(parents=True, exist_ok=True)
+    # Written by hand before the process started: the older file a cold build must still find.
+    (notes / "zephyr-notes.md").write_text(
+        "---\ntype: note\ntitle: Zephyr notes\n---\n# Zephyr\nThe quorvex relay predates every entity.\n", encoding="utf-8"
+    )
+    return build_components("kay-test", vault_root=vault, config_root=config)
+
+
+#: The hand-written note every vault here starts with.
+_OLDER = "note/zephyr-notes"
 
 
 def _create(c: Components, id_: str, body: str) -> None:
-    run(c.entity_router.create(type_="project", id_=id_, slug=f"p{id_}", frontmatter={"title": f"P{id_}"}, body=body))
+    run(c.entity_router.create(type_="project", id_=id_, title=f"P{id_}", body=body))
 
 
 def _count(store: SearchStore, sql: str, params: list[object] | None = None) -> int:
@@ -93,7 +105,7 @@ def test_cold_lex_search_never_loads_the_model(tmp_path: Path) -> None:
 
     res = run(c.search_router.search(query="quorvex", mode="lex"))
 
-    assert [h.file for h in res.items] == ["zephyr-notes.md"]
+    assert [h.ref for h in res.items] == [_OLDER]
     assert c.search.is_built() is True
 
 
@@ -104,10 +116,9 @@ def test_a_create_before_the_first_search_and_an_older_file_are_both_found(tmp_p
     c = _components(tmp_path)
     _create(c, "21", "# Zephyr\nThe quorvex relay was also written through the verb.\n")
 
-    files = {h.file for h in run(c.search_router.search(query="quorvex", mode="lex")).items}
+    refs = {h.ref for h in run(c.search_router.search(query="quorvex", mode="lex")).items}
 
-    assert "zephyr-notes.md" in files
-    assert any("21-p21" in f for f in files)
+    assert refs == {_OLDER, "project/21"}
 
 
 # 3 ---------------------------------------------------------------------------
@@ -181,7 +192,7 @@ def test_unembedded_rows_are_skipped_by_vec_and_found_by_lex(tmp_path: Path) -> 
     assert c.search.vec(_fake_vector("quorvex"), 10) == []
     assert c.search.lex("quorvex", 10)
     hybrid = run(c.search_router.search(query="quorvex")).items
-    assert [h.file for h in hybrid] == ["zephyr-notes.md"]
+    assert [h.ref for h in hybrid] == [_OLDER]
 
     c.search.embed_pending()
     assert c.search.vec(_fake_vector("quorvex"), 10)
@@ -236,7 +247,7 @@ def test_serve_is_ready_before_the_index_is(tmp_path: Path, blocked_build: tuple
     async def _drive() -> bool:
         async with Client(server) as client:
             await asyncio.to_thread(started.wait, 30)
-            await client.call_tool("graph_query", {"limit": 1})
+            await client.call_tool("find", {"limit": 1})
             built_while_serving = c.search.is_built()
             release.set()
             return built_while_serving
@@ -257,9 +268,9 @@ def test_another_verb_completes_while_a_cold_search_builds(tmp_path: Path, block
         await c.graph_router.query(limit=1)
         search_was_running = not search.done()
         release.set()
-        return search_was_running, [h.file for h in (await search).items]
+        return search_was_running, [h.ref for h in (await search).items]
 
-    search_was_running, files = run(_drive())
+    search_was_running, refs = run(_drive())
 
     assert search_was_running is True
-    assert files == ["zephyr-notes.md"]
+    assert refs == [_OLDER]

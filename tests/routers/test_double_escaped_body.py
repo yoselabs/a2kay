@@ -17,7 +17,6 @@ import pytest
 from a2kay.core.typed_errors import DoubleEscapedBodyError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService
-from tests._helpers import latest
 from tests.conftest import build_vault
 
 if TYPE_CHECKING:
@@ -46,48 +45,49 @@ _CORRUPT = r"# Notes\n\nThe clause says \"retention\" applies.\n\nSee the append
 def test_create_refuses_a_double_escaped_body(tmp_path: Path) -> None:
     router, layout = _setup(tmp_path)
     with pytest.raises(DoubleEscapedBodyError) as err:
-        asyncio.run(router.create(type_="project", id_="401", slug="ex", frontmatter={"title": "Ex"}, body=_CORRUPT))
+        asyncio.run(router.create(type_="project", id_="401", title="Ex", body=_CORRUPT))
     assert "double_escaped_body" in str(err.value)
     assert not (layout.vault_root / "Projects" / "401-ex" / "README.md").exists()
 
 
 def test_update_refuses_a_double_escaped_body(tmp_path: Path) -> None:
     router, _layout = _setup(tmp_path)
-    asyncio.run(router.create(type_="project", id_="402", slug="ex", frontmatter={"title": "Ex"}, body="real body\n"))
+    asyncio.run(router.create(type_="project", id_="402", title="Ex", body="real body\n"))
+    version = asyncio.run(router.read(ref="project/402")).meta.version
     with pytest.raises(DoubleEscapedBodyError):
-        asyncio.run(router.update(type_="project", id_="402", version=latest(router, "project", "402"), body=_CORRUPT))
+        asyncio.run(router.update(ref="project/402", version=version, body=_CORRUPT))
 
 
 def test_write_distilled_refuses_a_double_escaped_body(tmp_path: Path) -> None:
     router, _layout = _setup(tmp_path)
-    asyncio.run(router.create(type_="project", id_="403", slug="ex", frontmatter={"title": "Ex"}, body="real\n"))
+    asyncio.run(router.create(type_="project", id_="403", title="Ex", body="real\n"))
     with pytest.raises(DoubleEscapedBodyError):
-        asyncio.run(router.write_distilled(type_="project", id_="403", body=_CORRUPT))
+        asyncio.run(router.write_distilled(ref="project/403", body=_CORRUPT))
 
 
 def test_prose_documenting_escape_sequences_is_accepted(tmp_path: Path) -> None:
     """The exact reason this is a guard and not an auto-normalizer."""
     router, layout = _setup(tmp_path)
     body = '# Escapes\n\nUse \\n for a newline and \\" for a quote.\n\nBoth are literal here.\n'
-    asyncio.run(router.create(type_="project", id_="404", slug="doc", frontmatter={"title": "Doc"}, body=body))
+    asyncio.run(router.create(type_="project", id_="404", title="Doc", body=body))
     assert (layout.vault_root / "Projects" / "404-doc" / "README.md").exists()
 
 
 def test_a_one_line_body_mentioning_one_escape_is_accepted(tmp_path: Path) -> None:
     router, layout = _setup(tmp_path)
     asyncio.run(
-        router.create(type_="project", id_="405", slug="tip", frontmatter={"title": "Tip"}, body=r"Use \n to break a line."),
+        router.create(type_="project", id_="405", title="Tip", body=r"Use \n to break a line."),
     )
     assert (layout.vault_root / "Projects" / "405-tip" / "README.md").exists()
 
 
 def test_an_ordinary_body_is_accepted(tmp_path: Path) -> None:
     router, layout = _setup(tmp_path)
-    asyncio.run(router.create(type_="project", id_="406", slug="ok", frontmatter={"title": "Ok"}, body="# Ok\n\nPlain text.\n"))
+    asyncio.run(router.create(type_="project", id_="406", title="Ok", body="# Ok\n\nPlain text.\n"))
     assert (layout.vault_root / "Projects" / "406-ok" / "README.md").exists()
 
 
 def test_an_empty_body_is_accepted(tmp_path: Path) -> None:
     router, layout = _setup(tmp_path)
-    asyncio.run(router.create(type_="project", id_="407", slug="empty", frontmatter={"title": "Empty"}, body=""))
+    asyncio.run(router.create(type_="project", id_="407", title="Empty", body=""))
     assert (layout.vault_root / "Projects" / "407-empty" / "README.md").exists()

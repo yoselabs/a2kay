@@ -24,6 +24,7 @@ fields:
     type: string
     required: false
     enum: [open, running, done, abandoned]
+    classes: {live: [open, running], done: [done, abandoned]}
     default: open
   - name: stage
     type: string

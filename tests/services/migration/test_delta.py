@@ -83,10 +83,10 @@ def test_an_excluded_file_is_never_opened(tmp_path: Path) -> None:
 
 def test_linked_sources_come_from_the_vault(tmp_path: Path) -> None:
     c = init_and_build("delta", vault_root=tmp_path / "v", config_root=tmp_path / "c", pack="kernel")
-    run(c.entity_router.create(type_="research", slug="alpha", frontmatter={"title": "A", "extra": {"k_source": "Researches/012-alpha"}}))
+    run(c.entity_router.create(type_="research", id_="alpha", title="A", fields={"extra": {"k_source": "Researches/012-alpha"}}))
     run(
         c.entity_router.create(
-            type_="person", slug="robin", frontmatter={"title": "R", "extra": {"k_source": "People/robin.md", "source_hash": "ab" * 32}}
+            type_="person", id_="robin", title="R", fields={"extra": {"k_source": "People/robin.md", "source_hash": "ab" * 32}}
         )
     )
     assert delta.linked_sources(c.layout.vault_root, c.ontology.schemas) == {

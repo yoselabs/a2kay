@@ -20,23 +20,35 @@ from a2kay.core import constitution as constitution_svc
 from a2kay.core import uri as kay_uri
 from a2kay.core import vault_paths
 from a2kay.core.coerce import str_seq
+from a2kay.core.link import Link
 from a2kay.core.schema import format_cardinality
+from a2kay.core.time_interval import format_interval
+from a2kay.core.typed_errors import EntityUnreadableError, InvalidArgumentError, NotFoundError, UnknownTypeError
+from a2kay.services.addressing import ref_of
 from a2kay.services.asks import open_asks
 from a2kay.services.files.placement import profile_kernel_path
-from a2kay.services.files.walk import read_document
+from a2kay.services.files.walk import iter_indexable, read_document
 from a2kay.services.graph_inline_index import inline_fields
+from a2kay.services.graph_store import Predicate, Sort
+from a2kay.services.ontology_store import require_type
 from a2kay.wire.models import (
     AskLine,
     AsksSection,
     ConstitutionSection,
     CopilotSection,
     InlineCount,
-    MemorySection,
+    KindField,
+    KindLink,
+    KindStructure,
+    MapKind,
+    MapSection,
     ProfileBacklink,
     ProfileStaleness,
     ProfileSuggestResult,
     RecentEntity,
+    RecentRow,
     RefTitle,
+    Route,
     SkillLine,
     SkillsSection,
     StatsSection,
@@ -44,15 +56,16 @@ from a2kay.wire.models import (
     TypeLine,
     TypeStructure,
     UserSection,
-    WhereLine,
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from a2kay.core.layout import VaultLayout
-    from a2kay.core.schema import EntityType
-    from a2kay.services.graph_store import GraphReads
+    from a2kay.core.schema import EntityType, FieldSpec
+    from a2kay.services.entity_store import EntityStore
+    from a2kay.services.graph_store import GraphReads, Node
     from a2kay.services.ontology_store import OntologyStore
 
 _L0_PROSE_CHARS = 600
@@ -109,12 +122,12 @@ def copilot_section(layout: VaultLayout, *, detail: bool = False) -> CopilotSect
 
 _FIX_MISSING = (
     "No owner profile. Ask the owner, then create one: "
-    'entity_create(type="profile", id="me", frontmatter={"title": <their name>, "aliases": [...]}). '
+    'create(type="profile", id="me", title=<their name>, fields={"aliases": [...]}). '
     "Never create it silently."
 )
 _FIX_FALLBACK = (
     "No owner profile; `person` is the self-tagged person, shown by ref and title only. "
-    'Ask the owner, then create one: entity_create(type="profile", id="me", frontmatter={"title": ...}).'
+    'Ask the owner, then create one: create(type="profile", id="me", title=<their name>).'
 )
 
 
@@ -147,7 +160,6 @@ def user_section(
             name=str(title) if title else None,
             aliases=list(str_seq(aliases)) or None,
             text=_truncate(body or "", detail=detail) or None,
-            source=(distilled if use_overlay else kernel).rsplit("/", 1)[-1],
         )
     person = _self_person(graph) if graph is not None else None
     if person is not None:
@@ -163,28 +175,180 @@ def _self_person(graph: GraphReads) -> RefTitle | None:
     return RefTitle(ref=f"{found[0].type}/{found[0].id}", title=found[0].title)
 
 
-def memory_section(
-    layout: VaultLayout,
-    graph: GraphReads,
-    *,
-    max_entities: int = 5,
-    detail: bool = False,
-) -> MemorySection:
-    """The newest entities by the graph's ``updated`` stamp, not by file mtime.
+#: Kinds the map lists at L0; L1 lists every kind with an entity.
+MAP_KINDS_L0 = 6
+#: Recent entities per kind on the map, at L0 and at L1.
+MAP_RECENT = (2, 5)
+#: The class of a status enum whose values are "live" (mcp-wire-v2 D17).
+LIVE = "live"
+#: The class of a status enum whose values are still to be handled — the inbox.
+OPEN = "open"
 
-    A file's mtime is reset by every checkout, clone and bulk migration; the stamp is
-    the server's own. Inline items are not entities and are neither listed nor counted.
+
+def _lifecycle_field(schema: EntityType | None, class_name: str) -> FieldSpec | None:
+    """The kind's field whose lifecycle classes include ``class_name``: ``status`` first."""
+    if schema is None:
+        return None
+    fields = sorted(schema.fields, key=lambda f: f.name != "status")
+    return next((f for f in fields if f.classes and class_name in f.classes), None)
+
+
+def map_section(ontology: OntologyStore, graph: GraphReads, *, detail: bool = False) -> MapSection:
+    """The vault's shape from the graph, on each call: kinds by count, live and recent, and
+    the one call for each everyday question this vault can answer (no LLM, no job, no state)."""
+    counts: dict[str, int] = {}
+    for n in graph.all_nodes():
+        if n.derived_from is None and n.type in ontology.schemas:
+            counts[n.type] = counts.get(n.type, 0) + 1
+    ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    shown = ranked if detail else ranked[:MAP_KINDS_L0]
+    recent_n = MAP_RECENT[1] if detail else MAP_RECENT[0]
+    kinds: list[MapKind] = []
+    for kind, count in shown:
+        schema = ontology.schemas.get(kind)
+        live_field = _lifecycle_field(schema, LIVE)
+        live = None
+        if live_field is not None and live_field.classes is not None:
+            members = tuple(live_field.classes[LIVE])
+            live = len(graph.match_uris(type_=kind, predicates=[Predicate(live_field.name, "=", "any", members)]))
+        rows, _total = graph.query_page(type_=kind, sort=Sort("when", "when", descending=True), limit=recent_n)
+        recent = [RecentRow(ref=ref_of(n.uri), title=n.title, when=_when(n)) for n, _ in rows]
+        kinds.append(MapKind(kind=kind, count=count, live=live, recent=recent))
+    return MapSection(kinds=kinds, routes=routes(ontology, [k for k, _ in ranked]))
+
+
+def _when(node: Node) -> str | None:
+    return format_interval(node.when_lo, node.when_hi) if node.when_lo and node.when_hi else None
+
+
+def routes(ontology: OntologyStore, kinds_by_count: Sequence[str]) -> list[Route]:
+    """One route per everyday question this vault can answer, each a call written out.
+
+    A route is rendered only when every kind, field and lifecycle class it names exists
+    here; a contract test runs every rendered call (mcp-surface).
     """
-    ranked = graph.recent_nodes(limit=max_entities)
-    recent = [RecentEntity(type=n.type, id=n.id, title=n.title, path=n.path, updated=stamp) for n, stamp in ranked]
-    total = sum(1 for n in graph.all_nodes() if n.derived_from is None)
+    schemas = ontology.schemas
+    out = [
+        Route(ask="Who is the owner?", call='intro(sections=["user"])'),
+        Route(ask="What is new lately?", call='find(order="-when", limit=10)'),
+    ]
+    live_kind = next((k for k in kinds_by_count if _lifecycle_field(schemas.get(k), LIVE) is not None), None)
+    if live_kind is not None:
+        field = _lifecycle_field(schemas.get(live_kind), LIVE)
+        assert field is not None  # noqa: S101 — found just above
+        out.append(Route(ask="What is live now?", call=f'find(type="{live_kind}", where={{"{field.name}": "@{LIVE}"}}, order="-when")'))
+    inbox = _lifecycle_field(schemas.get("capture"), OPEN)
+    if inbox is not None:
+        out.append(Route(ask="What is in the inbox?", call=f'find(type="capture", where={{"{inbox.name}": "@{OPEN}"}}, order="when")'))
+    latest = next((k for k in ("journal", "call") if k in schemas), None)
+    if latest is not None:
+        out.append(Route(ask=f"The latest {latest}", call=f'find(type="{latest}", order="-when", limit=1)'))
+    out.append(Route(ask="Open an old code or a name (R189, a title)", call='find(text="R189")'))
+    top = next(iter(kinds_by_count), None) or next(iter(sorted(schemas)), None)
+    if top is not None:
+        out.append(Route(ask=f"What fields does a {top} have?", call=f'intro(kind="{top}")'))
+    return out
 
-    context = None
-    context_rel = str(layout.context_distilled_path.relative_to(layout.vault_root))
-    if not _is_stub(layout.vault_root, context_rel):
-        context = _truncate(_body(layout.vault_root, context_rel) or "", detail=detail)
 
-    return MemorySection(recent=recent, recent_shown=len(recent), recent_total=total, context=context)
+def kind_structure(ontology: OntologyStore, kind: str) -> KindStructure:
+    """One kind's structure — what ``intro(kind=…)`` returns and a field refusal carries."""
+    schemas = ontology.schemas
+    inline = ontology.inline_kinds
+    if kind not in schemas and kind in inline:
+        item = inline[kind]
+        holders = sorted(s.name for s in schemas.values() for f in s.fields if f.node_kind == kind)
+        fields = [field_definition(f) for f in item.fields]
+        return KindStructure(kind=kind, when_to_use=item.when_to_use, fields=fields, inline_in=holders or None)
+    schema = require_type(schemas, kind)
+    parents = [
+        KindLink(kind=p.name, when_to_use=p.when_to_use, cardinality=format_cardinality(*p.composition()[kind][:2]))
+        for p in sorted(schemas.values(), key=lambda s: s.name)
+        if kind in p.composition()
+    ]
+    children = [
+        KindLink(kind=child, when_to_use=schemas[child].when_to_use if child in schemas else "", cardinality=format_cardinality(mn, mx))
+        for child, (mn, mx, _rel) in sorted(schema.composition().items())
+    ]
+    return KindStructure(
+        kind=kind,
+        when_to_use=schema.when_to_use,
+        time=list(schema.time_fields) or None,
+        summary=list(schema.summary) or None,
+        fields=[field_definition(f) for f in schema.fields],
+        parents=parents or None,
+        children=children or None,
+    )
+
+
+def field_definition(spec: FieldSpec) -> KindField:
+    """One field with every part of its declaration (discovery-handshake, ontology-engine):
+    what ``intro(kind=…)``, a field refusal's ``details.kind`` and ``ontology describe`` show."""
+    targets = sorted(spec.link_kinds) if spec.link_kinds is not None else (["any"] if spec.link_target == "any" else None)
+    return KindField(
+        name=spec.name,
+        type=spec.type,
+        required=spec.required,
+        list=True if spec.is_list else None,
+        default=spec.default,
+        enum=list(spec.allowed_values) if spec.allowed_values else None,
+        classes={k: list(v) for k, v in spec.classes.items()} if spec.classes else None,
+        targets=targets,
+        one_of=spec.one_of,
+        inherited_from=_BASE if spec.inherited else None,
+        fields=[field_definition(f) for f in spec.fields] if spec.fields else None,
+    )
+
+
+#: Where an inherited field comes from: the core ``base`` definition every kind inherits.
+_BASE = "base"
+
+
+#: The connect-time pitch after its owner line (discovery-handshake, mcp-wire-v2 D9).
+_PITCH = (
+    "Typed entities, addressed type/id. Call `intro` first: kinds and counts, what is live and new, "
+    "and the one call for common questions. Report friction with `feedback`."
+)
+_NO_OWNER = "Personal knowledge base. No owner profile yet; `intro` explains how to add one."
+#: Clients truncate several servers' instructions; this one stays under the cut.
+PITCH_MAX = 600
+
+
+def connect_pitch(store: EntityStore, graph: GraphReads) -> str:
+    """The connect-time instructions: the owner line from the profile kernel, then the pitch.
+
+    Deterministic, no LLM: the kernel's title, and its ``role`` and ``employer`` (the
+    employer's title) when it carries them — never its ``legal_name`` or body.
+    """
+    try:
+        kernel = store.get(kay_uri.ref("profile", "me"))
+    except (NotFoundError, EntityUnreadableError, UnknownTypeError, InvalidArgumentError):
+        return f"{_NO_OWNER} {_PITCH}"[:PITCH_MAX]
+    detail = [d for d in (_text(kernel.fields.get("role")), _employer(kernel.fields.get("employer"), graph)) if d]
+    owner = kernel.title or "its owner"
+    line = f"Personal knowledge base of {owner}" + (f" ({', '.join(detail)})" if detail else "") + "."
+    return f"{line} {_PITCH}"[:PITCH_MAX]
+
+
+def _text(value: object) -> str | None:
+    return value.strip() or None if isinstance(value, str) else None
+
+
+def _employer(value: object, graph: GraphReads) -> str | None:
+    """The employer's title: a link's target title, else the text it was written as."""
+    if isinstance(value, Link):
+        if value.ref is not None:
+            node = graph.get_node(str(value.ref))
+            if node is not None and node.title:
+                return node.title
+        return value.text.strip() or None
+    return _text(value)
+
+
+def unindexed_files(layout: VaultLayout, graph: GraphReads) -> int:
+    """Markdown in the vault that is no entity: content ``find`` cannot reach."""
+    placed = {n.path for n in graph.all_nodes() if n.path}
+    vault = layout.vault_root
+    return sum(1 for path in iter_indexable(vault) if path.relative_to(vault).as_posix() not in placed)
 
 
 def skills_section(layout: VaultLayout, *, max_entities: int = 5) -> SkillsSection:
@@ -201,20 +365,15 @@ def skills_section(layout: VaultLayout, *, max_entities: int = 5) -> SkillsSecti
 
 
 def ontology_section(ontology: OntologyStore, *, detail: bool = False) -> list[TypeLine]:
-    """The routing menu: which kind to reach for, and where its files live.
+    """The routing menu: which kind to reach for.
 
-    Tiered (lean-l0-ontology D1). L0 carries name + trigger + location — the whole of
-    what choosing a kind needs. L1 adds the write-time structure (`shape`,
-    `composition`), which otherwise belongs to
-    `ontology.describe` at the moment an entity is actually being shaped.
-
-    This split, plus folding `where_to_look`'s location onto the line, took the menu
-    from 4711 chars to 2796 and let the manifest ceiling come *down* after three
-    successive raises.
+    Tiered (lean-l0-ontology D1). L0 carries name and trigger — the whole of what
+    choosing a kind needs. L1 adds the write-time structure (`shape`, `composition`);
+    one kind's fields are `intro(kind=…)`.
     """
     lines: list[TypeLine] = []
     for s in ontology.schemas.values():
-        line = TypeLine(name=s.name, when_to_use=s.when_to_use, location=s.placement.directory_hint())
+        line = TypeLine(name=s.name, when_to_use=s.when_to_use)
         if detail:
             line.structure = TypeStructure(
                 shape=s.effective_shape(),
@@ -257,10 +416,6 @@ def catalogue_section(ontology: OntologyStore, graph: GraphReads, *, detail: boo
     return Catalogue(ontology=lines, empty=sorted(line.name for line in lines if not line.count))
 
 
-def where_to_look_section(ontology: OntologyStore) -> list[WhereLine]:
-    return [WhereLine(type=s.name, location=s.placement.directory_hint()) for s in ontology.schemas.values()]
-
-
 def asks_section(graph: GraphReads, *, max_entities: int = 5, detail: bool = False) -> AsksSection:
     """Questions the system is waiting on the owner for (asks).
 
@@ -274,28 +429,26 @@ def asks_section(graph: GraphReads, *, max_entities: int = 5, detail: bool = Fal
     return AsksSection(asks=lines, shown=len(lines), total=len(asks))
 
 
-def stats_section(graph: GraphReads) -> StatsSection:
-    # Only kinds actually present (lean-stats-nonzero): counting straight off the nodes,
-    # rather than seeding every registered kind at zero, is what drops the unused kinds.
-    # A registered-but-unused kind is already in the `ontology` menu, so a `count: 0` row
-    # is bytes without information — it was `stats`' whole L0 weight on a fresh vault.
-    # `nodes_total` still counts every node.
-    nodes = graph.all_nodes()
-    counts: dict[str, int] = {}
-    for n in nodes:
-        counts[n.type] = counts.get(n.type, 0) + 1
-    per_type = [TypeCount(type=k, count=c) for k, c in sorted(counts.items())]
-    return StatsSection(nodes_total=len(nodes), per_type=per_type, broken_refs=len(graph.broken_refs()))
+def stats_section(layout: VaultLayout, graph: GraphReads) -> StatsSection:
+    """The graph's size, its broken links, and how much markdown is no entity.
+
+    No per-kind counts: the menu's ``count`` is the one enumeration.
+    """
+    return StatsSection(
+        nodes_total=len(graph.all_nodes()),
+        broken_refs=len(graph.broken_refs()),
+        unindexed_files=unindexed_files(layout, graph),
+    )
 
 
 _SUGGEST_GUIDANCE_WITH_KERNEL = (
     "Draft prose that enriches (does not restate) the profile kernel using these signals, "
     "show it to the user, and on approval apply it with "
-    'entity.update(type="profile", id="me", body=...). Never mutate the kernel silently.'
+    'update(ref="profile/me", version=..., body=...). Never mutate the kernel silently.'
 )
 _SUGGEST_GUIDANCE_NO_KERNEL = (
     "There is no profile kernel yet. Offer to create one with "
-    'entity.create(type="profile", id="me", ...) drafted from these signals; never create it silently.'
+    'create(type="profile", id="me", title=...) drafted from these signals; never create it silently.'
 )
 
 
@@ -371,13 +524,17 @@ def constitution_section(layout: VaultLayout, *, detail: bool = False) -> Consti
 __all__ = [
     "Catalogue",
     "catalogue_section",
+    "connect_pitch",
     "constitution_section",
     "copilot_section",
-    "memory_section",
+    "field_definition",
+    "kind_structure",
+    "map_section",
     "ontology_section",
     "profile_suggestion",
+    "routes",
     "skills_section",
     "stats_section",
+    "unindexed_files",
     "user_section",
-    "where_to_look_section",
 ]

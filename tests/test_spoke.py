@@ -20,7 +20,6 @@ import pytest
 
 from a2kay.transport.endpoint import connect
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
-from tests._helpers import structured
 from tests._spoke_rig import serve_spoke
 from tests._vault import init_and_build
 
@@ -38,12 +37,14 @@ def test_leased_job_writes_and_reads_over_the_spoke(tmp_path: Path) -> None:
         async with serve_spoke(c) as url, connect(url, headers={SPOKE_TOKEN_HEADER: token}) as client:
             wrote = await client.call_tool(
                 "entity_create",
-                {"type": "project", "id": "200", "slug": "spoke", "frontmatter": {"title": "Spoke"}},
+                {"type": "project", "id": "200", "title": "Spoke"},
             )
             assert not wrote.is_error, wrote.content
             # A read over the spoke reflects the write — one shared store handle.
-            read = await client.call_tool("entity_read", {"type": "project", "id": "200"})
-            assert structured(read)["id"] == "200"
+            read = await client.call_tool("entity_read", {"ref": "project/200"})
+            # No output schema (mcp-wire-v2): the decoded result is `.data`, as the job's SpokeClient reads it.
+            assert isinstance(read.data, dict)
+            assert (read.data["ref"], read.data["title"]) == ("project/200", "Spoke")
 
     asyncio.run(scenario())
 
@@ -70,6 +71,6 @@ def test_revoked_lease_is_rejected_over_the_spoke(tmp_path: Path) -> None:
         async with serve_spoke(c) as url:
             with pytest.raises(Exception):  # noqa: B017
                 async with connect(url, headers={SPOKE_TOKEN_HEADER: token}) as client:
-                    await client.call_tool("entity_read", {"type": "project", "id": "1"})
+                    await client.call_tool("entity_read", {"ref": "project/1"})
 
     asyncio.run(scenario())

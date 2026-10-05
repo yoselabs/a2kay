@@ -212,11 +212,9 @@ def test_install_bundles_profile_regen_job_present_but_untrusted(tmp_path: Path)
     assert pr is not None
     assert pr.schedule == "1d"
     assert pr.triggers == ("profile.updated",)
-    assert "intro-regen" in records
-    ir = records["intro-regen"].meta
-    assert ir is not None
-    assert ir.schedule == "1d"
-    assert not ir.triggers
+    # The context overlay and the job that regenerated it are retired (mcp-wire-v2).
+    assert "intro-regen" not in records
+    assert not (layout.jobs_dir / "intro_regen.py").exists()
     assert "project-attachment" in records
     pa = records["project-attachment"].meta
     assert pa is not None

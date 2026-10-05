@@ -265,6 +265,7 @@ def build_components(
             vault=layout.vault_root,
             retrieval=retrieval,
             jobs_dir=layout.jobs_dir,
+            guard=write_scope.guard,
         )
         # Feedback sink (feedback-loop): reads a recent window of the audit log at write
         # time and persists indexer-skipped markdown under `.a2kay/feedback/`.
@@ -321,19 +322,3 @@ def build_components(
             meta_router=meta_router,
             search_router=search_router,
         )
-
-
-# Connect-time MCP server-instructions pitch (a2kay-server-instructions, ADR
-# 0015). Threaded into FastMCP's advisory `instructions` by the serve path
-# (`serve._resolve_instructions`). It is best-effort and additive — `intro`'s own
-# self-orienting tool description is the load-bearing path — so the wording stays
-# generic (no exact section list) to survive `intro` evolving. Sourced from this
-# fixed constant, NOT `.a2kay/prompt.md` (that file feeds intro's `copilot`
-# section). An `A2KAY_MCP_INSTRUCTIONS` env value wins (env beats code, ADR 0022).
-_INTRO_PITCH = (
-    "This is a personal knowledge base. Call the `intro` verb "
-    "first to learn its ontology, ID and path conventions, available skills, and "
-    "active context before reading or writing. If a verb or response is unhandy, "
-    "confusing, or missing something, report it with the `feedback` verb so the "
-    "tool can improve."
-)

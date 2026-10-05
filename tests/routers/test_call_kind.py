@@ -37,21 +37,22 @@ def test_a_call_needs_no_parent_and_lands_under_its_month(tmp_path: Path) -> Non
     # The whole reason `call` exists: 315 of K's 586 calls name no project, so a kind
     # that required a parent could not hold them.
     entity, _, v = _setup(tmp_path)
-    run(entity.create(type_="call", id_="2026-08-20_16-30-33Z", frontmatter={"title": "Intro call"}, body=TRANSCRIPT))
+    run(entity.create(type_="call", id_="2026-08-20_16-30-33Z", title="Intro call", body=TRANSCRIPT))
     assert (v.layout.vault_root / "Calls" / "2026" / "08" / "2026-08-20_16-30-33Z.md").exists()
 
 
 def test_the_same_recording_cannot_mint_a_second_entity(tmp_path: Path) -> None:
     # Identity is the instant, so a re-import resolves rather than duplicating.
     entity, _, _v = _setup(tmp_path)
-    run(entity.create(type_="call", id_="2026-08-20_16-30-33Z", frontmatter={"title": "Intro call"}, body=TRANSCRIPT))
-    try:
-        run(entity.create(type_="call", id_="2026-08-20_16-30-33Z", frontmatter={"title": "Intro call"}, body=TRANSCRIPT))
-    except Exception as exc:  # noqa: BLE001 — the message is the assertion
-        assert "id_exists" in str(exc)
-    else:
-        msg = "a second create for the same instant should have been refused"
-        raise AssertionError(msg)
+    first = run(entity.create(type_="call", id_="2026-08-20_16-30-33Z", title="Intro call", body=TRANSCRIPT))
+    # The same import again is a retry: it returns the first entity and writes nothing.
+    again = run(entity.create(type_="call", id_="2026-08-20_16-30-33Z", title="Intro call", body=TRANSCRIPT))
+    assert again.ref == first.ref
+    assert again.changed is False
+    # Different content for the same instant is refused.
+    with pytest.raises(A2KayError) as exc:
+        run(entity.create(type_="call", id_="2026-08-20_16-30-33Z", title="Another call", body=TRANSCRIPT))
+    assert exc.value.code == "id_exists"
 
 
 # --- the transcript is the content --------------------------------------------
@@ -81,12 +82,13 @@ def test_nothing_is_a_child_of_a_call(tmp_path: Path) -> None:
 
 def test_a_named_project_becomes_an_authored_edge(tmp_path: Path) -> None:
     entity, _, v = _setup(tmp_path)
-    run(entity.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
+    run(entity.create(type_="project", id_="136", title="a2kay"))
     run(
         entity.create(
             type_="call",
             id_="2026-08-20_16-30-33Z",
-            frontmatter={"title": "Intro call", "projects": ["[[136-a2kay]]"]},
+            title="Intro call",
+            fields={"projects": ["[[136-a2kay]]"]},
             body=TRANSCRIPT,
         ),
     )
@@ -109,8 +111,8 @@ def test_a_date_only_id_still_threads_into_its_month(tmp_path: Path) -> None:
     # `journal` is identified by the date alone and must resolve exactly as before
     # the rule widened from a whole-id match to a prefix.
     entity, _, v = _setup(tmp_path)
-    run(entity.create(type_="project", id_="136", slug="a2kay", frontmatter={"title": "a2kay"}))
-    run(entity.create(type_="journal", parent="136", id_="2026-08-20"))
+    run(entity.create(type_="project", id_="136", title="a2kay"))
+    run(entity.create(type_="journal", parent="136", id_="2026-08-20", title="2026-08-20"))
     assert (v.layout.vault_root / "Projects" / "136-a2kay" / "journal" / "2026" / "08" / "2026-08-20.md").exists()
 
 
@@ -119,5 +121,5 @@ def test_a_date_with_a_stray_digit_derives_nothing(tmp_path: Path) -> None:
     entity, _, _v = _setup(tmp_path)
     # A value the pattern cannot take is the caller's input error, named (ADR 0036).
     with pytest.raises(A2KayError, match="yyyy") as exc:
-        run(entity.create(type_="call", id_="2026-08-201", frontmatter={"title": "Not a date"}, body=TRANSCRIPT))
+        run(entity.create(type_="call", id_="2026-08-201", title="Not a date", body=TRANSCRIPT))
     assert exc.value.code == "invalid_argument"

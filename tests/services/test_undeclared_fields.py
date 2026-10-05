@@ -35,7 +35,7 @@ def test_an_unknown_key_is_refused_on_write(tmp_path: Path) -> None:
     entity = _entity(build_vault(tmp_path, pack="kernel"))
 
     with pytest.raises(ValidationFailedError, match="undeclared_field") as exc:
-        run(entity.create(type_="project", slug="acme", frontmatter={"title": "Acme", "mood": "cautious"}))
+        run(entity.create(type_="project", title="Acme", fields={"mood": "cautious"}))
 
     assert "mood" in str(exc.value.details)
     assert "extra" in str(exc.value.details)
@@ -45,12 +45,10 @@ def test_a_key_under_extra_is_accepted_and_never_an_edge(tmp_path: Path) -> None
     v = build_vault(tmp_path, pack="kernel")
     entity = _entity(v)
 
-    created = run(
-        entity.create(type_="project", slug="acme", frontmatter={"title": "Acme", "extra": {"mood": "cautious", "seen": "[[note/x]]"}})
-    )
+    created = run(entity.create(type_="project", title="Acme", fields={"extra": {"mood": "cautious", "seen": "[[note/x]]"}}))
 
-    assert run(entity.read(type_="project", id_="acme")).frontmatter["extra"]["mood"] == "cautious"
-    assert v.graph.outgoing(created.uri) == []
+    assert run(entity.read(ref="project/acme")).fields["extra"]["mood"] == "cautious"
+    assert v.graph.outgoing(f"kay://entity/{created.ref}") == []
 
 
 def test_every_kind_inherits_extra_and_base_is_not_a_kind(tmp_path: Path) -> None:

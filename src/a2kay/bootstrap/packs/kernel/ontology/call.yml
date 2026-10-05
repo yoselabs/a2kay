@@ -3,6 +3,7 @@ file_pattern: "Calls/{yyyy}/{mm}/{slug}.md"
 when_to_use: "One recorded conversation (transcript), keyed by its start time. What was said becomes signals."
 shape: leaf
 time: recorded_at
+summary: [recorded_at, duration_sec]
 body: expected
 fields:
   - name: title

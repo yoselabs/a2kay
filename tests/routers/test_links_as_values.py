@@ -57,21 +57,21 @@ class World:
 
     # --- verbs ------------------------------------------------------------
 
-    def create(self, type_: str, slug: str, **frontmatter: Any) -> Any:
-        return run(self.c.entity_router.create(type_=type_, slug=slug, frontmatter=frontmatter))
+    def create(self, type_: str, id_: str, *, title: str, **fields: Any) -> Any:
+        return run(self.c.entity_router.create(type_=type_, id_=id_, title=title, fields=fields))
 
-    def note(self, slug: str, body: str = "", **frontmatter: Any) -> Any:
-        return run(self.c.entity_router.create(type_="note", slug=slug, frontmatter={"title": slug, **frontmatter}, body=body))
+    def note(self, id_: str, body: str = "", **fields: Any) -> Any:
+        return run(self.c.entity_router.create(type_="note", id_=id_, title=id_, fields=fields, body=body))
 
     def read(self, type_: str, id_: str) -> Any:
-        return run(self.c.entity_router.read(type_=type_, id_=id_))
+        return run(self.c.entity_router.read(ref=f"{type_}/{id_}"))
 
-    def update(self, type_: str, id_: str, body: str | None = None, **frontmatter: Any) -> Any:
-        version = self.read(type_, id_).version
-        return run(self.c.entity_router.update(type_=type_, id_=id_, version=version, frontmatter=frontmatter, body=body))
+    def update(self, type_: str, id_: str, body: str | None = None, title: str | None = None, **fields: Any) -> Any:
+        version = self.read(type_, id_).meta.version
+        return run(self.c.entity_router.update(ref=f"{type_}/{id_}", version=version, title=title, fields=fields, body=body))
 
     def delete(self, type_: str, id_: str) -> None:
-        run(self.c.entity_router.delete(type_=type_, id_=id_, force=True))
+        run(self.c.entity_router.delete(ref=f"{type_}/{id_}", force=True))
 
     # --- files ------------------------------------------------------------
 
@@ -154,7 +154,7 @@ def test_a_type_id_binds_across_a_namesake_of_another_kind(w: World) -> None:
 def test_a_slash_in_a_name_is_not_an_address(w: World) -> None:
     w.note("intro", see_also="R&D/Ops")
     assert "[[R&D/Ops]]" in w.text(w.vault / "Notes" / "intro.md")
-    assert w.read("note", "intro").frontmatter["see_also"] == {"ref": None, "title": "R&D/Ops"}
+    assert w.read("note", "intro").fields["see_also"] == {"ref": None, "title": "R&D/Ops"}
 
 
 def test_a_legacy_wikilink_input_is_still_accepted(w: World) -> None:
@@ -172,7 +172,7 @@ def test_a_read_mapping_input_is_accepted(w: World) -> None:
 def test_a_read_value_round_trips(w: World) -> None:
     _acme(w)
     w.create("person", "robin-vale", title="Robin Vale", employer=["Acme"])
-    employer = w.read("person", "robin-vale").frontmatter["employer"]
+    employer = w.read("person", "robin-vale").fields["employer"]
     assert employer == [{"ref": "company/acme", "title": "Acme"}]
     assert w.update("person", "robin-vale", employer=employer).changed is False
 
@@ -185,7 +185,10 @@ def test_a_name_matching_only_another_kind_is_refused(w: World) -> None:
     with pytest.raises(LinkTargetKindError, match="link_target") as caught:
         w.create("person", "robin-vale", title="Robin Vale", employer=["intro-call"])
     assert caught.value.code == "link_target_kind"
-    assert caught.value.details == {"field": "employer", "ref": "note/intro-call", "actual_kind": "note", "accepted_kinds": ["company"]}
+    details = dict(caught.value.details)
+    # The refusal carries the kind's structure so the caller corrects it in one call.
+    assert details.pop("kind")["kind"] == "person"
+    assert details == {"field": "employer", "ref": "note/intro-call", "actual_kind": "note", "accepted_kinds": ["company"]}
 
 
 def test_an_anchor_at_the_wrong_kind_is_refused(w: World) -> None:
@@ -267,7 +270,7 @@ def test_an_old_bare_value_still_reads_as_a_frontmatter_reference(w: World) -> N
     w.hand_edit(w.person_file("robin-vale"), "'[[Fabrikam]]'", "Acme")
 
     assert w.edges("kay://entity/person/robin-vale", "employer") == [("Acme", "frontmatter_ref", "kay://entity/company/acme")]
-    assert w.read("person", "robin-vale").frontmatter["employer"] == [{"ref": "company/acme", "title": "Acme"}]
+    assert w.read("person", "robin-vale").fields["employer"] == [{"ref": "company/acme", "title": "Acme"}]
 
 
 def test_an_unquoted_wikilink_in_yaml_still_reads(w: World) -> None:
@@ -287,12 +290,12 @@ def test_a_bound_link_reads_with_the_targets_current_title(w: World) -> None:
     w.create("person", "robin-vale", title="Robin Vale", employer=["Acme"])
     w.update("company", "acme", title="Acme Holdings")
 
-    assert w.read("person", "robin-vale").frontmatter["employer"] == [{"ref": "company/acme", "title": "Acme Holdings"}]
+    assert w.read("person", "robin-vale").fields["employer"] == [{"ref": "company/acme", "title": "Acme Holdings"}]
 
 
 def test_a_waiting_link_reads_with_a_null_ref(w: World) -> None:
     w.create("person", "robin-vale", title="Robin Vale", employer=["Fabrikam"])
-    assert w.read("person", "robin-vale").frontmatter["employer"] == [{"ref": None, "title": "Fabrikam"}]
+    assert w.read("person", "robin-vale").fields["employer"] == [{"ref": None, "title": "Fabrikam"}]
 
 
 def test_a_link_to_a_deleted_entity_reads_as_waiting(w: World) -> None:
@@ -300,14 +303,14 @@ def test_a_link_to_a_deleted_entity_reads_as_waiting(w: World) -> None:
     w.create("person", "robin-vale", title="Robin Vale", employer=["Acme"])
     w.delete("company", "acme")
 
-    assert w.read("person", "robin-vale").frontmatter["employer"] == [{"ref": None, "title": "Acme"}]
+    assert w.read("person", "robin-vale").fields["employer"] == [{"ref": None, "title": "Acme"}]
 
 
 def test_an_inline_items_link_reads_the_same_way(w: World) -> None:
     w.create("source", "acme-contract", title="Acme contract")
     w.create("person", "robin-vale", title="Robin Vale", statements=[{"content": "works at Acme", "evidence": ["source/acme-contract"]}])
 
-    (statement,) = w.read("person", "robin-vale").frontmatter["statements"]
+    (statement,) = w.read("person", "robin-vale").fields["statements"]
     assert statement["evidence"] == [{"ref": "source/acme-contract", "title": "Acme contract"}]
     assert "[[source/acme-contract|Acme contract]]" in w.text(w.person_file("robin-vale"))
 
