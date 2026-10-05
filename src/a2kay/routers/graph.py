@@ -17,12 +17,15 @@ from page_tsv import Page
 from pydantic import Field
 
 from a2kay.core import uri as kay_uri
+from a2kay.core.call_context import base_visibility, current_call
 from a2kay.core.entity import Entity
 from a2kay.core.off_loop import to_thread_joined
+from a2kay.core.sensitivity import FULL
 from a2kay.core.uri import canonical_id
 from a2kay.core.write_guard import WriteGuard
 from a2kay.routers import _base as verb
 from a2kay.services.audit_middleware import audited
+from a2kay.services.consent import note_exposed, visibility_for
 from a2kay.services.content_checks import content_findings
 from a2kay.services.files.identity import position_clashes
 from a2kay.services.files.walk import entity_of, iter_indexable, read_document, unplaced
@@ -39,6 +42,7 @@ from a2kay.wire.models import (
     FindPage,
     MentionClusterRow,
     SchemaFindingRow,
+    Sensitive,
     ValidateVaultReport,
     WalkEdge,
     WalkResult,
@@ -98,6 +102,10 @@ class GraphRouter(verb.Router):
         edges = self._graph.backlinks(uri)
         if origin is not None:
             edges = [e for e in edges if e.origin == origin]
+        # A job sees normal only (entity-sensitivity D6): a withheld source is not listed.
+        visibility = base_visibility(current_call())
+        levels = self._graph.levels([e.source_uri for e in edges])
+        edges = [e for e in edges if visibility.admits(levels.get(e.source_uri, 0))]
         # One row per (source, edge_type, origin): two spellings of this entity in one
         # note — `[[Acme]]`, `[[Acme Co]]` — are two stored references and one backlink.
         seen = dict.fromkeys((e.source_uri, e.edge_type, e.origin) for e in edges)
@@ -106,7 +114,7 @@ class GraphRouter(verb.Router):
     @verb.list_("source_uri", "link_text", "reason", "suggested_targets", surfaces=_SPOKE)
     @audited("graph.broken_refs")
     async def broken_refs(self) -> list[dict[str, Any]]:
-        return self._retrieval.broken_refs()
+        return self._retrieval.broken_refs(visibility=base_visibility(current_call()))
 
     @verb.list_("source_uri", "type", "id", "title", "path", surfaces=_CLI)
     @audited("graph.contains")
@@ -165,7 +173,9 @@ class GraphRouter(verb.Router):
         The set read a job makes in place of one ``backlinks`` call per node (job-reads):
         every ``evidence`` edge of the vault is one call, not one per statement.
         """
-        return self._retrieval.edges(edge_type=edge_type, source_type=source_type, limit=limit, cursor=cursor)
+        return self._retrieval.edges(
+            edge_type=edge_type, source_type=source_type, limit=limit, cursor=cursor, visibility=base_visibility(current_call())
+        )
 
     @verb.read(surfaces=_SPOKE)
     @audited("graph.walk")
@@ -178,6 +188,7 @@ class GraphRouter(verb.Router):
         edge_filter: list[str] | None = None,
     ) -> WalkResult:
         start = str(kay_uri.ref(type_, id_))
+        visibility = base_visibility(current_call())
         visited: set[str] = {start}
         edges_seen: list[WalkEdge] = []
         frontier = [start]
@@ -188,7 +199,7 @@ class GraphRouter(verb.Router):
                     if edge_filter and e.edge_type not in edge_filter:
                         continue
                     neighbor = e.target_uri if e.source_uri == node_uri else e.source_uri
-                    if neighbor is None:
+                    if neighbor is None or not visibility.admits(self._graph.levels([neighbor]).get(neighbor, 0)):
                         continue
                     walked = WalkEdge(source_uri=e.source_uri, target_uri=e.target_uri, edge_type=e.edge_type)
                     if walked not in edges_seen:  # two spellings of one link are one edge walked
@@ -216,6 +227,7 @@ class GraphRouter(verb.Router):
         limit: int = 20,
         cursor: str | None = None,
         transitive: bool = True,
+        sensitive: Sensitive | None = None,
     ) -> FindPage:
         """Find entities by words, ids, kind, parent, links or field values, in one call. `text`: every word must occur;
         ids, dates and "quoted phrases" match whole; each row says how it matched (name, text, related). Related
@@ -225,8 +237,10 @@ class GraphRouter(verb.Router):
         `backlinks_of`, `outgoing_of` take `type/id` or a name (`parent` "/" lists the roots); `edge` narrows a link
         to one field. `where` keys take >=, <, != …; dates may be partial ("2026-07"); "@live" matches a status class.
         `order` "-when" is newest first. Returns rows and their total; `facet` counts them by one field. An unknown
-        kind, field or value is refused with the valid ones.
+        kind, field or value is refused with the valid ones. Private and restricted entities are left out (withheld
+        counts the private ones); `sensitive` opts in.
         """
+        visibility = await visibility_for(sensitive)
         texts = _phrasings(text)
         vectors: list[list[float] | None] = []
         if texts:
@@ -236,7 +250,7 @@ class GraphRouter(verb.Router):
             for phrasing in texts:
                 wanted = self._retrieval.wants_vector(phrasing)
                 vectors.append(await to_thread_joined(lambda p=phrasing: embed.embed_query(p)) if wanted else None)
-        return await self._retrieval.page(
+        page = await self._retrieval.page(
             schemas=self._validation.schemas(),
             text=texts[0] if texts else None,
             type_=type_,
@@ -253,7 +267,10 @@ class GraphRouter(verb.Router):
             query_vector=vectors[0] if vectors else None,
             phrasings=texts[1:],
             phrasing_vectors=vectors[1:],
+            visibility=visibility,
         )
+        note_exposed([(row.ref, row.sensitivity) for row in page.items])
+        return page
 
     @verb.read(surfaces=_CLI)
     @audited("graph.validate_vault")
@@ -267,7 +284,7 @@ class GraphRouter(verb.Router):
         finding_rows = [SchemaFindingRow(type=f.type_, check=f.check, reason=f.reason, severity="warn") for f in findings]
         # An id written twice (ADR 0036): the name carries it, so a frontmatter copy is
         # flagged for removal, agreeing or not. The name wins (ADR 0032).
-        for node, fm_id, path_id in ids_written_twice(self._graph.all_nodes(), self._validation.schema_for):
+        for node, fm_id, path_id in ids_written_twice(self._graph.all_nodes(visibility=FULL), self._validation.schema_for):
             disagree = "; they disagree" if canonical_id(fm_id) != canonical_id(path_id) else ""
             finding_rows.append(
                 SchemaFindingRow(
@@ -278,7 +295,7 @@ class GraphRouter(verb.Router):
                 ),
             )
         # A required relation that names a kind is a child the entity contains (ADR 0027).
-        for node, rel, child in missing_children(self._graph.all_nodes(), self._validation.schemas(), self._graph):
+        for node, rel, child in missing_children(self._graph.all_nodes(visibility=FULL), self._validation.schemas(), self._graph):
             finding_rows.append(
                 SchemaFindingRow(
                     type=node.type,
@@ -289,7 +306,7 @@ class GraphRouter(verb.Router):
             )
         # A file that declares a kind but whose name fits none of that kind's patterns
         # is not an entity at all (ADR 0036). Without this it drops out silently.
-        placed = {n.path for n in self._graph.all_nodes() if n.path}
+        placed = {n.path for n in self._graph.all_nodes(visibility=FULL) if n.path}
         for rel, type_, pattern in unplaced(self._vault, self._validation.schemas(), placed):
             finding_rows.append(
                 SchemaFindingRow(
@@ -302,7 +319,7 @@ class GraphRouter(verb.Router):
         # Declared-``type:``↔path-inferred type disagreements (okf-type-rename): the
         # path is authoritative, so a disagreeing frontmatter ``type`` is flagged for
         # cleanup (path wins). Absent ``type:`` is never a mismatch.
-        for node, fm_type, path_type in type_mismatches(self._graph.all_nodes(), self._validation.schemas()):
+        for node, fm_type, path_type in type_mismatches(self._graph.all_nodes(visibility=FULL), self._validation.schemas()):
             finding_rows.append(
                 SchemaFindingRow(
                     type=path_type,
@@ -314,7 +331,7 @@ class GraphRouter(verb.Router):
         # Two files sharing a `{n}` in one folder (ADR 0036). a2kay mints the highest
         # position plus one, so only a hand rename produces this; both entities stay
         # addressable by id, which is why it is reported and never blocks.
-        located = [(n.type, n.path) for n in self._graph.all_nodes() if n.path]
+        located = [(n.type, n.path) for n in self._graph.all_nodes(visibility=FULL) if n.path]
         for type_, position, paths in position_clashes(located, self._validation.schemas()):
             finding_rows.append(
                 SchemaFindingRow(
@@ -329,7 +346,7 @@ class GraphRouter(verb.Router):
         today = datetime.now(UTC).date().isoformat()
         finding_rows.extend(
             SchemaFindingRow(type=node.type, check="expired", reason=f"{node.uri}: expired on {expires[:10]}", severity="warn")
-            for node in self._graph.all_nodes()
+            for node in self._graph.all_nodes(visibility=FULL)
             for expires in self._graph.props_for(node.uri).get("expires", [])
             if expires[:10] < today
         )

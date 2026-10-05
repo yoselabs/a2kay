@@ -1,0 +1,154 @@
+"""A vault with a private and a restricted container, and an MCP client to ask it (entity-sensitivity).
+
+Everything is fictional (AGENTS.md §2). Each sensitive item carries a unique ``CANARY-…``
+string, so a test asserts what must not appear without knowing where it would leak from.
+The vault is written through the routers in process, which is the CLI principal: writes
+are not exposure, and the CLI sees everything. Reads go through ``fastmcp.Client``, which
+is an MCP principal: the agent's view.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
+
+from fastmcp import Client
+from fastmcp.client.elicitation import ElicitResult
+from mcp.types import TextContent, TextResourceContents
+
+from a2kay.mcp.resources import register_entity_resources
+from a2kay.mcp.server import fastmcp_server_from_components
+from tests._vault import init_and_build
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from fastmcp import FastMCP
+
+    from a2kay.app import Components
+
+#: Strings only sensitive content holds.
+CANARIES = (
+    "CANARY-R-BODY",
+    "CANARY-R-TITLE",
+    "CANARY-RC-BODY",
+    "CANARY-RC-TITLE",
+    "CANARY-P-BODY",
+    "CANARY-P-TITLE",
+    "CANARY-PC-BODY",
+    "CANARY-FIELD",
+    "CANARY-SRC-BODY",
+)
+
+
+@dataclass
+class Rig:
+    """The vault, its components, the refs it holds, and the server an agent meets."""
+
+    c: Components
+    refs: dict[str, str]
+    server: FastMCP
+    prompts: list[str] = field(default_factory=list)
+
+    def call(self, tool: str, args: dict[str, Any], *, answer: str | None = None) -> Reply:
+        """One tool call. ``answer``: what the owner answers an elicitation (``approve``,
+        ``deny``, ``cancel``); ``None`` is a client that cannot elicit."""
+        return asyncio.run(self._call(tool, args, answer))
+
+    async def _call(self, tool: str, args: dict[str, Any], answer: str | None) -> Reply:
+        async with self.client(answer) as client:
+            result = await client.call_tool(tool, args, raise_on_error=False)
+        texts = [b.text for b in result.content if isinstance(b, TextContent)]
+        raw = texts[0] if texts else json.dumps(result.structured_content)
+        return Reply(raw=raw, data=result.structured_content, error=result.is_error)
+
+    def client(self, answer: str | None = None) -> Client[Any]:
+        if answer is None:
+            return Client(self.server)
+
+        async def handler(message: str, _type: object, _params: object, _ctx: object) -> object:
+            self.prompts.append(message)
+            if answer == "approve":
+                return {"value": "approve"}
+            return ElicitResult(action="decline" if answer == "deny" else "cancel")
+
+        return Client(self.server, elicitation_handler=handler)
+
+    def resource(self, uri: str) -> str:
+        async def go() -> str:
+            async with Client(self.server) as client:
+                try:
+                    contents = await client.read_resource(uri)
+                except Exception as exc:  # noqa: BLE001 — a refusal is an answer too; its text is checked
+                    return str(exc)
+            return "".join(c.text for c in contents if isinstance(c, TextResourceContents))
+
+        return asyncio.run(go())
+
+
+@dataclass(frozen=True)
+class Reply:
+    raw: str
+    data: Any
+    error: bool
+
+    @property
+    def code(self) -> str | None:
+        return self.data["error"]["code"] if self.error and isinstance(self.data, dict) else None
+
+    def leaked(self) -> list[str]:
+        blob = self.raw + json.dumps(self.data, ensure_ascii=False)
+        return [c for c in CANARIES if c in blob]
+
+
+def _run(awaitable: Any) -> Any:
+    return asyncio.run(awaitable)
+
+
+def build(tmp_path: Path) -> Rig:
+    """The canary vault: normal, private and restricted containers, a sensitive field, links."""
+    c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    e = c.entity_router
+    refs: dict[str, str] = {}
+
+    def make(key: str, **kwargs: Any) -> str:
+        ref = str(_run(e.create(**kwargs)).ref)
+        refs[key] = ref
+        return ref
+
+    restricted = make(
+        "restricted",
+        type_="project",
+        title="Wellness CANARY-R-TITLE",
+        fields={"sensitivity": "restricted"},
+        body="# Wellness\n\nCANARY-R-BODY lab panel notes.\n",
+    )
+    make("restricted_child", type_="decision", title="Dose CANARY-RC-TITLE", parent=restricted, body="CANARY-RC-BODY decided.\n")
+    make("restricted_register", type_="register", title="Lab panels", parent=restricted, body="Rows.\n")
+    private = make(
+        "private",
+        type_="project",
+        title="Family CANARY-P-TITLE",
+        fields={"sensitivity": "private"},
+        body="# Family\n\nCANARY-P-BODY notes on the household.\n",
+    )
+    make("private_child", type_="decision", title="Household budget", parent=private, body="CANARY-PC-BODY decided.\n")
+    source = make("source", type_="source", title="Lab report", fields={"sensitivity": "restricted"}, body="CANARY-SRC-BODY panel.\n")
+    person = make("person", type_="person", title="Robin Vale", fields={"relationship": {"status": "CANARY-FIELD"}}, body="Colleague.\n")
+    normal = make("normal", type_="project", title="Acme Rollout", body="# Acme\n\nThe rollout plan.\n")
+    make("normal_register", type_="register", title="Acme risks", parent=normal, body="Risks.\n")
+    make(
+        "note",
+        type_="note",
+        title="Weekly review",
+        body=f"Checked [[{restricted}|Wellness CANARY-R-TITLE]], [[{private}]] and [[{person}|Robin Vale]] and [[{normal}|Acme]].\n",
+    )
+    make("decision", type_="decision", title="Use DuckDB", parent=normal, body=f"Per the lab report [[{source}|Lab report]].\n")
+    server = fastmcp_server_from_components(c)
+    register_entity_resources(server, store=c.entity_store, ontology=c.ontology, graph=c.graph, intro=c.meta_router.intro, audit=c.emitter)
+    return Rig(c=c, refs=refs, server=server)
+
+
+__all__ = ["CANARIES", "Reply", "Rig", "build"]

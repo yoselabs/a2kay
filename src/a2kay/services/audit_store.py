@@ -30,7 +30,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from io import BufferedWriter
 
-SCHEMA_VERSION = 2
+#: 3 adds ``exposed`` and ``consent`` (entity-sensitivity D12).
+SCHEMA_VERSION = 3
 
 #: The size a file may reach before the next append rotates it: 5 MiB.
 ROTATE_BYTES = 5 * 1024 * 1024
@@ -52,6 +53,12 @@ class AuditEntry(BaseModel):
     latency_ms: int
     trace_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     schema_version: int = SCHEMA_VERSION
+    #: The private and restricted refs the response carried, each with its level; absent
+    #: for a call that carried none (the norm).
+    exposed: list[dict[str, str]] | None = None
+    #: How sensitive content was let through: ``agent`` (a private opt-in), ``user`` (the
+    #: owner approved) or ``declined``; absent when nothing was asked.
+    consent: str | None = None
 
     @field_validator("ts", mode="after")
     @classmethod
@@ -59,7 +66,14 @@ class AuditEntry(BaseModel):
         return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
     def line(self) -> bytes:
-        return self.model_dump_json(fallback=json_fallback).encode() + b"\n"
+        return (
+            self.model_dump_json(fallback=json_fallback, exclude_none=False, exclude={"exposed", "consent"} - self._present()).encode()
+            + b"\n"
+        )
+
+    def _present(self) -> set[str]:
+        """The sensitivity members this line carries; the others are left off the line."""
+        return {name for name in ("exposed", "consent") if getattr(self, name) is not None}
 
 
 class AuditStore:

@@ -36,7 +36,7 @@ from a2kay.services.derived_store import mark_for_rebuild
 from a2kay.services.graph_indexer import index_vault
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Sequence
+    from collections.abc import Generator, Mapping, Sequence
     from pathlib import Path
 
     from a2kay.core.schema import EntityType
@@ -160,6 +160,7 @@ class SearchWriter(Protocol):
     def embed_pending(self) -> int: ...
     def update_file(self, vault: Path, rel: str, schemas: dict[str, EntityType]) -> None: ...
     def remove_file(self, rel: str) -> None: ...
+    def restamp(self, levels: Mapping[str, int]) -> None: ...
 
 
 class SearchIndex:
@@ -190,6 +191,32 @@ class SearchIndex:
                 self._store.build(self._vault, self._ontology.schemas)
 
 
+class LevelSync:
+    """Hands the graph's moved sensitivity levels to the search chunks (entity-sensitivity D4).
+
+    Registered after both models, so it runs once the graph's derive pass and the search
+    rows of the changed files are both done: a re-marked container moves the chunks of
+    every file under it although none of those files changed.
+    """
+
+    def __init__(self, graph: GraphStore, search: SearchWriter) -> None:
+        self._graph = graph
+        self._search = search
+
+    def _sync(self) -> None:
+        with _rebuilt_on_drift("search", getattr(self._search, "path", None)):
+            self._search.restamp(self._graph.take_level_changes())
+
+    def apply(self, *, changed: Sequence[str] = (), removed: Sequence[str] = ()) -> None:  # noqa: ARG002 — the levels say what moved
+        self._sync()
+
+    def rebuild(self) -> None:
+        self._sync()
+
+    def ensure(self) -> None:
+        self._sync()
+
+
 class IndexSet:
     """Every derived model, refreshed together.
 
@@ -208,6 +235,7 @@ class IndexSet:
         indexes: list[Index] = [GraphIndex(vault, ontology, graph)]
         if search is not None:
             indexes.append(SearchIndex(vault, ontology, search))
+            indexes.append(LevelSync(graph, search))
         return cls(*indexes)
 
     def apply(self, *, changed: Sequence[str] = (), removed: Sequence[str] = ()) -> None:
@@ -223,4 +251,4 @@ class IndexSet:
             index.ensure()
 
 
-__all__ = ["GraphIndex", "Index", "IndexSet", "SchemaSource", "SearchIndex"]
+__all__ = ["GraphIndex", "Index", "IndexSet", "LevelSync", "SchemaSource", "SearchIndex"]

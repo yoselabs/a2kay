@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 from a2kay.core.attachments import attachments_dir
 from a2kay.core.entity import AttachmentEntry
 from a2kay.core.events import ChangeEventBus, ChangeOp, publish_change
+from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import parse_anchor
@@ -237,21 +238,21 @@ class AdminRouter(verb.Router):
             instance=self._layout.instance,
             vault_root=str(self._layout.vault_root),
             derived_root=str(self._layout.derived_root),
-            node_count=len(self._graph.all_nodes()),
+            node_count=len(self._graph.all_nodes(visibility=FULL)),
             types=self._ontology.names(),
         )
 
     @verb.write(surfaces=_CLI)
     @audited("admin.reindex")
     async def reindex(self) -> ReindexResult:
-        before = len(self._graph.all_nodes())
+        before = len(self._graph.all_nodes(visibility=FULL))
         # Every derived model, rebuilt in one pass (ADR 0023). Graph and search stay
         # consistent because one call reaches both, not because two calls happen to
         # sit next to each other here.
         self._indexes.rebuild()
         # A full rebuild re-derives everything, so the counts ARE the totals: it
         # upserted every node it now holds and every edge it now holds.
-        after = len(self._graph.all_nodes())
+        after = len(self._graph.all_nodes(visibility=FULL))
         return ReindexResult(
             nodes_before=before,
             nodes_after=after,

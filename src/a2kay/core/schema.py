@@ -27,6 +27,7 @@ from lean_wire import is_empty, prune_dict
 from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, model_serializer, model_validator
 
 from a2kay.core.field_types import parse as parse_field_type
+from a2kay.core.sensitivity import Level
 from a2kay.core.vault_placement import Shape, VaultPlacement, infer_shape
 
 if TYPE_CHECKING:
@@ -119,6 +120,9 @@ class FieldSpec(_Spec):
     # What the graph records for an entity that leaves the field out (ADR 0038). Never
     # written into the entity's file.
     default: str | int | bool | None = None
+    # A value a read withholds unless the call may see this level (entity-sensitivity): the
+    # entity stays findable, only this field is left out.
+    sensitivity: Level | None = None
     # Nested sub-fields: authored for ``object`` / ``list[object]``; for
     # ``list[<inline kind>]`` filled in memory from the inline kind when the ontology
     # loads, and never written back. ``None`` for every flat type.
@@ -305,6 +309,9 @@ class EntityType(_Spec):
     #: (02-time-and-order §5.1). The first non-empty one is the node's ``when``; with none,
     #: ``when`` falls back to ``created``. ``when:`` is taken by conditions, hence the name.
     time: str | tuple[str, ...] | None = None
+    #: The level every entity of this kind has at least (entity-sensitivity); an entity's own
+    #: ``sensitivity`` may raise it, never lower it.
+    sensitivity: Level | None = None
     #: The fields a ``find`` row summarizes an entity by, in order (mcp-wire-v2 D14): at
     #: most four top-level scalar or single-link fields, checked by the meta-schema.
     summary: tuple[str, ...] = ()

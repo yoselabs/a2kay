@@ -16,6 +16,7 @@ import pytest
 from fastmcp import Client
 
 from a2kay.app import build_components, init_vault
+from a2kay.core.sensitivity import FULL
 from a2kay.serve import build_serve_server
 from a2kay.services import indexes as indexes_module
 from a2kay.services.search import embed, rerank
@@ -189,13 +190,13 @@ def test_unembedded_rows_are_skipped_by_vec_and_found_by_lex(tmp_path: Path) -> 
     c = _components(tmp_path)
     c.search.build(c.layout.vault_root, c.ontology.schemas)
 
-    assert c.search.vec(_fake_vector("quorvex"), 10) == []
-    assert c.search.lex("quorvex", 10)
+    assert c.search.vec(_fake_vector("quorvex"), 10, visibility=FULL) == []
+    assert c.search.lex("quorvex", 10, visibility=FULL)
     hybrid = run(c.search_router.search(query="quorvex")).items
     assert [h.ref for h in hybrid] == [_OLDER]
 
     c.search.embed_pending()
-    assert c.search.vec(_fake_vector("quorvex"), 10)
+    assert c.search.vec(_fake_vector("quorvex"), 10, visibility=FULL)
 
 
 # 8 ---------------------------------------------------------------------------

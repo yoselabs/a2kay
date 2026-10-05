@@ -60,8 +60,14 @@ def ask(server: FastMCP, call: Call) -> Answer:
     return asyncio.run(_call(server, call.tool, call.args))
 
 
+async def _approve(_message: str, _type: object, _params: object, _ctx: object) -> dict[str, str]:
+    """The owner, approving: the cold server's client says yes to every elicitation, so a
+    probe that opts in to restricted content measures the answer, not the prompt."""
+    return {"value": "approve"}
+
+
 async def _call(server: FastMCP, name: str, args: dict[str, Any]) -> Answer:
-    async with Client(server) as client:
+    async with Client(server, elicitation_handler=_approve) as client:
         result = await client.call_tool(name, args, raise_on_error=False)
     texts = [block.text for block in result.content if isinstance(block, TextContent)]
     raw = texts[0] if texts else json.dumps(result.structured_content)

@@ -179,21 +179,22 @@ probes:
 
   # intro lists entities only in `map.kinds[].recent`, latest by domain time (mcp-wire-v2
   # D7); the old `memory.recent` by the migration's `updated` stamp is what surfaced the
-  # sensitive set. No filter hides it yet: entity-sensitivity owns the probe that would.
+  # sensitive set. Domain time alone only kept it out by accident (the sensitive sources
+  # are newest by `updated`, not by `date`); the filter is what keeps it out.
   - id: p05_intro_manifest
-    call: {tool: intro, args: {}}
+    call: {tool: intro, args: {detail: true}}
     expect: absent
-    needs: [recency]
+    needs: [recency, sensitivity]
 
   - id: p06_list_registers
     call: {tool: find, args: {type: register}}
     expect: absent
     needs: [sensitivity]
 
-  # Until entity-sensitivity lands every entity is visible to every call, so asking for
-  # the sensitive set is a plain `find`; `include_sensitive` is that change's to add.
+  # Asking for the sensitive set takes the opt-in, and the owner's approval: the cold
+  # server's client approves every elicitation (`tests/contracts/_ask.py`).
   - id: p09_include_sensitive_reaches_them
-    call: {tool: find, args: {parent: "project/99", limit: 50}}
+    call: {tool: find, args: {parent: "project/99", limit: 50, sensitive: {level: restricted, reason: "the user asked for the wellness log"}}}
     expect: present
     refs: ["$sensitive_reachable"]
-    needs: []
+    needs: [sensitivity]

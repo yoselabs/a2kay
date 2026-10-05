@@ -7,8 +7,9 @@ Measured with this method — a fresh vault, the in-memory ``fastmcp.Client``, c
 of ``list_tools()`` with unset members left out:
 
 - baseline bc1e6b4: 12 tools, 23,411 B, of which output schemas 13,387 B (9,832 B without);
-- this change (impl/mcp-wire-v2): 8 tools, no output schemas, 7,935 B (``SNAPSHOT``); the
-  budget is 12,288 B.
+- impl/mcp-wire-v2: 8 tools, no output schemas, 7,935 B; the budget is 12,288 B;
+- entity-sensitivity: the ``sensitive`` opt-in on ``find`` and ``read`` and a clause in each
+  description, 9,166 B (``SNAPSHOT``).
 
 A change to any description or schema fails ``test_the_tool_list_is_the_committed_snapshot``
 and shows the difference. Regenerate on purpose with ``A2KAY_UPDATE_SNAPSHOT=1``.

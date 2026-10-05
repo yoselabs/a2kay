@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from a2kay.core.sensitivity import FULL
 from a2kay.jobsdk.ctx import JobContext, LoopbackCtx
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.graph_store import Edge, GraphStore, Node
@@ -165,7 +166,7 @@ def test_search_restricted_to_statements(tmp_path: Path) -> None:
     store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, schemas)
 
-    hits = search(store, "Acme", 10, kinds=["statement"], mode="lex").hits
+    hits = search(store, "Acme", 10, kinds=["statement"], mode="lex", visibility=FULL).hits
 
     assert hits
     assert {h.type for h in hits} == {"statement"}

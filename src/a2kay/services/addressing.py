@@ -22,6 +22,7 @@ from a2kay.core.uri import EntityURI, parse_anchor
 if TYPE_CHECKING:
     from collections.abc import Collection
 
+    from a2kay.core.sensitivity import Visibility
     from a2kay.services.graph_store import GraphReads
 
 #: Most candidates an ``ambiguous_ref`` lists.
@@ -30,8 +31,13 @@ CANDIDATES_SHOWN = 10
 NOT_FOUND_HINT = "nothing answers to that name; old codes are kept as aliases — search with `find(text=…)`"
 
 
-def resolve(graph: GraphReads, text: str, *, kinds: Collection[str], argument: str) -> EntityURI:
-    """The entity ``text`` addresses (see the module docstring)."""
+def resolve(graph: GraphReads, text: str, *, kinds: Collection[str], argument: str, visibility: Visibility) -> EntityURI:
+    """The entity ``text`` addresses (see the module docstring).
+
+    A name is matched only among the entities ``visibility`` admits: a withheld entity
+    answers to no name, so a name neither confirms one nor lists it as a candidate. A
+    ``type/id`` still resolves; the caller decides whether to refuse it (entity-sensitivity).
+    """
     stripped = text.strip()
     if not stripped:
         msg = f"{argument} is empty — pass a type/id ref or a name"
@@ -39,7 +45,7 @@ def resolve(graph: GraphReads, text: str, *, kinds: Collection[str], argument: s
     anchor = _anchor(stripped, kinds)
     if anchor is not None:
         return anchor
-    named = [n for n in graph.nodes_named(stripped) if n.derived_from is None]
+    named = [n for n in graph.nodes_named(stripped, visibility=visibility) if n.derived_from is None]
     if len(named) == 1:
         return EntityURI(type=named[0].type, id=named[0].id)
     if named:
@@ -49,9 +55,9 @@ def resolve(graph: GraphReads, text: str, *, kinds: Collection[str], argument: s
     raise NotFoundError(msg, hint=NOT_FOUND_HINT, details={"ref": stripped})
 
 
-def resolve_existing(graph: GraphReads, text: str, *, kinds: Collection[str], argument: str) -> EntityURI:
+def resolve_existing(graph: GraphReads, text: str, *, kinds: Collection[str], argument: str, visibility: Visibility) -> EntityURI:
     """:func:`resolve`, and a ``type/id`` that names no entity in the graph is ``not_found``."""
-    found = resolve(graph, text, kinds=kinds, argument=argument)
+    found = resolve(graph, text, kinds=kinds, argument=argument, visibility=visibility)
     if graph.get_node(str(found)) is None:
         msg = f"not_found: {found.type}/{found.id}"
         raise NotFoundError(msg, hint=NOT_FOUND_HINT, details={"ref": f"{found.type}/{found.id}"})

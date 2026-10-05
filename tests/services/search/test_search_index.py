@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from a2kay.core.schema import EntityType
+from a2kay.core.sensitivity import FULL
 from a2kay.services.search import embed
 from a2kay.services.search.index import SearchStore, integrity_ok
 from a2kay.services.search.query import _rrf, search
@@ -77,7 +78,7 @@ def test_build_then_search_returns_canonical_top_hit(tmp_path: Path) -> None:
     assert store.is_built() is True
     assert store.embed_pending() == stats.chunks
 
-    hits = search(store, "token bucket burst traffic rate limiting", limit=5).hits
+    hits = search(store, "token bucket burst traffic rate limiting", limit=5, visibility=FULL).hits
     assert hits, "expected at least one hit"
     top = hits[0]
     assert top.file.endswith("README.md")
@@ -90,7 +91,7 @@ def test_lex_leg_finds_exact_term(tmp_path: Path) -> None:
     store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(_vault(tmp_path), _schemas())
     # 'HNSW' is a rare exact token only in note.md — BM25 leg must surface it.
-    lex = store.lex("HNSW", 10)
+    lex = store.lex("HNSW", 10, visibility=FULL)
     files = {_chunk(store, cid)["file"] for cid, _ in lex}
     assert "note.md" in files
     store.close()
@@ -106,7 +107,7 @@ def test_index_round_trips_across_reopen(tmp_path: Path) -> None:
     reopened = SearchStore.open(path)
     assert reopened.is_built() is True
     assert reopened.pending(1) == []
-    hits = search(reopened, "rate limiter token bucket", limit=3).hits
+    hits = search(reopened, "rate limiter token bucket", limit=3, visibility=FULL).hits
     assert any(h.file.endswith("README.md") for h in hits)
     reopened.close()
 
@@ -125,7 +126,7 @@ def test_update_file_makes_new_content_searchable_without_touching_others(tmp_pa
     )
     store.update_file(v, "Projects/7-rate-limiter/README.md", _schemas())
 
-    hits = search(store, "zorptastic leaky bucket", limit=3).hits
+    hits = search(store, "zorptastic leaky bucket", limit=3, visibility=FULL).hits
     assert any(h.file.endswith("README.md") for h in hits)
     # unrelated file untouched
     note_chunks_after = _count(store, "SELECT count(*) FROM search_chunks WHERE file='note.md'")
@@ -139,7 +140,7 @@ def test_update_file_keeps_lex_leg_fresh(tmp_path: Path) -> None:
     store.build(v, _schemas())
     (v / "note.md").write_text("# Misc\nA brand new rare token wibblewob appears here.\n", encoding="utf-8")
     store.update_file(v, "note.md", _schemas())
-    lex = store.lex("wibblewob", 10)
+    lex = store.lex("wibblewob", 10, visibility=FULL)
     assert {_chunk(store, cid)["file"] for cid, _ in lex} == {"note.md"}
     store.close()
 
@@ -149,9 +150,9 @@ def test_remove_file_drops_only_that_file(tmp_path: Path) -> None:
     store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, _schemas())
     store.remove_file("note.md")
-    assert store.lex("HNSW", 10) == []  # note.md's content is gone
+    assert store.lex("HNSW", 10, visibility=FULL) == []  # note.md's content is gone
     # the project file still searchable (HNSW still queryable after the delete)
-    hits = search(store, "token bucket rate limiter", limit=3).hits
+    hits = search(store, "token bucket rate limiter", limit=3, visibility=FULL).hits
     assert any(h.file.endswith("README.md") for h in hits)
     store.close()
 
@@ -183,7 +184,7 @@ def test_distilled_overlays_not_indexed(tmp_path: Path) -> None:
     (v / "me.distilled.md").write_text("# Distilled\nthis overlay must not be searchable zzqq\n", encoding="utf-8")
     store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, _schemas())
-    lex = store.lex("zzqq", 10)
+    lex = store.lex("zzqq", 10, visibility=FULL)
     assert lex == []
     store.close()
 
@@ -200,7 +201,7 @@ def test_statement_content_is_searchable_and_joins_to_statement_node(tmp_path: P
     )
     store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, _schemas())
-    lex = store.lex("Robin employer Acme", 10)
+    lex = store.lex("Robin employer Acme", 10, visibility=FULL)
     node_uris = {_chunk(store, cid)["node_uri"] for cid, _ in lex}
     assert claim_uri("kay://entity/project/7", "Robin's employer is Acme") in node_uris
     store.close()
@@ -219,7 +220,7 @@ def test_title_and_aliases_are_searchable(tmp_path: Path) -> None:
     )
     store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, _schemas())
-    lex = store.lex("Zorptastic Governor", 10)
+    lex = store.lex("Zorptastic Governor", 10, visibility=FULL)
     node_uris = {_chunk(store, cid)["node_uri"] for cid, _ in lex}
     assert "kay://entity/project/7" in node_uris
     store.close()
@@ -230,7 +231,7 @@ def test_body_chunks_are_unaffected_by_frontmatter_chunks(tmp_path: Path) -> Non
     v = _vault(tmp_path)
     store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, _schemas())
-    hits = search(store, "token bucket burst traffic rate limiting", limit=5).hits
+    hits = search(store, "token bucket burst traffic rate limiting", limit=5, visibility=FULL).hits
     assert hits
     assert hits[0].file.endswith("README.md")
     store.close()
@@ -247,7 +248,7 @@ def test_update_file_emits_statement_and_title_chunks(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     store.update_file(v, "Projects/7-rate-limiter/README.md", _schemas())
-    lex = store.lex("Robin employer Acme", 10)
+    lex = store.lex("Robin employer Acme", 10, visibility=FULL)
     node_uris = {_chunk(store, cid)["node_uri"] for cid, _ in lex}
     assert claim_uri("kay://entity/project/7", "Robin's employer is Acme") in node_uris
     store.close()
@@ -260,7 +261,7 @@ def test_top_level_archive_folder_not_indexed(tmp_path: Path) -> None:
     (v / "Archive" / "legacy.md").write_text("# Legacy\nthis quokkawomp content must not be searchable\n", encoding="utf-8")
     store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, _schemas())
-    lex = store.lex("quokkawomp", 10)
+    lex = store.lex("quokkawomp", 10, visibility=FULL)
     assert lex == []
     store.close()
 
@@ -287,8 +288,8 @@ def test_update_file_reindexes_that_file_in_the_same_transaction(tmp_path: Path)
     (v / "note.md").write_text("# Misc\nrare token wibblewob.\n", encoding="utf-8")
     store.update_file(v, "note.md", _schemas())
     assert not _count(store, "SELECT count(*) FROM search_meta WHERE key LIKE 'fts%'")
-    assert {_chunk(store, cid)["file"] for cid, _ in store.lex("wibblewob", 10)} == {"note.md"}
-    assert store.lex("HNSW", 10) == []  # the old text left the index with its rows
+    assert {_chunk(store, cid)["file"] for cid, _ in store.lex("wibblewob", 10, visibility=FULL)} == {"note.md"}
+    assert store.lex("HNSW", 10, visibility=FULL) == []  # the old text left the index with its rows
     assert _count(store, "SELECT count(*) FROM search_chunks WHERE file != 'note.md'") == other
     _fts_ok(store)
     store.close()
@@ -300,11 +301,11 @@ def test_a_reader_on_another_connection_sees_each_committed_write(tmp_path: Path
     store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, _schemas())
     other = SearchStore.open(tmp_path / "search.sqlite")
-    assert other.lex("HNSW", 10)
+    assert other.lex("HNSW", 10, visibility=FULL)
     (v / "note.md").write_text("# Misc\nrare token wibblewob.\n", encoding="utf-8")
     store.update_file(v, "note.md", _schemas())
-    assert other.lex("wibblewob", 10)
-    assert other.lex("HNSW", 10) == []
+    assert other.lex("wibblewob", 10, visibility=FULL)
+    assert other.lex("HNSW", 10, visibility=FULL) == []
     other.close()
     store.close()
 
@@ -316,7 +317,7 @@ def test_a_failed_write_leaves_the_index_as_it_was(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError), store._write() as con:
         con.execute("DELETE FROM search_chunks WHERE file = 'note.md'")
         raise RuntimeError
-    assert store.lex("HNSW", 10)
+    assert store.lex("HNSW", 10, visibility=FULL)
     _fts_ok(store)
     store.close()
 
@@ -326,7 +327,7 @@ def test_remove_file_drops_its_rows_from_the_fts_index(tmp_path: Path) -> None:
     store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, _schemas())
     store.remove_file("note.md")
-    assert store.lex("HNSW", 10) == []
+    assert store.lex("HNSW", 10, visibility=FULL) == []
     _fts_ok(store)
     store.close()
 
@@ -338,9 +339,9 @@ def test_embedded_rows_rank_on_the_vector_leg(tmp_path: Path) -> None:
     store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(_vault(tmp_path), _schemas())
     query = embed.embed_query("algorithm for smoothing bursty request rates")
-    assert store.vec(query, 5) == []  # nothing embedded yet
+    assert store.vec(query, 5, visibility=FULL) == []  # nothing embedded yet
     store.embed_pending()
-    top = store.vec(query, 5)[0][0]
+    top = store.vec(query, 5, visibility=FULL)[0][0]
     assert _chunk(store, top)["file"].endswith("README.md")
     store.close()
 
@@ -365,7 +366,7 @@ def test_a_second_handle_opens_and_reads_while_a_write_is_in_flight(tmp_path: Pa
     with store._write() as con:
         con.execute("DELETE FROM search_chunks")
         other = SearchStore.open(tmp_path / "search.sqlite")
-        assert other.lex("HNSW", 10)  # the uncommitted delete is invisible
+        assert other.lex("HNSW", 10, visibility=FULL)  # the uncommitted delete is invisible
         other.close()
-    assert store.lex("HNSW", 10) == []
+    assert store.lex("HNSW", 10, visibility=FULL) == []
     store.close()

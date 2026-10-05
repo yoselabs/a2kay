@@ -120,6 +120,11 @@ _FROZEN_ERROR_TABLE = {
     "ValidationFailedError": ("validation_failed", "input"),
     "VaultLockedError": ("vault_locked", "policy"),
     "VersionConflictError": ("version_conflict", "policy"),
+    "PrivateWithheldError": ("private_withheld", "policy"),
+    "RestrictedError": ("restricted", "policy"),
+    "ConsentDeclinedError": ("consent_declined", "policy"),
+    "ConsentUnavailableError": ("consent_unavailable", "policy"),
+    "SensitivityLowerError": ("sensitivity_lower", "policy"),
 }
 
 # The envelope keys the agent surface serializes (envelope v2). If a swap changes this

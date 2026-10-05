@@ -37,13 +37,14 @@ from __future__ import annotations
 
 import json
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Protocol, Self, cast
 
 from sqlite_sidecar import connect, from_text, to_text, transaction
 
+from a2kay.core.sensitivity import FULL, Level, level_of
 from a2kay.core.uri import node_keys, resolution_key
 from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS, SCHEMA_VERSION
 from a2kay.services.graph_store_schema import migrate as _apply_schema
@@ -51,6 +52,8 @@ from a2kay.services.graph_store_schema import migrate as _apply_schema
 if TYPE_CHECKING:
     import sqlite3
     from collections.abc import Collection, Generator, Iterable, Mapping, Sequence
+
+    from a2kay.core.sensitivity import Visibility
 
 
 #: Structural node columns a ``query`` ``where`` filter targets directly on the column
@@ -150,6 +153,16 @@ class Node:
     # The create fingerprint (mcp-wire-v2 D15): type, parent, fields, body and attached
     # bytes, hashed. ``None`` for a derived node.
     create_fp: str | None = None
+    # Sensitivity ranks (entity-sensitivity D3): ``own`` is what the indexer wrote (the
+    # entity's mark, else its kind's default); ``eff`` adds containment, derived by
+    # :meth:`GraphStore.derive_sensitivity` after a pass. Read :attr:`sensitivity`.
+    sensitivity_own: int = 0
+    sensitivity_eff: int = 0
+
+    @property
+    def sensitivity(self) -> Level | None:
+        """The effective level as the wire spells it; ``None`` for normal."""
+        return level_of(self.sensitivity_eff)
 
 
 #: The ``node`` table's columns, in table order, named exactly as :class:`Node`'s fields.
@@ -173,8 +186,13 @@ _NODE_COLUMN_NAMES: tuple[str, ...] = (
     "when_hi",
     "when_source",
     "create_fp",
+    "sensitivity_own",
+    "sensitivity_eff",
 )
 _NODE_COLUMNS = ", ".join(_NODE_COLUMN_NAMES)
+#: What an upsert writes on conflict: every column but the derived effective level, which
+#: keeps its value until the derive pass (a re-index never makes it momentarily lower).
+_UPSERT_SET = ", ".join(f"{c} = excluded.{c}" for c in _NODE_COLUMN_NAMES if c not in {"uri", "sensitivity_eff"})
 _NODE_COLUMNS_N = ", ".join(f"n.{c}" for c in _NODE_COLUMN_NAMES)
 
 
@@ -222,6 +240,8 @@ class LinkEnd:
     other_type: str | None = None
     other_title: str | None = None
     other_derived: bool = False
+    #: The other end's effective rank. Above the read's ceiling its title is withheld.
+    other_level: int = 0
 
 
 @dataclass(frozen=True)
@@ -352,6 +372,7 @@ class _Filter:
         where: Mapping[str, str] | None,
         predicates: Sequence[Predicate],
         transitive: bool,
+        visibility: Visibility,
         edge_type: str | None = None,
         within: Sequence[str] | None = None,
     ) -> _Filter:
@@ -360,6 +381,9 @@ class _Filter:
         clauses: list[str] = []
         cte_params: list[object] = []
         params: list[object] = []
+        # Before anything is counted, ranked or cut (entity-sensitivity D7).
+        clauses.append("n.sensitivity_eff <= ?")
+        params.append(visibility.ceiling)
         # Exactly one of parent/backlinks_of/outgoing_of applies (mutually exclusive edge
         # shapes; first-set wins deterministically).
         if parent_uri == ROOTS:
@@ -454,6 +478,8 @@ class GraphStore:
         # bind that follows it.
         self._changed_nodes: set[str] = set()
         self._changed_keys: set[str] = set()
+        # Effective levels that moved since the search index last took them (D4).
+        self._level_changes: dict[str, int] = {}
         #: The file this store lives in; ``None`` in memory. What a damaged store is
         #: marked by (``derived_store``).
         self.path: Path | None = None
@@ -518,11 +544,12 @@ class GraphStore:
             f"""
             INSERT INTO node ({_NODE_COLUMNS})
             VALUES ({", ".join("?" * len(_NODE_COLUMN_NAMES))})
-            ON CONFLICT (uri) DO UPDATE SET
-                {", ".join(f"{c} = excluded.{c}" for c in _NODE_COLUMN_NAMES if c != "uri")}
+            ON CONFLICT (uri) DO UPDATE SET {_UPSERT_SET},
+                sensitivity_eff = max(excluded.sensitivity_own, node.sensitivity_eff)
             """,  # noqa: S608 — every interpolated name is from _NODE_COLUMN_NAMES; values bind
-            [getattr(node, c) for c in _NODE_COLUMN_NAMES],
+            [max(node.sensitivity_own, node.sensitivity_eff) if c == "sensitivity_eff" else getattr(node, c) for c in _NODE_COLUMN_NAMES],
         )
+
         # What this node answers to (edge-lifecycle). Rewritten only when it changed: the
         # keys are an ART index, and the unchanged case is every re-index of a file whose
         # body moved and whose names did not. A derived node answers to nothing — an
@@ -641,13 +668,74 @@ class GraphStore:
         self._exec("DELETE FROM node_prop WHERE node_uri IN (SELECT uri FROM node WHERE derived_from = ?)", [subject_uri])
         self._exec("DELETE FROM node WHERE derived_from = ?", [subject_uri])
 
-    def all_nodes(self) -> list[Node]:
+    def all_nodes(self, *, visibility: Visibility) -> list[Node]:
+        """Every node ``visibility`` admits."""
         rows = self._all(
-            f"SELECT {_NODE_COLUMNS} FROM node",  # noqa: S608 — a fixed column list, no caller input
+            f"SELECT {_NODE_COLUMNS} FROM node WHERE sensitivity_eff <= ?",  # noqa: S608 — a fixed column list, no caller input
+            [visibility.ceiling],
         )
         return [_row_to_node(r) for r in rows]
 
-    def nodes_named(self, text: str) -> list[Node]:
+    # --- sensitivity (entity-sensitivity D3) ----------------------------------
+
+    def derive_sensitivity(self, kind_levels: Mapping[str, int]) -> dict[str, int]:
+        """Re-derive every node's effective level; return the ones that changed.
+
+        Effective = max(own, its kind's default in ``kind_levels``, parent's effective,
+        owner's effective): containment passes a level down, an inline item takes its
+        owner's, a link passes nothing. The kind default is read here, not stored, so an
+        ontology edit takes effect on the next pass without re-indexing a file. One read of the
+        nodes and the bound ``contained_in`` edges, then an update of the rows that moved —
+        a few milliseconds for a vault of thousands, so every index pass runs it and a
+        re-mark or a re-parent needs no cascade of its own. The changes accumulate until
+        :meth:`take_level_changes`.
+        """
+        own: dict[str, int] = {}
+        stored: dict[str, int] = {}
+        up: dict[str, list[str]] = {}
+        for uri, type_, own_rank, eff_rank, owner in self._all(
+            "SELECT uri, type, sensitivity_own, sensitivity_eff, derived_from FROM node"
+        ):
+            own[uri], stored[uri] = max(int(own_rank), kind_levels.get(type_, 0)), int(eff_rank)
+            if owner:
+                up.setdefault(uri, []).append(str(owner))
+        for source, target in self._all(
+            "SELECT source_uri, target_uri FROM edge WHERE edge_type = 'contained_in' AND target_uri IS NOT NULL"
+        ):
+            up.setdefault(str(source), []).append(str(target))
+        derived: dict[str, int] = {}
+
+        def eff(uri: str, depth: int = 0) -> int:
+            if uri in derived:
+                return derived[uri]
+            level = own.get(uri, 0)
+            if depth < _MAX_CONTAINMENT_DEPTH:
+                for parent in up.get(uri, ()):
+                    if parent in own and parent != uri:
+                        level = max(level, eff(parent, depth + 1))
+            derived[uri] = level
+            return level
+
+        changed = {uri: eff(uri) for uri in own if eff(uri) != stored[uri]}
+        if changed:
+            self._conn.executemany("UPDATE node SET sensitivity_eff = ? WHERE uri = ?", [(level, uri) for uri, level in changed.items()])
+            self._level_changes.update(changed)
+        return changed
+
+    def take_level_changes(self) -> dict[str, int]:
+        """The effective levels that moved since the last call, by uri; clears them."""
+        changes = self._level_changes
+        self._level_changes = {}
+        return changes
+
+    def levels(self, uris: Sequence[str]) -> dict[str, int]:
+        """Each indexed uri's effective rank — what the search index stamps a chunk with."""
+        if not uris:
+            return {}
+        rows = self._all(f"SELECT uri, sensitivity_eff FROM node WHERE uri IN {_JSON_LIST}", [_json(uris)])  # noqa: S608 — constants only
+        return {str(u): int(r) for u, r in rows}
+
+    def nodes_named(self, text: str, *, visibility: Visibility) -> list[Node]:
         """The nodes that answer to ``text`` as a name, ignoring case: ref, id, title, alias.
 
         The search name tier. Link resolution stays literal (``resolve``); this is a read
@@ -658,14 +746,14 @@ class GraphStore:
         if not key:
             return []
         rows = self._all(
-            f"SELECT {_NODE_COLUMNS} FROM node WHERE uri IN (SELECT node_uri FROM node_key WHERE fold = ?)",  # noqa: S608 — a fixed column list, the text binds
-            [_fold(key)],
+            f"SELECT {_NODE_COLUMNS} FROM node WHERE sensitivity_eff <= ? AND uri IN (SELECT node_uri FROM node_key WHERE fold = ?)",  # noqa: S608 — a fixed column list, the text binds
+            [visibility.ceiling, _fold(key)],
         )
         nodes = [_row_to_node(r) for r in rows]
         lowered = key.lower()
         return sorted(nodes, key=lambda n: (f"{n.type}/{n.id}".lower() != lowered, (n.title or "").lower(), n.uri))
 
-    def recent_nodes(self, *, limit: int) -> list[tuple[Node, str | None]]:
+    def recent_nodes(self, *, limit: int, visibility: Visibility) -> list[tuple[Node, str | None]]:
         """File-backed nodes, newest ``updated`` first, each with that stamp.
 
         ``updated`` is the server's write stamp as the indexer recorded it, so the order
@@ -676,8 +764,8 @@ class GraphStore:
         rows = self._all(
             f"SELECT {_NODE_COLUMNS_N}, p.value FROM node n "  # noqa: S608 — a fixed column list, no caller input
             "LEFT JOIN node_prop p ON p.node_uri = n.uri AND p.key = 'updated' "
-            "WHERE n.derived_from IS NULL ORDER BY p.value DESC NULLS LAST, n.uri LIMIT ?",
-            [limit],
+            "WHERE n.derived_from IS NULL AND n.sensitivity_eff <= ? ORDER BY p.value DESC NULLS LAST, n.uri LIMIT ?",
+            [visibility.ceiling, limit],
         )
         return [(_row_to_node(r[:-1]), r[-1]) for r in rows]
 
@@ -696,11 +784,14 @@ class GraphStore:
         )
         return [_row_to_node(r) for r in rows]
 
-    def nodes_at_uris(self, uris: Sequence[str]) -> list[Node]:
-        """The nodes at ``uris``, in no order; a uri with no node is left out."""
+    def nodes_at_uris(self, uris: Sequence[str], *, visibility: Visibility) -> list[Node]:
+        """The nodes at ``uris`` that ``visibility`` admits, in no order; a uri with no node is left out."""
         if not uris:
             return []
-        rows = self._all(f"SELECT {_NODE_COLUMNS} FROM node WHERE uri IN {_JSON_LIST}", [_json(uris)])  # noqa: S608 — a fixed column list; the uris bind
+        rows = self._all(
+            f"SELECT {_NODE_COLUMNS} FROM node WHERE uri IN {_JSON_LIST} AND sensitivity_eff <= ?",  # noqa: S608 — a fixed column list; the uris bind
+            [_json(uris), visibility.ceiling],
+        )
         return [_row_to_node(r) for r in rows]
 
     def nodes_under(self, rel_dir: str) -> list[Node]:
@@ -794,6 +885,7 @@ class GraphStore:
             where=where,
             predicates=(),
             transitive=transitive,
+            visibility=FULL,  # an internal enumeration (composition, cardinality); see GraphReads
         )
         clauses, params = list(found.clauses), list(found.params)
         if after_uri is not None:
@@ -817,6 +909,7 @@ class GraphStore:
         transitive: bool = True,
         edge_type: str | None = None,
         within: Sequence[str] | None = None,
+        visibility: Visibility,
     ) -> tuple[list[tuple[Node, object]], int]:
         """One ordered window of nodes, each with its sort value, and the total match count.
 
@@ -838,6 +931,7 @@ class GraphStore:
             transitive=transitive,
             edge_type=edge_type,
             within=within,
+            visibility=visibility,
         )
         base = f"FROM node n{found.joins}{_where(found.clauses)}"
         (total,) = self._one(f"{found.cte}SELECT count(*) {base}", [*found.cte_params, *found.params]) or (0,)
@@ -865,6 +959,7 @@ class GraphStore:
         edge_type: str | None = None,
         within: Sequence[str] | None = None,
         limit: int = 20,
+        visibility: Visibility,
     ) -> list[tuple[str | None, int]]:
         """The match set of :meth:`query_page`'s filter counted by one field.
 
@@ -882,6 +977,7 @@ class GraphStore:
             transitive=transitive,
             edge_type=edge_type,
             within=within,
+            visibility=visibility,
         )
         join_params: list[object] = []
         if facet.kind == "column":
@@ -914,6 +1010,7 @@ class GraphStore:
         predicates: Sequence[Predicate] = (),
         transitive: bool = True,
         edge_type: str | None = None,
+        visibility: Visibility,
     ) -> set[str]:
         """Every uri :meth:`query_page`'s filter matches — the candidates a text is ranked over."""
         found = _Filter.compile(
@@ -925,6 +1022,7 @@ class GraphStore:
             predicates=predicates,
             transitive=transitive,
             edge_type=edge_type,
+            visibility=visibility,
         )
         sql = f"{found.cte}SELECT n.uri FROM node n{found.joins}{_where(found.clauses)}"  # noqa: S608 — fixed SQL; values bind
         return {str(r[0]) for r in self._all(sql, [*found.cte_params, *found.params])}
@@ -952,40 +1050,46 @@ class GraphStore:
                 out.setdefault(uri, {}).setdefault(key, []).append(str(value))
         return out
 
-    def child_counts(self, uris: Sequence[str]) -> dict[str, int]:
-        """How many entities each of ``uris`` directly contains — one query for a whole response."""
+    def child_counts(self, uris: Sequence[str], *, visibility: Visibility) -> dict[str, int]:
+        """How many entities ``visibility`` admits each of ``uris`` directly contains — one
+        query for a whole response."""
         if not uris:
             return {}
         rows = self._all(
-            "SELECT target_uri, count(DISTINCT source_uri) FROM edge WHERE edge_type = 'contained_in' "  # noqa: S608 — constants only; values bind
-            f"AND target_uri IN {_JSON_LIST} GROUP BY target_uri",
-            [_json(uris)],
+            "SELECT e.target_uri, count(DISTINCT e.source_uri) FROM edge e JOIN node c ON c.uri = e.source_uri "  # noqa: S608 — constants only; values bind
+            f"WHERE e.edge_type = 'contained_in' AND e.target_uri IN {_JSON_LIST} AND c.sensitivity_eff <= ? GROUP BY e.target_uri",
+            [_json(uris), visibility.ceiling],
         )
         return {str(u): int(n) for u, n in rows}
 
-    def nodes_prefixed(self, text: str, *, limit: int = 20) -> list[Node]:
+    def nodes_prefixed(self, text: str, *, visibility: Visibility, limit: int = 20) -> list[Node]:
         """Nodes whose title or an alias starts with ``text``, ignoring case, and is not
         ``text`` itself — the name tier's prefix half, served from ``node_key``."""
         key = _fold(text.strip())
         if not key:
             return []
         rows = self._all(
-            f"SELECT {_NODE_COLUMNS} FROM node WHERE derived_from IS NULL AND uri IN "  # noqa: S608 — a fixed column list, the text binds
+            f"SELECT {_NODE_COLUMNS} FROM node WHERE derived_from IS NULL AND sensitivity_eff <= ? AND uri IN "  # noqa: S608 — a fixed column list, the text binds
             "(SELECT node_uri FROM node_key WHERE substr(fold, 1, ?) = ? AND fold <> ?) "
             "ORDER BY py_lower(coalesce(title, id)), uri LIMIT ?",
-            [len(key), key, key, limit],
+            [visibility.ceiling, len(key), key, key, limit],
         )
         return [_row_to_node(r) for r in rows]
 
-    def link_ends(self, uri: str) -> list[LinkEnd]:
+    def link_ends(self, uri: str, *, visibility: Visibility) -> list[LinkEnd]:
         """Every edge into and out of ``uri`` with the node at its other end — one query,
-        titles joined from the nodes, so a read lists its links without a read per row."""
+        titles joined from the nodes, so a read lists its links without a read per row.
+
+        An end ``visibility`` does not admit keeps its ref and level and loses its title: the
+        caller shows it as a stub (entity-sensitivity D9)."""
         rows = self._all(
             """
-            SELECT 'out', e.edge_type, e.key, e.text, e.origin, e.target_uri, n.type, n.title, n.derived_from IS NOT NULL
+            SELECT 'out', e.edge_type, e.key, e.text, e.origin, e.target_uri, n.type, n.title, n.derived_from IS NOT NULL,
+                   coalesce(n.sensitivity_eff, 0)
             FROM edge e LEFT JOIN node n ON n.uri = e.target_uri WHERE e.source_uri = ?
             UNION ALL
-            SELECT 'in', e.edge_type, e.key, e.text, e.origin, e.source_uri, n.type, n.title, n.derived_from IS NOT NULL
+            SELECT 'in', e.edge_type, e.key, e.text, e.origin, e.source_uri, n.type, n.title, n.derived_from IS NOT NULL,
+                   coalesce(n.sensitivity_eff, 0)
             FROM edge e LEFT JOIN node n ON n.uri = e.source_uri WHERE e.target_uri = ?
             """,
             [uri, uri],
@@ -999,16 +1103,18 @@ class GraphStore:
                 origin=cast("Origin", o),
                 other=other,
                 other_type=other_kind,
-                other_title=title,
+                other_title=title if visibility.admits(int(level)) else None,
                 other_derived=bool(derived),
+                other_level=int(level),
             )
-            for d, t, k, x, o, other, other_kind, title, derived in rows
+            for d, t, k, x, o, other, other_kind, title, derived, level in rows
         ]
 
-    def ancestors(self, uri: str) -> list[Node]:
+    def ancestors(self, uri: str, *, visibility: Visibility) -> list[Node]:
         """The containment chain of ``uri``, root first, its parent last.
 
-        A cycle or a chain past the containment depth bound ends the walk; it never fails.
+        A cycle or a chain past the containment depth bound ends the walk; it never fails. An
+        ancestor ``visibility`` does not admit comes back with no title (a stub).
         """
         chain: list[Node] = []
         seen = {uri}
@@ -1024,7 +1130,7 @@ class GraphStore:
             node = self.get_node(row[0])
             if node is None:
                 break
-            chain.append(node)
+            chain.append(node if visibility.admits(node.sensitivity_eff) else replace(node, title=None))
             seen.add(node.uri)
             current = node.uri
         return list(reversed(chain))
@@ -1341,14 +1447,21 @@ class GraphReads(Protocol):
     and the evidence matcher hold the store as this. None of them writes, and holding
     the narrower type makes a write from one of them a type error rather than a habit.
     Maintenance verbs (``admin``) and the indexer hold the concrete store.
+
+    Every read that enumerates, ranks, counts or titles takes a ``visibility`` with no
+    default (entity-sensitivity D5): the type checker names each caller, and each chooses.
+    Point lookups (``get_node``, ``resolve``) and edge lists (``backlinks``, ``outgoing``)
+    do not; their nodes carry ``sensitivity`` and an agent-facing caller joins through a
+    read that filters.
     """
 
     def get_node(self, uri: str) -> Node | None: ...
-    def all_nodes(self) -> list[Node]: ...
+    def all_nodes(self, *, visibility: Visibility) -> list[Node]: ...
     def nodes_at_paths(self, rels: Sequence[str]) -> list[Node]: ...
-    def nodes_at_uris(self, uris: Sequence[str]) -> list[Node]: ...
-    def nodes_named(self, text: str) -> list[Node]: ...
-    def recent_nodes(self, *, limit: int) -> list[tuple[Node, str | None]]: ...
+    def nodes_at_uris(self, uris: Sequence[str], *, visibility: Visibility) -> list[Node]: ...
+    def nodes_named(self, text: str, *, visibility: Visibility) -> list[Node]: ...
+    def recent_nodes(self, *, limit: int, visibility: Visibility) -> list[tuple[Node, str | None]]: ...
+    def levels(self, uris: Sequence[str]) -> dict[str, int]: ...
     def query_nodes(
         self,
         *,
@@ -1375,6 +1488,7 @@ class GraphReads(Protocol):
         transitive: bool = True,
         edge_type: str | None = None,
         within: Sequence[str] | None = None,
+        visibility: Visibility,
     ) -> tuple[list[tuple[Node, object]], int]: ...
     def facet(
         self,
@@ -1389,6 +1503,7 @@ class GraphReads(Protocol):
         edge_type: str | None = None,
         within: Sequence[str] | None = None,
         limit: int = 20,
+        visibility: Visibility,
     ) -> list[tuple[str | None, int]]: ...
     def field_values(self, uris: Sequence[str], props: Sequence[str], links: Sequence[str]) -> dict[str, dict[str, list[str]]]: ...
     def match_uris(
@@ -1401,11 +1516,12 @@ class GraphReads(Protocol):
         predicates: Sequence[Predicate] = (),
         transitive: bool = True,
         edge_type: str | None = None,
+        visibility: Visibility,
     ) -> set[str]: ...
-    def link_ends(self, uri: str) -> list[LinkEnd]: ...
-    def child_counts(self, uris: Sequence[str]) -> dict[str, int]: ...
-    def nodes_prefixed(self, text: str, *, limit: int = ...) -> list[Node]: ...
-    def ancestors(self, uri: str) -> list[Node]: ...
+    def link_ends(self, uri: str, *, visibility: Visibility) -> list[LinkEnd]: ...
+    def child_counts(self, uris: Sequence[str], *, visibility: Visibility) -> dict[str, int]: ...
+    def nodes_prefixed(self, text: str, *, visibility: Visibility, limit: int = ...) -> list[Node]: ...
+    def ancestors(self, uri: str, *, visibility: Visibility) -> list[Node]: ...
     def created_with(self, type_: str, fingerprint: str, *, since: datetime) -> list[str]: ...
     def contains(self, parent_uri: str, *, transitive: bool = True) -> list[Node]: ...
     def backlinks(self, target_uri: str) -> list[Edge]: ...

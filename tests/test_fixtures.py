@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from a2kay.core.sensitivity import FULL
 from tests._helpers import run
 
 if TYPE_CHECKING:
@@ -23,7 +24,7 @@ def test_vault_scaffolds_and_loads_the_pack(vault: Vault) -> None:
     assert "project" in vault.ontology.schemas
     assert vault.instance == "kay-test"
     # `ensure_derived` ran: the graph sidecar is open and answers queries.
-    assert vault.graph.all_nodes() == []
+    assert vault.graph.all_nodes(visibility=FULL) == []
 
 
 def test_vault_does_not_make_the_repo_git_ready(vault: Vault) -> None:
@@ -55,10 +56,10 @@ def test_vault_takes_an_indirect_instance(vault: Vault) -> None:
 
 def test_vault_write_and_reindex_round_trip(vault: Vault) -> None:
     """`write` + `reindex` is the loop most consumers of the old scaffold ran."""
-    assert vault.graph.all_nodes() == []
+    assert vault.graph.all_nodes(visibility=FULL) == []
     vault.write("Projects/0001-alpha/README.md", "---\ntype: project\nid: '0001'\ntitle: Alpha\n---\n\nBody.\n")
     vault.reindex()
-    assert [n.type for n in vault.graph.all_nodes()] == ["project"]
+    assert [n.type for n in vault.graph.all_nodes(visibility=FULL)] == ["project"]
 
 
 def test_audit_and_search_open_only_when_asked(vault: Vault) -> None:

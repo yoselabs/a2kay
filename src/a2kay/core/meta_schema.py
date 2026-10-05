@@ -23,6 +23,7 @@ from a2kay.core.entity import SERVER_OWNED
 from a2kay.core.field_types import parse as parse_field_type
 from a2kay.core.field_types import type_token_error
 from a2kay.core.schema import CARDINALITY_TOKENS
+from a2kay.core.sensitivity import LEVELS
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -48,6 +49,8 @@ _field_item: dict[str, Any] = {
         "one_of": {"type": "string"},
         # Lifecycle classes over an enum's values (mcp-wire-v2 D17): `live`, `open`, `done`.
         "classes": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}},
+        # A field whose value a read withholds below this level (entity-sensitivity).
+        "sensitivity": {"enum": list(LEVELS)},
         # Nested sub-fields for object / list[object] types; each item is itself a
         # field definition (recursive).
         "fields": {"type": "array", "items": {"$ref": "#/$defs/field"}},
@@ -103,6 +106,8 @@ META_SCHEMA: dict[str, Any] = {
         "summary": {"type": "array", "items": {"type": "string"}},
         # The datetime field(s) holding when it happened; the first non-empty is `when`.
         "time": {"anyOf": [{"type": "string", "minLength": 1}, {"type": "array", "items": {"type": "string"}, "minItems": 1}]},
+        # The level every entity of the kind has at least (entity-sensitivity).
+        "sensitivity": {"enum": list(LEVELS)},
         # What is required while a field has a value (ontology-v2 D9).
         "conditions": {
             "type": "array",

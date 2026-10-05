@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING
 
+from a2kay.core.sensitivity import FULL
 from a2kay.routers.entity import EntityRouter
 from a2kay.services import discovery
 from a2kay.services.validation import ValidationService
@@ -63,7 +64,7 @@ def _write_profile(layout: VaultLayout, name: str, body: str) -> None:
 
 def test_user_missing_when_no_profile(tmp_path: Path) -> None:
     layout, ontology, *_ = _setup(tmp_path)
-    section = discovery.user_section(layout, ontology.schemas)
+    section = discovery.user_section(layout, ontology.schemas, visibility=FULL)
     assert section.status == "missing"
     assert section.text is None
     assert "source" not in type(section).model_fields  # the section names no file
@@ -72,7 +73,7 @@ def test_user_missing_when_no_profile(tmp_path: Path) -> None:
 def test_user_falls_back_to_kernel(tmp_path: Path) -> None:
     layout, ontology, *_ = _setup(tmp_path)
     _write_profile(layout, "me.md", "I am Robin, an architect.")
-    section = discovery.user_section(layout, ontology.schemas)
+    section = discovery.user_section(layout, ontology.schemas, visibility=FULL)
     assert section.status == "ok"
     assert section.ref == "profile/me"
     assert "Robin" in (section.text or "")
@@ -82,7 +83,7 @@ def test_user_prefers_real_distilled_overlay(tmp_path: Path) -> None:
     layout, ontology, *_ = _setup(tmp_path)
     _write_profile(layout, "me.md", "kernel body")
     _write_profile(layout, "me.distilled.md", "Distilled: Robin, architect, builds a2kit and Kay.")
-    section = discovery.user_section(layout, ontology.schemas)
+    section = discovery.user_section(layout, ontology.schemas, visibility=FULL)
     assert "Distilled" in (section.text or "")
     assert "kernel body" not in (section.text or "")
 
@@ -92,7 +93,7 @@ def test_user_stub_distilled_falls_back_to_kernel(tmp_path: Path) -> None:
     _write_profile(layout, "me.md", "kernel body")
     # a near-empty / comment-only distilled file is a stub
     (layout.vault_root / "Profile" / "me.distilled.md").write_text("---\ntype: profile\n---\n<!-- regen pending -->\n", encoding="utf-8")
-    section = discovery.user_section(layout, ontology.schemas)
+    section = discovery.user_section(layout, ontology.schemas, visibility=FULL)
     assert section.text == "kernel body"
 
 
@@ -104,10 +105,10 @@ def test_map_recency_ignores_file_mtime(tmp_path: Path) -> None:
     layout, ontology, graph, entity = _setup(tmp_path)
     run(entity.create(type_="capture", id_="1", title="Older", fields={"arrived_at": "2026-01-01T09:00:00Z"}))
     run(entity.create(type_="capture", id_="2", title="Newer", fields={"arrived_at": "2026-02-01T09:00:00Z"}))
-    older = next(n for n in graph.all_nodes() if n.id == "1" and n.path)
+    older = next(n for n in graph.all_nodes(visibility=FULL) if n.id == "1" and n.path)
     assert older.path is not None
     os.utime(layout.vault_root / older.path, (9_999_999_999, 9_999_999_999))  # newest file on disk
-    section = discovery.map_section(ontology, graph)
+    section = discovery.map_section(ontology, graph, visibility=FULL)
     assert [r.ref for r in section.kinds[0].recent] == ["capture/2", "capture/1"]
 
 
@@ -145,15 +146,15 @@ def test_ontology_lists_each_type_once(tmp_path: Path) -> None:
 def test_stats_carry_node_total_broken_refs_and_no_per_kind_list(tmp_path: Path) -> None:
     layout, _o, graph, entity = _setup(tmp_path)
     run(entity.create(type_="project", id_="1", title="P"))
-    section = discovery.stats_section(layout, graph)
-    assert section.nodes_total == len(graph.all_nodes()) == 1
+    section = discovery.stats_section(layout, graph, visibility=FULL)
+    assert section.nodes_total == len(graph.all_nodes(visibility=FULL)) == 1
     assert section.broken_refs == len(graph.broken_refs())
     assert set(section.model_dump()) == {"nodes_total", "broken_refs", "unindexed_files"}
 
 
 def test_stats_empty_vault_reports_zero(tmp_path: Path) -> None:
     layout, _o, graph, _e = _setup(tmp_path)
-    section = discovery.stats_section(layout, graph)
+    section = discovery.stats_section(layout, graph, visibility=FULL)
     assert section.nodes_total == 0
     assert section.unindexed_files == 0
 
@@ -167,7 +168,7 @@ def test_unindexed_files_count_markdown_that_is_no_entity(tmp_path: Path) -> Non
     loose.mkdir()
     for name in ("one", "two", "three"):
         (loose / f"{name}.md").write_text(f"# {name}\n\nA stray note.\n", encoding="utf-8")
-    assert discovery.stats_section(layout, graph).unindexed_files == 3
+    assert discovery.stats_section(layout, graph, visibility=FULL).unindexed_files == 3
 
 
 # --- stub helper ------------------------------------------------------------

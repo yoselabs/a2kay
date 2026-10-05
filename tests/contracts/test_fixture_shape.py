@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from a2kay.core import frontmatter_io
+from a2kay.core.sensitivity import FULL
 from tests.coldvault import build_cold_vault, tree_hash
 
 if TYPE_CHECKING:
@@ -27,7 +28,7 @@ def _frontmatter(cold: ColdServer, ref: str) -> dict[str, Any]:
 
 
 def test_every_entity_is_a_graph_node(cold: ColdServer) -> None:
-    nodes = {f"{n.type}/{n.id}" for n in cold.components.graph.all_nodes() if n.derived_from is None}
+    nodes = {f"{n.type}/{n.id}" for n in cold.components.graph.all_nodes(visibility=FULL) if n.derived_from is None}
     assert nodes == set(cold.manifest.entities), "the server refused or invented entities"
 
 

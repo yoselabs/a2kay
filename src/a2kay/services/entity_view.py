@@ -17,18 +17,21 @@ from typing import TYPE_CHECKING, Any
 from any_markdown import Markdown
 
 from a2kay.core import sections
+from a2kay.core.coerce import opt_str
 from a2kay.core.entity import format_timestamp
 from a2kay.core.schema import effective_fields
+from a2kay.core.sensitivity import level_of, rank, require_visible
 from a2kay.core.typed_errors import UnknownSectionError
 from a2kay.core.uri import resolution_key
 from a2kay.services.addressing import ref_of
 from a2kay.services.graph_store import CONTAINED_IN, MENTION
-from a2kay.services.link_resolution import read_view
+from a2kay.services.link_resolution import mask_withheld_links, read_view
 from a2kay.wire.models import AttachmentInfo, EntityMeta, EntityRead, LinkRow, OutlineEntry, ProjectionInfo, RefTitle
 
 if TYPE_CHECKING:
     from a2kay.core.entity import Entity
     from a2kay.core.schema import EntityType
+    from a2kay.core.sensitivity import Visibility
     from a2kay.services.graph_store import GraphReads, LinkEnd
 
 #: How many links a read lists; the rest are counted (05-read-granularity §4.2).
@@ -38,16 +41,40 @@ WAITING = "waiting"
 _ENTITY = "kay://entity/"
 
 
-def entity_view(entity: Entity, schema: EntityType | None, graph: GraphReads, *, section: str | None = None) -> EntityRead:
-    """``entity`` as ``read`` returns it; ``section`` picks one part of a long body."""
+def entity_level(entity: Entity, schema: EntityType | None, graph: GraphReads) -> int:
+    """``entity``'s effective rank: what the graph derived, never below what its own file and
+    kind say — a write the graph has not seen yet is not shown as less than it is."""
+    node = graph.get_node(str(entity.ref))
+    own = max(rank(opt_str(entity.fields.get("sensitivity"))), rank(schema.sensitivity) if schema is not None else 0)
+    return max(own, node.sensitivity_eff if node is not None else 0)
+
+
+def entity_view(
+    entity: Entity, schema: EntityType | None, graph: GraphReads, *, section: str | None = None, visibility: Visibility
+) -> EntityRead:
+    """``entity`` as ``read`` returns it; ``section`` picks one part of a long body.
+
+    Under ``visibility`` (entity-sensitivity): an entity it does not admit is refused; a
+    field declared above it is left out and named in ``withheld_fields``; a link, an
+    ancestor and a body wikilink to a withheld entity show its ref only.
+    """
     uri = str(entity.ref)
+    level = entity_level(entity, schema, graph)
+    require_visible(level, f"{entity.type}/{entity.id}", visibility)
     effective, defaulted = effective_fields(entity.fields, schema)
-    shown = read_view(graph, uri, schema, effective)
+    hidden = sorted(
+        f.name
+        for f in (schema.fields if schema is not None else ())
+        if f.sensitivity and not visibility.admits(f.sensitivity) and f.name in effective
+    )
+    effective = {k: v for k, v in effective.items() if k not in hidden}
+    defaulted = [d for d in defaulted if d not in hidden]
+    shown = read_view(graph, uri, schema, effective, visibility=visibility)
     fields = {k: v for k, v in shown.items() if k != "title"}
     view = _body_view(entity.body, section)
-    links, counts = link_rows(graph, uri, entity.body)
-    chain = graph.ancestors(uri)
-    children = graph.child_counts([n.uri for n in chain] + [f"{_ENTITY}{r.ref}" for r in links if r.ref])
+    links, counts = link_rows(graph, uri, entity.body, visibility=visibility)
+    chain = graph.ancestors(uri, visibility=visibility)
+    children = graph.child_counts([n.uri for n in chain] + [f"{_ENTITY}{r.ref}" for r in links if r.ref], visibility=visibility)
     links = [r.model_copy(update={"children": children.get(f"{_ENTITY}{r.ref}")}) if r.ref else r for r in links]
     meta = meta_of(entity)
     if defaulted:
@@ -60,9 +87,19 @@ def entity_view(entity: Entity, schema: EntityType | None, graph: GraphReads, *,
         type=entity.type,
         id=entity.id,
         title=entity.title,
-        ancestors=[RefTitle(ref=ref_of(n.uri), title=n.title, children=children.get(n.uri)) for n in chain],
+        sensitivity=level_of(level),
+        withheld_fields=hidden or None,
+        ancestors=[
+            RefTitle(
+                ref=ref_of(n.uri),
+                title=n.title,
+                children=children.get(n.uri) if visibility.admits(n.sensitivity_eff) else None,
+                sensitivity=level_of(n.sensitivity_eff),
+            )
+            for n in chain
+        ],
         fields=fields,
-        body=view.body,
+        body=mask_withheld_links(graph, uri, view.body, visibility),
         meta=meta,
         outline=outline,
         links=links,
@@ -90,7 +127,7 @@ def meta_of(entity: Entity) -> EntityMeta:
     )
 
 
-def link_rows(graph: GraphReads, uri: str, body: str = "") -> tuple[list[LinkRow], dict[str, int] | None]:
+def link_rows(graph: GraphReads, uri: str, body: str = "", *, visibility: Visibility) -> tuple[list[LinkRow], dict[str, int] | None]:
     """The authored links of ``uri`` as rows, capped at :data:`LINKS_SHOWN`, and their counts.
 
     Containment is never a row (the parent is ``ancestors``, the children ``find(parent=…)``)
@@ -103,7 +140,7 @@ def link_rows(graph: GraphReads, uri: str, body: str = "") -> tuple[list[LinkRow
     rows: dict[tuple[str, str, str], LinkRow] = {}
     children = 0
     counted: dict[str, set[str]] = {}
-    for end in graph.link_ends(uri):
+    for end in graph.link_ends(uri, visibility=visibility):
         if end.other_derived or end.origin == "derived":
             continue
         if end.edge_type == CONTAINED_IN:
@@ -111,7 +148,7 @@ def link_rows(graph: GraphReads, uri: str, body: str = "") -> tuple[list[LinkRow
                 children += 1
                 _count(counted, end)
             continue
-        row = _row(end, sources)
+        row = _row(end, sources, visibility)
         key = (row.ref or f"?{row.title}", row.edge, row.dir)
         if key not in rows:
             rows[key] = row
@@ -123,14 +160,18 @@ def link_rows(graph: GraphReads, uri: str, body: str = "") -> tuple[list[LinkRow
     return ordered[:LINKS_SHOWN], counts
 
 
-def _row(end: LinkEnd, sources: dict[str, str]) -> LinkRow:
+def _row(end: LinkEnd, sources: dict[str, str], visibility: Visibility) -> LinkRow:
     ref = ref_of(end.other) if end.other is not None else None
+    level = level_of(end.other_level) if end.other is not None else None
+    if ref is not None and not visibility.admits(end.other_level):
+        # A stub: the ref and the level, and a mention's source as the body now shows it.
+        return LinkRow(ref=ref, edge=end.edge_type, dir=end.dir, text=ref if end.edge_type == MENTION else None, sensitivity=level)
     text = None
     if end.edge_type == MENTION:
         text = sources.get(end.key, end.text) if end.dir == "out" else end.text
     # A waiting link has no title to show but the text it was written as.
     title = end.other_title if end.other is not None else (text or end.text)
-    return LinkRow(ref=ref, title=title, edge=end.edge_type, dir=end.dir, text=text)
+    return LinkRow(ref=ref, title=title, edge=end.edge_type, dir=end.dir, text=text, sensitivity=level)
 
 
 def _count(counted: dict[str, set[str]], end: LinkEnd) -> None:
@@ -163,11 +204,15 @@ def _body_view(body: str, section: str | None) -> sections.View:
     return view
 
 
-def current_view(entity: Entity, schema: EntityType | None, graph: GraphReads) -> dict[str, Any]:
+def current_view(entity: Entity, schema: EntityType | None, graph: GraphReads, *, visibility: Visibility) -> dict[str, Any]:
     """The entity as a ``version_conflict`` carries it in ``details.current``: the read's
-    shape, JSON-safe, so the caller redoes its edit without another read."""
-    dumped: dict[str, Any] = entity_view(entity, schema, graph, section=sections.ALL).model_dump(mode="json")
+    shape, JSON-safe, so the caller redoes its edit without another read. An entity the
+    caller may not see is its ref, level and version only: a write is not a read."""
+    level = entity_level(entity, schema, graph)
+    if not visibility.admits(level):
+        return {"ref": f"{entity.type}/{entity.id}", "sensitivity": level_of(level), "meta": {"version": meta_of(entity).version}}
+    dumped: dict[str, Any] = entity_view(entity, schema, graph, section=sections.ALL, visibility=visibility).model_dump(mode="json")
     return dumped
 
 
-__all__ = ["LINKS_SHOWN", "current_view", "entity_view", "link_rows", "meta_of"]
+__all__ = ["LINKS_SHOWN", "current_view", "entity_level", "entity_view", "link_rows", "meta_of"]

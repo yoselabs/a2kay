@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from a2kay.core.sensitivity import FULL
 from a2kay.core.uri import EntityURI
 from a2kay.services.graph_store import Node
 from tests._helpers import run
@@ -40,9 +41,9 @@ def test_reindex_drops_the_node_of_a_deleted_file_and_its_link_shows_broken(tmp_
 
 def test_reindex_keeps_every_live_node(tmp_path: Path) -> None:
     c, _ = _setup(tmp_path)
-    before = {n.uri for n in c.graph.all_nodes()}
+    before = {n.uri for n in c.graph.all_nodes(visibility=FULL)}
     run(c.admin_router.reindex())
-    assert {n.uri for n in c.graph.all_nodes()} == before
+    assert {n.uri for n in c.graph.all_nodes(visibility=FULL)} == before
 
 
 def test_reindex_drops_items_a_kind_no_longer_declares(tmp_path: Path) -> None:

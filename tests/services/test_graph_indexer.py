@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from a2kay.core.schema import EntityType, FieldSpec
+from a2kay.core.sensitivity import FULL
 from a2kay.core.uri import parse
 from a2kay.services.files.walk import iter_indexable
 from a2kay.services.graph_indexer import ids_written_twice, index_vault, type_mismatches
@@ -54,7 +55,7 @@ def test_constitution_file_is_not_indexed(tmp_path: Path) -> None:
     const.write_text("## statements\n\n- a rule\n", encoding="utf-8")
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, _schemas(), store)
-        assert store.all_nodes() == []
+        assert store.all_nodes(visibility=FULL) == []
 
 
 def test_index_simple_vault_creates_nodes_and_edges(tmp_path: Path) -> None:
@@ -171,7 +172,7 @@ def test_changed_only_matches_full_reindex_for_a_new_entity(tmp_path: Path) -> N
     _write(tmp_path / "Notes" / "hub.md", "id: hub\nkind: note\n", body="link [[spoke]]\n")
 
     def _snapshot(store: GraphStore) -> tuple:
-        nodes = tuple(sorted(n.uri for n in store.all_nodes()))
+        nodes = tuple(sorted(n.uri for n in store.all_nodes(visibility=FULL)))
         edges = tuple(sorted((e.source_uri, e.target_uri, e.edge_type, e.origin) for e in store.backlinks("kay://entity/note/spoke")))
         return nodes, edges
 
@@ -604,7 +605,7 @@ def test_a_declared_link_field_is_an_edge_named_after_the_field(tmp_path: Path) 
 
 
 def _statement_nodes_of(store: GraphStore, subject: str) -> list[str]:
-    return [n.uri for n in store.all_nodes() if n.type == "statement" and n.derived_from == subject]
+    return [n.uri for n in store.all_nodes(visibility=FULL) if n.type == "statement" and n.derived_from == subject]
 
 
 def test_removing_a_statement_sweeps_its_node_and_edges(tmp_path: Path) -> None:
@@ -636,7 +637,7 @@ def test_reindex_is_idempotent_for_statements(tmp_path: Path) -> None:
     )
 
     def _snapshot(store: GraphStore) -> tuple[set, set]:
-        nodes = {n.uri for n in store.all_nodes()}
+        nodes = {n.uri for n in store.all_nodes(visibility=FULL)}
         stmt = _stmt_uri("employer")
         edges = {(e.source_uri, e.edge_type, e.target_uri) for e in store.outgoing(_COMPANY_SUBJECT) + store.outgoing(stmt)}
         return nodes, edges
@@ -666,7 +667,7 @@ def test_id_and_type_mismatches_skip_statement_nodes(tmp_path: Path) -> None:
     schemas = _reify_schemas()
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, schemas, store)
-        nodes = store.all_nodes()
+        nodes = store.all_nodes(visibility=FULL)
         assert any(n.type == "statement" for n in nodes)  # a statement node exists
         # Neither mismatch check pulls in statement nodes (no registered schema).
         assert all(n.type != "statement" for n, _, _ in ids_written_twice(nodes, schemas.get))
@@ -801,7 +802,7 @@ def test_a_list_valued_id_falls_through_to_the_slug(tmp_path: Path) -> None:
     _write(tmp_path / "Notes" / "alpha.md", "type: note\nid: []\ntitle: Bad")
     with GraphStore.open(":memory:") as graph:
         index_vault(tmp_path, _schemas(), graph)
-        uris = [n.uri for n in graph.all_nodes()]
+        uris = [n.uri for n in graph.all_nodes(visibility=FULL)]
     assert uris == ["kay://entity/note/alpha"]
     parse(uris[0])  # the point of the fix: it round-trips
 
@@ -816,7 +817,7 @@ def test_a_zero_id_is_a_value_not_an_absence(tmp_path: Path) -> None:
     _write(tmp_path / "Notes" / "gamma.md", "type: note\nid: 0\ntitle: Zero")
     with GraphStore.open(":memory:") as graph:
         index_vault(tmp_path, _schemas(), graph)
-        uris = [n.uri for n in graph.all_nodes()]
+        uris = [n.uri for n in graph.all_nodes(visibility=FULL)]
     assert uris == ["kay://entity/note/0"]
 
 

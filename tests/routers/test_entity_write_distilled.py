@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.events import ChangeEvent, ChangeEventBus
+from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import NotFoundError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.audit_middleware import AuditEmitter
@@ -51,6 +52,9 @@ class _SearchSpy:
 
     def remove_file(self, rel: str) -> None:  # pragma: no cover - unused here
         self.removed.append(rel)
+
+    def restamp(self, levels: object) -> None:
+        """No chunk here carries a level."""
 
 
 def _router(tmp_path: Path) -> tuple[EntityRouter, VaultLayout, GraphStore, list[ChangeEvent], _SearchSpy]:
@@ -110,12 +114,12 @@ def test_write_distilled_on_a_missing_anchor_is_not_found(tmp_path: Path) -> Non
 def test_write_distilled_creates_no_graph_node_and_no_search_update(tmp_path: Path) -> None:
     router, _layout, graph, _seen, search = _router(tmp_path)
     run(router.create(type_="profile", id_="me", title="Robin Vale"))
-    nodes_before = len(graph.all_nodes())
+    nodes_before = len(graph.all_nodes(visibility=FULL))
     search.updated.clear()
 
     run(router.write_distilled(ref="profile/me", body="overlay body"))
 
-    assert len(graph.all_nodes()) == nodes_before
+    assert len(graph.all_nodes(visibility=FULL)) == nodes_before
     assert search.updated == [], "overlay write must not touch the search index"
 
 

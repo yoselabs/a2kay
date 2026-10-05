@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 import pytest
 from sqlite_sidecar import is_corruption, unreadable
 
+from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import DerivedStoreDamagedError
 from a2kay.services.derived_store import needs_rebuild, set_aside
 from a2kay.services.indexes import SearchIndex
@@ -65,9 +66,9 @@ def test_another_connection_reads_the_last_commit_during_a_write(tmp_path: Path)
     with store._write() as con:
         con.execute("DELETE FROM search_chunks WHERE file = 'note.md'")
         other = SearchStore.open(tmp_path / "derived" / "search.sqlite")
-        assert _files(other, other.lex("R189", 10)) == {"note.md"}
+        assert _files(other, other.lex("R189", 10, visibility=FULL)) == {"note.md"}
         other.close()
-    assert store.lex("R189", 10) == []
+    assert store.lex("R189", 10, visibility=FULL) == []
     store.close()
 
 
@@ -102,7 +103,7 @@ def test_a_failed_update_keeps_the_files_previous_chunks(tmp_path: Path, monkeyp
     monkeypatch.setattr(store, "_chunk_rows", broken)
     with pytest.raises(sqlite3.IntegrityError):
         store.update_file(v, "note.md", {})
-    assert _files(store, store.lex("R189", 10)) == {"note.md"}
+    assert _files(store, store.lex("R189", 10, visibility=FULL)) == {"note.md"}
     assert integrity_ok(tmp_path / "derived" / "search.sqlite")
     store.close()
 
@@ -116,7 +117,7 @@ def test_an_index_built_under_another_tokenizer_is_cold_and_ensure_rebuilds_it(t
     assert store.is_built() is False
     SearchIndex(v, _Schemas(), store).ensure()
     assert store.is_built() is True
-    assert _files(store, store.lex("R189", 10)) == {"note.md"}
+    assert _files(store, store.lex("R189", 10, visibility=FULL)) == {"note.md"}
     store.close()
 
 
@@ -160,7 +161,7 @@ def _ru_built(tmp_path: Path) -> tuple[SearchStore, Path]:
 
 
 def _matched(store: SearchStore, words: list[str], exact: list[str]) -> set[str]:
-    return {m.key for m in store.matches(words, exact)}
+    return {m.key for m in store.matches(words, exact, visibility=FULL)}
 
 
 @pytest.mark.parametrize("spelling", ["ёлка", "елка", "ЁЛКА"])
@@ -186,7 +187,7 @@ def test_a_word_with_short_i_finds_itself(tmp_path: Path) -> None:
 def test_a_cyrillic_exact_term_matches_whole_and_never_a_longer_word(tmp_path: Path) -> None:
     store, _ = _ru_built(tmp_path)
     assert _matched(store, [], ["Москва-сити"]) == {"city.md"}
-    hits = search(store, '"Москва"').hits
+    hits = search(store, '"Москва"', visibility=FULL).hits
     assert [h.file for h in hits] == ["city.md"]
     assert "Москва-сити" in hits[0].snippet
     assert "Москвач" not in hits[0].snippet  # the snippet opens at the whole word, not inside a longer one
@@ -228,7 +229,7 @@ def test_a_long_text_queries_with_its_rarest_terms(tmp_path: Path) -> None:
     assert "zephyrine" in terms
     assert not any(t.startswith("filler") for t in terms)  # the index holds none of them
     assert "rounds" in terms  # kept as written; its stem `round` is what the index counts
-    assert _files(store, store.lex(_long_text(), 3)) >= {"rare.md"}
+    assert _files(store, store.lex(_long_text(), 3, visibility=FULL)) >= {"rare.md"}
     store.close()
 
 
@@ -322,6 +323,9 @@ class _Raising:
         raise self._exc
 
     def remove_file(self, rel: str) -> None:
+        raise self._exc
+
+    def restamp(self, levels: object) -> None:
         raise self._exc
 
 

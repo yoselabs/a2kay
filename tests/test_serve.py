@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any
 from anyio import ClosedResourceError
 from fastmcp import Client
 
+from a2kay.core.sensitivity import FULL
 from a2kay.serve import (
     _install_sse_writer_noise_filter,
     _SseWriterNoiseFilter,
@@ -107,7 +108,7 @@ def test_lifespan_stops_services_before_closing_stores(tmp_path: Path, monkeypat
 def test_instructions_env_wins_over_default(tmp_path: Path, monkeypatch: Any) -> None:
     c = _components(tmp_path)
     monkeypatch.delenv("A2KAY_MCP_INSTRUCTIONS", raising=False)
-    assert resolve_instructions(c) == connect_pitch(c.entity_store, c.graph)
+    assert resolve_instructions(c) == connect_pitch(c.entity_store, c.graph, visibility=FULL)
     monkeypatch.setenv("A2KAY_MCP_INSTRUCTIONS", "custom pitch")
     assert resolve_instructions(c) == "custom pitch"
 

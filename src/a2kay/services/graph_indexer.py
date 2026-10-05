@@ -52,6 +52,7 @@ from a2kay.core.entity import format_timestamp, server_owned_frontmatter
 from a2kay.core.fingerprint import create_fingerprint
 from a2kay.core.link import Link
 from a2kay.core.schema import effective_fields
+from a2kay.core.sensitivity import FULL, rank
 from a2kay.core.time_interval import interval
 from a2kay.services.files.identity import type_of
 from a2kay.services.files.walk import iter_stored
@@ -185,7 +186,7 @@ def _prune_unwalked(store: GraphStore, walked: set[str], schemas: Mapping[str, E
     resolving and doctor reported none of them broken. Runs before binding, so those
     links wait again.
     """
-    for node in store.all_nodes():
+    for node in store.all_nodes(visibility=FULL):
         if node.path and node.uri not in walked:
             store.delete_edges_from(node.uri)
             store.delete_derived_from(node.uri)
@@ -300,6 +301,9 @@ def index_vault(
                         entity.body,
                         [a.sha256 for a in meta.attachments if a.sha256],
                     ),
+                    # The entity's own mark; its kind's default and its container's level
+                    # are added by the derive pass below (entity-sensitivity D3).
+                    sensitivity_own=rank(opt_str(fields.get("sensitivity"))),
                 ),
             )
             nodes_upserted += 1
@@ -365,8 +369,15 @@ def index_vault(
     # the cost, and `a2kay-bwn` is the issue about the walk.
     edges_upserted += _bind_containment(store, schemas)
     store.bind_all_pending(link_scopes(schemas))
+    # Containment is bound: every effective level can be derived (entity-sensitivity D3).
+    store.derive_sensitivity(kind_levels(schemas))
 
     return IndexStats(nodes_upserted=nodes_upserted, edges_upserted=edges_upserted, pending_edges=len(store.pending_edges()))
+
+
+def kind_levels(schemas: Mapping[str, EntityType]) -> dict[str, int]:
+    """Each kind's declared default sensitivity, as a rank; kinds without one are left out."""
+    return {name: rank(schema.sensitivity) for name, schema in schemas.items() if schema.sensitivity is not None}
 
 
 def link_scopes(schemas: Mapping[str, EntityType]) -> dict[tuple[str, str], frozenset[str]]:

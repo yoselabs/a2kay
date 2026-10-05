@@ -89,7 +89,7 @@ def _resolve_llm(registry_path: Path, needs: list[str]) -> Any:
     return select_provider(registry_path)
 
 
-def _build_direct_ctx(meta: dict[str, Any], *, instance: str, vault_root: Path, config_root: Path | None) -> JobContext:
+def _build_direct_ctx(meta: dict[str, Any], *, job: str, instance: str, vault_root: Path, config_root: Path | None) -> JobContext:
     """In-process ctx — opens the stores read-write (standalone ``admin run_job``)."""
     from a2kay.app import build_components  # noqa: PLC0415 — lazy: only the in-process path builds the app
 
@@ -101,6 +101,7 @@ def _build_direct_ctx(meta: dict[str, Any], *, instance: str, vault_root: Path, 
         search_router=components.search_router,
         meta_router=components.meta_router,
         llm=llm,
+        job=job,
     )
 
 
@@ -151,7 +152,7 @@ def run_job_file(job_path: Path, *, instance: str, vault_root: Path, config_root
         finally:
             spoke.close()
     else:
-        ctx = _build_direct_ctx(meta, instance=instance, vault_root=vault_root, config_root=config_root)
+        ctx = _build_direct_ctx(meta, job=job_path.stem, instance=instance, vault_root=vault_root, config_root=config_root)
         result = _invoke_run(ctx)
     return {"status": "success", "result": result}
 

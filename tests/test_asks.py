@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from fastmcp import Client
 
+from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import ValidationFailedError
 from a2kay.core.uri import ref as entity_ref
 from a2kay.core.write_scope import WriteScope
@@ -91,7 +92,7 @@ def test_asks_are_not_knowledge(tmp_path: Path) -> None:
     store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v.layout.vault_root, v.ontology.schemas)
 
-    types = {store.chunk(cid)["type_"] for cid, _ in store.lex("Zorptastic", 20)}  # type: ignore[index]
+    types = {store.chunk(cid)["type_"] for cid, _ in store.lex("Zorptastic", 20, visibility=FULL)}  # type: ignore[index]
 
     assert types == {"company"}
     store.close()

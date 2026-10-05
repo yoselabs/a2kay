@@ -22,9 +22,11 @@ its edge — not from the file — so a read agrees with backlinks and walks.
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any, cast
 
 from a2kay.core.link import Link, map_links, parse_link_fields
+from a2kay.core.sensitivity import level_of
 from a2kay.core.typed_errors import InvalidArgumentError, ambiguous_ref
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import resolution_key
@@ -36,6 +38,7 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Mapping
 
     from a2kay.core.schema import EntityType, FieldSpec
+    from a2kay.core.sensitivity import Visibility
     from a2kay.services.graph_store import GraphReads
     from a2kay.services.ontology_store import OntologyStore
 
@@ -53,17 +56,18 @@ class LinkResolver:
 
     # --- the caller's input ------------------------------------------------
 
-    def resolve_input(self, type_: str, fields: Mapping[str, Any]) -> dict[str, Any]:
+    def resolve_input(self, type_: str, fields: Mapping[str, Any], *, visibility: Visibility) -> dict[str, Any]:
         """``fields`` with each link field value the caller sent resolved to a ``Link``.
 
         A value that cannot be read as a link is left for validation (``link_format``).
-        Raises ``ambiguous_ref`` when a name matches several entities the field accepts.
+        Raises ``ambiguous_ref`` when a name matches several entities the field accepts; its
+        candidates a caller may not see are stubs (entity-sensitivity).
         """
         schema = self._schemas.get(type_)
         if schema is None:
             return dict(fields)
         parsed = parse_link_fields(schema.fields, fields, self._schemas.keys())
-        return map_links(schema.fields, parsed, lambda link, spec, where, _holder: self._resolved(link, spec, where))
+        return map_links(schema.fields, parsed, lambda link, spec, where, _holder: self._resolved(link, spec, where, visibility))
 
     def anchor_stored(self, type_: str, fields: Mapping[str, Any], sent: Collection[str]) -> dict[str, Any]:
         """The link fields of ``fields`` the write did not send, where anchoring changes them.
@@ -77,13 +81,13 @@ class LinkResolver:
         anchored = map_links(unsent, fields, lambda link, spec, _where, _holder: self._anchored(link, spec))
         return {f.name: anchored[f.name] for f in unsent if f.name in anchored and anchored[f.name] != fields.get(f.name)}
 
-    def _resolved(self, link: Link, spec: FieldSpec, where: str) -> Link:
+    def _resolved(self, link: Link, spec: FieldSpec, where: str, visibility: Visibility) -> Link:
         if link.ref is not None:
             node = self._graph.get_node(str(link.ref))
             return Link(ref=link.ref, text=node.title or "") if node is not None else Link(ref=link.ref, text=link.text)
         uri, candidates = self._graph.resolve(link.text, "unknown", kinds=spec.link_kinds)
         if uri is None and candidates:
-            raise ambiguous_ref(link.text, [self._view(c) for c, _ in candidates], field=where)
+            raise ambiguous_ref(link.text, [target_view(self._graph, c, visibility).model_dump() for c, _ in candidates], field=where)
         if uri is None and spec.link_kinds is not None:
             uri, _ = self._graph.resolve(link.text, "unknown")  # the one entity of another kind, for `link_target`
         return self._bound(uri) or Link(ref=None, text=link.text)
@@ -104,21 +108,24 @@ class LinkResolver:
         node = self._graph.get_node(uri)
         return Link(ref=ref, text=(node.title or "") if node is not None else "")
 
-    def _view(self, uri: str) -> dict[str, Any]:
-        return target_view(self._graph, uri).model_dump()
 
-
-def target_view(graph: GraphReads, uri: str) -> LinkRead:
-    """``{ref, title}`` of the entity at ``uri``."""
+def target_view(graph: GraphReads, uri: str, visibility: Visibility) -> LinkRead:
+    """``{ref, title}`` of the entity at ``uri``; ``{ref, sensitivity}`` when ``visibility``
+    does not admit it, and ``sensitivity`` beside the title when it is sensitive and shown."""
     ref = parse_uri(uri)
     node = graph.get_node(uri)
-    return LinkRead(ref=f"{ref.type}/{ref.id}", title=node.title if node is not None else None)
+    if node is None:
+        return LinkRead(ref=f"{ref.type}/{ref.id}", title=None)
+    shown = visibility.admits(node.sensitivity_eff)
+    return LinkRead(ref=f"{ref.type}/{ref.id}", title=node.title if shown else None, sensitivity=level_of(node.sensitivity_eff))
 
 
 # --- the read view ---------------------------------------------------------------
 
 
-def read_view(graph: GraphReads, owner_uri: str, schema: EntityType | None, fields: Mapping[str, Any]) -> dict[str, Any]:
+def read_view(
+    graph: GraphReads, owner_uri: str, schema: EntityType | None, fields: Mapping[str, Any], *, visibility: Visibility
+) -> dict[str, Any]:
     """``fields`` with each ``Link`` shown as ``{ref, title}`` from the graph (D4).
 
     ``ref`` is the target its edge is bound to now, or ``None`` while it waits; ``title`` is
@@ -127,15 +134,16 @@ def read_view(graph: GraphReads, owner_uri: str, schema: EntityType | None, fiel
     """
     if schema is None:
         return _plain(fields)
-    view = _ReadView(graph, owner_uri, schema, fields)
+    view = _ReadView(graph, owner_uri, schema, fields, visibility)
     return map_links(schema.fields, fields, view.one)
 
 
 class _ReadView:
     """One entity's link values, joined to the edges they became."""
 
-    def __init__(self, graph: GraphReads, owner_uri: str, schema: EntityType, fields: Mapping[str, Any]) -> None:
+    def __init__(self, graph: GraphReads, owner_uri: str, schema: EntityType, fields: Mapping[str, Any], visibility: Visibility) -> None:
         self._graph = graph
+        self._visibility = visibility
         # An inline item's links are its own node's edges; the item is found by identity
         # of the mapping `inline_items` was handed, the entity's own links by `fields`'.
         items = {id(item.values): item.uri for item in inline_items(owner_uri, schema, fields)}
@@ -151,7 +159,7 @@ class _ReadView:
         target = self._targets.get((source, spec.name, resolution_key(link.anchor)))
         if target is not None:
             try:
-                return target_view(self._graph, target).model_dump()
+                return target_view(self._graph, target, self._visibility).model_dump()
             except InvalidArgumentError:
                 pass
         return LinkRead(ref=None, title=link.text or link.anchor).model_dump()
@@ -175,7 +183,7 @@ def _plain(fields: Mapping[str, Any]) -> dict[str, Any]:
 # --- body mentions ---------------------------------------------------------------
 
 
-def unresolved_mentions(graph: GraphReads, uri: str) -> list[UnresolvedMention]:
+def unresolved_mentions(graph: GraphReads, uri: str, *, visibility: Visibility) -> list[UnresolvedMention]:
     """Each body mention of ``uri`` that binds to nothing or to several entities (D7).
 
     Read from the entity's waiting mention edges, so a mention inside a code span — never
@@ -186,8 +194,36 @@ def unresolved_mentions(graph: GraphReads, uri: str) -> list[UnresolvedMention]:
         if edge.edge_type != MENTION or edge.target_uri is not None or edge.text in out:
             continue
         _uri, candidates = graph.resolve(edge.text, "unknown")
-        out[edge.text] = UnresolvedMention(text=edge.text, candidates=[target_view(graph, c) for c, _ in candidates])
+        out[edge.text] = UnresolvedMention(text=edge.text, candidates=[target_view(graph, c, visibility) for c, _ in candidates])
     return list(out.values())
 
 
-__all__ = ["LinkResolver", "read_view", "target_view", "unresolved_mentions"]
+#: A body wikilink: its anchor, and its display text when it has one.
+_WIKILINK = re.compile(r"\[\[([^\[\]|]+)(?:\|([^\[\]]*))?\]\]")
+
+
+def mask_withheld_links(graph: GraphReads, owner_uri: str, text: str, visibility: Visibility) -> str:
+    """``text`` with each wikilink bound to an entity ``visibility`` does not admit written
+    ``[[type/id]]`` (entity-sensitivity D9): the anchor and the display text may both be its
+    name. A link is matched to its target by the mention edge of ``owner_uri`` it became."""
+    if "[[" not in text:
+        return text
+    targets = {e.key: e.target_uri for e in graph.outgoing(owner_uri) if e.edge_type == MENTION and e.target_uri is not None}
+    if not targets:
+        return text
+    levels = graph.levels(list(set(targets.values())))
+    withheld = {key: uri for key, uri in targets.items() if not visibility.admits(levels.get(uri, 0))}
+    if not withheld:
+        return text
+
+    def one(match: re.Match[str]) -> str:
+        uri = withheld.get(resolution_key(match.group(1)))
+        if uri is None:
+            return match.group(0)
+        ref = parse_uri(uri)
+        return f"[[{ref.type}/{ref.id}]]"
+
+    return _WIKILINK.sub(one, text)
+
+
+__all__ = ["LinkResolver", "mask_withheld_links", "read_view", "target_view", "unresolved_mentions"]

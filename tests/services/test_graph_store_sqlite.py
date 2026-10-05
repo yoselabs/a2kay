@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from a2kay.core.sensitivity import FULL
 from a2kay.services.graph_store import Edge, GraphStore, Node, Predicate, Prop, Sort
 
 if TYPE_CHECKING:
@@ -41,8 +42,8 @@ def test_max_numeric_id_ignores_ids_that_are_not_numbers() -> None:
 def test_a_name_matches_whatever_its_case_beyond_ascii() -> None:
     with GraphStore.open(":memory:") as store:
         store.upsert_node(Node(uri="kay://entity/company/1", type="company", id="1", title="Ärztekammer Zephyr"))
-        assert [n.uri for n in store.nodes_named("ärztekammer zephyr")] == ["kay://entity/company/1"]
-        assert [n.uri for n in store.nodes_prefixed("ÄRZTE")] == ["kay://entity/company/1"]
+        assert [n.uri for n in store.nodes_named("ärztekammer zephyr", visibility=FULL)] == ["kay://entity/company/1"]
+        assert [n.uri for n in store.nodes_prefixed("ÄRZTE", visibility=FULL)] == ["kay://entity/company/1"]
 
 
 def test_a_long_within_list_binds_as_one_parameter() -> None:
@@ -50,11 +51,11 @@ def test_a_long_within_list_binds_as_one_parameter() -> None:
         for n in range(50):
             _task(store, n, None)
         within = [f"kay://entity/task/{n}" for n in range(0, 40_000, 2)]
-        rows, total = store.query_page(type_="task", sort=Sort("uri", "column"), limit=100, within=within)
+        rows, total = store.query_page(type_="task", sort=Sort("uri", "column"), limit=100, within=within, visibility=FULL)
         assert total == 25
         assert len(rows) == 25
-        assert len(store.nodes_at_uris(within)) == 25
-        assert store.child_counts(within) == {}
+        assert len(store.nodes_at_uris(within, visibility=FULL)) == 25
+        assert store.child_counts(within, visibility=FULL) == {}
 
 
 def test_a_time_sort_reads_back_datetimes_and_resumes_by_keyset() -> None:
@@ -63,13 +64,13 @@ def test_a_time_sort_reads_back_datetimes_and_resumes_by_keyset() -> None:
         for n, due in ((1, 15), (2, 1), (3, None), (4, 1), (5, 9)):
             _task(store, n, due)
         sort = Sort("due", "time")
-        first, total = store.query_page(type_="task", sort=sort, limit=2)
+        first, total = store.query_page(type_="task", sort=sort, limit=2, visibility=FULL)
         assert total == 5
         assert [(node.id, value) for node, value in first] == [("2", _at(1)), ("4", _at(1))]
         last_node, last_value = first[-1]
-        rest, _ = store.query_page(type_="task", sort=sort, limit=10, after=(last_value, last_node.uri))
+        rest, _ = store.query_page(type_="task", sort=sort, limit=10, after=(last_value, last_node.uri), visibility=FULL)
         assert [(node.id, value) for node, value in rest] == [("5", _at(9)), ("1", _at(15)), ("3", None)]
-        down, _ = store.query_page(type_="task", sort=Sort("due", "time", descending=True), limit=10)
+        down, _ = store.query_page(type_="task", sort=Sort("due", "time", descending=True), limit=10, visibility=FULL)
         assert [node.id for node, _ in down] == ["1", "5", "2", "4", "3"]
 
 
@@ -78,11 +79,11 @@ def test_a_time_predicate_compares_in_time_order() -> None:
         for n, due in ((1, 15), (2, 1), (3, None), (5, 9)):
             _task(store, n, due)
         after = Predicate("due", ">=", "time", (_at(9), _at(10)))
-        rows, total = store.query_page(type_="task", predicates=[after], sort=Sort("uri", "column"), limit=10)
+        rows, total = store.query_page(type_="task", predicates=[after], sort=Sort("uri", "column"), limit=10, visibility=FULL)
         assert total == 2
         assert sorted(node.id for node, _ in rows) == ["1", "5"]
         on = Predicate("due", "=", "time", (_at(1), _at(2)))
-        assert store.match_uris(type_="task", predicates=[on]) == {"kay://entity/task/2"}
+        assert store.match_uris(type_="task", predicates=[on], visibility=FULL) == {"kay://entity/task/2"}
 
 
 def test_when_columns_read_back_as_datetimes() -> None:

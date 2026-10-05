@@ -17,8 +17,8 @@ from typing import cast
 from sqlite_sidecar import transaction
 
 #: Bump on any change to the tables below: an open at another version empties the file.
-#: 20 is the first SQLite schema (19 was DuckDB's last).
-SCHEMA_VERSION = 20
+#: 20 is the first SQLite schema (19 was DuckDB's last); 21 adds the sensitivity levels.
+SCHEMA_VERSION = 21
 
 # The ``node`` columns that MIRROR a frontmatter key — declared once, because three
 # things need the same answer and used to spell it out separately: this DDL, what
@@ -103,8 +103,14 @@ CREATE TABLE IF NOT EXISTS node (
     when_source       TEXT,
     -- What a create of this entity would fingerprint as (mcp-wire-v2 D15): a retried
     -- create within its window returns this node instead of making a twin.
-    create_fp         TEXT
+    create_fp         TEXT,
+    -- Sensitivity as a rank, 0 normal < 1 private < 2 restricted (entity-sensitivity D3).
+    -- ``own`` is the entity's mark, else its kind's default, written at upsert;
+    -- ``eff`` adds what containment passes down, derived after every index pass.
+    sensitivity_own   INTEGER NOT NULL DEFAULT 0,
+    sensitivity_eff   INTEGER NOT NULL DEFAULT 0
 );
+CREATE INDEX IF NOT EXISTS node_by_eff ON node(sensitivity_eff);
 CREATE INDEX IF NOT EXISTS node_by_type ON node(type);
 CREATE INDEX IF NOT EXISTS node_by_path ON node(path);
 CREATE INDEX IF NOT EXISTS node_by_derived_from ON node(derived_from);

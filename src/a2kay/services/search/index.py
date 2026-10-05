@@ -34,7 +34,7 @@ import json
 import re
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from importlib import resources
 from pathlib import Path
@@ -45,6 +45,7 @@ import sqlite_vec
 from anyembed import EmbeddingCache
 
 from a2kay.core.coerce import opt_str, str_seq
+from a2kay.core.sensitivity import rank
 from a2kay.core.typed_errors import SearchAssetMissingError
 from a2kay.services.asks import ASK_KIND
 from a2kay.services.files.walk import entity_of, iter_indexable, read_document
@@ -56,15 +57,19 @@ from a2kay.services.search.match import FTS_CONFIG, FTS_TOKENIZE, Tokens, bounda
 
 if TYPE_CHECKING:
     import sqlite3
-    from collections.abc import Collection, Sequence
+    from collections.abc import Callable, Collection, Mapping, Sequence
     from contextlib import AbstractContextManager
 
     from a2kay.core.schema import EntityType
+    from a2kay.core.sensitivity import Visibility
+
+    #: The graph's effective rank of each uri it holds (``GraphStore.levels``).
+    LevelSource = Callable[[Sequence[str]], dict[str, int]]
 
 
 #: Bump when the chunk table's shape or what goes into a chunk changes: the next open
 #: then sees a stale marker and rebuilds.
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 #: What a built index was built with. The `(MODEL_NAME, EMBED_DIM)` pair is the
 #: boundary `embed.py` names, and the tokenizer decides what a keyword matches; an index
@@ -107,12 +112,14 @@ class _Row:
     heading: str | None = None
     #: The section ``read(ref, section)`` opens on it.
     section: str | None = None
+    #: The owning entity's effective sensitivity rank (entity-sensitivity D4).
+    sens: int = 0
 
     def values(self) -> tuple[object, ...]:
-        return (self.node_uri, self.type_, self.file, self.line, self.body, self.title, self.parent, self.heading, self.section)
+        return (self.node_uri, self.type_, self.file, self.line, self.body, self.title, self.parent, self.heading, self.section, self.sens)
 
 
-_INSERT = "INSERT INTO search_chunks(node_uri, type, file, line, body, title, parent, heading, section) VALUES (?,?,?,?,?,?,?,?,?)"
+_INSERT = "INSERT INTO search_chunks(node_uri, type, file, line, body, title, parent, heading, section, sens) VALUES (?,?,?,?,?,?,?,?,?,?)"
 
 #: A chunk's own row and the row carrying its parent's title (that entity's first titled chunk).
 _WITH_PARENT = (
@@ -141,7 +148,10 @@ _SCHEMA = (
     # `emb` sits before `body`: a scan that reads only the vector (or asks whether it is
     # NULL) stops at the record header instead of walking a long body's overflow pages.
     "CREATE TABLE search_chunks(cid INTEGER PRIMARY KEY, node_uri TEXT, type TEXT, file TEXT NOT NULL, "
-    "line INTEGER NOT NULL, emb BLOB, body TEXT NOT NULL, title TEXT, parent TEXT, heading TEXT, section TEXT)",
+    "line INTEGER NOT NULL, emb BLOB, body TEXT NOT NULL, title TEXT, parent TEXT, heading TEXT, section TEXT, "
+    # The owning entity's effective sensitivity rank: every read filters on it in SQL,
+    # before ranking (entity-sensitivity D4, D7).
+    "sens INTEGER NOT NULL DEFAULT 0)",
     "CREATE INDEX search_chunks_file ON search_chunks(file)",
     "CREATE INDEX search_chunks_key ON search_chunks(coalesce(node_uri, file))",
     "CREATE INDEX search_chunks_node ON search_chunks(node_uri)",
@@ -256,6 +266,9 @@ class SearchStore:
         #: The index tokenizer, porter included, run over a query's terms: the stem each is
         #: filed under, which `fts5vocab` counts (D6). Made on the first long query.
         self._stemmer: Tokens | None = None
+        #: Where a chunk's sensitivity comes from: the graph, set at composition. Without
+        #: one (a test's bare index) only the file's own mark and its kind's default count.
+        self.levels: LevelSource | None = None
 
     @classmethod
     def open(cls, path: Path | str, *, cache: Path | None = None) -> SearchStore:
@@ -457,7 +470,14 @@ class SearchStore:
             for c in chunk_markdown(entity.body)
         ]
         rows.extend(_frontmatter_chunk_rows(node_uri, entity.type, entity.fields, schemas.get(entity.type), rel, parent))
-        return rows
+        schema = schemas.get(entity.type)
+        # The file's own mark and its kind's default, raised by what the graph derived for
+        # the entity and its container: a new child of a restricted project is restricted
+        # from its first row, whichever index ran first.
+        floor = max(rank(opt_str(entity.fields.get("sensitivity"))), rank(schema.sensitivity) if schema is not None else 0)
+        known: dict[str, int] = self.levels([node_uri, *([parent] if parent else [])]) if self.levels is not None else {}
+        level = max([floor, *known.values()])
+        return [replace(r, sens=level) for r in rows]
 
     def update_file(self, vault: Path, rel: str, schemas: dict[str, EntityType]) -> None:
         """Replace just ``rel``'s chunks (delete + insert, ``emb = NULL``) in one transaction.
@@ -473,6 +493,18 @@ class SearchStore:
         with self._write() as con:
             con.execute("DELETE FROM search_chunks WHERE file = ?", [rel])
             con.executemany(_INSERT, [r.values() for r in rows])
+
+    def restamp(self, levels: Mapping[str, int]) -> None:
+        """Set the sensitivity of every chunk of each uri in ``levels`` (entity-sensitivity D4).
+
+        The graph's derive pass hands over the levels that moved — a re-marked container
+        moves every chunk under it, and no file of theirs is rewritten. A chunk keyed to an
+        inline item takes its item's level, which is its owner's.
+        """
+        if not levels or not self.is_built():
+            return
+        with self._write() as con:
+            con.executemany("UPDATE search_chunks SET sens = ? WHERE node_uri = ?", [(level, uri) for uri, level in levels.items()])
 
     def remove_file(self, rel: str) -> None:
         """Drop ``rel``'s chunks from the index (delete/move-away)."""
@@ -504,7 +536,7 @@ class SearchStore:
         keep = set(sorted(present, key=lambda t: docs[stems[t]])[:LEX_TERMS])
         return [t for t in terms if t in keep]
 
-    def lex(self, query: str, n: int, *, kinds: Collection[str] | None = None) -> list[tuple[int, float]]:
+    def lex(self, query: str, n: int, *, visibility: Visibility, kinds: Collection[str] | None = None) -> list[tuple[int, float]]:
         """Top-``n`` any-word BM25 hits, optionally restricted to chunks of the named kinds.
 
         ``kinds`` exists for a caller that is looking for one kind of row and would
@@ -515,14 +547,16 @@ class SearchStore:
         terms = self.lex_terms(query)
         if not terms or not self._table_exists():
             return []
-        where, kind_params = _kind_filter(kinds)
+        where, kind_params = _filter(kinds, visibility)
         rows = self._rows(
             f"SELECT c.cid, -bm25(search_fts) AS score {_FROM_MATCH}{where} ORDER BY score DESC LIMIT ?",
             [_match_any(terms), *kind_params, n],
         )
         return [(r[0], r[1]) for r in rows]
 
-    def matches(self, words: Sequence[str], exact: Sequence[str], *, kinds: Collection[str] | None = None) -> list[GroupMatch]:
+    def matches(
+        self, words: Sequence[str], exact: Sequence[str], *, visibility: Visibility, kinds: Collection[str] | None = None
+    ) -> list[GroupMatch]:
         """Every entity in which every word and every exact term occurs (grep -l -w).
 
         A word is a conjunctive, stemmed BM25 match. An exact term (an id, a date, a
@@ -537,15 +571,15 @@ class SearchStore:
         for term in words:
             terms = fts_terms(term, stop)
             if terms:  # a stopword alone constrains nothing
-                per_constraint.append(self._bm25_groups(_match_all(terms), kinds=kinds, pattern=None))
+                per_constraint.append(self._bm25_groups(_match_all(terms), kinds=kinds, visibility=visibility, pattern=None))
         for term in exact:
             # Stopwords stay in a phrase: the index holds them, so `plan of record` is
             # matched as written, and the regex then only checks the boundaries.
             terms = fts_terms(term, ())
             if terms:
-                per_constraint.append(self._bm25_groups(_phrase(terms), kinds=kinds, pattern=boundary_pattern(term)))
+                per_constraint.append(self._bm25_groups(_phrase(terms), kinds=kinds, visibility=visibility, pattern=boundary_pattern(term)))
             else:
-                per_constraint.append(self._scan_groups(term, kinds=kinds))
+                per_constraint.append(self._scan_groups(term, kinds=kinds, visibility=visibility))
         if not per_constraint:
             return []
         keys = set(per_constraint[0]).intersection(*per_constraint[1:])
@@ -561,12 +595,12 @@ class SearchStore:
         out.sort(key=lambda m: (-m.score, m.key))
         return out
 
-    def lex_groups(self, query: str, n: int, *, kinds: Collection[str] | None = None) -> list[GroupMatch]:
+    def lex_groups(self, query: str, n: int, *, visibility: Visibility, kinds: Collection[str] | None = None) -> list[GroupMatch]:
         """Top-``n`` entities by any-word BM25 ("more like this"), best chunk each."""
         terms = self.lex_terms(query)
         if not terms or not self._table_exists():
             return []
-        where, kind_params = _kind_filter(kinds)
+        where, kind_params = _filter(kinds, visibility)
         # SQLite's documented bare-column rule: with one max(), `cid` comes from the row
         # that holds it — DuckDB's arg_max(cid, score). MATERIALIZED keeps bm25() in
         # the MATCH query; flattened into the GROUP BY it has no FTS context.
@@ -587,20 +621,22 @@ class SearchStore:
         )
         return {r[0]: r[1] for r in rows}
 
-    def cosine_by_key(self, qemb: list[float], keys: Collection[str]) -> dict[str, float]:
+    def cosine_by_key(self, qemb: list[float], keys: Collection[str], *, visibility: Visibility) -> dict[str, float]:
         """Each key's best chunk cosine to ``qemb`` — ranks a text tier semantically."""
         if not keys:
             return {}
         rows = self._rows(
             f"SELECT {_GROUP} AS key, max(1.0 - vec_distance_cosine(c.emb, ?)) FROM search_chunks c "  # noqa: S608 — constants only; values bind
-            f"WHERE {_GROUP} IN (SELECT value FROM json_each(?)) AND c.emb IS NOT NULL GROUP BY key",
-            [_vec(qemb), _json_list(keys)],
+            f"WHERE {_GROUP} IN (SELECT value FROM json_each(?)) AND c.emb IS NOT NULL AND c.sens <= ? GROUP BY key",
+            [_vec(qemb), _json_list(keys), visibility.ceiling],
         )
         return {r[0]: r[1] for r in rows}
 
-    def _bm25_groups(self, match: str, *, kinds: Collection[str] | None, pattern: str | None) -> dict[str, dict[int, float]]:
+    def _bm25_groups(
+        self, match: str, *, kinds: Collection[str] | None, visibility: Visibility, pattern: str | None
+    ) -> dict[str, dict[int, float]]:
         """Chunks matching the FTS5 query ``match`` (and ``pattern``), by group key."""
-        where, kind_params = _kind_filter(kinds)
+        where, kind_params = _filter(kinds, visibility)
         body = ", c.body" if pattern is not None else ""
         rows = self._rows(
             f"SELECT c.cid, {_GROUP} AS key, -bm25(search_fts){body} {_FROM_MATCH}{where}",
@@ -614,9 +650,9 @@ class SearchStore:
             out.setdefault(row[1], {})[row[0]] = float(row[2])
         return out
 
-    def _scan_groups(self, term: str, *, kinds: Collection[str] | None) -> dict[str, dict[int, float]]:
+    def _scan_groups(self, term: str, *, kinds: Collection[str] | None, visibility: Visibility) -> dict[str, dict[int, float]]:
         """An exact term with no index terms at all: a filtered full scan."""
-        where, kind_params = _kind_filter(kinds)
+        where, kind_params = _filter(kinds, visibility)
         rows = self._rows(
             f"SELECT c.cid, {_GROUP} AS key, c.body FROM search_chunks c WHERE instr(lower(c.body), ?) > 0{where}",  # noqa: S608 — constants and `?` placeholders only
             [term.split(maxsplit=1)[0].lower(), *kind_params],
@@ -640,10 +676,10 @@ class SearchStore:
         rows = self._rows("SELECT body FROM search_chunks WHERE node_uri = ? ORDER BY cid", [node_uri])
         return "\n".join(str(r[0]) for r in rows if r[0])
 
-    def vec(self, qemb: list[float], n: int, *, kinds: Collection[str] | None = None) -> list[tuple[int, float]]:
+    def vec(self, qemb: list[float], n: int, *, visibility: Visibility, kinds: Collection[str] | None = None) -> list[tuple[int, float]]:
         """Top-``n`` chunks by cosine similarity. A chunk not embedded yet is not ranked
         here; the lexical leg still reaches it."""
-        where, kind_params = _kind_filter(kinds)
+        where, kind_params = _filter(kinds, visibility)
         rows = self._rows(
             f"SELECT c.cid, 1.0 - vec_distance_cosine(c.emb, ?) AS s FROM search_chunks c "  # noqa: S608 — `where` is `?` placeholders; values bind
             f"WHERE c.emb IS NOT NULL{where} ORDER BY s DESC LIMIT ?",
@@ -657,7 +693,7 @@ class SearchStore:
             return None
         return {"node_uri": row[0], "type_": row[1], "file": row[2], "line": row[3], "body": row[4], "section": row[5]}
 
-    def best_by_key(self, qemb: list[float] | None, keys: Collection[str]) -> dict[str, int]:
+    def best_by_key(self, qemb: list[float] | None, keys: Collection[str], *, visibility: Visibility) -> dict[str, int]:
         """Each key's chunk nearest ``qemb``; without a vector (or an embedded chunk), its first chunk."""
         if not keys:
             return {}
@@ -665,8 +701,8 @@ class SearchStore:
         if qemb is not None:
             rows = self._rows(
                 f"SELECT {_GROUP} AS key, c.cid, 1.0 - vec_distance_cosine(c.emb, ?) FROM search_chunks c "  # noqa: S608 — constants only
-                f"WHERE {_GROUP} IN (SELECT value FROM json_each(?)) AND c.emb IS NOT NULL",
-                [_vec(qemb), _json_list(keys)],
+                f"WHERE {_GROUP} IN (SELECT value FROM json_each(?)) AND c.emb IS NOT NULL AND c.sens <= ?",
+                [_vec(qemb), _json_list(keys), visibility.ceiling],
             )
             for key, cid, sim in rows:
                 if key not in best or float(sim) > best[key][0]:
@@ -675,8 +711,9 @@ class SearchStore:
         rest = [k for k in keys if k not in out]
         if rest:
             rows = self._rows(
-                f"SELECT {_GROUP} AS key, min(c.cid) FROM search_chunks c WHERE {_GROUP} IN (SELECT value FROM json_each(?)) GROUP BY key",  # noqa: S608 — constants only
-                [_json_list(rest)],
+                f"SELECT {_GROUP} AS key, min(c.cid) FROM search_chunks c WHERE {_GROUP} IN (SELECT value FROM json_each(?)) "  # noqa: S608 — constants only
+                "AND c.sens <= ? GROUP BY key",
+                [_json_list(rest), visibility.ceiling],
             )
             out.update({r[0]: int(r[1]) for r in rows})
         return out
@@ -699,11 +736,15 @@ def _json_list(values: Collection[Any]) -> str:
 _UNSEARCHED_KINDS = frozenset({ASK_KIND})
 
 
-def _kind_filter(kinds: Collection[str] | None) -> tuple[str, list[str]]:
-    """An ``AND c.type IN (...)`` clause and its binds; empty when every kind is wanted."""
-    if not kinds:
-        return "", []
-    return f" AND c.type IN ({', '.join('?' * len(kinds))})", list(kinds)
+def _filter(kinds: Collection[str] | None, visibility: Visibility) -> tuple[str, list[object]]:
+    """``AND c.sens <= ?`` — every read is cut to what the caller may see before it is
+    ranked (entity-sensitivity D7) — then ``AND c.type IN (...)`` when kinds are named."""
+    where = " AND c.sens <= ?"
+    params: list[object] = [visibility.ceiling]
+    if kinds:
+        where += f" AND c.type IN ({', '.join('?' * len(kinds))})"
+        params.extend(kinds)
+    return where, params
 
 
 def _frontmatter_chunk_rows(

@@ -255,6 +255,53 @@ class VaultLockedError(A2KayError):
     code = "vault_locked"
 
 
+class PrivateWithheldError(A2KayError):
+    """A call named a private entity without opting in (entity-sensitivity D8).
+    ``details``: ``ref``. Never retryable as it stands: the caller opts in only if the
+    user asked."""
+
+    kind: ClassVar[ErrorKind] = "policy"
+    code = "private_withheld"
+    hint = "private: retry with sensitive={level: private, reason} only if the user asked about it"
+
+
+class RestrictedError(A2KayError):
+    """A call named a restricted entity without the owner's approval (entity-sensitivity D8).
+    ``details``: ``ref``."""
+
+    kind: ClassVar[ErrorKind] = "policy"
+    code = "restricted"
+    hint = "restricted: only if the user asked, retry with sensitive={level: restricted, reason}; the user is asked to approve"
+
+
+class ConsentDeclinedError(A2KayError):
+    """The owner declined (or dismissed) the approval a restricted read asked for.
+    ``details``: none."""
+
+    kind: ClassVar[ErrorKind] = "policy"
+    code = "consent_declined"
+    hint = "the user said no; do not ask again for this"
+
+
+class ConsentUnavailableError(A2KayError):
+    """A restricted read needs the owner's approval and this client cannot ask for it
+    (no MCP elicitation). ``details``: none."""
+
+    kind: ClassVar[ErrorKind] = "policy"
+    code = "consent_unavailable"
+    hint = "this client cannot ask the user to approve; the owner can read it with the a2kay CLI"
+
+
+class SensitivityLowerError(A2KayError):
+    """An agent's write would lower an entity's sensitivity: unmark it, mark it lower, or
+    move it out of a more sensitive container (entity-sensitivity D11). ``details``:
+    ``ref``, ``from``, ``to``."""
+
+    kind: ClassVar[ErrorKind] = "policy"
+    code = "sensitivity_lower"
+    hint = "only the owner lowers a sensitivity mark, from the a2kay CLI"
+
+
 class InvalidArgumentError(A2KayError, ValueError):
     """A parameter's value is outside its valid set or malformed. ``details``:
     ``argument``, ``allowed`` (when there is a set), ``value`` (when it helps).

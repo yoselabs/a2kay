@@ -22,8 +22,10 @@ from typing import TYPE_CHECKING, Any
 
 from llm_wobble import is_double_escaped
 
+from a2kay.core.call_context import base_visibility, current_call
 from a2kay.core.entity import server_owned_frontmatter
 from a2kay.core.schema import effective_fields, valid_parents
+from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import CardinalityError, ChildTypeNotPermittedError, DoubleEscapedBodyError, VersionConflictError
 from a2kay.core.uri import ref as entity_ref
 from a2kay.services.entity_view import current_view
@@ -36,6 +38,7 @@ if TYPE_CHECKING:
 
     from a2kay.core.entity import Entity
     from a2kay.core.schema import ChildCardinality, EntityType
+    from a2kay.core.sensitivity import Visibility
     from a2kay.services.graph_store import GraphReads
     from a2kay.services.ontology_store import OntologyStore
 
@@ -54,15 +57,17 @@ def reject_double_escaped(body: str | None) -> None:
 
 def frontmatter_out(entity: Entity, graph: GraphReads, schema: EntityType | None = None) -> dict[str, Any]:
     """The profile kernel's fields as the operator's ``admin profile`` shows them: the
-    effective fields with links as ``{ref, title}``, then the server-owned keys."""
+    effective fields with links as ``{ref, title}``, then the server-owned keys. The
+    operator's view: nothing withheld."""
     fields, _defaulted = effective_fields(entity.fields, schema)
-    return {**read_view(graph, str(entity.ref), schema, fields), **server_owned_frontmatter(entity)}
+    return {**read_view(graph, str(entity.ref), schema, fields, visibility=FULL), **server_owned_frontmatter(entity)}
 
 
-def conflict_current(entity: Entity, schema: EntityType | None, graph: GraphReads) -> dict[str, Any]:
+def conflict_current(entity: Entity, schema: EntityType | None, graph: GraphReads, visibility: Visibility) -> dict[str, Any]:
     """The current entity as a ``version_conflict`` carries it — the read's shape, JSON-safe,
-    so the caller can redo its edit from the refusal without another read."""
-    return current_view(entity, schema, graph)
+    so the caller can redo its edit from the refusal without another read. Only what the
+    caller may see (entity-sensitivity): an error payload is a response too."""
+    return current_view(entity, schema, graph, visibility=visibility)
 
 
 class EntityHelpers:
@@ -77,7 +82,8 @@ class EntityHelpers:
             yield
         except VersionConflictError as exc:
             if exc.current is not None:
-                exc.details["current"] = conflict_current(exc.current, self._ontology.schemas.get(exc.current.type), self._graph)
+                schema = self._ontology.schemas.get(exc.current.type)
+                exc.details["current"] = conflict_current(exc.current, schema, self._graph, base_visibility(current_call()))
             raise
 
     # Set by EntityRouter.__init__ (declared here for the mixin's type checks).

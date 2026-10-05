@@ -114,11 +114,11 @@ def test_a_change_event_carries_the_calls_trace_and_principal(tmp_path: Path) ->
     assert events[0].principal == "cli"
 
 
-def test_audit_rows_are_schema_version_2_with_session_id(tmp_path: Path) -> None:
+def test_audit_rows_are_schema_version_3_with_session_id(tmp_path: Path) -> None:
     em, store = _emitter(tmp_path)
     _Verbs(em).read()
     row = store.query()[0]
-    assert row.schema_version == 2
+    assert row.schema_version == 3
     assert row.session_id is None
 
 

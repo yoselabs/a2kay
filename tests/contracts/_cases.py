@@ -29,8 +29,10 @@ _QUESTIONS = Path(__file__).parent.parent / "coldvault" / "questions.yml"
 #: `defaults-visible`: a read shows a kind default the file leaves out, marked (04 §4.4).
 #: `aliases`: an addressing argument takes a name one entity answers to (mcp-wire-v2 D4).
 #: `recency`: intro shows the latest entities by domain time, not by a stamp (D7).
+#: `sensitivity`: private and restricted entities are left out of every answer unless the
+#: call opts in, and restricted asks the owner (entity-sensitivity).
 CAPABILITIES: frozenset[str] = frozenset(
-    {"participant-edges", "exact-search", "entity-hits", "read-budget", "defaults-visible", "aliases", "recency"}
+    {"participant-edges", "exact-search", "entity-hits", "read-budget", "defaults-visible", "aliases", "recency", "sensitivity"}
 )
 
 

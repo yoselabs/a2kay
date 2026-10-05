@@ -17,6 +17,9 @@ fields:
   - name: relationship
     type: object
     required: false
+    # Relationship notes are "never unprompted" (entity-sensitivity): the person stays
+    # findable, this field is withheld from a read unless the call opts in to private.
+    sensitivity: private
     fields:
       - name: status
         type: string

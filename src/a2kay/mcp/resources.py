@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any, cast
 from fastmcp.resources import ResourceContent
 
 from a2kay.core import sections
+from a2kay.core.call_context import base_visibility, current_call
 from a2kay.core.uri import ref as entity_ref
 from a2kay.services.audit_middleware import audited
 from a2kay.services.entity_view import entity_view
@@ -32,6 +33,7 @@ if TYPE_CHECKING:
 
     from fastmcp import FastMCP
 
+    from a2kay.core.sensitivity import Visibility
     from a2kay.services.audit_middleware import AuditEmitter
     from a2kay.services.entity_store import EntityStore
     from a2kay.services.graph_store import GraphReads
@@ -48,10 +50,11 @@ _ENTITY_INDEX = "kay://entity"
 _INTRO = "kay://intro"
 
 
-def _render_index(ontology: OntologyStore, graph: GraphReads) -> str:
-    """A compact markdown table of kinds → entity counts (never per-entity URIs)."""
+def _render_index(ontology: OntologyStore, graph: GraphReads, visibility: Visibility) -> str:
+    """A compact markdown table of kinds → entity counts (never per-entity URIs), over what
+    ``visibility`` admits."""
     counts: dict[str, int] = dict.fromkeys(ontology.schemas, 0)
-    for node in graph.all_nodes():
+    for node in graph.all_nodes(visibility=visibility):
         counts[node.type] = counts.get(node.type, 0) + 1
     lines = [
         "# a2kay entities",
@@ -65,14 +68,14 @@ def _render_index(ontology: OntologyStore, graph: GraphReads) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _render_browse(type_: str, ontology: OntologyStore, graph: GraphReads) -> str:
+def _render_browse(type_: str, ontology: OntologyStore, graph: GraphReads, visibility: Visibility) -> str:
     """A markdown listing of one kind's entities (``ref | title``) from the graph.
 
     Unknown kind → ``UnknownTypeError`` (with the registered set); a registered kind with
     no entities returns the header only.
     """
     require_type(ontology.schemas, type_)
-    rows = sorted((n for n in graph.all_nodes() if n.type == type_ and n.derived_from is None), key=lambda n: n.id)
+    rows = sorted((n for n in graph.all_nodes(visibility=visibility) if n.type == type_ and n.derived_from is None), key=lambda n: n.id)
     lines = [f"# {type_} entities", "", "Call `read(ref)` to open one.", "", "| ref | title |", "| --- | --- |"]
     lines.extend(f"| {n.type}/{n.id} | {n.title or ''} |" for n in rows)
     return "\n".join(lines) + "\n"
@@ -95,7 +98,7 @@ def _shown(value: Any) -> str:
     if not isinstance(value, dict):
         return str(value)
     mapping = cast("dict[str, object]", value)
-    if set(mapping) <= {"ref", "title"} and "ref" in mapping:
+    if set(mapping) <= {"ref", "title", "sensitivity"} and "ref" in mapping:
         ref, title = mapping.get("ref"), mapping.get("title")
         if ref is None:
             return str(title or "")
@@ -160,18 +163,20 @@ def register_entity_resources(
     @audited("resource.entity.read", emitter=audit)
     async def _entity_resource(type_: str, id_: str) -> list[ResourceContent]:
         entity = store.get(entity_ref(type_, id_))
-        view = entity_view(entity, ontology.schemas.get(entity.type), graph, section=sections.ALL)
+        # A resource takes no opt-in: what an agent sees without one (entity-sensitivity).
+        visibility = base_visibility(current_call())
+        view = entity_view(entity, ontology.schemas.get(entity.type), graph, section=sections.ALL, visibility=visibility)
         return _markdown(render_entity(view))
 
     @mcp.resource(uri=_ENTITY_BROWSE, name="entity-browse", mime_type="text/markdown")
     @audited("resource.entity.browse", emitter=audit)
     async def _entity_browse(type_: str) -> list[ResourceContent]:
-        return _markdown(_render_browse(type_, ontology, graph))
+        return _markdown(_render_browse(type_, ontology, graph, base_visibility(current_call())))
 
     @mcp.resource(uri=_ENTITY_INDEX, name="entity-index", mime_type="text/markdown")
     @audited("resource.entity.index", emitter=audit)
     async def _entity_index() -> list[ResourceContent]:
-        return _markdown(_render_index(ontology, graph))
+        return _markdown(_render_index(ontology, graph, base_visibility(current_call())))
 
     @mcp.resource(uri=_INTRO, name="intro", mime_type="text/markdown")
     @audited("resource.intro", emitter=audit)

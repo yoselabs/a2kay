@@ -32,6 +32,7 @@ from a2kay.services.search.match import boundary_pattern, parse, word_start
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
 
+    from a2kay.core.sensitivity import Visibility
     from a2kay.services.search.index import GroupMatch, SearchStore
     from a2kay.wire.models import SearchMode
 
@@ -117,6 +118,7 @@ def search(
     named: Sequence[Hit] = (),
     related: RelatedPolicy = "fallback",
     query_vector: list[float] | None = None,
+    visibility: Visibility,
 ) -> Results:
     """Name hits, then text hits, then (per ``related``) the related tail; ``limit`` entities.
 
@@ -125,18 +127,18 @@ def search(
     here.
     """
     if mode == "lex":
-        return Results(hits=_similar(store, query, limit, kinds=kinds), total=None)
+        return Results(hits=_similar(store, query, limit, kinds=kinds, visibility=visibility), total=None)
 
     parsed = parse(query)
     named = list(named)
     taken = {h.node_uri for h in named}
     patterns = [boundary_pattern(t) for t in parsed.exact] + [_word_pattern(w) for w in parsed.words]
 
-    text = [m for m in store.matches(parsed.words, parsed.exact, kinds=kinds) if m.key not in taken]
+    text = [m for m in store.matches(parsed.words, parsed.exact, kinds=kinds, visibility=visibility) if m.key not in taken]
     qemb = query_vector
     if qemb is None and wants_vector(store, query, mode):
         qemb = embed.embed_query(query)
-    text = fuse_text(store, text, qemb)
+    text = fuse_text(store, text, qemb, visibility=visibility)
 
     hits = list(named[:limit])
     for m in text[: max(0, limit - len(hits))]:
@@ -148,7 +150,9 @@ def search(
     wants_related = related == "after" or (not named and not text)
     if room > 0 and wants_related and not parsed.is_identifier and not parsed.is_empty:
         seen = taken | {m.key for m in text}
-        hits.extend(_related(store, query, qemb, kinds=kinds, exclude=seen, n=min(room, _RELATED_CAP), patterns=patterns))
+        hits.extend(
+            _related(store, query, qemb, kinds=kinds, exclude=seen, n=min(room, _RELATED_CAP), patterns=patterns, visibility=visibility)
+        )
     return Results(hits=hits, total=len(named) + len(text))
 
 
@@ -170,30 +174,33 @@ class Tiers:
     lookup: bool = False
 
 
-def tiers(store: SearchStore, query: str) -> Tiers:
-    """Every entity (or non-entity file) in which every word and exact term of ``query`` occurs."""
+def tiers(store: SearchStore, query: str, *, visibility: Visibility) -> Tiers:
+    """Every entity (or non-entity file) ``visibility`` admits in which every word and exact
+    term of ``query`` occurs."""
     parsed = parse(query)
     patterns = [boundary_pattern(t) for t in parsed.exact] + [_word_pattern(w) for w in parsed.words]
     return Tiers(
-        text=store.matches(parsed.words, parsed.exact),
+        text=store.matches(parsed.words, parsed.exact, visibility=visibility),
         patterns=patterns,
         exact_only=parsed.is_identifier or parsed.is_empty,
         lookup=len(parsed.words) == 1 and not parsed.exact,
     )
 
 
-def fuse_text(store: SearchStore, text: list[GroupMatch], qemb: list[float] | None) -> list[GroupMatch]:
+def fuse_text(store: SearchStore, text: list[GroupMatch], qemb: list[float] | None, *, visibility: Visibility) -> list[GroupMatch]:
     """The text tier in RRF order of its keyword and dense ranks; keyword order without a vector."""
     if qemb is None or len(text) < 2:
         return text
-    return _fuse_text(store, text, qemb)
+    return _fuse_text(store, text, qemb, visibility)
 
 
-def related_keys(store: SearchStore, query: str, qemb: list[float] | None, *, exclude: set[str], n: int) -> list[tuple[str, int]]:
+def related_keys(
+    store: SearchStore, query: str, qemb: list[float] | None, *, exclude: set[str], n: int, visibility: Visibility
+) -> list[tuple[str, int]]:
     """Up to ``n`` ``(key, best chunk)`` only similar to ``query``, best first."""
-    legs = [store.lex(query, _RELATED_POOL)]
+    legs = [store.lex(query, _RELATED_POOL, visibility=visibility)]
     if qemb is not None:
-        legs.append(store.vec(qemb, _RELATED_POOL))
+        legs.append(store.vec(qemb, _RELATED_POOL, visibility=visibility))
     fused = _rrf(*legs)
     keys = store.keys_of([cid for cid, _ in fused])
     best: dict[str, int] = {}
@@ -236,9 +243,9 @@ def wants_vector(store: SearchStore, query: str, mode: SearchMode) -> bool:
     return not (parsed.is_identifier or parsed.is_empty) and store.has_embeddings()
 
 
-def _fuse_text(store: SearchStore, text: list[GroupMatch], qemb: list[float]) -> list[GroupMatch]:
+def _fuse_text(store: SearchStore, text: list[GroupMatch], qemb: list[float], visibility: Visibility) -> list[GroupMatch]:
     """The text tier, reordered by RRF of its BM25 rank and its cosine rank."""
-    cos = store.cosine_by_key(qemb, [m.key for m in text])
+    cos = store.cosine_by_key(qemb, [m.key for m in text], visibility=visibility)
     by_cos = sorted(text, key=lambda m: (-cos.get(m.key, 0.0), m.key))
     fused: dict[str, float] = {}
     for ranking in (text, by_cos):
@@ -256,10 +263,11 @@ def _related(
     exclude: set[str | None],
     n: int,
     patterns: Sequence[str],
+    visibility: Visibility,
 ) -> list[Hit]:
-    legs = [store.lex(query, _RELATED_POOL, kinds=kinds)]
+    legs = [store.lex(query, _RELATED_POOL, kinds=kinds, visibility=visibility)]
     if qemb is not None:
-        legs.append(store.vec(qemb, _RELATED_POOL, kinds=kinds))
+        legs.append(store.vec(qemb, _RELATED_POOL, kinds=kinds, visibility=visibility))
     fused = _rrf(*legs)
     keys = store.keys_of([cid for cid, _ in fused])
     best: dict[str, tuple[int, float]] = {}
@@ -275,10 +283,10 @@ def _related(
     return out
 
 
-def _similar(store: SearchStore, query: str, n: int, *, kinds: Collection[str] | None) -> list[Hit]:
+def _similar(store: SearchStore, query: str, n: int, *, kinds: Collection[str] | None, visibility: Visibility) -> list[Hit]:
     """Any-word BM25, one hit per entity; ``score`` is ``1/(61+rank)``, the single-leg RRF it always was."""
     out: list[Hit] = []
-    for rank, m in enumerate(store.lex_groups(query, n, kinds=kinds)):
+    for rank, m in enumerate(store.lex_groups(query, n, kinds=kinds, visibility=visibility)):
         hit = _hit(store, m.best_cid, 1.0 / (_RRF_K + rank + 1), None, None, ())
         if hit is not None:
             out.append(hit)

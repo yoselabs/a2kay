@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.app import build_components
+from a2kay.core.sensitivity import FULL
 from a2kay.core.write_guard import WriteGuard
 from a2kay.services.audit_store import AuditStore
 from a2kay.services.graph_store import GraphStore
@@ -184,7 +185,7 @@ def test_first_start_deletes_every_file_no_store_can_read(tmp_path: Path) -> Non
     assert kept.exists()
     assert c.graph.get_node("kay://entity/project/1") is not None
     asyncio.run(c.retrieval.ensure_search(WriteGuard()))
-    assert [h.node_uri for h in c.retrieval.search("zephyrine").hits] == ["kay://entity/project/1"]
+    assert [h.node_uri for h in c.retrieval.search("zephyrine", visibility=FULL).hits] == ["kay://entity/project/1"]
     c.close()
 
 

@@ -22,6 +22,7 @@ from a2kay.core import vault_paths
 from a2kay.core.coerce import str_seq
 from a2kay.core.link import Link
 from a2kay.core.schema import format_cardinality
+from a2kay.core.sensitivity import FULL, level_of
 from a2kay.core.time_interval import format_interval
 from a2kay.core.typed_errors import EntityUnreadableError, InvalidArgumentError, NotFoundError, UnknownTypeError
 from a2kay.services.addressing import ref_of
@@ -64,6 +65,7 @@ if TYPE_CHECKING:
 
     from a2kay.core.layout import VaultLayout
     from a2kay.core.schema import EntityType, FieldSpec
+    from a2kay.core.sensitivity import Visibility
     from a2kay.services.entity_store import EntityStore
     from a2kay.services.graph_store import GraphReads, Node
     from a2kay.services.ontology_store import OntologyStore
@@ -132,7 +134,7 @@ _FIX_FALLBACK = (
 
 
 def user_section(
-    layout: VaultLayout, schemas: dict[str, EntityType], graph: GraphReads | None = None, *, detail: bool = False
+    layout: VaultLayout, schemas: dict[str, EntityType], graph: GraphReads | None = None, *, detail: bool = False, visibility: Visibility
 ) -> UserSection:
     """Who the owner is, in a fixed order (06-orientation §4.1), and which answer it is.
 
@@ -161,16 +163,17 @@ def user_section(
             aliases=list(str_seq(aliases)) or None,
             text=_truncate(body or "", detail=detail) or None,
         )
-    person = _self_person(graph) if graph is not None else None
+    person = _self_person(graph, visibility) if graph is not None else None
     if person is not None:
         return UserSection(status="fallback", person=person, fix=_FIX_FALLBACK)
     return UserSection(status="missing", fix=_FIX_MISSING)
 
 
-def _self_person(graph: GraphReads) -> RefTitle | None:
-    """The one person tagged ``self``, by ref and title; ``None`` for none or several."""
+def _self_person(graph: GraphReads, visibility: Visibility) -> RefTitle | None:
+    """The one person tagged ``self``, by ref and title; ``None`` for none or several, or
+    when that person is withheld from the caller."""
     found = graph.query_nodes(type_="person", where={"tags": "self"}, limit=2)
-    if len(found) != 1:
+    if len(found) != 1 or not visibility.admits(found[0].sensitivity_eff):
         return None
     return RefTitle(ref=f"{found[0].type}/{found[0].id}", title=found[0].title)
 
@@ -193,11 +196,12 @@ def _lifecycle_field(schema: EntityType | None, class_name: str) -> FieldSpec | 
     return next((f for f in fields if f.classes and class_name in f.classes), None)
 
 
-def map_section(ontology: OntologyStore, graph: GraphReads, *, detail: bool = False) -> MapSection:
+def map_section(ontology: OntologyStore, graph: GraphReads, *, detail: bool = False, visibility: Visibility) -> MapSection:
     """The vault's shape from the graph, on each call: kinds by count, live and recent, and
-    the one call for each everyday question this vault can answer (no LLM, no job, no state)."""
+    the one call for each everyday question this vault can answer (no LLM, no job, no state).
+    Counted and listed over what ``visibility`` admits only."""
     counts: dict[str, int] = {}
-    for n in graph.all_nodes():
+    for n in graph.all_nodes(visibility=visibility):
         if n.derived_from is None and n.type in ontology.schemas:
             counts[n.type] = counts.get(n.type, 0) + 1
     ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
@@ -210,8 +214,8 @@ def map_section(ontology: OntologyStore, graph: GraphReads, *, detail: bool = Fa
         live = None
         if live_field is not None and live_field.classes is not None:
             members = tuple(live_field.classes[LIVE])
-            live = len(graph.match_uris(type_=kind, predicates=[Predicate(live_field.name, "=", "any", members)]))
-        rows, _total = graph.query_page(type_=kind, sort=Sort("when", "when", descending=True), limit=recent_n)
+            live = len(graph.match_uris(type_=kind, predicates=[Predicate(live_field.name, "=", "any", members)], visibility=visibility))
+        rows, _total = graph.query_page(type_=kind, sort=Sort("when", "when", descending=True), limit=recent_n, visibility=visibility)
         recent = [RecentRow(ref=ref_of(n.uri), title=n.title, when=_when(n)) for n, _ in rows]
         kinds.append(MapKind(kind=kind, count=count, live=live, recent=recent))
     return MapSection(kinds=kinds, routes=routes(ontology, [k for k, _ in ranked]))
@@ -319,7 +323,7 @@ _NO_OWNER = "Personal knowledge base. No owner profile yet; `intro` explains how
 PITCH_MAX = 600
 
 
-def connect_pitch(store: EntityStore, graph: GraphReads) -> str:
+def connect_pitch(store: EntityStore, graph: GraphReads, *, visibility: Visibility) -> str:
     """The connect-time instructions: the owner line from the profile kernel, then the pitch.
 
     Deterministic, no LLM: the kernel's title, and its ``role`` and ``employer`` (the
@@ -329,7 +333,7 @@ def connect_pitch(store: EntityStore, graph: GraphReads) -> str:
         kernel = store.get(kay_uri.ref("profile", "me"))
     except (NotFoundError, EntityUnreadableError, UnknownTypeError, InvalidArgumentError):
         return f"{_NO_OWNER} {_PITCH}"[:PITCH_MAX]
-    detail = [d for d in (_text(kernel.fields.get("role")), _employer(kernel.fields.get("employer"), graph)) if d]
+    detail = [d for d in (_text(kernel.fields.get("role")), _employer(kernel.fields.get("employer"), graph, visibility)) if d]
     owner = kernel.title or "its owner"
     line = f"Personal knowledge base of {owner}" + (f" ({', '.join(detail)})" if detail else "") + "."
     return f"{line} {_PITCH}"[:PITCH_MAX]
@@ -339,11 +343,14 @@ def _text(value: object) -> str | None:
     return value.strip() or None if isinstance(value, str) else None
 
 
-def _employer(value: object, graph: GraphReads) -> str | None:
-    """The employer's title: a link's target title, else the text it was written as."""
+def _employer(value: object, graph: GraphReads, visibility: Visibility) -> str | None:
+    """The employer's title: a link's target title, else the text it was written as; nothing
+    for a target the caller may not see."""
     if isinstance(value, Link):
         if value.ref is not None:
             node = graph.get_node(str(value.ref))
+            if node is not None and not visibility.admits(node.sensitivity_eff):
+                return None
             if node is not None and node.title:
                 return node.title
         return value.text.strip() or None
@@ -352,7 +359,8 @@ def _employer(value: object, graph: GraphReads) -> str | None:
 
 def unindexed_files(layout: VaultLayout, graph: GraphReads) -> int:
     """Markdown in the vault that is no entity: content ``find`` cannot reach."""
-    placed = {n.path for n in graph.all_nodes() if n.path}
+    # A count of files, over every placed one: which entity a path is never shows.
+    placed = {n.path for n in graph.all_nodes(visibility=FULL) if n.path}
     vault = layout.vault_root
     return sum(1 for path in iter_indexable(vault) if path.relative_to(vault).as_posix() not in placed)
 
@@ -397,7 +405,7 @@ class Catalogue:
     empty: list[str]
 
 
-def catalogue_section(ontology: OntologyStore, graph: GraphReads, *, detail: bool = False) -> Catalogue:
+def catalogue_section(ontology: OntologyStore, graph: GraphReads, *, detail: bool = False, visibility: Visibility) -> Catalogue:
     """:func:`ontology_section` with each row's entity count, inline items under their owner.
 
     One enumeration for the menu and the counts (06-orientation §4.3), so a kind cannot
@@ -407,7 +415,7 @@ def catalogue_section(ontology: OntologyStore, graph: GraphReads, *, detail: boo
     in ``empty``.
     """
     counts: dict[str, int] = {}
-    for n in graph.all_nodes():
+    for n in graph.all_nodes(visibility=visibility):
         counts[n.type] = counts.get(n.type, 0) + 1
     lines = ontology_section(ontology, detail=detail)
     for line in lines:
@@ -435,15 +443,24 @@ def asks_section(graph: GraphReads, *, max_entities: int = 5, detail: bool = Fal
     return AsksSection(asks=lines, shown=len(lines), total=len(asks))
 
 
-def stats_section(layout: VaultLayout, graph: GraphReads) -> StatsSection:
+def stats_section(layout: VaultLayout, graph: GraphReads, *, visibility: Visibility) -> StatsSection:
     """The graph's size, its broken links, and how much markdown is no entity.
 
-    No per-kind counts: the menu's ``count`` is the one enumeration.
+    No per-kind counts: the menu's ``count`` is the one enumeration. The entities
+    ``visibility`` withholds are left out of the size and counted by level in ``sensitive``:
+    the caller learns that there is more, never what (entity-sensitivity).
     """
+    every = graph.all_nodes(visibility=FULL)
+    withheld: dict[str, int] = {}
+    for n in every:
+        level = level_of(n.sensitivity_eff)
+        if n.derived_from is None and level is not None and not visibility.admits(level):
+            withheld[level] = withheld.get(level, 0) + 1
     return StatsSection(
-        nodes_total=len(graph.all_nodes()),
+        nodes_total=sum(1 for n in every if visibility.admits(n.sensitivity_eff)),
         broken_refs=len(graph.broken_refs()),
         unindexed_files=unindexed_files(layout, graph),
+        sensitive=withheld or None,
     )
 
 
@@ -459,7 +476,13 @@ _SUGGEST_GUIDANCE_NO_KERNEL = (
 
 
 def profile_suggestion(
-    layout: VaultLayout, graph: GraphReads, schemas: dict[str, EntityType], *, max_backlinks: int = 10, max_recent: int = 5
+    layout: VaultLayout,
+    graph: GraphReads,
+    schemas: dict[str, EntityType],
+    *,
+    max_backlinks: int = 10,
+    max_recent: int = 5,
+    visibility: Visibility,
 ) -> ProfileSuggestResult:
     """Assemble the non-mutating profile-kernel-edit proposal packet (ADR 0016).
 
@@ -475,7 +498,8 @@ def profile_suggestion(
 
     # Backlinks to the profile = the entities projecting the user's identity.
     profile_uri = str(kay_uri.ref("profile", "me"))
-    edges = graph.backlinks(profile_uri)
+    levels = graph.levels([e.source_uri for e in graph.backlinks(profile_uri)])
+    edges = [e for e in graph.backlinks(profile_uri) if visibility.admits(levels.get(e.source_uri, 0))]
     identity_backlinks: list[ProfileBacklink] = []
     for edge in edges[:max_backlinks]:
         node = graph.get_node(edge.source_uri)
@@ -483,7 +507,7 @@ def profile_suggestion(
             identity_backlinks.append(ProfileBacklink(type=node.type, id=node.id, title=node.title))
 
     # Recently-touched entities + the activity shape (per-type counts).
-    nodes = graph.all_nodes()
+    nodes = graph.all_nodes(visibility=visibility)
     ranked = sorted(nodes, key=lambda n: _path_mtime(layout.vault_root, n.path), reverse=True)
     recent = [RecentEntity(type=n.type, id=n.id, title=n.title, path=n.path) for n in ranked[:max_recent]]
     counts: dict[str, int] = {}

@@ -34,15 +34,18 @@ from lean_wire import is_empty
 from pydantic import Field
 
 from a2kay.core.attachments import WIRE_BYTES_LIMIT
+from a2kay.core.call_context import CLI_PRINCIPAL, base_visibility, current_call
 from a2kay.core.entity import SERVER_OWNED, Projection, parse_timestamp, projection_of
 from a2kay.core.events import ChangeEventBus, publish_change
 from a2kay.core.fingerprint import create_fingerprint
 from a2kay.core.schema import effective_fields
+from a2kay.core.sensitivity import parse_level, rank, require_visible
 from a2kay.core.typed_errors import (
     IdExistsError,
     InvalidArgumentError,
     LinkTargetKindError,
     ReferencedRequiredError,
+    SensitivityLowerError,
     ServerOwnedKeyError,
     UnknownTypeError,
     ValidationFailedError,
@@ -55,8 +58,9 @@ from a2kay.routers import _base as verb
 from a2kay.routers._entity_helpers import EntityHelpers, reject_double_escaped
 from a2kay.services import addressing
 from a2kay.services.audit_middleware import audited
+from a2kay.services.consent import note_exposed, visibility_for
 from a2kay.services.discovery import kind_structure
-from a2kay.services.entity_view import entity_view
+from a2kay.services.entity_view import entity_level, entity_view
 from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.link_resolution import LinkResolver, unresolved_mentions
@@ -66,6 +70,7 @@ from a2kay.wire.models import (
     CreateResult,
     DeleteResult,
     EntityRead,
+    Sensitive,
     WriteResult,
 )
 
@@ -73,6 +78,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Generator
 
     from a2kay.core.entity import Entity
+    from a2kay.core.sensitivity import Visibility
     from a2kay.core.uri import EntityURI
     from a2kay.core.write_scope import WriteScope
     from a2kay.services.entity_store import EntityStore
@@ -141,15 +147,18 @@ class EntityRouter(EntityHelpers, verb.Router):
 
     @verb.read()
     @audited("entity.read")
-    async def read(self, *, ref: str, section: str | None = None) -> EntityRead:
+    async def read(self, *, ref: str, section: str | None = None, sensitive: Sensitive | None = None) -> EntityRead:
         """Read one entity by `ref` (`type/id` or a name): title, ancestors, fields (links as {ref, title}, defaults
         filled in), body, meta (its version is what `update` takes), and up to 20 links in and out with titles and
         edge names; more with `find(backlinks_of=…, edge=…)`. A long body comes back as its lead and an outline: pass
-        an outline id as `section` ("*" for all).
+        an outline id as `section` ("*" for all). Private and restricted content is withheld; `sensitive` opts in.
         """
-        address = self._address(ref)
+        visibility = await visibility_for(sensitive)
+        address = self._address(ref, visibility)
         entity = self._store.get(address)
-        return entity_view(entity, self._ontology.schemas.get(entity.type), self._graph, section=section)
+        view = entity_view(entity, self._ontology.schemas.get(entity.type), self._graph, section=section, visibility=visibility)
+        note_exposed([(view.ref, view.sensitivity)])
+        return view
 
     # --- writes -----------------------------------------------------------
 
@@ -173,17 +182,18 @@ class EntityRouter(EntityHelpers, verb.Router):
         """
         reject_double_escaped(body)
         attach = _attach_of(attach)
+        visibility = base_visibility(current_call())
         # Normalized once, here at the verb: everything below takes plain values.
         supplied_id = None if is_empty(id_) else canonical_id(id_)
         given = _fields_in(fields or {}, argument="fields")
         if "title" in given:
             msg = "invalid_argument: title is its own argument, not a field"
             raise InvalidArgumentError(msg, details={"argument": "fields", "value": ["title"]})
-        parent_ref = self._parent(parent)
+        parent_ref = self._parent(parent, visibility)
         attach_sha = _sha256_of(attach.local_file) if attach is not None else None
         async with self._store.write(), self._refusal_carries_kind(type_):
             self._check_composition_or_raise(child_type=type_, parent_ref=_ref_text(parent_ref))
-            resolved = self._links.resolve_input(type_, {"title": title, **given})
+            resolved = self._links.resolve_input(type_, {"title": title, **given}, visibility=visibility)
             fingerprint = create_fingerprint(type_, _ref_text(parent_ref), resolved, body, [attach_sha] if attach_sha else [])
             first = self._first_create(type_, fingerprint, supplied_id)
             if first is not None:
@@ -201,7 +211,7 @@ class EntityRouter(EntityHelpers, verb.Router):
                 # is handed must be the one stored now, not before.
                 entity = self._store.get(entity.ref)
             emitted = [f"{c.type}/{c.id}" for c in outcome.companions]
-            mentions = unresolved_mentions(self._graph, str(entity.ref))
+            mentions = unresolved_mentions(self._graph, str(entity.ref), visibility=visibility)
         publish_change(self._events, entity.ref, "created", instance=self._instance)
         return CreateResult(
             ref=f"{entity.type}/{entity.id}",
@@ -233,7 +243,9 @@ class EntityRouter(EntityHelpers, verb.Router):
         """
         reject_double_escaped(body)
         attach = _attach_of(attach)
-        address = self._address(ref)
+        call = current_call()
+        visibility = base_visibility(call)
+        address = self._address(ref, visibility)
         removed = list(dict.fromkeys(unset or ()))
         given = _fields_in(fields or {}, argument="fields")
         _fields_in(dict.fromkeys(removed), argument="unset")
@@ -244,10 +256,12 @@ class EntityRouter(EntityHelpers, verb.Router):
         if title is not None:
             given["title"] = title
         sent = self._without_unchanged_defaults(address, given)
-        new_parent = self._parent(parent) if parent is not None else None
+        new_parent = self._parent(parent, visibility) if parent is not None else None
         async with self._store.write(), self._refusal_carries_kind(address.type):
             current = self._store.get(address)
-            fields_in = self._links.resolve_input(address.type, sent)
+            if call is not None and call.principal != CLI_PRINCIPAL:
+                self._refuse_lowering(current, sent, removed, new_parent)
+            fields_in = self._links.resolve_input(address.type, sent, visibility=visibility)
             # Links already in the file are anchored when they bind uniquely — on a write
             # that changes something, never as a write of their own (D7a).
             anchored = self._links.anchor_stored(address.type, current.fields, sent=fields_in.keys())
@@ -274,7 +288,7 @@ class EntityRouter(EntityHelpers, verb.Router):
                     )
                 changed = True
             entity = self._store.get(address)
-            mentions = unresolved_mentions(self._graph, str(address))
+            mentions = unresolved_mentions(self._graph, str(address), visibility=visibility)
         # An unchanged write is not a change: no event, so a trigger cannot re-fire on
         # an agent's identical resend of its own output.
         if changed:
@@ -297,7 +311,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         from a2kay.core import vault_paths  # noqa: PLC0415 — the overlay suffix only this spoke verb names
 
         reject_double_escaped(body)
-        address = self._address(ref)
+        address = self._address(ref, base_visibility(current_call()))
         async with self._store.write():
             overlay = self._store.write_overlay(address, suffix=vault_paths.DERIVED_SUFFIX, fields=fields or {}, body=body)
         return WriteResult(ref=f"{address.type}/{address.id}", version=overlay.version, changed=True)
@@ -308,7 +322,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         """Delete an entity. Refused while it holds children, unless `force`; the result then names them. History keeps
         it.
         """
-        address = self._address(ref)
+        address = self._address(ref, base_visibility(current_call()))
         uri = str(address)
         async with self._store.write():
             required = [addressing.ref_of(u) for u in self._required_referrers(uri)]
@@ -342,8 +356,12 @@ class EntityRouter(EntityHelpers, verb.Router):
         if format_ not in {"bytes", "link"}:
             msg = f"unknown attachment format: {format_!r}"
             raise InvalidArgumentError(msg, details={"argument": "format", "allowed": ["bytes", "link"], "value": format_})
-        address = self._address(ref)
+        visibility = base_visibility(current_call())
+        address = self._address(ref, visibility)
         wire_ref = f"{address.type}/{address.id}"
+        # An attachment is the entity's content: withheld with it (entity-sensitivity).
+        node = self._graph.get_node(str(address))
+        require_visible(node.sensitivity_eff if node is not None else 0, wire_ref, visibility)
         if format_ == "link":
             located = self._store.describe_attachment(address, name)
             return AttachmentResult(ref=wire_ref, name=located.name, media_type=located.media_type, size=located.size)
@@ -361,14 +379,37 @@ class EntityRouter(EntityHelpers, verb.Router):
         inline = {f.node_kind for s in schemas.values() for f in s.fields if f.node_kind is not None}
         return {*schemas, *inline}
 
-    def _address(self, ref: str) -> EntityURI:
-        return addressing.resolve(self._graph, ref, kinds=self._kinds(), argument="ref")
+    def _address(self, ref: str, visibility: Visibility) -> EntityURI:
+        return addressing.resolve(self._graph, ref, kinds=self._kinds(), argument="ref", visibility=visibility)
 
-    def _parent(self, parent: str | None) -> EntityURI | None:
+    def _parent(self, parent: str | None, visibility: Visibility) -> EntityURI | None:
         """The wire's ``parent`` (a ref or a name) as an address that exists."""
         if is_empty(parent) or parent is None:
             return None
-        return addressing.resolve_existing(self._graph, parent, kinds=self._kinds(), argument="parent")
+        return addressing.resolve_existing(self._graph, parent, kinds=self._kinds(), argument="parent", visibility=visibility)
+
+    def _refuse_lowering(self, current: Entity, sent: Mapping[str, Any], removed: list[str], new_parent: EntityURI | None) -> None:
+        """Refuse an agent's write that would lower ``current``'s sensitivity (design D11).
+
+        Unmarking and marking lower are the owner's, from the CLI; so is a move to a parent
+        that would leave the entity less sensitive than it is, unless its own mark keeps it
+        as high. Raising is always allowed: without this, unmarking would be the way out.
+        """
+        ref = f"{current.type}/{current.id}"
+        own = rank(parse_level(current.fields.get("sensitivity")))
+        if "sensitivity" in removed or "sensitivity" in sent:
+            new_own = 0 if "sensitivity" in removed else rank(parse_level(sent.get("sensitivity")) or "restricted")
+            if new_own < own:
+                raise _lowering(ref, own, new_own)
+        if new_parent is not None and new_parent != current.parent:
+            level = entity_level(current, self._ontology.schemas.get(current.type), self._graph)
+            parent_node = self._graph.get_node(str(new_parent))
+            kind = self._ontology.schemas.get(current.type)
+            kept = max(
+                own, rank(kind.sensitivity) if kind is not None else 0, parent_node.sensitivity_eff if parent_node is not None else 0
+            )
+            if kept < level:
+                raise _lowering(ref, level, kept)
 
     @contextlib.asynccontextmanager
     async def _refusal_carries_kind(self, kind: str) -> AsyncGenerator[None]:
@@ -460,6 +501,12 @@ def _require_version(entity: Entity, version: str, *, force: bool) -> None:
     err = VersionConflictError(msg, details={"expected": version, "actual": actual})
     err.current = entity
     raise err
+
+
+def _lowering(ref: str, was: int, now: int) -> SensitivityLowerError:
+    names = ("normal", "private", "restricted")
+    msg = f"sensitivity_lower: {ref} would go from {names[was]} to {names[now]}"
+    return SensitivityLowerError(msg, details={"ref": ref, "from": names[was], "to": names[now]})
 
 
 def _version(entity: Entity) -> str:

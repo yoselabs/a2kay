@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from a2kay.core.sensitivity import FULL
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.meta import MetaRouter
@@ -38,7 +39,7 @@ def test_suggest_profile_returns_packet_and_mutates_nothing(tmp_path: Path) -> N
     run(entity.create(type_="profile", id_="me", title="Robin", body="I am Robin."))
     kernel = layout.vault_root / "Profile" / "me.md"
     before = kernel.read_text(encoding="utf-8")
-    nodes_before = len(graph.all_nodes())
+    nodes_before = len(graph.all_nodes(visibility=FULL))
 
     out = run(meta.suggest_profile())
 
@@ -47,7 +48,7 @@ def test_suggest_profile_returns_packet_and_mutates_nothing(tmp_path: Path) -> N
     assert 'update(ref="profile/me"' in out.guidance
     # Mutates nothing.
     assert kernel.read_text(encoding="utf-8") == before
-    assert len(graph.all_nodes()) == nodes_before
+    assert len(graph.all_nodes(visibility=FULL)) == nodes_before
 
 
 def test_suggest_profile_degrades_without_a_kernel(tmp_path: Path) -> None:

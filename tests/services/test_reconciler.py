@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from a2kay.core.schema import EntityType
+from a2kay.core.sensitivity import FULL
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.indexes import IndexSet
@@ -109,7 +110,7 @@ def test_deleting_owner_sweeps_its_reified_statement_nodes(tmp_path: Path) -> No
     )
     with GraphStore.open(":memory:") as store:
         index_vault(tmp_path, schemas, store)
-        derived = [n for n in store.all_nodes() if n.type == "statement"]
+        derived = [n for n in store.all_nodes(visibility=FULL) if n.type == "statement"]
         assert len(derived) == 1
         owner_uri = "kay://entity/company/acme"
 
@@ -117,7 +118,7 @@ def test_deleting_owner_sweeps_its_reified_statement_nodes(tmp_path: Path) -> No
         reconcile(tmp_path, schemas, store, _indexes(tmp_path, schemas, store))
 
         assert store.get_node(owner_uri) is None
-        assert [n for n in store.all_nodes() if n.type == "statement"] == []
+        assert [n for n in store.all_nodes(visibility=FULL) if n.type == "statement"] == []
 
 
 def test_a2kay_config_tree_is_skipped(tmp_path: Path) -> None:
@@ -242,4 +243,4 @@ def test_scoped_reconcile_prunes_a_removed_folder(tmp_path: Path) -> None:
         report = reconcile(tmp_path, schemas, store, _indexes(tmp_path, schemas, store), paths=["Notes"])
 
         assert sorted(report.deleted) == ["Notes/a.md", "Notes/b.md"]
-        assert store.all_nodes() == []
+        assert store.all_nodes(visibility=FULL) == []

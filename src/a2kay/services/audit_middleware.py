@@ -31,7 +31,7 @@ import time
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar, cast
 
-from a2kay.core.call_context import Call, current_call, entered, is_read_verb, stamp_trace
+from a2kay.core.call_context import Call, acting_job, current_call, entered, is_read_verb, stamp_trace
 from a2kay.services.audit_store import AuditEntry, AuditStore
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
 
@@ -81,13 +81,15 @@ UI_PRINCIPAL = "ui"
 def resolve_call(leases: LeaseRegistry | None, verb: str | None = None) -> Call:
     """Who is calling, decided once when a verb call starts (the one principal resolver).
 
-    ``job:<name>`` when the request carries a live spoke lease, ``ui`` on an MCP session whose
+    ``job:<name>`` when the request carries a live spoke lease or a job runs in process
+    (:func:`~a2kay.core.call_context.as_job`), ``ui`` on an MCP session whose
     client is the web UI (``a2kay-ui``), ``mcp:<client name>`` on any other MCP session (the
     session id kept beside it, so two sessions of one client stay apart), ``cli`` otherwise.
     """
     ctx = _session()
     if ctx is None:
-        return Call(principal="cli", verb=verb)
+        job = acting_job()
+        return Call(principal=f"job:{job}" if job is not None else "cli", verb=verb)
     token = _spoke_token()
     lease = leases.resolve(token) if leases is not None and token else None
     if lease is not None:
@@ -161,6 +163,8 @@ class _AuditEmitter:
                 principal=call.principal,
                 session_id=call.session_id,
                 trace_id=call.trace_id,
+                exposed=call.exposure.lines(),
+                consent=call.exposure.consent,
             ),
         )
 

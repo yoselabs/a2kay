@@ -39,6 +39,7 @@ from rapidfuzz import fuzz, process
 from a2kay.core import cursor as cursor_codec
 from a2kay.core.meta_schema import VIRTUAL_TIME_FIELD
 from a2kay.core.off_loop import to_thread_joined
+from a2kay.core.sensitivity import PRIVATE, level_of, require_visible
 from a2kay.core.time_interval import format_interval
 from a2kay.core.typed_errors import InvalidArgumentError, InvalidFilterError
 from a2kay.core.uri import parse_anchor
@@ -48,6 +49,7 @@ from a2kay.services.asks import ASK_KIND
 from a2kay.services.graph_leg import GraphLeg
 from a2kay.services.graph_leg import rank as graph_leg_rank
 from a2kay.services.graph_store import CONTAINED_IN, MENTION, REFERENCES, ROOTS, FacetOn
+from a2kay.services.link_resolution import mask_withheld_links
 from a2kay.services.query_filter import FILTER_COLUMNS, QueryShape, compile_order, compile_where
 from a2kay.wire.models import EdgeRow, EntityRow, Facets, FacetValue, FindPage, Neighbour, Passage, SearchHit
 
@@ -55,11 +57,12 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Mapping, Sequence
 
     from a2kay.core.schema import EntityType
+    from a2kay.core.sensitivity import Visibility
     from a2kay.core.write_guard import WriteGuard
     from a2kay.services.graph_store import GraphReads, Node, Predicate, Sort
     from a2kay.services.indexes import IndexSet
     from a2kay.services.search.index import SearchStore
-    from a2kay.services.search.query import Hit, Results
+    from a2kay.services.search.query import Hit, Results, Tiers
     from a2kay.wire.models import SearchMatch, SearchMode
 
 _SUGGEST_LIMIT = 3
@@ -132,6 +135,7 @@ class Retrieval:
         query_vector: list[float] | None = None,
         phrasings: Sequence[str] = (),
         phrasing_vectors: Sequence[list[float] | None] = (),
+        visibility: Visibility,
     ) -> FindPage:
         """One page of entities, with the total match count and, with ``facet``, counts.
 
@@ -140,15 +144,19 @@ class Retrieval:
         (02-time-and-order); the addressing arguments take a ref or a name. With ``text``
         the filters narrow the candidates before the text is ranked (vault-search). The
         cursor is bound to the query that minted it.
+
+        Only what ``visibility`` admits is matched, counted or ranked; an addressing
+        argument naming a withheld entity is refused, and below private the private matches
+        left out are counted as ``withheld`` (entity-sensitivity D7, D8).
         """
         types = None if is_empty(type_) else type_
         shape = QueryShape(schemas, types)
         predicates = compile_where(shape, where)
         sort = compile_order(shape, order)
         kinds = _addressable(schemas)
-        parent_uri = ROOTS if parent is not None and parent.strip() == ROOTS else self._existing(parent, kinds, "parent")
-        backlinks_uri = self._existing(backlinks_of, kinds, "backlinks_of")
-        outgoing_uri = self._existing(outgoing_of, kinds, "outgoing_of")
+        parent_uri = ROOTS if parent is not None and parent.strip() == ROOTS else self._existing(parent, kinds, "parent", visibility)
+        backlinks_uri = self._existing(backlinks_of, kinds, "backlinks_of", visibility)
+        outgoing_uri = self._existing(outgoing_of, kinds, "outgoing_of", visibility)
         edge_type = _edge(schemas, types, edge, linked=backlinks_uri is not None or outgoing_uri is not None)
         facet_on = _facet(shape, facet)
         query_print = cursor_codec.fingerprint(
@@ -163,6 +171,7 @@ class Retrieval:
             predicates=predicates,
             transitive=transitive,
             edge_type=edge_type,
+            visibility=visibility,
         )
         if text is not None and text.strip():
             return await self._text_page(
@@ -184,9 +193,12 @@ class Retrieval:
         if len(rows) > limit and window:
             last, value = window[-1]
             next_cursor = cursor_codec.encode_bound(value.isoformat() if isinstance(value, datetime) else value, last.uri, query_print)
-        items = self._rows([n for n, _ in window], schemas)
+        items = self._rows([n for n, _ in window], schemas, visibility)
         facets = self._facets(facet_on, scope) if facet_on is not None else None
-        return FindPage(items=items, next_cursor=next_cursor, total=total, facets=facets)
+        withheld = None
+        if not visibility.admits("private"):
+            withheld = len(self._graph.match_uris(**scope.counting(PRIVATE).kwargs())) - total or None
+        return FindPage(items=items, next_cursor=next_cursor, total=total, facets=facets, withheld=withheld)
 
     async def _text_page(
         self,
@@ -209,39 +221,18 @@ class Retrieval:
         caller's other wordings of it) only widen the related tier.
         """
         from a2kay.services.search import fuzzy  # noqa: PLC0415 — see below
-        from a2kay.services.search import query as tiered  # noqa: PLC0415 — pulls the embedding stack; not every Retrieval wants it
 
         if self._search is None:
             msg = "search is not configured for this instance"
             raise RuntimeError(msg)
-        allowed = self._graph.match_uris(**scope.kwargs()) if scope.narrows() else None
-        found = tiered.tiers(self._search, text)
-        named = [n.uri for n in self._graph.nodes_named(text) if n.derived_from is None and n.type not in _UNSEARCHED]
-        if len(text) >= _PREFIX_MIN:
-            # A title or alias that starts with the text is a name too, after the exact ones.
-            named += [n.uri for n in self._graph.nodes_prefixed(text) if n.type not in _UNSEARCHED and n.uri not in named]
-        named = [u for u in named if allowed is None or u in allowed]
-        evidence: dict[str, _Evidence] = dict.fromkeys(named, _Evidence("name"))
-        owners = self._owners([m.key for m in found.text])
-        ranked = [m for m in found.text if (o := owners.get(m.key)) is not None and (allowed is None or o in allowed)]
-        ranked = tiered.fuse_text(self._search, ranked, vectors[0])
-        for m in ranked:
-            owner = owners[m.key]
-            if owner not in evidence:
-                evidence[owner] = _Evidence("text", m.top or (m.best_cid,), m.hits)
+        vis = scope.visibility
+        evidence, withheld, allowed, found = self._exact(text, scope, vectors[0])
         matched = list(evidence)
         # Fill only a page the exact rows leave room on: the rerank costs a model call.
         shown_upto = (int(str(after[0])) if after is not None and after[0] is not None else 0) + limit
         fills = fuzzy.SETTINGS.fill and not found.lookup and len(evidence) < shown_upto
         if (not matched or fills) and not ordered and not found.exact_only:
-            leg = graph_leg_rank(self._graph, text, schemas.keys(), unsearched=_UNSEARCHED) if fuzzy.SETTINGS.graph > 0 else GraphLeg()
-            found_related = fuzzy.candidates(self._search, [text, *phrasings], vectors, graph=leg.ranked, n=_RELATED_POOL + len(evidence))
-            pool = await fuzzy.rerank(self._search, text, found_related, leg.answers)
-            related_owners = self._owners([r.key for r in pool])
-            for r in pool:
-                owner = related_owners.get(r.key)
-                if owner is not None and (allowed is None or owner in allowed) and owner not in evidence:
-                    evidence[owner] = _Evidence("related", r.cids)
+            await self._fill_related(text, phrasings, vectors, schemas, evidence, allowed, vis)
         total = len(matched)
         facets = self._facets(facet_on, scope.within(matched)) if facet_on is not None else None
         if ordered:
@@ -257,20 +248,92 @@ class Retrieval:
             keys = list(evidence)
             window_keys = keys[offset : offset + limit]
             next_cursor = cursor_codec.encode_bound(offset + limit, "", print_) if len(keys) > offset + limit else None
-            by_uri = {n.uri: n for n in self._graph.nodes_at_uris(window_keys)}
+            by_uri = {n.uri: n for n in self._graph.nodes_at_uris(window_keys, visibility=vis)}
             nodes = [by_uri[u] for u in window_keys if u in by_uri]
-        items = self._rows(nodes, schemas, self._shown(self._search, nodes, evidence, found.patterns))
-        return FindPage(items=items, next_cursor=next_cursor, total=total, facets=facets)
+        items = self._rows(nodes, schemas, vis, self._shown(self._search, nodes, evidence, found.patterns, vis))
+        hidden = len(withheld - set(evidence)) if not vis.admits("private") else 0
+        return FindPage(items=items, next_cursor=next_cursor, total=total, facets=facets, withheld=hidden or None)
+
+    def _exact(self, text: str, scope: _Scope, vector: list[float] | None) -> tuple[dict[str, _Evidence], set[str], set[str] | None, Tiers]:
+        """The name and text tiers of ``text`` over ``scope``: the evidence per entity, the
+        private matches withheld from the caller, the uris the filters admit, and the tiers.
+
+        The exact tiers are uncapped, so below private they are matched up to private as
+        well: the private matches are counted, never shown. Restricted is cut in SQL and
+        never counted (entity-sensitivity D7).
+        """
+        from a2kay.services.search import query as tiered  # noqa: PLC0415 — see `_text_page`
+
+        assert self._search is not None  # noqa: S101 — `_text_page` checked
+        vis = scope.visibility
+        wide = vis if vis.admits("private") else PRIVATE
+        allowed = self._graph.match_uris(**scope.counting(wide).kwargs()) if scope.narrows() else None
+        found = tiered.tiers(self._search, text, visibility=wide)
+        name_nodes = [n for n in self._graph.nodes_named(text, visibility=wide) if n.derived_from is None and n.type not in _UNSEARCHED]
+        if len(text) >= _PREFIX_MIN:
+            # A title or alias that starts with the text is a name too, after the exact ones.
+            name_nodes += [n for n in self._graph.nodes_prefixed(text, visibility=wide) if n.type not in _UNSEARCHED]
+        owners = self._owners([m.key for m in found.text], wide)
+        candidates = [(n.uri, n.sensitivity_eff, None) for n in name_nodes] + [
+            (owner[0], owner[1], m) for m in found.text if (owner := owners.get(m.key)) is not None
+        ]
+        withheld: set[str] = set()
+        named: list[str] = []
+        ranked = []
+        for uri, level, match in candidates:
+            if allowed is not None and uri not in allowed:
+                continue
+            if not vis.admits(level):
+                withheld.add(uri)
+            elif match is not None:
+                ranked.append(match)
+            elif uri not in named:
+                named.append(uri)
+        evidence: dict[str, _Evidence] = dict.fromkeys(named, _Evidence("name"))
+        for m in tiered.fuse_text(self._search, ranked, vector, visibility=vis):
+            evidence.setdefault(owners[m.key][0], _Evidence("text", m.top or (m.best_cid,), m.hits))
+        return evidence, withheld, allowed, found
+
+    async def _fill_related(
+        self,
+        text: str,
+        phrasings: Sequence[str],
+        vectors: Sequence[list[float] | None],
+        schemas: Mapping[str, EntityType],
+        evidence: dict[str, _Evidence],
+        allowed: set[str] | None,
+        visibility: Visibility,
+    ) -> None:
+        """Add the related tier to ``evidence``: candidates, the graph leg, the rerank —
+        each over what ``visibility`` admits only."""
+        from a2kay.services.search import fuzzy  # noqa: PLC0415 — see `_text_page`
+
+        assert self._search is not None  # noqa: S101 — `_text_page` checked
+        leg = (
+            graph_leg_rank(self._graph, text, schemas.keys(), unsearched=_UNSEARCHED, visibility=visibility)
+            if fuzzy.SETTINGS.graph > 0
+            else GraphLeg()
+        )
+        found_related = fuzzy.candidates(
+            self._search, [text, *phrasings], vectors, graph=leg.ranked, n=_RELATED_POOL + len(evidence), visibility=visibility
+        )
+        pool = await fuzzy.rerank(self._search, text, found_related, leg.answers)
+        related_owners = self._owners([r.key for r in pool], visibility)
+        for r in pool:
+            found_owner = related_owners.get(r.key)
+            owner = found_owner[0] if found_owner is not None else None
+            if owner is not None and (allowed is None or owner in allowed) and owner not in evidence:
+                evidence[owner] = _Evidence("related", r.cids)
 
     def _shown(
-        self, store: SearchStore, nodes: Sequence[Node], evidence: Mapping[str, _Evidence], patterns: Sequence[str]
+        self, store: SearchStore, nodes: Sequence[Node], evidence: Mapping[str, _Evidence], patterns: Sequence[str], visibility: Visibility
     ) -> dict[str, _Shown]:
         """What each row of a text query shows: how it matched, its passages (the section
         ``read`` opens, and the words there) and the entities linked to it."""
         from a2kay.services.search import query as tiered  # noqa: PLC0415 — see `_text_page`
 
         shown: dict[str, _Shown] = {}
-        neighbours = self._neighbours([n.uri for n in nodes[:NEIGHBOUR_ROWS]], set(evidence))
+        neighbours = self._neighbours([n.uri for n in nodes[:NEIGHBOUR_ROWS]], set(evidence), visibility)
         for node in nodes:
             ev = evidence.get(node.uri)
             if ev is None:
@@ -282,12 +345,14 @@ class Retrieval:
                 found = tiered.passage(store, cid, patterns, width=PASSAGE_CHARS)
                 if found is None or not found[1] or found[1] == node.title:
                     continue
-                if all(p.section != found[0] and p.text != found[1] for p in passages):
-                    passages.append(Passage(section=found[0], text=found[1]))
+                # A wikilink to a withheld entity shows its ref only, here as in a read (D9).
+                text = mask_withheld_links(self._graph, node.derived_from or node.uri, found[1], visibility)
+                if all(p.section != found[0] and p.text != text for p in passages):
+                    passages.append(Passage(section=found[0], text=text))
             shown[node.uri] = _Shown(ev.match, ev.hits, passages or None, neighbours.get(node.uri) or None)
         return shown
 
-    def _neighbours(self, uris: Sequence[str], in_results: set[str]) -> dict[str, list[Neighbour]]:
+    def _neighbours(self, uris: Sequence[str], in_results: set[str], visibility: Visibility) -> dict[str, list[Neighbour]]:
         """Up to :data:`_NEIGHBOURS` linked entities per uri: those in the results first, then
         declared links and containment, then body mentions."""
         ends: dict[str, list[tuple[str, str, Literal["in", "out"]]]] = {}
@@ -297,7 +362,9 @@ class Retrieval:
                 *((e.source_uri, e.edge_type, "in") for e in self._graph.backlinks(uri)),
             ]
             ends[uri] = [(other, edge, way) for other, edge, way in pairs if other is not None and other != uri]
-        nodes = {n.uri: n for n in self._graph.nodes_at_uris(list({o for pairs in ends.values() for o, _, _ in pairs}))}
+        # A withheld neighbour is not named at all: a row is no place for a stub.
+        linked = list({o for pairs in ends.values() for o, _, _ in pairs})
+        nodes = {n.uri: n for n in self._graph.nodes_at_uris(linked, visibility=visibility)}
         out: dict[str, list[Neighbour]] = {}
         for uri, linked in ends.items():
             seen: dict[str, Neighbour] = {}
@@ -312,25 +379,30 @@ class Retrieval:
             out[uri] = list(seen.values())
         return out
 
-    def _owners(self, keys: Sequence[str]) -> dict[str, str]:
-        """Each search key's entity: itself, or the entity an inline item belongs to. A key
-        that is no entity (a markdown file no kind places) has none."""
+    def _owners(self, keys: Sequence[str], visibility: Visibility) -> dict[str, tuple[str, int]]:
+        """Each search key's entity and its effective rank: itself, or the entity an inline
+        item belongs to (which shares its level). A key that is no entity (a markdown file
+        no kind places), or that ``visibility`` does not admit, has none."""
         uris = [k for k in keys if k.startswith(_ENTITY_PREFIX)]
-        return {n.uri: n.derived_from or n.uri for n in self._graph.nodes_at_uris(uris)}
+        return {n.uri: (n.derived_from or n.uri, n.sensitivity_eff) for n in self._graph.nodes_at_uris(uris, visibility=visibility)}
 
-    def _existing(self, text: str | None, kinds: set[str], argument: str) -> str | None:
+    def _existing(self, text: str | None, kinds: set[str], argument: str, visibility: Visibility) -> str | None:
         if is_empty(text) or text is None:
             return None
-        return str(addressing.resolve_existing(self._graph, text, kinds=kinds, argument=argument))
+        found = addressing.resolve_existing(self._graph, text, kinds=kinds, argument=argument, visibility=visibility)
+        node = self._graph.get_node(str(found))
+        require_visible(node.sensitivity_eff if node is not None else 0, f"{found.type}/{found.id}", visibility)
+        return str(found)
 
     def _rows(
         self,
         nodes: Sequence[Node],
         schemas: Mapping[str, EntityType],
+        visibility: Visibility,
         shown: Mapping[str, _Shown] | None = None,
     ) -> list[EntityRow]:
         summaries = self._summaries(nodes, schemas)
-        children = self._graph.child_counts([n.uri for n in nodes])
+        children = self._graph.child_counts([n.uri for n in nodes], visibility=visibility)
         out: list[EntityRow] = []
         for node in nodes:
             row = (shown or {}).get(node.uri, _NOT_SHOWN)
@@ -340,6 +412,7 @@ class Retrieval:
                     type=node.type,
                     id=node.id,
                     title=node.title,
+                    sensitivity=level_of(node.sensitivity_eff),
                     when=format_interval(node.when_lo, node.when_hi) if node.when_lo and node.when_hi else None,
                     when_source="created" if node.when_source == "created" else None,
                     derived_from=ref_of(node.derived_from) if node.derived_from else None,
@@ -383,27 +456,36 @@ class Retrieval:
         values = [FacetValue(value=ref_of(v) if v is not None else None, count=c) for v, c in counted]
         return Facets(field=facet_on.field, values=values)
 
-    def edges(self, *, edge_type: str, source_type: str | None = None, limit: int = 500, cursor: str | None = None) -> Page[EdgeRow]:
+    def edges(
+        self, *, edge_type: str, source_type: str | None = None, limit: int = 500, cursor: str | None = None, visibility: Visibility
+    ) -> Page[EdgeRow]:
         """One page of edges of ``edge_type`` — the set read a job makes instead of one
-        ``backlinks`` call per node. The cursor is the last edge's ``(source_uri, key)``."""
+        ``backlinks`` call per node. The cursor is the last edge's ``(source_uri, key)``.
+
+        An edge with an end ``visibility`` does not admit is left out of the page (its text
+        is what the withheld entity wrote, or names it); the cursor still moves past it."""
         edges = self._graph.edges_of_type(edge_type, source_type=source_type, limit=limit + 1, after=_edge_key(cursor))
         window = edges[:limit]
         next_cursor = cursor_codec.encode(json.dumps([window[-1].source_uri, window[-1].key])) if len(edges) > limit and window else None
+        levels = self._graph.levels(list({u for e in window for u in (e.source_uri, e.target_uri) if u is not None}))
         items = [
-            EdgeRow(source_uri=e.source_uri, edge_type=e.edge_type, target_uri=e.target_uri, text=e.text, origin=e.origin) for e in window
+            EdgeRow(source_uri=e.source_uri, edge_type=e.edge_type, target_uri=e.target_uri, text=e.text, origin=e.origin)
+            for e in window
+            if visibility.admits(levels.get(e.source_uri, 0)) and (e.target_uri is None or visibility.admits(levels.get(e.target_uri, 0)))
         ]
         return Page(items=items, next_cursor=next_cursor)
 
     # --- diagnosis ---------------------------------------------------------
 
-    def broken_refs(self) -> list[dict[str, Any]]:
+    def broken_refs(self, *, visibility: Visibility) -> list[dict[str, Any]]:
         """Unresolved links, each with up to three fuzzy suggestions.
 
         The only place fuzzy matching lives — the resolver layer stays exact-id per
         ADR 0006 and ADR 0030, so a suggestion is something a human reads, never
-        something a2kay binds on.
+        something a2kay binds on. Only links written by, and suggestions of, entities
+        ``visibility`` admits.
         """
-        choices = {n.uri: (n.title or n.id) for n in self._graph.all_nodes()}
+        choices = {n.uri: (n.title or n.id) for n in self._graph.all_nodes(visibility=visibility)}
         return [
             {
                 "source_uri": edge.source_uri,
@@ -412,6 +494,7 @@ class Retrieval:
                 "suggested_targets": self.suggest(edge.text, choices),
             }
             for edge in self._graph.broken_refs()
+            if edge.source_uri in choices
         ]
 
     @staticmethod
@@ -455,6 +538,7 @@ class Retrieval:
         kinds: Collection[str] | None = None,
         mode: SearchMode = "hybrid",
         query_vector: list[float] | None = None,
+        visibility: Visibility,
     ) -> Results:
         """Name, text and related hits, one per entity, over an index :meth:`ensure_search` built.
 
@@ -473,15 +557,15 @@ class Retrieval:
         if self._search is None:
             msg = "search is not configured for this instance"
             raise RuntimeError(msg)
-        named = self._named(query, kinds) if mode == "hybrid" else []
-        return run_search(self._search, query, limit, kinds=kinds, mode=mode, named=named, query_vector=query_vector)
+        named = self._named(query, kinds, visibility) if mode == "hybrid" else []
+        return run_search(self._search, query, limit, kinds=kinds, mode=mode, named=named, query_vector=query_vector, visibility=visibility)
 
-    def hits(self, found: Sequence[Hit]) -> list[SearchHit]:
+    def hits(self, found: Sequence[Hit], *, visibility: Visibility) -> list[SearchHit]:
         """Search hits on the spoke's wire: one per entity, named by ``ref`` with its title.
 
         A hit on markdown no kind places has no entity to name and is left out.
         """
-        nodes = {n.uri: n for n in self._graph.nodes_at_uris([h.node_uri for h in found if h.node_uri])}
+        nodes = {n.uri: n for n in self._graph.nodes_at_uris([h.node_uri for h in found if h.node_uri], visibility=visibility)}
         return [
             SearchHit(
                 ref=ref_of(h.node_uri),
@@ -496,10 +580,10 @@ class Retrieval:
             if h.node_uri is not None and h.node_uri in nodes
         ]
 
-    def _named(self, query: str, kinds: Collection[str] | None) -> list[Hit]:
+    def _named(self, query: str, kinds: Collection[str] | None, visibility: Visibility) -> list[Hit]:
         from a2kay.services.search.query import Hit  # noqa: PLC0415 — see `search`
 
-        nodes = self._graph.nodes_named(query.strip())
+        nodes = self._graph.nodes_named(query.strip(), visibility=visibility)
         return [
             Hit(node_uri=n.uri, type=n.type, file=n.path or "", line=1, snippet=n.title or n.id, score=1.0, match="name")
             for n in nodes
@@ -575,6 +659,7 @@ class _Scope:
     predicates: Sequence[Predicate]
     transitive: bool
     edge_type: str | None
+    visibility: Visibility
     within_uris: tuple[str, ...] | None = None
 
     def kwargs(self) -> dict[str, Any]:
@@ -586,6 +671,7 @@ class _Scope:
             "predicates": self.predicates,
             "transitive": self.transitive,
             "edge_type": self.edge_type,
+            "visibility": self.visibility,
         }
         if self.within_uris is not None:
             out["within"] = list(self.within_uris)
@@ -596,6 +682,10 @@ class _Scope:
 
     def within(self, uris: Sequence[str]) -> _Scope:
         return replace(self, within_uris=tuple(uris))
+
+    def counting(self, visibility: Visibility) -> _Scope:
+        """The same filter under ``visibility``: what is matched before the withheld are cut."""
+        return replace(self, visibility=visibility)
 
 
 def _addressable(schemas: Mapping[str, EntityType]) -> set[str]:

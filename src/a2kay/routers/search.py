@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from a2kay.core.call_context import base_visibility, current_call
 from a2kay.core.off_loop import to_thread_joined
 from a2kay.core.write_guard import WriteGuard
 from a2kay.routers import _base as verb
@@ -69,8 +70,10 @@ class SearchRouter(verb.Router):
         # phrase is matched whole, and while serve is still warming there is nothing to
         # rank a vector against, so neither loads the model.
         vector = await to_thread_joined(lambda: embed.embed_query(query)) if wants_vector(self._store, query, mode) else None
-        found = self._retrieval.search(query, limit, kinds=kinds, mode=mode, query_vector=vector)
-        return SearchPage(items=self._retrieval.hits(found.hits), next_cursor=None, total=found.total)
+        # A job (the evidence matcher) sees normal only; the CLI everything (entity-sensitivity D6).
+        visibility = base_visibility(current_call())
+        found = self._retrieval.search(query, limit, kinds=kinds, mode=mode, query_vector=vector, visibility=visibility)
+        return SearchPage(items=self._retrieval.hits(found.hits, visibility=visibility), next_cursor=None, total=found.total)
 
     tools = (search,)
 

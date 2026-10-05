@@ -251,6 +251,9 @@ def build_components(
             stores.callback(owner.release)
             graph, audit, search = _open_owned_stores(layout, stores)
             graph = _first_light(layout, ontology_store, graph, stores)
+        # A chunk's sensitivity is its entity's effective level, which the graph derives
+        # (entity-sensitivity D4).
+        search.levels = graph.levels
         validation = ValidationService(
             schemas=ontology_store,
             ref_resolver=graph,

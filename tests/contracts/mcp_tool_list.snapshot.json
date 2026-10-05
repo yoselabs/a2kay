@@ -259,7 +259,7 @@
    "openWorldHint": false,
    "readOnlyHint": true
   },
-  "description": "Find entities by words, ids, kind, parent, links or field values, in one call. `text`: every word must occur;\nids, dates and \"quoted phrases\" match whole; each row says how it matched (name, text, related). Related\nrows are close in meaning and not counted in the total; `text` may be a list: the question first, then other\nwordings (another language, a note's own words) that widen only those. A text row carries passages (the\n`section` that `read(ref, section)` opens) and related entities (their `edge`, dir in|out). `parent`,\n`backlinks_of`, `outgoing_of` take `type/id` or a name (`parent` \"/\" lists the roots); `edge` narrows a link\nto one field. `where` keys take >=, <, != …; dates may be partial (\"2026-07\"); \"@live\" matches a status class.\n`order` \"-when\" is newest first. Returns rows and their total; `facet` counts them by one field. An unknown\nkind, field or value is refused with the valid ones.",
+  "description": "Find entities by words, ids, kind, parent, links or field values, in one call. `text`: every word must occur;\nids, dates and \"quoted phrases\" match whole; each row says how it matched (name, text, related). Related\nrows are close in meaning and not counted in the total; `text` may be a list: the question first, then other\nwordings (another language, a note's own words) that widen only those. A text row carries passages (the\n`section` that `read(ref, section)` opens) and related entities (their `edge`, dir in|out). `parent`,\n`backlinks_of`, `outgoing_of` take `type/id` or a name (`parent` \"/\" lists the roots); `edge` narrows a link\nto one field. `where` keys take >=, <, != …; dates may be partial (\"2026-07\"); \"@live\" matches a status class.\n`order` \"-when\" is newest first. Returns rows and their total; `facet` counts them by one field. An unknown\nkind, field or value is refused with the valid ones. Private and restricted entities are left out (withheld\ncounts the private ones); `sensitive` opts in.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -337,6 +337,35 @@
      "anyOf": [
       {
        "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "sensitive": {
+     "anyOf": [
+      {
+       "additionalProperties": false,
+       "description": "Opt in to private or restricted content, only when the user asked; restricted asks the user to approve.",
+       "properties": {
+        "level": {
+         "enum": [
+          "private",
+          "restricted"
+         ],
+         "type": "string"
+        },
+        "reason": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "level",
+        "reason"
+       ],
+       "type": "object"
       },
       {
        "type": "null"
@@ -467,7 +496,7 @@
    "openWorldHint": false,
    "readOnlyHint": true
   },
-  "description": "Read one entity by `ref` (`type/id` or a name): title, ancestors, fields (links as {ref, title}, defaults\nfilled in), body, meta (its version is what `update` takes), and up to 20 links in and out with titles and\nedge names; more with `find(backlinks_of=…, edge=…)`. A long body comes back as its lead and an outline: pass\nan outline id as `section` (\"*\" for all).",
+  "description": "Read one entity by `ref` (`type/id` or a name): title, ancestors, fields (links as {ref, title}, defaults\nfilled in), body, meta (its version is what `update` takes), and up to 20 links in and out with titles and\nedge names; more with `find(backlinks_of=…, edge=…)`. A long body comes back as its lead and an outline: pass\nan outline id as `section` (\"*\" for all). Private and restricted content is withheld; `sensitive` opts in.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -478,6 +507,35 @@
      "anyOf": [
       {
        "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "sensitive": {
+     "anyOf": [
+      {
+       "additionalProperties": false,
+       "description": "Opt in to private or restricted content, only when the user asked; restricted asks the user to approve.",
+       "properties": {
+        "level": {
+         "enum": [
+          "private",
+          "restricted"
+         ],
+         "type": "string"
+        },
+        "reason": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "level",
+        "reason"
+       ],
+       "type": "object"
       },
       {
        "type": "null"

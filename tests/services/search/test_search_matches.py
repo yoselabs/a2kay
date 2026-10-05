@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.schema import EntityType
+from a2kay.core.sensitivity import FULL
 from a2kay.services.search import embed
 from a2kay.services.search.index import SearchStore
 from a2kay.services.search.query import search
@@ -88,7 +89,7 @@ def no_embedder(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _refs(store: SearchStore, query: str, **kwargs: object) -> list[str | None]:
-    return [h.node_uri for h in search(store, query, **kwargs).hits]  # type: ignore[arg-type]
+    return [h.node_uri for h in search(store, query, visibility=FULL, **kwargs).hits]  # type: ignore[arg-type]
 
 
 def _uri(ref: str) -> str:
@@ -120,12 +121,12 @@ def test_a_quoted_phrase_matches_as_a_phrase(store: SearchStore) -> None:
 
 def test_every_word_must_occur_somewhere_in_the_entity(store: SearchStore) -> None:
     # "Fabrikam" and "supported" sit in different sections (chunks) of research/326.
-    result = search(store, "Fabrikam supported")
+    result = search(store, "Fabrikam supported", visibility=FULL)
     assert [h.node_uri for h in result.hits if h.match == "text"] == [_uri("research/326")]
 
 
 def test_one_hit_per_entity_with_its_passage_count(store: SearchStore) -> None:
-    result = search(store, "Tailspin pricing", limit=8)
+    result = search(store, "Tailspin pricing", limit=8, visibility=FULL)
     text = [h for h in result.hits if h.match == "text"]
     assert [h.node_uri for h in text] == [_uri("call/1")]
     assert text[0].hits is not None
@@ -134,35 +135,35 @@ def test_one_hit_per_entity_with_its_passage_count(store: SearchStore) -> None:
 
 
 def test_limit_counts_entities_and_total_is_exact_beyond_twenty(store: SearchStore) -> None:
-    result = search(store, "Northwind routine", limit=50)
+    result = search(store, "Northwind routine", limit=50, visibility=FULL)
     refs = [h.node_uri for h in result.hits]
     assert len(refs) == 30
     assert len(set(refs)) == 30
     assert result.total == 30
-    page = search(store, "Northwind routine", limit=3)
+    page = search(store, "Northwind routine", limit=3, visibility=FULL)
     assert len(page.hits) == 3
     assert page.total == 30
 
 
 def test_kinds_filter_applies_before_counting(store: SearchStore) -> None:
-    assert search(store, "factory", kinds=["project"]).total == 1
+    assert search(store, "factory", kinds=["project"], visibility=FULL).total == 1
     assert _refs(store, "factory", kinds=["project"])[0] == _uri("project/155")
 
 
 def test_words_with_no_text_match_fall_back_to_a_labelled_related_tail(store: SearchStore) -> None:
-    result = search(store, "vector databases compared quokka", limit=5)
+    result = search(store, "vector databases compared quokka", limit=5, visibility=FULL)
     assert result.total == 0
     assert result.hits
     assert {h.match for h in result.hits} == {"related"}
 
 
 def test_related_tail_is_omitted_when_text_hits_exist(store: SearchStore) -> None:
-    result = search(store, "Fabrikam", limit=8)
+    result = search(store, "Fabrikam", limit=8, visibility=FULL)
     assert {h.match for h in result.hits} == {"text"}
 
 
 def test_related_after_text_is_available_as_a_policy(store: SearchStore) -> None:
-    result = search(store, "Fabrikam", limit=8, related="after")
+    result = search(store, "Fabrikam", limit=8, related="after", visibility=FULL)
     assert result.hits[0].match == "text"
     assert "related" in {h.match for h in result.hits}
     assert result.total == 1  # related is never counted
@@ -173,7 +174,7 @@ def test_stopwords_in_a_query_do_not_block_the_and(store: SearchStore) -> None:
 
 
 def test_lex_mode_is_an_or_query_for_more_like_this(store: SearchStore) -> None:
-    hits = search(store, "Fabrikam quokka zebra", mode="lex").hits
+    hits = search(store, "Fabrikam quokka zebra", mode="lex", visibility=FULL).hits
     assert [h.node_uri for h in hits] == [_uri("research/326")]
     assert hits[0].match is None
     assert hits[0].score > 0
@@ -181,14 +182,14 @@ def test_lex_mode_is_an_or_query_for_more_like_this(store: SearchStore) -> None:
 
 def test_a_word_query_on_an_unembedded_index_keeps_its_tiers_without_the_model(cold_store: SearchStore, no_embedder: None) -> None:
     """search-cold-start: until a chunk is embedded nothing loads the model, and the tiers hold."""
-    result = search(cold_store, "Fabrikam")
+    result = search(cold_store, "Fabrikam", visibility=FULL)
     assert [(h.node_uri, h.match) for h in result.hits] == [("kay://entity/research/326", "text")]
     assert result.total == 1
 
 
 def test_related_on_an_unembedded_index_is_keyword_only(cold_store: SearchStore, no_embedder: None) -> None:
     """No text match and no vectors: the related tier is the any-word BM25 leg alone."""
-    result = search(cold_store, "Northwind fabrikamx")
+    result = search(cold_store, "Northwind fabrikamx", visibility=FULL)
     assert result.total == 0
     assert result.hits
     assert {h.match for h in result.hits} == {"related"}

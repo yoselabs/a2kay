@@ -1,0 +1,300 @@
+"""Deny by default on every agent surface, and the opt-in (entity-sensitivity).
+
+Each test reads through the in-memory fastmcp ``Client``: an MCP principal, which sees
+normal content unless it opts in. The vault is in ``_rig``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+from a2kay.core.call_context import Call, entered
+from a2kay.core.sensitivity import FULL, NORMAL, PRIVATE
+from tests.sensitivity._rig import build
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from tests.sensitivity._rig import Rig
+
+
+@pytest.fixture
+def rig(tmp_path: Path) -> Rig:
+    return build(tmp_path)
+
+
+def _refs(rows: list[dict[str, Any]]) -> set[str]:
+    return {r["ref"] for r in rows}
+
+
+# --- derivation --------------------------------------------------------------------
+
+
+def test_a_child_inherits_its_container_and_a_link_does_not(rig: Rig) -> None:
+    g = rig.c.graph
+    level = {ref: g.get_node(f"kay://entity/{ref}").sensitivity for ref in rig.refs.values()}  # type: ignore[union-attr]
+    assert level[rig.refs["restricted_child"]] == "restricted"
+    assert level[rig.refs["restricted_register"]] == "restricted"
+    assert level[rig.refs["private_child"]] == "private"
+    # The decision links the restricted source; links never carry a level.
+    assert level[rig.refs["decision"]] is None
+    assert level[rig.refs["note"]] is None
+
+
+def test_re_marking_a_container_re_derives_its_subtree(rig: Rig) -> None:
+    e = rig.c.entity_router
+    normal = rig.refs["normal"]
+    current = asyncio.run(e.read(ref=normal))
+    asyncio.run(e.update(ref=normal, version=current.meta.version, fields={"sensitivity": "private"}))
+    node = rig.c.graph.get_node(f"kay://entity/{rig.refs['decision']}")
+    assert node is not None
+    assert node.sensitivity == "private"
+    reply = rig.call("find", {"type": "decision"})
+    assert rig.refs["decision"] not in _refs(reply.data["items"])
+
+
+def test_moving_out_of_a_private_container_lowers_the_level(rig: Rig) -> None:
+    e = rig.c.entity_router
+    child = rig.refs["private_child"]
+    current = asyncio.run(e.read(ref=child))
+    asyncio.run(e.update(ref=child, version=current.meta.version, parent=rig.refs["normal"]))
+    node = rig.c.graph.get_node(f"kay://entity/{child}")
+    assert node is not None
+    assert node.sensitivity is None
+
+
+# --- find --------------------------------------------------------------------------
+
+
+def test_listing_registers_leaves_the_restricted_ones_out(rig: Rig) -> None:
+    reply = rig.call("find", {"type": "register"})
+    assert not reply.error, reply.raw
+    assert _refs(reply.data["items"]) == {rig.refs["normal_register"]}
+    assert "withheld" not in reply.data  # restricted is never counted
+    assert reply.data["total"] == 1
+
+
+def test_a_private_match_is_counted_not_shown(rig: Rig) -> None:
+    reply = rig.call("find", {"type": "decision"})
+    shown = _refs(reply.data["items"])
+    assert rig.refs["private_child"] not in shown
+    assert rig.refs["restricted_child"] not in shown
+    assert reply.data["withheld"] == 1
+
+
+def test_naming_a_withheld_parent_is_refused(rig: Rig) -> None:
+    assert rig.call("find", {"parent": rig.refs["restricted"]}).code == "restricted"
+    assert rig.call("find", {"parent": rig.refs["private"]}).code == "private_withheld"
+    assert rig.call("find", {"backlinks_of": rig.refs["source"]}).code == "restricted"
+
+
+def test_find_rows_name_no_withheld_neighbour_and_count_no_withheld_child(rig: Rig) -> None:
+    reply = rig.call("find", {"type": "project"})
+    assert _refs(reply.data["items"]) == {rig.refs["normal"]}
+    assert reply.data["withheld"] == 1
+    assert reply.leaked() == []
+
+
+@pytest.mark.model
+def test_text_search_never_ranks_a_withheld_entity(rig: Rig) -> None:
+    reply = rig.call("find", {"text": "decided"})
+    shown = _refs(reply.data["items"])
+    assert rig.refs["restricted_child"] not in shown
+    assert rig.refs["private_child"] not in shown
+    assert reply.data.get("withheld") == 1  # the private decision; the restricted one is not counted
+    assert reply.leaked() == []
+
+
+@pytest.mark.model
+def test_sensitive_chunks_do_not_crowd_out_normal_hits(tmp_path: Path) -> None:
+    rig = build(tmp_path)
+    e = rig.c.entity_router
+    for n in range(40):
+        asyncio.run(
+            e.create(type_="decision", title=f"Zephyr row {n}", parent=rig.refs["restricted"], body="zephyr zephyr zephyr zephyr\n")
+        )
+    for n in range(3):
+        asyncio.run(e.create(type_="decision", title=f"Plain {n}", parent=rig.refs["normal"], body="one zephyr here\n"))
+    reply = rig.call("find", {"text": "zephyr", "limit": 5})
+    titles = {r.get("title") for r in reply.data["items"]}
+    assert titles == {"Plain 0", "Plain 1", "Plain 2"}
+
+
+# --- read --------------------------------------------------------------------------
+
+
+def test_reading_a_restricted_ref_refuses_with_a_hint(rig: Rig) -> None:
+    reply = rig.call("read", {"ref": rig.refs["restricted_child"]})
+    assert reply.code == "restricted"
+    assert "sensitive" in reply.data["error"]["hint"]
+    assert reply.leaked() == []
+    assert rig.call("read", {"ref": rig.refs["private"]}).code == "private_withheld"
+
+
+def test_a_link_to_a_withheld_entity_is_a_stub_and_its_body_text_is_masked(rig: Rig) -> None:
+    reply = rig.call("read", {"ref": rig.refs["note"]})
+    assert not reply.error, reply.raw
+    links = {row["ref"]: row for row in reply.data["links"]}
+    stub = links[rig.refs["restricted"]]
+    assert stub["sensitivity"] == "restricted"
+    assert "title" not in stub
+    assert links[rig.refs["private"]]["sensitivity"] == "private"
+    assert links[rig.refs["normal"]]["title"] == "Acme Rollout"
+    body = reply.data["body"]
+    assert f"[[{rig.refs['restricted']}]]" in body
+    assert f"[[{rig.refs['normal']}|Acme]]" in body
+    assert reply.leaked() == []
+
+
+def test_ancestors_of_a_visible_child_of_nothing_withheld_keep_their_titles(rig: Rig) -> None:
+    reply = rig.call("read", {"ref": rig.refs["decision"]})
+    assert reply.data["ancestors"] == [{"ref": rig.refs["normal"], "title": "Acme Rollout", "children": 2}]
+    # The decision links the restricted source: a stub, no title.
+    (src,) = [row for row in reply.data["links"] if row["ref"] == rig.refs["source"]]
+    assert src == {"ref": rig.refs["source"], "edge": "mention", "dir": "out", "sensitivity": "restricted", "text": src["text"]}
+    assert reply.leaked() == []
+
+
+def test_a_sensitive_field_is_withheld_from_a_visible_entity(rig: Rig) -> None:
+    reply = rig.call("read", {"ref": rig.refs["person"]})
+    assert "relationship" not in reply.data["fields"]
+    assert reply.data["withheld_fields"] == ["relationship"]
+    assert reply.leaked() == []
+    opted = rig.call("read", {"ref": rig.refs["person"], "sensitive": {"level": "private", "reason": "the user asked"}})
+    assert opted.data["fields"]["relationship"] == {"status": "CANARY-FIELD"}
+
+
+def test_a_version_conflict_on_a_restricted_entity_carries_no_content(rig: Rig) -> None:
+    reply = rig.call("update", {"ref": rig.refs["restricted_child"], "version": "stale", "body": "x"})
+    assert reply.code == "version_conflict"
+    assert reply.leaked() == []
+
+
+# --- intro and resources -------------------------------------------------------------
+
+
+def test_intro_leaves_the_sensitive_set_out(rig: Rig) -> None:
+    reply = rig.call("intro", {"detail": True})
+    assert not reply.error
+    assert reply.leaked() == []
+    blob = json.dumps(reply.data)
+    for key in ("restricted", "restricted_child", "private", "private_child", "source"):
+        assert rig.refs[key] not in blob
+    assert reply.data["stats"]["sensitive"] == {"private": 2, "restricted": 4}
+
+
+def test_resources_leave_the_sensitive_set_out(rig: Rig) -> None:
+    for uri in ("kay://entity", "kay://entity/project", "kay://entity/decision", "kay://intro"):
+        text = rig.resource(uri)
+        assert not [c for c in ("CANARY",) if c in text], uri
+        assert rig.refs["restricted"] not in text.split("|")[0] or uri == "kay://entity"
+    refused = rig.resource(f"kay://entity/{rig.refs['restricted']}")
+    assert "CANARY" not in refused
+    person = rig.resource(f"kay://entity/{rig.refs['person']}")
+    assert "CANARY" not in person
+
+
+# --- the opt-in ----------------------------------------------------------------------
+
+
+def test_a_private_opt_in_reads_a_private_entity_and_is_audited(rig: Rig) -> None:
+    reply = rig.call("read", {"ref": rig.refs["private"], "sensitive": {"level": "private", "reason": "the user asked about the family"}})
+    assert not reply.error, reply.raw
+    assert reply.data["sensitivity"] == "private"
+    (line,) = rig.c.audit.query(verb="entity.read", limit=1)
+    assert line.consent == "agent"
+    assert line.exposed == [{"ref": rig.refs["private"], "level": "private"}]
+    assert line.args_redacted["sensitive"]["reason"] == "the user asked about the family"
+
+
+def test_a_private_opt_in_does_not_reach_restricted(rig: Rig) -> None:
+    reply = rig.call("read", {"ref": rig.refs["restricted"], "sensitive": {"level": "private", "reason": "asked"}})
+    assert reply.code == "restricted"
+
+
+def test_the_owner_approves_a_restricted_find(rig: Rig) -> None:
+    args = {"parent": rig.refs["restricted"], "sensitive": {"level": "restricted", "reason": "lab results for the visit"}}
+    reply = rig.call("find", args, answer="approve")
+    assert not reply.error, reply.raw
+    rows = reply.data["items"]
+    assert _refs(rows) == {rig.refs["restricted_child"], rig.refs["restricted_register"]}
+    assert {r["sensitivity"] for r in rows} == {"restricted"}
+    assert any("lab results for the visit" in p for p in rig.prompts)
+    (line,) = rig.c.audit.query(verb="graph.query", limit=1)
+    assert line.consent == "user"
+
+
+def test_the_owner_declines(rig: Rig) -> None:
+    args = {"ref": rig.refs["restricted"], "sensitive": {"level": "restricted", "reason": "asked"}}
+    assert rig.call("read", args, answer="deny").code == "consent_declined"
+    assert rig.call("read", args, answer="cancel").code == "consent_declined"
+    (line,) = rig.c.audit.query(verb="entity.read", limit=1)
+    assert line.consent == "declined"
+
+
+def test_a_client_that_cannot_elicit_is_refused(rig: Rig) -> None:
+    args = {"ref": rig.refs["restricted"], "sensitive": {"level": "restricted", "reason": "asked"}}
+    reply = rig.call("read", args)
+    assert reply.code == "consent_unavailable"
+    assert rig.prompts == []
+
+
+def test_a_normal_call_audits_no_exposure(rig: Rig) -> None:
+    rig.call("read", {"ref": rig.refs["normal"]})
+    (line,) = rig.c.audit.query(verb="entity.read", limit=1)
+    assert line.exposed is None
+    assert line.consent is None
+
+
+# --- principals, jobs, lowering ----------------------------------------------------
+
+
+def test_the_cli_sees_everything(rig: Rig) -> None:
+    page = asyncio.run(rig.c.graph_router.query(type_="decision"))
+    assert {rig.refs["private_child"], rig.refs["restricted_child"]} <= {r.ref for r in page.items}
+
+
+def test_an_in_process_job_sees_normal_only(rig: Rig) -> None:
+    from a2kay.jobsdk.ctx import JobContext  # noqa: PLC0415
+
+    ctx = JobContext(entity_router=rig.c.entity_router, graph_router=rig.c.graph_router, meta_router=rig.c.meta_router, job="tally")
+    rows = {r.ref for r in ctx.list(type_="decision").items}
+    assert rig.refs["private_child"] not in rows
+    assert rig.refs["decision"] in rows
+
+
+def test_a_job_principal_cannot_opt_in(rig: Rig) -> None:
+    with entered(Call(principal="job:tally")):
+        page = asyncio.run(
+            rig.c.graph_router.query(type_="decision", sensitive={"level": "private", "reason": "a job says so"})  # type: ignore[arg-type]
+        )
+    assert rig.refs["private_child"] not in {r.ref for r in page.items}
+
+
+def test_an_agent_cannot_unmark_an_entity(rig: Rig) -> None:
+    ref = rig.refs["source"]
+    reply = rig.call("update", {"ref": ref, "version": "x", "force": True, "unset": ["sensitivity"]})
+    assert reply.code == "sensitivity_lower"
+    lowered = rig.call("update", {"ref": rig.refs["private"], "version": "x", "force": True, "fields": {"sensitivity": "private"}})
+    assert not lowered.error  # same level: no change, no refusal
+    node = rig.c.graph.get_node(f"kay://entity/{ref}")
+    assert node is not None
+    assert node.sensitivity == "restricted"
+
+
+def test_an_agent_cannot_move_an_entity_out_of_its_container(rig: Rig) -> None:
+    reply = rig.call("update", {"ref": rig.refs["private_child"], "version": "x", "force": True, "parent": rig.refs["normal"]})
+    assert reply.code == "sensitivity_lower"
+
+
+def test_an_agent_may_raise_a_mark(rig: Rig) -> None:
+    reply = rig.call("update", {"ref": rig.refs["note"], "version": "x", "force": True, "fields": {"sensitivity": "private"}})
+    assert not reply.error, reply.raw
+
+
+def test_visibility_constants_order() -> None:
+    assert NORMAL.ceiling < PRIVATE.ceiling < FULL.ceiling

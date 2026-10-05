@@ -15,6 +15,7 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 import a2kay
+from a2kay.core.call_context import base_visibility, current_call
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers import _base as verb
@@ -82,24 +83,26 @@ class MetaRouter(verb.Router):
         return self._manifest(set(sections) if sections is not None else set(SECTIONS), detail=detail, cap=max_entities_per_section)
 
     def _manifest(self, wanted: set[str], *, detail: bool, cap: int) -> IntroResult:
-        """The sections in ``wanted``, assembled from existing sources only."""
+        """The sections in ``wanted``, assembled from existing sources only. Intro takes no
+        opt-in: an agent sees normal content here, whatever it may ask for elsewhere."""
+        visibility = base_visibility(current_call())
         result = IntroResult()
         if "copilot" in wanted:
             result.copilot = discovery.copilot_section(self._layout, detail=detail)
         if "user" in wanted:
-            result.user = discovery.user_section(self._layout, self._ontology.schemas, self._graph, detail=detail)
+            result.user = discovery.user_section(self._layout, self._ontology.schemas, self._graph, detail=detail, visibility=visibility)
         if "map" in wanted:
-            result.map = discovery.map_section(self._ontology, self._graph, detail=detail)
+            result.map = discovery.map_section(self._ontology, self._graph, detail=detail, visibility=visibility)
         if "skills" in wanted:
             result.skills = discovery.skills_section(self._layout, max_entities=cap)
         if wanted & {"ontology", "empty"}:
-            catalogue = discovery.catalogue_section(self._ontology, self._graph, detail=detail)
+            catalogue = discovery.catalogue_section(self._ontology, self._graph, detail=detail, visibility=visibility)
             if "ontology" in wanted:
                 result.ontology = catalogue.ontology
             if "empty" in wanted:
                 result.empty = catalogue.empty
         if "stats" in wanted:
-            result.stats = discovery.stats_section(self._layout, self._graph)
+            result.stats = discovery.stats_section(self._layout, self._graph, visibility=visibility)
         if "constitution" in wanted:
             result.constitution = discovery.constitution_section(self._layout, detail=detail)
         if "asks" in wanted:
@@ -118,7 +121,7 @@ class MetaRouter(verb.Router):
         ``profile/me``. This verb never mutates the kernel — the overlay
         (`me.distilled.md`) is auto-regenerated; the kernel stays human-gated (ADR 0016).
         """
-        return discovery.profile_suggestion(self._layout, self._graph, self._ontology.schemas)
+        return discovery.profile_suggestion(self._layout, self._graph, self._ontology.schemas, visibility=base_visibility(current_call()))
 
     @verb.write(hints=verb.ADDS)
     @audited("meta.feedback", redact=("situation", "friction", "suggestion"))

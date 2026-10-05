@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from a2kay.core import version
+from a2kay.core.sensitivity import FULL
 from a2kay.services.files.identity import type_of
 from a2kay.services.files.walk import iter_indexable, read_document
 
@@ -68,7 +69,7 @@ def scan(vault: Path, schemas: dict[str, EntityType], store: GraphStore, *, path
     report = ReconcileReport()
 
     if paths is None:
-        nodes = store.all_nodes()
+        nodes = store.all_nodes(visibility=FULL)
     else:
         paths, nodes = _expand(vault, store, paths)
     # A derived (fileless) node may carry its subject's path; the file's own node wins.

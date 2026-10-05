@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from a2kay.core.sensitivity import FULL
 from a2kay.services.graph_store import SCHEMA_VERSION, Edge, GraphStore, Node
 
 if TYPE_CHECKING:
@@ -469,7 +470,7 @@ def test_another_schema_version_is_emptied_for_a_rebuild(tmp_path: Path) -> None
 
     with GraphStore.open(db) as store:
         assert store.schema_version == SCHEMA_VERSION
-        assert store.all_nodes() == []
+        assert store.all_nodes(visibility=FULL) == []
         assert store.edge_count() == 0
 
 

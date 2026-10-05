@@ -28,6 +28,7 @@ from a2kay.core.off_loop import to_thread_joined
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from a2kay.core.sensitivity import Visibility
     from a2kay.services.search.index import SearchStore
 
 _RRF_K = 60
@@ -82,6 +83,7 @@ def candidates(
     *,
     graph: Sequence[str] = (),
     n: int,
+    visibility: Visibility,
 ) -> list[Related]:
     """Up to ``n`` keys similar to ``texts`` (the first is the question), in fused order.
 
@@ -92,11 +94,11 @@ def candidates(
     legs: list[tuple[list[int], float]] = []
     for i, (text, vector) in enumerate(zip(texts, vectors, strict=True)):
         weight = first if i == 0 else 1.0
-        legs.append(([cid for cid, _ in store.lex(text, POOL)], weight))
+        legs.append(([cid for cid, _ in store.lex(text, POOL, visibility=visibility)], weight))
         if vector is not None:
-            legs.append(([cid for cid, _ in store.vec(vector, POOL)], weight))
+            legs.append(([cid for cid, _ in store.vec(vector, POOL, visibility=visibility)], weight))
     if graph and SETTINGS.graph > 0:
-        best = store.best_by_key(vectors[0], graph)
+        best = store.best_by_key(vectors[0], graph, visibility=visibility)
         legs.append(([best[k] for k in graph if k in best], SETTINGS.graph))
     fused = _rrf(legs)
     keys = store.keys_of([cid for cid, _ in fused])

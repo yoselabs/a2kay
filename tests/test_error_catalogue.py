@@ -43,6 +43,12 @@ CONSUMER = frozenset(
         "vault_locked",
         "invalid_argument",
         "internal_error",
+        # entity-sensitivity: what an agent meets when it names withheld content.
+        "private_withheld",
+        "restricted",
+        "consent_declined",
+        "consent_unavailable",
+        "sensitivity_lower",
     }
 )
 OPERATOR = frozenset(
@@ -106,6 +112,11 @@ def test_the_consumer_subset_is_the_specs() -> None:
         "unknown_section",
         "duplicate_value",
         "vault_locked",
+        "private_withheld",
+        "restricted",
+        "consent_declined",
+        "consent_unavailable",
+        "sensitivity_lower",
     }
     assert owners | added == CONSUMER
 

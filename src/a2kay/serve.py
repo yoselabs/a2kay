@@ -30,6 +30,7 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, override
 
 from a2kay.app import build_components
+from a2kay.core.sensitivity import NORMAL
 from a2kay.mcp.resources import register_entity_resources
 from a2kay.mcp.server import build_internal_server, fastmcp_server_from_components
 from a2kay.services.discovery import connect_pitch
@@ -60,7 +61,8 @@ def resolve_instructions(c: Components) -> str:
     session under stdio (one session per process), once per start under the shared HTTP
     server — the fallback the spec allows where a transport cannot recompute it.
     """
-    return os.environ.get("A2KAY_MCP_INSTRUCTIONS") or connect_pitch(c.entity_store, c.graph)
+    # Every connected session reads this: it names only what any agent may see.
+    return os.environ.get("A2KAY_MCP_INSTRUCTIONS") or connect_pitch(c.entity_store, c.graph, visibility=NORMAL)
 
 
 class _SseWriterNoiseFilter(logging.Filter):

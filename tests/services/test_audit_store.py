@@ -47,7 +47,7 @@ def test_an_append_writes_one_line_with_every_field(tmp_path: Path) -> None:
         "schema_version",
     ]
     assert row["args_redacted"] == {"type_": "project", "id": "p1", "where": "a/b"}
-    assert row["schema_version"] == SCHEMA_VERSION == 2
+    assert row["schema_version"] == SCHEMA_VERSION == 3
     assert row["ts"].startswith("2026-07-01T00:00:00")
 
 

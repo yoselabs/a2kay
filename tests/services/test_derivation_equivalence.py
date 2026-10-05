@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from a2kay.core.schema import EntityType, FieldSpec
+from a2kay.core.sensitivity import FULL
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
 from tests._helpers import statements_field
@@ -90,14 +91,14 @@ def _snapshot(store: GraphStore) -> dict[str, Any]:
     """Everything derived, in a comparable shape."""
     # `str(...)` throughout: several columns are nullable, and `None` does not sort
     # against a string.
-    uris = [n.uri for n in store.all_nodes()]
-    nodes = sorted(tuple(str(f) for f in (n.uri, n.type, n.id, n.title, n.path, n.derived_from)) for n in store.all_nodes())
+    uris = [n.uri for n in store.all_nodes(visibility=FULL)]
+    nodes = sorted(tuple(str(f) for f in (n.uri, n.type, n.id, n.title, n.path, n.derived_from)) for n in store.all_nodes(visibility=FULL))
     edges = sorted(
         tuple(str(f) for f in (e.source_uri, e.edge_type, e.key, e.text, e.origin, e.target_uri))
         for uri in uris
         for e in store.outgoing(uri)
     )
-    props = sorted((n.uri, k, v) for n in store.all_nodes() for k, vs in store.props_for(n.uri).items() for v in vs)
+    props = sorted((n.uri, k, v) for n in store.all_nodes(visibility=FULL) for k, vs in store.props_for(n.uri).items() for v in vs)
     return {"nodes": nodes, "edges": edges, "props": props}
 
 

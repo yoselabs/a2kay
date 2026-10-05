@@ -18,7 +18,7 @@ the no-dict-str-any lint is disabled in the lint target for this reason.
 from __future__ import annotations
 
 import builtins
-from typing import Any, ClassVar, Literal
+from typing import Any, ClassVar, Literal, override
 
 from page_tsv import Page
 from pydantic import BaseModel, ConfigDict, SerializerFunctionWrapHandler, model_serializer
@@ -28,6 +28,13 @@ from pydantic import BaseModel, ConfigDict, SerializerFunctionWrapHandler, model
 _Bytes = bytes
 
 # --- ontology ---------------------------------------------------------------
+
+
+def _stubbed(data: Any) -> Any:
+    """A sensitive entity's row with no title is a stub: ``title`` left out, not ``null``."""
+    if isinstance(data, dict) and data.get("sensitivity") is not None and data.get("title") is None:
+        data.pop("title", None)
+    return data
 
 
 def _drop_none(data: Any, keys: tuple[str, ...]) -> Any:
@@ -101,6 +108,10 @@ class TypeValidation(BaseModel):
 
 # --- entity -----------------------------------------------------------------
 
+#: A sensitive level as the wire shows it (entity-sensitivity). Normal is absence: the
+#: member is left out, never ``null`` or ``"normal"``.
+Sensitivity = Literal["private", "restricted"]
+
 
 class _Lean(BaseModel):
     """A wire model that leaves out its optional members while they are unset.
@@ -117,13 +128,22 @@ class _Lean(BaseModel):
 
 
 class RefTitle(_Lean):
-    """An entity named by its ``type/id`` ref and its title; ``children`` when it holds any."""
+    """An entity named by its ``type/id`` ref and its title; ``children`` when it holds any.
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("children",)
+    ``sensitivity`` is set when the entity is private or restricted; a withheld one is a stub,
+    its ``title`` left out (entity-sensitivity D9)."""
+
+    _OMIT: ClassVar[tuple[str, ...]] = ("children", "sensitivity")
 
     ref: str
     title: str | None = None
     children: int | None = None
+    sensitivity: Sensitivity | None = None
+
+    @override
+    @model_serializer(mode="wrap")
+    def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
+        return _stubbed(_drop_none(handler(self), self._OMIT))
 
 
 class Passage(_Lean):
@@ -172,12 +192,15 @@ class EntityRow(_Lean):
         "hits",
         "passages",
         "related",
+        "sensitivity",
     )
 
     ref: str
     type: str
     id: str
     title: str | None = None
+    #: Set when the row is private or restricted — shown only to a call that opted in.
+    sensitivity: Sensitivity | None = None
     when: str | None = None
     when_source: str | None = None
     derived_from: str | None = None
@@ -203,14 +226,18 @@ class Facets(BaseModel):
 
 
 class FindPage(Page[EntityRow]):
-    """A ``find`` page: the rows, the cursor, how many match in all, and the facet counts."""
+    """A ``find`` page: the rows, the cursor, how many match in all, and the facet counts.
+
+    ``withheld`` counts the private matches left out because the call did not opt in;
+    restricted ones are never counted (entity-sensitivity D7)."""
 
     total: int = 0
     facets: Facets | None = None
+    withheld: int | None = None
 
     @model_serializer(mode="wrap")
     def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
-        return _drop_none(handler(self), ("next_cursor", "facets"))
+        return _drop_none(handler(self), ("next_cursor", "facets", "withheld"))
 
 
 #: How ``search`` ranks: ``hybrid`` fuses keyword and embedding hits; ``lex`` is keyword
@@ -246,7 +273,7 @@ class LinkRow(_Lean):
     mention's wikilink source, so a client matches each body link to its row.
     """
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("text", "children")
+    _OMIT: ClassVar[tuple[str, ...]] = ("text", "children", "sensitivity")
 
     ref: str | None
     title: str | None = None
@@ -254,6 +281,13 @@ class LinkRow(_Lean):
     dir: Literal["in", "out"]
     text: str | None = None
     children: int | None = None
+    #: Set when the other end is private or restricted; withheld, the row is a stub.
+    sensitivity: Sensitivity | None = None
+
+    @override
+    @model_serializer(mode="wrap")
+    def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
+        return _stubbed(_drop_none(handler(self), self._OMIT))
 
 
 class AttachmentInfo(_Lean):
@@ -307,12 +341,16 @@ class EntityRead(_Lean):
     out; ``link_counts`` totals them per ``<dir>:<type>:<edge>`` when any was left out.
     """
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("title", "outline", "link_counts")
+    _OMIT: ClassVar[tuple[str, ...]] = ("title", "outline", "link_counts", "sensitivity", "withheld_fields")
 
     ref: str
     type: str
     id: str
     title: str | None = None
+    #: The entity's effective level, when it is private or restricted (the call opted in).
+    sensitivity: Sensitivity | None = None
+    #: Fields declared sensitive above what the call may see, left out of ``fields``.
+    withheld_fields: list[str] | None = None
     ancestors: list[RefTitle] = []
     fields: dict[str, Any] = {}  # arbitrary vault YAML — A2K-NO-DICT-STR-ANY disabled by design
     body: str = ""
@@ -332,6 +370,12 @@ class LinkRead(BaseModel):
 
     ref: str | None
     title: str | None = None
+    #: Set when the target is private or restricted; withheld, the title is left out.
+    sensitivity: Sensitivity | None = None
+
+    @model_serializer(mode="wrap")
+    def _stub(self, handler: SerializerFunctionWrapHandler) -> Any:
+        return _stubbed(_drop_none(handler(self), ("sensitivity",)))
 
 
 class UnresolvedMention(BaseModel):
@@ -427,6 +471,16 @@ class Attach(BaseModel):
     name: str | None = None
     media_type: str | None = None
     role: str = "supporting"
+
+
+class Sensitive(BaseModel):
+    """Opt in to private or restricted content, only when the user asked; restricted asks the user to approve."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    level: Sensitivity
+    #: Why: logged, and shown to the user when restricted asks them to approve.
+    reason: str
 
 
 class LocateResult(BaseModel):
@@ -830,6 +884,13 @@ class StatsSection(BaseModel):
     nodes_total: int = 0
     broken_refs: int = 0
     unindexed_files: int = 0
+    #: How many entities are private and restricted, left out of every other number here
+    #: (entity-sensitivity); absent when there are none.
+    sensitive: dict[str, int] | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
+        return _drop_none(handler(self), ("sensitive",))
 
 
 class KindField(_Lean):

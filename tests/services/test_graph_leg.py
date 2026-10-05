@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from a2kay.core.sensitivity import FULL
 from a2kay.services.graph_leg import rank
 from tests._vault import init_and_build
 
@@ -45,7 +46,7 @@ def _refs(uris: list[str]) -> list[str]:
 
 
 def test_a_possessive_first_name_seeds_the_walk_and_the_asked_kind_answers(c: Components) -> None:
-    leg = rank(c.graph, "claims in Lev's projects", _kinds(c))
+    leg = rank(c.graph, "claims in Lev's projects", _kinds(c), visibility=FULL)
     answers = _refs(leg.answers)
     assert len(answers) == 1
     assert answers[0].startswith("claim/")
@@ -54,12 +55,12 @@ def test_a_possessive_first_name_seeds_the_walk_and_the_asked_kind_answers(c: Co
 
 
 def test_a_question_that_names_no_entity_has_no_graph_leg(c: Components) -> None:
-    leg = rank(c.graph, "what did we decide about caching", _kinds(c))
+    leg = rank(c.graph, "what did we decide about caching", _kinds(c), visibility=FULL)
     assert leg.ranked == []
     assert leg.answers == []
 
 
 def test_without_a_kind_word_the_leg_ranks_but_names_no_answers(c: Components) -> None:
-    leg = rank(c.graph, "what is going on with Contoso", _kinds(c))
+    leg = rank(c.graph, "what is going on with Contoso", _kinds(c), visibility=FULL)
     assert "project/1" in _refs(leg.ranked)
     assert leg.answers == []

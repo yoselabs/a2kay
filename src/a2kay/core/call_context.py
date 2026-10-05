@@ -17,6 +17,8 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from a2kay.core.sensitivity import FULL, NORMAL, Exposure, Visibility
+
 if TYPE_CHECKING:
     from collections.abc import Generator
 
@@ -37,6 +39,10 @@ class Call:
     job_run: str | None = None
     trace_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     read_only: bool = False
+    #: The sensitive refs this call returned and the consent that let them through
+    #: (entity-sensitivity D12). Mutable on a frozen call: the verb fills it, the audit
+    #: line reads it.
+    exposure: Exposure = field(default_factory=Exposure, compare=False)
 
 
 #: Attribute the verb decorators stamp on a verb (``routers._base.VerbMarker``). Here, not in
@@ -51,6 +57,46 @@ def is_read_verb(fn: object) -> bool:
 
 
 _CURRENT: ContextVar[Call | None] = ContextVar("a2kay_call", default=None)
+
+#: The principal that reads everything: the owner at a terminal (entity-sensitivity D6).
+CLI_PRINCIPAL = "cli"
+#: Principals a job's calls carry, over the spoke or in process.
+JOB_PREFIX = "job"
+
+
+_JOB: ContextVar[str | None] = ContextVar("a2kay_job", default=None)
+
+
+@contextlib.contextmanager
+def as_job(name: str) -> Generator[None]:
+    """Make every verb call started in the block a call by job ``name`` (``job:<name>``).
+
+    For a job driven in process (``admin run_job``): with no MCP session and no spoke lease,
+    its calls would otherwise read as the CLI's and see everything (entity-sensitivity D6).
+    """
+    token = _JOB.set(name)
+    try:
+        yield
+    finally:
+        _JOB.reset(token)
+
+
+def acting_job() -> str | None:
+    """The job an in-process call is made for, set by :func:`as_job`; ``None`` otherwise."""
+    return _JOB.get()
+
+
+def is_job(call: Call | None) -> bool:
+    """Whether ``call`` was made by a job, which never sees past normal."""
+    return call is not None and (call.principal == JOB_PREFIX or call.principal.startswith(f"{JOB_PREFIX}:"))
+
+
+def base_visibility(call: Call | None) -> Visibility:
+    """What a call sees before any opt-in: everything for the CLI (and code that runs outside
+    any verb call — the indexer, boot), normal for every other principal."""
+    if call is None or call.principal == CLI_PRINCIPAL:
+        return FULL
+    return NORMAL
 
 
 def current_call() -> Call | None:
@@ -90,4 +136,15 @@ def trace_of(exc: BaseException) -> str:
     return stamped if isinstance(stamped, str) else str(uuid.uuid4())
 
 
-__all__ = ["Call", "current_call", "entered", "stamp_trace", "trace_of"]
+__all__ = [
+    "CLI_PRINCIPAL",
+    "Call",
+    "acting_job",
+    "as_job",
+    "base_visibility",
+    "current_call",
+    "entered",
+    "is_job",
+    "stamp_trace",
+    "trace_of",
+]

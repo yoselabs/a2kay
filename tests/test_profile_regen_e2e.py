@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from a2kay.core.sensitivity import FULL
 from a2kay.services import discovery
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.scheduler import JobScheduler
@@ -84,7 +85,7 @@ def test_profile_regen_fires_via_schedule_and_trigger_and_writes_the_overlay(tmp
                 assert "DISTILLED OVERLAY" in overlay.read_text(encoding="utf-8")
 
                 # discovery now reads the real overlay, not the kernel.
-                user = discovery.user_section(layout, components.ontology.schemas)
+                user = discovery.user_section(layout, components.ontology.schemas, visibility=FULL)
                 assert user.status == "ok"
                 assert "DISTILLED OVERLAY" in (user.text or ""), "the user section reads the overlay's body, not the kernel's"
 

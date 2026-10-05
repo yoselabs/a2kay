@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any, Protocol, TypeVar, cast
 
 from page_tsv import Page
 
+from a2kay.core.call_context import as_job
 from a2kay.core.typed_errors import NoProviderError
 from a2kay.wire.models import (
     AttachmentResult,
@@ -49,19 +50,22 @@ if TYPE_CHECKING:
 _T = TypeVar("_T")
 
 
-def _run(awaitable: Awaitable[_T]) -> _T:
-    """Drive an async router method to completion from sync job code.
+def _run(awaitable: Awaitable[_T], job: str) -> _T:
+    """Drive an async router method to completion from sync job code, as job ``job``.
 
     Typed `Awaitable` because `@audited` widens its wrapper's
     annotation to that; at runtime every one of them is still a coroutine, which is
-    what `asyncio.run` requires.
+    what `asyncio.run` requires. The call is the job's, never the CLI's: a job sees
+    normal content only (entity-sensitivity D6).
     """
-    return asyncio.run(cast("Coroutine[Any, Any, _T]", awaitable))
+    with as_job(job):
+        return asyncio.run(cast("Coroutine[Any, Any, _T]", awaitable))
 
 
 class GraphFacade:
-    def __init__(self, graph_router: GraphRouter) -> None:
+    def __init__(self, graph_router: GraphRouter, job: str = "direct") -> None:
         self._g = graph_router
+        self._job = job
 
     def query(self, **kwargs: Any) -> FindPage:
         """The structured graph read — `type`, `parent`, `backlinks_of`, `where`, `text`.
@@ -70,24 +74,24 @@ class GraphFacade:
         it is the one a job iterates: `.items` on a decoded dict is `dict.items`, the
         bound method, which is not iterable.
         """
-        return _run(self._g.query(**kwargs))
+        return _run(self._g.query(**kwargs), self._job)
 
     def backlinks(self, *, type_: str, id_: str, origin: str | None = None) -> Any:
-        return _run(self._g.backlinks(type_=type_, id_=id_, origin=origin))
+        return _run(self._g.backlinks(type_=type_, id_=id_, origin=origin), self._job)
 
     def broken_refs(self) -> Any:
-        return _run(self._g.broken_refs())
+        return _run(self._g.broken_refs(), self._job)
 
     def walk(self, *, type_: str, id_: str, steps: int = 1) -> Any:
-        return _run(self._g.walk(type_=type_, id_=id_, steps=steps))
+        return _run(self._g.walk(type_=type_, id_=id_, steps=steps), self._job)
 
     def pending(self) -> Any:
         """The projection queue: rows of ``{uri}`` for every pending entity (D4)."""
-        return _run(self._g.pending())
+        return _run(self._g.pending(), self._job)
 
     def edges(self, *, edge_type: str, source_type: str | None = None, limit: int = 500, cursor: str | None = None) -> Page[EdgeRow]:
         """One page of edges of a type — the set read in place of a call per node."""
-        return _run(self._g.edges(edge_type=edge_type, source_type=source_type, limit=limit, cursor=cursor))
+        return _run(self._g.edges(edge_type=edge_type, source_type=source_type, limit=limit, cursor=cursor), self._job)
 
 
 class JobContext:
@@ -101,17 +105,20 @@ class JobContext:
         meta_router: MetaRouter,
         search_router: SearchRouter | None = None,
         llm: LLMAdapter | None = None,
+        job: str = "direct",
     ) -> None:
         self._entity = entity_router
         self._meta = meta_router
         self._search = search_router
-        self.graph = GraphFacade(graph_router)
+        #: Whose calls these are: ``job:<job>`` in the audit log, normal visibility.
+        self._job = job
+        self.graph = GraphFacade(graph_router, job)
         self._llm = llm
 
     # --- entity surface (delegates to EntityRouter — validated + logged) ----
 
     def read(self, *, ref: str, section: str | None = None) -> EntityRead:
-        return _run(self._entity.read(ref=ref, section=section))
+        return _run(self._entity.read(ref=ref, section=section), self._job)
 
     def list(self, *, type_: str, limit: int = 50, cursor: str | None = None) -> FindPage:
         """One page of a type's entities. A thin name over ``ctx.graph.query``.
@@ -123,27 +130,27 @@ class JobContext:
         return self.graph.query(type_=type_, limit=limit, cursor=cursor)
 
     def create(self, **kwargs: Any) -> CreateResult:
-        return _run(self._entity.create(**kwargs))
+        return _run(self._entity.create(**kwargs), self._job)
 
     def update(self, **kwargs: Any) -> WriteResult:
-        return _run(self._entity.update(**kwargs))
+        return _run(self._entity.update(**kwargs), self._job)
 
     def delete(self, **kwargs: Any) -> DeleteResult:
-        return _run(self._entity.delete(**kwargs))
+        return _run(self._entity.delete(**kwargs), self._job)
 
     def attachment(self, *, ref: str, name: str | None = None) -> AttachmentResult:
         """One attachment's bytes, bounded by the attachment store cap (a job is not the wire)."""
-        return _run(self._entity.attachment(ref=ref, name=name, bound="store"))
+        return _run(self._entity.attachment(ref=ref, name=name, bound="store"), self._job)
 
     def write_distilled(self, **kwargs: Any) -> Any:
-        return _run(self._entity.write_distilled(**kwargs))
+        return _run(self._entity.write_distilled(**kwargs), self._job)
 
     def search(self, query: str, *, kinds: Sequence[str] | None = None, mode: SearchMode = "hybrid", limit: int = 8) -> SearchPage:
         """Ranked hits for ``query``, only of ``kinds`` when given; ``lex`` skips embeddings."""
         if self._search is None:
             msg = "this ctx was built without a search router"
             raise RuntimeError(msg)
-        return _run(self._search.search(query=query, kinds=list(kinds) if kinds is not None else None, mode=mode, limit=limit))
+        return _run(self._search.search(query=query, kinds=list(kinds) if kinds is not None else None, mode=mode, limit=limit), self._job)
 
     # --- llm ----------------------------------------------------------------
 

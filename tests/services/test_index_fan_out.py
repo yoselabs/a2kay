@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from a2kay.core.sensitivity import FULL
 from a2kay.routers.admin import AdminRouter
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.search.index import SearchStore
@@ -54,23 +55,23 @@ def test_an_out_of_band_edit_refreshes_search_too(tmp_path: Path) -> None:
     entity, admin, search, root = _setup(tmp_path)
     run(entity.create(type_="note", id_="n1", title="N1", body="the original wording\n"))
     search.build(root, entity._ontology.schemas)
-    assert search.lex("original", 5), "precondition: the original wording is indexed"
+    assert search.lex("original", 5, visibility=FULL), "precondition: the original wording is indexed"
 
     # Straight to disk, the way Obsidian or a `git pull` writes.
     note = root / "Notes" / "n1.md"
     note.write_text(note.read_text().replace("the original wording", "a saxophone appeared"), encoding="utf-8")
     run(admin.reconcile())
 
-    assert search.lex("saxophone", 5), "reconcile left the search chunks stale"
+    assert search.lex("saxophone", 5, visibility=FULL), "reconcile left the search chunks stale"
 
 
 def test_an_out_of_band_delete_drops_the_file_from_search(tmp_path: Path) -> None:
     entity, admin, search, root = _setup(tmp_path)
     run(entity.create(type_="note", id_="n1", title="N1", body="a saxophone appeared\n"))
     search.build(root, entity._ontology.schemas)
-    assert search.lex("saxophone", 5)
+    assert search.lex("saxophone", 5, visibility=FULL)
 
     (root / "Notes" / "n1.md").unlink()
     run(admin.reconcile())
 
-    assert not search.lex("saxophone", 5), "reconcile left a deleted file's chunks behind"
+    assert not search.lex("saxophone", 5, visibility=FULL), "reconcile left a deleted file's chunks behind"

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from a2kay.core.sensitivity import FULL
 from a2kay.routers.entity import EntityRouter
 from a2kay.services import discovery
 from a2kay.services.validation import ValidationService
@@ -50,7 +51,7 @@ def _robin_at_acme(entity: EntityRouter) -> None:
 def test_user_from_the_profile_kernel(tmp_path: Path) -> None:
     v, entity = _setup(tmp_path)
     run(entity.create(type_="profile", id_="me", title="Robin Vale", fields={"aliases": ["Robin"]}, body="Who I am: an architect.\n"))
-    user = discovery.user_section(v.layout, v.ontology.schemas, v.graph)
+    user = discovery.user_section(v.layout, v.ontology.schemas, v.graph, visibility=FULL)
     assert user.status == "ok"
     assert user.ref == "profile/me"
     assert user.name == "Robin Vale"
@@ -62,7 +63,7 @@ def test_user_from_the_profile_kernel(tmp_path: Path) -> None:
 def test_user_falls_back_to_the_self_tagged_person_by_ref_and_title_only(tmp_path: Path) -> None:
     v, entity = _setup(tmp_path)
     _self_person(entity)
-    user = discovery.user_section(v.layout, v.ontology.schemas, v.graph)
+    user = discovery.user_section(v.layout, v.ontology.schemas, v.graph, visibility=FULL)
     assert user.status == "fallback"
     assert user.person is not None
     assert user.person.ref == "person/17"
@@ -76,7 +77,7 @@ def test_user_falls_back_to_the_self_tagged_person_by_ref_and_title_only(tmp_pat
 
 def test_user_missing_says_so_and_names_the_fix(tmp_path: Path) -> None:
     v, _ = _setup(tmp_path)
-    user = discovery.user_section(v.layout, v.ontology.schemas, v.graph)
+    user = discovery.user_section(v.layout, v.ontology.schemas, v.graph, visibility=FULL)
     assert user.status == "missing"
     assert user.person is None
     assert user.fix is not None
@@ -86,7 +87,7 @@ def test_user_missing_says_so_and_names_the_fix(tmp_path: Path) -> None:
 def test_user_section_leaves_absent_values_out_and_names_no_file(tmp_path: Path) -> None:
     """Absent values are left out, not sent as null; the section carries no file name."""
     v, _ = _setup(tmp_path)
-    wire = discovery.user_section(v.layout, v.ontology.schemas, v.graph).model_dump(mode="json")
+    wire = discovery.user_section(v.layout, v.ontology.schemas, v.graph, visibility=FULL).model_dump(mode="json")
     assert set(wire) == {"status", "fix"}
     assert ".md" not in str(wire)
 
@@ -104,7 +105,7 @@ def test_map_recent_follows_domain_time_not_the_updated_stamp(tmp_path: Path) ->
     # The server's `updated` stamp says the opposite order; the map must not follow it.
     for name, stamp in {"a": "2026-12-01T00:00:00Z", "b": "2026-01-01T00:00:00Z", "c": "2026-02-01T00:00:00Z"}.items():
         v.graph.set_prop(f"kay://entity/{refs[name]}", "updated", stamp)
-    rows = {k.kind: k for k in discovery.map_section(v.ontology, v.graph, detail=True).kinds}
+    rows = {k.kind: k for k in discovery.map_section(v.ontology, v.graph, detail=True, visibility=FULL).kinds}
     assert [r.ref for r in rows["capture"].recent] == [refs["b"], refs["c"], refs["a"]]
     assert all(r.when for r in rows["capture"].recent)
 
@@ -113,8 +114,8 @@ def test_map_lists_no_inline_kind(tmp_path: Path) -> None:
     """An inline item (`employment` on a person) is never a kind of its own on the map."""
     v, entity = _setup(tmp_path)
     _robin_at_acme(entity)
-    assert any(n.derived_from is not None for n in v.graph.all_nodes()), "the fixture must make an inline item node"
-    kinds = {k.kind: k.count for k in discovery.map_section(v.ontology, v.graph).kinds}
+    assert any(n.derived_from is not None for n in v.graph.all_nodes(visibility=FULL)), "the fixture must make an inline item node"
+    kinds = {k.kind: k.count for k in discovery.map_section(v.ontology, v.graph, visibility=FULL).kinds}
     assert kinds == {"company": 1, "person": 1}
 
 
@@ -126,8 +127,8 @@ def test_map_caps_kinds_and_recent_at_l0_and_lists_all_at_l1(tmp_path: Path) -> 
     run(entity.create(type_="decision", title="Ship Zephyr in May", parent=project))
     for kind in ("company", "person", "source", "research"):
         run(entity.create(type_=kind, title=f"One {kind}"))
-    l0 = discovery.map_section(v.ontology, v.graph)
-    l1 = discovery.map_section(v.ontology, v.graph, detail=True)
+    l0 = discovery.map_section(v.ontology, v.graph, visibility=FULL)
+    l1 = discovery.map_section(v.ontology, v.graph, detail=True, visibility=FULL)
     assert len(l0.kinds) == discovery.MAP_KINDS_L0
     assert len(l1.kinds) > len(l0.kinds)
     assert l0.kinds[0].kind == "capture"
@@ -145,7 +146,7 @@ def test_menu_rows_carry_counts_and_zero_kinds_are_listed_as_empty(tmp_path: Pat
     v, entity = _setup(tmp_path)
     run(entity.create(type_="project", id_="1", title="P"))
     _robin_at_acme(entity)
-    menu = discovery.catalogue_section(v.ontology, v.graph)
+    menu = discovery.catalogue_section(v.ontology, v.graph, visibility=FULL)
     rows = {line.name: line for line in menu.ontology}
     assert rows["project"].count == 1
     assert rows["person"].count == 1
@@ -158,4 +159,4 @@ def test_menu_rows_carry_counts_and_zero_kinds_are_listed_as_empty(tmp_path: Pat
     # every node is counted exactly once, on its row or under its owner
     assert set(rows) == set(v.ontology.schemas)
     counted = sum(line.count for line in menu.ontology) + sum(i.count for line in menu.ontology for i in line.items or [])
-    assert counted == len(v.graph.all_nodes())
+    assert counted == len(v.graph.all_nodes(visibility=FULL))

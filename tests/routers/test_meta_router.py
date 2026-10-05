@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.schema import FieldSpec
+from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import InvalidArgumentError, UnknownTypeError
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers.entity import EntityRouter
@@ -118,7 +119,7 @@ def test_stats_reflect_the_live_graph(tmp_path: Path) -> None:
     run(entity.create(type_="project", id_="1", title="P"))
     out = run(meta.intro(sections=["stats"]))
     assert out.stats is not None
-    assert out.stats.nodes_total == len(graph.all_nodes()) == 1
+    assert out.stats.nodes_total == len(graph.all_nodes(visibility=FULL)) == 1
     assert out.stats.broken_refs == len(graph.broken_refs())
     assert "per_type" not in out.stats.model_dump()
 

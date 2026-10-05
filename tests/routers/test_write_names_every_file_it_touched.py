@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from a2kay.core.sensitivity import FULL
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService
 from tests._helpers import run
@@ -58,7 +59,7 @@ def test_reparenting_a_container_reindexes_its_descendants(tmp_path: Path) -> No
     version = run(entity.read(ref="register/risks")).meta.version
     run(entity.update(ref="register/risks", version=version, parent="project/beta"))
 
-    stale = [n.path for n in graph.all_nodes() if n.path and n.path.startswith("Projects/alpha/registers/")]
+    stale = [n.path for n in graph.all_nodes(visibility=FULL) if n.path and n.path.startswith("Projects/alpha/registers/")]
     assert stale == [], f"nodes still indexed at paths that no longer exist: {stale}"
     item = graph.get_node("kay://entity/register_item/1")
     assert item is not None

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from a2kay.core.sensitivity import FULL
 from a2kay.routers.entity import EntityRouter
 from a2kay.services import discovery
 from a2kay.services.validation import ValidationService
@@ -38,7 +39,7 @@ def test_packet_returns_full_kernel_and_signals(tmp_path: Path) -> None:
     # A project that links to the profile projects identity onto it.
     run(entity.create(type_="project", id_="1", title="P", body="Owner [[me]]."))
 
-    out = discovery.profile_suggestion(layout, graph, ontology.schemas)
+    out = discovery.profile_suggestion(layout, graph, ontology.schemas, visibility=FULL)
 
     assert out.has_kernel is True
     assert out.current_kernel is not None
@@ -54,7 +55,7 @@ def test_backlinks_are_surfaced_as_identity_projection(tmp_path: Path) -> None:
     run(entity.create(type_="profile", id_="me", title="Robin", body="me"))
     run(entity.create(type_="project", id_="9", title="Proj", body="See [[me]]."))
 
-    out = discovery.profile_suggestion(layout, graph, ontology.schemas)
+    out = discovery.profile_suggestion(layout, graph, ontology.schemas, visibility=FULL)
 
     assert out.backlinks_total >= 1
     assert any(b.type == "project" and b.id == "9" for b in out.identity_backlinks)
@@ -65,18 +66,18 @@ def test_assembler_mutates_nothing(tmp_path: Path) -> None:
     run(entity.create(type_="profile", id_="me", title="Robin", body="me"))
     kernel = layout.vault_root / "Profile" / "me.md"
     before = kernel.read_text(encoding="utf-8")
-    nodes_before = len(graph.all_nodes())
+    nodes_before = len(graph.all_nodes(visibility=FULL))
 
-    discovery.profile_suggestion(layout, graph, ontology.schemas)
+    discovery.profile_suggestion(layout, graph, ontology.schemas, visibility=FULL)
 
     assert kernel.read_text(encoding="utf-8") == before
-    assert len(graph.all_nodes()) == nodes_before
+    assert len(graph.all_nodes(visibility=FULL)) == nodes_before
 
 
 def test_no_kernel_degrades_cleanly(tmp_path: Path) -> None:
     layout, ontology, graph, _e = _vault(tmp_path)
 
-    out = discovery.profile_suggestion(layout, graph, ontology.schemas)
+    out = discovery.profile_suggestion(layout, graph, ontology.schemas, visibility=FULL)
 
     assert out.has_kernel is False
     assert out.current_kernel is None
