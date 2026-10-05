@@ -647,6 +647,7 @@
     - {key: dec-cache-ttl, grade: 3, reason: the caching decision}
     - {key: res-cache, grade: 1, reason: the research behind it}
     - {key: dec-talk-dns, grade: 0, reason: decoy — a DNS TTL decision}
+    - {key: claim-cache-hit, grade: 1, reason: a finding behind the caching decision}
 
 - id: f02
   category: fuzzy_decision
@@ -753,6 +754,7 @@
     - {key: dec-redesign-contrast, grade: 0, reason: decoy — Robin only reviews that project}
     - {key: proj-harbor, grade: 1, reason: a project Robin owns}
     - {key: proj-pricing, grade: 1, reason: a project Robin owns}
+    - {key: robin, grade: 1, reason: the owner named}
 
 - id: m02
   category: multihop
@@ -763,6 +765,7 @@
     - {key: claim-ledger-reconcile, grade: 3, reason: Ledger is owned by Lev}
     - {key: claim-atlas-dashboards, grade: 0, reason: decoy — Lev is only a stakeholder of Atlas}
     - {key: proj-ledger, grade: 1, reason: the project Lev owns}
+    - {key: lev, grade: 1, reason: the owner named}
 
 - id: m03
   category: multihop
@@ -810,6 +813,7 @@
     - {key: dec-atlas-columnar, grade: 3, reason: Atlas is owned by Tessa}
     - {key: dec-atlas-partition, grade: 3, reason: Atlas is owned by Tessa}
     - {key: proj-atlas, grade: 1, reason: Tessa's project}
+    - {key: tessa, grade: 1, reason: the owner named}
 
 - id: m07
   category: multihop
@@ -823,6 +827,7 @@
     - {key: dec-redesign-contrast, grade: 3, reason: redesign is owned by Nadia}
     - {key: proj-offsite, grade: 1, reason: a project Nadia owns}
     - {key: proj-redesign, grade: 1, reason: a project Nadia owns}
+    - {key: nadia, grade: 1, reason: the owner named}
 
 - id: m08
   category: multihop
@@ -834,6 +839,7 @@
     - {key: claim-sso-tickets, grade: 3, reason: SSO's client is Contoso}
     - {key: proj-atlas, grade: 1, reason: a Contoso project}
     - {key: proj-sso, grade: 1, reason: a Contoso project}
+    - {key: contoso, grade: 1, reason: the client}
 
 # --- recency: the newest of several matches is the answer ---------------------------
 
