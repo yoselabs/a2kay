@@ -19,7 +19,7 @@ The system SHALL maintain an append-only audit log at `$A2KIT_CONFIG_HOME/a2kay/
 
 The system SHALL, via `AuditMiddleware` wrapping the a2kit dispatcher, emit exactly one audit log entry per verb invocation (MCP or CLI). The entry MUST include: `ts` (UTC ISO 8601 with ms), `instance`, `principal`, `session_id`, `verb`, `args_redacted`, `result` (`ok` | `warn:<reason>` | `error:<reason>`), `latency_ms`, `trace_id` (uuid v4).
 
-The trace id SHALL be minted and the principal resolved **before** the verb body runs, and both SHALL be published for the duration of the call so that the audit entry, the history commit trailers (`A2kay-Trace`, `A2kay-Principal`) and the change events of that call carry the same values. There SHALL be one principal resolver: `job:<name>` from the spoke lease when the call arrives over the spoke, `mcp:<client name>` when it arrives on an MCP session, and `cli` otherwise. `session_id` SHALL carry the MCP session id when there is one and be null otherwise. A verb invoked inside another audited call SHALL reuse the outer call's trace id and principal.
+The trace id SHALL be minted and the principal resolved **before** the verb body runs, and both SHALL be published for the duration of the call so that the audit entry, the history commit trailers (`A2kay-Trace`, `A2kay-Principal`) and the change events of that call carry the same values. There SHALL be one principal resolver: `job:<name>` from the spoke lease when the call arrives over the spoke, `ui` when it arrives on an MCP session whose client names itself `a2kay-ui` (the web UI), `mcp:<client name>` on any other MCP session, and `cli` otherwise. Every call is recorded; none is sampled. `session_id` SHALL carry the MCP session id when there is one and be null otherwise. A verb invoked inside another audited call SHALL reuse the outer call's trace id and principal.
 
 #### Scenario: Single entry per call
 
@@ -47,6 +47,11 @@ The trace id SHALL be minted and the principal resolved **before** the verb body
 
 - **WHEN** a verb body reads the current trace id
 - **THEN** it gets the value the audit row will carry, not an empty value
+
+#### Scenario: A call from the web UI is attributed to the UI
+
+- **WHEN** an MCP client named `a2kay-ui` calls `read`
+- **THEN** the audit row's principal is `ui`
 
 ### Requirement: Bodies excluded by default
 

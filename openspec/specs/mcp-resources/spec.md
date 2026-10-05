@@ -5,22 +5,35 @@ Expose a2kay entities as readable MCP resources so MCP clients (claude.ai) can a
 
 ## Requirements
 
-
 ### Requirement: entities are readable MCP resources addressed by their kay:// URI
 
-The system SHALL expose a templated MCP resource `kay://entity/{type}/{id}` whose read returns the addressed entity's canonical on-disk markdown (frontmatter and body) with media type `text/markdown`. The URI SHALL be the same `kay://entity/{type}/{id}` scheme the graph already mints for entity nodes, and the returned content SHALL be byte-for-byte the entity file's content (the same content `entity.read` resolves and that git syncs), resolved through the shared entity reader so the resource and the verb cannot diverge. The resource SHALL be exposed on the MCP surface only.
+The system SHALL expose a templated MCP resource `kay://entity/{type}/{id}` whose read returns
+the addressed entity rendered as markdown with media type `text/markdown`. The rendering SHALL
+be built from the same entity model `read` returns — never from the file on disk: a `# <title>`
+heading, the entity's `ref`, its `fields` (a link field rendered as its `type/id` ref and title,
+a waiting link as its text), and its `body`. Storage-only keys (`attachments`,
+`projection_status`, timestamps, `version`) SHALL NOT appear as fields; the rendering MAY list
+attachments by name. The URI SHALL be the `kay://entity/{type}/{id}` scheme the graph mints
+for entity nodes; it is the only place the MCP surface shows a `kay://` URI, because a resource
+needs a URI. The resource SHALL be exposed on the MCP surface only.
 
 #### Scenario: reading an entity resource returns its markdown
 
-- **GIVEN** an entity stored at its canonical path with frontmatter and a body
-- **WHEN** an MCP client reads `kay://entity/{type}/{id}` for that entity
-- **THEN** it receives the entity's markdown (frontmatter and body) as `text/markdown`
+- **GIVEN** a project `85` titled "Acme Rollout" with field `owner` linking to person `12` "Robin Vale" and a body
+- **WHEN** an MCP client reads `kay://entity/project/85`
+- **THEN** it receives `text/markdown` headed `# Acme Rollout`, showing `owner` as `person/12` "Robin Vale", followed by the body
 
 #### Scenario: resource content matches the entity verb
 
 - **GIVEN** an existing entity
-- **WHEN** its `kay://entity/{type}/{id}` resource is read and `entity.read` is called for the same type and id
-- **THEN** both resolve the same underlying file content
+- **WHEN** its resource is read and `read` is called for the same ref
+- **THEN** the title, fields and body in the rendering equal those in the `read` result
+
+#### Scenario: the rendering carries no storage keys
+
+- **GIVEN** an entity whose file carries `attachments` and `projection_status` in frontmatter
+- **WHEN** its resource is read
+- **THEN** neither key appears as a field and no YAML frontmatter block is present
 
 ### Requirement: an unknown entity resource read fails cleanly
 
@@ -61,13 +74,21 @@ The resource registrations SHALL be installed on the App's MCP surface at compos
 
 ### Requirement: a kay://entity/{type} resource lists the entities within a type
 
-The system SHALL expose a templated MCP resource `kay://entity/{type}` returning a compact markdown listing of the entities of that type, one row per entity carrying its `id`, its `title` (when set), and its `kay://entity/{type}/{id}` address. The listing SHALL be sourced from the graph index (no per-entity file reads) and SHALL be ordered deterministically by `id`. A read for a type absent from the ontology SHALL raise a typed not-found error surfaced as a resource read failure; a registered type with no entities SHALL return an empty listing (header only), not an error. The resource SHALL be MCP-only, read-only, and additive — it SHALL NOT alter or shadow the existing `kay://entity` index or `kay://entity/{type}/{id}` content resources.
+The system SHALL expose a templated MCP resource `kay://entity/{type}` returning a compact
+markdown listing of the entities of that type, one row per entity carrying its `ref`
+(`type/id`) and its `title` (when set). The listing SHALL be sourced from the graph index (no
+per-entity file reads) and SHALL be ordered deterministically by `id`. A read for a type absent
+from the ontology SHALL raise a typed not-found error surfaced as a resource read failure; a
+registered type with no entities SHALL return an empty listing (header only), not an error. The
+resource SHALL be MCP-only, read-only, and additive — it SHALL NOT alter or shadow the existing
+`kay://entity` index or `kay://entity/{type}/{id}` content resources.
 
 #### Scenario: listing a type enumerates its entities with addresses
 
 - **GIVEN** a type with several stored entities
 - **WHEN** an MCP client reads `kay://entity/{type}` for that type
-- **THEN** it receives a markdown listing with one row per entity, each carrying the entity's id, its title when set, and its `kay://entity/{type}/{id}` address
+- **THEN** it receives a markdown listing with one row per entity, each carrying the entity's `type/id` ref and its title when set
+- **AND** no row carries a path
 
 #### Scenario: an empty type lists nothing without erroring
 
@@ -115,3 +136,23 @@ Each entity resource read — the `kay://entity` index, the `kay://entity/{type}
 - **GIVEN** no audit emitter is configured
 - **WHEN** an entity resource is read
 - **THEN** the read returns its content and no activity record is appended
+
+### Requirement: kay://intro mirrors the intro manifest
+
+The system SHALL expose an MCP resource `kay://intro` whose read returns the default (L0)
+`intro` manifest rendered as `text/markdown` from the same `IntroResult` the `intro` tool
+returns: the owner, the map with its routes, the kind menu with counts, and the constitution's
+global rules. It SHALL be additive: the `intro` tool stays the orientation entry point, because
+an MCP client fetches a resource only when something asks it to. The resource SHALL be read-only
+and MCP-only.
+
+#### Scenario: the resource matches the tool
+
+- **GIVEN** a vault with a profile kernel titled "Robin Vale" and two projects
+- **WHEN** an MCP client reads `kay://intro` and calls `intro()`
+- **THEN** the markdown names "Robin Vale", lists `project` with count 2, and lists the same routes as the tool's `map.routes`
+
+#### Scenario: the tool stays
+
+- **WHEN** the MCP tool list is inspected with `kay://intro` registered
+- **THEN** `intro` is still a tool

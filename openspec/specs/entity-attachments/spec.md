@@ -34,33 +34,6 @@ Every store of entities (the vault's files, and the in-memory store used in test
 - **WHEN** the same bytes, name and role are attached through the file store and through the in-memory store
 - **THEN** both return an identical entry
 
-### Requirement: download is node-scoped, named, and format-shaped
-
-The system SHALL, on `entity.download(type, id, name=None, format="bytes")`, return an attachment of that entity. With `name` it returns that attachment; without `name` it returns the sole attachment, or fails `ambiguous_attachment` when the entity has more than one. `format="bytes"` returns the raw bytes, subject to the 1 MiB wire ceiling — an attachment larger than the ceiling is refused with `attachment_too_large_for_wire` (carrying `size`, `limit`, `uri`, and a hint to use `format="link"`), never streamed. `format="link"` returns a `resource_link` (a durable `kay://attachment/{type}/{id}/{name}` handle carrying name, media_type, and size, no bytes) that a client resolves with `fetch_resource`. An entity with no matching attachment returns `no_attachment`.
-
-#### Scenario: Download a named attachment
-
-- **GIVEN** entity `(type="call", id="c1")` has attachments `mic.wav` and `system.wav`
-- **WHEN** `entity.download(type="call", id="c1", name="mic.wav")` is called
-- **THEN** the response contains the `mic.wav` bytes
-
-#### Scenario: Ambiguous download without a name fails
-
-- **GIVEN** an entity with two attachments
-- **WHEN** `entity.download` is called with no `name`
-- **THEN** it fails with `ambiguous_attachment`
-
-#### Scenario: format=link returns a resource_link
-
-- **WHEN** `entity.download(..., format="link")` is called
-- **THEN** it returns a `resource_link` for the attachment (uri, name, media_type, size) and no bytes
-
-#### Scenario: an over-ceiling bytes download is refused
-
-- **GIVEN** an entity attachment larger than 1 MiB
-- **WHEN** `entity.download(..., format="bytes")` is called
-- **THEN** it is refused with `attachment_too_large_for_wire`, pointing at `format="link"`
-
 ### Requirement: Storing a source attachment on a projecting kind marks the entity pending
 
 The system SHALL, when `entity.create` or `entity.update` stores a new source attachment on an entity whose kind declares `projection` (ontology-engine), set `projection_status: pending` on that entity within the same write. This is the ingest replacement for the removed `upload` verb: a raw attachment goes in, and projection (attachment-projection) fills the body asynchronously. A kind that does not declare `projection` is unaffected — its attachments are plain sidecars with no status.
@@ -77,67 +50,63 @@ The system SHALL, when `entity.create` or `entity.update` stores a new source at
 
 ### Requirement: create and update attach a local file by path, guarded
 
-The system SHALL accept an optional `file_path` (a string naming a file on the server's
-own filesystem) plus optional `attachment_name`, `attachment_media_type`, and
-`attachment_role` on `entity.create` and `entity.update`; when present it reads that file
-and stores its bytes as a raw attachment of the (new or existing) entity, upserting the
-entry in its `attachments` frontmatter. `attachment_name` SHALL default to the basename of
-`file_path`.
+The system SHALL accept an optional `attach` object on `create` and `update`, carrying
+`local_file` (a file on the server's own filesystem) and optional `name`, `media_type` and
+`role`; when present it reads that file and stores its bytes as a raw attachment of the (new or
+existing) entity, upserting the entry in the entity's attachment list. `name` SHALL default to
+the basename of `local_file`.
 
-Before reading any bytes, the system SHALL assert the path `is_file()` — rejecting a
-directory, a FIFO, or a device node with `attachment_not_a_file` — and SHALL reject a file
-whose `stat()` size exceeds the attachment store cap with `attachment_too_large`. Neither
-check may be deferred until after the file is in memory.
+Before reading any bytes, the system SHALL assert the file is a regular file — rejecting a
+directory, a FIFO, or a device node with `invalid_argument` (`details.argument == "attach.local_file"`) — and SHALL reject a file whose
+stat size exceeds the attachment store cap with `attachment_too_large`. Neither check may be
+deferred until after the file is in memory.
 
-Before writing, the system SHALL:
-- sanitize `attachment_name` to a bare basename, rejecting an empty name, `.`/`..`, or a name
-  containing a path separator (`invalid_attachment_name`);
-- normalize the name to Unicode NFC;
-- reject a name that differs from an existing attachment name of the same entity only by
-  letter case or Unicode normalization (`attachment_name_collision`);
-- reject a media type outside the allowlist (`attachment_type_not_allowed`);
-- reject a text-named file (its extension is one of the text extensions) whose first 8 KiB
-  contain a NUL byte (`attachment_binary_as_text`);
-- in a vault under git, reject a file that is not text-named when git LFS is not available
-  (`lfs_missing`);
-- assert the computed storage path is inside the entity's directory.
+Before writing, the system SHALL sanitize `name` to a bare basename — rejecting an empty name,
+`.`/`..`, or a name containing a path separator (`invalid_argument`, `details.argument == "attach.name"`) — SHALL normalize it
+to Unicode NFC, SHALL reject a name that differs from an existing attachment name of the same
+entity only by letter case or Unicode normalization (`attachment_name_collision`), SHALL reject a
+media type outside the allowlist (`invalid_argument`, `details.argument == "attach.media_type"` with `details.allowed`), SHALL reject a
+text-named file whose first 8 KiB contain a NUL byte (`attachment_binary_as_text`), SHALL, in a
+vault under git, reject a file that is not text-named when git LFS is not available
+(`lfs_missing`), and SHALL assert the storage location is inside the entity's own attachment
+area before writing.
 
 #### Scenario: Attaching a local file to an existing entity
 
-- **GIVEN** an existing entity `(type="project", id="136")` and a file `/tmp/deck.pptx`
-- **WHEN** `entity.update(type="project", id="136", file_path="/tmp/deck.pptx")` is called
-- **THEN** the file's bytes are stored under the entity's attachments directory as `deck.pptx`
-- **AND** the entity's `attachments` frontmatter gains an entry for `deck.pptx`
+- **GIVEN** an existing entity `project/136` and a file `/tmp/deck.pptx`
+- **WHEN** `update(ref="project/136", attach={"local_file": "/tmp/deck.pptx"})` is called
+- **THEN** the file's bytes are stored as attachment `deck.pptx` of the entity
+- **AND** the entity's `meta.attachments` gains an entry for `deck.pptx`
 - **AND** the file was not converted
 
 #### Scenario: A path that is not a regular file is rejected before any read
 
-- **WHEN** `file_path` names a directory, a FIFO, or a device node
-- **THEN** it fails with `attachment_not_a_file`
-- **AND** the system never opens the path for reading
+- **WHEN** `attach.local_file` names a directory, a FIFO, or a device node
+- **THEN** it fails with `invalid_argument` naming `attach.local_file`
+- **AND** the system never opens it for reading
 
 #### Scenario: An oversized file is rejected on its stat size, not after reading
 
 - **GIVEN** a file whose size exceeds the attachment store cap
-- **WHEN** it is passed as `file_path`
+- **WHEN** it is passed as `attach.local_file`
 - **THEN** it fails with `attachment_too_large`
 - **AND** the file's contents were never read into memory
 
 #### Scenario: A traversal-bearing attachment name is rejected
 
-- **WHEN** an attach is called with `attachment_name="../../etc/evil"`
-- **THEN** it fails with `invalid_attachment_name`
-- **AND** nothing is written outside the entity's directory
+- **WHEN** an attach is called with `name="../../etc/evil"`
+- **THEN** it fails with `invalid_argument` naming `attach.name`
+- **AND** nothing is written outside the entity's attachment area
 
 #### Scenario: A disallowed media type is rejected
 
 - **WHEN** an attach resolves to a media type that is not in the allowlist
-- **THEN** it fails with `attachment_type_not_allowed`
+- **THEN** it fails with `invalid_argument` naming `attach.media_type`
 - **AND** no attachment is stored
 
 #### Scenario: A decomposed name is stored composed
 
-- **WHEN** a file is attached as `Résumé.pdf` written with decomposed accents
+- **WHEN** a file is attached as `Résumé.pdf` (decomposed accents)
 - **THEN** the entry's `name` is `Résumé.pdf` in NFC form and the bytes are stored under that name
 
 #### Scenario: A name differing only by case is refused
@@ -163,26 +132,25 @@ Before writing, the system SHALL:
 ### Requirement: Attaching the same name twice upserts rather than appends
 
 The system SHALL, when storing an attachment whose `name` already appears in the entity's
-`attachments` frontmatter, replace that entry in place rather than appending a second one,
-and SHALL overwrite the stored bytes at the same path; the previous version stays in history.
-When the new bytes have the same `sha256` as the stored ones, the system SHALL write nothing.
-Re-ingesting the same file therefore leaves the entity byte-identical and keeps
-`entity.download` unambiguous. This is a precondition for any repeating ingress: an
-appending `_attach` poisons the entity so that every name-less `download` afterwards fails
-`ambiguous_attachment`.
+attachment list, replace that entry in place rather than appending a second one, and SHALL
+store the new bytes under the same name; the previous version stays in history. When the new
+bytes have the same `sha256` as the stored ones, the system SHALL write nothing. Re-ingesting
+the same file therefore leaves the entity unchanged and keeps `attachment` unambiguous. This is a precondition for any repeating ingress:
+an appending attach poisons the entity so that every name-less `attachment` call afterwards
+fails `ambiguous_attachment`.
 
 #### Scenario: Re-attaching the same name does not duplicate the entry
 
 - **GIVEN** an entity that already has an attachment named `report.pdf`
-- **WHEN** a different file is attached under the same `attachment_name="report.pdf"`
-- **THEN** the `attachments` frontmatter still contains exactly one entry named `report.pdf`
+- **WHEN** a different file is attached under the same `name="report.pdf"`
+- **THEN** the entity's `meta.attachments` still contains exactly one entry named `report.pdf`
 - **AND** that entry's `size`, `media_type` and `sha256` reflect the new file
-- **AND** a name-less `entity.download` on that entity still succeeds
+- **AND** a name-less `attachment` call on that entity still succeeds
 
 #### Scenario: Repeated ingestion of one file is idempotent
 
 - **WHEN** the same file is attached to the same entity three times
-- **THEN** the entity's `attachments` list has one entry for it
+- **THEN** the entity's attachment list has one entry for it
 - **AND** the entity's stored bytes are identical to a single ingest
 - **AND** the second and third attach wrote nothing
 

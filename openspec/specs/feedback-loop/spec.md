@@ -4,24 +4,32 @@
 A `feedback` write verb on the MCP surface, so an agent that hits a rough edge can report it in the moment instead of the friction being lost. Feedback persists as indexer-skipped markdown under `.a2kay/feedback/` — not an ontology entity, never indexed, never in stats — and auto-correlates a recent audit-log window so a report arrives with the calls that produced it. Retrieval is CLI-only via `admin.feedback_list`.
 
 ## Requirements
+
 ### Requirement: MetaRouter exposes a `feedback` write verb on the MCP surface
 
-The system SHALL expose a `meta.feedback` write verb on `MetaRouter`, agent-facing on the MCP surface (canonical tool `meta_feedback`, leaf `feedback`). It SHALL accept `situation` (string, required), `friction` (string, required), `suggestion` (string, optional), and `kind` (string, default `ux`), and SHALL persist one feedback record. The verb SHALL be `@audited("meta.feedback")` and `@serialized_write` like every other write path. Its docstring SHALL tell an agent to call it when a verb or response was unhandy, confusing, or missing.
+The system SHALL expose a `meta.feedback` write verb on `MetaRouter`, agent-facing as the MCP
+tool `feedback` (CLI `a2kay meta feedback`). It SHALL accept `situation` (string, required),
+`friction` (string, required), `suggestion` (string, optional), and `kind` (string, default
+`ux`), and SHALL persist one feedback record. The verb SHALL be `@audited("meta.feedback")` and
+SHALL run inside the single write scope like every other vault write. Its description SHALL tell
+an agent to call it when a tool or response was unhandy, confusing, or missing. The result SHALL
+be `{id, kind, ts, source_tool}`, where `id` identifies the record; it SHALL carry no path.
 
 #### Scenario: agent reports friction
 
-- **WHEN** an agent calls `meta.feedback(situation="linking two notes", friction="the verb wanted full paths, not ids", suggestion="accept bare ids")`
+- **WHEN** an agent calls `feedback(situation="linking two notes", friction="the tool wanted a full address, not a name", suggestion="accept a title")`
 - **THEN** one feedback record is persisted
 - **AND** the call is recorded once in the audit log as `verb="meta.feedback"`
+- **AND** the result carries the record's `id` and no path
 
 #### Scenario: feedback is on the agent MCP surface
 
-- **WHEN** the MCP-visible tools are enumerated
-- **THEN** `meta_feedback` is present
+- **WHEN** the MCP tools are listed
+- **THEN** `feedback` is present
 
 #### Scenario: minimal call omits optional fields
 
-- **WHEN** `meta.feedback(situation="…", friction="…")` is called with no `suggestion` and no `kind`
+- **WHEN** `feedback(situation="…", friction="…")` is called with no `suggestion` and no `kind`
 - **THEN** the record is persisted with `kind="ux"` and no suggestion
 - **AND** the call does not raise
 
@@ -101,4 +109,3 @@ The system SHALL expose a `admin.feedback_list` read verb, CLI-only (`surfaces=(
 
 - **WHEN** the MCP-visible tools are enumerated
 - **THEN** `feedback_list` is absent
-

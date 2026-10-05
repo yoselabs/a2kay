@@ -4,40 +4,57 @@
 Attachments reach a client without ever crossing the tool-call boundary as inline bytes. A `resource_link` names an attachment, `fetch_resource` resolves it to bytes under an explicit wire ceiling, and no attachment above that ceiling crosses the wire at all — so a large binary is a bounded, refusable request instead of a context blowout.
 
 ## Requirements
-### Requirement: a resource_link names an attachment without transferring bytes
 
-The system SHALL define a `resource_link` value carrying an addressing `uri`, the attachment `name`, its `media_type`, and its `size`, and no bytes. The uri SHALL use the scheme `kay://attachment/{type}/{id}/{name}`, addressing the same `(type, id, name)` key the download verb resolves. A resource_link is a durable handle: it remains valid for later out-of-band retrieval even when the bytes are too large to cross the wire.
+### Requirement: An attachment link names an attachment by ref and name
 
-#### Scenario: a resource_link addresses an attachment by uri
+The system SHALL define an attachment link carrying the owning entity's `ref` (`type/id`), the
+attachment `name`, its `media_type`, and its `size`, and no bytes. `(ref, name)` is the durable
+handle: it remains valid for later retrieval through `attachment` even when the bytes are too
+large to cross the wire. The link SHALL carry no `kay://` URI and no path.
 
-- **GIVEN** entity `(type="call", id="c1")` with attachment `mic.wav`
-- **WHEN** a resource_link for it is produced
-- **THEN** its `uri` is `kay://attachment/call/c1/mic.wav` and it carries `name`, `media_type`, and `size` but no bytes
+#### Scenario: a link addresses an attachment by ref and name
 
-### Requirement: fetch_resource resolves a resource_link to bytes under the wire ceiling
+- **GIVEN** entity `call/c1` with attachment `mic.wav`
+- **WHEN** a link for it is produced
+- **THEN** it carries `ref="call/c1"`, `name="mic.wav"`, `media_type` and `size`, and no bytes, URI or path
 
-The system SHALL expose an agent-facing `fetch_resource(uri)` tool that resolves a `kay://attachment/{type}/{id}/{name}` uri to the attachment bytes, applying the same vault-boundary check as download before any read. `fetch_resource` SHALL enforce the wire byte ceiling (below): an attachment at or under the ceiling returns its bytes; an attachment over the ceiling is refused, not streamed.
+### Requirement: No attachment over the wire ceiling reaches an agent
 
-#### Scenario: fetch_resource returns bytes for an in-bounds attachment
+The system SHALL enforce a 1 MiB wire ceiling at the single point where attachment bytes are
+emitted to an MCP caller, the `attachment` tool with `format="bytes"`. An attachment larger than
+the ceiling SHALL be refused with `attachment_too_large`, whose `details` carry the `size`, the
+`limit`, the `ref` and the `name`, and whose hint points at `format="link"`. The internal job
+spoke is not the agent wire; a job reading an attachment is bounded by the attachment store cap
+instead.
 
-- **GIVEN** a resource_link uri for an attachment at or under the wire ceiling
-- **WHEN** `fetch_resource(uri)` is called
-- **THEN** it returns the attachment bytes
-- **AND** a uri whose path escapes the vault is refused with `attachment_out_of_bounds`
-
-### Requirement: no attachment over the wire ceiling crosses the wire
-
-The system SHALL enforce a 1 MiB wire ceiling at the single point where attachment bytes are emitted, covering both `entity.download(format="bytes")` and `fetch_resource`. An attachment larger than the ceiling SHALL be refused with `attachment_too_large_for_wire`, whose `details` carry the `size`, the `limit`, the attachment `uri`, and a hint pointing at `format="link"` plus out-of-band retrieval. Refusal is by effect category `policy`.
-
-#### Scenario: an over-ceiling download is refused with a pointer to the link
+#### Scenario: an over-ceiling bytes request is refused with a pointer to the link
 
 - **GIVEN** an entity attachment larger than 1 MiB
-- **WHEN** `entity.download(type, id, name, format="bytes")` is called
-- **THEN** it is refused with `attachment_too_large_for_wire`, carrying `size`, `limit`, `uri`, and a hint to use `format="link"`
+- **WHEN** `attachment(ref, name, format="bytes")` is called over MCP
+- **THEN** it is refused with `attachment_too_large`, carrying `size`, `limit`, `ref`, `name`, and a hint to use `format="link"`
 
-#### Scenario: download with format=link returns a resource_link instead of bytes
+#### Scenario: format=link returns a link instead of bytes
 
 - **GIVEN** an entity attachment of any size
-- **WHEN** `entity.download(type, id, name, format="link")` is called
-- **THEN** it returns a resource_link for the attachment and no bytes
+- **WHEN** `attachment(ref, name, format="link")` is called
+- **THEN** it returns the attachment link and no bytes
 
+### Requirement: The attachment tool returns an attachment's bytes or its link
+
+The system SHALL expose an agent-facing `attachment(ref, name?, format="bytes")` tool.
+With `name` it selects that attachment; without it, the sole attachment, else it fails
+`ambiguous_attachment`; with none matching, `no_attachment`. The resolved location SHALL be
+boundary-checked before any read. `format="bytes"` returns the bytes under the wire ceiling;
+`format="link"` returns the attachment link.
+
+#### Scenario: attachment returns bytes for an in-bounds attachment
+
+- **GIVEN** entity `call/c1` with a 200 KB attachment `mic.wav`
+- **WHEN** `attachment(ref="call/c1", name="mic.wav")` is called
+- **THEN** it returns the bytes with `name` and `media_type`
+
+#### Scenario: an unnamed request on a multi-attachment entity is ambiguous
+
+- **GIVEN** an entity with two attachments
+- **WHEN** `attachment(ref=...)` is called with no `name`
+- **THEN** it fails with `ambiguous_attachment` listing both names
