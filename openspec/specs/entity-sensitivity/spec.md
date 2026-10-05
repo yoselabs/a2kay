@@ -1,7 +1,9 @@
 # entity-sensitivity Specification
 
 ## Purpose
-TBD - created by archiving change entity-sensitivity. Update Purpose after archive.
+Keep private and restricted material out of an agent's context unless the user asked: marks on
+entities, kinds and fields, inherited through containment; a required visibility in the read
+model; deny by default on every agent surface; an opt-in that the owner approves for restricted.
 
 ## Requirements
 
