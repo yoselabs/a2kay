@@ -14,6 +14,7 @@ Usage::
     python -m a2kay.cli.migrate carry-edits --source <K> --baseline <rev> --report <file> [--apply]
     python -m a2kay.cli.migrate fill-bodies --source <K> --report <file> [--apply]
     python -m a2kay.cli.migrate prep --source <K> --baseline <rev> --select <glob> --manifest <dir> --report <file>
+    python -m a2kay.cli.migrate lift --source <K> --report <file> [--apply --step <step>]
 
 Also installed as the ``a2kay-migrate`` console script.
 """
@@ -38,8 +39,10 @@ from a2kay.cli.delta import (
     prep_command,
     prep_typed_command,
 )
+from a2kay.cli.migration_lift import lift_command
 from a2kay.cli.migration_writer import WriteReport, write_manifest
 from a2kay.core.typed_errors import NotAVaultError
+from a2kay.services.migration.lift import STEPS as LIFT_STEPS
 from a2kay.services.migration.manifest import Manifest, validate
 from a2kay.services.migration.provenance import build_index
 
@@ -109,7 +112,16 @@ def _build_parser() -> argparse.ArgumentParser:
     _add_source(fill)
     fill.add_argument("--report", type=Path, required=True, help="where to write the report (keep it out of a code repo)")
     fill.add_argument("--apply", action="store_true", help="write the filled bodies, as one commit")
+    _add_lift(subparsers.add_parser("lift", help="lift K facts out of extra into declared fields (a report unless --apply --step)"))
     return parser
+
+
+def _add_lift(lift: argparse.ArgumentParser) -> None:
+    _add_vault(lift)
+    lift.add_argument("--source", type=Path, required=True, help="the K archive root (its history is read, never written)")
+    lift.add_argument("--report", type=Path, required=True, help="where to write the report (keep it out of a code repo)")
+    lift.add_argument("--apply", action="store_true", help="write one step, as one commit (needs --step)")
+    lift.add_argument("--step", choices=LIFT_STEPS, default=None, help="the one step --apply writes")
 
 
 def _add_vault(sub: argparse.ArgumentParser) -> None:
@@ -206,6 +218,18 @@ def _fill_bodies(args: argparse.Namespace) -> int:
     )
 
 
+def _lift(args: argparse.Namespace) -> int:
+    return lift_command(
+        args.vault or Path.cwd(),
+        instance=args.instance,
+        config=args.config,
+        source=args.source,
+        report=args.report,
+        apply=args.apply,
+        step=args.step,
+    )
+
+
 #: Commands that open the vault themselves, rather than through a manifest.
 _STANDALONE: dict[str, Callable[[argparse.Namespace], int]] = {
     "convert-v2": _convert_v2,
@@ -215,11 +239,15 @@ _STANDALONE: dict[str, Callable[[argparse.Namespace], int]] = {
     "prep-typed": _prep_typed,
     "carry-edits": _carry_edits,
     "fill-bodies": _fill_bodies,
+    "lift": _lift,
 }
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = _build_parser().parse_args(argv)
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+    if args.command == "lift" and args.apply and args.step is None:
+        parser.error("lift --apply writes one step: name it with --step")
     standalone = _STANDALONE.get(args.command)
     if standalone is not None:
         return standalone(args)

@@ -252,6 +252,16 @@ def test_research_titles_lose_the_source_numbering(tmp_path: Path) -> None:
     }
 
 
+def test_a_research_with_only_a_name_is_titled_by_it(tmp_path: Path) -> None:
+    # K wrote `name:` more often than `title:`; the folder slug is the last resort (content-homes).
+    c, scope = _setup(tmp_path)
+    _put(scope.root, "Researches/042-harness/readme.md", "---\nname: 'R42: Agent harnesses'\n---\nx\n")
+    manifest = Manifest(tmp_path / "man")
+    prep(scope, ["Researches/042-harness/readme.md"], c.ontology.schemas, manifest)
+    (entry,) = [e for e in manifest.read_entries() if e.source_path.startswith("Researches/042-harness")]
+    assert entry.frontmatter["title"] == "Agent harnesses"
+
+
 def test_a_link_to_another_selected_file_is_deferred_to_the_writer(tmp_path: Path) -> None:
     c, scope = _setup(tmp_path)
     _put(scope.root, "Inbox/I0007-a.md", "---\ntitle: A\n---\nSee [[I0008-b]] and [[I0008-b|bee]].\n")

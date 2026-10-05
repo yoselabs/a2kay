@@ -447,12 +447,14 @@ _NUMBERED_TITLE = re.compile(r"^R?\d+[a-z]?\s*[:\u2014\u2013-]\s*")
 
 
 def _research_title(frontmatter: Mapping[str, Any], folder: str) -> str:
-    """The research's own title without the source's ``R165:`` numbering (the vault mints
-    its own), or the folder's name when the source left a template placeholder or none —
-    a research readme's first heading is a section (``Verdict first``), not its name."""
-    title = frontmatter.get("title")
-    if isinstance(title, str) and title.strip() and "{" not in title:
-        return _NUMBERED_TITLE.sub("", title.strip())
+    """The research's own title (K's ``title``, else its ``name``) without the source's
+    ``R165:`` numbering (the vault mints its own), or the folder's name when the source left
+    a template placeholder or none — a research readme's first heading is a section
+    (``Verdict first``), not its name."""
+    for key in ("title", "name"):
+        title = frontmatter.get(key)
+        if isinstance(title, str) and title.strip() and "{" not in title:
+            return _NUMBERED_TITLE.sub("", title.strip())
     name = _PREFIX.sub("", folder).replace("-", " ").strip()
     return name[:1].upper() + name[1:]
 
