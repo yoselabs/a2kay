@@ -117,12 +117,29 @@ def _build(tmp_path: Path) -> World:
         "call",
         "2026-03-15_10-00-00Z",
         "03 15_10 00 00Z",
-        {"k_frontmatter": {"participants": ["Robin Vale", "Speaker 2"], "companies": ["Fabrikam"], "project": "[[acme rollout]]"}},
+        {
+            "k_frontmatter": {
+                "participants": [
+                    {"email": "robin@example.com", "name": "Robin Vale", "present": True},
+                    {"email": "s2@example.com", "name": "Speaker 2", "present": True},
+                    {"email": "sam@example.com", "name": "Sam Okoro", "present": False},
+                ],
+                "people": [{"name": "R. Vale", "slug": "007-r-vale", "confidence": 0.2}],
+                "companies": [{"name": "Fabrikam", "slug": "fabrikam", "confidence": 0.9}],
+                "projects": [{"name": "Acme Rollout Programme", "slug": "052-acme-rollout", "confidence": 0.8}],
+            }
+        },
         fields={"recorded_at": "2026-03-15T10:00:00Z"},
         body="[00:00] hello\n",
     )
     refs["decision"] = _create(
-        c, "decision", None, "Pick the small harness", {"k_frontmatter": {"decided": "2026-07-02"}}, parent=refs["harness"], body="Y.\n"
+        c,
+        "decision",
+        None,
+        "Pick the small harness",
+        {"k_frontmatter": {"decided": "2026-07-02", "id": "D3"}},
+        parent=refs["harness"],
+        body="Y.\n",
     )
     refs["journal"] = _create(c, "journal", "2026-05-07", "2026-05-07", body="## Plan\n\nx\n\n## Shipped the pilot\n\ny\n")
     refs["capture"] = _create(c, "capture", None, "idea", {"k_source": "Inbox/I0001-idea.md", "k_frontmatter": {"date": "2026-02-01"}})
@@ -173,6 +190,13 @@ def test_codes_folder_names_and_k_aliases_become_aliases(world: World) -> None:
     zephyr = _change(plan, "aliases", refs["zephyr"])
     assert zephyr is not None
     assert zephyr.set["aliases"][:2] == ["R43", "R043"]
+
+
+def test_a_typed_id_is_an_alias_bare_and_under_its_owner_code(world: World) -> None:
+    refs = world[2]
+    decision = _change(_plan(world), "aliases", refs["decision"])
+    assert decision is not None
+    assert decision.set == {"aliases": ["R42:D3", "D3"]}
 
 
 def test_a_reused_code_is_a_collision_written_to_neither(world: World) -> None:
@@ -232,7 +256,8 @@ def test_unique_names_become_links_and_the_rest_are_counted(world: World) -> Non
         "companies": [f"[[{refs['fabrikam']}|Fabrikam]]"],
         "projects": [f"[[{refs['rollout']}|acme rollout]]"],
     }
-    assert plan.steps["attendees"].counts["names_unmatched"] == 1
+    counts = plan.steps["attendees"].counts
+    assert (counts["names_unmatched"], counts["names_absent"], counts["names_low_confidence"]) == (1, 1, 1)
     assert plan.steps["attendees"].review["calls_with_unmatched_names"] == [refs["call"]]
 
 

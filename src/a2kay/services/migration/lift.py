@@ -52,6 +52,8 @@ _DAY = timedelta(days=1)
 _CODED = {"research": "R", "project": "P"}
 _FOLDER_NUMBER = re.compile(r"^(\d+)[a-z]?-")
 _CODE_ID = re.compile(r"^[A-Za-z]?(\d+)$")
+#: A self-typed corpus's id: a short capital prefix and a number (``S257``, ``H020``, ``T3``).
+_TYPED_ID = re.compile(r"^[A-Z]{1,3}\d+[a-z]?$")
 #: A source's numbering in front of a name: ``R165: ``, ``P160 — ``, ``170: ``.
 _NUMBERED = re.compile(r"^[RPrp]?\d+[a-z]?\s*[:\u2014\u2013-]\s*")
 _H1 = re.compile(r"^#\s+(.+?)\s*#*\s*$", re.MULTILINE)
@@ -158,6 +160,12 @@ class _World:
             if h.k_source is not None:
                 self.by_source.setdefault(h.k_source, []).append(h.ref)
 
+    def learn(self, changes: Iterable[Change]) -> None:
+        """Add the aliases ``changes`` give to the names entities answer to."""
+        for change in changes:
+            for alias in _strings(change.set.get("aliases")):
+                self.keys.setdefault(resolution_key(alias), set()).add(change.ref)
+
     def of_kind(self, kind: str) -> Iterable[_Held]:
         return (h for h in self.held if h.entity.type == kind)
 
@@ -216,13 +224,17 @@ def _proposed_aliases(h: _Held, world: _World) -> list[tuple[str, str]]:
     number = _code_number(h) if letter else None
     if letter and number is not None:
         out += [(f"{letter}{number}", "code"), (f"{letter}{number:03d}", "code")]
+    owner = _coded_ancestor(h, world)
     claim = h.extra.get("k_claim")
     claim_id = cast("dict[str, Any]", claim).get("id") if isinstance(claim, dict) else None
-    parent = world.by_ref.get(f"{h.entity.parent.type}/{h.entity.parent.id}") if h.entity.parent is not None else None
-    if not is_empty(claim_id) and parent is not None and parent.entity.type in _CODED:
-        parent_number = _code_number(parent)
-        if parent_number is not None:
-            out.append((f"{_CODED[parent.entity.type]}{parent_number}#{claim_id}", "code"))
+    if not is_empty(claim_id) and owner is not None:
+        out.append((f"{owner}#{claim_id}", "code"))
+    typed = str(h.kf.get("id", "")).strip()
+    if not letter and _TYPED_ID.match(typed):
+        # A self-typed corpus's own id (S257, H020): bodies cite it bare, so the bare form
+        # is an alias where it is unique; the owner-prefixed one is unique by construction.
+        out += [(f"{owner}:{typed}", "code")] if owner is not None else []
+        out.append((typed, "code"))
     out += [(alias, "K alias") for alias in _strings(h.kf.get("aliases"))]
     folder = _folder_name(h)
     if folder is not None:
@@ -234,6 +246,20 @@ def _proposed_aliases(h: _Held, world: _World) -> list[tuple[str, str]]:
             seen.add(alias)
             unique.append((alias, what))
     return unique
+
+
+def _coded_ancestor(h: _Held, world: _World) -> str | None:
+    """The code (``R42``, ``P160``) of the nearest research or project above ``h``."""
+    parent = h.entity.parent
+    while parent is not None:
+        held = world.by_ref.get(f"{parent.type}/{parent.id}")
+        if held is None:
+            return None
+        number = _code_number(held) if held.entity.type in _CODED else None
+        if number is not None:
+            return f"{_CODED[held.entity.type]}{number}"
+        parent = held.entity.parent
+    return None
 
 
 def _aliases(world: _World) -> Step:
@@ -349,29 +375,57 @@ def _current_refs(value: object) -> list[str]:
     return [f"{item.ref.type}/{item.ref.id}" for item in items if isinstance(item, Link) and item.ref is not None]
 
 
+#: Below this, an enricher's match of a name to a K entity is not taken (it is counted).
+MIN_CONFIDENCE = 0.5
+
+
+def _attendee(world: _World, item: object, kind: str) -> tuple[str, str | None]:
+    """How one K attendee entry resolves: ``(outcome, ref)``.
+
+    K wrote three shapes: a bare name (``project: "[[Acme]]"``), a transcript participant
+    ``{email, name, present}``, and an enricher's match ``{name, slug, confidence}`` whose
+    ``slug`` is the K folder name — an alias once the aliases step has run. A participant
+    marked not present, or a match below :data:`MIN_CONFIDENCE`, is skipped and counted.
+    """
+    if isinstance(item, dict):
+        entry = cast("dict[str, Any]", item)
+        names = [str(entry[k]) for k in ("slug", "name", "email") if not is_empty(entry.get(k))]
+        confidence = entry.get("confidence")
+        if isinstance(confidence, int | float) and not isinstance(confidence, bool) and confidence < MIN_CONFIDENCE:
+            return "low_confidence", None
+    else:
+        names = _strings(item)
+    hits: list[str] = []
+    for name in names:
+        hits = world.find(name, kind)
+        if len(hits) == 1:
+            break
+    if isinstance(item, dict) and cast("dict[str, Any]", item).get("present") is False:
+        return ("absent_would_match" if len(hits) == 1 else "absent"), None
+    if len(hits) == 1:
+        return "matched", hits[0]
+    if not names:
+        return "empty", None
+    return ("ambiguous" if hits else "unmatched"), None
+
+
 def _attendees(world: _World) -> Step:
     step = Step("attendees")
     for h in world.of_kind("call"):
         found: dict[str, list[str]] = {}
-        unmatched = ambiguous = 0
+        outcomes: Counter[str] = Counter()
         for key, target, kind in _ATTENDEES:
-            for name in _strings(h.kf.get(key)):
-                hits = world.find(name, kind)
-                if len(hits) == 1:
-                    found.setdefault(target, [])
-                    if hits[0] not in found[target]:
-                        found[target].append(hits[0])
-                    step.counts["names_matched"] += 1
-                elif hits:
-                    ambiguous += 1
-                else:
-                    unmatched += 1
-        step.counts["names_unmatched"] += unmatched
-        step.counts["names_ambiguous"] += ambiguous
-        if unmatched:
-            step.note("calls_with_unmatched_names", h.ref)
-        if ambiguous:
-            step.note("calls_with_ambiguous_names", h.ref)
+            raw = h.kf.get(key)
+            for item in cast("list[object]", raw) if isinstance(raw, list) else [raw]:
+                outcome, ref = _attendee(world, item, kind)
+                outcomes[outcome] += 1
+                if ref is not None and ref not in found.setdefault(target, []):
+                    found[target].append(ref)
+        outcomes.pop("empty", None)
+        step.counts.update({f"names_{k}": v for k, v in outcomes.items()})
+        for outcome in ("unmatched", "ambiguous"):
+            if outcomes[outcome]:
+                step.note(f"calls_with_{outcome}_names", h.ref)
         fields: dict[str, Any] = {}
         for target, refs in found.items():
             current = h.entity.fields.get(target)
@@ -604,9 +658,13 @@ def _links(world: _World) -> Step:
 def plan(vault: Path, schemas: Mapping[str, EntityType], source: Path, history: KHistory | None) -> LiftPlan:
     """Every step's proposal over ``vault``, read from files only; writes nothing."""
     world = _World(vault, schemas, source, history)
+    aliases = _aliases(world)
+    # The later steps see the vault as the aliases step leaves it: a call naming a K
+    # folder, or a body citing a code, resolves once the alias is there.
+    world.learn(aliases.changes)
     attendees = _attendees(world)
     steps = {
-        "aliases": _aliases(world),
+        "aliases": aliases,
         "dates": _dates(world),
         "attendees": attendees,
         "titles": _titles(world, {c.ref: c for c in attendees.changes}),

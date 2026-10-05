@@ -78,6 +78,15 @@ def test_a_label_naming_another_entity_is_found(tmp_path: Path) -> None:
     assert "company/1" in finding.reason
 
 
+def test_a_label_that_is_an_alias_of_the_target_is_not_reported(tmp_path: Path) -> None:
+    files = {
+        "Companies/001-acme/README.md": _company("Acme rollout", extra="aliases: [P7]\n"),
+        "Companies/002-fabrikam/README.md": _company("Fabrikam", "Works with [[company/1|P7]].\n"),
+    }
+
+    assert _of(_doctor(tmp_path, files), "link_label_mismatch") == []
+
+
 def test_two_entities_with_one_title_are_found(tmp_path: Path) -> None:
     files = {
         "Companies/001-fabrikam/README.md": _company("Fabrikam"),

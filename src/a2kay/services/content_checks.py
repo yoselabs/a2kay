@@ -177,6 +177,15 @@ def extra_known_keys(entity: Entity, schema: EntityType) -> Iterable[tuple[str, 
                 yield where, key, "different"
 
 
+def _mislabelled(target: Entity | None, label: str, owner: Mapping[str, set[str]]) -> bool:
+    """Whether ``label`` shows a link to ``target`` as something it is not."""
+    if target is None or resolution_key(label) in _keys(target):
+        return False  # a broken link is another check's; a label that is one of its names is fine
+    shares = _words(label) & set().union(*(_words(n) for n in (*_names(target), target.id)))
+    elsewhere = owner.get(resolution_key(label), set()) - {short_ref(target)}
+    return not shares or bool(elsewhere)
+
+
 def content_findings(entities: Sequence[Entity], schemas: Mapping[str, EntityType]) -> list[ContentFinding]:
     """Every content finding over ``entities``, in a stable order."""
     out: list[ContentFinding] = []
@@ -197,16 +206,13 @@ def content_findings(entities: Sequence[Entity], schemas: Mapping[str, EntityTyp
             ContentFinding("path_link", entity.type, f"{ref}: links the file {link.target}; a file path is no edge")
             for link in path_links(entity.body)
         )
-        for target_ref, label in _anchored_links(entity, schema):
-            target = by_ref.get(target_ref)
-            if target is None:
-                continue
-            names = _names(target)
-            shares = _words(label) & set().union(*(_words(n) for n in (*names, target.id)))
-            elsewhere = owner.get(resolution_key(label), set()) - {target_ref}
-            if not shares or (elsewhere and resolution_key(label) not in _keys(target)):
-                reason = f"{ref}: [[{target_ref}|{label}]] — the label names none of {target_ref}'s names"
-                out.append(ContentFinding("link_label_mismatch", entity.type, reason))
+        out.extend(
+            ContentFinding(
+                "link_label_mismatch", entity.type, f"{ref}: [[{target_ref}|{label}]] — the label names none of {target_ref}'s names"
+            )
+            for target_ref, label in _anchored_links(entity, schema)
+            if _mislabelled(by_ref.get(target_ref), label, owner)
+        )
         if schema is not None:
             for where, key, how in extra_known_keys(entity, schema):
                 reason = f"{ref}: {where}.{key} holds a value for the declared field {key}, which is {how}"
