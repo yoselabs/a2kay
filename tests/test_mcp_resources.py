@@ -194,7 +194,7 @@ def test_resource_read_emits_one_audit_record(tmp_path: Path) -> None:
     mcp, c = _resources(tmp_path)
     asyncio.run(c.entity_router.create(type_="note", id_="logged", title="Logged", body="x"))
 
-    before = c.audit.count()
+    before = len(c.audit.query(limit=1_000_000))
     _read(mcp, "kay://entity/note/logged")
 
     rows = c.audit.query(verb="resource.entity.read")
@@ -202,7 +202,7 @@ def test_resource_read_emits_one_audit_record(tmp_path: Path) -> None:
     assert rows[0].result == "ok"
     # Distinct from the entity verb.
     assert c.audit.query(verb="entity.read") == []
-    assert c.audit.count() == before + 1
+    assert len(c.audit.query(limit=1_000_000)) == before + 1
 
 
 def test_failed_resource_read_records_error(tmp_path: Path) -> None:
@@ -224,14 +224,14 @@ def test_index_and_browse_reads_are_recorded(tmp_path: Path) -> None:
 def test_resource_read_without_emitter_records_nothing(tmp_path: Path) -> None:
     _, c = _resources(tmp_path)
     asyncio.run(c.entity_router.create(type_="note", id_="quiet", title="Quiet", body="x"))
-    before = c.audit.count()
+    before = len(c.audit.query(limit=1_000_000))
 
     # Register a second set of resources with NO emitter → reads record nothing.
     noaudit = FastMCP("res-test-noaudit")
     register_entity_resources(noaudit, store=c.entity_store, ontology=c.ontology, graph=c.graph, intro=c.meta_router.intro, audit=None)
     out = _read(noaudit, "kay://entity/note/quiet")
     assert "x" in out  # read still works
-    assert c.audit.count() == before  # nothing recorded
+    assert len(c.audit.query(limit=1_000_000)) == before  # nothing recorded
 
 
 # --- the rendering carries no storage keys, and a link as its ref and title -----------

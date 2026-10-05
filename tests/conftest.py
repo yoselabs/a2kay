@@ -71,7 +71,7 @@ class Vault:
     def audit(self) -> AuditStore:
         """The audit sidecar, opened on first access."""
         if self._audit is None:
-            self._audit = AuditStore.open(self.layout.audit_db)
+            self._audit = AuditStore.open(self.layout.audit_log)
         return self._audit
 
     def search(self, *, build: bool = True) -> SearchStore:

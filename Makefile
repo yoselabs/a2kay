@@ -11,8 +11,7 @@ dev: bootstrap
 # subprocess patch (`[tool.coverage.run]`) and `combine` merges them (~2.5 min, against
 # ~10 single-process). `--dist loadgroup` keeps each `xdist_group` on one worker: the
 # cold-vault contracts (`tests/contracts/`) then build one vault and load the embedding
-# model once, not once per worker; ungrouped tests still spread by load. Coverage via `coverage run -m pytest` (NOT the pytest-cov plugin):
-# pytest-cov's early instrumentation breaks duckdb's lazy C-extension import; this path does not.
+# model once, not once per worker; ungrouped tests still spread by load. Coverage via `coverage run -m pytest` (NOT the pytest-cov plugin).
 test:
 	rm -f .coverage .coverage.*
 	COVERAGE_CORE=sysmon uv run coverage run -m pytest -n auto --dist loadgroup -q -p no:cov
@@ -73,9 +72,9 @@ app:
 # fixture-vault — an isolated, WRITABLE copy of a real vault for safe testing.
 #
 # The sunset/owner-bridge work must be exercised against realistically-shaped data,
-# but the real vault is single-owner (DuckDB lock) and read-only per AGENTS.md §2.
+# but the real vault is single-owner (the owner lock) and read-only per AGENTS.md §2.
 # This makes a throwaway copy of the vault markdown + `.a2kay/` portable config. The
-# `.duckdb` sidecars are NOT copied — they live under config_root, not the vault, and
+# derived stores are NOT copied — they live under config_root, not the vault, and
 # rebuild cold on first serve (build_components runs index_vault on boot). Combined
 # with a fresh CFG (config home) the fixture is doubly isolated: its own sidecars,
 # its own lock, its own git history — the real vault is never touched or contended.

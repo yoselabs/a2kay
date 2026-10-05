@@ -28,7 +28,7 @@ def _setup(tmp_path: Path) -> tuple[MetaRouter, VaultLayout, AuditStore]:
     layout.scaffold_config()
     ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
     graph = GraphStore.open(layout.graph_db)
-    audit = AuditStore.open(layout.audit_db)
+    audit = AuditStore.open(layout.audit_log)
     feedback = FeedbackStore(layout=layout, audit=audit)
     meta = MetaRouter(layout=layout, ontology=ontology, graph=graph, write_scope=WriteScope(), feedback=feedback)
     meta.audit = AuditEmitter(store=audit, instance="kay-test")

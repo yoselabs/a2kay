@@ -131,7 +131,7 @@ def test_write_distilled_publishes_no_change_event(tmp_path: Path) -> None:
 
 def test_write_distilled_is_audited(tmp_path: Path) -> None:
     router, layout, _graph, _seen, _search = _router(tmp_path)
-    audit = AuditStore.open(layout.audit_db)
+    audit = AuditStore.open(layout.audit_log)
     router.audit = AuditEmitter(store=audit, instance="kay-test")
     run(router.create(type_="profile", id_="me", title="Robin Vale"))
 

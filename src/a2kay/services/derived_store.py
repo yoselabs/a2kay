@@ -18,6 +18,9 @@ if TYPE_CHECKING:
     from datetime import datetime
     from pathlib import Path
 
+#: The SQLite audit log before lean-logs, with its WAL files.
+_OLD_AUDIT = frozenset({"audit.sqlite", "audit.sqlite-wal", "audit.sqlite-shm"})
+
 #: Beside the store file: "rebuild this before opening it".
 MARK_SUFFIX = ".rebuild"
 
@@ -44,13 +47,19 @@ def set_aside(path: Path, *, at: datetime | None = None) -> list[Path]:
     return moved
 
 
-def remove(path: Path) -> None:
-    """Delete a DuckDB store no code opens any more: the file, its ``.wal`` and its mark.
+def remove_leftovers(derived_root: Path) -> list[Path]:
+    """Delete the files no store can read any more; return what went (lean-logs D6).
 
-    Never a ``.corrupt-*`` copy: those were kept for a post-mortem on purpose.
+    Every DuckDB file the earlier stores left — the store, ``.wal``, ``.migrated``,
+    ``.rebuild``, ``.corrupt-*``: nothing opens DuckDB now — and the SQLite audit log the
+    JSON-lines one replaced. A ``*.sqlite.corrupt-*`` copy of a current store stays.
     """
-    for src in (path, path.with_name(path.name + ".wal"), _mark(path)):
-        src.unlink(missing_ok=True)
+    if not derived_root.is_dir():
+        return []
+    gone = [p for p in derived_root.iterdir() if p.is_file() and (".duckdb" in p.name or p.name in _OLD_AUDIT)]
+    for path in gone:
+        path.unlink(missing_ok=True)
+    return gone
 
 
-__all__ = ["MARK_SUFFIX", "mark_for_rebuild", "needs_rebuild", "remove", "set_aside"]
+__all__ = ["MARK_SUFFIX", "mark_for_rebuild", "needs_rebuild", "remove_leftovers", "set_aside"]

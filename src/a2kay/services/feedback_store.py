@@ -7,10 +7,10 @@ and the FS watcher already skip it (the same class of exclusion as `*.distilled.
 this store therefore never re-indexes, never touches search, and publishes no
 `ChangeEvent`. Feedback is meta-commentary about the tool, not an ontology entity.
 
-Why markdown-in-git and not a SQLite sidecar (the `AuditStore` shape): feedback is
+Why markdown-in-git and not a machine-local log (the `AuditStore` shape): feedback is
 low-volume, qualitative, and *wants* to be diffed, reviewed, and turned into a PR — git
-is the right substrate. The high-volume uniform audit log stays in SQLite and is
-*consumed* here (a recent window is embedded as the "story / raw data").
+is the right substrate. The high-volume uniform audit log stays machine-local JSON lines
+and is *consumed* here: its tail is embedded as the "story / raw data".
 """
 
 from __future__ import annotations
@@ -201,7 +201,7 @@ class FeedbackStore:
             return []
         since = ts - timedelta(seconds=self._trail_window_seconds)
         entries = self._audit.query(since=since, until=ts, limit=self._trail_limit)
-        # The audit sidecar is per-instance, but filter defensively and drop the
+        # The audit log is per-instance, but filter defensively and drop the
         # feedback verb itself (it is recorded only after this write returns anyway).
         entries = [e for e in entries if e.instance == instance and e.verb != "meta.feedback"]
         entries.sort(key=lambda e: e.ts)  # chronological reads as a story

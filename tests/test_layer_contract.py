@@ -126,7 +126,7 @@ def test_every_module_a_contract_names_exists() -> None:
     for contract in _contracts():
         for key in ("source_modules", "forbidden_modules"):
             named.update(contract.get(key, ()))
-    # A third-party name (`duckdb`) exists when it is installed: a contract over a dropped
+    # A third-party name exists when it is installed: a contract over a dropped
     # dependency is as stale as one over a renamed module.
     missing = {
         m

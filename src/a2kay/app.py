@@ -34,7 +34,7 @@ from a2kay.routers.ontology import OntologyRouter
 from a2kay.routers.search import SearchRouter
 from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
-from a2kay.services.derived_store import needs_rebuild, remove, set_aside
+from a2kay.services.derived_store import needs_rebuild, remove_leftovers, set_aside
 from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.graph_indexer import index_vault
@@ -146,12 +146,12 @@ def _open_owned_stores(layout: VaultLayout, stores: contextlib.ExitStack) -> tup
     for derived in (layout.graph_db, layout.search_db):
         if needs_rebuild(derived) or unreadable(derived):
             set_aside(derived)
-    # The DuckDB indexes before sqlite-search and sqlite-graph-and-logs: nothing opens
-    # them any more, and the SQLite ones are built from the vault.
-    remove(layout.legacy_search_db)
-    remove(layout.legacy_graph_db)
+    # Files no store reads any more: every DuckDB leftover and the SQLite audit log
+    # (lean-logs D6). The graph and search are rebuilt from the vault; the audit log
+    # starts a new file.
+    _ = remove_leftovers(layout.derived_root)
     graph = stores.enter_context(contextlib.closing(GraphStore.open(layout.graph_db)))
-    audit = stores.enter_context(contextlib.closing(AuditStore.open(layout.audit_db, legacy=layout.legacy_audit_db)))
+    audit = stores.enter_context(contextlib.closing(AuditStore.open(layout.audit_log)))
     search = stores.enter_context(contextlib.closing(SearchStore.open(layout.search_db)))
     return graph, audit, search
 
@@ -160,12 +160,12 @@ def _open_reader_stores(layout: VaultLayout, stores: contextlib.ExitStack) -> tu
     """Open the stores beside another process that owns them (serve-single-owner).
 
     The graph read-only, as the owner last committed it. Nothing the owner manages is
-    touched: no set-aside, no old-file removal, no DuckDB row migration. The search and
-    audit files open normally — SQLite serializes their writers, and a read verb only
-    appends its audit row.
+    touched: no set-aside, no old-file removal. The search file opens normally (SQLite
+    serializes its writers). The audit log opens read-only: only the owner appends, so a
+    read verb run here leaves no audit line (lean-logs D4).
     """
     graph = stores.enter_context(contextlib.closing(GraphStore.open(layout.graph_db, read_only=True)))
-    audit = stores.enter_context(contextlib.closing(AuditStore.open(layout.audit_db)))
+    audit = stores.enter_context(contextlib.closing(AuditStore.open(layout.audit_log, read_only=True)))
     search = stores.enter_context(contextlib.closing(SearchStore.open(layout.search_db)))
     return graph, audit, search
 

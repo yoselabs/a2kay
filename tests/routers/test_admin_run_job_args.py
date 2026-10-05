@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 def _setup(tmp_path: Path) -> tuple[AdminRouter, VaultLayout, GraphStore, AuditStore]:
     v = build_vault(tmp_path)
     layout, ontology, graph = v.layout, v.ontology, v.graph
-    audit = AuditStore.open(layout.audit_db)
+    audit = AuditStore.open(layout.audit_log)
     admin = AdminRouter(layout=layout, ontology=ontology, graph=graph, audit=audit)
     return admin, layout, graph, audit
 

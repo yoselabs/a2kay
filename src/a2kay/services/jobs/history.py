@@ -3,9 +3,8 @@
 Replaces the process-local ``_LAST_RUN`` dict: every job run (driven by the
 scheduler or by ``admin run_job``) appends one row, so ``job_status`` survives a
 serve restart and the scheduler's "is this job due?" check reads a durable
-``last_run_at``. Mirrors :class:`AuditStore` — opened once per process as the
-single writer, append-only at the application level (no UPDATE/DELETE). The first
-open copies the rows of the previous ``runs.duckdb`` (``legacy_duckdb``).
+``last_run_at``. Opened once per process as the single writer, append-only at the
+application level (no UPDATE/DELETE).
 
 Schema v1::
 
@@ -28,7 +27,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Self, cast
 
 from a2kay.core.json_util import json_fallback
-from a2kay.services.legacy_duckdb import adopt, as_utc
 from a2kay.services.sqlite_sidecar import connect, from_text, to_text
 
 if TYPE_CHECKING:
@@ -55,8 +53,6 @@ _SCHEMA_SQL = (
     "CREATE INDEX IF NOT EXISTS job_runs_by_finished ON job_runs(finished_at)",
 )
 
-_COLUMNS = ("name", "status", "duration_ms", "result", "error", "started_at", "finished_at", "schema_version")
-
 
 @dataclass(frozen=True)
 class RunRow:
@@ -76,15 +72,12 @@ class RunHistoryStore:
         self._conn = conn
 
     @classmethod
-    def open(cls, path: Path | str, *, legacy: Path | None = None) -> RunHistoryStore:
-        """Open the history at ``path``; ``legacy`` names the previous ``runs.duckdb``,
-        whose rows the first open copies before renaming it ``*.migrated``."""
+    def open(cls, path: Path | str) -> RunHistoryStore:
+        """Open the history at ``path``, creating its table."""
         store = cls(connect(path))
         try:
             for statement in _SCHEMA_SQL:
                 store._conn.execute(statement)
-            if legacy is not None:
-                adopt(store._conn, legacy, table="job_runs", columns=_COLUMNS, decode=_from_duckdb, target=path)
         except BaseException:
             store.close()
             raise
@@ -160,22 +153,6 @@ def _row_to_run(row: tuple[Any, ...]) -> RunRow:
         started_at=from_text(row[5], aware=True),
         finished_at=from_text(row[6], aware=True),
     )
-
-
-def _from_duckdb(row: dict[str, Any]) -> list[object]:
-    """One ``runs.duckdb`` row as this store writes it (``TIMESTAMPTZ`` came back aware)."""
-    started, finished = as_utc(row["started_at"], naive_is_local=False), as_utc(row["finished_at"], naive_is_local=False)
-    result = row["result"]
-    return [
-        row["name"],
-        row["status"],
-        row["duration_ms"],
-        result if isinstance(result, str) or result is None else json.dumps(result, default=json_fallback),
-        row["error"],
-        to_text(started) if started is not None else None,
-        to_text(finished) if finished is not None else None,
-        row["schema_version"],
-    ]
 
 
 __all__ = ["SCHEMA_VERSION", "RunHistoryStore", "RunRow"]

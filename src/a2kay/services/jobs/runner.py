@@ -225,7 +225,7 @@ def run_job(
     result = execute_job_subprocess(record, name, env, args=args)
     finished_at = datetime.now(UTC)
 
-    store = history or RunHistoryStore.open(layout.runs_db, legacy=layout.legacy_runs_db)
+    store = history or RunHistoryStore.open(layout.runs_db)
     try:
         store.record(result, started_at=started_at, finished_at=finished_at)
     finally:

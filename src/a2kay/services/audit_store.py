@@ -1,101 +1,97 @@
-"""AuditStore — append-only SQLite sidecar for the audit log (``audit.sqlite``).
+"""AuditStore — the audit log as rotated JSON lines (``audit.jsonl``; ADR 0011, lean-logs).
 
-Per ADR 0011 and the audit-log spec, one row per verb invocation (MCP or CLI).
-Bodies and binaries are redacted before reaching this layer; the store only
-INSERTs and SELECTs. Application code never UPDATEs or DELETEs rows. Not derived:
-a corrupt file is reported, never set aside. The first open copies the rows of the
-previous ``audit.duckdb`` (``legacy_duckdb``).
+One line per verb invocation (MCP or CLI), appended by the owner process only. Bodies and
+binaries are redacted before reaching this layer. Not derived: a lost file is lost logging.
 
-Schema v2 (v1 lacked ``session_id``; its rows stay readable with a null session id):
-    audit_log(
-        ts               TEXT,          -- UTC, fixed-width ISO (sqlite_sidecar.to_text)
-        instance         TEXT,
-        principal        TEXT,          -- 'mcp:<client>' | 'job:<name>' | 'cli' (v1: session id)
-        session_id       TEXT,          -- the MCP session id, when the call had one
-        verb             TEXT,
-        args_redacted    TEXT,          -- JSON
-        result           TEXT,          -- 'ok' | 'warn:<reason>' | 'error:<reason>'
-        latency_ms       INTEGER,
-        trace_id         TEXT,
-        schema_version   INTEGER
-    )
+- **Codec.** :class:`AuditEntry` is the line: ``model_dump_json`` out, ``model_validate_json``
+  in, fields in declaration order. ``ts`` is UTC ISO 8601 and reads back UTC-aware.
+- **Rotation.** Before an append would take ``audit.jsonl`` past :data:`ROTATE_BYTES`, the
+  files shift — ``.3`` → ``.4`` (the oldest is dropped), …, ``audit.jsonl`` → ``.1`` — so at
+  most :data:`KEEP` files exist. A line is never split across files.
+- **Writes.** One ``write`` + ``flush`` per entry, no ``fsync``. The size is counted in
+  process, seeded by one ``stat`` at open.
+- **Reads.** Newest file first; a missing file or a line that does not parse is skipped.
+  A ``read_only`` store (a CLI reader beside the owner) reads and never appends.
 """
 
 from __future__ import annotations
 
-import json
+import contextlib
 import uuid
-from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Self, cast
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Self
+
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from a2kay.core.json_util import json_fallback
-from a2kay.services.legacy_duckdb import adopt, as_utc
-from a2kay.services.sqlite_sidecar import connect, from_text, to_text
 
 if TYPE_CHECKING:
-    import sqlite3
-    from pathlib import Path
+    from collections.abc import Iterator
+    from io import BufferedWriter
 
 SCHEMA_VERSION = 2
 
-_SCHEMA_SQL = (
-    """CREATE TABLE IF NOT EXISTS audit_log (
-    ts              TEXT NOT NULL,
-    instance        TEXT NOT NULL,
-    principal       TEXT,
-    verb            TEXT NOT NULL,
-    args_redacted   TEXT,
-    result          TEXT NOT NULL,
-    latency_ms      INTEGER,
-    trace_id        TEXT NOT NULL,
-    schema_version  INTEGER NOT NULL,
-    session_id      TEXT
-)""",
-    "CREATE INDEX IF NOT EXISTS audit_by_ts ON audit_log(ts)",
-    "CREATE INDEX IF NOT EXISTS audit_by_verb ON audit_log(verb)",
-)
+#: The size a file may reach before the next append rotates it: 5 MiB.
+ROTATE_BYTES = 5 * 1024 * 1024
 
-#: The columns, in the order an INSERT names them — and the order the DuckDB rows are read.
-_COLUMNS = ("ts", "instance", "principal", "session_id", "verb", "args_redacted", "result", "latency_ms", "trace_id", "schema_version")
+#: How many files are kept: ``audit.jsonl`` and ``audit.jsonl.1`` … ``.4``.
+KEEP = 5
 
 
-@dataclass
-class AuditEntry:
+class AuditEntry(BaseModel):
+    """One audit line. The model is the codec: field order is the line's key order."""
+
+    ts: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    instance: str = "default"
+    principal: str | None = None
+    session_id: str | None = None
     verb: str
     args_redacted: dict[str, Any]  # captured verb kwargs (wire envelope) — A2K-NO-DICT-STR-ANY disabled by design
     result: str  # 'ok' | 'warn:<reason>' | 'error:<reason>'
     latency_ms: int
-    instance: str = "default"
-    principal: str | None = None
-    session_id: str | None = None
-    trace_id: str = field(default_factory=lambda: str(uuid.uuid4()))
-    ts: datetime = field(default_factory=lambda: datetime.now(UTC))
+    trace_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     schema_version: int = SCHEMA_VERSION
+
+    @field_validator("ts", mode="after")
+    @classmethod
+    def _utc(cls, value: datetime) -> datetime:
+        return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+    def line(self) -> bytes:
+        return self.model_dump_json(fallback=json_fallback).encode() + b"\n"
 
 
 class AuditStore:
-    """SQLite-backed audit log. Append-only at application level."""
+    """The audit log for one instance. Append-only at the application level."""
 
-    def __init__(self, conn: sqlite3.Connection) -> None:
-        self._conn = conn
+    def __init__(self, path: Path, *, read_only: bool = False) -> None:
+        self._path = path
+        self._read_only = read_only
+        self._file: BufferedWriter | None = None
+        self._size = 0
+        self._closed = False
 
     @classmethod
-    def open(cls, path: Path | str, *, legacy: Path | None = None) -> AuditStore:
-        """Open the log at ``path``; ``legacy`` names the previous ``audit.duckdb``, whose
-        rows the first open copies before renaming it ``*.migrated``."""
-        store = cls(connect(path))
-        try:
-            store._migrate()
-            if legacy is not None:
-                adopt(store._conn, legacy, table="audit_log", columns=_COLUMNS, decode=_from_duckdb, target=path)
-        except BaseException:
-            store.close()
-            raise
+    def open(cls, path: Path | str, *, read_only: bool = False) -> AuditStore:
+        """The log at ``path``. ``read_only`` (a reader beside the owner) never appends."""
+        store = cls(Path(path), read_only=read_only)
+        if not read_only:
+            _ = store._open_current()
         return store
 
     def close(self) -> None:
-        self._conn.close()
+        self._close_file()
+        self._closed = True
+
+    @property
+    def closed(self) -> bool:
+        return self._closed
+
+    def _close_file(self) -> None:
+        if self._file is not None:
+            self._file.close()
+            self._file = None
 
     def __enter__(self) -> Self:
         return self
@@ -103,36 +99,24 @@ class AuditStore:
     def __exit__(self, *exc: object) -> None:
         self.close()
 
-    def _migrate(self) -> None:
-        for statement in _SCHEMA_SQL:
-            self._conn.execute(statement)
-
     @property
     def schema_version(self) -> int:
         return SCHEMA_VERSION
 
     def append(self, entry: AuditEntry) -> None:
-        """Insert one row. The only writer path the application exposes."""
-        self._conn.execute(
-            """
-            INSERT INTO audit_log
-                (ts, instance, principal, session_id, verb, args_redacted, result,
-                 latency_ms, trace_id, schema_version)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            [
-                to_text(entry.ts),
-                entry.instance,
-                entry.principal,
-                entry.session_id,
-                entry.verb,
-                json.dumps(entry.args_redacted, default=json_fallback),
-                entry.result,
-                entry.latency_ms,
-                entry.trace_id,
-                entry.schema_version,
-            ],
-        )
+        """Write one line and flush it. Does nothing on a read-only store; refuses once closed."""
+        if self._closed:
+            msg = f"the audit log {self._path} is closed"
+            raise ValueError(msg)
+        if self._read_only:
+            return
+        data = entry.line()
+        if self._size and self._size + len(data) > ROTATE_BYTES:
+            self._rotate()
+        file = self._file or self._open_current()
+        file.write(data)
+        file.flush()
+        self._size += len(data)
 
     def query(
         self,
@@ -144,80 +128,59 @@ class AuditStore:
         until: datetime | None = None,
         limit: int = 100,
     ) -> list[AuditEntry]:
-        """Read audit rows. Exposed via AdminRouter (CLI-only by default)."""
-        clauses: list[str] = []
-        params: list[Any] = []
-        if verb is not None:
-            clauses.append("verb = ?")
-            params.append(verb)
-        if principal is not None:
-            clauses.append("principal = ?")
-            params.append(principal)
-        if result_prefix is not None:
-            clauses.append("result LIKE ?")
-            params.append(f"{result_prefix}%")
-        # Fixed-width UTC text on both sides, so text order is time order.
-        if since is not None:
-            clauses.append("ts >= ?")
-            params.append(to_text(since))
-        if until is not None:
-            clauses.append("ts <= ?")
-            params.append(to_text(until))
-        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        """Matching entries over every retained file, newest first."""
+        found: list[AuditEntry] = []
+        for path in self._files():
+            entries = list(_read(path))
+            found.extend(
+                e
+                for e in entries
+                if (verb is None or e.verb == verb)
+                and (principal is None or e.principal == principal)
+                and (result_prefix is None or e.result.startswith(result_prefix))
+                and (since is None or e.ts >= since)
+                and (until is None or e.ts <= until)
+            )
+            # Lines are appended in time order: a file that starts before `since` is the
+            # last one that can hold a match.
+            if since is not None and entries and entries[0].ts < since:
+                break
+        found.sort(key=lambda e: e.ts, reverse=True)
+        return found[:limit]
 
-        # strings above and every VALUE is a `?` bind — nothing here is caller text.
-        sql = f"""
-            SELECT ts, instance, principal, verb, args_redacted, result,
-                   latency_ms, trace_id, schema_version, session_id
-            FROM audit_log
-            {where}
-            ORDER BY ts DESC
-            LIMIT ?
-        """  # noqa: S608
-        params.append(limit)
-        rows = self._conn.execute(sql, params).fetchall()
-        return [_row_to_entry(r) for r in rows]
+    def _files(self) -> list[Path]:
+        return [self._path, *(self._rotated(n) for n in range(1, KEEP))]
 
-    def count(self) -> int:
-        row = cast("tuple[int] | None", self._conn.execute("SELECT count(*) FROM audit_log").fetchone())
-        return row[0] if row else 0
+    def _rotated(self, n: int) -> Path:
+        return self._path.with_name(f"{self._path.name}.{n}")
 
+    def _open_current(self) -> BufferedWriter:
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        self._file = self._path.open("ab")
+        self._size = self._file.tell()
+        return self._file
 
-def _row_to_entry(row: tuple[Any, ...]) -> AuditEntry:
-    args = row[4]
-    if isinstance(args, str):
-        args = json.loads(args)
-    return AuditEntry(
-        ts=from_text(row[0], aware=True),
-        instance=row[1],
-        principal=row[2],
-        verb=row[3],
-        args_redacted=args or {},
-        result=row[5],
-        latency_ms=int(row[6]) if row[6] is not None else 0,
-        trace_id=row[7],
-        schema_version=int(row[8]),
-        session_id=row[9],
-    )
+    def _rotate(self) -> None:
+        self._close_file()
+        for n in range(KEEP - 1, 1, -1):
+            with contextlib.suppress(FileNotFoundError):
+                self._rotated(n - 1).replace(self._rotated(n))
+        with contextlib.suppress(FileNotFoundError):
+            self._path.replace(self._rotated(1))
+        self._size = 0
 
 
-def _from_duckdb(row: dict[str, Any]) -> list[object]:
-    """One ``audit.duckdb`` row as this store writes it. DuckDB's ``TIMESTAMP`` held the
-    aware UTC stamp as naive local time; JSON came back as text."""
-    ts = as_utc(row["ts"], naive_is_local=True)
-    args = row["args_redacted"]
-    return [
-        to_text(ts) if ts is not None else None,
-        row["instance"],
-        row["principal"],
-        row["session_id"],
-        row["verb"],
-        args if isinstance(args, str) or args is None else json.dumps(args, default=json_fallback),
-        row["result"],
-        row["latency_ms"],
-        row["trace_id"],
-        row["schema_version"],
-    ]
+def _read(path: Path) -> Iterator[AuditEntry]:
+    """Every entry in one file; a missing file or a line that does not parse is skipped."""
+    try:
+        raw = path.read_bytes()
+    except FileNotFoundError:
+        return
+    for line in raw.splitlines():
+        if not line.strip():
+            continue
+        with contextlib.suppress(ValidationError):
+            yield AuditEntry.model_validate_json(line)
 
 
-__all__ = ["SCHEMA_VERSION", "AuditEntry", "AuditStore"]
+__all__ = ["KEEP", "ROTATE_BYTES", "SCHEMA_VERSION", "AuditEntry", "AuditStore"]

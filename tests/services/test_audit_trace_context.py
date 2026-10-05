@@ -8,8 +8,6 @@ from one place while it runs.
 from __future__ import annotations
 
 import asyncio
-import contextlib
-import sqlite3
 from typing import TYPE_CHECKING, Any
 
 import mcp.types
@@ -53,13 +51,13 @@ class _Verbs:
         self.read()
 
 
-def _emitter() -> tuple[AuditEmitter, AuditStore]:
-    store = AuditStore.open(":memory:")
+def _emitter(tmp_path: Path) -> tuple[AuditEmitter, AuditStore]:
+    store = AuditStore.open(tmp_path / "audit.jsonl")
     return AuditEmitter(store=store, instance="t"), store
 
 
-def test_the_verb_sees_the_trace_id_its_audit_row_carries() -> None:
-    em, store = _emitter()
+def test_the_verb_sees_the_trace_id_its_audit_row_carries(tmp_path: Path) -> None:
+    em, store = _emitter(tmp_path)
     verbs = _Verbs(em)
     verbs.read()
     asyncio.run(verbs.update())
@@ -70,14 +68,14 @@ def test_the_verb_sees_the_trace_id_its_audit_row_carries() -> None:
     assert len(inside) == 2
 
 
-def test_no_call_context_outside_a_verb() -> None:
-    em, _ = _emitter()
+def test_no_call_context_outside_a_verb(tmp_path: Path) -> None:
+    em, _ = _emitter(tmp_path)
     _Verbs(em).read()
     assert current_call() is None
 
 
-def test_off_any_request_the_principal_is_cli() -> None:
-    em, store = _emitter()
+def test_off_any_request_the_principal_is_cli(tmp_path: Path) -> None:
+    em, store = _emitter(tmp_path)
     verbs = _Verbs(em)
     verbs.read()
     assert verbs.seen[0].principal == "cli"
@@ -85,8 +83,8 @@ def test_off_any_request_the_principal_is_cli() -> None:
     assert store.query()[0].session_id is None
 
 
-def test_a_nested_verb_reuses_the_outer_trace() -> None:
-    em, store = _emitter()
+def test_a_nested_verb_reuses_the_outer_trace(tmp_path: Path) -> None:
+    em, store = _emitter(tmp_path)
     verbs = _Verbs(em)
     verbs.outer()
     rows = store.query()
@@ -95,8 +93,8 @@ def test_a_nested_verb_reuses_the_outer_trace() -> None:
     assert verbs.seen[0] == verbs.seen[1]
 
 
-def test_a_change_event_carries_the_calls_trace_and_principal() -> None:
-    em, _ = _emitter()
+def test_a_change_event_carries_the_calls_trace_and_principal(tmp_path: Path) -> None:
+    em, _ = _emitter(tmp_path)
     bus = ChangeEventBus()
     events: list[ChangeEvent] = []
     bus.subscribe(events.append)
@@ -116,29 +114,12 @@ def test_a_change_event_carries_the_calls_trace_and_principal() -> None:
     assert events[0].principal == "cli"
 
 
-def test_audit_rows_are_schema_version_2_with_session_id() -> None:
-    em, store = _emitter()
+def test_audit_rows_are_schema_version_2_with_session_id(tmp_path: Path) -> None:
+    em, store = _emitter(tmp_path)
     _Verbs(em).read()
     row = store.query()[0]
     assert row.schema_version == 2
     assert row.session_id is None
-
-
-def test_version_1_rows_stay_readable(tmp_path: Path) -> None:
-    path = tmp_path / "audit.sqlite"
-    AuditStore.open(path).close()
-    with contextlib.closing(sqlite3.connect(path)) as conn, conn:  # a v1 row: session id as principal
-        conn.execute(
-            "INSERT INTO audit_log (ts, instance, principal, verb, args_redacted, result, latency_ms, trace_id, schema_version) "
-            "VALUES ('2026-07-01 09:00:00.000000', 'old', 'sess-1', 'entity.read', '{}', 'ok', 3, 'tr-1', 1)",
-        )
-
-    with AuditStore.open(path) as store:
-        old = store.query()
-        assert [(r.trace_id, r.schema_version, r.session_id) for r in old] == [("tr-1", 1, None)]
-        em = AuditEmitter(store=store, instance="new")
-        _Verbs(em).read()
-        assert {r.schema_version for r in store.query()} == {1, 2}
 
 
 @pytest.mark.net

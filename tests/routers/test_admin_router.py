@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.core.events import ChangeEvent, ChangeEventBus
-from a2kay.core.typed_errors import NotFoundError
+from a2kay.core.typed_errors import InvalidArgumentError, NotFoundError
 from a2kay.routers.admin import AdminRouter
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.audit_middleware import AuditEmitter
-from a2kay.services.audit_store import AuditStore
+from a2kay.services.audit_store import AuditEntry, AuditStore
 from a2kay.services.validation import ValidationService
 from tests._helpers import run
 from tests.conftest import build_vault
@@ -25,7 +26,7 @@ if TYPE_CHECKING:
 def _setup(tmp_path: Path, *, events: ChangeEventBus | None = None) -> tuple[AdminRouter, EntityRouter, VaultLayout]:
     v = build_vault(tmp_path)
     layout, ontology, graph = v.layout, v.ontology, v.graph
-    audit = AuditStore.open(layout.audit_db)
+    audit = AuditStore.open(layout.audit_log)
     validation = ValidationService(schemas=ontology, ref_resolver=graph)
     emitter = AuditEmitter(store=audit, instance="kay-test")
     entity = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
@@ -139,6 +140,22 @@ def test_audit_log_readback(tmp_path: Path) -> None:
     run(entity.create(type_="project", id_="1", title="P"))
     rows = run(admin.audit_log(verb="entity.create"))
     assert any(r["verb"] == "entity.create" and r["result"].startswith(("ok", "warn")) for r in rows)
+
+
+def test_audit_log_lists_a_time_window(tmp_path: Path) -> None:
+    """audit-log "CLI lists a time window"; a naive instant is UTC."""
+    admin, _, layout = _setup(tmp_path)
+    store = AuditStore.open(layout.audit_log)
+    day = datetime(2026, 7, 1, tzinfo=UTC)
+    for hour in (9, 10, 11):
+        store.append(AuditEntry(verb=f"v{hour}", args_redacted={}, result="ok", latency_ms=0, ts=day + timedelta(hours=hour)))
+    store.close()
+    window = run(admin.audit_log(since="2026-07-01T09:30:00Z", until="2026-07-01T10:30:00Z"))
+    assert [r["verb"] for r in window] == ["v10"]
+    naive = run(admin.audit_log(since="2026-07-01T10:30:00"))
+    assert [r["verb"] for r in naive if r["verb"].startswith("v")] == ["v11"]
+    with pytest.raises(InvalidArgumentError):
+        run(admin.audit_log(until="yesterday"))
 
 
 def test_profile_get_set(tmp_path: Path) -> None:

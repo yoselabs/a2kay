@@ -57,7 +57,7 @@ def _world(tmp_path: Path, monkeypatch: Any) -> _World:
     ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
     ontology.load()
     graph = GraphStore.open(layout.graph_db)
-    audit = AuditStore.open(layout.audit_db)
+    audit = AuditStore.open(layout.audit_log)
     validation = ValidationService(schemas=ontology, ref_resolver=graph)
     router = EntityRouter(vault_root=layout.vault_root, ontology=ontology, validation=validation, graph=graph, instance="kay-test")
     router.audit = AuditEmitter(store=audit, instance="kay-test")

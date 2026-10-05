@@ -78,13 +78,15 @@ def test_entity_router_publishes_to_the_components_change_bus(tmp_path: Path) ->
 
 
 def _is_closed(store: GraphStore | AuditStore | SearchStore) -> bool:
-    """True if `store`'s SQLite connections have been closed.
+    """True if `store`'s SQLite connections (the audit log: its file) have been closed.
 
     There is no public predicate for this, and a second open of the same file succeeds
     regardless — so re-building is NOT evidence of release. Executing on a closed
     connection raising `ProgrammingError` is the only signal available. The search store
     holds a writer handle as well.
     """
+    if isinstance(store, AuditStore):
+        return store.closed
     conns = [store._conn, *([store._writer] if isinstance(store, SearchStore) else [])]
     closed = []
     for conn in conns:
@@ -130,8 +132,8 @@ def test_a_failed_store_open_strands_no_handle(tmp_path: Path, monkeypatch: pyte
         opened.append(store)
         return store
 
-    def _spy_audit(path: Path | str, *, legacy: Path | None = None) -> AuditStore:
-        store = real_audit_open(path, legacy=legacy)
+    def _spy_audit(path: Path | str, *, read_only: bool = False) -> AuditStore:
+        store = real_audit_open(path, read_only=read_only)
         opened.append(store)
         return store
 
@@ -154,23 +156,35 @@ def test_a_failed_store_open_strands_no_handle(tmp_path: Path, monkeypatch: pyte
 # --- sqlite-search: the search file at start --------------------------------------
 
 
-def test_first_start_removes_the_old_duckdb_search_file(tmp_path: Path) -> None:
-    """vault-search "The old DuckDB search file is removed on start"."""
+def test_first_start_deletes_every_file_no_store_can_read(tmp_path: Path) -> None:
+    """store-lifecycle "First start after the upgrade"; DuckDB leftovers of every kind go."""
     c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     asyncio.run(c.entity_router.create(type_="project", id_="1", title="Zephyrine rollout"))
     c.close()
     derived = tmp_path / "config" / "a2kay" / "kay-test"
-    old = [derived / "search.duckdb", derived / "search.duckdb.wal", derived / "search.duckdb.rebuild"]
-    kept = derived / "search.duckdb.corrupt-20260101T000000Z"
+    old = [
+        derived / name
+        for name in (
+            "graph.duckdb",
+            "graph.duckdb.wal",
+            "search.duckdb.rebuild",
+            "audit.duckdb.migrated",
+            "runs.duckdb",
+            "graph.duckdb.corrupt-20260101T000000Z",
+            "audit.sqlite",
+            "audit.sqlite-wal",
+        )
+    ]
+    kept = derived / "graph.sqlite.corrupt-20260101T000000Z"
     for path in (*old, kept):
-        path.write_bytes(b"fictional old index")
+        path.write_bytes(b"fictional old store")
 
     c = build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-    assert [p for p in old if p.exists()] == []
+    assert [p.name for p in old if p.exists()] == []
     assert kept.exists()
+    assert c.graph.get_node("kay://entity/project/1") is not None
     asyncio.run(c.retrieval.ensure_search(WriteGuard()))
     assert [h.node_uri for h in c.retrieval.search("zephyrine").hits] == ["kay://entity/project/1"]
-    assert (derived / "search.sqlite").exists()
     c.close()
 
 

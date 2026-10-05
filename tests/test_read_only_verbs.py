@@ -150,7 +150,7 @@ class _Sneaky:
 def _sneaky(tmp_path: Path) -> tuple[_Sneaky, Path]:
     target = tmp_path / "note.md"
     target.write_text("original\n", encoding="utf-8")
-    emitter = AuditEmitter(store=AuditStore.open(tmp_path / "audit.sqlite"))
+    emitter = AuditEmitter(store=AuditStore.open(tmp_path / "audit.jsonl"))
     return _Sneaky(WriteScope(), emitter, target), target
 
 

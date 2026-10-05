@@ -120,7 +120,7 @@ The trace id SHALL be minted and the principal resolved **before** the verb body
 
 ### Requirement: Read surface defaults to CLI-only
 
-The system SHALL expose `admin.audit_log(verb?, principal?, result_prefix?, since?, until?, limit?)` with `surfaces=("cli",)` per a2kit verb metadata (a2kit 0.43 — the `visibility="cli"` kwarg no longer exists). `since` and `until` are ISO 8601 instants (a naive value is UTC) and bound the entries returned; a value that does not parse is ignored. The read covers every retained file. The audit-read verb is reachable only via the CLI: it MUST NOT appear on the MCP agent surface, and MUST NOT appear on the HTTP API surface. This protects against accidental claude.ai exposure of audit trails and keeps the audit read path an operator-local concern. An operator MAY widen the surface explicitly by editing the verb's `surfaces=` tuple.
+The system SHALL expose `admin.audit_log(verb?, principal?, result_prefix?, since?, until?, limit?)` with `surfaces=("cli",)` per a2kit verb metadata (a2kit 0.43 — the `visibility="cli"` kwarg no longer exists). `since` and `until` are ISO 8601 instants (a naive value is UTC) and bound the entries returned; a value that does not parse is refused as an invalid argument. The read covers every retained file. The audit-read verb is reachable only via the CLI: it MUST NOT appear on the MCP agent surface, and MUST NOT appear on the HTTP API surface. This protects against accidental claude.ai exposure of audit trails and keeps the audit read path an operator-local concern. An operator MAY widen the surface explicitly by editing the verb's `surfaces=` tuple.
 
 #### Scenario: MCP cannot read audit log by default
 

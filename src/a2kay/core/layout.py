@@ -9,7 +9,7 @@ Two homes, deliberately split:
 
 - **Derived data + secrets** live under ``$A2KAY_CONFIG_HOME/a2kay/`` and NEVER
   enter the vault or its git history: the instance registry, ``graph.sqlite``,
-  ``search.sqlite``, ``audit.sqlite``, ``runs.sqlite``, the ``owner.lock``, the
+  ``search.sqlite``, ``audit.jsonl``, ``runs.sqlite``, the ``owner.lock``, the
   conversion cache, and provider tokens. All of it is reconstructable from the vault
   (graph, search), a machine-local log (audit, runs) or a machine-local secret (tokens).
 
@@ -196,23 +196,14 @@ class VaultLayout:
         return self.derived_root / "graph.sqlite"
 
     @property
-    def legacy_graph_db(self) -> Path:
-        """The DuckDB graph before sqlite-graph-and-logs; removed on start (D5)."""
-        return self.derived_root / "graph.duckdb"
-
-    @property
     def owner_lock(self) -> Path:
         """The file whose ``flock`` is the one-owner rule (serve-single-owner)."""
         return self.derived_root / "owner.lock"
 
     @property
-    def audit_db(self) -> Path:
-        return self.derived_root / "audit.sqlite"
-
-    @property
-    def legacy_audit_db(self) -> Path:
-        """The DuckDB audit log before sqlite-graph-and-logs; its rows move on first open."""
-        return self.derived_root / "audit.duckdb"
+    def audit_log(self) -> Path:
+        """The audit log: JSON lines, rotated to ``audit.jsonl.1`` … ``.4`` (lean-logs)."""
+        return self.derived_root / "audit.jsonl"
 
     @property
     def search_db(self) -> Path:
@@ -221,22 +212,12 @@ class VaultLayout:
         return self.derived_root / "search.sqlite"
 
     @property
-    def legacy_search_db(self) -> Path:
-        """The DuckDB search index before sqlite-search; removed on start (D8)."""
-        return self.derived_root / "search.duckdb"
-
-    @property
     def runs_db(self) -> Path:
         # job-scheduler: durable run history (one append-only row per job run).
         # Its own SQLite sidecar; replaces the process-local last-run dict so
         # `job_status` survives a serve restart and the scheduler's "is this job
         # due?" check has a durable `last_run_at`.
         return self.derived_root / "runs.sqlite"
-
-    @property
-    def legacy_runs_db(self) -> Path:
-        """The DuckDB run history before sqlite-graph-and-logs; its rows move on first open."""
-        return self.derived_root / "runs.duckdb"
 
     @property
     def cache_dir(self) -> Path:

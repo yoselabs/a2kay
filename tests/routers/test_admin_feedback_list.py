@@ -31,7 +31,7 @@ def _setup(tmp_path: Path) -> tuple[AdminRouter, FeedbackStore]:
     layout.scaffold_config()
     ontology = OntologyStore(dir_=layout.ontology_dir, vault=layout.vault_root)
     graph = GraphStore.open(layout.graph_db)
-    audit = AuditStore.open(layout.audit_db)
+    audit = AuditStore.open(layout.audit_log)
     admin = AdminRouter(layout=layout, ontology=ontology, graph=graph, audit=audit)
     admin.audit = AuditEmitter(store=audit, instance="kay-test")
     return admin, FeedbackStore(layout=layout, audit=None)

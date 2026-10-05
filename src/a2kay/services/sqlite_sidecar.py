@@ -1,6 +1,6 @@
 """SQLite sidecar plumbing: open, transact, code a timestamp, tell damage from busy.
 
-Every sidecar store — the graph and search indexes, the audit log, the run history — owns
+Every sidecar store — the graph and search indexes, the run history — owns
 its own SQLite file and opens it the same way: create the parent dir, pass ``":memory:"``
 through, autocommit with explicit transactions, WAL, ``synchronous=NORMAL``, a busy
 timeout, any extension it needs. Schema and queries stay with each store; this is not a

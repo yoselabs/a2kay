@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -85,12 +85,13 @@ _CLI: tuple[verb.Surface, ...] = ("cli",)
 log = logging.getLogger(__name__)
 
 
-def _parse_since(since: str | None) -> datetime | None:
-    """``since`` off the wire as a datetime, or a typed input error.
+def _parse_instant(value: str | None, *, argument: str = "since") -> datetime | None:
+    """An instant off the wire (``since``, ``until``) as an aware datetime, or a typed input error.
 
     ``datetime.fromisoformat`` raises a bare ``ValueError``, which reaches the caller as
     ``kind="bug"`` — a 500 for a mistyped timestamp. This is caller input, so it is an
-    input error, and the message says what shape was wanted.
+    input error, and the message says what shape was wanted. A naive value is UTC: the
+    records it is compared with are aware, and naive against aware raises ``TypeError``.
 
     Deliberately NOT the lenient parse ``feedback_store._parse_ts`` does. That one reads
     a timestamp out of a FILE and floors an unreadable one to ``datetime.min``, because a
@@ -98,13 +99,14 @@ def _parse_since(since: str | None) -> datetime | None:
     filter argument has no such duty: silently widening it to "everything" would answer a
     question the caller did not ask.
     """
-    if not since:
+    if not value:
         return None
     try:
-        return datetime.fromisoformat(since)
+        parsed = datetime.fromisoformat(value)
     except ValueError as exc:
-        msg = f"bad_since: {since!r} is not an ISO 8601 timestamp (e.g. 2026-09-24 or 2026-09-24T10:00:00Z)"
-        raise InvalidArgumentError(msg, details={"argument": "since", "value": since}) from exc
+        msg = f"bad_{argument}: {value!r} is not an ISO 8601 timestamp (e.g. 2026-09-24 or 2026-09-24T10:00:00Z)"
+        raise InvalidArgumentError(msg, details={"argument": argument, "value": value}) from exc
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 class AdminRouter(verb.Router):
@@ -318,11 +320,18 @@ class AdminRouter(verb.Router):
         verb: str | None = None,
         principal: str | None = None,
         result_prefix: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
         limit: int = 100,
     ) -> list[dict[str, Any]]:
+        """Audit entries over every retained file, newest first. ``since``/``until`` are ISO
+        8601 instants (a naive one is UTC)."""
+        since_dt, until_dt = _parse_instant(since), _parse_instant(until, argument="until")
         if self._audit_store is None:
             return []
-        entries = self._audit_store.query(verb=verb, principal=principal, result_prefix=result_prefix, limit=limit)
+        entries = self._audit_store.query(
+            verb=verb, principal=principal, result_prefix=result_prefix, since=since_dt, until=until_dt, limit=limit
+        )
         return [
             {
                 "ts": e.ts.isoformat(),
@@ -349,7 +358,7 @@ class AdminRouter(verb.Router):
         surface (agents *write* feedback, they don't consume it here). Read-only;
         never mutates. Filter by `kind`, `source_tool`, and an ISO `since` timestamp.
         """
-        since_dt = _parse_since(since)
+        since_dt = _parse_instant(since)
         return [
             {
                 "ts": r.ts,
@@ -454,7 +463,7 @@ class AdminRouter(verb.Router):
         # Run history is its own sidecar, never a build_components store (the
         # DirectCtx job subprocess re-opens those). Open it transiently to read the
         # last outcome.
-        with RunHistoryStore.open(self._layout.runs_db, legacy=self._layout.legacy_runs_db) as history:
+        with RunHistoryStore.open(self._layout.runs_db) as history:
             row = history.last(name)
         if row is None:
             return JobStatusReport(name=name, found=False)

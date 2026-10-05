@@ -98,7 +98,7 @@ def test_minimal_call_defaults_kind_ux_and_omits_suggestion(tmp_path: Path) -> N
 def test_recent_audit_window_is_embedded_as_a_trail(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     ts = datetime(2026, 7, 22, 14, 30, 12, tzinfo=UTC)
-    with AuditStore.open(":memory:") as audit:
+    with AuditStore.open(tmp_path / "audit.jsonl") as audit:
         audit.append(_entry("meta.intro", ts - timedelta(seconds=30), args_redacted={}, latency_ms=12))
         audit.append(_entry("entity.read", ts - timedelta(seconds=5), args_redacted={"id": "p1"}, latency_ms=3))
         store = FeedbackStore(layout=layout, audit=audit, clock=_fixed_clock(ts))
@@ -113,7 +113,7 @@ def test_recent_audit_window_is_embedded_as_a_trail(tmp_path: Path) -> None:
 def test_trail_carries_only_redacted_audit_fields_no_payloads(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     ts = datetime(2026, 7, 22, 14, 30, 12, tzinfo=UTC)
-    with AuditStore.open(":memory:") as audit:
+    with AuditStore.open(tmp_path / "audit.jsonl") as audit:
         # args_redacted is the already-redacted envelope; it must NOT be echoed verbatim.
         audit.append(_entry("entity.update", ts - timedelta(seconds=5), args_redacted={"secret_marker": "DO-NOT-LEAK"}, latency_ms=4))
         store = FeedbackStore(layout=layout, audit=audit, clock=_fixed_clock(ts))
@@ -134,7 +134,7 @@ def test_empty_or_disabled_audit_still_writes_with_empty_trail(tmp_path: Path) -
     assert (layout.feedback_dir / Path(rec.path).name).exists()
 
     # audit present but empty for this instance
-    with AuditStore.open(":memory:") as audit:
+    with AuditStore.open(tmp_path / "audit.jsonl") as audit:
         store2 = FeedbackStore(layout=layout, audit=audit, clock=_fixed_clock(ts))
         rec2 = store2.write(situation="s2", friction="f2", instance="kay-test", a2kay_version="0.1.0")
         assert (layout.feedback_dir / Path(rec2.path).name).exists()

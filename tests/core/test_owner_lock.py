@@ -121,7 +121,7 @@ def test_build_components_refuses_before_touching_a_derived_file(tmp_path: Path)
     c = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     layout = c.layout
     c.close()
-    legacy = layout.legacy_graph_db
+    legacy = layout.derived_root / "graph.duckdb"
     legacy.write_bytes(b"fictional old graph")
     holder = _hold(layout.owner_lock, layout.vault_root)
     try:

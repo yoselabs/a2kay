@@ -142,17 +142,3 @@ def test_corruption_while_serving_marks_the_store_and_says_restart(tmp_path: Pat
         assert derived_store.needs_rebuild(c.layout.graph_db)
     finally:
         c.close()
-
-
-def test_first_start_removes_the_old_duckdb_graph_file(tmp_path: Path) -> None:
-    """graph-index "The old DuckDB graph file is removed on start"."""
-    _vault_root, graph_db = _vault(tmp_path)
-    derived = graph_db.parent
-    old = [derived / "graph.duckdb", derived / "graph.duckdb.wal", derived / "graph.duckdb.rebuild"]
-    kept = derived / "graph.duckdb.corrupt-20260101T000000Z"
-    for path in (*old, kept):
-        path.write_bytes(b"fictional old graph")
-
-    assert _rebuilt(tmp_path) == "Hello"
-    assert [p for p in old if p.exists()] == []
-    assert kept.exists()

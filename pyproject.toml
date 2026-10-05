@@ -15,10 +15,6 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
 ]
 dependencies = [
-    # Read by ONE module, `services/legacy_duckdb`, to move an existing audit.duckdb and
-    # runs.duckdb into SQLite once (sqlite-graph-and-logs D7); an import-linter contract
-    # keeps it there. Drop it, with that module, in a later release.
-    "duckdb>=1.1,<2",
     "pydantic>=2,<3",
     "ruamel.yaml>=0.18,<1",
     "rapidfuzz>=3.10,<4",
@@ -342,8 +338,7 @@ markers = [
 [tool.coverage.run]
 source = ["src/a2kay"]
 # Statement-only (branch off): lets COVERAGE_CORE=sysmon use Python 3.12's
-# sys.monitoring tracer, which — unlike the C tracer — does not break duckdb's
-# lazy C-extension import (`_duckdb._sqltypes`).
+# sys.monitoring tracer, the cheapest one under xdist.
 branch = false
 # `make test` runs the suite across cores (pytest-xdist): each worker is a subprocess,
 # measured through coverage's own subprocess patch and combined after the run.
@@ -468,8 +463,6 @@ unknown-variable-type = false
 # __init__) import the spine by design.
 [tool.importlinter]
 root_package = "a2kay"
-# Lets a contract name a third-party package (the DuckDB one below).
-include_external_packages = true
 
 [[tool.importlinter.contracts]]
 # The stack, stated. Everything below this line was folklore until 2026-09-21, when
@@ -497,16 +490,6 @@ layers = [
     "a2kay.wire | a2kay.transport",
     "a2kay.core",
 ]
-
-[[tool.importlinter.contracts]]
-# DuckDB is gone from a2kay except to read the files it left behind (sqlite-graph-and-logs
-# D7): `services/legacy_duckdb` copies an old audit.duckdb / runs.duckdb into SQLite once.
-# Every other store is SQLite, so a new `import duckdb` anywhere else is a regression.
-name = "only the legacy migration imports duckdb"
-type = "forbidden"
-source_modules = ["a2kay"]
-forbidden_modules = ["duckdb"]
-ignore_imports = ["a2kay.services.legacy_duckdb -> duckdb"]
 
 [[tool.importlinter.contracts]]
 # The markdown file format has one owner (layer-contract, mcp-wire-v2 D12.3). A knowledge

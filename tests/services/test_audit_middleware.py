@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from a2kay.core.typed_errors import NotFoundError, ValidationFailedError
 from a2kay.services.audit_middleware import AuditEmitter, audited
 from a2kay.services.audit_store import AuditStore
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 class _Stub:
@@ -42,13 +45,13 @@ class _Stub:
         raise KeyboardInterrupt
 
 
-def _emitter() -> tuple[AuditEmitter, AuditStore]:
-    store = AuditStore.open(":memory:")
+def _emitter(tmp_path: Path) -> tuple[AuditEmitter, AuditStore]:
+    store = AuditStore.open(tmp_path / "audit.jsonl")
     return AuditEmitter(store=store, instance="kay-test"), store
 
 
-def test_single_entry_per_successful_call() -> None:
-    em, store = _emitter()
+def test_single_entry_per_successful_call(tmp_path: Path) -> None:
+    em, store = _emitter(tmp_path)
     stub = _Stub(em)
     stub.read(type_="project", id_="P136")
     rows = store.query()
@@ -59,8 +62,8 @@ def test_single_entry_per_successful_call() -> None:
     assert rows[0].latency_ms >= 0
 
 
-def test_failed_call_still_logs_with_error_label() -> None:
-    em, store = _emitter()
+def test_failed_call_still_logs_with_error_label(tmp_path: Path) -> None:
+    em, store = _emitter(tmp_path)
     stub = _Stub(em)
     with pytest.raises(NotFoundError):
         stub.read_missing(type_="project", id_="nope")
@@ -71,7 +74,7 @@ def test_failed_call_still_logs_with_error_label() -> None:
     assert "NotFoundError" in rows[0].result
 
 
-def test_a_cancelled_verb_is_not_logged_as_a_bug() -> None:
+def test_a_cancelled_verb_is_not_logged_as_a_bug(tmp_path: Path) -> None:
     """`asyncio.CancelledError` derives from BaseException, not Exception (a2kay-z4c).
 
     `_result_label` fell through to `getattr(type(raised), "kind", ...)`, found none, and
@@ -79,7 +82,7 @@ def test_a_cancelled_verb_is_not_logged_as_a_bug() -> None:
     row reading `error:bug:CancelledError`. A cancellation is an outcome, not a defect,
     and an audit log that calls it one teaches its reader to ignore `error:bug:`.
     """
-    em, store = _emitter()
+    em, store = _emitter(tmp_path)
     stub = _Stub(em)
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(stub.read_cancelled())
@@ -88,16 +91,16 @@ def test_a_cancelled_verb_is_not_logged_as_a_bug() -> None:
     assert rows[0].result == "cancelled:CancelledError"
 
 
-def test_a_keyboard_interrupt_is_recorded_the_same_way() -> None:
-    em, store = _emitter()
+def test_a_keyboard_interrupt_is_recorded_the_same_way(tmp_path: Path) -> None:
+    em, store = _emitter(tmp_path)
     stub = _Stub(em)
     with pytest.raises(KeyboardInterrupt):
         stub.interrupted()
     assert store.query()[0].result == "cancelled:KeyboardInterrupt"
 
 
-def test_body_and_frontmatter_redacted_by_default() -> None:
-    em, store = _emitter()
+def test_body_and_frontmatter_redacted_by_default(tmp_path: Path) -> None:
+    em, store = _emitter(tmp_path)
     stub = _Stub(em)
     stub.update(type_="project", id_="P136", body="<5000 chars>", frontmatter={"tags": ["x"]})
     rows = store.query()
@@ -106,8 +109,8 @@ def test_body_and_frontmatter_redacted_by_default() -> None:
     assert rows[0].args_redacted == {"type_": "project", "id_": "P136"}
 
 
-def test_attach_redacts_binary_and_extra_keys() -> None:
-    em, store = _emitter()
+def test_attach_redacts_binary_and_extra_keys(tmp_path: Path) -> None:
+    em, store = _emitter(tmp_path)
     stub = _Stub(em)
     stub.attach(type_="project", id_="P136", file=b"binary blob", attachment_name="estimate.xlsx")
     rows = store.query()
@@ -117,8 +120,8 @@ def test_attach_redacts_binary_and_extra_keys() -> None:
     assert rows[0].args_redacted == {"type_": "project", "id_": "P136"}
 
 
-def test_async_verb_records_one_entry() -> None:
-    em, store = _emitter()
+def test_async_verb_records_one_entry(tmp_path: Path) -> None:
+    em, store = _emitter(tmp_path)
 
     class _AsyncStub:
         def __init__(self, audit: AuditEmitter) -> None:
@@ -131,13 +134,13 @@ def test_async_verb_records_one_entry() -> None:
 
     stub = _AsyncStub(em)
     asyncio.run(stub.read(type_="project", id_="P136"))
-    assert store.count() == 1
+    assert len(store.query()) == 1
     assert store.query()[0].verb == "entity.read"
 
 
-def test_validation_warn_result_surfaces_in_label() -> None:
+def test_validation_warn_result_surfaces_in_label(tmp_path: Path) -> None:
     """Returning an object with ``severity='warn'`` produces ``warn:<type>``."""
-    em, store = _emitter()
+    em, store = _emitter(tmp_path)
 
     class _WarnStub:
         def __init__(self, audit: AuditEmitter) -> None:
@@ -156,9 +159,9 @@ def test_validation_warn_result_surfaces_in_label() -> None:
     assert rows[0].result.startswith("warn:")
 
 
-def test_validation_error_kind_propagates() -> None:
+def test_validation_error_kind_propagates(tmp_path: Path) -> None:
     """A2KayError → result starts with ``error:input:`` (a2effect kind=input)."""
-    em, store = _emitter()
+    em, store = _emitter(tmp_path)
 
     class _BlockStub:
         def __init__(self, audit: AuditEmitter) -> None:
@@ -176,7 +179,7 @@ def test_validation_error_kind_propagates() -> None:
     assert rows[0].result.startswith("error:input:")
 
 
-def test_decorator_is_noop_when_self_has_no_emitter() -> None:
+def test_decorator_is_noop_when_self_has_no_emitter(tmp_path: Path) -> None:
     """A router without DI-wired audit (e.g., in a fixture) should still work, just silently."""
 
     class _NoAudit:

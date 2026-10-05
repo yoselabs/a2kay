@@ -52,8 +52,12 @@ per call, on the event loop like the SQLite insert was. No `fsync`: losing the l
 power cut is logging loss, which the spec already accepts. A torn last line is skipped by readers
 (D5).
 
-Measured (Apple M-series laptop, APFS, 10,000 appends of a typical 300-byte entry, see tasks
-§4): recorded in tasks.md 4.3.
+Measured (Apple M-series laptop, APFS, 10,000 appends of a 350-byte `entity.update` entry, two
+runs): JSON line p50 4.7-5.1 µs, p99 10.6-13.3 µs; the SQLite insert it replaces (same table and
+indexes, WAL, `synchronous=NORMAL`) p50 22.0 µs, p99 61 µs. About 4x cheaper on the event loop.
+A read is not: `query(limit=100)` over 10,000 lines (3.5 MB) takes 62-68 ms, so a CLI read with no
+window over a full 25 MiB set is about half a second, and the feedback trail (one 5 MiB file at
+most) under 100 ms.
 
 ### D4. One writer: the owner
 
@@ -95,8 +99,10 @@ the shelf promotion of that module.
 
 ### D8. The CLI read takes a time window
 
-`admin.audit_log` gains `since` and `until` (ISO 8601; a naive value is UTC), parsed like
-`feedback_list`'s `since`. A value that does not parse is ignored, as `feedback_list` does.
+`admin.audit_log` gains `since` and `until` (ISO 8601), parsed by the helper `feedback_list`'s
+`since` already uses: a value that does not parse is an `InvalidArgumentError`. The helper now
+reads a naive value as UTC — before, a date-only `since` compared a naive datetime with the
+records' aware ones and raised `TypeError`.
 
 ## Risks / Trade-offs
 

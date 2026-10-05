@@ -274,7 +274,7 @@ def make_job_trigger_service(
         spoke_url = ctx.internal_url
         if spoke_url is None:
             return
-        history = RunHistoryStore.open(components.layout.runs_db, legacy=components.layout.legacy_runs_db)
+        history = RunHistoryStore.open(components.layout.runs_db)
         spawner = JobSpawner(components.layout, components.leases, registered=components.ontology.names)
         scheduler = JobScheduler(
             layout=components.layout,
