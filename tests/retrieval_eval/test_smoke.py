@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from tests.coldvault import tree_hash
 from tests.retrieval_eval import Corpus, build_eval_vault
-from tests.retrieval_eval.filler import RESERVED
+from tests.retrieval_eval.filler import LAST_DAY, RESERVED
 from tests.retrieval_eval.runner import CATEGORIES, Query, evaluate, load_queries, ndcg_at, recall_at, reciprocal_rank
 
 if TYPE_CHECKING:
@@ -28,6 +28,9 @@ def test_corpus_is_seeded_sized_and_fictional_in_shape(tmp_path: Path) -> None:
     assert tree_hash(tmp_path / "a") == tree_hash(tmp_path / "b")  # judgments name refs: same seed, same tree
     assert 300 <= len(first.entities) <= 600
     assert {e.type for e in first.entities.values()} == _KINDS
+    dated = [str(e.fields.get(k))[:10] for e in first.filler for k in ("date", "recorded_at", "arrived_at") if k in e.fields]
+    assert dated
+    assert max(dated) <= LAST_DAY.isoformat(), "the last days belong to the anchors (recency queries)"
     cyrillic = sum(1 for e in first.anchors if re.search("[Ѐ-ӿ]", e.body))
     assert cyrillic >= 20, "the corpus must be bilingual"
 

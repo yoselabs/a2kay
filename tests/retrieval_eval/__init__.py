@@ -216,8 +216,8 @@ class _FillerPass:
             more = {"recorded_at": f"{day.isoformat()}T{hour:02d}:00:00Z", "participants": [f"[[{r}]]" for r in rng.sample(self.people, 2)]}
             entity = _filler_entity(item, "call", f"call-{day.isoformat()}-{hour:02d}00-{self.mint('call')}", item.title, None, more)
         elif item.type == "journal":
-            while day.isoformat() in self.taken_days:
-                day = date.fromordinal(day.toordinal() + 1)
+            while day.isoformat() in self.taken_days:  # step back: never past LAST_DAY
+                day = date.fromordinal(day.toordinal() - 1)
             self.taken_days.add(day.isoformat())
             entity = _filler_entity(item, "journal", day.isoformat(), item.title, None, {"date": day.isoformat()})
         else:

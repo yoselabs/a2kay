@@ -21,7 +21,10 @@ from ruamel.yaml import YAML
 
 _VOCABULARY = Path(__file__).with_name("filler_topics.yml")
 _START = date(2026, 3, 1)
-_SPAN_DAYS = 213  # through 2026-09-30
+#: Through 2026-09-19: the last ten days before the corpus "today" (2026-09-30) belong to
+#: the anchors, so a recency query ("the last few days") has only judged answers.
+LAST_DAY = date(2026, 9, 19)
+_SPAN_DAYS = (LAST_DAY - _START).days + 1
 
 
 @dataclass(frozen=True)
@@ -92,4 +95,4 @@ class Filler:
         return out
 
 
-__all__ = ["RESERVED", "TOPICS", "Filler", "FillerEntity", "Topic"]
+__all__ = ["LAST_DAY", "RESERVED", "TOPICS", "Filler", "FillerEntity", "Topic"]
