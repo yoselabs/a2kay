@@ -7,6 +7,7 @@ search-warm has drained). `--cold` skips the embedding model: keyword ranking on
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 from pathlib import Path
 
 from tests.retrieval_eval.runner import evaluate, load_queries, write_report
@@ -18,17 +19,26 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cold", action="store_true", help="no embeddings: keyword ranking only")
     parser.add_argument("--only", nargs="*", default=None, help="query ids or categories to run (default: all)")
     parser.add_argument("--lang", choices=("en", "ru"), default=None, help="only queries written in this language")
-    parser.add_argument("--phrasings", action="store_true", help="send a query's alt_phrasings beside it, as a list")
+    parser.add_argument(
+        "--phrasings", nargs="*", default=None, metavar="CATEGORY", help="send alt_phrasings beside the query (only these categories)"
+    )
     parser.add_argument("--set", nargs="*", default=[], metavar="KNOB=VALUE", help="related-tier knobs (fuzzy.Settings) for this run")
+    parser.add_argument("--embedder", default=None, help="an embedding candidate (embed.CANDIDATES) for this run")
     args = parser.parse_args(argv)
     _apply(args.set)
+    if args.embedder:
+        from a2kay.services.search import embed  # noqa: PLC0415 — after argument parsing
+
+        embed.select(args.embedder)
     queries = load_queries()
     if args.only:
         wanted = set(args.only)
         queries = [q for q in queries if q.id in wanted or q.category in wanted]
     if args.lang:
         queries = [q for q in queries if q.lang == args.lang]
-    report, corpus = evaluate(queries, warm=not args.cold, phrasings=args.phrasings)
+    if args.phrasings:
+        queries = [q if q.category in args.phrasings else replace(q, alt_phrasings=()) for q in queries]
+    report, corpus = evaluate(queries, warm=not args.cold, phrasings=args.phrasings is not None)
     json_path, md_path = write_report(report, corpus, args.out_dir)
     s = report.overall
     scores = f"nDCG@10 {s.ndcg10:.3f} · Recall@20 {s.recall20:.3f} · MRR {s.mrr:.3f}"

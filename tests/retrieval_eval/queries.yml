@@ -297,6 +297,7 @@
   category: paraphrase
   lang: en
   text: phones changing the same job ticket with no reception, how do the changes combine
+  alt_phrasings: ["offline edits conflict resolution", "how are concurrent offline edits to one record merged"]
   judgments:
     - {key: dec-harbor-crdt, grade: 3, reason: CRDT merge of concurrent offline edits}
     - {key: call-harbor-demo-prep, grade: 2, reason: demo of two phones converging}
@@ -307,6 +308,7 @@
   category: paraphrase
   lang: en
   text: how long do we hold product listings in front of the backend before asking it again
+  alt_phrasings: ["product catalogue cache duration", "how long are product listings cached before the backend is called again"]
   judgments:
     - {key: dec-cache-ttl, grade: 3, reason: catalogue reads cached five minutes}
     - {key: res-cache, grade: 2, reason: the caching research}
@@ -317,6 +319,7 @@
   category: paraphrase
   lang: en
   text: keeping the backend alive when many workers come back into coverage together
+  alt_phrasings: ["reconnect storm retry backoff", "avoiding overload when many offline clients sync at once"]
   judgments:
     - {key: dec-harbor-retry, grade: 3, reason: backoff so a crew does not hammer the API}
     - {key: journal-mixed-sync, grade: 2, reason: same, mixed language}
@@ -326,6 +329,7 @@
   category: paraphrase
   lang: en
   text: guide for people joining the company
+  alt_phrasings: ["onboarding guide new hires", "onboarding documentation for new employees"]
   judgments:
     - {key: proj-onboarding, grade: 3, reason: the onboarding handbook}
     - {key: dec-onboarding-buddy, grade: 2, reason: onboarding practice}
@@ -334,6 +338,7 @@
   category: paraphrase
   lang: en
   text: a colleague assigned to help newcomers during their initial weeks
+  alt_phrasings: ["onboarding buddy mentor", "a buddy assigned to new hires in their first weeks"]
   judgments:
     - {key: dec-onboarding-buddy, grade: 3, reason: the buddy decision}
     - {key: proj-onboarding, grade: 1, reason: its project}
@@ -342,6 +347,7 @@
   category: paraphrase
   lang: en
   text: why could customers not pay for most of an hour in mid-August
+  alt_phrasings: ["checkout outage August", "incident where payments failed in August"]
   judgments:
     - {key: res-outage, grade: 3, reason: the checkout outage postmortem}
     - {key: call-outage-review, grade: 2, reason: the review of it}
@@ -353,6 +359,7 @@
   category: paraphrase
   lang: en
   text: roll settings out gradually by geography
+  alt_phrasings: ["regional rollout of configuration", "deploy configuration changes one region at a time"]
   judgments:
     - {key: dec-outage-config-canary, grade: 3, reason: config pushes land on one region first}
 
@@ -360,6 +367,7 @@
   category: paraphrase
   lang: en
   text: what is the reward for committing up front for twelve months
+  alt_phrasings: ["annual plan discount", "discount for paying for a year upfront"]
   judgments:
     - {key: dec-pricing-annual, grade: 3, reason: annual billing gets two months free}
     - {key: claim-pricing-conversion, grade: 2, reason: the bet on that offer}
@@ -369,6 +377,7 @@
   category: paraphrase
   lang: en
   text: faster reports for the analytics customer
+  alt_phrasings: ["analytics reporting performance", "speeding up reporting queries for the analytics client"]
   judgments:
     - {key: proj-atlas, grade: 3, reason: the warehouse project}
     - {key: dec-atlas-columnar, grade: 2, reason: the engine that makes it faster}
@@ -380,6 +389,7 @@
   category: paraphrase
   lang: en
   text: people forgetting their login secrets
+  alt_phrasings: ["password reset tickets", "users locked out after forgetting passwords"]
   judgments:
     - {key: claim-sso-tickets, grade: 3, reason: password-reset tickets}
     - {key: dec-onboarding-wiki-saml, grade: 1, reason: wiki keeps password login}
@@ -389,6 +399,7 @@
   category: paraphrase
   lang: en
   text: storage engine that reads only the needed fields of a table
+  alt_phrasings: ["columnar storage", "column-oriented database that reads only the needed columns"]
   judgments:
     - {key: dec-atlas-columnar, grade: 3, reason: column-oriented engine}
     - {key: proj-atlas, grade: 1, reason: its project}
@@ -398,6 +409,7 @@
   category: paraphrase
   lang: en
   text: do we need a standalone service for nearest-neighbour lookup
+  alt_phrasings: ["separate vector database", "dedicated vector search service or an index inside the app"]
   judgments:
     - {key: dec-vectordb-embedded, grade: 3, reason: decided against a separate server}
     - {key: res-vectordb, grade: 3, reason: the research asking exactly that}
@@ -407,6 +419,7 @@
   category: paraphrase
   lang: en
   text: replacing the morning video call with text updates
+  alt_phrasings: ["written standups", "replace the daily standup meeting with written updates"]
   judgments:
     - {key: claim-root-standups, grade: 3, reason: written standups claim}
     - {key: journal-standup-ru, grade: 2, reason: the trial, in Russian}
@@ -415,6 +428,7 @@
   category: paraphrase
   lang: en
   text: who should we bring on for the server-side role
+  alt_phrasings: ["backend engineer hiring", "which candidate to hire for the backend position"]
   judgments:
     - {key: dec-hire-offer-kai, grade: 3, reason: the offer decision}
     - {key: res-hiring, grade: 2, reason: the hiring research}
@@ -428,6 +442,7 @@
   category: crosslingual
   lang: en
   text: billing migration
+  alt_phrasings: ["миграция биллинга"]
   judgments:
     - {key: proj-ledger, grade: 3, reason: Russian-titled billing migration project}
     - {key: dec-ledger-cutover, grade: 2, reason: cutover decision}
@@ -439,6 +454,7 @@
   category: crosslingual
   lang: en
   text: how are invoice amounts rounded
+  alt_phrasings: ["округление сумм в счетах"]
   judgments:
     - {key: dec-ledger-rounding, grade: 3, reason: rounding rule, in Russian}
     - {key: call-ledger-ivo, grade: 1, reason: invoice tax amounts, not rounding}
@@ -447,6 +463,7 @@
   category: crosslingual
   lang: en
   text: VAT calculated on the invoice total
+  alt_phrasings: ["НДС от итоговой суммы счёта"]
   judgments:
     - {key: dec-ledger-vat-total, grade: 3, reason: VAT on the total, in Russian}
     - {key: call-ledger-ivo, grade: 3, reason: the call that agreed it, partly English}
@@ -457,6 +474,7 @@
   category: crosslingual
   lang: en
   text: when do we switch over to the new billing system
+  alt_phrasings: ["когда переключаемся на новый биллинг"]
   judgments:
     - {key: dec-ledger-cutover, grade: 3, reason: cutover on 1 October, in Russian}
 
@@ -464,6 +482,7 @@
   category: crosslingual
   lang: en
   text: team offsite dates
+  alt_phrasings: ["даты выездной встречи команды"]
   judgments:
     - {key: dec-offsite-dates, grade: 3, reason: 27-29 October, in Russian}
     - {key: proj-offsite, grade: 2, reason: the offsite project}
@@ -472,6 +491,7 @@
   category: crosslingual
   lang: en
   text: where is the offsite venue
+  alt_phrasings: ["площадка выездной встречи"]
   judgments:
     - {key: dec-offsite-venue, grade: 3, reason: riverside warehouse, in Russian}
     - {key: proj-offsite, grade: 1, reason: the offsite project}
@@ -480,6 +500,7 @@
   category: crosslingual
   lang: en
   text: drip irrigation for the tomatoes
+  alt_phrasings: ["капельный полив помидоров"]
   judgments:
     - {key: dec-garden-drip, grade: 3, reason: drip irrigation, in Russian}
     - {key: proj-garden, grade: 2, reason: the garden project}
@@ -488,6 +509,7 @@
   category: crosslingual
   lang: en
   text: first tomato harvest
+  alt_phrasings: ["первый урожай помидоров"]
   judgments:
     - {key: journal-garden-jul, grade: 3, reason: first ripe tomatoes, in Russian}
 
@@ -495,6 +517,7 @@
   category: crosslingual
   lang: en
   text: high contrast theme for bright sunlight
+  alt_phrasings: ["высококонтрастная тема для яркого солнца"]
   judgments:
     - {key: dec-redesign-contrast, grade: 3, reason: contrast theme default, in Russian}
     - {key: proj-redesign, grade: 2, reason: mentions the high-contrast theme}
@@ -503,6 +526,7 @@
   category: crosslingual
   lang: en
   text: why do customers cancel when there is no connectivity
+  alt_phrasings: ["почему клиенты уходят без связи"]
   judgments:
     - {key: claim-churn-offline, grade: 3, reason: churn from no-network, in Russian}
     - {key: call-churn-tessa, grade: 2, reason: readout naming it}
@@ -513,6 +537,7 @@
   category: crosslingual
   lang: ru
   text: конфликты при одновременном редактировании
+  alt_phrasings: ["conflicts on concurrent editing"]
   judgments:
     - {key: dec-harbor-crdt, grade: 3, reason: concurrent edit merge, in English}
     - {key: dec-redesign-conflicts, grade: 1, reason: merge conflicts in design files}
@@ -521,6 +546,7 @@
   category: crosslingual
   lang: ru
   text: кэширование ответов шлюза
+  alt_phrasings: ["gateway response caching"]
   judgments:
     - {key: dec-cache-ttl, grade: 3, reason: gateway cache TTL, in English}
     - {key: res-cache, grade: 3, reason: gateway caching research}
@@ -530,6 +556,7 @@
   category: crosslingual
   lang: ru
   text: единый вход для сотрудников Contoso
+  alt_phrasings: ["single sign-on for Contoso employees"]
   judgments:
     - {key: proj-sso, grade: 3, reason: SSO rollout for Contoso}
     - {key: dec-sso-saml, grade: 2, reason: its protocol decision}
@@ -539,6 +566,7 @@
   category: crosslingual
   lang: ru
   text: причина сбоя оформления заказа
+  alt_phrasings: ["checkout outage root cause"]
   judgments:
     - {key: res-outage, grade: 3, reason: checkout outage cause}
     - {key: claim-outage-validation, grade: 2, reason: what would have blocked it}
@@ -548,6 +576,7 @@
   category: crosslingual
   lang: ru
   text: векторная база данных
+  alt_phrasings: ["vector database"]
   judgments:
     - {key: res-vectordb, grade: 3, reason: vector database research}
     - {key: dec-vectordb-embedded, grade: 3, reason: the decision}
@@ -557,6 +586,7 @@
   category: crosslingual
   lang: ru
   text: письменные стендапы
+  alt_phrasings: ["written standups"]
   judgments:
     - {key: journal-standup-ru, grade: 3, reason: same language}
     - {key: claim-root-standups, grade: 3, reason: the English claim}
@@ -565,6 +595,7 @@
   category: crosslingual
   lang: en
   text: billing dry run results
+  alt_phrasings: ["пробный прогон биллинга"]
   judgments:
     - {key: journal-ledger-dryrun, grade: 3, reason: the dry run, in Russian}
 
@@ -572,6 +603,7 @@
   category: crosslingual
   lang: ru
   text: интервью с кандидатом Каем
+  alt_phrasings: ["interview with candidate Kai"]
   judgments:
     - {key: call-hire-kai, grade: 3, reason: the interview, in English}
     - {key: kai, grade: 2, reason: the candidate}
@@ -643,6 +675,7 @@
   category: fuzzy_decision
   lang: en
   text: what did we decide about caching
+  alt_phrasings: ["caching decision", "decision about how long to cache"]
   judgments:
     - {key: dec-cache-ttl, grade: 3, reason: the caching decision}
     - {key: res-cache, grade: 1, reason: the research behind it}
@@ -653,6 +686,7 @@
   category: fuzzy_decision
   lang: en
   text: what did we decide about merge conflicts
+  alt_phrasings: ["merge conflicts decision", "how we decided to resolve conflicting edits"]
   judgments:
     - {key: dec-harbor-crdt, grade: 3, reason: CRDT merge decision}
     - {key: dec-redesign-conflicts, grade: 2, reason: design-file merge conflicts decision}
@@ -662,6 +696,7 @@
   category: fuzzy_decision
   lang: en
   text: what did we decide about tax on invoices
+  alt_phrasings: ["invoice tax calculation decision", "how tax on invoices is computed"]
   judgments:
     - {key: dec-ledger-vat-total, grade: 3, reason: current VAT decision, Russian}
     - {key: call-ledger-ivo, grade: 2, reason: the call that decided it}
@@ -672,6 +707,7 @@
   category: fuzzy_decision
   lang: en
   text: what did we decide about the vector store
+  alt_phrasings: ["vector database decision", "decision on which vector database to use"]
   judgments:
     - {key: dec-vectordb-embedded, grade: 3, reason: the decision}
     - {key: res-vectordb, grade: 1, reason: its research}
@@ -681,6 +717,7 @@
   category: fuzzy_decision
   lang: en
   text: what was decided about two-factor authentication
+  alt_phrasings: ["2FA MFA decision", "multi-factor authentication decision"]
   judgments:
     - {key: dec-sso-mfa, grade: 3, reason: second factor left to the IdP}
     - {key: proj-sso, grade: 1, reason: the SSO project}
@@ -689,6 +726,7 @@
   category: fuzzy_decision
   lang: en
   text: decision on rolling out config after the outage
+  alt_phrasings: ["config rollout after incident", "decision on how to roll out configuration changes after the incident"]
   judgments:
     - {key: dec-outage-config-canary, grade: 3, reason: the follow-up decision}
     - {key: claim-outage-validation, grade: 1, reason: the other follow-up}
@@ -699,6 +737,7 @@
   category: fuzzy_decision
   lang: en
   text: what did we decide on plans and tiers
+  alt_phrasings: ["pricing plans tiers decision", "decision on pricing tiers"]
   judgments:
     - {key: dec-pricing-tiers, grade: 3, reason: three plans decision}
     - {key: dec-pricing-annual, grade: 2, reason: the annual offer}
@@ -708,6 +747,7 @@
   category: fuzzy_decision
   lang: en
   text: what was decided about the offsite
+  alt_phrasings: ["offsite decision", "team offsite planning decisions"]
   judgments:
     - {key: dec-offsite-dates, grade: 3, reason: dates decision, Russian}
     - {key: dec-offsite-venue, grade: 3, reason: venue decision, Russian}
@@ -717,6 +757,7 @@
   category: fuzzy_decision
   lang: en
   text: did we pick a candidate
+  alt_phrasings: ["hiring decision candidate", "which candidate we chose to hire"]
   judgments:
     - {key: dec-hire-offer-kai, grade: 3, reason: offer to Kai}
     - {key: journal-hire-ru, grade: 1, reason: leaning towards Kai}
@@ -726,6 +767,7 @@
   category: fuzzy_decision
   lang: en
   text: what did we decide about the wiki login
+  alt_phrasings: ["wiki login decision", "decision on how people sign in to the wiki"]
   judgments:
     - {key: dec-onboarding-wiki-saml, grade: 3, reason: wiki keeps passwords}
 
@@ -733,6 +775,7 @@
   category: fuzzy_decision
   lang: en
   text: how do we store data on the phone
+  alt_phrasings: ["on-device storage", "local database on the mobile phone"]
   judgments:
     - {key: dec-harbor-storage, grade: 3, reason: SQLite on the handset}
     - {key: proj-harbor, grade: 1, reason: the project}
@@ -1022,6 +1065,7 @@
   category: crosslingual
   lang: en
   text: superseded VAT decision
+  alt_phrasings: ["устаревшее решение по НДС"]
   judgments:
     - {key: dec-ledger-vat, grade: 3, reason: the superseded per-line rule}
     - {key: dec-ledger-vat-total, grade: 2, reason: the decision that superseded it}

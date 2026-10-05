@@ -49,6 +49,12 @@ class Settings:
     blend: Literal["pure", "position"] = "pure"
     #: Weight of the graph leg in the fusion; 0 turns it off.
     graph: float = 0.0
+    #: What the graph leg adds to a reranked answer's score: ``boost / (1 + rank / 5)``.
+    #: The reranker reads text, and the text of "a decision in a project Robin owns" never
+    #: says Robin; without this it demotes exactly what the graph found.
+    graph_boost: float = 0.0
+    #: How fast the boost decays down the graph's order of answers; 0 boosts every answer alike.
+    graph_decay: float = 0.2
     #: Weight of the first phrasing's legs against each extra phrasing's (1.0 each).
     first_weight: float = 2.0
     extra: dict[str, object] = field(default_factory=dict)
@@ -72,12 +78,14 @@ def rank(
     vectors: Sequence[list[float] | None],
     *,
     graph: Sequence[str] = (),
+    answers: Sequence[str] = (),
     n: int,
 ) -> list[Related]:
     """Up to ``n`` keys similar to ``texts`` (the first is the question), best first.
 
     ``vectors`` holds each text embedded (``None`` where it is not). ``graph`` is the
-    graph leg: keys already ranked by the caller, best first.
+    graph leg: keys already ranked by the caller, best first; ``answers`` are those of
+    them the graph holds to be what was asked for, which the reranker cannot see.
     """
     first = SETTINGS.first_weight if len(texts) > 1 else 1.0
     legs: list[tuple[list[int], float]] = []
@@ -106,7 +114,7 @@ def rank(
             grouped[key].append(cid)
     out = [Related(k, tuple(c), scores[k]) for k, c in grouped.items()]
     if SETTINGS.rerank is not None and out:
-        out = _rerank(store, texts[0], out)
+        out = _rerank(store, texts[0], out, answers)
     return out
 
 
@@ -118,7 +126,7 @@ def _rrf(legs: Sequence[tuple[list[int], float]]) -> list[tuple[int, float]]:
     return sorted(fused.items(), key=lambda x: -x[1])  # stable: ties keep leg order
 
 
-def _rerank(store: SearchStore, question: str, found: list[Related]) -> list[Related]:
+def _rerank(store: SearchStore, question: str, found: list[Related], answers: Sequence[str]) -> list[Related]:
     """The top :attr:`Settings.rerank_depth` entities reordered by the reranker; the rest after."""
     from a2kay.services.search import rerank  # noqa: PLC0415 — pulls the model stack only when on
 
@@ -129,6 +137,7 @@ def _rerank(store: SearchStore, question: str, found: list[Related]) -> list[Rel
     passages = [f"{headers.get(cid, '')}\n{bodies[cid]}".strip() for cid in cids]
     model = SETTINGS.rerank or rerank.DEFAULT
     scores = dict(zip(cids, rerank.score(question, passages, model), strict=True))
+    by_graph = {k: i for i, k in enumerate(answers)} if SETTINGS.graph > 0 else {}
     ranked: list[tuple[float, int, Related]] = []
     for position, r in enumerate(head):
         # A row shows its passages in the reranker's order, best first.
@@ -137,6 +146,8 @@ def _rerank(store: SearchStore, question: str, found: list[Related]) -> list[Rel
         if SETTINGS.blend == "position":
             w = 0.75 if position < 3 else 0.60 if position < 10 else 0.40
             best = w * (1.0 / (position + 1)) + (1 - w) * best
+        if r.key in by_graph:
+            best += SETTINGS.graph_boost / (1 + by_graph[r.key] * SETTINGS.graph_decay)
         ranked.append((best, position, Related(r.key, ordered, best)))
     ranked.sort(key=lambda x: (-x[0], x[1]))
     return [r for _, _, r in ranked] + tail

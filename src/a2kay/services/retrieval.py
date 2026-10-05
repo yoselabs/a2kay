@@ -45,6 +45,8 @@ from a2kay.core.uri import parse_anchor
 from a2kay.services import addressing
 from a2kay.services.addressing import ref_of
 from a2kay.services.asks import ASK_KIND
+from a2kay.services.graph_leg import GraphLeg
+from a2kay.services.graph_leg import rank as graph_leg_rank
 from a2kay.services.graph_store import CONTAINED_IN, MENTION, REFERENCES, ROOTS, FacetOn
 from a2kay.services.query_filter import FILTER_COLUMNS, QueryShape, compile_order, compile_where
 from a2kay.wire.models import EdgeRow, EntityRow, Facets, FacetValue, FindPage, SearchHit
@@ -224,8 +226,10 @@ class Retrieval:
                 evidence[owner] = ("text", tiered.snippet(self._search, m.best_cid, found.patterns), m.hits)
         matched = list(evidence)
         if (not matched or fuzzy.SETTINGS.fill) and not ordered and not found.exact_only:
-            graph_leg = self._graph_leg(text) if fuzzy.SETTINGS.graph > 0 else []
-            pool = fuzzy.rank(self._search, [text, *phrasings], vectors, graph=graph_leg, n=_RELATED_POOL + len(evidence))
+            leg = graph_leg_rank(self._graph, text, schemas.keys(), unsearched=_UNSEARCHED) if fuzzy.SETTINGS.graph > 0 else GraphLeg()
+            pool = fuzzy.rank(
+                self._search, [text, *phrasings], vectors, graph=leg.ranked, answers=leg.answers, n=_RELATED_POOL + len(evidence)
+            )
             related_owners = self._owners([r.key for r in pool])
             for r in pool:
                 owner = related_owners.get(r.key)
@@ -250,9 +254,6 @@ class Retrieval:
             nodes = [by_uri[u] for u in window_keys if u in by_uri]
         items = self._rows(nodes, schemas, evidence)
         return FindPage(items=items, next_cursor=next_cursor, total=total, facets=facets)
-
-    def _graph_leg(self, text: str) -> list[str]:  # noqa: ARG002 — E3 fills it
-        return []
 
     def _owners(self, keys: Sequence[str]) -> dict[str, str]:
         """Each search key's entity: itself, or the entity an inline item belongs to. A key
