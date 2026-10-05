@@ -56,7 +56,9 @@ The consumer catalogue (codes an agent can receive from an entity verb) is: `not
 `server_owned_key`, `attachment_too_large`, `attachment_name_collision`,
 `attachment_binary_as_text`, `lfs_missing`, `no_attachment`,
 `ambiguous_attachment`, `invalid_filter`, `bad_order`, `cursor_mismatch`,
-`unknown_section`, `duplicate_value`, `vault_locked`, `invalid_argument` and `internal_error`. Operator verbs (CLI, ontology, jobs) MAY raise further catalogue codes.
+`unknown_section`, `duplicate_value`, `vault_locked`, `invalid_argument`, `internal_error`,
+`private_withheld`, `restricted`, `consent_declined`, `consent_unavailable` and
+`sensitivity_lower`. Operator verbs (CLI, ontology, jobs) MAY raise further catalogue codes.
 
 #### Scenario: An id collision is told by its code
 
