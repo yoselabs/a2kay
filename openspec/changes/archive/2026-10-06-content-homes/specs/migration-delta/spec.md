@@ -28,9 +28,11 @@ moved go back through the store's `restamp`.
 
 Step `aliases` SHALL propose, for a research `R<n>` and `R<nnn>`, for a project `P<n>` and
 `P<nnn>` (from `k_frontmatter.id`, else the K folder number), for a ledger claim under a coded
-research `R<n>#<claim id>`, every alias K's own frontmatter listed, and the K folder name. An
-alias another entity already answers to, or that two entities would both receive, SHALL be
-reported as a collision by refs and never written.
+research `R<n>#<claim id>`, for an entity whose `k_frontmatter.id` is a self-typed id (`S257`)
+that id bare and prefixed by the code of the nearest coded research or project above it
+(`P160:S257`), every alias K's own frontmatter listed, and the K folder name. An alias another
+entity already answers to, or that two entities would both receive, SHALL be reported as a
+collision by refs and never written. The later steps resolve names with the proposed aliases.
 
 #### Scenario: A research gets its code
 
@@ -63,16 +65,23 @@ capture `arrived_at` from `created`, `date`, else the K add date; journal `date`
 
 ### Requirement: Call attendees become links
 
-Step `attendees` SHALL match each name in a call's `k_frontmatter.participants`/`people`,
+Step `attendees` SHALL match each entry in a call's `k_frontmatter.participants`/`people`,
 `projects`/`project` and `companies` to exactly one person, project or company by title or
-alias, and propose the matches as the call's `people`, `projects` and `companies` links.
-Unmatched and ambiguous names SHALL be counted and listed by call ref. The applied step SHALL
-refuse when the vault's ontology does not declare those fields as links.
+alias — an entry's `slug`, then `name`, then `email` — and propose the matches as the call's
+`people`, `projects` and `companies` links. A participant marked `present: false` and an
+enricher match with `confidence` below 0.5 SHALL be skipped and counted. Unmatched and
+ambiguous entries SHALL be counted and listed by call ref. The applied step SHALL refuse when
+the vault's ontology does not declare those fields as links.
 
 #### Scenario: A unique name becomes a people link
 
-- **GIVEN** a person `Robin Vale` and a call whose K participants are `Robin Vale` and `Speaker 2`
+- **GIVEN** a person `Robin Vale` and a call whose K participants are `Robin Vale` and `Speaker 2`, both present
 - **THEN** the lift proposes `people: [[person/1|Robin Vale]]` and counts one unmatched name
+
+#### Scenario: A K folder slug finds its project through the new alias
+
+- **GIVEN** a project from `Projects/052-acme-rollout` and a call whose K projects hold `{name: Acme Rollout Programme, slug: 052-acme-rollout, confidence: 0.8}`
+- **THEN** the lift proposes the call's `projects` link to that project
 
 ### Requirement: Titles come from K names and headings, not slugs
 

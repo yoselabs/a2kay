@@ -62,7 +62,9 @@ in (d), (a) aliases feed (f) link resolution.
 
 - **(a) aliases.** research → `R<n>` and `R<nnn>`; project → `P<n>`/`P<nnn>`; the number is
   `k_frontmatter.id` (a code-shaped `R123` id has its prefix stripped), else the K folder's
-  number. A claim with `k_claim.id` under a coded research → `R<n>#<claim id>`. K's own
+  number. A claim with `k_claim.id` under a coded research → `R<n>#<claim id>`. A self-typed
+  id (`S257`, `H020`) → bare and under its nearest coded owner (`P160:S257`); the bare form
+  survives only where unique, which the collision rule decides. K's own
   `k_frontmatter.aliases` are lifted as they are. The K folder name (`160-acme-rollout`) is
   added too (08 D1). An alias another entity already answers to, or that two entities would
   both get, is a collision: reported as refs, never written. `#` reads as a heading anchor in
@@ -75,9 +77,13 @@ in (d), (a) aliases feed (f) link resolution.
   `Date:` line; signal `date` ← `observed`, `date_observed`, `date`; capture `arrived_at` ←
   `created`, `date`, else the K add date; journal `date` ← the id's trailing `YYYY-MM-DD`.
 - **(c) attendees.** `k_frontmatter.participants`/`people` → `people`, `projects`/`project` →
-  `projects`, `companies` → `companies`, each matched exactly (title or alias, via
-  `resolution_key`) to one entity of the kind; unmatched and ambiguous names are counted,
-  listed by call ref only.
+  `projects`, `companies` → `companies`. K wrote entries as `{email, name, present}`
+  (transcript participants) and `{name, slug, confidence}` (an enricher's match, `slug` the K
+  folder); each is matched exactly (title or alias, via `resolution_key`) by `slug`, then
+  `name`, then `email`, with the aliases step's proposals already counted as names. A
+  participant marked not present, or a match under 0.5 confidence, is skipped and counted
+  (and how many of the skipped would have matched). Unmatched and ambiguous entries are
+  counted, listed by call ref only.
 - **(d) titles.** Only where the current title is the slug or stem derivation (a hand title
   is left alone): research/project ← `k_frontmatter.name`/`title` without its numbering, else
   the body H1 without its `R189:`/`P160 —` prefix; call ← `Call YYYY-MM-DD HH:MM` + ` · ` +
