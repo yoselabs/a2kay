@@ -76,6 +76,13 @@ CheckName = Literal[
     "invalid_status",
     "invalid_value",
     "missing_section",
+    # Content the write rules let through (content-homes D3): doctor only.
+    "title_missing",
+    "title_markup",
+    "path_link",
+    "link_label_mismatch",
+    "duplicate_entity",
+    "known_key_in_extra",
 ]
 
 #: What a type's markdown body is FOR. a2kay's rows are markdown files —

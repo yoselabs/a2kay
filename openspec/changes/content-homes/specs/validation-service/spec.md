@@ -11,8 +11,8 @@ the kind overrides it, each counted in the report's `summary` under its check na
   or without a `#` anchor) rather than a URL.
 - `link_label_mismatch`: a `[[type/id|label]]` link, in the body or a link field, whose label
   shares no word with the target's title, aliases or id.
-- `duplicate_entity`: another entity of the same kind under the same parent has the same
-  normalized title, or the same body of at least 200 characters.
+- `duplicate_entity`: another entity of the same kind has the same normalized title under the
+  same parent, or the same body of at least 200 characters anywhere; one finding per group.
 - `known_key_in_extra`: `extra` or `extra.k_frontmatter` holds a key that is a declared field
   of the kind, and the declared field is empty or holds a different value.
 

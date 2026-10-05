@@ -117,6 +117,14 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     # A kind's condition names a body section the entity must hold (a probe's
     # Outcomes before it runs). Block: the condition IS the kind saying so.
     "missing_section": "block",
+    # Content the write rules let through, found by the doctor (content-homes D3). Each
+    # is a migration-gate count, never a refusal: the entity is readable, just poorer.
+    "title_missing": "warn",
+    "title_markup": "warn",
+    "path_link": "warn",
+    "link_label_mismatch": "warn",
+    "duplicate_entity": "warn",
+    "known_key_in_extra": "warn",
 }
 ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
 

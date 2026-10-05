@@ -17,11 +17,13 @@ from page_tsv import Page
 from pydantic import Field
 
 from a2kay.core import uri as kay_uri
+from a2kay.core.entity import Entity
 from a2kay.core.off_loop import to_thread_joined
 from a2kay.core.uri import canonical_id
 from a2kay.core.write_guard import WriteGuard
 from a2kay.routers import _base as verb
 from a2kay.services.audit_middleware import audited
+from a2kay.services.content_checks import content_findings
 from a2kay.services.files.identity import position_clashes
 from a2kay.services.files.walk import entity_of, iter_indexable, read_document, unplaced
 from a2kay.services.graph_indexer import ids_written_twice, missing_children, type_mismatches
@@ -357,6 +359,7 @@ class GraphRouter(verb.Router):
         report = await self.validate_vault()
         rows = list(report.schema_findings)
         schemas = self._validation.schemas()
+        read: list[Entity] = []
         for path in iter_indexable(self._vault):
             rel = path.relative_to(self._vault).as_posix()
             doc = read_document(self._vault, rel)
@@ -368,6 +371,7 @@ class GraphRouter(verb.Router):
             entity = entity_of(self._vault, rel, doc, schemas)
             if entity is None:
                 continue
+            read.append(entity)
             result = self._validation.validate_entity(entity)
             rows.extend(
                 SchemaFindingRow(type=entity.type, check=f.check, reason=f"{entity.ref}: {f.reason}", severity="warn")
@@ -377,6 +381,11 @@ class GraphRouter(verb.Router):
                 SchemaFindingRow(type=entity.type, check=f.check, reason=f"{entity.ref}: {f.reason}", severity="block")
                 for f in result.errors
             )
+        # What the write rules let through (content-homes D3): over the same entities.
+        rows.extend(
+            SchemaFindingRow(type=f.type, check=f.check, reason=f.reason, severity=self._validation.severity_for(f.check, f.type))
+            for f in content_findings(read, schemas)
+        )
         summary = {"broken_ref": len(report.broken_refs)}
         for row in rows:
             summary[row.check] = summary.get(row.check, 0) + 1

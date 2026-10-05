@@ -1,0 +1,125 @@
+"""The doctor's content checks (content-homes, a2kay-2z1).
+
+`validate_vault` said 0 findings on a vault with null titles, link markup in titles,
+`../x.md` links, labels naming another entity, duplicates and facts hiding in `extra`.
+Each check has a fixture that fires it and one that does not.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from a2kay.routers.graph import GraphRouter
+from a2kay.services.graph_indexer import index_vault
+from a2kay.services.validation import ValidationService
+from tests._helpers import run
+from tests.conftest import build_vault
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+def _doctor(tmp_path: Path, files: dict[str, str]) -> Any:
+    v = build_vault(tmp_path)
+    for rel, text in files.items():
+        p = v.layout.vault_root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+    index_vault(v.layout.vault_root, v.ontology.schemas, v.graph)
+    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
+    return run(GraphRouter(graph=v.graph, validation=validation, vault=v.layout.vault_root).doctor())
+
+
+def _company(title: str, body: str = "A fictional supplier.\n", extra: str = "") -> str:
+    return f"---\ntype: company\ntitle: {title!r}\n{extra}---\n{body}"
+
+
+def _of(report: Any, check: str) -> list[Any]:
+    return [f for f in report.schema_findings if f.check == check]
+
+
+def test_a_missing_title_is_found(tmp_path: Path) -> None:
+    report = _doctor(tmp_path, {"Notes/acme.md": "---\ntype: note\n---\nNo title here.\n"})
+
+    (finding,) = _of(report, "title_missing")
+    assert "note/acme" in finding.reason
+    assert finding.severity == "warn"
+    assert report.summary["title_missing"] == 1
+
+
+def test_link_markup_in_a_title_is_found(tmp_path: Path) -> None:
+    report = _doctor(
+        tmp_path,
+        {"Companies/001-acme/README.md": _company("[[Acme]]"), "Companies/002-zephyr/README.md": _company("Zephyr")},
+    )
+
+    (finding,) = _of(report, "title_markup")
+    assert "company/1" in finding.reason
+
+
+def test_a_relative_md_link_in_prose_is_found_and_a_code_example_is_not(tmp_path: Path) -> None:
+    body = "See [spec](../acme/readme.md) and `[spec](../acme/readme.md)` and [site](https://example.com/a.md).\n"
+    report = _doctor(tmp_path, {"Companies/001-acme/README.md": _company("Acme", body)})
+
+    (finding,) = _of(report, "path_link")
+    assert "company/1" in finding.reason
+
+
+def test_a_label_naming_another_entity_is_found(tmp_path: Path) -> None:
+    files = {
+        "Companies/001-acme/README.md": _company("Acme rollout"),
+        "Companies/002-zephyr/README.md": _company("Zephyr pilot"),
+        "Companies/003-fabrikam/README.md": _company("Fabrikam", "Works with [[company/1|Zephyr pilot]] and [[company/1|Acme]].\n"),
+    }
+    report = _doctor(tmp_path, files)
+
+    (finding,) = _of(report, "link_label_mismatch")
+    assert "company/3" in finding.reason
+    assert "company/1" in finding.reason
+
+
+def test_two_entities_with_one_title_are_found(tmp_path: Path) -> None:
+    files = {
+        "Companies/001-fabrikam/README.md": _company("Fabrikam"),
+        "Companies/002-fabrikam/README.md": _company("fabrikam "),
+        "Companies/003-zephyr/README.md": _company("Zephyr"),
+    }
+    report = _doctor(tmp_path, files)
+
+    (finding,) = _of(report, "duplicate_entity")
+    assert "company/1" in finding.reason
+    assert "company/2" in finding.reason
+    assert "company/3" not in finding.reason
+
+
+def test_the_same_long_body_twice_is_found(tmp_path: Path) -> None:
+    body = "Acme supplies widgets to the fictional town of Zephyr. " * 5 + "\n"
+    files = {"Companies/001-acme/README.md": _company("Acme", body), "Companies/002-contoso/README.md": _company("Contoso", body)}
+
+    (finding,) = _of(_doctor(tmp_path, files), "duplicate_entity")
+    assert "same body" in finding.reason
+
+
+def test_a_declared_key_hiding_in_extra_is_found(tmp_path: Path) -> None:
+    research = (
+        "---\ntype: research\ntitle: Harness survey\nextra:\n  k_source: Researches/042-harness\n"
+        "  k_frontmatter:\n    verdict: Use the small one.\n    name: Harness survey\n---\nBody.\n"
+    )
+    report = _doctor(tmp_path, {"Researches/042-harness/readme.md": research})
+
+    findings = _of(report, "known_key_in_extra")
+    assert [f.reason for f in findings] == [
+        "research/42: extra.k_frontmatter.verdict holds a value for the declared field verdict, which is empty"
+    ]
+
+
+def test_a_matching_key_in_extra_is_not_reported(tmp_path: Path) -> None:
+    research = "---\ntype: research\ntitle: Harness survey\nextra:\n  k_frontmatter:\n    title: Harness survey\n---\nBody.\n"
+
+    assert _of(_doctor(tmp_path, {"Researches/042-harness/readme.md": research}), "known_key_in_extra") == []
+
+
+def test_a_clean_entity_raises_no_content_finding(tmp_path: Path) -> None:
+    report = _doctor(tmp_path, {"Companies/001-acme/README.md": _company("Acme", "Works with [[company/1|Acme]].\n")})
+
+    assert report.schema_findings == []
