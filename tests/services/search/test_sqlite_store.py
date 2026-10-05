@@ -161,6 +161,20 @@ def test_the_rarest_terms_win_when_more_than_the_cap_are_indexed(tmp_path: Path)
     store.close()
 
 
+def test_the_cap_still_counts_after_a_rebuild(tmp_path: Path) -> None:
+    """The vocab table is the reader's; a rebuild drops and recreates the FTS5 table under it."""
+    store, v = _built(tmp_path)
+    before = store.lex_terms(_long_text())
+    store.build(v, {})
+    assert store.lex_terms(_long_text()) == before
+    memory = SearchStore.open(":memory:")
+    memory.build(v, {})
+    memory.build(v, {})
+    assert memory.lex_terms(_long_text()) == before
+    memory.close()
+    store.close()
+
+
 def test_a_short_text_is_queried_whole(tmp_path: Path) -> None:
     store, _ = _built(tmp_path)
     assert store.lex_terms("ledger notindexed zephyrine") == ["ledger", "notindexed", "zephyrine"]

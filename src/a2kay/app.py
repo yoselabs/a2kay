@@ -152,7 +152,8 @@ def build_components(
     ontology_store.load()
 
     # A second process on this vault cannot open the read-write DuckDB sidecars
-    # (DuckDB holds a process-exclusive lock). Translate that specific failure into a
+    # (DuckDB holds a process-exclusive lock; the SQLite search file does not refuse a
+    # second process, so the graph's lock alone is the one-owner rule). Translate that specific failure into a
     # typed OwnerConflictError so the serve entrypoint refuses cleanly with a clear
     # "one session at a time" message instead of an opaque -32000. Clients normally
     # never reach this: the local-owner bridge (a2kay.owner) connects them to the
