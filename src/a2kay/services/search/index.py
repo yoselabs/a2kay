@@ -6,10 +6,11 @@ embedding (a float32 blob, ranked by sqlite-vec's ``vec_distance_cosine`` scan �
 ANN index). Each chunk carries the owning entity's ``node_uri`` (when the file
 classifies as an entity) so a hit joins logically to the graph.
 
-The FTS5 table is an external-content index over ``search_chunks``, kept current by
-an insert and a delete trigger. A write therefore re-indexes exactly the rows it
-replaces, inside its own transaction: there is no dirty flag and no whole-index
-rebuild on the next read.
+The FTS5 table is an external-content index over ``search_fts_src`` — a view of
+``search_chunks`` whose body is folded (`ёлка` read as `елка`, ``match.fold_sql``) —
+kept current by an insert and a delete trigger that fold the same way. A write
+therefore re-indexes exactly the rows it replaces, inside its own transaction: there
+is no dirty flag and no whole-index rebuild on the next read.
 
 Two connections: a writer (the build, per-file updates, embeddings — serialized by the
 caller's write guard and a lock here) and a reader for everything else. Under WAL a
@@ -25,7 +26,6 @@ from __future__ import annotations
 
 import json
 import re
-import sqlite3
 import threading
 from dataclasses import dataclass
 from functools import cache
@@ -43,9 +43,10 @@ from a2kay.services.files.walk import entity_of, iter_indexable, read_document
 from a2kay.services.graph_inline_index import inline_items
 from a2kay.services.search import embed
 from a2kay.services.search.chunk import chunk_markdown
-from a2kay.services.search.match import FTS_TOKENIZE, boundary_pattern, fts_terms
+from a2kay.services.search.match import FTS_CONFIG, FTS_TOKENIZE, Tokens, boundary_pattern, fold_sql, fts_terms
 
 if TYPE_CHECKING:
+    import sqlite3
     from collections.abc import Collection, Sequence
     from contextlib import AbstractContextManager
 
@@ -59,7 +60,7 @@ SCHEMA_VERSION = 2
 #: What a built index was built with. The `(MODEL_NAME, EMBED_DIM)` pair is the
 #: boundary `embed.py` names, and the tokenizer decides what a keyword matches; an index
 #: built under another one is cold, and the cold path rebuilds it (sqlite-search D4).
-BUILT_MARKER = f"{embed.MODEL_NAME}:{embed.EMBED_DIM}:{SCHEMA_VERSION}:{FTS_TOKENIZE}"
+BUILT_MARKER = f"{embed.MODEL_NAME}:{embed.EMBED_DIM}:{SCHEMA_VERSION}:{FTS_CONFIG}"
 
 #: Rows embedded per batch. Small, so a writer waiting behind one waits briefly.
 EMBED_BATCH = 64
@@ -87,15 +88,19 @@ _SCHEMA = (
     "CREATE INDEX search_chunks_node ON search_chunks(node_uri)",
     "CREATE INDEX search_chunks_pending ON search_chunks(cid) WHERE emb IS NULL",
     "CREATE INDEX search_chunks_embedded ON search_chunks(cid) WHERE emb IS NOT NULL",
-    f"CREATE VIRTUAL TABLE search_fts USING fts5(body, content='search_chunks', content_rowid='cid', tokenize='{FTS_TOKENIZE}')",
+    # What the keyword index reads: the body folded before the tokenizer sees it. A view,
+    # so `rebuild` and `integrity-check` read the same folded text the triggers write; a
+    # further indexed column (a stemmed copy, say) is one more column here and in the FTS.
+    f"CREATE VIEW search_fts_src AS SELECT cid, {fold_sql('body')} AS body FROM search_chunks",  # noqa: S608 — constants only
+    f"CREATE VIRTUAL TABLE search_fts USING fts5(body, content='search_fts_src', content_rowid='cid', tokenize='{FTS_TOKENIZE}')",
 )
 #: Created after the bulk load (which indexes with one `rebuild`): every later insert and
 #: delete keeps the FTS index current in the same transaction.
 _TRIGGERS = (
-    "CREATE TRIGGER search_chunks_ai AFTER INSERT ON search_chunks BEGIN "
-    "INSERT INTO search_fts(rowid, body) VALUES (new.cid, new.body); END",
-    "CREATE TRIGGER search_chunks_ad AFTER DELETE ON search_chunks BEGIN "
-    "INSERT INTO search_fts(search_fts, rowid, body) VALUES ('delete', old.cid, old.body); END",
+    "CREATE TRIGGER search_chunks_ai AFTER INSERT ON search_chunks BEGIN "  # noqa: S608 — constants only
+    f"INSERT INTO search_fts(rowid, body) VALUES (new.cid, {fold_sql('new.body')}); END",
+    "CREATE TRIGGER search_chunks_ad AFTER DELETE ON search_chunks BEGIN "  # noqa: S608 — constants only
+    f"INSERT INTO search_fts(search_fts, rowid, body) VALUES ('delete', old.cid, {fold_sql('old.body')}); END",
 )
 
 
@@ -150,36 +155,6 @@ def integrity_ok(path: Path) -> bool:
     return sqlite_sidecar.integrity_ok(path, extra=_fts_integrity)
 
 
-class _Stemmer:
-    """FTS5's own tokenizer, run over a few terms: the stem the index files each under.
-
-    A private in-memory database, so it never touches the index file or its locks. Query
-    terms are as written and ``fts5vocab`` counts stems; this is the bridge (D6).
-    """
-
-    def __init__(self) -> None:
-        self._conn = sqlite3.connect(":memory:", check_same_thread=False, isolation_level=None)
-        self._conn.execute(f"CREATE VIRTUAL TABLE tok USING fts5(body, tokenize='{FTS_TOKENIZE}')")
-        self._conn.execute("CREATE VIRTUAL TABLE tok_vocab USING fts5vocab(tok, instance)")
-        self._lock = threading.Lock()
-
-    def stems(self, terms: Sequence[str]) -> dict[str, str]:
-        with self._lock:
-            self._conn.execute("BEGIN")
-            try:
-                self._conn.executemany("INSERT INTO tok(rowid, body) VALUES (?, ?)", list(enumerate(terms)))
-                rows = cast("list[tuple[int, str]]", self._conn.execute("SELECT doc, term FROM tok_vocab ORDER BY doc, offset").fetchall())
-            finally:
-                self._conn.execute("ROLLBACK")
-        out: dict[str, str] = {}
-        for doc, term in rows:
-            out.setdefault(terms[doc], term)
-        return out
-
-    def close(self) -> None:
-        self._conn.close()
-
-
 def _vec(vector: Sequence[float]) -> bytes:
     return sqlite_vec.serialize_float32(list(vector))
 
@@ -215,7 +190,9 @@ class SearchStore:
         # Document counts per stem, for the capped any-word query. A temp table: on this
         # connection only, and creating it takes no lock on the index file.
         self._conn.execute("CREATE VIRTUAL TABLE IF NOT EXISTS temp.search_vocab USING fts5vocab(main, search_fts, row)")
-        self._stemmer: _Stemmer | None = None
+        #: The index tokenizer, porter included, run over a query's terms: the stem each is
+        #: filed under, which `fts5vocab` counts (D6). Made on the first long query.
+        self._stemmer: Tokens | None = None
 
     @classmethod
     def open(cls, path: Path | str) -> SearchStore:
@@ -284,6 +261,7 @@ class SearchStore:
 
         with self._write() as con:
             con.execute("DROP TABLE IF EXISTS search_fts")
+            con.execute("DROP VIEW IF EXISTS search_fts_src")
             con.execute("DROP TABLE IF EXISTS search_chunks")
             for ddl in _SCHEMA:
                 con.execute(ddl)
@@ -400,8 +378,8 @@ class SearchStore:
         if len(terms) <= LEX_TERMS or not self._table_exists("search_fts"):
             return terms
         if self._stemmer is None:
-            self._stemmer = _Stemmer()
-        stems = self._stemmer.stems(terms)
+            self._stemmer = Tokens(FTS_TOKENIZE)
+        stems = {t: cut[0] for t, cut in zip(terms, self._stemmer.cut(terms), strict=True) if cut}
         docs: dict[str, int] = {}
         for stem in set(stems.values()):
             row = self._row("SELECT doc FROM temp.search_vocab WHERE term = ?", [stem])

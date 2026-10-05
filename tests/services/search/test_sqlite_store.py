@@ -3,6 +3,7 @@ capped any-word query, and what counts as damage (sqlite-search). No embedding m
 
 from __future__ import annotations
 
+import re
 import sqlite3
 import subprocess
 import sys
@@ -17,6 +18,7 @@ from a2kay.services.derived_store import needs_rebuild, set_aside
 from a2kay.services.indexes import SearchIndex
 from a2kay.services.search import embed
 from a2kay.services.search.index import LEX_TERMS, SearchStore, integrity_ok
+from a2kay.services.search.query import _word_pattern, search
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -125,6 +127,88 @@ def test_the_only_virtual_table_is_the_keyword_index_and_vectors_are_dim_float32
     cid, body = store.pending(1)[0]
     store.fill([(cid, body, [0.5] * embed.EMBED_DIM)])
     assert store._conn.execute("SELECT length(emb) FROM search_chunks WHERE cid = ?", [cid]).fetchone() == (4 * embed.EMBED_DIM,)
+    store.close()
+
+
+def test_an_index_built_before_the_yo_fold_is_cold(tmp_path: Path) -> None:
+    store, _ = _built(tmp_path)
+    before = f"{embed.MODEL_NAME}:{embed.EMBED_DIM}:2:porter unicode61 remove_diacritics 2"
+    store._writer.execute("UPDATE search_meta SET value = ? WHERE key = 'built'", [before])
+    assert store.is_built() is False
+    store.close()
+
+
+# --- other scripts -----------------------------------------------------------------
+
+
+def _ru_vault(tmp_path: Path) -> Path:
+    v = tmp_path / "vault"
+    v.mkdir()
+    (v / "yard.md").write_text("# Двор\nВо дворе стоит ёлка, рядом мой ёж.\n", encoding="utf-8")
+    filler = "слово " * 60
+    (v / "city.md").write_text(f"# Город\nМосквач у склада. {filler}Склад в Москва-сити, поставка 2026-09.\n", encoding="utf-8")
+    (v / "car.md").write_text("# Машина\nСтарый Москвач у ворот.\n", encoding="utf-8")
+    (v / "plain.md").write_text("# Сад\nВ саду растет елка без ежа.\n", encoding="utf-8")
+    return v
+
+
+def _ru_built(tmp_path: Path) -> tuple[SearchStore, Path]:
+    v = _ru_vault(tmp_path)
+    store = SearchStore.open(tmp_path / "derived" / "search.sqlite")
+    store.build(v, {})
+    return store, v
+
+
+def _matched(store: SearchStore, words: list[str], exact: list[str]) -> set[str]:
+    return {m.key for m in store.matches(words, exact)}
+
+
+@pytest.mark.parametrize("spelling", ["ёлка", "елка", "ЁЛКА"])
+def test_yo_and_ye_are_one_letter_for_a_word(tmp_path: Path, spelling: str) -> None:
+    store, _ = _ru_built(tmp_path)
+    assert _matched(store, [spelling], []) == {"yard.md", "plain.md"}
+    store.close()
+
+
+@pytest.mark.parametrize("spelling", ["ёлка", "елка"])
+def test_yo_and_ye_are_one_letter_for_an_exact_phrase(tmp_path: Path, spelling: str) -> None:
+    store, _ = _ru_built(tmp_path)
+    assert _matched(store, [], [f"стоит {spelling}"]) == {"yard.md"}
+    store.close()
+
+
+def test_a_word_with_short_i_finds_itself(tmp_path: Path) -> None:
+    store, _ = _ru_built(tmp_path)
+    assert _matched(store, ["мой"], []) == {"yard.md"}
+    store.close()
+
+
+def test_a_cyrillic_exact_term_matches_whole_and_never_a_longer_word(tmp_path: Path) -> None:
+    store, _ = _ru_built(tmp_path)
+    assert _matched(store, [], ["Москва-сити"]) == {"city.md"}
+    hits = search(store, '"Москва"').hits
+    assert [h.file for h in hits] == ["city.md"]
+    assert "Москва-сити" in hits[0].snippet
+    assert "Москвач" not in hits[0].snippet  # the snippet opens at the whole word, not inside a longer one
+    store.close()
+
+
+def test_a_word_locates_its_snippet_at_a_word_start_in_any_script() -> None:
+    assert re.search(_word_pattern("воротами"), "заворот и ворота") is not None
+    assert re.search(_word_pattern("воротами"), "заворот") is None
+
+
+def test_a_yo_file_updates_and_removes_cleanly(tmp_path: Path) -> None:
+    store, v = _ru_built(tmp_path)
+    path = tmp_path / "derived" / "search.sqlite"
+    (v / "yard.md").write_text("# Двор\nТеперь там только её ёж и ещё один.\n", encoding="utf-8")
+    store.update_file(v, "yard.md", {})
+    assert integrity_ok(path)
+    assert _matched(store, ["ёлка"], []) == {"plain.md"}
+    assert _matched(store, ["еще"], []) == {"yard.md"}
+    store.remove_file("yard.md")
+    assert integrity_ok(path)
+    assert _matched(store, ["ёж"], []) == set()
     store.close()
 
 

@@ -316,6 +316,9 @@ runtime-evaluated-decorators = [
 # are run by the sandboxed job runtime, never imported. `make check` lints `src tests`
 # and so never saw them; the pre-commit hook lints whatever is staged and did.
 ".a2kay/jobs/*.py" = ["ANN", "INP001"]
+# Search fixtures are Russian, Greek and accented text on purpose: the cases ARE the
+# letters ruff's confusable check reads as Latin look-alikes.
+"tests/services/search/*.py" = ["RUF001", "RUF002", "RUF003"]
 # The rumps menu-bar shell: callback signatures (`sender`) are framework-dictated.
 "src/a2kay/menubar/app.py" = ["ARG002"]
 

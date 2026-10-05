@@ -10,7 +10,7 @@ import sqlite3
 
 import pytest
 
-from a2kay.services.search.match import FTS_TOKENIZE, boundary_pattern, fts_terms, is_identifier_token, parse
+from a2kay.services.search.match import FTS_TOKENIZE, boundary_pattern, fold_sql, fts_terms, is_identifier_token, parse
 
 
 @pytest.mark.parametrize(
@@ -66,10 +66,46 @@ def test_unclosed_quote_is_a_word_boundary_not_a_phrase() -> None:
         ("Robin Vale", "with Robin\n  Vale today", True),
         ("round 12", "round twelve", False),
         ("round 12", "Round 12 of the survey", True),
+        ("R189", "id_R189_x", True),  # `_` separates, as it does in the index
     ],
 )
 def test_boundary_pattern_is_grep_w(term: str, text: str, hit: bool) -> None:
     assert bool(re.search(boundary_pattern(term), text)) is hit
+
+
+@pytest.mark.parametrize(
+    ("term", "text", "hit"),
+    [
+        ("Москва", "в Москвач уехал", False),
+        ("Москва", "Москва, 2026", True),
+        ("Москва", "Москва_2", True),
+        ("Москва", "в Москве", False),
+        ("москва", "Город МОСКВА.", True),
+        ("café", "un café noir", True),
+        ("café", "cafés", False),
+        ("Ελλάδα", "Ελλάδας", False),
+        ("Ελλάδα", "η Ελλάδα σήμερα", True),
+        ("R189", "заявкаR189", False),
+        ("2026-09", "срок 2026-09-14", True),
+        ("Анна Берг", "встреча: Анна\n  Берг, вторник", True),
+    ],
+)
+def test_boundary_pattern_is_grep_w_in_any_script(term: str, text: str, hit: bool) -> None:
+    """Letters and digits of every script are word characters, not only `a-z0-9`."""
+    assert bool(re.search(boundary_pattern(term), text)) is hit
+
+
+@pytest.mark.parametrize(
+    ("term", "text"),
+    [("ёлка", "ёлка"), ("ёлка", "елка"), ("елка", "Ёлка"), ("Ёж", "ежи и еж"), ("ещё раз", "еще раз")],
+)
+def test_boundary_pattern_reads_yo_as_ye(term: str, text: str) -> None:
+    assert re.search(boundary_pattern(term), text)
+
+
+def test_fts_terms_fold_yo_and_keep_short_i() -> None:
+    """`ё` is `е` on both sides; `й` is its own letter, as the index tokenizer keeps it."""
+    assert fts_terms("Ёлка у моей двери, йод ещё", ()) == ["елка", "у", "моей", "двери", "йод", "еще"]
 
 
 def test_fts_terms_mirror_the_index_tokenizer() -> None:
@@ -79,11 +115,19 @@ def test_fts_terms_mirror_the_index_tokenizer() -> None:
     assert fts_terms("the", stop) == []
 
 
-@pytest.mark.parametrize("text", ["R189 rs1805009 2026-09-14 call/2026-08-01 a_b e.g", "Café naïve résumé x-ray v2.0"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "R189 rs1805009 2026-09-14 call/2026-08-01 a_b e.g",
+        "Café naïve résumé x-ray v2.0",
+        "Ёлка мой йод ещё Ελλάδα ά İstanbul ǅ ſ",
+    ],
+)
 def test_fts_terms_cut_text_where_the_fts5_tokenizer_does(text: str) -> None:
-    """Before stemming, a query's terms are the index's terms: ids and dates stay whole, accents fold."""
+    """Before stemming, a query's terms are the index's terms (folded the way the index
+    folds its text): ids and dates stay whole, accents fold, `ё` is `е`, `й` stays."""
     con = sqlite3.connect(":memory:")
     con.execute(f"CREATE VIRTUAL TABLE f USING fts5(b, tokenize='{FTS_TOKENIZE.removeprefix('porter ')}')")
     con.execute("CREATE VIRTUAL TABLE v USING fts5vocab(f, 'instance')")
-    con.execute("INSERT INTO f VALUES (?)", [text])
+    con.execute(f"INSERT INTO f(b) SELECT {fold_sql('?')}", [text])
     assert [r[0] for r in con.execute("SELECT term FROM v ORDER BY offset")] == fts_terms(text, ())

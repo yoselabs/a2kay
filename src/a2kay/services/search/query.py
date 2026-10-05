@@ -27,7 +27,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal
 
 from a2kay.services.search import embed
-from a2kay.services.search.match import boundary_pattern, parse
+from a2kay.services.search.match import boundary_pattern, parse, word_start
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
@@ -100,7 +100,7 @@ def _hit(store: SearchStore, cid: int, score: float, match: Match | None, hits: 
 def _word_pattern(word: str) -> str:
     """A loose locator for a stemmed word in a snippet: its leading letters at a word start."""
     stem = word[: max(4, len(word) - 3)]
-    return rf"(?i)(^|[^a-z0-9]){re.escape(stem)}"
+    return word_start(stem)
 
 
 def search(
