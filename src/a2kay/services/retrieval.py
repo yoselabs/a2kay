@@ -225,7 +225,9 @@ class Retrieval:
             if owner not in evidence:
                 evidence[owner] = _Evidence("text", m.top or (m.best_cid,), m.hits)
         matched = list(evidence)
-        fills = fuzzy.SETTINGS.fill and not found.lookup
+        # Fill only a page the exact rows leave room on: the rerank costs a model call.
+        shown_upto = (int(str(after[0])) if after is not None and after[0] is not None else 0) + limit
+        fills = fuzzy.SETTINGS.fill and not found.lookup and len(evidence) < shown_upto
         if (not matched or fills) and not ordered and not found.exact_only:
             leg = graph_leg_rank(self._graph, text, schemas.keys(), unsearched=_UNSEARCHED) if fuzzy.SETTINGS.graph > 0 else GraphLeg()
             pool = fuzzy.rank(

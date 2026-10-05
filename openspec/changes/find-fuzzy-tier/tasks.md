@@ -17,6 +17,7 @@
 - [x] 3.3 Suite never loads the reranker: autouse stub of `rerank.score` in `tests/conftest.py`
 - [ ] 3.4 Take the rerank off the event loop (design Risks): `to_thread_joined` around the text branch, or gather candidates on the loop and score in a thread; test that another verb completes during a slow rerank
 - [ ] 3.5 Decide D6 (embed the context header) and D7 (`dir` on `related`)
+- [x] 3.6 No fill (and no rerank) when the exact rows already fill the page
 
 ## 4. Rows carry passages and neighbours (tests first)
 
