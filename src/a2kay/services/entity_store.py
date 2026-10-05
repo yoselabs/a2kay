@@ -208,6 +208,16 @@ class EntityStore(Protocol):
         """
         ...
 
+    def restamp(self, ref: EntityURI, *, created: datetime | None = None, updated: datetime | None = None) -> Entity:
+        """Set the stamps given and nothing else — migration tooling only (content-homes D2).
+
+        ``created`` is refused as a field on every verb; this is how a migration restores
+        the original one, and puts back an ``updated`` that its own maintenance write moved.
+        No validation runs: the content did not change. No verb calls it and no surface
+        lists it. Runs inside the caller's write scope like any write.
+        """
+        ...
+
     def set_projection(self, ref: EntityURI, projection: Projection) -> SaveOutcome:
         """Record projection state — meta, so never a field write (attachment-projection)."""
         ...

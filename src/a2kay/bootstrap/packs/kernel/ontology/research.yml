@@ -18,6 +18,13 @@ fields:
   - name: stages
     type: list[string]
     required: false
+  # The one-paragraph answer, for a reader who wants less than the body.
+  - name: verdict
+    type: string
+    required: false
+  - name: tags
+    type: list[string]
+    required: false
 children:
   decision: 0..n
   artifact: 0..n

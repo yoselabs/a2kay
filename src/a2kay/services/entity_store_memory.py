@@ -240,6 +240,14 @@ class MemoryEntityStore:
         held = self._require(ref)
         return self._rewrite(ref, held, attachments=list(entries))
 
+    def restamp(self, ref: EntityURI, *, created: datetime | None = None, updated: datetime | None = None) -> Entity:
+        held = self._require(ref)
+        if created is not None:
+            held.created = created
+        if updated is not None:
+            held.updated = updated
+        return held.entity()
+
     def _rewrite(
         self,
         ref: EntityURI,

@@ -93,7 +93,8 @@ def test_a_named_project_becomes_an_authored_edge(tmp_path: Path) -> None:
         ),
     )
     edges = [e for e in v.graph.outgoing("kay://entity/call/2026-08-20_16-30-33Z") if e.edge_type != "contained_in"]
-    assert [(e.edge_type, e.origin) for e in edges] == [("references", "wikilink")]
+    # `projects` is a declared link field (content-homes D1): the edge is named by it.
+    assert [(e.edge_type, e.origin) for e in edges] == [("projects", "wikilink")]
 
 
 # --- the pack ------------------------------------------------------------------

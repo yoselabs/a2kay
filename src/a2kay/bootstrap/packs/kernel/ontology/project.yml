@@ -39,6 +39,9 @@ fields:
   - name: research
     type: list[link[research]]
     required: false
+  - name: tags
+    type: list[string]
+    required: false
 conditions:
   - when: {horizon: ongoing}
     disallow: {status: [done]}
