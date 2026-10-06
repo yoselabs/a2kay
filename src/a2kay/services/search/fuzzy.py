@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING
 from a2kay.core.off_loop import to_thread_joined
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
 
     from a2kay.core.sensitivity import Visibility
     from a2kay.services.search.index import SearchStore
@@ -84,21 +84,24 @@ def candidates(
     graph: Sequence[str] = (),
     n: int,
     visibility: Visibility,
+    within: Collection[str] | None = None,
 ) -> list[Related]:
     """Up to ``n`` keys similar to ``texts`` (the first is the question), in fused order.
 
     ``vectors`` holds each text embedded (``None`` where it is not). ``graph`` is the
-    graph leg: keys already ranked by the caller, best first.
+    graph leg: keys already ranked by the caller, best first. ``within`` is the keys the
+    caller's filters admit: each leg ranks inside them, so a narrow filter is not left
+    with nothing of a pool the whole vault filled.
     """
     first = SETTINGS.first_weight if len(texts) > 1 else 1.0
     legs: list[tuple[list[int], float]] = []
     for i, (text, vector) in enumerate(zip(texts, vectors, strict=True)):
         weight = first if i == 0 else 1.0
-        legs.append(([cid for cid, _ in store.lex(text, POOL, visibility=visibility)], weight))
+        legs.append(([cid for cid, _ in store.lex(text, POOL, visibility=visibility, within=within)], weight))
         if vector is not None:
-            legs.append(([cid for cid, _ in store.vec(vector, POOL, visibility=visibility)], weight))
+            legs.append(([cid for cid, _ in store.vec(vector, POOL, visibility=visibility, within=within)], weight))
     if graph and SETTINGS.graph > 0:
-        best = store.best_by_key(vectors[0], graph, visibility=visibility)
+        best = store.best_by_key(vectors[0], [k for k in graph if within is None or k in within], visibility=visibility)
         legs.append(([best[k] for k in graph if k in best], SETTINGS.graph))
     fused = _rrf(legs)
     keys = store.keys_of([cid for cid, _ in fused])

@@ -259,7 +259,7 @@ _AUTHORED_SQL = "(" + ", ".join(f"'{o}'" for o in AUTHORED) + ")"
 
 #: How a predicate or a sort reads its field: a ``node`` column, the node's domain time,
 #: or a ``node_prop`` row by its text, its number or its time span (02-time-and-order).
-ValueKind = Literal["column", "when", "text", "num", "time", "any"]
+ValueKind = Literal["column", "when", "text", "num", "time", "any", "link"]
 Operator = Literal["=", "!=", ">=", ">", "<=", "<"]
 
 #: For a span ``[lo, hi)``: which bound each range operator compares the row's start with.
@@ -271,7 +271,7 @@ _SPAN_RANGE: dict[str, tuple[str, int]] = {">=": (">=", 0), ">": (">=", 1), "<":
 class Predicate:
     """One checked ``where`` condition. Built by the caller that knows the ontology; the
     store only compiles it. ``value`` is a span for ``when``/``time``, a float for ``num``,
-    text otherwise. A ``column`` field must be one of :data:`_QUERY_WHERE_FIELDS`."""
+    the target's uri for ``link``, text otherwise. A ``column`` field must be one of :data:`_QUERY_WHERE_FIELDS`."""
 
     field: str
     op: Operator
@@ -286,8 +286,13 @@ class Predicate:
             return (f"n.{self.field} IS NOT ?" if self.op == "!=" else f"n.{self.field} = ?"), [self.value]
         if self.kind == "when":
             return _span_sql("n.when_lo", "n.when_hi", self.op, self._span())
-        exists = "EXISTS (SELECT 1 FROM node_prop p WHERE p.node_uri = n.uri AND p.key = ? AND {})"
         negate = self.op == "!="
+        if self.kind == "link":
+            # A link field's value is an edge named by the field: the target, not the
+            # spelling the file holds (`[[person/105|Name]]`).
+            linked = "EXISTS (SELECT 1 FROM edge e WHERE e.source_uri = n.uri AND e.edge_type = ? AND e.target_uri = ?)"
+            return ("NOT " if negate else "") + linked, [self.field, self.value]
+        exists = "EXISTS (SELECT 1 FROM node_prop p WHERE p.node_uri = n.uri AND p.key = ? AND {})"
         if self.kind == "any":
             values = list(cast("tuple[str, ...]", self.value))
             cond, params = (f"p.value IN ({', '.join('?' for _ in values)})" if values else "FALSE"), list(values)

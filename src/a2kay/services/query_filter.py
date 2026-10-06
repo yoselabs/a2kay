@@ -8,7 +8,8 @@ that reads as "no data". Silence is left for one case only: a free value nobody 
 The same declarations type the comparison (02-time-and-order): a ``datetime`` field
 compares as a span, so ``{"date": "2026-07"}`` is July and ``{"date>=": "2026-07-01"}`` a
 range; an ``int`` field and an ordered enum (by rank) compare as numbers; anything else is
-text, where only ``=`` and ``!=`` mean something. The store receives
+text, where only ``=`` and ``!=`` mean something; a link field names an entity (a ref or a
+name) and matches the edge to it. The store receives
 :class:`~a2kay.services.graph_store.Predicate` and :class:`~a2kay.services.graph_store.Sort`
 values and stays ontology-free.
 
@@ -154,6 +155,8 @@ def _finding(check: str, field: str, reason: str, **more: Any) -> dict[str, Any]
 def _typed_value(name: str, op: Operator, value: str, field: _Field) -> tuple[ValueKind, object] | dict[str, Any]:  # noqa: PLR0911 — one exit per field kind
     """The value as the store compares it, or the finding that refuses it."""
     kind = field.kind
+    if field.is_link:
+        return _link_value(name, op, value)
     if value.startswith(CLASS_PREFIX) and field.allowed is not None:
         return _class_value(name, op, value, field)
     if kind in {"time", "when"}:
@@ -182,6 +185,13 @@ def _typed_value(name: str, op: Operator, value: str, field: _Field) -> tuple[Va
             return _finding("type_coerce", name, f"{value!r} is not true or false", value=value, allowed=["true", "false"])
         return "text", canonical
     return kind, value
+
+
+def _link_value(name: str, op: Operator, value: str) -> tuple[ValueKind, object] | dict[str, Any]:
+    """The entity a link field's value names; the caller resolves the ref or name to a uri, loudly."""
+    if op not in {"=", "!="}:
+        return _finding("bad_operator", name, f"{name} links to an entity; only = and != apply", value=value, allowed=["=", "!="])
+    return "link", value
 
 
 def _class_value(name: str, op: Operator, value: str, field: _Field) -> tuple[ValueKind, object] | dict[str, Any]:

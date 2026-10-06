@@ -548,7 +548,9 @@ class SearchStore:
         keep = set(sorted(present, key=lambda t: docs[stems[t]])[:LEX_TERMS])
         return [t for t in terms if t in keep]
 
-    def lex(self, query: str, n: int, *, visibility: Visibility, kinds: Collection[str] | None = None) -> list[tuple[int, float]]:
+    def lex(
+        self, query: str, n: int, *, visibility: Visibility, kinds: Collection[str] | None = None, within: Collection[str] | None = None
+    ) -> list[tuple[int, float]]:
         """Top-``n`` any-word BM25 hits, optionally restricted to chunks of the named kinds.
 
         ``kinds`` exists for a caller that is looking for one kind of row and would
@@ -559,7 +561,7 @@ class SearchStore:
         terms = self.lex_terms(query)
         if not terms or not self._table_exists():
             return []
-        where, kind_params = _filter(kinds, visibility)
+        where, kind_params = _filter(kinds, visibility, within)
         rows = self._rows(
             f"SELECT c.cid, -bm25(search_fts) AS score {_FROM_MATCH}{where} ORDER BY score DESC LIMIT ?",
             [_match_any(terms), *kind_params, n],
@@ -688,10 +690,18 @@ class SearchStore:
         rows = self._rows("SELECT body FROM search_chunks WHERE node_uri = ? ORDER BY cid", [node_uri])
         return "\n".join(str(r[0]) for r in rows if r[0])
 
-    def vec(self, qemb: list[float], n: int, *, visibility: Visibility, kinds: Collection[str] | None = None) -> list[tuple[int, float]]:
+    def vec(
+        self,
+        qemb: list[float],
+        n: int,
+        *,
+        visibility: Visibility,
+        kinds: Collection[str] | None = None,
+        within: Collection[str] | None = None,
+    ) -> list[tuple[int, float]]:
         """Top-``n`` chunks by cosine similarity. A chunk not embedded yet is not ranked
         here; the lexical leg still reaches it."""
-        where, kind_params = _filter(kinds, visibility)
+        where, kind_params = _filter(kinds, visibility, within)
         rows = self._rows(
             f"SELECT c.cid, 1.0 - vec_distance_cosine(c.emb, ?) AS s FROM search_chunks c "  # noqa: S608 — `where` is `?` placeholders; values bind
             f"WHERE c.emb IS NOT NULL{where} ORDER BY s DESC LIMIT ?",
@@ -748,14 +758,18 @@ def _json_list(values: Collection[Any]) -> str:
 _UNSEARCHED_KINDS = frozenset({ASK_KIND})
 
 
-def _filter(kinds: Collection[str] | None, visibility: Visibility) -> tuple[str, list[object]]:
+def _filter(kinds: Collection[str] | None, visibility: Visibility, within: Collection[str] | None = None) -> tuple[str, list[object]]:
     """``AND c.sens <= ?`` — every read is cut to what the caller may see before it is
-    ranked (entity-sensitivity D7) — then ``AND c.type IN (...)`` when kinds are named."""
+    ranked (entity-sensitivity D7) — then ``AND c.type IN (...)`` when kinds are named, and
+    the keys ``within`` names when a caller's filters already chose the entities."""
     where = " AND c.sens <= ?"
     params: list[object] = [visibility.ceiling]
     if kinds:
         where += f" AND c.type IN ({', '.join('?' * len(kinds))})"
         params.extend(kinds)
+    if within is not None:
+        where += f" AND {_GROUP} IN (SELECT value FROM json_each(?))"  # noqa: S608 — a constant; the keys bind
+        params.append(_json_list(within))
     return where, params
 
 

@@ -156,9 +156,11 @@ class Retrieval:
         for name in [*(_field_of(k) for k in where or {}), (order or "").removeprefix("-"), facet or ""]:
             if name:
                 require_visible(shape.level(name), name, visibility, member="field")
-        predicates = compile_where(shape, where)
-        sort = compile_order(shape, order)
         kinds = _addressable(schemas)
+        # A link field's value names an entity like an addressing argument does: a ref or a
+        # name, refused when it names none — never a text compared with the file's spelling.
+        predicates = [self._linked(p, kinds, visibility) if p.kind == "link" else p for p in compile_where(shape, where)]
+        sort = compile_order(shape, order)
         parent_uri = ROOTS if parent is not None and parent.strip() == ROOTS else self._existing(parent, kinds, "parent", visibility)
         backlinks_uri = self._existing(backlinks_of, kinds, "backlinks_of", visibility)
         outgoing_uri = self._existing(outgoing_of, kinds, "outgoing_of", visibility)
@@ -320,7 +322,13 @@ class Retrieval:
             else GraphLeg()
         )
         found_related = fuzzy.candidates(
-            self._search, [text, *phrasings], vectors, graph=leg.ranked, n=_RELATED_POOL + len(evidence), visibility=visibility
+            self._search,
+            [text, *phrasings],
+            vectors,
+            graph=leg.ranked,
+            n=_RELATED_POOL + len(evidence),
+            visibility=visibility,
+            within=allowed,
         )
         pool = await fuzzy.rerank(self._search, text, found_related, leg.answers)
         related_owners = self._owners([r.key for r in pool], visibility)
@@ -390,6 +398,14 @@ class Retrieval:
         no kind places), or that ``visibility`` does not admit, has none."""
         uris = [k for k in keys if k.startswith(_ENTITY_PREFIX)]
         return {n.uri: (n.derived_from or n.uri, n.sensitivity_eff) for n in self._graph.nodes_at_uris(uris, visibility=visibility)}
+
+    def _linked(self, predicate: Predicate, kinds: set[str], visibility: Visibility) -> Predicate:
+        """A link field's predicate with its value resolved to the entity's uri."""
+        target = self._existing(str(predicate.value), kinds, f"where.{predicate.field}", visibility)
+        if target is None:
+            msg = f"invalid_filter: {predicate.field} needs a ref or a name"
+            raise InvalidFilterError(msg, hint="name the linked entity: `type/id` or its title", details={"field": predicate.field})
+        return replace(predicate, value=target)
 
     def _existing(self, text: str | None, kinds: set[str], argument: str, visibility: Visibility) -> str | None:
         if is_empty(text) or text is None:

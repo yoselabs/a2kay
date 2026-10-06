@@ -48,7 +48,9 @@ questions:
     ask: "Which claims do I have about continuous integration?"
     call: {tool: find, args: {text: "continuous integration", type: claim}}
     expect: {refs_top: ["$ci_claims"]}
-    max_bytes: 6000
+    # A full page: the exact claims, then related claims (the related tier ranks inside
+    # `type`; before find-filters-never-silent it lost them to the whole vault's pool).
+    max_bytes: 8000
     needs: []
 
   - id: q06_children_of_r126
