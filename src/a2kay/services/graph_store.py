@@ -1067,9 +1067,10 @@ class GraphStore:
         )
         return {str(u): int(n) for u, n in rows}
 
-    def nodes_prefixed(self, text: str, *, visibility: Visibility, limit: int = 20) -> list[Node]:
+    def nodes_prefixed(self, text: str, *, visibility: Visibility, limit: int | None = 20) -> list[Node]:
         """Nodes whose title or an alias starts with ``text``, ignoring case, and is not
-        ``text`` itself — the name tier's prefix half, served from ``node_key``."""
+        ``text`` itself — the name tier's prefix half, served from ``node_key``. ``None``
+        is every one: a tier that is counted is never cut before its filters run."""
         key = _fold(text.strip())
         if not key:
             return []
@@ -1077,7 +1078,7 @@ class GraphStore:
             f"SELECT {_NODE_COLUMNS} FROM node WHERE derived_from IS NULL AND sensitivity_eff <= ? AND uri IN "  # noqa: S608 — a fixed column list, the text binds
             "(SELECT node_uri FROM node_key WHERE substr(fold, 1, ?) = ? AND fold <> ?) "
             "ORDER BY py_lower(coalesce(title, id)), uri LIMIT ?",
-            [visibility.ceiling, len(key), key, key, limit],
+            [visibility.ceiling, len(key), key, key, -1 if limit is None else limit],
         )
         return [_row_to_node(r) for r in rows]
 
@@ -1194,15 +1195,27 @@ class GraphStore:
         return self._edges("source_uri = ?", [source_uri])
 
     def edges_of_type(
-        self, edge_type: str, *, source_type: str | None = None, limit: int, after: tuple[str, str] | None = None
+        self,
+        edge_type: str,
+        *,
+        source_type: str | None = None,
+        limit: int,
+        after: tuple[str, str] | None = None,
+        visibility: Visibility,
     ) -> list[Edge]:
         """One keyset page of edges of ``edge_type``, ordered by ``(source_uri, key)``.
 
         ``source_type`` keeps only edges whose source node is of that kind. ``after`` is
-        the ``(source_uri, key)`` of the last edge of the previous page.
+        the ``(source_uri, key)`` of the last edge of the previous page. An edge with an end
+        ``visibility`` does not admit is left out before ``limit`` cuts, so a page and its
+        cursor come from the same rows.
         """
-        where = ["e.edge_type = ?"]
-        params: list[object] = [edge_type]
+        where = [
+            "e.edge_type = ?",
+            "coalesce((SELECT s.sensitivity_eff FROM node s WHERE s.uri = e.source_uri), 0) <= ?",
+            "(e.target_uri IS NULL OR coalesce((SELECT t.sensitivity_eff FROM node t WHERE t.uri = e.target_uri), 0) <= ?)",
+        ]
+        params: list[object] = [edge_type, visibility.ceiling, visibility.ceiling]
         if source_type is not None:
             where.append("EXISTS (SELECT 1 FROM node n WHERE n.uri = e.source_uri AND n.type = ?)")
             params.append(source_type)
@@ -1533,7 +1546,7 @@ class GraphReads(Protocol):
     ) -> set[str]: ...
     def link_ends(self, uri: str, *, visibility: Visibility) -> list[LinkEnd]: ...
     def child_counts(self, uris: Sequence[str], *, visibility: Visibility) -> dict[str, int]: ...
-    def nodes_prefixed(self, text: str, *, visibility: Visibility, limit: int = ...) -> list[Node]: ...
+    def nodes_prefixed(self, text: str, *, visibility: Visibility, limit: int | None = ...) -> list[Node]: ...
     def ancestors(self, uri: str, *, visibility: Visibility) -> list[Node]: ...
     def created_with(self, type_: str, fingerprint: str, *, since: datetime) -> list[str]: ...
     def contains(self, parent_uri: str, *, transitive: bool = True) -> list[Node]: ...
@@ -1542,7 +1555,7 @@ class GraphReads(Protocol):
     def pending(self) -> list[str]: ...
     def pending_edges(self) -> list[Edge]: ...
     def edges_of_type(
-        self, edge_type: str, *, source_type: str | None = None, limit: int, after: tuple[str, str] | None = None
+        self, edge_type: str, *, source_type: str | None = None, limit: int, after: tuple[str, str] | None = None, visibility: Visibility
     ) -> list[Edge]: ...
     def broken_refs(self) -> list[Edge]: ...
     def broken_refs_seen(self, *, visibility: Visibility) -> list[Edge]: ...

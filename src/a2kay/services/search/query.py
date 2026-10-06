@@ -30,7 +30,7 @@ from a2kay.services.search import embed
 from a2kay.services.search.match import boundary_pattern, parse, word_start
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Callable, Collection, Sequence
 
     from a2kay.core.sensitivity import Visibility
     from a2kay.services.search.index import GroupMatch, SearchStore
@@ -118,13 +118,15 @@ def search(
     named: Sequence[Hit] = (),
     related: RelatedPolicy = "fallback",
     query_vector: list[float] | None = None,
+    entities: Callable[[Sequence[str]], Collection[str]] | None = None,
     visibility: Visibility,
 ) -> Results:
     """Name hits, then text hits, then (per ``related``) the related tail; ``limit`` entities.
 
     ``query_vector`` is ``query`` already embedded — the verb computes it off the event
     loop when :func:`wants_vector` says so. Without it, a caller that needs one embeds
-    here.
+    here. ``entities`` keeps, of the keys it is given, those a hit may name: the text tier
+    is cut to them before it is counted, so ``total`` never counts a hit the caller drops.
     """
     if mode == "lex":
         return Results(hits=_similar(store, query, limit, kinds=kinds, visibility=visibility), total=None)
@@ -135,6 +137,9 @@ def search(
     patterns = [boundary_pattern(t) for t in parsed.exact] + [_word_pattern(w) for w in parsed.words]
 
     text = [m for m in store.matches(parsed.words, parsed.exact, kinds=kinds, visibility=visibility) if m.key not in taken]
+    if entities is not None:
+        kept = entities([m.key for m in text])
+        text = [m for m in text if m.key in kept]
     qemb = query_vector
     if qemb is None and wants_vector(store, query, mode):
         qemb = embed.embed_query(query)

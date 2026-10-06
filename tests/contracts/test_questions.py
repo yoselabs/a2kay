@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests._helpers import assert_page_invariants
 from tests.contracts._cases import Question, as_params, questions
 
 if TYPE_CHECKING:
@@ -24,6 +25,9 @@ def test_one_call_answers(q: Question, cold: ColdServer) -> None:
     answer = cold.ask(q.call)
     assert answer.ok, answer.error  # an error is a failed answer, never a skip
     assert answer.nbytes <= q.max_bytes, f"{answer.nbytes} B: the answer does not fit a client"
+    if q.call.tool == "find":
+        # The envelope agrees with its rows whatever the question (result-aggregation audit §4).
+        assert_page_invariants(answer.data(), offset=0, limit=int(q.call.args.get("limit", 20)))
     m = cold.manifest
     refs = answer.refs()
     expect = q.expect

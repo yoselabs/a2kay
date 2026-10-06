@@ -16,7 +16,7 @@ from a2kay.core.uri import inline_uri
 from a2kay.services.ontology_store import OntologyStore
 
 if TYPE_CHECKING:
-    from collections.abc import Coroutine, Sequence
+    from collections.abc import Callable, Coroutine, Sequence
 
     from a2kay.core.layout import VaultLayout
     from a2kay.routers.entity import EntityRouter
@@ -140,3 +140,66 @@ def statements_field() -> FieldSpec:
 def claim_uri(owner_uri: str, content: str) -> str:
     """The node uri of a statement with no `id`, on ``owner_uri``."""
     return inline_uri("statement", owner_uri, content)
+
+
+# --- page invariants (docs/research/result-aggregation-audit.md §4) -------------------------
+
+
+def _wire(page: object) -> dict[str, Any]:
+    """A ``find`` page as the wire carries it, whether a ``FindPage`` or its JSON."""
+    if isinstance(page, dict):
+        return page
+    dump = getattr(page, "model_dump", None)
+    assert dump is not None, f"not a page: {page!r}"
+    data: dict[str, Any] = dump(mode="json")
+    return data
+
+
+def assert_page_invariants(page: object, *, offset: int, limit: int, single_valued_facet: bool = False) -> None:
+    """The relations between one ``find`` page's fields, whatever the query.
+
+    ``offset`` is how many rows the pages before this one returned. Rows reach
+    ``total + related``; the cursor is there exactly when rows remain; one row per entity;
+    ``related`` counts this page's related rows; facet counts describe ``total`` (they add
+    up to it for a single-valued field unless ``truncated`` says values were cut).
+    """
+    data = _wire(page)
+    items = data.get("items", [])
+    n = len(items)
+    total = data.get("total", 0)
+    related = data.get("related") or 0
+    reach = total + related
+    assert n <= limit, f"{n} rows over limit {limit}"
+    assert offset + n <= reach, f"offset {offset} + {n} rows > total {total} + related {related}"
+    assert (data.get("next_cursor") is not None) == (offset + n < reach), (
+        f"next_cursor {'set' if data.get('next_cursor') else 'absent'} at {offset + n} of {reach}"
+    )
+    refs = [row["ref"] for row in items]
+    assert len(set(refs)) == n, f"an entity came back twice: {refs}"
+    assert related == sum(1 for row in items if row.get("match") == "related"), f"related {related} != the related rows shown"
+    if related:
+        assert all(row.get("match") == "related" for row in items[n - related :]), "related rows come after the exact ones"
+    facets = data.get("facets")
+    if facets:
+        counts = [v["count"] for v in facets["values"]]
+        assert all(c <= total for c in counts), f"a facet count is over total {total}: {counts}"
+        if single_valued_facet and not facets.get("truncated"):
+            assert sum(counts) == total, f"facet counts sum {sum(counts)} != total {total}, and not truncated"
+
+
+def walk_pages(call: Callable[[str | None], object], *, limit: int, single_valued_facet: bool = False) -> list[dict[str, Any]]:
+    """Follow ``call``'s cursor to the end; every page keeps the invariants and no entity
+    appears twice across pages. ``call(cursor)`` returns one page. Returns every row."""
+    rows: list[dict[str, Any]] = []
+    cursor: str | None = None
+    for _ in range(1000):
+        data = _wire(call(cursor))
+        assert_page_invariants(data, offset=len(rows), limit=limit, single_valued_facet=single_valued_facet)
+        rows += data.get("items", [])
+        cursor = data.get("next_cursor")
+        if cursor is None:
+            refs = [r["ref"] for r in rows]
+            assert len(set(refs)) == len(refs), f"an entity appeared on two pages: {refs}"
+            return rows
+    msg = "the cursor never ended"
+    raise AssertionError(msg)

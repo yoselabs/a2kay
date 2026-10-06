@@ -41,7 +41,7 @@ from a2kay.core.off_loop import to_thread_joined
 from a2kay.core.sensitivity import PRIVATE, level_of, require_visible
 from a2kay.core.time_interval import format_interval
 from a2kay.core.typed_errors import InvalidArgumentError, InvalidFilterError
-from a2kay.core.uri import parse_anchor
+from a2kay.core.uri import parse_anchor, resolution_key
 from a2kay.services import addressing
 from a2kay.services.addressing import ref_of
 from a2kay.services.asks import ASK_KIND
@@ -54,7 +54,7 @@ from a2kay.services.suggest import closest
 from a2kay.wire.models import EdgeRow, EntityRow, Facets, FacetValue, FindPage, Neighbour, Passage, SearchHit
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping, Sequence
+    from collections.abc import Collection, Iterable, Mapping, Sequence
 
     from a2kay.core.schema import EntityType
     from a2kay.core.sensitivity import Visibility
@@ -223,95 +223,111 @@ class Retrieval:
         """``find(text=…)``: name, text and related rows, one per entity, over the filtered set.
 
         ``text`` alone decides the name and text tiers and the total; ``phrasings`` (the
-        caller's other wordings of it) only widen the related tier.
+        caller's other wordings of it) only widen the related tier. Every field of the page
+        is read off one frozen :class:`_Ranked` (the exact tiers) and the :class:`_Window`
+        cut from it: nothing is counted at one moment and listed at another.
         """
-        from a2kay.services.search import fuzzy  # noqa: PLC0415 — see below
-
         if self._search is None:
             msg = "search is not configured for this instance"
             raise RuntimeError(msg)
         vis = scope.visibility
-        evidence, withheld, allowed, found = self._exact(text, scope, vectors[0])
-        matched = list(evidence)
-        # Fill only a page the exact rows leave room on: the rerank costs a model call.
-        shown_upto = (int(str(after[0])) if after is not None and after[0] is not None else 0) + limit
-        fills = fuzzy.SETTINGS.fill and not found.lookup and len(evidence) < shown_upto
-        if (not matched or fills) and not ordered and not found.exact_only:
-            await self._fill_related(text, phrasings, vectors, schemas, evidence, allowed, vis)
-        total = len(matched)
-        facets = self._facets(facet_on, scope.within(matched)) if facet_on is not None else None
+        base, allowed, found = self._exact(text, scope, vectors[0])
+        exact = scope.within(base.uris())
+        facets = self._facets(facet_on, exact) if facet_on is not None else None
+        withheld = base.withheld if not vis.admits("private") else 0
         if ordered:
-            rows, _count = self._graph.query_page(**scope.within(matched).kwargs(), sort=sort, limit=limit + 1, after=_restore(after, sort))
+            # `order` sorts the exact rows by a field: the structured keyset, over them only.
+            rows, total = self._graph.query_page(**exact.kwargs(), sort=sort, limit=limit + 1, after=_restore(after, sort))
             window = rows[:limit]
             next_cursor = None
             if len(rows) > limit and window:
                 last, value = window[-1]
                 next_cursor = cursor_codec.encode_bound(value.isoformat() if isinstance(value, datetime) else value, last.uri, print_)
             nodes = [n for n, _ in window]
-        else:
-            offset = int(str(after[0])) if after is not None and after[0] is not None else 0
-            keys = list(evidence)
-            window_keys = keys[offset : offset + limit]
-            next_cursor = cursor_codec.encode_bound(offset + limit, "", print_) if len(keys) > offset + limit else None
-            by_uri = {n.uri: n for n in self._graph.nodes_at_uris(window_keys, visibility=vis)}
-            nodes = [by_uri[u] for u in window_keys if u in by_uri]
-        items = self._rows(nodes, schemas, vis, self._shown(self._search, nodes, evidence, found.patterns, vis))
-        hidden = len(withheld - set(evidence)) if not vis.admits("private") else 0
-        return FindPage(items=items, next_cursor=next_cursor, total=total, facets=facets, withheld=hidden or None)
+            items = self._rows(nodes, schemas, vis, self._shown(self._search, nodes, base.by_uri(), found.patterns, vis))
+            return FindPage(items=items, next_cursor=next_cursor, total=total, facets=facets, withheld=withheld or None)
+        fills = _fills(base, found) if after is None else _filled(after)
+        win = _window(base, after=after, limit=limit, fills=fills, print_=print_)
+        if win.room and fills:
+            # Only the page the exact rows run out on ranks the related tier (the rerank costs
+            # a model call), and fills the room they leave; no cursor leads past it.
+            tail = await self._related(text, phrasings, vectors, schemas, base, allowed, vis)
+            win = win.with_related(tail)
+        nodes_by_uri = {n.uri: n for n in self._graph.nodes_at_uris([m.uri for m in win.matches], visibility=vis)}
+        nodes = [nodes_by_uri[m.uri] for m in win.matches if m.uri in nodes_by_uri]
+        shown = self._shown(self._search, nodes, {m.uri: m for m in win.matches}, found.patterns, vis, in_results=base.by_uri())
+        return FindPage(
+            items=self._rows(nodes, schemas, vis, shown),
+            next_cursor=win.next_cursor,
+            total=len(base.matches),
+            related=win.related or None,
+            facets=facets,
+            withheld=withheld or None,
+        )
 
-    def _exact(self, text: str, scope: _Scope, vector: list[float] | None) -> tuple[dict[str, _Evidence], set[str], set[str] | None, Tiers]:
-        """The name and text tiers of ``text`` over ``scope``: the evidence per entity, the
-        private matches withheld from the caller, the uris the filters admit, and the tiers.
+    def _exact(self, text: str, scope: _Scope, vector: list[float] | None) -> tuple[_Ranked, set[str] | None, Tiers]:
+        """The name and text tiers of ``text`` over ``scope``, ranked; the uris the filters
+        admit; and the tiers as the search store found them.
 
         The exact tiers are uncapped, so below private they are matched up to private as
         well: the private matches are counted, never shown. Restricted is cut in SQL and
-        never counted (entity-sensitivity D7).
+        never counted (entity-sensitivity D7). Every filter runs before any order or count.
         """
-        from a2kay.services.search import query as tiered  # noqa: PLC0415 — see `_text_page`
+        from a2kay.services.search import query as tiered  # noqa: PLC0415 — pulls the search stack; not every Retrieval wants it
 
         assert self._search is not None  # noqa: S101 — `_text_page` checked
         vis = scope.visibility
         wide = vis if vis.admits("private") else PRIVATE
         allowed = self._graph.match_uris(**scope.counting(wide).kwargs()) if scope.narrows() else None
         found = tiered.tiers(self._search, text, visibility=wide)
-        name_nodes = [n for n in self._graph.nodes_named(text, visibility=wide) if n.derived_from is None and n.type not in _UNSEARCHED]
+        as_ref = resolution_key(text).lower()
+        names = [
+            (n, 3.0 if f"{n.type}/{n.id}".lower() == as_ref else 2.0)
+            for n in self._graph.nodes_named(text, visibility=wide)
+            if n.derived_from is None and n.type not in _UNSEARCHED
+        ]
         if len(text) >= _PREFIX_MIN:
             # A title or alias that starts with the text is a name too, after the exact ones.
-            name_nodes += [n for n in self._graph.nodes_prefixed(text, visibility=wide) if n.type not in _UNSEARCHED]
+            # Every one: the tier is counted, so no cap may cut it before the filters run.
+            names += [(n, 1.0) for n in self._graph.nodes_prefixed(text, visibility=wide, limit=None) if n.type not in _UNSEARCHED]
         owners = self._owners([m.key for m in found.text], wide)
-        candidates = [(n.uri, n.sensitivity_eff, None) for n in name_nodes] + [
-            (owner[0], owner[1], m) for m in found.text if (owner := owners.get(m.key)) is not None
-        ]
         withheld: set[str] = set()
-        named: list[str] = []
-        ranked = []
-        for uri, level, match in candidates:
-            if allowed is not None and uri not in allowed:
+        matches: dict[str, _Match] = {}
+        for node, score in names:
+            if allowed is not None and node.uri not in allowed:
                 continue
-            if not vis.admits(level):
-                withheld.add(uri)
-            elif match is not None:
-                ranked.append(match)
-            elif uri not in named:
-                named.append(uri)
-        evidence: dict[str, _Evidence] = dict.fromkeys(named, _Evidence("name"))
+            if not vis.admits(node.sensitivity_eff):
+                withheld.add(node.uri)
+            elif node.uri not in matches:
+                matches[node.uri] = _Match(node.uri, "name", score, (node.title or node.id).casefold())
+        ranked = []
+        for m in found.text:
+            owner = owners.get(m.key)
+            if owner is None or (allowed is not None and owner[0] not in allowed):
+                continue
+            if not vis.admits(owner[1]):
+                withheld.add(owner[0])
+            else:
+                ranked.append(m)
         for m in tiered.fuse_text(self._search, ranked, vector, visibility=vis):
-            evidence.setdefault(owners[m.key][0], _Evidence("text", m.top or (m.best_cid,), m.hits))
-        return evidence, withheld, allowed, found
+            uri = owners[m.key][0]
+            if uri not in matches:
+                matches[uri] = _Match(uri, "text", m.score, "", m.top or (m.best_cid,), m.hits)
+        return _Ranked.of(matches.values(), withheld=len(withheld - set(matches))), allowed, found
 
-    async def _fill_related(
+    async def _related(
         self,
         text: str,
         phrasings: Sequence[str],
         vectors: Sequence[list[float] | None],
         schemas: Mapping[str, EntityType],
-        evidence: dict[str, _Evidence],
+        base: _Ranked,
         allowed: set[str] | None,
         visibility: Visibility,
-    ) -> None:
-        """Add the related tier to ``evidence``: candidates, the graph leg, the rerank —
-        each over what ``visibility`` admits only."""
-        from a2kay.services.search import fuzzy  # noqa: PLC0415 — see `_text_page`
+    ) -> tuple[_Match, ...]:
+        """The related tier after ``base``: candidates, the graph leg, the rerank — each over
+        what ``visibility`` and the filters admit, none already in ``base``, best first."""
+        from a2kay.services.search import fuzzy  # noqa: PLC0415 — see `_exact`
 
         assert self._search is not None  # noqa: S101 — `_text_page` checked
         leg = (
@@ -324,27 +340,38 @@ class Retrieval:
             [text, *phrasings],
             vectors,
             graph=leg.ranked,
-            n=_RELATED_POOL + len(evidence),
+            n=_RELATED_POOL + len(base.matches),
             visibility=visibility,
             within=allowed,
         )
         pool = await fuzzy.rerank(self._search, text, found_related, leg.answers)
         related_owners = self._owners([r.key for r in pool], visibility)
+        taken = base.by_uri()
+        out: dict[str, _Match] = {}
         for r in pool:
             found_owner = related_owners.get(r.key)
             owner = found_owner[0] if found_owner is not None else None
-            if owner is not None and (allowed is None or owner in allowed) and owner not in evidence:
-                evidence[owner] = _Evidence("related", r.cids)
+            if owner is not None and (allowed is None or owner in allowed) and owner not in taken and owner not in out:
+                out[owner] = _Match(owner, "related", cids=r.cids)
+        return tuple(out.values())
 
     def _shown(
-        self, store: SearchStore, nodes: Sequence[Node], evidence: Mapping[str, _Evidence], patterns: Sequence[str], visibility: Visibility
+        self,
+        store: SearchStore,
+        nodes: Sequence[Node],
+        evidence: Mapping[str, _Match],
+        patterns: Sequence[str],
+        visibility: Visibility,
+        *,
+        in_results: Collection[str] = (),
     ) -> dict[str, _Shown]:
         """What each row of a text query shows: how it matched, its passages (the section
-        ``read`` opens, and the words there) and the entities linked to it."""
-        from a2kay.services.search import query as tiered  # noqa: PLC0415 — see `_text_page`
+        ``read`` opens, and the words there) and the entities linked to it — those among
+        ``in_results`` and the rows first."""
+        from a2kay.services.search import query as tiered  # noqa: PLC0415 — see `_exact`
 
         shown: dict[str, _Shown] = {}
-        neighbours = self._neighbours([n.uri for n in nodes[:NEIGHBOUR_ROWS]], set(evidence), visibility)
+        neighbours = self._neighbours([n.uri for n in nodes[:NEIGHBOUR_ROWS]], {*in_results, *evidence}, visibility)
         for node in nodes:
             ev = evidence.get(node.uri)
             if ev is None:
@@ -360,7 +387,7 @@ class Retrieval:
                 text = mask_withheld_links(self._graph, node.derived_from or node.uri, found[1], visibility)
                 if all(p.section != found[0] and p.text != text for p in passages):
                     passages.append(Passage(section=found[0], text=text))
-            shown[node.uri] = _Shown(ev.match, ev.hits, passages or None, neighbours.get(node.uri) or None)
+            shown[node.uri] = _Shown(ev.tier, ev.hits, passages or None, neighbours.get(node.uri) or None)
         return shown
 
     def _neighbours(self, uris: Sequence[str], in_results: set[str], visibility: Visibility) -> dict[str, list[Neighbour]]:
@@ -472,9 +499,11 @@ class Retrieval:
         return out
 
     def _facets(self, facet_on: FacetOn, scope: _Scope) -> Facets:
-        counted = self._graph.facet(facet_on, **scope.kwargs(), limit=_FACET_VALUES)
-        values = [FacetValue(value=ref_of(v) if v is not None else None, count=c) for v, c in counted]
-        return Facets(field=facet_on.field, values=values)
+        """The counts by ``facet_on`` over ``scope``: one more value is asked for than is
+        shown, so a cut list says so (``truncated``)."""
+        counted = self._graph.facet(facet_on, **scope.kwargs(), limit=_FACET_VALUES + 1)
+        values = [FacetValue(value=ref_of(v) if v is not None else None, count=c) for v, c in counted[:_FACET_VALUES]]
+        return Facets(field=facet_on.field, values=values, truncated=True if len(counted) > _FACET_VALUES else None)
 
     def edges(
         self, *, edge_type: str, source_type: str | None = None, limit: int = 500, cursor: str | None = None, visibility: Visibility
@@ -483,15 +512,15 @@ class Retrieval:
         ``backlinks`` call per node. The cursor is the last edge's ``(source_uri, key)``.
 
         An edge with an end ``visibility`` does not admit is left out of the page (its text
-        is what the withheld entity wrote, or names it); the cursor still moves past it."""
-        edges = self._graph.edges_of_type(edge_type, source_type=source_type, limit=limit + 1, after=_edge_key(cursor))
+        is what the withheld entity wrote, or names it) — in the store, before the page is
+        cut, so a page with a cursor is never empty."""
+        edges = self._graph.edges_of_type(
+            edge_type, source_type=source_type, limit=limit + 1, after=_edge_key(cursor), visibility=visibility
+        )
         window = edges[:limit]
         next_cursor = cursor_codec.encode(json.dumps([window[-1].source_uri, window[-1].key])) if len(edges) > limit and window else None
-        levels = self._graph.levels(list({u for e in window for u in (e.source_uri, e.target_uri) if u is not None}))
         items = [
-            EdgeRow(source_uri=e.source_uri, edge_type=e.edge_type, target_uri=e.target_uri, text=e.text, origin=e.origin)
-            for e in window
-            if visibility.admits(levels.get(e.source_uri, 0)) and (e.target_uri is None or visibility.admits(levels.get(e.target_uri, 0)))
+            EdgeRow(source_uri=e.source_uri, edge_type=e.edge_type, target_uri=e.target_uri, text=e.text, origin=e.origin) for e in window
         ]
         return Page(items=items, next_cursor=next_cursor)
 
@@ -569,7 +598,18 @@ class Retrieval:
             msg = "search is not configured for this instance"
             raise RuntimeError(msg)
         named = self._named(query, kinds, visibility) if mode == "hybrid" else []
-        return run_search(self._search, query, limit, kinds=kinds, mode=mode, named=named, query_vector=query_vector, visibility=visibility)
+        return run_search(
+            self._search,
+            query,
+            limit,
+            kinds=kinds,
+            mode=mode,
+            named=named,
+            query_vector=query_vector,
+            # The keys :meth:`hits` can name: an entity the caller sees, never a loose file.
+            entities=lambda keys: self._owners(keys, visibility).keys(),
+            visibility=visibility,
+        )
 
     def hits(self, found: Sequence[Hit], *, visibility: Visibility) -> list[SearchHit]:
         """Search hits on the spoke's wire: one per entity, named by ``ref`` with its title.
@@ -634,14 +674,117 @@ def _restore(after: tuple[object, str] | None, sort: Sort) -> tuple[object, str]
     return str(value), uri
 
 
-@dataclass(frozen=True)
-class _Evidence:
-    """How a text query reached an entity: the tier, its best chunks (best first), and
-    how many of its chunks matched (the text tier only)."""
+Tier = Literal["name", "text", "related"]
+_TIER_RANK: dict[str, int] = {"name": 0, "text": 1, "related": 2}
 
-    match: str
+
+@dataclass(frozen=True)
+class _Match:
+    """How a text query reached one entity: its tier, its score in that tier (higher first),
+    a name's folded title (names of one score read alphabetically), its best chunks (best
+    first), and how many of its chunks matched (the text tier only)."""
+
+    uri: str
+    tier: Tier
+    score: float = 0.0
+    label: str = ""
     cids: tuple[int, ...] = ()
     hits: int | None = None
+
+    @property
+    def key(self) -> tuple[int, float, str, str]:
+        """Where it sorts, and what a cursor resumes after: ``(tier, -score, label, uri)``."""
+        return (_TIER_RANK[self.tier], -self.score, self.label, self.uri)
+
+
+@dataclass(frozen=True)
+class _Ranked:
+    """The exact tiers of one text query, ranked: one match per entity, filtered and admitted
+    only. ``withheld`` counts the private matches the caller is not shown (D7, D8). Every
+    field of a page is derived from this one value."""
+
+    matches: tuple[_Match, ...]
+    withheld: int = 0
+
+    @classmethod
+    def of(cls, matches: Iterable[_Match], *, withheld: int) -> _Ranked:
+        return cls(tuple(sorted(matches, key=lambda m: m.key)), withheld)
+
+    def uris(self) -> list[str]:
+        return [m.uri for m in self.matches]
+
+    def by_uri(self) -> dict[str, _Match]:
+        return {m.uri: m for m in self.matches}
+
+
+@dataclass(frozen=True)
+class _Window:
+    """One page cut from a :class:`_Ranked`: its matches, the cursor to the next, and the
+    room the exact rows left on it (only the last page has any)."""
+
+    matches: tuple[_Match, ...]
+    next_cursor: str | None
+    room: int
+    related: int = 0
+
+    def with_related(self, tail: Sequence[_Match]) -> _Window:
+        """This page with the related tail filling its room; nothing follows it."""
+        shown = tuple(tail[: self.room])
+        return _Window((*self.matches, *shown), None, 0, len(shown))
+
+
+def _window(ranked: _Ranked, *, after: tuple[object, str] | None, limit: int, fills: bool, print_: str) -> _Window:
+    """The page of ``ranked`` after the cursor's row, by keyset on :attr:`_Match.key`.
+
+    The anchor is looked up in the ranking as it is now, so a write that moves every score
+    (BM25 and RRF are relative) does not move the page; when the anchor left its tier, the
+    page resumes after the key the cursor carried. A row written before the anchor is not
+    shown on a later page; none is shown twice. The cursor carries ``fills``: whether the
+    related tail follows, decided on the first page.
+    """
+    start = 0
+    if after is not None:
+        tier, score, label, anchor = _resume(after)
+        now = next((i for i, m in enumerate(ranked.matches) if m.uri == anchor), None)
+        if now is not None and _TIER_RANK[ranked.matches[now].tier] == tier:
+            start = now + 1
+        else:
+            start = next((i for i, m in enumerate(ranked.matches) if m.key > (tier, -score, label, anchor)), len(ranked.matches))
+    rest = ranked.matches[start:]
+    page = rest[:limit]
+    if len(rest) > limit and page:
+        last = page[-1]
+        token = cursor_codec.encode_bound([_TIER_RANK[last.tier], last.score, last.label, fills], last.uri, print_)
+        return _Window(page, token, 0)
+    return _Window(page, None, limit - len(page))
+
+
+def _fills(base: _Ranked, found: Tiers) -> bool:
+    """Whether a related tail follows the exact rows: never for an exact-term text, and
+    after a one-word lookup's matches only when it has none. Decided from the exact tiers
+    alone — never from ``limit`` or the page — so every page of a query agrees."""
+    from a2kay.services.search import fuzzy  # noqa: PLC0415 — see `_exact`
+
+    return not found.exact_only and (not base.matches or (fuzzy.SETTINGS.fill and not found.lookup))
+
+
+def _resume(after: tuple[object, str]) -> tuple[int, float, str, str]:
+    """A text cursor's ``(tier, score, label, uri)``; anything else is a malformed cursor."""
+    value, uri = after
+    msg = "malformed cursor"
+    try:
+        tier, score, label, _carried = cast("list[object]", value)
+    except (TypeError, ValueError) as exc:
+        raise InvalidArgumentError(msg, details={"argument": "cursor"}) from exc
+    if not isinstance(tier, int) or not isinstance(score, int | float) or not isinstance(label, str):
+        raise InvalidArgumentError(msg, details={"argument": "cursor"})
+    return tier, float(score), label, uri
+
+
+def _filled(after: tuple[object, str]) -> bool:
+    """The related-tail decision a text cursor carries from the first page."""
+    _resume(after)
+    return bool(cast("list[object]", after[0])[3])
 
 
 @dataclass(frozen=True)

@@ -19,6 +19,7 @@ import pytest
 
 from a2kay.services.retrieval import NEIGHBOUR_ROWS, PASSAGE_CHARS
 from a2kay.services.search import embed, rerank
+from tests._helpers import walk_pages
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -48,6 +49,7 @@ def test_the_related_tier_fills_the_page_after_the_text_rows_and_is_not_counted(
     assert _rows(page)[0] == ("capture/1", "text")
     assert ("capture/2", "related") in _rows(page)
     assert page.total == 1
+    assert page.related == sum(1 for _, m in _rows(page) if m == "related") >= 1
 
 
 def test_an_identifier_never_gets_a_related_tier(c: Components) -> None:
@@ -64,6 +66,7 @@ def test_other_phrasings_widen_only_the_related_tier(c: Components) -> None:
     both = run(c.graph_router.query(text=["replica divergence", "CRDT"]))
     assert ("capture/1", "related") in _rows(both)
     assert both.total == 0  # the first phrasing alone decides the exact tiers and the count
+    assert both.related == len(both.items)
 
 
 def test_a_blank_or_repeated_phrasing_is_dropped(c: Components) -> None:
@@ -227,3 +230,21 @@ def test_a_failed_warm_up_hands_the_load_back_to_find(monkeypatch: pytest.Monkey
 
 def test_the_reranker_reads_every_passage_the_embedder_reads_whole() -> None:
     assert rerank.MODELS[rerank.DEFAULT].max_tokens >= embed.LONG_MAX_TOKENS
+
+
+@pytest.mark.parametrize("limit", [1, 2, 3, 20])
+@pytest.mark.parametrize("text", ["connection pool", "zzqx pool"])
+def test_every_page_of_a_related_query_keeps_the_invariants(c: Components, text: str, limit: int) -> None:
+    """Rows reach ``total + related``, the cursor is there exactly while rows remain, and the
+    exact rows walked are the same whatever ``limit`` (result-aggregation audit R1, R2)."""
+    for i in range(1, 4):
+        run(c.entity_router.create(type_="capture", id_=str(i), title=f"Sizing {i}", body="The connection pool holds twenty."))
+    for i in range(4, 6):
+        run(c.entity_router.create(type_="capture", id_=str(i), title=f"Rota {i}", body="Who cleans the pool on Fridays."))
+    rows = walk_pages(lambda cursor: run(c.graph_router.query(text=text, limit=limit, cursor=cursor)), limit=limit)
+    exact = [r["ref"] for r in rows if r.get("match") != "related"]
+    assert exact == (["capture/1", "capture/2", "capture/3"] if text == "connection pool" else [])
+    related = [r["ref"] for r in rows if r.get("match") == "related"]
+    # The related rows fill the room the exact rows leave on their last page, and no more.
+    room = limit - len(exact) % limit if len(exact) % limit or not exact else 0
+    assert len(related) == min(room, 5 - len(exact))

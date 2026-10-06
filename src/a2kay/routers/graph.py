@@ -230,9 +230,10 @@ class GraphRouter(verb.Router):
         sensitive: Sensitive | None = None,
     ) -> FindPage:
         """Find entities by words, ids, kind, parent, links or field values, in one call. `text`: every word must occur;
-        ids, dates and "quoted phrases" match whole; each row says how it matched (name, text, related). Related
-        rows are close in meaning and not counted in the total; `text` may be a list: the question first, then other
-        wordings (another language, a note's own words) that widen only those. A text row carries passages (the
+        ids, dates and "quoted phrases" match whole; each row says how it matched (name, text, related). total counts
+        the entities holding the words; related counts the rows close in meaning that fill the last page after them
+        (total 0 with related rows: nothing holds the words). `text` may be a list: the question first, then other
+        wordings (another language, a note's own words) that widen only the related rows. A text row carries passages (the
         `section` that `read(ref, section)` opens) and related entities (their `edge`, dir in|out). `parent`,
         `backlinks_of`, `outgoing_of` take `type/id` or a name (`parent` "/" lists the roots); `edge` narrows a link
         to one field. `where` keys take >=, <, != …; dates may be partial ("2026-07"); "@live" matches a status class.
