@@ -24,7 +24,7 @@ by level as their own names say:
 #### Scenario: A broken link written by a restricted entity is not counted
 
 - **GIVEN** a restricted note and a normal note, each with one broken wikilink
-- **WHEN** an agent calls `intro(sections=["stats"])` and `graph.broken_refs`
+- **WHEN** an agent calls `intro(sections=["stats"])`, and `graph.broken_refs` lists under the same principal
 - **THEN** `stats.broken_refs` is 1 and the listing has 1 row
 - **AND** the CLI counts and lists 2
 
