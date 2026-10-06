@@ -1,7 +1,7 @@
 # ruff: noqa: INP001, T201 — a build-stage script: progress on stdout
 """Offline-load smoke (ADR 0023 / a2kay-container, find-fuzzy-tier).
 
-Verifies the search assets load with NO network: the embedding model (the bge-m3 GGUF)
+Verifies the search assets load with NO network: the embedding model (the embeddinggemma GGUF)
 and the reranker from the local HF cache, and `sqlite-vec` into this Python's `sqlite3`.
 Run with `HF_HUB_OFFLINE=1` set (the runtime image sets it). A missing asset surfaces as
 `SearchAssetMissingError` — the same fail-loud the image relies on.

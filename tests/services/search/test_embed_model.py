@@ -1,8 +1,8 @@
 """a2kay's embedding model on the shelf's GGUF backend (services/search/embed.py).
 
 The backend's own contract (pooling, truncation, the lock, fail-loud) is tested in the
-shelf's ``anyembed``. These check a2kay's *choice* — bge-m3 Q8_0, CLS, 1024-d, one
-encoding for documents and queries — and that a process which embedded exits cleanly.
+shelf's ``anyembed``. These check a2kay's *choice* — embeddinggemma-300m Q8_0, mean pooling,
+768-d, the model card's query and document prompts — and that a process which embedded exits cleanly.
 They run only when the baked GGUF file is in the local Hugging Face cache.
 """
 
@@ -22,7 +22,7 @@ def _need_model() -> None:
     try:
         embed._embedder.resolve()
     except Exception as exc:  # noqa: BLE001 — any failure to find the file means "not baked here"
-        pytest.skip(f"bge-m3 GGUF not in the local Hugging Face cache: {exc}")
+        pytest.skip(f"embeddinggemma GGUF not in the local Hugging Face cache: {exc}")
 
 
 def _cos(a: list[float], b: list[float]) -> float:
@@ -30,19 +30,29 @@ def _cos(a: list[float], b: list[float]) -> float:
 
 
 @pytest.mark.model
-def test_bge_m3_unit_vectors_and_query_document_parity() -> None:
+def test_unit_vectors_with_queries_prompted_apart_from_documents() -> None:
     _need_model()
     doc = embed.embed_documents(["The token bucket smooths bursty request rates.", "Сметана и творог."])
     query = embed.embed_query("The token bucket smooths bursty request rates.")
     assert all(len(v) == embed.EMBED_DIM for v in [*doc, query])
     assert all(math.isclose(sum(x * x for x in v), 1.0, rel_tol=1e-3) for v in [*doc, query])
-    # One pooling on both sides: the same text is the same vector.
-    assert _cos(doc[0], query) > 0.9999
+    # One pooling, two prompts: the same text as a query lands nearest its own passage.
+    assert _cos(doc[0], query) > _cos(doc[1], query)
     assert _cos(doc[0], doc[1]) < 0.9
 
 
 @pytest.mark.model
-def test_bge_m3_truncates_a_long_text() -> None:
+def test_a_query_finds_its_passage_across_english_and_russian() -> None:
+    _need_model()
+    texts = ["Sour cream and cottage cheese.", "Сметана и творог.", "The token bucket smooths bursty request rates."]
+    en, ru, other = embed.embed_documents(texts)
+    query = embed.embed_query("сметана")
+    assert _cos(query, ru) > _cos(query, other)
+    assert _cos(query, en) > _cos(query, other)
+
+
+@pytest.mark.model
+def test_a_long_text_still_embeds() -> None:
     _need_model()
     (vector,) = embed.embed_documents([" ".join(["alpha beta gamma delta"] * 400)])
     assert len(vector) == embed.EMBED_DIM

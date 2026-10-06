@@ -208,3 +208,15 @@ def _no_reranker(monkeypatch: pytest.MonkeyPatch) -> None:
     # Nor does the warm service load it; and no test inherits another's warm-up claim.
     monkeypatch.setattr(rerank, "load", lambda _model=rerank.DEFAULT: None)
     monkeypatch.setattr(rerank, "_warming", set())
+
+
+@pytest.fixture(autouse=True)
+def _no_vocabulary(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Nor does it load the embedding model's vocabulary to count tokens (embed-whole-chunks): a
+    test that fakes the embedder gets every chunk under the short limit. A test marked `model`
+    runs the real count; a test that wants long chunks sets its own `embed.over_limit`."""
+    if request.node.get_closest_marker("model") is not None:
+        return
+    from a2kay.services.search import embed  # noqa: PLC0415 — keep the suite's import graph as it was
+
+    monkeypatch.setattr(embed, "over_limit", lambda texts: [False] * len(texts))

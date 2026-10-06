@@ -37,7 +37,6 @@ class _Counting:
 def model(monkeypatch: pytest.MonkeyPatch) -> _Counting:
     counting = _Counting()
     monkeypatch.setattr(embed, "embed_documents", counting)
-    monkeypatch.setattr(embed, "over_limit", lambda texts: [False] * len(texts))
     return counting
 
 
@@ -186,8 +185,8 @@ def test_an_in_memory_index_has_no_cache(model: _Counting) -> None:
 def test_a_chunk_over_the_token_limit_is_embedded_whole_by_the_long_embedder(
     tmp_path: Path, model: _Counting, long_model: _Counting
 ) -> None:
-    """Nothing is cut at the short limit: a longer chunk goes to the long embedder, and is
-    cached under the long model's name, so a vector the short limit truncated is never reused."""
+    """Nothing is cut at the short limit: a longer chunk goes to the long embedder. One model,
+    one cache name: both instances give a text that fits the short limit the same vector."""
     c = _components(tmp_path)
     c.search.build(c.layout.vault_root, c.ontology.schemas)
     c.search.embed_pending()
@@ -197,6 +196,5 @@ def test_a_chunk_over_the_token_limit_is_embedded_whole_by_the_long_embedder(
     assert [t for t in long_model.texts if "quorvex" in t] == long_model.texts != []
     assert not [t for t in model.texts if "quorvex" in t]
     long_text = long_model.texts[0]
-    assert cache.get(embed.LONG_MODEL_NAME, [long_text]) != [None]
-    assert cache.get(embed.MODEL_NAME, [long_text]) == [None]
+    assert cache.get(embed.MODEL_NAME, [long_text]) != [None]
     assert c.search._conn.execute("SELECT count(*) FROM search_chunks WHERE emb IS NULL").fetchone()[0] == 0

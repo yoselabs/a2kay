@@ -1,19 +1,21 @@
 """Local embedding for native search — a2kay policy over a GGUF embedder (ADR 0023, find-fuzzy-tier).
 
-a2kay's choice of model is `bge-m3` (MIT, 1024-d, CLS pooling, one vector space for English
-and Russian), picked on the retrieval eval, run as the GGUF Q8_0 file on `llama.cpp` (Metal
-where there is one): it scores what the `transformers` model scores (cosine >= 0.9996 per
-vector, the same nDCG on the eval) in about a quarter of the memory, and loads in seconds.
-The mechanism is the shelf's :class:`anyembed.LlamaCppEmbedder`; a2kay owns the model *choice*
-here and translates ``AnyEmbedError`` into ``SearchAssetMissingError`` at the seam (fail loud on
-a missing baked model rather than a request-path download).
+a2kay's choice of model is `embeddinggemma-300m` (768-d, mean pooling, one vector space for
+English and Russian), run as the GGUF Q8_0 file on `llama.cpp` (Metal where there is one). On the
+retrieval eval it scores what `bge-m3` scored (EN 0.866 vs 0.867, RU 0.957 vs 0.960, the best
+first-pass recall) and indexes about 2.1x faster (docs/research/embedder-scan-2026-10.md). Its
+weights come under the Gemma Terms of Use, not MIT: a2kay does not ship them, the Hugging Face
+download does. The mechanism is the shelf's :class:`anyembed.LlamaCppEmbedder`; a2kay owns the
+model *choice* here and translates ``AnyEmbedError`` into ``SearchAssetMissingError`` at the seam
+(fail loud on a missing baked model rather than a request-path download).
 
-Documents and queries share one encoding — CLS pooling, L2-normalized, no query instruction
-(bge-m3 takes none) — so a query vector is comparable with every stored one.
+Documents and queries share one encoding — mean pooling, L2-normalized — and each carries the
+model card's prompt (``task: search result | query: `` / ``title: none | text: ``), so a query
+lands near the passages that answer it rather than on its own text.
 
 The `(MODEL_NAME, EMBED_DIM)` pair is the state boundary: the search index and the embedding
 cache store vectors under it, so a model/dim change means the index must be rebuilt. The
-name carries the quantization: a Q8_0 vector is not bit-identical to the fp32 model's.
+name carries the quantization: a Q8_0 vector is not bit-identical to the full-precision model's.
 """
 
 from __future__ import annotations
@@ -25,27 +27,34 @@ from anyembed import AnyEmbedError, LlamaCppEmbedder
 
 from a2kay.core.typed_errors import SearchAssetMissingError
 
-MODEL_NAME: str = "ggml-org/bge-m3-q8_0"
-EMBED_DIM: int = 1024
+MODEL_NAME: str = "ggml-org/embeddinggemma-300m-q8_0"
+EMBED_DIM: int = 768
 #: Where the baked GGUF file sits in the Hugging Face cache.
-GGUF_REPO = "ggml-org/bge-m3-Q8_0-GGUF"
-GGUF_FILE = "bge-m3-q8_0.gguf"
+GGUF_REPO = "ggml-org/embeddinggemma-300M-GGUF"
+GGUF_FILE = "embeddinggemma-300M-Q8_0.gguf"
+#: The model card's retrieval prompts.
+QUERY_PREFIX = "task: search result | query: "
+DOCUMENT_PREFIX = "title: none | text: "
 
-#: The longest document the long embedder reads whole. bge-m3 reads 8,192 tokens; a chunk
-#: tops out near 1,200 (a dense markdown table), so this covers every chunk with room left.
+#: The longest document the long embedder reads whole: the model's own context. A chunk tops
+#: out near 1,200 tokens (a dense markdown table), so this covers every chunk with room left.
 LONG_MAX_TOKENS = 2048
-#: The cache identity of a document embedded by the long embedder. It differs from
-#: `MODEL_NAME` so a vector the short limit truncated is never served for the same text.
-LONG_MODEL_NAME = f"{MODEL_NAME}@{LONG_MAX_TOKENS}"
 
+_SETTINGS: dict[str, Any] = {
+    "dim": EMBED_DIM,
+    "repo_id": GGUF_REPO,
+    "filename": GGUF_FILE,
+    "pooling": "mean",
+    "query_prefix": QUERY_PREFIX,
+    "document_prefix": DOCUMENT_PREFIX,
+}
 #: Typed loosely so the retrieval eval can swap in a candidate with the same two methods.
 #: Its 512-token limit keeps one sequence per decode at the size most chunks fit: a larger
 #: limit slows every chunk on Metal, so only the few longer ones pay for it.
-_embedder: Any = LlamaCppEmbedder(model_id=MODEL_NAME, dim=EMBED_DIM, repo_id=GGUF_REPO, filename=GGUF_FILE, pooling="cls")
-#: Loaded only when a document is over the short limit.
-_long_embedder: Any = LlamaCppEmbedder(
-    model_id=LONG_MODEL_NAME, dim=EMBED_DIM, repo_id=GGUF_REPO, filename=GGUF_FILE, pooling="cls", max_tokens=LONG_MAX_TOKENS
-)
+_embedder: Any = LlamaCppEmbedder(model_id=MODEL_NAME, **_SETTINGS)
+#: The same model with the longer limit, loaded only when a document is over the short one.
+#: A text both read whole gets the same vector from either, so both cache under `MODEL_NAME`.
+_long_embedder: Any = LlamaCppEmbedder(model_id=MODEL_NAME, max_tokens=LONG_MAX_TOKENS, **_SETTINGS)
 
 _log = logging.getLogger(__name__)
 

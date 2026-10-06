@@ -378,17 +378,16 @@ class SearchStore:
         """Each pending chunk's vector: from the cache where it holds one, else embedded (and
         cached). Loads the model only for a miss; safe in a worker thread."""
         texts = [p.text for p in todo]
-        # A chunk over the short embedder's limit goes to the long one, whole, under the long
-        # model's cache name: the short limit would cut it, and silently.
+        # A chunk over the short embedder's limit goes to the long one, whole: the short limit
+        # would cut it, and silently. One model, so one cache name for both.
         long = embed.over_limit(texts)
         out: list[list[float]] = [[] for _ in texts]
-        routes = ((embed.MODEL_NAME, embed.embed_documents, False), (embed.LONG_MODEL_NAME, embed.embed_long_documents, True))
-        for model, compute, wanted in routes:
+        for compute, wanted in ((embed.embed_documents, False), (embed.embed_long_documents, True)):
             picked = [i for i, is_long in enumerate(long) if is_long is wanted]
             if not picked:
                 continue
             batch = [texts[i] for i in picked]
-            vectors = compute(batch) if self.cache is None else self.cache.embed(model, batch, compute)
+            vectors = compute(batch) if self.cache is None else self.cache.embed(embed.MODEL_NAME, batch, compute)
             for i, vector in zip(picked, vectors, strict=True):
                 out[i] = vector
         return out

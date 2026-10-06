@@ -51,7 +51,7 @@ COPY src ./src
 RUN uv sync --frozen --no-dev --extra-index-url "${TORCH_INDEX_URL}"
 
 COPY scripts ./scripts
-# Bake the embedding model (bge-m3 GGUF), the reranker and docling models; check sqlite-vec loads.
+# Bake the embedding model (embeddinggemma GGUF), the reranker and docling models; check sqlite-vec loads.
 RUN mkdir -p "${HF_HOME}" "${HOME}" && /opt/venv/bin/python scripts/prefetch_assets.py
 
 # ---- runtime: lean, offline -------------------------------------------------
