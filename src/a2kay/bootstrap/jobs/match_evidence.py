@@ -144,7 +144,7 @@ def _edges(ctx: JobCtx, edge_type: str) -> list[EdgeRow]:
 def _read(ctx: JobCtx, uri: str) -> EntityRead | None:
     """The entity at ``uri``, or ``None`` when it is gone (an event can outlive its entity)."""
     try:
-        return ctx.read(ref=uri.removeprefix(_URI))
+        return ctx.read(ref=uri.removeprefix(_URI), section="*")
     except Exception:  # noqa: BLE001 — not-found arrives as a typed error direct, a spoke error over loopback
         return None
 

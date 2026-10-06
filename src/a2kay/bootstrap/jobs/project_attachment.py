@@ -72,7 +72,7 @@ def run(ctx: JobCtx, args: dict[str, Any]) -> dict[str, Any]:
         ref = uri.removeprefix("kay://entity/")
         if "/" not in ref:
             return {"uri": uri, "projected": False, "reason": "bad_uri"}
-        entity = ctx.read(ref=ref)
+        entity = ctx.read(ref=ref, section="*")  # the whole body: it is rewritten below
         # Idempotent guard: only a pending entity is projected. A done/failed/absent
         # status is a clean no-op — this is also what stops the self-trigger loop the
         # job's own ctx.update would otherwise cause.

@@ -21,7 +21,7 @@ def test_a_section_is_its_heading_and_subtree_to_the_next_peer() -> None:
     assert sections.section(body, "a") == "## A\n\na1\n\n### A.1\n\na2\n\n"
     assert sections.section(body, "a1") == "### A.1\n\na2\n\n"
     assert sections.section(body, "b") == "## B\n\nb\n"
-    assert sections.lead(body) == "lead\n\n"
+    assert sections.lead(body) == "lead\n"
 
 
 def test_outline_reports_level_and_chars() -> None:
@@ -40,7 +40,7 @@ def test_heading_less_body_splits_into_line_parts_at_blank_lines() -> None:
     parts = sections.line_parts(body, budget=400)
     assert len(parts) > 1
     assert all(p.id.startswith("lines:") for p in parts)
-    assert all(p.chars <= 400 for p in parts)
+    assert all(sections.wire_len(sections.section(body, p.id) or "") <= 400 for p in parts)
     # every part ends at a paragraph boundary, and together they are the body
     assert "".join(sections.section(body, p.id) or "" for p in parts) == body
 
@@ -68,7 +68,7 @@ def test_budgeted_view_of_a_long_sectioned_body_is_lead_plus_outline() -> None:
     body = "intro line\n" + "".join(f"\n## Part {k}\n\n{'w' * 300}\n" for k in range(10))
     view = sections.budgeted(body, budget=1000)
     assert view.truncated is True
-    assert view.body == "intro line\n\n"
+    assert view.body == "intro line\n"  # the author's lead stops at the first section
     assert view.outline is not None
     assert [s.id for s in view.outline] == [f"part-{k}" for k in range(10)]
 
@@ -76,13 +76,13 @@ def test_budgeted_view_of_a_long_sectioned_body_is_lead_plus_outline() -> None:
 def test_budgeted_view_of_an_h1_first_body_descends_into_the_title() -> None:
     """The cold vault's 90K project is `# title` then 40 `##`: no lead before the first heading.
 
-    The first heading's subtree is the whole document, so the view recurses into it: the
-    body is the title line, the outline is the `##` sections under it.
+    The first heading's subtree is the whole document, so the outline is the `##` sections
+    under it; the lead is the title, the first heading and its first paragraph, never a bare title.
     """
     body = "# Household move\n" + "".join(f"\n## Section {k}\n\n{'w' * 300}\n" for k in range(10))
     view = sections.budgeted(body, budget=1000)
     assert view.truncated is True
-    assert view.body == "# Household move\n\n"
+    assert view.body == "# Household move\n\n## Section 0\n\n" + "w" * 300 + "\n"
     assert view.outline is not None
     assert view.outline[0].id == "section-0"
     assert all(s.level == 2 for s in view.outline)
@@ -94,7 +94,9 @@ def test_budgeted_view_of_a_long_heading_less_body_falls_back_to_line_parts() ->
     assert view.truncated is True
     assert view.outline is not None
     assert view.outline[0].id.startswith("lines:1-")
-    assert view.body == sections.section(body, view.outline[0].id)
+    assert view.body.startswith("word ")
+    assert sections.wire_len(view.body) <= sections.LEAD_BYTES
+    assert "".join(sections.section(body, p.id) or "" for p in view.outline) == body
 
 
 def test_budgeted_section_over_budget_recurses() -> None:
@@ -103,7 +105,7 @@ def test_budgeted_section_over_budget_recurses() -> None:
     assert big is not None
     view = sections.budgeted(big, budget=1000)
     assert view.truncated is True
-    assert view.body == "## Big\n\n"
+    assert view.body.startswith("## Big\n\n### Sub 0\n\nwww")
     assert view.outline is not None
     assert [s.level for s in view.outline] == [3] * 10
 
@@ -119,4 +121,81 @@ def test_line_part_ids_are_absolute_in_the_whole_body() -> None:
     assert view.outline is not None
     first = view.outline[0]
     assert first.id.startswith("lines:5-")
-    assert sections.section(body, first.id) == view.body
+    part = sections.section(body, first.id)
+    assert part is not None
+    assert part.startswith(view.body)
+
+
+# --- wire bytes, the lead, an outline that fits (read-fits-a-client) -------------------
+
+
+def test_wire_len_is_the_bytes_inside_a_json_string() -> None:
+    assert sections.wire_len("abc") == 3
+    assert sections.wire_len("ж") == 2  # UTF-8, not escaped
+    assert sections.wire_len('a\n"b"') == 8  # \n and each quote escape to two bytes
+
+
+def test_the_lead_skips_a_separator_preamble() -> None:
+    body = "---\n\n<!-- imported -->\n\n# Title\n\n## Scope\n\nWhat this is about.\n\n## Next\n\nmore\n"
+    assert sections.lead(body) == "# Title\n\n## Scope\n\nWhat this is about.\n"
+
+
+def test_the_lead_of_a_body_with_no_text_is_empty() -> None:
+    assert sections.lead("---\n\n\n") == ""
+
+
+def test_the_lead_takes_paragraphs_up_to_its_budget() -> None:
+    para = "word " * 40  # 200 bytes
+    body = "\n\n".join(para for _ in range(20)) + "\n"
+    got = sections.lead(body, budget=700)
+    assert got.count("word ") == 120  # three paragraphs; a fourth would pass 700
+    assert body.startswith(got)
+
+
+def test_the_lead_of_one_giant_table_is_cut_at_a_row() -> None:
+    rows = "".join(f"| row {k} | {'cell ' * 20} |\n" for k in range(300))
+    body = "| name | text |\n| --- | --- |\n" + rows
+    got = sections.lead(body)
+    assert got.startswith("| name | text |\n| --- | --- |\n| row 0 |")
+    assert got.endswith("|\n")
+    assert sections.wire_len(got) <= sections.LEAD_BYTES
+
+
+def test_the_lead_of_one_long_line_is_cut_at_a_word() -> None:
+    body = "word " * 2000
+    got = sections.lead(body)
+    assert got
+    assert sections.wire_len(got) <= sections.LEAD_BYTES
+    assert got.rstrip().endswith("word")
+
+
+def test_a_preamble_longer_than_the_lead_is_listed_as_line_parts() -> None:
+    preamble = "\n\n".join("intro " * 50 for _ in range(10)) + "\n"
+    body = preamble + "".join(f"\n## Part {k}\n\n{'w' * 300}\n" for k in range(10))
+    view = sections.budgeted(body, budget=1000, room=100_000)
+    assert view.outline is not None
+    head = [r for r in view.outline if r.level == 0]
+    assert head
+    assert head[0].id.startswith("lines:1-")
+    shown = "".join(sections.section(body, r.id) or "" for r in head)
+    assert shown == body[: body.index("## Part 0")]
+    assert [r.id for r in view.outline if r.level][:1] == ["part-0"]
+
+
+def test_an_outline_over_its_room_folds_the_deepest_level() -> None:
+    body = "".join(f"## Part {k}\n\n" + "".join(f"### Sub {k}.{j}\n\n{'w' * 100}\n\n" for j in range(10)) for k in range(10))
+    roomy = sections.budgeted(body, budget=1000, room=100_000)
+    assert roomy.outline is not None
+    assert {r.level for r in roomy.outline} == {2, 3}
+    tight = sections.budgeted(body, budget=1000, room=1500)
+    assert tight.outline is not None
+    assert {r.level for r in tight.outline} == {2}
+    assert sum(sections.row_bytes(r) for r in tight.outline) + sections.wire_len(tight.body) <= 1500
+
+
+def test_one_level_over_its_room_becomes_line_parts_of_the_whole_body() -> None:
+    body = "".join(f"## A heading long enough to cost bytes {k}\n\n{'w' * 50}\n\n" for k in range(300))
+    view = sections.budgeted(body, budget=1000, room=3000, part=5000)
+    assert view.outline is not None
+    assert all(r.level == 0 for r in view.outline)
+    assert "".join(sections.section(body, r.id) or "" for r in view.outline) == body

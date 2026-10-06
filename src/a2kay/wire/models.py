@@ -339,14 +339,19 @@ class EntityRead(_Lean):
     without ``title`` and without any server-owned key. ``ancestors`` is the containment
     chain, root first, the parent last. ``links`` lists up to 20 authored links in and
     out; ``link_counts`` totals them per ``<dir>:<type>:<edge>`` when any was left out.
+    A read of one ``section`` is lean: no ``fields``, ``ancestors``, ``links`` or counts.
     """
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("title", "outline", "link_counts", "sensitivity", "withheld_fields")
+    _OMIT: ClassVar[tuple[str, ...]] = ("title", "section", "outline", "link_counts", "sensitivity", "withheld_fields")
+    #: What a read of one section leaves out: the plain read carried them (read-fits-a-client D5).
+    _SECTION_OMITS: ClassVar[tuple[str, ...]] = ("ancestors", "fields", "links")
 
     ref: str
     type: str
     id: str
     title: str | None = None
+    #: The section this read returns, when it is one; it then carries no fields, ancestors or links.
+    section: str | None = None
     #: The entity's effective level, when it is private or restricted (the call opted in).
     sensitivity: Sensitivity | None = None
     #: Fields declared sensitive above what the call may see, left out of ``fields``.
@@ -358,6 +363,15 @@ class EntityRead(_Lean):
     outline: list[OutlineEntry] | None = None
     links: list[LinkRow] = []
     link_counts: dict[str, int] | None = None
+
+    @override
+    @model_serializer(mode="wrap")
+    def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
+        data = _drop_none(handler(self), self._OMIT)
+        if self.section is not None and isinstance(data, dict):
+            for key in self._SECTION_OMITS:
+                data.pop(key, None)
+        return data
 
 
 class LinkRead(BaseModel):

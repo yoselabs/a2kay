@@ -1,36 +1,49 @@
 """A markdown body as addressable sections, and the budgeted view a read returns.
 
 A read used to have one unit, the whole body, so a 90K-char project came back whole.
-This module gives it a smaller one (05-read-granularity §4.1):
+This module gives it a smaller one (05-read-granularity §4.1, read-fits-a-client):
 
 - a **section** is an ATX heading plus its subtree, up to the next heading of the same or
   a higher level; its id is the heading's GitHub-style slug, deduped ``-2``, ``-3`` in
   document order, so it survives inserting a section elsewhere;
 - a **line part** (``lines:A-B``, 1-based, inclusive, counted in the whole body) is the
-  fallback for text with no headings to cut at — call transcripts, dumps;
+  fallback for text with no headings to cut at — call transcripts, dumps, one big table;
 - :func:`budgeted` is the rule: a body within the budget comes back whole; over it, the
-  lead plus an outline the caller picks a section from.
+  lead plus an outline the caller picks a section from, the outline itself kept in its room.
+
+Every budget here is in **wire bytes** (:func:`wire_len`): what the text costs inside the
+JSON string a client receives, UTF-8, escapes included. ``Section.chars`` stays characters:
+it is a size hint for the reader, not a budget.
 
 Pure: no I/O, nothing about entities. Lines inside a fenced code block are not headings.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, replace
 
-#: A read's body budget in characters (05 §4.1): Claude Code's tool-output limit is in
-#: tokens (25K by default) and Cyrillic runs ~2.5-3 chars a token, so 24K chars is
-#: 8-10K tokens at worst and leaves room for the fields and links around the body.
-READ_BODY_CHARS = 24_000
-#: The most rows an outline carries; past it the deepest level folds into its parent.
-OUTLINE_MAX = 200
+#: A whole read response's budget, in UTF-8 bytes of the JSON a client receives
+#: (read-fits-a-client D2): 2.4K-4K tokens, about twice an average call in the cold-agent
+#: reviews and a third of Claude Code's ~10K-token warning.
+READ_BYTES = 12_000
+#: The most a lead takes (D4): ~350 English tokens, enough to say what a document is.
+LEAD_BYTES = 1_500
+#: What a section read's own header (ref, title, version, section id) may take.
+SECTION_HEADER_BYTES = 1_000
+#: The size of a line part: small enough to come back whole in a section read.
+PART_BYTES = READ_BYTES - SECTION_HEADER_BYTES
 #: An ``id`` that asks for the whole body, whatever its size.
 ALL = "*"
 
 _HEADING = re.compile(r"^(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$")
 _FENCE = re.compile(r"^[ \t]{0,3}(```|~~~)")
 _LINES_ID = re.compile(r"^lines:(\d+)-(\d+)$")
+_BREAK = re.compile(r"^ {0,3}([-*_])( *\1){2,} *$")
+_COMMENT = re.compile(r"^\s*<!--.*-->\s*$")
+#: An outline row's JSON without its values: ``{"id":"","heading":"","level":,"chars":},``.
+_ROW_FRAME = 41
 
 
 @dataclass(frozen=True)
@@ -52,6 +65,16 @@ class View:
     body: str
     outline: list[Section] | None
     truncated: bool
+
+
+def wire_len(text: str) -> int:
+    """The bytes ``text`` takes inside a JSON string on the wire: UTF-8, escapes included."""
+    return len(json.dumps(text, ensure_ascii=False).encode()) - 2
+
+
+def row_bytes(row: Section) -> int:
+    """What one outline row costs on the wire, as ``{id, heading, level, chars}``."""
+    return _ROW_FRAME + wire_len(row.id) + wire_len(row.heading) + len(str(row.level)) + len(str(row.chars))
 
 
 def slug(text: str) -> str:
@@ -85,10 +108,37 @@ def outline(body: str) -> list[Section]:
     return rows
 
 
-def lead(body: str) -> str:
-    """The text before the first heading (all of it when there is none)."""
-    rows = outline(body)
-    return body[: rows[0].start] if rows else body
+def lead(body: str, *, budget: int = LEAD_BYTES) -> str:
+    """The opening of ``body`` a cut read shows: never a separator, never a bare title.
+
+    Blank lines, thematic breaks and HTML comments at the top are skipped. Then paragraphs
+    are taken in order: up to a heading once a prose paragraph is in hand (the author's own
+    lead), and never past ``budget``; a first prose paragraph over the budget is cut at a
+    line, else a word. Empty only for a body with no text.
+    """
+    start, end = _lead_span(body, budget)
+    return body[start:end]
+
+
+def _lead_span(body: str, budget: int) -> tuple[int, int]:
+    """Where :func:`lead` sits in ``body``, as offsets."""
+    blocks = _blocks(body)
+    while blocks and not _meaningful(body[blocks[0][0] : blocks[0][1]]):
+        blocks.pop(0)
+    if not blocks:
+        return 0, 0
+    start, end, prose = blocks[0][0], blocks[0][0], False
+    for b_start, b_end in blocks:
+        text = body[b_start:b_end]
+        if prose and _is_heading_block(text):
+            break
+        if wire_len(body[start:b_end]) > budget:
+            if not prose:
+                end = start + len(_cut(body[start:b_end], budget))
+            break
+        end = b_end
+        prose = prose or _has_prose(text)
+    return start, end
 
 
 def section(body: str, id_: str) -> str | None:
@@ -106,7 +156,7 @@ def locate(body: str, id_: str) -> tuple[str, int] | None:
     return body[start:end], body[:start].count("\n") + 1
 
 
-def budgeted_section(body: str, id_: str, *, budget: int = READ_BODY_CHARS) -> View | None:
+def budgeted_section(body: str, id_: str, *, budget: int = READ_BYTES, room: int | None = None, part: int = PART_BYTES) -> View | None:
     """Section ``id_`` of ``body`` through :func:`budgeted`, or ``None`` if there is none.
 
     Every id in the view's outline is the one the whole body gives that part, so it can
@@ -118,7 +168,7 @@ def budgeted_section(body: str, id_: str, *, budget: int = READ_BODY_CHARS) -> V
     if span is None:
         return None
     start, end = span
-    view = budgeted(body[start:end], budget=budget, base_line=body[:start].count("\n") + 1)
+    view = budgeted(body[start:end], budget=budget, room=room, part=part, base_line=body[:start].count("\n") + 1)
     if view.outline is None:
         return view
     body_ids = {row.start: row.id for row in outline(body)}
@@ -136,29 +186,30 @@ def _span(body: str, id_: str) -> tuple[int, int] | None:
     return None
 
 
-def hint(body: str, *, budget: int = READ_BODY_CHARS, limit: int = 20) -> list[str]:
+def hint(body: str, *, part: int = PART_BYTES, limit: int = 20) -> list[str]:
     """The first ``limit`` ids a caller can ask for: headings, else line parts."""
-    rows = outline(body) or line_parts(body, budget)
+    rows = outline(body) or line_parts(body, part)
     return [r.id for r in rows[:limit]]
 
 
 def line_parts(text: str, budget: int, *, base_line: int = 1) -> list[Section]:
-    """``text`` cut into line ranges of at most ``budget`` chars, at blank lines where it can.
+    """``text`` cut into line ranges of at most ``budget`` wire bytes, at blank lines where it can.
 
     A single line longer than the budget is a part of its own (and over budget). Ids count
     lines from ``base_line``, so a part of a section names lines of the whole body.
     """
     lines = text.splitlines(keepends=True)
+    sizes = [wire_len(x) for x in lines]
     parts: list[Section] = []
-    first, size, offset = 0, 0, 0  # index of the part's first line, its chars, its offset
+    first, size, offset = 0, 0, 0  # index of the part's first line, its bytes, its offset
     last_blank: int | None = None  # index just past the part's last blank line
     for i, line in enumerate(lines):
-        while size and size + len(line) > budget:
+        while size and size + sizes[i] > budget:
             cut = last_blank if last_blank is not None and first < last_blank <= i else i
             parts.append(_part(lines, first, cut, offset, base_line))
             offset += sum(len(x) for x in lines[first:cut])
-            first, size, last_blank = cut, sum(len(x) for x in lines[cut:i]), None
-        size += len(line)
+            first, size, last_blank = cut, sum(sizes[cut:i]), None
+        size += sizes[i]
         if not line.strip():
             last_blank = i + 1
     if first < len(lines):
@@ -166,49 +217,101 @@ def line_parts(text: str, budget: int, *, base_line: int = 1) -> list[Section]:
     return parts
 
 
-def budgeted(body: str, *, budget: int = READ_BODY_CHARS, base_line: int = 1) -> View:
-    """``body`` whole when it fits ``budget``; otherwise its lead and an outline.
+def budgeted(body: str, *, budget: int = READ_BYTES, room: int | None = None, part: int = PART_BYTES, base_line: int = 1) -> View:
+    """``body`` whole when it fits ``budget``; otherwise its :func:`lead` and an outline.
 
-    The lead is the text before the first heading. When there is none and one heading
-    spans the whole text (a body that opens with its ``# title``, or a section read on
-    its own), the view descends into it: its heading line is the lead and its subtree
-    the outline. Text with no heading to cut at — or a lead too long itself — is
-    outlined as line parts, and the body is the first of them.
+    The outline is every heading section; a body that is one heading over everything (it
+    opens with its ``# title``, or it is a section read on its own) is outlined by what is
+    under that heading. Text before the first heading that the lead does not show is listed
+    as line parts first, so it stays reachable. Lead and outline are kept within ``room``
+    (default ``budget``): the deepest level folds into its parent while they do not fit, and
+    a single level that still does not becomes line parts of ``part`` bytes. Text with no
+    heading at all is outlined as line parts.
     """
-    if len(body) <= budget:
+    if wire_len(body) <= budget:
         return View(body=body, outline=None, truncated=False)
+    room = budget if room is None else room
+    lead_start, lead_end = _lead_span(body, LEAD_BYTES)
+    shown = body[lead_start:lead_end]
     rows = outline(body)
     if rows and not body[: rows[0].start].strip():
         top = min(r.level for r in rows)
         tops = [r for r in rows if r.level == top]
         if len(tops) == 1 and tops[0].end == len(body):
             rows = rows[1:]  # the one container is the view itself
-            if rows:
-                return _lead_and_outline(body, 0, rows[0].start, rows, budget, base_line)
     if not rows:
-        parts = line_parts(body, budget, base_line=base_line)
-        return View(body=body[parts[0].start : parts[0].end], outline=parts, truncated=True)
-    if body[: rows[0].start].strip():
-        return _lead_and_outline(body, 0, rows[0].start, rows, budget, base_line)
-    return _lead_and_outline(body, rows[0].start, rows[0].end, rows, budget, base_line)
+        return View(body=shown, outline=line_parts(body, part, base_line=base_line), truncated=True)
+    head: list[Section] = []
+    preamble = body[: rows[0].start]
+    if body[lead_end : rows[0].start].strip() and _meaningful(preamble):
+        head = line_parts(preamble, part, base_line=base_line)
+    return View(body=shown, outline=_fit(body, head, rows, room - wire_len(shown), part, base_line), truncated=True)
 
 
-def _lead_and_outline(body: str, start: int, end: int, rows: list[Section], budget: int, base_line: int) -> View:
-    """``body[start:end]`` as the shown text, the rows as its outline; line parts when the text is over budget."""
-    rows = _fold(rows)
-    head = body[start:end]
-    if len(head) <= budget:
-        return View(body=head, outline=rows, truncated=True)
-    parts = line_parts(head, budget, base_line=base_line + body[:start].count("\n"))
-    return View(body=head[parts[0].start : parts[0].end], outline=[*parts, *rows], truncated=True)
+def _fit(body: str, head: list[Section], rows: list[Section], room: int, part: int, base_line: int) -> list[Section]:
+    """``head`` + ``rows`` within ``room`` bytes: fold the deepest level, then fall back to line parts."""
 
+    def cost(rs: list[Section]) -> int:
+        return sum(row_bytes(r) for r in [*head, *rs])
 
-def _fold(rows: list[Section]) -> list[Section]:
-    """Drop the deepest level until the outline fits; a parent's ``chars`` already counts its subtree."""
-    while len(rows) > OUTLINE_MAX and len({r.level for r in rows}) > 1:
+    while cost(rows) > room and len({r.level for r in rows}) > 1:
         deepest = max(r.level for r in rows)
         rows = [r for r in rows if r.level != deepest]
-    return rows[:OUTLINE_MAX]
+    if cost(rows) <= room:
+        return [*head, *rows]
+    return line_parts(body, part, base_line=base_line)
+
+
+def _blocks(text: str) -> list[tuple[int, int]]:
+    """``text``'s paragraphs as offsets: runs of non-blank lines, each ending past its last newline."""
+    out: list[tuple[int, int]] = []
+    start: int | None = None
+    offset = 0
+    for line in text.splitlines(keepends=True):
+        if line.strip():
+            if start is None:
+                start = offset
+        elif start is not None:
+            out.append((start, offset))
+            start = None
+        offset += len(line)
+    if start is not None:
+        out.append((start, offset))
+    return out
+
+
+def _filler(line: str) -> bool:
+    """A line that says nothing on its own: blank, a thematic break, an HTML comment."""
+    return not line.strip() or bool(_BREAK.match(line)) or bool(_COMMENT.match(line))
+
+
+def _meaningful(text: str) -> bool:
+    return any(not _filler(line) for line in text.splitlines())
+
+
+def _has_prose(text: str) -> bool:
+    return any(not _filler(line) and not _HEADING.match(line) for line in text.splitlines())
+
+
+def _is_heading_block(text: str) -> bool:
+    return bool(_HEADING.match(text.splitlines()[0])) if text else False
+
+
+def _cut(text: str, budget: int) -> str:
+    """The longest opening of ``text`` within ``budget`` bytes, cut after a line, else after a word."""
+    taken = ""
+    for line in text.splitlines(keepends=True):
+        if wire_len(taken + line) > budget:
+            break
+        taken += line
+    if taken:
+        return taken
+    words = re.split(r"(?<=\s)", text)
+    for word in words:
+        if wire_len(taken + word) > budget:
+            break
+        taken += word
+    return taken or text[: max(budget // 4, 1)]
 
 
 def _part(lines: list[str], first: int, stop: int, offset: int, base_line: int) -> Section:
@@ -231,8 +334,10 @@ def _lines(body: str, id_: str) -> tuple[int, int] | None:
 
 __all__ = [
     "ALL",
-    "OUTLINE_MAX",
-    "READ_BODY_CHARS",
+    "LEAD_BYTES",
+    "PART_BYTES",
+    "READ_BYTES",
+    "SECTION_HEADER_BYTES",
     "Section",
     "View",
     "budgeted",
@@ -242,6 +347,8 @@ __all__ = [
     "line_parts",
     "locate",
     "outline",
+    "row_bytes",
     "section",
     "slug",
+    "wire_len",
 ]

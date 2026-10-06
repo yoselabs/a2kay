@@ -496,7 +496,7 @@
    "openWorldHint": false,
    "readOnlyHint": true
   },
-  "description": "Read one entity by `ref` (`type/id` or a name): title, ancestors, fields (links as {ref, title}, defaults\nfilled in), body, meta (its version is what `update` takes), and up to 20 links in and out with titles and\nedge names; more with `find(backlinks_of=…, edge=…)`. A long body comes back as its lead and an outline: pass\nan outline id as `section` (\"*\" for all). Private and restricted content is withheld; `sensitive` opts in.",
+  "description": "Read one entity by `ref` (`type/id` or a name): title, ancestors, fields (links as {ref, title}, defaults\nfilled in), body, meta (its version is what `update` takes), and up to 20 links in and out with titles and\nedge names; more with `find(backlinks_of=…, edge=…)`. A read stays under 12 KB: past that, the body is its\nopening paragraphs and an outline lists the sections (id, heading, chars). `section=<id>` returns that part\nalone, with ref, title and version but no fields or links; \"*\" returns everything. Private and restricted\ncontent is withheld; `sensitive` opts in.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {

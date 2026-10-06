@@ -24,7 +24,7 @@ _QUESTIONS = Path(__file__).parent.parent / "coldvault" / "questions.yml"
 #: (`graph_indexer._index_edges_for`). The review's miss there was data — attendees left
 #: in `extra` (C13) — which the migration owns, not the server. `exact-search` and
 #: `entity-hits`: search-matches (ids/dates/phrases match whole, one hit per entity).
-#: `read-budget`: a body over 24K chars reads as lead + outline, `section=` reads one part,
+#: `read-budget`: a read over 12 KB (the whole response) is lead + outline, `section=` reads one part,
 #: and children are counted rather than listed (05-read-granularity §4.1-4.2).
 #: `defaults-visible`: a read shows a kind default the file leaves out, marked (04 §4.4).
 #: `aliases`: an addressing argument takes a name one entity answers to (mcp-wire-v2 D4).

@@ -32,7 +32,7 @@ questions:
     ask: "What is the household move project?"
     call: {tool: read, args: {ref: "project/55"}}
     expect: {refs_first: ["$big_project"]}
-    max_bytes: 30000
+    max_bytes: 12000  # READ_BYTES: a read fits a client, whatever the body (read-fits-a-client)
     needs: [read-budget]
 
   - id: q04b_read_one_section
@@ -40,7 +40,7 @@ questions:
     ask: "What is the status of the household move?"
     call: {tool: read, args: {ref: "project/55", section: "status"}}
     expect: {refs_first: ["$big_project"]}
-    max_bytes: 6000
+    max_bytes: 3000  # a section read is the section and a header, no fields or links
     needs: [read-budget]
 
   - id: q05_claims_on_ci

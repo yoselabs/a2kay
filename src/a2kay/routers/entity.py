@@ -150,8 +150,10 @@ class EntityRouter(EntityHelpers, verb.Router):
     async def read(self, *, ref: str, section: str | None = None, sensitive: Sensitive | None = None) -> EntityRead:
         """Read one entity by `ref` (`type/id` or a name): title, ancestors, fields (links as {ref, title}, defaults
         filled in), body, meta (its version is what `update` takes), and up to 20 links in and out with titles and
-        edge names; more with `find(backlinks_of=…, edge=…)`. A long body comes back as its lead and an outline: pass
-        an outline id as `section` ("*" for all). Private and restricted content is withheld; `sensitive` opts in.
+        edge names; more with `find(backlinks_of=…, edge=…)`. A read stays under 12 KB: past that, the body is its
+        opening paragraphs and an outline lists the sections (id, heading, chars). `section=<id>` returns that part
+        alone, with ref, title and version but no fields or links; "*" returns everything. Private and restricted
+        content is withheld; `sensitive` opts in.
         """
         visibility = await visibility_for(sensitive)
         address = self._address(ref, visibility)

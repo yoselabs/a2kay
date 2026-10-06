@@ -39,6 +39,8 @@ LINKS_SHOWN = 20
 #: The type a waiting link is counted under in ``link_counts``.
 WAITING = "waiting"
 _ENTITY = "kay://entity/"
+#: What a cut view adds besides its lead and rows: ``,"outline":[]`` and ``,"truncated":true``.
+_CUT_BYTES = 30
 
 
 def entity_level(entity: Entity, schema: EntityType | None, graph: GraphReads) -> int:
@@ -54,6 +56,11 @@ def entity_view(
 ) -> EntityRead:
     """``entity`` as ``read`` returns it; ``section`` picks one part of a long body.
 
+    The whole response stays within :data:`~a2kay.core.sections.READ_BYTES` (read-fits-a-client):
+    the envelope is built first and the body gets what is left, whole or as its lead and an
+    outline. A named ``section`` is a lean read (:func:`_section_view`); ``"*"`` is the whole
+    entity with the whole body, whatever its size.
+
     Under ``visibility`` (entity-sensitivity): an entity it does not admit is refused; a
     field declared above it is left out and named in ``withheld_fields``; a link, an
     ancestor and a body wikilink to a withheld entity show its ref only.
@@ -61,6 +68,8 @@ def entity_view(
     uri = str(entity.ref)
     level = entity_level(entity, schema, graph)
     require_visible(level, f"{entity.type}/{entity.id}", visibility)
+    if section is not None and section.strip() and section != sections.ALL:
+        return _section_view(entity, graph, section, level, visibility)
     effective, defaulted = effective_fields(entity.fields, schema)
     hidden = sorted(
         f.name
@@ -71,7 +80,6 @@ def entity_view(
     defaulted = [d for d in defaulted if d not in hidden]
     shown = read_view(graph, uri, schema, effective, visibility=visibility)
     fields = {k: v for k, v in shown.items() if k != "title"}
-    view = _body_view(entity.body, section)
     links, counts = link_rows(graph, uri, entity.body, visibility=visibility)
     chain = graph.ancestors(uri, visibility=visibility)
     children = graph.child_counts([n.uri for n in chain] + [f"{_ENTITY}{r.ref}" for r in links if r.ref], visibility=visibility)
@@ -79,10 +87,7 @@ def entity_view(
     meta = meta_of(entity)
     if defaulted:
         meta = meta.model_copy(update={"defaulted": defaulted})
-    if view.truncated:
-        meta = meta.model_copy(update={"truncated": True})
-    outline = [OutlineEntry(id=s.id, heading=s.heading, level=s.level, chars=s.chars) for s in view.outline] if view.outline else None
-    return EntityRead(
+    envelope = EntityRead(
         ref=f"{entity.type}/{entity.id}",
         type=entity.type,
         id=entity.id,
@@ -99,12 +104,51 @@ def entity_view(
             for n in chain
         ],
         fields=fields,
-        body=mask_withheld_links(graph, uri, view.body, visibility),
         meta=meta,
-        outline=outline,
         links=links,
         link_counts=counts,
     )
+    if section == sections.ALL:
+        return envelope.model_copy(update={"body": mask_withheld_links(graph, uri, entity.body, visibility)})
+    room = sections.READ_BYTES - _wire_bytes(envelope)
+    return _with_body(envelope, sections.budgeted(entity.body, budget=room, room=room - _CUT_BYTES), graph, uri, visibility)
+
+
+def _section_view(entity: Entity, graph: GraphReads, section: str, level: int, visibility: Visibility) -> EntityRead:
+    """One section as ``read(ref, section=<id>)`` returns it: the section and a minimal header
+    (ref, title, version, the section id). The caller has the fields and links from the plain
+    read it took the id from, so they are not sent again (read-fits-a-client D5)."""
+    header = EntityRead(
+        ref=f"{entity.type}/{entity.id}",
+        type=entity.type,
+        id=entity.id,
+        title=entity.title,
+        sensitivity=level_of(level),
+        section=section,
+        meta=EntityMeta(version=meta_of(entity).version),
+    )
+    room = sections.READ_BYTES - _wire_bytes(header)
+    view = sections.budgeted_section(entity.body, section, budget=room, room=room - _CUT_BYTES)
+    if view is None:
+        msg = f"unknown_section: {section!r} — pick an id from the read's outline"
+        allowed = sections.hint(entity.body)
+        raise UnknownSectionError(msg, hint=f"sections: {', '.join(allowed)}", details={"section": section, "allowed": allowed})
+    return _with_body(header, view, graph, str(entity.ref), visibility)
+
+
+def _with_body(read: EntityRead, view: sections.View, graph: GraphReads, uri: str, visibility: Visibility) -> EntityRead:
+    """``read`` carrying ``view``: its body (withheld links masked), its outline, ``meta.truncated``."""
+    update: dict[str, Any] = {"body": mask_withheld_links(graph, uri, view.body, visibility)}
+    if view.outline:
+        update["outline"] = [OutlineEntry(id=s.id, heading=s.heading, level=s.level, chars=s.chars) for s in view.outline]
+    if view.truncated:
+        update["meta"] = read.meta.model_copy(update={"truncated": True})
+    return read.model_copy(update=update)
+
+
+def _wire_bytes(read: EntityRead) -> int:
+    """What ``read`` costs on the wire: its compact JSON, UTF-8, as the MCP client receives it."""
+    return len(read.model_dump_json().encode())
 
 
 def meta_of(entity: Entity) -> EntityMeta:
@@ -188,20 +232,6 @@ def _mention_sources(body: str) -> dict[str, str]:
         source = link.anchor if link.name is None else f"{link.anchor}|{link.name}"
         out.setdefault(resolution_key(link.anchor), source)
     return out
-
-
-def _body_view(body: str, section: str | None) -> sections.View:
-    """The body a read returns: budgeted whole, one section of it, or (``*``) all of it."""
-    if section is None or not section.strip():
-        return sections.budgeted(body)
-    if section == sections.ALL:
-        return sections.View(body=body, outline=None, truncated=False)
-    view = sections.budgeted_section(body, section)
-    if view is None:
-        msg = f"unknown_section: {section!r} — pick an id from the read's outline"
-        allowed = sections.hint(body)
-        raise UnknownSectionError(msg, hint=f"sections: {', '.join(allowed)}", details={"section": section, "allowed": allowed})
-    return view
 
 
 def current_view(entity: Entity, schema: EntityType | None, graph: GraphReads, *, visibility: Visibility) -> dict[str, Any]:

@@ -247,7 +247,7 @@ def carry_edits_command(
             pairs += [(rel, index[folder][0], True) for rel, folder in readmes.items()]
             for src, entity_uri, readme in pairs:
                 if ref := uri.parse(entity_uri):
-                    current = await components.entity_router.read(ref=f"{ref.type}/{ref.id}")
+                    current = await components.entity_router.read(ref=f"{ref.type}/{ref.id}", section="*")
                     extra = current.fields.get("extra")
                     out.append(carry.Held(src, entity_uri, current.body, _held_extra(extra, readme=readme), readme=readme))
             return out
@@ -311,7 +311,7 @@ def fill_bodies_command(
                 ref = uri.parse(uris[0]) if len(uris) == 1 else None
                 if rel is None or ref is None or ref.type == "register":
                     continue
-                current = await components.entity_router.read(ref=f"{ref.type}/{ref.id}")
+                current = await components.entity_router.read(ref=f"{ref.type}/{ref.id}", section="*")
                 extra = current.fields.get("extra")
                 out.append(carry.Held(rel, uris[0], current.body, extra if isinstance(extra, dict) else {}, readme=rel != src))
             return out
