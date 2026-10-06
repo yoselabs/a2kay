@@ -405,3 +405,88 @@ def test_apply_needs_one_step(world: World, tmp_path: Path) -> None:
 def _entity(c: Components, ref: str) -> Entity:
     """The entity as its file now says — the components are closed; the command wrote."""
     return next(e for e in iter_entities(c.layout.vault_root, c.ontology.schemas) if f"{e.ref.type}/{e.ref.id}" == ref)
+
+
+# --- (g) bodies ---------------------------------------------------------------
+
+_K_Umbrella Steel = "# Umbrella Steel\n\nClient. Alex engaged as Solutions Architect.\n\n## Notes\n\nStub, expand as context accrues.\n"
+_K_RIDES = (
+    "# Rides and deliveries\n\nThe local taxi union controls rides in town, so the global apps rarely work.\n\n"
+    "## Rides\n\nUse the union's own app for rides; drivers accept card and cash.\n"
+)
+
+
+def _bodies_world(tmp_path: Path) -> tuple[Components, Path, dict[str, str]]:
+    k = tmp_path / "k"
+    _put(k, "Companies/076-Umbrella Steel/README.md", "---\ntitle: Umbrella Steel\n---\n" + _K_Umbrella Steel)
+    _put(k, "Companies/077-rides/README.md", "---\ntitle: Rides\n---\n" + _K_RIDES)
+    _put(k, "Companies/078-plain/README.md", "---\ntitle: Plain\n---\n# Plain\n\nOne note.\n")
+    c = _vault(tmp_path)
+    summary = "Client in life sciences; GenAI-controls presale.\n\n## Statements\n\n- Engagement has been handed off\n\n"
+    covered = "The taxi union controls rides in town; global apps rarely work.\n\n## Rides\n\nUse the union's app; card and cash.\n\n"
+    refs = {
+        "Umbrella Steel": _create(c, "company", "76", "Umbrella Steel", {"k_source": "Companies/076-Umbrella Steel"}, body=summary + _K_Umbrella Steel),
+        "rides": _create(c, "company", "77", "Rides", {"k_source": "Companies/077-rides"}, body=covered + _K_RIDES),
+        "plain": _create(c, "company", "78", "Plain", {"k_source": "Companies/078-plain"}, body="# Plain\n\nOne note.\n"),
+    }
+    return c, k, refs
+
+
+def test_a_summary_the_k_text_covers_is_dropped(tmp_path: Path) -> None:
+    c, k, refs = _bodies_world(tmp_path)
+    plan = lift.plan(c.layout.vault_root, c.ontology.schemas, k, None)
+
+    rides = _change(plan, "bodies", refs["rides"])
+    assert rides is not None
+    assert rides.body == _K_RIDES
+    assert plan.steps["bodies"].counts["bodies_summary_dropped"] == 1
+
+
+def test_what_only_the_summary_says_moves_after_the_k_text(tmp_path: Path) -> None:
+    c, k, refs = _bodies_world(tmp_path)
+    plan = lift.plan(c.layout.vault_root, c.ontology.schemas, k, None)
+
+    Umbrella Steel = _change(plan, "bodies", refs["Umbrella Steel"])
+    assert Umbrella Steel is not None
+    assert Umbrella Steel.body is not None
+    assert Umbrella Steel.body.startswith(_K_Umbrella Steel.rstrip())
+    tail = Umbrella Steel.body[len(_K_Umbrella Steel.rstrip()) :]
+    assert tail.startswith("\n\n## From the July summary\n\n")
+    assert "Client in life sciences; GenAI-controls presale." in tail
+    assert "### Statements\n\n- Engagement has been handed off" in tail
+    assert Umbrella Steel.body.count("Stub, expand as context accrues.") == 1
+    assert plan.steps["bodies"].counts["bodies_summary_kept_in_part"] == 1
+
+
+def test_a_body_that_is_only_the_k_text_is_left_alone(tmp_path: Path) -> None:
+    c, k, refs = _bodies_world(tmp_path)
+    plan = lift.plan(c.layout.vault_root, c.ontology.schemas, k, None)
+
+    assert _change(plan, "bodies", refs["plain"]) is None
+
+
+def test_a_leftover_yaml_header_before_the_k_text_is_no_summary(tmp_path: Path) -> None:
+    c, k, _ = _bodies_world(tmp_path)
+    c2 = c
+    _put(k, "Companies/079-board/README.md", "---\ntitle: Board\n---\n# Board\n\nCandidates for the shelf seller.\n")
+    header = "kind: CANDIDATES\nagent: v-originator\nrun: 2026-08-31\n\n"
+    ref = _create(
+        c2, "company", "79", "Board", {"k_source": "Companies/079-board"}, body=header + "# Board\n\nCandidates for the shelf seller.\n"
+    )
+    plan = lift.plan(c.layout.vault_root, c.ontology.schemas, k, None)
+
+    assert _change(plan, "bodies", ref) is None
+    assert plan.steps["bodies"].counts["bodies_skipped_yaml_header"] == 1
+
+
+def test_a_summary_part_linking_what_the_k_text_does_not_is_kept(tmp_path: Path) -> None:
+    c, k, _ = _bodies_world(tmp_path)
+    linked = _create(c, "company", "80", "Union")
+    statements = f"## Statements\n\n- [[{linked}|Union]] controls rides in town\n\n"
+    ref = _create(c, "company", "81", "Rides two", {"k_source": "Companies/077-rides"}, body=statements + _K_RIDES)
+    plan = lift.plan(c.layout.vault_root, c.ontology.schemas, k, None)
+
+    change = _change(plan, "bodies", ref)
+    assert change is not None
+    assert change.body is not None
+    assert f"### Statements\n\n- [[{linked}|Union]] controls rides in town" in change.body

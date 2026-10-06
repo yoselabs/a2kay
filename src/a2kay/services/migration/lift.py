@@ -12,6 +12,8 @@ K git log; it writes nothing. Six steps, in the order they are applied:
 - ``titles`` — K names and headings in place of slug and file-stem titles.
 - ``duplicates`` — groups with a proposed survivor; report only, a person picks.
 - ``links`` — prose links to K ``.md`` paths rewritten as anchored links.
+- ``bodies`` — a July summary followed by the full K text (the 2026-10-03 fill appended it):
+  the K text stays, and what only the summary says moves after it.
 
 A :class:`Change` names an entity by ``type/id`` and carries only what that step sets, so
 an applied step never touches another step's fields.
@@ -43,7 +45,7 @@ if TYPE_CHECKING:
     from a2kay.core.schema import EntityType
     from a2kay.services.migration.k_history import KHistory
 
-STEPS = ("aliases", "dates", "attendees", "titles", "duplicates", "links")
+STEPS = ("aliases", "dates", "attendees", "titles", "duplicates", "links", "bodies")
 
 #: How many changes a step's report shows.
 SAMPLE = 10
@@ -59,6 +61,8 @@ _TYPED_ID = re.compile(r"^[A-Z]{1,3}\d+[a-z]?$")
 _NUMBERED = re.compile(r"^[RPrp]?\d+[a-z]?\s*[:\u2014\u2013-]\s*")
 _H1 = re.compile(r"^#\s+(.+?)\s*#*\s*$", re.MULTILINE)
 _H1_OR_H2 = re.compile(r"^#{1,2}\s+(.+?)\s*#*\s*$", re.MULTILINE)
+#: Any heading line, its level kept: a summary's section moved under ``FROM_SUMMARY`` goes one deeper.
+_ANY_HEADING = re.compile(r"^#{1,6}\s+.+$", re.MULTILINE)
 _DATE_LINE = re.compile(r"^\W*Date\W*\s*(\d{4}-\d{2}-\d{2})", re.MULTILINE | re.IGNORECASE)
 _TRAILING_DATE = re.compile(r"(\d{4}-\d{2}-\d{2})$")
 #: A call title the migration made from the file stem (``03 15_10 00 00Z``).
@@ -658,6 +662,95 @@ def _links(world: _World) -> Step:
     return step
 
 
+# --- (g) bodies -----------------------------------------------------------------------
+
+_HEADER_KEY = re.compile(r"^[A-Za-z_][\w-]*:(\s|$)")
+_HEADER_LINE = re.compile(r"^([A-Za-z_][\w-]*:(\s|$)|\s+\S|-\s)")
+#: A summary section is covered when this share of its words occur in the K text.
+COVERED = 0.75
+#: The heading the summary's own parts move under, after the K text.
+FROM_SUMMARY = "## From the July summary"
+_WORD = re.compile(r"[^\W\d_]{3,}|\d{3,}")
+_COMMON = frozenset(["the", "and", "for", "with", "are", "was", "not", "but", "this", "that", "from", "into", "its", "has", "have"])
+
+
+def _k_body(world: _World, h: _Held) -> str | None:
+    """The K file's body (its frontmatter cut), for an entity whose ``k_source`` names one."""
+    if not h.k_source:
+        return None
+    path = world.source / h.k_source
+    if path.is_dir():
+        path = next((path / n for n in ("readme.md", "README.md") if (path / n).is_file()), path)
+    if not path.is_file():
+        return None
+    text = path.read_text(encoding="utf-8", errors="replace")
+    if text.startswith("---"):
+        end = text.find("\n---", 3)
+        text = text[end + 4 :] if end > 0 else text
+    return text.strip()
+
+
+def _yaml_header(text: str) -> bool:
+    """Whether ``text`` is shaped like a frontmatter block (``---`` fences allowed): every line a ``key: value``, an
+    indented continuation or a list item. By shape, not by parsing: a value such as
+    ``fill the A: slots`` is no YAML, and the block is still a header."""
+    lines = [ln for ln in text.splitlines() if ln.strip() and ln.strip() != "---"]
+    return bool(lines) and _HEADER_KEY.match(lines[0]) is not None and all(_HEADER_LINE.match(ln) for ln in lines)
+
+
+def _words(text: str) -> list[str]:
+    return [w for w in _WORD.findall(text.casefold()) if w not in _COMMON]
+
+
+def _pieces(text: str) -> list[tuple[str, str]]:
+    """``(heading line, text)`` per section; the text before the first heading has none."""
+    out: list[tuple[str, str]] = []
+    last, head = 0, ""
+    for m in _ANY_HEADING.finditer(text):
+        out.append((head, text[last : m.start()]))
+        head, last = m.group(0), m.end()
+    out.append((head, text[last:]))
+    return [(hd, body.strip()) for hd, body in out if body.strip() or hd]
+
+
+def _bodies(world: _World) -> Step:
+    """A body that is a summary and then the K text it summarised, as the K text and the
+    summary's parts the K text does not cover. A part is covered when most of its words
+    occur in the K text; a part that adds anything moves, whole, after it."""
+    step = Step("bodies")
+    for h in world.held:
+        k = _k_body(world, h)
+        first = k.split("\n", 1)[0].strip() if k else ""
+        if not k or not _H1.fullmatch(first):
+            continue
+        body = h.entity.body
+        at = body.find("\n" + first + "\n")
+        if at <= 0 or not body[:at].strip():
+            continue
+        summary, kept_k = body[:at], body[at + 1 :].rstrip()
+        if _yaml_header(summary):
+            # K's own frontmatter left in the body by an earlier pass, not a summary.
+            step.counts["bodies_skipped_yaml_header"] += 1
+            continue
+        vocabulary = set(_words(kept_k))
+        linked = {link.anchor for link in Markdown(kept_k).wikilinks}
+        moved: list[str] = []
+        for heading, text in _pieces(summary):
+            words = _words(text)
+            covered = sum(1 for w in words if w in vocabulary) / len(words) if words else 1.0
+            # A link is structure the words do not show: a part linking what the K text does not is kept.
+            if covered >= COVERED and {link.anchor for link in Markdown(text).wikilinks} <= linked:
+                continue
+            moved.append(f"#{heading}\n\n{text}" if heading else text)
+        new = kept_k + (f"\n\n{FROM_SUMMARY}\n\n" + "\n\n".join(moved) if moved else "") + "\n"
+        step.changes.append(Change(h.ref, body=new))
+        step.counts["bodies_summary_kept_in_part" if moved else "bodies_summary_dropped"] += 1
+        step.counts["bodies_parts_moved"] += len(moved)
+        if moved:
+            step.note("summary_parts_moved", f"{h.ref}: {len(moved)}")
+    return step
+
+
 # --- the plan -------------------------------------------------------------------------
 
 
@@ -676,6 +769,7 @@ def plan(vault: Path, schemas: Mapping[str, EntityType], source: Path, history: 
         "titles": _titles(world, {c.ref: c for c in attendees.changes}),
         "duplicates": _duplicates(world),
         "links": _links(world),
+        "bodies": _bodies(world),
     }
     if history is None:
         steps["dates"].note("notes", "the K source is no git repository: created comes from frontmatter only")
