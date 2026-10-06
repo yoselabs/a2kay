@@ -98,7 +98,7 @@ requires-dist = [
     { name = "a2effect", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fa2effect&tag=a2effect-v0.2.0" },
     { name = "any-markdown", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-markdown&tag=any-markdown-v0.1.0" },
     { name = "anyascii", specifier = ">=0.3.2,<1" },
-    { name = "anyembed", extras = ["llamacpp"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyembed&tag=anyembed-v0.2.0" },
+    { name = "anyembed", extras = ["llamacpp"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyembed&tag=anyembed-v0.3.0" },
     { name = "anyllm", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyllm&tag=anyllm-v0.6.0" },
     { name = "async-scope", extras = ["asgi"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasync-scope&tag=async-scope-v0.2.0" },
     { name = "atomic-io", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fatomic-io&tag=atomic-io-v0.1.0" },
@@ -192,8 +192,8 @@ wheels = [
 
 [[package]]
 name = "anyembed"
-version = "0.2.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyembed&tag=anyembed-v0.2.0#ed3d44cb2ace229f3fd23ce7debc86c4b8743d04" }
+version = "0.3.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyembed&tag=anyembed-v0.3.0#7efd91e144c7369e8e39fda7187061f58c57e1a5" }
 dependencies = [
     { name = "numpy" },
     { name = "torch" },

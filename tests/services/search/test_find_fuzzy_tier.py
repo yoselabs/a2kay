@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from a2kay.services.retrieval import NEIGHBOUR_ROWS, PASSAGE_CHARS
-from a2kay.services.search import rerank
+from a2kay.services.search import embed, rerank
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -223,3 +223,7 @@ def test_a_failed_warm_up_hands_the_load_back_to_find(monkeypatch: pytest.Monkey
     with pytest.raises(SearchAssetMissingError):
         rerank.warm()
     assert not rerank.warming()
+
+
+def test_the_reranker_reads_every_passage_the_embedder_reads_whole() -> None:
+    assert rerank.MODELS[rerank.DEFAULT].max_tokens >= embed.LONG_MAX_TOKENS

@@ -49,6 +49,20 @@ def test_bge_m3_truncates_a_long_text() -> None:
 
 
 @pytest.mark.model
+def test_a_text_over_the_short_limit_is_counted_and_embedded_whole() -> None:
+    """Counted from the vocabulary alone, a long text is routed to the long embedder, which
+    reads what the short one would cut: its vector differs from the truncated one."""
+    _need_model()
+    head = " ".join(["alpha beta gamma delta"] * 200)
+    long_text = head + " " + " ".join(["сметана творог"] * 200)
+    assert embed.over_limit([long_text, "a short note"]) == [True, False]
+    (whole,) = embed.embed_long_documents([long_text])
+    (cut,) = embed.embed_documents([long_text])
+    assert len(whole) == embed.EMBED_DIM
+    assert _cos(whole, cut) < 0.99
+
+
+@pytest.mark.model
 def test_a_process_that_embedded_exits_cleanly() -> None:
     _need_model()
     script = (

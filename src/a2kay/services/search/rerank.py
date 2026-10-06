@@ -41,7 +41,9 @@ class RerankModel:
     name: str
     #: Prompt around the pair, for a model trained as a judged chat turn; plain pair otherwise.
     template: str | None = None
-    max_tokens: int = 512
+    #: Question and passage together. At least the long embedder's limit, so the reranker
+    #: reads every passage whole, as the embedder does.
+    max_tokens: int = 2048
 
 
 #: Qwen3-Reranker as a sequence classifier (the yes/no head folded into one logit).

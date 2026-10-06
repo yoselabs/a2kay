@@ -69,7 +69,7 @@ if TYPE_CHECKING:
 
 #: Bump when the chunk table's shape or what goes into a chunk changes: the next open
 #: then sees a stale marker and rebuilds.
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 #: What a built index was built with. The `(MODEL_NAME, EMBED_DIM)` pair is the
 #: boundary `embed.py` names, and the tokenizer decides what a keyword matches; an index
@@ -378,9 +378,20 @@ class SearchStore:
         """Each pending chunk's vector: from the cache where it holds one, else embedded (and
         cached). Loads the model only for a miss; safe in a worker thread."""
         texts = [p.text for p in todo]
-        if self.cache is None:
-            return embed.embed_documents(texts)
-        return self.cache.embed(embed.MODEL_NAME, texts, embed.embed_documents)
+        # A chunk over the short embedder's limit goes to the long one, whole, under the long
+        # model's cache name: the short limit would cut it, and silently.
+        long = embed.over_limit(texts)
+        out: list[list[float]] = [[] for _ in texts]
+        routes = ((embed.MODEL_NAME, embed.embed_documents, False), (embed.LONG_MODEL_NAME, embed.embed_long_documents, True))
+        for model, compute, wanted in routes:
+            picked = [i for i, is_long in enumerate(long) if is_long is wanted]
+            if not picked:
+                continue
+            batch = [texts[i] for i in picked]
+            vectors = compute(batch) if self.cache is None else self.cache.embed(model, batch, compute)
+            for i, vector in zip(picked, vectors, strict=True):
+                out[i] = vector
+        return out
 
     def settle_cache(self) -> int:
         """After the first full pass over a build, drop the cached vectors that pass did not
