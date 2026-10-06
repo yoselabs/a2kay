@@ -42,6 +42,8 @@ _FENCE = re.compile(r"^[ \t]{0,3}(```|~~~)")
 _LINES_ID = re.compile(r"^lines:(\d+)-(\d+)$")
 _BREAK = re.compile(r"^ {0,3}([-*_])( *\1){2,} *$")
 _COMMENT = re.compile(r"^\s*<!--.*-->\s*$")
+#: A stray YAML block (``---`` / ``key: value`` lines / ``---``) left at the top of a body.
+_YAML_BLOCK = re.compile(r"\A---[ \t]*\n(?:(?:[\w-]+:.*|[ \t-].*)\n)+---[ \t]*\n?\Z")
 #: An outline row's JSON without its values: ``{"id":"","heading":"","level":,"chars":},``.
 _ROW_FRAME = 41
 
@@ -123,9 +125,9 @@ def lead(body: str, *, budget: int = LEAD_BYTES) -> str:
 def _lead_span(body: str, budget: int) -> tuple[int, int]:
     """Where :func:`lead` sits in ``body``, as offsets."""
     blocks = _blocks(body)
-    while blocks and not _meaningful(body[blocks[0][0] : blocks[0][1]]):
+    while blocks and (not _meaningful(text := body[blocks[0][0] : blocks[0][1]]) or _YAML_BLOCK.match(text)):
         blocks.pop(0)
-    if not blocks:
+    if not blocks or budget <= 0:
         return 0, 0
     start, end, prose = blocks[0][0], blocks[0][0], False
     for b_start, b_end in blocks:
@@ -231,7 +233,7 @@ def budgeted(body: str, *, budget: int = READ_BYTES, room: int | None = None, pa
     if wire_len(body) <= budget:
         return View(body=body, outline=None, truncated=False)
     room = budget if room is None else room
-    lead_start, lead_end = _lead_span(body, LEAD_BYTES)
+    lead_start, lead_end = _lead_span(body, min(LEAD_BYTES, room))  # fields are never cut: the lead gives way
     shown = body[lead_start:lead_end]
     rows = outline(body)
     if rows and not body[: rows[0].start].strip():

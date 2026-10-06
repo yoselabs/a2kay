@@ -7,8 +7,8 @@ receives, fields, ancestors, links and meta included. When the whole entity fits
 come back whole. Otherwise the body SHALL be its lead with `outline`, one
 `{id, heading, level, chars}` per section, and `meta.truncated: true`.
 
-The lead SHALL NOT be empty for a body with any text: blank lines, thematic breaks and HTML
-comments at its top SHALL be skipped; it SHALL be the text before the first section when that
+The lead SHALL NOT be empty for a body with any text: blank lines, thematic breaks, HTML
+comments and a stray YAML block at its top SHALL be skipped; it SHALL be the text before the first section when that
 holds prose, else the first paragraph(s) with the headings above them, at most 1,500 bytes, cut
 at a paragraph boundary, else a line, else a word.
 

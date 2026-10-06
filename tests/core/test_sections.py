@@ -199,3 +199,20 @@ def test_one_level_over_its_room_becomes_line_parts_of_the_whole_body() -> None:
     assert view.outline is not None
     assert all(r.level == 0 for r in view.outline)
     assert "".join(sections.section(body, r.id) or "" for r in view.outline) == body
+
+
+def test_the_lead_skips_a_stray_yaml_block_at_the_top() -> None:
+    body = "---\nkind: synthesis\nsource: k\n---\n\n# Title\n\nThe point.\n"
+    assert sections.lead(body) == "# Title\n\nThe point.\n"
+
+
+def test_a_leading_rule_over_prose_is_not_taken_for_yaml() -> None:
+    body = "---\n\nPlain opening words.\n\n---\n\nmore\n"
+    assert sections.lead(body).startswith("Plain opening words.")
+
+
+def test_the_lead_shrinks_to_the_room_left() -> None:
+    body = "\n\n".join("word " * 40 for _ in range(200)) + "\n"
+    view = sections.budgeted(body, budget=100, room=500, part=5000)
+    assert sections.wire_len(view.body) <= 500
+    assert view.body

@@ -364,3 +364,13 @@ def test_the_bytes_the_client_receives_are_what_the_budget_counts(tmp_path: Path
     section = json.loads(asyncio.run(call({"ref": "project/1", "section": first})))
     assert section["section"] == first
     assert "fields" not in section
+
+
+def test_a_big_envelope_leaves_the_lead_less_room_not_the_budget(tmp_path: Path) -> None:
+    """Fields are never cut, so a large `extra` (an import blob) shrinks the lead instead."""
+    router = _router(tmp_path)
+    run(router.create(type_="project", id_="1", title="P", fields={"extra": {"blob": "x" * 10_000}}, body=_document()))
+    out = run(router.read(ref="project/1"))
+    assert out.fields["extra"]["blob"] == "x" * 10_000
+    assert out.meta.truncated is True
+    assert _bytes(out) <= READ_BYTES

@@ -44,7 +44,9 @@ Fields are never cut; an envelope alone over the budget still yields lead + outl
 
 ### D4. Lead rule, `LEAD_BYTES = 1_500`
 
-Skip blank lines, thematic breaks (`---`, `***`) and HTML comments at the top. Then take
+Skip blank lines, thematic breaks (`---`, `***`), HTML comments and a stray YAML block
+(`---` / `key: value` lines / `---`) at the top. The lead never takes more than the room the
+envelope left: a large `fields` (an import blob in `extra`) shrinks the lead, not the budget. Then take
 paragraphs (blank-line blocks) in order:
 - stop at a heading once a prose paragraph is in hand — the author's own lead stays the lead;
 - stop before a paragraph that would pass `LEAD_BYTES`;
