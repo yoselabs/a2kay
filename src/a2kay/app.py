@@ -25,7 +25,7 @@ from a2kay.core.events import ChangeEventBus
 from a2kay.core.layout import VaultLayout
 from a2kay.core.leases import LeaseRegistry
 from a2kay.core.owner_lock import OwnerLock
-from a2kay.core.typed_errors import NotAVaultError
+from a2kay.core.typed_errors import DerivedStoreDamagedError, NotAVaultError
 from a2kay.core.write_guard import WriteGuard
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers.admin import AdminRouter
@@ -45,6 +45,7 @@ from a2kay.services.history import GitHistory
 from a2kay.services.history_sync import MergeLock
 from a2kay.services.indexes import IndexSet
 from a2kay.services.ontology_store import OntologyStore
+from a2kay.services.reconciler import reconcile
 from a2kay.services.retrieval import Retrieval
 from a2kay.services.search.index import SearchStore
 from a2kay.services.validation import ValidationService
@@ -171,7 +172,9 @@ def _open_reader_stores(layout: VaultLayout, stores: contextlib.ExitStack) -> tu
     return graph, audit, search
 
 
-def _first_light(layout: VaultLayout, ontology: OntologyStore, graph: GraphStore, stores: contextlib.ExitStack) -> GraphStore:
+def _first_light(
+    layout: VaultLayout, ontology: OntologyStore, graph: GraphStore, search: SearchStore, stores: contextlib.ExitStack
+) -> GraphStore:
     """Bring the owner's graph up to the vault; returns the graph to use from here on.
 
     First-light index so reads have backlinks and child-creates can resolve parents. The
@@ -186,13 +189,23 @@ def _first_light(layout: VaultLayout, ontology: OntologyStore, graph: GraphStore
     past the MCP 30s handshake so the server could not reconnect. First-ever boot (empty
     graph) still fully indexes, since every node is absent → "changed". A forced full
     rebuild remains available via `admin.reindex` for corruption recovery.
+
+    The catch-up is a reconcile through every derived model, not a graph-only pass: a
+    file edited or deleted while no server ran must reach search too. A graph-only pass
+    refreshed the node's hash, so every later reconcile saw nothing to do and the file's
+    search chunks stayed stale until a full rebuild. A search never built is left to its
+    first build, which reads the whole vault anyway.
     """
     try:
-        index_vault(layout.vault_root, ontology.schemas, graph, changed_only=True)
-    except sqlite3.DatabaseError as exc:
+        indexes = IndexSet.of(layout.vault_root, ontology, graph, search if search.is_built() else None)
+        reconcile(layout.vault_root, ontology.schemas, graph, indexes)
+    except (sqlite3.DatabaseError, DerivedStoreDamagedError) as exc:
         # The graph file is damaged (corrupt, not a database; never busy). It is derived:
-        # set it aside and index the whole vault into a fresh one.
-        if not is_corruption(exc):
+        # set it aside and index the whole vault into a fresh one. Damage met inside the
+        # refresh arrives as the index's typed error, naming the store; damaged search
+        # stays marked and is set aside by the next start.
+        damaged = exc.details.get("store") == "graph" if isinstance(exc, DerivedStoreDamagedError) else is_corruption(exc)
+        if not damaged:
             raise
         with contextlib.suppress(sqlite3.Error):
             graph.close()
@@ -250,7 +263,7 @@ def build_components(
             owner = OwnerLock.acquire(layout.owner_lock, vault=layout.vault_root)
             stores.callback(owner.release)
             graph, audit, search = _open_owned_stores(layout, stores)
-            graph = _first_light(layout, ontology_store, graph, stores)
+            graph = _first_light(layout, ontology_store, graph, search, stores)
         # A chunk's sensitivity is its entity's effective level, which the graph derives
         # (entity-sensitivity D4).
         search.levels = graph.levels

@@ -98,20 +98,32 @@ def test_a_graph_file_that_is_not_a_database_is_set_aside_on_start(tmp_path: Pat
 def test_corruption_found_while_indexing_on_start_rebuilds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _vault_root, graph_db = _vault(tmp_path)
     damage = _corruption(tmp_path)
-    real = app.index_vault
-    calls = {"n": 0}
 
-    def damaged(*args: Any, **kwargs: Any) -> Any:
-        calls["n"] += 1
-        if calls["n"] == 1:
-            raise damage
-        return real(*args, **kwargs)
+    def damaged(*_a: Any, **_k: Any) -> None:
+        raise damage
 
-    monkeypatch.setattr(app, "index_vault", damaged)
+    monkeypatch.setattr(app, "reconcile", damaged)
 
     assert _rebuilt(tmp_path) == "Hello"
-    assert calls["n"] == 2
     assert list(graph_db.parent.glob("graph.sqlite.corrupt-*"))
+
+
+def test_graph_damage_met_inside_the_boot_refresh_rebuilds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The boot catch-up refreshes through the indexes, which report damage as their typed
+    error; the graph is still set aside and indexed again in the same start."""
+    vault_root, graph_db = _vault(tmp_path)
+    note = vault_root / "Notes" / "hello.md"
+    note.write_text(note.read_text(encoding="utf-8") + "\nedited while no server ran\n", encoding="utf-8")
+    damage = _corruption(tmp_path)
+
+    def damaged(*_a: Any, **_k: Any) -> None:
+        raise damage
+
+    monkeypatch.setattr("a2kay.services.indexes.index_vault", damaged)
+
+    assert _rebuilt(tmp_path) == "Hello"
+    assert list(graph_db.parent.glob("graph.sqlite.corrupt-*"))
+    assert not derived_store.needs_rebuild(graph_db)
 
 
 def test_a_busy_graph_on_start_is_not_damage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -121,7 +133,7 @@ def test_a_busy_graph_on_start_is_not_damage(tmp_path: Path, monkeypatch: pytest
         msg = "database is locked"
         raise sqlite3.OperationalError(msg)
 
-    monkeypatch.setattr(app, "index_vault", busy)
+    monkeypatch.setattr(app, "reconcile", busy)
     with pytest.raises(sqlite3.OperationalError, match="locked"):
         app.build_components("d", vault_root=tmp_path / "vault", config_root=tmp_path / "cfg")
 
