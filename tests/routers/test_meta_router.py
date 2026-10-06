@@ -120,7 +120,7 @@ def test_stats_reflect_the_live_graph(tmp_path: Path) -> None:
     out = run(meta.intro(sections=["stats"]))
     assert out.stats is not None
     assert out.stats.nodes_total == len(graph.all_nodes(visibility=FULL)) == 1
-    assert out.stats.broken_refs == len(graph.broken_refs())
+    assert out.stats.broken_refs == len(graph.broken_refs_seen(visibility=FULL))
     assert "per_type" not in out.stats.model_dump()
 
 

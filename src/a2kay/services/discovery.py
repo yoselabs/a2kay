@@ -446,19 +446,25 @@ def asks_section(graph: GraphReads, *, max_entities: int = 5, detail: bool = Fal
 def stats_section(layout: VaultLayout, graph: GraphReads, *, visibility: Visibility) -> StatsSection:
     """The graph's size, its broken links, and how much markdown is no entity.
 
-    No per-kind counts: the menu's ``count`` is the one enumeration. The entities
-    ``visibility`` withholds are left out of the size and counted by level in ``sensitive``:
-    the caller learns that there is more, never what (entity-sensitivity).
+    No per-kind counts: the menu's ``count`` is the one enumeration. One pass over the
+    entities (an inline item counts with its owner, not on its own): those ``visibility``
+    admits are ``nodes_total``, the rest are counted by level in ``sensitive``, so the two
+    add up to the vault's entities. The caller learns that there is more, never what
+    (entity-sensitivity). ``broken_refs`` counts only links written by entities it admits.
     """
-    every = graph.all_nodes(visibility=FULL)
+    shown = 0
     withheld: dict[str, int] = {}
-    for n in every:
+    for n in graph.all_nodes(visibility=FULL):
+        if n.derived_from is not None:
+            continue  # an inline item is part of its entity, counted with it
         level = level_of(n.sensitivity_eff)
-        if n.derived_from is None and level is not None and not visibility.admits(level):
+        if level is None or visibility.admits(level):
+            shown += 1
+        else:
             withheld[level] = withheld.get(level, 0) + 1
     return StatsSection(
-        nodes_total=sum(1 for n in every if visibility.admits(n.sensitivity_eff)),
-        broken_refs=len(graph.broken_refs()),
+        nodes_total=shown,
+        broken_refs=len(graph.broken_refs_seen(visibility=visibility)),
         unindexed_files=unindexed_files(layout, graph),
         sensitive=withheld or None,
     )

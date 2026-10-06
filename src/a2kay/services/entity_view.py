@@ -178,7 +178,8 @@ def link_rows(graph: GraphReads, uri: str, body: str = "", *, visibility: Visibi
     and neither is an edge to or from an inline item. Rows are distinct on
     ``(ref, edge, dir)`` — a waiting one on its text — and ordered: link fields before
     ``mention``, ``out`` before ``in``, then by edge, then by ref. ``link_counts`` is set
-    whenever a link was left out: a child, or a row past the cap.
+    whenever a link was left out: a child, or a row past the cap. A child ``visibility``
+    withholds is in neither.
     """
     sources = _mention_sources(body)
     rows: dict[tuple[str, str, str], LinkRow] = {}
@@ -188,7 +189,9 @@ def link_rows(graph: GraphReads, uri: str, body: str = "", *, visibility: Visibi
         if end.other_derived or end.origin == "derived":
             continue
         if end.edge_type == CONTAINED_IN:
-            if end.dir == "in":
+            # A child the caller cannot see is not counted (entity-sensitivity D7): the count
+            # is the one `find(parent=…)` and the row's `children` give.
+            if end.dir == "in" and visibility.admits(end.other_level):
                 children += 1
                 _count(counted, end)
             continue

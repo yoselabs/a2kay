@@ -1231,6 +1231,14 @@ class GraphStore:
         reference, not a broken link, so it is left out."""
         return self._edges("target_uri IS NULL AND origin = 'wikilink'")
 
+    def broken_refs_seen(self, *, visibility: Visibility) -> list[Edge]:
+        """:meth:`broken_refs` written by entities ``visibility`` admits — what an agent may
+        list and count (entity-sensitivity D7). The listing and the ``intro`` count share it."""
+        return self._edges(
+            "target_uri IS NULL AND origin = 'wikilink' AND source_uri IN (SELECT uri FROM node WHERE sensitivity_eff <= ?)",
+            [visibility.ceiling],
+        )
+
     # --- RefResolver protocol (consumed by ValidationService) -------------
 
     def resolve(
@@ -1537,6 +1545,7 @@ class GraphReads(Protocol):
         self, edge_type: str, *, source_type: str | None = None, limit: int, after: tuple[str, str] | None = None
     ) -> list[Edge]: ...
     def broken_refs(self) -> list[Edge]: ...
+    def broken_refs_seen(self, *, visibility: Visibility) -> list[Edge]: ...
     def resolve(
         self, link_text: str, source_type: str, *, kinds: Collection[str] | None = None
     ) -> tuple[str | None, list[tuple[str, float]]]: ...

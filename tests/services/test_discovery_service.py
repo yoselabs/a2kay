@@ -148,7 +148,7 @@ def test_stats_carry_node_total_broken_refs_and_no_per_kind_list(tmp_path: Path)
     run(entity.create(type_="project", id_="1", title="P"))
     section = discovery.stats_section(layout, graph, visibility=FULL)
     assert section.nodes_total == len(graph.all_nodes(visibility=FULL)) == 1
-    assert section.broken_refs == len(graph.broken_refs())
+    assert section.broken_refs == len(graph.broken_refs_seen(visibility=FULL))
     assert set(section.model_dump()) == {"nodes_total", "broken_refs", "unindexed_files"}
 
 

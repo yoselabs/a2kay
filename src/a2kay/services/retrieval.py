@@ -513,8 +513,7 @@ class Retrieval:
                 "reason": "not_found",
                 "suggested_targets": self.suggest(edge.text, choices),
             }
-            for edge in self._graph.broken_refs()
-            if edge.source_uri in choices
+            for edge in self._graph.broken_refs_seen(visibility=visibility)
         ]
 
     @staticmethod
