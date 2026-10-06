@@ -360,10 +360,11 @@ The search index SHALL rank vector similarity by a direct cosine scan over the s
 
 The local embedding mechanism SHALL be the shape of the `anyembed` package (an `Embedder` interface,
 a `LocalEmbedder` transformers backend and a `LlamaCppEmbedder` GGUF backend on `llama.cpp`), which
-SHALL NOT depend on a2kay, a2kit, or a2effect. a2kay SHALL embed with `bge-m3` as the GGUF Q8_0 file
-(`ggml-org/bge-m3-Q8_0-GGUF`) on `llama.cpp`, GPU-offloaded where the build has one (Metal), with CLS
-pooling and L2 normalization for documents and queries alike and no query instruction; its model id
-names the quantization (`ggml-org/bge-m3-q8_0`). a2kay SHALL depend on `anyembed[llamacpp]` at a
+SHALL NOT depend on a2kay, a2kit, or a2effect. a2kay SHALL embed with `embeddinggemma-300m` as the GGUF Q8_0
+file (`ggml-org/embeddinggemma-300M-GGUF`) on `llama.cpp`, GPU-offloaded where the build has one
+(Metal), with mean pooling and L2 normalization for documents and queries alike, and the model card's
+prompts: `task: search result | query: ` before a query, `title: none | text: ` before a document; its
+model id names the quantization (`ggml-org/embeddinggemma-300m-q8_0`). a2kay SHALL depend on `anyembed[llamacpp]` at a
 tagged release and SHALL hold no copy of it. a2kay SHALL consume it through a seam that owns the model *choice* (`MODEL_NAME`/`EMBED_DIM`)
 and translates `AnyEmbedError` into a2kay's `SearchAssetMissingError` (fail loud on a missing baked
 model, never a request-path download). A loaded model SHALL be freed before interpreter teardown, so
@@ -384,7 +385,8 @@ a process that embedded exits cleanly.
 #### Scenario: documents and queries share one encoding
 
 - **WHEN** the same text is embedded as a document and as a query
-- **THEN** the two vectors are the same unit vector
+- **THEN** both are unit vectors of the same pooling
+- **AND** the query vector is nearer that document than a document on another subject
 
 ### Requirement: the embedder surfaces its (model_id, dim) state
 
@@ -604,9 +606,9 @@ unreadable cache file is derived data and SHALL be set aside like the index.
 
 Before embedding, the system SHALL count each text's tokens with the embedding model's own
 vocabulary. A text within the short embedder's limit (512 tokens) SHALL be embedded by it; a longer
-text SHALL be embedded whole by a long embedder of the same model with a 2,048-token limit, and its
-vector SHALL be cached under the long embedder's model id (`ggml-org/bge-m3-q8_0@2048`), never under
-the short one's. A text over the long limit SHALL be cut there and logged. The reranker's limit for
+text SHALL be embedded whole by a long embedder of the same model with a 2,048-token limit (the
+model's whole context). Both instances SHALL cache under the one model id: a text both read whole
+gets the same vector from either. A text over the long limit SHALL be cut there and logged. The reranker's limit for
 a question and passage together SHALL be at least the long embedder's.
 
 #### Scenario: a long chunk is embedded whole
@@ -614,7 +616,7 @@ a question and passage together SHALL be at least the long embedder's.
 - **GIVEN** a chunk whose embedded text is over 512 tokens
 - **WHEN** the index embeds it
 - **THEN** the long embedder computes its vector
-- **AND** the cache holds it under `ggml-org/bge-m3-q8_0@2048` and not under `ggml-org/bge-m3-q8_0`
+- **AND** the cache holds it under the model id
 
 #### Scenario: counting needs no weights
 
