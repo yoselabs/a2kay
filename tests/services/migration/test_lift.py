@@ -103,7 +103,9 @@ def _build(tmp_path: Path) -> World:
             body="# R42: Agent harnesses\n\nSee [zephyr notes](../043-zephyr/readme.md) and [gone](../999-gone/readme.md).\n",
         ),
         "zephyr": _create(c, "research", "2", "Zephyr", {"k_source": "Researches/043-zephyr", "k_frontmatter": {"id": "R043"}}),
-        "renamed": _create(c, "research", "3", "new name", {"k_source": "Researches/044-new-name"}),
+        "renamed": _create(
+            c, "research", "3", "new name", {"k_source": "Researches/044-new-name", "k_frontmatter": {"created": "2026-06-01"}}
+        ),
         "rollout": _create(c, "project", "3", "acme rollout", {"k_source": "Projects/052-acme-rollout", "k_frontmatter": {"id": 52}}),
         "pilot": _create(c, "project", "4", "Pilot, hand titled", {"k_source": "Projects/052-acme-pilot", "k_frontmatter": {"id": 52}}),
         "robin": _create(c, "person", None, "Robin Vale"),
@@ -213,15 +215,17 @@ def test_a_reused_code_is_a_collision_written_to_neither(world: World) -> None:
 # --- (b) dates ----------------------------------------------------------------
 
 
-def test_created_comes_from_the_k_add_commit_and_wins_over_frontmatter(world: World) -> None:
+def test_created_is_the_earlier_of_the_k_add_commit_and_frontmatter(world: World) -> None:
+    """A file is committed no earlier than it is written, so the add commit is an upper
+    bound: K's root commit and later bulk imports are floors, an earlier hand date wins."""
     refs = world[2]
     plan = _plan(world)
 
     harness = _change(plan, "dates", refs["harness"])
     assert harness is not None
-    assert harness.created == datetime(2026, 3, 1, 9, tzinfo=UTC)
-    assert plan.steps["dates"].counts["created_git_vs_frontmatter_over_a_day"] == 1
-    assert plan.steps["dates"].counts["created_at_k_root_commit"] >= 1
+    assert harness.created == datetime(2026, 2, 20, tzinfo=UTC)
+    assert plan.steps["dates"].counts["created_git_vs_frontmatter_over_a_day"] == 2
+    assert plan.steps["dates"].counts["created_from_frontmatter"] >= 1
     renamed = _change(plan, "dates", refs["renamed"])
     assert renamed is not None
     assert renamed.created == datetime(2026, 3, 14, 9, tzinfo=UTC)
@@ -379,7 +383,7 @@ def test_apply_dates_restamps_created(fresh: World, tmp_path: Path) -> None:
 
     meta = _entity(c, refs["harness"]).meta
     assert meta is not None
-    assert meta.created == datetime(2026, 3, 1, 9, tzinfo=UTC)
+    assert meta.created == datetime(2026, 2, 20, tzinfo=UTC)
 
 
 def test_apply_attendees_refuses_while_the_vault_types_them_as_text(fresh: World, tmp_path: Path) -> None:

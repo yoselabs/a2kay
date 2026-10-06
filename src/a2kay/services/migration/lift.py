@@ -6,7 +6,8 @@ clock. This plans the repair, one in-memory pass over the vault's files, the K t
 K git log; it writes nothing. Six steps, in the order they are applied:
 
 - ``aliases`` — K codes (``R189``, ``P160``, ``R189#C9``), K's own aliases, K folder names.
-- ``dates`` — ``created`` from the K first-add commit; empty declared domain dates filled.
+- ``dates`` — ``created``, the earlier of the K first-add commit and K's own date; empty
+  declared domain dates filled.
 - ``attendees`` — a call's K participants, projects and companies as links.
 - ``titles`` — K names and headings in place of slug and file-stem titles.
 - ``duplicates`` — groups with a proposed survivor; report only, a person picks.
@@ -326,20 +327,25 @@ def _dates(world: _World) -> Step:
 
 
 def _created(h: _Held, world: _World, step: Step) -> datetime | None:
-    """The ``created`` to restore, when it moves the current one by more than a day."""
+    """The ``created`` to restore, when it moves the current one by more than a day.
+
+    The earlier of the K add commit and the frontmatter date: a file is committed no
+    earlier than it is written, so the commit is an upper bound, and K's root commit and
+    later bulk imports are floors, not births."""
     git = world.history.added(h.k_source) if world.history is not None and h.k_source else None
     written = _as_utc(h.kf.get("created"))
     if git is not None and written is not None and abs(git - written) > _DAY:
         step.counts["created_git_vs_frontmatter_over_a_day"] += 1
-    chosen = git or written
+    from_git = git is not None and (written is None or git <= written + _DAY)
+    chosen = git if from_git else written
     if chosen is None:
         return None
-    if git is not None and world.history is not None and git == world.history.root:
+    if from_git and world.history is not None and git == world.history.root:
         step.counts["created_at_k_root_commit"] += 1
     current = h.entity.meta.created if h.entity.meta is not None else None
     if current is not None and abs(current - chosen) <= _DAY:
         return None
-    step.counts["created_from_git" if git is not None else "created_from_frontmatter"] += 1
+    step.counts["created_from_git" if from_git else "created_from_frontmatter"] += 1
     return chosen
 
 
