@@ -12,7 +12,7 @@ the MCP tool `find`), and SHALL keep the `search(query, limit=8, kinds?, mode="h
 for the CLI (`a2kay search search`) and the job spoke only, never on MCP.
 
 With `text`, `find` SHALL return a page of **entities**, at most one row per entity, and a
-`total`. Each row SHALL carry `ref` (`type/id`), `type`, `id`, `title`, `match`, for a `text`
+`total`, and, when it carries `related` rows, `related`: their count. Each row SHALL carry `ref` (`type/id`), `type`, `id`, `title`, `match`, for a `text`
 match `hits`, and, for a `text` or `related` row, `passages` — at most two of the entity's best
 chunks, the second only when it opens another section, each `{section, text}`: `section` the
 id `read(ref, section)` opens on that chunk (a heading slug deduped as `read` dedupes it, or
@@ -39,15 +39,22 @@ this order, each labelled by `match`:
 - `text`: every word and every exact term occurs somewhere in the entity, across its chunks;
   `hits` counts the matching chunks; the tier SHALL be ordered by reciprocal-rank fusion of
   its keyword rank and its dense rank computed over that tier only;
-- `related`: entities only similar to the text, filling the page after the `name` and `text`
-  rows; never for a text made only of exact terms, never when `order` is given, and not after
+- `related`: entities only similar to the text, filling the room the `name` and `text` rows
+  leave on their last page, never a page of their own and never followed by a cursor; never for a text made only of exact terms, never when `order` is given, and not after
   the matches of a one-word text (a lookup: "Fabrikam" lists what says Fabrikam). Ranked by
   reciprocal-rank fusion of, per phrasing, a keyword (any word) leg and a dense leg (the first
   phrasing weighing twice each other), plus the graph leg ("A question that names an entity
   reaches its neighbourhood"); then reordered by the reranker ("The related tier is reranked").
 
 `total` SHALL count the `name` and `text` entities exactly, however many `limit` keeps, and
-SHALL NOT count `related`. No per-leg candidate cap SHALL bound the `text` tier. A text made
+SHALL NOT count `related`; `related` SHALL count the `related` rows of the page, which come from a
+capped pool and are no population. Every page's `total`, `related`, `facets`, rows and cursor
+SHALL be derived from one ranking of the exact tiers: a page's rows reach at most `total +
+related`, and the cursor SHALL be present exactly when rows remain. Whether a related tail follows
+SHALL be decided from the exact tiers alone on the first page, never from `limit` or the cursor's
+position, and carried in the cursor; the `name` and `text` rows a query pages through SHALL NOT
+depend on `limit`. No per-leg candidate cap SHALL bound the `name` or the `text` tier, and every
+filter SHALL apply before any cap. A text made
 only of exact terms SHALL NOT load the embedding model. The dense rank SHALL use only chunks
 that already carry an embedding; while no chunk carries one, the system SHALL NOT load the
 model for the query, the `text` tier SHALL keep its keyword order, and `related` SHALL be the
@@ -56,7 +63,8 @@ keyword leg alone. When `text` is a list, its first phrasing alone SHALL decide 
 SHALL be dropped and the cursor SHALL be bound to the whole list.
 
 The spoke and CLI `search` SHALL return the same entities, one hit per entity named by `ref`,
-with `score`; with `mode="lex"` it SHALL rank by the keyword leg alone with any word matching,
+with `score`, and a `total` counting only the name and text hits it can name (never a markdown
+file no kind places); with `mode="lex"` it SHALL rank by the keyword leg alone with any word matching,
 without `match` or `total`, and SHALL NOT load the embedding model, including when the search
 index is cold and must be built first. The evidence-matching job uses it.
 
@@ -153,12 +161,12 @@ index is cold and must be built first. The evidence-matching job uses it.
 
 - **GIVEN** a note that says "connection pool" and one that says only "pool"
 - **WHEN** `find(text="connection pool")` is called
-- **THEN** the first is a `text` row, the second a later `related` row, and `total` is 1
+- **THEN** the first is a `text` row, the second a later `related` row, `total` is 1 and `related` is 1
 
 #### Scenario: Related answers only when nothing else does
 
-- **WHEN** a word text matches no name and no text
-- **THEN** its rows are labelled `related` and `total` is zero
+- **WHEN** a word text matches no name and no text, with `limit` 3
+- **THEN** three rows come back, labelled `related`, `total` is zero, `related` is 3 and there is no cursor
 
 #### Scenario: A row shows passages and its neighbours
 
@@ -180,6 +188,25 @@ index is cold and must be built first. The evidence-matching job uses it.
 - **GIVEN** a built search index with no chunk embedded yet
 - **WHEN** `find(text="Fabrikam")` is called
 - **THEN** the entity that says "Fabrikam" is a `text` row and the embedding model is not loaded
+
+#### Scenario: A page full of exact rows ranks no related tier
+
+- **GIVEN** three entities that hold "connection pool" and two that hold only "pool"
+- **WHEN** `find(text="connection pool", limit=3)` is called
+- **THEN** the three are returned with `total` 3, no `related` and no cursor
+- **AND** walked at `limit` 2, the same three come back and the last page carries one `related` row
+
+#### Scenario: A filter runs before the name tier is cut
+
+- **GIVEN** twenty-three captures titled "Zephyrine a01" to "Zephyrine a23" and a person titled "Zephyrine Zz"
+- **WHEN** `find(text="Zephyr", type="person")` is called
+- **THEN** the person is the one `name` row and `total` is 1
+
+#### Scenario: Search counts only what it can return
+
+- **GIVEN** a capture and a markdown file no kind places, both saying "quokka census"
+- **WHEN** the CLI calls `search(query="quokka census")`
+- **THEN** one hit comes back and `total` is 1
 
 ### Requirement: Native, self-contained search index
 

@@ -279,6 +279,10 @@ There SHALL be no `where_to_look`, `memory`, `inbox` or `verification` section, 
 SHALL carry no per-kind counts (the menu's `count` is the one enumeration). No section SHALL
 carry a vault path: rows name entities by `ref` and `title`.
 
+`stats.nodes_total` SHALL count the entities the caller can see; an inline item SHALL count
+with its owner, not on its own, as it does in `stats.sensitive`. `stats.broken_refs` SHALL
+count the broken links written by entities the caller can see.
+
 `stats.unindexed_files` SHALL count markdown files in the vault that are not entities (not
 indexed as a graph node and not an overlay, feedback record or `.a2kay/` file), so an agent can
 tell the owner that content exists which `find` cannot reach.
@@ -309,7 +313,7 @@ health is an operator concern (`server-owned-history`).
 
 #### Scenario: stats reflect the live graph
 
-- **WHEN** the graph holds N nodes and B broken references
+- **WHEN** the graph holds N entities (inline items not counted) and B broken references
 - **THEN** `stats.nodes_total` is N and `stats.broken_refs` is B
 - **AND** `stats` has no per-kind list
 

@@ -740,7 +740,7 @@ The system SHALL provide a `query({text?, type?, parent?, backlinks_of?, outgoin
 
 A `where` key SHALL name a field of the kinds in `type` (or, without `type`, of any registered kind, inline kinds included), a structural node column (`type`, `id`, `title`, `projection_status`), `created`, `updated`, or `when`; it MAY carry an operator suffix: `=` (none), `!=`, `>=`, `>`, `<=`, `<`. `path` SHALL NOT be a structural key. Comparison SHALL follow the field's declared type: a `datetime` field, `created`, `updated` and `when` compare as time spans, where a partial date is its whole span (`"2026-07"` is July), equality is overlap, `>=` and `<` compare span starts, `>` means after the whole span and `<=` means starting before it ends; an `int` field compares as a number; an ordered enum compares by rank; any other field compares as text, where only `=` and `!=` apply. A value `@<class>` on an enum field that declares lifecycle classes SHALL match the values of that class (ontology-engine). A list field matches when any element does. A kind's declared default counts as its value when the entity omits the field. Filters combine with logical AND and apply before any text ranking. All values and keys SHALL bind as query parameters, so the operation exposes no raw SQL or string-interpolated filter.
 
-`order` SHALL accept `when`, `created`, `updated`, `id`, `title`, `type` or a scalar field of the kinds in scope, with a leading `-` for descending; without it the order is by `ref`, or, when `text` is given, by match tier (vault-search). With both `text` and `order`, `order` SHALL apply over the `name` and `text` rows and no `related` row SHALL be returned. Rows SHALL page by keyset on `(sort value, ref)` with missing values last, so each entity appears once across pages. A cursor SHALL be bound to the query that minted it: replayed against another `text`, `type`, `parent`, link, `edge`, `where`, `order`, `facet` or `transitive`, it SHALL be refused with `cursor_mismatch`; a cursor not minted by this scheme SHALL be refused with `invalid_argument` (`details.argument == "cursor"`).
+`order` SHALL accept `when`, `created`, `updated`, `id`, `title`, `type` or a scalar field of the kinds in scope, with a leading `-` for descending; without it the order is by `ref`, or, when `text` is given, by match tier (vault-search). With both `text` and `order`, `order` SHALL apply over the `name` and `text` rows and no `related` row SHALL be returned. Rows SHALL page by keyset on `(sort value, ref)` with missing values last, so each entity appears once across pages. With `text` and no `order`, the `name` and `text` rows SHALL page by keyset on `(tier, score, ref)`, resuming after the cursor's row where it ranks now, so a write between two pages neither repeats a row nor moves the page; the `related` rows SHALL NOT be paged (vault-search). A cursor SHALL be bound to the query that minted it: replayed against another `text`, `type`, `parent`, link, `edge`, `where`, `order`, `facet` or `transitive`, it SHALL be refused with `cursor_mismatch`; a cursor not minted by this scheme SHALL be refused with `invalid_argument` (`details.argument == "cursor"`).
 
 A filter the ontology rules out SHALL be refused, never answered with an empty page. An unregistered `type` SHALL fail `unknown_type` with the registered set. Every other filter problem SHALL fail one `invalid_filter` whose `details.findings` hold one finding per problem, each naming `check`, `field`, `reason` and, where a valid set exists, `allowed`: `undeclared_field` (allowed: the filterable fields in scope), `invalid_value` (allowed: the enum, or the lifecycle classes for an `@` value), `bad_operator` (a range on a field that is not ordered), `type_coerce` (a time or number that does not parse), `not_filterable` (`extra` or a dotted path into it). An `order` naming no sortable field SHALL fail `bad_order` with the allowed names. A free value no entity holds still matches nothing.
 
@@ -841,6 +841,12 @@ A filter the ontology rules out SHALL be refused, never answered with an empty p
 - **THEN** `total` and the `name` and `text` rows are those of `find(text="replica divergence")`
 - **AND** an entity that says only "CRDT" is a `related` row
 
+#### Scenario: a write between text pages repeats no row
+
+- **GIVEN** four captures that say "connection pool"
+- **WHEN** `find(text="connection pool", limit=2)` returns its first page, a capture titled "connection pool" or one saying it three times is written, and the second page is asked for with the cursor
+- **THEN** no entity of the first page is on the second
+
 ### Requirement: Properties are typed from the ontology
 
 Besides its text, each `node_prop` row SHALL carry a typed value taken from the field's declaration, never from what YAML guessed: an `int` field as a number; an ordered enum as its rank (weakest first); a `datetime` field and the `created`/`updated` stamps as a naive-UTC time span `[lo, hi)` at the value's precision (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, or an instant, a timezone-aware instant converted to UTC). A `string` field SHALL stay text even when YAML loaded a date. A declared default SHALL be typed the same way.
@@ -880,7 +886,9 @@ Each node SHALL carry `when`: the first non-empty field among its kind's declare
 `query` (`find`) SHALL accept `facet`: one field name the `where` rules would accept as a key,
 or `type`. With `facet`, the page SHALL carry `facets = {field, values}`, where `values` holds
 up to 20 `{value, count}` over the whole match set — not only the rows `limit` keeps — ordered
-by count descending, then value. A link field's value SHALL be its ref; a list field SHALL count
+by count descending, then value, and `truncated: true` when the field has more values than
+`values` lists (absent otherwise), so the counts of a single-valued field add up to `total` or
+say they do not. A link field's value SHALL be its ref; a list field SHALL count
 each element; entities with no value SHALL be counted under the value `null`. With `text`, the
 counted set SHALL be the `name` and `text` rows. A `facet` that names no filterable field SHALL
 fail `invalid_argument` with `details.argument == "facet"` and `details.allowed`.
@@ -901,6 +909,12 @@ fail `invalid_argument` with `details.argument == "facet"` and `details.allowed`
 
 - **WHEN** `find(type="capture", facet="mood")` is called
 - **THEN** it fails `invalid_argument` with `details.argument == "facet"` and `details.allowed` including `status`
+
+#### Scenario: a cut facet says so
+
+- **GIVEN** twenty-two captures, each with its own `subtype`
+- **WHEN** `find(type="capture", facet="subtype", limit=1)` is called
+- **THEN** `facets.values` holds twenty values and `facets.truncated` is true
 
 ### Requirement: A row carries its kind's summary
 
