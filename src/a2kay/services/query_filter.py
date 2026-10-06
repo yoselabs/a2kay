@@ -25,6 +25,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
+from a2kay.core.field_schema import TIME_FORMS
 from a2kay.core.meta_schema import VIRTUAL_TIME_FIELD
 from a2kay.core.sensitivity import rank
 from a2kay.core.time_interval import interval
@@ -162,9 +163,7 @@ def _typed_value(name: str, op: Operator, value: str, field: _Field) -> tuple[Va
     if kind in {"time", "when"}:
         span = interval(value)
         if span is None:
-            return _finding(
-                "type_coerce", name, f"{value!r} is not a time — write YYYY, YYYY-MM, YYYY-MM-DD or an ISO instant", value=value
-            )
+            return _finding("type_coerce", name, f"{value!r} is not a time — write {TIME_FORMS}", value=value)
         return kind, span
     if op not in {"=", "!="} and (kind in {"text", "column"} or (field.allowed is not None and field.order is None)):
         return _finding("bad_operator", name, f"{name} is not ordered; only = and != apply", value=value, allowed=["=", "!="])

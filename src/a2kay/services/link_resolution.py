@@ -5,12 +5,19 @@
 kinds its field accepts, in the graph as it is now (the store indexes every write before the
 next verb runs):
 
-- an explicit ``type/id`` keeps its anchor and takes the target's title;
+- an explicit ``type/id`` that names an entity keeps its anchor and takes the target's title;
+  one that names nothing is a ``link_not_found`` finding, with the closest entities of its kind;
 - a name with one match binds to it;
 - a name with several refuses the write with ``ambiguous_ref`` and the candidates;
 - a name with none among the accepted kinds and exactly one outside them binds to that one,
   so validation refuses the wrong kind (``link_target``);
-- anything else waits, as written.
+- a name written like an address of a kind that does not exist (``decisin/188``) is a
+  ``link_not_found`` finding, with the entity the closest kind's address names;
+- any other name waits, stored as plain text: a waiting ``frontmatter_ref``, never a broken
+  ``[[…]]`` (the vault holds zero broken refs), and reported as an ``unbound_link`` warning.
+
+A value the entity already holds in that field is kept as stored, whatever it is — a read sent
+back, or the attendee names the lift kept as text (write-values-fit-their-field).
 
 :meth:`LinkResolver.anchor_stored` is the lenient twin, for the link values already in a file
 that the write did not send: a name-only link that binds uniquely is anchored; any other
@@ -22,24 +29,30 @@ its edge — not from the file — so a read agrees with backlinks and walks.
 
 from __future__ import annotations
 
+import difflib
 import re
+from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from typing import TYPE_CHECKING, Any, cast
 
-from a2kay.core.link import Link, map_links, parse_link_fields
+from a2kay.core.link import Link, iter_links, map_links, parse_link_fields
 from a2kay.core.sensitivity import level_of
 from a2kay.core.typed_errors import InvalidArgumentError, ambiguous_ref
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import resolution_key
+from a2kay.services.addressing import ref_of
 from a2kay.services.graph_inline_index import inline_items
 from a2kay.services.graph_store import MENTION
+from a2kay.services.suggest import LIMIT, closest
+from a2kay.services.validation import Finding
 from a2kay.wire.models import LinkRead, UnresolvedMention
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping
+    from collections.abc import Collection, Iterable, Mapping
 
     from a2kay.core.schema import EntityType, FieldSpec
     from a2kay.core.sensitivity import Visibility
-    from a2kay.services.graph_store import GraphReads
+    from a2kay.services.graph_store import GraphReads, Node
     from a2kay.services.ontology_store import OntologyStore
 
 
@@ -56,18 +69,25 @@ class LinkResolver:
 
     # --- the caller's input ------------------------------------------------
 
-    def resolve_input(self, type_: str, fields: Mapping[str, Any], *, visibility: Visibility) -> dict[str, Any]:
+    def resolve_input(
+        self, type_: str, fields: Mapping[str, Any], *, visibility: Visibility, held: Mapping[str, Any] | None = None
+    ) -> Resolution:
         """``fields`` with each link field value the caller sent resolved to a ``Link``.
 
         A value that cannot be read as a link is left for validation (``link_format``).
         Raises ``ambiguous_ref`` when a name matches several entities the field accepts; its
-        candidates a caller may not see are stubs (entity-sensitivity).
+        candidates a caller may not see are stubs (entity-sensitivity). A value naming nothing
+        that can be found is a ``link_not_found`` finding; a plain name with no match is kept
+        as text and reported as a wait. ``held`` is the entity's fields as stored: a value it
+        already holds in that field is kept as stored, never refused (write-values-fit-their-field).
         """
         schema = self._schemas.get(type_)
         if schema is None:
-            return dict(fields)
+            return Resolution(fields=dict(fields))
         parsed = parse_link_fields(schema.fields, fields, self._schemas.keys())
-        return map_links(schema.fields, parsed, lambda link, spec, where, _holder: self._resolved(link, spec, where, visibility))
+        run = _Run(self._graph, self._schemas.keys(), visibility, _held_links(schema, held or {}, self._schemas.keys()))
+        resolved = map_links(schema.fields, parsed, lambda link, spec, where, _holder: run.one(link, spec, where))
+        return Resolution(fields=resolved, findings=run.findings, waits=run.waits)
 
     def anchor_stored(self, type_: str, fields: Mapping[str, Any], sent: Collection[str]) -> dict[str, Any]:
         """The link fields of ``fields`` the write did not send, where anchoring changes them.
@@ -81,32 +101,150 @@ class LinkResolver:
         anchored = map_links(unsent, fields, lambda link, spec, _where, _holder: self._anchored(link, spec))
         return {f.name: anchored[f.name] for f in unsent if f.name in anchored and anchored[f.name] != fields.get(f.name)}
 
-    def _resolved(self, link: Link, spec: FieldSpec, where: str, visibility: Visibility) -> Link:
-        if link.ref is not None:
-            node = self._graph.get_node(str(link.ref))
-            return Link(ref=link.ref, text=node.title or "") if node is not None else Link(ref=link.ref, text=link.text)
-        uri, candidates = self._graph.resolve(link.text, "unknown", kinds=spec.link_kinds)
-        if uri is None and candidates:
-            raise ambiguous_ref(link.text, [target_view(self._graph, c, visibility).model_dump() for c, _ in candidates], field=where)
-        if uri is None and spec.link_kinds is not None:
-            uri, _ = self._graph.resolve(link.text, "unknown")  # the one entity of another kind, for `link_target`
-        return self._bound(uri) or Link(ref=None, text=link.text)
-
     def _anchored(self, link: Link, spec: FieldSpec) -> Link:
         if link.ref is not None:
             return link
         uri, _ = self._graph.resolve(link.text, "unknown", kinds=spec.link_kinds)
-        return self._bound(uri) or link
+        return _bound(self._graph, uri) or link
 
-    def _bound(self, uri: str | None) -> Link | None:
-        if uri is None:
-            return None
-        try:
-            ref = parse_uri(uri)
-        except InvalidArgumentError:
-            return None
-        node = self._graph.get_node(uri)
-        return Link(ref=ref, text=(node.title or "") if node is not None else "")
+
+def _bound(graph: GraphReads, uri: str | None) -> Link | None:
+    """A link anchored on the entity at ``uri``, titled as it is now; ``None`` for no entity."""
+    if uri is None:
+        return None
+    try:
+        ref = parse_uri(uri)
+    except InvalidArgumentError:
+        return None
+    node = graph.get_node(uri)
+    return Link(ref=ref, text=(node.title or "") if node is not None else "")
+
+
+@dataclass(frozen=True)
+class Resolution:
+    """What a write's link values resolved to: the fields to store, the values refused
+    (``link_not_found`` findings) and the plain names kept waiting (``unbound_link`` warnings)."""
+
+    fields: dict[str, Any]
+    findings: list[Finding] = dataclass_field(default_factory=list[Finding])
+    waits: list[str] = dataclass_field(default_factory=list[str])
+
+
+#: A value written like an address: a lowercase identifier, a slash, an id. Read as a name
+#: first (``R&D/Ops`` is not one, nor is ``Acme/Contoso``); refused only when nothing answers.
+_ADDRESS_SHAPED = re.compile(r"^(?P<kind>[a-z][a-z0-9_]*)/(?P<id>[^\s/|\[\]]+)$")
+
+
+class _Run:
+    """One write's resolution: each sent link value, judged and collected."""
+
+    def __init__(self, graph: GraphReads, kinds: Collection[str], visibility: Visibility, held: Mapping[str, list[Link]]) -> None:
+        self._graph = graph
+        self._kinds = kinds
+        self._visibility = visibility
+        self._held = held
+        self.findings: list[Finding] = []
+        self.waits: list[str] = []
+        self._nodes: list[Node] | None = None
+
+    def one(self, link: Link, spec: FieldSpec, where: str) -> Link:
+        held = self._held_match(link, where)
+        bound = self._binding(link, spec, where, held=held is not None)
+        if bound is not None:
+            return bound
+        if held is not None:
+            return held
+        if link.ref is not None:
+            self._not_found(link, where)
+            return link
+        if (shaped := _ADDRESS_SHAPED.match(link.text)) is not None:
+            self._unknown_kind(link, shaped["kind"], shaped["id"], where)
+            return link
+        self._wait(link, spec, where)
+        return Link(ref=None, text=link.text, bare=True)
+
+    def _binding(self, link: Link, spec: FieldSpec, where: str, *, held: bool) -> Link | None:
+        """``link`` bound to the entity it names, or ``None`` when it names none.
+
+        A name several entities answer to is ``ambiguous_ref``, unless the entity already
+        holds it as it is. A name no accepted kind answers to binds to the one entity of
+        another kind that does, so validation refuses the wrong kind (``link_target``).
+        """
+        if link.ref is not None:
+            node = self._graph.get_node(str(link.ref))
+            return Link(ref=link.ref, text=node.title or "") if node is not None else None
+        uri, candidates = self._graph.resolve(link.text, "unknown", kinds=spec.link_kinds)
+        if uri is None and candidates and not held:
+            raise ambiguous_ref(link.text, [target_view(self._graph, c, self._visibility).model_dump() for c, _ in candidates], field=where)
+        if uri is None and not candidates and not held and spec.link_kinds is not None:
+            uri, _ = self._graph.resolve(link.text, "unknown")
+        return _bound(self._graph, uri)
+
+    # --- what a held value is ------------------------------------------------
+
+    def _held_match(self, link: Link, where: str) -> Link | None:
+        """The value the entity already holds in this field that ``link`` is, as stored."""
+        for stored in self._held.get(_field_path(where), ()):
+            if stored == link or (link.ref is not None and stored.ref == link.ref):
+                return stored
+            if link.ref is None and link.text in {stored.text, stored.anchor}:
+                return stored
+        return None
+
+    # --- refusals and waits ----------------------------------------------------
+
+    def _not_found(self, link: Link, where: str) -> None:
+        anchor = link.anchor
+        assert link.ref is not None  # noqa: S101 — only an explicit ref reaches here
+        nodes = [n for n in self._visible() if n.type == link.ref.type]
+        near = closest(anchor, {n.uri: f"{n.type}/{n.id}" for n in nodes})
+        if link.text:
+            near += closest(link.text, {n.uri: n.title for n in nodes if n.title})
+        candidates = self._views(dict.fromkeys(uri for uri, _ in sorted(near, key=lambda m: -m[1])))
+        reason = f"{where}: no {link.ref.type} answers to {anchor!r} — create it first, or link one that exists"
+        self._refuse(where, anchor, reason, candidates)
+
+    def _unknown_kind(self, link: Link, kind: str, id_: str, where: str) -> None:
+        kinds = difflib.get_close_matches(kind, list(self._kinds), n=3, cutoff=0.6)
+        meant = [f"kay://entity/{k}/{id_}" for k in kinds]
+        candidates = self._views([uri for uri in meant if self._graph.get_node(uri) is not None])
+        hint = f" — did you mean {' or '.join(kinds)}?" if kinds else ""
+        reason = f"{where}: '{kind}' is no kind, and nothing answers to {link.text!r} as a name{hint}"
+        self._refuse(where, link.text, reason, candidates)
+
+    def _refuse(self, where: str, text: str, reason: str, candidates: list[dict[str, Any]]) -> None:
+        facts = {"text": text, "candidates": candidates}
+        self.findings.append(Finding("link_not_found", reason, field=where, facts=facts))
+
+    def _wait(self, link: Link, spec: FieldSpec, where: str) -> None:
+        kinds = spec.link_kinds
+        near = closest(link.text, {n.uri: n.title for n in self._visible() if n.title and (kinds is None or n.type in kinds)})
+        meant = f" — did you mean {', '.join(ref_of(uri) for uri, _ in near)}?" if near else ""
+        self.waits.append(
+            f"unbound_link: {where} holds {link.text!r}, which names no entity yet; it is kept as text and binds when one appears{meant}"
+        )
+
+    def _views(self, uris: Iterable[str]) -> list[dict[str, Any]]:
+        return [target_view(self._graph, uri, self._visibility).model_dump() for uri in list(uris)[:LIMIT]]
+
+    def _visible(self) -> list[Node]:
+        if self._nodes is None:
+            self._nodes = [n for n in self._graph.all_nodes(visibility=self._visibility) if n.derived_from is None]
+        return self._nodes
+
+
+def _field_path(where: str) -> str:
+    """``where`` without list positions: ``statements.0.evidence`` → ``statements.evidence``."""
+    return ".".join(part for part in where.split(".") if part and not part.isdigit())
+
+
+def _held_links(schema: EntityType, held: Mapping[str, Any], kinds: Collection[str]) -> dict[str, list[Link]]:
+    """The link values the entity holds, by field path."""
+    out: dict[str, list[Link]] = {}
+    for where, _spec, value in iter_links(schema.fields, parse_link_fields(schema.fields, held, kinds)):
+        if isinstance(value, Link):
+            out.setdefault(_field_path(where), []).append(value)
+    return out
 
 
 def target_view(graph: GraphReads, uri: str, visibility: Visibility) -> LinkRead:

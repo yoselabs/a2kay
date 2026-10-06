@@ -28,7 +28,8 @@ from jsonschema import Draft202012Validator
 from ruamel.yaml import YAML
 
 from a2kay.core.entity import Entity
-from a2kay.core.field_schema import CONTENT_KEYWORDS, field_schema, format_checker
+from a2kay.core.field_schema import CONTENT_KEYWORDS, TIME_FORMS, field_schema, format_checker
+from a2kay.core.field_types import parse as parse_field_type
 from a2kay.core.link import Link, iter_links, parse_link_fields
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.uri import parse as parse_uri
@@ -40,12 +41,13 @@ from a2kay.services.files.walk import iter_indexable
 from a2kay.services.ontology_store import base_fields
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Sequence
+    from collections.abc import Callable, Collection, Iterable, Sequence
     from pathlib import Path
 
+    from jsonschema.exceptions import ValidationError as JSONSchemaError
     from jsonschema.protocols import Validator
 
-    from a2kay.core.schema import CheckName, EntityType, Severity
+    from a2kay.core.schema import CheckName, EntityType, FieldSpec, Severity
     from a2kay.core.uri import EntityURI
 
 
@@ -117,6 +119,12 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     # A kind's condition names a body section the entity must hold (a probe's
     # Outcomes before it runs). Block: the condition IS the kind saying so.
     "missing_section": "block",
+    # A value a verb write sends that does not fit its field, and a link value naming
+    # nothing that can be found (write-values-fit-their-field). Only `validate_input` and
+    # the write's link resolution produce them, over what the write sends — never a pass
+    # over a whole file, so a file written before the rule still reads, indexes and gates.
+    "wrong_type": "block",
+    "link_not_found": "block",
     # Content the write rules let through, found by the doctor (content-homes D3). Each
     # is a migration-gate count, never a refusal: the entity is readable, just poorer.
     "title_missing": "warn",
@@ -460,11 +468,112 @@ def _check_fields(validator: Validator, schema: EntityType, frontmatter: dict[st
         if err.validator == "enum" and len(err.path) == 1:
             allowed = ", ".join(str(v) for v in cast("list[object]", err.validator_value))
             check: CheckName = "invalid_status" if field_name == "status" else "invalid_value"
-            out.append(Finding(check, f"{field_name}:{err.instance!r} is not one of {allowed}", field=about))
+            facts = {"allowed": list(cast("list[object]", err.validator_value))}
+            out.append(Finding(check, f"{field_name}:{err.instance!r} is not one of {allowed}", field=about, facts=facts))
             continue
         out.append(Finding("type_coerce", f"{field_name}:{err.message}", field=about))
     found = [Finding("required_field", f"missing:{name}", field=name) for name in dict.fromkeys(missing)]
     return [*found, *out]
+
+
+#: A JSON Schema type, in the words a refusal uses.
+_TYPE_WORDS: dict[str, str] = {
+    "string": "text",
+    "integer": "an integer",
+    "boolean": "true or false",
+    "array": "a list",
+    "object": "a mapping",
+}
+_SCALAR_WORDS: dict[str, str] = {
+    "string": "text",
+    "int": "an integer",
+    "bool": "true or false",
+    "datetime": f"a time: {TIME_FORMS}",
+    "object": "a mapping",
+}
+
+
+def _expected(spec: FieldSpec) -> str:
+    """The form ``spec``'s field takes, as a refusal names it."""
+    if spec.link_target is not None:
+        return "a list of links (type/id or names)" if spec.is_list else "one link (type/id or a name)"
+    if spec.node_kind is not None:
+        return f"a list of {spec.node_kind} items, each a mapping"
+    if spec.enum_order is not None:
+        return "one of " + ", ".join(spec.enum_order)
+    parsed = parse_field_type(spec.type)
+    scalar = parsed.scalar if parsed is not None and parsed.scalar is not None else "string"
+    if spec.is_list:
+        return "a list of mappings" if scalar == "object" else "a list of text"
+    return _SCALAR_WORDS[scalar]
+
+
+def _expected_nested(err: JSONSchemaError) -> str:
+    """The form a value inside a list or a mapping takes, from the rule it broke."""
+    if err.validator == "format":
+        return f"a time: {TIME_FORMS}"
+    wanted = err.validator_value
+    if isinstance(wanted, str):
+        return _TYPE_WORDS.get(wanted, wanted)
+    return err.message
+
+
+def _spec_at(specs: Sequence[FieldSpec], path: Sequence[object]) -> FieldSpec | None:
+    """The field a JSON Schema error path ends in; list positions are skipped."""
+    found: FieldSpec | None = None
+    current: Sequence[FieldSpec] = specs
+    for part in path:
+        if isinstance(part, int):
+            continue
+        found = next((f for f in current if f.name == part), None)
+        if found is None:
+            return None
+        current = found.fields or ()
+    return found
+
+
+def _check_input(validator_for: Callable[[Sequence[FieldSpec]], Validator], schema: EntityType, fields: Mapping[str, Any]) -> list[Finding]:
+    """``wrong_type`` for each value ``fields`` holds that does not fit its declared field.
+
+    Only the shape a type declares is judged here: a link's target is the link rules', an
+    enum's set and a required field's content are ``validate_entity``'s.
+    """
+    declared = {f.name: f for f in schema.fields}
+    out: list[Finding] = []
+    checked: list[FieldSpec] = []
+    for name, value in fields.items():
+        spec = declared.get(name)
+        if spec is None or value is None:
+            continue
+        if spec.link_target is None:
+            checked.append(spec.model_copy(update={"required": False}))
+        elif spec.is_list != isinstance(value, list):
+            expected = _expected(spec)
+            out.append(Finding("wrong_type", f"{name}: {_shown(value)} is not {expected}", field=name, facts={"expected": expected}))
+    if not checked:
+        return out
+    normalized = {f.name: _normalize_for_jsonschema(fields[f.name]) for f in checked}
+    seen: set[str] = set()
+    errors: list[JSONSchemaError] = list(validator_for(checked).iter_errors(normalized))
+    for err in sorted(errors, key=lambda e: [str(p) for p in cast("Sequence[object]", e.path)]):
+        if not err.path or err.validator not in {"type", "format"}:
+            continue
+        at = _spec_at(schema.fields, list(err.path))
+        if at is not None and at.link_target is not None:
+            continue  # a link sub-field's value is `link_format`'s to judge
+        where = ".".join(str(p) for p in err.path)
+        if where in seen:
+            continue
+        seen.add(where)
+        name = str(err.path[0])
+        expected = _expected(declared[name]) if len(err.path) == 1 else _expected_nested(err)
+        out.append(Finding("wrong_type", f"{where}: {_shown(err.instance)} is not {expected}", field=name, facts={"expected": expected}))
+    return out
+
+
+def _shown(value: object) -> str:
+    """``value`` as a refusal quotes it: a link as it was written, anything else as its repr."""
+    return repr(value.anchor) if isinstance(value, Link) else repr(value)
 
 
 def _has_content(value: object) -> bool:
@@ -740,6 +849,24 @@ class ValidationService:
                 GateViolation(path=rel, check=check) for check in self._block_checks_for_path(rel, vault_root) if check not in grandfathered
             )
         return out
+
+    # --- validate_input ----------------------------------------------------
+
+    def validate_input(self, type_: str, fields: Mapping[str, Any]) -> list[Finding]:
+        """``wrong_type`` findings for the values a verb write sends (write-values-fit-their-field).
+
+        Over ``fields`` only — the keys the write names — never the file they land in, so a
+        value the file already held does not refuse an update of another field. An unknown
+        kind or an undeclared key is ``validate_entity``'s to report.
+        """
+        schema = self._schemas.get(type_)
+        if schema is None:
+            return []
+
+        def validator_for(specs: Sequence[FieldSpec]) -> Validator:
+            return Draft202012Validator(field_schema(specs), format_checker=format_checker())
+
+        return _check_input(validator_for, schema, fields)
 
     # --- validate_entity ---------------------------------------------------
 

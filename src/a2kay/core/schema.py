@@ -77,6 +77,10 @@ CheckName = Literal[
     "invalid_status",
     "invalid_value",
     "missing_section",
+    # What a verb write sends that does not fit its field (write-values-fit-their-field):
+    # the write-input check only, never a finding over a whole file.
+    "wrong_type",
+    "link_not_found",
     # Content the write rules let through (content-homes D3): doctor only.
     "title_missing",
     "title_markup",

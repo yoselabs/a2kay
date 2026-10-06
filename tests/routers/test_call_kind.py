@@ -88,7 +88,7 @@ def test_a_named_project_becomes_an_authored_edge(tmp_path: Path) -> None:
             type_="call",
             id_="2026-08-20_16-30-33Z",
             title="Intro call",
-            fields={"projects": ["[[136-a2kay]]"]},
+            fields={"projects": ["[[a2kay]]"]},
             body=TRANSCRIPT,
         ),
     )

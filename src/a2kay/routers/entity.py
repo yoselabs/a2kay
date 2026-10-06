@@ -60,10 +60,12 @@ from a2kay.services import addressing
 from a2kay.services.audit_middleware import audited
 from a2kay.services.consent import note_exposed, visibility_for
 from a2kay.services.discovery import kind_structure
+from a2kay.services.entity_store import refuse_blocked
 from a2kay.services.entity_view import entity_level, entity_view
 from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES
 from a2kay.services.files.store import VaultEntityStore
-from a2kay.services.link_resolution import LinkResolver, unresolved_mentions
+from a2kay.services.link_resolution import LinkResolver, Resolution, unresolved_mentions
+from a2kay.services.validation import ValidationResult
 from a2kay.wire.models import (
     Attach,
     AttachmentResult,
@@ -97,8 +99,21 @@ DEDUPE_WINDOW = timedelta(minutes=15)
 
 #: The checks that refuse a write for its fields; their refusal carries the kind.
 _FIELD_CHECKS = frozenset(
-    {"undeclared_field", "required_field", "type_coerce", "invalid_value", "invalid_status", "link_format", "link_target"}
+    {
+        "undeclared_field",
+        "required_field",
+        "type_coerce",
+        "wrong_type",
+        "invalid_value",
+        "invalid_status",
+        "link_format",
+        "link_target",
+        "link_not_found",
+    }
 )
+
+#: What a field the file does not hold compares as: never equal to a value sent.
+_ABSENT = object()
 
 #: The wire's `attach` member names, by the argument name the store reports.
 _ATTACH_ARGUMENTS = {"file_path": "attach.local_file", "name": "attach.name", "media_type": "attach.media_type"}
@@ -142,6 +157,8 @@ class EntityRouter(EntityHelpers, verb.Router):
         # Link field values the caller names are resolved here, before the store
         # validates and writes (links-as-values D3), so both storages receive `Link`s.
         self._links = LinkResolver(graph, ontology)
+        # What a write sends is checked against its fields before the store sees it.
+        self._validation = validation
 
     # --- reads ------------------------------------------------------------
 
@@ -198,7 +215,10 @@ class EntityRouter(EntityHelpers, verb.Router):
         attach_sha = _sha256_of(attach.local_file) if attach is not None else None
         async with self._store.write(), self._refusal_carries_kind(type_):
             self._check_composition_or_raise(child_type=type_, parent_ref=_ref_text(parent_ref))
-            resolved = self._links.resolve_input(type_, {"title": title, **given}, visibility=visibility)
+            sent = {"title": title, **given}
+            resolution = self._links.resolve_input(type_, sent, visibility=visibility)
+            self._refuse_input(type_, sent, resolution)
+            resolved = resolution.fields
             fingerprint = create_fingerprint(type_, _ref_text(parent_ref), resolved, body, [attach_sha] if attach_sha else [])
             first = self._first_create(type_, fingerprint, supplied_id)
             if first is not None:
@@ -223,6 +243,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             version=_version(entity),
             changed=True,
             emitted=emitted,
+            warnings=resolution.waits,
             unresolved_mentions=mentions,
         )
 
@@ -266,7 +287,11 @@ class EntityRouter(EntityHelpers, verb.Router):
             current = self._store.get(address)
             if call is not None and call.principal != CLI_PRINCIPAL:
                 self._refuse_lowering(current, sent, removed, new_parent)
-            fields_in = self._links.resolve_input(address.type, sent, visibility=visibility)
+            resolution = self._links.resolve_input(address.type, sent, visibility=visibility, held=current.fields)
+            # A value sent back as the file already holds it is no new value: a read sent
+            # back whole writes, whatever an older file held.
+            self._refuse_input(address.type, {k: v for k, v in sent.items() if current.fields.get(k, _ABSENT) != v}, resolution)
+            fields_in = resolution.fields
             # Links already in the file are anchored when they bind uniquely — on a write
             # that changes something, never as a write of their own (D7a).
             anchored = self._links.anchor_stored(address.type, current.fields, sent=fields_in.keys())
@@ -298,7 +323,13 @@ class EntityRouter(EntityHelpers, verb.Router):
         # an agent's identical resend of its own output.
         if changed:
             publish_change(self._events, address, "updated", instance=self._instance)
-        return WriteResult(ref=f"{address.type}/{address.id}", version=_version(entity), changed=changed, unresolved_mentions=mentions)
+        return WriteResult(
+            ref=f"{address.type}/{address.id}",
+            version=_version(entity),
+            changed=changed,
+            warnings=resolution.waits,
+            unresolved_mentions=mentions,
+        )
 
     @verb.write(surfaces=_SPOKE)
     @audited("entity.write_distilled")
@@ -415,6 +446,16 @@ class EntityRouter(EntityHelpers, verb.Router):
             )
             if kept < level:
                 raise _lowering(ref, level, kept)
+
+    def _refuse_input(self, kind: str, sent: Mapping[str, Any], resolution: Resolution) -> None:
+        """Refuse a write whose sent values do not fit their fields, with every finding at once:
+        a wrong type, and a link naming nothing that can be found (write-values-fit-their-field).
+
+        Over what the write sends only. The store still validates the whole entity after
+        merging, at the severities a file is held to."""
+        findings = [*self._validation.validate_input(kind, sent), *resolution.findings]
+        if findings:
+            refuse_blocked(ValidationResult(severity="block", errors=tuple(findings)))
 
     @contextlib.asynccontextmanager
     async def _refusal_carries_kind(self, kind: str) -> AsyncGenerator[None]:

@@ -30,8 +30,7 @@ def test_type_tokens_map_to_json_schema() -> None:
     assert props["s"] == {"type": "string"}
     assert props["i"] == {"type": "integer"}
     assert props["b"] == {"type": "boolean"}
-    assert props["d"]["type"] == "string"
-    assert props["d"]["anyOf"] == [{"format": "date"}, {"format": "date-time"}]
+    assert props["d"] == {"type": "string", "format": "kay-time"}
     assert props["t"] == {"type": "array", "items": {"type": "string"}}
 
 
@@ -68,6 +67,16 @@ def test_datetime_accepts_bare_date_and_timestamp_rejects_garbage() -> None:
     assert not list(v.iter_errors({"created": "2026-04-27T10:00:00"}))
     assert list(v.iter_errors({"created": "banana"}))
     assert list(v.iter_errors({"created": "2026-13-99"}))
+
+
+def test_datetime_accepts_every_form_the_read_side_reads() -> None:
+    # write-values-fit-their-field: a year or a month is a time to `find` and the
+    # indexer, so a field holding one is not a wrong type; a number is.
+    v = _validator((FieldSpec(name="created", type="datetime"),))
+    for value in ("2026", "2026-07", "2026-07-09", "2026-07-09T10:00:00+02:00"):
+        assert not list(v.iter_errors({"created": value})), value
+    for value in ("2026-7", "July 2026", "2026-13", 12345):
+        assert list(v.iter_errors({"created": value})), value
 
 
 def test_undeclared_properties_are_allowed() -> None:

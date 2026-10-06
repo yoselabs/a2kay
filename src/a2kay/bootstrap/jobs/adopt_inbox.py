@@ -41,6 +41,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from a2kay.core.typed_errors import ValidationFailedError
 from a2kay.services.asks import ASK_KIND
 from a2kay.services.files.attachments import (
     _MAX_ATTACHMENT_BYTES,
@@ -118,11 +119,17 @@ def _apply_answers(ctx: JobCtx) -> int:
         about = _about_capture(ask.fields.get("about"))
         if about is not None and _LINK.match(str(answer).strip()):
             capture = ctx.read(ref=f"{CAPTURE_KIND}/{about}")
-            ctx.update(
-                ref=capture.ref,
-                version=capture.meta.version,
-                fields={"absorbed_into": str(answer).strip(), "status": ABSORBED},
-            )
+            try:
+                ctx.update(
+                    ref=capture.ref,
+                    version=capture.meta.version,
+                    fields={"absorbed_into": str(answer).strip(), "status": ABSORBED},
+                )
+            except ValidationFailedError:
+                # The answer links nothing that exists: ask the owner again rather than
+                # fail every sweep on it (write-values-fit-their-field).
+                ctx.update(ref=ask.ref, version=ask.meta.version, unset=["answer"])
+                continue
         ctx.delete(ref=summary.ref)
         applied += 1
     return applied

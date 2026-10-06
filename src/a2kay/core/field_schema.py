@@ -10,26 +10,26 @@ Type-token mapping (fixed table, D-2):
     string      -> {"type": "string"}
     int         -> {"type": "integer"}
     bool        -> {"type": "boolean"}
-    datetime    -> {"type": "string", "anyOf": [{"format": "date"}, {"format": "date-time"}]}
+    datetime    -> {"type": "string", "format": "kay-time"}
     list[string]-> {"type": "array", "items": {"type": "string"}}
 
-``datetime`` accepts an ISO **date** (``2026-04-27``) or a full **date-time**
-(``2026-04-27T10:00:00Z``). The real KB stores bare dates (e.g. adr ``date:``), so a
-strict ``date-time``-only mapping would false-warn on every ADR (Change 2 task 6.1). The
-``date-time`` format is not in ``jsonschema``'s default checker set (it needs an optional
-dependency), so we register our own checker via :func:`format_checker` — never relying on
-a silently-absent built-in.
+``datetime`` accepts every form the read side reads as a time (``time_interval.interval``):
+``2026``, ``2026-04``, ``2026-04-27`` or an ISO instant (``2026-04-27T10:00:00Z``). The real
+KB stores bare and month-precision dates, and ``find`` filters by them, so a stricter
+mapping would warn on values every reader accepts (write-values-fit-their-field).
+``kay-time`` is our own format, registered on the shared checker via
+:func:`format_checker` — never a silently-absent built-in.
 """
 
 from __future__ import annotations
 
-import datetime as _dt
 from typing import TYPE_CHECKING, Any
 
 from jsonschema import FormatChecker
 
 from a2kay.core.field_types import parse as parse_field_type
 from a2kay.core.field_types import type_token_error
+from a2kay.core.time_interval import interval
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -42,7 +42,7 @@ _TYPE_MAP: dict[str, dict[str, Any]] = {
     "string": {"type": "string"},
     "int": {"type": "integer"},
     "bool": {"type": "boolean"},
-    "datetime": {"type": "string", "anyOf": [{"format": "date"}, {"format": "date-time"}]},
+    "datetime": {"type": "string", "format": "kay-time"},
     "list[string]": {"type": "array", "items": {"type": "string"}},
 }
 
@@ -51,21 +51,23 @@ _TYPE_MAP: dict[str, dict[str, Any]] = {
 # :mod:`a2kay.core.field_types`, which the meta-schema asks through `type_token_error`.
 ALLOWED_TYPE_TOKENS: frozenset[str] = frozenset(_TYPE_MAP) | frozenset({"object", "list[object]"})
 
-# A single shared checker: the built-in ``date`` checker + our own ``date-time`` (the
-# built-in requires an optional package and is otherwise a no-op that accepts anything).
+# A single shared checker carrying our own ``kay-time`` format: what the read side reads as
+# a time is what a ``datetime`` field holds.
 _FORMAT_CHECKER = FormatChecker()
 
+#: The forms a ``datetime`` field takes, in the words a refusal and ``find`` both use.
+TIME_FORMS = "YYYY, YYYY-MM, YYYY-MM-DD or an ISO instant"
 
-@_FORMAT_CHECKER.checks("date-time", raises=ValueError)
-def _is_date_time(value: object) -> bool:
+
+@_FORMAT_CHECKER.checks("kay-time")
+def _is_time(value: object) -> bool:
     if not isinstance(value, str):
         return True  # non-strings are a `type` error, not a `format` error
-    _dt.datetime.fromisoformat(value)
-    return True
+    return interval(value) is not None
 
 
 def format_checker() -> FormatChecker:
-    """The shared ``FormatChecker`` (built-in ``date`` + custom ``date-time``)."""
+    """The shared ``FormatChecker``, carrying the ``kay-time`` format."""
     return _FORMAT_CHECKER
 
 
@@ -132,4 +134,4 @@ def field_schema(fields: Iterable[FieldSpec]) -> dict[str, Any]:
     return schema
 
 
-__all__ = ["ALLOWED_TYPE_TOKENS", "CONTENT_KEYWORDS", "field_schema", "format_checker", "type_token_error"]
+__all__ = ["ALLOWED_TYPE_TOKENS", "CONTENT_KEYWORDS", "TIME_FORMS", "field_schema", "format_checker", "type_token_error"]

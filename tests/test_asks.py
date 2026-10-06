@@ -108,6 +108,8 @@ def _meta(v: Vault) -> MetaRouter:
 def test_intro_counts_open_asks_at_l0_and_lists_them_at_l1(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
     entity = _entity(v)
+    # A link names an entity that exists (write-values-fit-their-field).
+    run(entity.create(type_="project", id_="7", title="Acme Rollout"))
     for q in ("First?", "Second?", "Third?"):
         _ask(entity, q, about=["[[project/7]]"])
     answered = _ask(entity, "Answered?")
@@ -120,7 +122,7 @@ def test_intro_counts_open_asks_at_l0_and_lists_them_at_l1(tmp_path: Path) -> No
     assert (l0.total, l0.shown, l0.asks) == (3, 0, [])
     assert l1 is not None
     assert [a.question for a in l1.asks] == ["First?", "Second?", "Third?"]
-    assert l1.asks[0].about == ["[[project/7]]"]
+    assert l1.asks[0].about == ["[[project/7|Acme Rollout]]"]
     assert l1.asks[0].asked_by == "test"
 
 

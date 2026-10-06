@@ -268,6 +268,25 @@ def test_an_answer_with_a_link_absorbs_the_capture_and_the_ask_is_gone(tmp_path:
     assert w.ctx.graph.query(type_="ask").items == []
 
 
+def test_an_answer_linking_nothing_is_asked_again(tmp_path: Path, monkeypatch: Any) -> None:
+    # write-values-fit-their-field: the capture's update refuses a link to no entity, so the
+    # sweep puts the question back to the owner instead of failing on it every run.
+    w = _world(tmp_path, monkeypatch)
+    w.drop("scan.pdf", b"%PDF-1.4 scan")
+    w.sweep()
+    ask = _the_ask(w)
+    w.ctx.update(ref=ask.ref, version=ask.meta.version, fields={"answer": "[[project/404]]"})
+
+    out = w.sweep()
+
+    (capture,) = _captures(w)
+    assert out["applied"] == 0
+    assert capture.fields["status"] == "new"
+    asked = _the_ask(w)
+    assert asked.ref == ask.ref
+    assert "answer" not in asked.fields
+
+
 def test_any_other_answer_leaves_the_capture_new(tmp_path: Path, monkeypatch: Any) -> None:
     w = _world(tmp_path, monkeypatch)
     w.drop("scan.pdf", b"%PDF-1.4 scan")

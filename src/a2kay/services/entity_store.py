@@ -61,7 +61,9 @@ def refuse_blocked(result: ValidationResult) -> None:
         first = blocking[0]
         msg = f"link_target_kind: {first.reason}"
         raise LinkTargetKindError(msg, details={"field": first.field, **(first.facts or {})})
-    findings = [{"check": f.check, "field": f.field, "reason": f.reason} for f in blocking]
+    # A finding's facts ride beside it — the form a field takes, the values it allows, the
+    # entities a link may have meant — so the caller corrects the write from the refusal.
+    findings = [{"check": f.check, "field": f.field, "reason": f.reason, **(f.facts or {})} for f in blocking]
     msg = "validation_failed: " + "; ".join(f"{f.check}:{f.reason}" for f in blocking) if blocking else "validation_failed"
     raise ValidationFailedError(msg, details={"findings": findings})
 

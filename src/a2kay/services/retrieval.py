@@ -34,7 +34,6 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 
 from lean_wire import is_empty
 from page_tsv import Page
-from rapidfuzz import fuzz, process
 
 from a2kay.core import cursor as cursor_codec
 from a2kay.core.meta_schema import VIRTUAL_TIME_FIELD
@@ -51,6 +50,7 @@ from a2kay.services.graph_leg import rank as graph_leg_rank
 from a2kay.services.graph_store import CONTAINED_IN, MENTION, REFERENCES, ROOTS, FacetOn
 from a2kay.services.link_resolution import mask_withheld_links
 from a2kay.services.query_filter import FILTER_COLUMNS, QueryShape, compile_order, compile_where
+from a2kay.services.suggest import closest
 from a2kay.wire.models import EdgeRow, EntityRow, Facets, FacetValue, FindPage, Neighbour, Passage, SearchHit
 
 if TYPE_CHECKING:
@@ -65,10 +65,8 @@ if TYPE_CHECKING:
     from a2kay.services.search.query import Hit, Results, Tiers
     from a2kay.wire.models import SearchMatch, SearchMode
 
-_SUGGEST_LIMIT = 3
 #: Kinds search never returns (an ask is a question waiting for the owner).
 _UNSEARCHED = frozenset({ASK_KIND})
-_SUGGEST_CUTOFF = 60.0  # 0..100 RapidFuzz score
 #: Most values a facet counts (graph-index: "A query can count its rows by one field").
 _FACET_VALUES = 20
 #: Most entities a related tier offers.
@@ -521,15 +519,7 @@ class Retrieval:
 
     @staticmethod
     def suggest(link_text: str, choices: dict[str, str]) -> list[dict[str, Any]]:
-        if not link_text or not choices:
-            return []
-        # rapidfuzz ships `WRatio` as an overloaded function, and its own `_Scorer`
-        # protocol accepts only a plain callable — no checker can match an overload set
-        # against it. The call is rapidfuzz's documented shape; covered by the tests.
-        matches = process.extract(  # pyrefly: ignore[no-matching-overload]
-            link_text, choices, scorer=fuzz.WRatio, limit=_SUGGEST_LIMIT
-        )
-        return [{"uri": uri, "score": round(score / 100.0, 3)} for _label, score, uri in matches if score >= _SUGGEST_CUTOFF]
+        return [{"uri": uri, "score": score} for uri, score in closest(link_text, choices)]
 
     # --- search ------------------------------------------------------------
 
