@@ -490,3 +490,111 @@ def test_a_summary_part_linking_what_the_k_text_does_not_is_kept(tmp_path: Path)
     assert change is not None
     assert change.body is not None
     assert f"### Statements\n\n- [[{linked}|Union]] controls rides in town" in change.body
+
+
+# --- (b) dates, read from the K file itself (dates-from-k-files) ----------------------
+#
+# The July migration moved a parseable K `created` out of `extra.k_frontmatter` into the
+# entity's own `created`, so a dates pass that looked only in `extra` fell back to the K
+# add commit: a bulk commit's floor, written over the real date.
+
+
+def _dated_world(tmp_path: Path) -> World:
+    k = tmp_path / "k"
+    k.mkdir()
+    _git(k, "init", "-q", "-b", "main")
+    _put(k, ".gitignore", "Untitled*\n")
+    _put(k, "README.md")
+    _git(k, "add", "-A")
+    _git(k, "commit", "-qm", "root", when="2026-03-01T09:00:00+00:00")
+    _put(k, "Calls/2026-03-10/2026-03-10_11-57-39_transcript.md", "---\nkind: call\n---\n[00:00] hello\n")
+    _git(k, "add", "-A")
+    _git(k, "commit", "-qm", "calls", when="2026-03-14T09:00:00+00:00")
+    _put(k, "Decisions/byoai.md", "---\ncreated: 2026-05-09\n---\nWe chose it.\n")
+    _put(k, "Inbox/voice-stack.md", "---\ncreated: 2026-05-24\n---\nZoom Pro.\n")
+    _git(k, "add", "-A")
+    _git(k, "commit", "-qm", "baseline backlog", when="2026-07-14T22:08:21+00:00")
+    _put(k, "Untitled 15.md", "The API layer exposes a small surface.\n")  # ignored: no history
+
+    c = _vault(tmp_path)
+    home = _create(c, "research", "1", "Positioning")
+    refs = {
+        "decision": _create(c, "decision", None, "BYOAI as headline positioning", {"k_source": "Decisions/byoai.md"}, parent=home),
+        "voice": _create(c, "capture", None, "Voice call stack", {"k_source": "Inbox/voice-stack.md"}, fields={"arrived_at": "2026-07-14"}),
+        "untitled": _create(c, "capture", None, "The API layer exposes a small surface", {"k_source": "Untitled 15.md"}),
+        "call": _create(
+            c,
+            "call",
+            "2026-03-10_11-57-39_transcript",
+            "Call Transcript",
+            {"k_source": "Calls/2026-03-10/2026-03-10_11-57-39_transcript.md"},
+        ),
+        "claim": _create(c, "claim", None, "Runtime-editable schema stored as data", parent=home),
+    }
+    c.close()
+    # A K cutoff stamped `created` after `updated` on entities with no K source at all.
+    claim_file = next(c.layout.vault_root.rglob("*runtime-editable-schema*.md"))
+    text = claim_file.read_text(encoding="utf-8")
+    created_line = next(ln for ln in text.splitlines() if ln.startswith("created:"))
+    claim_file.write_text(text.replace(created_line, "created: '2099-10-03T18:15:14Z'"), encoding="utf-8")
+    _git(c.layout.vault_root, "init", "-q", "-b", "main")
+    _git(c.layout.vault_root, "add", "-A")
+    _git(c.layout.vault_root, "commit", "-qm", "what July left")
+    return c, k, refs
+
+
+@pytest.fixture(scope="module")
+def dated(tmp_path_factory: pytest.TempPathFactory) -> World:
+    return _dated_world(tmp_path_factory.mktemp("dated"))
+
+
+def _dated_plan(world: World) -> lift.LiftPlan:
+    c, k, _ = world
+
+    def born(path: Path) -> datetime | None:
+        return datetime(2026, 4, 28, 11, 30, tzinfo=UTC) if path.name == "Untitled 15.md" else None
+
+    return lift.plan(c.layout.vault_root, c.ontology.schemas, k, read_history(k), born=born)
+
+
+def test_created_comes_from_the_k_files_own_frontmatter(dated: World) -> None:
+    """Nothing in `extra` says 2026-05-09; the K file does, and it beats the bulk commit."""
+    change = _change(_dated_plan(dated), "dates", dated[2]["decision"])
+    assert change is not None
+    assert change.created == datetime(2026, 5, 9, tzinfo=UTC)
+
+
+def test_a_decision_date_comes_from_the_k_files_created(dated: World) -> None:
+    change = _change(_dated_plan(dated), "dates", dated[2]["decision"])
+    assert change is not None
+    assert change.set == {"date": "2026-05-09"}
+
+
+def test_an_arrival_the_first_pass_set_to_a_bulk_commit_takes_the_earlier_k_date(dated: World) -> None:
+    change = _change(_dated_plan(dated), "dates", dated[2]["voice"])
+    assert change is not None
+    assert change.set == {"arrived_at": "2026-05-24"}
+
+
+def test_a_capture_with_no_history_arrives_when_its_k_file_was_born(dated: World) -> None:
+    plan = _dated_plan(dated)
+    change = _change(plan, "dates", dated[2]["untitled"])
+    assert change is not None
+    assert change.set == {"arrived_at": "2026-04-28"}
+    assert plan.steps["dates"].counts["capture.arrived_at_from_k_birth"] == 1
+
+
+def test_a_call_with_no_recorded_at_takes_the_date_its_id_starts_with(dated: World) -> None:
+    """The date only: ids mix `Z` and bare times, so no zone is guessed."""
+    change = _change(_dated_plan(dated), "dates", dated[2]["call"])
+    assert change is not None
+    assert change.set == {"recorded_at": "2026-03-10"}
+
+
+def test_created_is_never_after_updated(dated: World) -> None:
+    c, _, refs = dated
+    change = _change(_dated_plan(dated), "dates", refs["claim"])
+    claim = _entity(c, refs["claim"])
+    assert change is not None
+    assert claim.meta is not None
+    assert change.created == claim.meta.updated

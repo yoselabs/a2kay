@@ -35,10 +35,10 @@ from a2kay.core.link import Link
 from a2kay.core.time_interval import format_interval, interval
 from a2kay.core.uri import resolution_key
 from a2kay.services.content_checks import duplicate_groups, normalized_title, path_links, short_ref
-from a2kay.services.files.walk import iter_stored
+from a2kay.services.files.walk import iter_stored, read_document
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
     from pathlib import Path
 
     from a2kay.core.entity import Entity
@@ -65,6 +65,7 @@ _H1_OR_H2 = re.compile(r"^#{1,2}\s+(.+?)\s*#*\s*$", re.MULTILINE)
 _ANY_HEADING = re.compile(r"^#{1,6}\s+.+$", re.MULTILINE)
 _DATE_LINE = re.compile(r"^\W*Date\W*\s*(\d{4}-\d{2}-\d{2})", re.MULTILINE | re.IGNORECASE)
 _TRAILING_DATE = re.compile(r"(\d{4}-\d{2}-\d{2})$")
+_LEADING_DATE = re.compile(r"^(\d{4}-\d{2}-\d{2})")
 #: A call title the migration made from the file stem (``03 15_10 00 00Z``).
 _STEM_TITLE = re.compile(r"^[\d _:.\-]+Z?(\.\w+)?( \w+)?$")
 #: Journal sections every day has; a heading that names the day is any other one.
@@ -75,6 +76,7 @@ _DOMAIN_DATES: dict[str, tuple[str, tuple[str, ...]]] = {
     "decision": ("date", ("decided", "date", "created")),
     "signal": ("date", ("observed", "date_observed", "date")),
     "capture": ("arrived_at", ("created", "date")),
+    "call": ("recorded_at", ("recorded_at", "date")),
 }
 
 #: Call attendee keys in K, and the link field and kind each fills.
@@ -150,10 +152,19 @@ class _Held:
 class _World:
     """Everything every step reads, read once."""
 
-    def __init__(self, vault: Path, schemas: Mapping[str, EntityType], source: Path, history: KHistory | None) -> None:
+    def __init__(
+        self,
+        vault: Path,
+        schemas: Mapping[str, EntityType],
+        source: Path,
+        history: KHistory | None,
+        born: Callable[[Path], datetime | None] | None = None,
+    ) -> None:
         self.schemas = schemas
         self.source = source
         self.history = history
+        self.born = born or _birth_time
+        self._k_frontmatter: dict[str, dict[str, Any]] = {}
         self.held = [_Held(s.entity, s.rel) for s in iter_stored(vault, schemas)]
         self.by_ref = {h.ref: h for h in self.held}
         self.keys: dict[str, set[str]] = {}
@@ -171,6 +182,26 @@ class _World:
             for alias in _strings(change.set.get("aliases")):
                 self.keys.setdefault(resolution_key(alias), set()).add(change.ref)
 
+    def k_frontmatter(self, h: _Held) -> dict[str, Any]:
+        """The frontmatter of the K file ``h`` came from, read from that file (cached).
+
+        Not ``extra.k_frontmatter``: the July migration moved a parseable ``created`` out of
+        it into the entity's own ``created``, so a date read only from ``extra`` is missing
+        exactly where the K file had one."""
+        path = _k_path(self, h)
+        if path is None:
+            return {}
+        key = str(path)
+        if key not in self._k_frontmatter:
+            doc = read_document(self.source, str(path.relative_to(self.source)))
+            self._k_frontmatter[key] = dict(doc.frontmatter) if doc is not None else {}
+        return self._k_frontmatter[key]
+
+    def k_value(self, h: _Held, key: str) -> object:
+        """``key`` as the K file says it, else as ``extra.k_frontmatter`` kept it."""
+        value = self.k_frontmatter(h).get(key)
+        return h.kf.get(key) if is_empty(value) else value
+
     def of_kind(self, kind: str) -> Iterable[_Held]:
         return (h for h in self.held if h.entity.type == kind)
 
@@ -178,6 +209,25 @@ class _World:
         """The entities of ``kind`` that answer to ``name`` exactly (title, alias, id)."""
         key = resolution_key(anchor_of(name))
         return sorted(r for r in self.keys.get(key, ()) if r.split("/", 1)[0] == kind)
+
+
+def _birth_time(path: Path) -> datetime | None:
+    """When ``path`` was created on this disk, where the file system records it (macOS)."""
+    try:
+        born = getattr(path.stat(), "st_birthtime", None)
+    except OSError:
+        return None
+    return None if born is None else datetime.fromtimestamp(born, UTC)
+
+
+def _k_path(world: _World, h: _Held) -> Path | None:
+    """The K file ``h`` came from; a folder means its readme."""
+    if not h.k_source:
+        return None
+    path = world.source / h.k_source
+    if path.is_dir():
+        path = next((path / n for n in ("readme.md", "README.md") if (path / n).is_file()), path)
+    return path if path.is_file() else None
 
 
 def _keys_of(entity: Entity) -> set[str]:
@@ -325,19 +375,39 @@ def _dates(world: _World) -> Step:
                 step.counts[f"{h.entity.type}.{target}_from_{rule}"] += 1
             else:
                 step.counts[f"{h.entity.type}.{target}_not_found"] += 1
+        elif h.entity.type == "capture" and (earlier := _arrival_before_floor(h, world)) is not None:
+            fields["arrived_at"] = earlier
+            step.counts["capture.arrived_at_floor_replaced"] += 1
         if created is not None or fields:
             step.changes.append(Change(h.ref, set=fields, created=created))
     return step
 
 
 def _created(h: _Held, world: _World, step: Step) -> datetime | None:
-    """The ``created`` to restore, when it moves the current one by more than a day.
+    """The ``created`` to write: K's date when it moves the current one by more than a day,
+    and never later than ``updated`` (a K cutoff stamped some entities after their last edit)."""
+    meta = h.entity.meta
+    current = meta.created if meta is not None else None
+    updated = meta.updated if meta is not None else None
+    candidate = _k_created(h, world, step)
+    if candidate is not None and current is not None and abs(current - candidate[0]) <= _DAY:
+        candidate = None
+    value = candidate[0] if candidate is not None else current
+    if value is not None and updated is not None and value > updated:
+        step.counts["created_clamped_to_updated"] += 1
+        return updated
+    if candidate is None:
+        return None
+    step.counts["created_from_git" if candidate[1] else "created_from_frontmatter"] += 1
+    return candidate[0]
 
-    The earlier of the K add commit and the frontmatter date: a file is committed no
-    earlier than it is written, so the commit is an upper bound, and K's root commit and
-    later bulk imports are floors, not births."""
+
+def _k_created(h: _Held, world: _World, step: Step) -> tuple[datetime, bool] | None:
+    """K's ``created`` and whether it came from git: the earlier of the K add commit and the
+    K file's frontmatter. A file is committed no earlier than it is written, so the commit is
+    an upper bound, and K's root commit and later bulk imports are floors, not births."""
     git = world.history.added(h.k_source) if world.history is not None and h.k_source else None
-    written = _as_utc(h.kf.get("created"))
+    written = _as_utc(world.k_value(h, "created"))
     if git is not None and written is not None and abs(git - written) > _DAY:
         step.counts["created_git_vs_frontmatter_over_a_day"] += 1
     from_git = git is not None and (written is None or git <= written + _DAY)
@@ -346,11 +416,25 @@ def _created(h: _Held, world: _World, step: Step) -> datetime | None:
         return None
     if from_git and world.history is not None and git == world.history.root:
         step.counts["created_at_k_root_commit"] += 1
-    current = h.entity.meta.created if h.entity.meta is not None else None
-    if current is not None and abs(current - chosen) <= _DAY:
+    return chosen, from_git
+
+
+def _arrival_before_floor(h: _Held, world: _World) -> str | None:
+    """An earlier K date for a capture whose ``arrived_at`` is its K add commit's day.
+
+    Undoes the first dates pass, which filled ``arrived_at`` from the add commit when the
+    K ``created`` it could not see was earlier; a bulk commit's day is a floor."""
+    if world.history is None or not h.k_source:
         return None
-    step.counts["created_from_git" if from_git else "created_from_frontmatter"] += 1
-    return chosen
+    added = world.history.added(h.k_source)
+    current = _as_utc(h.entity.fields.get("arrived_at"))
+    if added is None or current is None or current.date() != added.date():
+        return None
+    for key in ("created", "date"):
+        written = _as_utc(world.k_value(h, key))
+        if written is not None and written < current - _DAY:
+            return _date_text(world.k_value(h, key))
+    return None
 
 
 def _domain_date(h: _Held, world: _World, keys: Sequence[str]) -> tuple[str | None, str]:
@@ -358,18 +442,34 @@ def _domain_date(h: _Held, world: _World, keys: Sequence[str]) -> tuple[str | No
         match = _TRAILING_DATE.search(h.entity.id)
         return (match.group(1), "id") if match else (None, "")
     for key in keys:
-        value = _date_text(h.kf.get(key))
+        value = _date_text(world.k_value(h, key))
         if value is not None:
             return value, key
+    if h.entity.type == "call":
+        # The date only: ids mix `Z` and bare times, so no zone is guessed.
+        match = _LEADING_DATE.match(h.entity.id)
+        return (match.group(1), "id") if match and _date_text(match.group(1)) else (None, "")
     if h.entity.type == "decision":
         match = _DATE_LINE.search(h.entity.body)
         if match and _date_text(match.group(1)):
             return match.group(1), "body"
-    if h.entity.type == "capture" and world.history is not None and h.k_source:
-        added = world.history.added(h.k_source)
-        if added is not None:
-            return added.strftime("%Y-%m-%d"), "k_git"
+    if h.entity.type == "capture":
+        return _k_arrival(h, world)
     return None, ""
+
+
+def _k_arrival(h: _Held, world: _World) -> tuple[str | None, str]:
+    """A capture's arrival from K's history: the add commit, else the file's birth on disk."""
+    if world.history is None or not h.k_source:
+        return None, ""
+    added = world.history.added(h.k_source)
+    if added is not None:
+        return added.strftime("%Y-%m-%d"), "k_git"
+    # No history: an ignored K file (`Untitled 15.md`). Its birth on disk is the arrival;
+    # a file with history never reaches here, so a mass copy's birth day is never used.
+    path = _k_path(world, h)
+    born = world.born(path) if path is not None else None
+    return (born.strftime("%Y-%m-%d"), "k_birth") if born is not None else (None, "")
 
 
 # --- (c) attendees --------------------------------------------------------------------
@@ -676,12 +776,8 @@ _COMMON = frozenset(["the", "and", "for", "with", "are", "was", "not", "but", "t
 
 def _k_body(world: _World, h: _Held) -> str | None:
     """The K file's body (its frontmatter cut), for an entity whose ``k_source`` names one."""
-    if not h.k_source:
-        return None
-    path = world.source / h.k_source
-    if path.is_dir():
-        path = next((path / n for n in ("readme.md", "README.md") if (path / n).is_file()), path)
-    if not path.is_file():
+    path = _k_path(world, h)
+    if path is None:
         return None
     text = path.read_text(encoding="utf-8", errors="replace")
     if text.startswith("---"):
@@ -754,9 +850,18 @@ def _bodies(world: _World) -> Step:
 # --- the plan -------------------------------------------------------------------------
 
 
-def plan(vault: Path, schemas: Mapping[str, EntityType], source: Path, history: KHistory | None) -> LiftPlan:
-    """Every step's proposal over ``vault``, read from files only; writes nothing."""
-    world = _World(vault, schemas, source, history)
+def plan(
+    vault: Path,
+    schemas: Mapping[str, EntityType],
+    source: Path,
+    history: KHistory | None,
+    *,
+    born: Callable[[Path], datetime | None] | None = None,
+) -> LiftPlan:
+    """Every step's proposal over ``vault``, read from files only; writes nothing.
+
+    ``born`` says when a K file was created on disk (default: the file system's birth time)."""
+    world = _World(vault, schemas, source, history, born)
     aliases = _aliases(world)
     # The later steps see the vault as the aliases step leaves it: a call naming a K
     # folder, or a body citing a code, resolves once the alias is there.
