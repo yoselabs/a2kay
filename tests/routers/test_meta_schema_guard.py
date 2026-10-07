@@ -59,3 +59,22 @@ def test_load_surfaces_malformed_vault_kind_as_finding(tmp_path: Path) -> None:
     assert any("widget" in f for f in findings)
     # Still loaded best-effort (not silently dropped, not crashed).
     assert "widget" in store.names()
+
+
+def test_register_refuses_a_file_kind_without_shape(tmp_path: Path) -> None:
+    router, _store = _router(tmp_path)
+    kind = {"name": "widget", "file_pattern": "Widgets/{slug}.md", "when_to_use": "Reach for a widget."}
+    with pytest.raises(OntologyInvalidError) as exc:
+        asyncio.run(router.register(definition=kind))
+    assert "shape" in str(exc.value)
+    assert not (tmp_path / "ontology" / "widget.yml").exists()
+
+
+def test_load_reports_a_file_kind_without_shape_and_does_not_place_it(tmp_path: Path) -> None:
+    ont = tmp_path / "ontology"
+    ont.mkdir(parents=True)
+    (ont / "widget.yml").write_text("name: widget\nfile_pattern: Widgets/{slug}.md\nwhen_to_use: A widget.\n", encoding="utf-8")
+    store = OntologyStore(dir_=ont, vault=tmp_path)
+    store.load()
+    assert any("widget" in f and "shape" in f for f in store.load_findings())
+    assert "widget" not in store.names()
