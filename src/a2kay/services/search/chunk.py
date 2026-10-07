@@ -14,8 +14,12 @@ from __future__ import annotations
 import re
 from bisect import bisect_right
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-from a2kay.core.sections import Section, outline
+from a2kay.core.sections import PART_BYTES, Section, outline, wire_len
+
+if TYPE_CHECKING:
+    from collections.abc import Collection
 
 _HEADING_RE = re.compile(r"^#{1,6}\s", re.MULTILINE)
 CHUNK_CHARS = 1100
@@ -47,7 +51,18 @@ def _line_starts(text: str) -> list[int]:
     return starts
 
 
-def _windows(segment: str, base_offset: int, line_starts: list[int], sections: list[Section]) -> list[Chunk]:
+def _long_lines(text: str, line_starts: list[int]) -> set[int]:
+    """The lines (1-indexed) too long for one read part: their chunks open their own window.
+
+    A raw machine transcript is one line of ~60K chars under a heading; a passage that named
+    the heading or ``lines:3-3`` sent ``read`` to the line's first part, never to the hit."""
+    ends = [*line_starts[1:], len(text)]
+    # A character costs at most 6 wire bytes, so a shorter line cannot be over a part.
+    spans = enumerate(zip(line_starts, ends, strict=True))
+    return {i + 1 for i, (a, b) in spans if b - a > PART_BYTES // 6 and wire_len(text[a:b]) > PART_BYTES}
+
+
+def _windows(segment: str, base_offset: int, line_starts: list[int], sections: list[Section], long: Collection[int] = ()) -> list[Chunk]:
     chunks: list[Chunk] = []
     start = 0
     n = len(segment)
@@ -59,7 +74,11 @@ def _windows(segment: str, base_offset: int, line_starts: list[int], sections: l
             line = bisect_right(line_starts, base_offset + start)
             around = [s for s in sections if s.start <= base_offset + start < s.end]
             last = line + piece.count("\n")
-            section = around[-1].id if around else f"lines:{line}-{last}"
+            if line in long and last == line:
+                a = base_offset + start - line_starts[line - 1]
+                section = f"lines:{line}:{a}-{a + end - start}"
+            else:
+                section = around[-1].id if around else f"lines:{line}-{last}"
             chunks.append(Chunk(line=line, text=piece, section=section, headings=tuple(s.heading for s in around)))
         if end == n:
             break
@@ -82,7 +101,8 @@ def chunk_markdown(text: str) -> list[Chunk]:
 
     line_starts = _line_starts(text)
     sections = outline(text)  # document order: an enclosing section comes before what it holds
+    long = _long_lines(text, line_starts)
     out: list[Chunk] = []
     for s, e in spans:
-        out.extend(_windows(text[s:e], s, line_starts, sections))
+        out.extend(_windows(text[s:e], s, line_starts, sections, long))
     return out

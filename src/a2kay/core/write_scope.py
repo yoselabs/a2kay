@@ -176,6 +176,8 @@ def _change_for(opened: _Open) -> Change:
     trailers.append(("A2kay-Principal", principal))
     if call is not None:
         trailers.append(("A2kay-Trace", call.trace_id))
+        if call.session_id:
+            trailers.append(("A2kay-Session", call.session_id))
         if call.job_run:
             trailers.append(("A2kay-Job-Run", call.job_run))
     trailers.extend(("A2kay-Path", f"{old} -> {new}") for old, new in opened.moves)

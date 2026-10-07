@@ -175,7 +175,7 @@ class EntityRow(_Lean):
     the kind's own time field was empty. ``summary`` is the kind's declared one-line
     summary. ``match``, ``hits``, ``passages`` (at most two, each with the section ``read``
     opens) and ``related`` (at most three linked entities) are set when the query had
-    ``text``. ``derived_from`` is the ref of the entity that holds an
+    ``text``; ``alias`` on a ``name`` row an alias found. ``derived_from`` is the ref of the entity that holds an
     inline item.
     """
 
@@ -187,6 +187,7 @@ class EntityRow(_Lean):
         "summary",
         "children",
         "match",
+        "alias",
         "hits",
         "passages",
         "related",
@@ -207,6 +208,9 @@ class EntityRow(_Lean):
     # How many entities it directly contains, when it contains any.
     children: int | None = None
     match: SearchMatch | None = None
+    #: The alias a ``name`` row was found by (``P168`` finds ``research/166``); absent when
+    #: its ref, id or title was.
+    alias: str | None = None
     hits: int | None = None
     passages: list[Passage] | None = None
     related: list[Neighbour] | None = None

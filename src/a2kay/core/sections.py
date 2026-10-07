@@ -8,6 +8,8 @@ This module gives it a smaller one (05-read-granularity §4.1, read-fits-a-clien
   document order, so it survives inserting a section elsewhere;
 - a **line part** (``lines:A-B``, 1-based, inclusive, counted in the whole body) is the
   fallback for text with no headings to cut at — call transcripts, dumps, one big table;
+  a line too long for one part (a raw machine transcript is one 60K-char line) is cut at
+  word breaks into ``lines:N:A-B``, characters ``A`` to ``B`` of line ``N`` (long-line-parts);
 - :func:`budgeted` is the rule: a body within the budget comes back whole; over it, the
   lead plus an outline the caller picks a section from, the outline itself kept in its room.
 
@@ -39,7 +41,8 @@ ALL = "*"
 
 _HEADING = re.compile(r"^(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$")
 _FENCE = re.compile(r"^[ \t]{0,3}(```|~~~)")
-_LINES_ID = re.compile(r"^lines:(\d+)-(\d+)$")
+#: ``lines:A-B``, or ``lines:N:A-B`` — characters ``A`` to ``B`` (0-based, ``B`` excluded) of line ``N``.
+_LINES_ID = re.compile(r"^lines:(\d+)(?:-(\d+)|:(\d+)-(\d+))$")
 _BREAK = re.compile(r"^ {0,3}([-*_])( *\1){2,} *$")
 _COMMENT = re.compile(r"^\s*<!--.*-->\s*$")
 #: A stray YAML block (``---`` / ``key: value`` lines / ``---``) left at the top of a body.
@@ -197,8 +200,9 @@ def hint(body: str, *, part: int = PART_BYTES, limit: int = 20) -> list[str]:
 def line_parts(text: str, budget: int, *, base_line: int = 1) -> list[Section]:
     """``text`` cut into line ranges of at most ``budget`` wire bytes, at blank lines where it can.
 
-    A single line longer than the budget is a part of its own (and over budget). Ids count
-    lines from ``base_line``, so a part of a section names lines of the whole body.
+    A single line longer than the budget is cut at word breaks into parts of its own
+    characters. Ids count lines from ``base_line``, so a part of a section names lines of
+    the whole body.
     """
     lines = text.splitlines(keepends=True)
     sizes = [wire_len(x) for x in lines]
@@ -206,6 +210,14 @@ def line_parts(text: str, budget: int, *, base_line: int = 1) -> list[Section]:
     first, size, offset = 0, 0, 0  # index of the part's first line, its bytes, its offset
     last_blank: int | None = None  # index just past the part's last blank line
     for i, line in enumerate(lines):
+        if sizes[i] > budget:
+            if first < i:
+                parts.append(_part(lines, first, i, offset, base_line))
+                offset += sum(len(x) for x in lines[first:i])
+            parts += _line_pieces(line, budget, base_line + i, offset)
+            offset += len(line)
+            first, size, last_blank = i + 1, 0, None
+            continue
         while size and size + sizes[i] > budget:
             cut = last_blank if last_blank is not None and first < last_blank <= i else i
             parts.append(_part(lines, first, cut, offset, base_line))
@@ -402,12 +414,44 @@ def _part(lines: list[str], first: int, stop: int, offset: int, base_line: int) 
     return Section(id=ident, heading=ident, level=0, chars=chars, start=offset, end=offset + chars)
 
 
+def _line_pieces(line: str, budget: int, n: int, offset: int) -> list[Section]:
+    """``line`` (line ``n``, at ``offset``) cut at word breaks into parts of at most ``budget`` bytes."""
+    out: list[Section] = []
+    start, at, size = 0, 0, 0
+    for word in re.split(r"(?<=\s)", line):
+        rest, cost = word, wire_len(word)
+        if size and size + cost > budget:
+            out.append(_piece(n, start, at, offset))
+            start, size = at, 0
+        while cost > budget:  # one word longer than a part: cut it where the budget ends
+            head = len(_cut(rest, budget))
+            out.append(_piece(n, at, at + head, offset))
+            at, rest = at + head, rest[head:]
+            start, cost = at, wire_len(rest)
+        at += len(rest)
+        size += cost
+    if start < len(line):
+        out.append(_piece(n, start, len(line), offset))
+    return out
+
+
+def _piece(n: int, a: int, b: int, offset: int) -> Section:
+    ident = f"lines:{n}:{a}-{b}"
+    return Section(id=ident, heading=ident, level=0, chars=b - a, start=offset + a, end=offset + b)
+
+
 def _lines(body: str, id_: str) -> tuple[int, int] | None:
     m = _LINES_ID.match(id_)
     if m is None:
         return None
-    a, b = int(m.group(1)), int(m.group(2))
     lines = body.splitlines(keepends=True)
+    if m.group(3) is not None:  # characters of one line
+        n, a, b = int(m.group(1)), int(m.group(3)), int(m.group(4))
+        if not (1 <= n <= len(lines) and 0 <= a < b <= len(lines[n - 1])):
+            return None
+        start = sum(len(x) for x in lines[: n - 1])
+        return start + a, start + b
+    a, b = int(m.group(1)), int(m.group(2))
     if not 1 <= a <= b <= len(lines):
         return None
     start = sum(len(x) for x in lines[: a - 1])

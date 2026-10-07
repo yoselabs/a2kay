@@ -246,7 +246,7 @@ class Retrieval:
                 last, value = window[-1]
                 next_cursor = cursor_codec.encode_bound(value.isoformat() if isinstance(value, datetime) else value, last.uri, print_)
             nodes = [n for n, _ in window]
-            items = self._rows(nodes, schemas, vis, self._shown(self._search, nodes, base.by_uri(), found.patterns, vis))
+            items = self._rows(nodes, schemas, vis, self._shown(self._search, nodes, base.by_uri(), found.patterns, vis, text=text))
             return FindPage(items=items, next_cursor=next_cursor, total=total, facets=facets, withheld=withheld or None)
         question = _fills(base, found) if after is None else _filled(after)
         related = 0
@@ -265,7 +265,7 @@ class Retrieval:
             win = _window(base, after=after, limit=limit, fills=False, print_=print_)
         nodes_by_uri = {n.uri: n for n in self._graph.nodes_at_uris([m.uri for m in win.matches], visibility=vis)}
         nodes = [nodes_by_uri[m.uri] for m in win.matches if m.uri in nodes_by_uri]
-        shown = self._shown(self._search, nodes, {m.uri: m for m in win.matches}, found.patterns, vis, in_results=base.by_uri())
+        shown = self._shown(self._search, nodes, {m.uri: m for m in win.matches}, found.patterns, vis, text=text, in_results=base.by_uri())
         return FindPage(
             items=self._rows(nodes, schemas, vis, shown),
             next_cursor=win.next_cursor,
@@ -404,15 +404,19 @@ class Retrieval:
         patterns: Sequence[str],
         visibility: Visibility,
         *,
+        text: str,
         in_results: Collection[str] = (),
     ) -> dict[str, _Shown]:
-        """What each row of a text query shows: how it matched, its passages (the section
-        ``read`` opens, and the words there) and the entities linked to it — those among
-        ``in_results`` and the rows first."""
+        """What each row of a text query shows: how it matched (for a name reached through an
+        alias, which alias: ``P168`` read as ``research/166`` looked like a miss), its passages
+        (the section ``read`` opens, and the words there) and the entities linked to it — those
+        among ``in_results`` and the rows first."""
         from a2kay.services.search import query as tiered  # noqa: PLC0415 — see `_exact`
 
         shown: dict[str, _Shown] = {}
         neighbours = self._neighbours([n.uri for n in nodes[:NEIGHBOUR_ROWS]], {*in_results, *evidence}, visibility)
+        named = [n.uri for n in nodes if (ev := evidence.get(n.uri)) is not None and ev.tier == "name"]
+        aliases = self._graph.aliases_matching(named, text)
         for node in nodes:
             ev = evidence.get(node.uri)
             if ev is None:
@@ -429,7 +433,7 @@ class Retrieval:
                 if all(p.section != found[0] and p.text != text for p in passages):
                     passages.append(Passage(section=found[0], text=text))
             near, more = neighbours.get(node.uri, ([], 0))
-            shown[node.uri] = _Shown(ev.tier, ev.hits, passages or None, near or None, more or None)
+            shown[node.uri] = _Shown(ev.tier, ev.hits, passages or None, near or None, more or None, aliases.get(node.uri))
         return shown
 
     def _neighbours(self, uris: Sequence[str], in_results: set[str], visibility: Visibility) -> dict[str, tuple[list[Neighbour], int]]:
@@ -518,6 +522,7 @@ class Retrieval:
                     passages=row.passages,
                     related=row.related,
                     related_more=row.related_more,
+                    alias=row.alias,
                 )
             )
         return out
@@ -877,6 +882,7 @@ class _Shown:
     passages: list[Passage] | None = None
     related: list[Neighbour] | None = None
     related_more: int | None = None
+    alias: str | None = None
 
 
 _NOT_SHOWN = _Shown()

@@ -184,3 +184,17 @@ def test_scopes_in_two_tasks_serialize_and_commit_separately() -> None:
 
     assert order in (["a-in", "a-out", "b-in", "b-out"], ["b-in", "b-out", "a-in", "a-out"])
     assert sorted(c.paths for c in recorder.changes) == [("a.md",), ("b.md",)]
+
+
+def test_the_change_names_the_session_that_made_it() -> None:
+    scope, recorder = _scope()
+    call = Call(principal="mcp:claude-code", verb="entity.update", session_id="a1b2c3")
+
+    async def write() -> None:
+        with entered(call):
+            async with scope():
+                WriteScope.touched("Notes/robin.md", entity=ROBIN)
+
+    asyncio.run(write())
+
+    assert ("A2kay-Session", "a1b2c3") in recorder.changes[0].trailers

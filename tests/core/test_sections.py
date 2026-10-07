@@ -268,3 +268,51 @@ def test_a_body_under_one_big_heading_fills_with_its_lines() -> None:
     assert sections.wire_len(view.body) > 8_000
     assert sections.wire_len(view.body) + sum(sections.row_bytes(r) for r in view.outline) <= 12_000
     assert view.body + "".join(sections.section(body, r.id) or "" for r in view.outline) == body
+
+
+# --- a line longer than a part (long-line-parts) -------------------------------------------
+
+#: A raw machine transcript: one line of ~60K chars under a heading, the fact deep inside.
+_RAW = "## Transcript\n\n" + "слово " * 6000 + "больше 20 штук " + "слово " * 4000 + "\n"
+
+
+def _walk(body: str, id_: str) -> str:
+    """Every part a reader reaches from ``id_`` by following outline ids it has not read."""
+    seen: set[str] = set()
+    read: list[str] = []
+    todo = [id_]
+    while todo:
+        cur = todo.pop(0)
+        if cur in seen:
+            continue
+        seen.add(cur)
+        view = sections.budgeted_section(body, cur)
+        assert view is not None, cur
+        read.append(view.body)
+        todo += [r.id for r in view.outline or []]
+    return "".join(read)
+
+
+def test_a_line_longer_than_a_part_is_read_to_its_end() -> None:
+    assert "больше 20 штук" in _walk(_RAW, "transcript")
+
+
+def test_each_part_of_a_long_line_comes_back_whole() -> None:
+    view = sections.budgeted_section(_RAW, "lines:3-3")
+    assert view is not None and view.outline
+    for row in view.outline:
+        part = sections.budgeted_section(_RAW, row.id)
+        assert part is not None and not part.truncated, row.id
+        assert sections.wire_len(part.body) <= sections.PART_BYTES
+
+
+def test_parts_of_a_long_line_cover_it_at_word_breaks() -> None:
+    line = _RAW.splitlines(keepends=True)[2]
+    parts = sections.line_parts(line, sections.PART_BYTES, base_line=3)
+    assert len(parts) > 1
+    assert "".join(sections.section(_RAW, p.id) or "" for p in parts) == line
+    assert all((sections.section(_RAW, p.id) or "").endswith((" ", "\n")) for p in parts)
+
+
+def test_a_part_of_a_line_outside_the_line_is_none() -> None:
+    assert sections.section("short\n", "lines:1:0-99") is None

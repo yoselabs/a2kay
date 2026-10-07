@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar, cast
 
 from a2kay.core.call_context import Call, acting_job, current_call, entered, is_read_verb, stamp_trace
 from a2kay.services.audit_store import AuditEntry, AuditStore
+from a2kay.transport.server_token import BRIDGE_CLIENT_HEADER, BRIDGE_SESSION_HEADER
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
 
 if TYPE_CHECKING:
@@ -71,6 +72,16 @@ def _spoke_token() -> str | None:
         return None
 
 
+def _bridge_headers() -> dict[str, str]:
+    """The session and client ``a2kay bridge`` names for the client behind it, when it does."""
+    from fastmcp.server.dependencies import get_http_headers  # noqa: PLC0415 — optional per-request
+
+    try:
+        return get_http_headers(include={BRIDGE_SESSION_HEADER.lower(), BRIDGE_CLIENT_HEADER.lower()})
+    except RuntimeError:
+        return {}
+
+
 #: The MCP client name the web UI introduces itself by, and the principal its calls carry
 #: (audit-log). The minimal marker: the UI is an MCP client like any other, so its
 #: ``clientInfo.name`` is what tells it apart; no separate transport or token.
@@ -95,15 +106,17 @@ def resolve_call(leases: LeaseRegistry | None, verb: str | None = None) -> Call:
     if lease is not None:
         run = lease.claims.get("run_id")
         return Call(principal=lease.subject, verb=verb, job_run=run if isinstance(run, str) else None)
+    bridged = _bridge_headers()
     try:
-        session_id: str | None = ctx.session_id
+        session_id: str | None = bridged.get(BRIDGE_SESSION_HEADER.lower()) or ctx.session_id
     except Exception:  # noqa: BLE001 — stdio / no-session transports expose no session id
         session_id = None
     try:
         params = ctx.session.client_params
-        name = params.clientInfo.name if params is not None and params.clientInfo.name else "unknown"
+        own = params.clientInfo.name if params is not None and params.clientInfo.name else "unknown"
     except Exception:  # noqa: BLE001 — a context without an initialized session
-        name = "unknown"
+        own = "unknown"
+    name = bridged.get(BRIDGE_CLIENT_HEADER.lower()) or own
     principal = UI_PRINCIPAL if name == UI_CLIENT_NAME else f"mcp:{name}"
     return Call(principal=principal, verb=verb, session_id=session_id)
 

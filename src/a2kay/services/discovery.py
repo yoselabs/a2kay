@@ -247,7 +247,12 @@ def routes(ontology: OntologyStore, kinds_by_count: Sequence[str]) -> list[Route
     latest = next((k for k in ("journal", "call") if k in schemas), None)
     if latest is not None:
         out.append(Route(ask=f"The latest {latest}", call=f'find(type="{latest}", order="-when", limit=1)'))
-    out.append(Route(ask="Open an old code or a name (R189, a title)", call='find(text="R189")'))
+    out.append(
+        Route(
+            ask="Open an old code (R189, P160) or a name; a code is an alias, not an id: research/189 is another entity",
+            call='find(text="R189")',
+        )
+    )
     out.append(
         Route(
             ask="A question in your words, and other wordings of it; rows show passages (read(ref, section) opens one) and links",

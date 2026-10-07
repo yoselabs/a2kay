@@ -25,6 +25,7 @@ entity actually is.
 
 from __future__ import annotations
 
+import json
 import re
 from typing import TYPE_CHECKING, Any
 
@@ -50,6 +51,11 @@ if TYPE_CHECKING:
 # Both thread into the same dated folder. The trailing guard keeps `2026-08-201`
 # from reading as a date with a stray digit.
 _DATE_ID_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?![0-9-])")
+
+
+#: The highest number deleted per numeric type, in the vault so it travels with it: an id
+#: once given out is never minted again (ids-never-reused).
+RETIRED_IDS = ".a2kay/retired-ids.json"
 
 
 class EntityPlacement:
@@ -187,7 +193,28 @@ class EntityPlacement:
         create can interleave, and ``create`` still refuses when the resolved path
         already exists, so an unindexed file collides loudly instead of being clobbered.
         """
-        return str(self._graph.max_numeric_id(type_) + 1)
+        return str(max(self._graph.max_numeric_id(type_), self._retired().get(type_, 0)) + 1)
+
+    def retire(self, type_: str, id_: str) -> str | None:
+        """Record a deleted numeric id so :meth:`mint_id` never gives it out again.
+
+        Returns the file it wrote (vault-relative), ``None`` when nothing changed: a slug id,
+        or a number at or below one already retired.
+        """
+        if not id_.isdigit() or int(id_) <= (retired := self._retired()).get(type_, 0):
+            return None
+        retired[type_] = int(id_)
+        path = self._vault / RETIRED_IDS
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(dict(sorted(retired.items())), indent=2) + "\n", encoding="utf-8")
+        return RETIRED_IDS
+
+    def _retired(self) -> dict[str, int]:
+        try:
+            raw: dict[str, int] = json.loads((self._vault / RETIRED_IDS).read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return {}
+        return raw
 
     # --- relocation -------------------------------------------------------
 

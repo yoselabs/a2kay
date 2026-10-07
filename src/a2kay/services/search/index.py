@@ -69,7 +69,7 @@ if TYPE_CHECKING:
 
 #: Bump when the chunk table's shape or what goes into a chunk changes: the next open
 #: then sees a stale marker and rebuilds.
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7  # 7: a chunk inside a line too long for one read part names its own characters
 
 #: What a built index was built with. The `(MODEL_NAME, EMBED_DIM)` pair is the
 #: boundary `embed.py` names, and the tokenizer decides what a keyword matches; an index

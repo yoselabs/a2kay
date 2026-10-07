@@ -48,3 +48,15 @@ loaded, it SHALL exit non-zero with a message on stderr naming the command that 
 - **GIVEN** the server does not answer and no login item is loaded for the instance
 - **WHEN** the bridge starts
 - **THEN** it exits non-zero, stdout is empty, and stderr names `a2kay owner-login-item install`
+
+### Requirement: The bridge names its client and keeps one session
+
+`a2kay bridge` SHALL send on every request it forwards an `X-A2kay-Client` header holding the name
+its stdio client gave in `initialize`, and an `X-A2kay-Session` header holding one id for the whole
+run of that bridge process.
+
+#### Scenario: Two writes through one bridge are one client and one session
+
+- **GIVEN** a running server and a stdio client named `claude-code` behind one bridge
+- **WHEN** the client creates two entities
+- **THEN** both audit rows carry principal `mcp:claude-code` and the same session id

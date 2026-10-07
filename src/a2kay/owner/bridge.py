@@ -21,10 +21,12 @@ from typing import TYPE_CHECKING
 
 from a2kay.owner import login_item
 from a2kay.transport.endpoint import connect
-from a2kay.transport.server_token import SERVER_TOKEN_HEADER
+from a2kay.transport.server_token import BRIDGE_CLIENT_HEADER, BRIDGE_SESSION_HEADER, SERVER_TOKEN_HEADER
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from fastmcp.server.providers.proxy import FastMCPProxy
 
 # A cold start re-indexes the vault: about 100 s on the owner's 6k-entity vault.
 DEFAULT_WAIT = 180.0
@@ -112,11 +114,42 @@ def run(*, url: str, token: str, instance: str, wait: float = DEFAULT_WAIT) -> N
             )
         raise ServerUnreachableError(msg)
 
+    build_proxy(url, token).run(transport="stdio", show_banner=False)
+
+
+def build_proxy(url: str, token: str, *, session: str | None = None) -> FastMCPProxy:
+    """The stdio-facing proxy: every request goes to ``url`` as one session of one client.
+
+    The proxy opens a fresh server session per request, so the server's session id changes
+    on every call. One bridge serves one client, so the bridge names a session of its own
+    (``session``, else a new one per process) and the client behind it, by headers the server
+    reads as the call's session and client name.
+    """
+    import uuid  # noqa: PLC0415
+
     from fastmcp.client.transports import StreamableHttpTransport  # noqa: PLC0415 — only a running bridge pays for it
-    from fastmcp.server import create_proxy  # noqa: PLC0415
+    from fastmcp.server.providers.proxy import FastMCPProxy, ProxyClient  # noqa: PLC0415
 
-    proxy = create_proxy(StreamableHttpTransport(url, headers={SERVER_TOKEN_HEADER: token}), name="a2kay")
-    proxy.run(transport="stdio", show_banner=False)
+    session = session or uuid.uuid4().hex[:12]
+
+    def client() -> ProxyClient[StreamableHttpTransport]:
+        headers = {SERVER_TOKEN_HEADER: token, BRIDGE_SESSION_HEADER: session}
+        if (name := _downstream_name()) is not None:
+            headers[BRIDGE_CLIENT_HEADER] = name
+        return ProxyClient(StreamableHttpTransport(url, headers=headers))
+
+    return FastMCPProxy(client_factory=client, name="a2kay")
 
 
-__all__ = ["DEFAULT_WAIT", "ServerUnreachableError", "answers", "ensure_up", "login_item_loaded", "run", "start_login_item"]
+def _downstream_name() -> str | None:
+    """The name the stdio client gave in its ``initialize``, when a request carries one."""
+    from fastmcp.server.dependencies import get_context  # noqa: PLC0415
+
+    try:
+        params = get_context().session.client_params
+    except (RuntimeError, AttributeError):
+        return None
+    return params.clientInfo.name if params is not None and params.clientInfo.name else None
+
+
+__all__ = ["DEFAULT_WAIT", "ServerUnreachableError", "answers", "build_proxy", "ensure_up", "login_item_loaded", "run", "start_login_item"]

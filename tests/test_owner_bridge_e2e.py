@@ -21,7 +21,9 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
+from mcp.types import Implementation
 
+from a2kay.owner.bridge import build_proxy
 from a2kay.serve import build_agent_http_app, build_serve_server
 from a2kay.transport.endpoint import serve_mcp
 from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token
@@ -75,5 +77,27 @@ def test_two_sessions_one_token_gated_server(tmp_path: Path) -> None:
             sessions = {e.session_id for e in c.audit.query(verb="entity.create")}
             assert None not in sessions
             assert len(sessions) == 2
+
+    asyncio.run(scenario())
+
+
+def test_a_bridged_client_keeps_its_name_and_one_session(tmp_path: Path) -> None:
+    """The bridge opens a server session per request and names itself ``mcp`` (the MCP
+    library's default), so every bridged write was ``mcp:mcp`` with a new session each call.
+    It now forwards the client's name and one session of its own (bridge-names-its-session)."""
+    c = init_and_build("bridge", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    token = resolve_server_token(c.layout)
+    server = build_serve_server(c, transport="http", enable_spoke=False)
+
+    async def scenario() -> None:
+        async with serve_mcp(build_agent_http_app(server, token)) as url:
+            agent = Client(build_proxy(url, token), client_info=Implementation(name="claude-code", version="1"))
+            async with agent:
+                for id_ in ("701", "702"):
+                    result = await _create(agent, id_, id_)
+                    assert not result.is_error, result.content
+            rows = c.audit.query(verb="entity.create")
+            assert {r.principal for r in rows} == {"mcp:claude-code"}
+            assert len({r.session_id for r in rows}) == 1
 
     asyncio.run(scenario())

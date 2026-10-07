@@ -698,3 +698,33 @@ names, the row SHALL carry `related_more`: how many more; `find(backlinks_of=…
   and project `79` "Quillback pilot" whose body mentions project `1`
 - **WHEN** `find(text="Quillback")` is called
 - **THEN** project `1`'s first `related` is project `79`
+
+### Requirement: A name row says which alias found it
+
+A `find(text=…)` row with `match` `name` that the text reached through one of the entity's aliases,
+exactly or as a prefix, SHALL carry `alias`: that alias as the entity's file spells it. A row the
+text reached through its ref, id or title SHALL NOT carry `alias`.
+
+#### Scenario: An old code is shown as the alias it is
+
+- **GIVEN** research `166` titled "Agent factory" with alias `P168`
+- **WHEN** `find(text="p168")` is called
+- **THEN** the first row is research `166` with `match` `name` and `alias` `P168`
+
+#### Scenario: A title match names no alias
+
+- **GIVEN** the same research
+- **WHEN** `find(text="Agent factory")` or `find(text="research/166")` is called
+- **THEN** its row carries no `alias`
+
+### Requirement: A passage inside a long line opens its own window
+
+A `find` passage whose chunk lies inside one body line longer than one read part SHALL name as its
+`section` the chunk's own characters, `lines:N:A-B`, so `read(ref, section)` opens the text around
+the hit.
+
+#### Scenario: A hit deep in a transcript line is one read away
+
+- **GIVEN** a call whose transcript is one 60,000-character line holding "больше 20 штук" past its middle
+- **WHEN** `find` returns a passage on that phrase
+- **THEN** its `section` is `lines:N:A-B` and `read(ref, section)` returns text holding the phrase

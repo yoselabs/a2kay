@@ -15,9 +15,10 @@ free-form pattern arguments. `parent` SHALL take a ref or a name (mcp-surface). 
 atomically, invoke `on_create_emit` companions, resolve any pending references whose target
 matches the new entity, and emit an audit log entry. When `id` is omitted and the type's
 `file_pattern` carries a numeric `{id}` or `{n}` placeholder, the system SHALL **auto-mint**
-the id as `max(existing numeric id for this type across the whole vault) + 1` (vault-global,
-never per-parent), minted inside the single-writer scope, and SHALL return it in the result's
-`ref`. A type with no numeric placeholder is slug-named: with no `id`, its id is minted as the
+the id as one more than the highest numeric id this type has ever had in the vault — the
+existing ones and the highest one deleted, which a delete records in `.a2kay/retired-ids.json`
+— so an id once given out is never minted again (vault-global, never per-parent), minted inside
+the single-writer scope, and SHALL return it in the result's `ref`. A type with no numeric placeholder is slug-named: with no `id`, its id is minted as the
 slug of the `title`; with neither an `id` nor a non-blank title, the call SHALL fail
 `id_required`. An `id` already taken SHALL fail `id_exists` with `details.ref`, unless the
 create is a retry of the one that took it ("A retried create returns the first entity"). A
@@ -75,6 +76,12 @@ parent's folder".
 
 - **WHEN** the `create` tool's input schema is inspected
 - **THEN** it has no `slug`, `args`, `frontmatter`, `path` or `file_path` property
+
+#### Scenario: A deleted id is not minted again
+
+- **GIVEN** captures `1` and `2`, and capture `2` is deleted
+- **WHEN** a capture is created with no `id`, before or after a restart
+- **THEN** its ref is `capture/3`
 
 ### Requirement: Update preserves untouched fields
 
@@ -1147,3 +1154,17 @@ link naming the old title points at it, and SHALL NOT add one otherwise.
 
 - **WHEN** an entity nothing links to is renamed
 - **THEN** it has no `aliases`
+
+### Requirement: A line too long for one part is read in parts of its characters
+
+When an outline would list a line part holding a single line longer than one part's budget, the
+outline SHALL instead list that line cut at word breaks into parts `lines:N:A-B` — characters `A`
+(0-based) to `B` (excluded) of body line `N` — each within one part's budget, together covering the
+line. `read(ref, section="lines:N:A-B")` SHALL return those characters whole. An id outside the line
+SHALL fail as an unknown section.
+
+#### Scenario: A raw transcript line is read to its end
+
+- **GIVEN** a body whose `## Transcript` section is one line of 60,000 characters with a fact near its end
+- **WHEN** an agent reads the section and then each id its outlines list
+- **THEN** every part comes back whole within its budget and one of them holds the fact

@@ -389,6 +389,8 @@ class VaultEntityStore:
         with contextlib.suppress(OSError):  # a container's folder, now empty; git keeps no folders
             path.parent.rmdir()
         WriteScope.touched(rel, entity=str(ref))
+        if self._schema(ref.type).placement.mints_numeric_id and (retired := self._placement.retire(ref.type, ref.id)):
+            WriteScope.touched(retired, entity=str(ref))
         self._indexes.apply(removed=[rel])
 
     def write_overlay(self, ref: EntityURI, *, suffix: str, fields: Mapping[str, Any] = {}, body: str = "") -> OverlayOutcome:

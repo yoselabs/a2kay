@@ -1109,6 +1109,30 @@ class GraphStore:
         )
         return [_row_to_node(r) for r in rows]
 
+    def aliases_matching(self, uris: Sequence[str], text: str) -> dict[str, str]:
+        """Per node, the alias that ``text`` names exactly, else one it is a prefix of.
+
+        A key that is the node's ref, id or title is not an alias: a row the title found
+        names none. Alias spelling as the file wrote it (``P168``), first by spelling.
+        """
+        key = _fold(resolution_key(text))
+        if not uris or not key:
+            return {}
+        marks = ",".join("?" * len(uris))
+        rows = self._all(
+            f"SELECT k.node_uri, k.key, k.fold, n.type, n.id, n.title FROM node_key k JOIN node n ON n.uri = k.node_uri "  # noqa: S608 — placeholders only
+            f"WHERE k.node_uri IN ({marks}) AND substr(k.fold, 1, ?) = ? ORDER BY k.fold <> ?, k.key",
+            [*uris, len(key), key, key],
+        )
+        out: dict[str, str] = {}
+        by_own: set[str] = set()
+        for uri, alias, fold, type_, id_, title in rows:
+            if fold in {_fold(resolution_key(x)) for x in (f"{type_}/{id_}", id_, title) if x}:
+                by_own.add(uri)
+            elif uri not in out:
+                out[uri] = alias
+        return {uri: alias for uri, alias in out.items() if uri not in by_own}
+
     def link_ends(self, uri: str, *, visibility: Visibility) -> list[LinkEnd]:
         """Every edge into and out of ``uri`` with the node at its other end — one query,
         titles joined from the nodes, so a read lists its links without a read per row.
@@ -1574,6 +1598,7 @@ class GraphReads(Protocol):
     def link_ends(self, uri: str, *, visibility: Visibility) -> list[LinkEnd]: ...
     def child_counts(self, uris: Sequence[str], *, visibility: Visibility) -> dict[str, int]: ...
     def nodes_prefixed(self, text: str, *, visibility: Visibility, limit: int | None = ...) -> list[Node]: ...
+    def aliases_matching(self, uris: Sequence[str], text: str) -> dict[str, str]: ...
     def ancestors(self, uri: str, *, visibility: Visibility) -> list[Node]: ...
     def created_with(self, type_: str, fingerprint: str, *, since: datetime) -> list[str]: ...
     def contains(self, parent_uri: str, *, transitive: bool = True) -> list[Node]: ...

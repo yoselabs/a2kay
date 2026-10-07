@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from a2kay.core import sections
 from a2kay.services.search.chunk import CHUNK_CHARS, Chunk, chunk_markdown
 
 
@@ -71,3 +72,12 @@ def test_a_chunk_names_the_section_read_opens_and_the_headings_above_it() -> Non
     assert holding("Merge with CRDTs.").headings == ("Harbor", "Sync")
     assert holding("not a heading").section == "sync"  # a fenced `#` line opens no section
     assert holding("Again.").section == "sync-2"  # deduped as `read` dedupes it
+
+
+def test_a_chunk_inside_a_long_line_opens_its_own_window() -> None:
+    """A raw transcript is one ~60K-char line: its chunks name the characters they hold, so
+    ``read(ref, section)`` opens the hit, not the line's first part (long-line-parts)."""
+    text = "## Transcript\n\n" + "слово " * 6000 + "больше 20 штук " + "слово " * 4000 + "\n"
+    hit = next(c for c in chunk_markdown(text) if "больше 20 штук" in c.text)
+    assert hit.section is not None and hit.section.startswith("lines:3:")
+    assert "больше 20 штук" in (sections.section(text, hit.section) or "")

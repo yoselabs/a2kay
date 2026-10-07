@@ -14,8 +14,8 @@ fields:
   - name: status
     type: string
     required: false
-    enum: [proposed, designed, built, refused, parked]
-    classes: {live: [proposed, designed], open: [parked], done: [built, refused]}
+    enum: [proposed, designed, partial, built, refused, parked]
+    classes: {live: [proposed, designed, partial], open: [parked], done: [built, refused]}
     default: proposed
   - name: evidence
     type: list[link[claim]]

@@ -28,6 +28,11 @@ if TYPE_CHECKING:
 # servers/ports, so sharing the header name is not sharing the secret.
 SERVER_TOKEN_HEADER = "X-A2kay-Token"  # noqa: S105 — the header's NAME, not a secret
 _HEADER_BYTES = SERVER_TOKEN_HEADER.lower().encode()
+#: Who is behind ``a2kay bridge``: the bridge opens a fresh server session per request and
+#: names itself after the MCP library, so without these every bridged write was ``mcp:mcp``
+#: and one agent's writes could not be told from another's (bridge-names-its-session).
+BRIDGE_SESSION_HEADER = "X-A2kay-Session"
+BRIDGE_CLIENT_HEADER = "X-A2kay-Client"
 
 
 def _token_path(layout: VaultLayout) -> Path:
