@@ -22,6 +22,7 @@ from a2kay.core.entity import Entity
 from a2kay.core.off_loop import to_thread_joined
 from a2kay.core.sensitivity import FULL
 from a2kay.core.uri import canonical_id
+from a2kay.core.uri import parse as parse_uri
 from a2kay.core.write_guard import WriteGuard
 from a2kay.routers import _base as verb
 from a2kay.services.audit_middleware import audited
@@ -354,6 +355,17 @@ class GraphRouter(verb.Router):
             for node in self._graph.all_nodes(visibility=FULL)
             for expires in self._graph.props_for(node.uri).get("expires", [])
             if expires[:10] < today
+        )
+        # A link field naming no entity yet (a2kay-p0h0.70): kept on purpose, so a warning,
+        # not a broken ref; listed so a name that never binds does not wait unseen.
+        finding_rows.extend(
+            SchemaFindingRow(
+                type=parse_uri(e.source_uri).type,
+                check="waiting_link",
+                reason=f"{e.source_uri.removeprefix('kay://entity/')}: {e.edge_type} names {e.text!r}, which is no entity yet",
+                severity="warn",
+            )
+            for e in self._graph.waiting_refs()
         )
         # A job that declares a kind this vault does not register never runs (ADR 0037).
         # `info`: the vault is valid; the job is waiting for a kind someone may add.

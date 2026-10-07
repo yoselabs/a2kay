@@ -1295,6 +1295,11 @@ class GraphStore:
         reference, not a broken link, so it is left out."""
         return self._edges("target_uri IS NULL AND origin = 'wikilink'")
 
+    def waiting_refs(self) -> list[Edge]:
+        """Link fields naming no entity yet: kept as text at write, bound when one appears
+        (a2kay-p0h0.70). Not broken by design, but reported, or they wait unseen forever."""
+        return self._edges("target_uri IS NULL AND origin = 'frontmatter_ref'")
+
     def broken_refs_seen(self, *, visibility: Visibility) -> list[Edge]:
         """:meth:`broken_refs` written by entities ``visibility`` admits — what an agent may
         list and count (entity-sensitivity D7). The listing and the ``intro`` count share it."""
@@ -1611,6 +1616,7 @@ class GraphReads(Protocol):
     ) -> list[Edge]: ...
     def broken_refs(self) -> list[Edge]: ...
     def broken_refs_seen(self, *, visibility: Visibility) -> list[Edge]: ...
+    def waiting_refs(self) -> list[Edge]: ...
     def resolve(
         self, link_text: str, source_type: str, *, kinds: Collection[str] | None = None
     ) -> tuple[str | None, list[tuple[str, float]]]: ...

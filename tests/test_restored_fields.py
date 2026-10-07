@@ -57,3 +57,13 @@ def test_a_probe_settles_several_questions(c: Components) -> None:
     ref = run(c.entity_router.create(type_="probe", title="Spike", parent="project/1", fields=fields, body="x")).ref
     settles = run(c.entity_router.read(ref=ref)).fields["settles"]
     assert [s["ref"] if isinstance(s, dict) else s for s in settles] == [q1, q2]
+
+
+def test_validate_vault_reports_a_waiting_link_field(c: Components) -> None:
+    """A link field naming no entity yet was a warning at write and then invisible (a2kay-p0h0.70)."""
+    run(c.entity_router.create(type_="claim", title="C", fields={"evidence": ["Some missing signal"]}, body="x"))
+    report = run(c.graph_router.validate_vault())
+    assert report.summary.get("waiting_link") == 1
+    (row,) = [r for r in report.schema_findings if r.check == "waiting_link"]
+    assert "Some missing signal" in row.reason
+    assert "evidence" in row.reason
