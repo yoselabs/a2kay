@@ -25,6 +25,7 @@ _GLYPHS = {
     DaemonState.idle: "○",
     DaemonState.starting: "◐",
     DaemonState.up: "●",
+    DaemonState.unresponsive: "◍",
     DaemonState.down: "⚠",
     DaemonState.skewed: "⇡",
     DaemonState.conflict: "⛔",
@@ -33,7 +34,7 @@ _GLYPHS = {
 
 # Restart is offered only from a settled state, never mid-transition. `conflict` is
 # restartable by hand (once the other owner is gone) even though the auto-loop won't.
-_RESTARTABLE = frozenset({DaemonState.up, DaemonState.down, DaemonState.skewed, DaemonState.conflict})
+_RESTARTABLE = frozenset({DaemonState.up, DaemonState.unresponsive, DaemonState.down, DaemonState.skewed, DaemonState.conflict})
 
 
 @dataclass(frozen=True)
@@ -75,6 +76,8 @@ def menu_model(
         line += f" — {reason}"
     if state is DaemonState.conflict:
         line += " — quit it, then Restart"
+    if state is DaemonState.unresponsive:
+        line += " — not answering" + (f": {reason}" if reason else "")
     # The daemon glyph is not changed by any alert: the server is up, history needs a hand.
     history = "; ".join(alert_text(alert) for alert in history_alerts) or None
     return MenuModel(

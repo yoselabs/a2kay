@@ -376,6 +376,14 @@ class HistorySync:
             return self._done(early)
         if self.lock.locked() and not finish:
             return self._done(self._set("conflict"))
+        lfs = False
+        if not self.lock.locked():
+            # The network runs outside the write scope (unblock-the-loop D2): a fetch can
+            # take minutes, and every verb would wait on it. It writes only under `.git`.
+            try:
+                lfs = await asyncio.to_thread(self._fetch, fetch_timeout)
+            except git.RemoteError as exc:
+                return self._done(self._failed(exc))
         async with self._scope(label="sync", principal=SYNC_PRINCIPAL):
             if self.lock.locked():
                 outcome = await asyncio.to_thread(self._finish)
@@ -383,10 +391,7 @@ class HistorySync:
                 # A hand edit the watcher has not batched yet would otherwise be overwritten
                 # or merged unrecorded (D33).
                 await asyncio.to_thread(self._history.record_dirty, EXTERNAL_EDIT, principal="fs", select=edited_by_hand)
-                try:
-                    outcome = await asyncio.to_thread(self._fetch_and_merge, fetch_timeout)
-                except git.RemoteError as exc:
-                    return self._done(self._failed(exc))
+                outcome = await asyncio.to_thread(self._merge_locally, lfs=lfs)
         if outcome.state == "conflict":
             return self._done(self._set("conflict", conflicted=outcome.conflicted, merge="conflict"))
         if outcome.state == "blocked":
@@ -421,8 +426,8 @@ class HistorySync:
 
     # --- internals ----------------------------------------------------------------
 
-    def _fetch_and_merge(self, fetch_timeout: float) -> git.MergeResult:
-        """Fetch, download the LFS objects the remote branch needs, merge, fill pointers.
+    def _fetch(self, fetch_timeout: float) -> bool:
+        """Fetch, then download the LFS objects the remote branch needs; True when LFS is in use.
 
         The LFS download comes before the merge so git's checkout never downloads: a
         download failing inside a checkout makes git restore the tree, and that restore can
@@ -436,6 +441,16 @@ class HistorySync:
             lfs = upstream is not None and self._history.lfs_ready()
             if lfs:
                 git.lfs_fetch(self.vault, remote, upstream, timeout=fetch_timeout)
+            return lfs
+
+    def _merge_locally(self, *, lfs: bool) -> git.MergeResult:
+        """Merge what was fetched and fill LFS pointers: local only, under the write scope.
+
+        Lock order is scope, then remote lock; a push takes only the remote lock and a verb
+        only the scope, so there is no cycle. A verb that committed during the fetch is
+        merged with like any other local commit.
+        """
+        with _remote_lock(self.vault):
             outcome = self._merge()
             if lfs and outcome.state not in ("conflict", "blocked"):
                 # A clone made before LFS was configured holds pointer files; fill them.

@@ -37,6 +37,9 @@ class DaemonState(StrEnum):
     idle = "idle"
     starting = "starting"
     up = "up"
+    #: Alive but not answering its probe. Never respawned: a second child could only
+    #: lose the owner lock, and the respawn rotated the log under the live one.
+    unresponsive = "unresponsive"
     down = "down"
     skewed = "skewed"
     conflict = "conflict"
@@ -149,7 +152,8 @@ class OwnerDaemon:
         lock), or a startup timeout all resolve to `down` with a human reason — the
         supervisor never raises out of `start`.
         """
-        if self.state in (DaemonState.up, DaemonState.starting):
+        # Never spawn over a live child, whatever its state says: it could only lose the lock.
+        if self.state in (DaemonState.up, DaemonState.starting) or (self._proc is not None and self._proc.poll() is None):
             return self.state
         self.state = DaemonState.starting
         self.reason = None
@@ -224,7 +228,13 @@ class OwnerDaemon:
         code = proc.poll()
         if code is not None:
             return self._apply(self._classify_exit(code))
-        return self._apply(self._probe())
+        health = self._probe()
+        if health.status == "down":
+            # The process is alive: a failed probe means it is busy or stuck, not gone.
+            self.state = DaemonState.unresponsive
+            self.reason = health.reason
+            return health
+        return self._apply(health)
 
     def supervise(self) -> DaemonState:
         """Read health and self-heal a recoverably-dead child (the menu-bar timer step).
@@ -244,8 +254,8 @@ class OwnerDaemon:
             self._restart_times.clear()
             self._backoff_until = 0.0
             return self.state
-        if self.state in (DaemonState.conflict, DaemonState.skewed):
-            return self.state  # a fresh terminal verdict from this poll — never respawn
+        if self.state in (DaemonState.conflict, DaemonState.skewed, DaemonState.unresponsive):
+            return self.state  # a fresh terminal verdict, or a live child — never respawn
         now = self._clock()
         if now < self._backoff_until:
             return self.state  # still cooling off between respawns

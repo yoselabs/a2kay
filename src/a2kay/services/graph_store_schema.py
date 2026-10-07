@@ -156,6 +156,19 @@ CREATE INDEX IF NOT EXISTS node_prop_by_kv ON node_prop(key, value);
 {_EDGE_DDL}
 """
 
+# Each indexed file's size and modified time, as they were just before it was last read
+# (unblock-the-loop). A start parses only the files whose stamp moved: parsing every
+# file's frontmatter was the whole cost of a start (82 s on a 7,388-note vault).
+#
+# Created on every open, outside the version rule: a graph from before this table keeps
+# its nodes, and a file with no row only costs one parse. Bumping SCHEMA_VERSION here
+# would have re-derived every entity on the first start after the upgrade.
+_FILE_STAMP_DDL = """CREATE TABLE IF NOT EXISTS file_stamp (
+    path     TEXT PRIMARY KEY,
+    size     INTEGER NOT NULL,
+    mtime_ns INTEGER NOT NULL
+)"""
+
 
 def _statements(script: str) -> list[str]:
     """``script`` cut into whole statements (``executescript`` would COMMIT first)."""
@@ -184,12 +197,14 @@ def migrate(conn: sqlite3.Connection) -> None:
     if "schema_meta" in tables:
         row = cast("tuple[int] | None", conn.execute("SELECT schema_version FROM schema_meta").fetchone())
     if row is not None and row[0] == SCHEMA_VERSION:
+        conn.execute(_FILE_STAMP_DDL)
         return
     with transaction(conn):
         for table in tables:
             conn.execute(f'DROP TABLE "{table}"')
         for statement in _statements(_SCHEMA_SQL):
             conn.execute(statement)
+        conn.execute(_FILE_STAMP_DDL)
         conn.execute("INSERT INTO schema_meta (schema_version) VALUES (?)", [SCHEMA_VERSION])
 
 

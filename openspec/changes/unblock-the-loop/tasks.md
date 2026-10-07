@@ -1,38 +1,29 @@
-Sections 1 (watcher) and 4 (search build, embedder warm-up) shipped as `watcher-own-writes` and
-`search-cold-start`; numbering is kept so references in design.md stay valid.
+The first draft's sections 1 and 4 shipped as `watcher-own-writes` and `search-cold-start`;
+its keyword refresher (old 3) was dropped (search is SQLite FTS5 now) and bind-first (old 5)
+moved to a follow-up, measured again after section 1.
 
-## 2. History sync: network outside the scope, merged paths only (vault-history)
+## 1. File stamps decide what a scan parses (graph-index)
 
-- [ ] 2.1 Tests first in `tests/services/test_history_sync.py` with a fake remote that can hold `fetch` and `lfs fetch` open: a write during a slow fetch does not wait for it; a slow LFS download does not hold the write scope; a failed fetch never takes the write scope (a scope spy records zero entries, no commit); a sync re-indexes only what the merge changed (200-entity fixture, read spy). Existing sync scenarios stay green. Verify: they fail before 2.3
-- [ ] 2.2 If `git-porcelain` has no "paths changed between two revisions" call, add it in the shelf clone with its own tests and tag, then pin the tag (AGENTS.md §3; never commit a `path=` source). Verify: `uv lock` resolves the tag, the shelf guard passes
-- [ ] 2.3 `services/history_sync.py`: split `_fetch_and_merge` into `_fetch` (fetch + LFS fetch, remote lock, no scope) and `_merge_locally` (scope: record dirty, merge, LFS checkout); record `HEAD` before the merge; after the scope, `reconcile_paths(changed)` (shipped by watcher-own-writes) instead of the full `admin_router.reconcile`. `serve.py`: pass `reconcile_paths` as the sync's re-index. Verify: 2.1 passes
+- [x] 1.1 Tests first in `tests/services/test_reconcile_skips_unchanged_files.py`, one per scenario, counting `read_document` calls. Verify: they fail before 1.2–1.4
+- [x] 1.2 `services/files/walk.py`: `FileStamp`, `stamp_of`; `iter_stored` stats before it reads and carries `stamp` on `StoredEntity`
+- [x] 1.3 `graph_store_schema.py`: `file_stamp` created on every open, outside `SCHEMA_VERSION`; `graph_store.py`: `file_stamps`, `set_file_stamps`, `delete_file_stamps`, `keep_file_stamps`
+- [x] 1.4 `graph_indexer.index_vault` records the stamps of every file it met; `GraphIndex.apply` drops removed paths' stamps; `reconciler.scan` skips a file whose stamp matches and reports `restamped`, which `reconcile` records. Verify: 1.1 passes
+- [x] 1.5 Measure on a copy of the owner's derived stores against the live vault (read-only): `build_components` twice. Recorded in design.md D1
 
-## 3. Keyword index rebuilt in the background (vault-search)
+## 2. History sync: network outside the scope (vault-history)
 
-- [ ] 3.1 Tests first in `tests/services/search/test_fts_refresher.py`, one per scenario: a keyword search after a write does not rebuild (rebuild counter stays 0 on the request path); a burst of ten writes costs one rebuild and clears the mark; a write during a rebuild (rebuild held by a gate) leaves the mark set and causes another rebuild, after which `lex` finds `quillback`; a stale mark found at start schedules a rebuild. Verify: they fail before 3.4
-- [ ] 3.0 Decide own-write freshness (design.md, Open questions) and amend the vault-search delta to match
-- [ ] 3.2 Update the existing tests for "Keyword leg stays fresh after an incremental edit" and "A created entity is immediately searchable" to settle the refresher (or call `refresh_fts()`) before the assertion
-- [ ] 3.3 Concurrency test `test_lex_concurrent_with_rebuild`: `lex` in a loop on the store's connection while `create_fts_index(overwrite=1)` runs on a cursor in a thread, on a 2k-chunk fixture; no search raises. This decides D4's fallback: if it fails, record the DuckDB error in design.md and switch the refresher to the loop connection
-- [ ] 3.4 `services/search/index.py`: remove `_ensure_fts` from `lex`; keep the durable `fts_dirty` mark; add a generation counter and `refresh_fts(conn)` that clears the mark only when the generation did not move. New `FtsRefresher` serve service (2 s debounce, single-flight, rebuild via `asyncio.to_thread` on a cursor); register it in `serve.py` in the Invariant-D order before the stores close. Verify: 3.1–3.3 pass
-- [ ] 3.5 `admin.reindex` keeps rebuilding the keyword index inline; CLI paths outside `serve` call `refresh_fts()` where they relied on `lex` rebuilding. Verify: existing reindex and CLI search tests pass
+- [x] 2.1 Tests first in `tests/services/test_history_sync.py` with a fake remote that can hold `fetch` and `lfs fetch` open: a write during a slow fetch does not wait for it; a slow LFS download does not hold the write scope; a failed fetch never takes the write scope (a scope spy records zero entries, no commit); after a merge that changes one of 200 entities, the re-index parses only that file (parse spy). Existing sync scenarios stay green. Verify: they fail before 2.2
+- [x] 2.2 `services/history_sync.py`: split `_fetch_and_merge` into `_fetch` (fetch + LFS fetch, remote lock, no scope) and `_merge_locally` (scope: record dirty, merge, LFS checkout); the catch-up reconcile runs after the scope is released. Verify: 2.1 passes
 
-## 5. Bind first, background boot catch-up (serve-single-owner)
+## 3. Supervisor: `unresponsive` (owner-daemon-supervisor)
 
-- [ ] 5.1 Tests first in `tests/test_serve_boot.py` on throwaway vaults under `tmp_path`, one per scenario: the port accepts within 3 s on a 2,000-note fixture while a fake indexer holds catch-up open, and `initialize` succeeds; a read during catch-up is answered from the persisted graph; an edit made while down converges with no `ChangeEvent`; a write during catch-up waits only for one batch; a create during catch-up is not pruned; a corrupt graph (drift error injected) is replaced without a restart; a one-shot CLI command still indexes first. Verify: they fail before 5.5
-- [ ] 5.2 Tests first in `tests/services/test_graph_store.py`: `GraphStore.reset()` sets the file aside, opens a fresh database in place, and keeps object identity; a component holding the store sees the fresh graph
-- [ ] 5.3 `services/graph_store.py`: `reset()`. Verify: 5.2 passes
-- [ ] 5.4 New `services/boot_catch_up.py`: read node hashes on the loop; walk and hash in a worker thread; diff; apply in batches of at most 64 paths under the write guard with a yield between; re-check each path on disk at apply time; on `is_index_drift` call `reset()` and continue as a full index; one INFO line with counts and duration
-- [ ] 5.5 `app.py`: `build_components(boot_index="inline" | "deferred")`; the drift recovery moves to 5.4 for `deferred`. `serve.py`: `serve` passes `deferred`; the lifespan keeps only spoke bind, `lfs_ready`, `recover_at_boot` and task creation inline, and starts `boot_catch_up` as a task cancelled with the other services. Update the `app.py` boot comment. Verify: 5.1 passes
+- [x] 3.1 Tests first in `tests/test_owner_daemon.py` with a fake process and fake probe: a live child that stops answering is `unresponsive`, with no second spawn and no rotation across repeated `supervise()`; an unresponsive child that answers again is `up` with the budget reset; an unresponsive child that exits is `down` and respawned under backoff; `start()` never spawns over a live child. Existing crash, crash-loop and conflict scenarios stay green. Verify: they fail before 3.2
+- [x] 3.2 `owner/daemon.py`: `DaemonState.unresponsive`; `poll_once` maps alive + failed probe to `unresponsive` (except during `starting`); `supervise` never respawns it; `start()` returns early while `self._proc` is alive. Verify: 3.1 passes
+- [x] 3.3 Menu bar: map `unresponsive` to its own label ("not answering") and icon, Restart enabled; extend the menu-bar state tests
 
-## 6. Supervisor: `unresponsive` (owner-daemon-supervisor)
+## 4. Close
 
-- [ ] 6.1 Tests first in `tests/owner/test_daemon_supervise.py` with a fake process and fake probe: a live child that stops answering is `unresponsive`, with no second spawn and no rotation across repeated `supervise()`; an unresponsive child that answers again is `up` with the budget reset; an unresponsive child that exits is `down` and respawned under backoff; `start()` never spawns over a live child. Existing crash, crash-loop and conflict scenarios stay green. Verify: they fail before 6.2
-- [ ] 6.2 `owner/daemon.py`: `DaemonState.unresponsive`; `poll_once` maps alive + failed probe to `unresponsive` (except during `starting`); `supervise` never respawns it; `start()` returns early while `self._proc` is alive. Verify: 6.1 passes
-- [ ] 6.3 Menu bar: map `unresponsive` to its own label ("not answering") and icon, Restart enabled; extend the menu-bar state tests
-
-## 7. Close
-
-- [ ] 7.1 Re-measure on a throwaway copy of a large fixture vault (never the real vault, AGENTS.md §2): `create` latency, a search right after a write, boot-to-accept time; record the numbers in this change's design.md
-- [ ] 7.2 `docs/glossary.md`: "boot catch-up", "keyword refresher"
-- [ ] 7.3 `openspec validate unblock-the-loop --strict`
-- [ ] 7.4 `make check` green across the whole codebase
+- [ ] 4.1 Restart the owner's daemon on the new code; record start-to-accept time from `daemon.log` for the first start (writes stamps) and a second one
+- [x] 4.2 `docs/glossary.md`: "file stamp"
+- [ ] 4.3 `openspec validate unblock-the-loop --strict`
+- [ ] 4.4 `make check` green across the whole codebase

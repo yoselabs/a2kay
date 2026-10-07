@@ -13,7 +13,8 @@ start and about every 10 minutes it SHALL sync:
    dirty (as the watcher batch would);
 4. merge the remote branch: a fast-forward when `HEAD` is an ancestor of it, otherwise a merge
    commit with principal `sync`;
-5. re-index exactly the paths the merge changed, never the whole vault;
+5. re-index what the merge changed: the catch-up scan parses only the files the merge
+   rewrote (graph-index, size and modified time);
 6. push.
 
 A failed LFS download SHALL be classified like a failed fetch and SHALL skip the merge. Pushes
@@ -103,5 +104,5 @@ NOT contact any remote.
 - **GIVEN** a served vault of 200 indexed entities and a remote commit that changes only
   company "Fabrikam"
 - **WHEN** the sync merges it
-- **THEN** the re-index reads exactly `Companies/fabrikam.md` and no other vault file
+- **THEN** the re-index parses exactly `Companies/fabrikam.md` and no other vault file
 - **AND** `company/fabrikam` is indexed with the remote's content

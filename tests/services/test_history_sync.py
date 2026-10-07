@@ -6,13 +6,16 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import subprocess
+import threading
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
+import git_porcelain
 import pytest
 
 from a2kay.core.typed_errors import VaultLockedError
+from a2kay.services import reconciler
 from a2kay.services.history import recover_at_boot
 from a2kay.services.history_sync import (
     HistorySync,
@@ -456,3 +459,112 @@ def test_aborting_the_merge_with_git_releases_the_lock(tmp_path: Path) -> None:
     _git(c.layout.vault_root, "merge", "--abort")
 
     run(c.entity_router.read(ref="note/robin"))
+
+
+# --- the network runs outside the write scope (unblock-the-loop D2) -------------------
+
+
+def _held(monkeypatch: pytest.MonkeyPatch, name: str, *, call_through: bool = True) -> tuple[threading.Event, threading.Event]:
+    """Hold ``git_porcelain.<name>`` open until released; returns (started, release)."""
+    started, release = threading.Event(), threading.Event()
+    real = getattr(git_porcelain, name)
+
+    def held(*args: Any, **kwargs: Any) -> Any:
+        started.set()
+        release.wait(30)
+        return real(*args, **kwargs) if call_through else None
+
+    monkeypatch.setattr(git_porcelain, name, held)
+    return started, release
+
+
+async def _while_held(sync: HistorySync, started: threading.Event, release: threading.Event, write: Any) -> Any:
+    """Start ``sync``, run ``write`` once the held call has started, then let it finish."""
+    task = asyncio.create_task(sync.sync())
+    await asyncio.to_thread(started.wait, 30)
+    try:
+        # Under 30 s, where the held call gives up: a write that waited for it fails here.
+        # Not tighter: a create alone takes ~1 s and much more under `make check` load.
+        await asyncio.wait_for(write(), timeout=20)
+    finally:
+        release.set()
+    return await task
+
+
+def test_a_write_during_a_slow_fetch_does_not_wait_for_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    c, _, other = _vault_with_remote(tmp_path, "sync-slow-fetch")
+    _publish(other, "Notes/fabrikam.md", _note("Fabrikam"))
+    started, release = _held(monkeypatch, "fetch")
+
+    result = run(_while_held(_sync(c), started, release, lambda: c.entity_router.create(type_="note", id_="robin", title="Robin Vale")))
+
+    vault = c.layout.vault_root
+    assert result.merge == "merged"  # the sync merged on top of the update's commit
+    assert c.graph.get_node("kay://entity/note/robin") is not None
+    assert c.graph.get_node("kay://entity/note/fabrikam") is not None
+    assert _git(vault, "ls-files", "Notes/robin.md").strip() == "Notes/robin.md"
+
+
+def test_a_slow_lfs_download_does_not_hold_the_write_scope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    c, _, other = _vault_with_remote(tmp_path, "sync-slow-lfs")
+    _publish(other, "Notes/fabrikam.md", _note("Fabrikam"))
+    monkeypatch.setattr(c.history, "lfs_ready", lambda: True)
+    monkeypatch.setattr(git_porcelain, "lfs_checkout", lambda *_a, **_k: None)
+    started, release = _held(monkeypatch, "lfs_fetch", call_through=False)
+
+    result = run(_while_held(_sync(c), started, release, lambda: c.entity_router.create(type_="note", id_="zephyr", title="Zephyr launch")))
+
+    assert result.state == "ok"
+    assert c.graph.get_node("kay://entity/note/zephyr") is not None
+
+
+class _ScopeSpy:
+    """A write scope that only counts entries."""
+
+    def __init__(self) -> None:
+        self.entries = 0
+
+    @contextlib.asynccontextmanager
+    async def __call__(self, **_kw: Any) -> Any:
+        self.entries += 1
+        yield
+
+
+def test_a_failed_fetch_never_takes_the_write_scope(tmp_path: Path) -> None:
+    vault, _ = _setup(tmp_path)
+    head = _git(vault, "rev-parse", "HEAD").strip()
+    _git(vault, "remote", "set-url", "origin", str(tmp_path / "no-such.git"))
+    spy = _ScopeSpy()
+    engine = HistorySync(vault, instance="box", status_path=tmp_path / "history-status.json", clock=_Clock(), scope=spy)  # type: ignore[arg-type]
+
+    result = run(engine.sync())
+
+    assert result.state in ("offline", "auth", "error")
+    assert read_status(tmp_path / "history-status.json").state == result.state
+    assert spy.entries == 0
+    assert _git(vault, "rev-parse", "HEAD").strip() == head
+
+
+def test_a_sync_reindex_parses_only_what_the_merge_changed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    c, _, other = _vault_with_remote(tmp_path, "sync-merged-only")
+    vault = c.layout.vault_root
+    for i in range(200):
+        (vault / "Notes" / f"n{i}.md").parent.mkdir(parents=True, exist_ok=True)
+        (vault / "Notes" / f"n{i}.md").write_text(_note(f"Note {i}"), encoding="utf-8")
+    _git(vault, "add", "-A")
+    _git(vault, "-c", "user.name=S", "-c", "user.email=s@example.com", "commit", "-qm", "two hundred notes")
+    _git(vault, "push", "-q")
+    run(c.admin_router.reconcile())
+    _git(other, "pull", "-q")
+    _publish(other, "Notes/n7.md", _note("Note 7", "Changed on the laptop.\n"))
+    parsed: list[str] = []
+    real = reconciler.read_document
+    monkeypatch.setattr(reconciler, "read_document", lambda v, rel: (parsed.append(rel), real(v, rel))[1])
+
+    result = run(_sync(c).sync())
+
+    assert result.merge == "fast_forward"
+    assert parsed == ["Notes/n7.md"]
+    node = c.graph.get_node("kay://entity/note/n7")
+    assert node is not None
+    assert "Changed on the laptop." in (vault / "Notes" / "n7.md").read_text(encoding="utf-8")

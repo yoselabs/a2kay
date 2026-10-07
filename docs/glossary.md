@@ -135,6 +135,12 @@ An [Entity](#entity)'s projection into the Graph. Canonical: **node**. Code: `No
 A [Relation](#relation) **materialized** in the graph — an actual arc between two nodes. Canonical:
 **edge**. Code: `Edge`, the `edge` table, `WalkEdge`, `edge_type`.
 
+### file stamp
+**A file's size and modified time, as they were just before a2kay last read it.** The graph keeps
+one per indexed file, so a catch-up (start, sync merge, watcher burst) opens only the files whose
+stamp moved instead of parsing all of them. Code: `FileStamp`, `stamp_of`, the `file_stamp` table,
+`ReconcileReport.restamped`.
+
 ### edge_type
 The **edge classifier** — the KIND of claim an edge makes: the name of the field or
 relation that declares it (`employer`, `evidence`, `statements`), `contained_in` for folder

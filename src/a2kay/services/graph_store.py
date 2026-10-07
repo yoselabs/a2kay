@@ -789,6 +789,33 @@ class GraphStore:
         )
         return [_row_to_node(r) for r in rows]
 
+    # --- file stamps (unblock-the-loop) -------------------------------------
+
+    def file_stamps(self, rels: Sequence[str] | None = None) -> dict[str, tuple[int, int]]:
+        """``path → (size, mtime_ns)`` as each file was last read, for ``rels`` or every file."""
+        if rels is None:
+            rows = self._all("SELECT path, size, mtime_ns FROM file_stamp")
+        else:
+            rows = self._all(f"SELECT path, size, mtime_ns FROM file_stamp WHERE path IN {_JSON_LIST}", [_json(rels)])  # noqa: S608 — a constant; the paths bind
+        return {path: (size, mtime_ns) for path, size, mtime_ns in rows}
+
+    def set_file_stamps(self, stamps: Mapping[str, tuple[int, int]]) -> None:
+        """Record each file's stamp, replacing what was there."""
+        if stamps:
+            self._conn.executemany(
+                "INSERT INTO file_stamp (path, size, mtime_ns) VALUES (?, ?, ?) "
+                "ON CONFLICT (path) DO UPDATE SET size = excluded.size, mtime_ns = excluded.mtime_ns",
+                [(path, size, mtime_ns) for path, (size, mtime_ns) in stamps.items()],
+            )
+
+    def delete_file_stamps(self, rels: Sequence[str]) -> None:
+        if rels:
+            self._exec(f"DELETE FROM file_stamp WHERE path IN {_JSON_LIST}", [_json(rels)])  # noqa: S608 — a constant; the paths bind
+
+    def keep_file_stamps(self, rels: Collection[str]) -> None:
+        """Drop every stamp but those of ``rels``: a whole-vault walk met only these files."""
+        self._exec(f"DELETE FROM file_stamp WHERE path NOT IN {_JSON_LIST}", [_json(rels)])  # noqa: S608 — a constant; the paths bind
+
     def nodes_at_uris(self, uris: Sequence[str], *, visibility: Visibility) -> list[Node]:
         """The nodes at ``uris`` that ``visibility`` admits, in no order; a uri with no node is left out."""
         if not uris:

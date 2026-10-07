@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING
 from a2kay.core import version
 from a2kay.core.sensitivity import FULL
 from a2kay.services.files.identity import type_of
-from a2kay.services.files.walk import iter_indexable, read_document
+from a2kay.services.files.walk import iter_indexable, read_document, stamp_of
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -33,6 +33,7 @@ if TYPE_CHECKING:
 
     from a2kay.core.events import ChangeOp
     from a2kay.core.schema import EntityType
+    from a2kay.services.files.walk import FileStamp
     from a2kay.services.graph_store import GraphStore, Node
     from a2kay.services.indexes import IndexSet
 
@@ -43,6 +44,10 @@ class ReconcileReport:
     modified: list[str] = field(default_factory=list)
     deleted: list[str] = field(default_factory=list)
     orphan: list[str] = field(default_factory=list)
+    #: Files whose stamp moved while their content did not (a checkout, a stash round
+    #: trip): no divergence, but their new stamp must be recorded or they parse on every
+    #: start. Not part of ``summary``.
+    restamped: dict[str, FileStamp] = field(default_factory=dict)
 
     @property
     def summary(self) -> dict[str, int]:
@@ -65,6 +70,11 @@ def scan(vault: Path, schemas: dict[str, EntityType], store: GraphStore, *, path
     ``paths`` (vault-relative) scopes the scan to those files: the fs-watcher knows what a
     burst touched, and hashing the whole vault to rediscover it was O(vault) per edit.
     ``None`` is the full scan (boot catch-up, ``admin.reconcile``).
+
+    A file whose size and modified time match the stamp recorded when it was last read
+    is not opened (unblock-the-loop): parsing every file was the whole cost of a start.
+    Trusted as-is, so an edit that keeps both (a copy that restores the old time) is not
+    seen until the file changes again.
     """
     report = ReconcileReport()
 
@@ -72,6 +82,7 @@ def scan(vault: Path, schemas: dict[str, EntityType], store: GraphStore, *, path
         nodes = store.all_nodes(visibility=FULL)
     else:
         paths, nodes = _expand(vault, store, paths)
+    stamps = store.file_stamps(paths)
     # A derived (fileless) node may carry its subject's path; the file's own node wins.
     indexed_by_path = {n.path: n for n in sorted(nodes, key=lambda n: n.derived_from is None) if n.path}
     seen_paths: set[str] = set()
@@ -88,11 +99,16 @@ def scan(vault: Path, schemas: dict[str, EntityType], store: GraphStore, *, path
         if node is None:
             report.created.append(rel)
             continue
+        stamp = stamp_of(path)  # before the read, as the indexer takes it
+        if stamp is not None and stamps.get(rel) == stamp:
+            continue
         doc = read_document(vault, rel)  # non-conforming YAML is tolerated, not an error
         if doc is None:
             continue
         if node.content_hash != version.compute_version(doc):
             report.modified.append(rel)
+        elif stamp is not None:
+            report.restamped[rel] = stamp
 
     for indexed_path in indexed_by_path:
         if indexed_path not in seen_paths:
@@ -157,6 +173,7 @@ def reconcile(
         for node in store.nodes_at_paths(report.deleted):
             on_change(node.type, node.id, node.uri, "deleted")
     indexes.apply(changed=[*report.created, *report.modified], removed=report.deleted)
+    store.set_file_stamps(report.restamped)
 
     if on_change is not None:
         touched = [*report.created, *report.modified]

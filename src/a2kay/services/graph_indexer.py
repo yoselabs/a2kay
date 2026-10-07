@@ -226,6 +226,9 @@ def index_vault(
     """
     nodes_upserted = 0
     walked: set[str] = set()
+    # Recorded for every file met, unchanged ones too, after the walk: a run that stops
+    # half-way leaves the old stamps, which only cost the next start a parse.
+    file_stamps: dict[str, tuple[int, int]] = {}
 
     discovered: list[tuple[str, dict[str, Any], str, list[InlineItem], EntityType | None]] = []
     # Which entity each file is, and reading it totally, is the file storage's job
@@ -237,6 +240,8 @@ def index_vault(
             continue
         uri = meta.uri
         walked.add(uri)
+        if stored.stamp is not None:
+            file_stamps[rel] = stored.stamp
         type_, id_ = entity.type, entity.id
         fields = entity.fields
         title = fields.get("title")
@@ -342,6 +347,8 @@ def index_vault(
 
     if paths is None:
         _prune_unwalked(store, walked, schemas)
+        store.keep_file_stamps(file_stamps)
+    store.set_file_stamps(file_stamps)
 
     edges_upserted = 0
     for uri, fm, body, items, schema in discovered:

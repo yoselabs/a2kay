@@ -43,6 +43,21 @@ def iter_indexable(vault: Path, paths: Collection[str] | None = None) -> Iterato
             yield path
 
 
+#: A file's size and modified time (ns): what changes when its bytes do, read without
+#: opening it. Taken BEFORE the read it vouches for, so an edit racing that read leaves a
+#: stamp that no longer matches and the next scan parses the file again.
+FileStamp = tuple[int, int]
+
+
+def stamp_of(path: Path) -> FileStamp | None:
+    """``path``'s size and modified time, or ``None`` when it is gone."""
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return (st.st_size, st.st_mtime_ns)
+
+
 def read_document(vault: Path, rel: str) -> Document | None:
     """The parsed file at ``rel``, or ``None`` when it is missing or cannot be parsed."""
     try:
@@ -113,6 +128,9 @@ class StoredEntity:
     entity: Entity
     declared_type: str | None
     declared_id: str | None
+    #: The file's stamp, taken before it was read; what the graph records so the next
+    #: start need not parse an unchanged file (unblock-the-loop).
+    stamp: FileStamp | None = None
 
 
 def _declared(value: object) -> str | None:
@@ -124,6 +142,7 @@ def iter_stored(vault: Path, schemas: Mapping[str, EntityType], paths: Collectio
     containers: dict[str, EntityURI | None] = {}
     for path in iter_indexable(vault, paths):
         rel = path.relative_to(vault).as_posix()
+        stamp = stamp_of(path)
         doc = read_document(vault, rel)
         if doc is None:
             continue
@@ -134,6 +153,7 @@ def iter_stored(vault: Path, schemas: Mapping[str, EntityType], paths: Collectio
                 entity=entity,
                 declared_type=_declared(doc.frontmatter.get("type")),
                 declared_id=_declared(doc.frontmatter.get("id")),
+                stamp=stamp,
             )
 
 
@@ -143,4 +163,14 @@ def iter_entities(vault: Path, schemas: Mapping[str, EntityType], paths: Collect
         yield stored.entity
 
 
-__all__ = ["StoredEntity", "entity_of", "iter_entities", "iter_indexable", "iter_stored", "read_document", "read_entity"]
+__all__ = [
+    "FileStamp",
+    "StoredEntity",
+    "entity_of",
+    "iter_entities",
+    "iter_indexable",
+    "iter_stored",
+    "read_document",
+    "read_entity",
+    "stamp_of",
+]

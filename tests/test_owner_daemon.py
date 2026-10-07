@@ -370,3 +370,51 @@ def test_restart_stops_then_starts_a_fresh_child() -> None:
     assert len(spawned) == 2
     assert spawned[0].terminated  # old child torn down
     assert spawned[1].alive  # new child running
+
+
+# --- unresponsive: a live child is never respawned (unblock-the-loop D3) ----------------
+
+
+def test_a_live_child_that_stops_answering_is_unresponsive_and_not_respawned() -> None:
+    spawn, spawned = _counting_spawn([FakeProc(alive=True), FakeProc(alive=True)])
+    probe = ScriptedProbe(Health("up"), Health("down", reason="probe timed out"))
+    d = _daemon(FakeProc(), probe, spawn=spawn, clock=MutClock())
+    assert d.start() is DaemonState.up
+    for _ in range(3):
+        assert d.supervise() is DaemonState.unresponsive
+    assert len(spawned) == 1  # no second child: it could only lose the owner lock
+    assert spawned[0].alive
+
+
+def test_an_unresponsive_child_that_answers_again_is_up_with_the_budget_reset() -> None:
+    spawn, spawned = _counting_spawn([FakeProc(alive=True)])
+    probe = ScriptedProbe(Health("up"), Health("down"), Health("down"), Health("up"))
+    d = _daemon(FakeProc(), probe, spawn=spawn, clock=MutClock())
+    d.start()
+    d._restart_times = [0.0]
+    assert d.supervise() is DaemonState.unresponsive
+    assert d.supervise() is DaemonState.unresponsive
+    assert d.supervise() is DaemonState.up
+    assert d._restart_times == []
+    assert len(spawned) == 1
+
+
+def test_an_unresponsive_child_that_exits_is_respawned() -> None:
+    spawn, spawned = _counting_spawn([FakeProc(alive=True), FakeProc(alive=True)])
+    probe = ScriptedProbe(Health("up"), Health("down"), Health("up"))
+    d = _daemon(FakeProc(), probe, spawn=spawn, clock=MutClock())
+    d.start()
+    assert d.supervise() is DaemonState.unresponsive
+    spawned[0].alive = False
+    spawned[0].exit_code = 137
+    assert d.supervise() is DaemonState.up
+    assert len(spawned) == 2
+
+
+def test_start_never_spawns_over_a_live_child() -> None:
+    spawn, spawned = _counting_spawn([FakeProc(alive=True), FakeProc(alive=True)])
+    d = _daemon(FakeProc(), ScriptedProbe(Health("up"), Health("down")), spawn=spawn, clock=MutClock())
+    d.start()
+    d.supervise()  # unresponsive
+    assert d.start() is DaemonState.unresponsive
+    assert len(spawned) == 1

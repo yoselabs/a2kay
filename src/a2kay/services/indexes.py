@@ -115,6 +115,7 @@ class GraphIndex:
         self._store = store
 
     def apply(self, *, changed: Sequence[str] = (), removed: Sequence[str] = ()) -> None:
+        self._store.delete_file_stamps(removed)
         for node in self._store.nodes_at_paths(removed):
             self._store.delete_edges_from(node.uri)
             # Reified statement nodes are fileless and derived (reify-statements D7):
