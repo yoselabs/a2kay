@@ -276,3 +276,39 @@ def test_an_id_collision_does_not_carry_the_kind(c: Components) -> None:
     with pytest.raises(IdExistsError) as caught:
         run(c.entity_router.create(type_="project", id_="7", title="Other"))
     assert "kind" not in caught.value.details
+
+
+# --- find says what it left out (reads-fill-the-budget) ----------------------------------
+
+
+def test_a_link_facet_value_carries_its_title(c: Components) -> None:
+    _people_and_projects(c)
+    page = run(c.graph_router.query(type_="project", facet="origin"))
+    assert page.facets is not None
+    robin = next(v for v in page.facets.values if v.value == "person/12")
+    assert robin.title == "Robin Vale"
+    status = run(c.graph_router.query(type_="project", facet="status"))
+    assert status.facets is not None
+    assert all(v.title is None for v in status.facets.values)
+
+
+def test_a_row_says_how_many_linked_entities_its_related_left_out(c: Components) -> None:
+    for n in range(2, 8):
+        run(c.entity_router.create(type_="project", id_=str(n), title=f"Partner {n}"))
+    body = "Quillback rollout. " + " ".join(f"[[project/{n}]]" for n in range(2, 8))
+    run(c.entity_router.create(type_="project", id_="1", title="Quillback", body=body))
+    row = next(r for r in run(c.graph_router.query(text="Quillback")).items if r.ref == "project/1")
+    assert row.related is not None
+    assert len(row.related) == 3
+    assert row.related_more == 3
+
+
+def test_a_linked_result_is_a_related_neighbour_before_a_child(c: Components) -> None:
+    """project/1's related were its own children; the project it is confused with was not shown."""
+    run(c.entity_router.create(type_="project", id_="1", title="Quillback factory"))
+    for k in range(3):
+        run(c.entity_router.create(type_="decision", parent="project/1", title=f"Quillback step {k}"))
+    run(c.entity_router.create(type_="project", id_="79", title="Quillback pilot", body="Not [[project/1]]."))
+    row = next(r for r in run(c.graph_router.query(text="Quillback")).items if r.ref == "project/1")
+    assert row.related is not None
+    assert row.related[0].ref == "project/79"

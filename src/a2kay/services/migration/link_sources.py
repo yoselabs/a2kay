@@ -115,7 +115,7 @@ async def apply(link_plan: LinkPlan, entities: _Entities) -> int:
     """
     for uri, source in sorted(link_plan.stamps.items()):
         ref = uri_mod.parse(uri)
-        current = await entities.read(ref=f"{ref.type}/{ref.id}")
+        current = await entities.read(ref=f"{ref.type}/{ref.id}", section="*")  # a plain read omits extra
         extra = dict(current.fields.get("extra") or {})
         extra["k_source"] = source
         await entities.update(ref=current.ref, version=current.meta.version, fields={"extra": extra})

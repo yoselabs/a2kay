@@ -79,7 +79,7 @@ def test_scheduler_fires_a_due_job_through_the_spoke_into_the_core(tmp_path: Pat
             await scheduler.drain()
 
             # The parent — same single-writer store — sees the job's writes.
-            read = await components.entity_router.read(ref="project/778")
+            read = await components.entity_router.read(ref="project/778", section="*")
             assert read.fields["extra"]["scheduled"] is True
 
     asyncio.run(scenario())

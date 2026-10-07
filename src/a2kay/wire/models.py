@@ -192,6 +192,7 @@ class EntityRow(_Lean):
         "hits",
         "passages",
         "related",
+        "related_more",
         "sensitivity",
     )
 
@@ -211,11 +212,21 @@ class EntityRow(_Lean):
     hits: int | None = None
     passages: list[Passage] | None = None
     related: list[Neighbour] | None = None
+    #: How many more linked entities there are than ``related`` names (``find(backlinks_of=…)``
+    #: and ``outgoing_of`` list them); absent when ``related`` named them all.
+    related_more: int | None = None
 
 
 class FacetValue(BaseModel):
+    """One value and how many matches hold it; ``title`` names a link value's entity."""
+
     value: str | None
     count: int
+    title: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
+        return _drop_none(handler(self), ("title",))
 
 
 class Facets(BaseModel):
@@ -354,7 +365,7 @@ class EntityRead(_Lean):
     A read of one ``section`` is lean: no ``fields``, ``ancestors``, ``links`` or counts.
     """
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("title", "section", "outline", "link_counts", "sensitivity", "withheld_fields")
+    _OMIT: ClassVar[tuple[str, ...]] = ("title", "section", "outline", "link_counts", "sensitivity", "withheld_fields", "omitted_fields")
     #: What a read of one section leaves out: the plain read carried them (read-fits-a-client D5).
     _SECTION_OMITS: ClassVar[tuple[str, ...]] = ("ancestors", "fields", "links")
 
@@ -368,6 +379,9 @@ class EntityRead(_Lean):
     sensitivity: Sensitivity | None = None
     #: Fields declared sensitive above what the call may see, left out of ``fields``.
     withheld_fields: list[str] | None = None
+    #: Fields a plain read leaves out for size (``extra``: what a migration kept and no kind
+    #: declares); ``section="*"`` returns them.
+    omitted_fields: list[str] | None = None
     ancestors: list[RefTitle] = []
     fields: dict[str, Any] = {}  # arbitrary vault YAML — A2K-NO-DICT-STR-ANY disabled by design
     body: str = ""

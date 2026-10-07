@@ -36,6 +36,13 @@ if TYPE_CHECKING:
 
 #: How many links a read lists; the rest are counted (05-read-granularity §4.2).
 LINKS_SHOWN = 20
+#: Rows each ``(edge, dir)`` group gets before the rest are filled in order, so one big
+#: group cannot hide every other (reads-fill-the-budget: a claim showed 19
+#: ``counter_evidence`` rows and none of its 19 ``evidence``).
+GROUP_SHARE = 2
+#: Fields a plain read leaves out for size and names in ``omitted_fields``; ``"*"`` has them.
+#: ``extra`` held up to 48 KB of migration leftovers and was 17% of all read bytes.
+OMITTED_FIELDS = ("extra",)
 #: The type a waiting link is counted under in ``link_counts``.
 WAITING = "waiting"
 _ENTITY = "kay://entity/"
@@ -80,6 +87,8 @@ def entity_view(
     defaulted = [d for d in defaulted if d not in hidden]
     shown = read_view(graph, uri, schema, effective, visibility=visibility)
     fields = {k: v for k, v in shown.items() if k != "title"}
+    omitted: list[str] = sorted(k for k in OMITTED_FIELDS if k in fields) if section != sections.ALL else []
+    fields = {k: v for k, v in fields.items() if k not in omitted}
     links, counts = link_rows(graph, uri, entity.body, visibility=visibility)
     chain = graph.ancestors(uri, visibility=visibility)
     children = graph.child_counts([n.uri for n in chain] + [f"{_ENTITY}{r.ref}" for r in links if r.ref], visibility=visibility)
@@ -94,6 +103,7 @@ def entity_view(
         title=entity.title,
         sensitivity=level_of(level),
         withheld_fields=hidden or None,
+        omitted_fields=omitted or None,
         ancestors=[
             RefTitle(
                 ref=ref_of(n.uri),
@@ -177,9 +187,11 @@ def link_rows(graph: GraphReads, uri: str, body: str = "", *, visibility: Visibi
     Containment is never a row (the parent is ``ancestors``, the children ``find(parent=…)``)
     and neither is an edge to or from an inline item. Rows are distinct on
     ``(ref, edge, dir)`` — a waiting one on its text — and ordered: link fields before
-    ``mention``, ``out`` before ``in``, then by edge, then by ref. ``link_counts`` is set
-    whenever a link was left out: a child, or a row past the cap. A child ``visibility``
-    withholds is in neither.
+    ``mention``; a link field ``out`` before ``in``, a mention ``in`` before ``out`` (an
+    outgoing mention is in the body already); then by edge, then by ref. Past the cap, each
+    ``(edge, dir)`` group keeps its first :data:`GROUP_SHARE` rows and the rest fill in that
+    order. ``link_counts`` is set whenever a link was left out: a child, or a row past the
+    cap. A child ``visibility`` withholds is in neither.
     """
     sources = _mention_sources(body)
     rows: dict[tuple[str, str, str], LinkRow] = {}
@@ -200,11 +212,30 @@ def link_rows(graph: GraphReads, uri: str, body: str = "", *, visibility: Visibi
         if key not in rows:
             rows[key] = row
             _count(counted, end)
-    ordered = sorted(rows.values(), key=lambda r: (r.edge == MENTION, r.dir != "out", r.edge, r.ref or "", r.title or ""))
+    ordered = sorted(rows.values(), key=_row_order)
     if not children and len(ordered) <= LINKS_SHOWN:
         return ordered, None
     counts = {key: len(others) for key, others in sorted(counted.items())}
-    return ordered[:LINKS_SHOWN], counts
+    return _shared(ordered), counts
+
+
+def _row_order(r: LinkRow) -> tuple[bool, bool, str, str, str]:
+    first = "in" if r.edge == MENTION else "out"
+    return (r.edge == MENTION, r.dir != first, r.edge, r.ref or "", r.title or "")
+
+
+def _shared(ordered: list[LinkRow]) -> list[LinkRow]:
+    """:data:`LINKS_SHOWN` of ``ordered``: every group's first rows, then the rest in order."""
+    groups: dict[tuple[str, str], list[int]] = {}
+    for i, row in enumerate(ordered):
+        groups.setdefault((row.edge, row.dir), []).append(i)
+    taken = [i for members in groups.values() for i in members[:GROUP_SHARE]][:LINKS_SHOWN]
+    chosen = set(taken)
+    for i in range(len(ordered)):
+        if len(chosen) >= LINKS_SHOWN:
+            break
+        chosen.add(i)
+    return [ordered[i] for i in sorted(chosen)]
 
 
 def _row(end: LinkEnd, sources: dict[str, str], visibility: Visibility) -> LinkRow:

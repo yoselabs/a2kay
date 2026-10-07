@@ -47,7 +47,7 @@ def _create(c: Components, kind: str, slug: str, **fields: object) -> str:
 
 
 def _extra(c: Components, uri_: str) -> dict:
-    return dict(run(c.entity_router.read(ref=uri_.removeprefix("kay://entity/"))).fields.get("extra") or {})
+    return dict(run(c.entity_router.read(ref=uri_.removeprefix("kay://entity/"), section="*")).fields.get("extra") or {})
 
 
 def test_one_match_is_stamped_and_other_extra_kept(tmp_path: Path) -> None:

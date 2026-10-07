@@ -133,7 +133,7 @@ def test_update_preserves_untouched_keys(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
     run(router.create(type_="project", id_="1", title="X", fields={"status": "open", "extra": {"owner": "Robin"}}))
     run(router.update(ref="project/1", version=_version(router, "project/1"), fields={"status": "closed"}))
-    out = run(router.read(ref="project/1"))
+    out = run(router.read(ref="project/1", section="*"))
     assert out.fields["status"] == "closed"
     assert out.title == "X"
     assert out.fields["extra"]["owner"] == "Robin"

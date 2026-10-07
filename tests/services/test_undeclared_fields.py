@@ -47,7 +47,7 @@ def test_a_key_under_extra_is_accepted_and_never_an_edge(tmp_path: Path) -> None
 
     created = run(entity.create(type_="project", title="Acme", fields={"extra": {"mood": "cautious", "seen": "[[note/x]]"}}))
 
-    assert run(entity.read(ref="project/acme")).fields["extra"]["mood"] == "cautious"
+    assert run(entity.read(ref="project/acme", section="*")).fields["extra"]["mood"] == "cautious"
     assert v.graph.outgoing(f"kay://entity/{created.ref}") == []
 
 

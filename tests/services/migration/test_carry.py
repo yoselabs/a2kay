@@ -184,7 +184,7 @@ def test_a_base_version_git_does_not_store_appends_what_the_vault_lacks(tmp_path
     c = build_components("default", vault_root=tmp_path / "v", config_root=tmp_path / "c")
 
     async def stamp() -> None:
-        cur = await c.entity_router.read(ref="research/beta")
+        cur = await c.entity_router.read(ref="research/beta", section="*")
         extra = {**cur.fields["extra"], "k_blob": "0" * 40, "source_hash": "1" * 64}
         await c.entity_router.update(ref="research/beta", version=cur.meta.version, fields={"extra": extra})
 

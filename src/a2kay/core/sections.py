@@ -220,7 +220,13 @@ def line_parts(text: str, budget: int, *, base_line: int = 1) -> list[Section]:
 
 
 def budgeted(body: str, *, budget: int = READ_BYTES, room: int | None = None, part: int = PART_BYTES, base_line: int = 1) -> View:
-    """``body`` whole when it fits ``budget``; otherwise its :func:`lead` and an outline.
+    """``body`` whole when it fits ``budget``; otherwise as much of its opening as fits, and an outline.
+
+    The opening is the :func:`lead` extended by whole sections (a body with headings) or whole
+    lines (one without) while it and the outline of the rest stay within ``room``
+    (reads-fill-the-budget: a cut read used to stop at its lead, a median 508 bytes of a
+    12,000-byte budget, so the agent paid a second call for what the first had room for).
+    When nothing past the lead fits, the view is the lead and the outline below.
 
     The outline is every heading section; a body that is one heading over everything (it
     opens with its ``# title``, or it is a section read on its own) is outlined by what is
@@ -241,6 +247,9 @@ def budgeted(body: str, *, budget: int = READ_BYTES, room: int | None = None, pa
         tops = [r for r in rows if r.level == top]
         if len(tops) == 1 and tops[0].end == len(body):
             rows = rows[1:]  # the one container is the view itself
+    filled = _filled(body, lead_start, lead_end, rows, room, part, base_line)
+    if filled is not None:
+        return filled
     if not rows:
         return View(body=shown, outline=line_parts(body, part, base_line=base_line), truncated=True)
     head: list[Section] = []
@@ -248,6 +257,51 @@ def budgeted(body: str, *, budget: int = READ_BYTES, room: int | None = None, pa
     if body[lead_end : rows[0].start].strip() and _meaningful(preamble):
         head = line_parts(preamble, part, base_line=base_line)
     return View(body=shown, outline=_fit(body, head, rows, room - wire_len(shown), part, base_line), truncated=True)
+
+
+def _filled(body: str, lead_start: int, lead_end: int, rows: list[Section], room: int, part: int, base_line: int) -> View | None:
+    """The opening past the lead that fits ``room`` with the outline of the rest, or ``None``.
+
+    With headings, the opening ends where a section starts: the last start whose opening plus
+    the rows from there on fit. Without, it ends at a line, and the rest is line parts. Text the
+    lead skipped at the top (a stray YAML block) stays reachable as line parts in front."""
+    skipped = body[:lead_start]
+    head: list[Section] = line_parts(skipped, part, base_line=base_line) if _meaningful(skipped) else []
+    room -= sum(row_bytes(r) for r in head)
+    if rows:
+        tail = [0] * (len(rows) + 1)  # tail[i]: what rows[i:] cost as outline rows
+        for i in range(len(rows) - 1, -1, -1):
+            tail[i] = tail[i + 1] + row_bytes(rows[i])
+        best: int | None = None
+        size, at = 0, lead_start
+        for i, row in enumerate(rows):
+            size += wire_len(body[at : row.start])  # escapes are per character, so sizes add
+            at = row.start
+            if row.start > lead_end and size + tail[i] <= room:
+                best = i
+        if best is None:
+            return None
+        return View(body=body[lead_start : rows[best].start], outline=[*head, *rows[best:]], truncated=True)
+    rest_cost = sum(row_bytes(r) for r in line_parts(body[lead_end:], part))
+    end = lead_start + len(_whole_lines(body[lead_start:], room - rest_cost))
+    if end <= lead_end:
+        return None
+    rest = line_parts(body[end:], part, base_line=base_line + body[:end].count("\n"))
+    shown = body[lead_start:end]
+    if wire_len(shown) + sum(row_bytes(r) for r in rest) > room:
+        return None
+    return View(body=shown, outline=[*head, *rest], truncated=True)
+
+
+def _whole_lines(text: str, budget: int) -> str:
+    """The longest run of whole lines opening ``text`` within ``budget`` bytes."""
+    taken, size = 0, 0
+    for line in text.splitlines(keepends=True):
+        size += wire_len(line)
+        if size > budget:
+            break
+        taken += len(line)
+    return text[:taken]
 
 
 def _fit(body: str, head: list[Section], rows: list[Section], room: int, part: int, base_line: int) -> list[Section]:

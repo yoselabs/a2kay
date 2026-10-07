@@ -228,7 +228,7 @@ async def write_manifest(
         if existing is not None:
             resolved[entry.source_path] = existing
             parsed = uri.parse(existing)
-            current = await entity_router.read(ref=f"{parsed.type}/{parsed.id}")
+            current = await entity_router.read(ref=f"{parsed.type}/{parsed.id}", section="*")  # extra holds the stamp
             if stamped(current.fields, "source_hash") == entry.source_hash:
                 report.skipped.append(entry.source_path)
                 continue

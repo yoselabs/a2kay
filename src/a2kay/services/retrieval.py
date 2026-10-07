@@ -387,12 +387,16 @@ class Retrieval:
                 text = mask_withheld_links(self._graph, node.derived_from or node.uri, found[1], visibility)
                 if all(p.section != found[0] and p.text != text for p in passages):
                     passages.append(Passage(section=found[0], text=text))
-            shown[node.uri] = _Shown(ev.tier, ev.hits, passages or None, neighbours.get(node.uri) or None)
+            near, more = neighbours.get(node.uri, ([], 0))
+            shown[node.uri] = _Shown(ev.tier, ev.hits, passages or None, near or None, more or None)
         return shown
 
-    def _neighbours(self, uris: Sequence[str], in_results: set[str], visibility: Visibility) -> dict[str, list[Neighbour]]:
-        """Up to :data:`_NEIGHBOURS` linked entities per uri: those in the results first, then
-        declared links and containment, then body mentions."""
+    def _neighbours(self, uris: Sequence[str], in_results: set[str], visibility: Visibility) -> dict[str, tuple[list[Neighbour], int]]:
+        """Up to :data:`_NEIGHBOURS` linked entities per uri, and how many more there are.
+
+        Ranked: those in the results first; among them, a child last (a container's own
+        children crowded out the result it is confused with); then declared links and
+        containment, then body mentions."""
         ends: dict[str, list[tuple[str, str, Literal["in", "out"]]]] = {}
         for uri in uris:
             pairs: list[tuple[str | None, str, Literal["in", "out"]]] = [
@@ -403,18 +407,22 @@ class Retrieval:
         # A withheld neighbour is not named at all: a row is no place for a stub.
         linked = list({o for pairs in ends.values() for o, _, _ in pairs})
         nodes = {n.uri: n for n in self._graph.nodes_at_uris(linked, visibility=visibility)}
-        out: dict[str, list[Neighbour]] = {}
+
+        def rank(end: tuple[str, str, Literal["in", "out"]]) -> tuple[bool, bool, bool]:
+            other, edge, way = end
+            return (other not in in_results, edge == CONTAINED_IN and way == "in", edge in {MENTION, REFERENCES})
+
+        out: dict[str, tuple[list[Neighbour], int]] = {}
         for uri, linked in ends.items():
             seen: dict[str, Neighbour] = {}
-            ranked = sorted(linked, key=lambda p: (p[0] not in in_results, p[1] in {MENTION, REFERENCES}))
+            ranked = sorted(linked, key=rank)
             for other, edge, way in ranked:
                 node = nodes.get(other)
                 if node is None or node.derived_from is not None or node.type in _UNSEARCHED or other in seen:
                     continue
                 seen[other] = Neighbour(ref=ref_of(other), title=node.title, type=node.type, edge=edge, dir=way)
-                if len(seen) >= _NEIGHBOURS:
-                    break
-            out[uri] = list(seen.values())
+            shown = list(seen.values())
+            out[uri] = (shown[:_NEIGHBOURS], max(len(shown) - _NEIGHBOURS, 0))
         return out
 
     def _owners(self, keys: Sequence[str], visibility: Visibility) -> dict[str, tuple[str, int]]:
@@ -468,6 +476,7 @@ class Retrieval:
                     hits=row.hits,
                     passages=row.passages,
                     related=row.related,
+                    related_more=row.related_more,
                 )
             )
         return out
@@ -502,7 +511,13 @@ class Retrieval:
         """The counts by ``facet_on`` over ``scope``: one more value is asked for than is
         shown, so a cut list says so (``truncated``)."""
         counted = self._graph.facet(facet_on, **scope.kwargs(), limit=_FACET_VALUES + 1)
-        values = [FacetValue(value=ref_of(v) if v is not None else None, count=c) for v, c in counted[:_FACET_VALUES]]
+        # A link value is a ref; its title saves the caller one read per value.
+        linked = [v for v, _ in counted[:_FACET_VALUES] if v is not None and v.startswith(_ENTITY_PREFIX)]
+        titles = {n.uri: n.title for n in self._graph.nodes_at_uris(linked, visibility=scope.visibility)} if linked else {}
+        values = [
+            FacetValue(value=ref_of(v) if v is not None else None, count=c, title=titles.get(v) if v is not None else None)
+            for v, c in counted[:_FACET_VALUES]
+        ]
         return Facets(field=facet_on.field, values=values, truncated=True if len(counted) > _FACET_VALUES else None)
 
     def edges(
@@ -795,6 +810,7 @@ class _Shown:
     hits: int | None = None
     passages: list[Passage] | None = None
     related: list[Neighbour] | None = None
+    related_more: int | None = None
 
 
 _NOT_SHOWN = _Shown()

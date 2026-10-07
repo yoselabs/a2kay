@@ -343,7 +343,7 @@ async def _apply_carries(components: Components, carries: list[carry.Carry], mes
         for item in carries:
             ref = uri.parse(item.uri)
             assert ref is not None  # noqa: S101 — every uri came from the index
-            current = await components.entity_router.read(ref=f"{ref.type}/{ref.id}")
+            current = await components.entity_router.read(ref=f"{ref.type}/{ref.id}", section="*")  # a plain read omits extra
             extra = current.fields.get("extra")
             ours = extra if isinstance(extra, dict) else {}
             stamps = {**ours, "k_readme_blob": item.blob} if item.readme else {**ours, "source_hash": item.source_hash, "k_blob": item.blob}

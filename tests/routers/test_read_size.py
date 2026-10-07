@@ -120,10 +120,13 @@ def test_long_body_is_lead_plus_outline(tmp_path: Path) -> None:
     out = run(router.read(ref="project/1"))
     assert out.meta.truncated is True
     assert out.body.startswith("# Big\n\n## Part 0\n\nword ")
-    assert wire_len(out.body) <= LEAD_BYTES
+    assert wire_len(out.body) > LEAD_BYTES, "the body fills the room, not just the lead"
+    assert _bytes(out) <= READ_BYTES
     assert out.outline is not None
-    assert [o.id for o in out.outline][:2] == ["part-0", "part-1"]
-    assert len(out.outline) == 40
+    first = int(out.outline[0].id.removeprefix("part-"))
+    assert first > 1
+    assert f"## Part {first - 1}\n" in out.body
+    assert [o.id for o in out.outline] == [f"part-{k}" for k in range(first, 40)]
     assert all(o.level == 2 and o.chars > 0 for o in out.outline)
 
 
@@ -145,7 +148,7 @@ def test_a_sections_outline_names_ids_as_the_whole_body_does(tmp_path: Path) -> 
     """`### Notes` under B is `notes-2` in the body; B's own outline must say so, not `notes`."""
     router = _router(tmp_path)
     filler = "".join(f"\n### Part {k}\n\n{'word ' * 200}\n" for k in range(30))
-    body = "## A\n\n### Notes\n\nfirst notes\n\n## B\n\n### Notes\n\nsecond notes\n" + filler
+    body = "## A\n\n### Notes\n\nfirst notes\n\n## B\n" + filler + "\n### Notes\n\nsecond notes\n"
     _project(router, 1, body=body)
     out = run(router.read(ref="project/1", section="b"))
     assert out.outline is not None
@@ -173,7 +176,8 @@ def test_heading_poor_body_falls_back_to_line_parts(tmp_path: Path) -> None:
     out = run(router.read(ref="project/1"))
     assert out.outline is not None
     assert all(o.id.startswith("lines:") for o in out.outline)
-    assert wire_len(out.body) <= LEAD_BYTES
+    assert wire_len(out.body) > LEAD_BYTES
+    assert _bytes(out) <= READ_BYTES
     second = run(router.read(ref="project/1", section=out.outline[1].id))
     assert second.body.startswith("Turn ")
     assert second.outline is None
@@ -289,7 +293,6 @@ def test_a_long_body_reads_within_the_budget_with_a_real_lead(tmp_path: Path, ma
     assert out.body.strip()
     assert not out.body.startswith("---")
     assert any(line.strip() and not line.startswith("#") for line in out.body.splitlines())  # prose, not a bare title
-    assert wire_len(out.body) <= LEAD_BYTES
     assert out.body in body
 
 
@@ -366,11 +369,51 @@ def test_the_bytes_the_client_receives_are_what_the_budget_counts(tmp_path: Path
     assert "fields" not in section
 
 
-def test_a_big_envelope_leaves_the_lead_less_room_not_the_budget(tmp_path: Path) -> None:
-    """Fields are never cut, so a large `extra` (an import blob) shrinks the lead instead."""
+def test_a_big_extra_no_longer_crowds_out_the_body(tmp_path: Path) -> None:
+    """A 10 KB `extra` (an import blob) used to leave the body a sliver; it now waits for `*`."""
     router = _router(tmp_path)
     run(router.create(type_="project", id_="1", title="P", fields={"extra": {"blob": "x" * 10_000}}, body=_document()))
     out = run(router.read(ref="project/1"))
-    assert out.fields["extra"]["blob"] == "x" * 10_000
+    assert "extra" not in out.fields
     assert out.meta.truncated is True
+    assert wire_len(out.body) > LEAD_BYTES
     assert _bytes(out) <= READ_BYTES
+
+
+# --- every link group keeps a share; extra waits for `*` (reads-fill-the-budget) --------
+
+
+def test_every_link_group_keeps_a_share_of_the_twenty_rows(tmp_path: Path) -> None:
+    """A→Z by edge let `about` fill all twenty rows and hid every `depends_on` link."""
+    router = _router(tmp_path)
+    projects = [_project(router, n) for n in range(1, 23)]
+    claims = [run(router.create(type_="claim", title=f"Premise {n}")).ref for n in range(22)]
+    made = run(router.create(type_="claim", title="The case", fields={"about": projects, "depends_on": claims}))
+    out = run(router.read(ref=made.ref))
+    edges = [r.edge for r in out.links]
+    assert len(out.links) == 20
+    assert "about" in edges
+    assert "depends_on" in edges
+    assert out.link_counts is not None
+
+
+def test_an_incoming_mention_is_not_hidden_by_outgoing_ones(tmp_path: Path) -> None:
+    """Outgoing mentions are in the body already; the incoming one is only in `links`."""
+    router = _router(tmp_path)
+    targets = [_project(router, n) for n in range(10, 35)]
+    body = "".join(f"See [[{t}]].\n" for t in targets)
+    _project(router, 1, body=body)
+    confused = _project(router, 2, body="Not to be confused with [[project/1]].\n")
+    out = run(router.read(ref="project/1"))
+    assert confused in _refs(out.links, "in")
+
+
+def test_extra_is_left_out_of_a_plain_read_and_named(tmp_path: Path) -> None:
+    router = _router(tmp_path)
+    made = run(router.create(type_="project", id_="1", title="Project 1", fields={"extra": {"k_source": "Projects/001-x"}}))
+    plain = run(router.read(ref=made.ref))
+    assert "extra" not in plain.fields
+    assert plain.omitted_fields == ["extra"]
+    whole = run(router.read(ref=made.ref, section="*"))
+    assert whole.fields["extra"] == {"k_source": "Projects/001-x"}
+    assert whole.omitted_fields is None
