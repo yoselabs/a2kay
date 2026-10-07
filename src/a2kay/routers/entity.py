@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal
@@ -36,6 +36,7 @@ from pydantic import Field
 from a2kay.core.attachments import WIRE_BYTES_LIMIT
 from a2kay.core.body_edits import Edit, apply_edits
 from a2kay.core.call_context import CLI_PRINCIPAL, base_visibility, current_call
+from a2kay.core.coerce import str_seq
 from a2kay.core.entity import SERVER_OWNED, Projection, projection_of
 from a2kay.core.events import ChangeEventBus, publish_change
 from a2kay.core.fingerprint import create_fingerprint
@@ -52,7 +53,7 @@ from a2kay.core.typed_errors import (
     ValidationFailedError,
     VersionConflictError,
 )
-from a2kay.core.uri import canonical_id
+from a2kay.core.uri import canonical_id, resolution_key
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import ref as entity_ref
 from a2kay.core.version import partial, split_partial
@@ -67,7 +68,7 @@ from a2kay.services.entity_view import entity_level, entity_view
 from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.link_resolution import LinkResolver, Resolution, unresolved_mentions
-from a2kay.services.validation import ValidationResult
+from a2kay.services.validation import Finding, ValidationResult
 from a2kay.wire.models import (
     Attach,
     AttachmentResult,
@@ -220,7 +221,8 @@ class EntityRouter(EntityHelpers, verb.Router):
             self._check_composition_or_raise(child_type=type_, parent_ref=_ref_text(parent_ref))
             sent = {"title": title, **given}
             resolution = self._links.resolve_input(type_, sent, visibility=visibility)
-            self._refuse_input(type_, sent, resolution)
+            own = _own_keys(type_, supplied_id, sent)
+            self._refuse_input(type_, sent, resolution, self._links.mention_findings(body or "", held="", own=own, visibility=visibility))
             resolved = resolution.fields
             fingerprint = create_fingerprint(type_, _ref_text(parent_ref), resolved, body, [attach_sha] if attach_sha else [])
             first = self._first_create(type_, fingerprint, supplied_id)
@@ -292,6 +294,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             current = self._store.get(address)
             if call is not None and call.principal != CLI_PRINCIPAL:
                 self._refuse_lowering(current, sent, removed, new_parent)
+            sent = self._keep_old_title(address, current, sent)
             resolution = self._links.resolve_input(address.type, sent, visibility=visibility, held=current.fields)
             # A value sent back as the file already holds it is no new value: a read sent
             # back whole writes, whatever an older file held.
@@ -306,6 +309,8 @@ class EntityRouter(EntityHelpers, verb.Router):
                 _require_version(current, version, force=force)
             if changes is not None:
                 body = apply_edits(current.body, changes)
+            if body is not None:
+                self._refuse_new_broken_links(address, current, sent, body, visibility)
             with self._conflict_carries_current():
                 outcome = self._store.save(
                     address, set=fields_in, unset=removed, body=body, if_version=version, force=force, anchored=anchored
@@ -372,13 +377,16 @@ class EntityRouter(EntityHelpers, verb.Router):
             version, _ = split_partial(version)
         async with self._store.write():
             required = [addressing.ref_of(u) for u in self._required_referrers(uri)]
-            if required and not force:
+            # A `[[…]]` naming it would be a broken ref once it is gone (zero broken refs).
+            links = [{"ref": addressing.ref_of(e.source_uri), "text": e.text} for e in self._graph.backlinks(uri) if e.origin == "wikilink"]
+            if (required or links) and not force:
                 msg = f"referenced_required: {address.type}/{address.id}"
                 raise ReferencedRequiredError(
                     msg,
-                    hint="delete or move its children first, or pass force=true",
-                    details={"ref": f"{address.type}/{address.id}", "referrers": required},
+                    hint="first move its children and change each [[link]] in details.links with update(edits=…), or pass force=true",
+                    details={"ref": f"{address.type}/{address.id}", "referrers": required, "links": links},
                 )
+            required = list(dict.fromkeys([*required, *(link["ref"] for link in links)]))
             with self._conflict_carries_current():
                 self._store.remove(address, if_version=version, force=force)
         publish_change(self._events, address, "deleted", instance=self._instance)
@@ -457,15 +465,40 @@ class EntityRouter(EntityHelpers, verb.Router):
             if kept < level:
                 raise _lowering(ref, level, kept)
 
-    def _refuse_input(self, kind: str, sent: Mapping[str, Any], resolution: Resolution) -> None:
+    def _refuse_input(self, kind: str, sent: Mapping[str, Any], resolution: Resolution, mentions: Sequence[Finding] = ()) -> None:
         """Refuse a write whose sent values do not fit their fields, with every finding at once:
-        a wrong type, and a link naming nothing that can be found (write-values-fit-their-field).
+        a wrong type, and a link naming nothing that can be found (write-values-fit-their-field),
+        in a field or in the body (``mentions``).
 
         Over what the write sends only. The store still validates the whole entity after
         merging, at the severities a file is held to."""
-        findings = [*self._validation.validate_input(kind, sent), *resolution.findings]
+        findings = [*self._validation.validate_input(kind, sent), *resolution.findings, *mentions]
         if findings:
             refuse_blocked(ValidationResult(severity="block", errors=tuple(findings)))
+
+    def _refuse_new_broken_links(
+        self, address: EntityURI, current: Entity, sent: Mapping[str, Any], body: str, visibility: Visibility
+    ) -> None:
+        """Refuse an update whose body adds a ``[[…]]`` that binds to nothing (zero broken refs)."""
+        own = _own_keys(address.type, address.id, {**current.fields, **sent})
+        found = self._links.mention_findings(body, held=current.body, own=own, visibility=visibility)
+        if found:
+            refuse_blocked(ValidationResult(severity="block", errors=tuple(found)))
+
+    def _keep_old_title(self, address: EntityURI, current: Entity, sent: dict[str, Any]) -> dict[str, Any]:
+        """``sent`` with the old title added to ``aliases`` when the update renames an entity
+        that a ``[[Old Title]]`` links to, so that link still binds: a rename never breaks one."""
+        old = current.fields.get("title")
+        new = sent.get("title")
+        if not isinstance(old, str) or not isinstance(new, str) or resolution_key(old) == resolution_key(new):
+            return sent
+        key = resolution_key(old)
+        if not any(e.origin == "wikilink" and resolution_key(e.text) == key for e in self._graph.backlinks(str(address))):
+            return sent
+        aliases = list(str_seq(sent.get("aliases", current.fields.get("aliases"))))
+        if any(resolution_key(a) == key for a in aliases):
+            return sent
+        return {**sent, "aliases": [*aliases, old]}
 
     @contextlib.asynccontextmanager
     async def _refusal_carries_kind(self, kind: str) -> AsyncGenerator[None]:
@@ -557,6 +590,13 @@ def _body_change(body: str | None, edits: list[BodyEdit] | None, version: str) -
             details={"argument": "body", "reason": "partial_read"},
         )
     return changes, bare, part
+
+
+def _own_keys(type_: str, id_: str | None, fields: Mapping[str, Any]) -> frozenset[str]:
+    """The resolution keys an entity being written answers to: a link in its own body to
+    itself binds before the write indexes it."""
+    names = [fields.get("title"), *str_seq(fields.get("aliases")), *((id_, f"{type_}/{id_}") if id_ else ())]
+    return frozenset(resolution_key(str(n)) for n in names if n)
 
 
 def _edit_of(edit: BodyEdit | Mapping[str, Any]) -> BodyEdit:

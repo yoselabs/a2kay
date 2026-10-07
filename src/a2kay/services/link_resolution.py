@@ -35,6 +35,8 @@ from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from typing import TYPE_CHECKING, Any, cast
 
+from any_markdown import Markdown
+
 from a2kay.core.link import Link, iter_links, map_links, parse_link_fields
 from a2kay.core.sensitivity import level_of
 from a2kay.core.typed_errors import InvalidArgumentError, ambiguous_ref
@@ -88,6 +90,22 @@ class LinkResolver:
         run = _Run(self._graph, self._schemas.keys(), visibility, _held_links(schema, held or {}, self._schemas.keys()))
         resolved = map_links(schema.fields, parsed, lambda link, spec, where, _holder: run.one(link, spec, where))
         return Resolution(fields=resolved, findings=run.findings, waits=run.waits)
+
+    def mention_findings(self, body: str, *, held: str, own: Collection[str], visibility: Visibility) -> list[Finding]:
+        """A ``link_not_found`` finding for each ``[[…]]`` in ``body`` that binds to no entity, or
+        to several, and is not in ``held`` (the body as stored): the vault holds zero broken refs,
+        so a write may not add one. ``own`` is the keys the entity being written answers to; a
+        link to itself binds before it is indexed. The links are read as the indexer reads them."""
+        before = {resolution_key(link.anchor) for link in Markdown(held).wikilinks}
+        run = _Run(self._graph, self._schemas.keys(), visibility, {})
+        seen: set[str] = set()
+        for link in Markdown(body).wikilinks:
+            key = resolution_key(link.anchor)
+            if key in before or key in own or key in seen:
+                continue
+            seen.add(key)
+            run.mention(link.anchor)
+        return run.findings
 
     def anchor_stored(self, type_: str, fields: Mapping[str, Any], sent: Collection[str]) -> dict[str, Any]:
         """The link fields of ``fields`` the write did not send, where anchoring changes them.
@@ -216,6 +234,19 @@ class _Run:
         facts = {"text": text, "candidates": candidates}
         self.findings.append(Finding("link_not_found", reason, field=where, facts=facts))
 
+    def mention(self, anchor: str) -> None:
+        """A finding for the body link ``anchor`` when it binds to no entity or to several."""
+        uri, several = self._graph.resolve(anchor, "unknown")
+        if uri is not None:
+            return
+        if several:
+            reason = f"body: several entities answer to [[{anchor}]] — link one of them as [[type/id]]"
+            self._refuse("body", anchor, reason, self._views(u for u, _ in several))
+            return
+        near = closest(anchor, {n.uri: n.title for n in self._visible() if n.title})
+        reason = f"body: [[{anchor}]] names no entity — create it first, link one that exists, or drop the brackets"
+        self._refuse("body", anchor, reason, self._views(u for u, _ in near))
+
     def _wait(self, link: Link, spec: FieldSpec, where: str) -> None:
         kinds = spec.link_kinds
         near = closest(link.text, {n.uri: n.title for n in self._visible() if n.title and (kinds is None or n.type in kinds)})
@@ -325,7 +356,8 @@ def unresolved_mentions(graph: GraphReads, uri: str, *, visibility: Visibility) 
     """Each body mention of ``uri`` that binds to nothing or to several entities (D7).
 
     Read from the entity's waiting mention edges, so a mention inside a code span — never
-    an edge — is never listed. Information only: a forward mention is how notes get written.
+    an edge — is never listed. A write cannot add one (``mention_findings``), so these are links the
+    body held before, or left by a forced delete.
     """
     out: dict[str, UnresolvedMention] = {}
     for edge in graph.outgoing(uri):

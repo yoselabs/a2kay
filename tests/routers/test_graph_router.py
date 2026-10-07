@@ -50,7 +50,9 @@ def test_backlinks_filter_by_origin(tmp_path: Path) -> None:
 def test_broken_refs_carry_fuzzy_suggestions(tmp_path: Path) -> None:
     entity, graph = _setup(tmp_path)
     run(entity.create(type_="note", title="Globex"))
+    typo_target = run(entity.create(type_="note", title="Globx")).ref
     run(entity.create(type_="note", title="Other", body="see [[Globx]] typo\n"))
+    run(entity.delete(ref=typo_target, force=True))  # a write cannot add a broken link; a forced delete leaves one
     broken = run(graph.broken_refs())
     typo = next((b for b in broken if b["link_text"] == "Globx"), None)
     assert typo is not None

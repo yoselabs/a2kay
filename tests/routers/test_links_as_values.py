@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from a2kay.core.schema import EntityType, FieldSpec
-from a2kay.core.typed_errors import A2KayError, AmbiguousRefError, LinkTargetKindError
+from a2kay.core.typed_errors import A2KayError, AmbiguousRefError, LinkTargetKindError, ValidationFailedError
 from tests._helpers import run, statements_field
 from tests._vault import init_and_build
 
@@ -325,20 +325,23 @@ def test_an_inline_items_link_reads_the_same_way(w: World) -> None:
 # --- entity-crud: a write reports unresolved body mentions ----------------------------
 
 
-def test_a_mention_of_nothing_is_reported_not_refused(w: World) -> None:
-    created = w.note("met", body="Met [[Fabrikam]] today")
-    assert [m.model_dump() for m in created.unresolved_mentions] == [{"text": "Fabrikam", "candidates": []}]
+def test_a_mention_of_nothing_is_refused(w: World) -> None:
+    with pytest.raises(ValidationFailedError) as caught:
+        w.note("met", body="Met [[Fabrikam]] today")
+    (finding,) = caught.value.details["findings"]
+    assert (finding["check"], finding["text"]) == ("link_not_found", "Fabrikam")
 
 
-def test_an_ambiguous_mention_lists_its_candidates(w: World) -> None:
+def test_an_ambiguous_mention_is_refused_with_its_candidates(w: World) -> None:
     _acme(w)
     w.create("company", "acme-2", title="Acme")
     w.note("call")
-    result = w.update("note", "call", body="Call with [[Acme]]")
+    with pytest.raises(ValidationFailedError) as caught:
+        w.update("note", "call", body="Call with [[Acme]]")
 
-    (mention,) = result.unresolved_mentions
-    assert mention.text == "Acme"
-    assert sorted(c.ref for c in mention.candidates) == ["company/acme", "company/acme-2"]
+    (finding,) = caught.value.details["findings"]
+    assert finding["text"] == "Acme"
+    assert sorted(c["ref"] for c in finding["candidates"]) == ["company/acme", "company/acme-2"]
 
 
 def test_a_resolved_mention_is_not_reported(w: World) -> None:

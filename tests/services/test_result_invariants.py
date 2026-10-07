@@ -87,8 +87,11 @@ def test_intro_stats_partition_the_entities(c: Components) -> None:
 def test_intro_broken_refs_count_the_listing(tmp_path: Path) -> None:
     """A broken link written by an entity the caller cannot see is not counted (D7)."""
     rig = build_rig(tmp_path)
+    targets = [run(rig.c.entity_router.create(type_="note", title=t)).ref for t in ("Nowhere Inc", "Elsewhere Ltd")]
     run(rig.c.entity_router.create(type_="note", title="Secret", fields={"sensitivity": "restricted"}, body="See [[Nowhere Inc]].\n"))
     run(rig.c.entity_router.create(type_="note", title="Open", body="See [[Elsewhere Ltd]].\n"))
+    for ref in targets:  # a write cannot add a broken link; a forced delete leaves one
+        run(rig.c.entity_router.delete(ref=ref, force=True))
     counted: dict[str, int] = {}
     for name, scope in (("cli", nullcontext()), ("mcp", entered(MCP))):
         with scope:

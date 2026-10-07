@@ -1,0 +1,163 @@
+"""A write never leaves a broken `[[link]]` (no-broken-links-on-write).
+
+Three ways a link broke before, each accepted and only reported: a body that names nothing,
+a rename of the entity a `[[Old Title]]` named, and a delete of an entity linked to.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from typing import TYPE_CHECKING, Any
+
+import pytest
+from fastmcp import Client
+
+from a2kay.core.typed_errors import ReferencedRequiredError, ValidationFailedError
+from a2kay.mcp.server import fastmcp_server_from_components
+from a2kay.routers.entity import EntityRouter
+from a2kay.services.validation import ValidationService
+from a2kay.wire.models import BodyEdit
+from tests._helpers import run
+from tests._vault import init_and_build
+from tests.conftest import build_vault
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+def _entity(tmp_path: Path) -> EntityRouter:
+    v = build_vault(tmp_path)
+    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
+    entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
+    run(entity.create(type_="project", id_="1", title="Alpha"))
+    return entity
+
+
+def _version(entity: EntityRouter, ref: str) -> str:
+    return run(entity.read(ref=ref, section="*")).meta.version
+
+
+def _findings(caught: pytest.ExceptionInfo[ValidationFailedError]) -> list[dict[str, Any]]:
+    return list(caught.value.details["findings"])
+
+
+def _broken(entity: EntityRouter) -> list[str]:
+    return [e.text for e in entity._graph.broken_refs()]
+
+
+# --- a write may not add one ------------------------------------------------------------
+
+
+def test_a_create_naming_nothing_is_refused_with_near_names(tmp_path: Path) -> None:
+    entity = _entity(tmp_path)
+
+    with pytest.raises(ValidationFailedError) as caught:
+        run(entity.create(type_="project", id_="2", title="Beta", body="See [[Alpa]].\n"))
+
+    (finding,) = _findings(caught)
+    assert finding["check"] == "link_not_found"
+    assert finding["text"] == "Alpa"
+    assert [c["ref"] for c in finding["candidates"]] == ["project/1"]
+    with pytest.raises(Exception, match="not_found"):
+        run(entity.read(ref="project/2"))
+
+
+def test_links_that_bind_and_links_in_code_are_accepted(tmp_path: Path) -> None:
+    entity = _entity(tmp_path)
+
+    run(entity.create(type_="project", id_="2", title="Beta", body="[[Alpha]], [[project/1]], [[Beta]] and `[[Nothing]]`.\n"))
+
+    assert _broken(entity) == []
+
+
+def test_an_update_or_an_edit_adding_one_is_refused(tmp_path: Path) -> None:
+    entity = _entity(tmp_path)
+    run(entity.create(type_="project", id_="2", title="Beta", body="See [[Alpha]].\n"))
+
+    with pytest.raises(ValidationFailedError):
+        run(entity.update(ref="project/2", version=_version(entity, "project/2"), body="See [[Gamma]].\n"))
+    with pytest.raises(ValidationFailedError):
+        edit = BodyEdit(old_string="[[Alpha]]", new_string="[[Gamma]]")
+        run(entity.update(ref="project/2", version=_version(entity, "project/2"), edits=[edit]))
+
+    assert run(entity.read(ref="project/2")).body == "See [[Alpha]].\n"
+
+
+def test_a_link_already_broken_does_not_block_other_writes(tmp_path: Path) -> None:
+    entity = _entity(tmp_path)
+    run(entity.create(type_="project", id_="2", title="Beta", body="See [[Alpha]].\n\nMore.\n"))
+    run(entity.delete(ref="project/1", force=True))
+    assert _broken(entity) == ["Alpha"]
+
+    run(entity.update(ref="project/2", version=_version(entity, "project/2"), fields={"status": "closed"}))
+    edit = BodyEdit(old_string="More.", new_string="Even more.")
+    run(entity.update(ref="project/2", version=_version(entity, "project/2"), edits=[edit]))
+
+
+def test_a_name_several_entities_answer_to_is_refused(tmp_path: Path) -> None:
+    entity = _entity(tmp_path)
+    run(entity.create(type_="decision", title="Alpha", parent="project/1"))
+
+    with pytest.raises(ValidationFailedError) as caught:
+        run(entity.create(type_="project", id_="2", title="Beta", body="See [[Alpha]].\n"))
+
+    (finding,) = _findings(caught)
+    assert len(finding["candidates"]) == 2
+
+
+def test_a_near_name_the_caller_may_not_see_is_not_offered(tmp_path: Path) -> None:
+    c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    run(c.entity_router.create(type_="project", id_="1", title="Secret Plan", fields={"sensitivity": "private"}))
+    server = fastmcp_server_from_components(c)
+
+    async def _go() -> Any:
+        async with Client(server) as client:
+            args = {"type": "project", "title": "Beta", "body": "[[Secret Plam]]\n"}
+            result = await client.call_tool("create", args, raise_on_error=False)
+            return (result.structured_content or {})["error"]["details"]["findings"][0]["candidates"]
+
+    assert asyncio.run(_go()) == []
+
+
+# --- a rename keeps the old name ----------------------------------------------------------
+
+
+def test_a_rename_keeps_a_linked_old_title_as_an_alias(tmp_path: Path) -> None:
+    entity = _entity(tmp_path)
+    run(entity.create(type_="project", id_="2", title="Beta", body="See [[Alpha]].\n"))
+
+    result = run(entity.update(ref="project/1", version=_version(entity, "project/1"), title="Gamma"))
+
+    assert result.changed is True
+    assert run(entity.read(ref="project/1", section="*")).fields.get("aliases") == ["Alpha"]
+    assert _broken(entity) == []
+
+
+def test_a_rename_nothing_links_to_adds_no_alias(tmp_path: Path) -> None:
+    entity = _entity(tmp_path)
+
+    run(entity.update(ref="project/1", version=_version(entity, "project/1"), title="Gamma"))
+
+    assert "aliases" not in run(entity.read(ref="project/1", section="*")).fields
+
+
+# --- a delete names every link to it ------------------------------------------------------
+
+
+def test_a_delete_of_a_linked_entity_is_refused_with_the_links(tmp_path: Path) -> None:
+    entity = _entity(tmp_path)
+    run(entity.create(type_="project", id_="2", title="Beta", body="See [[Alpha]].\n"))
+
+    with pytest.raises(ReferencedRequiredError) as caught:
+        run(entity.delete(ref="project/1"))
+
+    assert caught.value.details["links"] == [{"ref": "project/2", "text": "Alpha"}]
+
+
+def test_a_forced_delete_reports_who_linked_to_it(tmp_path: Path) -> None:
+    entity = _entity(tmp_path)
+    run(entity.create(type_="project", id_="2", title="Beta", body="See [[Alpha]].\n"))
+
+    result = run(entity.delete(ref="project/1", force=True))
+
+    assert result.dangling_referrers == ["project/2"]
