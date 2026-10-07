@@ -5,9 +5,8 @@ when_to_use: "Could be wrong: a hypothesis, finding or need. Not a dated observa
 guidance: >-
   Body sections: Claim (one sentence), Reasoning, Falsifier (what would prove it
   wrong), Cheapest test, If true then, Trail (dated lines, append-only). Point
-  `evidence` and `counter_evidence` at signals, sources, calls or artifacts; how
-  sure we are is read from the status and the strength of that evidence, not
-  written as a field. The title states the claim and its scope in one sentence. From a
+  `evidence` and `counter_evidence` at signals, sources, calls or artifacts.
+  `confidence` is how sure we are today, a judgement beside the evidence. The title states the claim and its scope in one sentence. From a
   paper, write only the claims we reason with, each pointing at the paper's one source.
 shape: leaf
 body: expected
@@ -21,6 +20,10 @@ fields:
     enum: [open, supported, contested, refuted, retired]
     classes: {live: [open, supported, contested], done: [refuted, retired]}
     default: open
+  - name: confidence
+    type: string
+    required: false
+    enum: [low, medium, high]
   - name: evidence
     type: list[link[signal|source|call|artifact]]
     required: false

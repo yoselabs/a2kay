@@ -7,7 +7,7 @@ guidance: >-
   rests on in `evidence`.
 shape: leaf
 time: date
-summary: [date, status]
+summary: [date, status, decided_by]
 body: expected
 fields:
   - name: title
@@ -22,6 +22,11 @@ fields:
   - name: date
     type: datetime
     required: false
+  # Who made the choice: the owner, or a session acting alone (not yet ratified by the owner).
+  - name: decided_by
+    type: string
+    required: false
+    enum: [owner, session]
   - name: evidence
     type: list[link[claim]]
     required: false

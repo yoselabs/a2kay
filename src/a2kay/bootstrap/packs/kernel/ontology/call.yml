@@ -27,7 +27,15 @@ fields:
   - name: audio
     type: list[string]
     required: false
-  # The speaker labels the transcript carries: what was heard, never a link.
+  # The calendar event the call was: its title and who organised it, as the invite named them.
+  - name: event_title
+    type: string
+    required: false
+  - name: organiser
+    type: string
+    required: false
+  # Who took part, as plain names: the event's attendees and the speaker labels the
+  # transcript carries. Never a link; `people` holds the matched persons.
   - name: participants
     type: list[string]
     required: false

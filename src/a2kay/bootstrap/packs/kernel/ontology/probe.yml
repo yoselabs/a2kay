@@ -15,7 +15,7 @@ fields:
     type: list[link[claim]]
     required: true
   - name: settles
-    type: link[question]
+    type: list[link[question]]
     required: false
   - name: result
     type: list[link[signal]]
