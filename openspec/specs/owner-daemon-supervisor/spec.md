@@ -101,6 +101,14 @@ by `supervise()` — they require a human action (quit the other owner, or a
 deliberate Restart). `supervise()` SHALL NOT respawn from within `poll_once()`, which
 remains a side-effect-free health read.
 
+A child whose process is alive but whose health probe fails, after startup, SHALL be
+`unresponsive`, never `down`. The supervisor SHALL NEVER respawn an `unresponsive`
+child: it returns to `up` when a probe answers, or becomes `down` when the process
+exits, and only then do the respawn rules above apply. `start()` SHALL NOT spawn while
+the previous child's process is alive, and the daemon log SHALL be rotated only when a
+child is actually spawned. The menu bar SHALL show `unresponsive` as its own state, not
+as `down`, and keep Restart available.
+
 #### Scenario: A crashed daemon is brought back automatically
 
 - **GIVEN** a supervised daemon that was `up` and whose child then exits from a crash
@@ -122,6 +130,31 @@ remains a side-effect-free health read.
 - **WHEN** the supervision step runs
 - **THEN** the supervisor stays in `conflict` and does NOT respawn a child (a respawn
   could not win the lock); recovery waits for the human to quit the other owner
+
+#### Scenario: A live child that stops answering is not respawned
+
+- **GIVEN** a supervised daemon that was `up`, whose child is still running
+- **WHEN** its health probe times out and the supervision step runs repeatedly
+- **THEN** the supervisor is `unresponsive` with the probe's reason
+- **AND** no second child is spawned and `daemon.log` is not rotated
+
+#### Scenario: An unresponsive child that answers again is up
+
+- **GIVEN** the supervisor is `unresponsive`
+- **WHEN** the child's probe answers healthy on the next supervision step
+- **THEN** the supervisor is `up` and the restart budget is reset
+
+#### Scenario: An unresponsive child that exits is respawned
+
+- **GIVEN** the supervisor is `unresponsive`
+- **WHEN** the child process then exits from a crash and the supervision step runs
+- **THEN** the supervisor is `down` and respawns the child under the usual backoff
+
+#### Scenario: Start never spawns over a live child
+
+- **GIVEN** a child process that is alive while the supervisor's state says `down`
+- **WHEN** `start()` is called
+- **THEN** no process is spawned and `daemon.log` is not rotated
 
 ### Requirement: The menu bar shows history alerts and offers Sync now
 

@@ -262,14 +262,18 @@ start and about every 10 minutes it SHALL sync:
    dirty (as the watcher batch would);
 4. merge the remote branch: a fast-forward when `HEAD` is an ancestor of it, otherwise a merge
    commit with principal `sync`;
-5. re-index every path the merge changed;
+5. re-index what the merge changed: the catch-up scan parses only the files the merge
+   rewrote (graph-index, size and modified time);
 6. push.
 
 A failed LFS download SHALL be classified like a failed fetch and SHALL skip the merge. Pushes
 and syncs SHALL NOT run at the same time. A push rejected because the remote moved SHALL sync
-and push again. The sync SHALL hold the write scope while it commits and merges, so no verb
-writes mid-merge. It SHALL NEVER rebase and SHALL NEVER force-push. When `history.remote` is
-`off`, the server SHALL commit and SHALL NOT contact any remote.
+and push again. The sync SHALL NOT hold the write scope during any network operation (fetch,
+LFS download, push): it SHALL take the write scope only for steps 3 and 4 and the LFS pointer
+fill that follows the merge, so no verb writes mid-merge and no verb waits on the network. A
+fetch or LFS download that fails SHALL leave the write scope untouched. It SHALL NEVER rebase
+and SHALL NEVER force-push. When `history.remote` is `off`, the server SHALL commit and SHALL
+NOT contact any remote.
 
 #### Scenario: A commit reaches the remote without a sync call
 
@@ -322,6 +326,35 @@ writes mid-merge. It SHALL NEVER rebase and SHALL NEVER force-push. When `histor
 - **WHEN** the sync runs
 - **THEN** no merge runs, the working tree is unchanged and the knowledge base is not locked
 - **AND** the history status reports the failure
+
+#### Scenario: A write during a slow fetch does not wait for it
+
+- **GIVEN** a served vault whose fetch is held open by a fake remote for 30 seconds
+- **WHEN** the sync starts and, while the fetch is in flight, `entity.update` writes person
+  "Robin Vale"
+- **THEN** the update returns and commits before the fetch finishes
+- **AND** the sync then merges on top of that commit
+
+#### Scenario: A slow LFS download does not hold the write scope
+
+- **GIVEN** a remote branch whose LFS download is held open by a fake remote
+- **WHEN** `entity.create` writes note "Zephyr launch" during the download
+- **THEN** the create returns and commits before the download finishes
+
+#### Scenario: A failed fetch never takes the write scope
+
+- **GIVEN** an unreachable remote
+- **WHEN** the sync runs
+- **THEN** the failure is classified and recorded in the history status
+- **AND** the write scope was never entered and no commit was made
+
+#### Scenario: A sync re-indexes only what the merge changed
+
+- **GIVEN** a served vault of 200 indexed entities and a remote commit that changes only
+  company "Fabrikam"
+- **WHEN** the sync merges it
+- **THEN** the re-index parses exactly `Companies/fabrikam.md` and no other vault file
+- **AND** `company/fabrikam` is indexed with the remote's content
 
 ### Requirement: Remote failures are classified and alerted
 

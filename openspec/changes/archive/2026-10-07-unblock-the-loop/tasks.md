@@ -23,7 +23,7 @@ moved to a follow-up, measured again after section 1.
 
 ## 4. Close
 
-- [ ] 4.1 Restart the owner's daemon on the new code; record start-to-accept time from `daemon.log` for the first start (writes stamps) and a second one
+- [x] 4.1 Restart the owner's daemon on the new code; record start-to-accept time for the first start (writes stamps) and a second one. Measured 2026-10-07 from `launchctl bootstrap` to the port answering: 81 s, then 4 s
 - [x] 4.2 `docs/glossary.md`: "file stamp"
-- [ ] 4.3 `openspec validate unblock-the-loop --strict`
-- [ ] 4.4 `make check` green across the whole codebase
+- [x] 4.3 `openspec validate unblock-the-loop --strict`
+- [x] 4.4 `make check` green across the whole codebase
