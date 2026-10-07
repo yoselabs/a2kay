@@ -203,13 +203,44 @@ def allowed_ingest_path(file_path: str, vault: Path) -> Path:
 
     Refused ``invalid_argument`` naming the allowed folders otherwise, before the file is opened.
     """
-    resolved = Path(file_path).expanduser().resolve()
+    given = Path(file_path).expanduser()
+    resolved = given.resolve()
     roots = attach_roots(vault)
     if not any(resolved.is_relative_to(root) for root in roots):
         allowed = [str(r) for r in roots]
-        msg = f"attachment_path_not_allowed: {file_path} is outside the folders a file may be attached from: {', '.join(allowed)}"
+        # A symlink or `..` sits in an allowed folder by its name: say where it leads.
+        where = f"{file_path} resolves to {resolved}, which is" if resolved != given.absolute() else f"{file_path} is"
+        msg = f"attachment_path_not_allowed: {where} outside the folders a file may be attached from: {', '.join(allowed)}"
         raise InvalidArgumentError(msg, details={"argument": "file_path", "value": file_path, "allowed": allowed})
     return resolved
+
+
+def read_local_file(file_path: str, vault: Path) -> tuple[bytes, str]:
+    """Read a local file for ingest; return ``(bytes, default_attachment_name)``.
+
+    Every guard fires BEFORE the file is opened, which is the whole point
+    (attachment-ingestion §2 / design D3):
+
+    * :func:`allowed_ingest_path` — a path outside the vault and the allowed folders,
+      after ``..`` and symlinks are followed, is refused ``attachment_path_not_allowed``;
+    * ``is_file()`` — a directory, a FIFO, or a device node is refused
+      ``invalid_argument`` (``argument=file_path``). Reading a FIFO would block the server forever.
+    * ``stat().st_size`` — over the store cap is refused ``attachment_too_large``
+      without the bytes ever entering memory. ``_attach``'s ``len(file)`` check
+      stays as a belt-and-braces guard for the internal callers that hand it
+      bytes directly (the adopt-sweep), but it is far too late for a 20 GB path.
+
+    The returned default name is the path's basename; the caller may override it
+    with an explicit ``attachment_name``. Both are then sanitized by ``_attach``.
+    """
+    src = allowed_ingest_path(file_path, vault)
+    if not src.is_file():
+        msg = f"attachment_not_a_file: {file_path}"
+        raise InvalidArgumentError(msg, details={"argument": "file_path", "value": file_path})
+    size = src.stat().st_size
+    if size > _MAX_ATTACHMENT_BYTES:
+        raise _too_large(size)
+    return src.read_bytes(), Path(file_path).name
 
 
 class AttachmentStore:
@@ -219,31 +250,8 @@ class AttachmentStore:
         self._vault = vault
 
     def read_ingest_file(self, file_path: str) -> tuple[bytes, str]:
-        """Read a local file for ingest; return ``(bytes, default_attachment_name)``.
-
-        Every guard fires BEFORE the file is opened, which is the whole point
-        (attachment-ingestion §2 / design D3):
-
-        * :func:`allowed_ingest_path` — a path outside the vault and the allowed folders,
-          after ``..`` and symlinks are followed, is refused ``attachment_path_not_allowed``;
-        * ``is_file()`` — a directory, a FIFO, or a device node is refused
-          ``invalid_argument`` (``argument=file_path``). Reading a FIFO would block the server forever.
-        * ``stat().st_size`` — over the store cap is refused ``attachment_too_large``
-          without the bytes ever entering memory. ``_attach``'s ``len(file)`` check
-          stays as a belt-and-braces guard for the internal callers that hand it
-          bytes directly (the adopt-sweep), but it is far too late for a 20 GB path.
-
-        The returned default name is the path's basename; the caller may override it
-        with an explicit ``attachment_name``. Both are then sanitized by ``_attach``.
-        """
-        src = allowed_ingest_path(file_path, self._vault)
-        if not src.is_file():
-            msg = f"attachment_not_a_file: {file_path}"
-            raise InvalidArgumentError(msg, details={"argument": "file_path", "value": file_path})
-        size = src.stat().st_size
-        if size > _MAX_ATTACHMENT_BYTES:
-            raise _too_large(size)
-        return src.read_bytes(), Path(file_path).name
+        """:func:`read_local_file` against this vault."""
+        return read_local_file(file_path, self._vault)
 
     def dir_for(self, entity_path: Path) -> Path:
         """Directory that holds an entity's raw attachments (D-1).

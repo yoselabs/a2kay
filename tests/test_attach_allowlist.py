@@ -63,3 +63,46 @@ def test_a_symlink_in_an_allowed_folder_to_a_file_outside_is_refused(c: Componen
     link.symlink_to(tmp_path / "ssh-config.txt")
     with pytest.raises(InvalidArgumentError):
         _capture(c, link)
+
+
+# --- a refused attach writes nothing (r6) ----------------------------------------------------
+
+
+def _captures(c: Components) -> int:
+    total: int = run(c.graph_router.query(type_="capture")).total
+    return total
+
+
+def test_a_refused_attach_creates_no_entity(c: Components, tmp_path: Path) -> None:
+    (tmp_path / "ssh-config.txt").write_text("Host *")
+    before = _captures(c)
+    with pytest.raises(InvalidArgumentError):
+        _capture(c, tmp_path / "ssh-config.txt")
+    assert _captures(c) == before
+
+
+def test_an_attach_of_a_refused_type_creates_no_entity(c: Components, tmp_path: Path) -> None:
+    f = tmp_path / "drop" / "blob.bin"
+    f.write_bytes(b"\x00\x01\x02")
+    before = _captures(c)
+    with pytest.raises(InvalidArgumentError):
+        _capture(c, f)
+    assert _captures(c) == before
+
+
+def test_a_refused_attach_on_update_changes_nothing(c: Components, tmp_path: Path) -> None:
+    (tmp_path / "ssh-config.txt").write_text("Host *")
+    made = run(c.entity_router.create(type_="capture", title="Note", body="x"))
+    attach = Attach(local_file=str(tmp_path / "ssh-config.txt"))
+    with pytest.raises(InvalidArgumentError):
+        run(c.entity_router.update(ref=made.ref, version=made.version, fields={"title": "Renamed"}, attach=attach))
+    assert run(c.entity_router.read(ref=made.ref)).title == "Note"
+
+
+def test_a_symlink_refusal_names_where_it_resolves(c: Components, tmp_path: Path) -> None:
+    (tmp_path / "ssh-config.txt").write_text("Host *")
+    link = tmp_path / "drop" / "innocent.txt"
+    link.symlink_to(tmp_path / "ssh-config.txt")
+    with pytest.raises(InvalidArgumentError) as err:
+        _capture(c, link)
+    assert f"resolves to {(tmp_path / 'ssh-config.txt').resolve()}" in str(err.value)

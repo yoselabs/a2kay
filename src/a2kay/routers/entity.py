@@ -65,7 +65,8 @@ from a2kay.services.consent import note_exposed, visibility_for
 from a2kay.services.discovery import kind_structure
 from a2kay.services.entity_store import refuse_blocked
 from a2kay.services.entity_view import entity_level, entity_view
-from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES, allowed_ingest_path
+from a2kay.services.files import attachments as attach_rules
+from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.link_resolution import LinkResolver, Resolution, unresolved_mentions
 from a2kay.services.validation import Finding, ValidationResult
@@ -217,7 +218,10 @@ class EntityRouter(EntityHelpers, verb.Router):
             msg = "invalid_argument: title is its own argument, not a field"
             raise InvalidArgumentError(msg, details={"argument": "fields", "value": ["title"]})
         parent_ref = self._parent(parent, visibility)
-        attach_sha = _sha256_of(attach.local_file, self._vault) if attach is not None else None
+        # Read and checked before anything is written: a refused attach used to leave the
+        # entity behind, and every retry another (attach-allowlist r6).
+        staged = self._stage(attach, type_) if attach is not None else None
+        attach_sha = hashlib.sha256(staged[0]).hexdigest() if staged is not None else None
         async with self._store.write(), self._refusal_carries_kind(type_):
             self._check_composition_or_raise(child_type=type_, parent_ref=_ref_text(parent_ref))
             sent = {"title": title, **given}
@@ -231,11 +235,7 @@ class EntityRouter(EntityHelpers, verb.Router):
                 return first
             outcome = self._store.create(type_, id_=supplied_id, parent=parent_ref, fields=resolved, body=body)
             entity = outcome.entity
-            if attach is not None:
-                with _attach_arguments():
-                    self._store.attach(
-                        entity.ref, file_path=attach.local_file, name=attach.name, media_type=attach.media_type, role=attach.role
-                    )
+            if self._attach_staged(entity.ref, attach, staged):
                 # Re-read: the attachment changed the entity, so the version the caller
                 # is handed must be the one stored now, not before.
                 entity = self._store.get(entity.ref)
@@ -250,6 +250,29 @@ class EntityRouter(EntityHelpers, verb.Router):
             warnings=resolution.waits,
             unresolved_mentions=mentions,
         )
+
+    def _attach_staged(self, ref: EntityURI, attach: Attach | None, staged: tuple[bytes, str] | None) -> bool:
+        """Store what :meth:`_stage` read; ``False`` when there is nothing to attach."""
+        if attach is None or staged is None:
+            return False
+        with _attach_arguments():
+            self._store.attach(ref, data=staged[0], name=staged[1], media_type=attach.media_type, role=attach.role)
+        return True
+
+    def _stage(self, attach: Attach, onto: Entity | str) -> tuple[bytes, str]:
+        """The bytes and name ``attach`` would store on ``onto`` (an entity, or the type of one
+        about to be created), read and checked against every rule; writes nothing."""
+        if isinstance(onto, str):
+            existing: list[dict[str, Any]] = []
+            ref = onto
+        else:
+            existing = [a.model_dump() for a in onto.meta.attachments] if onto.meta is not None else []
+            ref = f"{onto.type}/{onto.id}"
+        with _attach_arguments():
+            data, default = attach_rules.read_local_file(attach.local_file, self._vault)
+            name = attach.name or default
+            attach_rules.prepare(existing, ref=ref, data=data, name=name, media_type=attach.media_type, role=attach.role)
+        return data, name
 
     @verb.write(hints=verb.CHANGES)
     @audited("entity.update")
@@ -293,6 +316,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         new_parent = self._parent(parent, visibility) if parent is not None else None
         async with self._store.write(), self._refusal_carries_kind(address.type):
             current = self._store.get(address)
+            staged = self._stage(attach, current) if attach is not None else None
             if call is not None and call.principal != CLI_PRINCIPAL:
                 self._refuse_lowering(current, sent, removed, new_parent)
             sent = self._keep_old_title(address, current, sent)
@@ -324,12 +348,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             if projection is not None:
                 projected = self._store.set_projection(address, _projection(projection))
                 changed = changed or projected.changed
-            if attach is not None:
-                with _attach_arguments():
-                    self._store.attach(
-                        address, file_path=attach.local_file, name=attach.name, media_type=attach.media_type, role=attach.role
-                    )
-                changed = True
+            changed = self._attach_staged(address, attach, staged) or changed
             entity = self._store.get(address)
             mentions = unresolved_mentions(self._graph, str(address), visibility=visibility)
         # An unchanged write is not a change: no event, so a trigger cannot re-fire on
@@ -678,22 +697,6 @@ def _deduplicated(entity: Entity) -> CreateResult:
         changed=False,
         warnings=[f"deduplicated: an identical create made {ref} moments ago; this is that entity"],
     )
-
-
-def _sha256_of(local_file: str, vault: Path) -> str | None:
-    """The SHA-256 of a file to attach, for the create fingerprint; ``None`` when it cannot
-    or may not be read — the attach itself then reports why."""
-    try:
-        path = allowed_ingest_path(local_file, vault)
-    except InvalidArgumentError:
-        return None
-    if not path.is_file():
-        return None
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        while chunk := handle.read(1024 * 1024):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 @contextlib.contextmanager
