@@ -1,6 +1,6 @@
 # Fields the migration dropped: which to declare
 
-Status: proposal, owner decides (bead a2kay-p0h0.77). Source: mcp-feedback r4 §3.2, §4; counts from the
+Status: owner decided 2026-10-08 (bead a2kay-p0h0.77), see §Decision. Source: mcp-feedback r4 §3.2, §4; counts from the
 K vault frontmatter (non-empty values), 2026-10-08.
 
 The migration kept a K key only when the vault kind declared a field for it; the rest went nowhere
@@ -43,3 +43,16 @@ A value that is only read belongs in the body.
 - `mechanism.addresses` became `option.evidence → claim`: the same edge with the opposite meaning (an
   option addresses a hypothesis; evidence supports it). A separate fix.
 - Cluster artifacts sitting in `claim.evidence` (r4 §3.6): a data cleanup, not a field.
+
+## Decision (owner, 2026-10-08)
+
+| field | decision |
+|---|---|
+| call `organiser`, `event_title` | ✅ declare |
+| call attendees | ✅ into the existing `participants` (`list[string]`): raw names from the event, one field, no links. `people`/`companies` links stay as they are |
+| claim `confidence` | ✅ declare |
+| decision `decided_by` | ✅ declare |
+| signal `strength` values `vendor-claim`, `anecdote` | ❌ no new enum values; the K value goes into the body as plain text |
+| probe `due` | ❌ not now (one value in K) |
+| probe `settles` | ✅ as a relation: a list of links, not a custom field |
+| everything else | migrate as is where a field exists; the ontology gets reorganised later, values reabsorbed then |
