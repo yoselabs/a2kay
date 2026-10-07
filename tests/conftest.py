@@ -194,6 +194,13 @@ def components(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Compo
 
 
 @pytest.fixture(autouse=True)
+def _attach_from_tmp(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Tests stage files to attach in their tmp folders; the suite allows the tmp root
+    (attach-allowlist). A test of the allowlist sets its own ``A2KAY_ATTACH_DIRS``."""
+    monkeypatch.setenv("A2KAY_ATTACH_DIRS", str(tmp_path_factory.getbasetemp()))
+
+
+@pytest.fixture(autouse=True)
 def _no_reranker(monkeypatch: pytest.MonkeyPatch) -> None:
     """The suite never loads the cross-encoder (find-fuzzy-tier, reranker-warmup): every passage scores
     alike, so the related tier keeps its fused order. A test that wants an order sets

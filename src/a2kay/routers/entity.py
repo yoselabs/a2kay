@@ -27,7 +27,6 @@ import contextlib
 import hashlib
 from collections.abc import Collection, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, Literal, cast
 
 from any_markdown import Markdown, WikiLink, parse_one
@@ -66,7 +65,7 @@ from a2kay.services.consent import note_exposed, visibility_for
 from a2kay.services.discovery import kind_structure
 from a2kay.services.entity_store import refuse_blocked
 from a2kay.services.entity_view import entity_level, entity_view
-from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES
+from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES, allowed_ingest_path
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.link_resolution import LinkResolver, Resolution, unresolved_mentions
 from a2kay.services.validation import Finding, ValidationResult
@@ -83,6 +82,7 @@ from a2kay.wire.models import (
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Generator
+    from pathlib import Path
 
     from a2kay.core.entity import Entity
     from a2kay.core.sensitivity import Visibility
@@ -217,7 +217,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             msg = "invalid_argument: title is its own argument, not a field"
             raise InvalidArgumentError(msg, details={"argument": "fields", "value": ["title"]})
         parent_ref = self._parent(parent, visibility)
-        attach_sha = _sha256_of(attach.local_file) if attach is not None else None
+        attach_sha = _sha256_of(attach.local_file, self._vault) if attach is not None else None
         async with self._store.write(), self._refusal_carries_kind(type_):
             self._check_composition_or_raise(child_type=type_, parent_ref=_ref_text(parent_ref))
             sent = {"title": title, **given}
@@ -680,10 +680,13 @@ def _deduplicated(entity: Entity) -> CreateResult:
     )
 
 
-def _sha256_of(local_file: str) -> str | None:
+def _sha256_of(local_file: str, vault: Path) -> str | None:
     """The SHA-256 of a file to attach, for the create fingerprint; ``None`` when it cannot
-    be read — the attach itself then reports why."""
-    path = Path(local_file).expanduser()
+    or may not be read — the attach itself then reports why."""
+    try:
+        path = allowed_ingest_path(local_file, vault)
+    except InvalidArgumentError:
+        return None
     if not path.is_file():
         return None
     digest = hashlib.sha256()
