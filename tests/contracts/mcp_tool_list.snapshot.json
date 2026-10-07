@@ -171,7 +171,7 @@
    "openWorldHint": false,
    "readOnlyHint": false
   },
-  "description": "Delete an entity. Refused while it holds children or a `[[link]]` names it (`details.links`), unless `force`:\nthen each such link becomes its plain text and the result names the entities touched. History keeps it.",
+  "description": "Delete an entity. Refused while it holds children (move or delete them first), and while a `[[link]]`\nnames it (`details.links`) unless `force`: then a link in a body becomes its plain text, a link in a field is\nremoved, and the result names the entities touched. History keeps it.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {

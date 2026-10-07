@@ -25,7 +25,7 @@ type, id and parent; a write naming one of them as a field is refused.
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, PlainValidator, ValidationError
@@ -99,6 +99,14 @@ def parse_timestamp(value: Any) -> datetime | None:
     except ValueError:
         return None
     return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
+
+
+def moved_stamp(previous: datetime | None) -> datetime:
+    """The ``updated`` a move writes: now, or a second past ``previous`` when now would spell
+    the same second. A stamp is written to the second, and a move within the second of the
+    last write would otherwise keep the version, letting a stale writer pass its check."""
+    now = datetime.now(UTC).replace(microsecond=0)
+    return now if previous is None or now > previous else previous.replace(microsecond=0) + timedelta(seconds=1)
 
 
 def format_timestamp(value: datetime) -> str:

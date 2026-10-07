@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING, Any
 
 from a2kay.core import version
 from a2kay.core.attachments import WIRE_BYTES_LIMIT, attachment_uri
-from a2kay.core.entity import AttachmentEntry, Entity, Meta, Projection, server_owned_frontmatter
+from a2kay.core.entity import AttachmentEntry, Entity, Meta, Projection, moved_stamp, server_owned_frontmatter
 from a2kay.core.item_merge import apply_fields, merge_fields
 from a2kay.core.link import parse_link_fields, render_link_fields
 from a2kay.core.slug import slugify
@@ -293,8 +293,9 @@ class MemoryEntityStore:
     def move(self, ref: EntityURI, *, parent: EntityURI | None, if_version: str | None = None, force: bool = False) -> MoveOutcome:
         held = self._require(ref)
         self._check_version(ref, if_version, force=force)
-        if parent is not None:
+        if parent is not None and parent != held.parent:
             held.parent = parent
+            held.updated = moved_stamp(held.updated)  # a move is a change: a writer holding the old version must re-read
         return MoveOutcome(entity=held.entity())
 
     def remove(self, ref: EntityURI, *, if_version: str | None = None, force: bool = False) -> None:

@@ -86,12 +86,25 @@ PARTIAL = "~part"
 
 
 def partial(version: str) -> str:
-    """``version`` marked as taken from a read that did not show the whole body."""
-    return version if version.endswith(PARTIAL) else version + PARTIAL
+    """What a read that did not show the whole body hands out for ``version``: a sealed token.
+
+    Not ``version`` plus a suffix: stripping the suffix gave the real version, and a whole-body
+    replace sent with it deleted every section the read had not shown (mcp-feedback r3 W5). The
+    token names the version only to the server, through :func:`unseal`.
+    """
+    if version.endswith(PARTIAL):
+        return version
+    return hashlib.sha256(f"part:{version}".encode()).hexdigest() + PARTIAL
+
+
+def unseal(given: str, current: str) -> str:
+    """``current`` when ``given`` is the partial token of it, else ``given`` as sent (stale or
+    plain): a stale token then fails the version check like any stale version."""
+    return current if given.endswith(PARTIAL) and partial(current) == given else given
 
 
 def split_partial(version: str) -> tuple[str, bool]:
-    """``(the bare version, whether it was marked partial)``."""
+    """``(the version without its partial mark, whether it was marked partial)``."""
     if version.endswith(PARTIAL):
         return version[: -len(PARTIAL)], True
     return version, False
@@ -186,6 +199,7 @@ __all__ = [
     "compute_version",
     "partial",
     "split_partial",
+    "unseal",
     "version_of_file",
     "version_of_text",
     "write_with_precondition",

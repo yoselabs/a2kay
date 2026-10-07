@@ -201,17 +201,20 @@ def test_delete_blocked_by_required_relation(tmp_path: Path) -> None:
     with pytest.raises(A2KayError) as exc:
         run(router.delete(ref="project/136"))
     assert exc.value.code == "referenced_required"
-    assert exc.value.details["referrers"] == ["decision/1"]
+    assert exc.value.details["children"] == ["decision/1"]
+    # Children are never orphaned: force does not delete a parent that holds them (r3 W3).
+    with pytest.raises(A2KayError):
+        run(router.delete(ref="project/136", force=True))
 
 
-def test_force_delete_proceeds(tmp_path: Path) -> None:
+def test_force_delete_proceeds_over_links(tmp_path: Path) -> None:
     router, layout, _ = _setup(tmp_path)
     run(router.create(type_="project", id_="136", title="a2kay"))
-    run(router.create(type_="decision", id_="1", parent="project/136", title="F"))
+    run(router.create(type_="project", id_="7", title="Other", body="Builds on [[project/136]]."))
     out = run(router.delete(ref="project/136", force=True))
     assert not (layout.vault_root / "Projects" / "136-a2kay" / "README.md").exists()
     assert out.ref == "project/136"
-    assert out.dangling_referrers == ["decision/1"]
+    assert out.dangling_referrers == ["project/7"]
 
 
 def test_reparenting_is_id_preserving(tmp_path: Path) -> None:

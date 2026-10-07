@@ -305,12 +305,13 @@ def test_a_waiting_link_reads_with_a_null_ref(w: World) -> None:
     assert w.read("person", "robin-vale").fields["employer"] == [{"ref": None, "title": "Fabrikam"}]
 
 
-def test_a_link_to_a_deleted_entity_reads_as_waiting(w: World) -> None:
+def test_a_forced_delete_removes_the_link_from_the_field(w: World) -> None:
+    """Not left as the name "Acme": a name in a link field binds to the next "Acme" (r3 W1)."""
     _acme(w)
     w.create("person", "robin-vale", title="Robin Vale", employer=["Acme"])
     w.delete("company", "acme")
 
-    assert w.read("person", "robin-vale").fields["employer"] == [{"ref": None, "title": "Acme"}]
+    assert "employer" not in w.read("person", "robin-vale").fields
 
 
 def test_an_inline_items_link_reads_the_same_way(w: World) -> None:

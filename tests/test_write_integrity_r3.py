@@ -1,0 +1,85 @@
+"""Write bugs from mcp-feedback r3 §4 (W1, W3, W4, W5), a2kay-p0h0.82-.85."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+from a2kay.core.typed_errors import AppError
+from tests._vault import init_and_build
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from a2kay.app import Components
+
+
+def run(coro: Any) -> Any:
+    return asyncio.run(coro)
+
+
+@pytest.fixture
+def c(tmp_path: Path) -> Components:
+    return init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
+
+
+def _version(c: Components, ref: str) -> str:
+    v: str = run(c.entity_router.read(ref=ref, section="*")).meta.version
+    return v
+
+
+# W3 — a forced delete of a parent left its children at the top level.
+def test_force_does_not_delete_a_parent_with_children(c: Components) -> None:
+    run(c.entity_router.create(type_="project", id_="1", title="P"))
+    child = run(c.entity_router.create(type_="claim", title="C", parent="project/1", body="x")).ref
+    with pytest.raises(AppError) as err:
+        run(c.entity_router.delete(ref="project/1", force=True))
+    assert "children" in str(err.value)
+    assert run(c.entity_router.read(ref=child)).ancestors
+
+
+# W4 — a move kept the version, so a writer holding the old one passed its check.
+def test_a_move_changes_the_version(c: Components) -> None:
+    run(c.entity_router.create(type_="project", id_="1", title="P"))
+    run(c.entity_router.create(type_="project", id_="2", title="Q"))
+    ref = run(c.entity_router.create(type_="claim", title="C", parent="project/1", body="x")).ref
+    before = _version(c, ref)
+    run(c.entity_router.update(ref=ref, version=before, parent="project/2"))
+    assert _version(c, ref) != before
+    with pytest.raises(AppError):
+        run(c.entity_router.update(ref=ref, version=before, fields={"status": "supported"}))
+
+
+# W5 — a partial read's version with `~part` stripped replaced the whole body.
+_LONG = "".join(f"## Part {i}\n\n" + "words " * 400 + "\n\n" for i in range(12))
+
+
+def test_a_partial_version_without_its_suffix_cannot_replace_the_body(c: Components) -> None:
+    ref = run(c.entity_router.create(type_="capture", title="Long", body=_LONG)).ref
+    cut = run(c.entity_router.read(ref=ref)).meta.version
+    assert cut.endswith("~part")
+    with pytest.raises(AppError):
+        run(c.entity_router.update(ref=ref, version=cut.removesuffix("~part"), body="gone"))
+    assert "Part 11" in run(c.entity_router.read(ref=ref, section="*")).body
+
+
+def test_a_partial_version_still_takes_edits_and_fields(c: Components) -> None:
+    ref = run(c.entity_router.create(type_="capture", title="Long", body=_LONG)).ref
+    cut = run(c.entity_router.read(ref=ref)).meta.version
+    run(c.entity_router.update(ref=ref, version=cut, fields={"title": "Longer"}))
+    assert run(c.entity_router.read(ref=ref)).title == "Longer"
+
+
+# W1 — a link left by a forced delete re-bound to a new entity of the same name.
+def test_a_link_left_by_a_forced_delete_does_not_bind_to_a_namesake(c: Components) -> None:
+    run(c.entity_router.create(type_="project", id_="1", title="P"))
+    first = {"date": "2026-10-01"}
+    sig = run(c.entity_router.create(type_="signal", title="Vendor blog post", parent="project/1", fields=first, body="x")).ref
+    claim = run(c.entity_router.create(type_="claim", title="C", parent="project/1", fields={"evidence": [sig]}, body="x")).ref
+    run(c.entity_router.delete(ref=sig, force=True))
+    later = {"date": "2026-10-02"}
+    run(c.entity_router.create(type_="signal", title="Vendor blog post", parent="project/1", fields=later, body="unrelated"))
+    assert run(c.graph_router.query(backlinks_of=sig)).items == []
+    assert not [link for link in run(c.entity_router.read(ref=claim)).links if getattr(link, "ref", None) == sig]

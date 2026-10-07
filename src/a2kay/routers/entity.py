@@ -40,6 +40,7 @@ from a2kay.core.coerce import str_seq
 from a2kay.core.entity import SERVER_OWNED, Projection, projection_of
 from a2kay.core.events import ChangeEventBus, publish_change
 from a2kay.core.fingerprint import create_fingerprint
+from a2kay.core.link import Link
 from a2kay.core.schema import effective_fields
 from a2kay.core.sensitivity import parse_level, rank, require_visible
 from a2kay.core.typed_errors import (
@@ -56,7 +57,7 @@ from a2kay.core.typed_errors import (
 from a2kay.core.uri import canonical_id, resolution_key
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import ref as entity_ref
-from a2kay.core.version import partial, split_partial
+from a2kay.core.version import partial, split_partial, unseal
 from a2kay.routers import _base as verb
 from a2kay.routers._entity_helpers import EntityHelpers, reject_double_escaped
 from a2kay.services import addressing
@@ -298,7 +299,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         whole body: a version ending `~part` (a cut read or one section) is refused with `body`. `version` comes from
         `read`; a stale one is refused with the current entity; `force` skips that check.
         """
-        changes, version, part = _body_change(body, edits, version)
+        changes, part = _body_change(body, edits, version)
         attach = _attach_of(attach)
         call = current_call()
         visibility = base_visibility(call)
@@ -316,6 +317,7 @@ class EntityRouter(EntityHelpers, verb.Router):
         new_parent = self._parent(parent, visibility) if parent is not None else None
         async with self._store.write(), self._refusal_carries_kind(address.type):
             current = self._store.get(address)
+            version = unseal(version, _version(current))
             staged = self._stage(attach, current) if attach is not None else None
             if call is not None and call.principal != CLI_PRINCIPAL:
                 self._refuse_lowering(current, sent, removed, new_parent)
@@ -388,19 +390,35 @@ class EntityRouter(EntityHelpers, verb.Router):
     @verb.write(hints=verb.CHANGES)
     @audited("entity.delete")
     async def delete(self, *, ref: str, version: str | None = None, force: bool = False) -> DeleteResult:
-        """Delete an entity. Refused while it holds children or a `[[link]]` names it (`details.links`), unless `force`:
-        then each such link becomes its plain text and the result names the entities touched. History keeps it.
+        """Delete an entity. Refused while it holds children (move or delete them first), and while a `[[link]]`
+        names it (`details.links`) unless `force`: then a link in a body becomes its plain text, a link in a field is
+        removed, and the result names the entities touched. History keeps it.
         """
         address = self._address(ref, base_visibility(current_call()))
         uri = str(address)
-        if version is not None:
-            version, _ = split_partial(version)
         async with self._store.write():
-            required = [addressing.ref_of(u) for u in self._required_referrers(uri)]
+            if version is not None:
+                version = unseal(version, _version(self._store.get(address)))
+            # Children are never orphaned, not even by `force`: a forced delete of a parent left
+            # them at the top level, where nobody looks (mcp-feedback r3 W3).
+            children = [addressing.ref_of(n.uri) for n in self._graph.contains(uri, transitive=False) if n.derived_from is None]
+            if children:
+                msg = f"has_children: {address.type}/{address.id} holds {len(children)} children; move or delete them first"
+                raise ReferencedRequiredError(
+                    msg,
+                    hint="move each child with update(parent=…) or delete it, then delete this",
+                    details={"ref": f"{address.type}/{address.id}", "children": children[:50], "reason": "has_children"},
+                )
+            required: list[str] = []
             # A `[[…]]` naming it would be a broken ref once it is gone (zero broken refs).
-            named = [e for e in self._graph.backlinks(uri) if e.origin == "wikilink"]
+            named = [e for e in self._graph.backlinks(uri) if e.origin in {"wikilink", "frontmatter_ref"}]
             links = [{"ref": addressing.ref_of(e.source_uri), "text": e.text} for e in named]
-            if (required or links) and not force:
+            by_source: dict[str, set[str]] = {}
+            for e in named:
+                by_source.setdefault(e.source_uri, set()).add(e.key)
+            if force:
+                self._refuse_emptied_required(by_source)
+            if links and not force:
                 msg = f"referenced_required: {address.type}/{address.id}"
                 raise ReferencedRequiredError(
                     msg,
@@ -409,10 +427,7 @@ class EntityRouter(EntityHelpers, verb.Router):
                 )
             with self._conflict_carries_current():
                 self._store.remove(address, if_version=version, force=force)
-            # A forced delete leaves no broken ref: each link to it becomes its own text.
-            by_source: dict[str, set[str]] = {}
-            for e in named:
-                by_source.setdefault(e.source_uri, set()).add(e.key)
+            # A forced delete leaves no broken ref: a body link becomes its text, a field link goes.
             unlinked = [source for source, keys in by_source.items() if self._unlink(source, keys)]
             required = list(dict.fromkeys([*required, *map(addressing.ref_of, unlinked)]))
         publish_change(self._events, address, "deleted", instance=self._instance)
@@ -505,8 +520,11 @@ class EntityRouter(EntityHelpers, verb.Router):
             refuse_blocked(ValidationResult(severity="block", errors=tuple(findings)))
 
     def _unlink(self, source_uri: str, keys: Collection[str]) -> bool:
-        """Turn each ``[[link]]`` in ``source_uri`` whose anchor is one of ``keys`` into its display
-        text, in the body and in any field value written as a link. Whether anything changed."""
+        """Turn each ``[[link]]`` in ``source_uri``'s body whose anchor is one of ``keys`` into its
+        display text, and remove each such link from its fields. Whether anything changed.
+
+        A field keeps no text in place of the link: text in a link field is a link by name,
+        and it bound to the next entity created with that name (mcp-feedback r3 W1)."""
         address = parse_uri(source_uri)
         current = self._store.get(address)
 
@@ -514,11 +532,29 @@ class EntityRouter(EntityHelpers, verb.Router):
             return link.display if resolution_key(link.anchor) in keys else link.text
 
         body = Markdown(current.body).replace_wikilinks(plain).text
-        fields = {k: v for k, v in ((k, _unlinked_value(v, keys)) for k, v in current.fields.items()) if v != current.fields[k]}
-        if not fields and body == current.body:
+        fields, unset = _without_links(current.fields, keys)
+        if not fields and not unset and body == current.body:
             return False
-        self._store.save(address, set=fields, body=body if body != current.body else None, force=True)
+        self._store.save(address, set=fields, unset=unset, body=body if body != current.body else None, force=True)
         return True
+
+    def _refuse_emptied_required(self, by_source: Mapping[str, Collection[str]]) -> None:
+        """Refuse a forced delete that would leave a required field of a referrer empty, before
+        anything is written."""
+        emptied: list[dict[str, str]] = []
+        for source, keys in by_source.items():
+            address = parse_uri(source)
+            current = self._store.get(address)
+            schema = self._schema(address.type)
+            _, unset = _without_links(current.fields, keys)
+            emptied += [{"ref": f"{address.type}/{address.id}", "field": f.name} for f in schema.fields if f.required and f.name in unset]
+        if emptied:
+            msg = f"required_link: deleting it would leave {len(emptied)} required field(s) empty"
+            raise ReferencedRequiredError(
+                msg,
+                hint="point each field in details.emptied at another entity first",
+                details={"emptied": emptied, "reason": "required_link"},
+            )
 
     def _refuse_new_broken_links(
         self, address: EntityURI, current: Entity, sent: Mapping[str, Any], body: str, visibility: Visibility
@@ -615,9 +651,9 @@ def _projection(raw: Mapping[str, Any]) -> Projection:
     return found
 
 
-def _body_change(body: str | None, edits: list[BodyEdit] | None, version: str) -> tuple[list[Edit] | None, str, bool]:
-    """An update's body arguments checked: its edits as tuples, its bare version, and whether that
-    version came from a read that did not show the whole body (update-edits-body)."""
+def _body_change(body: str | None, edits: list[BodyEdit] | None, version: str) -> tuple[list[Edit] | None, bool]:
+    """An update's body arguments checked: its edits as tuples, and whether its version came from
+    a read that did not show the whole body (update-edits-body)."""
     reject_double_escaped(body)
     if edits is not None and body is not None:
         msg = "invalid_argument: send edits or body, not both"
@@ -625,7 +661,7 @@ def _body_change(body: str | None, edits: list[BodyEdit] | None, version: str) -
     changes = [(e.old_string, e.new_string, e.replace_all) for e in map(_edit_of, edits)] if edits is not None else None
     for _, new, _ in changes or ():
         reject_double_escaped(new)
-    bare, part = split_partial(version)
+    _, part = split_partial(version)
     if part and body is not None:
         msg = "invalid_argument: this version is from a read that did not show the whole body, so body would delete the rest"
         raise InvalidArgumentError(
@@ -633,16 +669,32 @@ def _body_change(body: str | None, edits: list[BodyEdit] | None, version: str) -
             hint="change the body with edits, or read with section='*' and send its version with body",
             details={"argument": "body", "reason": "partial_read"},
         )
-    return changes, bare, part
+    return changes, part
 
 
-def _unlinked_value(value: Any, keys: Collection[str]) -> Any:
-    """``value`` with a string written as a ``[[link]]`` to one of ``keys`` made its plain text."""
-    if isinstance(value, list):
-        return [_unlinked_value(v, keys) for v in cast("list[Any]", value)]
-    if isinstance(value, str) and (link := parse_one(value)) is not None and resolution_key(link.anchor) in keys:
-        return link.display
-    return value
+def _links_to(value: Any, keys: Collection[str]) -> bool:
+    """Whether a field value is a link to one of ``keys``: a stored :class:`Link`, or text written as ``[[link]]``."""
+    if isinstance(value, Link):
+        return resolution_key(value.anchor) in keys
+    return isinstance(value, str) and (link := parse_one(value)) is not None and resolution_key(link.anchor) in keys
+
+
+def _without_links(fields: Mapping[str, Any], keys: Collection[str]) -> tuple[dict[str, Any], list[str]]:
+    """The fields that change when every ``[[link]]`` to one of ``keys`` is removed: lists that
+    keep other values (set), and fields left with nothing (unset)."""
+    changed: dict[str, Any] = {}
+    unset: list[str] = []
+    for name, value in fields.items():
+        if isinstance(value, list):
+            kept = [v for v in cast("list[Any]", value) if not _links_to(v, keys)]
+            if len(kept) != len(value):
+                if kept:
+                    changed[name] = kept
+                else:
+                    unset.append(name)
+        elif _links_to(value, keys):
+            unset.append(name)
+    return changed, unset
 
 
 def _own_keys(type_: str, id_: str | None, fields: Mapping[str, Any]) -> frozenset[str]:

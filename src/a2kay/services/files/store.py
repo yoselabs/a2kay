@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any, TypeVar, cast
 from a2kay.core import frontmatter_io, version
 from a2kay.core.attachments import WIRE_BYTES_LIMIT, is_text_name
 from a2kay.core.document import Document
-from a2kay.core.entity import AttachmentEntry, Entity, Projection
+from a2kay.core.entity import AttachmentEntry, Entity, Projection, moved_stamp, parse_timestamp
 from a2kay.core.item_merge import apply_fields, merge_fields
 from a2kay.core.link import render_link_fields
 from a2kay.core.slug import slugify
@@ -343,6 +343,13 @@ class VaultEntityStore:
             # or the manifest would name files left behind at the old place.
             self._move_leaf_attachments(old_path, new_path, entity=str(ref))
         self._rewrite_declared_type(new_path)
+        if new_path != old_path:
+            # A move is a change: stamping `updated` changes the version, so a writer holding the
+            # one from before the move is refused instead of passing its check (mcp-feedback r3 W4).
+            moved_doc = frontmatter_io.read(new_path)
+            stamped = dict(moved_doc.frontmatter)
+            render_stamps(stamped, created=None, updated=moved_stamp(parse_timestamp(stamped.get("updated"))))
+            frontmatter_io.write(new_path, moved_doc.with_frontmatter(stamped))
         new_rel = self._placement.rel(new_path)
         if is_container:
             # The whole folder travelled: stage both folders so every child and every
