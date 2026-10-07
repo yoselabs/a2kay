@@ -56,6 +56,9 @@ if TYPE_CHECKING:
 
 _SUGGEST_LIMIT = 3
 _SUGGEST_CUTOFF = 60.0  # 0..100 RapidFuzz score
+#: A text page holds passages, so it is shorter than a list of rows (find-one-ranking).
+_TEXT_LIMIT = 10
+_LIST_LIMIT = 20
 
 # CLI-only operator surface (lean-mcp-surface): `query` is the MCP read-path that
 # folds these; they stay available to operators but leave the agent MCP surface.
@@ -224,16 +227,17 @@ class GraphRouter(verb.Router):
         where: dict[str, str] | None = None,
         order: str | None = None,
         facet: str | None = None,
-        limit: int = 20,
+        limit: int | None = None,
         cursor: str | None = None,
         transitive: bool = True,
         sensitive: Sensitive | None = None,
     ) -> FindPage:
-        """Find entities by words, ids, kind, parent, links or field values, in one call. `text`: every word must occur;
-        ids, dates and "quoted phrases" match whole; each row says how it matched (name, text, related). total counts
-        the entities holding the words; related counts the rows close in meaning that fill the last page after them
-        (total 0 with related rows: nothing holds the words). `text` may be a list: the question first, then other
-        wordings (another language, a note's own words) that widen only the related rows. A text row carries passages (the
+        """Find entities by words, ids, kind, parent, links or field values, in one call. `text`: a question is ranked
+        by meaning, names first; ids, dates, "quoted phrases" and one word are looked up whole. Each row says how it
+        matched: name, text (holds every word), related (close in meaning). total counts the entities holding the words;
+        related counts the rows close in meaning (total 0 with related rows: nothing holds the words). `text` may be a
+        list: the question first, then other wordings (another language, a note's own words) that widen only the
+        ranking, not total. limit defaults to 10 with text, 20 without. A text row carries passages (the
         `section` that `read(ref, section)` opens) and related entities (their `edge`, dir in|out). `parent`,
         `backlinks_of`, `outgoing_of` take `type/id` or a name (`parent` "/" lists the roots); `edge` narrows a link
         to one field. `where` keys take >=, <, != …; dates may be partial ("2026-07"); "@live" matches a status class.
@@ -262,7 +266,7 @@ class GraphRouter(verb.Router):
             where=where,
             order=order,
             facet=facet,
-            limit=limit,
+            limit=limit if limit is not None else (_TEXT_LIMIT if texts else _LIST_LIMIT),
             cursor=cursor,
             transitive=transitive,
             query_vector=vectors[0] if vectors else None,

@@ -1,6 +1,6 @@
 """``find``'s related tier (find-fuzzy-tier).
 
-The exact tiers and ``total`` stay as they are; the related tier fills the page after them,
+The exact tiers and ``total`` stay as they are; a question ranks text and related rows together,
 fuses the caller's other phrasings, reads the graph for entities a question names, and is
 ordered by the reranker. Rows of a text query carry passages (with the section ``read``
 opens) and the entities linked to them.
@@ -182,7 +182,7 @@ def test_only_the_first_rows_name_their_linked_entities(c: Components) -> None:
     for i in range(1, NEIGHBOUR_ROWS + 3):
         body = "The connection pool, said [[person/1|Robin]]."
         run(c.entity_router.create(type_="capture", id_=str(i), title=f"Pool note {i}", body=body))
-    rows = run(c.graph_router.query(text="connection pool", type_="capture")).items
+    rows = run(c.graph_router.query(text="connection pool", type_="capture", limit=NEIGHBOUR_ROWS + 2)).items
     assert len(rows) == NEIGHBOUR_ROWS + 2
     assert all(row.related for row in rows[:NEIGHBOUR_ROWS])
     assert not any(row.related for row in rows[NEIGHBOUR_ROWS:])
@@ -236,15 +236,18 @@ def test_the_reranker_reads_every_passage_the_embedder_reads_whole() -> None:
 @pytest.mark.parametrize("text", ["connection pool", "zzqx pool"])
 def test_every_page_of_a_related_query_keeps_the_invariants(c: Components, text: str, limit: int) -> None:
     """Rows reach ``total + related``, the cursor is there exactly while rows remain, and the
-    exact rows walked are the same whatever ``limit`` (result-aggregation audit R1, R2)."""
+    rows walked are the same, in the same order, whatever ``limit`` (result-aggregation audit
+    R1, R2; find-one-ranking: a question's head is carried in the cursor)."""
     for i in range(1, 4):
         run(c.entity_router.create(type_="capture", id_=str(i), title=f"Sizing {i}", body="The connection pool holds twenty."))
     for i in range(4, 6):
         run(c.entity_router.create(type_="capture", id_=str(i), title=f"Rota {i}", body="Who cleans the pool on Fridays."))
-    rows = walk_pages(lambda cursor: run(c.graph_router.query(text=text, limit=limit, cursor=cursor)), limit=limit)
-    exact = [r["ref"] for r in rows if r.get("match") != "related"]
+
+    def walk(n: int) -> list[dict[str, Any]]:
+        return walk_pages(lambda cursor: run(c.graph_router.query(text=text, limit=n, cursor=cursor)), limit=n)
+
+    rows = walk(limit)
+    exact = sorted(r["ref"] for r in rows if r.get("match") != "related")
     assert exact == (["capture/1", "capture/2", "capture/3"] if text == "connection pool" else [])
-    related = [r["ref"] for r in rows if r.get("match") == "related"]
-    # The related rows fill the room the exact rows leave on their last page, and no more.
-    room = limit - len(exact) % limit if len(exact) % limit or not exact else 0
-    assert len(related) == min(room, 5 - len(exact))
+    assert sorted(r["ref"] for r in rows) == [f"capture/{i}" for i in range(1, 6)]
+    assert [r["ref"] for r in rows] == [r["ref"] for r in walk(20)]

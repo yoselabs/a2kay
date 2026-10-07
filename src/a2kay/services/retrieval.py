@@ -71,6 +71,8 @@ _UNSEARCHED = frozenset({ASK_KIND})
 _FACET_VALUES = 20
 #: Most entities a related tier offers.
 _RELATED_POOL = 50
+#: The `text` rows a question's own-order leg reads (qmd caps its every-word list alike).
+_TEXT_LEG = 20
 #: Longest passage text a row shows: the words around the match, not the section.
 PASSAGE_CHARS = 160
 #: The rows of a page that name their linked entities: the top of the page, where an agent
@@ -127,7 +129,7 @@ class Retrieval:
         where: dict[str, str] | None = None,
         order: str | None = None,
         facet: str | None = None,
-        limit: int = 20,
+        limit: int = 10,
         cursor: str | None = None,
         transitive: bool = True,
         query_vector: list[float] | None = None,
@@ -246,13 +248,21 @@ class Retrieval:
             nodes = [n for n, _ in window]
             items = self._rows(nodes, schemas, vis, self._shown(self._search, nodes, base.by_uri(), found.patterns, vis))
             return FindPage(items=items, next_cursor=next_cursor, total=total, facets=facets, withheld=withheld or None)
-        fills = _fills(base, found) if after is None else _filled(after)
-        win = _window(base, after=after, limit=limit, fills=fills, print_=print_)
-        if win.room and fills:
-            # Only the page the exact rows run out on ranks the related tier (the rerank costs
-            # a model call), and fills the room they leave; no cursor leads past it.
-            tail = await self._related(text, phrasings, vectors, schemas, base, allowed, vis)
-            win = win.with_related(tail)
+        question = _fills(base, found) if after is None else _filled(after)
+        related = 0
+        if question:
+            # One ranking of text and related rows: ranked (and reranked) on the first page,
+            # carried in the cursor after it, so a later page never reranks (a2kay-t053).
+            carried = _carried(after)
+            if carried is None:
+                head = await self._head(text, phrasings, vectors, schemas, base, allowed, vis)
+            else:
+                head = self._restore_head(carried, base, vectors[0], allowed, vis)
+            ranked = _blend(base, head)
+            related = sum(1 for m in head if m.tier == "related")
+            win = _window(ranked, after=after, limit=limit, fills=True, print_=print_, head=[ref_of(m.uri) for m in head])
+        else:
+            win = _window(base, after=after, limit=limit, fills=False, print_=print_)
         nodes_by_uri = {n.uri: n for n in self._graph.nodes_at_uris([m.uri for m in win.matches], visibility=vis)}
         nodes = [nodes_by_uri[m.uri] for m in win.matches if m.uri in nodes_by_uri]
         shown = self._shown(self._search, nodes, {m.uri: m for m in win.matches}, found.patterns, vis, in_results=base.by_uri())
@@ -260,7 +270,7 @@ class Retrieval:
             items=self._rows(nodes, schemas, vis, shown),
             next_cursor=win.next_cursor,
             total=len(base.matches),
-            related=win.related or None,
+            related=related or None,
             facets=facets,
             withheld=withheld or None,
         )
@@ -315,7 +325,7 @@ class Retrieval:
                 matches[uri] = _Match(uri, "text", m.score, "", m.top or (m.best_cid,), m.hits)
         return _Ranked.of(matches.values(), withheld=len(withheld - set(matches))), allowed, found
 
-    async def _related(
+    async def _head(
         self,
         text: str,
         phrasings: Sequence[str],
@@ -325,8 +335,9 @@ class Retrieval:
         allowed: set[str] | None,
         visibility: Visibility,
     ) -> tuple[_Match, ...]:
-        """The related tier after ``base``: candidates, the graph leg, the rerank — each over
-        what ``visibility`` and the filters admit, none already in ``base``, best first."""
+        """A question's head: the top entities after the name rows, `text` and `related`
+        alike, best first — fused from the keyword, dense, every-word-in-one-chunk, text-tier
+        and graph legs, then reranked; each over what ``visibility`` and the filters admit."""
         from a2kay.services.search import fuzzy  # noqa: PLC0415 — see `_exact`
 
         assert self._search is not None  # noqa: S101 — `_text_page` checked
@@ -335,25 +346,55 @@ class Retrieval:
             if fuzzy.SETTINGS.graph > 0
             else GraphLeg()
         )
-        found_related = fuzzy.candidates(
+        texts = [m for m in base.matches if m.tier == "text"]
+        every_word = [cid for cid, _ in self._search.lex_all(text, fuzzy.POOL, visibility=visibility, within=allowed)]
+        own = [m.cids[0] for m in texts[:_TEXT_LEG] if m.cids]
+        found = fuzzy.candidates(
             self._search,
             [text, *phrasings],
             vectors,
             graph=leg.ranked,
+            extra=[(every_word, 2.0), (own, 1.0)],
             n=_RELATED_POOL + len(base.matches),
             visibility=visibility,
             within=allowed,
         )
-        pool = await fuzzy.rerank(self._search, text, found_related, leg.answers)
-        related_owners = self._owners([r.key for r in pool], visibility)
+        pool = await fuzzy.rerank(self._search, text, found, leg.answers)
+        owners = self._owners([r.key for r in pool], visibility)
         taken = base.by_uri()
         out: dict[str, _Match] = {}
         for r in pool:
-            found_owner = related_owners.get(r.key)
+            found_owner = owners.get(r.key)
             owner = found_owner[0] if found_owner is not None else None
-            if owner is not None and (allowed is None or owner in allowed) and owner not in taken and owner not in out:
-                out[owner] = _Match(owner, "related", cids=r.cids)
+            if owner is None or (allowed is not None and owner not in allowed) or owner in out:
+                continue
+            exact = taken.get(owner)
+            if exact is not None and exact.tier == "name":
+                continue
+            out[owner] = exact if exact is not None else _Match(owner, "related", cids=r.cids)
+            if len(out) >= fuzzy.SETTINGS.rerank_depth:
+                break
         return tuple(out.values())
+
+    def _restore_head(
+        self, refs: Sequence[str], base: _Ranked, vector: list[float] | None, allowed: set[str] | None, visibility: Visibility
+    ) -> tuple[_Match, ...]:
+        """The head a cursor carried, as the vault is now: a row the caller may no longer see
+        or the filters no longer admit is gone; a `related` row shows its chunk nearest the text."""
+        assert self._search is not None  # noqa: S101 — `_text_page` checked
+        uris = [u for u in (ref_to_uri(r) for r in refs) if u is not None and (allowed is None or u in allowed)]
+        visible = {n.uri for n in self._graph.nodes_at_uris(uris, visibility=visibility)}
+        taken = base.by_uri()
+        loose = [u for u in uris if u in visible and u not in taken]
+        best = self._search.best_by_key(vector, loose, visibility=visibility)
+        out: list[_Match] = []
+        for uri in uris:
+            exact = taken.get(uri)
+            if exact is not None and exact.tier != "name":
+                out.append(exact)
+            elif exact is None and uri in visible:
+                out.append(_Match(uri, "related", cids=(best[uri],) if uri in best else ()))
+        return tuple(out)
 
     def _shown(
         self,
@@ -705,11 +746,18 @@ class _Match:
     label: str = ""
     cids: tuple[int, ...] = ()
     hits: int | None = None
+    #: Where a question placed it: 0 names, 1 the head, 2 the text rows after it. A lookup
+    #: sorts by tier.
+    band: int | None = None
+
+    @property
+    def rank(self) -> int:
+        return _TIER_RANK[self.tier] if self.band is None else self.band
 
     @property
     def key(self) -> tuple[int, float, str, str]:
-        """Where it sorts, and what a cursor resumes after: ``(tier, -score, label, uri)``."""
-        return (_TIER_RANK[self.tier], -self.score, self.label, self.uri)
+        """Where it sorts, and what a cursor resumes after: ``(rank, -score, label, uri)``."""
+        return (self.rank, -self.score, self.label, self.uri)
 
 
 @dataclass(frozen=True)
@@ -734,61 +782,67 @@ class _Ranked:
 
 @dataclass(frozen=True)
 class _Window:
-    """One page cut from a :class:`_Ranked`: its matches, the cursor to the next, and the
-    room the exact rows left on it (only the last page has any)."""
+    """One page cut from a :class:`_Ranked`: its matches and the cursor to the next."""
 
     matches: tuple[_Match, ...]
     next_cursor: str | None
-    room: int
-    related: int = 0
-
-    def with_related(self, tail: Sequence[_Match]) -> _Window:
-        """This page with the related tail filling its room; nothing follows it."""
-        shown = tuple(tail[: self.room])
-        return _Window((*self.matches, *shown), None, 0, len(shown))
 
 
-def _window(ranked: _Ranked, *, after: tuple[object, str] | None, limit: int, fills: bool, print_: str) -> _Window:
+def _window(
+    ranked: _Ranked, *, after: tuple[object, str] | None, limit: int, fills: bool, print_: str, head: Sequence[str] = ()
+) -> _Window:
     """The page of ``ranked`` after the cursor's row, by keyset on :attr:`_Match.key`.
 
     The anchor is looked up in the ranking as it is now, so a write that moves every score
-    (BM25 and RRF are relative) does not move the page; when the anchor left its tier, the
+    (BM25 and RRF are relative) does not move the page; when the anchor left its band, the
     page resumes after the key the cursor carried. A row written before the anchor is not
-    shown on a later page; none is shown twice. The cursor carries ``fills``: whether the
-    related tail follows, decided on the first page.
+    shown on a later page; none is shown twice. The cursor carries ``fills`` (whether the
+    query is a question, decided on the first page) and a question's ``head``.
     """
     start = 0
     if after is not None:
-        tier, score, label, anchor = _resume(after)
+        rank_, score, label, anchor = _resume(after)
         now = next((i for i, m in enumerate(ranked.matches) if m.uri == anchor), None)
-        if now is not None and _TIER_RANK[ranked.matches[now].tier] == tier:
+        if now is not None and ranked.matches[now].rank == rank_:
             start = now + 1
         else:
-            start = next((i for i, m in enumerate(ranked.matches) if m.key > (tier, -score, label, anchor)), len(ranked.matches))
+            start = next((i for i, m in enumerate(ranked.matches) if m.key > (rank_, -score, label, anchor)), len(ranked.matches))
     rest = ranked.matches[start:]
     page = rest[:limit]
     if len(rest) > limit and page:
         last = page[-1]
-        token = cursor_codec.encode_bound([_TIER_RANK[last.tier], last.score, last.label, fills], last.uri, print_)
-        return _Window(page, token, 0)
-    return _Window(page, None, limit - len(page))
+        value: list[object] = [last.rank, last.score, last.label, fills]
+        if fills:
+            value.append(list(head))
+        return _Window(page, cursor_codec.encode_bound(value, last.uri, print_))
+    return _Window(page, None)
+
+
+def _blend(base: _Ranked, head: Sequence[_Match]) -> _Ranked:
+    """A question's ranking: the name rows, the head in its order, then the text rows it left out."""
+    shown = {m.uri for m in head}
+    names = [m for m in base.matches if m.tier == "name"]
+    ranked = [replace(m, band=1, score=float(len(head) - i)) for i, m in enumerate(head)]
+    after = [replace(m, band=2) for m in base.matches if m.tier == "text" and m.uri not in shown]
+    return _Ranked.of([*names, *ranked, *after], withheld=base.withheld)
 
 
 def _fills(base: _Ranked, found: Tiers) -> bool:
-    """Whether a related tail follows the exact rows: never for an exact-term text, and
-    after a one-word lookup's matches only when it has none. Decided from the exact tiers
-    alone — never from ``limit`` or the page — so every page of a query agrees."""
+    """Whether a text is a question (one ranking of text and related rows) rather than a
+    lookup: never an exact-term text, and a one-word text only when it has no match.
+    Decided from the exact tiers alone — never from ``limit`` or the page — so every page of
+    a query agrees."""
     from a2kay.services.search import fuzzy  # noqa: PLC0415 — see `_exact`
 
     return not found.exact_only and (not base.matches or (fuzzy.SETTINGS.fill and not found.lookup))
 
 
 def _resume(after: tuple[object, str]) -> tuple[int, float, str, str]:
-    """A text cursor's ``(tier, score, label, uri)``; anything else is a malformed cursor."""
+    """A text cursor's ``(rank, score, label, uri)``; anything else is a malformed cursor."""
     value, uri = after
     msg = "malformed cursor"
     try:
-        tier, score, label, _carried = cast("list[object]", value)
+        tier, score, label, _, *_ = cast("list[object]", value)
     except (TypeError, ValueError) as exc:
         raise InvalidArgumentError(msg, details={"argument": "cursor"}) from exc
     if not isinstance(tier, int) or not isinstance(score, int | float) or not isinstance(label, str):
@@ -797,9 +851,21 @@ def _resume(after: tuple[object, str]) -> tuple[int, float, str, str]:
 
 
 def _filled(after: tuple[object, str]) -> bool:
-    """The related-tail decision a text cursor carries from the first page."""
+    """The question-or-lookup decision a text cursor carries from the first page."""
     _resume(after)
     return bool(cast("list[object]", after[0])[3])
+
+
+def _carried(after: tuple[object, str] | None) -> list[str] | None:
+    """The head a question's cursor carries, or ``None`` on the first page."""
+    if after is None:
+        return None
+    value = cast("list[object]", after[0])
+    head = value[4] if len(value) > 4 else None  # the fifth slot of a text cursor
+    if not isinstance(head, list) or not all(isinstance(r, str) for r in cast("list[object]", head)):
+        msg = "malformed cursor"
+        raise InvalidArgumentError(msg, details={"argument": "cursor"})
+    return cast("list[str]", head)
 
 
 @dataclass(frozen=True)

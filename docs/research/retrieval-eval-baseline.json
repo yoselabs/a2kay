@@ -2,8 +2,8 @@
   "meta": {
     "warm": true,
     "phrasings": false,
-    "git_sha": "a32ffd0",
-    "model": "ggml-org/bge-m3-q8_0",
+    "git_sha": "d18435c",
+    "model": "ggml-org/embeddinggemma-300m-q8_0",
     "settings": {
       "fill": true,
       "ctx_prefix": true,
@@ -18,17 +18,17 @@
     "anchors": 98,
     "filler": 280,
     "chunks": 773,
-    "setup_s": 7.27,
-    "peak_rss_mb": 5380,
-    "runtime_s": 69.7
+    "setup_s": 4.24,
+    "peak_rss_mb": 3814,
+    "runtime_s": 60.59
   },
   "overall": {
     "n": 108,
-    "ndcg10": 0.8802477845068896,
-    "recall20": 0.9484567901234568,
-    "mrr": 0.9229644326866548,
-    "p50_ms": 553.5347501281649,
-    "p95_ms": 761.6928340867162
+    "ndcg10": 0.8805030457654325,
+    "recall20": 0.9521604938271605,
+    "mrr": 0.9149801587301587,
+    "p50_ms": 517.8747079335153,
+    "p95_ms": 680.7281668297946
   },
   "by_category": {
     "exact_id": {
@@ -36,80 +36,80 @@
       "ndcg10": 0.8900340008409003,
       "recall20": 0.95,
       "mrr": 1.0,
-      "p50_ms": 1.7574999947100878,
-      "p95_ms": 605.4386249743402
+      "p50_ms": 2.3957500234246254,
+      "p95_ms": 524.397708941251
     },
     "exact_phrase": {
       "n": 10,
       "ndcg10": 0.8756267900982764,
       "recall20": 0.7666666666666667,
       "mrr": 1.0,
-      "p50_ms": 1.2547499500215054,
-      "p95_ms": 1.6682499554008245
+      "p50_ms": 2.3240000009536743,
+      "p95_ms": 3.413332626223564
     },
     "keyword": {
       "n": 12,
-      "ndcg10": 0.8921133102149423,
+      "ndcg10": 0.8924290524153123,
       "recall20": 0.9583333333333334,
-      "mrr": 0.9285714285714285,
-      "p50_ms": 10.594417108222842,
-      "p95_ms": 685.6442498974502
+      "mrr": 0.9270833333333334,
+      "p50_ms": 11.35925017297268,
+      "p95_ms": 762.3816672712564
     },
     "paraphrase": {
       "n": 14,
-      "ndcg10": 0.8407702449117146,
-      "recall20": 0.8761904761904761,
-      "mrr": 0.9404761904761905,
-      "p50_ms": 539.4627500791103,
-      "p95_ms": 775.8701250422746
+      "ndcg10": 0.8490597431587278,
+      "recall20": 0.9642857142857143,
+      "mrr": 0.9047619047619048,
+      "p50_ms": 518.207292072475,
+      "p95_ms": 768.06650031358
     },
     "crosslingual": {
       "n": 19,
-      "ndcg10": 0.9486692681607795,
+      "ndcg10": 0.9463491046407081,
       "recall20": 1.0,
       "mrr": 0.9736842105263158,
-      "p50_ms": 594.1206249408424,
-      "p95_ms": 754.1954580228776
+      "p50_ms": 552.8925410471857,
+      "p95_ms": 715.6876246444881
     },
     "name_script": {
       "n": 6,
-      "ndcg10": 0.9500624370864906,
+      "ndcg10": 0.9781799558141646,
       "recall20": 1.0,
       "mrr": 1.0,
-      "p50_ms": 504.50762500986457,
-      "p95_ms": 805.5052908603102
+      "p50_ms": 500.78358268365264,
+      "p95_ms": 627.5220420211554
     },
     "fuzzy_decision": {
       "n": 11,
-      "ndcg10": 0.8378775183672617,
+      "ndcg10": 0.8364478233530594,
       "recall20": 1.0,
-      "mrr": 0.851010101010101,
-      "p50_ms": 712.3796669766307,
-      "p95_ms": 809.1141248587519
+      "mrr": 0.85,
+      "p50_ms": 608.3582499995828,
+      "p95_ms": 755.9512499719858
     },
     "multihop": {
       "n": 8,
-      "ndcg10": 0.8382122081441823,
+      "ndcg10": 0.8389069764900166,
       "recall20": 1.0,
       "mrr": 0.8303571428571429,
-      "p50_ms": 695.0572079513222,
-      "p95_ms": 795.1574579346925
+      "p50_ms": 573.1185409240425,
+      "p95_ms": 618.974625132978
     },
     "recency": {
       "n": 8,
-      "ndcg10": 0.6789114403411026,
-      "recall20": 0.9375,
-      "mrr": 0.6083333333333333,
-      "p50_ms": 558.1378329079598,
-      "p95_ms": 729.3943341355771
+      "ndcg10": 0.6582380804171517,
+      "recall20": 0.8333333333333334,
+      "mrr": 0.5666666666666667,
+      "p50_ms": 472.4342911504209,
+      "p95_ms": 667.984124738723
     },
     "decoy": {
       "n": 10,
-      "ndcg10": 0.9855277058513083,
+      "ndcg10": 0.9813936764869562,
       "recall20": 1.0,
       "mrr": 1.0,
-      "p50_ms": 574.5125829707831,
-      "p95_ms": 751.2253329623491
+      "p50_ms": 477.58366679772735,
+      "p95_ms": 668.8219998031855
     }
   },
   "results": [
@@ -128,7 +128,7 @@
       "ndcg10": 0.8176035833928884,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 2.653416944667697,
+      "latency_ms": 3.063542302697897,
       "missing": []
     },
     {
@@ -146,7 +146,7 @@
       "ndcg10": 0.8176035833928884,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 1.9725000020116568,
+      "latency_ms": 2.70274979993701,
       "missing": []
     },
     {
@@ -164,7 +164,7 @@
       "ndcg10": 0.8609101556836468,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 1.7397499177604914,
+      "latency_ms": 2.3957500234246254,
       "missing": []
     },
     {
@@ -182,7 +182,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 1.7574999947100878,
+      "latency_ms": 2.301749773323536,
       "missing": []
     },
     {
@@ -200,7 +200,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 1.7479171510785818,
+      "latency_ms": 2.7421670965850353,
       "missing": []
     },
     {
@@ -218,7 +218,7 @@
       "ndcg10": 0.8609101556836468,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 1.7054579220712185,
+      "latency_ms": 2.1185828372836113,
       "missing": []
     },
     {
@@ -236,7 +236,7 @@
       "ndcg10": 0.7822575827866781,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 12.816041940823197,
+      "latency_ms": 10.048582684248686,
       "missing": []
     },
     {
@@ -254,7 +254,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 1.8812920898199081,
+      "latency_ms": 2.1998342126607895,
       "missing": []
     },
     {
@@ -272,7 +272,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 1.7224999610334635,
+      "latency_ms": 2.3605413734912872,
       "missing": []
     },
     {
@@ -317,52 +317,27 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-07-22",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "journal/2026-07-14",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-03-03",
+          "ref": "research/15",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/73",
+          "ref": "journal/2026-07-13",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "person/26",
+          "ref": "journal/2026-04-05",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-09-07",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-03-25-1800-22",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/37",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/51",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "company/3",
+          "ref": "company/4",
           "match": "related",
           "grade": 0
         },
@@ -372,12 +347,37 @@
           "grade": 0
         },
         {
-          "ref": "capture/50",
+          "ref": "call/call-2026-09-17-harbor-demo-prep",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-09-17-harbor-demo-prep",
+          "ref": "capture/26",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/23",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-06-11-harbor-kickoff",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-15-outage-review",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-10-pricing-robin",
           "match": "related",
           "grade": 0
         }
@@ -385,7 +385,7 @@
       "ndcg10": 0.7610549474692552,
       "recall20": 0.5,
       "mrr": 1.0,
-      "latency_ms": 605.4386249743402,
+      "latency_ms": 524.397708941251,
       "missing": [
         "claim/9",
         "claim/10"
@@ -416,7 +416,7 @@
       "ndcg10": 0.9594535145926796,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 1.6682499554008245,
+      "latency_ms": 3.413332626223564,
       "missing": []
     },
     {
@@ -434,7 +434,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 1.3054581359028816,
+      "latency_ms": 2.601166721433401,
       "missing": []
     },
     {
@@ -452,7 +452,7 @@
       "ndcg10": 0.6735439182299785,
       "recall20": 0.3333333333333333,
       "mrr": 1.0,
-      "latency_ms": 1.231833128258586,
+      "latency_ms": 2.4188747629523277,
       "missing": [
         "claim/11",
         "research/5"
@@ -473,7 +473,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 1.2757079675793648,
+      "latency_ms": 2.3394166491925716,
       "missing": []
     },
     {
@@ -491,7 +491,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 1.3483748771250248,
+      "latency_ms": 2.3240000009536743,
       "missing": []
     },
     {
@@ -509,7 +509,7 @@
       "ndcg10": 0.7871546029909718,
       "recall20": 0.5,
       "mrr": 1.0,
-      "latency_ms": 1.2606659438461065,
+      "latency_ms": 2.40800017490983,
       "missing": [
         "journal/2026-07-10"
       ]
@@ -529,7 +529,7 @@
       "ndcg10": 0.9173194127129571,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 1.2547499500215054,
+      "latency_ms": 2.2789579816162586,
       "missing": []
     },
     {
@@ -547,7 +547,7 @@
       "ndcg10": 0.7452525342261976,
       "recall20": 0.5,
       "mrr": 1.0,
-      "latency_ms": 1.2432918883860111,
+      "latency_ms": 2.104958053678274,
       "missing": [
         "journal/2026-09-18"
       ]
@@ -567,7 +567,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 1.1954579968005419,
+      "latency_ms": 1.9235829822719097,
       "missing": []
     },
     {
@@ -585,7 +585,7 @@
       "ndcg10": 0.6735439182299785,
       "recall20": 0.3333333333333333,
       "mrr": 1.0,
-      "latency_ms": 1.1998747941106558,
+      "latency_ms": 1.7965827137231827,
       "missing": [
         "capture/6",
         "journal/2026-06-20"
@@ -613,32 +613,12 @@
           "grade": 2
         },
         {
-          "ref": "capture/47",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/44",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/32",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/31",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "claim/30",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "person/13",
+          "ref": "capture/48",
           "match": "related",
           "grade": 0
         },
@@ -648,12 +628,22 @@
           "grade": 0
         },
         {
-          "ref": "call/call-2026-07-09-1500-6",
+          "ref": "journal/2026-06-29",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-08-03",
+          "ref": "capture/52",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-07",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/1",
           "match": "related",
           "grade": 0
         },
@@ -663,37 +653,47 @@
           "grade": 0
         },
         {
-          "ref": "capture/17",
+          "ref": "capture/28",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-09-13",
+          "ref": "research/9",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "claim/31",
+          "ref": "capture/23",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "claim/17",
+          "ref": "capture/25",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-07-22",
+          "ref": "journal/2026-09-06",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-08-09",
+          "ref": "journal/2026-09-19",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "project/12",
+          "ref": "capture/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/37",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/26",
           "match": "related",
           "grade": 0
         }
@@ -701,7 +701,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 545.17429205589,
+      "latency_ms": 629.5050410553813,
       "missing": []
     },
     {
@@ -729,7 +729,7 @@
       "ndcg10": 0.892810613176776,
       "recall20": 0.6666666666666666,
       "mrr": 1.0,
-      "latency_ms": 8.51729093119502,
+      "latency_ms": 11.126166675239801,
       "missing": [
         "project/4"
       ]
@@ -754,7 +754,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 9.870166890323162,
+      "latency_ms": 10.354458820074797,
       "missing": []
     },
     {
@@ -794,17 +794,22 @@
           "grade": 0
         },
         {
-          "ref": "person/8",
+          "ref": "call/call-2026-06-20-1300-34",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-09-18",
+          "ref": "decision/42",
           "match": "related",
           "grade": 0
         },
         {
           "ref": "claim/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/1",
           "match": "related",
           "grade": 0
         },
@@ -819,7 +824,37 @@
           "grade": 0
         },
         {
-          "ref": "call/call-2026-03-10-1500-13",
+          "ref": "call/call-2026-07-20-sso-oren",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-11-interview-petr",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/23",
           "match": "related",
           "grade": 0
         },
@@ -827,47 +862,12 @@
           "ref": "decision/13",
           "match": "related",
           "grade": 0
-        },
-        {
-          "ref": "project/1",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "project/10",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/26",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/2",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "project/6",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "project/3",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/4",
-          "match": "related",
-          "grade": 0
         }
       ],
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 642.419665819034,
+      "latency_ms": 762.3816672712564,
       "missing": []
     },
     {
@@ -912,17 +912,7 @@
           "grade": 0
         },
         {
-          "ref": "call/call-2026-09-11-interview-petr",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "research/5",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/9",
+          "ref": "research/9",
           "match": "related",
           "grade": 0
         },
@@ -932,37 +922,22 @@
           "grade": 0
         },
         {
+          "ref": "research/3",
+          "match": "related",
+          "grade": 1
+        },
+        {
           "ref": "journal/2026-08-05",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-03-12-0800-1",
+          "ref": "call/call-2026-06-11-harbor-kickoff",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/26",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/8",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/13",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-09-01-1700-35",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-07-16",
+          "ref": "capture/12",
           "match": "related",
           "grade": 0
         },
@@ -975,12 +950,37 @@
           "ref": "call/call-2026-07-09-1500-6",
           "match": "related",
           "grade": 0
+        },
+        {
+          "ref": "decision/75",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/45",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/72",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-26-0900-5",
+          "match": "related",
+          "grade": 0
         }
       ],
-      "ndcg10": 0.9521511920423338,
+      "ndcg10": 0.9738085549943774,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 586.9438329245895,
+      "latency_ms": 749.396207742393,
       "missing": []
     },
     {
@@ -1055,32 +1055,12 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-09-18",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "research/4",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "project/10",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "person/10",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-07-15-1000-23",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/56",
+          "ref": "person/3",
           "match": "related",
           "grade": 0
         },
@@ -1088,12 +1068,32 @@
           "ref": "call/call-2026-07-15-1300-33",
           "match": "related",
           "grade": 0
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/7",
+          "match": "related",
+          "grade": 0
         }
       ],
       "ndcg10": 0.8452577975437385,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 685.6442498974502,
+      "latency_ms": 652.3807090707123,
       "missing": []
     },
     {
@@ -1113,12 +1113,22 @@
           "grade": 0
         },
         {
+          "ref": "capture/16",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "decision/72",
           "match": "related",
           "grade": 0
         },
         {
           "ref": "journal/2026-08-01",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-02",
           "match": "related",
           "grade": 0
         },
@@ -1153,6 +1163,31 @@
           "grade": 0
         },
         {
+          "ref": "capture/19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-06-05-0800-12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/17",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-09",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "capture/14",
           "match": "related",
           "grade": 0
@@ -1163,42 +1198,7 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-05-15",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-08-21",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-06-11-harbor-kickoff",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/25",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/3",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/74",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/75",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-08-02-1200-37",
+          "ref": "journal/2026-05-06",
           "match": "related",
           "grade": 0
         }
@@ -1206,7 +1206,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 553.5347501281649,
+      "latency_ms": 573.2443332672119,
       "missing": []
     },
     {
@@ -1229,7 +1229,7 @@
       "ndcg10": 0.7895959410076381,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 9.065707912668586,
+      "latency_ms": 10.60695806518197,
       "missing": []
     },
     {
@@ -1238,6 +1238,11 @@
       "lang": "en",
       "text": "Postgres",
       "rows": [
+        {
+          "ref": "call/call-2026-09-11-interview-petr",
+          "match": "text",
+          "grade": 2
+        },
         {
           "ref": "research/4",
           "match": "text",
@@ -1249,17 +1254,12 @@
           "grade": 2
         },
         {
-          "ref": "decision/24",
-          "match": "text",
-          "grade": 2
-        },
-        {
           "ref": "project/3",
           "match": "text",
           "grade": 2
         },
         {
-          "ref": "call/call-2026-09-11-interview-petr",
+          "ref": "decision/24",
           "match": "text",
           "grade": 2
         }
@@ -1267,7 +1267,7 @@
       "ndcg10": 0.892210845475489,
       "recall20": 0.8333333333333334,
       "mrr": 1.0,
-      "latency_ms": 9.104958036914468,
+      "latency_ms": 10.636208113282919,
       "missing": [
         "call/call-2026-09-04-interview-kai"
       ]
@@ -1297,7 +1297,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 8.692292030900717,
+      "latency_ms": 9.479292202740908,
       "missing": []
     },
     {
@@ -1327,17 +1327,12 @@
           "grade": 0
         },
         {
-          "ref": "call/call-2026-04-11-1800-29",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "call/call-2026-07-15-1800-32",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "person/5",
+          "ref": "call/call-2026-04-11-1800-29",
           "match": "related",
           "grade": 0
         },
@@ -1347,7 +1342,12 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-05-01",
+          "ref": "capture/50",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/44",
           "match": "related",
           "grade": 0
         },
@@ -1357,22 +1357,12 @@
           "grade": 0
         },
         {
-          "ref": "call/call-2026-05-16-1600-27",
+          "ref": "capture/14",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "project/12",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-09-17-harbor-demo-prep",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-09-22",
+          "ref": "capture/41",
           "match": "related",
           "grade": 0
         },
@@ -1382,27 +1372,37 @@
           "grade": 0
         },
         {
+          "ref": "call/call-2026-05-16-1600-27",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "capture/55",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/35",
+          "ref": "capture/27",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/34",
+          "ref": "capture/52",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "research/15",
+          "ref": "capture/42",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/48",
+          "ref": "claim/44",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/37",
           "match": "related",
           "grade": 0
         }
@@ -1410,7 +1410,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 572.2562079317868,
+      "latency_ms": 544.919750187546,
       "missing": []
     },
     {
@@ -1445,7 +1445,12 @@
           "grade": 0
         },
         {
-          "ref": "capture/32",
+          "ref": "decision/46",
+          "match": "text",
+          "grade": 0
+        },
+        {
+          "ref": "capture/30",
           "match": "text",
           "grade": 0
         },
@@ -1455,7 +1460,7 @@
           "grade": 3
         },
         {
-          "ref": "capture/30",
+          "ref": "capture/32",
           "match": "text",
           "grade": 0
         },
@@ -1465,7 +1470,7 @@
           "grade": 0
         },
         {
-          "ref": "decision/46",
+          "ref": "capture/31",
           "match": "text",
           "grade": 0
         },
@@ -1475,20 +1480,15 @@
           "grade": 0
         },
         {
-          "ref": "capture/31",
-          "match": "text",
-          "grade": 0
-        },
-        {
           "ref": "decision/50",
           "match": "text",
           "grade": 0
         }
       ],
-      "ndcg10": 0.33333333333333337,
+      "ndcg10": 0.31546487678572877,
       "recall20": 1.0,
-      "mrr": 0.14285714285714285,
-      "latency_ms": 10.594417108222842,
+      "mrr": 0.125,
+      "latency_ms": 11.35925017297268,
       "missing": []
     },
     {
@@ -1538,11 +1538,6 @@
           "grade": 0
         },
         {
-          "ref": "claim/9",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "claim/11",
           "match": "related",
           "grade": 0
@@ -1553,7 +1548,7 @@
           "grade": 0
         },
         {
-          "ref": "decision/11",
+          "ref": "claim/9",
           "match": "related",
           "grade": 0
         },
@@ -1583,11 +1578,6 @@
           "grade": 0
         },
         {
-          "ref": "decision/18",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "project/10",
           "match": "related",
           "grade": 0
@@ -1596,12 +1586,22 @@
           "ref": "research/1",
           "match": "related",
           "grade": 0
+        },
+        {
+          "ref": "call/call-2026-06-11-harbor-kickoff",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-20-sso-oren",
+          "match": "related",
+          "grade": 0
         }
       ],
       "ndcg10": 0.8250841569231713,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 764.0107909683138,
+      "latency_ms": 768.06650031358,
       "missing": []
     },
     {
@@ -1611,12 +1611,22 @@
       "text": "how long do we hold product listings in front of the backend before asking it again",
       "rows": [
         {
+          "ref": "journal/2026-07-10",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "decision/22",
           "match": "related",
           "grade": 3
         },
         {
-          "ref": "decision/13",
+          "ref": "claim/7",
+          "match": "related",
+          "grade": 2
+        },
+        {
+          "ref": "decision/3",
           "match": "related",
           "grade": 0
         },
@@ -1646,22 +1656,17 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-06-20",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "research/1",
           "match": "related",
           "grade": 2
         },
         {
-          "ref": "decision/14",
+          "ref": "claim/3",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "project/6",
+          "ref": "decision/14",
           "match": "related",
           "grade": 0
         },
@@ -1704,20 +1709,13 @@
           "ref": "journal/2026-05-20",
           "match": "related",
           "grade": 0
-        },
-        {
-          "ref": "journal/2026-07-16",
-          "match": "related",
-          "grade": 0
         }
       ],
-      "ndcg10": 0.7604397422803805,
-      "recall20": 0.6666666666666666,
-      "mrr": 1.0,
-      "latency_ms": 507.2014171164483,
-      "missing": [
-        "claim/7"
-      ]
+      "ndcg10": 0.6527316761436547,
+      "recall20": 1.0,
+      "mrr": 0.5,
+      "latency_ms": 461.47933416068554,
+      "missing": []
     },
     {
       "id": "x03",
@@ -1734,11 +1732,6 @@
           "ref": "journal/2026-07-10",
           "match": "related",
           "grade": 2
-        },
-        {
-          "ref": "decision/24",
-          "match": "related",
-          "grade": 0
         },
         {
           "ref": "call/call-2026-09-09-churn-tessa",
@@ -1776,12 +1769,22 @@
           "grade": 0
         },
         {
+          "ref": "claim/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "decision/2",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-08-05",
+          "ref": "decision/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/7",
           "match": "related",
           "grade": 0
         },
@@ -1791,7 +1794,7 @@
           "grade": 0
         },
         {
-          "ref": "call/call-2026-09-17-harbor-demo-prep",
+          "ref": "call/call-2026-08-15-outage-review",
           "match": "related",
           "grade": 0
         },
@@ -1801,12 +1804,12 @@
           "grade": 0
         },
         {
-          "ref": "call/call-2026-09-04-interview-kai",
+          "ref": "decision/13",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-09-18",
+          "ref": "call/call-2026-09-04-interview-kai",
           "match": "related",
           "grade": 0
         },
@@ -1816,20 +1819,15 @@
           "grade": 0
         },
         {
-          "ref": "company/4",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/31",
+          "ref": "project/4",
           "match": "related",
           "grade": 0
         }
       ],
-      "ndcg10": 0.9879538239787087,
+      "ndcg10": 0.9926195041747018,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 611.9617919903249,
+      "latency_ms": 635.6460419483483,
       "missing": []
     },
     {
@@ -1942,7 +1940,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 553.2085839658976,
+      "latency_ms": 518.207292072475,
       "missing": []
     },
     {
@@ -1972,7 +1970,17 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-05-27",
+          "ref": "journal/2026-09-29",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-23-1400-10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/10",
           "match": "related",
           "grade": 0
         },
@@ -1982,27 +1990,7 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-09-29",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "person/1",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/24",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-08-02-1200-37",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-07-08-1000-38",
+          "ref": "person/4",
           "match": "related",
           "grade": 0
         },
@@ -2017,37 +2005,47 @@
           "grade": 0
         },
         {
+          "ref": "person/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-08-1000-38",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/46",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "journal/2026-03-10",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "research/4",
+          "ref": "call/call-2026-08-26-1700-39",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-04-11-1800-29",
+          "ref": "journal/2026-08-01",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-07-09-1500-6",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "company/7",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-07-22",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "company/4",
+          "ref": "decision/19",
           "match": "related",
           "grade": 0
         }
@@ -2055,7 +2053,7 @@
       "ndcg10": 0.9828422279067397,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 528.5890831146389,
+      "latency_ms": 514.0722910873592,
       "missing": []
     },
     {
@@ -2070,6 +2068,11 @@
           "grade": 3
         },
         {
+          "ref": "call/call-2026-08-15-outage-review",
+          "match": "related",
+          "grade": 2
+        },
+        {
           "ref": "journal/2026-08-21",
           "match": "related",
           "grade": 0
@@ -2080,17 +2083,12 @@
           "grade": 0
         },
         {
-          "ref": "research/3",
+          "ref": "journal/2026-08-31",
           "match": "related",
           "grade": 0
         },
         {
           "ref": "claim/1",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-08-31",
           "match": "related",
           "grade": 0
         },
@@ -2101,11 +2099,6 @@
         },
         {
           "ref": "claim/6",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-05-27",
           "match": "related",
           "grade": 0
         },
@@ -2125,17 +2118,17 @@
           "grade": 0
         },
         {
+          "ref": "call/call-2026-08-10-pricing-robin",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "research/8",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "project/2",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-04-22-1500-11",
+          "ref": "claim/12",
           "match": "related",
           "grade": 0
         },
@@ -2145,12 +2138,12 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-06-10",
+          "ref": "call/call-2026-04-22-1500-11",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/20",
+          "ref": "journal/2026-06-10",
           "match": "related",
           "grade": 0
         },
@@ -2160,18 +2153,21 @@
           "grade": 0
         },
         {
-          "ref": "company/4",
+          "ref": "capture/20",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/38",
           "match": "related",
           "grade": 0
         }
       ],
-      "ndcg10": 0.7125794632086188,
-      "recall20": 0.5,
+      "ndcg10": 0.9052598568324597,
+      "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 563.6690829414874,
-      "missing": [
-        "call/call-2026-08-15-outage-review"
-      ]
+      "latency_ms": 459.62404180318117,
+      "missing": []
     },
     {
       "id": "x07",
@@ -2220,12 +2216,22 @@
           "grade": 0
         },
         {
+          "ref": "call/call-2026-03-10-1500-13",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "call/call-2026-05-12-0900-18",
           "match": "related",
           "grade": 0
         },
         {
           "ref": "research/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/36",
           "match": "related",
           "grade": 0
         },
@@ -2250,7 +2256,17 @@
           "grade": 0
         },
         {
+          "ref": "call/call-2026-06-28-1600-16",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "decision/46",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-13",
           "match": "related",
           "grade": 0
         },
@@ -2258,32 +2274,12 @@
           "ref": "capture/31",
           "match": "related",
           "grade": 0
-        },
-        {
-          "ref": "claim/29",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/31",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-09-04-1300-17",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/49",
-          "match": "related",
-          "grade": 0
         }
       ],
       "ndcg10": 0.3562071871080222,
       "recall20": 1.0,
       "mrr": 0.16666666666666666,
-      "latency_ms": 517.6660420838743,
+      "latency_ms": 470.11804208159447,
       "missing": []
     },
     {
@@ -2328,6 +2324,11 @@
           "grade": 0
         },
         {
+          "ref": "capture/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "capture/37",
           "match": "related",
           "grade": 0
@@ -2348,11 +2349,6 @@
           "grade": 0
         },
         {
-          "ref": "decision/25",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "decision/19",
           "match": "related",
           "grade": 0
@@ -2368,27 +2364,27 @@
           "grade": 0
         },
         {
+          "ref": "decision/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "decision/53",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/35",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "project/16",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "research/11",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-05-16",
+          "ref": "call/call-2026-03-06-1100-21",
           "match": "related",
           "grade": 0
         }
@@ -2396,7 +2392,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 485.76591606251895,
+      "latency_ms": 496.39050010591745,
       "missing": []
     },
     {
@@ -2456,14 +2452,19 @@
           "grade": 0
         },
         {
+          "ref": "claim/12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/8",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "person/4",
           "match": "related",
           "grade": 1
-        },
-        {
-          "ref": "decision/24",
-          "match": "related",
-          "grade": 0
         },
         {
           "ref": "decision/13",
@@ -2471,17 +2472,12 @@
           "grade": 0
         },
         {
-          "ref": "decision/3",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-07-20-sso-oren",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "research/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/1",
           "match": "related",
           "grade": 0
         },
@@ -2501,7 +2497,7 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-07-10",
+          "ref": "project/4",
           "match": "related",
           "grade": 0
         }
@@ -2509,7 +2505,7 @@
       "ndcg10": 0.6780399069630645,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 680.6789168622345,
+      "latency_ms": 678.0084171332419,
       "missing": []
     },
     {
@@ -2564,7 +2560,12 @@
           "grade": 0
         },
         {
-          "ref": "capture/31",
+          "ref": "capture/56",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-29",
           "match": "related",
           "grade": 0
         },
@@ -2579,7 +2580,7 @@
           "grade": 0
         },
         {
-          "ref": "project/9",
+          "ref": "claim/9",
           "match": "related",
           "grade": 0
         },
@@ -2589,7 +2590,7 @@
           "grade": 0
         },
         {
-          "ref": "claim/29",
+          "ref": "project/9",
           "match": "related",
           "grade": 0
         },
@@ -2609,12 +2610,7 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-08-05",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-09-14",
+          "ref": "claim/6",
           "match": "related",
           "grade": 0
         }
@@ -2622,7 +2618,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 490.0236250832677,
+      "latency_ms": 538.4966251440346,
       "missing": []
     },
     {
@@ -2642,6 +2638,11 @@
           "grade": 0
         },
         {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 1
+        },
+        {
           "ref": "decision/23",
           "match": "related",
           "grade": 0
@@ -2650,11 +2651,6 @@
           "ref": "decision/22",
           "match": "related",
           "grade": 0
-        },
-        {
-          "ref": "project/3",
-          "match": "related",
-          "grade": 1
         },
         {
           "ref": "decision/9",
@@ -2672,17 +2668,27 @@
           "grade": 0
         },
         {
-          "ref": "decision/1",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "research/1",
           "match": "related",
           "grade": 0
         },
         {
+          "ref": "decision/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "research/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/4",
           "match": "related",
           "grade": 0
         },
@@ -2712,17 +2718,7 @@
           "grade": 0
         },
         {
-          "ref": "company/4",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "person/1",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/25",
           "match": "related",
           "grade": 0
         },
@@ -2732,10 +2728,10 @@
           "grade": 0
         }
       ],
-      "ndcg10": 0.9522969978853248,
+      "ndcg10": 0.9662126503623075,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 775.8701250422746,
+      "latency_ms": 656.0715842060745,
       "missing": []
     },
     {
@@ -2760,6 +2756,11 @@
           "grade": 0
         },
         {
+          "ref": "decision/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "call/call-2026-07-20-sso-oren",
           "match": "related",
           "grade": 0
@@ -2776,11 +2777,6 @@
         },
         {
           "ref": "project/6",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/8",
           "match": "related",
           "grade": 0
         },
@@ -2810,12 +2806,22 @@
           "grade": 0
         },
         {
-          "ref": "decision/19",
+          "ref": "decision/20",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-09-18",
+          "ref": "claim/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/8",
+          "match": "related",
+          "grade": 1
+        },
+        {
+          "ref": "decision/3",
           "match": "related",
           "grade": 0
         },
@@ -2830,17 +2836,7 @@
           "grade": 0
         },
         {
-          "ref": "decision/24",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/18",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "research/5",
+          "ref": "capture/2",
           "match": "related",
           "grade": 0
         }
@@ -2848,7 +2844,7 @@
       "ndcg10": 0.9580414003446834,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 628.5786668304354,
+      "latency_ms": 654.6291252598166,
       "missing": []
     },
     {
@@ -2888,6 +2884,11 @@
           "grade": 0
         },
         {
+          "ref": "call/call-2026-07-20-sso-oren",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "call/call-2026-03-25-1800-22",
           "match": "related",
           "grade": 0
@@ -2898,12 +2899,22 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-09-18",
+          "ref": "call/call-2026-03-30-0800-2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-04-28-1500-20",
           "match": "related",
           "grade": 0
         },
         {
           "ref": "journal/2026-07-24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-27-ledger-tax-ivo",
           "match": "related",
           "grade": 0
         },
@@ -2923,17 +2934,7 @@
           "grade": 0
         },
         {
-          "ref": "call/call-2026-08-27-ledger-tax-ivo",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "research/6",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/5",
           "match": "related",
           "grade": 0
         },
@@ -2948,12 +2949,7 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-03-03",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "person/2",
+          "ref": "call/call-2026-03-06-1800-3",
           "match": "related",
           "grade": 0
         }
@@ -2961,7 +2957,7 @@
       "ndcg10": 0.7871546029909718,
       "recall20": 0.5,
       "mrr": 1.0,
-      "latency_ms": 462.2147080954164,
+      "latency_ms": 389.08774964511395,
       "missing": [
         "journal/2026-09-29"
       ]
@@ -2988,17 +2984,7 @@
           "grade": 0
         },
         {
-          "ref": "person/11",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "person/9",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-07-09-1500-6",
           "match": "related",
           "grade": 0
         },
@@ -3006,16 +2992,6 @@
           "ref": "journal/2026-09-12",
           "match": "related",
           "grade": 2
-        },
-        {
-          "ref": "call/call-2026-03-15-0900-36",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-03-10",
-          "match": "related",
-          "grade": 0
         },
         {
           "ref": "person/8",
@@ -3028,17 +3004,7 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-08-09",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "call/call-2026-09-17-harbor-demo-prep",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/28",
           "match": "related",
           "grade": 0
         },
@@ -3048,7 +3014,17 @@
           "grade": 0
         },
         {
-          "ref": "claim/13",
+          "ref": "person/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-06-11-harbor-kickoff",
           "match": "related",
           "grade": 0
         },
@@ -3058,12 +3034,7 @@
           "grade": 0
         },
         {
-          "ref": "person/1",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-08-25",
+          "ref": "person/3",
           "match": "related",
           "grade": 0
         },
@@ -3071,16 +3042,38 @@
           "ref": "decision/1",
           "match": "related",
           "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-04-interview-kai",
+          "match": "related",
+          "grade": 2
+        },
+        {
+          "ref": "decision/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-11-interview-petr",
+          "match": "related",
+          "grade": 2
+        },
+        {
+          "ref": "project/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/4",
+          "match": "related",
+          "grade": 0
         }
       ],
-      "ndcg10": 0.7701439191743186,
-      "recall20": 0.6,
+      "ndcg10": 0.782643234472413,
+      "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 539.4627500791103,
-      "missing": [
-        "call/call-2026-09-04-interview-kai",
-        "call/call-2026-09-11-interview-petr"
-      ]
+      "latency_ms": 659.5479170791805,
+      "missing": []
     },
     {
       "id": "c01",
@@ -3104,14 +3097,14 @@
           "grade": 2
         },
         {
-          "ref": "claim/2",
-          "match": "related",
-          "grade": 1
-        },
-        {
           "ref": "decision/7",
           "match": "related",
           "grade": 0
+        },
+        {
+          "ref": "claim/2",
+          "match": "related",
+          "grade": 1
         },
         {
           "ref": "decision/6",
@@ -3134,17 +3127,17 @@
           "grade": 0
         },
         {
-          "ref": "person/3",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "journal/2026-08-07",
           "match": "related",
           "grade": 0
         },
         {
           "ref": "capture/55",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/49",
           "match": "related",
           "grade": 0
         },
@@ -3164,6 +3157,11 @@
           "grade": 0
         },
         {
+          "ref": "journal/2026-08-01",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "call/call-2026-07-08-1000-38",
           "match": "related",
           "grade": 0
@@ -3174,7 +3172,7 @@
           "grade": 0
         },
         {
-          "ref": "company/5",
+          "ref": "decision/72",
           "match": "related",
           "grade": 0
         },
@@ -3182,17 +3180,12 @@
           "ref": "decision/10",
           "match": "related",
           "grade": 0
-        },
-        {
-          "ref": "claim/50",
-          "match": "related",
-          "grade": 0
         }
       ],
-      "ndcg10": 0.9364650273768999,
+      "ndcg10": 0.9321729232375481,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 576.6647499985993,
+      "latency_ms": 680.7281668297946,
       "missing": []
     },
     {
@@ -3210,6 +3203,16 @@
           "ref": "call/call-2026-08-27-ledger-tax-ivo",
           "match": "related",
           "grade": 1
+        },
+        {
+          "ref": "decision/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/6",
+          "match": "related",
+          "grade": 0
         },
         {
           "ref": "call/call-2026-09-04-interview-kai",
@@ -3237,7 +3240,7 @@
           "grade": 0
         },
         {
-          "ref": "call/call-2026-03-10-1500-13",
+          "ref": "decision/44",
           "match": "related",
           "grade": 0
         },
@@ -3247,12 +3250,12 @@
           "grade": 0
         },
         {
-          "ref": "claim/27",
+          "ref": "decision/14",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "claim/26",
+          "ref": "claim/27",
           "match": "related",
           "grade": 0
         },
@@ -3262,12 +3265,22 @@
           "grade": 0
         },
         {
+          "ref": "decision/43",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "journal/2026-03-11",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "project/14",
+          "ref": "call/call-2026-08-10-pricing-robin",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-03-10-1500-13",
           "match": "related",
           "grade": 0
         },
@@ -3280,32 +3293,12 @@
           "ref": "call/call-2026-08-14-0800-15",
           "match": "related",
           "grade": 0
-        },
-        {
-          "ref": "research/9",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/25",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/45",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/42",
-          "match": "related",
-          "grade": 0
         }
       ],
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 549.0444579627365,
+      "latency_ms": 503.9453748613596,
       "missing": []
     },
     {
@@ -3345,27 +3338,12 @@
           "grade": 1
         },
         {
-          "ref": "call/call-2026-09-01-1700-35",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "company/6",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "claim/2",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-06-20",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/23",
+          "ref": "capture/29",
           "match": "related",
           "grade": 0
         },
@@ -3375,7 +3353,42 @@
           "grade": 0
         },
         {
+          "ref": "research/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/22",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "research/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/29",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/31",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/7",
           "match": "related",
           "grade": 0
         },
@@ -3385,32 +3398,12 @@
           "grade": 0
         },
         {
+          "ref": "call/call-2026-08-15-outage-review",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "project/7",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/4",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/37",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-05-26",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/14",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "research/7",
           "match": "related",
           "grade": 0
         }
@@ -3418,7 +3411,7 @@
       "ndcg10": 0.9939687165963618,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 604.0287909563631,
+      "latency_ms": 556.8483332172036,
       "missing": []
     },
     {
@@ -3448,17 +3441,22 @@
           "grade": 0
         },
         {
+          "ref": "decision/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-21",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "decision/13",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-03-19-1300-14",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/25",
           "match": "related",
           "grade": 0
         },
@@ -3478,22 +3476,12 @@
           "grade": 0
         },
         {
-          "ref": "decision/45",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "capture/27",
           "match": "related",
           "grade": 0
         },
         {
           "ref": "journal/2026-05-26",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "research/9",
           "match": "related",
           "grade": 0
         },
@@ -3526,12 +3514,17 @@
           "ref": "journal/2026-06-28",
           "match": "related",
           "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-04-interview-kai",
+          "match": "related",
+          "grade": 0
         }
       ],
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 417.4804170615971,
+      "latency_ms": 433.9190423488617,
       "missing": []
     },
     {
@@ -3551,11 +3544,6 @@
           "grade": 2
         },
         {
-          "ref": "decision/29",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "claim/1",
           "match": "related",
           "grade": 0
@@ -3566,7 +3554,7 @@
           "grade": 0
         },
         {
-          "ref": "person/6",
+          "ref": "call/call-2026-08-15-outage-review",
           "match": "related",
           "grade": 0
         },
@@ -3581,6 +3569,16 @@
           "grade": 0
         },
         {
+          "ref": "call/call-2026-09-17-harbor-demo-prep",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/18",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "project/11",
           "match": "related",
           "grade": 0
@@ -3591,12 +3589,12 @@
           "grade": 0
         },
         {
-          "ref": "claim/14",
+          "ref": "person/2",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "person/2",
+          "ref": "capture/26",
           "match": "related",
           "grade": 0
         },
@@ -3611,7 +3609,7 @@
           "grade": 0
         },
         {
-          "ref": "capture/26",
+          "ref": "decision/72",
           "match": "related",
           "grade": 0
         },
@@ -3621,22 +3619,17 @@
           "grade": 0
         },
         {
+          "ref": "journal/2026-03-11",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "decision/15",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/2",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "project/1",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-08-10-pricing-robin",
+          "ref": "decision/1",
           "match": "related",
           "grade": 0
         }
@@ -3644,7 +3637,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 498.966374900192,
+      "latency_ms": 650.826333090663,
       "missing": []
     },
     {
@@ -3664,6 +3657,11 @@
           "grade": 1
         },
         {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "decision/2",
           "match": "related",
           "grade": 0
@@ -3674,7 +3672,7 @@
           "grade": 0
         },
         {
-          "ref": "project/1",
+          "ref": "call/call-2026-09-14-1700-8",
           "match": "related",
           "grade": 0
         },
@@ -3684,7 +3682,7 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-06-28",
+          "ref": "capture/13",
           "match": "related",
           "grade": 0
         },
@@ -3694,17 +3692,7 @@
           "grade": 0
         },
         {
-          "ref": "capture/50",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "decision/13",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/45",
           "match": "related",
           "grade": 0
         },
@@ -3714,17 +3702,7 @@
           "grade": 0
         },
         {
-          "ref": "project/19",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "capture/42",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/5",
           "match": "related",
           "grade": 0
         },
@@ -3739,17 +3717,32 @@
           "grade": 0
         },
         {
-          "ref": "call/call-2026-03-15-0900-36",
+          "ref": "journal/2026-03-21",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/51",
+          "ref": "decision/31",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-09-07",
+          "ref": "project/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-02",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/17",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/58",
           "match": "related",
           "grade": 0
         }
@@ -3757,7 +3750,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 492.5343750510365,
+      "latency_ms": 450.3214592114091,
       "missing": []
     },
     {
@@ -3797,32 +3790,22 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-06-10",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "call/call-2026-08-23-1400-10",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "research/8",
+          "ref": "project/4",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-06-05-0800-12",
+          "ref": "capture/22",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-04-22-1500-11",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-09-17-harbor-demo-prep",
+          "ref": "capture/56",
           "match": "related",
           "grade": 0
         },
@@ -3832,32 +3815,22 @@
           "grade": 0
         },
         {
-          "ref": "project/13",
+          "ref": "capture/24",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/36",
+          "ref": "call/call-2026-09-04-interview-kai",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/35",
+          "ref": "claim/25",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/34",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-07-13",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "project/10",
+          "ref": "capture/26",
           "match": "related",
           "grade": 0
         },
@@ -3865,12 +3838,32 @@
           "ref": "capture/21",
           "match": "related",
           "grade": 0
+        },
+        {
+          "ref": "decision/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/42",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/55",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
         }
       ],
       "ndcg10": 0.7309292742059024,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 611.7853750474751,
+      "latency_ms": 591.221250128001,
       "missing": []
     },
     {
@@ -3890,12 +3883,12 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-05-27",
+          "ref": "journal/2026-06-10",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-06-10",
+          "ref": "journal/2026-05-27",
           "match": "related",
           "grade": 0
         },
@@ -3915,22 +3908,17 @@
           "grade": 0
         },
         {
-          "ref": "capture/47",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/44",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/16",
+          "ref": "journal/2026-09-29",
           "match": "related",
           "grade": 0
         },
         {
           "ref": "capture/22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/36",
           "match": "related",
           "grade": 0
         },
@@ -3945,7 +3933,12 @@
           "grade": 0
         },
         {
-          "ref": "research/8",
+          "ref": "capture/51",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/46",
           "match": "related",
           "grade": 0
         },
@@ -3955,27 +3948,27 @@
           "grade": 0
         },
         {
-          "ref": "company/4",
+          "ref": "call/call-2026-04-23-0900-9",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-04-11-1800-29",
+          "ref": "decision/12",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-06-01",
+          "ref": "capture/20",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "claim/51",
+          "ref": "call/call-2026-06-05-0800-12",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-09-16",
+          "ref": "capture/44",
           "match": "related",
           "grade": 0
         }
@@ -3983,7 +3976,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 604.9253749661148,
+      "latency_ms": 437.93841591104865,
       "missing": []
     },
     {
@@ -4008,7 +4001,17 @@
           "grade": 0
         },
         {
-          "ref": "call/call-2026-07-26-0900-5",
+          "ref": "call/call-2026-06-16-0900-7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/15",
           "match": "related",
           "grade": 0
         },
@@ -4023,12 +4026,12 @@
           "grade": 0
         },
         {
-          "ref": "person/5",
+          "ref": "call/call-2026-07-20-sso-oren",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/2",
+          "ref": "journal/2026-07-07",
           "match": "related",
           "grade": 0
         },
@@ -4038,47 +4041,27 @@
           "grade": 0
         },
         {
-          "ref": "claim/29",
+          "ref": "journal/2026-07-10",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "person/10",
+          "ref": "project/4",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/32",
+          "ref": "decision/10",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/31",
+          "ref": "claim/20",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "person/13",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-05-20-1800-28",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/31",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/29",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/32",
+          "ref": "claim/39",
           "match": "related",
           "grade": 0
         },
@@ -4091,12 +4074,22 @@
           "ref": "capture/30",
           "match": "related",
           "grade": 0
+        },
+        {
+          "ref": "project/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
         }
       ],
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 453.197083203122,
+      "latency_ms": 630.858332850039,
       "missing": []
     },
     {
@@ -4146,6 +4139,11 @@
           "grade": 0
         },
         {
+          "ref": "decision/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "project/1",
           "match": "related",
           "grade": 0
@@ -4167,11 +4165,6 @@
         },
         {
           "ref": "claim/6",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-09-22",
           "match": "related",
           "grade": 0
         },
@@ -4209,7 +4202,7 @@
       "ndcg10": 0.9601441492126181,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 656.2900000717491,
+      "latency_ms": 715.6876246444881,
       "missing": []
     },
     {
@@ -4234,17 +4227,7 @@
           "grade": 0
         },
         {
-          "ref": "call/call-2026-09-17-harbor-demo-prep",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "journal/2026-07-10",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/21",
           "match": "related",
           "grade": 0
         },
@@ -4264,12 +4247,17 @@
           "grade": 0
         },
         {
+          "ref": "capture/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "journal/2026-09-18",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-09-11-interview-petr",
+          "ref": "project/1",
           "match": "related",
           "grade": 0
         },
@@ -4279,12 +4267,12 @@
           "grade": 0
         },
         {
-          "ref": "call/call-2026-09-01-1700-35",
+          "ref": "call/call-2026-08-15-outage-review",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-09-04-interview-kai",
+          "ref": "decision/26",
           "match": "related",
           "grade": 0
         },
@@ -4294,27 +4282,32 @@
           "grade": 0
         },
         {
-          "ref": "decision/11",
+          "ref": "research/5",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "claim/5",
+          "ref": "call/call-2026-06-11-harbor-kickoff",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-09-12",
+          "ref": "journal/2026-09-29",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "project/6",
+          "ref": "call/call-2026-05-30-1800-25",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/71",
+          "ref": "decision/58",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/12",
           "match": "related",
           "grade": 0
         }
@@ -4322,7 +4315,7 @@
       "ndcg10": 0.7098097413968655,
       "recall20": 1.0,
       "mrr": 0.5,
-      "latency_ms": 706.1995000112802,
+      "latency_ms": 622.7351669222116,
       "missing": []
     },
     {
@@ -4347,17 +4340,7 @@
           "grade": 2
         },
         {
-          "ref": "decision/2",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/23",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "project/1",
+          "ref": "capture/56",
           "match": "related",
           "grade": 0
         },
@@ -4367,17 +4350,7 @@
           "grade": 0
         },
         {
-          "ref": "capture/56",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-09-18",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/6",
+          "ref": "capture/50",
           "match": "related",
           "grade": 0
         },
@@ -4387,17 +4360,22 @@
           "grade": 0
         },
         {
-          "ref": "call/call-2026-09-11-interview-petr",
+          "ref": "capture/48",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/75",
+          "ref": "capture/52",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "research/5",
+          "ref": "claim/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/7",
           "match": "related",
           "grade": 0
         },
@@ -4407,27 +4385,42 @@
           "grade": 0
         },
         {
-          "ref": "decision/71",
+          "ref": "call/call-2026-04-25-1800-24",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/13",
+          "ref": "call/call-2026-07-15-1000-23",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-06-20",
+          "ref": "call/call-2026-07-15-1800-32",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-09-01-1700-35",
+          "ref": "call/call-2026-04-11-1800-29",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "research/15",
+          "ref": "capture/44",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/63",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/46",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/67",
           "match": "related",
           "grade": 0
         }
@@ -4435,7 +4428,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 626.5714999753982,
+      "latency_ms": 552.8925410471857,
       "missing": []
     },
     {
@@ -4480,6 +4473,11 @@
           "grade": 0
         },
         {
+          "ref": "decision/19",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "call/call-2026-07-20-sso-oren",
           "match": "related",
           "grade": 0
@@ -4490,12 +4488,22 @@
           "grade": 0
         },
         {
+          "ref": "decision/18",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "decision/6",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/56",
+          "ref": "decision/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/2",
           "match": "related",
           "grade": 0
         },
@@ -4505,7 +4513,7 @@
           "grade": 0
         },
         {
-          "ref": "claim/38",
+          "ref": "decision/60",
           "match": "related",
           "grade": 0
         },
@@ -4520,27 +4528,12 @@
           "grade": 0
         },
         {
-          "ref": "capture/49",
+          "ref": "journal/2026-09-12",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/51",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/59",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/37",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-06-20-1300-34",
+          "ref": "decision/9",
           "match": "related",
           "grade": 0
         }
@@ -4548,7 +4541,7 @@
       "ndcg10": 0.9926195041747018,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 514.9026669096202,
+      "latency_ms": 549.4290417991579,
       "missing": []
     },
     {
@@ -4573,17 +4566,7 @@
           "grade": 2
         },
         {
-          "ref": "decision/25",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "claim/9",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/20",
           "match": "related",
           "grade": 0
         },
@@ -4608,12 +4591,17 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-07-10",
+          "ref": "claim/21",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "project/2",
+          "ref": "journal/2026-09-22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-16",
           "match": "related",
           "grade": 0
         },
@@ -4623,17 +4611,12 @@
           "grade": 0
         },
         {
-          "ref": "decision/11",
+          "ref": "journal/2026-09-13",
           "match": "related",
           "grade": 0
         },
         {
           "ref": "call/call-2026-08-26-1700-39",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-09-13",
           "match": "related",
           "grade": 0
         },
@@ -4648,12 +4631,22 @@
           "grade": 0
         },
         {
-          "ref": "claim/10",
+          "ref": "decision/73",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-07-22",
+          "ref": "decision/40",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-08",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/71",
           "match": "related",
           "grade": 0
         }
@@ -4661,7 +4654,7 @@
       "ndcg10": 0.8579514172105233,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 539.7151669021696,
+      "latency_ms": 517.8747079335153,
       "missing": []
     },
     {
@@ -4671,12 +4664,12 @@
       "text": "векторная база данных",
       "rows": [
         {
-          "ref": "research/2",
+          "ref": "decision/23",
           "match": "related",
           "grade": 3
         },
         {
-          "ref": "decision/23",
+          "ref": "research/2",
           "match": "related",
           "grade": 3
         },
@@ -4701,12 +4694,12 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-07-10",
+          "ref": "decision/1",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/2",
+          "ref": "journal/2026-07-10",
           "match": "related",
           "grade": 0
         },
@@ -4716,12 +4709,12 @@
           "grade": 0
         },
         {
-          "ref": "decision/9",
+          "ref": "decision/2",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/3",
+          "ref": "decision/9",
           "match": "related",
           "grade": 0
         },
@@ -4736,7 +4729,12 @@
           "grade": 0
         },
         {
-          "ref": "research/1",
+          "ref": "claim/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-06-20",
           "match": "related",
           "grade": 0
         },
@@ -4746,17 +4744,12 @@
           "grade": 0
         },
         {
-          "ref": "call/call-2026-09-01-1700-35",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "person/10",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "project/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/6",
           "match": "related",
           "grade": 0
         },
@@ -4774,7 +4767,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 600.4409168381244,
+      "latency_ms": 624.5906250551343,
       "missing": []
     },
     {
@@ -4794,27 +4787,7 @@
           "grade": 3
         },
         {
-          "ref": "company/7",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "journal/2026-08-08",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/54",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/53",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/50",
           "match": "related",
           "grade": 0
         },
@@ -4824,7 +4797,17 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-03-30",
+          "ref": "journal/2026-05-15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/54",
           "match": "related",
           "grade": 0
         },
@@ -4834,7 +4817,7 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-05-06",
+          "ref": "capture/57",
           "match": "related",
           "grade": 0
         },
@@ -4844,7 +4827,7 @@
           "grade": 0
         },
         {
-          "ref": "project/9",
+          "ref": "journal/2026-04-17",
           "match": "related",
           "grade": 0
         },
@@ -4854,27 +4837,37 @@
           "grade": 0
         },
         {
+          "ref": "call/call-2026-08-26-1700-39",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-05-03-1000-40",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/42",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/71",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "capture/56",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/41",
+          "ref": "call/call-2026-09-14-1700-8",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-05-16-1600-27",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/1",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/37",
+          "ref": "claim/39",
           "match": "related",
           "grade": 0
         },
@@ -4887,7 +4880,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 666.3852499332279,
+      "latency_ms": 403.5875000990927,
       "missing": []
     },
     {
@@ -4917,32 +4910,22 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-09-07",
+          "ref": "journal/2026-06-20",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/52",
+          "ref": "call/call-2026-08-15-outage-review",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-07-15-1300-33",
+          "ref": "journal/2026-06-22",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-04-22-1500-11",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-06-28-1600-16",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-03-25-1800-22",
+          "ref": "research/5",
           "match": "related",
           "grade": 0
         },
@@ -4952,27 +4935,12 @@
           "grade": 0
         },
         {
-          "ref": "call/call-2026-08-23-1400-10",
+          "ref": "claim/22",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "project/7",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-05-27",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/26",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/51",
+          "ref": "call/call-2026-09-09-churn-tessa",
           "match": "related",
           "grade": 0
         },
@@ -4982,12 +4950,22 @@
           "grade": 0
         },
         {
-          "ref": "claim/36",
+          "ref": "claim/7",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/21",
+          "ref": "research/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/8",
           "match": "related",
           "grade": 0
         },
@@ -4995,12 +4973,27 @@
           "ref": "capture/8",
           "match": "related",
           "grade": 0
+        },
+        {
+          "ref": "claim/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-05-20",
+          "match": "related",
+          "grade": 0
         }
       ],
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 594.1206249408424,
+      "latency_ms": 473.67404168471694,
       "missing": []
     },
     {
@@ -5025,17 +5018,7 @@
           "grade": 2
         },
         {
-          "ref": "decision/24",
-          "match": "related",
-          "grade": 1
-        },
-        {
           "ref": "call/call-2026-09-11-interview-petr",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-09-09-churn-tessa",
           "match": "related",
           "grade": 0
         },
@@ -5050,17 +5033,7 @@
           "grade": 0
         },
         {
-          "ref": "person/9",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "project/6",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "project/11",
+          "ref": "call/call-2026-05-20-1800-28",
           "match": "related",
           "grade": 0
         },
@@ -5085,6 +5058,31 @@
           "grade": 0
         },
         {
+          "ref": "journal/2026-05-15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/75",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-26-1700-39",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/56",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/73",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "call/call-2026-07-08-1000-38",
           "match": "related",
           "grade": 0
@@ -5100,20 +5098,15 @@
           "grade": 0
         },
         {
-          "ref": "claim/38",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/40",
+          "ref": "claim/39",
           "match": "related",
           "grade": 0
         }
       ],
-      "ndcg10": 1.0,
+      "ndcg10": 0.960208997257994,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 441.1428340245038,
+      "latency_ms": 430.5418753065169,
       "missing": []
     },
     {
@@ -5123,14 +5116,14 @@
       "text": "Робин Вейл",
       "rows": [
         {
-          "ref": "capture/5",
-          "match": "text",
-          "grade": 2
-        },
-        {
           "ref": "person/2",
           "match": "related",
           "grade": 3
+        },
+        {
+          "ref": "capture/5",
+          "match": "text",
+          "grade": 2
         },
         {
           "ref": "project/7",
@@ -5141,6 +5134,11 @@
           "ref": "journal/2026-09-18",
           "match": "related",
           "grade": 2
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 0
         },
         {
           "ref": "project/10",
@@ -5163,12 +5161,17 @@
           "grade": 0
         },
         {
+          "ref": "journal/2026-07-10",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "company/6",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/41",
+          "ref": "call/call-2026-05-20-1800-28",
           "match": "related",
           "grade": 0
         },
@@ -5178,12 +5181,12 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-03-30",
+          "ref": "journal/2026-09-22",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-07-15-1300-33",
+          "ref": "journal/2026-09-07",
           "match": "related",
           "grade": 0
         },
@@ -5193,7 +5196,7 @@
           "grade": 0
         },
         {
-          "ref": "capture/50",
+          "ref": "decision/4",
           "match": "related",
           "grade": 0
         },
@@ -5203,30 +5206,20 @@
           "grade": 0
         },
         {
-          "ref": "person/31",
+          "ref": "person/5",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/75",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-07-09-1500-6",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "person/13",
+          "ref": "decision/7",
           "match": "related",
           "grade": 0
         }
       ],
-      "ndcg10": 0.8379403960531939,
+      "ndcg10": 0.9799889788426704,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 609.3912080395967,
+      "latency_ms": 627.5220420211554,
       "missing": []
     },
     {
@@ -5241,17 +5234,17 @@
           "grade": 3
         },
         {
-          "ref": "project/10",
-          "match": "text",
-          "grade": 1
-        },
-        {
           "ref": "project/7",
           "match": "text",
           "grade": 1
         },
         {
           "ref": "project/1",
+          "match": "text",
+          "grade": 1
+        },
+        {
+          "ref": "project/10",
           "match": "text",
           "grade": 1
         },
@@ -5296,12 +5289,12 @@
           "grade": 0
         },
         {
-          "ref": "person/1",
+          "ref": "person/5",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-04-22-1500-11",
+          "ref": "person/1",
           "match": "related",
           "grade": 0
         },
@@ -5321,6 +5314,11 @@
           "grade": 0
         },
         {
+          "ref": "person/21",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "decision/1",
           "match": "related",
           "grade": 0
@@ -5329,17 +5327,12 @@
           "ref": "person/25",
           "match": "related",
           "grade": 0
-        },
-        {
-          "ref": "call/call-2026-07-09-1500-6",
-          "match": "related",
-          "grade": 0
         }
       ],
       "ndcg10": 0.9329323661235279,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 504.50762500986457,
+      "latency_ms": 500.78358268365264,
       "missing": []
     },
     {
@@ -5374,17 +5367,17 @@
           "grade": 0
         },
         {
+          "ref": "journal/2026-08-30",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "person/7",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-05-16-1600-27",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-04-17",
+          "ref": "journal/2026-07-04",
           "match": "related",
           "grade": 0
         },
@@ -5394,27 +5387,12 @@
           "grade": 0
         },
         {
-          "ref": "claim/38",
+          "ref": "journal/2026-08-29",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "person/14",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-09-17-harbor-demo-prep",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-03-30",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/37",
+          "ref": "journal/2026-05-04",
           "match": "related",
           "grade": 0
         },
@@ -5424,22 +5402,7 @@
           "grade": 0
         },
         {
-          "ref": "claim/44",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/50",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/48",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/52",
+          "ref": "call/call-2026-08-02-1200-37",
           "match": "related",
           "grade": 0
         },
@@ -5447,12 +5410,42 @@
           "ref": "decision/7",
           "match": "related",
           "grade": 0
+        },
+        {
+          "ref": "call/call-2026-06-11-harbor-kickoff",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/73",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 0
         }
       ],
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 805.5052908603102,
+      "latency_ms": 461.9871247559786,
       "missing": []
     },
     {
@@ -5467,14 +5460,14 @@
           "grade": 3
         },
         {
-          "ref": "project/2",
-          "match": "text",
-          "grade": 1
-        },
-        {
           "ref": "capture/6",
           "match": "related",
           "grade": 2
+        },
+        {
+          "ref": "project/2",
+          "match": "text",
+          "grade": 1
         },
         {
           "ref": "call/call-2026-08-27-ledger-tax-ivo",
@@ -5487,85 +5480,85 @@
           "grade": 0
         },
         {
-          "ref": "person/11",
+          "ref": "call/call-2026-03-19-1300-14",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-07-09-1500-6",
+          "ref": "call/call-2026-09-17-harbor-demo-prep",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-04-17",
+          "ref": "capture/27",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-03-30",
+          "ref": "decision/45",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-05-16-1600-27",
+          "ref": "call/call-2026-06-11-harbor-kickoff",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "claim/38",
+          "ref": "research/15",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-07-15-1300-33",
+          "ref": "journal/2026-06-01",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/50",
+          "ref": "project/1",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "person/8",
+          "ref": "decision/7",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "person/14",
+          "ref": "claim/10",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/38",
+          "ref": "decision/4",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/48",
+          "ref": "project/15",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/52",
+          "ref": "capture/2",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-06-24",
+          "ref": "person/2",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-06-08",
+          "ref": "call/call-2026-04-22-1500-11",
           "match": "related",
           "grade": 0
         }
       ],
-      "ndcg10": 0.929501860342222,
+      "ndcg10": 0.9561583899187895,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 484.01524988003075,
+      "latency_ms": 550.7155419327319,
       "missing": []
     },
     {
@@ -5585,7 +5578,22 @@
           "grade": 2
         },
         {
+          "ref": "decision/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "journal/2026-09-12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-30",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-05-10",
           "match": "related",
           "grade": 0
         },
@@ -5595,12 +5603,17 @@
           "grade": 0
         },
         {
-          "ref": "call/call-2026-06-20-0800-26",
+          "ref": "project/17",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-05-30-1800-25",
+          "ref": "capture/46",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/15",
           "match": "related",
           "grade": 0
         },
@@ -5615,12 +5628,7 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-07-22",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-07-09-1500-6",
+          "ref": "journal/2026-05-04",
           "match": "related",
           "grade": 0
         },
@@ -5630,47 +5638,32 @@
           "grade": 0
         },
         {
-          "ref": "research/15",
+          "ref": "journal/2026-05-01",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-08-29",
+          "ref": "claim/41",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-06-28",
+          "ref": "call/call-2026-07-15-1800-32",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-06-24",
+          "ref": "call/call-2026-06-20-0800-26",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/44",
+          "ref": "decision/63",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/47",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "person/28",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-05-03-1000-40",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-07-08-1000-38",
+          "ref": "call/call-2026-04-11-1800-29",
           "match": "related",
           "grade": 0
         }
@@ -5678,7 +5671,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 597.7349579334259,
+      "latency_ms": 540.2618749067187,
       "missing": []
     },
     {
@@ -5703,37 +5696,22 @@
           "grade": 2
         },
         {
-          "ref": "call/call-2026-03-25-1800-22",
+          "ref": "capture/34",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-04-17",
+          "ref": "call/call-2026-07-15-1000-23",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "claim/31",
+          "ref": "decision/54",
           "match": "related",
           "grade": 0
         },
         {
           "ref": "call/call-2026-07-09-1500-6",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-05-20",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-06-24",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-03-30",
           "match": "related",
           "grade": 0
         },
@@ -5748,37 +5726,32 @@
           "grade": 0
         },
         {
-          "ref": "call/call-2026-03-15-0900-36",
+          "ref": "project/16",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/67",
+          "ref": "person/15",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-07-15-1300-33",
+          "ref": "person/1",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/50",
+          "ref": "person/20",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "person/14",
+          "ref": "person/22",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-06-28",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-05-03-1000-40",
+          "ref": "journal/2026-08-03",
           "match": "related",
           "grade": 0
         },
@@ -5786,12 +5759,32 @@
           "ref": "decision/16",
           "match": "related",
           "grade": 0
+        },
+        {
+          "ref": "capture/17",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/36",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/24",
+          "match": "related",
+          "grade": 0
         }
       ],
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 486.8074171245098,
+      "latency_ms": 437.6130406744778,
       "missing": []
     },
     {
@@ -5826,17 +5819,7 @@
           "grade": 1
         },
         {
-          "ref": "decision/63",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "decision/19",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/6",
           "match": "related",
           "grade": 0
         },
@@ -5851,52 +5834,62 @@
           "grade": 0
         },
         {
-          "ref": "decision/33",
+          "ref": "decision/9",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/29",
+          "ref": "decision/13",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/64",
+          "ref": "decision/11",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/17",
+          "ref": "decision/4",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/15",
+          "ref": "decision/8",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/39",
+          "ref": "decision/3",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/41",
+          "ref": "decision/10",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/36",
+          "ref": "capture/2",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/14",
+          "ref": "decision/20",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/38",
+          "ref": "claim/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/24",
           "match": "related",
           "grade": 0
         }
@@ -5904,7 +5897,7 @@
       "ndcg10": 0.9614557747069621,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 684.7054169047624,
+      "latency_ms": 755.9512499719858,
       "missing": []
     },
     {
@@ -5929,7 +5922,7 @@
           "grade": 0
         },
         {
-          "ref": "decision/26",
+          "ref": "decision/34",
           "match": "related",
           "grade": 0
         },
@@ -5939,7 +5932,17 @@
           "grade": 0
         },
         {
+          "ref": "decision/33",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "decision/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/3",
           "match": "related",
           "grade": 0
         },
@@ -5954,17 +5957,17 @@
           "grade": 0
         },
         {
-          "ref": "decision/39",
+          "ref": "decision/19",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/6",
+          "ref": "decision/2",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/51",
+          "ref": "decision/22",
           "match": "related",
           "grade": 0
         },
@@ -5974,42 +5977,32 @@
           "grade": 0
         },
         {
-          "ref": "decision/41",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "decision/42",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/70",
+          "ref": "decision/24",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/21",
+          "ref": "decision/75",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-09-18",
+          "ref": "decision/73",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-09-01",
+          "ref": "call/call-2026-09-17-harbor-demo-prep",
           "match": "related",
-          "grade": 0
+          "grade": 1
         },
         {
-          "ref": "claim/20",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/65",
+          "ref": "call/call-2026-09-09-churn-tessa",
           "match": "related",
           "grade": 0
         }
@@ -6017,7 +6010,7 @@
       "ndcg10": 0.7895959410076381,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 720.8193750120699,
+      "latency_ms": 663.9669579453766,
       "missing": []
     },
     {
@@ -6062,7 +6055,17 @@
           "grade": 0
         },
         {
+          "ref": "decision/25",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "decision/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/10",
           "match": "related",
           "grade": 0
         },
@@ -6072,22 +6075,27 @@
           "grade": 0
         },
         {
+          "ref": "decision/22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "call/call-2026-08-10-pricing-robin",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/29",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/2",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/34",
+          "ref": "decision/2",
           "match": "related",
           "grade": 0
         },
@@ -6097,32 +6105,17 @@
           "grade": 0
         },
         {
-          "ref": "decision/33",
+          "ref": "decision/15",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/56",
+          "ref": "research/5",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/57",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "company/6",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/51",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/4",
+          "ref": "call/call-2026-09-09-churn-tessa",
           "match": "related",
           "grade": 0
         }
@@ -6130,7 +6123,7 @@
       "ndcg10": 0.8421381633238171,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 735.3048329241574,
+      "latency_ms": 650.4757921211421,
       "missing": []
     },
     {
@@ -6165,22 +6158,22 @@
           "grade": 0
         },
         {
+          "ref": "decision/19",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "project/3",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/41",
+          "ref": "decision/14",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/21",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/22",
+          "ref": "decision/68",
           "match": "related",
           "grade": 0
         },
@@ -6210,17 +6203,7 @@
           "grade": 0
         },
         {
-          "ref": "decision/74",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/49",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/46",
+          "ref": "decision/20",
           "match": "related",
           "grade": 0
         },
@@ -6230,7 +6213,12 @@
           "grade": 0
         },
         {
-          "ref": "decision/70",
+          "ref": "decision/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/44",
           "match": "related",
           "grade": 0
         },
@@ -6238,12 +6226,17 @@
           "ref": "decision/7",
           "match": "related",
           "grade": 0
+        },
+        {
+          "ref": "journal/2026-05-26",
+          "match": "related",
+          "grade": 0
         }
       ],
       "ndcg10": 0.9740576809694537,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 761.6928340867162,
+      "latency_ms": 595.0922081246972,
       "missing": []
     },
     {
@@ -6298,14 +6291,19 @@
           "grade": 0
         },
         {
-          "ref": "claim/4",
+          "ref": "decision/21",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "project/4",
+          "ref": "decision/2",
           "match": "related",
-          "grade": 1
+          "grade": 0
+        },
+        {
+          "ref": "claim/4",
+          "match": "related",
+          "grade": 0
         },
         {
           "ref": "call/call-2026-07-20-sso-oren",
@@ -6313,7 +6311,7 @@
           "grade": 0
         },
         {
-          "ref": "decision/8",
+          "ref": "decision/18",
           "match": "related",
           "grade": 0
         },
@@ -6328,27 +6326,22 @@
           "grade": 0
         },
         {
+          "ref": "decision/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "decision/24",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/27",
+          "ref": "project/4",
           "match": "related",
-          "grade": 0
+          "grade": 1
         },
         {
-          "ref": "capture/2",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "research/5",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-08-10-pricing-robin",
+          "ref": "decision/7",
           "match": "related",
           "grade": 0
         }
@@ -6356,7 +6349,7 @@
       "ndcg10": 0.9173194127129571,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 701.0913749691099,
+      "latency_ms": 608.3582499995828,
       "missing": []
     },
     {
@@ -6381,6 +6374,16 @@
           "grade": 1
         },
         {
+          "ref": "decision/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "call/call-2026-08-15-outage-review",
           "match": "related",
           "grade": 1
@@ -6391,7 +6394,12 @@
           "grade": 0
         },
         {
-          "ref": "decision/24",
+          "ref": "project/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/13",
           "match": "related",
           "grade": 0
         },
@@ -6411,17 +6419,7 @@
           "grade": 0
         },
         {
-          "ref": "decision/51",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-07-10",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/16",
+          "ref": "decision/19",
           "match": "related",
           "grade": 0
         },
@@ -6436,27 +6434,17 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-08-21",
+          "ref": "decision/50",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/74",
+          "ref": "claim/1",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/5",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-09-17-harbor-demo-prep",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-07-20-sso-oren",
+          "ref": "project/1",
           "match": "related",
           "grade": 0
         },
@@ -6464,12 +6452,17 @@
           "ref": "call/call-2026-04-28-1500-20",
           "match": "related",
           "grade": 0
+        },
+        {
+          "ref": "capture/30",
+          "match": "related",
+          "grade": 0
         }
       ],
-      "ndcg10": 1.0,
+      "ndcg10": 0.9913019393493857,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 650.1490408554673,
+      "latency_ms": 560.994541272521,
       "missing": []
     },
     {
@@ -6494,6 +6487,11 @@
           "grade": 1
         },
         {
+          "ref": "claim/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "decision/1",
           "match": "related",
           "grade": 0
@@ -6509,42 +6507,12 @@
           "grade": 0
         },
         {
-          "ref": "call/call-2026-06-16-0900-7",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/20",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/57",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-09-01",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "decision/41",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/42",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "decision/11",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/51",
           "match": "related",
           "grade": 0
         },
@@ -6559,12 +6527,22 @@
           "grade": 0
         },
         {
-          "ref": "decision/70",
+          "ref": "call/call-2026-03-10-1500-13",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "claim/17",
+          "ref": "decision/44",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/68",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/35",
           "match": "related",
           "grade": 0
         },
@@ -6574,7 +6552,22 @@
           "grade": 0
         },
         {
+          "ref": "decision/31",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "capture/17",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/73",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/24",
           "match": "related",
           "grade": 0
         }
@@ -6582,7 +6575,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 712.3796669766307,
+      "latency_ms": 560.0871248170733,
       "missing": []
     },
     {
@@ -6612,6 +6605,11 @@
           "grade": 0
         },
         {
+          "ref": "decision/13",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "decision/24",
           "match": "related",
           "grade": 0
@@ -6627,7 +6625,7 @@
           "grade": 0
         },
         {
-          "ref": "decision/51",
+          "ref": "decision/7",
           "match": "related",
           "grade": 0
         },
@@ -6637,17 +6635,12 @@
           "grade": 3
         },
         {
-          "ref": "decision/52",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/55",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "decision/72",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/14",
           "match": "related",
           "grade": 0
         },
@@ -6657,17 +6650,22 @@
           "grade": 0
         },
         {
+          "ref": "decision/34",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "decision/75",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/68",
+          "ref": "decision/33",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/41",
+          "ref": "decision/20",
           "match": "related",
           "grade": 0
         },
@@ -6677,7 +6675,7 @@
           "grade": 0
         },
         {
-          "ref": "decision/70",
+          "ref": "call/call-2026-08-15-outage-review",
           "match": "related",
           "grade": 0
         },
@@ -6685,17 +6683,12 @@
           "ref": "decision/16",
           "match": "related",
           "grade": 3
-        },
-        {
-          "ref": "decision/29",
-          "match": "related",
-          "grade": 0
         }
       ],
-      "ndcg10": 0.17683115901229318,
+      "ndcg10": 0.16980257450668204,
       "recall20": 1.0,
-      "mrr": 0.1111111111111111,
-      "latency_ms": 809.1141248587519,
+      "mrr": 0.1,
+      "latency_ms": 607.1823327802122,
       "missing": []
     },
     {
@@ -6735,32 +6728,27 @@
           "grade": 0
         },
         {
-          "ref": "decision/45",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "journal/2026-06-28",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/42",
+          "ref": "person/12",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-06-20-1300-34",
+          "ref": "call/call-2026-09-17-harbor-demo-prep",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/48",
+          "ref": "decision/27",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/52",
+          "ref": "capture/24",
           "match": "related",
           "grade": 0
         },
@@ -6770,27 +6758,12 @@
           "grade": 0
         },
         {
-          "ref": "company/7",
+          "ref": "call/call-2026-03-15-0900-36",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-08-13",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/26",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/66",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-07-06",
+          "ref": "decision/67",
           "match": "related",
           "grade": 0
         },
@@ -6800,7 +6773,27 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-08-03",
+          "ref": "person/8",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/29",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/43",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/23",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/18",
           "match": "related",
           "grade": 0
         }
@@ -6808,7 +6801,7 @@
       "ndcg10": 0.5552545703067577,
       "recall20": 1.0,
       "mrr": 0.25,
-      "latency_ms": 482.0597080979496,
+      "latency_ms": 407.8746670857072,
       "missing": []
     },
     {
@@ -6853,7 +6846,17 @@
           "grade": 0
         },
         {
+          "ref": "decision/18",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "decision/26",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/27",
           "match": "related",
           "grade": 0
         },
@@ -6864,11 +6867,6 @@
         },
         {
           "ref": "call/call-2026-07-20-sso-oren",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/39",
           "match": "related",
           "grade": 0
         },
@@ -6888,32 +6886,27 @@
           "grade": 0
         },
         {
-          "ref": "decision/37",
+          "ref": "decision/36",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/21",
+          "ref": "decision/3",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/29",
+          "ref": "decision/20",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/38",
+          "ref": "decision/24",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/51",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "project/4",
+          "ref": "decision/75",
           "match": "related",
           "grade": 0
         }
@@ -6921,7 +6914,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 702.412375016138,
+      "latency_ms": 653.2969158142805,
       "missing": []
     },
     {
@@ -6966,17 +6959,17 @@
           "grade": 0
         },
         {
-          "ref": "claim/7",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "journal/2026-06-20",
           "match": "related",
           "grade": 0
         },
         {
           "ref": "capture/30",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/28",
           "match": "related",
           "grade": 0
         },
@@ -6991,12 +6984,17 @@
           "grade": 0
         },
         {
-          "ref": "call/call-2026-09-17-harbor-demo-prep",
+          "ref": "claim/31",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "research/1",
+          "ref": "decision/23",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-17-harbor-demo-prep",
           "match": "related",
           "grade": 0
         },
@@ -7011,16 +7009,6 @@
           "grade": 0
         },
         {
-          "ref": "decision/47",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-05-12-0900-18",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "project/10",
           "match": "related",
           "grade": 0
@@ -7029,12 +7017,17 @@
           "ref": "project/3",
           "match": "related",
           "grade": 0
+        },
+        {
+          "ref": "call/call-2026-06-11-harbor-kickoff",
+          "match": "related",
+          "grade": 0
         }
       ],
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 725.8999580517411,
+      "latency_ms": 633.3223329856992,
       "missing": []
     },
     {
@@ -7064,12 +7057,12 @@
           "grade": 3
         },
         {
-          "ref": "decision/1",
+          "ref": "decision/3",
           "match": "related",
           "grade": 3
         },
         {
-          "ref": "decision/3",
+          "ref": "decision/1",
           "match": "related",
           "grade": 3
         },
@@ -7114,7 +7107,17 @@
           "grade": 0
         },
         {
+          "ref": "journal/2026-09-18",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "capture/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/9",
           "match": "related",
           "grade": 0
         },
@@ -7124,22 +7127,12 @@
           "grade": 0
         },
         {
-          "ref": "decision/70",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "decision/24",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/68",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/28",
+          "ref": "person/8",
           "match": "related",
           "grade": 0
         }
@@ -7147,7 +7140,7 @@
       "ndcg10": 0.7332931257906778,
       "recall20": 1.0,
       "mrr": 0.5,
-      "latency_ms": 729.6997918747365,
+      "latency_ms": 618.974625132978,
       "missing": []
     },
     {
@@ -7177,16 +7170,6 @@
           "grade": 0
         },
         {
-          "ref": "claim/13",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-06-20",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "call/call-2026-08-27-ledger-tax-ivo",
           "match": "related",
           "grade": 0
@@ -7197,7 +7180,17 @@
           "grade": 1
         },
         {
-          "ref": "claim/14",
+          "ref": "claim/28",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/27",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/30",
           "match": "related",
           "grade": 0
         },
@@ -7207,27 +7200,17 @@
           "grade": 0
         },
         {
-          "ref": "claim/50",
+          "ref": "claim/47",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "claim/48",
+          "ref": "claim/49",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "claim/38",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/17",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/37",
+          "ref": "claim/26",
           "match": "related",
           "grade": 0
         },
@@ -7237,30 +7220,40 @@
           "grade": 0
         },
         {
-          "ref": "project/7",
+          "ref": "claim/12",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "company/7",
+          "ref": "claim/21",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "project/10",
+          "ref": "claim/36",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-09-17-harbor-demo-prep",
+          "ref": "claim/37",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/38",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/6",
           "match": "related",
           "grade": 0
         }
       ],
-      "ndcg10": 0.9773045483349287,
+      "ndcg10": 0.9823153295809968,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 608.1085419282317,
+      "latency_ms": 585.9201247803867,
       "missing": []
     },
     {
@@ -7373,7 +7366,7 @@
       "ndcg10": 0.3922041770627595,
       "recall20": 1.0,
       "mrr": 0.14285714285714285,
-      "latency_ms": 795.1574579346925,
+      "latency_ms": 573.1185409240425,
       "missing": []
     },
     {
@@ -7393,17 +7386,17 @@
           "grade": 3
         },
         {
+          "ref": "decision/21",
+          "match": "related",
+          "grade": 3
+        },
+        {
           "ref": "decision/15",
           "match": "related",
           "grade": 3
         },
         {
           "ref": "decision/1",
-          "match": "related",
-          "grade": 3
-        },
-        {
-          "ref": "decision/21",
           "match": "related",
           "grade": 3
         },
@@ -7418,14 +7411,14 @@
           "grade": 3
         },
         {
-          "ref": "research/3",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "company/4",
           "match": "related",
           "grade": 1
+        },
+        {
+          "ref": "research/3",
+          "match": "related",
+          "grade": 0
         },
         {
           "ref": "claim/9",
@@ -7458,7 +7451,17 @@
           "grade": 1
         },
         {
+          "ref": "decision/22",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "claim/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/13",
           "match": "related",
           "grade": 0
         },
@@ -7471,22 +7474,12 @@
           "ref": "decision/11",
           "match": "related",
           "grade": 0
-        },
-        {
-          "ref": "decision/41",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/29",
-          "match": "related",
-          "grade": 0
         }
       ],
-      "ndcg10": 0.9770764502408931,
+      "ndcg10": 0.9776238157614993,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 728.7853329908103,
+      "latency_ms": 551.981583237648,
       "missing": []
     },
     {
@@ -7516,12 +7509,12 @@
           "grade": 0
         },
         {
-          "ref": "project/7",
+          "ref": "project/4",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "project/4",
+          "ref": "project/9",
           "match": "related",
           "grade": 0
         },
@@ -7551,7 +7544,12 @@
           "grade": 0
         },
         {
-          "ref": "person/6",
+          "ref": "person/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/2",
           "match": "related",
           "grade": 0
         },
@@ -7566,7 +7564,7 @@
           "grade": 0
         },
         {
-          "ref": "capture/5",
+          "ref": "decision/24",
           "match": "related",
           "grade": 0
         },
@@ -7589,17 +7587,12 @@
           "ref": "call/call-2026-09-17-harbor-demo-prep",
           "match": "related",
           "grade": 0
-        },
-        {
-          "ref": "call/call-2026-07-20-sso-oren",
-          "match": "related",
-          "grade": 0
         }
       ],
       "ndcg10": 0.6349831686153656,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 727.6597921736538,
+      "latency_ms": 616.0389580763876,
       "missing": []
     },
     {
@@ -7644,7 +7637,7 @@
           "grade": 0
         },
         {
-          "ref": "decision/28",
+          "ref": "decision/24",
           "match": "related",
           "grade": 0
         },
@@ -7655,6 +7648,21 @@
         },
         {
           "ref": "decision/34",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/75",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/31",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/35",
           "match": "related",
           "grade": 0
         },
@@ -7679,11 +7687,6 @@
           "grade": 0
         },
         {
-          "ref": "decision/44",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "decision/33",
           "match": "related",
           "grade": 0
@@ -7694,17 +7697,7 @@
           "grade": 0
         },
         {
-          "ref": "decision/51",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/60",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/70",
+          "ref": "decision/14",
           "match": "related",
           "grade": 0
         }
@@ -7712,7 +7705,7 @@
       "ndcg10": 0.9908361951088334,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 682.9019170254469,
+      "latency_ms": 537.3523752205074,
       "missing": []
     },
     {
@@ -7762,17 +7755,17 @@
           "grade": 0
         },
         {
-          "ref": "decision/73",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/46",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "decision/49",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/31",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/35",
           "match": "related",
           "grade": 0
         },
@@ -7782,12 +7775,7 @@
           "grade": 0
         },
         {
-          "ref": "decision/67",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/28",
+          "ref": "project/1",
           "match": "related",
           "grade": 0
         },
@@ -7797,17 +7785,12 @@
           "grade": 0
         },
         {
-          "ref": "decision/68",
+          "ref": "decision/32",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "project/14",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/70",
+          "ref": "decision/44",
           "match": "related",
           "grade": 0
         },
@@ -7817,7 +7800,17 @@
           "grade": 0
         },
         {
-          "ref": "decision/41",
+          "ref": "decision/24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/33",
           "match": "related",
           "grade": 0
         }
@@ -7825,7 +7818,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 695.0572079513222,
+      "latency_ms": 505.68112498149276,
       "missing": []
     },
     {
@@ -7880,22 +7873,12 @@
           "grade": 0
         },
         {
+          "ref": "claim/19",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "claim/17",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/30",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/39",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/36",
           "match": "related",
           "grade": 0
         },
@@ -7905,32 +7888,42 @@
           "grade": 0
         },
         {
-          "ref": "claim/38",
+          "ref": "claim/30",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "claim/37",
+          "ref": "claim/6",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "claim/40",
+          "ref": "claim/18",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "claim/48",
+          "ref": "claim/12",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "project/19",
+          "ref": "claim/49",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-07-20-sso-oren",
+          "ref": "claim/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/28",
           "match": "related",
           "grade": 0
         }
@@ -7938,7 +7931,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 629.4555419590324,
+      "latency_ms": 615.3145828284323,
       "missing": []
     },
     {
@@ -7983,17 +7976,7 @@
           "grade": 0
         },
         {
-          "ref": "call/call-2026-07-09-1500-6",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "journal/2026-07-10",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-05-30-1800-25",
           "match": "related",
           "grade": 0
         },
@@ -8003,7 +7986,27 @@
           "grade": 1
         },
         {
+          "ref": "call/call-2026-08-15-outage-review",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "call/call-2026-08-27-ledger-tax-ivo",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-20-sso-oren",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-04-25-1800-24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-15-1000-23",
           "match": "related",
           "grade": 0
         },
@@ -8033,25 +8036,15 @@
           "grade": 0
         },
         {
-          "ref": "capture/17",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "person/1",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/6",
           "match": "related",
           "grade": 0
         }
       ],
-      "ndcg10": 0.6910511952591204,
+      "ndcg10": 0.7262116528539228,
       "recall20": 1.0,
       "mrr": 0.5,
-      "latency_ms": 603.1048749573529,
+      "latency_ms": 444.6565001271665,
       "missing": []
     },
     {
@@ -8076,11 +8069,6 @@
           "grade": 1
         },
         {
-          "ref": "journal/2026-08-07",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "project/5",
           "match": "related",
           "grade": 1
@@ -8091,27 +8079,37 @@
           "grade": 0
         },
         {
+          "ref": "journal/2026-05-27",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-06-10",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "capture/55",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-06-01",
+          "ref": "capture/38",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/17",
+          "ref": "decision/36",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/12",
           "match": "related",
           "grade": 0
         },
         {
           "ref": "capture/5",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-08-01",
           "match": "related",
           "grade": 0
         },
@@ -8122,6 +8120,11 @@
         },
         {
           "ref": "project/17",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-05-01",
           "match": "related",
           "grade": 0
         },
@@ -8141,30 +8144,20 @@
           "grade": 0
         },
         {
-          "ref": "claim/51",
+          "ref": "capture/1",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "claim/49",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/74",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-08-27-ledger-tax-ivo",
+          "ref": "journal/2026-06-08",
           "match": "related",
           "grade": 0
         }
       ],
-      "ndcg10": 0.9948813634680627,
+      "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 477.0157500170171,
+      "latency_ms": 532.7201667241752,
       "missing": []
     },
     {
@@ -8214,12 +8207,12 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-09-22",
+          "ref": "journal/2026-08-07",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-08-07",
+          "ref": "decision/11",
           "match": "related",
           "grade": 0
         },
@@ -8244,17 +8237,22 @@
           "grade": 0
         },
         {
-          "ref": "project/20",
+          "ref": "decision/15",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/46",
+          "ref": "decision/13",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/29",
+          "ref": "decision/22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/1",
           "match": "related",
           "grade": 0
         },
@@ -8264,12 +8262,7 @@
           "grade": 0
         },
         {
-          "ref": "decision/74",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/73",
+          "ref": "decision/3",
           "match": "related",
           "grade": 0
         }
@@ -8277,7 +8270,7 @@
       "ndcg10": 0.7491113197398256,
       "recall20": 1.0,
       "mrr": 0.5,
-      "latency_ms": 729.3943341355771,
+      "latency_ms": 667.984124738723,
       "missing": []
     },
     {
@@ -8297,9 +8290,9 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-09-27",
+          "ref": "call/call-2026-08-15-outage-review",
           "match": "related",
-          "grade": 3
+          "grade": 0
         },
         {
           "ref": "journal/2026-08-21",
@@ -8308,11 +8301,6 @@
         },
         {
           "ref": "decision/25",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-06-11-harbor-kickoff",
           "match": "related",
           "grade": 0
         },
@@ -8332,22 +8320,17 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-07-13",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "claim/1",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "project/1",
+          "ref": "capture/55",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/25",
+          "ref": "decision/72",
           "match": "related",
           "grade": 0
         },
@@ -8357,24 +8340,34 @@
           "grade": 0
         },
         {
-          "ref": "call/call-2026-06-20-1300-34",
+          "ref": "call/call-2026-08-14-0800-15",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "claim/12",
+          "ref": "claim/4",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-09-13",
+          "ref": "call/call-2026-08-02-1200-37",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/5",
+          "ref": "journal/2026-08-07",
           "match": "related",
-          "grade": 2
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-08-01",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/2",
+          "match": "related",
+          "grade": 0
         },
         {
           "ref": "claim/23",
@@ -8382,17 +8375,19 @@
           "grade": 0
         },
         {
-          "ref": "project/20",
+          "ref": "decision/38",
           "match": "related",
           "grade": 0
         }
       ],
-      "ndcg10": 0.246330763412012,
-      "recall20": 0.5,
-      "mrr": 0.3333333333333333,
-      "latency_ms": 558.1378329079598,
+      "ndcg10": 0.0,
+      "recall20": 0.0,
+      "mrr": 0.0,
+      "latency_ms": 463.4485421702266,
       "missing": [
         "journal/2026-09-29",
+        "journal/2026-09-27",
+        "capture/5",
         "decision/24"
       ]
     },
@@ -8428,27 +8423,7 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-09-18",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "project/6",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/5",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/18",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "person/1",
           "match": "related",
           "grade": 0
         },
@@ -8458,17 +8433,17 @@
           "grade": 0
         },
         {
-          "ref": "person/5",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "person/2",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "journal/2026-05-20",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/8",
           "match": "related",
           "grade": 0
         },
@@ -8493,7 +8468,17 @@
           "grade": 0
         },
         {
-          "ref": "call/call-2026-07-09-1500-6",
+          "ref": "call/call-2026-09-17-harbor-demo-prep",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-20-sso-oren",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/13",
           "match": "related",
           "grade": 0
         },
@@ -8501,12 +8486,22 @@
           "ref": "journal/2026-07-06",
           "match": "related",
           "grade": 0
+        },
+        {
+          "ref": "capture/12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-03-30-0800-2",
+          "match": "related",
+          "grade": 0
         }
       ],
       "ndcg10": 0.5413402936435214,
       "recall20": 1.0,
       "mrr": 0.3333333333333333,
-      "latency_ms": 543.0879159830511,
+      "latency_ms": 496.44620809704065,
       "missing": []
     },
     {
@@ -8571,11 +8566,6 @@
           "grade": 0
         },
         {
-          "ref": "decision/16",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "call/call-2026-08-15-outage-review",
           "match": "related",
           "grade": 0
@@ -8586,17 +8576,22 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-09-18",
-          "match": "related",
-          "grade": 3
-        },
-        {
           "ref": "call/call-2026-08-10-pricing-robin",
           "match": "related",
           "grade": 0
         },
         {
+          "ref": "journal/2026-08-05",
+          "match": "related",
+          "grade": 1
+        },
+        {
           "ref": "decision/17",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/72",
           "match": "related",
           "grade": 0
         },
@@ -8606,21 +8601,23 @@
           "grade": 0
         },
         {
+          "ref": "journal/2026-06-20",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "capture/5",
           "match": "related",
           "grade": 2
-        },
-        {
-          "ref": "research/1",
-          "match": "related",
-          "grade": 0
         }
       ],
       "ndcg10": 0.3216016273505704,
-      "recall20": 1.0,
+      "recall20": 0.6666666666666666,
       "mrr": 0.2,
-      "latency_ms": 564.9286250118166,
-      "missing": []
+      "latency_ms": 472.4342911504209,
+      "missing": [
+        "journal/2026-09-18"
+      ]
     },
     {
       "id": "r07",
@@ -8640,6 +8637,11 @@
         },
         {
           "ref": "journal/2026-06-29",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-06-22",
           "match": "related",
           "grade": 0
         },
@@ -8694,11 +8696,6 @@
           "grade": 0
         },
         {
-          "ref": "project/4",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "call/call-2026-09-04-1300-17",
           "match": "related",
           "grade": 0
@@ -8714,11 +8711,6 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-06-22",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "research/10",
           "match": "related",
           "grade": 0
@@ -8727,12 +8719,17 @@
           "ref": "decision/49",
           "match": "related",
           "grade": 0
+        },
+        {
+          "ref": "decision/50",
+          "match": "related",
+          "grade": 0
         }
       ],
-      "ndcg10": 0.9822558920422333,
+      "ndcg10": 0.9803535331101171,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 542.8139159921557,
+      "latency_ms": 400.88245877996087,
       "missing": []
     },
     {
@@ -8752,11 +8749,6 @@
           "grade": 0
         },
         {
-          "ref": "decision/53",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "decision/54",
           "match": "related",
           "grade": 0
@@ -8772,22 +8764,47 @@
           "grade": 1
         },
         {
-          "ref": "decision/24",
+          "ref": "decision/3",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/28",
+          "ref": "decision/13",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/26",
+          "ref": "call/call-2026-08-15-outage-review",
           "match": "related",
-          "grade": 0
+          "grade": 1
         },
         {
           "ref": "decision/29",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/72",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/10",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/20",
           "match": "related",
           "grade": 0
         },
@@ -8797,7 +8814,17 @@
           "grade": 0
         },
         {
-          "ref": "decision/39",
+          "ref": "decision/38",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/2",
           "match": "related",
           "grade": 0
         },
@@ -8807,45 +8834,15 @@
           "grade": 0
         },
         {
-          "ref": "decision/41",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/52",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/73",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-09-17-harbor-demo-prep",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/33",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/34",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/74",
+          "ref": "decision/7",
           "match": "related",
           "grade": 0
         }
       ],
-      "ndcg10": 0.9047190678134756,
+      "ndcg10": 0.9472862166392567,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 645.5337919760495,
+      "latency_ms": 626.9262908026576,
       "missing": []
     },
     {
@@ -8885,6 +8882,11 @@
           "grade": 0
         },
         {
+          "ref": "capture/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "decision/2",
           "match": "related",
           "grade": 0
@@ -8895,22 +8897,7 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-06-20",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/2",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "claim/3",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-08-15-outage-review",
           "match": "related",
           "grade": 0
         },
@@ -8925,22 +8912,32 @@
           "grade": 0
         },
         {
-          "ref": "decision/8",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "claim/11",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "project/3",
+          "ref": "call/call-2026-07-20-sso-oren",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "project/1",
+          "ref": "research/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-06-20",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/3",
           "match": "related",
           "grade": 0
         },
@@ -8958,7 +8955,7 @@
       "ndcg10": 0.9721212198129313,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 626.520374789834,
+      "latency_ms": 668.8219998031855,
       "missing": []
     },
     {
@@ -9003,6 +9000,26 @@
           "grade": 0
         },
         {
+          "ref": "journal/2026-03-03",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-20-sso-oren",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "project/6",
           "match": "related",
           "grade": 1
@@ -9013,65 +9030,45 @@
           "grade": 0
         },
         {
-          "ref": "project/10",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "capture/2",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-07-10",
+          "ref": "project/1",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "claim/5",
+          "ref": "call/call-2026-04-28-1500-20",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "claim/2",
+          "ref": "call/call-2026-09-17-harbor-demo-prep",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-07-20-sso-oren",
+          "ref": "call/call-2026-08-15-outage-review",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-08-05",
+          "ref": "call/call-2026-08-27-ledger-tax-ivo",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/19",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-04-23-0900-9",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/28",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/12",
+          "ref": "journal/2026-05-20",
           "match": "related",
           "grade": 0
         }
       ],
-      "ndcg10": 0.9586597063564786,
+      "ndcg10": 0.9173194127129571,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 574.5125829707831,
+      "latency_ms": 594.9358339421451,
       "missing": []
     },
     {
@@ -9101,17 +9098,17 @@
           "grade": 0
         },
         {
-          "ref": "capture/1",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "claim/4",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "research/1",
+          "ref": "project/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/4",
           "match": "related",
           "grade": 0
         },
@@ -9131,17 +9128,12 @@
           "grade": 0
         },
         {
+          "ref": "journal/2026-08-21",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "claim/48",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-06-28",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-04-25-1800-24",
           "match": "related",
           "grade": 0
         },
@@ -9151,12 +9143,22 @@
           "grade": 0
         },
         {
-          "ref": "research/7",
+          "ref": "project/10",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-03-06-1800-3",
+          "ref": "decision/20",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-04-25-1800-24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/21",
           "match": "related",
           "grade": 0
         },
@@ -9166,17 +9168,12 @@
           "grade": 0
         },
         {
-          "ref": "capture/18",
+          "ref": "call/call-2026-03-06-1800-3",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/20",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-04-22-1500-11",
+          "ref": "project/20",
           "match": "related",
           "grade": 0
         }
@@ -9184,7 +9181,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 479.38087512739,
+      "latency_ms": 403.52345863357186,
       "missing": []
     },
     {
@@ -9249,12 +9246,12 @@
           "grade": 0
         },
         {
-          "ref": "decision/25",
+          "ref": "claim/11",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/9",
+          "ref": "decision/25",
           "match": "related",
           "grade": 0
         },
@@ -9264,12 +9261,7 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-07-22",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "research/5",
+          "ref": "decision/13",
           "match": "related",
           "grade": 0
         },
@@ -9284,7 +9276,7 @@
           "grade": 0
         },
         {
-          "ref": "claim/52",
+          "ref": "journal/2026-08-05",
           "match": "related",
           "grade": 0
         },
@@ -9292,12 +9284,17 @@
           "ref": "call/call-2026-09-11-interview-petr",
           "match": "related",
           "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-14",
+          "match": "related",
+          "grade": 0
         }
       ],
       "ndcg10": 0.9652405857726306,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 684.38412505202,
+      "latency_ms": 556.6827091388404,
       "missing": []
     },
     {
@@ -9332,17 +9329,32 @@
           "grade": 0
         },
         {
-          "ref": "claim/2",
+          "ref": "call/call-2026-03-06-1100-21",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/16",
+          "ref": "capture/37",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "claim/1",
+          "ref": "decision/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/34",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/54",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-05-16",
           "match": "related",
           "grade": 0
         },
@@ -9357,16 +9369,6 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-07-22",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/9",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "journal/2026-05-15",
           "match": "related",
           "grade": 0
@@ -9377,17 +9379,7 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-08-01",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "call/call-2026-08-26-1700-39",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "call/call-2026-04-22-1500-11",
           "match": "related",
           "grade": 0
         },
@@ -9397,12 +9389,17 @@
           "grade": 0
         },
         {
-          "ref": "decision/3",
+          "ref": "capture/5",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/75",
+          "ref": "call/call-2026-08-14-0800-15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-03-25-1800-22",
           "match": "related",
           "grade": 0
         }
@@ -9410,7 +9407,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 633.1034579779953,
+      "latency_ms": 477.58366679772735,
       "missing": []
     },
     {
@@ -9445,6 +9442,11 @@
           "grade": 0
         },
         {
+          "ref": "claim/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "claim/36",
           "match": "related",
           "grade": 0
@@ -9470,7 +9472,17 @@
           "grade": 0
         },
         {
-          "ref": "call/call-2026-03-06-1100-21",
+          "ref": "decision/5",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "claim/49",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/37",
           "match": "related",
           "grade": 0
         },
@@ -9480,27 +9492,7 @@
           "grade": 0
         },
         {
-          "ref": "decision/1",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-08-07",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/3",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "claim/35",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/33",
           "match": "related",
           "grade": 0
         },
@@ -9510,12 +9502,17 @@
           "grade": 0
         },
         {
-          "ref": "research/1",
+          "ref": "decision/13",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-07-15-1000-23",
+          "ref": "call/call-2026-04-25-1800-24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/22",
           "match": "related",
           "grade": 0
         }
@@ -9523,7 +9520,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 751.2253329623491,
+      "latency_ms": 463.553249835968,
       "missing": []
     },
     {
@@ -9578,17 +9575,17 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-08-09",
+          "ref": "call/call-2026-08-15-outage-review",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-06-29",
+          "ref": "research/5",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/47",
+          "ref": "decision/5",
           "match": "related",
           "grade": 0
         },
@@ -9603,12 +9600,17 @@
           "grade": 0
         },
         {
-          "ref": "decision/42",
+          "ref": "decision/25",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/7",
+          "ref": "call/call-2026-04-25-1800-24",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-07-15-1000-23",
           "match": "related",
           "grade": 0
         },
@@ -9618,17 +9620,12 @@
           "grade": 0
         },
         {
-          "ref": "capture/30",
+          "ref": "claim/3",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-05-20-1800-28",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "project/10",
+          "ref": "project/2",
           "match": "related",
           "grade": 0
         }
@@ -9636,7 +9633,7 @@
       "ndcg10": 0.9592555465710427,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 599.1112918127328,
+      "latency_ms": 593.0829588323832,
       "missing": []
     },
     {
@@ -9661,7 +9658,17 @@
           "grade": 0
         },
         {
+          "ref": "decision/17",
+          "match": "related",
+          "grade": 0
+        },
+        {
           "ref": "person/7",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/29",
           "match": "related",
           "grade": 0
         },
@@ -9672,6 +9679,11 @@
         },
         {
           "ref": "project/11",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-17-harbor-demo-prep",
           "match": "related",
           "grade": 0
         },
@@ -9696,7 +9708,7 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-05-26",
+          "ref": "call/call-2026-06-11-harbor-kickoff",
           "match": "related",
           "grade": 0
         },
@@ -9706,12 +9718,12 @@
           "grade": 0
         },
         {
-          "ref": "decision/45",
+          "ref": "company/3",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "call/call-2026-03-10-1500-13",
+          "ref": "decision/24",
           "match": "related",
           "grade": 0
         },
@@ -9721,27 +9733,12 @@
           "grade": 0
         },
         {
-          "ref": "company/7",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "person/8",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/26",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "capture/27",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-06-28",
+          "ref": "decision/18",
           "match": "related",
           "grade": 0
         }
@@ -9749,7 +9746,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 455.7405421510339,
+      "latency_ms": 560.4092497378588,
       "missing": []
     },
     {
@@ -9774,37 +9771,12 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-09-27",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "capture/53",
           "match": "related",
           "grade": 0
         },
         {
           "ref": "capture/56",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-08-07",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-08-01",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "project/20",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/49",
           "match": "related",
           "grade": 0
         },
@@ -9819,42 +9791,67 @@
           "grade": 0
         },
         {
-          "ref": "journal/2026-05-10",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/51",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "journal/2026-07-22",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/74",
+          "ref": "project/4",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "capture/55",
+          "ref": "decision/32",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "project/10",
+          "ref": "claim/4",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "research/15",
+          "ref": "call/call-2026-06-11-harbor-kickoff",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "journal/2026-07-18",
+          "ref": "decision/18",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "company/3",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/1",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/13",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-09-14-1700-8",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/15",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "project/9",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-05-06",
           "match": "related",
           "grade": 0
         }
@@ -9862,7 +9859,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 493.6282909475267,
+      "latency_ms": 440.30404184013605,
       "missing": []
     },
     {
@@ -9902,37 +9899,32 @@
           "grade": 0
         },
         {
-          "ref": "capture/9",
+          "ref": "call/call-2026-09-11-interview-petr",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "project/11",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-05-19",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/29",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "journal/2026-05-20",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "claim/13",
+          "ref": "call/call-2026-03-06-1800-3",
           "match": "related",
           "grade": 0
         },
         {
           "ref": "claim/14",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "research/6",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/12",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-07-06",
           "match": "related",
           "grade": 0
         },
@@ -9947,17 +9939,17 @@
           "grade": 0
         },
         {
-          "ref": "call/call-2026-07-09-1500-6",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "claim/10",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "person/9",
+          "ref": "call/call-2026-06-11-harbor-kickoff",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/11",
           "match": "related",
           "grade": 0
         },
@@ -9967,7 +9959,12 @@
           "grade": 0
         },
         {
-          "ref": "decision/18",
+          "ref": "person/2",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "person/1",
           "match": "related",
           "grade": 0
         }
@@ -9975,7 +9972,7 @@
       "ndcg10": 1.0,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 512.0488340035081,
+      "latency_ms": 470.6883328035474,
       "missing": []
     },
     {
@@ -10005,37 +10002,22 @@
           "grade": 0
         },
         {
-          "ref": "decision/10",
-          "match": "related",
-          "grade": 0
-        },
-        {
           "ref": "decision/25",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/21",
+          "ref": "decision/22",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/37",
+          "ref": "decision/39",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/46",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/49",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/68",
+          "ref": "decision/23",
           "match": "related",
           "grade": 0
         },
@@ -10045,37 +10027,17 @@
           "grade": 0
         },
         {
-          "ref": "decision/50",
+          "ref": "decision/2",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/34",
+          "ref": "decision/13",
           "match": "related",
           "grade": 0
         },
         {
-          "ref": "decision/41",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/67",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/51",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/26",
-          "match": "related",
-          "grade": 0
-        },
-        {
-          "ref": "decision/48",
+          "ref": "decision/46",
           "match": "related",
           "grade": 0
         },
@@ -10083,31 +10045,66 @@
           "ref": "decision/47",
           "match": "related",
           "grade": 0
+        },
+        {
+          "ref": "journal/2026-03-03",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "call/call-2026-08-10-pricing-robin",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "decision/44",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "capture/4",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-09-19",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-06-22",
+          "match": "related",
+          "grade": 0
+        },
+        {
+          "ref": "journal/2026-06-29",
+          "match": "related",
+          "grade": 0
         }
       ],
       "ndcg10": 0.8428282648809379,
       "recall20": 1.0,
       "mrr": 1.0,
-      "latency_ms": 754.1954580228776,
+      "latency_ms": 556.0401249676943,
       "missing": []
     }
   ],
   "by_lang": {
     "en": {
       "n": 93,
-      "ndcg10": 0.8674576161767821,
-      "recall20": 0.9401433691756272,
-      "mrr": 0.9159156852705239,
-      "p50_ms": 553.5347501281649,
-      "p95_ms": 761.6928340867162
+      "ndcg10": 0.8665994656320855,
+      "recall20": 0.9444444444444444,
+      "mrr": 0.9066436251920122,
+      "p50_ms": 514.0722910873592,
+      "p95_ms": 715.6876246444881
     },
     "ru": {
       "n": 15,
-      "ndcg10": 0.9595468281535564,
+      "ndcg10": 0.9667052425921837,
       "recall20": 1.0,
       "mrr": 0.9666666666666667,
-      "p50_ms": 572.2562079317868,
-      "p95_ms": 805.5052908603102
+      "p50_ms": 532.7201667241752,
+      "p95_ms": 627.5220420211554
     }
   },
   "by_category_en": {
@@ -10116,80 +10113,80 @@
       "ndcg10": 0.8900340008409003,
       "recall20": 0.95,
       "mrr": 1.0,
-      "p50_ms": 1.7574999947100878,
-      "p95_ms": 605.4386249743402
+      "p50_ms": 2.3957500234246254,
+      "p95_ms": 524.397708941251
     },
     "exact_phrase": {
       "n": 8,
       "ndcg10": 0.8445334876228454,
       "recall20": 0.7083333333333334,
       "mrr": 1.0,
-      "p50_ms": 1.2432918883860111,
-      "p95_ms": 1.6682499554008245
+      "p50_ms": 2.2789579816162586,
+      "p95_ms": 3.413332626223564
     },
     "keyword": {
       "n": 10,
-      "ndcg10": 0.8705359722579308,
+      "ndcg10": 0.8709148628983747,
       "recall20": 0.95,
-      "mrr": 0.9142857142857143,
-      "p50_ms": 10.594417108222842,
-      "p95_ms": 685.6442498974502
+      "mrr": 0.9125,
+      "p50_ms": 11.35925017297268,
+      "p95_ms": 762.3816672712564
     },
     "paraphrase": {
       "n": 14,
-      "ndcg10": 0.8407702449117146,
-      "recall20": 0.8761904761904761,
-      "mrr": 0.9404761904761905,
-      "p50_ms": 539.4627500791103,
-      "p95_ms": 775.8701250422746
+      "ndcg10": 0.8490597431587278,
+      "recall20": 0.9642857142857143,
+      "mrr": 0.9047619047619048,
+      "p50_ms": 518.207292072475,
+      "p95_ms": 768.06650031358
     },
     "crosslingual": {
       "n": 12,
-      "ndcg10": 0.9553612860227266,
+      "ndcg10": 0.9550036106777807,
       "recall20": 1.0,
       "mrr": 1.0,
-      "p50_ms": 576.6647499985993,
-      "p95_ms": 754.1954580228776
+      "p50_ms": 556.0401249676943,
+      "p95_ms": 715.6876246444881
     },
     "name_script": {
       "n": 3,
-      "ndcg10": 0.95414474215525,
+      "ndcg10": 0.9630302520141059,
       "recall20": 1.0,
       "mrr": 1.0,
-      "p50_ms": 486.8074171245098,
-      "p95_ms": 504.50762500986457
+      "p50_ms": 500.78358268365264,
+      "p95_ms": 550.7155419327319
     },
     "fuzzy_decision": {
       "n": 11,
-      "ndcg10": 0.8378775183672617,
+      "ndcg10": 0.8364478233530594,
       "recall20": 1.0,
-      "mrr": 0.851010101010101,
-      "p50_ms": 712.3796669766307,
-      "p95_ms": 809.1141248587519
+      "mrr": 0.85,
+      "p50_ms": 608.3582499995828,
+      "p95_ms": 755.9512499719858
     },
     "multihop": {
       "n": 8,
-      "ndcg10": 0.8382122081441823,
+      "ndcg10": 0.8389069764900166,
       "recall20": 1.0,
       "mrr": 0.8303571428571429,
-      "p50_ms": 695.0572079513222,
-      "p95_ms": 795.1574579346925
+      "p50_ms": 573.1185409240425,
+      "p95_ms": 618.974625132978
     },
     "recency": {
       "n": 7,
-      "ndcg10": 0.6337728798943941,
-      "recall20": 0.9285714285714286,
-      "mrr": 0.5523809523809524,
-      "p50_ms": 564.9286250118166,
-      "p95_ms": 729.3943341355771
+      "ndcg10": 0.6094149490481734,
+      "recall20": 0.8095238095238095,
+      "mrr": 0.5047619047619047,
+      "p50_ms": 472.4342911504209,
+      "p95_ms": 667.984124738723
     },
     "decoy": {
       "n": 10,
-      "ndcg10": 0.9855277058513083,
+      "ndcg10": 0.9813936764869562,
       "recall20": 1.0,
       "mrr": 1.0,
-      "p50_ms": 574.5125829707831,
-      "p95_ms": 751.2253329623491
+      "p50_ms": 477.58366679772735,
+      "p95_ms": 668.8219998031855
     }
   }
 }

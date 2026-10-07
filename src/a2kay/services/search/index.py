@@ -568,6 +568,19 @@ class SearchStore:
         )
         return [(r[0], r[1]) for r in rows]
 
+    def lex_all(self, query: str, n: int, *, visibility: Visibility, within: Collection[str] | None = None) -> list[tuple[int, float]]:
+        """Top-``n`` BM25 hits on chunks that hold every word of ``query`` — one passage, not
+        one entity: a long document that holds the words in different sections is not here."""
+        terms = _unique(fts_terms(query, _stopwords()))
+        if not terms or not self._table_exists():
+            return []
+        where, params = _filter(None, visibility, within)
+        rows = self._rows(
+            f"SELECT c.cid, -bm25(search_fts) AS score {_FROM_MATCH}{where} ORDER BY score DESC LIMIT ?",
+            [_match_all(terms), *params, n],
+        )
+        return [(r[0], r[1]) for r in rows]
+
     def matches(
         self, words: Sequence[str], exact: Sequence[str], *, visibility: Visibility, kinds: Collection[str] | None = None
     ) -> list[GroupMatch]:

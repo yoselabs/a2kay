@@ -191,20 +191,25 @@ def test_the_exact_rows_a_query_pages_through_do_not_depend_on_limit(shared: Com
 
 
 def test_related_rows_are_counted_beside_total_never_in_it(shared: Components) -> None:
-    """R1, R1b: no entity holds the words; the related rows are counted as ``related``."""
+    """R1, R1b: no entity holds the words; the related rows are counted as ``related``, over
+    every page of the query, and the cursor leads to the rest of them."""
     page = run(shared.graph_router.query(text=TEXTS["related"], limit=3, facet="type"))
     assert page.total == 0
-    assert page.related == len(page.items) == 3
-    assert page.next_cursor is None
+    assert {r.match for r in page.items} == {"related"}
+    assert page.related is not None
+    assert page.related >= len(page.items) == 3
+    assert (page.next_cursor is not None) == (page.related > 3)
     assert page.facets is not None
     assert page.facets.values == []
 
 
-def test_a_page_full_of_exact_rows_runs_no_related_tier(shared: Components) -> None:
-    page = run(shared.graph_router.query(text=TEXTS["mixed"], limit=2))
-    assert page.related is None
-    assert page.next_cursor is not None
-    assert {r.match for r in page.items} <= {"name", "text"}
+def test_every_page_of_a_question_carries_the_same_related_count(shared: Components) -> None:
+    """find-one-ranking: a question's related rows sit among its text rows; ``related`` says
+    how many the whole walk returns, on every page."""
+    first = run(shared.graph_router.query(text=TEXTS["mixed"], limit=2))
+    assert first.next_cursor is not None
+    rows = walk_pages(lambda cursor: run(shared.graph_router.query(text=TEXTS["mixed"], limit=2, cursor=cursor)), limit=2)
+    assert sum(1 for r in rows if r.get("match") == "related") == (first.related or 0)
 
 
 def test_withheld_is_what_the_opt_in_adds(shared: Components) -> None:

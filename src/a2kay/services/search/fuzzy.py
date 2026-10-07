@@ -82,6 +82,7 @@ def candidates(
     vectors: Sequence[list[float] | None],
     *,
     graph: Sequence[str] = (),
+    extra: Sequence[tuple[list[int], float]] = (),
     n: int,
     visibility: Visibility,
     within: Collection[str] | None = None,
@@ -89,7 +90,8 @@ def candidates(
     """Up to ``n`` keys similar to ``texts`` (the first is the question), in fused order.
 
     ``vectors`` holds each text embedded (``None`` where it is not). ``graph`` is the
-    graph leg: keys already ranked by the caller, best first. ``within`` is the keys the
+    graph leg: keys already ranked by the caller, best first. ``extra`` are more ranked
+    chunk legs with their weights (a question's every-word legs). ``within`` is the keys the
     caller's filters admit: each leg ranks inside them, so a narrow filter is not left
     with nothing of a pool the whole vault filled.
     """
@@ -103,6 +105,7 @@ def candidates(
     if graph and SETTINGS.graph > 0:
         best = store.best_by_key(vectors[0], [k for k in graph if within is None or k in within], visibility=visibility)
         legs.append(([best[k] for k in graph if k in best], SETTINGS.graph))
+    legs += [(list(ranking), weight) for ranking, weight in extra]
     fused = _rrf(legs)
     keys = store.keys_of([cid for cid, _ in fused])
     grouped: dict[str, list[int]] = {}

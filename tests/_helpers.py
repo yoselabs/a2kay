@@ -160,8 +160,9 @@ def assert_page_invariants(page: object, *, offset: int, limit: int, single_valu
 
     ``offset`` is how many rows the pages before this one returned. Rows reach
     ``total + related``; the cursor is there exactly when rows remain; one row per entity;
-    ``related`` counts this page's related rows; facet counts describe ``total`` (they add
-    up to it for a single-valued field unless ``truncated`` says values were cut).
+    ``related`` counts the query's related rows over all its pages, so a page shows at most
+    that many; facet counts describe ``total`` (they add up to it for a single-valued field
+    unless ``truncated`` says values were cut).
     """
     data = _wire(page)
     items = data.get("items", [])
@@ -176,9 +177,8 @@ def assert_page_invariants(page: object, *, offset: int, limit: int, single_valu
     )
     refs = [row["ref"] for row in items]
     assert len(set(refs)) == n, f"an entity came back twice: {refs}"
-    assert related == sum(1 for row in items if row.get("match") == "related"), f"related {related} != the related rows shown"
-    if related:
-        assert all(row.get("match") == "related" for row in items[n - related :]), "related rows come after the exact ones"
+    shown = sum(1 for row in items if row.get("match") == "related")
+    assert shown <= related, f"{shown} related rows shown, over related {related}"
     facets = data.get("facets")
     if facets:
         counts = [v["count"] for v in facets["values"]]
@@ -200,6 +200,8 @@ def walk_pages(call: Callable[[str | None], object], *, limit: int, single_value
         if cursor is None:
             refs = [r["ref"] for r in rows]
             assert len(set(refs)) == len(refs), f"an entity appeared on two pages: {refs}"
+            walked = sum(1 for r in rows if r.get("match") == "related")
+            assert walked == (data.get("related") or 0), f"{walked} related rows walked, related says {data.get('related')}"
             return rows
     msg = "the cursor never ended"
     raise AssertionError(msg)
