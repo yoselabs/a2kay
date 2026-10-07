@@ -112,13 +112,13 @@ def test_the_same_long_body_twice_is_found(tmp_path: Path) -> None:
 def test_a_declared_key_hiding_in_extra_is_found(tmp_path: Path) -> None:
     research = (
         "---\ntype: research\ntitle: Harness survey\nextra:\n  k_source: Researches/042-harness\n"
-        "  k_frontmatter:\n    verdict: Use the small one.\n    name: Harness survey\n---\nBody.\n"
+        "  k_frontmatter:\n    horizon: ongoing\n    name: Harness survey\n---\nBody.\n"
     )
     report = _doctor(tmp_path, {"Researches/042-harness/readme.md": research})
 
     findings = _of(report, "known_key_in_extra")
     assert [f.reason for f in findings] == [
-        "research/42: extra.k_frontmatter.verdict holds a value for the declared field verdict, which is empty"
+        "research/42: extra.k_frontmatter.horizon holds a value for the declared field horizon, which is empty"
     ]
 
 

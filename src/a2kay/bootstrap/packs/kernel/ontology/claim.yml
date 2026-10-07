@@ -7,7 +7,8 @@ guidance: >-
   wrong), Cheapest test, If true then, Trail (dated lines, append-only). Point
   `evidence` and `counter_evidence` at signals, sources, calls or artifacts; how
   sure we are is read from the status and the strength of that evidence, not
-  written as a field.
+  written as a field. The title states the claim and its scope in one sentence. From a
+  paper, write only the claims we reason with, each pointing at the paper's one source.
 shape: leaf
 body: expected
 fields:
@@ -53,3 +54,4 @@ fields:
 conditions:
   - when: {status: refuted}
     require_one_of: [refuted_by, counter_evidence]
+summary: [status]

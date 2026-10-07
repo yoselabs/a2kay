@@ -44,3 +44,4 @@ fields:
 conditions:
   - when: {status: refused}
     require: [revisit_trigger]
+summary: [status]

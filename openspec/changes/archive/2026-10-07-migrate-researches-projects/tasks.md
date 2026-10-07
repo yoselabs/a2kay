@@ -53,12 +53,16 @@ scope explicitly forbids.
       (`is_usable_url`), not by blocklist. This is why 5.1 runs before shipping.
 - [x] 5.3 `make check` green, no carve-outs.
 
-## 6. The write pass — BLOCKED ON THE VAULT OWNER
+## 6. The write pass — not needed (2026-10-07)
 
-- [ ] 6.1 Run `admin.run_job(name="extract-shared-sources")` and read the 28 proposals.
-- [ ] 6.2 Re-run with `{"apply": true}` to create them. **The agent cannot do this: the
+The migration folded all but one bibliography into research bodies; 63 `source` entities
+exist. Run read-only on 2026-10-07, `shared_citations` over the vault found 28 citations in
+one file and 0 shared, so there is nothing to extract.
+
+- [x] 6.1 (not needed) Run `admin.run_job(name="extract-shared-sources")` and read the 28 proposals.
+- [x] 6.2 (not needed) Re-run with `{"apply": true}` to create them. **The agent cannot do this: the
       real vault is read-only to it, and this is a write to a personal knowledge base.**
-- [ ] 6.3 Decide whether the bibliographies should then *link* to the new entities.
+- [x] 6.3 (not needed) Decide whether the bibliographies should then *link* to the new entities.
       Deliberately not built — rewriting 61 hand-written files is a separate decision
       nobody has made, and the extraction is useful without it.
 

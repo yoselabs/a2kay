@@ -67,17 +67,37 @@ def test_call_companies_link_to_a_company(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("pack", ["kernel", "k"])
-def test_research_verdict_and_tags_and_project_tags_are_fields(tmp_path: Path, pack: str) -> None:
+def test_a_research_has_no_verdict_and_a_project_keeps_its_tags(tmp_path: Path, pack: str) -> None:
     c = _k(tmp_path, pack)
-    fields = {"verdict": "Use the small one.", "tags": ["agents"]}
-    research = run(c.entity_router.create(type_="research", title="Harness survey", fields=fields))
     project = run(c.entity_router.create(type_="project", title="Zephyr pilot", fields={"tags": ["pilot"]}))
-
-    read = run(c.entity_router.read(ref=research.ref))
-    assert read.fields["verdict"] == "Use the small one."
-    assert read.fields["tags"] == ["agents"]
     assert run(c.entity_router.read(ref=project.ref)).fields["tags"] == ["pilot"]
-    assert c.graph.props_for(f"kay://entity/{research.ref}")["verdict"] == ["Use the small one."]
+    with pytest.raises(A2KayError, match="undeclared_field"):
+        run(c.entity_router.create(type_="research", title="Harness survey", fields={"verdict": "Use the small one."}))
+
+
+@pytest.mark.parametrize("pack", ["kernel", "k"])
+def test_an_ongoing_open_research_filters_as_open(tmp_path: Path, pack: str) -> None:
+    c = _k(tmp_path, pack)
+    research = run(c.entity_router.create(type_="research", title="AI factories", fields={"horizon": "ongoing", "status": "open"}))
+    run(c.entity_router.create(type_="research", title="Harness survey", fields={"status": "concluded"}))
+
+    page = run(c.graph_router.query(type_="research", where={"status": "@open"}))
+
+    assert [row.ref for row in page.items] == [research.ref]
+
+
+def test_a_research_lists_its_claims_with_status_in_one_call(tmp_path: Path) -> None:
+    c = _k(tmp_path, "kernel")
+    research = run(c.entity_router.create(type_="research", title="Harness survey"))
+    run(c.entity_router.create(type_="claim", parent=research.ref, title="Small harnesses ship faster", fields={"status": "open"}))
+    run(c.entity_router.create(type_="claim", parent=research.ref, title="Agents need lint", fields={"status": "supported"}))
+
+    page = run(c.graph_router.query(parent=research.ref, type_="claim"))
+
+    assert sorted((row.title, row.summary) for row in page.items) == [
+        ("Agents need lint", "status=supported"),
+        ("Small harnesses ship faster", "status=open"),
+    ]
 
 
 def test_bundled_kinds_keep_their_domain_time(tmp_path: Path) -> None:

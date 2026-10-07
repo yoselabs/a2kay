@@ -712,7 +712,7 @@ The checks SHALL name no kind; a code span or fenced block is never read as a li
 
 #### Scenario: A declared key hiding in extra is found
 
-- **GIVEN** a research with no `verdict` whose `extra.k_frontmatter.verdict` holds text
+- **GIVEN** a research with no `horizon` whose `extra.k_frontmatter.horizon` holds `ongoing`
 - **WHEN** the doctor runs
 - **THEN** it reports `known_key_in_extra` naming the key
 - **AND** `extra.k_source` is never reported

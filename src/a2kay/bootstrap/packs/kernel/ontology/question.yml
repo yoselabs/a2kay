@@ -39,3 +39,4 @@ fields:
 conditions:
   - when: {status: answered}
     require: [answered_by]
+summary: [status]

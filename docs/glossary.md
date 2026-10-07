@@ -478,6 +478,14 @@ becomes signals that cite it.
 **A document we wrote, read whole** — a brief, debrief, estimate, deck, lesson, method, report. Its
 `doc_type` says which. At the root when it belongs to no project. Absorbed `scoping_doc` and `note`.
 
+### research
+**A question and the reasoning that answers it.** Its findings are claims, backed by signals and
+sources. The body opens with `## Findings`, a list of what we found, each line linking its claim;
+then `## Question`, since the title may name only a topic. A research has a `horizon` like a project
+and no verdict field. One `find(parent=<research>, type="claim")` lists every claim with its
+status. A project takes the same parts; a part lives under whoever made it and the other links to
+it. Not a report (that is an artifact).
+
 ### signal
 **Something that happened, was said or was measured on a date**, with who said it (`attributed_to`)
 and where it came from (`evidence`). A fact about a company is a signal `about` it. It can go stale
@@ -503,12 +511,12 @@ that cannot both be true (`tension`). Answered by a decision, a probe or a signa
 [ask](#ask), which is the system asking the owner.
 
 ### probe
-**A test of claims whose outcomes were written before it ran** — a spike, an experiment, a research
-wave. It cannot run without an `## Outcomes` section.
+**A test of claims whose outcomes were written before it ran** — a spike, an experiment, one pass
+of agents sent to check a claim. It cannot run without an `## Outcomes` section.
 
 ### horizon
-**Whether a project ends.** `bounded`: a delivery, a trip, a build. `ongoing`: career, health, home —
-it has no done status. A bounded project inside an ongoing one names it in `part_of`. Avoid: area.
+**Whether a project or a research ends.** `bounded`: a delivery, a trip, a build, a question that
+gets answered. `ongoing`: career, health, home, a topic followed for years — it has no done status. A bounded project inside an ongoing one names it in `part_of`. Avoid: area.
 
 ### decompose only on reference
 **The rule for splitting a document into entities**: a piece of a document becomes its own signal,

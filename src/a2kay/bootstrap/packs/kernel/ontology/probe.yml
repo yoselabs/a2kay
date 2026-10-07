@@ -34,3 +34,4 @@ conditions:
     require_section: Outcomes
   - when: {status: done}
     require: [result]
+summary: [status]

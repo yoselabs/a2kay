@@ -1,10 +1,13 @@
 name: research
 file_pattern: Researches/{slug}/README.md
 when_to_use: "An inquiry into a question. An undertaking is a project."
-summary: [status]
+summary: [status, horizon]
 guidance: >-
-  Body sections: Question, Why now, Approach, Findings. Cited documents are sources;
-  conclusions that could be wrong are claims.
+  Body sections: Findings (first: a list of what we found, each line linking its claim
+  when one exists; an ongoing research keeps adding lines), Question (what we are after
+  and where the edges are, since the title may name only a topic), Why now, Approach.
+  Findings that could be wrong are claims under the research; a cited document is one
+  source.
 shape: container
 body: expected
 fields:
@@ -14,15 +17,20 @@ fields:
   - name: status
     type: string
     required: false
+    enum: [open, concluded, dropped]
     default: open
-  - name: stages
-    type: list[string]
-    required: false
-  # The one-paragraph answer, for a reader who wants less than the body.
-  - name: verdict
+    classes:
+      open:
+        - open
+      done:
+        - concluded
+        - dropped
+  - name: horizon
     type: string
     required: false
-  - name: tags
+    enum: [bounded, ongoing]
+    default: bounded
+  - name: stages
     type: list[string]
     required: false
 children:
