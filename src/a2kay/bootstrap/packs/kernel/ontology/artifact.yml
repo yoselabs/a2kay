@@ -21,9 +21,6 @@ fields:
     required: false
     enum: [draft, working, delivered, superseded]
     classes: {live: [draft, working], done: [delivered, superseded]}
-  - name: about
-    type: list[link[any]]
-    required: false
   - name: strength
     type: enum[felt < asserted < reported < documented < measured]
     required: false

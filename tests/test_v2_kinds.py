@@ -77,7 +77,9 @@ def test_a_claim_status_outside_its_enum_is_refused(kb: _Kb) -> None:
 
 
 def test_a_refuted_claim_names_what_refuted_it(kb: _Kb) -> None:
-    assert "required_field" in kb.refused("claim", title="X", status="refuted")
+    assert "counter_evidence" in kb.refused("claim", title="X", status="refuted")
+    signal = kb.make("signal", kb.project, title="It failed", date="2026-09-01")
+    kb.make("claim", title="X", status="refuted", counter_evidence=[_link(signal)])
 
 
 def test_a_claim_sits_at_the_root_or_in_a_project(kb: _Kb) -> None:
@@ -90,15 +92,39 @@ def test_a_claim_sits_at_the_root_or_in_a_project(kb: _Kb) -> None:
 # --- option, decision ----------------------------------------------------------
 
 
-def test_an_option_undermined_by_a_claim(kb: _Kb) -> None:
+def test_an_option_with_counter_evidence(kb: _Kb) -> None:
     claim = kb.make("claim", kb.project, title="Clients will not pay for X")
-    option = kb.make("option", kb.project, title="Build X", undermined_by=[_link(claim)])
+    option = kb.make("option", kb.project, title="Build X", counter_evidence=[_link(claim)])
     assert str(option.ref) in kb.backlinks(claim)
 
 
-def test_an_option_is_supported_only_by_claims(kb: _Kb) -> None:
+def test_option_evidence_is_only_claims(kb: _Kb) -> None:
     signal = kb.make("signal", kb.project, title="Seen", date="2026-09-01")
-    assert "link_target" in kb.refused("option", kb.project, title="Build X", supported_by=[_link(signal)])
+    assert "link_target" in kb.refused("option", kb.project, title="Build X", evidence=[_link(signal)])
+
+
+def test_a_decision_rests_on_claims_in_evidence(kb: _Kb) -> None:
+    claim = kb.make("claim", kb.project, title="DuckDB is fast enough")
+    decision = kb.make("decision", kb.project, title="Use DuckDB", evidence=[_link(claim)])
+    assert str(decision.ref) in kb.backlinks(claim)
+
+
+@pytest.mark.parametrize(
+    ("kind", "old"),
+    [
+        ("option", "supported_by"),
+        ("option", "undermined_by"),
+        ("decision", "based_on"),
+        ("claim", "refuted_by"),
+        ("signal", "evidence"),
+    ],
+)
+def test_the_old_relation_names_are_undeclared(kb: _Kb, kind: str, old: str) -> None:
+    claim = kb.make("claim", kb.project, title="Something holds")
+    fields: dict[str, Any] = {"title": "X", old: [_link(claim)]}
+    if kind == "signal":
+        fields["date"] = "2026-09-01"
+    assert "undeclared_field" in kb.refused(kind, kb.project, **fields)
 
 
 def test_a_refused_option_says_when_to_look_again(kb: _Kb) -> None:
@@ -124,6 +150,14 @@ def test_a_tension_names_two_claims(kb: _Kb) -> None:
     question = kb.make("question", title="Do agents need memory?", kind="tension", about=[_link(a), _link(b)])
     assert str(question.ref) in kb.backlinks(a)
     assert str(question.ref) in kb.backlinks(b)
+
+
+def test_a_question_blocks_an_option(kb: _Kb) -> None:
+    option = kb.make("option", kb.project, title="Build X")
+    question = kb.make("question", kb.project, title="Can we host it?", kind="blocking", blocks=[_link(option)])
+    assert str(question.ref) in kb.backlinks(option)
+    signal = kb.make("signal", kb.project, title="Seen", date="2026-09-01")
+    assert "link_target" in kb.refused("question", title="Q", kind="blocking", blocks=[_link(signal)])
 
 
 def test_an_answered_question_names_its_answer(kb: _Kb) -> None:
@@ -160,6 +194,48 @@ def test_a_bounded_project_inside_an_ongoing_one(kb: _Kb) -> None:
 def test_a_person_may_carry_a_relationship(kb: _Kb) -> None:
     person = kb.make("person", title="Sam Okoro", relationship={"status": "active", "trust": "high"})
     assert kb.store.get(person.ref).fields["relationship"] == {"status": "active", "trust": "high"}
+
+
+def test_a_person_may_say_where_they_are(kb: _Kb) -> None:
+    person = kb.make("person", title="Sam Okoro", location="Lisbon", tags=["friend"])
+    assert kb.store.get(person.ref).fields["location"] == "Lisbon"
+
+
+def test_a_kernel_person_may_say_where_they_are(tmp_path: Path) -> None:
+    v = build_vault(tmp_path, pack="kernel")
+    store = VaultEntityStore(
+        vault_root=v.layout.vault_root,
+        ontology=v.ontology,
+        validation=ValidationService(schemas=v.ontology, ref_resolver=v.graph),
+        graph=v.graph,
+        instance=v.instance,
+    )
+    person = store.create("person", fields={"title": "Sam Okoro", "location": "Lisbon"}).entity
+    assert store.get(person.ref).fields["location"] == "Lisbon"
+
+
+def test_a_company_relationship_is_one_of_four(kb: _Kb) -> None:
+    kb.make("company", title="Fabrikam", relationship="client")
+    assert "invalid_value" in kb.refused("company", title="Contoso", relationship="friend")
+    assert "undeclared_field" in kb.refused("company", title="Zephyr", tags=["client"])
+
+
+# --- base relations ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("field", ["about", "related", "derived_from"])
+def test_a_base_link_field_is_an_edge_named_after_it(kb: _Kb, field: str) -> None:
+    source = kb.make("source", title="Acme annual report")
+    fields: dict[str, Any] = {"title": "Sam Okoro", field: [_link(source)]}
+    person = kb.make("person", None, **fields)
+    edges = [e for e in kb.v.graph.backlinks(str(source.ref)) if e.source_uri == str(person.ref)]
+    assert [e.edge_type for e in edges] == [field]
+
+
+def test_a_signal_names_the_source_it_was_said_in(kb: _Kb) -> None:
+    source = kb.make("source", title="Acme annual report")
+    signal = kb.make("signal", kb.project, title="Acme ARR grew", date="2026-09-01", derived_from=[_link(source)])
+    assert str(signal.ref) in kb.backlinks(source)
 
 
 def test_the_removed_kinds_are_not_shipped(kb: _Kb) -> None:

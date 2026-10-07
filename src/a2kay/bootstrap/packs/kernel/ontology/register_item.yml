@@ -15,6 +15,3 @@ fields:
   - name: date
     type: datetime
     required: false
-  - name: about
-    type: list[link[any]]
-    required: false

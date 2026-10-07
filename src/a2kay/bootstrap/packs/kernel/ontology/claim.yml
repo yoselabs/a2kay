@@ -30,17 +30,11 @@ fields:
   - name: rejected_evidence
     type: list[link[signal|source|call|artifact]]
     required: false
-  - name: refuted_by
-    type: list[link[signal|source|call|artifact]]
-    required: false
   - name: depends_on
     type: list[link[claim]]
     required: false
   - name: contradicts
     type: list[link[claim]]
-    required: false
-  - name: about
-    type: list[link[any]]
     required: false
   - name: expires
     type: datetime
@@ -53,5 +47,5 @@ fields:
     required: false
 conditions:
   - when: {status: refuted}
-    require_one_of: [refuted_by, counter_evidence]
+    require: [counter_evidence]
 summary: [status]

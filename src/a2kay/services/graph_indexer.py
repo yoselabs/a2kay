@@ -469,13 +469,16 @@ def _index_edges_for(
         if value is None:
             continue
         spec = fields.get(field_name)
-        if spec is not None and (spec.node_kind is not None or spec.inherited):
-            continue  # items are nodes, indexed above; `extra` is free-form data, never an edge
+        if spec is not None and spec.node_kind is not None:
+            continue  # items are nodes, indexed above
         if spec is not None and spec.link_target is not None:
+            # Declared or inherited from `base` (`about`, `related`, `derived_from`): an edge.
             for _name, link in link_values([spec], fm):
                 emit_link(store, uri, field_name, link)
                 edges += 1
             continue
+        if spec is not None and spec.inherited:
+            continue  # `extra` is free-form data and `aliases` names, never an edge
         for ref_text in _coerce_ref_strings(value):
             anchor = wikilink_anchor(ref_text)
             if anchor is None:

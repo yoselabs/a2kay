@@ -3,8 +3,9 @@ file_pattern: "{parent_path}/signals/{slug}.md"
 when_to_use: "Happened, said or measured on a date, with who said it. Cannot be wrong; a claim can."
 guidance: >-
   Body sections: Observed (what, in the source's words where possible), Why it
-  matters, Caveats. A fact about a company or person points at it in `about`; a
-  measurement carries `value` and `unit`.
+  matters, Caveats. A fact about a company or person points at it in `about`; the source,
+  call or artifact it was said in goes in `derived_from`. A measurement carries `value` and
+  `unit`.
 shape: leaf
 time: date
 summary: [date, nature, strength, status]
@@ -26,14 +27,8 @@ fields:
   - name: unit
     type: string
     required: false
-  - name: evidence
-    type: list[link[source|call|artifact]]
-    required: false
   - name: attributed_to
     type: link[person|company]
-    required: false
-  - name: about
-    type: list[link[any]]
     required: false
   - name: strength
     type: enum[felt < asserted < reported < documented < measured]

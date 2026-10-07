@@ -21,11 +21,12 @@ fields:
     enum: [open, answered, dissolved]
     classes: {live: [open], done: [answered, dissolved]}
     default: open
-  - name: about
-    type: list[link[any]]
-    required: false
   - name: positions
     type: list[link[claim|option]]
+    required: false
+  # What cannot move until this is answered.
+  - name: blocks
+    type: list[link[option|claim|decision]]
     required: false
   - name: addressed_to
     type: link[person|company]

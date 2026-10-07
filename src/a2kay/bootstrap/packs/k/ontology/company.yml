@@ -8,14 +8,15 @@ fields:
   - name: title
     type: string
     required: true
-  - name: tags
-    type: list[string]
-    required: false
   - name: website
     type: string
     required: false
   - name: country
     type: string
     required: false
+  - name: relationship
+    type: string
+    required: false
+    enum: [client, partner, vendor, prospect]
 children:
   artifact: 0..n

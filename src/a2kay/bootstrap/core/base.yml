@@ -26,3 +26,16 @@ fields:
     type: string
     required: false
     enum: [private, restricted]
+  # Relations every kind may carry, each an edge named after its field (relations-vocabulary).
+  # What the entity is about or serves.
+  - name: about
+    type: list[link[any]]
+    required: false
+  # See also: a link that claims no direction.
+  - name: related
+    type: list[link[any]]
+    required: false
+  # Where it came from: what it was made from, or where it was said.
+  - name: derived_from
+    type: list[link[any]]
+    required: false

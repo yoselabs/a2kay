@@ -227,11 +227,16 @@ The kernel pack SHALL ship `source`, `call`, `artifact`, `signal`, `claim`, `opt
 
 ### Requirement: A decision exists only when made
 
-`decision` SHALL declare `status` (enum `accepted | superseded | reversed`, default `accepted`), `based_on` (`list[link[claim]]`), `chooses` and `refuses` (`list[link[option]]`), `consequences` (string), `revisit_trigger` (string), `executed_by` (`list[link[register_item]]`) and `superseded_by` (`link[decision]`). A superseded decision SHALL carry `superseded_by`.
+`decision` SHALL declare `status` (enum `accepted | superseded | reversed`, default `accepted`), `evidence` (`list[link[claim]]`: the claims it rests on), `chooses` and `refuses` (`list[link[option]]`), `consequences` (string), `revisit_trigger` (string), `executed_by` (`list[link[register_item]]`) and `superseded_by` (`link[decision]`). It SHALL NOT declare `based_on`. A superseded decision SHALL carry `superseded_by`.
 
 #### Scenario: Proposed is not a decision status
 - **WHEN** a decision is created with `status: proposed`
 - **THEN** the write is refused with reason `invalid_status`
+
+#### Scenario: A decision rests on claims in evidence
+- **WHEN** a decision is created with `evidence: ["[[claim/42]]"]`
+- **THEN** the write succeeds and claim 42 lists the decision among its backlinks
+- **AND** a decision created with `based_on` is refused with reason `undeclared_field`
 
 ### Requirement: A call links the people, companies and projects it involved
 
@@ -305,3 +310,11 @@ sentence, and that a paper yields only the claims we reason with, each pointing 
 - **GIVEN** a research with an open claim and a supported claim
 - **WHEN** `find(parent=<the research>, type="claim")` runs
 - **THEN** each row carries the claim's title and its `status`
+
+### Requirement: A person may say where they are
+
+The kernel `person` SHALL declare an optional `location` (string).
+
+#### Scenario: Location recorded
+- **WHEN** a person is created with `location: "Lisbon"`
+- **THEN** the write succeeds and raises no validation finding

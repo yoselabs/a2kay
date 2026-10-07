@@ -139,7 +139,8 @@ questions:
     ask: "What can I record on a capture?"
     call: {tool: intro, args: {kind: capture}}
     expect: {contains: ['"name":"status"', '"open":["new","parked"]']}
-    max_bytes: 1500
+    # base's three link fields (relations-vocabulary) ride on every kind's description.
+    max_bytes: 1700
     needs: []
 
   - id: q27_attachments_of_an_entity

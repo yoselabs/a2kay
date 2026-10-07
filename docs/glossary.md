@@ -401,7 +401,9 @@ needs — the job declares it instead (`__a2kay_job__["kinds"]`) and is skipped 
 (`[[…]]` and a read's `{ref, title}` are accepted too); the write resolves it among the kinds
 the field takes. A value that cannot be read as a link is refused (`link_format`), a target of
 a kind the field does not take is refused (`link_target`), and a name several entities answer
-to is refused with its candidates (`ambiguous_ref`). The edge is named after the field. Code:
+to is refused with its candidates (`ambiguous_ref`). The edge is named after the field. Every
+kind inherits three from `base`, each `list[link[any]]`: `about` (what it is about or serves),
+`related` (see also, no direction) and `derived_from` (where it came from). Code:
 `FieldSpec.link_target`.
 
 ### Link
@@ -488,7 +490,7 @@ it. Not a report (that is an artifact).
 
 ### signal
 **Something that happened, was said or was measured on a date**, with who said it (`attributed_to`)
-and where it came from (`evidence`). A fact about a company is a signal `about` it. It can go stale
+and where it came from (`derived_from`). A fact about a company is a signal `about` it. It can go stale
 but cannot be wrong about having happened.
 
 ### claim
@@ -498,16 +500,17 @@ Backed by `evidence`, weakened by `counter_evidence`; how sure we are is read fr
 strength of its evidence, never written as a field. Avoid: statement, hypothesis (as a kind).
 
 ### option
-**Something we could build or do**, supported or undermined by claims. A decision chooses or refuses
-it. Avoid: mechanism, candidate (as a kind).
+**Something we could build or do**, resting on claims (`evidence`) or undercut by them
+(`counter_evidence`). A decision chooses or refuses it. Avoid: mechanism, candidate (as a kind).
 
 ### decision
-**A choice that was made.** It rests on claims (`based_on`), chooses or refuses options, and says what
+**A choice that was made.** It rests on claims (`evidence`), chooses or refuses options, and says what
 it accepts (`consequences`). A choice not yet made is an option.
 
 ### question
 **An unknown**: one that blocks work (`blocking`), one we must ask someone (`request`), or two claims
-that cannot both be true (`tension`). Answered by a decision, a probe or a signal. Not an
+that cannot both be true (`tension`). What it holds up is in `blocks`. Answered by a decision, a
+probe or a signal. Not an
 [ask](#ask), which is the system asking the owner.
 
 ### probe

@@ -183,8 +183,8 @@ def test_company_accepts_website_country_and_minimal(tmp_path: Path) -> None:
     fields = run(router.read(ref="company/78")).fields
     assert fields["website"] == "https://www.contoso.example"
     assert fields["country"] == "Freedonia"
-    # A minimal company (id/title/tags only) also validates clean — no create error.
-    run(router.create(type_="company", id_="85", title="Fabrikam", fields={"tags": ["client"]}))
+    # A minimal company (id/title/relationship only) also validates clean — no create error.
+    run(router.create(type_="company", id_="85", title="Fabrikam", fields={"relationship": "client"}))
 
 
 def test_update_with_stale_if_version_conflicts(tmp_path: Path) -> None:

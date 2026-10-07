@@ -26,9 +26,6 @@ fields:
   - name: absorbed_into
     type: link[any]
     required: false
-  - name: about
-    type: list[link[any]]
-    required: false
   # A dropped file: its content hash (dedupe), where it was picked up, and when.
   - name: sha256
     type: string
