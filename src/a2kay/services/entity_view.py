@@ -23,6 +23,7 @@ from a2kay.core.schema import effective_fields
 from a2kay.core.sensitivity import level_of, rank, require_visible
 from a2kay.core.typed_errors import UnknownSectionError
 from a2kay.core.uri import resolution_key
+from a2kay.core.version import partial
 from a2kay.services.addressing import ref_of
 from a2kay.services.graph_store import CONTAINED_IN, MENTION
 from a2kay.services.link_resolution import mask_withheld_links, read_view
@@ -135,7 +136,8 @@ def _section_view(entity: Entity, graph: GraphReads, section: str, level: int, v
         title=entity.title,
         sensitivity=level_of(level),
         section=section,
-        meta=EntityMeta(version=meta_of(entity).version),
+        # One section is never the whole body: its version cannot carry a body write.
+        meta=EntityMeta(version=partial(meta_of(entity).version)),
     )
     room = sections.READ_BYTES - _wire_bytes(header)
     view = sections.budgeted_section(entity.body, section, budget=room, room=room - _CUT_BYTES)
@@ -152,7 +154,8 @@ def _with_body(read: EntityRead, view: sections.View, graph: GraphReads, uri: st
     if view.outline:
         update["outline"] = [OutlineEntry(id=s.id, heading=s.heading, level=s.level, chars=s.chars) for s in view.outline]
     if view.truncated:
-        update["meta"] = read.meta.model_copy(update={"truncated": True})
+        # A body sent back with this version would delete what the cut left out (update-edits-body).
+        update["meta"] = read.meta.model_copy(update={"truncated": True, "version": partial(read.meta.version)})
     return read.model_copy(update=update)
 
 

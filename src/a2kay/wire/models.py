@@ -511,6 +511,16 @@ class Attach(BaseModel):
     role: str = "supporting"
 
 
+class BodyEdit(BaseModel):
+    """Replace ``old_string`` with ``new_string`` in the body: it must occur once, or set ``replace_all``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    old_string: str
+    new_string: str
+    replace_all: bool = False
+
+
 class Sensitive(BaseModel):
     """Opt in to private or restricted content, only when the user asked; restricted asks the user to approve."""
 
@@ -1092,6 +1102,7 @@ __all__ = [
     "AttachmentResult",
     "AttachmentVerifyReport",
     "BaselineResult",
+    "BodyEdit",
     "BrokenRefRow",
     "CheckEntry",
     "ConstitutionSection",

@@ -34,6 +34,7 @@ from lean_wire import is_empty
 from pydantic import Field
 
 from a2kay.core.attachments import WIRE_BYTES_LIMIT
+from a2kay.core.body_edits import Edit, apply_edits
 from a2kay.core.call_context import CLI_PRINCIPAL, base_visibility, current_call
 from a2kay.core.entity import SERVER_OWNED, Projection, projection_of
 from a2kay.core.events import ChangeEventBus, publish_change
@@ -54,6 +55,7 @@ from a2kay.core.typed_errors import (
 from a2kay.core.uri import canonical_id
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import ref as entity_ref
+from a2kay.core.version import partial, split_partial
 from a2kay.routers import _base as verb
 from a2kay.routers._entity_helpers import EntityHelpers, reject_double_escaped
 from a2kay.services import addressing
@@ -69,6 +71,7 @@ from a2kay.services.validation import ValidationResult
 from a2kay.wire.models import (
     Attach,
     AttachmentResult,
+    BodyEdit,
     CreateResult,
     DeleteResult,
     EntityRead,
@@ -169,7 +172,8 @@ class EntityRouter(EntityHelpers, verb.Router):
         filled in), body, meta (its version is what `update` takes), and up to 20 links in and out with titles and
         edge names; more with `find(backlinks_of=…, edge=…)`. A read stays under 12 KB: past that, the body is its
         opening paragraphs and an outline lists the sections (id, heading, chars). `section=<id>` returns that part
-        alone, with ref, title and version but no fields or links; "*" returns everything. Private and restricted
+        alone, with ref, title and version but no fields or links; "*" returns everything. A read that shows less
+        than the whole body returns a version ending `~part`: good for any update except a whole `body`. Private and restricted
         content is withheld; `sensitive` opts in.
         """
         visibility = await visibility_for(sensitive)
@@ -256,15 +260,19 @@ class EntityRouter(EntityHelpers, verb.Router):
         fields: dict[str, Any] | None = None,
         unset: list[str] | None = None,
         body: str | None = None,
+        edits: list[BodyEdit] | None = None,
         force: bool = False,
         attach: Attach | None = None,
         projection: dict[str, Any] | None = None,
     ) -> WriteResult:
-        """Change an entity: `fields` sets (the rest are kept), `unset` removes, `body` replaces, `parent` moves it (its
-        ref and links stay). `fields.extra` merges by key: a key with a value sets it, null removes it, unsent keys
-        stay. `version` comes from `read`; a stale one is refused with the current entity; `force` skips the check.
+        """Change an entity: `fields` sets (the rest are kept), `unset` removes, `parent` moves it (its ref and links
+        stay). `fields.extra` merges by key: a key with a value sets it, null removes it, unsent keys stay. To change
+        the body, prefer `edits`: each replaces `old_string` with `new_string`, copied exactly from a read; it must
+        occur once, or set `replace_all`; all apply or none. `body` replaces the whole body and needs a read of the
+        whole body: a version ending `~part` (a cut read or one section) is refused with `body`. `version` comes from
+        `read`; a stale one is refused with the current entity; `force` skips that check.
         """
-        reject_double_escaped(body)
+        changes, version, part = _body_change(body, edits, version)
         attach = _attach_of(attach)
         call = current_call()
         visibility = base_visibility(call)
@@ -296,6 +304,8 @@ class EntityRouter(EntityHelpers, verb.Router):
             # parent-only update is `version_conflict` before anything else is asked.
             with self._conflict_carries_current():
                 _require_version(current, version, force=force)
+            if changes is not None:
+                body = apply_edits(current.body, changes)
             with self._conflict_carries_current():
                 outcome = self._store.save(
                     address, set=fields_in, unset=removed, body=body, if_version=version, force=force, anchored=anchored
@@ -322,7 +332,8 @@ class EntityRouter(EntityHelpers, verb.Router):
             publish_change(self._events, address, "updated", instance=self._instance)
         return WriteResult(
             ref=f"{address.type}/{address.id}",
-            version=_version(entity),
+            # A write after a partial read that did not send a whole body has still not shown it.
+            version=partial(_version(entity)) if part else _version(entity),
             changed=changed,
             warnings=resolution.waits,
             unresolved_mentions=mentions,
@@ -357,6 +368,8 @@ class EntityRouter(EntityHelpers, verb.Router):
         """
         address = self._address(ref, base_visibility(current_call()))
         uri = str(address)
+        if version is not None:
+            version, _ = split_partial(version)
         async with self._store.write():
             required = [addressing.ref_of(u) for u in self._required_referrers(uri)]
             if required and not force:
@@ -523,6 +536,33 @@ def _projection(raw: Mapping[str, Any]) -> Projection:
         msg = f"invalid_argument: projection status {raw.get('status')!r} is not pending, done or failed"
         raise InvalidArgumentError(msg, details={"argument": "projection", "allowed": ["pending", "done", "failed"]})
     return found
+
+
+def _body_change(body: str | None, edits: list[BodyEdit] | None, version: str) -> tuple[list[Edit] | None, str, bool]:
+    """An update's body arguments checked: its edits as tuples, its bare version, and whether that
+    version came from a read that did not show the whole body (update-edits-body)."""
+    reject_double_escaped(body)
+    if edits is not None and body is not None:
+        msg = "invalid_argument: send edits or body, not both"
+        raise InvalidArgumentError(msg, details={"argument": "edits"})
+    changes = [(e.old_string, e.new_string, e.replace_all) for e in map(_edit_of, edits)] if edits is not None else None
+    for _, new, _ in changes or ():
+        reject_double_escaped(new)
+    bare, part = split_partial(version)
+    if part and body is not None:
+        msg = "invalid_argument: this version is from a read that did not show the whole body, so body would delete the rest"
+        raise InvalidArgumentError(
+            msg,
+            hint="change the body with edits, or read with section='*' and send its version with body",
+            details={"argument": "body", "reason": "partial_read"},
+        )
+    return changes, bare, part
+
+
+def _edit_of(edit: BodyEdit | Mapping[str, Any]) -> BodyEdit:
+    """``edit`` as the model: a job calling the verb in-process may hand the mapping the wire
+    would have validated."""
+    return BodyEdit.model_validate(edit) if isinstance(edit, Mapping) else edit
 
 
 def _attach_of(attach: Attach | Mapping[str, Any] | None) -> Attach | None:

@@ -43,13 +43,28 @@ _DOTTED_VERB = re.compile(r"\b(?:admin|entity|graph|meta|ontology|search)\.[a-z_
 _STRUCTURAL = frozenset({"type", "id", "title", "when", "created", "updated"})
 
 
+def _keys_within(properties: dict[str, Any]) -> Iterator[str]:
+    """The property names of every object nested in ``properties``' schemas."""
+    stack: list[Any] = list(properties.values())
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            yield from node.get("properties", {})
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+
+
 def _vocabulary(c: Components) -> tuple[frozenset[str], frozenset[str], dict[str, frozenset[str]]]:
     """(the tools, every name that resolves, each tool's parameters)."""
-    tools = {t["name"]: frozenset(t["inputSchema"].get("properties", {})) for t in tool_list(c)}
+    listed = tool_list(c)
+    tools = {t["name"]: frozenset(t["inputSchema"].get("properties", {})) for t in listed}
+    # A key inside an object a parameter takes (an `edits` item's `old_string`) is sent too.
+    nested = {key for t in listed for key in _keys_within(t["inputSchema"].get("properties", {}))}
     schemas = c.ontology.schemas
     kinds = {*schemas, *c.ontology.inline_kinds}
     fields = {f.name for s in schemas.values() for f in s.fields} | {f.name for k in c.ontology.inline_kinds.values() for f in k.fields}
-    names = frozenset(tools) | frozenset().union(*tools.values()) | kinds | fields | _STRUCTURAL
+    names = frozenset(tools) | frozenset().union(*tools.values()) | frozenset(nested) | kinds | fields | _STRUCTURAL
     return frozenset(tools), names, tools
 
 

@@ -80,6 +80,23 @@ def version_of_file(path: Path) -> str:
     return compute_version(frontmatter_io.read(path))
 
 
+#: What a read that showed less than the whole body adds to its version (update-edits-body):
+#: a body sent back with it would delete the parts the read did not show.
+PARTIAL = "~part"
+
+
+def partial(version: str) -> str:
+    """``version`` marked as taken from a read that did not show the whole body."""
+    return version if version.endswith(PARTIAL) else version + PARTIAL
+
+
+def split_partial(version: str) -> tuple[str, bool]:
+    """``(the bare version, whether it was marked partial)``."""
+    if version.endswith(PARTIAL):
+        return version[: -len(PARTIAL)], True
+    return version, False
+
+
 @dataclass(frozen=True)
 class WriteOutcome:
     """Result of a precondition-guarded write."""
@@ -162,10 +179,13 @@ def write_with_precondition(
 
 
 __all__ = [
+    "PARTIAL",
     "WriteOutcome",
     "canonicalize",
     "check_precondition",
     "compute_version",
+    "partial",
+    "split_partial",
     "version_of_file",
     "version_of_text",
     "write_with_precondition",
