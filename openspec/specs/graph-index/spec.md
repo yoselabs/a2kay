@@ -888,7 +888,8 @@ or `type`. With `facet`, the page SHALL carry `facets = {field, values}`, where 
 up to 20 `{value, count}` over the whole match set — not only the rows `limit` keeps — ordered
 by count descending, then value, and `truncated: true` when the field has more values than
 `values` lists (absent otherwise), so the counts of a single-valued field add up to `total` or
-say they do not. A link field's value SHALL be its ref; a list field SHALL count
+say they do not. A link field's value SHALL be its ref, with `title` the entity's title (a value
+the call may not see has none); a list field SHALL count
 each element; entities with no value SHALL be counted under the value `null`. With `text`, the
 counted set SHALL be the `name` and `text` rows. A `facet` that names no filterable field SHALL
 fail `invalid_argument` with `details.argument == "facet"` and `details.allowed`.
@@ -915,6 +916,12 @@ fail `invalid_argument` with `details.argument == "facet"` and `details.allowed`
 - **GIVEN** twenty-two captures, each with its own `subtype`
 - **WHEN** `find(type="capture", facet="subtype", limit=1)` is called
 - **THEN** `facets.values` holds twenty values and `facets.truncated` is true
+
+#### Scenario: a link facet value carries its title
+
+- **GIVEN** two projects whose `origin` is person `12` "Robin Vale"
+- **WHEN** `find(type="project", facet="origin")` is called
+- **THEN** `facets.values` holds `{value: "person/12", count: 2, title: "Robin Vale"}`
 
 ### Requirement: A row carries its kind's summary
 

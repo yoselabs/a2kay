@@ -281,7 +281,12 @@ def _filled(body: str, lead_start: int, lead_end: int, rows: list[Section], room
                 best = i
         if best is None:
             return None
-        return View(body=body[lead_start : rows[best].start], outline=[*head, *rows[best:]], truncated=True)
+        cut = rows[best].start
+        grown = _into_section(body, lead_start, cut, rows, best, room - tail[best + 1], part, base_line)
+        if grown is not None:
+            end, parts = grown
+            return View(body=body[lead_start:end], outline=[*head, *parts, *rows[best + 1 :]], truncated=True)
+        return View(body=body[lead_start:cut], outline=[*head, *rows[best:]], truncated=True)
     rest_cost = sum(row_bytes(r) for r in line_parts(body[lead_end:], part))
     end = lead_start + len(_whole_lines(body[lead_start:], room - rest_cost))
     if end <= lead_end:
@@ -291,6 +296,27 @@ def _filled(body: str, lead_start: int, lead_end: int, rows: list[Section], room
     if wire_len(shown) + sum(row_bytes(r) for r in rest) > room:
         return None
     return View(body=shown, outline=[*head, *rest], truncated=True)
+
+
+def _into_section(
+    body: str, lead_start: int, cut: int, rows: list[Section], i: int, room: int, part: int, base_line: int
+) -> tuple[int, list[Section]] | None:
+    """Grow an opening that stops at ``rows[i]`` into that section's own text, by whole lines.
+
+    Only up to its first sub-heading: past it the rows take over. A call is often one
+    ``## Transcript`` over everything, and whole sections alone left most of the room empty.
+    Returns where the opening now ends and the line parts of the section text it leaves."""
+    stop = rows[i + 1].start if i + 1 < len(rows) else rows[i].end
+    own = body[cut:stop]
+    opening = wire_len(body[lead_start:cut])
+    taken = _whole_lines(own, room - opening - sum(row_bytes(r) for r in line_parts(own, part)))
+    if not taken.strip() or (_HEADING.match(taken.strip()) and "\n" not in taken.strip()):
+        return None  # nothing past the heading line fits
+    end = cut + len(taken)
+    parts = line_parts(body[end:stop], part, base_line=base_line + body[:end].count("\n")) if end < stop else []
+    if opening + wire_len(taken) + sum(row_bytes(r) for r in parts) > room:
+        return None
+    return end, parts
 
 
 def _whole_lines(text: str, budget: int) -> str:

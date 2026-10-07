@@ -5,8 +5,9 @@
 A plain `read` SHALL stay within 12,000 bytes: the UTF-8 bytes of the JSON response the client
 receives, fields, ancestors, links and meta included. When the whole entity fits, the body SHALL
 come back whole. Otherwise the body SHALL be its lead extended by whole sections (a body with
-headings: it ends where a section starts) or whole lines (one without), as far as the budget
-holds it and the outline of the rest; `outline` SHALL list, one `{id, heading, level, chars}`
+headings: it ends where a section starts, or inside the next section's own text by whole lines
+up to its first sub-heading, the rest of that text then listed as line parts) or whole lines
+(one without), as far as the budget holds it and the outline of the rest; `outline` SHALL list, one `{id, heading, level, chars}`
 per section, what the body does not show; and `meta.truncated: true`. When nothing past the lead
 fits, the body SHALL be the lead.
 
@@ -87,6 +88,13 @@ the whole body, deduplicated in document order. An unknown id SHALL fail `unknow
 
 - **WHEN** the project is read with `section="nope"`
 - **THEN** it fails `unknown_section` with 20 ids in `details.allowed`, `big` and `part-0` first
+
+#### Scenario: A body under one big heading fills with its lines
+
+- **GIVEN** a call whose body is a summary line, then `## Transcript` over 200 long lines
+- **WHEN** it is read
+- **THEN** its body holds the summary, the heading and the first transcript lines, more than 8,000 bytes
+- **AND** `outline` is line parts covering the rest of the transcript
 
 #### Scenario: A cut read uses its room
 

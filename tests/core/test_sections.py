@@ -257,3 +257,14 @@ def test_a_heading_less_body_fills_with_lines_and_outlines_the_rest() -> None:
     assert sections.wire_len(view.body) + sum(sections.row_bytes(r) for r in view.outline) <= 12_000
     assert all(r.id.startswith("lines:") for r in view.outline)
     assert view.body + "".join(sections.section(body, r.id) or "" for r in view.outline) == body
+
+
+def test_a_body_under_one_big_heading_fills_with_its_lines() -> None:
+    """A call is often `## Transcript` over everything: whole sections alone showed 850 bytes of 19 KB."""
+    body = "Summary line.\n\n## Transcript\n\n" + "".join(f"[{k:02d}:00] me: " + "word " * 40 + "\n\n" for k in range(200))
+    view = sections.budgeted(body, budget=12_000)
+    assert view.outline is not None
+    assert view.body.startswith("Summary line.\n\n## Transcript\n\n[00:00]")
+    assert sections.wire_len(view.body) > 8_000
+    assert sections.wire_len(view.body) + sum(sections.row_bytes(r) for r in view.outline) <= 12_000
+    assert view.body + "".join(sections.section(body, r.id) or "" for r in view.outline) == body
