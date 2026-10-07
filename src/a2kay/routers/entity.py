@@ -25,11 +25,12 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal, cast
 
+from any_markdown import Markdown, WikiLink, parse_one
 from lean_wire import is_empty
 from pydantic import Field
 
@@ -368,8 +369,8 @@ class EntityRouter(EntityHelpers, verb.Router):
     @verb.write(hints=verb.CHANGES)
     @audited("entity.delete")
     async def delete(self, *, ref: str, version: str | None = None, force: bool = False) -> DeleteResult:
-        """Delete an entity. Refused while it holds children, unless `force`; the result then names them. History keeps
-        it.
+        """Delete an entity. Refused while it holds children or a `[[link]]` names it (`details.links`), unless `force`:
+        then each such link becomes its plain text and the result names the entities touched. History keeps it.
         """
         address = self._address(ref, base_visibility(current_call()))
         uri = str(address)
@@ -378,7 +379,8 @@ class EntityRouter(EntityHelpers, verb.Router):
         async with self._store.write():
             required = [addressing.ref_of(u) for u in self._required_referrers(uri)]
             # A `[[…]]` naming it would be a broken ref once it is gone (zero broken refs).
-            links = [{"ref": addressing.ref_of(e.source_uri), "text": e.text} for e in self._graph.backlinks(uri) if e.origin == "wikilink"]
+            named = [e for e in self._graph.backlinks(uri) if e.origin == "wikilink"]
+            links = [{"ref": addressing.ref_of(e.source_uri), "text": e.text} for e in named]
             if (required or links) and not force:
                 msg = f"referenced_required: {address.type}/{address.id}"
                 raise ReferencedRequiredError(
@@ -386,10 +388,17 @@ class EntityRouter(EntityHelpers, verb.Router):
                     hint="first move its children and change each [[link]] in details.links with update(edits=…), or pass force=true",
                     details={"ref": f"{address.type}/{address.id}", "referrers": required, "links": links},
                 )
-            required = list(dict.fromkeys([*required, *(link["ref"] for link in links)]))
             with self._conflict_carries_current():
                 self._store.remove(address, if_version=version, force=force)
+            # A forced delete leaves no broken ref: each link to it becomes its own text.
+            by_source: dict[str, set[str]] = {}
+            for e in named:
+                by_source.setdefault(e.source_uri, set()).add(e.key)
+            unlinked = [source for source, keys in by_source.items() if self._unlink(source, keys)]
+            required = list(dict.fromkeys([*required, *map(addressing.ref_of, unlinked)]))
         publish_change(self._events, address, "deleted", instance=self._instance)
+        for source in unlinked:
+            publish_change(self._events, parse_uri(source), "updated", instance=self._instance)
         return DeleteResult(ref=f"{address.type}/{address.id}", dangling_referrers=required)
 
     # --- attachments (entity-attachments) ---------------------------------
@@ -475,6 +484,22 @@ class EntityRouter(EntityHelpers, verb.Router):
         findings = [*self._validation.validate_input(kind, sent), *resolution.findings, *mentions]
         if findings:
             refuse_blocked(ValidationResult(severity="block", errors=tuple(findings)))
+
+    def _unlink(self, source_uri: str, keys: Collection[str]) -> bool:
+        """Turn each ``[[link]]`` in ``source_uri`` whose anchor is one of ``keys`` into its display
+        text, in the body and in any field value written as a link. Whether anything changed."""
+        address = parse_uri(source_uri)
+        current = self._store.get(address)
+
+        def plain(link: WikiLink) -> str:
+            return link.display if resolution_key(link.anchor) in keys else link.text
+
+        body = Markdown(current.body).replace_wikilinks(plain).text
+        fields = {k: v for k, v in ((k, _unlinked_value(v, keys)) for k, v in current.fields.items()) if v != current.fields[k]}
+        if not fields and body == current.body:
+            return False
+        self._store.save(address, set=fields, body=body if body != current.body else None, force=True)
+        return True
 
     def _refuse_new_broken_links(
         self, address: EntityURI, current: Entity, sent: Mapping[str, Any], body: str, visibility: Visibility
@@ -590,6 +615,15 @@ def _body_change(body: str | None, edits: list[BodyEdit] | None, version: str) -
             details={"argument": "body", "reason": "partial_read"},
         )
     return changes, bare, part
+
+
+def _unlinked_value(value: Any, keys: Collection[str]) -> Any:
+    """``value`` with a string written as a ``[[link]]`` to one of ``keys`` made its plain text."""
+    if isinstance(value, list):
+        return [_unlinked_value(v, keys) for v in cast("list[Any]", value)]
+    if isinstance(value, str) and (link := parse_one(value)) is not None and resolution_key(link.anchor) in keys:
+        return link.display
+    return value
 
 
 def _own_keys(type_: str, id_: str | None, fields: Mapping[str, Any]) -> frozenset[str]:

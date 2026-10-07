@@ -48,11 +48,16 @@ def test_backlinks_filter_by_origin(tmp_path: Path) -> None:
 
 
 def test_broken_refs_carry_fuzzy_suggestions(tmp_path: Path) -> None:
-    entity, graph = _setup(tmp_path)
+    v = build_vault(tmp_path)
+    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
+    entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
+    graph = GraphRouter(graph=v.graph, validation=validation, vault=v.layout.vault_root)
     run(entity.create(type_="note", title="Globex"))
-    typo_target = run(entity.create(type_="note", title="Globx")).ref
-    run(entity.create(type_="note", title="Other", body="see [[Globx]] typo\n"))
-    run(entity.delete(ref=typo_target, force=True))  # a write cannot add a broken link; a forced delete leaves one
+    # a2kay refuses a write that adds a broken link; a file edited outside it is where one comes from.
+    run(entity.create(type_="note", title="Other"))
+    (other,) = (p for p in v.root.rglob("*.md") if "title: Other" in p.read_text(encoding="utf-8"))
+    other.write_text(other.read_text(encoding="utf-8") + "see [[Globx]] typo\n", encoding="utf-8")
+    v.reindex()
     broken = run(graph.broken_refs())
     typo = next((b for b in broken if b["link_text"] == "Globx"), None)
     assert typo is not None

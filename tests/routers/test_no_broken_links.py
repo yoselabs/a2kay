@@ -84,10 +84,15 @@ def test_an_update_or_an_edit_adding_one_is_refused(tmp_path: Path) -> None:
 
 
 def test_a_link_already_broken_does_not_block_other_writes(tmp_path: Path) -> None:
-    entity = _entity(tmp_path)
-    run(entity.create(type_="project", id_="2", title="Beta", body="See [[Alpha]].\n\nMore.\n"))
-    run(entity.delete(ref="project/1", force=True))
-    assert _broken(entity) == ["Alpha"]
+    v = build_vault(tmp_path)
+    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
+    entity = EntityRouter(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance="kay-test")
+    run(entity.create(type_="project", id_="2", title="Beta", body="More.\n"))
+    # a2kay refuses a write that adds one; a file edited outside it is where one comes from.
+    (readme,) = (p for p in v.root.rglob("README.md") if "title: Beta" in p.read_text(encoding="utf-8"))
+    readme.write_text(readme.read_text(encoding="utf-8") + "See [[Ghost]].\n", encoding="utf-8")
+    v.reindex()
+    assert _broken(entity) == ["Ghost"]
 
     run(entity.update(ref="project/2", version=_version(entity, "project/2"), fields={"status": "closed"}))
     edit = BodyEdit(old_string="More.", new_string="Even more.")
@@ -154,10 +159,12 @@ def test_a_delete_of_a_linked_entity_is_refused_with_the_links(tmp_path: Path) -
     assert caught.value.details["links"] == [{"ref": "project/2", "text": "Alpha"}]
 
 
-def test_a_forced_delete_reports_who_linked_to_it(tmp_path: Path) -> None:
+def test_a_forced_delete_unlinks_the_links_it_leaves(tmp_path: Path) -> None:
     entity = _entity(tmp_path)
-    run(entity.create(type_="project", id_="2", title="Beta", body="See [[Alpha]].\n"))
+    run(entity.create(type_="project", id_="2", title="Beta", body="See [[Alpha]], `[[Alpha]]` and [[project/1|the first]].\n"))
 
     result = run(entity.delete(ref="project/1", force=True))
 
     assert result.dangling_referrers == ["project/2"]
+    assert run(entity.read(ref="project/2")).body == "See Alpha, `[[Alpha]]` and the first.\n"
+    assert _broken(entity) == []

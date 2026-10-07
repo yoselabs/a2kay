@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from a2kay.core.call_context import Call, entered
+from a2kay.core.uri import parse as parse_uri
 from a2kay.wire.models import Sensitive
 from tests._helpers import run, walk_pages
 from tests._vault import init_and_build
@@ -87,11 +88,13 @@ def test_intro_stats_partition_the_entities(c: Components) -> None:
 def test_intro_broken_refs_count_the_listing(tmp_path: Path) -> None:
     """A broken link written by an entity the caller cannot see is not counted (D7)."""
     rig = build_rig(tmp_path)
-    targets = [run(rig.c.entity_router.create(type_="note", title=t)).ref for t in ("Nowhere Inc", "Elsewhere Ltd")]
-    run(rig.c.entity_router.create(type_="note", title="Secret", fields={"sensitivity": "restricted"}, body="See [[Nowhere Inc]].\n"))
-    run(rig.c.entity_router.create(type_="note", title="Open", body="See [[Elsewhere Ltd]].\n"))
-    for ref in targets:  # a write cannot add a broken link; a forced delete leaves one
-        run(rig.c.entity_router.delete(ref=ref, force=True))
+    secret = run(rig.c.entity_router.create(type_="note", title="Secret", fields={"sensitivity": "restricted"})).ref
+    open_ = run(rig.c.entity_router.create(type_="note", title="Open")).ref
+    # a2kay refuses a write that adds a broken link; a file edited outside it is where one comes from.
+    for ref, link in ((secret, "Nowhere Inc"), (open_, "Elsewhere Ltd")):
+        path = rig.c.layout.vault_root / rig.c.entity_store.locate(parse_uri(f"kay://entity/{ref}"))
+        path.write_text(path.read_text(encoding="utf-8") + f"See [[{link}]].\n", encoding="utf-8")
+    run(rig.c.admin_router.reconcile())
     counted: dict[str, int] = {}
     for name, scope in (("cli", nullcontext()), ("mcp", entered(MCP))):
         with scope:
