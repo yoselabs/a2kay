@@ -65,7 +65,7 @@ META_SCHEMA: dict[str, Any] = {
     # names the field that titles its items instead (ADR 0038).
     "if": {"properties": {"storage": {"const": "inline"}}, "required": ["storage"]},
     "then": {"required": ["key"]},
-    "else": {"required": ["file_pattern"]},
+    "else": {"required": ["file_pattern", "shape"]},
     "$defs": {"field": _field_item},
     "properties": {
         "name": {"type": "string"},
@@ -79,8 +79,7 @@ META_SCHEMA: dict[str, Any] = {
         # How an entity of this kind is usually written; `describe` returns it
         # (kinds-without-templates).
         "guidance": {"type": "string"},
-        # Optional declared file shape (shape-and-convert). When present it MUST be
-        # a known token; absence means "infer from file_pattern".
+        # The declared file shape (shape-and-convert); required on a file kind.
         "shape": {"enum": ["leaf", "container"]},
         "storage": {"enum": ["inline"]},
         "key": {"type": "string", "minLength": 1},

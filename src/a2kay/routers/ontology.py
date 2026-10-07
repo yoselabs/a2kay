@@ -46,16 +46,14 @@ def _describe(schema: EntityType) -> TypeDescription:
     """Build the schema-derived description model from an EntityType.
 
     Deliberately NOT ``TypeDescription.model_validate(schema.model_dump())``, even
-    though the shapes nearly match. The difference is the point: ``shape`` here is
-    the EFFECTIVE shape (declared, else inferred from ``file_pattern``) so a cold
-    agent never re-derives it. This is a projection to a different contract for a
-    different reader, not a codec.
+    though the shapes nearly match. This is a projection to a different contract for
+    a different reader, not a codec.
     """
     return TypeDescription(
         name=schema.name,
         file_pattern=schema.file_pattern,
         root_pattern=schema.root_pattern,
-        shape=schema.effective_shape(),
+        shape=schema.shape,
         fields=[field_definition(f) for f in schema.fields],
         time=list(schema.time_fields),
         summary=list(schema.summary),
@@ -99,7 +97,7 @@ class OntologyRouter(verb.Router):
 
     # --- list/describe (read) --------------------------------------------
 
-    @verb.list_("name", "file_pattern", surfaces=_CLI)
+    @verb.list_(surfaces=_CLI)
     @audited("ontology.list")
     async def list_types(self) -> list[TypeSummary]:
         return [TypeSummary(name=s.name, file_pattern=s.file_pattern) for s in self._store.schemas.values()]

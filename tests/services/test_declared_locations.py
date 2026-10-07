@@ -29,7 +29,7 @@ def test_the_kernel_location_comes_from_the_ontology(tmp_path: Path) -> None:
 
     # Move it in the ontology, and the resolved location moves with it.
     profile = v.ontology.get("profile")
-    v.ontology.upsert(profile.model_copy(update={"file_pattern": "Identity/{id}.md"}))
+    v.ontology.upsert(profile.model_copy(update={"file_pattern": "Identity/{id}.md", "shape": "leaf"}))
     assert profile_kernel_path(v.ontology.schemas) == "Identity/me.md"
 
 

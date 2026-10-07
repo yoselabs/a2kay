@@ -101,11 +101,3 @@ def test_a_read_beside_a_server_leaves_no_audit_line(owned: list[str], tmp_path:
     """audit-log "A read beside a server leaves no line"."""
     assert verbs.main([*owned, "admin", "locate", "--ref", "project/7"]) == 0
     assert _audited(tmp_path / "config") == []
-
-
-def test_a_reader_deletes_nothing(owned: list[str], tmp_path: Path) -> None:
-    """store-lifecycle "A reader deletes nothing"."""
-    old = tmp_path / "config" / "a2kay" / "kay-demo" / "audit.duckdb"
-    old.write_bytes(b"fictional old log")
-    assert verbs.main([*owned, "admin", "locate", "--ref", "project/7"]) == 0
-    assert old.exists()

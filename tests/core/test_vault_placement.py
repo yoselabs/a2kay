@@ -87,9 +87,9 @@ def test_infer_shape_asks_whether_the_type_owns_a_folder(pattern: str, expected:
 
 def test_a_types_placement_comes_from_its_authored_keys() -> None:
     """No ontology format change: ``placement`` is derived, not a second declaration."""
-    schema = EntityType(name="project", file_pattern="Projects/{id}-{slug}/README.md", when_to_use="x")
+    schema = EntityType(name="project", file_pattern="Projects/{id}-{slug}/README.md", shape="container", when_to_use="x")
     assert schema.placement.pattern == schema.file_pattern
-    assert schema.placement.shape == schema.effective_shape() == "container"
+    assert schema.placement.shape == "container"
 
 
 def test_a_declared_shape_wins_over_the_inferred_one() -> None:
@@ -129,4 +129,4 @@ def test_either_place_matches() -> None:
 
 def test_a_root_pattern_must_not_name_a_parent() -> None:
     with pytest.raises(ValueError, match="root_pattern"):
-        EntityType(name="j", file_pattern="{parent_path}/j/{slug}.md", root_pattern="{parent_path}/{slug}.md")
+        EntityType(name="j", file_pattern="{parent_path}/j/{slug}.md", shape="leaf", root_pattern="{parent_path}/{slug}.md")

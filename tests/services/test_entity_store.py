@@ -12,7 +12,6 @@ indexer that could disagree with the real one.
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import pytest
@@ -283,13 +282,6 @@ def test_anchoring_rides_on_a_real_change_only(store: EntityStore) -> None:
 
     assert store.save(ref, set={"status": "done"}, anchored=anchored).changed is True
     assert store.get(ref).fields["client"] == anchored["client"]
-
-
-def test_a_create_respects_an_incoming_created(store: EntityStore) -> None:
-    seeded = datetime(2024, 5, 6, 7, 8, 9, tzinfo=UTC)
-    entity = store.create("project", id_="136", fields={"title": "First"}, created=seeded).entity
-    assert entity.meta is not None
-    assert entity.meta.created == seeded
 
 
 def test_set_projection_records_projection_meta(store: EntityStore) -> None:

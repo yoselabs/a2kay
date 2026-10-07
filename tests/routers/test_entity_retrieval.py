@@ -136,10 +136,10 @@ def test_attachment_returns_bytes_and_name(tmp_path: Path) -> None:
 def test_attachment_escaping_reference_refused(tmp_path: Path) -> None:
     router, layout = _setup(tmp_path)
     run(router.create(type_="project", id_="101", title="Call"))
-    # A hostile legacy `attachment` ref escaping the vault must be refused BEFORE any read.
-    _hand_edit(layout.vault_root / "Projects" / "101-call" / "README.md", "attachment: ../../../../etc/passwd")
+    # A hand-edited attachment name escaping the vault must be refused BEFORE any read.
+    _hand_edit(layout.vault_root / "Projects" / "101-call" / "README.md", "attachments: [{name: ../../../../etc/passwd}]")
     with pytest.raises(A2KayError) as exc:
-        run(router.attachment(ref="project/101", name="passwd"))
+        run(router.attachment(ref="project/101", name="../../../../etc/passwd"))
     # Either a bad-name/out-of-bounds refusal — never a leak.
     assert exc.value.code in {"invalid_argument", "no_attachment"}
 

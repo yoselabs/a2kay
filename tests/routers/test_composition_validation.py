@@ -49,13 +49,14 @@ def test_card_n_pattern_without_grouping_folder_flagged() -> None:
     parent = EntityType(
         name="album",
         file_pattern="Albums/{id}/README.md",
+        shape="container",
         children={"photo": "0..n", "clip": "0..n"},
     )
     # card-n child but a FLAT pattern (no grouping folder under {parent_path}).
-    photo_flat = EntityType(name="photo", file_pattern="{parent_path}/{slug}.md")
+    photo_flat = EntityType(name="photo", file_pattern="{parent_path}/{slug}.md", shape="leaf")
     assert check_pattern_shape(photo_flat, [parent, photo_flat]) == ["pattern_cardinality_mismatch:missing_grouping_folder"]
     # add a grouping folder → clean
-    photo_grouped = EntityType(name="photo", file_pattern="{parent_path}/photos/{slug}.md")
+    photo_grouped = EntityType(name="photo", file_pattern="{parent_path}/photos/{slug}.md", shape="leaf")
     assert check_pattern_shape(photo_grouped, [parent, photo_grouped]) == []
 
 
@@ -65,9 +66,10 @@ def test_sole_cardn_child_of_a_dedicated_container_may_sit_flat() -> None:
     register = EntityType(
         name="register",
         file_pattern="{parent_path}/registers/{slug}/README.md",
+        shape="container",
         children={"register_item": "0..n"},
     )
-    item_flat = EntityType(name="register_item", file_pattern="{parent_path}/{n:04}-{slug}.md")
+    item_flat = EntityType(name="register_item", file_pattern="{parent_path}/{n:04}-{slug}.md", shape="leaf")
     assert check_pattern_shape(item_flat, [register, item_flat]) == []
 
 
@@ -75,9 +77,10 @@ def test_card_1_flat_pattern_passes() -> None:
     parent = EntityType(
         name="p",
         file_pattern="P/{id}/README.md",
+        shape="container",
         children={"tl": "1"},
     )
-    tl = EntityType(name="tl", file_pattern="{parent_path}/tl.md")
+    tl = EntityType(name="tl", file_pattern="{parent_path}/tl.md", shape="leaf")
     assert check_pattern_shape(tl, [parent, tl]) == []
 
 
@@ -85,15 +88,22 @@ def test_update_child_to_flat_pattern_blocks_when_card_n(tmp_path: Path) -> None
     _, ontology_router, _, _ = _setup(tmp_path)
     # register photo (grouped, valid) then album referencing it card-n
     asyncio.run(
-        ontology_router.register(definition={"name": "photo", "file_pattern": "{parent_path}/photos/{slug}.md", "when_to_use": "x"})
+        ontology_router.register(
+            definition={"name": "photo", "file_pattern": "{parent_path}/photos/{slug}.md", "shape": "leaf", "when_to_use": "x"}
+        )
     )
-    asyncio.run(ontology_router.register(definition={"name": "clip", "file_pattern": "{parent_path}/clips/{slug}.md", "when_to_use": "x"}))
+    asyncio.run(
+        ontology_router.register(
+            definition={"name": "clip", "file_pattern": "{parent_path}/clips/{slug}.md", "shape": "leaf", "when_to_use": "x"}
+        )
+    )
     # album mixes TWO card-n kinds, so each needs its own grouping folder.
     asyncio.run(
         ontology_router.register(
             definition={
                 "name": "album",
                 "file_pattern": "Albums/{id}/README.md",
+                "shape": "container",
                 "when_to_use": "x",
                 "children": {"photo": "0..n", "clip": "0..n"},
             }
@@ -101,7 +111,7 @@ def test_update_child_to_flat_pattern_blocks_when_card_n(tmp_path: Path) -> None
     )
     # photo is now card-n; updating it to a FLAT pattern must block (D-5)
     with pytest.raises(A2KayError) as exc:
-        asyncio.run(ontology_router.update(type_="photo", patch={"file_pattern": "{parent_path}/{slug}.md"}))
+        asyncio.run(ontology_router.update(type_="photo", patch={"file_pattern": "{parent_path}/{slug}.md", "shape": "leaf"}))
     assert exc.value.code == "ontology_invalid"
 
 
@@ -114,6 +124,7 @@ def test_register_parent_before_child_is_allowed_and_warns(tmp_path: Path) -> No
             definition={
                 "name": "box",
                 "file_pattern": "Boxes/{id}/README.md",
+                "shape": "container",
                 "when_to_use": "x",
                 "children": {"ghost": "0..n"},
             }
@@ -135,7 +146,7 @@ def test_declared_shape_agreeing_with_pattern_is_clean() -> None:
 
 
 def test_absent_shape_never_mismatches() -> None:
-    assert check_shape_mismatch(EntityType(name="note", file_pattern="Notes/{slug}.md")) == []
+    assert check_shape_mismatch(EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf")) == []
 
 
 def test_declared_shape_disagreeing_with_pattern_flagged() -> None:
@@ -169,6 +180,7 @@ def test_composition_unknown_type_warns_in_validate_vault_for_loaded_drift(tmp_p
         "box": EntityType(
             name="box",
             file_pattern="Boxes/{id}/README.md",
+            shape="container",
             children={"ghost": "0..n"},
         ),
     }
@@ -185,6 +197,7 @@ def test_schema_findings_pure_unknown_type() -> None:
         "box": EntityType(
             name="box",
             file_pattern="Boxes/{id}/README.md",
+            shape="container",
             children={"ghost": "0..n"},
         ),
     }
@@ -195,7 +208,11 @@ def test_schema_findings_pure_unknown_type() -> None:
 def test_child_type_not_permitted_rejected(tmp_path: Path) -> None:
     entity, ontology_router, _, _layout = _setup(tmp_path)
     # a container type with an EMPTY composition
-    asyncio.run(ontology_router.register(definition={"name": "box", "file_pattern": "Boxes/{id}/README.md", "when_to_use": "x"}))
+    asyncio.run(
+        ontology_router.register(
+            definition={"name": "box", "file_pattern": "Boxes/{id}/README.md", "shape": "container", "when_to_use": "x"}
+        )
+    )
     asyncio.run(entity.create(type_="box", id_="b1", title="B"))
     with pytest.raises(A2KayError) as exc:
         asyncio.run(entity.create(type_="decision", parent="b1", title="X"))
@@ -210,7 +227,11 @@ def test_the_refusal_names_where_the_child_can_go(tmp_path: Path) -> None:
     declares that — it is read off every other type's composition (ADR 0027 D-2).
     """
     entity, ontology_router, _, _layout = _setup(tmp_path)
-    asyncio.run(ontology_router.register(definition={"name": "box", "file_pattern": "Boxes/{id}/README.md", "when_to_use": "x"}))
+    asyncio.run(
+        ontology_router.register(
+            definition={"name": "box", "file_pattern": "Boxes/{id}/README.md", "shape": "container", "when_to_use": "x"}
+        )
+    )
     asyncio.run(entity.create(type_="box", id_="b1", title="B"))
     with pytest.raises(A2KayError) as exc:
         asyncio.run(entity.create(type_="decision", parent="b1", title="X"))
@@ -223,9 +244,15 @@ def test_the_refusal_names_where_the_child_can_go(tmp_path: Path) -> None:
 def test_a_child_no_type_composes_says_so(tmp_path: Path) -> None:
     """An empty `valid_parents` is a different answer from a wrong parent, and says so."""
     entity, ontology_router, _, _layout = _setup(tmp_path)
-    asyncio.run(ontology_router.register(definition={"name": "box", "file_pattern": "Boxes/{id}/README.md", "when_to_use": "x"}))
     asyncio.run(
-        ontology_router.register(definition={"name": "orphan", "file_pattern": "{parent_path}/orphans/{slug}.md", "when_to_use": "x"})
+        ontology_router.register(
+            definition={"name": "box", "file_pattern": "Boxes/{id}/README.md", "shape": "container", "when_to_use": "x"}
+        )
+    )
+    asyncio.run(
+        ontology_router.register(
+            definition={"name": "orphan", "file_pattern": "{parent_path}/orphans/{slug}.md", "shape": "leaf", "when_to_use": "x"}
+        )
     )
     asyncio.run(entity.create(type_="box", id_="b1", title="B"))
     with pytest.raises(ChildTypeNotPermittedError) as exc:

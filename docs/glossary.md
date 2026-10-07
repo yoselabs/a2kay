@@ -271,7 +271,7 @@ writes the type definitions it serves.
 The **one critical section every vault write runs in** (`core/write_scope.py`). It serializes
 writers on the process-wide write guard and collects every path a write touches; when the
 outermost scope exits, exactly those paths become one commit. A verb that calls another verb, or a
-migration's loop, commits once. ADR 0040.
+batch of writes, commits once. ADR 0040.
 
 ### history
 The vault's git history, **owned by the server** (`services/history.py`). Every write is a commit

@@ -238,9 +238,7 @@ class AttachmentStore:
     def select(self, type_: str, id_: str, doc: Document, path: Path, name: str | None) -> tuple[str, str, str | None]:
         """Pick one attachment ref (vault-relative) + its name/media_type.
 
-        Reads the new ``attachments`` list; folds in the legacy single
-        ``attachment`` field (old upload stubs) as one more candidate so existing
-        entities still download. Enforces the name/sole/ambiguous rules (D-3).
+        Reads the ``attachments`` list. Enforces the name/sole/ambiguous rules (D-3).
         Returns ``(name, ref, media_type)``; the ref is not yet boundary-checked —
         the caller does that via ``resolve_within(vault_root, ref)``.
         """
@@ -252,14 +250,6 @@ class AttachmentStore:
                 continue
             rel = str((store_dir / att_name).relative_to(self._vault))
             candidates.append((att_name, rel, entry.get("media_type")))
-        legacy = doc.frontmatter.get("attachment")
-        if legacy:
-            legacy_ref = str(legacy)
-            # Legacy refs are stored relative to the entity file's parent; keep them
-            # as an absolute-ish path so a hostile `..` reference still resolves (and
-            # is then refused) rather than being silently basenamed.
-            legacy_abs = (path.parent / legacy_ref).as_posix()
-            candidates.append((Path(legacy_ref).name, legacy_abs, None))
 
         chosen = choose([c[0] for c in candidates], name, type_=type_, id_=id_)
         return next(c for c in candidates if c[0] == chosen)

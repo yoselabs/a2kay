@@ -561,13 +561,16 @@ for files already on disk.
 field of the entity's kind (declared or inherited from `base`) nor a server-owned key (`type`,
 `id`, `created`, `updated`, `parent`, `attachments`, `projection`, `projection_status`). The finding
 is at block severity by default, so a write carrying one is refused, and the doctor reports files
-already on disk. The reason SHALL name the key and say that free-form data goes under `extra`.
+already on disk. The reason SHALL name the key and say to declare it in the kind or leave it out;
+it SHALL NOT point at `extra`, which holds what the K migration carried and is not a place for new
+data.
 
 #### Scenario: An unknown key is refused on write
 
 - **GIVEN** a kind `project` that declares no field `mood`
 - **WHEN** a project is written with `mood: cautious`
-- **THEN** the write fails with `undeclared_field` naming `mood` and pointing at `extra`
+- **THEN** the write fails with `undeclared_field` naming `mood`
+- **AND** the reason does not mention `extra`
 
 #### Scenario: A key under extra is accepted
 

@@ -1,4 +1,4 @@
-"""A key the kind does not declare is refused; free-form data goes under `extra` (strict-kind-fields).
+"""A key the kind does not declare is refused (strict-kind-fields).
 
 An agent could write any frontmatter key and nothing objected, so a key the ontology
 does not support looked like data. Every kind now inherits one field from the core
@@ -38,7 +38,8 @@ def test_an_unknown_key_is_refused_on_write(tmp_path: Path) -> None:
         run(entity.create(type_="project", title="Acme", fields={"mood": "cautious"}))
 
     assert "mood" in str(exc.value.details)
-    assert "extra" in str(exc.value.details)
+    assert "leave it out" in str(exc.value.details)
+    assert "under `extra`" not in str(exc.value.details)
 
 
 def test_a_key_under_extra_is_accepted_and_never_an_edge(tmp_path: Path) -> None:
@@ -100,7 +101,8 @@ def test_the_doctor_reports_a_file_on_disk(tmp_path: Path) -> None:
 
 def test_a_kind_may_override_an_inherited_field(tmp_path: Path) -> None:
     (tmp_path / "note.yml").write_text(
-        "name: note\nfile_pattern: Notes/{slug}.md\nwhen_to_use: A note.\nfields:\n  - name: extra\n    type: string\n", encoding="utf-8"
+        "name: note\nfile_pattern: Notes/{slug}.md\nshape: leaf\nwhen_to_use: A note.\nfields:\n  - name: extra\n    type: string\n",
+        encoding="utf-8",
     )
     store = OntologyStore(dir_=tmp_path)
     store.load()

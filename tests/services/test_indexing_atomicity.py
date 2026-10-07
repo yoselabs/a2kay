@@ -30,7 +30,7 @@ class _CrashError(RuntimeError):
 
 
 def _schemas() -> dict[str, EntityType]:
-    return {"note": EntityType(name="note", file_pattern="Notes/{slug}.md")}
+    return {"note": EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf")}
 
 
 def _write(vault: Path, slug: str, body: str) -> None:

@@ -30,7 +30,10 @@ def test_the_grammar_reads_a_union() -> None:
 
 def test_resolution_is_narrowed_to_the_named_kinds() -> None:
     project = EntityType(
-        name="project", file_pattern="Projects/{slug}/README.md", fields=(FieldSpec(name="origin", type="link[company|person]"),)
+        name="project",
+        file_pattern="Projects/{slug}/README.md",
+        shape="container",
+        fields=(FieldSpec(name="origin", type="link[company|person]"),),
     )
 
     assert link_scopes({"project": project})["project", "origin"] == frozenset({"company", "person"})

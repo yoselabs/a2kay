@@ -11,8 +11,6 @@ from a2kay.core.layout import VaultLayout
 if TYPE_CHECKING:
     from pathlib import Path
 
-LEGACY = "# a2kay — attachment binaries are opaque; stubs (`*-md/`) diff as text\nraw/** binary\nartifacts/** binary\n"
-
 
 def _layout(tmp_path: Path) -> VaultLayout:
     vault = tmp_path / "vault"
@@ -71,16 +69,14 @@ def test_text_attachments_keep_git_default_diff_merge_and_line_endings(tmp_path:
     ]
 
 
-def test_the_region_replaces_the_legacy_lines_and_keeps_the_owners(tmp_path: Path) -> None:
+def test_the_region_keeps_the_owners_lines(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
-    layout.gitattributes_path.write_text("*.psd binary\n" + LEGACY, encoding="utf-8")
+    layout.gitattributes_path.write_text("*.psd binary\n", encoding="utf-8")
 
     assert ".gitattributes" in layout.ensure_git_files()
 
     text = layout.gitattributes_path.read_text(encoding="utf-8")
     assert text.startswith("*.psd binary\n")
-    assert "raw/**" not in text
-    assert "artifacts/**" not in text
     assert text.count("# >>> a2kay") == 1
 
 
@@ -97,7 +93,7 @@ def test_attributes_current_tells_a_stale_file(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     assert layout.attributes_current() is False  # no file yet
 
-    layout.gitattributes_path.write_text(LEGACY, encoding="utf-8")
+    layout.gitattributes_path.write_text("*.psd binary\n", encoding="utf-8")
     assert layout.attributes_current() is False
 
     layout.ensure_git_files()

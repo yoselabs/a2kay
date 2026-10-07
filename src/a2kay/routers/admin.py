@@ -313,7 +313,7 @@ class AdminRouter(verb.Router):
             checks=sum(len(v) for v in mapping.values()),
         )
 
-    @verb.list_("ts", "verb", "principal", "result", "latency_ms", surfaces=_CLI)
+    @verb.list_(surfaces=_CLI)
     @audited("admin.audit_log")
     async def audit_log(
         self,
@@ -344,7 +344,7 @@ class AdminRouter(verb.Router):
             for e in entries
         ]
 
-    @verb.list_("ts", "kind", "source_tool", "situation", "path", surfaces=_CLI)
+    @verb.list_(surfaces=_CLI)
     @audited("admin.feedback_list")
     async def feedback_list(
         self,
@@ -424,7 +424,7 @@ class AdminRouter(verb.Router):
 
     # --- jobs (ADR 0018, CLI-only) ---------------------------------------
 
-    @verb.list_("name", "valid", "schedule", "needs", "missing_kinds", surfaces=_CLI)
+    @verb.list_(surfaces=_CLI)
     @audited("admin.list_jobs")
     async def list_jobs(self) -> list[JobSummary]:
         """List jobs in `.a2kay/jobs/` (metadata via AST — never executes them)."""

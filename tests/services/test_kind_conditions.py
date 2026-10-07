@@ -14,6 +14,7 @@ from a2kay.services.validation import ValidationService
 _CLAIM = EntityType(
     name="claim",
     file_pattern="Claims/{slug}.md",
+    shape="leaf",
     fields=(
         FieldSpec(name="title", type="string", required=True),
         FieldSpec(name="status", type="string", enum=("open", "refuted", "retired")),
@@ -77,6 +78,7 @@ def test_meta_schema_refuses_a_condition_on_an_unknown_field() -> None:
     raw = {
         "name": "claim",
         "file_pattern": "Claims/{slug}.md",
+        "shape": "leaf",
         "when_to_use": "x",
         "fields": [{"name": "status", "type": "string"}],
         "conditions": [{"when": {"status": "refuted"}, "require": ["refuted_by"]}],

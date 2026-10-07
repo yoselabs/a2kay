@@ -102,7 +102,7 @@ def test_cloned_vault_reregisters_without_rebootstrap(tmp_path: Path) -> None:
     install_bootstrap(layout, pack="k")
     # Simulate a synced user edit.
     proj = layout.ontology_dir / "project.yml"
-    proj.write_text("name: project\nfile_pattern: Initiatives/{id}-{slug}/README.md\n", encoding="utf-8")
+    proj.write_text("name: project\nfile_pattern: Initiatives/{id}-{slug}/README.md\nshape: container\n", encoding="utf-8")
 
     # Re-init against the clone (non-force install).
     install_bootstrap(layout, pack="k")
@@ -118,7 +118,7 @@ def test_derived_graph_rebuilds_from_vault(tmp_path: Path) -> None:
     note_dir = layout.vault_root / "Notes"
     note_dir.mkdir(parents=True)
     (note_dir / "hello.md").write_text("---\nid: hello\ntype: note\n---\nbody\n", encoding="utf-8")
-    schemas = {"note": EntityType(name="note", file_pattern="Notes/{slug}.md")}
+    schemas = {"note": EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf")}
 
     with GraphStore.open(str(layout.graph_db)) as store:
         index_vault(layout.vault_root, schemas, store)

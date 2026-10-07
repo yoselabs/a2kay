@@ -1,43 +1,43 @@
-"""Shape declaration + inference on EntityType (shape-and-convert, D-1)."""
+"""A kind declares its shape; the pattern implies one, which the mismatch check compares."""
 
 from __future__ import annotations
 
+import pytest
+from pydantic import ValidationError
+
 from a2kay.core.schema import EntityType
-
-
-def _kind(file_pattern: str, shape: str | None = None) -> EntityType:
-    return EntityType(name="k", file_pattern=file_pattern, shape=shape)  # type: ignore[arg-type]
+from a2kay.core.vault_placement import infer_shape
 
 
 def test_declared_shape_is_authoritative() -> None:
-    assert _kind("Projects/{id}-{slug}/README.md", shape="container").effective_shape() == "container"
-    assert _kind("Notes/{slug}.md", shape="leaf").effective_shape() == "leaf"
+    assert EntityType(name="k", file_pattern="Projects/{id}-{slug}/README.md", shape="container").shape == "container"
 
 
-def test_shape_defaults_to_none() -> None:
-    assert _kind("Notes/{slug}.md").shape is None
+def test_a_kind_without_shape_is_refused() -> None:
+    with pytest.raises(ValidationError):
+        EntityType(name="k", file_pattern="Notes/{slug}.md")  # type: ignore[call-arg]
 
 
 def test_infers_container_when_node_owns_a_folder() -> None:
     # The node's own {id}/{slug} lives in a DIRECTORY segment → it owns a folder.
-    assert _kind("Projects/{id}-{slug}/README.md").effective_shape() == "container"
-    assert _kind("Researches/{id}-{slug}/readme.md").effective_shape() == "container"
-    assert _kind("People/{id}-{slug}/README.md").effective_shape() == "container"
+    assert infer_shape("Projects/{id}-{slug}/README.md") == "container"
+    assert infer_shape("Researches/{id}-{slug}/readme.md") == "container"
+    assert infer_shape("People/{id}-{slug}/README.md") == "container"
 
 
 def test_infers_leaf_for_flat_files_and_parent_nested_singletons() -> None:
     # id/slug in the basename → flat file.
-    assert _kind("{parent_path}/decisions/{n:04}-{slug}.md").effective_shape() == "leaf"
-    assert _kind("Notes/{slug}.md").effective_shape() == "leaf"
-    assert _kind("People/{id}-x.md").effective_shape() == "leaf"
+    assert infer_shape("{parent_path}/decisions/{n:04}-{slug}.md") == "leaf"
+    assert infer_shape("Notes/{slug}.md") == "leaf"
+    assert infer_shape("People/{id}-x.md") == "leaf"
     # Parent-nested singleton or fixed-name file with no own placeholder → leaf,
     # NOT container: it owns no folder and holds no children.
-    assert _kind("{parent_path}/timeline.md").effective_shape() == "leaf"
-    assert _kind("Profile/me.md").effective_shape() == "leaf"
+    assert infer_shape("{parent_path}/timeline.md") == "leaf"
+    assert infer_shape("Profile/me.md") == "leaf"
 
 
 def test_parent_path_placeholder_never_makes_a_container() -> None:
     # {parent_path} is the parent's path, not this node's identity.
-    assert _kind("{parent_path}/scoping/{slug}.md").effective_shape() == "leaf"
+    assert infer_shape("{parent_path}/scoping/{slug}.md") == "leaf"
     # Own {id}/{slug} in a folder segment is what makes a container.
-    assert _kind("Areas/{id}-{slug}/README.md").effective_shape() == "container"
+    assert infer_shape("Areas/{id}-{slug}/README.md") == "container"

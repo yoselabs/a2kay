@@ -390,7 +390,7 @@ def ontology_section(ontology: OntologyStore, *, detail: bool = False) -> list[T
         line = TypeLine(name=s.name, when_to_use=s.when_to_use)
         if detail:
             line.structure = TypeStructure(
-                shape=s.effective_shape(),
+                shape=s.shape,
                 composition={child: format_cardinality(mn, mx) for child, (mn, mx, _rel) in s.composition().items()},
             )
         lines.append(line)

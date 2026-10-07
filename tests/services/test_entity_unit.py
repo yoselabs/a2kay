@@ -21,7 +21,7 @@ from a2kay.services.validation import Entity, ValidationService
 
 
 def _type(name: str = "note", **kw: object) -> EntityType:
-    return EntityType(name=name, file_pattern="Notes/{slug}.md", **kw)  # type: ignore[arg-type]
+    return EntityType(name=name, file_pattern="Notes/{slug}.md", shape="leaf", **kw)  # type: ignore[arg-type]
 
 
 # --- the unit ----------------------------------------------------------------

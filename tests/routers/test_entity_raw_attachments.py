@@ -266,8 +266,8 @@ def test_attachment_none_fails(tmp_path: Path) -> None:
 def test_attachment_out_of_bounds_reference_refused(tmp_path: Path) -> None:
     router, layout = _setup(tmp_path)
     run(router.create(type_="project", id_="136", title="a2kay"))
-    # Craft a hostile legacy `attachment` frontmatter reference (imported/out-of-band).
-    _hand_edit(layout.vault_root / "Projects" / "136-a2kay" / "README.md", "attachment: ../../../../etc/passwd")
+    # A hostile attachment name written past the write path (a hand edit).
+    _hand_edit(layout.vault_root / "Projects" / "136-a2kay" / "README.md", "attachments: [{name: ../../../../etc/passwd}]")
     with pytest.raises(A2KayError) as exc:
         run(router.attachment(ref="project/136"))
     assert exc.value.code == "invalid_argument"

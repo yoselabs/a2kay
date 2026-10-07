@@ -1334,7 +1334,7 @@ class GraphStore:
           ``LIMIT 1`` has no ``ORDER BY`` to make even that a rule.
 
         ``container_types`` comes from the ontology, where shape is declared
-        (``EntityType.effective_shape``) — asked, rather than inferred from a filename
+        (``EntityType.shape``) — asked, rather than inferred from a filename
         convention. Ordered, so the answer does not depend on scan order.
         """
         if not container_types:

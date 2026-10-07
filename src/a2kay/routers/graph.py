@@ -93,7 +93,7 @@ class GraphRouter(verb.Router):
         # The process-wide write guard: a cold text search builds the search sidecar first.
         self._guard = guard or WriteGuard()
 
-    @verb.list_("source_uri", "edge_type", "origin", surfaces=_SPOKE)
+    @verb.list_(surfaces=_SPOKE)
     @audited("graph.backlinks")
     async def backlinks(
         self, *, type_: Annotated[str, Field(alias="type")], id_: Annotated[str, Field(alias="id")], origin: str | None = None
@@ -111,12 +111,12 @@ class GraphRouter(verb.Router):
         seen = dict.fromkeys((e.source_uri, e.edge_type, e.origin) for e in edges)
         return [{"source_uri": s, "edge_type": t, "origin": o} for s, t, o in seen]
 
-    @verb.list_("source_uri", "link_text", "reason", "suggested_targets", surfaces=_SPOKE)
+    @verb.list_(surfaces=_SPOKE)
     @audited("graph.broken_refs")
     async def broken_refs(self) -> list[dict[str, Any]]:
         return self._retrieval.broken_refs(visibility=base_visibility(current_call()))
 
-    @verb.list_("source_uri", "type", "id", "title", "path", surfaces=_CLI)
+    @verb.list_(surfaces=_CLI)
     @audited("graph.contains")
     async def contains(
         self,
@@ -137,7 +137,7 @@ class GraphRouter(verb.Router):
             for n in self._graph.contains(uri, transitive=transitive)
         ]
 
-    @verb.list_("target_uri", "edge_type", "origin", surfaces=_CLI)
+    @verb.list_(surfaces=_CLI)
     @audited("graph.contained_in")
     async def contained_in(
         self, *, type_: Annotated[str, Field(alias="type")], id_: Annotated[str, Field(alias="id")]
@@ -149,7 +149,7 @@ class GraphRouter(verb.Router):
             if e.edge_type == CONTAINED_IN
         ]
 
-    @verb.list_("source_type", "target_type", "sources", "of_type", "coverage", "mentions", "per_source", surfaces=_CLI)
+    @verb.list_(surfaces=_CLI)
     @audited("graph.mention_clusters")
     async def mention_clusters(self, *, min_sources: int = 5) -> list[MentionClusterRow]:
         """Report `(source type, target type)` pairs written in prose but never declared.
@@ -416,7 +416,7 @@ class GraphRouter(verb.Router):
             summary[row.check] = summary.get(row.check, 0) + 1
         return ValidateVaultReport(broken_refs=report.broken_refs, schema_findings=rows, summary=summary)
 
-    @verb.list_("uri", surfaces=_SPOKE)
+    @verb.list_(surfaces=_SPOKE)
     @audited("graph.pending")
     async def pending(self) -> list[dict[str, Any]]:
         """The projection queue: uris of every entity ``projection_status='pending'``.

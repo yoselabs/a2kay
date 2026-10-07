@@ -17,10 +17,10 @@ if TYPE_CHECKING:
     from a2kay.core.entity import Entity
 
 _SCHEMAS = {
-    "project": EntityType(name="project", file_pattern="Projects/{id:03}-{slug}/README.md"),
-    "stage": EntityType(name="stage", file_pattern="{parent_path}/stages/{slug}/README.md"),
-    "decision": EntityType(name="decision", file_pattern="{parent_path}/decisions/{n:04}-{slug}.md"),
-    "artifact": EntityType(name="artifact", file_pattern="{parent_path}/artifacts/{slug}.md"),
+    "project": EntityType(name="project", file_pattern="Projects/{id:03}-{slug}/README.md", shape="container"),
+    "stage": EntityType(name="stage", file_pattern="{parent_path}/stages/{slug}/README.md", shape="container"),
+    "decision": EntityType(name="decision", file_pattern="{parent_path}/decisions/{n:04}-{slug}.md", shape="leaf"),
+    "artifact": EntityType(name="artifact", file_pattern="{parent_path}/artifacts/{slug}.md", shape="leaf"),
 }
 
 

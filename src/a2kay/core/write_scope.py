@@ -7,7 +7,7 @@ reports each path at the moment it writes, moves or removes it (:meth:`WriteScop
 :meth:`WriteScope.moved`), and staging reads only that collection.
 
 Nesting is per task: a scope entered while another is open in the same task joins it, so a
-verb that calls another verb, or a migration looping over N updates inside
+verb that calls another verb, or a loop of N updates inside
 :meth:`WriteScope.batch`, commits once. The lock is not re-acquired on nesting — the guard
 is a plain :class:`asyncio.Lock` and re-acquiring it would deadlock.
 
@@ -89,7 +89,7 @@ class WriteScope:
     @contextlib.asynccontextmanager
     async def __call__(self, *, label: str | None = None, principal: str | None = None) -> AsyncGenerator[None]:
         """Enter the scope. ``label``/``principal`` name a commit no verb call names — the
-        watcher's batch, boot recovery, a migration."""
+        watcher's batch, boot recovery."""
         call = current_call()
         if call is not None and call.read_only:
             # A read verb may not write (init-only-vaults D4): refuse before any file changes.
@@ -111,7 +111,7 @@ class WriteScope:
                 await self._commit(opened)
 
     def batch(self, label: str, *, principal: str | None = None) -> contextlib.AbstractAsyncContextManager[None]:
-        """One commit for a loop of writes (migration, link-name resync), labelled ``label``."""
+        """One commit for a loop of writes (a link-name resync), labelled ``label``."""
         return self(label=label, principal=principal)
 
     @staticmethod

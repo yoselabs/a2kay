@@ -191,34 +191,6 @@ The system SHALL validate a type definition against the packaged meta-schema whe
 - **WHEN** a fresh instance loads its 10 bootstrap types
 - **THEN** every type passes the meta-schema and registers normally
 
-### Requirement: Shape is a declared type property
-
-The system SHALL allow an `EntityType` to declare a `shape` of either `leaf` (a flat file that owns no folder and holds no children) or `container` (a per-node folder holding a `README.md` plus any children). `shape` is round-tripped through the ontology store (YAML load/dump) alongside the existing type metadata. When `shape` is absent from a loaded type (legacy ontologies predating this property), the system SHALL infer an effective shape from the `file_pattern`: `container` when one of the node's own identity placeholders (`{id}` or `{slug}`) appears in a directory (non-final) segment of the pattern (the node owns a folder), otherwise `leaf`. `{parent_path}` is the parent's path and never makes a container. When `shape` is declared, it MUST equal the shape implied by the `file_pattern`; a declared-vs-pattern disagreement is reported by `validate_vault` as a `schema_shape_mismatch` finding (warn-class), because the effective behavior still follows the pattern.
-
-#### Scenario: Declared shape round-trips through the ontology store
-
-- **GIVEN** a type registers with `file_pattern="Areas/{id}-{slug}/README.md"` and `shape: container`
-- **WHEN** the type is persisted and reloaded, then `ontology.describe` is called
-- **THEN** the type reports `shape: container` unchanged
-
-#### Scenario: Absent shape is inferred from the file pattern
-
-- **GIVEN** a legacy type loaded with `file_pattern="{parent_path}/decisions/{n:04}-{slug}.md"` and no declared `shape`
-- **WHEN** the effective shape is resolved
-- **THEN** it is `leaf` because no directory segment carries the node's own `{id}`/`{slug}` (it owns no folder)
-
-#### Scenario: Parent-nested singleton infers leaf
-
-- **GIVEN** a legacy type loaded with `file_pattern="{parent_path}/timeline.md"` and no declared `shape`
-- **WHEN** the effective shape is resolved
-- **THEN** it is `leaf` because `{parent_path}` is the parent's path, not this node's identity, so the node owns no folder
-
-#### Scenario: Declared shape disagreeing with the pattern is reported
-
-- **GIVEN** a type declares `shape: leaf` but `file_pattern="Areas/{id}-{slug}/README.md"` (a container pattern)
-- **WHEN** `validate_vault` runs
-- **THEN** a `schema_shape_mismatch` finding is reported for that type (warn-class)
-
 ### Requirement: Every type declares a when_to_use trigger
 
 An `EntityType` SHALL carry a required `when_to_use` string — a one-line trigger describing when an agent should reach for this type. The packaged meta-schema SHALL enforce its presence: a type definition missing (or with an empty) `when_to_use` fails on the register/update path and is surfaced as a finding on the load path, exactly like any other required meta-schema constraint. `when_to_use` has no validation or storage effect on entity instances; its sole consumer is the discovery `intro` verb, which surfaces it as the type menu.
@@ -615,3 +587,25 @@ comes from, and SHALL carry the kind's `time`, `summary` and `unique`.
 - **WHEN** `ontology.describe("person")` is called on the kernel pack
 - **THEN** its `employment` field carries the inline kind's `fields`
 - **AND** `ontology.describe("ask")`'s `answer` field carries `one_of` `options`
+
+### Requirement: A file kind declares its shape
+
+Every file-stored `EntityType` SHALL declare a `shape` of either `leaf` (a flat file that owns no folder and holds no children) or `container` (a per-node folder holding a `README.md` plus any children). `shape` is round-tripped through the ontology store (YAML load/dump) alongside the existing type metadata. An ontology file that declares a `file_pattern` and no `shape` SHALL be refused when it loads, with a reason naming the kind; the system SHALL NOT infer a shape. A kind with `storage: inline` has no file and declares no `shape`. The declared `shape` MUST equal the shape implied by the `file_pattern`: `container` when one of the node's own identity placeholders (`{id}` or `{slug}`) appears in a directory (non-final) segment of the pattern, otherwise `leaf`; `{parent_path}` is the parent's path and never makes a container. A declared-vs-pattern disagreement is reported by `validate_vault` as a `schema_shape_mismatch` finding (warn-class).
+
+#### Scenario: Declared shape round-trips through the ontology store
+
+- **GIVEN** a type registers with `file_pattern="Areas/{id}-{slug}/README.md"` and `shape: container`
+- **WHEN** the type is persisted and reloaded, then `ontology.describe` is called
+- **THEN** the type reports `shape: container` unchanged
+
+#### Scenario: A file kind with no shape is refused
+
+- **GIVEN** an ontology file `decision.yml` with `file_pattern: "{parent_path}/decisions/{n:04}-{slug}.md"` and no `shape`
+- **WHEN** the ontology loads
+- **THEN** it is refused with a reason naming `decision` and the missing `shape`
+
+#### Scenario: Declared shape disagreeing with the pattern is reported
+
+- **GIVEN** a type declares `shape: leaf` but `file_pattern="Areas/{id}-{slug}/README.md"` (a container pattern)
+- **WHEN** `validate_vault` runs
+- **THEN** a `schema_shape_mismatch` finding is reported for that type (warn-class)

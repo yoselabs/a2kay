@@ -19,13 +19,14 @@ _STATEMENT_FIELDS = (
 _PERSON = EntityType(
     name="person",
     file_pattern="People/{slug}/README.md",
+    shape="container",
     fields=(
         FieldSpec(name="title"),
         FieldSpec(name="employer", type="list[link[company]]"),
         FieldSpec(name="statements", type="list[statement]", fields=_STATEMENT_FIELDS, item_key="content"),
     ),
 )
-_KINDS = {name: EntityType(name=name, file_pattern=f"{name}/{{slug}}.md") for name in ("company", "call", "artifact")}
+_KINDS = {name: EntityType(name=name, file_pattern=f"{name}/{{slug}}.md", shape="leaf") for name in ("company", "call", "artifact")}
 
 # What exists: an Acme company, an intro call, Sam Okoro and person 12.
 _KNOWN = {

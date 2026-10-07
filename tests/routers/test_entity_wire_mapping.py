@@ -54,16 +54,6 @@ def test_a_server_owned_key_in_create_fields_is_refused(tmp_path: Path, key: str
     assert not (vault / "Projects" / "008-fabrikam").exists()
 
 
-def test_created_seeds_created_and_updated_is_now(tmp_path: Path) -> None:
-    router, _ = _router(tmp_path)
-    run(router.create(type_="project", id_="8", title="Fabrikam", created="2024-05-06T07:08:09Z"))
-    read = _read(router, "project/8")
-    assert (read.type, read.id) == ("project", "8")
-    assert read.meta.created == "2024-05-06T07:08:09Z"
-    assert read.meta.updated is not None
-    assert read.meta.updated != "2024-05-06T07:08:09Z"
-
-
 def test_projection_is_set_as_projection_state(tmp_path: Path) -> None:
     router, _ = _router(tmp_path)
     run(router.create(type_="artifact", id_="deck", parent="project/7", title="Deck"))

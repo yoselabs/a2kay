@@ -159,20 +159,10 @@ def test_create_stamps_created_and_updated(tmp_path: Path) -> None:
     assert _is_iso_utc(meta.updated)
 
 
-def test_create_respects_incoming_created(tmp_path: Path) -> None:
-    router, _, _ = _setup(tmp_path)
-    seeded = "2026-04-23T00:00:00Z"
-    run(router.create(type_="company", id_="85", title="Fabrikam", created=seeded))
-    meta = run(router.read(ref="company/85")).meta
-    assert meta.created == seeded  # migration provenance preserved
-    assert meta.updated != seeded  # updated is "now", not the incoming value
-    assert _is_iso_utc(meta.updated)
-
-
 def test_update_bumps_updated_preserves_created(tmp_path: Path) -> None:
     router, _, _ = _setup(tmp_path)
-    seeded = "2026-04-23T00:00:00Z"
-    run(router.create(type_="note", id_="a", title="A", created=seeded))
+    run(router.create(type_="note", id_="a", title="A"))
+    seeded = run(router.read(ref="note/a")).meta.created
     run(router.update(ref="note/a", version=_version(router, "note/a"), body="changed"))
     meta = run(router.read(ref="note/a")).meta
     assert meta.created == seeded

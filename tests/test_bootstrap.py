@@ -130,7 +130,6 @@ def test_every_k_type_declares_expected_shape(tmp_path: Path) -> None:
     for type_, expected in _EXPECTED_SHAPES.items():
         schema = store.get(type_)
         assert schema.shape == expected, f"{type_}: shape={schema.shape!r}, expected {expected!r}"
-        assert schema.effective_shape() == expected
 
 
 def test_k_ontology_raises_no_shape_mismatch(tmp_path: Path) -> None:
@@ -185,7 +184,7 @@ def test_user_override_persists_across_reinstall(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     install_bootstrap(layout, pack="k")
     yml = layout.ontology_dir / "project.yml"
-    yml.write_text("name: project\nfile_pattern: Initiatives/{id}-{slug}/README.md\n", encoding="utf-8")
+    yml.write_text("name: project\nfile_pattern: Initiatives/{id}-{slug}/README.md\nshape: container\n", encoding="utf-8")
     install_bootstrap(layout, pack="k")
     assert "Initiatives" in yml.read_text(encoding="utf-8")
 
@@ -194,7 +193,7 @@ def test_force_install_overwrites(tmp_path: Path) -> None:
     layout = _layout(tmp_path)
     install_bootstrap(layout, pack="k")
     yml = layout.ontology_dir / "project.yml"
-    yml.write_text("name: project\nfile_pattern: BAD\n", encoding="utf-8")
+    yml.write_text("name: project\nfile_pattern: BAD\nshape: leaf\n", encoding="utf-8")
     install_bootstrap(layout, pack="k", force=True)
     assert "Projects/{id:03}-{slug}/README.md" in yml.read_text(encoding="utf-8")
 

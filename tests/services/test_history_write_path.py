@@ -13,9 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from a2kay.cli.migration_writer import write_manifest
 from a2kay.core.uri import parse_anchor
-from a2kay.services.migration.manifest import Entry, Manifest, source_hash
 from a2kay.wire.models import Attach
 from tests._helpers import latest
 from tests._vault import init_and_build
@@ -183,6 +181,7 @@ def test_an_ontology_edit_is_committed(tmp_path: Path) -> None:
                 "name": "vendor",
                 "when_to_use": "A company that sells to Acme.",
                 "file_pattern": "Vendors/{slug}.md",
+                "shape": "leaf",
                 "fields": [{"name": "title", "type": "string"}],
             }
         )
@@ -193,49 +192,34 @@ def test_an_ontology_edit_is_committed(tmp_path: Path) -> None:
     assert _clean(c)
 
 
-def _note_entry(slug: str, *, kind: str = "note") -> Entry:
-    return Entry(
-        source_path=f"Inbox/{slug}.md",
-        source_hash=source_hash(slug.encode("utf-8")),
-        target_kind=kind,
-        id=None,
-        frontmatter={"title": slug.title(), "slug": slug},
-        clean_body=f"About {slug}.",
-        relations=[],
-        action="create",
-    )
+def _batch(c: Components, slugs: list[str], *, broken: str | None = None) -> None:
+    async def go() -> None:
+        async with c.write_scope.batch("batch: notes", principal="cli"):
+            for slug in slugs:
+                kind = "no_such_kind" if slug == broken else "note"
+                await c.entity_router.create(type_=kind, id_=slug, title=slug.title())
+
+    run(go())
 
 
-def _migrate(c: Components, tmp_path: Path, entries: list[Entry]) -> Any:
-    manifest = Manifest(tmp_path / "manifest")
-    for entry in entries:
-        manifest.write_entry(entry)
-
-    async def go() -> Any:
-        async with c.write_scope.batch("migration: manifest", principal="cli"):
-            return await write_manifest(manifest, c.entity_router, c.layout.vault_root, c.ontology.schemas)
-
-    return run(go())
-
-
-def test_a_migration_run_is_one_commit(tmp_path: Path) -> None:
-    c = _components(tmp_path, "hist-migrate")
+def test_a_batch_of_writes_is_one_commit(tmp_path: Path) -> None:
+    c = _components(tmp_path, "hist-batch")
     before = _head(c)
 
-    _migrate(c, tmp_path, [_note_entry("acme"), _note_entry("fabrikam"), _note_entry("robin")])
+    _batch(c, ["acme", "fabrikam", "robin"])
 
     assert _git(c.layout.vault_root, "rev-list", "--count", f"{before}..HEAD").strip() == "1"
     assert len([f for f in _files(c) if f.startswith("Notes/")]) == 3
-    assert _trailers(c).startswith("migration: manifest")
+    assert _trailers(c).startswith("batch: notes")
     assert "A2kay-Principal: cli" in _trailers(c)
 
 
-def test_a_migration_failing_at_entry_2_still_commits_entry_1(tmp_path: Path) -> None:
-    c = _components(tmp_path, "hist-migrate-fail")
+def test_a_batch_failing_at_write_2_still_commits_write_1(tmp_path: Path) -> None:
+    c = _components(tmp_path, "hist-batch-fail")
     before = _head(c)
 
-    with pytest.raises(Exception):  # noqa: B017 — any refusal of entry 2 will do
-        _migrate(c, tmp_path, [_note_entry("acme"), _note_entry("broken", kind="no_such_kind"), _note_entry("robin")])
+    with pytest.raises(Exception):  # noqa: B017 — any refusal of write 2 will do
+        _batch(c, ["acme", "broken", "robin"], broken="broken")
 
     assert _git(c.layout.vault_root, "rev-list", "--count", f"{before}..HEAD").strip() == "1"
     assert [f for f in _files(c) if f.startswith("Notes/")] == ["Notes/acme.md"]

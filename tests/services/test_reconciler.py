@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 
 def _schemas() -> dict[str, EntityType]:
-    return {"note": EntityType(name="note", file_pattern="Notes/{slug}.md")}
+    return {"note": EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf")}
 
 
 @dataclass
@@ -99,6 +99,7 @@ def test_deleting_owner_sweeps_its_reified_statement_nodes(tmp_path: Path) -> No
     company = EntityType(
         name="company",
         file_pattern="Companies/{slug}/README.md",
+        shape="container",
         fields=(statements_field(),),
     )
     schemas = {"company": company}

@@ -350,14 +350,12 @@ def check_pattern_shape(schema: EntityType, all_schemas: list[EntityType]) -> li
 def check_shape_mismatch(schema: EntityType) -> list[str]:
     """Reasons for a declared ``shape`` disagreeing with its ``file_pattern`` (D-2).
 
-    Only fires when ``shape`` is DECLARED (not ``None``). A declared shape MUST
+    A declared shape MUST
     equal the shape inferred from the pattern; a disagreement (e.g. ``shape: leaf``
     on a ``…/README.md`` container pattern) is a ``schema_shape_mismatch`` finding
     (warn-class: an authoring error, not a data-safety threat — effective behavior
-    still follows the pattern). An absent shape is inferred and never mismatches.
+    still follows the pattern).
     """
-    if schema.shape is None:
-        return []
     inferred = infer_shape(schema.file_pattern)
     if schema.shape == inferred:
         return []
@@ -409,7 +407,7 @@ def _check_undeclared_fields(schema: EntityType, frontmatter: dict[str, Any]) ->
     # (a test, a register payload) has not been through `OntologyStore.load`.
     known = {f.name for f in (*schema.fields, *base_fields())} | set(schema.children)
     return [
-        Finding("undeclared_field", f"{key}: {schema.name} declares no such field — put free-form data under `extra`", field=key)
+        Finding("undeclared_field", f"{key}: {schema.name} declares no such field — declare it in the kind or leave it out", field=key)
         for key in frontmatter
         if key not in known
     ]

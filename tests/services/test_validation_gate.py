@@ -28,6 +28,7 @@ def _note_schema() -> EntityType:
     return EntityType(
         name="note",
         file_pattern="Notes/{slug}.md",
+        shape="leaf",
         fields=(
             FieldSpec(name="title", type="string", required=True),
             FieldSpec(name="tags", type="string", required=False),
@@ -109,6 +110,7 @@ def test_gate_warn_severity_never_returned(tmp_path: Path) -> None:
     relaxed = EntityType(
         name="note",
         file_pattern="Notes/{slug}.md",
+        shape="leaf",
         fields=(FieldSpec(name="title", type="string", required=True),),
         validation_overrides={"required_field": "warn"},
     )

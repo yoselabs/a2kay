@@ -171,7 +171,6 @@ class MemoryEntityStore:
         parent: EntityURI | None = None,
         fields: Mapping[str, Any] = {},
         body: str | None = None,
-        created: datetime | None = None,
     ) -> CreateOutcome:
         refuse_server_owned(fields)
         schema = self._schema(type_)
@@ -200,7 +199,7 @@ class MemoryEntityStore:
             parent=parent,
             fields=self._links(type_, fields),
             body=body or "",
-            created=created or now,
+            created=now,
             updated=now,
         )
         self._validate_or_raise(held)
@@ -239,14 +238,6 @@ class MemoryEntityStore:
     def record_attachments(self, ref: EntityURI, entries: Sequence[AttachmentEntry]) -> SaveOutcome:
         held = self._require(ref)
         return self._rewrite(ref, held, attachments=list(entries))
-
-    def restamp(self, ref: EntityURI, *, created: datetime | None = None, updated: datetime | None = None) -> Entity:
-        held = self._require(ref)
-        if created is not None:
-            held.created = created
-        if updated is not None:
-            held.updated = updated
-        return held.entity()
 
     def _rewrite(
         self,

@@ -59,10 +59,11 @@ def test_the_doctor_reports_one_on_disk_and_the_index_ignores_it(tmp_path: Path)
 
 
 def _schemas() -> dict[str, EntityType]:
-    company = EntityType(name="company", file_pattern="Companies/{slug}.md", fields=(FieldSpec(name="title", type="string"),))
+    company = EntityType(name="company", file_pattern="Companies/{slug}.md", shape="leaf", fields=(FieldSpec(name="title", type="string"),))
     person = EntityType(
         name="person",
         file_pattern="People/{slug}.md",
+        shape="leaf",
         fields=(FieldSpec(name="title", type="string"), FieldSpec(name="employer", type="link[company]", required=True)),
     )
     return {"company": company, "person": person}

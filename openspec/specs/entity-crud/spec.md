@@ -213,52 +213,6 @@ To make the vault readable by external OKF tooling, `create` SHALL write the ent
 - **WHEN** its type is determined
 - **THEN** the type comes from the `file_pattern` match, not from the stored `type:` frontmatter
 
-### Requirement: Committed writes stamp created and updated
-
-The system SHALL stamp an entity's lifecycle timestamps `created` and `updated`. They are part of the entity's meta, never its fields, and SHALL be set only by the entity store — never required of, and never taken from, an ordinary field write. Timestamps use the ISO-8601 UTC form produced by the shared `now_iso()` helper.
-
-On create the store MUST set `updated` to the current time and set `created` to a seeded creation time when the caller supplies one (migration provenance, supplied on the wire as a `created` frontmatter key) or the current time otherwise. On a write that changes the entity the store MUST set `updated` to the current time and MUST NOT modify `created`. A write that changes nothing MUST NOT move `updated`.
-
-When the entity's file is changed outside a2kay (an editor, a `git pull`) and the change is observed by the vault watcher, the store MUST set `updated` to the time of the observed change, and MUST set `created` to that time when the file carries none. This stamp SHALL itself be a write that refreshes the derived indexes, so the watcher's observation of the stamp finds no further change and does not stamp again.
-
-#### Scenario: Create stamps both timestamps
-
-- **WHEN** `entity.create(type="note", slug="a", frontmatter={"title": "A"})` is called
-- **THEN** the created entity's meta carries a `created` and an `updated` timestamp
-- **AND** the written file carries both, as ISO-8601 UTC strings
-
-#### Scenario: Create respects an incoming created (migration provenance)
-
-- **WHEN** `entity.create(type="company", id="085", frontmatter={"title": "Fabrikam", "created": "2026-04-23T00:00:00Z"})` is called
-- **THEN** the entity's `created` is `2026-04-23T00:00:00Z`
-- **AND** `updated` is the current time, not the incoming value
-- **AND** `created` is not among the entity's fields
-
-#### Scenario: Update bumps updated but preserves created
-
-- **GIVEN** an entity created earlier with `created = 2026-04-23T00:00:00Z`
-- **WHEN** `entity.update` changes its body
-- **THEN** `created` is still `2026-04-23T00:00:00Z`
-- **AND** `updated` is refreshed to the current time
-
-#### Scenario: A no-op skip does not bump updated
-
-- **GIVEN** the migration writer skips an entity whose `source_hash` is unchanged (no `entity.update` is called)
-- **THEN** the entity's `updated` timestamp is unchanged
-
-#### Scenario: A hand edit moves updated
-
-- **GIVEN** a running server and an entity whose `updated` is `2026-09-01T00:00:00Z`
-- **WHEN** its file's body is edited in an editor and the watcher observes the change
-- **THEN** the entity's `updated` is the time of the observed change
-- **AND** `created` is unchanged
-
-#### Scenario: The stamp does not re-trigger itself
-
-- **GIVEN** the watcher has just stamped `updated` on a hand-edited entity
-- **WHEN** the watcher observes the stamp's own write
-- **THEN** it finds no divergence, stamps nothing, and publishes no further change event
-
 ### Requirement: One module owns every path the vault has
 
 Resolving an entity's location, reading it, writing it, moving it, removing it, and
@@ -1016,30 +970,42 @@ identical one after the window.
 - **WHEN** a create within the window differs from `capture/41` in one field or in its body
 - **THEN** a new capture is created
 
-### Requirement: A migration can restore an entity's stamps
+### Requirement: Only the store stamps created and updated
 
-The entity store SHALL provide `restamp(ref, created=, updated=)`, which sets the stamps it is
-given and changes nothing else in the entity: no field, no body, no other stamp, and no
-validation run. It SHALL run inside the caller's write scope, report the entity's path to it
-and refresh the derived indexes, as every store write does. It is for migration tooling only:
-no verb SHALL call it and no MCP tool or CLI verb SHALL expose it, and `created` SHALL stay
-refused as a field on every write verb. Both store adapters SHALL implement it.
+The system SHALL stamp an entity's lifecycle timestamps `created` and `updated`. They are part of the entity's meta, never its fields, and SHALL be set only by the entity store — never required of, and never taken from, an ordinary field write. Timestamps use the ISO-8601 UTC form produced by the shared `now_iso()` helper.
 
-#### Scenario: Restamp moves created and keeps everything else
+On create the store MUST set `updated` to the current time and set `created` to the current time; no verb takes a `created` value. On a write that changes the entity the store MUST set `updated` to the current time and MUST NOT modify `created`. A write that changes nothing MUST NOT move `updated`.
 
-- **GIVEN** an entity with `created = 2026-09-30T10:00:00Z` and a body
-- **WHEN** `restamp(ref, created=2026-03-14T00:00:00Z)` runs
-- **THEN** the entity's `created` is `2026-03-14T00:00:00Z`
-- **AND** its fields, body and `updated` are unchanged
+When the entity's file is changed outside a2kay (an editor, a `git pull`) and the change is observed by the vault watcher, the store MUST set `updated` to the time of the observed change, and MUST set `created` to that time when the file carries none. This stamp SHALL itself be a write that refreshes the derived indexes, so the watcher's observation of the stamp finds no further change and does not stamp again.
 
-#### Scenario: Restamp can put updated back
+#### Scenario: Create stamps both timestamps
 
-- **GIVEN** an entity whose `updated` an update just set to now
-- **WHEN** `restamp(ref, updated=<the earlier value>)` runs
-- **THEN** `updated` is the earlier value
+- **WHEN** `entity.create(type="note", slug="a", frontmatter={"title": "A"})` is called
+- **THEN** the created entity's meta carries a `created` and an `updated` timestamp
+- **AND** the written file carries both, as ISO-8601 UTC strings
 
-#### Scenario: No surface offers a restamp
+#### Scenario: Update bumps updated but preserves created
 
-- **WHEN** the MCP tool list and the CLI verbs are listed
-- **THEN** none of them restamps
-- **AND** `entity.update` naming `created` is refused as `server_owned_key`
+- **GIVEN** an entity created earlier with `created = 2026-04-23T00:00:00Z`
+- **WHEN** `entity.update` changes its body
+- **THEN** `created` is still `2026-04-23T00:00:00Z`
+- **AND** `updated` is refreshed to the current time
+
+#### Scenario: A no-op skip does not bump updated
+
+- **GIVEN** an entity
+- **WHEN** `entity.update` writes values equal to the stored ones
+- **THEN** the entity's `updated` timestamp is unchanged
+
+#### Scenario: A hand edit moves updated
+
+- **GIVEN** a running server and an entity whose `updated` is `2026-09-01T00:00:00Z`
+- **WHEN** its file's body is edited in an editor and the watcher observes the change
+- **THEN** the entity's `updated` is the time of the observed change
+- **AND** `created` is unchanged
+
+#### Scenario: The stamp does not re-trigger itself
+
+- **GIVEN** the watcher has just stamped `updated` on a hand-edited entity
+- **WHEN** the watcher observes the stamp's own write
+- **THEN** it finds no divergence, stamps nothing, and publishes no further change event

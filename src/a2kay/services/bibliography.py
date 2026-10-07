@@ -38,8 +38,6 @@ from urllib.parse import urlsplit, urlunsplit
 from lean_wire import prune_dict
 from pydantic import BaseModel, SerializerFunctionWrapHandler, model_serializer
 
-# Re-exported: `slugify` was defined here and callers import it from this module.
-# It is one convention for the whole repo now (`core/slug`), not this module's own.
 from a2kay.core.slug import slugify
 from a2kay.services.files.walk import read_document
 
@@ -307,6 +305,5 @@ __all__ = [
     "normalize_url",
     "parse_bibliography",
     "shared_citations",
-    "slugify",
     "to_fields",
 ]

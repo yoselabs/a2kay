@@ -125,13 +125,8 @@ def write(*, surfaces: tuple[Surface, ...] | None = None, mcp_name: str | None =
     return deco
 
 
-def list_(*_fields: str, surfaces: tuple[Surface, ...] | None = None, mcp_name: str | None = None) -> Callable[[_F], _F]:
-    """Mark a list verb.
-
-    The positional `_fields` are legacy list-view column names for field
-    projection; a2kay's FastMCP list-view derives columns from the row model, so they
-    are accepted for call-compatibility and intentionally unused here.
-    """
+def list_(*, surfaces: tuple[Surface, ...] | None = None, mcp_name: str | None = None) -> Callable[[_F], _F]:
+    """Mark a list verb. Its columns come from the row model."""
 
     def deco(fn: _F) -> _F:
         return _stamp(fn, VerbMarker("list", mcp_name, _expose(surfaces)))

@@ -62,5 +62,12 @@ def test_sources_without_a_url_do_not_collide(store: EntityStore) -> None:
 
 
 def test_meta_schema_refuses_a_unique_field_the_kind_lacks() -> None:
-    raw = {"name": "s", "file_pattern": "S/{slug}.md", "when_to_use": "x", "fields": [{"name": "title"}], "unique": ["url"]}
+    raw = {
+        "name": "s",
+        "file_pattern": "S/{slug}.md",
+        "shape": "leaf",
+        "when_to_use": "x",
+        "fields": [{"name": "title"}],
+        "unique": ["url"],
+    }
     assert any("url" in r for r in validate_type_definition(raw))

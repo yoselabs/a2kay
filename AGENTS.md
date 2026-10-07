@@ -73,7 +73,7 @@ so it is on you. Each names the defect that put it here.
 - **One notion of absence per value.** If `x or default` picks a value, every guard
   and call downstream must test absence the same way: `or` treats `""`, `0` and `[]`
   as missing, `is None` does not. Mixing the two put an empty string into a relation
-  target (`cli/migration_writer.py`) and let a file path and its URI disagree
+  target (the former migration writer) and let a file path and its URI disagree
   (`routers/entity.py`). Normalize **once**, at the verb — that is where the MCP
   signature forces the `| None` — and give the helpers below it a plain `dict`/`list`
   so there is nothing left to re-normalize and nothing that can drift.

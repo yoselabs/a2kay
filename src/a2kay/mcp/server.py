@@ -50,9 +50,8 @@ _LOCAL_PATH_PARAM = "attach"
 _LOCAL_PATH_VERBS = frozenset({"create", "update"})
 #: Parameters only a job or the operator may send, never shown to an agent: a job writes
 #: an entity's projection state through `update` and reads an attachment bounded by the
-#: store cap; a migration seeds `created`. An agent does none of these.
+#: store cap. An agent does neither.
 _SPOKE_ONLY_PARAMS: dict[str, frozenset[str]] = {
-    "create": frozenset({"created"}),
     "update": frozenset({"projection"}),
     "attachment": frozenset({"bound"}),
 }

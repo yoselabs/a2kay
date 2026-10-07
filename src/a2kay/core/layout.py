@@ -31,7 +31,7 @@ from atomic_io import atomic_write_text
 from managed_region import replace_region
 
 from a2kay.core.attachments import TEXT_EXTENSIONS
-from a2kay.core.config_home import default_config_root, migrate_legacy_config
+from a2kay.core.config_home import default_config_root
 
 # What a2kay keeps out of history: derived and machine-local artifacts, a crashed atomic
 # write's temp file and conflict copies (server-owned-history D5, D25).
@@ -71,9 +71,7 @@ def _gitattributes_region() -> str:
 
 
 _GITATTRIBUTES_REGION = _gitattributes_region()
-# What a2kay wrote before the managed region: a layout (`raw/`, `artifacts/`) that no
-# longer exists. Removed when the region is written; nothing else outside it is touched.
-_LEGACY_GITATTRIBUTES = "# a2kay — attachment binaries are opaque; stubs (`*-md/`) diff as text\nraw/** binary\nartifacts/** binary\n"
+
 
 _PROMPT_STUB = """\
 # a2kay copilot conventions
@@ -242,13 +240,7 @@ class VaultLayout:
         vault_root: Path,
         config_root: Path | None = None,
     ) -> VaultLayout:
-        if config_root is None:
-            # Using the default home: one-time-migrate any derived tree left under
-            # the old pre-eviction config root (audit history is not regenerable).
-            root = default_config_root()
-            migrate_legacy_config(root)
-        else:
-            root = config_root
+        root = default_config_root() if config_root is None else config_root
         return cls(instance=instance, vault_root=Path(vault_root), config_root=root)
 
     # --- scaffolding ------------------------------------------------------
@@ -282,7 +274,7 @@ class VaultLayout:
         written: list[str] = []
         if _write_region(self.gitignore_path, _GITIGNORE_REGION):
             written.append(".gitignore")
-        if _write_region(self.gitattributes_path, _GITATTRIBUTES_REGION, drop=_LEGACY_GITATTRIBUTES):
+        if _write_region(self.gitattributes_path, _GITATTRIBUTES_REGION):
             written.append(".gitattributes")
         return written
 
@@ -306,18 +298,16 @@ def gitattributes_current(vault_root: Path) -> bool:
     if not path.exists():
         return False
     current = path.read_text(encoding="utf-8")
-    return _with_region(current, _GITATTRIBUTES_REGION, drop=_LEGACY_GITATTRIBUTES) == current
+    return _with_region(current, _GITATTRIBUTES_REGION) == current
 
 
-def _with_region(current: str, region: str, *, drop: str = "") -> str:
-    if drop:
-        current = current.replace(drop, "")
+def _with_region(current: str, region: str) -> str:
     return replace_region(current, region, start_marker=_REGION_START, end_marker=_REGION_END)
 
 
-def _write_region(path: Path, region: str, *, drop: str = "") -> bool:
+def _write_region(path: Path, region: str) -> bool:
     current = path.read_text(encoding="utf-8") if path.exists() else ""
-    wanted = _with_region(current, region, drop=drop)
+    wanted = _with_region(current, region)
     if wanted == current:
         return False
     atomic_write_text(path, wanted)

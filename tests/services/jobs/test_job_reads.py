@@ -33,7 +33,7 @@ def _router(tmp_path: Path) -> tuple[GraphRouter, GraphStore]:
     graph = GraphStore.open(tmp_path / "graph.sqlite")
     # The query checks `type` against the ontology (04-loud-closed-world), so the kinds
     # these hand-built nodes claim must be registered.
-    company = EntityType(name="company", file_pattern="Companies/{n:03}-{slug}/README.md", fields=(statements_field(),))
+    company = EntityType(name="company", file_pattern="Companies/{n:03}-{slug}/README.md", shape="container", fields=(statements_field(),))
     return GraphRouter(graph=graph, validation=ValidationService(schemas={"company": company}), vault=tmp_path), graph
 
 
@@ -162,7 +162,11 @@ def test_search_restricted_to_statements(tmp_path: Path) -> None:
     (v / "Projects" / "8-other" / "README.md").write_text(
         '---\ntype: project\ntitle: Other\nstatements:\n  - content: "Robin works at Acme"\n---\n# Other\n', encoding="utf-8"
     )
-    schemas = {"project": EntityType(name="project", file_pattern="Projects/{id}-{slug}/README.md", fields=(statements_field(),))}
+    schemas = {
+        "project": EntityType(
+            name="project", file_pattern="Projects/{id}-{slug}/README.md", shape="container", fields=(statements_field(),)
+        )
+    }
     store = SearchStore.open(tmp_path / "search.sqlite")
     store.build(v, schemas)
 

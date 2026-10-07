@@ -1,30 +1,25 @@
 """Homes for the facts K was navigated by (content-homes).
 
 The migration parked attendees, verdicts and tags in `extra`, where nothing is an edge
-or a property. These pin the declared homes, and the store's migration-only restamp.
+or a property. These pin the declared homes, and that only the store stamps `created`.
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import inspect
 from typing import TYPE_CHECKING
 
 import pytest
 
 from a2kay.core.typed_errors import A2KayError
-from a2kay.core.uri import ref as entity_ref
 from a2kay.services.entity_store_memory import MemoryEntityStore
-from a2kay.services.files.store import VaultEntityStore
-from a2kay.services.validation import ValidationService
 from tests._helpers import run
 from tests._vault import init_and_build
-from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.app import Components
-    from a2kay.services.entity_store import EntityStore
 
 
 def _k(tmp_path: Path, pack: str = "k") -> Components:
@@ -99,53 +94,14 @@ def test_bundled_kinds_keep_their_domain_time(tmp_path: Path) -> None:
     assert {kind: list(c.ontology.schemas[kind].time_fields) for kind in expected} == expected
 
 
-# --- restamp ------------------------------------------------------------------
+# --- created ------------------------------------------------------------------
 
 
-@pytest.fixture(params=["vault", "memory"])
-def store(request: pytest.FixtureRequest, tmp_path: Path) -> EntityStore:
-    v = build_vault(tmp_path)
-    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
-    if request.param == "vault":
-        root = v.layout.vault_root
-        return VaultEntityStore(vault_root=root, ontology=v.ontology, validation=validation, graph=v.graph, instance=v.instance)
-    return MemoryEntityStore(ontology=v.ontology, validation=validation)
-
-
-def test_restamp_moves_created_and_nothing_else(store: EntityStore) -> None:
-    seeded = datetime(2026, 9, 30, 10, tzinfo=UTC)
-    store.create("project", id_="7", fields={"title": "Acme rollout", "status": "open"}, body="Body.", created=seeded)
-    ref = entity_ref("project", "7")
-    before = store.get(ref)
-    assert before.meta is not None
-
-    store.restamp(ref, created=datetime(2026, 3, 14, tzinfo=UTC))
-
-    after = store.get(ref)
-    assert after.meta is not None
-    assert after.meta.created == datetime(2026, 3, 14, tzinfo=UTC)
-    assert after.meta.updated == before.meta.updated
-    assert after.fields == before.fields
-    assert after.body == before.body
-
-
-def test_restamp_can_put_updated_back(store: EntityStore) -> None:
-    store.create("project", id_="7", fields={"title": "Acme rollout"})
-    ref = entity_ref("project", "7")
-    earlier = datetime(2026, 4, 1, 12, tzinfo=UTC)
-    store.save(ref, set={"status": "open"})
-
-    store.restamp(ref, updated=earlier)
-
-    meta = store.get(ref).meta
-    assert meta is not None
-    assert meta.updated == earlier
-
-
-def test_no_router_and_no_tool_offers_a_restamp(tmp_path: Path) -> None:
+def test_no_caller_can_set_created(tmp_path: Path) -> None:
     c = _k(tmp_path, "kernel")
-    for router in c.routers:
-        assert not any("restamp" in name for name in dir(router)), type(router).__name__
+    assert "created" not in inspect.signature(c.entity_router.create).parameters
+    assert "created" not in inspect.signature(c.entity_store.create).parameters
+    assert not any(hasattr(store, "restamp") for store in (c.entity_store, MemoryEntityStore))
     created = run(c.entity_router.create(type_="project", title="Acme rollout"))
     with pytest.raises(A2KayError) as exc:
         run(c.entity_router.update(ref=created.ref, version=created.version, fields={"created": "2026-03-14T00:00:00Z"}))

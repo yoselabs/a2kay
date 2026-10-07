@@ -14,7 +14,7 @@ _YAML = YAML(typ="safe")
 
 def test_unknown_type_token_rejected() -> None:
     reasons = validate_type_definition(
-        {"name": "bad", "file_pattern": "Bad/{slug}.md", "fields": [{"name": "x", "type": "flurb"}]},
+        {"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf", "fields": [{"name": "x", "type": "flurb"}]},
     )
     assert reasons
     assert any("flurb" in r or "type" in r.lower() for r in reasons)
@@ -22,14 +22,14 @@ def test_unknown_type_token_rejected() -> None:
 
 def test_non_array_enum_rejected() -> None:
     reasons = validate_type_definition(
-        {"name": "bad", "file_pattern": "Bad/{slug}.md", "fields": [{"name": "x", "enum": "active"}]},
+        {"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf", "fields": [{"name": "x", "enum": "active"}]},
     )
     assert reasons
 
 
 def test_empty_enum_rejected() -> None:
     reasons = validate_type_definition(
-        {"name": "bad", "file_pattern": "Bad/{slug}.md", "fields": [{"name": "x", "enum": []}]},
+        {"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf", "fields": [{"name": "x", "enum": []}]},
     )
     assert reasons
 
@@ -40,6 +40,7 @@ def test_well_formed_projection_accepted() -> None:
         {
             "name": "artifact",
             "file_pattern": "Artifacts/{slug}.md",
+            "shape": "leaf",
             "when_to_use": "A produced deliverable.",
             "projection": {"source_role": "source"},
         },
@@ -53,6 +54,7 @@ def test_empty_projection_object_accepted() -> None:
         {
             "name": "artifact",
             "file_pattern": "Artifacts/{slug}.md",
+            "shape": "leaf",
             "when_to_use": "A produced deliverable.",
             "projection": {},
         },
@@ -66,6 +68,7 @@ def test_malformed_projection_rejected() -> None:
         {
             "name": "artifact",
             "file_pattern": "Artifacts/{slug}.md",
+            "shape": "leaf",
             "when_to_use": "A produced deliverable.",
             "projection": "source",
         },
@@ -80,6 +83,7 @@ def test_projection_bad_source_role_rejected() -> None:
         {
             "name": "artifact",
             "file_pattern": "Artifacts/{slug}.md",
+            "shape": "leaf",
             "when_to_use": "A produced deliverable.",
             "projection": {"source_role": 5},
         },
@@ -93,6 +97,7 @@ def test_bad_cardinality_token_rejected() -> None:
         {
             "name": "bad",
             "file_pattern": "Bad/{slug}.md",
+            "shape": "leaf",
             "children": {"project": "many"},
         },
     )
@@ -104,6 +109,7 @@ def test_well_formed_type_passes() -> None:
         {
             "name": "widget",
             "file_pattern": "Widgets/{slug}.md",
+            "shape": "leaf",
             "when_to_use": "Reach for a widget when you need a widget.",
             "fields": [{"name": "status", "type": "string", "enum": ["a", "b"]}],
         },
@@ -113,13 +119,13 @@ def test_well_formed_type_passes() -> None:
 
 def test_missing_when_to_use_rejected() -> None:
     """lean-ontology D-4: every type MUST declare a non-empty `when_to_use`."""
-    reasons = validate_type_definition({"name": "bad", "file_pattern": "Bad/{slug}.md"})
+    reasons = validate_type_definition({"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf"})
     assert reasons
     assert any("when_to_use" in r for r in reasons)
 
 
 def test_empty_when_to_use_rejected() -> None:
-    reasons = validate_type_definition({"name": "bad", "file_pattern": "Bad/{slug}.md", "when_to_use": ""})
+    reasons = validate_type_definition({"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf", "when_to_use": ""})
     assert reasons
     assert any("when_to_use" in r for r in reasons)
 
@@ -139,6 +145,7 @@ def test_nested_fields_accepted() -> None:
         {
             "name": "company",
             "file_pattern": "Companies/{id}-{slug}/README.md",
+            "shape": "container",
             "when_to_use": "An org you work with.",
             "fields": [
                 {
@@ -160,6 +167,7 @@ def test_nested_bad_subfield_token_rejected() -> None:
         {
             "name": "bad",
             "file_pattern": "Bad/{slug}.md",
+            "shape": "leaf",
             "when_to_use": "x",
             "fields": [{"name": "o", "type": "object", "fields": [{"name": "s", "type": "flurb"}]}],
         },
@@ -168,7 +176,9 @@ def test_nested_bad_subfield_token_rejected() -> None:
 
 
 def test_supports_statements_is_reported_whatever_its_value() -> None:
-    reasons = validate_type_definition({"name": "bad", "file_pattern": "Bad/{slug}.md", "when_to_use": "x", "supports_statements": "yes"})
+    reasons = validate_type_definition(
+        {"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf", "when_to_use": "x", "supports_statements": "yes"}
+    )
     assert reasons and any("supports_statements" in r for r in reasons)
 
 
@@ -179,7 +189,7 @@ def test_body_is_a_reserved_field_name() -> None:
     derived), so the body is a declared slot; a same-named frontmatter field leaves
     nothing deciding which one a reader gets.
     """
-    base = {"name": "t", "file_pattern": "T/{id}.md", "when_to_use": "x"}
+    base = {"name": "t", "file_pattern": "T/{id}.md", "shape": "leaf", "when_to_use": "x"}
     reasons = validate_type_definition({**base, "fields": [{"name": "body", "type": "string"}]})
     assert any("reserved name" in r for r in reasons), reasons
     assert validate_type_definition({**base, "fields": [{"name": "title", "type": "string"}]}) == []
@@ -188,7 +198,13 @@ def test_body_is_a_reserved_field_name() -> None:
 # --- domain time (02-time-and-order §5.1) ------------------------------------
 
 _TIMED_FIELDS = [{"name": "recorded_at", "type": "datetime"}, {"name": "fetched", "type": "datetime"}, {"name": "tz", "type": "string"}]
-_TIMED = {"name": "call", "file_pattern": "Calls/{slug}.md", "when_to_use": "A recorded conversation.", "fields": _TIMED_FIELDS}
+_TIMED = {
+    "name": "call",
+    "file_pattern": "Calls/{slug}.md",
+    "shape": "leaf",
+    "when_to_use": "A recorded conversation.",
+    "fields": _TIMED_FIELDS,
+}
 
 
 def test_time_naming_a_datetime_field_is_accepted() -> None:
@@ -236,6 +252,7 @@ _SUMMARIZED_FIELDS = [
 _SUMMARIZED = {
     "name": "project",
     "file_pattern": "Projects/{id}-{slug}/README.md",
+    "shape": "container",
     "when_to_use": "An undertaking.",
     "fields": _SUMMARIZED_FIELDS,
 }
@@ -287,7 +304,7 @@ _CAPTURE_STATUS = ["new", "parked", "triaged", "absorbed", "dropped"]
 def _with_classes(classes: dict[str, list[str]]) -> list[str]:
     status = {"name": "status", "type": "string", "enum": _CAPTURE_STATUS, "classes": classes}
     return validate_type_definition(
-        {"name": "capture", "file_pattern": "Inbox/{id}-{slug}.md", "when_to_use": "Arrived unsorted.", "fields": [status]}
+        {"name": "capture", "file_pattern": "Inbox/{id}-{slug}.md", "shape": "leaf", "when_to_use": "Arrived unsorted.", "fields": [status]}
     )
 
 

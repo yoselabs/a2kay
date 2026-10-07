@@ -40,7 +40,6 @@ from a2kay.core.typed_errors import DuplicateValueError, LinkTargetKindError, Se
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
     from contextlib import AbstractAsyncContextManager
-    from datetime import datetime
 
     from a2kay.core.schema import EntityType
     from a2kay.core.uri import EntityURI
@@ -181,13 +180,11 @@ class EntityStore(Protocol):
         parent: EntityURI | None = None,
         fields: Mapping[str, Any] = {},
         body: str | None = None,
-        created: datetime | None = None,
     ) -> CreateOutcome:
         """Create an entity of ``type_``.
 
         ``id_`` absent: a numbered kind mints one; a slug-named kind takes the slug of
-        ``fields["title"]``; with neither, ``id_required``. ``created`` seeds the creation
-        time (migration provenance); the store stamps it otherwise.
+        ``fields["title"]``; with neither, ``id_required``.
         """
         ...
 
@@ -207,16 +204,6 @@ class EntityStore(Protocol):
         ``anchored`` holds link fields the caller did not send, re-written in anchored form
         (links-as-values D7a). They are written only when ``set``/``unset``/``body`` change
         something: anchoring alone never makes a write.
-        """
-        ...
-
-    def restamp(self, ref: EntityURI, *, created: datetime | None = None, updated: datetime | None = None) -> Entity:
-        """Set the stamps given and nothing else — migration tooling only (content-homes D2).
-
-        ``created`` is refused as a field on every verb; this is how a migration restores
-        the original one, and puts back an ``updated`` that its own maintenance write moved.
-        No validation runs: the content did not change. No verb calls it and no surface
-        lists it. Runs inside the caller's write scope like any write.
         """
         ...
 

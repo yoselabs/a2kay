@@ -12,7 +12,7 @@ from a2kay.core.typed_errors import A2KayError
 from a2kay.services.ontology_store import CORE_KINDS, OntologyStore
 
 _PERSON = (
-    "name: person\nfile_pattern: People/{slug}/README.md\nwhen_to_use: A person.\n"
+    "name: person\nfile_pattern: People/{slug}/README.md\nshape: container\nwhen_to_use: A person.\n"
     "fields:\n  - name: statements\n    type: list[statement]\n"
 )
 
@@ -73,7 +73,7 @@ def test_an_unknown_inline_kind_is_a_load_finding(tmp_path: Path) -> None:
 
 def test_upserting_a_field_of_an_unknown_inline_kind_is_refused(tmp_path: Path) -> None:
     store = _store(tmp_path)
-    kind = EntityType(name="note", file_pattern="Notes/{slug}.md", fields=(FieldSpec(name="claims", type="list[claim]"),))
+    kind = EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf", fields=(FieldSpec(name="claims", type="list[claim]"),))
     with pytest.raises(A2KayError) as exc:
         store.upsert(kind)
     assert exc.value.code == "ontology_invalid"
@@ -93,6 +93,7 @@ def test_meta_schema_accepts_the_new_field_grammar() -> None:
     raw = {
         "name": "person",
         "file_pattern": "People/{slug}/README.md",
+        "shape": "container",
         "when_to_use": "x",
         "fields": [
             {"name": "employer", "type": "list[link[company]]"},
@@ -104,12 +105,18 @@ def test_meta_schema_accepts_the_new_field_grammar() -> None:
 
 
 def test_meta_schema_names_a_malformed_type() -> None:
-    raw = {"name": "t", "file_pattern": "T/{slug}.md", "when_to_use": "x", "fields": [{"name": "f", "type": "link[]"}]}
+    raw = {"name": "t", "file_pattern": "T/{slug}.md", "shape": "leaf", "when_to_use": "x", "fields": [{"name": "f", "type": "link[]"}]}
     assert any("link[]" in r for r in validate_type_definition(raw))
 
 
 def test_meta_schema_refuses_a_default_outside_the_enum() -> None:
-    raw = {"name": "t", "file_pattern": "T/{slug}.md", "when_to_use": "x", "fields": [{"name": "s", "type": "enum[a < b]", "default": "c"}]}
+    raw = {
+        "name": "t",
+        "file_pattern": "T/{slug}.md",
+        "shape": "leaf",
+        "when_to_use": "x",
+        "fields": [{"name": "s", "type": "enum[a < b]", "default": "c"}],
+    }
     assert any("default" in r for r in validate_type_definition(raw))
 
 
@@ -118,6 +125,6 @@ def test_meta_schema_refuses_a_default_outside_the_enum() -> None:
     [("supports_statements", True, "list[statement]"), ("default_strength", "documented", "default")],
 )
 def test_the_old_claim_keys_name_their_replacement(key: str, value: object, replacement: str) -> None:
-    raw = {"name": "t", "file_pattern": "T/{slug}.md", "when_to_use": "x", key: value}
+    raw = {"name": "t", "file_pattern": "T/{slug}.md", "shape": "leaf", "when_to_use": "x", key: value}
     reasons = validate_type_definition(raw)
     assert any(key in r and replacement in r for r in reasons), reasons

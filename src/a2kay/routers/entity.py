@@ -35,7 +35,7 @@ from pydantic import Field
 
 from a2kay.core.attachments import WIRE_BYTES_LIMIT
 from a2kay.core.call_context import CLI_PRINCIPAL, base_visibility, current_call
-from a2kay.core.entity import SERVER_OWNED, Projection, parse_timestamp, projection_of
+from a2kay.core.entity import SERVER_OWNED, Projection, projection_of
 from a2kay.core.events import ChangeEventBus, publish_change
 from a2kay.core.fingerprint import create_fingerprint
 from a2kay.core.schema import effective_fields
@@ -196,7 +196,6 @@ class EntityRouter(EntityHelpers, verb.Router):
         fields: dict[str, Any] | None = None,
         body: str | None = None,
         attach: Attach | None = None,
-        created: str | None = None,
     ) -> CreateResult:
         """Create an entity of `type` titled `title`. Omit `id` to have one minted. `parent` and link fields take
         `type/id` or a name. Safe to retry after a timeout: an identical create within 15 minutes returns the first
@@ -223,9 +222,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             first = self._first_create(type_, fingerprint, supplied_id)
             if first is not None:
                 return first
-            outcome = self._store.create(
-                type_, id_=supplied_id, parent=parent_ref, fields=resolved, body=body, created=parse_timestamp(created)
-            )
+            outcome = self._store.create(type_, id_=supplied_id, parent=parent_ref, fields=resolved, body=body)
             entity = outcome.entity
             if attach is not None:
                 with _attach_arguments():

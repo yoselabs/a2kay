@@ -94,7 +94,7 @@ def test_re_emitting_a_nodes_edges_without_deleting_first_adds_nothing(tmp_path:
     twice is idempotent whatever `upsert_edge` does. This drives the re-emit WITHOUT
     the delete, which is the shape extraction moves to once resolution leaves it.
     """
-    schemas = {"note": EntityType(name="note", file_pattern="Notes/{slug}.md")}
+    schemas = {"note": EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf")}
     notes = tmp_path / "Notes"
     notes.mkdir(parents=True)
     (notes / "a.md").write_text("---\nid: a\ntype: note\n---\nlinks to [[note/b]] twice? [[note/b]]\n")

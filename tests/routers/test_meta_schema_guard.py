@@ -24,7 +24,7 @@ def _router(tmp_path: Path) -> tuple[OntologyRouter, OntologyStore]:
 
 def test_register_rejects_malformed_kind(tmp_path: Path) -> None:
     router, _store = _router(tmp_path)
-    bad = {"name": "widget", "file_pattern": "Widgets/{slug}.md", "fields": [{"name": "x", "type": "flurb"}]}
+    bad = {"name": "widget", "file_pattern": "Widgets/{slug}.md", "shape": "leaf", "fields": [{"name": "x", "type": "flurb"}]}
     with pytest.raises(OntologyInvalidError) as exc:
         asyncio.run(router.register(definition=bad))
     assert "malformed_schema" in str(exc.value)
@@ -37,6 +37,7 @@ def test_register_accepts_wellformed_kind(tmp_path: Path) -> None:
     good = {
         "name": "widget",
         "file_pattern": "Widgets/{slug}.md",
+        "shape": "leaf",
         "when_to_use": "Reach for a widget when you need a widget.",
         "fields": [{"name": "status", "type": "string", "enum": ["a", "b"]}],
     }
@@ -48,7 +49,7 @@ def test_load_surfaces_malformed_vault_kind_as_finding(tmp_path: Path) -> None:
     ont = tmp_path / "ontology"
     ont.mkdir(parents=True)
     (ont / "widget.yml").write_text(
-        "name: widget\nfile_pattern: Widgets/{slug}.md\nfields:\n  - name: x\n    type: flurb\n",
+        "name: widget\nfile_pattern: Widgets/{slug}.md\nshape: leaf\nfields:\n  - name: x\n    type: flurb\n",
         encoding="utf-8",
     )
     store = OntologyStore(dir_=ont, vault=tmp_path)

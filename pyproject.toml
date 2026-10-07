@@ -88,7 +88,6 @@ desktop = ["rumps>=0.4,<1"]
 
 [project.scripts]
 a2kay = "a2kay.__main__:main"
-a2kay-migrate = "a2kay.cli.migrate:main"
 
 # Dev tooling as a PEP 735 dependency-group (NOT an optional-extra): uv installs
 # it on a plain `uv sync`, so the venv always carries pytest/ruff/ty and `uv run`
@@ -512,7 +511,7 @@ layers = [
 # to hold a document. Outside `core`, only `a2kay.services.files` imports the frontmatter
 # reader, the document value or the file-pattern engine: the file storage (ADR 0036), the
 # shared walk, the parse that names a parent from disk, the placement, and `documents` —
-# the format for a file that is no entity (feedback records, the one-shot migrations, the
+# the format for a file that is no entity (feedback records and the
 # pre-commit gate). The ignore list names only that package's modules.
 #
 # `allow_indirect_imports` keeps this about DIRECT readers: a router calling a service

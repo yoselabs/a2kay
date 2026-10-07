@@ -27,7 +27,7 @@ _TYPES = ("research", "project", "call", "decision")
 
 
 def _schemas() -> dict[str, EntityType]:
-    return {t: EntityType(name=t, file_pattern=f"{t.title()}s/{{id}}.md") for t in _TYPES}
+    return {t: EntityType(name=t, file_pattern=f"{t.title()}s/{{id}}.md", shape="leaf") for t in _TYPES}
 
 
 def _entity(v: Path, type_: str, id_: str, title: str, body: str) -> None:

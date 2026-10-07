@@ -18,9 +18,10 @@ def _schemas() -> dict[str, EntityType]:
         "project": EntityType(
             name="project",
             file_pattern="Projects/{id}-{slug}/README.md",
+            shape="container",
             fields=(FieldSpec(name="id", required=True), FieldSpec(name="title")),
         ),
-        "note": EntityType(name="note", file_pattern="Notes/{slug}.md"),
+        "note": EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf"),
     }
 
 

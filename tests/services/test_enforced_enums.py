@@ -13,6 +13,7 @@ from a2kay.services.validation import ValidationService
 _KIND = EntityType(
     name="thing",
     file_pattern="Things/{slug}.md",
+    shape="leaf",
     fields=(
         FieldSpec(name="status", type="string", enum=("open", "done")),
         FieldSpec(name="colour", type="string", enum=("red", "blue")),

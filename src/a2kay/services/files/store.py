@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any, TypeVar, cast
 from a2kay.core import frontmatter_io, version
 from a2kay.core.attachments import WIRE_BYTES_LIMIT, is_text_name
 from a2kay.core.document import Document
-from a2kay.core.entity import AttachmentEntry, Entity, Projection, format_timestamp
+from a2kay.core.entity import AttachmentEntry, Entity, Projection
 from a2kay.core.item_merge import merge_fields
 from a2kay.core.link import render_link_fields
 from a2kay.core.slug import slugify
@@ -167,7 +167,6 @@ class VaultEntityStore:
         parent: EntityURI | None = None,
         fields: Mapping[str, Any] = {},
         body: str | None = None,
-        created: datetime | None = None,
     ) -> CreateOutcome:
         refuse_server_owned(fields)
         schema = self._schema(type_)
@@ -196,12 +195,11 @@ class VaultEntityStore:
             raise IdExistsError(msg, details={"ref": f"{type_}/{resolved_id}"})
 
         now = datetime.now(UTC)
-        stamp_created = created or now
         # What the caller wrote, then what the server writes — nothing else
         # (kinds-without-templates).
         doc = Document(frontmatter=render_link_fields(dict(fields)), body=body or "")
         render_identity(doc.frontmatter, schema=schema, type_=type_, id_=resolved_id)
-        render_stamps(doc.frontmatter, created=stamp_created, updated=now)
+        render_stamps(doc.frontmatter, created=now, updated=now)
         self._validate_or_raise(type_, doc)
         duplicate_value(schema, doc.frontmatter, self._holders(type_), ref)
         frontmatter_io.write(path, doc)
@@ -320,22 +318,6 @@ class VaultEntityStore:
         render_stamps(fm, created=at if "created" not in fm else None, updated=at)
         frontmatter_io.write(path, doc.with_frontmatter(fm))
         self._indexes.apply(changed=[self._placement.rel(path)])
-
-    @_readable
-    def restamp(self, ref: EntityURI, *, created: datetime | None = None, updated: datetime | None = None) -> Entity:
-        path = self._placement.existing_path(ref.type, ref.id)
-        doc = frontmatter_io.read(path)
-        fm = dict(doc.frontmatter)
-        if created is not None:
-            fm["created"] = format_timestamp(created)
-        if updated is not None:
-            fm["updated"] = format_timestamp(updated)
-        frontmatter_io.write(path, doc.with_frontmatter(fm))
-        # A store write like any other: the scope commits it and the indexes take it now,
-        # so the watcher's echo finds nothing to stamp as a hand edit.
-        WriteScope.touched(self._placement.rel(path), entity=str(ref))
-        self._indexes.apply(changed=[self._placement.rel(path)])
-        return self._entity(ref, path, frontmatter_io.read(path))
 
     @_readable
     def move(self, ref: EntityURI, *, parent: EntityURI | None, if_version: str | None = None, force: bool = False) -> MoveOutcome:

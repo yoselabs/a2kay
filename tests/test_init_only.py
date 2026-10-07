@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.app import build_components, init_vault
-from a2kay.cli import migrate
 from a2kay.core.typed_errors import NotAVaultError
 
 if TYPE_CHECKING:
@@ -69,19 +68,6 @@ def test_serve_refuses_a_folder_that_is_not_a_vault(tmp_path: Path) -> None:
     assert str(folder) in done.stderr
     assert "a2kay init" in done.stderr
     assert list(folder.iterdir()) == []
-
-
-def test_migrate_refuses_a_folder_that_is_not_a_vault(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    folder = _plain_folder(tmp_path)
-    before = _tree(folder)
-    manifest = tmp_path / "manifest"
-    manifest.mkdir()
-
-    code = migrate.main(["validate", "--manifest", str(manifest), "--vault", str(folder), "--config", str(tmp_path / "config")])
-
-    assert code != 0
-    assert "a2kay init" in capsys.readouterr().err
-    assert _tree(folder) == before
 
 
 def test_building_components_on_a_plain_folder_raises_before_touching_it(tmp_path: Path) -> None:

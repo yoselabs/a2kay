@@ -20,7 +20,11 @@ pytestmark = pytest.mark.model
 
 
 def _schemas() -> dict[str, EntityType]:
-    return {"project": EntityType(name="project", file_pattern="Projects/{id}-{slug}/README.md", fields=(statements_field(),))}
+    return {
+        "project": EntityType(
+            name="project", file_pattern="Projects/{id}-{slug}/README.md", shape="container", fields=(statements_field(),)
+        )
+    }
 
 
 def _vault(tmp_path: Path) -> Path:

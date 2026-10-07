@@ -19,7 +19,9 @@ if TYPE_CHECKING:
 
 
 def test_children_drive_composition() -> None:
-    project = EntityType(name="project", file_pattern="Projects/{slug}/README.md", children={"timeline": "1", "decision": "0..n"})
+    project = EntityType(
+        name="project", file_pattern="Projects/{slug}/README.md", shape="container", children={"timeline": "1", "decision": "0..n"}
+    )
 
     assert project.composition() == {"timeline": (1, 1, "timeline"), "decision": (0, None, "decision")}
 
@@ -28,6 +30,7 @@ def test_the_old_keys_are_reported_and_not_read() -> None:
     raw = {
         "name": "project",
         "file_pattern": "Projects/{slug}/README.md",
+        "shape": "container",
         "when_to_use": "A project.",
         "required_relations": [{"name": "timeline", "type": "timeline", "cardinality": "1"}],
     }
@@ -39,13 +42,25 @@ def test_the_old_keys_are_reported_and_not_read() -> None:
 
 
 def test_children_pass_the_meta_schema() -> None:
-    raw = {"name": "project", "file_pattern": "Projects/{slug}/README.md", "when_to_use": "A project.", "children": {"timeline": "1"}}
+    raw = {
+        "name": "project",
+        "file_pattern": "Projects/{slug}/README.md",
+        "shape": "container",
+        "when_to_use": "A project.",
+        "children": {"timeline": "1"},
+    }
 
     assert validate_type_definition(raw) == []
 
 
 def test_a_bad_cardinality_is_a_finding() -> None:
-    raw = {"name": "project", "file_pattern": "Projects/{slug}/README.md", "when_to_use": "A project.", "children": {"timeline": "lots"}}
+    raw = {
+        "name": "project",
+        "file_pattern": "Projects/{slug}/README.md",
+        "shape": "container",
+        "when_to_use": "A project.",
+        "children": {"timeline": "lots"},
+    }
 
     assert validate_type_definition(raw) != []
 

@@ -52,7 +52,7 @@ def test_every_declared_column_is_a_real_node_column() -> None:
 def test_the_keys_reaching_node_prop_are_exactly_these(tmp_path: Path) -> None:
     """The wire contract. `created`/`updated` in particular must keep arriving, or
     `graph.query(where={"created": ...})` stops matching with no error anywhere."""
-    schemas = {"note": EntityType(name="note", file_pattern="Notes/{slug}.md", fields=(statements_field(),))}
+    schemas = {"note": EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf", fields=(statements_field(),))}
     note = tmp_path / "Notes" / "n1.md"
     note.parent.mkdir(parents=True)
     note.write_text(

@@ -25,6 +25,7 @@ def _project_schema_dict() -> dict:
     return {
         "name": "project",
         "file_pattern": "Projects/{id}-{slug}/README.md",
+        "shape": "container",
         "when_to_use": "Track a delivery with a lifecycle and decisions.",
         "fields": [{"name": "code", "type": "string", "required": True}],
         "children": {"timeline": "1"},
@@ -39,14 +40,6 @@ def test_register_and_describe_roundtrip(tmp_path: Path) -> None:
     assert described.name == "project"
     assert described.file_pattern == "Projects/{id}-{slug}/README.md"
     assert described.on_create_emit == ["timeline"]
-
-
-def test_describe_surfaces_effective_shape(tmp_path: Path) -> None:
-    router, _store, _v = _build(tmp_path)
-    asyncio.run(router.register(definition=_project_schema_dict()))
-    described = asyncio.run(router.describe(type_="project"))
-    # No shape declared → container is inferred from the README.md pattern.
-    assert described.shape == "container"
 
 
 def test_describe_surfaces_declared_shape(tmp_path: Path) -> None:
@@ -91,6 +84,7 @@ def _kind_with_statements_field() -> dict:
     return {
         "name": "company",
         "file_pattern": "Companies/{id}-{slug}/README.md",
+        "shape": "container",
         "when_to_use": "Track an organization.",
         "fields": [{"name": "code", "type": "string", "required": True}, {"name": "statements", "type": "string"}],
     }
@@ -109,7 +103,7 @@ def test_describe_omits_non_matching_constitution(tmp_path: Path) -> None:
     router, _s, _v = _build_with_vault(tmp_path)
     _write_constitution(tmp_path, "## global\n\nEarn structure.\n\n## statements\n\n- statement rule.\n")
     # `note` declares no `statements` field.
-    asyncio.run(router.register(definition={"name": "note", "file_pattern": "Notes/{slug}.md", "when_to_use": "Jot."}))
+    asyncio.run(router.register(definition={"name": "note", "file_pattern": "Notes/{slug}.md", "shape": "leaf", "when_to_use": "Jot."}))
     described = asyncio.run(router.describe(type_="note"))
     assert "Earn structure." in (described.constitution or "")  # global always surfaces
     assert "statement rule." not in (described.constitution or "")
@@ -142,7 +136,7 @@ def test_list_types_returns_registered(tmp_path: Path) -> None:
 def test_register_collision_raises(tmp_path: Path) -> None:
     router, _store, _v = _build(tmp_path)
     asyncio.run(router.register(definition=_project_schema_dict()))
-    clone = {"name": "initiative", "file_pattern": "Projects/{id}-{slug}/README.md", "when_to_use": "x"}
+    clone = {"name": "initiative", "file_pattern": "Projects/{id}-{slug}/README.md", "shape": "container", "when_to_use": "x"}
     with pytest.raises(OntologyInvalidError):
         asyncio.run(router.register(definition=clone))
 
@@ -153,7 +147,7 @@ def test_register_without_when_to_use_rejected(tmp_path: Path) -> None:
 
     router, store, _v = _build(tmp_path)
     with pytest.raises(A2KayError) as exc:
-        asyncio.run(router.register(definition={"name": "bad", "file_pattern": "Bad/{slug}.md"}))
+        asyncio.run(router.register(definition={"name": "bad", "file_pattern": "Bad/{slug}.md", "shape": "leaf"}))
     assert "when_to_use" in str(exc.value)
     # No config file was written.
     assert "bad" not in store.names()
@@ -162,7 +156,7 @@ def test_register_without_when_to_use_rejected(tmp_path: Path) -> None:
 def test_update_patches_existing(tmp_path: Path) -> None:
     router, _store, _v = _build(tmp_path)
     asyncio.run(router.register(definition=_project_schema_dict()))
-    asyncio.run(router.update(type_="project", patch={"file_pattern": "Initiatives/{id}-{slug}/README.md"}))
+    asyncio.run(router.update(type_="project", patch={"file_pattern": "Initiatives/{id}-{slug}/README.md", "shape": "container"}))
     described = asyncio.run(router.describe(type_="project"))
     assert described.file_pattern == "Initiatives/{id}-{slug}/README.md"
 
@@ -203,7 +197,7 @@ def test_describe_returns_the_kinds_guidance(tmp_path: Path) -> None:
 def test_a_template_key_is_reported_and_ignored() -> None:
     from a2kay.core.meta_schema import validate_type_definition  # noqa: PLC0415
 
-    raw = {"name": "note", "file_pattern": "Notes/{slug}.md", "when_to_use": "A note.", "template": "note.md"}
+    raw = {"name": "note", "file_pattern": "Notes/{slug}.md", "shape": "leaf", "when_to_use": "A note.", "template": "note.md"}
     assert any(r.startswith("template:replaced") for r in validate_type_definition(raw))
     assert "template" not in EntityType.model_validate(raw).model_dump()
 
@@ -215,6 +209,7 @@ def test_describe_names_the_root_pattern(tmp_path: Path) -> None:
         "name": "diary",
         "root_pattern": "Diary/{slug}.md",
         "file_pattern": "{parent_path}/diary/{slug}.md",
+        "shape": "leaf",
         "when_to_use": "One day's notes.",
     }
     asyncio.run(router.register(definition=definition))
@@ -223,8 +218,14 @@ def test_describe_names_the_root_pattern(tmp_path: Path) -> None:
 
 def test_a_root_pattern_cannot_collide(tmp_path: Path) -> None:
     router, _store, _v = _build(tmp_path)
-    asyncio.run(router.register(definition={"name": "a", "file_pattern": "Diary/{slug}.md", "when_to_use": "x"}))
-    clash = {"name": "b", "root_pattern": "Diary/{slug}.md", "file_pattern": "{parent_path}/b/{slug}.md", "when_to_use": "y"}
+    asyncio.run(router.register(definition={"name": "a", "file_pattern": "Diary/{slug}.md", "shape": "leaf", "when_to_use": "x"}))
+    clash = {
+        "name": "b",
+        "root_pattern": "Diary/{slug}.md",
+        "file_pattern": "{parent_path}/b/{slug}.md",
+        "shape": "leaf",
+        "when_to_use": "y",
+    }
     with pytest.raises(OntologyInvalidError):
         asyncio.run(router.register(definition=clash))
 
@@ -234,6 +235,7 @@ def test_describe_lists_the_conditions(tmp_path: Path) -> None:
     definition = {
         "name": "claim",
         "file_pattern": "Claims/{slug}.md",
+        "shape": "leaf",
         "when_to_use": "x",
         "fields": [{"name": "status", "type": "string"}, {"name": "reason", "type": "string"}],
         "conditions": [{"when": {"status": "retired"}, "require": ["reason"]}],

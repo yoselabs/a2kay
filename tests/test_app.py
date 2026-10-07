@@ -8,8 +8,6 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.app import build_components
-from a2kay.core.sensitivity import FULL
-from a2kay.core.write_guard import WriteGuard
 from a2kay.services.audit_store import AuditStore
 from a2kay.services.graph_store import GraphStore
 from a2kay.services.jobs.scheduler import make_job_trigger_service
@@ -155,38 +153,6 @@ def test_a_failed_store_open_strands_no_handle(tmp_path: Path, monkeypatch: pyte
 
 
 # --- sqlite-search: the search file at start --------------------------------------
-
-
-def test_first_start_deletes_every_file_no_store_can_read(tmp_path: Path) -> None:
-    """store-lifecycle "First start after the upgrade"; DuckDB leftovers of every kind go."""
-    c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-    asyncio.run(c.entity_router.create(type_="project", id_="1", title="Zephyrine rollout"))
-    c.close()
-    derived = tmp_path / "config" / "a2kay" / "kay-test"
-    old = [
-        derived / name
-        for name in (
-            "graph.duckdb",
-            "graph.duckdb.wal",
-            "search.duckdb.rebuild",
-            "audit.duckdb.migrated",
-            "runs.duckdb",
-            "graph.duckdb.corrupt-20260101T000000Z",
-            "audit.sqlite",
-            "audit.sqlite-wal",
-        )
-    ]
-    kept = derived / "graph.sqlite.corrupt-20260101T000000Z"
-    for path in (*old, kept):
-        path.write_bytes(b"fictional old store")
-
-    c = build_components("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
-    assert [p.name for p in old if p.exists()] == []
-    assert kept.exists()
-    assert c.graph.get_node("kay://entity/project/1") is not None
-    asyncio.run(c.retrieval.ensure_search(WriteGuard()))
-    assert [h.node_uri for h in c.retrieval.search("zephyrine", visibility=FULL).hits] == ["kay://entity/project/1"]
-    c.close()
 
 
 def test_a_search_file_that_is_not_a_database_is_set_aside_on_start(tmp_path: Path) -> None:

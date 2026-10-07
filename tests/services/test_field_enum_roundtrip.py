@@ -19,6 +19,7 @@ def test_enum_roundtrips_through_the_written_form() -> None:
     schema = EntityType(
         name="widget",
         file_pattern="Widgets/{slug}.md",
+        shape="leaf",
         fields=(FieldSpec(name="status", type="string", enum=("active", "parked", "done")),),
     )
 
@@ -31,6 +32,7 @@ def test_absent_enum_stays_absent() -> None:
     schema = EntityType(
         name="widget",
         file_pattern="Widgets/{slug}.md",
+        shape="leaf",
         fields=(FieldSpec(name="title", type="string"),),
     )
 
@@ -43,7 +45,7 @@ def test_absent_enum_stays_absent() -> None:
 def test_a_field_declaration_always_states_what_it_accepts() -> None:
     """`type` and `required` are written even at their defaults: a human reading the
     file should not have to know this module's defaults to know what the field takes."""
-    schema = EntityType(name="w", file_pattern="W/{slug}.md", fields=(FieldSpec(name="title"),))
+    schema = EntityType(name="w", file_pattern="W/{slug}.md", shape="leaf", fields=(FieldSpec(name="title"),))
 
     written_field = _written(schema)["fields"][0]  # type: ignore[index]
 

@@ -84,7 +84,7 @@ def test_a_move_takes_the_next_position_in_the_new_folder(tmp_path: Path) -> Non
 
 def test_a_position_without_a_parent_is_refused() -> None:
     reasons = validate_type_definition(
-        {"name": "ledger", "file_pattern": "Ledger/{n:04}-{slug}.md", "when_to_use": "A row in a flat ledger."}
+        {"name": "ledger", "file_pattern": "Ledger/{n:04}-{slug}.md", "shape": "leaf", "when_to_use": "A row in a flat ledger."}
     )
     assert any("ordinal_without_parent" in r for r in reasons)
 

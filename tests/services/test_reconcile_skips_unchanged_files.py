@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
 
 def _schemas() -> dict[str, EntityType]:
-    return {"note": EntityType(name="note", file_pattern="Notes/{slug}.md")}
+    return {"note": EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf")}
 
 
 @dataclass

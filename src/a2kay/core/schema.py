@@ -28,7 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler
 
 from a2kay.core.field_types import parse as parse_field_type
 from a2kay.core.sensitivity import Level
-from a2kay.core.vault_placement import Shape, VaultPlacement, infer_shape
+from a2kay.core.vault_placement import Shape, VaultPlacement
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -287,12 +287,10 @@ class EntityType(_Spec):
     #: create with no parent uses it, one with a parent uses ``file_pattern``.
     root_pattern: str | None = None
     file_pattern: str
-    # Declared file shape (shape-and-convert, D-1). ``None`` means "infer from
-    # ``file_pattern``" — legacy ontologies predating this property still load.
-    shape: Shape | None = None
+    # Declared file shape (shape-and-convert, D-1).
+    shape: Shape
     # Optional projection declaration (attachment-projection D-1). ``None`` means
-    # the type is non-projecting (behaves exactly as before). Mirrors the optional
-    # ``shape``: presence is the opt-in.
+    # the type is non-projecting; presence is the opt-in.
     projection: ProjectionSpec | None = None
     #: What this type's body is for — see :data:`BodyPolicy`. ``derived`` is not
     #: settable here; a type with a ``projection`` already has a machine-written
@@ -389,13 +387,6 @@ class EntityType(_Spec):
             return ()
         return (self.time,) if isinstance(self.time, str) else self.time
 
-    def effective_shape(self) -> Shape:
-        """The type's shape: the declared ``shape`` if set, else inferred from
-        ``file_pattern`` (D-1). The shape-consistency check reads shape through this
-        accessor so declaration and inference never diverge.
-        """
-        return self.shape if self.shape is not None else infer_shape(self.file_pattern)
-
     @property
     def placement(self) -> VaultPlacement:
         """Where this type's entities live — see :class:`VaultPlacement`.
@@ -405,7 +396,7 @@ class EntityType(_Spec):
         pair ``schema.file_pattern`` with ``core.file_pattern`` by hand asks this
         instead.
         """
-        return VaultPlacement(pattern=self.file_pattern, shape=self.effective_shape(), root=self.root_pattern)
+        return VaultPlacement(pattern=self.file_pattern, shape=self.shape, root=self.root_pattern)
 
     def composition(self) -> dict[str, ChildCardinality]:
         """Canonical parent→child structure: ``{child_type: (min, max, child_type)}``.

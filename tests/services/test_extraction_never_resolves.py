@@ -90,6 +90,7 @@ def test_extraction_emits_without_reading_the_graph() -> None:
     schema = EntityType(
         name="company",
         file_pattern="Companies/{slug}/README.md",
+        shape="container",
         fields=(statements_field(), FieldSpec(name="employer", type="link[person]")),
     )
     # What the file storage hands the indexer: link fields already read as links.

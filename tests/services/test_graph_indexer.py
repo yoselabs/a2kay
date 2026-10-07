@@ -25,20 +25,24 @@ def _schemas() -> dict[str, EntityType]:
         "project": EntityType(
             name="project",
             file_pattern="Projects/{id}-{slug}/README.md",
+            shape="container",
             fields=(FieldSpec(name="id", required=True), FieldSpec(name="title")),
             children={"timeline": "1"},
         ),
         "timeline": EntityType(
             name="timeline",
             file_pattern="{parent_path}/timeline.md",
+            shape="leaf",
         ),
         "decision": EntityType(
             name="decision",
             file_pattern="{parent_path}/decisions/{n:04}-{slug}.md",
+            shape="leaf",
         ),
         "note": EntityType(
             name="note",
             file_pattern="Notes/{slug}.md",
+            shape="leaf",
         ),
     }
 
@@ -255,7 +259,7 @@ def test_shared_walk_skips_top_level_archive_but_indexes_deep_archive_named_fold
 def test_top_level_archive_folder_never_yields_a_graph_node(tmp_path: Path) -> None:
     """Even a well-formed, otherwise-matching entity under `Archive/` yields no node —
     proves the skip happens in the walk, not incidentally via pattern mismatch."""
-    schemas = {**_schemas(), "misc": EntityType(name="misc", file_pattern="Archive/{slug}.md")}
+    schemas = {**_schemas(), "misc": EntityType(name="misc", file_pattern="Archive/{slug}.md", shape="leaf")}
     _write(tmp_path / "Archive" / "plan.md", "id: plan\nkind: misc\n")
     _write(tmp_path / "Notes" / "me.md", "id: me\nkind: note\n")
     with GraphStore.open(":memory:") as store:
@@ -315,9 +319,10 @@ def _relation_schemas() -> dict[str, EntityType]:
     schemas["person"] = EntityType(
         name="person",
         file_pattern="People/{slug}.md",
+        shape="leaf",
         fields=(FieldSpec(name="employer", type="link[company]"),),
     )
-    schemas["company"] = EntityType(name="company", file_pattern="Companies/{slug}.md")
+    schemas["company"] = EntityType(name="company", file_pattern="Companies/{slug}.md", shape="leaf")
     return schemas
 
 
@@ -418,6 +423,7 @@ def test_list_field_declared_relation_emits_one_edge_per_wikilink_element(tmp_pa
     schemas["person"] = EntityType(
         name="person",
         file_pattern="People/{slug}.md",
+        shape="leaf",
         fields=(FieldSpec(name="employer", type="list[link[company]]"),),
     )
     _write(tmp_path / "Companies" / "acme.md", "id: acme\ntype: company\n")
@@ -448,16 +454,19 @@ def _reify_schemas() -> dict[str, EntityType]:
     schemas["company"] = EntityType(
         name="company",
         file_pattern="Companies/{id}-{slug}/README.md",
+        shape="container",
         fields=(FieldSpec(name="id", required=True), FieldSpec(name="title"), statements_field()),
     )
     schemas["artifact"] = EntityType(
         name="artifact",
         file_pattern="Artifacts/{slug}.md",
+        shape="leaf",
         fields=(FieldSpec(name="strength", type="enum[asserted < corroborated < documented]", default="documented"),),
     )
     schemas["source"] = EntityType(
         name="source",
         file_pattern="Sources/{slug}.md",
+        shape="leaf",
         fields=(FieldSpec(name="strength", type="enum[asserted < corroborated < documented]", default="corroborated"),),
     )
     return schemas
@@ -594,6 +603,7 @@ def test_a_declared_link_field_is_an_edge_named_after_the_field(tmp_path: Path) 
     schemas["note"] = EntityType(
         name="note",
         file_pattern="Notes/{slug}.md",
+        shape="leaf",
         fields=(FieldSpec(name="employer", type="list[link[company]]"),),
     )
     _write(tmp_path / "Companies" / "1-acme" / "README.md", _company(statements=""))
@@ -743,7 +753,7 @@ def test_booleans_are_stored_lowercase_as_yaml_spells_them(tmp_path: Path) -> No
 def test_a_bool_default_is_recorded_in_the_same_spelling_as_an_authored_bool(tmp_path: Path) -> None:
     schemas = _schemas()
     schemas["note"] = EntityType(
-        name="note", file_pattern="Notes/{slug}.md", fields=(FieldSpec(name="pinned", type="bool", default=False),)
+        name="note", file_pattern="Notes/{slug}.md", shape="leaf", fields=(FieldSpec(name="pinned", type="bool", default=False),)
     )
     _write(tmp_path / "Notes" / "n.md", "id: n\nkind: note\n")
     with GraphStore.open(":memory:") as store:

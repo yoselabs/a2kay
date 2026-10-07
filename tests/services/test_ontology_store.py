@@ -16,13 +16,14 @@ def _project() -> EntityType:
     return EntityType(
         name="project",
         file_pattern="Projects/{id}-{slug}/README.md",
+        shape="container",
         fields=(FieldSpec(name="id", required=True), FieldSpec(name="title")),
         children={"timeline": "1"},
     )
 
 
 def _timeline() -> EntityType:
-    return EntityType(name="timeline", file_pattern="{parent_path}/timeline.md")
+    return EntityType(name="timeline", file_pattern="{parent_path}/timeline.md", shape="leaf")
 
 
 def test_upsert_persists_yaml(tmp_path: Path) -> None:
@@ -69,7 +70,7 @@ def test_load_restores_schemas(tmp_path: Path) -> None:
 def test_file_pattern_collision_raises(tmp_path: Path) -> None:
     store = OntologyStore(dir_=tmp_path)
     store.upsert(_project())
-    clone = EntityType(name="initiative", file_pattern="Projects/{id}-{slug}/README.md")
+    clone = EntityType(name="initiative", file_pattern="Projects/{id}-{slug}/README.md", shape="container")
     with pytest.raises(OntologyInvalidError, match="collision"):
         store.upsert(clone)
 
@@ -115,6 +116,7 @@ def test_when_to_use_round_trips(tmp_path: Path) -> None:
     schema = EntityType(
         name="project",
         file_pattern="Projects/{id}-{slug}/README.md",
+        shape="container",
         fields=(FieldSpec(name="title", required=True),),
         when_to_use="Track a delivery with a lifecycle and decisions.",
     )
@@ -134,6 +136,7 @@ def test_projection_round_trips(tmp_path: Path) -> None:
     schema = EntityType(
         name="artifact",
         file_pattern="Artifacts/{slug}.md",
+        shape="leaf",
         when_to_use="A produced deliverable projected from a raw source.",
         projection=ProjectionSpec(source_role="source"),
     )
@@ -162,6 +165,7 @@ def test_field_serializes_leanly(tmp_path: Path) -> None:
     schema = EntityType(
         name="note",
         file_pattern="Notes/{slug}.md",
+        shape="leaf",
         fields=(FieldSpec(name="id", required=True),),
     )
     store = OntologyStore(dir_=tmp_path)
@@ -189,25 +193,12 @@ def test_declared_shape_round_trips(tmp_path: Path) -> None:
     assert fresh.get("area").shape == "container"
 
 
-def test_absent_shape_loads_as_none_and_infers(tmp_path: Path) -> None:
-    schema = EntityType(name="note", file_pattern="Notes/{slug}.md")
-    store = OntologyStore(dir_=tmp_path)
-    store.upsert(schema)
-    # No shape declared → not emitted.
-    assert "shape:" not in (tmp_path / "note.yml").read_text(encoding="utf-8")
-
-    fresh = OntologyStore(dir_=tmp_path)
-    fresh.load()
-    loaded = fresh.get("note")
-    assert loaded.shape is None
-    assert loaded.effective_shape() == "leaf"
-
-
 def test_nested_fields_round_trip(tmp_path: Path) -> None:
     """nested-field-validation: object/list[object] sub-fields survive load/dump."""
     schema = EntityType(
         name="company",
         file_pattern="Companies/{id}-{slug}/README.md",
+        shape="container",
         fields=(
             FieldSpec(
                 name="statements",
@@ -235,7 +226,7 @@ def test_nested_fields_round_trip(tmp_path: Path) -> None:
 
 def test_flat_field_has_no_nested_fields(tmp_path: Path) -> None:
     store = OntologyStore(dir_=tmp_path)
-    store.upsert(EntityType(name="note", file_pattern="Notes/{slug}.md", fields=(FieldSpec(name="title"),)))
+    store.upsert(EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf", fields=(FieldSpec(name="title"),)))
     fresh = OntologyStore(dir_=tmp_path)
     fresh.load()
     assert fresh.get("note").fields[0].fields is None
@@ -251,6 +242,7 @@ _COMMENTED = """\
 # Notes are where anything unfiled lands.
 name: note
 file_pattern: Notes/{slug}.md   # flat — the slug is the basename
+shape: leaf
 
 when_to_use: Anything without a better home.
 fields:
@@ -303,7 +295,7 @@ def test_an_unparsable_file_is_replaced_rather_than_blocking_the_write(tmp_path:
     they may not have written."""
     store = _with_document(tmp_path, text="name: note\n  bad: [indent\n")
 
-    store.upsert(EntityType(name="note", file_pattern="Notes/{slug}.md", when_to_use="x"))
+    store.upsert(EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf", when_to_use="x"))
 
     assert "file_pattern: Notes/{slug}.md" in (tmp_path / "note.yml").read_text(encoding="utf-8")
 

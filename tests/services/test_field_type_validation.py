@@ -14,6 +14,7 @@ def _svc() -> ValidationService:
     schema = EntityType(
         name="project",
         file_pattern="Projects/{id}-{slug}/README.md",
+        shape="container",
         fields=(
             FieldSpec(name="title", type="string", required=True),
             FieldSpec(name="created", type="datetime"),
@@ -83,6 +84,7 @@ def _svc_statements() -> ValidationService:
     schema = EntityType(
         name="company",
         file_pattern="Companies/{id}-{slug}/README.md",
+        shape="container",
         fields=(
             FieldSpec(
                 name="statements",
@@ -116,6 +118,7 @@ def _svc_nested_date() -> ValidationService:
     schema = EntityType(
         name="company",
         file_pattern="Companies/{id}-{slug}/README.md",
+        shape="container",
         fields=(
             FieldSpec(
                 name="founding",
@@ -183,7 +186,7 @@ def test_a_date_two_levels_down_is_normalized() -> None:
 
 
 def _svc_supports_statements() -> ValidationService:
-    schema = EntityType(name="company", file_pattern="Companies/{id}-{slug}/README.md", fields=(statements_field(),))
+    schema = EntityType(name="company", file_pattern="Companies/{id}-{slug}/README.md", shape="container", fields=(statements_field(),))
     return ValidationService(schemas={"company": schema})
 
 

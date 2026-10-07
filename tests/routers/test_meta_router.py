@@ -249,17 +249,13 @@ def test_intro_discoverable_without_server_instructions(tmp_path: Path) -> None:
 
 # --- map (discovery-handshake: intro maps the vault from the graph) ---------------------
 
-_MIGRATED = "2026-08-15T12:00:00Z"
-
 
 def test_the_map_counts_and_orders_by_domain_time(tmp_path: Path) -> None:
-    """Three captures, all `created` by one migration: `recent` follows `arrived_at`."""
+    """Three captures created in one go: `recent` follows `arrived_at`, not `created`."""
     meta, entity, *_ = _setup(tmp_path)
     refs = {}
     for arrived in ("2026-07-20", "2026-06-01", "2026-07-03"):
-        made = run(
-            entity.create(type_="capture", title=f"Arrived {arrived}", fields={"arrived_at": f"{arrived}T09:00:00Z"}, created=_MIGRATED)
-        )
+        made = run(entity.create(type_="capture", title=f"Arrived {arrived}", fields={"arrived_at": f"{arrived}T09:00:00Z"}))
         refs[arrived] = made.ref
     run(entity.create(type_="project", title="Contoso audit"))
     out = run(meta.intro())

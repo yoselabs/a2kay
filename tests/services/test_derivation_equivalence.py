@@ -49,8 +49,8 @@ def _schemas() -> dict[str, EntityType]:
                 statements_field(),
             ),
         ),
-        "note": EntityType(name="note", file_pattern="Notes/{slug}.md"),
-        "decision": EntityType(name="decision", file_pattern="{parent_path}/decisions/{slug}.md"),
+        "note": EntityType(name="note", file_pattern="Notes/{slug}.md", shape="leaf"),
+        "decision": EntityType(name="decision", file_pattern="{parent_path}/decisions/{slug}.md", shape="leaf"),
     }
 
 

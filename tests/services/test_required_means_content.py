@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 
 def _missing(fields: dict[str, object], *specs: FieldSpec) -> list[str]:
-    svc = ValidationService(schemas={"thing": EntityType(name="thing", file_pattern="Things/{slug}.md", fields=specs)})
+    svc = ValidationService(schemas={"thing": EntityType(name="thing", file_pattern="Things/{slug}.md", shape="leaf", fields=specs)})
     result = svc.validate_entity(Entity(type="thing", id="t", fields=fields))
     return sorted(f.reason for f in (*result.errors, *result.warnings) if f.check == "required_field")
 

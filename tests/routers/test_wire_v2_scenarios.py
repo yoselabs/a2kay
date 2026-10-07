@@ -8,7 +8,7 @@ field refusals carrying the kind (self-correcting-errors).
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -24,6 +24,7 @@ from a2kay.core.typed_errors import (
     ValidationFailedError,
 )
 from a2kay.core.uri import ref as entity_ref
+from a2kay.routers import entity as entity_module
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -103,9 +104,10 @@ def test_different_content_is_a_different_entity(c: Components) -> None:
     assert second.changed is True
 
 
-def test_a_repeat_after_the_window_is_a_new_entity(c: Components) -> None:
-    old = (datetime.now(UTC) - timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    first = _capture(c, created=old)
+def test_a_repeat_after_the_window_is_a_new_entity(c: Components, monkeypatch: pytest.MonkeyPatch) -> None:
+    first = _capture(c)
+    # The window closes: a window ending in the future holds no earlier create.
+    monkeypatch.setattr(entity_module, "DEDUPE_WINDOW", timedelta(minutes=-1))
     again = _capture(c)
     assert again.ref != first.ref
 
@@ -209,6 +211,7 @@ def test_a_lifecycle_class_matches_its_values(c: Components) -> None:
             EntityType(
                 name="capture",
                 file_pattern="Inbox/{id}-{slug}.md",
+                shape="leaf",
                 when_to_use="Arrived unclassified.",
                 fields=(
                     FieldSpec(name="title", required=True),

@@ -27,13 +27,14 @@ def _schemas() -> dict[str, EntityType]:
         "note": EntityType(
             name="note",
             file_pattern="Notes/{slug}.md",
+            shape="leaf",
             fields=(
                 FieldSpec(name="employer", type="list[link[company]]"),
                 FieldSpec(name="manager", type="link[person]"),
             ),
         ),
-        "company": EntityType(name="company", file_pattern="Companies/{slug}.md"),
-        "person": EntityType(name="person", file_pattern="People/{slug}.md"),
+        "company": EntityType(name="company", file_pattern="Companies/{slug}.md", shape="leaf"),
+        "person": EntityType(name="person", file_pattern="People/{slug}.md", shape="leaf"),
     }
 
 
