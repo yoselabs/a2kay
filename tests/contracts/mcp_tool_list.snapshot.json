@@ -563,7 +563,7 @@
    "openWorldHint": false,
    "readOnlyHint": false
   },
-  "description": "Change an entity: `fields` sets (the rest are kept), `unset` removes, `body` replaces, `parent` moves it (its\nref and links stay). `version` comes from `read`; a stale one is refused with the current entity; `force`\nskips the check.",
+  "description": "Change an entity: `fields` sets (the rest are kept), `unset` removes, `body` replaces, `parent` moves it (its\nref and links stay). `fields.extra` merges by key: a key with a value sets it, null removes it, unsent keys\nstay. `version` comes from `read`; a stale one is refused with the current entity; `force` skips the check.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {

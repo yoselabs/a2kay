@@ -12,7 +12,7 @@ indexer that could disagree with the real one.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -96,6 +96,59 @@ def test_unset_removes_only_what_it_names(store: EntityStore) -> None:
     after = store.get(ref)
     assert "status" not in after.fields
     assert after.fields["title"] == "First"
+
+
+_EXTRA = {"source": "Acme wiki", "rows": {"a": 1, "b": 2}, "tags": ["x", "y"]}
+
+
+def _with_extra(store: EntityStore, extra: dict[str, Any]) -> EntityURI:
+    store.create("project", id_="1", fields={"title": "First", "extra": extra})
+    return entity_ref("project", "1")
+
+
+def test_extra_merges_by_key_and_keeps_what_was_not_sent(store: EntityStore) -> None:
+    """extra-merges-on-update: a plain read leaves extra out, so a write of one key must not drop the rest."""
+    ref = _with_extra(store, _EXTRA)
+    store.save(ref, set={"extra": {"reviewed": True, "rows": {"c": 3}, "tags": ["z"]}})
+    assert store.get(ref).fields["extra"] == {"source": "Acme wiki", "rows": {"a": 1, "b": 2, "c": 3}, "tags": ["z"], "reviewed": True}
+
+
+def test_a_null_in_extra_removes_that_key_at_any_depth(store: EntityStore) -> None:
+    ref = _with_extra(store, _EXTRA)
+    store.save(ref, set={"extra": {"source": None, "rows": {"a": None}}})
+    assert store.get(ref).fields["extra"] == {"rows": {"b": 2}, "tags": ["x", "y"]}
+
+
+def test_removing_the_last_key_of_extra_removes_extra(store: EntityStore) -> None:
+    ref = _with_extra(store, {"source": "Acme wiki"})
+    store.save(ref, set={"extra": {"source": None}})
+    assert "extra" not in store.get(ref).fields
+
+
+def test_a_write_without_extra_leaves_it_alone(store: EntityStore) -> None:
+    ref = _with_extra(store, _EXTRA)
+    store.save(ref, set={"status": "closed"})
+    assert store.get(ref).fields["extra"] == _EXTRA
+
+
+def test_extra_on_an_entity_without_one_drops_the_nulls(store: EntityStore) -> None:
+    _new(store)
+    ref = entity_ref("project", "136")
+    store.save(ref, set={"extra": {"kept": 1, "gone": None}})
+    assert store.get(ref).fields["extra"] == {"kept": 1}
+
+
+def test_a_null_in_extra_reaches_the_file(tmp_path: Path) -> None:
+    """The file store writes through yaml-merge; the deleted key must leave the bytes, not just the dict."""
+    v = build_vault(tmp_path)
+    validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
+    store = VaultEntityStore(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance=v.instance)
+    ref = _with_extra(store, {"source": "Acme wiki", "rows": {"a": 1, "b": 2}})
+    store.save(ref, set={"extra": {"rows": {"a": None}}})
+    text = (v.layout.vault_root / store.locate(ref)).read_text(encoding="utf-8")
+    assert "a: 1" not in text
+    assert "b: 2" in text
+    assert "source: Acme wiki" in text
 
 
 def test_an_identical_write_changes_nothing_and_says_so(store: EntityStore) -> None:

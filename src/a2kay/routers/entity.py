@@ -261,8 +261,8 @@ class EntityRouter(EntityHelpers, verb.Router):
         projection: dict[str, Any] | None = None,
     ) -> WriteResult:
         """Change an entity: `fields` sets (the rest are kept), `unset` removes, `body` replaces, `parent` moves it (its
-        ref and links stay). `version` comes from `read`; a stale one is refused with the current entity; `force`
-        skips the check.
+        ref and links stay). `fields.extra` merges by key: a key with a value sets it, null removes it, unsent keys
+        stay. `version` comes from `read`; a stale one is refused with the current entity; `force` skips the check.
         """
         reject_double_escaped(body)
         attach = _attach_of(attach)

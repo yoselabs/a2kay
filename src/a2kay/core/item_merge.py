@@ -10,18 +10,26 @@ strategic merge: a merge patch whose lists of keyed items merge item by item.
 - An unmatched item is appended; stored items not sent are unchanged.
 - ``{key…, "$delete": true}`` removes the matched item. One that matches nothing is
   ignored, so a retried delete is not an error. ``$delete`` is never stored.
+
+``extra`` merges too, as a JSON merge patch (RFC 7396): a plain read leaves it out, so a
+writer adding one key never saw the others (extra-merges-on-update). A key with a value
+sets it, ``null`` removes it, a key not sent is kept; nested mappings merge the same way,
+lists are replaced. An ``extra`` left with no keys is removed.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any, cast
 
 from a2kay.core.link import Link, parse_link
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Sequence
 
 DELETE = "$delete"
+#: The one field merged by key rather than replaced: reads omit it (``entity_view.OMITTED_FIELDS``).
+EXTRA = "extra"
 
 
 def merge_items(stored: Sequence[Any], sent: Sequence[Any], *, key: str) -> list[Any]:
@@ -53,13 +61,36 @@ def replacing(stored: Sequence[Any], new: Sequence[Any], *, key: str) -> list[An
     return [*deletes, *new]
 
 
+def merge_patch(stored: object, patch: object) -> object:
+    """RFC 7396: ``patch`` applied to ``stored``. A non-mapping patch replaces; ``None`` removes."""
+    if not isinstance(patch, Mapping):
+        return patch
+    out: dict[str, Any] = dict(cast("Mapping[str, Any]", stored)) if isinstance(stored, Mapping) else {}
+    for key, value in cast("Mapping[str, Any]", patch).items():
+        if value is None:
+            out.pop(key, None)
+        else:
+            out[key] = merge_patch(out.get(key), value)
+    return out
+
+
+def apply_fields(target: dict[str, Any], sent: Mapping[str, Any], item_keys: Mapping[str, str]) -> None:
+    """Write ``sent`` into ``target`` in place, merged as :func:`merge_fields` says."""
+    target.update(merge_fields(target, sent, item_keys))
+    if EXTRA in sent and target.get(EXTRA) == {}:
+        del target[EXTRA]
+
+
 def merge_fields(current: Mapping[str, Any], sent: Mapping[str, Any], item_keys: Mapping[str, str]) -> dict[str, Any]:
-    """``sent`` with every inline-item list merged into ``current``'s list of that field.
+    """``sent`` with every inline-item list merged into ``current``'s list of that field,
+    and ``extra`` merge-patched into ``current``'s.
 
     A field with no stored list (absent, or unset in the same write) takes the sent
     list as it is, minus any ``$delete`` items.
     """
     out = dict(sent)
+    if isinstance(sent.get(EXTRA), Mapping):
+        out[EXTRA] = merge_patch(current.get(EXTRA), sent[EXTRA])
     for field, key in item_keys.items():
         value = sent.get(field)
         if not isinstance(value, list):
@@ -97,4 +128,4 @@ def _same_key(stored: object, sent: object) -> bool:
     return a.text == b.text or a.anchor == b.anchor
 
 
-__all__ = ["DELETE", "merge_fields", "merge_items", "replacing"]
+__all__ = ["DELETE", "EXTRA", "apply_fields", "merge_fields", "merge_items", "merge_patch", "replacing"]

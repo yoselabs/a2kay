@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Any
 from a2kay.core import version
 from a2kay.core.attachments import WIRE_BYTES_LIMIT, attachment_uri
 from a2kay.core.entity import AttachmentEntry, Entity, Meta, Projection, server_owned_frontmatter
-from a2kay.core.item_merge import merge_fields
+from a2kay.core.item_merge import apply_fields, merge_fields
 from a2kay.core.link import parse_link_fields, render_link_fields
 from a2kay.core.slug import slugify
 from a2kay.core.typed_errors import IdExistsError, IdRequiredError, InvalidArgumentError, NotFoundError, VersionConflictError
@@ -221,7 +221,7 @@ class MemoryEntityStore:
         held = self._require(ref)
         keys = item_keys(self._schema(ref.type))
         fields = {k: v for k, v in held.fields.items() if k not in frozenset(unset)}
-        fields.update(merge_fields(fields, self._links(ref.type, set), keys))
+        apply_fields(fields, self._links(ref.type, set), keys)
         also = self._links(ref.type, merge_fields(fields, anchored, keys)) if anchored else None
         return self._rewrite(
             ref, held, fields=fields, body=held.body if body is None else body, if_version=if_version, force=force, also=also

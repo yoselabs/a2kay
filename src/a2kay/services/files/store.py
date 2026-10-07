@@ -18,7 +18,7 @@ from a2kay.core import frontmatter_io, version
 from a2kay.core.attachments import WIRE_BYTES_LIMIT, is_text_name
 from a2kay.core.document import Document
 from a2kay.core.entity import AttachmentEntry, Entity, Projection
-from a2kay.core.item_merge import merge_fields
+from a2kay.core.item_merge import apply_fields, merge_fields
 from a2kay.core.link import render_link_fields
 from a2kay.core.slug import slugify
 from a2kay.core.typed_errors import (
@@ -231,7 +231,7 @@ class VaultEntityStore:
         def patch(fm: dict[str, Any]) -> None:
             for key in dropped:
                 fm.pop(key, None)
-            fm.update(merge_fields(fm, set, keys))
+            apply_fields(fm, set, keys)
 
         def anchor(fm: dict[str, Any]) -> None:
             fm.update(merge_fields(fm, anchored, keys))
