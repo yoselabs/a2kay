@@ -180,10 +180,13 @@ class VaultEntityStore:
             if schema.placement.mints_numeric_id:
                 resolved_id = self._placement.mint_id(type_)
             elif title_text is not None and title_text.strip():  # a blank title names nothing
-                resolved_id = slugify(title_text)
+                resolved_id = self._placement.free_slug(type_, slugify(title_text))
             else:
                 msg = f"id_required: a {type_} is named by its id; pass an id or a title"
                 raise IdRequiredError(msg, details={"type": type_})
+        if id_ is not None and self._placement.retired(type_, resolved_id):
+            msg = f"id_exists: {type_}/{resolved_id} belonged to a deleted entity, and an id is never given out twice; pick another id"
+            raise IdExistsError(msg, details={"ref": f"{type_}/{resolved_id}"})
         args = self._placement.build_args(schema, id_=resolved_id, title=title_text, parent=parent)
         path = self._placement.path_for(schema, args)
         ref = entity_ref(type_, resolved_id)
@@ -396,7 +399,7 @@ class VaultEntityStore:
         with contextlib.suppress(OSError):  # a container's folder, now empty; git keeps no folders
             path.parent.rmdir()
         WriteScope.touched(rel, entity=str(ref))
-        if self._schema(ref.type).placement.mints_numeric_id and (retired := self._placement.retire(ref.type, ref.id)):
+        if retired := self._placement.retire(ref.type, ref.id, numeric=self._schema(ref.type).placement.mints_numeric_id):
             WriteScope.touched(retired, entity=str(ref))
         self._indexes.apply(removed=[rel])
 

@@ -156,7 +156,7 @@ def test_a_delete_commits_the_removal(tmp_path: Path) -> None:
     run(c.entity_router.delete(ref="person/13"))
 
     status = _git(c.layout.vault_root, "show", "--name-status", "--format=", "HEAD")
-    assert status.startswith("D") and path in status
+    assert f"D\t{path}" in status
     assert "A2kay-Entity: kay://entity/person/13" in _trailers(c)
     assert _git(c.layout.vault_root, "log", "--all", "--format=%H", "--", path).count("\n") == 2
     assert _clean(c)

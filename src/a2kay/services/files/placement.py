@@ -53,8 +53,10 @@ if TYPE_CHECKING:
 _DATE_ID_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?![0-9-])")
 
 
-#: The highest number deleted per numeric type, in the vault so it travels with it: an id
-#: once given out is never minted again (ids-never-reused).
+#: What deleted entities' ids were, per type, in the vault so it travels with it: the highest
+#: number for a numeric kind, every slug for a slug-named one. An id once given out is never
+#: given out again (ids-never-reused): a link to it written outside the vault — a memory
+#: file, the build repo — would reach unrelated content (a2kay-p0h0.86).
 RETIRED_IDS = ".a2kay/retired-ids.json"
 
 
@@ -193,25 +195,49 @@ class EntityPlacement:
         create can interleave, and ``create`` still refuses when the resolved path
         already exists, so an unindexed file collides loudly instead of being clobbered.
         """
-        return str(max(self._graph.max_numeric_id(type_), self._retired().get(type_, 0)) + 1)
+        top = self._retired().get(type_, 0)
+        return str(max(self._graph.max_numeric_id(type_), top if isinstance(top, int) else 0) + 1)
 
-    def retire(self, type_: str, id_: str) -> str | None:
-        """Record a deleted numeric id so :meth:`mint_id` never gives it out again.
+    def retired(self, type_: str, id_: str) -> bool:
+        """Whether ``id_`` is a slug a deleted entity of ``type_`` held. A number is only kept
+        as the highest one, so a lower number may never have been used: :meth:`mint_id` skips
+        past them all, an explicit one is not refused."""
+        held = self._retired().get(type_)
+        return isinstance(held, list) and id_ in held
 
-        Returns the file it wrote (vault-relative), ``None`` when nothing changed: a slug id,
-        or a number at or below one already retired.
+    def free_slug(self, type_: str, slug: str) -> str:
+        """``slug``, or ``slug-2``, ``slug-3``… past every one a deleted entity held."""
+        n, out = 1, slug
+        while self.retired(type_, out):
+            n += 1
+            out = f"{slug}-{n}"
+        return out
+
+    def retire(self, type_: str, id_: str, *, numeric: bool) -> str | None:
+        """Record a deleted id so it is never given out again: the highest number for a
+        ``numeric`` kind, the slug itself for a slug-named one.
+
+        Returns the file it wrote (vault-relative), ``None`` when nothing changed.
         """
-        if not id_.isdigit() or int(id_) <= (retired := self._retired()).get(type_, 0):
-            return None
-        retired[type_] = int(id_)
+        retired = self._retired()
+        held = retired.get(type_)
+        if numeric:
+            if not id_.isdigit() or (isinstance(held, int) and int(id_) <= held):
+                return None
+            retired[type_] = int(id_)
+        else:
+            slugs = held if isinstance(held, list) else []
+            if id_ in slugs:
+                return None
+            retired[type_] = sorted([*slugs, id_])
         path = self._vault / RETIRED_IDS
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(dict(sorted(retired.items())), indent=2) + "\n", encoding="utf-8")
         return RETIRED_IDS
 
-    def _retired(self) -> dict[str, int]:
+    def _retired(self) -> dict[str, int | list[str]]:
         try:
-            raw: dict[str, int] = json.loads((self._vault / RETIRED_IDS).read_text(encoding="utf-8"))
+            raw: dict[str, int | list[str]] = json.loads((self._vault / RETIRED_IDS).read_text(encoding="utf-8"))
         except FileNotFoundError:
             return {}
         return raw

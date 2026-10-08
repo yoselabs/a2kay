@@ -80,6 +80,7 @@ def test_a_link_left_by_a_forced_delete_does_not_bind_to_a_namesake(c: Component
     claim = run(c.entity_router.create(type_="claim", title="C", parent="project/1", fields={"evidence": [sig]}, body="x")).ref
     run(c.entity_router.delete(ref=sig, force=True))
     later = {"date": "2026-10-02"}
-    run(c.entity_router.create(type_="signal", title="Vendor blog post", parent="project/1", fields=later, body="unrelated"))
-    assert run(c.graph_router.query(backlinks_of=sig)).items == []
-    assert not [link for link in run(c.entity_router.read(ref=claim)).links if getattr(link, "ref", None) == sig]
+    namesake = run(c.entity_router.create(type_="signal", title="Vendor blog post", parent="project/1", fields=later, body="x")).ref
+    assert namesake != sig  # a deleted slug is not given out again (a2kay-p0h0.86)
+    assert run(c.graph_router.query(backlinks_of=namesake)).items == []
+    assert "evidence" not in run(c.entity_router.read(ref=claim)).fields

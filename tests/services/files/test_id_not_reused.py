@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from a2kay.core.typed_errors import AppError
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -48,3 +49,30 @@ def test_the_retired_number_survives_a_restart(c: Components, tmp_path: Path) ->
     run(c.entity_router.delete(ref=newest))
     reopened = init_and_build("kay-demo", vault_root=tmp_path / "vault", config_root=tmp_path / "config", pack="k")
     assert _capture(reopened, "Two") != newest
+
+
+# --- a slug id is not reused either (a2kay-p0h0.86) ------------------------------------------
+
+
+def _signal(c: Components, title: str, **kw: Any) -> str:
+    run(c.entity_router.create(type_="project", id_="1", title="P")) if not kw.pop("no_project", False) else None
+    ref: str = run(
+        c.entity_router.create(type_="signal", title=title, parent="project/1", fields={"date": "2026-10-01"}, body="x", **kw)
+    ).ref
+    return ref
+
+
+def test_a_deleted_slug_is_not_given_to_the_next_entity_with_that_title(c: Components) -> None:
+    first = _signal(c, "Vendor blog post")
+    run(c.entity_router.delete(ref=first, force=True))
+    second = _signal(c, "Vendor blog post", no_project=True)
+    assert second != first
+    assert second.startswith(first)
+
+
+def test_an_explicit_id_that_was_deleted_is_refused(c: Components) -> None:
+    first = _signal(c, "Vendor blog post")
+    run(c.entity_router.delete(ref=first, force=True))
+    with pytest.raises(AppError) as err:
+        _signal(c, "Something else", no_project=True, id_=first.split("/")[1])
+    assert "deleted entity" in str(err.value)

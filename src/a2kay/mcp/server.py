@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import functools
 import inspect
+import json
 import logging
 from typing import TYPE_CHECKING, Any, override
 
@@ -32,7 +33,7 @@ from a2kay.services.asks import AskNotices
 from a2kay.verb_derivation import derive_descriptors
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     import mcp.types as mt
 
@@ -75,7 +76,29 @@ def error_result(exc: Exception) -> ToolResult:
         typed = exc if isinstance(exc, AppError) else UnexpectedDefect(f"internal error; trace_id={trace_id}")
         envelope = typed.to_envelope_dict()
         envelope["details"] = {**envelope["details"], "trace_id": trace_id}
-    return ToolResult(content=envelope["message"], structured_content={"error": envelope}, is_error=True)
+    return ToolResult(content=error_text(envelope), structured_content={"error": envelope}, is_error=True)
+
+
+#: The most of ``details`` an error's text carries; the envelope keeps them whole.
+ERROR_DETAILS_CHARS = 2_000
+
+
+def error_text(envelope: Mapping[str, Any]) -> str:
+    """What an agent reads of an error: the message, the hint, and the details as JSON.
+
+    Claude Code shows the text of a failed call and drops ``structured_content``, so the
+    details (who links to an entity a delete refused, the valid values, the current version)
+    never reached the agent (a2kay-p0h0.87). Long details are cut here, never in the envelope.
+    """
+    lines = [str(envelope["message"])]
+    if envelope.get("hint"):
+        lines.append(f"Hint: {envelope['hint']}")
+    if envelope.get("details"):
+        details = json.dumps(envelope["details"], ensure_ascii=False, default=str, separators=(",", ":"))
+        if len(details) > ERROR_DETAILS_CHARS:
+            details = details[:ERROR_DETAILS_CHARS] + "… (cut; the structured error holds all of it)"
+        lines.append(f"Details: {details}")
+    return "\n".join(lines)
 
 
 def _error_wrap(fn: Callable[..., Any], *, drop_params: frozenset[str] = frozenset()) -> Callable[..., Any]:

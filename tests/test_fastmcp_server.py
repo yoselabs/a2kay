@@ -172,7 +172,7 @@ def test_typed_error_renders_the_frozen_envelope(tmp_path: Path) -> None:
     assert envelope["code"] == "not_found"
     assert envelope["details"] == {"ref": "project/does-not-exist"}
     # The message reaches the LLM channel, the same string the envelope carries.
-    assert res.content[0].text == envelope["message"]
+    assert res.content[0].text.startswith(envelope["message"])
 
 
 def test_two_verbs_with_one_mcp_name_refuse_to_compose(tmp_path: Path) -> None:

@@ -97,7 +97,7 @@ def _assert_catalogued(tool: str, result: Any, expected: str) -> dict[str, Any]:
     assert envelope["envelope_version"] == "2"
     assert envelope["code"] in CATALOGUE
     assert envelope["code"] == expected, f"{tool}: {envelope['code']} ≠ {expected} — {envelope['message']}"
-    assert result.content[0].text == envelope["message"]
+    assert result.content[0].text.startswith(envelope["message"])
     assert "reason" not in envelope["details"]
     return envelope
 
