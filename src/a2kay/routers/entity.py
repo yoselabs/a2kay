@@ -37,7 +37,7 @@ from a2kay.core.attachments import WIRE_BYTES_LIMIT
 from a2kay.core.body_edits import Edit, apply_edits
 from a2kay.core.call_context import CLI_PRINCIPAL, base_visibility, current_call
 from a2kay.core.coerce import str_seq
-from a2kay.core.entity import SERVER_OWNED, Projection, projection_of
+from a2kay.core.entity import SERVER_OWNED, Projection, format_timestamp, projection_of
 from a2kay.core.events import ChangeEventBus, publish_change
 from a2kay.core.fingerprint import create_fingerprint
 from a2kay.core.link import Link
@@ -218,6 +218,11 @@ class EntityRouter(EntityHelpers, verb.Router):
         if "title" in given:
             msg = "invalid_argument: title is its own argument, not a field"
             raise InvalidArgumentError(msg, details={"argument": "fields", "value": ["title"]})
+        _refuse_line_break(title)
+        if any(f.name == "arrived_at" for f in self._schema(type_).fields) and "arrived_at" not in given:
+            # A capture arrives when it is created: without it new captures sorted by
+            # `created` and migrated ones by `arrived_at` (mcp-feedback r3 W9).
+            given["arrived_at"] = format_timestamp(datetime.now(UTC))
         parent_ref = self._parent(parent, visibility)
         # Read and checked before anything is written: a refused attach used to leave the
         # entity behind, and every retry another (attach-allowlist r6).
@@ -248,9 +253,22 @@ class EntityRouter(EntityHelpers, verb.Router):
             version=_version(entity),
             changed=True,
             emitted=emitted,
-            warnings=resolution.waits,
+            warnings=[*resolution.waits, *self._same_title(entity, title, visibility)],
             unresolved_mentions=mentions,
         )
+
+    def _same_title(self, entity: Entity, title: str, visibility: Visibility) -> list[str]:
+        """A warning naming the other entities of this kind with this title: a second capture
+        with the same title was created silently, and the inbox holds such pairs (r3 W7)."""
+        mine = f"{entity.type}/{entity.id}"
+        twins = [
+            f"{n.type}/{n.id}"
+            for n in self._graph.nodes_named(title, visibility=visibility)
+            if n.type == entity.type and f"{n.type}/{n.id}" != mine and (n.title or "").casefold() == title.casefold()
+        ]
+        if not twins:
+            return []
+        return [f"same_title: {', '.join(twins[:5])} already has this title; if it is the same thing, update it and delete {mine}"]
 
     def _attach_staged(self, ref: EntityURI, attach: Attach | None, staged: tuple[bytes, str] | None) -> bool:
         """Store what :meth:`_stage` read; ``False`` when there is nothing to attach."""
@@ -312,6 +330,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             msg = f"invalid_argument: {both} are both set and unset"
             raise InvalidArgumentError(msg, details={"argument": "unset", "value": both})
         if title is not None:
+            _refuse_line_break(title)
             given["title"] = title
         sent = self._without_unchanged_defaults(address, given)
         new_parent = self._parent(parent, visibility) if parent is not None else None
@@ -670,6 +689,13 @@ def _body_change(body: str | None, edits: list[BodyEdit] | None, version: str) -
             details={"argument": "body", "reason": "partial_read"},
         )
     return changes, part
+
+
+def _refuse_line_break(title: str | None) -> None:
+    """A title is one line: a raw newline broke one-line displays and frontmatter readers (r3 W8)."""
+    if title is not None and ("\n" in title or "\r" in title):
+        msg = "invalid_argument: a title is one line; put the rest in the body"
+        raise InvalidArgumentError(msg, details={"argument": "title", "value": title})
 
 
 def _links_to(value: Any, keys: Collection[str]) -> bool:

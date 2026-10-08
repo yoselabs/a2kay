@@ -22,6 +22,7 @@ values and stays ontology-free.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
@@ -35,7 +36,7 @@ from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS
 from a2kay.services.ontology_store import require_type
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Sequence
 
     from a2kay.core.schema import EntityType, FieldSpec
 
@@ -206,13 +207,48 @@ def _class_value(name: str, op: Operator, value: str, field: _Field) -> tuple[Va
     return "any", tuple(members)
 
 
-def compile_where(shape: QueryShape, where: Mapping[str, str] | None) -> list[Predicate]:
-    """Each ``where`` entry as a typed predicate; every refusal at once, in one error."""
-    predicates: list[Predicate] = []
+def _entries(where: Mapping[str, Any]) -> tuple[list[tuple[str, Operator, Any]], list[dict[str, Any]]]:
+    """``where`` as ``(field, operator, value)``: ``{"when>=": v}`` and ``{"when": {">=": v}}``
+    spell the same condition (mcp-feedback r3 §3: only the first was accepted)."""
+    out: list[tuple[str, Operator, Any]] = []
     findings: list[dict[str, Any]] = []
-    for key, value in (where or {}).items():
+    for key, value in where.items():
         m = _KEY.match(key)
         name, op = (m["field"], cast("Operator", m["op"] or "=")) if m else (key, cast("Operator", "="))
+        if not isinstance(value, Mapping):
+            out.append((name, op, value))
+            continue
+        for inner, v in cast("Mapping[str, Any]", value).items():
+            if m is None or m["op"] or inner not in _OPERATORS:
+                allowed = sorted(_OPERATORS)
+                reason = f"{inner!r} is not an operator; use one of {', '.join(allowed)}"
+                findings.append(_finding("bad_operator", name, reason, allowed=allowed))
+                continue
+            out.append((name, cast("Operator", inner), v))
+    return out, findings
+
+
+#: What may stand between a field and its value, glued to the key or as a nested map's key.
+_OPERATORS = frozenset({"=", "!=", ">=", ">", "<=", "<"})
+
+
+def _as_text(value: Any) -> str | None:
+    """A JSON scalar as the text the store compares; ``None`` for anything else."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int | float):
+        return f"{value:g}" if isinstance(value, float) else str(value)
+    return value if isinstance(value, str) else None
+
+
+def compile_where(shape: QueryShape, where: Mapping[str, Any] | None) -> list[Predicate]:
+    """Each ``where`` entry as a typed predicate; every refusal at once, in one error.
+
+    A value may be text, a number, true/false, or null: ``{"x": null}`` matches an entity
+    with no ``x``, ``{"x!=": null}`` one that has it."""
+    predicates: list[Predicate] = []
+    entries, findings = _entries(where or {})
+    for name, op, raw in entries:
         if shape.opaque(name):
             findings.append(
                 _finding("not_filterable", name, f"{name} is free-form and not indexed; search its text, or declare the key as a field")
@@ -223,6 +259,17 @@ def compile_where(shape: QueryShape, where: Mapping[str, str] | None) -> list[Pr
             findings.append(
                 _finding("undeclared_field", name, f"{name} is not a field of {shape.type_ or 'any kind'}", allowed=shape.names())
             )
+            continue
+        if raw is None:
+            if op not in {"=", "!="}:
+                findings.append(_finding("bad_operator", name, "null takes only = (no value) and != (has a value)", allowed=["=", "!="]))
+                continue
+            where_held = "link" if field.is_link else "prop"
+            predicates.append(Predicate(name, "!=" if op == "=" else "=", "present", where_held))
+            continue
+        value = _as_text(raw)
+        if value is None:
+            findings.append(_finding("type_coerce", name, f"{raw!r} is not a value: give text, a number, true/false or null"))
             continue
         typed = _typed_value(name, op, value, field)
         if isinstance(typed, dict):
@@ -246,9 +293,10 @@ def _invalid_filter(type_: str | None, findings: Sequence[dict[str, Any]]) -> In
 
 
 def compile_order(shape: QueryShape, order: str | None) -> Sort:
-    """``order`` as a :class:`Sort` — ``-`` first for descending; ``None`` keeps uri order."""
+    """``order`` as a :class:`Sort` — ``-`` first for descending; ``None`` is kind, then id with
+    numbers in number order."""
     if order is None:
-        return Sort("uri", "column")
+        return Sort("ref", "column")
     descending = order.startswith("-")
     name = order.removeprefix("-")
     if name in _ORDER_COLUMNS:

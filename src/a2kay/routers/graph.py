@@ -21,6 +21,7 @@ from a2kay.core.call_context import base_visibility, current_call
 from a2kay.core.entity import Entity
 from a2kay.core.off_loop import to_thread_joined
 from a2kay.core.sensitivity import FULL
+from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.uri import canonical_id
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.write_guard import WriteGuard
@@ -225,7 +226,7 @@ class GraphRouter(verb.Router):
         backlinks_of: str | None = None,
         outgoing_of: str | None = None,
         edge: str | None = None,
-        where: dict[str, str] | None = None,
+        where: dict[str, Any] | None = None,
         order: str | None = None,
         facet: str | None = None,
         limit: int | None = None,
@@ -235,17 +236,23 @@ class GraphRouter(verb.Router):
     ) -> FindPage:
         """Find entities by words, ids, kind, parent, links or field values, in one call. `text`: a question is ranked
         by meaning, names first; ids, dates, "quoted phrases" and one word are looked up whole. Each row says how it
-        matched: name, text (holds every word), related (close in meaning). total counts the entities holding the words;
+        matched: name, text (holds every word; a word matches its forms, "totally" finds "total"), related (close in
+        meaning). total counts the entities holding the words;
         related counts the rows close in meaning (total 0 with related rows: nothing holds the words). `text` may be a
         list: the question first, then other wordings (another language, a note's own words) that widen only the
         ranking, not total. limit defaults to 10 with text, 20 without. A text row carries passages (the
         `section` that `read(ref, section)` opens) and related entities (their `edge`, dir in|out). `parent`,
         `backlinks_of`, `outgoing_of` take `type/id` or a name (`parent` "/" lists the roots); `edge` narrows a link
-        to one field. `where` keys take >=, <, != …; dates may be partial ("2026-07"); "@live" matches a status class.
-        `order` "-when" is newest first. Returns rows and their total; `facet` counts them by one field. An unknown
+        to one field. `where`: {"status": "open", "date>=": "2026-07"} or {"date": {">=": "2026-07", "<": "2026-09"}};
+        dates may be partial; "@live" matches a status class; null matches a missing field ({"due": null}), and
+        {"due!=": null} a present one. Without `order` rows go by kind, then id (numbers in number order); "-when" is
+        newest first. Returns rows and their total; `facet` counts them by one field. An unknown
         kind, field or value is refused with the valid ones. Private and restricted entities are left out (withheld
         counts the private ones); `sensitive` opts in.
         """
+        if limit is not None and limit < 0:
+            msg = f"invalid_argument: limit {limit} is negative; 0 returns only the count"
+            raise InvalidArgumentError(msg, details={"argument": "limit", "value": limit})
         visibility = await visibility_for(sensitive)
         texts = _phrasings(text)
         vectors: list[list[float] | None] = []

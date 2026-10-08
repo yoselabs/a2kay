@@ -458,17 +458,22 @@ def stats_section(layout: VaultLayout, graph: GraphReads, *, visibility: Visibil
     (entity-sensitivity). ``broken_refs`` counts only links written by entities it admits.
     """
     shown = 0
+    inline = 0
     withheld: dict[str, int] = {}
     for n in graph.all_nodes(visibility=FULL):
-        if n.derived_from is not None:
-            continue  # an inline item is part of its entity, counted with it
         level = level_of(n.sensitivity_eff)
+        if n.derived_from is not None:
+            # Part of its entity, not counted with the entities; counted on its own, because
+            # `find` lists it as a row of its kind (the two totals disagreed by these).
+            inline += level is None or visibility.admits(level)
+            continue
         if level is None or visibility.admits(level):
             shown += 1
         else:
             withheld[level] = withheld.get(level, 0) + 1
     return StatsSection(
         nodes_total=shown,
+        inline_items=inline or None,
         broken_refs=len(graph.broken_refs_seen(visibility=visibility)),
         unindexed_files=unindexed_files(layout, graph),
         sensitive=withheld or None,

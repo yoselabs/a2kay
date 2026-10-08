@@ -259,7 +259,7 @@ _AUTHORED_SQL = "(" + ", ".join(f"'{o}'" for o in AUTHORED) + ")"
 
 #: How a predicate or a sort reads its field: a ``node`` column, the node's domain time,
 #: or a ``node_prop`` row by its text, its number or its time span (02-time-and-order).
-ValueKind = Literal["column", "when", "text", "num", "time", "any", "link"]
+ValueKind = Literal["column", "when", "text", "num", "time", "any", "link", "present"]
 Operator = Literal["=", "!=", ">=", ">", "<=", "<"]
 
 #: For a span ``[lo, hi)``: which bound each range operator compares the row's start with.
@@ -287,6 +287,13 @@ class Predicate:
         if self.kind == "when":
             return _span_sql("n.when_lo", "n.when_hi", self.op, self._span())
         negate = self.op == "!="
+        if self.kind == "present":
+            # `=` the field has a value, `!=` it has none; ``value`` says where values live.
+            if self.value == "link":
+                held = "EXISTS (SELECT 1 FROM edge e WHERE e.source_uri = n.uri AND e.edge_type = ?)"
+            else:
+                held = "EXISTS (SELECT 1 FROM node_prop p WHERE p.node_uri = n.uri AND p.key = ?)"
+            return ("NOT " if negate else "") + held, [self.field]
         if self.kind == "link":
             # A link field's value is an edge named by the field: the target, not the
             # spelling the file holds (`[[person/105|Name]]`).
@@ -333,6 +340,11 @@ class Sort:
     descending: bool = False
 
     def expression(self) -> tuple[str, list[object]]:
+        if self.field == "ref":
+            # The default order: by kind, then a numeric id as a number (claim/2 before
+            # claim/10; as text it came after claim/100), then any other id as text.
+            numeric = "n.id <> '' AND n.id NOT GLOB '*[^0-9]*'"
+            return f"n.type || '/' || CASE WHEN {numeric} THEN printf('%020d', CAST(n.id AS INTEGER)) ELSE '~' || n.id END", []
         if self.kind == "column":
             if self.field not in {*_QUERY_WHERE_FIELDS, "uri"}:
                 msg = f"not a node column: {self.field}"

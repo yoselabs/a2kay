@@ -37,6 +37,11 @@ SECTIONS = ("copilot", "user", "map", "skills", "ontology", "empty", "stats", "c
 _CLI: tuple[verb.Surface, ...] = ("cli",)
 
 
+#: The most entities a skills or asks section lists. Was the caller's ``max_entities_per_section``,
+#: which most sections ignored (mcp-feedback r3 §3); one fixed number promises nothing it breaks.
+_SECTION_ROWS = 5
+
+
 class MetaRouter(verb.Router):
     slug = "meta"
 
@@ -68,7 +73,6 @@ class MetaRouter(verb.Router):
         kind: str | None = None,
         sections: list[str] | None = None,
         detail: bool = False,
-        max_entities_per_section: int = 5,
     ) -> IntroResult:
         """Call this first. Who the owner is, the kinds of entity with counts, what is live and new, and the one call for
         common questions (map.routes). `intro(kind=…)` returns one kind's fields and where it fits. `sections` picks
@@ -80,7 +84,7 @@ class MetaRouter(verb.Router):
         if unknown:
             msg = f"invalid_argument: no intro section {unknown[0]!r}"
             raise InvalidArgumentError(msg, details={"argument": "sections", "value": unknown, "allowed": list(SECTIONS)})
-        return self._manifest(set(sections) if sections is not None else set(SECTIONS), detail=detail, cap=max_entities_per_section)
+        return self._manifest(set(sections) if sections is not None else set(SECTIONS), detail=detail, cap=_SECTION_ROWS)
 
     def _manifest(self, wanted: set[str], *, detail: bool, cap: int) -> IntroResult:
         """The sections in ``wanted``, assembled from existing sources only. Intro takes no

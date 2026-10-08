@@ -934,6 +934,9 @@ class StatsSection(BaseModel):
     """The graph's size, its waiting links, and markdown ``find`` cannot reach."""
 
     nodes_total: int = 0
+    #: Items inside an entity (a person's employment rows) that ``find`` lists as rows of their
+    #: own kind; not in ``nodes_total``, so the two totals reconcile (mcp-feedback r3 §3).
+    inline_items: int | None = None
     broken_refs: int = 0
     unindexed_files: int = 0
     #: How many entities are private and restricted, left out of every other number here
@@ -942,7 +945,7 @@ class StatsSection(BaseModel):
 
     @model_serializer(mode="wrap")
     def _drop_absent(self, handler: SerializerFunctionWrapHandler) -> Any:
-        return _drop_none(handler(self), ("sensitive",))
+        return _drop_none(handler(self), ("sensitive", "inline_items"))
 
 
 class KindField(_Lean):
@@ -1010,7 +1013,7 @@ class AsksSection(BaseModel):
     """Questions the system is waiting on the owner for.
 
     Tiered: L0 reports the count, L1 (`detail=True`) lists the asks,
-    capped at `max_entities_per_section`. Answer one with an ordinary `update` of its
+    capped at five. Answer one with an ordinary `update` of its
     `answer`; the asker applies it and deletes the ask.
     """
 

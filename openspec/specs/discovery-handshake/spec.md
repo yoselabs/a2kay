@@ -9,7 +9,7 @@ The `intro` verb on the MetaRouter — how an agent that has just connected lear
 
 The system SHALL expose a top-level `MetaRouter` (slug `meta`) alongside the foundation
 routers. It SHALL provide one read verb, `intro`, with the signature
-`intro(kind: str | None = None, sections: list[str] | None = None, detail: bool = False, max_entities_per_section: int = 5)`,
+`intro(kind: str | None = None, sections: list[str] | None = None, detail: bool = False)`,
 exposed as the MCP tool `intro` and the CLI command `a2kay meta intro`. A name in `sections`
 that is not a section SHALL fail `invalid_argument` with `details.argument == "sections"` and
 `details.allowed` listing the sections, never be ignored. The MetaRouter MUST NOT exceed the
@@ -37,16 +37,16 @@ that is not a section SHALL fail `invalid_argument` with `details.argument == "s
 
 `intro` SHALL bound its output by tier. At L0 (`detail=False`, the default) the
 manifest SHALL target ≈400 tokens: per-section entity lists MUST be truncated to
-at most `max_entities_per_section`, and prose sources MUST be summarized or
+at most five, and prose sources MUST be summarized or
 head-truncated rather than dumped whole. At L1 (`detail=True`) the manifest MAY
 expand to ≈1.5K tokens with fuller section bodies. Deeper detail (L2+) SHALL be
 obtained through follow-up CRUD/graph verbs, not through `intro`.
 
 #### Scenario: L0 truncates entity lists
 
-- **WHEN** a section has more candidate entities than `max_entities_per_section`
+- **WHEN** a section has more than five candidate entities
 - **AND** `intro` is called with `detail=False`
-- **THEN** that section lists at most `max_entities_per_section` entities
+- **THEN** that section lists at most five entities
 - **AND** indicates that more exist (e.g. a truncated/total count)
 
 #### Scenario: detail flag expands bodies
@@ -203,7 +203,7 @@ nothing.
 
 `meta.intro` SHALL offer an `asks` section: the number of open asks at L0, and at L1 (`detail=True`)
 the asks themselves (id, question, about, asked_by), oldest first, capped at
-`max_entities_per_section` with shown-versus-total. It SHALL report zero when none are open. The
+five with shown-versus-total. It SHALL report zero when none are open. The
 `inbox` and `verification` sections SHALL NOT exist.
 
 #### Scenario: intro counts open asks
@@ -418,3 +418,14 @@ The same structure SHALL be what a write refused for its fields carries (self-co
 
 - **WHEN** `intro(kind="meeting")` is called and no kind `meeting` is registered
 - **THEN** it fails `unknown_type` with `details.registered`
+
+### Requirement: intro stats count inline items apart
+
+`intro.stats` SHALL carry `inline_items`: the items inside entities (a person's employment rows) that
+`find` lists as rows of their own kind, when there are any, so that `nodes_total` plus `inline_items`
+equals the total of an unfiltered `find`.
+
+#### Scenario: Totals reconcile
+- **GIVEN** one company and one person with one employment row
+- **WHEN** `intro(sections=["stats"])` and `find(limit=0)` are called
+- **THEN** `inline_items` is 1 and `nodes_total + inline_items` equals the find total

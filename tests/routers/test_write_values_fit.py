@@ -182,10 +182,10 @@ def test_two_wrong_values_come_back_together(w: World) -> None:
 
 
 def test_a_files_old_value_does_not_block_an_unrelated_update(w: World) -> None:
-    w.hand_edit("arrived_at: 12345\n")
+    w.hand_edit("sha256: 12345\n")
 
     assert w.update("capture/1", status="parked").changed
-    assert "arrived_at: 12345" in w.capture_text()
+    assert "sha256: 12345" in w.capture_text()
 
 
 def test_a_wrong_enum_value_lists_the_allowed_values(w: World) -> None:
