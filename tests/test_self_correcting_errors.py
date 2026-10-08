@@ -106,4 +106,4 @@ def test_attachment_unknown_format_lists_allowed(tmp_path: Path) -> None:
     with pytest.raises(A2KayError) as exc:
         run(router.attachment(ref="project/136", name="only.png", format_="gzip"))
     assert exc.value.code == "invalid_argument"
-    assert exc.value.details["allowed"] == ["bytes", "link"]
+    assert exc.value.details["allowed"] == ["bytes", "link", "text"]

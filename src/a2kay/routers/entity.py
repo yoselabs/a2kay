@@ -33,7 +33,7 @@ from any_markdown import Markdown, WikiLink, parse_one
 from lean_wire import is_empty
 from pydantic import Field
 
-from a2kay.core.attachments import WIRE_BYTES_LIMIT
+from a2kay.core.attachments import WIRE_BYTES_LIMIT, is_text_media, text_window
 from a2kay.core.body_edits import Edit, apply_edits
 from a2kay.core.call_context import CLI_PRINCIPAL, base_visibility, current_call
 from a2kay.core.coerce import str_seq
@@ -484,14 +484,20 @@ class EntityRouter(EntityHelpers, verb.Router):
         ref: str,
         name: str | None = None,
         format_: Annotated[str, Field(alias="format")] = "bytes",
+        lines: str | None = None,
         bound: Literal["wire", "store"] = "wire",
     ) -> AttachmentResult:
-        """Get an entity's attachment: its bytes (up to 1 MiB) or, with `format` "link", its name, type and size. `name`
+        """Get an entity's attachment: its bytes (up to 1 MiB), with `format` "link" its name, type and size, or with
+        `format` "text" a text, JSON or CSV attachment of any size as text: `lines` "A-B" ("A" reads to the end; line
+        1 by default), at most 64 KB of whole lines, returned with the range read and the file's line_count. `name`
         picks one; without it, the only one.
         """
-        if format_ not in {"bytes", "link"}:
+        if format_ not in {"bytes", "link", "text"}:
             msg = f"unknown attachment format: {format_!r}"
-            raise InvalidArgumentError(msg, details={"argument": "format", "allowed": ["bytes", "link"], "value": format_})
+            raise InvalidArgumentError(msg, details={"argument": "format", "allowed": ["bytes", "link", "text"], "value": format_})
+        if lines is not None and format_ != "text":
+            msg = 'invalid_argument: lines reads a text attachment: pass format="text" with it'
+            raise InvalidArgumentError(msg, details={"argument": "lines", "value": lines})
         visibility = base_visibility(current_call())
         address = self._address(ref, visibility)
         wire_ref = f"{address.type}/{address.id}"
@@ -501,6 +507,8 @@ class EntityRouter(EntityHelpers, verb.Router):
         if format_ == "link":
             located = self._store.describe_attachment(address, name)
             return AttachmentResult(ref=wire_ref, name=located.name, media_type=located.media_type, size=located.size)
+        if format_ == "text":
+            return self._attachment_text(address, wire_ref, name, lines)
         # The spoke is not the agent wire: a job is bounded by the attachment store cap.
         limit = WIRE_BYTES_LIMIT if bound == "wire" else _MAX_ATTACHMENT_BYTES
         found = self._store.read_attachment(address, name, limit=limit)
@@ -509,6 +517,32 @@ class EntityRouter(EntityHelpers, verb.Router):
     tools = (read, create, update, delete, write_distilled, attachment)
 
     # --- helpers ----------------------------------------------------------
+
+    def _attachment_text(self, address: EntityURI, wire_ref: str, name: str | None, lines: str | None) -> AttachmentResult:
+        """A window of a text attachment's lines. The whole file is read on the server, up to the
+        store cap; only the window crosses the wire (attachment-text-reads)."""
+        located = self._store.describe_attachment(address, name)
+        if not is_text_media(located.media_type):
+            msg = f"invalid_argument: {located.name} is {located.media_type}, not text"
+            raise InvalidArgumentError(
+                msg, hint='read it with format="bytes"', details={"argument": "format", "media_type": located.media_type}
+            )
+        found = self._store.read_attachment(address, located.name, limit=_MAX_ATTACHMENT_BYTES)
+        try:
+            text = found.data.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            msg = f"invalid_argument: {located.name} does not decode as UTF-8"
+            raise InvalidArgumentError(msg, hint='read it with format="bytes"', details={"argument": "format"}) from exc
+        window, first, last, total = text_window(text, lines)
+        return AttachmentResult(
+            ref=wire_ref,
+            name=found.name,
+            media_type=found.media_type,
+            size=found.size,
+            text=window,
+            lines=f"{first}-{last}",
+            line_count=total,
+        )
 
     def _kinds(self) -> set[str]:
         schemas = self._ontology.schemas

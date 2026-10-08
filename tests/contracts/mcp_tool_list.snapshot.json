@@ -6,13 +6,24 @@
    "openWorldHint": false,
    "readOnlyHint": true
   },
-  "description": "Get an entity's attachment: its bytes (up to 1 MiB) or, with `format` \"link\", its name, type and size. `name`\npicks one; without it, the only one.",
+  "description": "Get an entity's attachment: its bytes (up to 1 MiB), with `format` \"link\" its name, type and size, or with\n`format` \"text\" a text, JSON or CSV attachment of any size as text: `lines` \"A-B\" (\"A\" reads to the end; line\n1 by default), at most 64 KB of whole lines, returned with the range read and the file's line_count. `name`\npicks one; without it, the only one.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
     "format": {
      "default": "bytes",
      "type": "string"
+    },
+    "lines": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "name": {
      "anyOf": [

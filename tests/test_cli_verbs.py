@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import pytest
 
@@ -114,3 +114,14 @@ def test_int_and_optional_flags() -> None:
     kwargs = _collect_kwargs(ns, specs)
     assert kwargs["limit"] == 20  # coerced to int
     assert kwargs["cursor"] is None  # optional, unspecified → signature default
+
+
+def test_a_json_flag_left_out_keeps_its_default() -> None:
+    """`attachment --bound` defaults to "wire": the default is no JSON to decode (attachment-text-reads)."""
+
+    async def sample(*, bound: Literal["wire", "store"] = "wire") -> None: ...
+
+    parser = argparse.ArgumentParser()
+    specs = _add_verb_flags(parser, sample)
+    assert _collect_kwargs(parser.parse_args([]), specs) == {}
+    assert _collect_kwargs(parser.parse_args(["--bound", '"store"']), specs) == {"bound": "store"}

@@ -30,6 +30,13 @@ from a2kay.core.typed_errors import InvalidArgumentError
 # retrieval change. Two limits, related and legible: store-cap ≫ wire-ceiling.
 WIRE_BYTES_LIMIT: int = 1 * 1024 * 1024
 
+#: The most text one ``attachment(format="text")`` call returns, in whole lines
+#: (attachment-text-reads): a window an agent reads, not a file it holds.
+TEXT_PART_BYTES: int = 64 * 1024
+
+#: The media types ``format="text"`` decodes, beside every ``text/*``.
+TEXT_MEDIA_TYPES: frozenset[str] = frozenset({"application/json", "application/x-ndjson"})
+
 
 _ATTACHMENT_URI_SCHEME = "kay://attachment/"
 
@@ -151,15 +158,60 @@ def resolve_within(root: Path, ref: str | Path) -> Path:
     return resolved
 
 
+def is_text_media(media_type: str | None) -> bool:
+    """Whether ``format="text"`` may decode an attachment of ``media_type``."""
+    return media_type is not None and (media_type.startswith("text/") or media_type in TEXT_MEDIA_TYPES)
+
+
+def text_window(text: str, lines: str | None, *, budget: int = TEXT_PART_BYTES) -> tuple[str, int, int, int]:
+    """``(window, first, last, total)``: the lines ``lines`` names (``"A-B"``, ``"A"`` for A on,
+    line 1 when ``None``), cut to whole lines within ``budget`` UTF-8 bytes, one line at least."""
+    all_lines = text.splitlines(keepends=True)
+    total = len(all_lines)
+    first, last = _range(lines, total)
+    out: list[str] = []
+    used = 0
+    for line in all_lines[first - 1 : last]:
+        size = len(line.encode("utf-8"))
+        if out and used + size > budget:
+            break
+        out.append(line)
+        used += size
+    return "".join(out), first, first + len(out) - 1, total
+
+
+def _range(lines: str | None, total: int) -> tuple[int, int]:
+    if lines is None:
+        return 1, total
+    head, sep, tail = lines.strip().partition("-")
+    try:
+        first = int(head)
+        last = int(tail) if sep else total
+    except ValueError:
+        first = last = 0
+    if first < 1 or last < first or first > total:
+        msg = f"invalid_argument: lines {lines!r} is no range of the attachment's {total} lines"
+        raise InvalidArgumentError(
+            msg,
+            hint='lines="A-B", or "A" for line A to the end; lines count from 1',
+            details={"argument": "lines", "value": lines, "line_count": total},
+        )
+    return first, min(last, total)
+
+
 __all__ = [
     "TEXT_EXTENSIONS",
+    "TEXT_MEDIA_TYPES",
+    "TEXT_PART_BYTES",
     "WIRE_BYTES_LIMIT",
     "attachment_uri",
     "attachments_dir",
+    "is_text_media",
     "is_text_name",
     "looks_binary",
     "name_collision",
     "parse_attachment_uri",
     "resolve_within",
     "safe_attachment_name",
+    "text_window",
 ]

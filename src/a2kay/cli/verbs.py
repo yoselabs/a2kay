@@ -101,7 +101,9 @@ def _add_verb_flags(parser: argparse.ArgumentParser, fn: Any) -> list[tuple[str,
         if base is bool and not needs_json:
             parser.add_argument(flag, dest=pname, action=argparse.BooleanOptionalAction, default=default, required=required, help=help_text)
         elif needs_json:
-            parser.add_argument(flag, dest=pname, default=default, required=required, help=help_text or "a JSON value")
+            # No default here: a flag left out is left out of the call, so the verb's own
+            # default applies, and a string default is never decoded as JSON.
+            parser.add_argument(flag, dest=pname, default=None, required=required, help=help_text or "a JSON value")
         else:
             typ = base if base in (int, float, Path) else str
             parser.add_argument(flag, dest=pname, type=typ, default=default, required=required, help=help_text)
@@ -114,6 +116,8 @@ def _collect_kwargs(ns: argparse.Namespace, specs: list[tuple[str, bool, Any]]) 
     kwargs: dict[str, Any] = {}
     for pname, needs_json, base in specs:
         val = getattr(ns, pname)
+        if needs_json and val is None:
+            continue
         if needs_json and isinstance(val, str):
             try:
                 val = json.loads(val)

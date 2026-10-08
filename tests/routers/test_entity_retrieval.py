@@ -150,7 +150,7 @@ def test_attachment_unknown_format_refused(tmp_path: Path) -> None:
     with pytest.raises(A2KayError) as exc:
         run(router.attachment(ref="project/101", format_="uri"))
     assert exc.value.code == "invalid_argument"
-    assert exc.value.details["allowed"] == ["bytes", "link"]
+    assert exc.value.details["allowed"] == ["bytes", "link", "text"]
 
 
 def _hand_edit(path: Path, line: str) -> None:

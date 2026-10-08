@@ -71,6 +71,7 @@ _ALLOWED_MEDIA_TYPES: frozenset[str] = frozenset(
     {
         "application/pdf",
         "application/json",
+        "application/x-ndjson",
         "application/msword",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -91,6 +92,8 @@ def _resolve_media_type(name: str, declared: str | None) -> str:
     can refuse an unrecognized binary rather than silently accepting it."""
     if declared:
         return declared
+    if name.lower().endswith((".jsonl", ".ndjson")):
+        return "application/x-ndjson"  # JSON lines; `mimetypes` knows neither name
     guessed, _enc = mimetypes.guess_type(name)
     return guessed or "application/octet-stream"
 

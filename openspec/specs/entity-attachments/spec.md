@@ -273,3 +273,13 @@ created, and an update changes no field, body or parent.
 #### Scenario: An update with a refused attachment changes nothing
 - **WHEN** an update sets a title and attaches a file of a refused type
 - **THEN** it is refused and the title is unchanged
+
+### Requirement: A JSON-lines file is attached as ndjson
+
+A file named `*.jsonl` or `*.ndjson`, attached with no declared media type, SHALL be stored as
+`application/x-ndjson`, and the media-type allowlist SHALL accept `application/x-ndjson`.
+
+#### Scenario: A jsonl file attaches without a declared type
+
+- **WHEN** `entities.jsonl` is attached to an entity with no `media_type`
+- **THEN** the attachment is stored with `media_type` `application/x-ndjson`

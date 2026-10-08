@@ -490,7 +490,7 @@ class AttachmentResult(_Lean):
     even when the bytes are too large to cross the wire.
     """
 
-    _OMIT: ClassVar[tuple[str, ...]] = ("bytes",)
+    _OMIT: ClassVar[tuple[str, ...]] = ("bytes", "text", "lines", "line_count")
     # Bytes travel as base64 in JSON: an attachment is binary as often as it is text.
     model_config = ConfigDict(ser_json_bytes="base64", val_json_bytes="base64")
 
@@ -501,6 +501,11 @@ class AttachmentResult(_Lean):
     # ``bytes`` shadows the builtin in the class namespace once it carries a
     # default, so annotate it through an alias to keep the type resolvable.
     bytes: _Bytes | None = None
+    #: With ``format="text"``: the lines read, which lines they are (``"A-B"``), and how many
+    #: the attachment has, so the next call asks for the line after ``B``.
+    text: str | None = None
+    lines: str | None = None
+    line_count: int | None = None
 
 
 class Attach(BaseModel):
