@@ -125,6 +125,19 @@ def test_a_title_prefix_is_a_name_hit_after_the_exact_ones(c: Components) -> Non
     assert [row for row in run(c.graph_router.query(text="ac")).items if row.match == "name"] == []
 
 
+def test_a_code_under_a_name_is_no_name_hit(c: Components) -> None:
+    """An alias that continues the text with `:` or `/` is a code under it (`P160:S102` under
+    `P160`), not a name for it (a2kay-p0h0.16): R189's 1,288 signals each counted as a name."""
+    run(c.entity_router.create(type_="project", title="AI factory", fields={"aliases": ["P160"]}))
+    for n in (1, 2):
+        run(c.entity_router.create(type_="project", title=f"Signal {n}", fields={"aliases": [f"P160:S{n}", f"P160/S{n}"]}))
+    run(c.entity_router.create(type_="project", title="P160 retrospective"))
+
+    page = run(c.graph_router.query(text="P160"))
+
+    assert [(row.title, row.match) for row in page.items if row.match == "name"] == [("AI factory", "name"), ("P160 retrospective", "name")]
+
+
 # --- 7.6 the conflict carries the read model -----------------------------------------
 
 

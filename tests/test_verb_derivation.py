@@ -68,6 +68,7 @@ _GOLDEN: dict[str, list[str]] = {
     "meta_feedback": ["mcp", "api"],
     "meta_intro": ["mcp", "api"],
     "meta_suggest_profile": [],
+    "ontology_constitution_set": [],
     "ontology_delete_type": [],
     "ontology_describe": [],
     "ontology_list_types": [],

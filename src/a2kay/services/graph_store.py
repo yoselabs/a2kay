@@ -1109,15 +1109,18 @@ class GraphStore:
     def nodes_prefixed(self, text: str, *, visibility: Visibility, limit: int | None = 20) -> list[Node]:
         """Nodes whose title or an alias starts with ``text``, ignoring case, and is not
         ``text`` itself — the name tier's prefix half, served from ``node_key``. ``None``
-        is every one: a tier that is counted is never cut before its filters run."""
+        is every one: a tier that is counted is never cut before its filters run.
+
+        A key that goes on from ``text`` with ``:`` or ``/`` is a code under it
+        (``P160:S102`` under ``P160``), not a name for it (a2kay-p0h0.16)."""
         key = _fold(text.strip())
         if not key:
             return []
         rows = self._all(
             f"SELECT {_NODE_COLUMNS} FROM node WHERE derived_from IS NULL AND sensitivity_eff <= ? AND uri IN "  # noqa: S608 — a fixed column list, the text binds
-            "(SELECT node_uri FROM node_key WHERE substr(fold, 1, ?) = ? AND fold <> ?) "
+            "(SELECT node_uri FROM node_key WHERE substr(fold, 1, ?) = ? AND fold <> ? AND substr(fold, ?, 1) NOT IN (':', '/')) "
             "ORDER BY py_lower(coalesce(title, id)), uri LIMIT ?",
-            [visibility.ceiling, len(key), key, key, -1 if limit is None else limit],
+            [visibility.ceiling, len(key), key, key, len(key) + 1, -1 if limit is None else limit],
         )
         return [_row_to_node(r) for r in rows]
 

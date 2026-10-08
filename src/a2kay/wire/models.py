@@ -89,6 +89,12 @@ class TypeDescription(BaseModel):
     constitution: str | None = None
 
 
+class ConstitutionSetResult(BaseModel):
+    """What ``ontology constitution_set`` returns: whether the constitution changed."""
+
+    changed: bool
+
+
 class DeletedType(BaseModel):
     deleted: str
 
@@ -1121,6 +1127,7 @@ __all__ = [
     "BrokenRefRow",
     "CheckEntry",
     "ConstitutionSection",
+    "ConstitutionSetResult",
     "CopilotSection",
     "CreateResult",
     "DeleteResult",

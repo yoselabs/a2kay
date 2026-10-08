@@ -34,7 +34,8 @@ match only whole, at word boundaries, as `grep -w` would. Each row SHALL be labe
 - `name`: the text is the entity's ref, id, title or one of its aliases; then, for a text of
   three characters or more, the entities whose title or an alias starts with it, ignoring case,
   after every exact name — served from the graph index, so it answers before the search index
-  is built;
+  is built. A title or alias that goes on from the text with `:` or `/` is a code under it
+  (`P160:S102` under `P160`), not a name for it, and is no `name` match;
 - `text`: every word and every exact term occurs somewhere in the entity, across its chunks;
   `hits` counts the matching chunks;
 - `related`: an entity only similar to the text.
@@ -170,6 +171,12 @@ index is cold and must be built first. The evidence-matching job uses it.
 - **WHEN** `find(text="acme")` is called
 - **THEN** the "Acme" project is the first row and the "Acme Rollout" project comes after it, both `match` `name`
 - **AND** `find(text="ac")` returns no `name` row for either
+
+#### Scenario: A code under a name is no name hit
+
+- **GIVEN** a project with alias `P160`, and signals with aliases `P160:S1` and `P160/S2`
+- **WHEN** `find(text="P160")` is called
+- **THEN** the project is the only `name` row; a signal is a row only when its text holds `P160`
 
 #### Scenario: Related fills the page after the exact rows
 
