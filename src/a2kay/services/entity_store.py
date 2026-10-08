@@ -12,7 +12,7 @@ container-vs-leaf relocation, and the index refresh that follows a write. The in
 speaks addresses, fields and meta (entity-is-fields-and-meta D6): no path, slug or
 pattern placeholder crosses it, except the transitional :meth:`EntityStore.locate`.
 
-**What a write looks like.** A caller names the keys it is changing — ``set``, ``unset``,
+**What a write looks like.** A caller names the keys it is changing — ``fields``, ``add``, ``remove``,
 ``body`` — and never assembles a frontmatter mapping. That is not convenience:
 ``Document.with_frontmatter`` deletes every key it is not handed, along with the comments
 attached to them, and four call sites used to have to remember it. Under a patch
@@ -96,11 +96,6 @@ def duplicate_value(schema: EntityType, fields: Mapping[str, Any], held: Callabl
                 hint=f"link {others[0]} instead of creating a second {schema.name}",
                 details={"field": name, "existing": others[0]},
             )
-
-
-def item_keys(schema: EntityType) -> dict[str, str]:
-    """``{field: key}`` for every ``list[<inline kind>]`` field — what ``save`` merges by key."""
-    return {f.name: f.item_key for f in schema.fields if f.item_key is not None}
 
 
 class SaveOutcome(BaseModel):
@@ -192,18 +187,19 @@ class EntityStore(Protocol):
         self,
         ref: EntityURI,
         *,
-        set: Mapping[str, Any] = {},  # noqa: A002
-        unset: Sequence[str] = (),
+        fields: Mapping[str, Any] = {},
+        add: Mapping[str, Any] = {},
+        remove: Mapping[str, Any] = {},
         body: str | None = None,
         if_version: str | None = None,
         force: bool = False,
         anchored: Mapping[str, Any] = {},
     ) -> SaveOutcome:
-        """Patch an entity's fields and body.
+        """Patch an entity's fields and body, as :func:`a2kay.core.field_patch.apply_patch` says.
 
         ``anchored`` holds link fields the caller did not send, re-written in anchored form
-        (links-as-values D7a). They are written only when ``set``/``unset``/``body`` change
-        something: anchoring alone never makes a write.
+        (links-as-values D7a). They are written only when ``fields``/``add``/``remove``/``body``
+        change something: anchoring alone never makes a write.
         """
         ...
 
@@ -265,6 +261,5 @@ __all__ = [
     "MoveOutcome",
     "OverlayOutcome",
     "SaveOutcome",
-    "item_keys",
     "refuse_server_owned",
 ]

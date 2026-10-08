@@ -277,7 +277,7 @@ def test_a_job_principal_cannot_opt_in(rig: Rig) -> None:
 
 def test_an_agent_cannot_unmark_an_entity(rig: Rig) -> None:
     ref = rig.refs["source"]
-    reply = rig.call("update", {"ref": ref, "version": "x", "force": True, "unset": ["sensitivity"]})
+    reply = rig.call("update", {"ref": ref, "version": "x", "force": True, "fields": {"sensitivity": None}})
     assert reply.code == "sensitivity_lower"
     lowered = rig.call("update", {"ref": rig.refs["private"], "version": "x", "force": True, "fields": {"sensitivity": "private"}})
     assert not lowered.error  # same level: no change, no refusal

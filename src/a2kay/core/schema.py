@@ -148,6 +148,12 @@ class FieldSpec(_Spec):
         return parsed is not None and parsed.is_list
 
     @property
+    def is_set(self) -> bool:
+        """Whether the field is a ``set[…]``: changed by ``add``/``remove``, never resent whole."""
+        parsed = self._parsed
+        return parsed is not None and parsed.is_set
+
+    @property
     def link_target(self) -> str | None:
         """The kinds a link field points at as written (``company|person``, ``any``), else ``None``."""
         parsed = self._parsed

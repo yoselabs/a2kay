@@ -81,7 +81,7 @@ def test_create_then_get_round_trips(store: EntityStore) -> None:
 def test_a_patch_leaves_untouched_keys_alone(store: EntityStore) -> None:
     _new(store)
     ref = entity_ref("project", "136")
-    outcome = store.save(ref, set={"status": "closed"})
+    outcome = store.save(ref, fields={"status": "closed"})
     assert outcome.changed
     after = store.get(ref)
     assert after.fields["status"] == "closed"
@@ -89,10 +89,10 @@ def test_a_patch_leaves_untouched_keys_alone(store: EntityStore) -> None:
     assert after.body == "Body text."
 
 
-def test_unset_removes_only_what_it_names(store: EntityStore) -> None:
+def test_a_null_removes_only_what_it_names(store: EntityStore) -> None:
     _new(store)
     ref = entity_ref("project", "136")
-    store.save(ref, unset=["status"])
+    store.save(ref, fields={"status": None})
     after = store.get(ref)
     assert "status" not in after.fields
     assert after.fields["title"] == "First"
@@ -109,32 +109,32 @@ def _with_extra(store: EntityStore, extra: dict[str, Any]) -> EntityURI:
 def test_extra_merges_by_key_and_keeps_what_was_not_sent(store: EntityStore) -> None:
     """extra-merges-on-update: a plain read leaves extra out, so a write of one key must not drop the rest."""
     ref = _with_extra(store, _EXTRA)
-    store.save(ref, set={"extra": {"reviewed": True, "rows": {"c": 3}, "tags": ["z"]}})
+    store.save(ref, fields={"extra": {"reviewed": True, "rows": {"c": 3}, "tags": ["z"]}})
     assert store.get(ref).fields["extra"] == {"source": "Acme wiki", "rows": {"a": 1, "b": 2, "c": 3}, "tags": ["z"], "reviewed": True}
 
 
 def test_a_null_in_extra_removes_that_key_at_any_depth(store: EntityStore) -> None:
     ref = _with_extra(store, _EXTRA)
-    store.save(ref, set={"extra": {"source": None, "rows": {"a": None}}})
+    store.save(ref, fields={"extra": {"source": None, "rows": {"a": None}}})
     assert store.get(ref).fields["extra"] == {"rows": {"b": 2}, "tags": ["x", "y"]}
 
 
 def test_removing_the_last_key_of_extra_removes_extra(store: EntityStore) -> None:
     ref = _with_extra(store, {"source": "Acme wiki"})
-    store.save(ref, set={"extra": {"source": None}})
+    store.save(ref, fields={"extra": {"source": None}})
     assert "extra" not in store.get(ref).fields
 
 
 def test_a_write_without_extra_leaves_it_alone(store: EntityStore) -> None:
     ref = _with_extra(store, _EXTRA)
-    store.save(ref, set={"status": "closed"})
+    store.save(ref, fields={"status": "closed"})
     assert store.get(ref).fields["extra"] == _EXTRA
 
 
 def test_extra_on_an_entity_without_one_drops_the_nulls(store: EntityStore) -> None:
     _new(store)
     ref = entity_ref("project", "136")
-    store.save(ref, set={"extra": {"kept": 1, "gone": None}})
+    store.save(ref, fields={"extra": {"kept": 1, "gone": None}})
     assert store.get(ref).fields["extra"] == {"kept": 1}
 
 
@@ -144,7 +144,7 @@ def test_a_null_in_extra_reaches_the_file(tmp_path: Path) -> None:
     validation = ValidationService(schemas=v.ontology, ref_resolver=v.graph)
     store = VaultEntityStore(vault_root=v.layout.vault_root, ontology=v.ontology, validation=validation, graph=v.graph, instance=v.instance)
     ref = _with_extra(store, {"source": "Acme wiki", "rows": {"a": 1, "b": 2}})
-    store.save(ref, set={"extra": {"rows": {"a": None}}})
+    store.save(ref, fields={"extra": {"rows": {"a": None}}})
     text = (v.layout.vault_root / store.locate(ref)).read_text(encoding="utf-8")
     assert "a: 1" not in text
     assert "b: 2" in text
@@ -156,7 +156,7 @@ def test_an_identical_write_changes_nothing_and_says_so(store: EntityStore) -> N
     _new(store)
     ref = entity_ref("project", "136")
     before = _version(store.get(ref))
-    outcome = store.save(ref, set={"title": "First"}, body="Body text.")
+    outcome = store.save(ref, fields={"title": "First"}, body="Body text.")
     assert outcome.changed is False
     assert _version(store.get(ref)) == before, "an unchanged write must not bump the version"
 
@@ -164,15 +164,15 @@ def test_an_identical_write_changes_nothing_and_says_so(store: EntityStore) -> N
 def test_a_real_edit_reports_a_change(store: EntityStore) -> None:
     _new(store)
     ref = entity_ref("project", "136")
-    assert store.save(ref, set={"title": "Second"}).changed is True
+    assert store.save(ref, fields={"title": "Second"}).changed is True
 
 
 def test_a_stale_precondition_is_refused(store: EntityStore) -> None:
     _new(store)
     ref = entity_ref("project", "136")
-    store.save(ref, set={"status": "closed"})
+    store.save(ref, fields={"status": "closed"})
     with pytest.raises(VersionConflictError):
-        store.save(ref, set={"status": "reopened"}, if_version="0" * 64)
+        store.save(ref, fields={"status": "reopened"}, if_version="0" * 64)
 
 
 @pytest.mark.parametrize("verb", ["save", "remove", "move"])
@@ -181,11 +181,11 @@ def test_a_stale_version_hands_back_what_won(store: EntityStore, tmp_path: Path,
     now, on both adapters, and writes nothing anywhere (error-catalogue D5)."""
     _new(store)
     ref = entity_ref("project", "136")
-    won = store.save(ref, set={"status": "closed"}).entity
+    won = store.save(ref, fields={"status": "closed"}).entity
     before = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*") if p.is_file() and ".a2kay" not in p.parts)
     stale = "0" * 64
     attempts = {
-        "save": lambda: store.save(ref, set={"status": "reopened"}, if_version=stale),
+        "save": lambda: store.save(ref, fields={"status": "reopened"}, if_version=stale),
         "remove": lambda: store.remove(ref, if_version=stale),
         "move": lambda: store.move(ref, parent=None, if_version=stale),
     }
@@ -203,7 +203,7 @@ def test_a_stale_version_hands_back_what_won(store: EntityStore, tmp_path: Path,
 def test_force_bypasses_the_precondition(store: EntityStore) -> None:
     _new(store)
     ref = entity_ref("project", "136")
-    assert store.save(ref, set={"status": "closed"}, if_version="0" * 64, force=True).changed is True
+    assert store.save(ref, fields={"status": "closed"}, if_version="0" * 64, force=True).changed is True
 
 
 def test_remove_makes_the_entity_gone(store: EntityStore) -> None:
@@ -260,7 +260,7 @@ def test_a_comment_on_an_untouched_key_survives_a_one_key_write(tmp_path: Path) 
     path = v.layout.vault_root / store.locate(entity_ref("project", "136"))
     path.write_text(COMMENTED, encoding="utf-8")
 
-    store.save(entity_ref("project", "136"), set={"status": "closed"})
+    store.save(entity_ref("project", "136"), fields={"status": "closed"})
 
     text = path.read_text(encoding="utf-8")
     assert "# why this note exists" in text
@@ -302,9 +302,9 @@ def test_a_write_naming_a_server_owned_key_is_refused(store: EntityStore, key: s
     _new(store)
     ref = entity_ref("project", "136")
     with pytest.raises(ServerOwnedKeyError, match="server_owned_key"):
-        store.save(ref, set={key: "x"})
+        store.save(ref, fields={key: "x"})
     with pytest.raises(ServerOwnedKeyError, match="server_owned_key"):
-        store.save(ref, unset=[key])
+        store.save(ref, fields={key: None})
     with pytest.raises(ServerOwnedKeyError, match="server_owned_key"):
         store.create("project", id_="137", fields={"title": "Other", key: "x"})
 
@@ -330,10 +330,10 @@ def test_anchoring_rides_on_a_real_change_only(store: EntityStore) -> None:
     ref = entity_ref("project", "136")
     anchored = {"client": Link(ref=EntityURI(type="company", id="acme"), text="Acme")}
 
-    assert store.save(ref, set={"status": "open"}, anchored=anchored).changed is False
+    assert store.save(ref, fields={"status": "open"}, anchored=anchored).changed is False
     assert store.get(ref).fields["client"] == Link(ref=None, text="Acme")
 
-    assert store.save(ref, set={"status": "done"}, anchored=anchored).changed is True
+    assert store.save(ref, fields={"status": "done"}, anchored=anchored).changed is True
     assert store.get(ref).fields["client"] == anchored["client"]
 
 
@@ -383,7 +383,7 @@ def test_both_adapters_return_equal_entities(tmp_path: Path) -> None:
         memory.create("project", id_="136", fields={"title": "First", "status": "open"}, body="Body.\n").entity,
     )
     same(vault.get(ref), memory.get(ref))
-    same(vault.save(ref, set={"status": "closed"}).entity, memory.save(ref, set={"status": "closed"}).entity)
+    same(vault.save(ref, fields={"status": "closed"}).entity, memory.save(ref, fields={"status": "closed"}).entity)
     projection = Projection(status="pending")
     same(vault.set_projection(ref, projection).entity, memory.set_projection(ref, projection).entity)
     vault.remove(ref)
@@ -414,7 +414,7 @@ def test_a_one_field_write_keeps_comments_and_an_unreadable_created_and_drops_a_
     assert entity.meta.created is None, "an unreadable created reads as absent"
     assert "parent" not in entity.fields
 
-    store.save(ref, set={"status": "closed"})
+    store.save(ref, fields={"status": "closed"})
 
     text = path.read_text(encoding="utf-8")
     assert "# why this note exists" in text

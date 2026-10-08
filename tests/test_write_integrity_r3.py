@@ -97,7 +97,7 @@ def test_a_refused_delete_says_whether_a_link_is_in_the_body_or_a_field(c: Compo
         run(c.entity_router.delete(ref=sig))
     vias = sorted(link["via"] for link in err.value.details["links"])
     assert vias == ["body", "field:evidence"]
-    assert "unset" in (err.value.hint or "") and "edits" in (err.value.hint or "")
+    assert "remove" in (err.value.hint or "") and "edits" in (err.value.hint or "")
     assert "referrers" not in err.value.details
 
 

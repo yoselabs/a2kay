@@ -47,13 +47,13 @@ def test_moving_a_source_onto_another_url_is_refused(store: EntityStore) -> None
     store.create("source", fields={"title": "Report", "url": _URL})
     other = store.create("source", fields={"title": "Other", "url": "https://example.com/other"}).entity
     with pytest.raises(A2KayError) as exc:
-        store.save(other.ref, set={"url": _URL})
+        store.save(other.ref, fields={"url": _URL})
     assert exc.value.code == "duplicate_value"
 
 
 def test_saving_a_source_keeps_its_own_url(store: EntityStore) -> None:
     source = store.create("source", fields={"title": "Report", "url": _URL}).entity
-    assert store.save(source.ref, set={"note": "read twice"}).changed
+    assert store.save(source.ref, fields={"note": "read twice"}).changed
 
 
 def test_sources_without_a_url_do_not_collide(store: EntityStore) -> None:

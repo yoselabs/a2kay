@@ -37,10 +37,10 @@ fields:
     type: list[string]
     required: false
   - name: research
-    type: list[link[research]]
+    type: set[link[research]]
     required: false
   - name: tags
-    type: list[string]
+    type: set[string]
     required: false
 conditions:
   - when: {horizon: ongoing}

@@ -50,7 +50,7 @@ def test_create_names_its_entity_by_type_and_title(tmp_path: Path) -> None:
 def test_update_cannot_change_an_id(tmp_path: Path) -> None:
     """entity-crud: "update cannot change an id" — it has `ref` and `parent`, no id or path."""
     props = set(_schemas(tmp_path)["update"]["properties"])
-    assert {"ref", "parent", "fields", "unset", "version"} <= props
+    assert {"ref", "parent", "fields", "add", "remove", "version"} <= props
     assert not props & {"id", "new_id", "new_path", "path"}
 
 

@@ -128,7 +128,7 @@ def _apply_answers(ctx: JobCtx) -> int:
             except ValidationFailedError:
                 # The answer links nothing that exists: ask the owner again rather than
                 # fail every sweep on it (write-values-fit-their-field).
-                ctx.update(ref=ask.ref, version=ask.meta.version, unset=["answer"])
+                ctx.update(ref=ask.ref, version=ask.meta.version, fields={"answer": None})
                 continue
         ctx.delete(ref=summary.ref)
         applied += 1

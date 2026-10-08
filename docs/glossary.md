@@ -114,6 +114,11 @@ three-way distinction, never a synonym set.
 A typed frontmatter slot declared on an [EntityType](#entitytype). Canonical: **field** (never
 "attribute" or "property" as a domain term). Code: `FieldSpec`, `FieldDescription`.
 
+### set (field)
+A field whose members have no order and no duplicates: `set[string]`, `set[link[…]]`,
+`set[<inline kind>]`. An update changes it member by member with `add` and `remove`, never by
+resending it in `fields`, which is refused. A `list[…]` keeps its order and is replaced whole.
+
 ### Relation
 A **declared** ontology arc from one Type to another (design-time intent). Canonical: **relation**.
 Code: `RelationSpec`, `RelationDescription`, `required_relations` / `allowed_relations`. A relation is
@@ -366,7 +371,7 @@ Above it, an entity is addressed by [EntityURI](#entityuri) alone and a parent b
 interface takes no path, slug or pattern placeholder. `locate` is the one path on it, kept only while
 the wire still reports one. A create takes fields and the file name renders from the entity (the
 title's slug for a numbered kind, the id for a slug-named one). A write names the keys it changes
-(`set` / `unset` / `body`) rather than assembling a mapping, so no caller can truncate a file; a write
+(`fields` / `add` / `remove` / `body`) rather than assembling a mapping, so no caller can truncate a file; a write
 that changes nothing writes nothing and reports `changed=False`. Projection state and the attachment
 manifest have their own writes.
 

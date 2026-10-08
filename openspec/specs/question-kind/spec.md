@@ -7,7 +7,7 @@ The `question` kind: an unknown — one that blocks work, one we must ask someon
 
 ### Requirement: A question has a kind, positions and an answer
 
-The kernel pack SHALL ship a `question` kind, placed at the root (`Questions/`) or under a container, with fields `title` (required), `kind` (enum `blocking | request | tension`, required), `positions` (`list[link[claim|option]]`), `blocks` (`list[link[option|claim|decision]]`: what cannot move until it is answered), `addressed_to` (`link[person|company]`), `answered_by` (`link[decision|probe|signal]`) and `status` (enum `open | answered | dissolved`, default `open`). `about` is the base field every kind inherits.
+The kernel pack SHALL ship a `question` kind, placed at the root (`Questions/`) or under a container, with fields `title` (required), `kind` (enum `blocking | request | tension`, required), `positions` (`set[link[claim|option]]`), `blocks` (`set[link[option|claim|decision]]`: what cannot move until it is answered), `addressed_to` (`link[person|company]`), `answered_by` (`link[decision|probe|signal]`) and `status` (enum `open | answered | dissolved`, default `open`). `about` is the base field every kind inherits.
 
 #### Scenario: A request to a client
 - **WHEN** a question is created with `kind: request`, `addressed_to: "[[company/76]]"` under `project/134`

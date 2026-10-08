@@ -120,16 +120,16 @@ def test_an_explicit_id_retry_is_the_same_no_op_and_other_content_collides(c: Co
         run(c.entity_router.create(type_="project", id_="7", title="Fabrikam"))
 
 
-# --- unset ----------------------------------------------------------------------------------
+# --- a null removes ---------------------------------------------------------------------------
 
 
-def test_unset_removes_a_field_and_set_plus_unset_is_refused(c: Components) -> None:
+def test_a_null_removes_a_field_and_add_on_a_plain_field_is_refused(c: Components) -> None:
     run(c.entity_router.create(type_="project", id_="136", title="X", fields={"status": "open", "horizon": "ongoing"}))
     version = run(c.entity_router.read(ref="project/136")).meta.version
     with pytest.raises(InvalidArgumentError) as caught:
-        run(c.entity_router.update(ref="project/136", version=version, fields={"horizon": "bounded"}, unset=["horizon"]))
-    assert caught.value.details["argument"] == "unset"
-    out = run(c.entity_router.update(ref="project/136", version=version, unset=["status"]))
+        run(c.entity_router.update(ref="project/136", version=version, add={"horizon": ["bounded"]}))
+    assert caught.value.details["argument"] == "add"
+    out = run(c.entity_router.update(ref="project/136", version=version, fields={"status": None}))
     assert out.changed is True
     read = run(c.entity_router.read(ref="project/136"))
     assert read.title == "X"

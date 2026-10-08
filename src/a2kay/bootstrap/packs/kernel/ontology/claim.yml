@@ -25,19 +25,19 @@ fields:
     required: false
     enum: [low, medium, high]
   - name: evidence
-    type: list[link[signal|source|call|artifact]]
+    type: set[link[signal|source|call|artifact]]
     required: false
   - name: counter_evidence
-    type: list[link[signal|source|call|artifact]]
+    type: set[link[signal|source|call|artifact]]
     required: false
   - name: rejected_evidence
-    type: list[link[signal|source|call|artifact]]
+    type: set[link[signal|source|call|artifact]]
     required: false
   - name: depends_on
-    type: list[link[claim]]
+    type: set[link[claim]]
     required: false
   - name: contradicts
-    type: list[link[claim]]
+    type: set[link[claim]]
     required: false
   - name: expires
     type: datetime

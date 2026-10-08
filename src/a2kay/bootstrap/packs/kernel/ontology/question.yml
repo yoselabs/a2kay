@@ -22,11 +22,11 @@ fields:
     classes: {live: [open], done: [answered, dissolved]}
     default: open
   - name: positions
-    type: list[link[claim|option]]
+    type: set[link[claim|option]]
     required: false
   # What cannot move until this is answered.
   - name: blocks
-    type: list[link[option|claim|decision]]
+    type: set[link[option|claim|decision]]
     required: false
   - name: addressed_to
     type: link[person|company]

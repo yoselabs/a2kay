@@ -28,13 +28,13 @@ fields:
     required: false
     enum: [owner, session]
   - name: evidence
-    type: list[link[claim]]
+    type: set[link[claim]]
     required: false
   - name: chooses
-    type: list[link[option]]
+    type: set[link[option]]
     required: false
   - name: refuses
-    type: list[link[option]]
+    type: set[link[option]]
     required: false
   - name: consequences
     type: string
@@ -43,7 +43,7 @@ fields:
     type: string
     required: false
   - name: executed_by
-    type: list[link[register_item]]
+    type: set[link[register_item]]
     required: false
   - name: superseded_by
     type: link[decision]

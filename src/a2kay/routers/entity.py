@@ -39,6 +39,7 @@ from a2kay.core.call_context import CLI_PRINCIPAL, base_visibility, current_call
 from a2kay.core.coerce import str_seq
 from a2kay.core.entity import SERVER_OWNED, Projection, format_timestamp, projection_of
 from a2kay.core.events import ChangeEventBus, publish_change
+from a2kay.core.field_patch import member_label, same_member
 from a2kay.core.fingerprint import create_fingerprint
 from a2kay.core.link import Link
 from a2kay.core.schema import effective_fields
@@ -87,6 +88,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from a2kay.core.entity import Entity
+    from a2kay.core.schema import FieldSpec
     from a2kay.core.sensitivity import Visibility
     from a2kay.core.uri import EntityURI
     from a2kay.core.write_scope import WriteScope
@@ -303,15 +305,19 @@ class EntityRouter(EntityHelpers, verb.Router):
         title: str | None = None,
         parent: str | None = None,
         fields: dict[str, Any] | None = None,
-        unset: list[str] | None = None,
+        add: dict[str, Any] | None = None,
+        remove: dict[str, Any] | None = None,
         body: str | None = None,
         edits: list[BodyEdit] | None = None,
         force: bool = False,
         attach: Attach | None = None,
         projection: dict[str, Any] | None = None,
     ) -> WriteResult:
-        """Change an entity: `fields` sets (the rest are kept), `unset` removes, `parent` moves it (its ref and links
-        stay). `fields.extra` merges by key: a key with a value sets it, null removes it, unsent keys stay. To change
+        """Change an entity; fields not named are kept. `fields` sets each value it names, replacing it whole (a list
+        too); null removes the field; an object (`extra` too) merges by key, null removing a key. A `set[…]` field
+        (see `intro(kind=…)`) is never sent in `fields`: `add` and `remove` change its members, shaped like
+        `fields` (`add={"evidence": ["signal/12"]}`, nested for a set inside an object); remove applies first, and
+        the result's members field lists each set after the write. `parent` moves it (its ref and links stay). To change
         the body, prefer `edits`: each replaces `old_string` with `new_string`, copied exactly from a read; it must
         occur once, or set `replace_all`; all apply or none. `body` replaces the whole body and needs a read of the
         whole body: a version ending `~part` (a cut read or one section) is refused with `body`. `version` comes from
@@ -322,13 +328,8 @@ class EntityRouter(EntityHelpers, verb.Router):
         call = current_call()
         visibility = base_visibility(call)
         address = self._address(ref, visibility)
-        removed = list(dict.fromkeys(unset or ()))
-        given = _fields_in(fields or {}, argument="fields")
-        _fields_in(dict.fromkeys(removed), argument="unset")
-        both = sorted(set(given) & set(removed))
-        if both:
-            msg = f"invalid_argument: {both} are both set and unset"
-            raise InvalidArgumentError(msg, details={"argument": "unset", "value": both})
+        schema = self._schema(address.type)
+        given, adding, removing = _patch_in(schema.fields, fields, add, remove)
         if title is not None:
             _refuse_line_break(title)
             given["title"] = title
@@ -338,17 +339,22 @@ class EntityRouter(EntityHelpers, verb.Router):
             current = self._store.get(address)
             version = unseal(version, _version(current))
             staged = self._stage(attach, current) if attach is not None else None
+            # A set sent back as it is held is no change; any other set in `fields` is refused.
+            sent = _refuse_sets_in_fields(schema.fields, current.fields, sent, self._ontology.schemas.keys())
             if call is not None and call.principal != CLI_PRINCIPAL:
-                self._refuse_lowering(current, sent, removed, new_parent)
+                self._refuse_lowering(current, sent, new_parent)
             sent = self._keep_old_title(address, current, sent)
             resolution = self._links.resolve_input(address.type, sent, visibility=visibility, held=current.fields)
             # A value sent back as the file already holds it is no new value: a read sent
-            # back whole writes, whatever an older file held.
-            self._refuse_input(address.type, {k: v for k, v in sent.items() if current.fields.get(k, _ABSENT) != v}, resolution)
+            # back whole writes, whatever an older file held. A null only removes.
+            changed_in = {k: v for k, v in sent.items() if current.fields.get(k, _ABSENT) != v}
+            self._refuse_input(address.type, _without_nulls(changed_in), resolution)
             fields_in = resolution.fields
+            added = self._links.resolve_input(address.type, adding, visibility=visibility, held=current.fields)
+            self._refuse_input(address.type, adding, added)
             # Links already in the file are anchored when they bind uniquely — on a write
             # that changes something, never as a write of their own (D7a).
-            anchored = self._links.anchor_stored(address.type, current.fields, sent=fields_in.keys())
+            anchored = self._links.anchor_stored(address.type, current.fields, sent={*fields_in, *adding, *removing})
             # `version` is checked first, even when nothing but the parent changes, so a stale
             # parent-only update is `version_conflict` before anything else is asked.
             with self._conflict_carries_current():
@@ -359,7 +365,14 @@ class EntityRouter(EntityHelpers, verb.Router):
                 self._refuse_new_broken_links(address, current, sent, body, visibility)
             with self._conflict_carries_current():
                 outcome = self._store.save(
-                    address, set=fields_in, unset=removed, body=body, if_version=version, force=force, anchored=anchored
+                    address,
+                    fields=fields_in,
+                    add=added.fields,
+                    remove=removing,
+                    body=body,
+                    if_version=version,
+                    force=force,
+                    anchored=anchored,
                 )
             changed = outcome.changed
             if new_parent is not None and current.parent != new_parent:
@@ -381,8 +394,9 @@ class EntityRouter(EntityHelpers, verb.Router):
             # A write after a partial read that did not send a whole body has still not shown it.
             version=partial(_version(entity)) if part else _version(entity),
             changed=changed,
-            warnings=resolution.waits,
+            warnings=[*resolution.waits, *added.waits],
             unresolved_mentions=mentions,
+            members=_members(schema.fields, entity.fields, {**removing, **adding}, self._ontology.schemas.keys()),
         )
 
     @verb.write(surfaces=_SPOKE)
@@ -432,7 +446,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             # A `[[…]]` naming it would be a broken ref once it is gone (zero broken refs).
             named = [e for e in self._graph.backlinks(uri) if e.origin in {"wikilink", "frontmatter_ref"}]
             # Where each link sits decides how to remove it: a body link by `edits`, a field by
-            # `fields`/`unset` (r9: both read as the same ref and text, and the hint named only edits).
+            # `remove`, or `fields` with null (r9: both read as the same ref and text, and the hint named only edits).
             links = [{"ref": addressing.ref_of(e.source_uri), "text": e.text, "via": _via(e.edge_type)} for e in named]
             by_source: dict[str, set[str]] = {}
             for e in named:
@@ -445,7 +459,8 @@ class EntityRouter(EntityHelpers, verb.Router):
                     msg,
                     hint=(
                         "remove each link in details.links: via body with update(edits=…), via field:<name> with "
-                        "update(fields=…) or update(unset=[<name>]); or pass force=true, which does both"
+                        "update(remove={<name>: [<ref>]}) for a set, update(fields={<name>: null}) otherwise; "
+                        "or pass force=true, which does both"
                     ),
                     details={"ref": f"{address.type}/{address.id}", "links": links},
                 )
@@ -509,7 +524,7 @@ class EntityRouter(EntityHelpers, verb.Router):
             return None
         return addressing.resolve_existing(self._graph, parent, kinds=self._kinds(), argument="parent", visibility=visibility)
 
-    def _refuse_lowering(self, current: Entity, sent: Mapping[str, Any], removed: list[str], new_parent: EntityURI | None) -> None:
+    def _refuse_lowering(self, current: Entity, sent: Mapping[str, Any], new_parent: EntityURI | None) -> None:
         """Refuse an agent's write that would lower ``current``'s sensitivity (design D11).
 
         Unmarking and marking lower are the owner's, from the CLI; so is a move to a parent
@@ -518,8 +533,8 @@ class EntityRouter(EntityHelpers, verb.Router):
         """
         ref = f"{current.type}/{current.id}"
         own = rank(parse_level(current.fields.get("sensitivity")))
-        if "sensitivity" in removed or "sensitivity" in sent:
-            new_own = 0 if "sensitivity" in removed else rank(parse_level(sent.get("sensitivity")) or "restricted")
+        if "sensitivity" in sent:
+            new_own = 0 if sent["sensitivity"] is None else rank(parse_level(sent["sensitivity"]) or "restricted")
             if new_own < own:
                 raise _lowering(ref, own, new_own)
         if new_parent is not None and new_parent != current.parent:
@@ -556,10 +571,10 @@ class EntityRouter(EntityHelpers, verb.Router):
             return link.display if resolution_key(link.anchor) in keys else link.text
 
         body = Markdown(current.body).replace_wikilinks(plain).text
-        fields, unset = _without_links(current.fields, keys)
-        if not fields and not unset and body == current.body:
+        fields = _without_links(current.fields, keys)
+        if not fields and body == current.body:
             return False
-        self._store.save(address, set=fields, unset=unset, body=body if body != current.body else None, force=True)
+        self._store.save(address, fields=fields, body=body if body != current.body else None, force=True)
         return True
 
     def _refuse_emptied_required(self, by_source: Mapping[str, Collection[str]]) -> None:
@@ -570,8 +585,8 @@ class EntityRouter(EntityHelpers, verb.Router):
             address = parse_uri(source)
             current = self._store.get(address)
             schema = self._schema(address.type)
-            _, unset = _without_links(current.fields, keys)
-            emptied += [{"ref": f"{address.type}/{address.id}", "field": f.name} for f in schema.fields if f.required and f.name in unset]
+            gone = {name for name, value in _without_links(current.fields, keys).items() if value is None}
+            emptied += [{"ref": f"{address.type}/{address.id}", "field": f.name} for f in schema.fields if f.required and f.name in gone]
         if emptied:
             msg = f"required_link: deleting it would leave {len(emptied)} required field(s) empty"
             raise ReferencedRequiredError(
@@ -666,6 +681,102 @@ def _fields_in(fields: Mapping[str, Any], *, argument: str) -> dict[str, Any]:
     return dict(fields)
 
 
+def _patch_in(
+    specs: Sequence[FieldSpec], fields: Mapping[str, Any] | None, add: Mapping[str, Any] | None, remove: Mapping[str, Any] | None
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    """An update's ``fields``, ``add`` and ``remove``, each refused for a server-owned key, and
+    ``add``/``remove`` for naming anything but a set."""
+    given = _fields_in(fields or {}, argument="fields")
+    adding = _fields_in(add or {}, argument="add")
+    removing = _fields_in(remove or {}, argument="remove")
+    _refuse_members_outside_sets(specs, adding, argument="add")
+    _refuse_members_outside_sets(specs, removing, argument="remove")
+    return given, adding, removing
+
+
+def _refuse_members_outside_sets(specs: Sequence[FieldSpec], doc: Mapping[str, Any], *, argument: str, path: str = "") -> None:
+    """Refuse ``add``/``remove`` naming a field that is not a set, or a set's members not as a list."""
+    for name, value in doc.items():
+        spec = next((s for s in specs if s.name == name), None)
+        where = f"{path}{name}"
+        if spec is not None and spec.is_set and isinstance(value, list):
+            continue
+        if spec is not None and spec.type == "object" and spec.fields and isinstance(value, Mapping):
+            _refuse_members_outside_sets(spec.fields, cast("Mapping[str, Any]", value), argument=argument, path=f"{where}.")
+            continue
+        if spec is not None and spec.is_set:
+            msg = f"invalid_argument: `{argument}` takes {where}'s members as a list"
+            raise InvalidArgumentError(msg, hint=f'{argument}={{"{name}": [<member>, …]}}', details={"argument": argument, "field": where})
+        msg = f"invalid_argument: {where} is not a set, so `{argument}` cannot change it"
+        raise InvalidArgumentError(
+            msg, hint=f'set it with fields={{"{where}": <value>}}; null removes it', details={"argument": argument, "field": where}
+        )
+
+
+def _refuse_sets_in_fields(
+    specs: Sequence[FieldSpec], held: Mapping[str, Any], sent: Mapping[str, Any], kinds: Collection[str], path: str = ""
+) -> dict[str, Any]:
+    """``sent`` without each set sent back exactly as ``held`` holds it; any other value for a
+    set, at any depth, is refused: `fields` never replaces a set (fields-sets)."""
+    out = dict(sent)
+    for name, value in sent.items():
+        spec = next((s for s in specs if s.name == name), None)
+        if spec is None or value is None:
+            continue
+        where = f"{path}{name}"
+        stored = held.get(name)
+        if spec.is_set:
+            if _same_set(stored, value, spec, kinds):
+                del out[name]
+                continue
+            msg = f"invalid_argument: {where} is a set: `fields` would replace its members"
+            raise InvalidArgumentError(
+                msg,
+                hint=f'add members with add={{"{name}": [...]}}, drop them with remove={{"{name}": [...]}}; nested sets nest the same way',
+                details={"argument": "fields", "field": where},
+            )
+        if spec.type == "object" and spec.fields and isinstance(value, Mapping):
+            inner = cast("Mapping[str, Any]", stored) if isinstance(stored, Mapping) else {}
+            kept = _refuse_sets_in_fields(spec.fields, inner, cast("Mapping[str, Any]", value), kinds, path=f"{where}.")
+            if kept:
+                out[name] = kept
+            else:
+                del out[name]
+    return out
+
+
+def _same_set(stored: object, sent: object, spec: FieldSpec, kinds: Collection[str]) -> bool:
+    held: list[Any] = cast("list[Any]", stored) if isinstance(stored, list) else []
+    given: list[Any] | None = cast("list[Any]", sent) if isinstance(sent, list) else None
+    if given is None or len(held) != len(given):
+        return False
+    return all(any(same_member(h, g, spec, kinds) for h in held) for g in given)
+
+
+def _without_nulls(fields: Mapping[str, Any]) -> dict[str, Any]:
+    """``fields`` with every ``None`` dropped, at every depth: a null removes, it is no value to check."""
+    return {k: _without_nulls(cast("Mapping[str, Any]", v)) if isinstance(v, Mapping) else v for k, v in fields.items() if v is not None}
+
+
+def _members(
+    specs: Sequence[FieldSpec], fields: Mapping[str, Any], doc: Mapping[str, Any], kinds: Collection[str], path: str = ""
+) -> dict[str, list[str]]:
+    """Each set ``doc`` names, by dotted path, with its members after the write."""
+    out: dict[str, list[str]] = {}
+    for name, value in doc.items():
+        spec = next((s for s in specs if s.name == name), None)
+        if spec is None:
+            continue
+        held = fields.get(name)
+        if spec.is_set:
+            items: list[Any] = cast("list[Any]", held) if isinstance(held, list) else []
+            out[f"{path}{name}"] = [member_label(m, spec, kinds) for m in items]
+        elif isinstance(value, Mapping):
+            inner = cast("Mapping[str, Any]", held) if isinstance(held, Mapping) else {}
+            out.update(_members(spec.fields or (), inner, cast("Mapping[str, Any]", value), kinds, path=f"{path}{name}."))
+    return out
+
+
 def _projection(raw: Mapping[str, Any]) -> Projection:
     """A job's projection state, as the store records it."""
     found = projection_of(raw.get("status"), raw)
@@ -715,22 +826,18 @@ def _links_to(value: Any, keys: Collection[str]) -> bool:
     return isinstance(value, str) and (link := parse_one(value)) is not None and resolution_key(link.anchor) in keys
 
 
-def _without_links(fields: Mapping[str, Any], keys: Collection[str]) -> tuple[dict[str, Any], list[str]]:
-    """The fields that change when every ``[[link]]`` to one of ``keys`` is removed: lists that
-    keep other values (set), and fields left with nothing (unset)."""
+def _without_links(fields: Mapping[str, Any], keys: Collection[str]) -> dict[str, Any]:
+    """The fields that change when every ``[[link]]`` to one of ``keys`` is removed: a list
+    that keeps other values, and ``None`` for a field left with nothing."""
     changed: dict[str, Any] = {}
-    unset: list[str] = []
     for name, value in fields.items():
         if isinstance(value, list):
             kept = [v for v in cast("list[Any]", value) if not _links_to(v, keys)]
             if len(kept) != len(value):
-                if kept:
-                    changed[name] = kept
-                else:
-                    unset.append(name)
+                changed[name] = kept or None
         elif _links_to(value, keys):
-            unset.append(name)
-    return changed, unset
+            changed[name] = None
+    return changed
 
 
 def _own_keys(type_: str, id_: str | None, fields: Mapping[str, Any]) -> frozenset[str]:

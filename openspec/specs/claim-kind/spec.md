@@ -7,7 +7,7 @@ The `claim` kind: a proposition that could be wrong — a hypothesis, a finding,
 
 ### Requirement: A claim is a proposition with a status and evidence
 
-The kernel pack SHALL ship a `claim` kind with fields `title` (required), `status` (enum `open | supported | contested | refuted | retired`, default `open`), `evidence`, `counter_evidence` and `rejected_evidence` (each `list[link[signal|source|call|artifact]]`; the last holds documents the owner said do not bear on it), `depends_on` and `contradicts` (each `list[link[claim]]`), `expires` (date) and `superseded_by` (`link[claim]`). `about` is the base field every kind inherits. A claim SHALL NOT declare `refuted_by`. Its guidance SHALL name the body sections Claim, Reasoning, Falsifier, Cheapest test, If true then, and Trail.
+The kernel pack SHALL ship a `claim` kind with fields `title` (required), `status` (enum `open | supported | contested | refuted | retired`, default `open`), `evidence`, `counter_evidence` and `rejected_evidence` (each `set[link[signal|source|call|artifact]]`; the last holds documents the owner said do not bear on it), `depends_on` and `contradicts` (each `set[link[claim]]`), `expires` (date) and `superseded_by` (`link[claim]`). `about` is the base field every kind inherits. A claim SHALL NOT declare `refuted_by`. Its guidance SHALL name the body sections Claim, Reasoning, Falsifier, Cheapest test, If true then, and Trail.
 
 #### Scenario: A claim with evidence validates
 - **WHEN** a claim is created with `title: "Clients lack an AI governance owner"` and `evidence: ["[[signal/acme-cio-said-no-owner]]"]`

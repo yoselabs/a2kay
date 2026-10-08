@@ -220,12 +220,8 @@ def _apply(ctx: JobCtx, ask: EntityRead) -> None:
     field = _FIELD_FOR.get(str(ask.fields.get("answer")))
     claim = _read(ctx, str(payload.get("claim", ""))) if payload.get("claim") else None
     if claim is not None and field is not None:
-        # A read shows each link as `{ref, title}`; sent back as they are, they write unchanged.
-        existing = list(cast("list[object]", claim.fields.get(field) or []))
-        held = {v.get("ref") for v in existing if isinstance(v, dict)}
-        document = str(payload.get("document", "")).removeprefix(_URI)
-        if document not in held:
-            ctx.update(ref=claim.ref, version=claim.meta.version, fields={field: [*existing, str(payload.get("link"))]})
+        # A link already among the claim's is no change: `add` leaves the set as it is.
+        ctx.update(ref=claim.ref, version=claim.meta.version, add={field: [str(payload.get("link"))]})
     ctx.delete(ref=ask.ref)
 
 

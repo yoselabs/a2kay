@@ -9,7 +9,7 @@ fields:
     type: string
     required: true
   - name: about
-    type: list[link[any]]
+    type: set[link[any]]
     required: false
   - name: options
     type: list[string]

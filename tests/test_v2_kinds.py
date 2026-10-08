@@ -168,8 +168,8 @@ def test_a_probe_cannot_run_without_written_outcomes(kb: _Kb) -> None:
     claim = kb.make("claim", kb.project, title="X holds")
     probe = kb.make("probe", kb.project, title="Benchmark X", tests=[_link(claim)])
     with pytest.raises(ValidationFailedError, match="missing_section"):
-        kb.store.save(probe.ref, set={"status": "running"})
-    kb.store.save(probe.ref, set={"status": "running"}, body="## Outcomes\n- faster: X holds\n- slower: X fails\n")
+        kb.store.save(probe.ref, fields={"status": "running"})
+    kb.store.save(probe.ref, fields={"status": "running"}, body="## Outcomes\n- faster: X holds\n- slower: X fails\n")
 
 
 # --- signal, project, person, removed kinds ---------------------------------------
@@ -182,7 +182,7 @@ def test_a_signal_needs_a_date(kb: _Kb) -> None:
 def test_an_ongoing_project_cannot_be_done(kb: _Kb) -> None:
     career = kb.make("project", title="Career", horizon="ongoing")
     with pytest.raises(ValidationFailedError, match="invalid_status"):
-        kb.store.save(career.ref, set={"status": "done"})
+        kb.store.save(career.ref, fields={"status": "done"})
 
 
 def test_a_bounded_project_inside_an_ongoing_one(kb: _Kb) -> None:

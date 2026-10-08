@@ -15,7 +15,7 @@ An option whose `status` is `refused` SHALL carry `revisit_trigger`.
 
 ### Requirement: An option links to its evidence
 
-The kernel pack SHALL ship an `option` kind nested under a project or research, with fields `title` (required), `status` (enum `proposed | designed | partial | built | refused | parked`, default `proposed`; `partial` — built in part — is live, `built` is done), `evidence` and `counter_evidence` (each `list[link[claim]]`: the claims it rests on and the ones against it), `depends_on` (`list[link[option]]`), `refused_because` (string), `revisit_trigger` (string) and `built_in` (string). An option SHALL NOT declare `supported_by` or `undermined_by`.
+The kernel pack SHALL ship an `option` kind nested under a project or research, with fields `title` (required), `status` (enum `proposed | designed | partial | built | refused | parked`, default `proposed`; `partial` — built in part — is live, `built` is done), `evidence` and `counter_evidence` (each `set[link[claim]]`: the claims it rests on and the ones against it), `depends_on` (`set[link[option]]`), `refused_because` (string), `revisit_trigger` (string) and `built_in` (string). An option SHALL NOT declare `supported_by` or `undermined_by`.
 
 #### Scenario: An option with counter-evidence
 - **WHEN** an option is created with `counter_evidence: ["[[claim/42]]"]`

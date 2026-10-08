@@ -146,7 +146,7 @@ def test_a_claim_backed_by_a_documented_document_is_not_open(tmp_path: Path) -> 
     first = w.artifact("contract", title="Contract")
     claim = w.claim()
     ref = claim.removeprefix(_URI)
-    run(w.c.entity_router.update(ref=ref, version=latest(w.c.entity_router, ref), fields={"evidence": ["[[artifact/contract|Contract]]"]}))
+    run(w.c.entity_router.update(ref=ref, version=latest(w.c.entity_router, ref), add={"evidence": ["[[artifact/contract|Contract]]"]}))
     second = w.artifact()
 
     w.job(first, second)

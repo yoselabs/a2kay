@@ -202,7 +202,7 @@ level, unless its own mark keeps it as high. Raising SHALL always be allowed.
 #### Scenario: An agent cannot unmark an entity
 
 - **GIVEN** an entity marked `restricted`
-- **WHEN** an agent updates it with `unset: ["sensitivity"]` and `force: true`
+- **WHEN** an agent updates it with `fields: {sensitivity: null}` and `force: true`
 - **THEN** the call fails `sensitivity_lower` and the file is unchanged
 
 #### Scenario: An agent may raise a mark

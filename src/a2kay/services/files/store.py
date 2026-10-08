@@ -18,7 +18,7 @@ from a2kay.core import frontmatter_io, version
 from a2kay.core.attachments import WIRE_BYTES_LIMIT, is_text_name
 from a2kay.core.document import Document
 from a2kay.core.entity import AttachmentEntry, Entity, Projection, moved_stamp, parse_timestamp
-from a2kay.core.item_merge import apply_fields, merge_fields
+from a2kay.core.field_patch import apply_patch
 from a2kay.core.link import render_link_fields
 from a2kay.core.slug import slugify
 from a2kay.core.typed_errors import (
@@ -39,7 +39,6 @@ from a2kay.services.entity_store import (
     OverlayOutcome,
     SaveOutcome,
     duplicate_value,
-    item_keys,
     refuse_blocked,
     refuse_server_owned,
 )
@@ -220,24 +219,23 @@ class VaultEntityStore:
         self,
         ref: EntityURI,
         *,
-        set: Mapping[str, Any] = {},  # noqa: A002
-        unset: Sequence[str] = (),
+        fields: Mapping[str, Any] = {},
+        add: Mapping[str, Any] = {},
+        remove: Mapping[str, Any] = {},
         body: str | None = None,
         if_version: str | None = None,
         force: bool = False,
         anchored: Mapping[str, Any] = {},
     ) -> SaveOutcome:
-        refuse_server_owned([*set, *unset, *anchored])
-        dropped = frozenset(unset)
-        keys = item_keys(self._schema(ref.type))
+        refuse_server_owned([*fields, *add, *remove, *anchored])
+        specs = self._schema(ref.type).fields
+        kinds = self._ontology.schemas.keys()
 
         def patch(fm: dict[str, Any]) -> None:
-            for key in dropped:
-                fm.pop(key, None)
-            apply_fields(fm, set, keys)
+            apply_patch(fm, specs, kinds, fields=fields, add=add, remove=remove)
 
         def anchor(fm: dict[str, Any]) -> None:
-            fm.update(merge_fields(fm, anchored, keys))
+            fm.update(anchored)
 
         return self._rewrite(ref, patch, body=body, if_version=if_version, force=force, on_change=anchor if anchored else None)
 

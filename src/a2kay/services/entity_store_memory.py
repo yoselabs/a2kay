@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Any
 from a2kay.core import version
 from a2kay.core.attachments import WIRE_BYTES_LIMIT, attachment_uri
 from a2kay.core.entity import AttachmentEntry, Entity, Meta, Projection, moved_stamp, server_owned_frontmatter
-from a2kay.core.item_merge import apply_fields, merge_fields
+from a2kay.core.field_patch import apply_patch
 from a2kay.core.link import parse_link_fields, render_link_fields
 from a2kay.core.slug import slugify
 from a2kay.core.typed_errors import IdExistsError, IdRequiredError, InvalidArgumentError, NotFoundError, VersionConflictError
@@ -47,7 +47,6 @@ from a2kay.services.entity_store import (
     OverlayOutcome,
     SaveOutcome,
     duplicate_value,
-    item_keys,
     refuse_blocked,
     refuse_server_owned,
 )
@@ -210,21 +209,23 @@ class MemoryEntityStore:
         self,
         ref: EntityURI,
         *,
-        set: Mapping[str, Any] = {},  # noqa: A002
-        unset: Sequence[str] = (),
+        fields: Mapping[str, Any] = {},
+        add: Mapping[str, Any] = {},
+        remove: Mapping[str, Any] = {},
         body: str | None = None,
         if_version: str | None = None,
         force: bool = False,
         anchored: Mapping[str, Any] = {},
     ) -> SaveOutcome:
-        refuse_server_owned([*set, *unset, *anchored])
+        refuse_server_owned([*fields, *add, *remove, *anchored])
         held = self._require(ref)
-        keys = item_keys(self._schema(ref.type))
-        fields = {k: v for k, v in held.fields.items() if k not in frozenset(unset)}
-        apply_fields(fields, self._links(ref.type, set), keys)
-        also = self._links(ref.type, merge_fields(fields, anchored, keys)) if anchored else None
+        patched = dict(held.fields)
+        kinds = self._ontology.schemas.keys()
+        specs = self._schema(ref.type).fields
+        apply_patch(patched, specs, kinds, fields=self._links(ref.type, fields), add=self._links(ref.type, add), remove=remove)
+        also = self._links(ref.type, anchored) if anchored else None
         return self._rewrite(
-            ref, held, fields=fields, body=held.body if body is None else body, if_version=if_version, force=force, also=also
+            ref, held, fields=patched, body=held.body if body is None else body, if_version=if_version, force=force, also=also
         )
 
     def _links(self, type_: str, fields: Mapping[str, Any]) -> dict[str, Any]:

@@ -9,7 +9,7 @@ fields:
     type: string
     required: true
   - name: tags
-    type: list[string]
+    type: set[string]
     required: false
   - name: website
     type: string
@@ -31,7 +31,7 @@ fields:
         type: string
         required: false
       - name: influences
-        type: list[link[person|company]]
+        type: set[link[person|company]]
         required: false
 children:
   artifact: 0..n

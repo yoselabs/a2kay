@@ -38,7 +38,7 @@ def test_a_numbered_kind_with_no_title_is_refused(tmp_path: Path) -> None:
 def test_a_retitle_does_not_rename(tmp_path: Path) -> None:
     store = _store(tmp_path)
     ref = store.create("project", id_="7", fields={"title": "Acme"}).entity.ref
-    store.save(ref, set={"title": "Fabrikam"})
+    store.save(ref, fields={"title": "Fabrikam"})
     assert store.locate(ref) == "Projects/007-acme/README.md"
 
 

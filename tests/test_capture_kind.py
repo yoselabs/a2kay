@@ -37,7 +37,7 @@ def test_absorbed_without_a_target_is_refused(tmp_path: Path) -> None:
     store = _store(tmp_path)
     capture = store.create("capture", fields={"title": "Scan"}).entity
     with pytest.raises(ValidationFailedError, match="absorbed_into"):
-        store.save(capture.ref, set={"status": "absorbed"})
+        store.save(capture.ref, fields={"status": "absorbed"})
 
 
 def test_a_dropped_file_is_not_projected(tmp_path: Path) -> None:

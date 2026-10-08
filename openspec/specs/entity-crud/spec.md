@@ -85,25 +85,27 @@ parent's folder".
 
 ### Requirement: Update preserves untouched fields
 
-The system SHALL, on `update(ref, version, title?, parent?, fields?, unset?, body?, force?,
-attach?)`, merge the supplied `fields` into the entity's existing fields (fields not named are
-preserved; inline-item lists merge by key; `extra` merges by key), remove every field named in
-`unset`, replace the title only if `title` is supplied and the body only if `body` is supplied,
-place the entity under `parent` when it is supplied ("Reparenting is an update"), and emit an
-audit log entry. A field named in both `fields` and `unset` SHALL fail `invalid_argument`
-(`details.argument == "unset"`) before any write. A server-owned key in `fields` or `unset`
-SHALL fail `server_owned_key`. An entity whose stored document does not parse SHALL fail the
-update with `entity_unreadable` and SHALL NOT be overwritten. Updates run through validation and
-may produce warnings without blocking. `version` is required and enforced per the
+The system SHALL, on `update(ref, version, title?, parent?, fields?, add?, remove?, body?, edits?,
+force?, attach?)`, apply `fields` to the entity's existing fields (fields not named are
+preserved), then `remove`, then `add`; replace the title only if `title` is supplied and the body
+only if `body` or `edits` is supplied, place the entity under `parent` when it is supplied
+("Reparenting is an update"), and emit an audit log entry. A server-owned key in `fields`, `add`
+or `remove` SHALL fail `server_owned_key`. An entity whose stored document does not parse SHALL
+fail the update with `entity_unreadable` and SHALL NOT be overwritten. Updates run through
+validation and may produce warnings without blocking. `version` is required and enforced per the
 optimistic-concurrency capability (a stale token fails `version_conflict` carrying the current
-entity; `force` bypasses). The result SHALL be `{ref, version, changed, warnings}` with the new
-post-write version.
+entity; `force` bypasses). The result SHALL be `{ref, version, changed, warnings, members?}` with
+the new post-write version.
 
-A plain read leaves `extra` out, so an `extra` sent as a mapping SHALL be applied to the stored
-`extra` as a JSON merge patch (RFC 7396), in nested mappings too: a key with a value sets or
-replaces that key, a key whose value is `null` is removed, and a key not sent is kept. An `extra`
-the merge leaves with no keys SHALL be removed. Every other field, and an `extra` sent as
-anything but a mapping, is replaced whole; lists are never merged this way.
+`fields` follows one rule at every depth. A value of `null` removes that key. An `object` field
+(`extra` included, which a plain read leaves out) sent as a mapping SHALL be applied to the stored
+mapping as a JSON merge patch (RFC 7396), in nested mappings too: a key with a value sets or
+replaces that key, a key whose value is `null` is removed, and a key not sent is kept; a mapping
+the merge leaves with no keys SHALL be removed. Every other value, a `list[...]` included, is
+replaced whole. A non-null value for a `set[...]` field, at any depth, SHALL fail
+`invalid_argument` (`details.argument == "fields"`, `details.field` naming it, as a dotted path
+when nested) before any write, with a hint naming `add` and `remove`: a set is never replaced by
+`fields`. `create` takes a set's members in `fields`.
 
 #### Scenario: Partial frontmatter update preserves other keys
 
@@ -114,13 +116,14 @@ anything but a mapping, is replaced whole; lists are never merged this way.
 #### Scenario: unset removes a field
 
 - **GIVEN** the same entity
-- **WHEN** `update(ref="project/136", version=…, unset=["owner"])` is called
+- **WHEN** `update(ref="project/136", version=…, fields={"owner": null})` is called
 - **THEN** `owner` is gone, the title and `status` are unchanged, and the result reports `changed=true`
 
 #### Scenario: A field both set and unset is refused
 
-- **WHEN** `update(ref="project/136", version=…, fields={"owner": "Sam Okoro"}, unset=["owner"])` is called
-- **THEN** it fails with `invalid_argument` and nothing is written
+- **GIVEN** a claim whose `evidence` (`set[link[signal]]`) holds `signal/1` and `signal/2`
+- **WHEN** `update(ref=<the claim>, version=…, fields={"evidence": ["signal/3"]})` is called
+- **THEN** it fails with `invalid_argument`, `details.field == "evidence"`, the hint names `add` and `remove`, and nothing is written
 
 #### Scenario: Update of an unparseable entity leaves the file alone
 
@@ -159,13 +162,19 @@ anything but a mapping, is replaced whole; lists are never merged this way.
 - **WHEN** `update(ref="project/1", version=…, fields={"extra": {"tags": ["c"]}})` is called
 - **THEN** `extra.tags` is `["c"]`
 
+#### Scenario: A declared object merges the same way
+
+- **GIVEN** a person with `relationship: {status: active, trust: high}`
+- **WHEN** `update(fields={"relationship": {"trust": null, "status": "paused"}})` is called
+- **THEN** `relationship` is `{status: paused}`
+
 ### Requirement: Delete refuses if required-relation incoming
 
 The system SHALL, on `delete(ref, version?, force?)`, refuse while the entity contains children
 (entities whose parent it is): the call fails `referenced_required` with `details.reason`
 `has_children` and `details.children` listing them as refs, **with or without `force`** — children
 are moved or deleted first, never orphaned. A link to the entity, in any other entity's body (`[[…]]`)
-or link field, SHALL refuse the delete the same way, `details.links` listing each as `{ref, text, via}` — `via` is `body` for a `[[link]]` in the body, `field:<name>` for a link field — and the hint saying how to remove each kind (`edits` for a body, `fields`/`unset` for a field),
+or link field, SHALL refuse the delete the same way, `details.links` listing each as `{ref, text, via}` — `via` is `body` for a `[[link]]` in the body, `field:<name>` for a link field — and the hint saying how to remove each kind (`edits` for a body, `remove` for a set field, `fields` with `null` for another field),
 since it would be a broken ref once the entity is gone. `force` proceeds over links, and in the same
 delete turns each body link into its display text (`[[Alpha]]` → `Alpha`, `[[project/1|the first]]`
 → `the first`; a link in a code span is not a link and is left) and removes each field link (a list
@@ -322,9 +331,9 @@ entity verbs end to end against the in-memory adapter with no vault on disk.
 
 ### Requirement: A write names the keys it changes
 
-A caller SHALL change an entity by naming the fields to set (`fields`), the fields to remove
-(`unset`), and optionally a new body. A caller SHALL NOT assemble a complete field mapping in
-order to change one field.
+A caller SHALL change an entity by naming the fields to set or remove (`fields`, `null` removes),
+the set members to add or remove (`add`, `remove`), and optionally a new body. A caller SHALL NOT
+assemble a complete field mapping, or resend a whole set, in order to change one value.
 
 The store SHALL merge field by field. The file storage SHALL apply the change to the document it
 reads (read, patch, write), so author comments, key order and keys the entity model does not
@@ -339,7 +348,7 @@ carry survive in the parts of the stored document the write did not name.
 #### Scenario: Removing a key leaves the rest intact
 
 - **GIVEN** an entity with fields `stage`, `status` and `owner`
-- **WHEN** `update` is called with `unset=["owner"]`
+- **WHEN** `update` is called with `fields={"owner": null}`
 - **THEN** `owner` is gone and `stage` and `status` are unchanged
 
 #### Scenario: An unreadable timestamp survives a write
@@ -506,24 +515,61 @@ counted as `skipped_non_entity`.
 
 ### Requirement: Update merges inline items by their key
 
-When `update` receives a list for a field of type `list[<inline kind>]`, the system SHALL merge it
-into the stored list item by item, matching on the item's `id`, else its key field (a statement's
-`content`). A matched item SHALL have the sent fields replaced and its other fields kept; an
-unmatched item SHALL be appended; stored items not sent SHALL be unchanged; an item sent with
-`"$delete": true` SHALL be removed, and one that matches nothing is ignored. `$delete` SHALL never
-be stored. A caller that means to replace the whole list unsets the field and sets it in one write.
+`add` and `remove` SHALL change a `set[...]` field member by member, at any depth, in the same
+nested shape as `fields` (`add={"relationship": {"influences": ["[[company/acme]]"]}}`). A link
+member SHALL match a stored one when both name the same entity (a resolved ref, a name, or the
+anchored form of either); a string member when equal; an inline item by its `id` when both have
+one, else by the inline kind's key field. `add` SHALL append each member not already present and,
+for an inline item that matches, replace the sent item fields and keep the rest; a member already
+present is no change. `remove` SHALL drop each matching member; one that matches nothing is no
+change, so a retried remove is not an error. A set left with no members SHALL be removed. `remove`
+applies before `add`, so a caller replacing a set removes its members and adds the new ones in one
+write. `add` or `remove` naming a field that is not a `set[...]` SHALL fail `invalid_argument`
+(`details.argument` naming the parameter, `details.field` the field) before any write. `add`
+members are resolved and checked like `fields` values: a link that names nothing is refused or
+waits exactly as it would in `fields`. `remove` members are never resolved, so a link to an entity
+that no longer exists can be removed. The result's `members` SHALL map each set the call's `add`
+or `remove` named (a dotted path when nested) to its members after the write: a link as its ref
+(its text while unbound), a string as itself, an inline item as its key value.
 
 #### Scenario: One statement changes, its siblings stay
 
-- **GIVEN** a company with three statements
-- **WHEN** `update` sends `statements: [{content: "Robin works at Acme", rejected_evidence: ["[[source/12]]"]}]`
-- **THEN** that statement gains `rejected_evidence`
-- **AND** the other two statements are unchanged
+- **GIVEN** a person with three `employment` items (`set[employment]`, key `company`)
+- **WHEN** `update` sends `add={"employment": [{company: "[[company/acme]]", until: "2026-09"}]}`
+- **THEN** the Acme item gains `until` and keeps its `role`
+- **AND** the other two items are unchanged
 
 #### Scenario: An item is removed by key
 
-- **WHEN** `update` sends `statements: [{content: "Robin works at Acme", "$delete": true}]`
-- **THEN** that statement is gone and the others remain
+- **WHEN** `update` sends `remove={"employment": [{company: "[[company/acme]]"}]}`
+- **THEN** the Acme item is gone and the others remain
+
+#### Scenario: Adding one link keeps the others
+
+- **GIVEN** a claim whose `evidence` holds `signal/1` and `signal/2`
+- **WHEN** `update(add={"evidence": ["signal/3"]})` is called
+- **THEN** `evidence` holds `signal/1`, `signal/2` and `signal/3`, and `members` is `{"evidence": ["signal/1", "signal/2", "signal/3"]}`
+
+#### Scenario: Adding a link already there changes nothing
+
+- **WHEN** `update(add={"evidence": ["signal/1"]})` is called on the same claim
+- **THEN** the result reports `changed=false`
+
+#### Scenario: Removing one link keeps the others
+
+- **WHEN** `update(remove={"evidence": ["[[signal/2]]"]})` is called
+- **THEN** `evidence` holds `signal/1` only
+
+#### Scenario: A set inside an object changes by add
+
+- **GIVEN** a person with `relationship: {trust: high, influences: ["[[company/1]]"]}`
+- **WHEN** `update(add={"relationship": {"influences": ["company/2"]}})` is called
+- **THEN** `influences` holds both companies, `trust` is unchanged, and `members` has key `relationship.influences`
+
+#### Scenario: add on a field that is not a set is refused
+
+- **WHEN** `update(add={"status": ["open"]})` is called on a claim
+- **THEN** it fails `invalid_argument` with `details.argument == "add"` and `details.field == "status"`, and nothing is written
 
 ### Requirement: An entity is its type, id, parent, fields, body and meta
 
@@ -1092,7 +1138,7 @@ A read that returns less than the whole body — a plain read cut to its lead an
 whole body (it fits, or `section="*"`) SHALL return the bare version. `update` with `body` and a
 `~part` version SHALL fail `invalid_argument` (`details.argument == "body"`, `details.reason ==
 "partial_read"`), `force` included, and write nothing. Every other write
-(`fields`, `unset`, `title`, `parent`, `edits`, `delete`) SHALL accept a `~part` version as the
+(`fields`, `add`, `remove`, `title`, `parent`, `edits`, `delete`) SHALL accept a `~part` version as the
 bare one. A write that took a `~part` version and did not send `body` SHALL return its new
 version with `~part`.
 

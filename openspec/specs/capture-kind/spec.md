@@ -7,7 +7,7 @@ The `capture` kind: anything that arrived unclassified — a dropped file, a dic
 
 ### Requirement: A capture must leave the queue
 
-The kernel pack SHALL ship a root `capture` kind placed under `Inbox/`, with fields `title` (required), `status` (enum `new | parked | triaged | absorbed | dropped`, default `new`), `subtype` (string: idea, observation, note, report, task, file …), `source` (string: text, voice, agent, drop …), `absorbed_into` (`link[any]`), `about` (`list[link[any]]`), and for a dropped file `sha256`, `origin_path` and `arrived_at`. A capture whose `status` is `absorbed` SHALL carry `absorbed_into`.
+The kernel pack SHALL ship a root `capture` kind placed under `Inbox/`, with fields `title` (required), `status` (enum `new | parked | triaged | absorbed | dropped`, default `new`), `subtype` (string: idea, observation, note, report, task, file …), `source` (string: text, voice, agent, drop …), `absorbed_into` (`link[any]`), `about` (`set[link[any]]`), and for a dropped file `sha256`, `origin_path` and `arrived_at`. A capture whose `status` is `absorbed` SHALL carry `absorbed_into`.
 
 #### Scenario: A dictated idea
 - **WHEN** an agent records "try a dedupe job for sources" as a capture with `subtype: idea`

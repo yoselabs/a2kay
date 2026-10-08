@@ -38,7 +38,7 @@ def _capture(entity: EntityRouter, n: int, **fields: Any) -> None:
     made = run(entity.create(type_="capture", id_=str(n), title=f"Capture {n}", fields=fields))
     if "arrived_at" not in fields:
         # A create stamps arrived_at now (r3 W9); these tests need a capture without one.
-        run(entity.update(ref=made.ref, version=made.version, unset=["arrived_at"]))
+        run(entity.update(ref=made.ref, version=made.version, fields={"arrived_at": None}))
 
 
 def _call(entity: EntityRouter, slug: str, recorded_at: str, **fields: Any) -> None:

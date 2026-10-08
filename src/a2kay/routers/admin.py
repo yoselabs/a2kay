@@ -390,7 +390,7 @@ class AdminRouter(verb.Router):
         fields = frontmatter or {}
         async with self._store.write():
             if self._store.exists(_KERNEL):
-                saved = self._store.save(_KERNEL, set=fields, body=body)
+                saved = self._store.save(_KERNEL, fields=fields, body=body)
                 entity, op, changed = saved.entity, "updated", saved.changed
             else:
                 entity, op, changed = self._store.create("profile", id_=_KERNEL.id, fields=fields, body=body).entity, "created", True

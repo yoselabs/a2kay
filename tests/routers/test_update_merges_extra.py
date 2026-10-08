@@ -11,7 +11,8 @@ from typing import TYPE_CHECKING, Any
 
 from fastmcp import Client
 
-from a2kay.core.item_merge import merge_fields
+from a2kay.core.field_patch import apply_patch
+from a2kay.core.schema import FieldSpec
 from a2kay.mcp.server import fastmcp_server_from_components
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService
@@ -98,5 +99,10 @@ def test_a_null_in_extra_survives_the_mcp_wire(tmp_path: Path) -> None:
 
 def test_a_non_mapping_extra_is_replaced_whole() -> None:
     """A kind may override `extra` as a string; that value is replaced, never merged."""
-    assert merge_fields({"extra": {"a": 1}}, {"extra": "plain"}, {}) == {"extra": "plain"}
-    assert merge_fields({"extra": "plain"}, {"extra": {"a": 1, "b": None}}, {}) == {"extra": {"a": 1}}
+    plain = [FieldSpec(name="extra", type="string")]
+    target: dict[str, object] = {"extra": {"a": 1}}
+    apply_patch(target, plain, (), fields={"extra": "plain"})
+    assert target == {"extra": "plain"}
+    merged: dict[str, object] = {"extra": "plain"}
+    apply_patch(merged, [FieldSpec(name="extra", type="object")], (), fields={"extra": {"a": 1, "b": None}})
+    assert merged == {"extra": {"a": 1}}

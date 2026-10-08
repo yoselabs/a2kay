@@ -443,6 +443,9 @@ class WriteResult(_Lean):
     changed: bool = True
     warnings: list[str] = []
     unresolved_mentions: list[UnresolvedMention] = []
+    #: Each set the update's ``add``/``remove`` named, by dotted path, with its members after
+    #: the write: a link as its ref, an inline item as its key, a string as itself.
+    members: dict[str, list[str]] = {}
 
 
 class CreateResult(WriteResult):

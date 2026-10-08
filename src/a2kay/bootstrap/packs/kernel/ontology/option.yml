@@ -18,13 +18,13 @@ fields:
     classes: {live: [proposed, designed, partial], open: [parked], done: [built, refused]}
     default: proposed
   - name: evidence
-    type: list[link[claim]]
+    type: set[link[claim]]
     required: false
   - name: counter_evidence
-    type: list[link[claim]]
+    type: set[link[claim]]
     required: false
   - name: depends_on
-    type: list[link[option]]
+    type: set[link[option]]
     required: false
   - name: refused_because
     type: string

@@ -169,7 +169,7 @@ identically.
 ### Requirement: A project says where it came from and what research it used
 
 The kernel and k packs' `project` and the kernel's `stage` SHALL declare `research`
-(`list[link[research]]`). The k pack's `project`, where `company` exists, SHALL also declare
+(`set[link[research]]`). The k pack's `project`, where `company` exists, SHALL also declare
 `origin` (`link[company|person]`: who brought it) and `client` (`link[company]`: who it is for,
 when that differs). A project with no `origin` is the owner's own.
 
@@ -186,7 +186,7 @@ when that differs). A project with no `origin` is the owner's own.
 
 ### Requirement: A person's employment keeps its history
 
-The k pack's `person` SHALL declare `employment: list[employment]`, where `employment` is a k-pack
+The k pack's `person` SHALL declare `employment: set[employment]`, where `employment` is a k-pack
 inline kind (`key: company`) with `id`, `company` (`link[company]`, required), `role` (string),
 `since` and `until` (strings, an ISO date or month). An item with no `until` is current employment.
 
@@ -219,7 +219,7 @@ The kernel pack SHALL ship `source`, `call`, `artifact`, `signal`, `claim`, `opt
 
 ### Requirement: A person may carry a relationship block
 
-`person` SHALL accept an optional `relationship` object with `status`, `trust` and `influences` (`list[link[person|company]]`).
+`person` SHALL accept an optional `relationship` object with `status`, `trust` and `influences` (`set[link[person|company]]`).
 
 #### Scenario: Relationship recorded
 - **WHEN** a person is created with `relationship: {status: active, trust: high}`
@@ -227,7 +227,7 @@ The kernel pack SHALL ship `source`, `call`, `artifact`, `signal`, `claim`, `opt
 
 ### Requirement: A decision exists only when made
 
-`decision` SHALL declare `status` (enum `accepted | superseded | reversed`, default `accepted`), `evidence` (`list[link[claim]]`: the claims it rests on), `chooses` and `refuses` (`list[link[option]]`), `consequences` (string), `revisit_trigger` (string), `executed_by` (`list[link[register_item]]`) and `superseded_by` (`link[decision]`). It SHALL NOT declare `based_on`. A superseded decision SHALL carry `superseded_by`.
+`decision` SHALL declare `status` (enum `accepted | superseded | reversed`, default `accepted`), `evidence` (`set[link[claim]]`: the claims it rests on), `chooses` and `refuses` (`set[link[option]]`), `consequences` (string), `revisit_trigger` (string), `executed_by` (`set[link[register_item]]`) and `superseded_by` (`link[decision]`). It SHALL NOT declare `based_on`. A superseded decision SHALL carry `superseded_by`.
 
 #### Scenario: Proposed is not a decision status
 - **WHEN** a decision is created with `status: proposed`
@@ -240,9 +240,9 @@ The kernel pack SHALL ship `source`, `call`, `artifact`, `signal`, `claim`, `opt
 
 ### Requirement: A call links the people, companies and projects it involved
 
-The bundled `call` kind SHALL declare `people` as `list[link[person]]`, `companies` as
-`list[link[company]]` and `projects` as `list[link[project]]`, so each value is an edge whose
-`edge_type` is the field name. `participants` SHALL stay `list[string]`: the speaker labels the
+The bundled `call` kind SHALL declare `people` as `set[link[person]]`, `companies` as
+`set[link[company]]` and `projects` as `set[link[project]]`, so each value is an edge whose
+`edge_type` is the field name. `participants` SHALL be `set[string]`: the speaker labels the
 transcript carries, never a link.
 
 #### Scenario: A person linked from a call has the call as a backlink
@@ -290,7 +290,7 @@ claims under the research; and that a cited document is one `source`.
 
 ### Requirement: A project carries its tags
 
-The bundled `project` kinds SHALL declare `tags: list[string]`.
+The bundled `project` kinds SHALL declare `tags: set[string]`.
 
 #### Scenario: Tags are a field, not extra
 
@@ -322,7 +322,7 @@ The kernel `person` SHALL declare an optional `location` (string).
 ### Requirement: A call keeps its calendar event
 
 The kernel `call` kind SHALL declare `event_title` and `organiser` (strings, as the invite named
-them). The event's attendees SHALL go into `participants` (`list[string]`, plain names, never links);
+them). The event's attendees SHALL go into `participants` (`set[string]`, plain names, never links);
 `people` keeps the matched persons.
 
 #### Scenario: A call from an invite

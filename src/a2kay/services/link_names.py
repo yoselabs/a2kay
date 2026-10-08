@@ -66,7 +66,7 @@ async def resync_link_names(store: EntityStore, graph: GraphStore, schemas: dict
                 # here would be a write behind the store's back. Counted, left alone.
                 out.skipped_non_entity += 1
                 continue
-            store.save(entity.ref, set=fields, body=new_body if in_body else None)
+            store.save(entity.ref, fields=fields, body=new_body if in_body else None)
             out.links_updated += in_body + in_fields
             out.changed.append(entity.ref)
     return out

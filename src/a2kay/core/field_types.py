@@ -5,7 +5,11 @@
     link[<kind>] | link[a|b] | link[any]             a link to one entity, of those kinds
     list[link[<kind>]] | list[link[any]]             links to several (a union works here too)
     list[<inline kind>]                              items stored inline, one node each
+    set[string] | set[link[…]] | set[<inline kind>]  members with no order and no duplicates
     enum[a < b < c]                                  one of the values, listed weakest first
+
+A ``list`` keeps its values in order and is replaced whole; a ``set`` changes by ``add``
+and ``remove`` (fields-sets). ``set[object]`` is not a type: an object has nothing to match on.
 
 Every consumer asks :func:`parse` rather than matching the string, so a new token is
 added here and nowhere else.
@@ -21,7 +25,7 @@ _LIST_OF_SCALAR: frozenset[str] = frozenset({"string", "object"})
 
 _NAME = r"[A-Za-z_][A-Za-z0-9_]*"
 _LINK = re.compile(rf"^link\[(?P<target>{_NAME}(?:\|{_NAME})*)\]$")
-_LIST = re.compile(r"^list\[(?P<item>.*)\]$")
+_LIST = re.compile(r"^(?P<shape>list|set)\[(?P<item>.*)\]$")
 _ENUM = re.compile(r"^enum\[(?P<values>.*)\]$")
 _INLINE = re.compile(rf"^{_NAME}$")
 
@@ -31,17 +35,19 @@ class FieldType:
     """What a type token means. Exactly one of the shapes below is set."""
 
     is_list: bool = False
+    #: A set is a list too (``is_list``): every reader of list values reads a set the same way.
+    is_set: bool = False
     scalar: str | None = None
     link_target: str | None = None
     node_kind: str | None = None
     enum_order: tuple[str, ...] | None = None
 
 
-def _link(target: str, *, is_list: bool = False) -> FieldType | None:
+def _link(target: str, *, is_list: bool = False, is_set: bool = False) -> FieldType | None:
     # `any` already names every kind; in a union it would make the others mean nothing.
     if "|" in target and "any" in target.split("|"):
         return None
-    return FieldType(is_list=is_list, link_target=target)
+    return FieldType(is_list=is_list, is_set=is_set, link_target=target)
 
 
 def parse(token: str) -> FieldType | None:
@@ -55,17 +61,17 @@ def parse(token: str) -> FieldType | None:
         # An order needs two ends, and every value a name.
         return FieldType(enum_order=values) if len(values) > 1 and all(values) else None
     if m := _LIST.match(token):
-        return _list_of(m["item"])
+        return _list_of(m["item"], is_set=m["shape"] == "set")
     return None
 
 
-def _list_of(item: str) -> FieldType | None:
+def _list_of(item: str, *, is_set: bool) -> FieldType | None:
     if item in _LIST_OF_SCALAR:
-        return FieldType(is_list=True, scalar=item)
+        return None if is_set and item == "object" else FieldType(is_list=True, is_set=is_set, scalar=item)
     if m := _LINK.match(item):
-        return _link(m["target"], is_list=True)
+        return _link(m["target"], is_list=True, is_set=is_set)
     if _INLINE.match(item) and item not in SCALAR_TOKENS:
-        return FieldType(is_list=True, node_kind=item)
+        return FieldType(is_list=True, is_set=is_set, node_kind=item)
     return None
 
 
@@ -75,7 +81,7 @@ def type_token_error(token: str) -> str | None:
         return None
     return (
         f"'{token}' is not a field type — expected string, int, bool, datetime, object, list[…], "
-        "link[<kind>|<kind>…] or link[any], list[<inline kind>] or enum[a < b]"
+        "set[string|link[…]|<inline kind>], link[<kind>|<kind>…] or link[any], list[<inline kind>] or enum[a < b]"
     )
 
 

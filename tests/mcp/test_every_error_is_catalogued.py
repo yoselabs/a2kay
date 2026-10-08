@@ -58,7 +58,7 @@ def _calls(c: Components, cursor: str) -> list[tuple[str, dict[str, Any], str]]:
         ("create", {"type": "project", "title": "Owned", "fields": {"created": "2026-01-01"}}, "server_owned_key"),
         ("update", {"ref": "project/1", "version": STALE, "title": "X"}, "version_conflict"),
         ("update", {"ref": "project/1"}, "invalid_argument"),
-        ("update", {"ref": "project/1", "version": STALE, "fields": {"status": "a"}, "unset": ["status"]}, "invalid_argument"),
+        ("update", {"ref": "project/1", "version": STALE, "add": {"status": ["a"]}}, "invalid_argument"),
         ("update", {"ref": "note/broken", "version": STALE, "title": "X"}, "entity_unreadable"),
         ("update", {"ref": "decision/1", "version": STALE, "parent": "project/1"}, "version_conflict"),
         ("delete", {"ref": "project/2", "version": STALE}, "version_conflict"),

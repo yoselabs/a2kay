@@ -61,6 +61,9 @@ class World:
     def update(self, ref: str, **fields: Any) -> Any:
         return run(self.c.entity_router.update(ref=ref, version=self.version(ref), fields=fields))
 
+    def add(self, ref: str, **members: Any) -> Any:
+        return run(self.c.entity_router.update(ref=ref, version=self.version(ref), add=members))
+
     def gadget(self, **fields: Any) -> Any:
         return run(self.c.entity_router.create(type_="gadget", title="Widget", fields=fields))
 
@@ -74,10 +77,10 @@ class World:
         path.write_text(path.read_text(encoding="utf-8").replace("---\n", f"---\n{lines}", 1), encoding="utf-8")
         run(self.c.admin_router.reconcile())
 
-    def refused(self, ref: str, **fields: Any) -> list[dict[str, Any]]:
+    def refused(self, ref: str, *, via: str = "fields", **fields: Any) -> list[dict[str, Any]]:
         before = self.capture_text() if ref == "capture/1" else None
         with pytest.raises(ValidationFailedError) as caught:
-            self.update(ref, **fields)
+            (self.add if via == "add" else self.update)(ref, **fields)
         if before is not None:
             assert self.capture_text() == before, "a refused write leaves the file as it was"
         return list(caught.value.details["findings"])
@@ -120,7 +123,7 @@ def test_an_int_for_a_datetime_field_is_refused_over_mcp(w: World) -> None:
 
 
 def test_a_scalar_for_a_list_of_links_is_refused_over_mcp(w: World) -> None:
-    res = w.mcp("update", {"ref": "capture/1", "version": w.version("capture/1"), "fields": {"about": "not-a-list"}})
+    res = w.mcp("create", {"type": "capture", "title": "Second", "fields": {"about": "not-a-list"}})
 
     assert res.is_error
     finding = _only(res.structured_content["error"]["details"]["findings"], "wrong_type")
@@ -203,11 +206,11 @@ def test_an_explicit_ref_to_a_missing_entity_is_refused_with_candidates(w: World
 
 
 def test_a_bracketed_ref_to_a_missing_entity_is_refused(w: World) -> None:
-    _only(w.refused("capture/1", about=["[[project/99|Ghost]]"]), "link_not_found")
+    _only(w.refused("capture/1", via="add", about=["[[project/99|Ghost]]"]), "link_not_found")
 
 
 def test_a_name_matching_nothing_is_stored_as_plain_text_and_reported(w: World) -> None:
-    written = w.update("capture/1", about=["Fabrikam board"])
+    written = w.add("capture/1", about=["Fabrikam board"])
 
     assert any(x.startswith("unbound_link:") and "about" in x and "Fabrikam board" in x for x in written.warnings)
     text = w.capture_text()
@@ -232,9 +235,7 @@ def test_an_ambiguous_name_is_refused_with_candidates(w: World) -> None:
 
 def test_a_value_already_held_is_kept_as_stored(w: World) -> None:
     w.hand_edit("about:\n  - Sam Okoro\n  - '[[project/99]]'\n")
-    held = run(w.c.entity_router.read(ref="capture/1")).fields["about"]
-
-    written = w.update("capture/1", about=[*held, "project/7"])
+    written = w.add("capture/1", about=["project/7"])
 
     assert written.changed
     text = w.capture_text()

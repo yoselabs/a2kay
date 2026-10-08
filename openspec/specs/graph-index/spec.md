@@ -483,7 +483,7 @@ aliases. A caller that only reads SHALL depend on a read-only interface to the s
 
 ### Requirement: Inline items become owned nodes
 
-For each item of a `list[<inline kind>]` field, the graph indexer SHALL derive one node with
+For each item of a `list[<inline kind>]` or `set[<inline kind>]` field, the graph indexer SHALL derive one node with
 `type` equal to the inline kind, `title` equal to the item's `key` value, `path` null, and
 `derived_from` equal to the owning entity. The item's scalar fields SHALL be its properties. An
 item with no non-empty `key` value SHALL be skipped. The node is derived, never authored, and is

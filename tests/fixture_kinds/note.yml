@@ -13,5 +13,5 @@ fields:
     type: list[string]
     required: false
   - name: statements
-    type: list[statement]
+    type: set[statement]
     required: false

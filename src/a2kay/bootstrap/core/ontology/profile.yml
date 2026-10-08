@@ -9,7 +9,7 @@ fields:
     type: string
     required: true
   - name: aliases
-    type: list[string]
+    type: set[string]
     required: false
   - name: legal_name
     type: string

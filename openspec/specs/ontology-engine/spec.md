@@ -322,16 +322,32 @@ refuse a core kind with reason `core_kind`. `profile` and `ask` SHALL be the cor
 
 ### Requirement: Fields declare links
 
-A field MAY declare `type: link[<kinds>]` or `list[link[<kinds>]]`, where `<kinds>` is `any`, one
-kind, or several kinds joined by `|` (`link[company|person]`). Each value of such a field SHALL be
-a link from the entity to the named entity. `<kinds>` restricts which kinds the target may be;
-`any` accepts every kind. The field name is the link's name.
+A field MAY declare `type: link[<kinds>]`, `set[link[<kinds>]]` or `list[link[<kinds>]]`, where
+`<kinds>` is `any`, one kind, or several kinds joined by `|` (`link[company|person]`). Each value of
+such a field SHALL be a link from the entity to the named entity. `<kinds>` restricts which kinds
+the target may be; `any` accepts every kind. The field name is the link's name.
+
+A `set[...]` field (`set[string]`, `set[link[<kinds>]]`, `set[<inline kind>]`) holds members with
+no order and no duplicates; `update` changes it by `add` and `remove`, never by `fields`. A
+`list[...]` field holds values in order and is replaced whole. `set[object]` is not a type: an
+object member has no identity to match on.
 
 #### Scenario: A link field is described with its target
 
-- **GIVEN** a kind `person` with a field `employer` of type `list[link[company]]`
+- **GIVEN** a kind `person` with a field `employer` of type `set[link[company]]`
 - **WHEN** the kind is described
-- **THEN** the `employer` field reports type `list[link[company]]`
+- **THEN** the `employer` field reports type `set[link[company]]`
+
+#### Scenario: A set type is described as declared
+
+- **GIVEN** a kind `claim` with a field `evidence` of type `set[link[signal]]`
+- **WHEN** the kind is described
+- **THEN** the `evidence` field reports type `set[link[signal]]` and `list: true`
+
+#### Scenario: A set of objects is not a type
+
+- **WHEN** a kind declares a field of type `set[object]`
+- **THEN** the kind is refused as malformed
 
 #### Scenario: A union link accepts each named kind and no other
 
@@ -344,10 +360,11 @@ a link from the entity to the named entity. `<kinds>` restricts which kinds the 
 
 A kind MAY declare `storage: inline` and `key: <field>`. An inline kind SHALL have no
 `file_pattern`, SHALL NOT be creatable as an entity, and SHALL NOT appear among the vault's file
-kinds. A field of another kind MAY declare `type: list[<inline kind>]`; each item of that field
-is an instance of the inline kind. When the ontology loads, the owning field SHALL carry the
+kinds. A field of another kind MAY declare `type: list[<inline kind>]` or `set[<inline kind>]`;
+each item of that field is an instance of the inline kind. In a set, items are matched by their
+`id`, else by the inline kind's key. When the ontology loads, the owning field SHALL carry the
 inline kind's fields, so it validates and is described like a nested field. The owning kind's
-file SHALL keep only `type: list[<inline kind>]`.
+file SHALL keep only the type as declared.
 
 #### Scenario: An owning field validates against the inline kind
 
@@ -424,8 +441,8 @@ before the reload or after it, never a partly loaded one.
 
 The system SHALL ship a core `base` definition whose fields every registered kind inherits. It
 SHALL declare the fields the engine reads on every entity — `title` (string), `aliases`
-(`list[string]`) and `legal_name` (string) — `extra` of type `object`, in which any key may be
-stored, and three link fields, each `list[link[any]]` and optional: `about` (what the entity is
+(`set[string]`) and `legal_name` (string) — `extra` of type `object`, in which any key may be
+stored, and three link fields, each `set[link[any]]` and optional: `about` (what the entity is
 about or serves), `related` (see also, no direction claimed) and `derived_from` (where it came
 from: made from, or said in). A kind MAY declare a field of the same name to override an
 inherited one. Inherited fields SHALL NOT be written into a kind's file. `base` is not a kind: no
