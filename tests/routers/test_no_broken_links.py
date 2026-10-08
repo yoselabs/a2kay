@@ -156,7 +156,7 @@ def test_a_delete_of_a_linked_entity_is_refused_with_the_links(tmp_path: Path) -
     with pytest.raises(ReferencedRequiredError) as caught:
         run(entity.delete(ref="project/1"))
 
-    assert caught.value.details["links"] == [{"ref": "project/2", "text": "Alpha"}]
+    assert caught.value.details["links"] == [{"ref": "project/2", "text": "Alpha", "via": "body"}]
 
 
 def test_a_forced_delete_unlinks_the_links_it_leaves(tmp_path: Path) -> None:

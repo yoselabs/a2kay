@@ -165,7 +165,7 @@ The system SHALL, on `delete(ref, version?, force?)`, refuse while the entity co
 (entities whose parent it is): the call fails `referenced_required` with `details.reason`
 `has_children` and `details.children` listing them as refs, **with or without `force`** — children
 are moved or deleted first, never orphaned. A link to the entity, in any other entity's body (`[[…]]`)
-or link field, SHALL refuse the delete the same way, `details.links` listing each as `{ref, text}`,
+or link field, SHALL refuse the delete the same way, `details.links` listing each as `{ref, text, via}` — `via` is `body` for a `[[link]]` in the body, `field:<name>` for a link field — and the hint saying how to remove each kind (`edits` for a body, `fields`/`unset` for a field),
 since it would be a broken ref once the entity is gone. `force` proceeds over links, and in the same
 delete turns each body link into its display text (`[[Alpha]]` → `Alpha`, `[[project/1|the first]]`
 → `the first`; a link in a code span is not a link and is left) and removes each field link (a list
@@ -192,7 +192,7 @@ result SHALL be `{ref, dangling_referrers}`: every entity whose links the forced
 
 - **GIVEN** `project/2`'s body holds `See [[Alpha]]` and `Alpha` is `project/1`
 - **WHEN** `delete(ref="project/1")` is called without `force`
-- **THEN** the call fails `referenced_required` with `details.links == [{"ref": "project/2", "text": "Alpha"}]`
+- **THEN** the call fails `referenced_required` with `details.links == [{"ref": "project/2", "text": "Alpha", "via": "body"}]`
 
 #### Scenario: Force delete reports the entities whose links it left
 

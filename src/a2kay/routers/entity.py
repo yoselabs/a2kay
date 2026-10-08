@@ -431,7 +431,9 @@ class EntityRouter(EntityHelpers, verb.Router):
             required: list[str] = []
             # A `[[…]]` naming it would be a broken ref once it is gone (zero broken refs).
             named = [e for e in self._graph.backlinks(uri) if e.origin in {"wikilink", "frontmatter_ref"}]
-            links = [{"ref": addressing.ref_of(e.source_uri), "text": e.text} for e in named]
+            # Where each link sits decides how to remove it: a body link by `edits`, a field by
+            # `fields`/`unset` (r9: both read as the same ref and text, and the hint named only edits).
+            links = [{"ref": addressing.ref_of(e.source_uri), "text": e.text, "via": _via(e.edge_type)} for e in named]
             by_source: dict[str, set[str]] = {}
             for e in named:
                 by_source.setdefault(e.source_uri, set()).add(e.key)
@@ -441,8 +443,11 @@ class EntityRouter(EntityHelpers, verb.Router):
                 msg = f"referenced_required: {address.type}/{address.id}"
                 raise ReferencedRequiredError(
                     msg,
-                    hint="first move its children and change each [[link]] in details.links with update(edits=…), or pass force=true",
-                    details={"ref": f"{address.type}/{address.id}", "referrers": required, "links": links},
+                    hint=(
+                        "remove each link in details.links: via body with update(edits=…), via field:<name> with "
+                        "update(fields=…) or update(unset=[<name>]); or pass force=true, which does both"
+                    ),
+                    details={"ref": f"{address.type}/{address.id}", "links": links},
                 )
             with self._conflict_carries_current():
                 self._store.remove(address, if_version=version, force=force)
@@ -689,6 +694,11 @@ def _body_change(body: str | None, edits: list[BodyEdit] | None, version: str) -
             details={"argument": "body", "reason": "partial_read"},
         )
     return changes, part
+
+
+def _via(edge_type: str) -> str:
+    """Where a link to an entity sits: ``body`` for a ``[[mention]]``, ``field:<name>`` for a link field."""
+    return "body" if edge_type == "mention" else f"field:{edge_type}"
 
 
 def _refuse_line_break(title: str | None) -> None:
