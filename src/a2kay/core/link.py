@@ -159,9 +159,10 @@ if TYPE_CHECKING:
 def map_fields(specs: Sequence[FieldSpec], values: Mapping[str, Any], fn: FieldFn, path: str = "") -> dict[str, Any]:
     """``values`` with ``fn`` applied to each link field's value, inline items included.
 
-    The one walk over "the link fields of an entity": top level, then each item of an
-    inline-kind field, whose own link fields are links too. ``where`` names the place
-    (``employer``, ``statements.0.evidence``). Other fields are returned as they are.
+    The one walk over "the link fields of an entity": top level, each item of an
+    inline-kind field, and an object field's declared sub-fields, whose own link fields are
+    links too. ``where`` names the place (``employer``, ``statements.0.evidence``,
+    ``relationship.influences``). Other fields are returned as they are.
     """
     out = dict(values)
     for spec in specs:
@@ -177,6 +178,8 @@ def map_fields(specs: Sequence[FieldSpec], values: Mapping[str, Any], fn: FieldF
                 map_fields(sub, cast("Mapping[str, Any]", item), fn, f"{where}.{i}.") if isinstance(item, dict) else item
                 for i, item in enumerate(cast("list[object]", raw))
             ]
+        elif spec.type == "object" and spec.fields and isinstance(raw, dict):
+            out[spec.name] = map_fields(spec.fields, cast("Mapping[str, Any]", raw), fn, f"{where}.")
     return out
 
 
@@ -219,7 +222,8 @@ def render_link_fields(value: Any) -> Any:
 
 
 def iter_links(specs: Sequence[FieldSpec], values: Mapping[str, Any], path: str = "") -> Iterable[tuple[str, FieldSpec, object]]:
-    """``(where, field, value)`` for every value of a link field, inline items included.
+    """``(where, field, value)`` for every value of a link field, inline items and an object's
+    sub-fields included.
 
     ``value`` is a :class:`Link`, or the raw value when it could not be read as one.
     """
@@ -236,6 +240,8 @@ def iter_links(specs: Sequence[FieldSpec], values: Mapping[str, Any], path: str 
             for i, item in enumerate(cast("list[object]", raw)):
                 if isinstance(item, dict):
                     yield from iter_links(spec.fields, cast("Mapping[str, Any]", item), f"{where}.{i}.")
+        elif spec.type == "object" and spec.fields and isinstance(raw, dict):
+            yield from iter_links(spec.fields, cast("Mapping[str, Any]", raw), f"{where}.")
 
 
 __all__ = ["Link", "iter_links", "map_fields", "map_links", "parse_link", "parse_link_fields", "render_link", "render_link_fields"]

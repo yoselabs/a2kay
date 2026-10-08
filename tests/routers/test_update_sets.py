@@ -176,17 +176,17 @@ def test_add_on_an_undeclared_field_is_refused(tmp_path: Path) -> None:
 
 def test_a_set_inside_an_object_changes_by_add(tmp_path: Path) -> None:
     entity = _router(tmp_path)
-    run(entity.create(type_="person", title="Robin Vale"))
-    run(entity.create(type_="person", title="Sam Okoro"))
-    relationship = {"trust": "high", "influences": ["person/robin-vale"]}
+    robin = run(entity.create(type_="person", title="Robin Vale")).ref
+    sam = run(entity.create(type_="person", title="Sam Okoro")).ref
+    relationship = {"trust": "high", "influences": [robin]}
     ref = run(entity.create(type_="person", title="Ana Lima", fields={"relationship": relationship})).ref
 
-    out = run(entity.update(ref=ref, version=_version(entity, ref), add={"relationship": {"influences": ["person/sam-okoro"]}}))
+    out = run(entity.update(ref=ref, version=_version(entity, ref), add={"relationship": {"influences": [sam]}}))
 
     relationship = run(entity.read(ref=ref)).fields["relationship"]
-    assert len(relationship["influences"]) == 2
+    assert [link["ref"] for link in relationship["influences"]] == [robin, sam]
     assert relationship["trust"] == "high"
-    assert out.members == {"relationship.influences": ["person/robin-vale", "person/sam-okoro"]}
+    assert out.members == {"relationship.influences": [robin, sam]}
 
 
 def test_a_set_inside_an_object_sent_in_fields_is_refused(tmp_path: Path) -> None:

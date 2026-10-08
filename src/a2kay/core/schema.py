@@ -73,6 +73,7 @@ CheckName = Literal[
     "link_format",
     "link_target",
     "not_an_option",
+    "duplicate_member",
     "undeclared_field",
     "invalid_status",
     "invalid_value",

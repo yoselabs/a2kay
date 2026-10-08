@@ -28,6 +28,7 @@ from jsonschema import Draft202012Validator
 from ruamel.yaml import YAML
 
 from a2kay.core.entity import Entity
+from a2kay.core.field_patch import member_label, same_member
 from a2kay.core.field_schema import CONTENT_KEYWORDS, TIME_FORMS, field_schema, format_checker
 from a2kay.core.field_types import parse as parse_field_type
 from a2kay.core.link import Link, iter_links, parse_link_fields
@@ -109,6 +110,9 @@ DEFAULT_SEVERITY: dict[CheckName, Severity] = {
     # A field limited to another field's values (an ask's answer to its options) holds
     # something else: the write is answering a question that was not asked. Block.
     "not_an_option": "block",
+    # A set holds each member once (sets-and-nested-links): a second copy of a link is a
+    # second edge to one entity, and `remove` would have to be sent twice. Block.
+    "duplicate_member": "block",
     # A key the kind does not declare looks like data the ontology supports, and is not
     # (strict-kind-fields). Free-form data has a declared home: `extra`. Block.
     "undeclared_field": "block",
@@ -628,6 +632,33 @@ def _check_one_of(schema: EntityType, frontmatter: Mapping[str, Any]) -> list[Fi
     return findings
 
 
+def _check_set_members(specs: Sequence[FieldSpec], values: Mapping[str, Any], kinds: Collection[str], path: str = "") -> list[Finding]:
+    """``duplicate_member`` for each member a set holds twice, at every depth: inside an object
+    and inside an inline item too. Members match as ``update``'s ``add`` and ``remove`` match them."""
+    out: list[Finding] = []
+    for spec in specs:
+        raw = values.get(spec.name)
+        where = f"{path}{spec.name}"
+        if spec.is_set and isinstance(raw, list):
+            items = cast("list[Any]", raw)
+            seen: set[str] = set()
+            for i, item in enumerate(items):
+                label = member_label(item, spec, kinds)
+                if label not in seen and any(same_member(prior, item, spec, kinds) for prior in items[:i]):
+                    seen.add(label)
+                    reason = f"{where}:{label!r} is in the set twice"
+                    out.append(Finding("duplicate_member", reason, field=where, facts={"member": label}))
+        if not spec.fields:
+            continue
+        if isinstance(raw, dict):
+            out.extend(_check_set_members(spec.fields, cast("Mapping[str, Any]", raw), kinds, f"{where}."))
+        elif spec.node_kind is not None and isinstance(raw, list):
+            for i, item in enumerate(cast("list[Any]", raw)):
+                if isinstance(item, dict):
+                    out.extend(_check_set_members(spec.fields, cast("Mapping[str, Any]", item), kinds, f"{where}.{i}."))
+    return out
+
+
 def _check_links(schema: EntityType, fields: Mapping[str, Any], resolver: RefResolver | None) -> list[Finding]:
     """``link_format`` for a value that cannot be read as a link; ``link_target`` for a link
     whose target is of a kind its field does not take (ADR 0038). A link to nothing is
@@ -893,6 +924,7 @@ class ValidationService:
             *_check_links(schema, frontmatter, self._ref_resolver),
             *_check_body_policy(schema, body),
             *_check_one_of(schema, frontmatter),
+            *_check_set_members(schema.fields, frontmatter, self._schemas.keys()),
             *_check_undeclared_fields(schema, frontmatter),
             *_check_conditions(schema, frontmatter, body),
         ]

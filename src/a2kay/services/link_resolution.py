@@ -326,6 +326,10 @@ class _ReadView:
     def one(self, link: Link, spec: FieldSpec, _where: str, holder: Mapping[str, Any]) -> object:
         source = self._sources.get(id(holder), "")  # a malformed item is no node: unbound
         target = self._targets.get((source, spec.name, resolution_key(link.anchor)))
+        if target is None and not source and link.ref is not None and isinstance(holder, dict):
+            # A link inside an object is no edge (sets-and-nested-links): it reads by its own ref.
+            uri = str(link.ref)
+            target = uri if self._graph.get_node(uri) is not None else None
         if target is not None:
             try:
                 return target_view(self._graph, target, self._visibility).model_dump()
