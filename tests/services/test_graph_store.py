@@ -319,7 +319,7 @@ def _seed_transitive_containment_fixture(store: GraphStore) -> tuple[str, str, s
     register = "kay://entity/register/risks"
     item = "kay://entity/register_item/1"
     decision = "kay://entity/decision/1"
-    store.upsert_node(Node(uri=project, type="project", id="134", title="Globex Analytics presale"))
+    store.upsert_node(Node(uri=project, type="project", id="134", title="Demo presale"))
     store.upsert_node(Node(uri=stage, type="stage", id="02-poc-pitch", title="PoC pitch"))
     store.upsert_node(Node(uri=register, type="register", id="risks", title="Risks"))
     store.upsert_node(Node(uri=item, type="register_item", id="1", title="Scope creep"))

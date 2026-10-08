@@ -24,6 +24,9 @@ dependencies = [
     # which is the wrong fit under Apache-2.0.
     "anyascii>=0.3.2,<1",
     "a2effect",
+    # A tool call whose arguments do not fit the schema; an argument the tool lacks says
+    # the client's tool list is stale (mcp-surface).
+    "mcp-arg-errors",
     "page-tsv",
     # `[documents]`, not bare: convert-md v0.3.0 moved every document engine
     # (mammoth/markitdown/python-pptx/openpyxl/pymupdf4llm) behind this extra and kept
@@ -141,6 +144,7 @@ override-dependencies = ["typer>=0.25,<1"]
 # the exact commit. For local co-development of shelf + a2kay, override to a path
 # source in an uncommitted uv.toml — never commit the path form.
 a2effect = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/a2effect", tag = "a2effect-v0.2.0" }
+mcp-arg-errors = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-arg-errors", tag = "mcp-arg-errors-v0.1.0" }
 # page-tsv and lean-wire must name the SAME tag. The shelf's tags are namespaced
 # (`<package>-vX.Y.Z`) but repo-wide: each is a snapshot of every package. page-tsv
 # depends on lean-wire, and uv resolves that transitive dependency out of page-tsv's

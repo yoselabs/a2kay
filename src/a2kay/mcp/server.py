@@ -25,10 +25,10 @@ from fastmcp import FastMCP
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools import FunctionTool, ToolResult
 from mcp.types import TextContent, ToolAnnotations
-from pydantic import ValidationError
+from mcp_arg_errors import ArgumentErrorMiddleware, ArgumentFault
 
 from a2kay.core.call_context import trace_of
-from a2kay.core.typed_errors import InvalidArgumentError
+from a2kay.core.typed_errors import InvalidArgumentError, UnknownArgumentError
 from a2kay.services.asks import AskNotices
 from a2kay.verb_derivation import derive_descriptors
 
@@ -136,40 +136,18 @@ def _error_wrap(fn: Callable[..., Any], *, drop_params: frozenset[str] = frozens
     return _wrapped
 
 
-class ArgumentErrorMiddleware(Middleware):
-    """A call whose arguments do not fit the tool's schema is ``invalid_argument``.
+def _argument_result(fault: ArgumentFault) -> ToolResult:
+    """A call whose arguments do not fit the tool's schema, as the agent error wire.
 
-    FastMCP validates the arguments before the tool body runs, so :func:`_error_wrap`
-    never sees that failure; without this it reached the client as pydantic's own text
-    and no envelope (mcp-surface: every failure carries a catalogue code).
-    ``details.argument`` names the first argument at fault — a missing ``version`` on
-    ``entity_update`` is ``invalid_argument`` naming ``version``.
+    FastMCP validates the arguments before the tool body runs, so :func:`_error_wrap` never
+    sees that failure (mcp-surface: every failure carries a catalogue code). An argument the
+    tool does not have is ``unknown_argument``, with the reconnect hint: the client's tool
+    list is stale. Anything else is ``invalid_argument`` naming the argument at fault.
     """
-
-    @override
-    async def on_call_tool(
-        self, context: MiddlewareContext[mt.CallToolRequestParams], call_next: CallNext[mt.CallToolRequestParams, ToolResult]
-    ) -> ToolResult:
-        try:
-            return await call_next(context)
-        except Exception as exc:
-            invalid = _argument_error(exc)
-            if invalid is None:
-                raise
-            return error_result(invalid)
-
-
-def _argument_error(exc: BaseException) -> InvalidArgumentError | None:
-    """The ``invalid_argument`` a schema failure stands for, or None for any other failure."""
-    found: BaseException | None = exc
-    while found is not None and not isinstance(found, ValidationError):
-        found = found.__cause__ or found.__context__
-    if not isinstance(found, ValidationError) or not found.errors():
-        return None
-    first = found.errors()[0]
-    argument = ".".join(str(part) for part in first["loc"]) or "arguments"
-    msg = f"invalid_argument: {argument} — {first['msg']}"
-    return InvalidArgumentError(msg, details={"argument": argument})
+    details = {"argument": fault.argument, "tool": fault.tool}
+    if fault.unknown:
+        return error_result(UnknownArgumentError(f"unknown_argument: {fault.message}", hint=fault.hint, details=details))
+    return error_result(InvalidArgumentError(f"invalid_argument: {fault.argument} — {fault.reason}", details={"argument": fault.argument}))
 
 
 #: Where a rendering rides: the result's ``_meta``, never its structured content.
@@ -292,7 +270,7 @@ def fastmcp_server_from_components(
         )
         wrapped = _error_wrap(desc.fn, drop_params=drop)
         server.add_tool(FunctionTool.from_function(wrapped, name=desc.mcp_name, annotations=annotations, output_schema=None))
-    server.add_middleware(ArgumentErrorMiddleware())
+    server.add_middleware(ArgumentErrorMiddleware(_argument_result))
     server.add_middleware(AskNoticeMiddleware(AskNotices(graph=c.graph)))
     if renderer is not None:
         # The optional HTML hook (mcp-surface): no renderer, no change to any result.
@@ -336,5 +314,5 @@ def build_internal_server(c: Components) -> FastMCP:
     server = FastMCP(name="a2kay-spoke", version=_a2kay_version())
     for desc in _descriptors_for(c, "api"):
         server.add_tool(FunctionTool.from_function(_error_wrap(desc.fn), name=desc.name))
-    server.add_middleware(ArgumentErrorMiddleware())
+    server.add_middleware(ArgumentErrorMiddleware(_argument_result))
     return server

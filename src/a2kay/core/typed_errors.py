@@ -313,6 +313,14 @@ class InvalidArgumentError(A2KayError, ValueError):
     code = "invalid_argument"
 
 
+class UnknownArgumentError(A2KayError):
+    """A call names an argument the tool does not have: the client's tool list is older than
+    the server's (mcp-surface). ``details``: ``argument``, ``tool``."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "unknown_argument"
+
+
 class InternalError(A2KayError):
     """A typed invariant break — a defect, never the caller's. The MCP boundary logs it
     with a trace id and puts that id in ``details.trace_id``."""

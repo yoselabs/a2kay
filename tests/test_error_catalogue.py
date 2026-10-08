@@ -42,6 +42,7 @@ CONSUMER = frozenset(
         "duplicate_value",
         "vault_locked",
         "invalid_argument",
+        "unknown_argument",
         "internal_error",
         # entity-sensitivity: what an agent meets when it names withheld content.
         "private_withheld",
@@ -101,6 +102,7 @@ def test_the_consumer_subset_is_the_specs() -> None:
     }
     added = {
         "invalid_argument",
+        "unknown_argument",
         "internal_error",
         "server_owned_key",
         "attachment_name_collision",

@@ -99,6 +99,7 @@ _FROZEN_ERROR_TABLE = {
     "IdRequiredError": ("id_required", "input"),
     "InternalError": ("internal_error", "bug"),
     "InvalidArgumentError": ("invalid_argument", "input"),
+    "UnknownArgumentError": ("unknown_argument", "input"),
     "InvalidFilterError": ("invalid_filter", "input"),
     "JobFailedError": ("job_failed", "infra"),
     "JobInvalidError": ("job_invalid", "input"),
