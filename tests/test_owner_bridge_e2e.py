@@ -101,3 +101,35 @@ def test_a_bridged_client_keeps_its_name_and_one_session(tmp_path: Path) -> None
             assert len({r.session_id for r in rows}) == 1
 
     asyncio.run(scenario())
+
+
+def test_a_bridged_call_during_a_restart_waits_for_the_server(tmp_path: Path) -> None:
+    """A call made while the server restarts waits for it instead of failing (a2kay-p0h0.5):
+    a warm restart takes about five seconds, and a failed call cost an agent its turn."""
+    import socket  # noqa: PLC0415
+
+    c = init_and_build("bridge", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    token = resolve_server_token(c.layout)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    url = f"http://127.0.0.1:{port}/mcp/"
+
+    async def scenario() -> None:
+        agent = Client(build_proxy(url, token, wait=20.0))
+        async with serve_mcp(build_agent_http_app(build_serve_server(c, transport="http", enable_spoke=False), token), port=port):
+            await agent.__aenter__()
+            assert not (await agent.call_tool("intro", {}, raise_on_error=False)).is_error
+
+        async def come_back() -> None:
+            await asyncio.sleep(1.5)
+            async with serve_mcp(build_agent_http_app(build_serve_server(c, transport="http", enable_spoke=False), token), port=port):
+                await asyncio.sleep(5)
+
+        back = asyncio.create_task(come_back())
+        result = await agent.call_tool("intro", {}, raise_on_error=False)
+        await back
+        await agent.__aexit__(None, None, None)
+        assert not result.is_error, result.content
+
+    asyncio.run(scenario())

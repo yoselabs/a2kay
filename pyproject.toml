@@ -27,6 +27,8 @@ dependencies = [
     # A tool call whose arguments do not fit the schema; an argument the tool lacks says
     # the client's tool list is stale (mcp-surface).
     "mcp-arg-errors",
+    # The bridge tells a server that is down (a refused connection) from any other failure.
+    "httpx>=0.28,<1",
     "page-tsv",
     # `[documents]`, not bare: convert-md v0.3.0 moved every document engine
     # (mammoth/markitdown/python-pptx/openpyxl/pymupdf4llm) behind this extra and kept
