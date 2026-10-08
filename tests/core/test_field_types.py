@@ -6,6 +6,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from a2kay.core.field_schema import field_schema, format_checker, type_token_error
+from a2kay.core.field_types import parse
 from a2kay.core.schema import FieldSpec
 
 
@@ -116,3 +117,18 @@ def test_default_is_written_but_the_expansion_is_not() -> None:
     assert "item_key" not in dumped
     strength = FieldSpec(name="strength", type="enum[asserted < documented]", default="documented")
     assert strength.model_dump(mode="json")["default"] == "documented"
+
+
+@pytest.mark.parametrize(
+    ("type_", "is_set"),
+    [("set[string]", True), ("set[link[claim]]", True), ("set[employment]", True), ("list[link[claim]]", False), ("string", False)],
+)
+def test_a_set_is_a_list_that_says_so(type_: str, is_set: bool) -> None:
+    parsed = parse(type_)
+    assert parsed is not None
+    assert parsed.is_set is is_set
+    assert parsed.is_list is (type_ != "string")
+
+
+def test_a_set_of_objects_is_not_a_type() -> None:
+    assert parse("set[object]") is None
