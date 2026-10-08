@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from a2kay.core.typed_errors import AppError
+from a2kay.wire.models import BodyEdit
 from tests._vault import init_and_build
 
 if TYPE_CHECKING:
@@ -98,3 +99,11 @@ def test_a_refused_delete_says_whether_a_link_is_in_the_body_or_a_field(c: Compo
     assert vias == ["body", "field:evidence"]
     assert "unset" in (err.value.hint or "") and "edits" in (err.value.hint or "")
     assert "referrers" not in err.value.details
+
+
+# r9 — a one-line edit quoting two words is ordinary text, not a double-escaped body.
+def test_a_one_line_edit_with_double_quotes_is_accepted(c: Components) -> None:
+    made = run(c.entity_router.create(type_="capture", title="Note", body="A vendor blog is measured.\nSecond line.\n"))
+    edit = BodyEdit(old_string="A vendor blog is measured.", new_string='A vendor blog is "asserted", never "measured".')
+    run(c.entity_router.update(ref=made.ref, version=made.version, edits=[edit]))
+    assert '"asserted"' in run(c.entity_router.read(ref=made.ref)).body
