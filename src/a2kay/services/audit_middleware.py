@@ -31,7 +31,7 @@ import time
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar, cast
 
-from a2kay.core.call_context import Call, acting_job, current_call, entered, is_read_verb, stamp_trace
+from a2kay.core.call_context import CLI_PRINCIPAL, Call, acting_job, came_through_cli, current_call, entered, is_read_verb, stamp_trace
 from a2kay.services.audit_store import AuditEntry, AuditStore
 from a2kay.transport.server_token import BRIDGE_CLIENT_HEADER, BRIDGE_SESSION_HEADER
 from a2kay.transport.spoke_auth import SPOKE_TOKEN_HEADER
@@ -95,22 +95,22 @@ def resolve_call(leases: LeaseRegistry | None, verb: str | None = None) -> Call:
     ``job:<name>`` when the request carries a live spoke lease or a job runs in process
     (:func:`~a2kay.core.call_context.as_job`), ``ui`` on an MCP session whose
     client is the web UI (``a2kay-ui``), ``mcp:<client name>`` on any other MCP session (the
-    session id kept beside it, so two sessions of one client stay apart), ``cli`` otherwise.
+    session id kept beside it, so two sessions of one client stay apart), ``cli`` through the
+    server's CLI endpoint and otherwise.
     """
     ctx = _session()
+    if came_through_cli():
+        return Call(principal=CLI_PRINCIPAL, verb=verb, session_id=_session_id(ctx))
     if ctx is None:
         job = acting_job()
-        return Call(principal=f"job:{job}" if job is not None else "cli", verb=verb)
+        return Call(principal=f"job:{job}" if job is not None else CLI_PRINCIPAL, verb=verb)
     token = _spoke_token()
     lease = leases.resolve(token) if leases is not None and token else None
     if lease is not None:
         run = lease.claims.get("run_id")
         return Call(principal=lease.subject, verb=verb, job_run=run if isinstance(run, str) else None)
     bridged = _bridge_headers()
-    try:
-        session_id: str | None = bridged.get(BRIDGE_SESSION_HEADER.lower()) or ctx.session_id
-    except Exception:  # noqa: BLE001 — stdio / no-session transports expose no session id
-        session_id = None
+    session_id = bridged.get(BRIDGE_SESSION_HEADER.lower()) or _session_id(ctx)
     try:
         params = ctx.session.client_params
         own = params.clientInfo.name if params is not None and params.clientInfo.name else "unknown"
@@ -119,6 +119,13 @@ def resolve_call(leases: LeaseRegistry | None, verb: str | None = None) -> Call:
     name = bridged.get(BRIDGE_CLIENT_HEADER.lower()) or own
     principal = UI_PRINCIPAL if name == UI_CLIENT_NAME else f"mcp:{name}"
     return Call(principal=principal, verb=verb, session_id=session_id)
+
+
+def _session_id(ctx: Any) -> str | None:
+    try:
+        return ctx.session_id if ctx is not None else None
+    except Exception:  # noqa: BLE001 — stdio / no-session transports expose no session id
+        return None
 
 
 def _result_label(value: Any, raised: BaseException | None) -> str:

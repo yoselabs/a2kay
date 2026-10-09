@@ -140,7 +140,7 @@ class MenuBarApp(rumps.App):
         self._refresh()
 
     def _on_sync(self, _sender: object) -> None:
-        self._daemon.request_sync()
+        self._worker.submit(self._daemon.sync_now)
 
     def _on_toggle_login_item(self, _sender: object) -> None:
         """Install/remove the LaunchAgent so the owner (re)starts at login + on death."""

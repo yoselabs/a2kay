@@ -2,8 +2,8 @@
 
 Per ADR 0006/0012, the graph is *derived*: the vault of `.md` files is the
 source of truth, and ``graph.sqlite`` is a rebuildable index. If the file
-disappears, ``admin.reindex`` recreates it. One connection, WAL mode: another
-process reads the last commit through ``GraphStore.open(path, read_only=True)``.
+disappears, ``admin.reindex`` recreates it. One connection, WAL mode, held by the process
+that owns the vault.
 
 Times are fixed-width ISO text in the file (``sqlite_sidecar.to_text``). Every bound
 parameter goes through :meth:`GraphStore._exec`, which formats a ``datetime``; every time
@@ -481,8 +481,7 @@ class GraphStore:
 
     Use ``GraphStore.open(path)`` to obtain a store; pass ``":memory:"`` in tests. One
     connection, shared by every caller in the owning process (SQLite's serialized mode
-    makes that safe; the write guard keeps writes one at a time). Another process opens
-    the file ``read_only`` and reads the last commit.
+    makes that safe; the write guard keeps writes one at a time).
     """
 
     def __init__(self, conn: sqlite3.Connection) -> None:
@@ -502,18 +501,13 @@ class GraphStore:
         self.path: Path | None = None
 
     @classmethod
-    def open(cls, path: Path | str, *, read_only: bool = False) -> GraphStore:
-        """Open the graph at ``path`` (``":memory:"`` for none).
-
-        ``read_only`` reads another process's graph as last committed: no schema step
-        runs and every write fails (serve-single-owner, a CLI read beside the owner).
-        """
-        conn = connect(path, read_only=read_only)
+    def open(cls, path: Path | str) -> GraphStore:
+        """Open the graph at ``path`` (``":memory:"`` for none)."""
+        conn = connect(path)
         conn.create_function("py_lower", 1, str.lower, deterministic=True)
         store = cls(conn)
         store.path = None if str(path) == ":memory:" else Path(path)
-        if not read_only:
-            store._migrate()
+        store._migrate()
         return store
 
     def close(self) -> None:

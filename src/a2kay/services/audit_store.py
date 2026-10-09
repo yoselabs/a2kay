@@ -11,7 +11,6 @@ binaries are redacted before reaching this layer. Not derived: a lost file is lo
 - **Writes.** One ``write`` + ``flush`` per entry, no ``fsync``. The size is counted in
   process, seeded by one ``stat`` at open.
 - **Reads.** Newest file first; a missing file or a line that does not parse is skipped.
-  A ``read_only`` store (a CLI reader beside the owner) reads and never appends.
 """
 
 from __future__ import annotations
@@ -79,19 +78,17 @@ class AuditEntry(BaseModel):
 class AuditStore:
     """The audit log for one instance. Append-only at the application level."""
 
-    def __init__(self, path: Path, *, read_only: bool = False) -> None:
+    def __init__(self, path: Path) -> None:
         self._path = path
-        self._read_only = read_only
         self._file: BufferedWriter | None = None
         self._size = 0
         self._closed = False
 
     @classmethod
-    def open(cls, path: Path | str, *, read_only: bool = False) -> AuditStore:
-        """The log at ``path``. ``read_only`` (a reader beside the owner) never appends."""
-        store = cls(Path(path), read_only=read_only)
-        if not read_only:
-            _ = store._open_current()
+    def open(cls, path: Path | str) -> AuditStore:
+        """The log at ``path``, opened for appending."""
+        store = cls(Path(path))
+        _ = store._open_current()
         return store
 
     def close(self) -> None:
@@ -118,12 +115,10 @@ class AuditStore:
         return SCHEMA_VERSION
 
     def append(self, entry: AuditEntry) -> None:
-        """Write one line and flush it. Does nothing on a read-only store; refuses once closed."""
+        """Write one line and flush it; refuses once closed."""
         if self._closed:
             msg = f"the audit log {self._path} is closed"
             raise ValueError(msg)
-        if self._read_only:
-            return
         data = entry.line()
         if self._size and self._size + len(data) > ROTATE_BYTES:
             self._rotate()

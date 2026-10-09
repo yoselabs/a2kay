@@ -1,0 +1,149 @@
+"""A CLI verb runs through the server that owns the vault (cli-through-the-server).
+
+The owner here is a real `a2kay serve` process. The CLI finds its endpoint in `cli.url`,
+calls the verb there with the CLI token, and prints what the server returned: reads and
+writes alike, attributed to principal `cli`, committed by the server.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import subprocess
+import sys
+import time
+from typing import TYPE_CHECKING
+
+import pytest
+from fastmcp import Client
+from fastmcp.client.transports import StreamableHttpTransport
+from mcp.types import Implementation
+
+from a2kay.cli import through_server, verbs
+from a2kay.core.layout import VaultLayout
+from a2kay.core.owner_lock import OwnerLock
+from a2kay.serve import build_agent_http_app, build_serve_server
+from a2kay.transport.endpoint import serve_mcp
+from a2kay.transport.server_token import SERVER_TOKEN_HEADER, resolve_server_token
+from tests._helpers import run
+from tests._vault import init_and_build
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from pathlib import Path
+
+pytestmark = pytest.mark.net
+
+
+def _audit(config: Path, verb: str) -> list[dict[str, object]]:
+    log = config / "a2kay" / "default" / "audit.jsonl"
+    rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
+    return [row for row in rows if row["verb"] == verb]
+
+
+@pytest.fixture
+def served(tmp_path: Path) -> Iterator[list[str]]:
+    """A vault holding project "Acme Rollout" (project/7), owned by a running `a2kay serve`;
+    yields the CLI's global flags."""
+    vault, config = tmp_path / "vault", tmp_path / "config"
+    c = init_and_build("default", vault_root=vault, config_root=config)
+    run(c.entity_router.create(type_="project", id_="7", title="Acme Rollout"))
+    c.close()
+    commit = ["-c", "user.name=S", "-c", "user.email=s@example.com", "commit", "-qm", "bootstrap"]
+    for args in (["init", "-q", "-b", "main"], ["add", "-A"], commit):
+        subprocess.run(["git", "-C", str(vault), *args], check=True, capture_output=True)
+    env = {**os.environ, "A2KAY_CONFIG_HOME": str(config), "A2KAY_HISTORY_REMOTE": "off"}
+    server = subprocess.Popen(
+        [sys.executable, "-m", "a2kay", "serve"],
+        cwd=vault,
+        env=env,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )
+    url = VaultLayout.resolve("default", vault, config).cli_url_path
+    try:
+        deadline = time.monotonic() + 60
+        while not url.exists():
+            assert server.poll() is None, "the server exited"
+            assert time.monotonic() < deadline, "the server never opened its CLI endpoint"
+            time.sleep(0.1)
+        yield ["--vault", str(vault), "--config", str(config)]
+    finally:
+        assert server.stdin is not None
+        server.stdin.close()
+        server.wait(timeout=30)
+    assert not url.exists(), "a stopped server leaves no cli.url"
+
+
+def test_a_cli_write_goes_through_the_server(served: list[str], tmp_path: Path) -> None:
+    """serve-single-owner "A CLI write goes through the server"."""
+    assert verbs.main([*served, "entity", "create", "--type", "project", "--id", "8", "--title", "Zephyr Pilot"]) == 0
+    assert any("Zephyr Pilot" in f.read_text(encoding="utf-8") for f in (tmp_path / "vault").rglob("*.md"))
+    log = subprocess.run(["git", "log", "--format=%B"], cwd=tmp_path / "vault", capture_output=True, text=True, check=True).stdout
+    assert "A2kay-Entity: kay://entity/project/8" in log
+    # The first line is the fixture's own create of project/7, made in process.
+    assert [row["principal"] for row in _audit(tmp_path / "config", "entity.create")] == ["cli", "cli"]
+
+
+def test_doctor_and_locate_read_the_graph_while_a_server_runs(served: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    """serve-single-owner "Doctor reads the graph while a server runs"."""
+    verbs.main([*served, "graph", "doctor"])
+    assert json.loads(capsys.readouterr().out)["summary"]
+
+    assert verbs.main([*served, "admin", "locate", "--ref", "project/7"]) == 0
+    assert "Projects/" in capsys.readouterr().out
+
+
+def test_a_read_beside_a_server_leaves_no_line(served: list[str], tmp_path: Path) -> None:
+    """audit-log "A read beside a server leaves no line": one line, by the server, as `cli`."""
+    assert verbs.main([*served, "admin", "locate", "--ref", "project/7"]) == 0
+    assert [row["principal"] for row in _audit(tmp_path / "config", "admin.locate")] == ["cli"]
+
+
+def test_a_failed_verb_exits_as_it_would_run_here(served: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    assert verbs.main([*served, "entity", "read", "--ref", "project/99"]) == 2
+    assert "not_found" in capsys.readouterr().err
+
+
+def test_sync_goes_through_the_server(served: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    assert verbs.main([*served, "admin", "sync"]) == 0
+    assert "state" in json.loads(capsys.readouterr().out)
+
+
+def test_a_cli_newer_than_the_server_refuses(
+    served: list[str], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(through_server, "build_identity", lambda: "0.1.0+999999.gabcdef0")
+    assert verbs.main([*served, "admin", "locate", "--ref", "project/7"]) == 1
+    assert "Restart the a2kay server" in capsys.readouterr().err
+
+
+def test_a_server_that_has_not_opened_its_endpoint_says_retry(tmp_path: Path) -> None:
+    c = init_and_build("default", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    layout = c.layout
+    c.close()
+    lock = OwnerLock.acquire(layout.owner_lock, vault=layout.vault_root)
+    try:
+        with pytest.raises(through_server.ServerStartingError, match="retry"):
+            asyncio.run(through_server.call_server(layout, "admin_locate", {"ref": "project/7"}, wait=0.3))
+    finally:
+        lock.release()
+
+
+def test_an_agent_cannot_claim_the_cli_principal(tmp_path: Path) -> None:
+    """serve-single-owner "An agent cannot claim the CLI principal"."""
+    c = init_and_build("default", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
+    token = resolve_server_token(c.layout)
+    server = build_serve_server(c, transport="http", enable_spoke=False)
+
+    async def scenario() -> None:
+        async with serve_mcp(build_agent_http_app(server, token)) as url:
+            transport = StreamableHttpTransport(url, headers={SERVER_TOKEN_HEADER: token})
+            async with Client(transport, client_info=Implementation(name="a2kay-cli", version="1")) as client:
+                made = await client.call_tool("create", {"type": "project", "id": "9", "title": "Orion"})
+                assert not made.is_error
+
+    asyncio.run(scenario())
+    assert [e.principal for e in c.audit.query(verb="entity.create")] == ["mcp:a2kay-cli"]

@@ -23,7 +23,6 @@ from a2kay.services.history_sync import (
     history_sync_for,
     make_history_sync_service,
     read_status,
-    request_sync,
 )
 from tests._helpers import latest
 from tests._vault import init_and_build
@@ -182,7 +181,7 @@ def test_the_service_pushes_about_30_seconds_after_the_last_commit(tmp_path: Pat
     clock = _Clock()
     engine = _engine(vault, tmp_path, clock)
     committed_at = clock.now
-    service = make_history_sync_service(engine, request_path=tmp_path / "sync-request", tick=0.02, commit_time=lambda: committed_at)
+    service = make_history_sync_service(engine, tick=0.02, commit_time=lambda: committed_at)
     status_file = tmp_path / "history-status.json"
     seen: dict[str, str] = {}
 
@@ -218,36 +217,6 @@ async def _until(done: Callable[[], bool]) -> None:
         if done():
             return
         await asyncio.sleep(0.1)
-
-
-def test_the_service_syncs_when_asked_through_the_request_file(tmp_path: Path) -> None:
-    vault, remote = _setup(tmp_path)
-    other = tmp_path / "other"
-    _git(tmp_path, "clone", "-q", str(remote), str(other))
-    request = tmp_path / "sync-request"
-    status_file = tmp_path / "history-status.json"
-    service = make_history_sync_service(_engine(vault, tmp_path, _Clock()), request_path=request, tick=0.02)
-    seen: dict[str, datetime] = {}
-
-    async def scenario() -> None:
-        task = asyncio.create_task(service(SimpleNamespace(internal_url=None, transport="http")))
-        try:
-            await _until(lambda: read_status(status_file).synced_at is not None)  # the start-up sync
-            _publish(other, "b.md")
-            seen["asked"] = request_sync(request)
-            await _until(lambda: _synced_since(status_file, seen["asked"]))
-        finally:
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
-
-    asyncio.run(scenario())
-
-    assert (vault / "b.md").exists()
-    assert not request.exists()
-    synced = read_status(status_file).synced_at
-    assert synced is not None
-    assert datetime.fromisoformat(synced) >= seen["asked"]
 
 
 def _run_service(service: Any, done: Callable[[], bool], *, settle: float = 0.0) -> None:

@@ -43,11 +43,23 @@ def _token_path(layout: VaultLayout) -> Path:
 def resolve_server_token(layout: VaultLayout) -> str:
     """This instance's agent token — minted once to a 0600 file, then reused.
 
-    Reads the token file when present; otherwise mints a fresh URL-safe secret,
-    writes it 0600 (creating the derived root if needed), and returns it. Stable
-    across server restarts so a static ``.mcp.json`` recipe keeps working.
+    Stable across server restarts so a static ``.mcp.json`` recipe keeps working.
     """
-    path = _token_path(layout)
+    return _resolve_secret(_token_path(layout))
+
+
+def resolve_cli_token(layout: VaultLayout) -> str:
+    """This instance's CLI token, which gates the server's CLI endpoint (cli-through-the-server).
+
+    Separate from the agent token: that one sits in every client's MCP config, and the CLI
+    endpoint carries every operator verb (ontology, constitution, export, trust) at full
+    visibility. Minted and reused like the agent token.
+    """
+    return _resolve_secret(layout.derived_root / "cli.token")
+
+
+def _resolve_secret(path: Path) -> str:
+    """The secret in ``path``; minted to a new 0600 file (and its folder) when there is none."""
     if path.exists():
         existing = path.read_text(encoding="utf-8").strip()
         if existing:
@@ -98,4 +110,4 @@ class ServerTokenMiddleware:
         await send({"type": "http.response.body", "body": body})
 
 
-__all__ = ["SERVER_TOKEN_HEADER", "ServerTokenMiddleware", "resolve_server_token"]
+__all__ = ["SERVER_TOKEN_HEADER", "ServerTokenMiddleware", "resolve_cli_token", "resolve_server_token"]

@@ -298,6 +298,13 @@ waiting, merge the remote branch (a fast-forward, or a merge commit by principal
 what arrived, push. It runs at start, every ~10 minutes, after a rejected push, and on `a2kay sync`
 or the menu bar's "Sync now". Never an agent tool. ADR 0040.
 
+### CLI endpoint
+The running server's **door for the `a2kay` command**: every verb, operator ones included, on a
+loopback port whose URL the server writes to `cli.url`, opened only by the CLI token
+(`cli.token`, not the agent token). While a server owns the vault, `a2kay <router> <verb>` runs the
+verb there instead of opening the vault, so a CLI write needs no restart. Calls through it are by
+principal `cli`. ADR 0044; spec serve-single-owner.
+
 ### conflict lock
 While a merge of the remote **waits on a person**, the knowledge base is locked: every verb refuses
 (reads too — the files hold conflict markers), history commits nothing and nothing is pushed. The

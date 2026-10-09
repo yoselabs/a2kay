@@ -32,7 +32,6 @@ import asyncio
 import json
 import logging
 import threading
-import time
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -209,34 +208,6 @@ class MergeLock:
         files = self.conflicted()
         msg = f"{LOCK_HINT}. Conflicted: {', '.join(files) or 'see `git status` in the vault'}"
         raise VaultLockedError(msg, hint="run `a2kay sync` once the markers are gone", details={"files": list(files)})
-
-
-def request_sync(path: Path) -> datetime:
-    """Ask a running server to sync now (D36). Returns when the request was made."""
-    at = datetime.now(UTC)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_text(path, at.isoformat())
-    return at
-
-
-def take_sync_request(path: Path) -> bool:
-    """True, and the request is consumed, when someone asked for a sync."""
-    try:
-        path.unlink()
-    except FileNotFoundError:
-        return False
-    return True
-
-
-def wait_for_sync(status_path: Path, since: datetime, *, timeout: float = 180.0, poll: float = 0.5) -> HistoryStatus | None:
-    """The first status a sync newer than ``since`` wrote, or None when none came in time."""
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        status = read_status(status_path)
-        if status.synced_at is not None and datetime.fromisoformat(status.synced_at) >= since:
-            return status
-        time.sleep(poll)
-    return None
 
 
 def sync_result(status: HistoryStatus) -> HistorySyncResult:
@@ -594,7 +565,6 @@ def head_commit_time(vault: Path) -> datetime | None:
 def make_history_sync_service(
     sync: HistorySync,
     *,
-    request_path: Path,
     tick: float = 5.0,
     commit_time: Callable[[], datetime | None] | None = None,
 ) -> Callable[[Any], Coroutine[Any, Any, None]]:
@@ -610,10 +580,7 @@ def make_history_sync_service(
         while True:
             try:
                 now = sync.clock()
-                if take_sync_request(request_path):
-                    await sync.sync()
-                    last_sync = now
-                elif sync.needs_sync or now - last_sync >= FETCH_EVERY:
+                if sync.needs_sync or now - last_sync >= FETCH_EVERY:
                     await sync.sync(finish=False)
                     last_sync = now
                 elif await asyncio.to_thread(sync.wants_push):
@@ -648,8 +615,5 @@ __all__ = [
     "pending_paths",
     "read_status",
     "remote_mode",
-    "request_sync",
     "sync_result",
-    "take_sync_request",
-    "wait_for_sync",
 ]

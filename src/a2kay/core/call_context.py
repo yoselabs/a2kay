@@ -86,6 +86,29 @@ def acting_job() -> str | None:
     return _JOB.get()
 
 
+_CLI_ENDPOINT: ContextVar[bool] = ContextVar("a2kay_cli_endpoint", default=False)
+
+
+@contextlib.contextmanager
+def via_cli_endpoint() -> Generator[None]:
+    """Make every verb call started in the block a call by the CLI (``cli``).
+
+    Entered by the server's CLI endpoint around each tool call (cli-through-the-server): the
+    principal follows the endpoint the call came through, which only the CLI token opens,
+    never a client name, which any agent can choose.
+    """
+    token = _CLI_ENDPOINT.set(True)
+    try:
+        yield
+    finally:
+        _CLI_ENDPOINT.reset(token)
+
+
+def came_through_cli() -> bool:
+    """Whether the call in progress arrived through the server's CLI endpoint."""
+    return _CLI_ENDPOINT.get()
+
+
 def is_job(call: Call | None) -> bool:
     """Whether ``call`` was made by a job, which never sees past normal."""
     return call is not None and (call.principal == JOB_PREFIX or call.principal.startswith(f"{JOB_PREFIX}:"))
@@ -142,9 +165,11 @@ __all__ = [
     "acting_job",
     "as_job",
     "base_visibility",
+    "came_through_cli",
     "current_call",
     "entered",
     "is_job",
     "stamp_trace",
     "trace_of",
+    "via_cli_endpoint",
 ]

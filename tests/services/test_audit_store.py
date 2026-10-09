@@ -150,25 +150,13 @@ def test_a_torn_last_line_is_skipped(tmp_path: Path) -> None:
     path = tmp_path / "audit.jsonl"
     good = [_entry(f"v{i}", ts=_DAY + timedelta(minutes=i)).model_dump_json() for i in range(2)]
     path.write_text("\n".join(good) + '\n{"ts": "2026-07-01T00:05:00Z", "verb": "ent', encoding="utf-8")
-    with AuditStore.open(path, read_only=True) as store:
+    with AuditStore.open(path) as store:
         assert [r.verb for r in store.query()] == ["v1", "v0"]
 
 
 def test_no_log_yet_reads_empty(tmp_path: Path) -> None:
-    with AuditStore.open(tmp_path / "audit.jsonl", read_only=True) as store:
+    with AuditStore.open(tmp_path / "audit.jsonl") as store:
         assert store.query() == []
-    assert not (tmp_path / "audit.jsonl").exists()
-
-
-def test_a_read_only_store_appends_nothing(tmp_path: Path) -> None:
-    """audit-log "Only the owner appends to the audit log"."""
-    path = tmp_path / "audit.jsonl"
-    with AuditStore.open(path) as owner:
-        owner.append(_entry("by-owner"))
-        with AuditStore.open(path, read_only=True) as reader:
-            reader.append(_entry("by-reader"))
-            assert [r.verb for r in reader.query()] == ["by-owner"]
-    assert path.read_text(encoding="utf-8").count("\n") == 1
 
 
 def test_application_code_only_appends() -> None:

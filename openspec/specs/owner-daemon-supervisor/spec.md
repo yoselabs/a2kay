@@ -178,7 +178,7 @@ item, enabled while the daemon is `up`, that asks the server to sync at once.
 
 - **GIVEN** a daemon `up`
 - **WHEN** the owner picks "Sync now"
-- **THEN** a sync request is written for the server and the server syncs within seconds
+- **THEN** the menu bar calls the server's `admin sync` through its CLI endpoint and the server syncs at once
 
 #### Scenario: A healthy history adds no line
 

@@ -17,7 +17,7 @@
 ## Decision
 
 1. **A restart ends every MCP session, and that is accepted.** Clients reconnect as the spec asks. a2kay does not hold sessions across a restart and does not hide restarts from HTTP clients.
-2. **Restarts are rare and short.** The server restarts for an upgrade, not for a write: a CLI write goes through the running server (follow-up). A restart stays under about 15 s, inside the client's retry window. A reinstall runs while the server is up (it keeps the code it loaded), and the restart follows it: a reinstall with the server down took 50 s on 2026-10-09, twice the window.
+2. **Restarts are rare and short.** The server restarts for an upgrade, not for a write: a CLI write goes through the running server. A restart stays under about 15 s, inside the client's retry window. A reinstall runs while the server is up (it keeps the code it loaded), and the restart follows it: a reinstall with the server down took 50 s on 2026-10-09, twice the window.
 3. **Claude Code gets the token as a fixed header** (`"headers": {"X-A2kay-Token": "<token>"}`), not `headersHelper`. The token is stable across restarts; a helper is one more program that can fail at the moment a reconnect needs it.
 4. **Claude Code connects over HTTP directly**, not through the bridge. A remote server must work without a2kay installed on the client.
 
@@ -31,4 +31,4 @@
 
 - After an upgrade, a session that was idle through the restart reconnects on its next call. One whose retries ran out shows a2kay as failed and needs `/mcp`.
 - `docs/shared-server.md` keeps recommending the HTTP entry with the token inlined.
-- Follow-up: CLI writes through the running server, so writing never needs a restart.
+- Done 2026-10-09 (a2kay-hm69, cli-through-the-server): with a server running, every CLI verb, writes included, runs on the server's CLI endpoint, so writing never needs a restart.

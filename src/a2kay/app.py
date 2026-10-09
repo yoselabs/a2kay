@@ -54,6 +54,11 @@ if TYPE_CHECKING:
     from a2kay.routers._base import Router
 
 
+#: Every router, in the order the CLI lists them. The CLI builds its commands from these
+#: classes without opening a vault (cli-through-the-server).
+ROUTER_TYPES = (OntologyRouter, EntityRouter, GraphRouter, AdminRouter, MetaRouter, SearchRouter)
+
+
 @dataclass(frozen=True)
 class Components:
     """The wired a2kay service graph for one instance/vault."""
@@ -79,12 +84,12 @@ class Components:
     admin_router: AdminRouter
     meta_router: MetaRouter
     search_router: SearchRouter
-    #: This process's hold on the one-owner lock (serve-single-owner), released by `close`;
-    #: ``None`` for a reader (``build_components(reader=True)``), which owns nothing.
-    owner: OwnerLock | None
+    #: This process's hold on the one-owner lock (serve-single-owner), released by `close`.
+    owner: OwnerLock
 
     @property
     def routers(self) -> list[Router]:
+        """The routers, in :data:`ROUTER_TYPES` order."""
         return [
             self.ontology_router,
             self.entity_router,
@@ -105,8 +110,7 @@ class Components:
         for store in (self.search, self.audit, self.graph):
             with contextlib.suppress(Exception):
                 store.close()
-        if self.owner is not None:
-            self.owner.release()
+        self.owner.release()
 
 
 def init_vault(
@@ -150,20 +154,6 @@ def _open_owned_stores(layout: VaultLayout, stores: contextlib.ExitStack) -> tup
             set_aside(derived)
     graph = stores.enter_context(contextlib.closing(GraphStore.open(layout.graph_db)))
     audit = stores.enter_context(contextlib.closing(AuditStore.open(layout.audit_log)))
-    search = stores.enter_context(contextlib.closing(SearchStore.open(layout.search_db, cache=layout.embed_cache)))
-    return graph, audit, search
-
-
-def _open_reader_stores(layout: VaultLayout, stores: contextlib.ExitStack) -> tuple[GraphStore, AuditStore, SearchStore]:
-    """Open the stores beside another process that owns them (serve-single-owner).
-
-    The graph read-only, as the owner last committed it. Nothing the owner manages is
-    touched: no set-aside, no old-file removal. The search file opens normally (SQLite
-    serializes its writers). The audit log opens read-only: only the owner appends, so a
-    read verb run here leaves no audit line (lean-logs D4).
-    """
-    graph = stores.enter_context(contextlib.closing(GraphStore.open(layout.graph_db, read_only=True)))
-    audit = stores.enter_context(contextlib.closing(AuditStore.open(layout.audit_log, read_only=True)))
     search = stores.enter_context(contextlib.closing(SearchStore.open(layout.search_db, cache=layout.embed_cache)))
     return graph, audit, search
 
@@ -215,8 +205,6 @@ def build_components(
     instance: str = "default",
     vault_root: Path | None = None,
     config_root: Path | None = None,
-    *,
-    reader: bool = False,
 ) -> Components:
     """Open an existing vault: the stores, and the routers wired over them (no App).
 
@@ -226,9 +214,8 @@ def build_components(
     owner lock, cache, tokens) lives outside the vault under
     ``$A2KAY_CONFIG_HOME/a2kay/<instance>/``.
 
-    By default this process becomes the vault's owner, or :class:`OwnerConflictError` says
-    another process is. ``reader=True`` takes no lock and runs beside an owner: the graph
-    read-only, no index pass (``cli.verbs`` uses it for a read verb while a server runs).
+    This process becomes the vault's owner, or :class:`OwnerConflictError` says another
+    process is (the CLI then calls that server instead: cli-through-the-server).
     """
     layout = VaultLayout.resolve(instance, vault_root or Path.cwd(), config_root)
     if not layout.is_vault():
@@ -252,14 +239,10 @@ def build_components(
         # entrypoint's clean "one session at a time" message, never an opaque -32000.
         # Clients normally never reach this: the local-owner bridge (a2kay.owner)
         # connects them to the running serve.
-        owner: OwnerLock | None = None
-        if reader:
-            graph, audit, search = _open_reader_stores(layout, stores)
-        else:
-            owner = OwnerLock.acquire(layout.owner_lock, vault=layout.vault_root)
-            stores.callback(owner.release)
-            graph, audit, search = _open_owned_stores(layout, stores)
-            graph = _first_light(layout, ontology_store, graph, search, stores)
+        owner = OwnerLock.acquire(layout.owner_lock, vault=layout.vault_root)
+        stores.callback(owner.release)
+        graph, audit, search = _open_owned_stores(layout, stores)
+        graph = _first_light(layout, ontology_store, graph, search, stores)
         # A chunk's sensitivity is its entity's effective level, which the graph derives
         # (entity-sensitivity D4).
         search.levels = graph.levels
