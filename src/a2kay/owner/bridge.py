@@ -30,6 +30,9 @@ if TYPE_CHECKING:
 
 # A cold start re-indexes the vault: about 100 s on the owner's 6k-entity vault.
 DEFAULT_WAIT = 180.0
+#: How long one forwarded call waits for a server that refuses connections: a warm restart
+#: answers in about 5 s, and a call that fails costs the agent its turn (a2kay-p0h0.5).
+CALL_WAIT = 60.0
 _POLL = 2.0
 _PROBE_TIMEOUT = 10.0
 
@@ -117,39 +120,29 @@ def run(*, url: str, token: str, instance: str, wait: float = DEFAULT_WAIT) -> N
     build_proxy(url, token).run(transport="stdio", show_banner=False)
 
 
-def build_proxy(url: str, token: str, *, session: str | None = None) -> FastMCPProxy:
-    """The stdio-facing proxy: every request goes to ``url`` as one session of one client.
+def build_proxy(url: str, token: str, *, session: str | None = None, wait: float = CALL_WAIT) -> FastMCPProxy:
+    """The stdio-facing proxy (shelf ``mcp-bridge``): every request goes to ``url`` as one
+    session of one client.
 
     The proxy opens a fresh server session per request, so the server's session id changes
     on every call. One bridge serves one client, so the bridge names a session of its own
     (``session``, else a new one per process) and the client behind it, by headers the server
-    reads as the call's session and client name.
+    reads as the call's session and client name. A call made while the server restarts waits
+    up to ``wait`` seconds for it (a2kay-p0h0.5).
     """
     import uuid  # noqa: PLC0415
 
-    from fastmcp.client.transports import StreamableHttpTransport  # noqa: PLC0415 — only a running bridge pays for it
-    from fastmcp.server.providers.proxy import FastMCPProxy, ProxyClient  # noqa: PLC0415
+    from mcp_bridge import build_bridge, downstream_client_name  # noqa: PLC0415 — only a running bridge pays for it
 
     session = session or uuid.uuid4().hex[:12]
 
-    def client() -> ProxyClient[StreamableHttpTransport]:
-        headers = {SERVER_TOKEN_HEADER: token, BRIDGE_SESSION_HEADER: session}
-        if (name := _downstream_name()) is not None:
-            headers[BRIDGE_CLIENT_HEADER] = name
-        return ProxyClient(StreamableHttpTransport(url, headers=headers))
+    def headers() -> dict[str, str]:
+        sent = {SERVER_TOKEN_HEADER: token, BRIDGE_SESSION_HEADER: session}
+        if (name := downstream_client_name()) is not None:
+            sent[BRIDGE_CLIENT_HEADER] = name
+        return sent
 
-    return FastMCPProxy(client_factory=client, name="a2kay")
-
-
-def _downstream_name() -> str | None:
-    """The name the stdio client gave in its ``initialize``, when a request carries one."""
-    from fastmcp.server.dependencies import get_context  # noqa: PLC0415
-
-    try:
-        params = get_context().session.client_params
-    except (RuntimeError, AttributeError):
-        return None
-    return params.clientInfo.name if params is not None and params.clientInfo.name else None
+    return build_bridge(url, headers=headers, wait=wait, name="a2kay")
 
 
 __all__ = ["DEFAULT_WAIT", "ServerUnreachableError", "answers", "build_proxy", "ensure_up", "login_item_loaded", "run", "start_login_item"]

@@ -27,7 +27,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal
 
 from a2kay.services.search import embed
-from a2kay.services.search.fuzzy import RRF_K, rrf
+from a2kay.services.search.fuzzy import rrf, rrf_score
 from a2kay.services.search.match import boundary_pattern, parse, word_start
 
 if TYPE_CHECKING:
@@ -244,10 +244,7 @@ def _fuse_text(store: SearchStore, text: list[GroupMatch], qemb: list[float], vi
     """The text tier, reordered by RRF of its BM25 rank and its cosine rank."""
     cos = store.cosine_by_key(qemb, [m.key for m in text], visibility=visibility)
     by_cos = sorted(text, key=lambda m: (-cos.get(m.key, 0.0), m.key))
-    fused: dict[str, float] = {}
-    for ranking in (text, by_cos):
-        for rank, m in enumerate(ranking):
-            fused[m.key] = fused.get(m.key, 0.0) + 1.0 / (RRF_K + rank + 1)
+    fused = dict(rrf([([m.key for m in ranking], 1.0) for ranking in (text, by_cos)]))
     return [replace(m, score=fused[m.key]) for m in sorted(text, key=lambda m: (-fused[m.key], m.key))]
 
 
@@ -284,7 +281,7 @@ def _similar(store: SearchStore, query: str, n: int, *, kinds: Collection[str] |
     """Any-word BM25, one hit per entity; ``score`` is ``1/(61+rank)``, the single-leg RRF it always was."""
     out: list[Hit] = []
     for rank, m in enumerate(store.lex_groups(query, n, kinds=kinds, visibility=visibility)):
-        hit = _hit(store, m.best_cid, 1.0 / (RRF_K + rank + 1), None, None, ())
+        hit = _hit(store, m.best_cid, rrf_score(rank), None, None, ())
         if hit is not None:
             out.append(hit)
     return out

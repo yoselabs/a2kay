@@ -11,10 +11,12 @@ would only take after dropping and rebuilding the table's indexes.
 
 from __future__ import annotations
 
-import sqlite3
-from typing import cast
+from typing import TYPE_CHECKING
 
-from sqlite_sidecar import transaction
+from sqlite_sidecar import ensure_schema
+
+if TYPE_CHECKING:
+    import sqlite3
 
 #: Bump on any change to the tables below: an open at another version empties the file.
 #: 20 is the first SQLite schema (19 was DuckDB's last); 21 adds the sensitivity levels.
@@ -170,42 +172,15 @@ _FILE_STAMP_DDL = """CREATE TABLE IF NOT EXISTS file_stamp (
 )"""
 
 
-def _statements(script: str) -> list[str]:
-    """``script`` cut into whole statements (``executescript`` would COMMIT first)."""
-    out: list[str] = []
-    pending = ""
-    for line in script.splitlines(keepends=True):
-        pending += line
-        if sqlite3.complete_statement(pending):
-            out.append(pending.strip())
-            pending = ""
-    return out
-
-
 def migrate(conn: sqlite3.Connection) -> None:
     """Create the schema on an empty file; empty a file written under another version.
 
-    Called once per :meth:`GraphStore.open`, as one transaction. Emptying is safe because
-    nothing in the graph is canonical: the next ``changed_only`` index pass finds no node
-    and derives them all.
+    Called once per :meth:`GraphStore.open` (``sqlite_sidecar.ensure_schema``, one
+    transaction). Emptying is safe because nothing in the graph is canonical: the next
+    ``changed_only`` index pass finds no node and derives them all.
     """
-    names = cast(
-        "list[tuple[str]]", conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").fetchall()
-    )
-    tables = sorted(name for (name,) in names)
-    row = None
-    if "schema_meta" in tables:
-        row = cast("tuple[int] | None", conn.execute("SELECT schema_version FROM schema_meta").fetchone())
-    if row is not None and row[0] == SCHEMA_VERSION:
-        conn.execute(_FILE_STAMP_DDL)
-        return
-    with transaction(conn):
-        for table in tables:
-            conn.execute(f'DROP TABLE "{table}"')
-        for statement in _statements(_SCHEMA_SQL):
-            conn.execute(statement)
-        conn.execute(_FILE_STAMP_DDL)
-        conn.execute("INSERT INTO schema_meta (schema_version) VALUES (?)", [SCHEMA_VERSION])
+    ensure_schema(conn, version=SCHEMA_VERSION, script=_SCHEMA_SQL)
+    conn.execute(_FILE_STAMP_DDL)
 
 
 __all__ = ["NODE_FIELD_COLUMNS", "SCHEMA_VERSION", "migrate"]

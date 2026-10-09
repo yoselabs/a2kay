@@ -18,15 +18,12 @@ dependencies = [
     "pydantic>=2,<3",
     "ruamel.yaml>=0.18,<1",
     "rapidfuzz>=3.10,<4",
-    # Transliteration for `core/slug`: without it a non-Latin title collapses to
-    # nothing and every such note collides on the fallback slug. ISC-licensed and
-    # dependency-free — `python-slugify`'s transliterator is Artistic/GPL-dual,
-    # which is the wrong fit under Apache-2.0.
-    "anyascii>=0.3.2,<1",
     "a2effect",
     # A tool call whose arguments do not fit the schema; an argument the tool lacks says
     # the client's tool list is stale (mcp-surface).
     "mcp-arg-errors",
+    # `a2kay bridge`: a stdio client reaches the server and outlives its restarts.
+    "mcp-bridge",
     "page-tsv",
     # `[documents]`, not bare: convert-md v0.3.0 moved every document engine
     # (mammoth/markitdown/python-pptx/openpyxl/pymupdf4llm) behind this extra and kept
@@ -100,6 +97,14 @@ dependencies = [
     "asgi-token-gate",
     # A verb's signature as CLI flags.
     "verb-cli",
+    # Job trust: a hash over a vault's job files and the machine-local grant store.
+    "dir-trust",
+    # Which MCP clients are installed and name the a2kay server (the menu bar's lines).
+    "mcp-clients",
+    # Frontmatter read/write keeping comments, content-hash versions, the checked write.
+    "any-frontmatter",
+    # The post-commit change seam: in-process publish/subscribe, subscribers held strongly.
+    "event-bus",
     "sqlite-vec==0.1.9",
 ]
 
@@ -165,6 +170,7 @@ override-dependencies = ["typer>=0.25,<1"]
 # source in an uncommitted uv.toml — never commit the path form.
 a2effect = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/a2effect", tag = "a2effect-v0.2.0" }
 mcp-arg-errors = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-arg-errors", tag = "mcp-arg-errors-v0.1.0" }
+mcp-bridge = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-bridge", tag = "mcp-bridge-v0.1.0" }
 # page-tsv and lean-wire must name the SAME tag. The shelf's tags are namespaced
 # (`<package>-vX.Y.Z`) but repo-wide: each is a snapshot of every package. page-tsv
 # depends on lean-wire, and uv resolves that transitive dependency out of page-tsv's
@@ -179,22 +185,26 @@ anyembed = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages
 git-porcelain = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/git-porcelain", tag = "git-porcelain-v0.4.0" }
 atomic-io = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/atomic-io", tag = "atomic-io-v0.1.0" }
 managed-region = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/managed-region", tag = "managed-region-v0.1.0" }
-sqlite-sidecar = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/sqlite-sidecar", tag = "sqlite-sidecar-v0.1.0" }
+sqlite-sidecar = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/sqlite-sidecar", tag = "sqlite-sidecar-v0.2.0" }
 llm-wobble = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/llm-wobble", tag = "llm-wobble-v0.5.1" }
 yaml-merge = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/yaml-merge", tag = "yaml-merge-v0.1.0" }
-any-markdown = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-markdown", tag = "any-markdown-v0.2.0" }
+any-markdown = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-markdown", tag = "any-markdown-v0.3.0" }
 plugin-surface = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/plugin-surface", tag = "plugin-surface-v0.2.0" }
-async-scope = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/async-scope", tag = "async-scope-v0.2.0" }
+async-scope = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/async-scope", tag = "async-scope-v0.3.0" }
 fts-query = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/fts-query", tag = "fts-query-v0.1.0" }
 launchd-agent = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/launchd-agent", tag = "launchd-agent-v0.1.0" }
 path-pattern = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/path-pattern", tag = "path-pattern-v0.1.0" }
 due-schedule = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/due-schedule", tag = "due-schedule-v0.1.0" }
-any-file = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-file", tag = "any-file-v0.1.0" }
+any-file = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-file", tag = "any-file-v0.2.0" }
 jsonl-log = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/jsonl-log", tag = "jsonl-log-v0.1.0" }
 process-lock = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/process-lock", tag = "process-lock-v0.1.0" }
 partial-time = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/partial-time", tag = "partial-time-v0.1.0" }
 asgi-token-gate = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/asgi-token-gate", tag = "asgi-token-gate-v0.1.0" }
 verb-cli = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/verb-cli", tag = "verb-cli-v0.1.0" }
+dir-trust = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/dir-trust", tag = "dir-trust-v0.1.0" }
+mcp-clients = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-clients", tag = "mcp-clients-v0.1.0" }
+any-frontmatter = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-frontmatter", tag = "any-frontmatter-v0.1.0" }
+event-bus = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/event-bus", tag = "event-bus-v0.1.0" }
 
 # ── shelf preset — declared differences from the shared reference ─────────────
 # The shelf's `pyproject.toml` IS the linter preset (resolution 0004). `make lint`
@@ -607,7 +617,6 @@ source_modules = [
     "a2kay.core.coerce",
     "a2kay.core.typed_errors",
     "a2kay.core.cursor",
-    "a2kay.core.json_util",
 ]
 forbidden_modules = [
     "a2kay.core.frontmatter_io",

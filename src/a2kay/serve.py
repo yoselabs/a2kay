@@ -29,6 +29,8 @@ import os
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, override
 
+from async_scope import ResourceScope
+
 from a2kay.app import build_components
 from a2kay.core.sensitivity import NORMAL
 from a2kay.mcp.resources import register_entity_resources
@@ -180,10 +182,9 @@ def build_serve_server(
 
     @contextlib.asynccontextmanager
     async def _lifespan(_server: FastMCP) -> AsyncGenerator[None]:
-        async with contextlib.AsyncExitStack() as stack:
-            internal_url = None
-            if enable_spoke:
-                internal_url = await stack.enter_async_context(_serve_internal_spoke(c))
+        # LIFO: the services are stopped, and waited for, before the spoke they call.
+        async with ResourceScope() as scope:
+            internal_url = await scope.enter(_serve_internal_spoke(c)) if enable_spoke else None
             # History first (server-owned-history D8): whatever a crash or a stopped server
             # left dirty is committed before any service or verb writes again.
             # LFS is configured in the vault's repository before anything commits, so no
@@ -194,14 +195,9 @@ def build_serve_server(
             # Each service factory returns ``async def service(ctx)``, and now says so:
             # the scheduler's factory used to be annotated ``-> object``, which this cast
             # existed to undo (a2kay-98d).
-            tasks = [asyncio.create_task(svc(ctx)) for svc in services]
-            try:
-                yield
-            finally:
-                for task in tasks:
-                    task.cancel()
-                await asyncio.gather(*tasks, return_exceptions=True)
-                # Leaving the stack stops the spoke server next (before stores close).
+            for svc in services:
+                scope.spawn(svc(ctx))
+            yield
         # Invariant D: services + spoke are down; only now release the store handles.
         c.graph.close()
         c.audit.close()

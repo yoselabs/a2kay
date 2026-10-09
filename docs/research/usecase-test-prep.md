@@ -447,3 +447,33 @@ at the seam.
   6. The full matrix on git runs nightly.
 - **"No architecture fixes an absent example":** `oub` escaped because no scenario named a note
   `token`.
+
+## 12b. Shelf extraction, next wave (scan 2026-10-09, after batches 1–4)
+
+One read-only pass, not cross-checked. Paths under `src/a2kay/`. Tests counted as `def test_` that
+move.
+
+| # | a2kay code | shelf home | what it does | LOC out | tests out | effort | verdict |
+|---|---|---|---|---|---|---|---|
+| 1 | `core/sections.py:58-355` | evolve `any-markdown` | fits a body into a byte budget: whole, lead plus outline, or line parts | ~290 | 26 | M | ✅ left behind by the sections move |
+| 2 | `core/frontmatter_io.py`, `core/document.py`, `core/version.py:39-78,114-206`, `core/coerce.py:36-60` | new `any-frontmatter` | comment-keeping frontmatter read/write, atomic save, content-hash versions, checked write | ~360 | 29 | S–M | ✅ ledger `frontmatter-coerce` is past its promote count |
+| 3 | `owner/daemon.py:34-83,148-325` | new `proc-supervisor` | keeps one child alive: probe, start timeout, restart budget, backoff, log rotation | ~280 | ~12 | M | ✅ |
+| 4 | `mcp/server.py:61-155` | evolve `mcp-arg-errors` or new `mcp-error-wire` | any tool exception → `is_error` result with the error envelope | ~95 | 2 | S–M | ✅ a2web has a copy (`error_wire.py`) |
+| 5 | `core/events.py:52-104` | new `event-bus` | in-process publish/subscribe with scoped subscribe | ~50 | 6 | S | ✅ |
+| 6 | `core/slug.py`, `core/secret_names.py:19-45` | evolve `any-file` | transliterated slug; secret-file name patterns | ~85 | 6 | S | ✅ |
+| 7 | `services/derived_store.py`, `services/indexes.py:47-67`, `services/graph_store_schema.py:173-208` | evolve `sqlite-sidecar` | damaged sidecar set aside and rebuilt; rebuild on schema change | ~100 | ~2 | S | ✅ |
+| 8 | `services/jobs/runner.py:36-201`, `jobsdk/main.py:39-66` | new `proc-run` | subprocess under rlimits, timeout, JSON in, one marked JSON result out | ~180 | ~5 | M | ✅ |
+| 9 | `core/cursor.py` | evolve `page-tsv` | opaque keyset cursors bound to a query fingerprint | ~119 | 3 | S | later: next page-tsv change |
+| 10 | `owner/bridge.py:120-152` | adopt `mcp-bridge` | copy of `build_bridge` | ~33 | 0 | S | ✅ missed adoption |
+| 11 | `serve.py:181-208` | adopt `async-scope` | hand-written exit stack and task cancel | ~25 | 0 | S | ✅ missed adoption |
+| 12 | `core/json_util.py` | delete, use pydantic `to_jsonable_python` | evicted by the ledger, 6 references left | 23 | 0 | S | ✅ |
+| 13 | `services/search/rerank.py:65-176` | evolve `anyembed` | lazy offline cross-encoder | ~110 | 0 | S–M | later: torch, one consumer |
+| 14 | rank fusion in `search/fuzzy.py`, `search/query.py` | evolve `fts-query` | RRF k=60, written 3 times | ~15 | 1 | S | later: dedupe in a2kay now |
+| 15 | retry loops in `history.py`, `history_sync.py`, `owner/daemon.py` | with row 3, or `tenacity` | three backoff loops | ~30 | 0 | S | later |
+| 16 | `services/search/index.py` | new `hybrid-index` | FTS5 + sqlite-vec chunk store, embedding cache | ~600 | ~60 | L | later: `Visibility` and kinds run through every query |
+| 17 | `services/history_sync.py` | evolve `git-porcelain` | fetch/merge/push state machine | ~400 | ~10 | L | later; `history._merging` repeats `git_porcelain.merge_in_progress` now |
+| 18 | `core/own_writes.py`, `services/watcher.py:143-172` | new `fs-watch` | debounced watch dropping the program's own writes | ~85 | 0 | S–M | later: no tests leave |
+| 19 | `core/body_edits.py` | — | exact-text edits | 40 | 3 | — | ❌ refusal texts are wire contract |
+| 20 | `menubar/state_view`, `bibliography`, `fingerprint`, `suggest`, `jobs/triggers` | — | product logic or one-liners | — | — | — | ❌ |
+
+`owner/attach_recipe.py` (79 LOC, 4 tests) goes with `mcp-clients`.

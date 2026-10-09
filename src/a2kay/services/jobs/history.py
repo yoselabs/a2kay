@@ -26,9 +26,11 @@ import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Self, cast
 
+from pydantic import TypeAdapter
 from sqlite_sidecar import connect, from_text, to_text
 
-from a2kay.core.json_util import json_fallback
+#: A job's free-form result as JSON: pydantic's codec, ``str`` for what it cannot encode.
+_ANY: TypeAdapter[Any] = TypeAdapter(Any)
 
 if TYPE_CHECKING:
     import sqlite3
@@ -110,7 +112,7 @@ class RunHistoryStore:
                 result.name,
                 result.status,
                 result.duration_ms,
-                None if result.result is None else json.dumps(result.result, default=json_fallback),
+                None if result.result is None else _ANY.dump_json(result.result, fallback=str).decode(),
                 result.error,
                 to_text(started_at),
                 to_text(finished_at),

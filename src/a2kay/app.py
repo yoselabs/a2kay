@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from sqlite_sidecar import is_corruption, unreadable
+from sqlite_sidecar import is_corruption, prepare
 
 from a2kay.bootstrap.install import DEFAULT_PACK, install_bootstrap
 from a2kay.core.events import ChangeEventBus
@@ -36,7 +36,7 @@ from a2kay.routers.ontology import OntologyRouter
 from a2kay.routers.search import SearchRouter
 from a2kay.services.audit_middleware import AuditEmitter
 from a2kay.services.audit_store import AuditStore
-from a2kay.services.derived_store import needs_rebuild, set_aside
+from a2kay.services.derived_store import set_aside
 from a2kay.services.feedback_store import FeedbackStore
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.graph_indexer import index_vault
@@ -146,8 +146,7 @@ def _open_owned_stores(layout: VaultLayout, stores: contextlib.ExitStack) -> tup
     # database, a corrupt header) would fail the open below; it is derived, so it is set
     # aside too and rebuilt (sqlite-search D7, sqlite-graph-and-logs D5).
     for derived in (layout.graph_db, layout.search_db, layout.embed_cache):
-        if needs_rebuild(derived) or unreadable(derived):
-            set_aside(derived)
+        prepare(derived)
     graph = stores.enter_context(contextlib.closing(GraphStore.open(layout.graph_db)))
     audit = stores.enter_context(contextlib.closing(AuditStore.open(layout.audit_log)))
     search = stores.enter_context(contextlib.closing(SearchStore.open(layout.search_db, cache=layout.embed_cache)))

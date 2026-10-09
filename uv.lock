@@ -44,15 +44,17 @@ source = { editable = "." }
 dependencies = [
     { name = "a2effect" },
     { name = "any-file" },
+    { name = "any-frontmatter" },
     { name = "any-markdown" },
-    { name = "anyascii" },
     { name = "anyembed", extra = ["llamacpp"] },
     { name = "anyllm" },
     { name = "asgi-token-gate" },
     { name = "async-scope", extra = ["asgi"] },
     { name = "atomic-io" },
     { name = "convert-md", extra = ["documents"] },
+    { name = "dir-trust" },
     { name = "due-schedule" },
+    { name = "event-bus" },
     { name = "fastmcp" },
     { name = "fts-query" },
     { name = "git-porcelain" },
@@ -64,6 +66,8 @@ dependencies = [
     { name = "managed-region" },
     { name = "mcp" },
     { name = "mcp-arg-errors" },
+    { name = "mcp-bridge" },
+    { name = "mcp-clients" },
     { name = "page-tsv" },
     { name = "partial-time" },
     { name = "path-pattern" },
@@ -106,16 +110,18 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "a2effect", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fa2effect&tag=a2effect-v0.2.0" },
-    { name = "any-file", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-file&tag=any-file-v0.1.0" },
-    { name = "any-markdown", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-markdown&tag=any-markdown-v0.2.0" },
-    { name = "anyascii", specifier = ">=0.3.2,<1" },
+    { name = "any-file", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-file&tag=any-file-v0.2.0" },
+    { name = "any-frontmatter", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-frontmatter&tag=any-frontmatter-v0.1.0" },
+    { name = "any-markdown", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-markdown&tag=any-markdown-v0.3.0" },
     { name = "anyembed", extras = ["llamacpp"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyembed&tag=anyembed-v0.3.1" },
     { name = "anyllm", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyllm&tag=anyllm-v0.6.0" },
     { name = "asgi-token-gate", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasgi-token-gate&tag=asgi-token-gate-v0.1.0" },
-    { name = "async-scope", extras = ["asgi"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasync-scope&tag=async-scope-v0.2.0" },
+    { name = "async-scope", extras = ["asgi"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasync-scope&tag=async-scope-v0.3.0" },
     { name = "atomic-io", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fatomic-io&tag=atomic-io-v0.1.0" },
     { name = "convert-md", extras = ["documents"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fconvert-md&tag=convert-md-v0.10.0" },
+    { name = "dir-trust", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fdir-trust&tag=dir-trust-v0.1.0" },
     { name = "due-schedule", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fdue-schedule&tag=due-schedule-v0.1.0" },
+    { name = "event-bus", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fevent-bus&tag=event-bus-v0.1.0" },
     { name = "fastmcp", specifier = ">=3.4,<4" },
     { name = "fts-query", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Ffts-query&tag=fts-query-v0.1.0" },
     { name = "git-porcelain", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.4.0" },
@@ -127,6 +133,8 @@ requires-dist = [
     { name = "managed-region", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmanaged-region&tag=managed-region-v0.1.0" },
     { name = "mcp", specifier = ">=1.20,<2" },
     { name = "mcp-arg-errors", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-arg-errors&tag=mcp-arg-errors-v0.1.0" },
+    { name = "mcp-bridge", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-bridge&tag=mcp-bridge-v0.1.0" },
+    { name = "mcp-clients", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-clients&tag=mcp-clients-v0.1.0" },
     { name = "page-tsv", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpage-tsv&tag=lean-wire-v0.3.0" },
     { name = "partial-time", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpartial-time&tag=partial-time-v0.1.0" },
     { name = "path-pattern", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpath-pattern&tag=path-pattern-v0.1.0" },
@@ -136,7 +144,7 @@ requires-dist = [
     { name = "rapidfuzz", specifier = ">=3.10,<4" },
     { name = "ruamel-yaml", specifier = ">=0.18,<1" },
     { name = "rumps", marker = "extra == 'desktop'", specifier = ">=0.4,<1" },
-    { name = "sqlite-sidecar", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fsqlite-sidecar&tag=sqlite-sidecar-v0.1.0" },
+    { name = "sqlite-sidecar", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fsqlite-sidecar&tag=sqlite-sidecar-v0.2.0" },
     { name = "sqlite-vec", specifier = "==0.1.9" },
     { name = "torch", specifier = ">=2.12,<3" },
     { name = "transformers", specifier = ">=5.9,<6" },
@@ -195,13 +203,24 @@ wheels = [
 
 [[package]]
 name = "any-file"
+version = "0.2.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-file&tag=any-file-v0.2.0#9306b222c9c66af1670a3e4d0cddffd498643646" }
+dependencies = [
+    { name = "anyascii" },
+]
+
+[[package]]
+name = "any-frontmatter"
 version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-file&tag=any-file-v0.1.0#f8c91a14360abc3f6065b8a6f1643e8e09c95976" }
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-frontmatter&tag=any-frontmatter-v0.1.0#9306b222c9c66af1670a3e4d0cddffd498643646" }
+dependencies = [
+    { name = "ruamel-yaml" },
+]
 
 [[package]]
 name = "any-markdown"
-version = "0.2.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-markdown&tag=any-markdown-v0.2.0#a9faf1e2c98297f046f2b08638e202dd47011a49" }
+version = "0.3.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-markdown&tag=any-markdown-v0.3.0#9306b222c9c66af1670a3e4d0cddffd498643646" }
 dependencies = [
     { name = "markdown-it-py" },
 ]
@@ -256,8 +275,8 @@ source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasgi
 
 [[package]]
 name = "async-scope"
-version = "0.2.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasync-scope&tag=async-scope-v0.2.0#afc392fd244a7758b1130cf4303611c7fa1d3f30" }
+version = "0.3.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasync-scope&tag=async-scope-v0.3.0#9306b222c9c66af1670a3e4d0cddffd498643646" }
 
 [package.optional-dependencies]
 asgi = [
@@ -1016,6 +1035,14 @@ wheels = [
 ]
 
 [[package]]
+name = "dir-trust"
+version = "0.1.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fdir-trust&tag=dir-trust-v0.1.0#9306b222c9c66af1670a3e4d0cddffd498643646" }
+dependencies = [
+    { name = "ruamel-yaml" },
+]
+
+[[package]]
 name = "diskcache"
 version = "5.6.3"
 source = { registry = "https://pypi.org/simple" }
@@ -1080,6 +1107,11 @@ sdist = { url = "https://files.pythonhosted.org/packages/d3/38/af70d7ab1ae9d4da4
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl", hash = "sha256:7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa", size = 18059, upload-time = "2024-10-25T17:25:39.051Z" },
 ]
+
+[[package]]
+name = "event-bus"
+version = "0.1.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fevent-bus&tag=event-bus-v0.1.0#9306b222c9c66af1670a3e4d0cddffd498643646" }
 
 [[package]]
 name = "exceptiongroup"
@@ -1970,6 +2002,20 @@ dependencies = [
     { name = "fastmcp" },
     { name = "pydantic" },
 ]
+
+[[package]]
+name = "mcp-bridge"
+version = "0.1.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-bridge&tag=mcp-bridge-v0.1.0#ceea71387a91fcb477befc9c9309a00d8172a25c" }
+dependencies = [
+    { name = "fastmcp" },
+    { name = "httpx" },
+]
+
+[[package]]
+name = "mcp-clients"
+version = "0.1.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-clients&tag=mcp-clients-v0.1.0#9306b222c9c66af1670a3e4d0cddffd498643646" }
 
 [[package]]
 name = "mdurl"
@@ -3511,8 +3557,8 @@ wheels = [
 
 [[package]]
 name = "sqlite-sidecar"
-version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fsqlite-sidecar&tag=sqlite-sidecar-v0.1.0#fddcc48fd92f004e780852f9254c2c1932d5743a" }
+version = "0.2.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fsqlite-sidecar&tag=sqlite-sidecar-v0.2.0#9306b222c9c66af1670a3e4d0cddffd498643646" }
 
 [[package]]
 name = "sqlite-vec"

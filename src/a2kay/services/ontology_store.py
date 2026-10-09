@@ -22,9 +22,9 @@ from importlib.resources import files
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+from any_frontmatter import round_trip_yaml
 from atomic_io import atomic_write_text
 from pydantic import ValidationError
-from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 from yaml_merge import merge_into
 
@@ -36,9 +36,8 @@ from a2kay.core.write_scope import WriteScope
 if TYPE_CHECKING:
     from a2kay.core.layout import VaultLayout
 
-_YAML = YAML(typ="rt")
-_YAML.preserve_quotes = True
-_YAML.indent(mapping=2, sequence=4, offset=2)
+# Written like frontmatter: comments kept, the same indent, a double-spaced string quoted.
+_YAML = round_trip_yaml()
 
 
 def require_type(schemas: dict[str, EntityType], type_: str) -> EntityType:

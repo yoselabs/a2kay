@@ -14,8 +14,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from async_scope import to_thread_joined
+
 from a2kay.core.call_context import base_visibility, current_call
-from a2kay.core.off_loop import to_thread_joined
 from a2kay.core.write_guard import WriteGuard
 from a2kay.routers import _base as verb
 from a2kay.services.audit_middleware import audited

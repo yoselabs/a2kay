@@ -13,13 +13,13 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Annotated, Any
 
+from async_scope import to_thread_joined
 from page_tsv import Page
 from pydantic import Field
 
 from a2kay.core import uri as kay_uri
 from a2kay.core.call_context import base_visibility, current_call
 from a2kay.core.entity import Entity
-from a2kay.core.off_loop import to_thread_joined
 from a2kay.core.sensitivity import FULL
 from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.uri import canonical_id

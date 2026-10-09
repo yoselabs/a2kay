@@ -22,10 +22,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
+from any_frontmatter import round_trip_yaml
 from any_markdown import Markdown
 from atomic_io import atomic_write_text
 from jsonschema import Draft202012Validator
-from ruamel.yaml import YAML
 
 from a2kay.core.entity import Entity
 from a2kay.core.field_patch import member_label, same_member
@@ -155,9 +155,8 @@ ALWAYS_BLOCK: frozenset[CheckName] = frozenset({"frontmatter_parse"})
 # `validate_vault` and `graph.broken_refs()`, with position and suggestions.
 GATE_BLOCK: frozenset[CheckName] = frozenset()
 
-_YAML = YAML(typ="rt")
-_YAML.preserve_quotes = True
-_YAML.indent(mapping=2, sequence=4, offset=2)
+# Written like frontmatter: comments kept, the same indent, a double-spaced string quoted.
+_YAML = round_trip_yaml()
 
 # The ratchet baseline maps a vault-relative path to the tuple of accepted,
 # pre-existing block-severity check names on that node (D-2).

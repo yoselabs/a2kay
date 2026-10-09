@@ -20,16 +20,19 @@ thread — a cross-encoder takes 0.3-1 s, and on the event loop it stalled every
 
 from __future__ import annotations
 
+from collections.abc import Hashable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeVar
 
-from a2kay.core.off_loop import to_thread_joined
+from async_scope import to_thread_joined
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
 
     from a2kay.core.sensitivity import Visibility
     from a2kay.services.search.index import SearchStore
+
+_K = TypeVar("_K", bound=Hashable)
 
 #: Reciprocal rank fusion's constant: a leg's rank r adds ``weight / (RRF_K + r + 1)``.
 RRF_K = 60
@@ -125,16 +128,22 @@ def candidates(
     return [Related(k, tuple(c), scores[k]) for k, c in grouped.items()]
 
 
-def rrf(legs: Sequence[tuple[Sequence[int], float]]) -> list[tuple[int, float]]:
-    """Reciprocal rank fusion of ranked chunk legs, each with its weight, best first.
+def rrf_score(rank: int, weight: float = 1.0) -> float:
+    """What a leg's ``rank`` (0-based) adds to a fused score: ``weight / (RRF_K + rank + 1)``."""
+    return weight / (RRF_K + rank + 1)
 
-    An unweighted fusion passes 1.0 for every leg. Ties keep the order a chunk was first
-    seen in, leg by leg.
+
+def rrf(legs: Sequence[tuple[Sequence[_K], float]]) -> list[tuple[_K, float]]:
+    """Reciprocal rank fusion of ranked legs, each with its weight, best first.
+
+    The one fusion: chunk ids for the retrieval legs, entity keys for the text tier. An
+    unweighted fusion passes 1.0 for every leg. Ties keep the order a key was first seen
+    in, leg by leg.
     """
-    fused: dict[int, float] = {}
+    fused: dict[_K, float] = {}
     for ranking, weight in legs:
-        for rank_, cid in enumerate(ranking):
-            fused[cid] = fused.get(cid, 0.0) + weight / (RRF_K + rank_ + 1)
+        for rank_, key in enumerate(ranking):
+            fused[key] = fused.get(key, 0.0) + rrf_score(rank_, weight)
     return sorted(fused.items(), key=lambda x: -x[1])  # stable: ties keep leg order
 
 

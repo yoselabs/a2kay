@@ -25,7 +25,8 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Any, Protocol
 
-from a2kay.core.off_loop import to_thread_joined
+from async_scope import to_thread_joined
+
 from a2kay.services.search import rerank
 from a2kay.services.search.fuzzy import SETTINGS
 from a2kay.services.search.index import EMBED_BATCH

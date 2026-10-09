@@ -20,8 +20,6 @@ from typing import TYPE_CHECKING, Any, Self
 from jsonl_log import JsonlLog, LogClosedError, read
 from pydantic import BaseModel, Field, field_validator
 
-from a2kay.core.json_util import json_fallback
-
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -61,10 +59,7 @@ class AuditEntry(BaseModel):
         return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
     def line(self) -> bytes:
-        return (
-            self.model_dump_json(fallback=json_fallback, exclude_none=False, exclude={"exposed", "consent"} - self._present()).encode()
-            + b"\n"
-        )
+        return self.model_dump_json(fallback=str, exclude_none=False, exclude={"exposed", "consent"} - self._present()).encode() + b"\n"
 
     def _present(self) -> set[str]:
         """The sensitivity members this line carries; the others are left off the line."""
