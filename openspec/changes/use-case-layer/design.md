@@ -116,9 +116,10 @@ that rule, so it would have missed the bug. The fake therefore sits at the proce
    - a watcher commit beside a verb's commit;
    - a failing commit never fails the write.
 5. **The `history` domain stays Gherkin on real git** for behaviour the owner would describe.
-6. **Gate:** plain scenarios with the recording history and the invariant, the `history`
-   domain on git, the adapter suite. The full scenario matrix on git runs nightly
-   (`make test-usecases-git`).
+6. **Gate (owner, 2026-10-09):** `make check` runs every scenario on real git, with the
+   adapter suite. Measured: 56 s against 39 s plain for 205 scenarios, after the fork trim.
+   A nightly run was ❌: a break would surface a day after the commit that caused it.
+   The recording history and its invariant serve the inner loop (`make test-usecases`).
 
 No design fixes an absent example: the path-shape table (3) is where a new kind of name gets
 its row.

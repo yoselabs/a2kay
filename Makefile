@@ -12,25 +12,26 @@ dev: bootstrap
 # ~10 single-process). `--dist loadgroup` keeps each `xdist_group` on one worker: the
 # cold-vault contracts (`tests/contracts/`) then build one vault and load the embedding
 # model once, not once per worker; ungrouped tests still spread by load. Coverage via `coverage run -m pytest` (NOT the pytest-cov plugin).
+# The gate runs every scenario on real git (`A2KAY_USECASES_GIT=1`), as production does; it
+# costs ~17 s over the plain run (measured 2026-10-09: 56 s against 39 s for 205 scenarios).
 test:
 	rm -f .coverage .coverage.*
-	COVERAGE_CORE=sysmon uv run coverage run -m pytest -n auto --dist loadgroup -q -p no:cov
+	A2KAY_USECASES_GIT=1 COVERAGE_CORE=sysmon uv run coverage run -m pytest -n auto --dist loadgroup -q -p no:cov
 	uv run coverage combine -q
 	uv run coverage report --fail-under=90
 
 # The inner loop: the same run without coverage. Iterate here; finish on `make check`.
 test-fast:
-	uv run pytest -n auto --dist loadgroup -q -p no:cov
+	A2KAY_USECASES_GIT=1 uv run pytest -n auto --dist loadgroup -q -p no:cov
 
-# The use-case scenarios only (`tests/usecases/`, ADR 0044), exactly as the gate runs them:
-# plain vaults whose history records each commit instead of running git, so every write still
+# The use-case scenarios only (`tests/usecases/`, ADR 0044), for iterating: plain vaults whose history records each commit instead of running git, so every write still
 # passes the refuse-list, and a check after each scenario that nothing was refused or lost; the
 # `history` domain and `@git` scenarios on real git (use-case-layer design §3a-revised).
 # `@pending` scenarios are collected and skipped; a single feature runs faster with `-n0`.
 test-usecases:
 	uv run pytest tests/usecases -q -p no:cov -n 8 --dist loadgroup
 
-# Every scenario on real git (`A2KAY_USECASES_GIT=1`): the nightly matrix, not the gate.
+# Every scenario on real git (`A2KAY_USECASES_GIT=1`), as `make check` runs them.
 test-usecases-git:
 	A2KAY_USECASES_GIT=1 uv run pytest tests/usecases -q -p no:cov -n 8 --dist loadgroup
 
