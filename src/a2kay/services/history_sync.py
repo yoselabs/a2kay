@@ -42,7 +42,7 @@ from atomic_io import atomic_write_text
 
 from a2kay.core.typed_errors import VaultLockedError
 from a2kay.core.write_scope import WriteScope
-from a2kay.services.history import COMMITTER, EXTERNAL_EDIT, SWEEP_CAP_BYTES, NullHistory, edited_by_hand, git_dir, is_repo, refused
+from a2kay.services.history import COMMITTER, EXTERNAL_EDIT, SERVER_COMMIT_CONFIG, SWEEP_CAP_BYTES, NullHistory, edited_by_hand, refused
 from a2kay.wire.models import HistoryReport, HistorySyncResult, PendingPaths
 
 if TYPE_CHECKING:
@@ -150,7 +150,7 @@ def history_report(vault: Path, status_path: Path, *, check_push: bool = False) 
 def pending_paths(vault: Path, *, cap: int = SWEEP_CAP_BYTES) -> PendingPaths:
     """Every dirty path, sorted by why it is not in history yet."""
     pending = PendingPaths()
-    if not is_repo(vault):
+    if not git.is_repo(vault):
         return pending
     for entry in git.status(vault):
         if refused(entry.path):
@@ -183,7 +183,7 @@ class MergeLock:
         # Resolved once, from the filesystem: a verb pays one stat, not a git process. A
         # vault that is not a repository is never locked.
         if not self._resolved:
-            found = git_dir(self.vault)
+            found = git.git_dir(self.vault)
             self._resolved = True
             self._merge_head = found / "MERGE_HEAD" if found is not None else None
         return self._merge_head
@@ -464,6 +464,7 @@ class HistorySync:
             committer=COMMITTER,
             message=f"sync: merge {upstream}",
             trailers=[("A2kay-Principal", SYNC_PRINCIPAL)],
+            config=SERVER_COMMIT_CONFIG,
         )
 
     def _finish(self) -> git.MergeResult:
@@ -474,15 +475,16 @@ class HistorySync:
             committer=COMMITTER,
             message="sync: merge resolved by hand",
             trailers=[("A2kay-Principal", SYNC_PRINCIPAL)],
+            config=SERVER_COMMIT_CONFIG,
         )
 
     def _ready(self) -> bool:
-        return is_repo(self.vault) and git.upstream(self.vault) is not None
+        return git.is_repo(self.vault) and git.upstream(self.vault) is not None
 
     def _early(self, *, locked_too: bool = True) -> HistoryStatus | None:
         if self.mode == "off":
             return self._set("off")
-        if not is_repo(self.vault):
+        if not git.is_repo(self.vault):
             return self._set("untracked")
         if locked_too and self.lock.locked():
             return self._set("conflict")

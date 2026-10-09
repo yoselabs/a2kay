@@ -10,10 +10,11 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING
 
+import git_porcelain as git
 import pytest
 
 from a2kay.core.write_scope import Change
-from a2kay.services.history import GitHistory, NullHistory, git_dir, is_repo, refused
+from a2kay.services.history import GitHistory, NullHistory, refused
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -257,28 +258,7 @@ def test_a_vault_with_no_repository_is_untracked(tmp_path: Path) -> None:
     vault = tmp_path / "plain"
     vault.mkdir()
     history = GitHistory(vault)
-    assert is_repo(vault) is False
+    assert git.is_repo(vault) is False
     assert history.health().tracked is False
     assert history.record(_change("a.md")) is None
     assert history.read_at("a.md", "HEAD") is None
-
-
-def test_a_vault_inside_an_ancestor_repository_is_tracked(tmp_path: Path) -> None:
-    repo = _vault(tmp_path)
-    nested = repo / "Notes" / "deep"
-    nested.mkdir(parents=True)
-    assert is_repo(nested)
-    assert git_dir(nested) == repo / ".git"
-
-
-def test_a_git_file_points_at_the_git_dir(tmp_path: Path) -> None:
-    """A linked worktree or a submodule has a `.git` file; both spellings of its target count."""
-    real = tmp_path / "elsewhere" / "worktrees" / "vault"
-    real.mkdir(parents=True)
-    vault = tmp_path / "vault"
-    vault.mkdir()
-    (vault / ".git").write_text(f"gitdir: {real}\n", encoding="utf-8")
-    assert git_dir(vault) == real
-    (vault / ".git").write_text("gitdir: ../elsewhere/worktrees/vault\n", encoding="utf-8")
-    assert git_dir(vault) == vault / "../elsewhere/worktrees/vault"
-    assert is_repo(vault)

@@ -107,7 +107,7 @@ requires-dist = [
     { name = "convert-md", extras = ["documents"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fconvert-md&tag=convert-md-v0.10.0" },
     { name = "croniter", specifier = ">=2,<7" },
     { name = "fastmcp", specifier = ">=3.4,<4" },
-    { name = "git-porcelain", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.3.0" },
+    { name = "git-porcelain", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.4.0" },
     { name = "jsonschema", specifier = ">=4.20,<5" },
     { name = "lean-wire", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Flean-wire&tag=lean-wire-v0.3.0" },
     { name = "llm-wobble", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fllm-wobble&tag=llm-wobble-v0.5.1" },
@@ -1160,8 +1160,8 @@ wheels = [
 
 [[package]]
 name = "git-porcelain"
-version = "0.3.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.3.0#f32773303ee1f1f0a5bee86301e80ebd3ea8f86a" }
+version = "0.4.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.4.0#bdfff0b666bd9b81ca63bc6fb624c2fbc522ab6a" }
 
 [[package]]
 name = "griffelib"
