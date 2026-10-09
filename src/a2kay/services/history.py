@@ -228,7 +228,7 @@ class GitHistory:
             return DirtyResult(commit=None)
         chosen: list[str] = []
         skipped: list[str] = []
-        for entry in git.status(self._vault):
+        for entry in self._status():
             paths = [entry.path] if entry.orig_path is None else [entry.orig_path, entry.path]
             (chosen if select(entry) else skipped).extend(paths)
         refused_now = tuple(p for p in chosen if refused(p))
@@ -279,15 +279,7 @@ class GitHistory:
             for attempt in range(1, self._retries + 1):
                 self._state.attempts = attempt
                 try:
-                    sha = git.commit_paths(
-                        self._vault,
-                        paths,
-                        label,
-                        author=_author(principal),
-                        committer=COMMITTER,
-                        trailers=trailers,
-                        config=SERVER_COMMIT_CONFIG,
-                    )
+                    sha = self._commit_paths(paths, label, _author(principal), trailers)
                 except git.GitError as exc:
                     last = exc
                     if attempt < self._retries and self._delay:
@@ -300,6 +292,17 @@ class GitHistory:
         self._state.last_error = str(last)
         _log.error("history: commit %r failed after %d attempts: %s", label, self._retries, last)
         return None
+
+    def _commit_paths(self, paths: list[str], label: str, author: git.Identity, trailers: Iterable[tuple[str, str]]) -> str | None:
+        """Run the one ``git commit``: the only step the use-case gate replaces (use-case-layer
+        design §3a-revised). The refuse-list, the LFS hold-back, the trailers and the lock
+        all run before it."""
+        return git.commit_paths(
+            self._vault, paths, label, author=author, committer=COMMITTER, trailers=trailers, config=SERVER_COMMIT_CONFIG
+        )
+
+    def _status(self) -> list[git.StatusEntry]:
+        return git.status(self._vault)
 
     def _merging(self) -> bool:
         if self._merge_head is None:
@@ -319,7 +322,7 @@ class GitHistory:
         return git.show_at(self._vault, rel, rev) if self._tracked() else None
 
     def dirty(self) -> list[git.StatusEntry]:
-        return git.status(self._vault) if self._tracked() else []
+        return self._status() if self._tracked() else []
 
     def health(self) -> HistoryHealth:
         return HistoryHealth(

@@ -26,6 +26,7 @@ from mcp.types import TextContent, TextResourceContents
 
 from a2kay.app import build_components
 from a2kay.serve import build_serve_server
+from tests._history import RecordingHistory
 from tests._vault import init_and_build
 
 # The step modules register their steps as fixtures in their own namespace; importing
@@ -91,8 +92,11 @@ class Agent:
     elsewhere: Path
     monkeypatch: pytest.MonkeyPatch
     components: Components | None = None
-    #: Build the vault under git (the gate, and every `@git` scenario) or plain (the fast loop).
+    #: Build the vault under git (every `@git` scenario, and the nightly matrix) or plain, with
+    #: the recording history (the gate and the loop, design §3a-revised).
     under_git: bool = True
+    #: Every recording history a build made, restarts included; the invariant reads them all.
+    histories: list[RecordingHistory] = field(default_factory=list)
     server: FastMCP | None = None
     services: tuple[Any, ...] = ()
     transport: tuple[str, str] = ("stdio", "127.0.0.1")
@@ -142,10 +146,9 @@ class Agent:
         return self.components
 
     def fresh(self) -> None:
-        """A new vault, under git with history on, as production keeps one (design §3a).
-
-        The fast loop (`A2KAY_USECASES_GIT=0`) builds it plain unless the scenario is `@git`;
-        the gate never sets it, so every scenario commits there."""
+        """A new vault: under git for a `@git` scenario and the nightly matrix
+        (`A2KAY_USECASES_GIT=1`); otherwise plain, where the recording history stands in for
+        git and every write still goes through the refuse-list (design §3a-revised)."""
         assert self.components is None, "the vault is already built"
         self.components = git_vault(self.vault) if self.under_git else init_and_build(INSTANCE, vault_root=self.vault)
 
@@ -343,7 +346,27 @@ def git_vault(vault: Path) -> Components:
 
 
 #: Read once at import: the suite's hermetic env clears every `A2KAY_*` before a test runs.
-_LOOP_PLAIN = os.environ.get("A2KAY_USECASES_GIT") == "0"
+#: `1` runs every scenario on real git (`make test-usecases-git`, nightly).
+_ALL_GIT = os.environ.get("A2KAY_USECASES_GIT") == "1"
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[None]) -> Any:
+    """Keep each phase's report on the item, so the invariant runs only after a passing body."""
+    report = yield
+    setattr(item, f"rep_{call.when}", report)
+    return report
+
+
+def _check_history(world: Agent, request: pytest.FixtureRequest) -> None:
+    """The invariant after every scenario on the recording history (design §3a-revised, 2):
+    nothing refused, nothing held back, not degraded, every touched path in its commit.
+    `@expects_refusal` opts a scenario that writes a refused path out."""
+    body = getattr(request.node, "rep_call", None)
+    if body is None or not body.passed or request.node.get_closest_marker("expects_refusal") is not None:
+        return
+    problems = [p for history in world.histories for p in history.problems()]
+    assert not problems, "history invariant: " + "; ".join(problems)
 
 
 @pytest.fixture
@@ -354,12 +377,25 @@ def agent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.Fixtu
     # `$BIN` comes first: a fake there wins over the hermetic env's refusing `launchctl`.
     monkeypatch.setenv("PATH", f"{fakes}{os.pathsep}{os.environ['PATH']}")
     with asyncio.Runner() as runner:
-        under_git = not _LOOP_PLAIN or request.node.get_closest_marker("git") is not None
+        under_git = _ALL_GIT or request.node.get_closest_marker("git") is not None
         world = Agent(root=tmp_path, runner=runner, files=files, elsewhere=elsewhere, monkeypatch=monkeypatch, under_git=under_git)
+        if not under_git:
+
+            def recording(vault: Path) -> RecordingHistory:
+                history = RecordingHistory(vault)
+                world.histories.append(history)
+                return history
+
+            # Every build in this process, a restart or an in-process command included.
+            monkeypatch.setattr("a2kay.app.GitHistory", recording)
         try:
             yield world
         finally:
-            world.close()
+            try:
+                world.stop()
+                _check_history(world, request)
+            finally:
+                world.close()
 
 
 def pytest_bdd_apply_tag(tag: str, function: Any) -> bool | None:

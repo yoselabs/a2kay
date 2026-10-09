@@ -92,6 +92,37 @@ one surface" drift AGENTS.md warns about, aimed at the whole layer.
   scenarios about a sync tool's partial or conflict copies test a2kay's own drop-folder rules, not
   the tool.
 
+## 3a-revised. The gate fakes only the commit (owner, 2026-10-09; supersedes 3a's gate rule)
+
+Fable's review (`docs/research/usecase-test-prep.md` §13) showed that `a2kay-oub` lived in
+`_screen`, the path rule that runs before git. A fake at the history port (`NullHistory`) skips
+that rule, so it would have missed the bug. The fake therefore sits at the process seam:
+
+1. **`RecordingHistory`**: `GitHistory` with only `_commit` replaced. It records the commit
+   instead of running git. `_screen`, the LFS hold-back, the trailers and the lock all run in
+   every scenario.
+2. **An autouse invariant after every scenario:** nothing refused, nothing held back, not
+   degraded, and every touched path in exactly one recorded commit. A scenario that means to
+   write a refused path opts out with `@expects_refusal`.
+3. **Path-shape tables in plain pytest** over every shape a verb emits, run through `refused()`,
+   `_screen` and `record_dirty`: root note, a note inside `*.attachments/`, `token.png`, `.env`,
+   move, a move of a refused path, delete, and the `orig_path` entries.
+4. **An adapter contract suite on real git, about 15 tests:**
+   - hooks skipped;
+   - an LFS pointer, not the bytes;
+   - trailers;
+   - a rename detected from `moved`;
+   - a locked index retried, then degraded;
+   - a watcher commit beside a verb's commit;
+   - a failing commit never fails the write.
+5. **The `history` domain stays Gherkin on real git** for behaviour the owner would describe.
+6. **Gate:** plain scenarios with the recording history and the invariant, the `history`
+   domain on git, the adapter suite. The full scenario matrix on git runs nightly
+   (`make test-usecases-git`).
+
+No design fixes an absent example: the path-shape table (3) is where a new kind of name gets
+its row.
+
 ## 3b. Speed and cost (measured 2026-10-09, under load 7–41)
 
 | test | median per test |

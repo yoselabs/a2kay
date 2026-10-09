@@ -50,6 +50,9 @@ Isolation:
       costs 7 git forks (ls-files, check-ignore, add, rev-parse, diff, commit, rev-parse), about
       220 ms each under Defender; the same 107 scenarios went from 33 s to 103 s wall
       (114 → 297 cpu-s). Kept, as the design says; the fork count is the lever.
+- [ ] 2.10c Gate per design §3a-revised: `RecordingHistory` (only `_commit` faked) in plain
+      scenarios, the autouse no-refusal invariant, path-shape tables, a real-git adapter contract
+      suite, `history` domain on git, and a nightly `make test-usecases-git`.
 - [ ] 2.11 `wait_until`; a clock seam in `build_components`; port 0 and a known-dead port;
       overridable package path for `build_identity` (version-skew scenarios: 20 s → 7 s).
 

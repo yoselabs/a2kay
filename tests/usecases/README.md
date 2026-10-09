@@ -49,6 +49,20 @@ A scenario that states the right behaviour while a2kay still gets it wrong carri
 `@known_bug:<bead id>`: it is a strict expected failure, so the run turns red the day the bug is
 fixed and the tag must go. Never weaken a scenario to make it pass.
 
+## History in scenarios
+
+A plain scenario's vault has no `.git`. Its history is `RecordingHistory` (`tests/_history.py`):
+the production `GitHistory` with only the `git commit` replaced by a record, so the refuse-list,
+the LFS decision, the trailers and the lock run on every write (use-case-layer design
+§3a-revised). After the scenario passes, a check fails it if any path was refused or held back,
+history went degraded, or a touched path is missing from its commit. A scenario that means to
+write a refused path (a `.env`, a `token.png` attachment) carries `@expects_refusal`.
+
+The `history/` domain and every `@git` scenario run on a real git vault. `make test-usecases`
+runs the scenarios as the gate does; `make test-usecases-git` (`A2KAY_USECASES_GIT=1`) runs all
+of them on real git, nightly. A new kind of path name gets its row in the path-shape table in
+`tests/services/test_history.py`, not a scenario.
+
 Each domain folder is collected by one `test_<domain>.py` (`scenarios("<domain>")`), so every
 feature is collected as soon as it is written. A scenario whose steps do not exist yet is tagged
 `@pending` and reported as skipped; a missing step in an untagged scenario fails.

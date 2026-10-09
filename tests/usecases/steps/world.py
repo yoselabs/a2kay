@@ -26,7 +26,9 @@ def filler(size: int) -> str:
 
 @given(parsers.re(r"a fresh vault served over MCP(?P<git>, with its history in git)?$"))
 def _fresh(agent: Agent, git: str | None) -> None:
-    # Every vault is under git (design §3a); the longer phrase only says so where it matters.
+    # Plain with the recording history, or real git for `@git` and the history domain
+    # (design §3a-revised); the longer phrase says the scenario needs real git.
+    assert git is None or agent.under_git, "a scenario that needs its history in git is tagged @git"
     agent.fresh()
     assert agent.ok("find", {})["total"] == 0
 

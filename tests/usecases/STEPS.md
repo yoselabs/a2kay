@@ -82,10 +82,12 @@ and background tasks, `supervisor.py` the menu bar; `conftest.py` imports them);
     `restart_enabled`, ...). `last run of "<name>"` is the job's latest recorded run (`status`,
     `result`, `error`); `job "<name>" run count` counts its recorded runs of any status, so a
     dispatch refused for trust or a missing kind counts none.
-  - Every vault is a git repository with history on (design §3a): `git init`, `a2kay init`, one
-    commit, then the build. The one exception is `an empty folder the owner works in`, which is
-    only a folder until the owner runs `git init` (so `a2kay init` can say it is not one).
-    `, with its history in git` is the same Given, said where it matters.
+  - A `@git` scenario's vault, and every `history/` one, is a git repository with history on:
+    `git init`, `a2kay init`, one commit, then the build. Any other vault is plain, and its
+    history records each commit instead of running git (design §3a-revised, README "History in
+    scenarios"). `an empty folder the owner works in` is only a folder until the owner runs
+    `git init` (so `a2kay init` can say it is not one). `, with its history in git` is the same
+    Given, and fails unless the scenario runs on git.
   - The world uses the CLI's instance, `default`, and the hermetic config home, so the owner's
     commands and the server meet on one lock and one derived folder.
   - `the owner runs "a2kay ..."` runs in this process (cwd the vault, output captured, the exit
@@ -152,7 +154,7 @@ A parameter not listed here is free text. A listed one takes only these values.
 | `a {type} "{title}" with:` + JSON | implemented | `create` with `type`, `title` and the JSON (`id`, `parent`, `fields`, `body`, `attach`); must succeed |
 | `a {type} "{title}" with id "{id}" and a long body:` + docstring | implemented | `create` with the docstring as body, `<filler N>` expanded; remembers the body |
 | `a fresh vault served over MCP, reachable from other machines` | implemented | the fresh vault, served on an address other machines reach (no `attach`) |
-| `a fresh vault served over MCP, with its history in git` | implemented | the fresh vault, under git with history on (`git init` before the build) |
+| `a fresh vault served over MCP, with its history in git` | implemented | the fresh vault, under git with history on (`git init` before the build); the scenario must be `@git` |
 | `an empty folder the owner works in` | implemented | the owner's world: an empty vault folder as cwd, tmp `HOME` and config home, a fake `bin/` first on `PATH` |
 | `a vault with {jobs}` | implemented | the owner's world plus `a2kay init`, with the shipped jobs removed, or all but one |
 | `the vault is served {serving}` | implemented | `a2kay serve --transport http` as a child (needs `@model`), or the in-process server with its job runtime and an injected clock; `the agent` is a session on it |

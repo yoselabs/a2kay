@@ -7,16 +7,21 @@ scope would hand it.
 
 from __future__ import annotations
 
+import asyncio
 import subprocess
+import threading
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import git_porcelain as git
 import pytest
 
-from a2kay.core.write_scope import Change
+from a2kay.core.write_scope import Change, WriteScope
 from a2kay.services.history import GitHistory, NullHistory, refused
+from tests._history import RecordingHistory
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 
@@ -262,3 +267,259 @@ def test_a_vault_with_no_repository_is_untracked(tmp_path: Path) -> None:
     assert history.health().tracked is False
     assert history.record(_change("a.md")) is None
     assert history.read_at("a.md", "HEAD") is None
+
+
+# --- path shapes: what each shape a verb emits does in history (use-case-layer §3a-revised, 3)
+#
+# Each row runs through the recording history (refused(), _screen, trailers; no git) and,
+# marked `git`, through a real repository: the two must commit the same paths. A new kind of
+# name gets its row here.
+
+
+@dataclass(frozen=True)
+class Shape:
+    #: Files committed before the write.
+    before: tuple[str, ...]
+    #: Files on disk after it.
+    after: tuple[str, ...]
+    #: What the write scope hands history; `{vault}/` is the vault's absolute path.
+    touched: tuple[str, ...]
+    committed: tuple[str, ...]
+    refused: tuple[str, ...] = ()
+
+
+_ATT = "Projects/acme/README.attachments"
+
+SHAPES: dict[str, Shape] = {
+    "root note": Shape((), ("robin.md",), ("robin.md",), ("robin.md",)),
+    "note in an attachments folder": Shape((), (f"{_ATT}/minutes.md",), (f"{_ATT}/minutes.md",), (f"{_ATT}/minutes.md",)),
+    "note named secret-plan": Shape((), ("Notes/secret-plan.md",), ("Notes/secret-plan.md",), ("Notes/secret-plan.md",)),
+    "note named token": Shape((), ("Notes/token.md",), ("Notes/token.md",), ("Notes/token.md",)),
+    # a2kay-oub's fix spares notes only; an attachment keeps the whole refuse-list.
+    "attachment named token.png": Shape((), (f"{_ATT}/token.png",), (f"{_ATT}/token.png",), (), (f"{_ATT}/token.png",)),
+    "attachment named secret-plan.md": Shape((), (f"{_ATT}/secret-plan.md",), (f"{_ATT}/secret-plan.md",), (), (f"{_ATT}/secret-plan.md",)),
+    "plain attachment": Shape((), (f"{_ATT}/photo.png",), (f"{_ATT}/photo.png",), (f"{_ATT}/photo.png",)),
+    ".env beside a note": Shape(
+        (), ("Notes/robin.md", "Notes/.env"), ("Notes/robin.md", "Notes/.env"), ("Notes/robin.md",), ("Notes/.env",)
+    ),
+    "move": Shape(
+        ("Notes/robin.md",), ("Notes/robin-vale.md",), ("Notes/robin.md", "Notes/robin-vale.md"), ("Notes/robin-vale.md", "Notes/robin.md")
+    ),
+    "move of a refused path": Shape(
+        ("a.attachments/token.png",),
+        ("b.attachments/token.png",),
+        ("a.attachments/token.png", "b.attachments/token.png"),
+        (),
+        ("a.attachments/token.png", "b.attachments/token.png"),
+    ),
+    "delete": Shape(("Notes/gone.md",), (), ("Notes/gone.md",), ("Notes/gone.md",)),
+    "a2kay config": Shape((), (".a2kay/ontology/kind.yml",), (".a2kay/ontology/kind.yml",), (".a2kay/ontology/kind.yml",)),
+    "absolute path inside the vault": Shape((), ("Notes/robin.md",), ("{vault}/Notes/robin.md",), ("Notes/robin.md",)),
+    "absolute path outside the vault": Shape((), ("Notes/robin.md",), ("Notes/robin.md", "/elsewhere/robin.md"), ("Notes/robin.md",)),
+}
+
+
+def _touched(shape: Shape, vault: Path) -> tuple[str, ...]:
+    return tuple(p.replace("{vault}", str(vault)) for p in shape.touched)
+
+
+@pytest.mark.parametrize("name", SHAPES)
+def test_a_shape_a_verb_emits_is_committed_or_refused(tmp_path: Path, name: str) -> None:
+    shape = SHAPES[name]
+    history = RecordingHistory(tmp_path)
+
+    history.record(_change(*_touched(shape, tmp_path)))
+
+    assert [sorted(c.paths) for c in history.commits] == ([sorted(shape.committed)] if shape.committed else [])
+    assert sorted(history.health().refused) == sorted(shape.refused)
+    for rel in shape.committed:
+        assert not refused(rel)
+    for rel in shape.refused:
+        assert refused(rel)
+
+
+@pytest.mark.git
+@pytest.mark.parametrize("name", SHAPES)
+def test_real_git_commits_what_the_recording_history_records(tmp_path: Path, name: str) -> None:
+    shape = SHAPES[name]
+    vault = _vault(tmp_path)
+    for rel in shape.before:
+        (vault / rel).parent.mkdir(parents=True, exist_ok=True)
+        (vault / rel).write_text(f"{rel}\n", encoding="utf-8")
+    if shape.before:
+        _git(vault, "add", "-f", *shape.before)
+        _git(vault, "commit", "-qm", "before")
+        for rel in shape.before:
+            (vault / rel).unlink()
+    for rel in shape.after:
+        (vault / rel).parent.mkdir(parents=True, exist_ok=True)
+        (vault / rel).write_text(f"{rel} after\n", encoding="utf-8")
+
+    sha = GitHistory(vault).record(_change(*_touched(shape, vault)))
+
+    committed = sorted(_git(vault, "show", "--no-renames", "--name-only", "--format=", sha).split()) if sha else []
+    assert committed == sorted(shape.committed)
+
+
+def test_a_recorded_commit_carries_the_author_and_the_principal_trailer(tmp_path: Path) -> None:
+    history = RecordingHistory(tmp_path)
+    history.record(Change(paths=("a.md",), label="entity.create note/robin", principal="mcp:claude-code"))
+
+    [made] = history.commits
+    assert made.label == "entity.create note/robin"
+    assert made.author == git.Identity("mcp:claude-code", "mcp-claude-code@a2kay.invalid")
+    assert ("A2kay-Principal", "mcp:claude-code") in made.trailers
+
+
+def test_the_scenario_invariant_names_a_refused_path_and_passes_a_clean_write(tmp_path: Path) -> None:
+    clean, dirty = RecordingHistory(tmp_path), RecordingHistory(tmp_path)
+    clean.record(_change("Notes/robin.md", "Notes/robin-vale.md"))
+    dirty.record(_change("Notes/robin.md", "Notes/.env"))
+
+    assert clean.problems() == []
+    assert dirty.problems() == ["refused: ['Notes/.env']"]
+
+
+@pytest.mark.parametrize(
+    ("entries", "select", "committed", "refused_", "skipped"),
+    [
+        pytest.param(
+            [git.StatusEntry("R ", "Notes/robin-vale.md", "Notes/robin.md")],
+            None,
+            ["Notes/robin-vale.md", "Notes/robin.md"],
+            (),
+            (),
+            id="rename",
+        ),
+        pytest.param(
+            [git.StatusEntry("R ", f"{_ATT}/photo.png", f"{_ATT}/token.png")],
+            None,
+            [f"{_ATT}/photo.png"],
+            (f"{_ATT}/token.png",),
+            (),
+            id="rename from a refused name",
+        ),
+        pytest.param(
+            [git.StatusEntry("??", "Notes/.env"), git.StatusEntry(" M", "Notes/robin.md")],
+            None,
+            ["Notes/robin.md"],
+            ("Notes/.env",),
+            (),
+            id=".env beside a note",
+        ),
+        pytest.param([git.StatusEntry(" D", "Notes/gone.md")], None, ["Notes/gone.md"], (), (), id="delete"),
+        pytest.param([git.StatusEntry("??", "Notes/token.md")], None, ["Notes/token.md"], (), (), id="note named token"),
+        pytest.param(
+            [git.StatusEntry("??", "big.bin"), git.StatusEntry("??", "a.md")],
+            lambda e: e.path.endswith(".md"),
+            ["a.md"],
+            (),
+            ("big.bin",),
+            id="selector skips",
+        ),
+    ],
+)
+def test_record_dirty_over_each_status_shape(
+    tmp_path: Path,
+    entries: list[git.StatusEntry],
+    select: Callable[[git.StatusEntry], bool] | None,
+    committed: list[str],
+    refused_: tuple[str, ...],
+    skipped: tuple[str, ...],
+) -> None:
+    history = RecordingHistory(tmp_path, status=entries)
+
+    result = history.record_dirty("external edit", principal="fs", select=select or (lambda _e: True))
+
+    assert [sorted(c.paths) for c in history.commits] == [sorted(committed)]
+    assert result.refused == refused_
+    assert result.skipped == skipped
+
+
+# --- the adapter contract on real git (use-case-layer §3a-revised, 4) ----------------
+#
+# Already proved elsewhere, so not repeated here:
+# - a failing pre-commit hook, trailers, a locked index retried then degraded, and recovery
+#   from it: the tests at the top of this file;
+# - an LFS pointer, not the bytes: test_history_lfs.py;
+# - the move trailer: test_history_write_path.py;
+# - a merge in progress: test_history_services.py;
+# - a recorder that raises: tests/core/test_write_scope.py.
+
+
+@pytest.mark.git
+def test_a_post_commit_hook_never_fires(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("GIT_CONFIG_COUNT")  # the suite turns hooks off; a2kay must do it itself
+    vault = _vault(tmp_path)
+    marker = tmp_path / "fired"
+    hook = vault / ".git" / "hooks" / "post-commit"
+    hook.write_text(f"#!/bin/sh\ntouch {marker}\n", encoding="utf-8")
+    hook.chmod(0o755)
+    (vault / "a.md").write_text("a\n", encoding="utf-8")
+
+    assert GitHistory(vault).record(_change("a.md")) is not None
+    assert not marker.exists()
+
+
+@pytest.mark.git
+def test_git_sees_a_rename_in_a_recorded_move(tmp_path: Path) -> None:
+    vault = _vault(tmp_path)
+    (vault / "robin.md").write_text("Robin Vale, met at Acme in Lisbon.\n" * 5, encoding="utf-8")
+    history = GitHistory(vault)
+    history.record(_change("robin.md"))
+    (vault / "robin.md").rename(vault / "robin-vale.md")
+
+    sha = history.record(_change("robin.md", "robin-vale.md"))
+
+    assert sha is not None
+    assert _git(vault, "show", "-M", "--name-status", "--format=", sha).split() == ["R100", "robin.md", "robin-vale.md"]
+
+
+@pytest.mark.git
+def test_a_watcher_commit_beside_a_verb_commit_loses_nothing(tmp_path: Path) -> None:
+    vault = _vault(tmp_path)
+    history = GitHistory(vault, retry_delay=0)
+    errors: list[BaseException] = []
+
+    def verb() -> None:
+        for i in range(10):
+            (vault / f"verb-{i}.md").write_text("v\n", encoding="utf-8")
+            history.record(_change(f"verb-{i}.md"))
+
+    def watcher() -> None:
+        for i in range(10):
+            (vault / f"hand-{i}.md").write_text("h\n", encoding="utf-8")
+            history.record_dirty("external edit", principal="fs", select=lambda e: e.path.startswith("hand-"))
+
+    def run(target: Callable[[], None]) -> None:
+        try:
+            target()
+        except BaseException as exc:  # noqa: BLE001 — surfaced by the assert below
+            errors.append(exc)
+
+    threads = [threading.Thread(target=run, args=(t,)) for t in (verb, watcher)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert errors == []
+    assert history.health().degraded is False
+    assert _git(vault, "status", "--porcelain") == ""
+
+
+@pytest.mark.git
+def test_a_failing_commit_never_fails_the_write(tmp_path: Path) -> None:
+    vault = _vault(tmp_path)
+    (vault / ".git" / "index.lock").write_text("", encoding="utf-8")
+    (vault / "a.md").write_text("a\n", encoding="utf-8")
+    history = GitHistory(vault, retry_delay=0)
+    scope = WriteScope(history=history, vault=vault)
+
+    async def write() -> str:
+        async with scope():
+            WriteScope.touched("a.md")
+        return "written"
+
+    assert asyncio.run(write()) == "written"
+    assert history.health().degraded is True
