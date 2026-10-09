@@ -8,63 +8,42 @@ layers compose: launchd → supervisor → serve child.
 
 This module is **core**, not desktop: it manages the menu-bar app only as a subprocess
 command string (never an import of :mod:`a2kay.menubar`), so it stays importable with
-no ``rumps``/PyObjC present and the "desktop shell stays optional" boundary holds. All
-launchd effects go through an injected ``run_launchctl`` runner so the logic is
-unit-tested against a temp LaunchAgents dir without touching the real user launchd.
+no ``rumps``/PyObjC present and the "desktop shell stays optional" boundary holds. The
+plist, launchctl and the PATH launchd starts with belong to the shelf's ``launchd-agent``;
+this module holds a2kay's policy over it: the label per instance, the program, the tools
+it shells out to, and the ``A2KAY_*`` environment.
 """
 
 from __future__ import annotations
 
-import os
-import plistlib
 import shutil
-import subprocess
 import sys
-from dataclasses import dataclass
-from pathlib import Path
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING
+
+import launchd_agent
+from launchd_agent import Launchctl, LoginItemStatus
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable
+    from pathlib import Path
 
 # The LaunchAgent label for the default instance matches the .app bundle id in
 # packaging/macos/build_app.sh; other instances get a unique suffix so several can
 # each own a login item.
 _BUNDLE_LABEL = "dev.a2kay.menubar"
 
+# What the server shells out to by name: history commits with git, attachments go through
+# git-lfs, the LLM jobs run claude.
+_TOOLS = ("git", "git-lfs", "claude")
+
 
 class LoginItemError(RuntimeError):
     """launchd refused an operation the login item depends on."""
 
 
-class _LaunchctlResult(Protocol):
-    returncode: int
-
-
-class _Launchctl(Protocol):
-    def __call__(self, cmd: list[str]) -> _LaunchctlResult: ...
-
-
-@dataclass(frozen=True)
-class LoginItemStatus:
-    """Whether the login item's plist is on disk and whether launchd has it loaded."""
-
-    label: str
-    plist_path: Path
-    installed: bool  # the plist file exists
-    loaded: bool  # launchd knows the label (RunAtLoad will fire it at login)
-
-
 def plist_label(instance: str = "default") -> str:
     """The launchd label for an instance — unique per instance so several can coexist."""
     return _BUNDLE_LABEL if instance == "default" else f"{_BUNDLE_LABEL}.{instance}"
-
-
-# launchd starts agents with this PATH and nothing else.
-_LAUNCHD_PATH = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
-# What the server shells out to by name: history commits with git, attachments go through
-# git-lfs, the LLM jobs run claude.
-_TOOLS = ("git", "git-lfs", "claude")
 
 
 def program_arguments(python: str) -> list[str]:
@@ -80,48 +59,7 @@ def launch_path(which: Callable[[str], str | None] = shutil.which) -> str:
     at login found no git-lfs and refused binary attachments (``lfs_missing``), and its LLM
     jobs found no claude (``NoProviderError``), on a Mac that had both.
     """
-    folders: list[str] = []
-    for tool in _TOOLS:
-        found = which(tool)
-        if found is None:
-            continue
-        folder = str(Path(found).parent)
-        if folder not in folders and folder not in _LAUNCHD_PATH:
-            folders.append(folder)
-    return ":".join([*folders, *_LAUNCHD_PATH])
-
-
-def render_plist(
-    *,
-    label: str,
-    program_args: Sequence[str],
-    working_dir: Path,
-    environment: dict[str, str],
-    log_path: Path,
-    run_at_load: bool = True,
-    keep_alive: bool = True,
-) -> str:
-    """Render the LaunchAgent plist (a pure string — no filesystem or launchd effects)."""
-    doc = {
-        "Label": label,
-        "ProgramArguments": list(program_args),
-        "WorkingDirectory": str(working_dir),
-        "EnvironmentVariables": dict(environment),
-        "RunAtLoad": run_at_load,
-        "KeepAlive": keep_alive,
-        "StandardOutPath": str(log_path),
-        "StandardErrorPath": str(log_path),
-        "ProcessType": "Interactive",  # a GUI menu-bar agent, not a batch job
-    }
-    return plistlib.dumps(doc).decode()
-
-
-def _domain() -> str:
-    return f"gui/{os.getuid()}"
-
-
-def _default_runner(cmd: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(cmd, capture_output=True, text=True, check=False)
+    return launchd_agent.launch_path(_TOOLS, which)
 
 
 def install(
@@ -129,7 +67,7 @@ def install(
     instance: str = "default",
     vault_root: Path,
     agents_dir: Path,
-    run_launchctl: _Launchctl,
+    run_launchctl: Launchctl,
     config_home: Path | None = None,
     python: str | None = None,
     which: Callable[[str], str | None] = shutil.which,
@@ -144,57 +82,39 @@ def install(
     it the inbox stays off. ``config_home`` (when given) is both
     propagated to the child and used to place the child's log under the instance's
     derived root — and keeps tests off the real config home.
+
+    Raises :class:`LoginItemError` when launchd refuses; no plist is left behind.
     """
     from a2kay.core.layout import VaultLayout  # noqa: PLC0415 — core, but lazy to keep import cost off callers
 
-    label = plist_label(instance)
     layout = VaultLayout.resolve(instance, vault_root, config_home)
-    log_path = layout.derived_root / "login-item.log"
     environment = {"A2KAY_VAULT": str(vault_root), "PATH": launch_path(which)}
     if inbox_dir is not None:
         environment["A2KAY_INBOX_DIR"] = str(inbox_dir.absolute())
     if config_home is not None:
         environment["A2KAY_CONFIG_HOME"] = str(config_home)
-
-    doc = render_plist(
-        label=label,
-        program_args=program_arguments(python or sys.executable),
-        working_dir=vault_root,
-        environment=environment,
-        log_path=log_path,
-    )
-    agents_dir.mkdir(parents=True, exist_ok=True)
-    log_path.parent.mkdir(parents=True, exist_ok=True)
-    plist_path = agents_dir / f"{label}.plist"
-    plist_path.write_text(doc, encoding="utf-8")
-    result = run_launchctl(["launchctl", "bootstrap", _domain(), str(plist_path)])
-    if result.returncode != 0:
-        # launchd refused — the label is already loaded, or the domain rejects it.
-        # Leaving the plist behind would make `status` report installed-but-not-loaded
-        # forever, so the failed install undoes its own write.
-        plist_path.unlink(missing_ok=True)
-        msg = f"launchctl bootstrap refused {label} (exit {result.returncode})"
-        raise LoginItemError(msg)
-    return plist_path
+    try:
+        return launchd_agent.install(
+            label=plist_label(instance),
+            argv=program_arguments(python or sys.executable),
+            env=environment,
+            log_path=layout.derived_root / "login-item.log",
+            agents_dir=agents_dir,
+            working_dir=vault_root,
+            run_launchctl=run_launchctl,
+        )
+    except launchd_agent.LaunchdError as exc:
+        raise LoginItemError(str(exc)) from exc
 
 
-def uninstall(*, instance: str = "default", agents_dir: Path, run_launchctl: _Launchctl) -> bool:
+def uninstall(*, instance: str = "default", agents_dir: Path, run_launchctl: Launchctl) -> bool:
     """Unload the login item and remove its plist; return whether anything was removed."""
-    label = plist_label(instance)
-    plist_path = agents_dir / f"{label}.plist"
-    if not plist_path.exists():
-        return False
-    run_launchctl(["launchctl", "bootout", f"{_domain()}/{label}"])
-    plist_path.unlink(missing_ok=True)
-    return True
+    return launchd_agent.uninstall(plist_label(instance), agents_dir=agents_dir, run_launchctl=run_launchctl)
 
 
-def status(*, instance: str = "default", agents_dir: Path, run_launchctl: _Launchctl) -> LoginItemStatus:
+def status(*, instance: str = "default", agents_dir: Path, run_launchctl: Launchctl) -> LoginItemStatus:
     """Report whether the plist is on disk and whether launchd currently has it loaded."""
-    label = plist_label(instance)
-    plist_path = agents_dir / f"{label}.plist"
-    loaded = run_launchctl(["launchctl", "print", f"{_domain()}/{label}"]).returncode == 0
-    return LoginItemStatus(label=label, plist_path=plist_path, installed=plist_path.exists(), loaded=loaded)
+    return launchd_agent.status(plist_label(instance), agents_dir=agents_dir, run_launchctl=run_launchctl)
 
 
 __all__ = [
@@ -204,7 +124,6 @@ __all__ = [
     "launch_path",
     "plist_label",
     "program_arguments",
-    "render_plist",
     "status",
     "uninstall",
 ]

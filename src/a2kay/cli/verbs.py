@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from a2effect import AppError
+from a2effect.errors import AuthError, InfrastructureError, InputError, PolicyError
 from pydantic import BaseModel
 
 from a2kay.app import build_components
@@ -38,9 +39,11 @@ from a2kay.verb_derivation import derive_cli_verbs
 #: The verb kinds that change nothing in the vault (read-only-verbs), so may run beside an owner.
 _READ_KINDS = frozenset({"read", "list"})
 
-# kind → CLI exit code (ADR 0004). `input` collides with argparse's own usage-error
-# code 2 by design (both are "bad input").
-_KIND_EXIT = {"input": 2, "auth": 77, "policy": 77, "infra": 75, "bug": 70}
+# kind → CLI exit code (ADR 0004), read off a2effect's kind bases, which a2kay's errors
+# do not subclass. `input` collides with argparse's own usage-error code 2 by design (both
+# are "bad input"). `bug` has no base there: it exits EX_SOFTWARE.
+_KIND_EXIT = {base.kind: base.cli_exit_code for base in (InputError, AuthError, PolicyError, InfrastructureError)}
+_BUG_EXIT = 70
 _KIND_LABEL = {
     "input": "Input error",
     "auth": "Authentication required",
@@ -154,8 +157,10 @@ def _render_error(exc: AppError) -> int:
     print(f"{label} ({envelope['code']}): {envelope['message']}", file=sys.stderr)
     if envelope["hint"]:
         print(f"\nHint: {envelope['hint']}", file=sys.stderr)
-    override = getattr(type(exc), "cli_exit_code", None)
-    return override if override is not None else _KIND_EXIT.get(kind, 70)
+    code = getattr(type(exc), "cli_exit_code", None)
+    if code is None:
+        code = _KIND_EXIT.get(kind)
+    return _BUG_EXIT if code is None else code
 
 
 def _build_parser(components: Any) -> tuple[argparse.ArgumentParser, dict[tuple[str, str], tuple[Any, list[tuple[str, bool, Any]]]]]:

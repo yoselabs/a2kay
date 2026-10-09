@@ -31,9 +31,10 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
+from due_schedule import schedule_is_due
+
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.manifest import discover, missing_kinds
-from a2kay.services.jobs.schedule import schedule_is_due
 from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.triggers import jobs_for_event
 

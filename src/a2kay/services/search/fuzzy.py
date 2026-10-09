@@ -31,7 +31,8 @@ if TYPE_CHECKING:
     from a2kay.core.sensitivity import Visibility
     from a2kay.services.search.index import SearchStore
 
-_RRF_K = 60
+#: Reciprocal rank fusion's constant: a leg's rank r adds ``weight / (RRF_K + r + 1)``.
+RRF_K = 60
 #: Candidate chunks per leg. The cosine leg is a full scan anyway.
 POOL = 200
 
@@ -106,7 +107,7 @@ def candidates(
         best = store.best_by_key(vectors[0], [k for k in graph if within is None or k in within], visibility=visibility)
         legs.append(([best[k] for k in graph if k in best], SETTINGS.graph))
     legs += [(list(ranking), weight) for ranking, weight in extra]
-    fused = _rrf(legs)
+    fused = rrf(legs)
     keys = store.keys_of([cid for cid, _ in fused])
     grouped: dict[str, list[int]] = {}
     scores: dict[str, float] = {}
@@ -124,11 +125,16 @@ def candidates(
     return [Related(k, tuple(c), scores[k]) for k, c in grouped.items()]
 
 
-def _rrf(legs: Sequence[tuple[list[int], float]]) -> list[tuple[int, float]]:
+def rrf(legs: Sequence[tuple[Sequence[int], float]]) -> list[tuple[int, float]]:
+    """Reciprocal rank fusion of ranked chunk legs, each with its weight, best first.
+
+    An unweighted fusion passes 1.0 for every leg. Ties keep the order a chunk was first
+    seen in, leg by leg.
+    """
     fused: dict[int, float] = {}
     for ranking, weight in legs:
         for rank_, cid in enumerate(ranking):
-            fused[cid] = fused.get(cid, 0.0) + weight / (_RRF_K + rank_ + 1)
+            fused[cid] = fused.get(cid, 0.0) + weight / (RRF_K + rank_ + 1)
     return sorted(fused.items(), key=lambda x: -x[1])  # stable: ties keep leg order
 
 

@@ -9,8 +9,9 @@ import pytest
 from a2kay.core.schema import EntityType
 from a2kay.core.sensitivity import FULL
 from a2kay.services.search import embed
+from a2kay.services.search.fuzzy import rrf
 from a2kay.services.search.index import SearchStore, integrity_ok
-from a2kay.services.search.query import _rrf, search
+from a2kay.services.search.query import search
 from tests._helpers import claim_uri, statements_field
 
 if TYPE_CHECKING:
@@ -69,7 +70,7 @@ def test_embed_shape_and_a_query_prompted_apart_from_a_passage() -> None:
 
 
 def test_rrf_fuses_and_orders() -> None:
-    fused = dict(_rrf([(1, 9.0), (2, 8.0)], [(2, 0.9), (3, 0.8)]))
+    fused = dict(rrf([([1, 2], 1.0), ([2, 3], 1.0)]))
     # cid 2 appears in both rankings → highest fused score
     assert max(fused, key=fused.get) == 2  # type: ignore[arg-type]
 

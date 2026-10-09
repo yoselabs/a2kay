@@ -27,6 +27,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal
 
 from a2kay.services.search import embed
+from a2kay.services.search.fuzzy import RRF_K, rrf
 from a2kay.services.search.match import boundary_pattern, parse, word_start
 
 if TYPE_CHECKING:
@@ -36,7 +37,6 @@ if TYPE_CHECKING:
     from a2kay.services.search.index import GroupMatch, SearchStore
     from a2kay.wire.models import SearchMode
 
-_RRF_K = 60
 #: Candidate chunks per leg for the related tier. The cosine leg is a full scan anyway.
 _RELATED_POOL = 200
 #: Most related entities a page may carry.
@@ -64,14 +64,6 @@ class Results:
     hits: list[Hit]
     #: Name + text entities matched, whatever ``limit`` kept; ``None`` for ``lex``.
     total: int | None
-
-
-def _rrf(*rankings: list[tuple[int, float]], k: int = _RRF_K) -> list[tuple[int, float]]:
-    fused: dict[int, float] = {}
-    for ranking in rankings:
-        for rank, (cid, _) in enumerate(ranking):
-            fused[cid] = fused.get(cid, 0.0) + 1.0 / (k + rank + 1)
-    return sorted(fused.items(), key=lambda x: -x[1])
 
 
 #: The ATX heading lines a chunk opens with.
@@ -206,7 +198,7 @@ def related_keys(
     legs = [store.lex(query, _RELATED_POOL, visibility=visibility)]
     if qemb is not None:
         legs.append(store.vec(qemb, _RELATED_POOL, visibility=visibility))
-    fused = _rrf(*legs)
+    fused = rrf([([cid for cid, _ in leg], 1.0) for leg in legs])
     keys = store.keys_of([cid for cid, _ in fused])
     best: dict[str, int] = {}
     for cid, _score in fused:
@@ -255,7 +247,7 @@ def _fuse_text(store: SearchStore, text: list[GroupMatch], qemb: list[float], vi
     fused: dict[str, float] = {}
     for ranking in (text, by_cos):
         for rank, m in enumerate(ranking):
-            fused[m.key] = fused.get(m.key, 0.0) + 1.0 / (_RRF_K + rank + 1)
+            fused[m.key] = fused.get(m.key, 0.0) + 1.0 / (RRF_K + rank + 1)
     return [replace(m, score=fused[m.key]) for m in sorted(text, key=lambda m: (-fused[m.key], m.key))]
 
 
@@ -273,7 +265,7 @@ def _related(
     legs = [store.lex(query, _RELATED_POOL, kinds=kinds, visibility=visibility)]
     if qemb is not None:
         legs.append(store.vec(qemb, _RELATED_POOL, kinds=kinds, visibility=visibility))
-    fused = _rrf(*legs)
+    fused = rrf([([cid for cid, _ in leg], 1.0) for leg in legs])
     keys = store.keys_of([cid for cid, _ in fused])
     best: dict[str, tuple[int, float]] = {}
     for cid, score in fused:  # already best-first: the first chunk seen per key is its best
@@ -292,7 +284,7 @@ def _similar(store: SearchStore, query: str, n: int, *, kinds: Collection[str] |
     """Any-word BM25, one hit per entity; ``score`` is ``1/(61+rank)``, the single-leg RRF it always was."""
     out: list[Hit] = []
     for rank, m in enumerate(store.lex_groups(query, n, kinds=kinds, visibility=visibility)):
-        hit = _hit(store, m.best_cid, 1.0 / (_RRF_K + rank + 1), None, None, ())
+        hit = _hit(store, m.best_cid, 1.0 / (RRF_K + rank + 1), None, None, ())
         if hit is not None:
             out.append(hit)
     return out

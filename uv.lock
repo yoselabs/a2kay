@@ -50,16 +50,19 @@ dependencies = [
     { name = "async-scope", extra = ["asgi"] },
     { name = "atomic-io" },
     { name = "convert-md", extra = ["documents"] },
-    { name = "croniter" },
+    { name = "due-schedule" },
     { name = "fastmcp" },
+    { name = "fts-query" },
     { name = "git-porcelain" },
     { name = "jsonschema" },
+    { name = "launchd-agent" },
     { name = "lean-wire" },
     { name = "llm-wobble" },
     { name = "managed-region" },
     { name = "mcp" },
     { name = "mcp-arg-errors" },
     { name = "page-tsv" },
+    { name = "path-pattern" },
     { name = "plugin-surface" },
     { name = "pydantic" },
     { name = "rapidfuzz" },
@@ -90,7 +93,6 @@ dev = [
     { name = "pytest-cov" },
     { name = "pytest-xdist" },
     { name = "ruff" },
-    { name = "types-croniter" },
     { name = "types-jsonschema" },
     { name = "types-openpyxl" },
 ]
@@ -105,16 +107,19 @@ requires-dist = [
     { name = "async-scope", extras = ["asgi"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasync-scope&tag=async-scope-v0.2.0" },
     { name = "atomic-io", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fatomic-io&tag=atomic-io-v0.1.0" },
     { name = "convert-md", extras = ["documents"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fconvert-md&tag=convert-md-v0.10.0" },
-    { name = "croniter", specifier = ">=2,<7" },
+    { name = "due-schedule", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fdue-schedule&tag=due-schedule-v0.1.0" },
     { name = "fastmcp", specifier = ">=3.4,<4" },
+    { name = "fts-query", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Ffts-query&tag=fts-query-v0.1.0" },
     { name = "git-porcelain", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.4.0" },
     { name = "jsonschema", specifier = ">=4.20,<5" },
+    { name = "launchd-agent", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Flaunchd-agent&tag=launchd-agent-v0.1.0" },
     { name = "lean-wire", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Flean-wire&tag=lean-wire-v0.3.0" },
     { name = "llm-wobble", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fllm-wobble&tag=llm-wobble-v0.5.1" },
     { name = "managed-region", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmanaged-region&tag=managed-region-v0.1.0" },
     { name = "mcp", specifier = ">=1.20,<2" },
     { name = "mcp-arg-errors", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-arg-errors&tag=mcp-arg-errors-v0.1.0" },
     { name = "page-tsv", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpage-tsv&tag=lean-wire-v0.3.0" },
+    { name = "path-pattern", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpath-pattern&tag=path-pattern-v0.1.0" },
     { name = "plugin-surface", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fplugin-surface&tag=plugin-surface-v0.2.0" },
     { name = "pydantic", specifier = ">=2,<3" },
     { name = "rapidfuzz", specifier = ">=3.10,<4" },
@@ -142,7 +147,6 @@ dev = [
     { name = "pytest-cov", specifier = ">=5,<7" },
     { name = "pytest-xdist", specifier = ">=3.6,<4" },
     { name = "ruff", specifier = ">=0.7,<1" },
-    { name = "types-croniter", specifier = ">=6.2.4.20260711" },
     { name = "types-jsonschema", specifier = ">=4.26.0.20260518" },
     { name = "types-openpyxl", specifier = ">=3.1.5.20260827" },
 ]
@@ -1026,6 +1030,14 @@ wheels = [
 ]
 
 [[package]]
+name = "due-schedule"
+version = "0.1.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fdue-schedule&tag=due-schedule-v0.1.0#153453cb41bc5620ad262b2b8b1b0e09acfa1e06" }
+dependencies = [
+    { name = "croniter" },
+]
+
+[[package]]
 name = "email-validator"
 version = "2.3.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1148,6 +1160,11 @@ sdist = { url = "https://files.pythonhosted.org/packages/d5/8d/1c51c094345df128c
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d5/0c/043d5e551459da400957a1395e0febbf771446ff34291afcbe3d8be2a279/fsspec-2026.4.0-py3-none-any.whl", hash = "sha256:11ef7bb35dab8a394fde6e608221d5cf3e8499401c249bebaeaad760a1a8dec2", size = 203402, upload-time = "2026-04-29T20:42:36.842Z" },
 ]
+
+[[package]]
+name = "fts-query"
+version = "0.1.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Ffts-query&tag=fts-query-v0.1.0#153453cb41bc5620ad262b2b8b1b0e09acfa1e06" }
 
 [[package]]
 name = "gherkin-official"
@@ -1677,6 +1694,11 @@ sdist = { url = "https://files.pythonhosted.org/packages/43/4b/674af6ef2f97d56f0
 wheels = [
     { url = "https://files.pythonhosted.org/packages/81/db/e655086b7f3a705df045bf0933bdd9c2f79bb3c97bfef1384598bb79a217/keyring-25.7.0-py3-none-any.whl", hash = "sha256:be4a0b195f149690c166e850609a477c532ddbfbaed96a404d4e43f8d5e2689f", size = 39160, upload-time = "2025-11-16T16:26:08.402Z" },
 ]
+
+[[package]]
+name = "launchd-agent"
+version = "0.1.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Flaunchd-agent&tag=launchd-agent-v0.1.0#153453cb41bc5620ad262b2b8b1b0e09acfa1e06" }
 
 [[package]]
 name = "lean-wire"
@@ -2317,6 +2339,11 @@ sdist = { url = "https://files.pythonhosted.org/packages/19/ea/42ba6ce0abba04ab6
 wheels = [
     { url = "https://files.pythonhosted.org/packages/85/8d/eef3d8cdccc32abdd91b1286884c99b8c3a6d3b135affcc2a7a0f383bb32/parse_type-0.6.6-py2.py3-none-any.whl", hash = "sha256:3ca79bbe71e170dfccc8ec6c341edfd1c2a0fc1e5cfd18330f93af938de2348c", size = 27085, upload-time = "2025-08-11T22:53:46.396Z" },
 ]
+
+[[package]]
+name = "path-pattern"
+version = "0.1.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpath-pattern&tag=path-pattern-v0.1.0#153453cb41bc5620ad262b2b8b1b0e09acfa1e06" }
 
 [[package]]
 name = "pathable"
@@ -3750,15 +3777,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/67/a5/756f2e6bc81a7dd79aa3c625dd01b74cabc4516628cace2caaec09ca6ff2/typer-0.26.2.tar.gz", hash = "sha256:9b4f19e08fcc9427a822d1ef467b1fe76737a2f65c7926bdeba2337d73569b68", size = 198991, upload-time = "2026-05-27T10:41:39.166Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/8b/a5/6ffd702beda8798b2b82ff70805ed4a66d963557e43a5d1823ab456251a4/typer-0.26.2-py3-none-any.whl", hash = "sha256:39beff72ffbb31978a5b545f677d57edb97c6f980f433b38556deb0af25f094d", size = 123123, upload-time = "2026-05-27T10:41:40.504Z" },
-]
-
-[[package]]
-name = "types-croniter"
-version = "6.2.4.20260711"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/c0/e1/ef8900515a103efa41b29ce81e59efb18e72bc9642139c5a3a17f6022641/types_croniter-6.2.4.20260711.tar.gz", hash = "sha256:807793e109f4e0d51ec18f6277a1a5f1d133e425ac6bee3a7c3254ab1793e0ea", size = 12164, upload-time = "2026-07-11T04:51:18.624Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/c8/3f/896a98180a55f855bd068b97e8c99fd4ce1885a4b43f68fd7b29641084f6/types_croniter-6.2.4.20260711-py3-none-any.whl", hash = "sha256:601b68139a47fe1b2177f433132cc81fd91155f3059a49c5cb63404c389dff01", size = 9746, upload-time = "2026-07-11T04:51:17.662Z" },
 ]
 
 [[package]]

@@ -62,7 +62,8 @@ dependencies = [
     "any-markdown",
     "yaml-merge",
     "jsonschema>=4.20,<5",
-    "croniter>=2,<7",
+    # Is a vault job due now: interval or cron, never-run rules, an invalid spec never due.
+    "due-schedule",
     "watchfiles>=0.24,<2",
     # >=3.4: on 3.3.x `ToolResult(is_error=True)` raises TypeError, which crashed every
     # typed-error response and wedged the next write on the held lock (6b07d33).
@@ -80,6 +81,13 @@ dependencies = [
     # Lists a vault's job files by parsing them, never importing, so `list_jobs` works
     # on a vault nobody has trusted yet. One bad file is a value, not an exception.
     "plugin-surface",
+    # A search query: words versus grep -w exact terms, the FTS5 tokenizer's own terms,
+    # and the ё→е fold on both sides of the index.
+    "fts-query",
+    # The LaunchAgent that keeps the menu-bar supervisor alive across login and reboot.
+    "launchd-agent",
+    # The engine behind every kind's file_pattern: a path from placeholders and back.
+    "path-pattern",
     "sqlite-vec==0.1.9",
 ]
 
@@ -120,7 +128,6 @@ dev = [
     "openpyxl>=3.1.5,<4",
     "types-openpyxl>=3.1.5.20260827",
     "types-jsonschema>=4.26.0.20260518",
-    "types-croniter>=6.2.4.20260711",
     "pytest-bdd>=8,<9",
 ]
 
@@ -166,6 +173,10 @@ yaml-merge = { git = "https://github.com/yoselabs/shelf", subdirectory = "packag
 any-markdown = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-markdown", tag = "any-markdown-v0.2.0" }
 plugin-surface = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/plugin-surface", tag = "plugin-surface-v0.2.0" }
 async-scope = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/async-scope", tag = "async-scope-v0.2.0" }
+fts-query = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/fts-query", tag = "fts-query-v0.1.0" }
+launchd-agent = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/launchd-agent", tag = "launchd-agent-v0.1.0" }
+path-pattern = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/path-pattern", tag = "path-pattern-v0.1.0" }
+due-schedule = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/due-schedule", tag = "due-schedule-v0.1.0" }
 
 # ── shelf preset — declared differences from the shared reference ─────────────
 # The shelf's `pyproject.toml` IS the linter preset (resolution 0004). `make lint`
