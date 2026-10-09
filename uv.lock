@@ -98,7 +98,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "a2effect", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fa2effect&tag=a2effect-v0.2.0" },
-    { name = "any-markdown", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-markdown&tag=any-markdown-v0.1.0" },
+    { name = "any-markdown", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-markdown&tag=any-markdown-v0.2.0" },
     { name = "anyascii", specifier = ">=0.3.2,<1" },
     { name = "anyembed", extras = ["llamacpp"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyembed&tag=anyembed-v0.3.1" },
     { name = "anyllm", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyllm&tag=anyllm-v0.6.0" },
@@ -179,8 +179,8 @@ wheels = [
 
 [[package]]
 name = "any-markdown"
-version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-markdown&tag=any-markdown-v0.1.0#22faacead8eac3c5e402055e95c026c7e5c26572" }
+version = "0.2.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-markdown&tag=any-markdown-v0.2.0#a9faf1e2c98297f046f2b08638e202dd47011a49" }
 dependencies = [
     { name = "markdown-it-py" },
 ]

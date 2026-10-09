@@ -1,60 +1,21 @@
-"""The body splitter a budgeted read stands on (05-read-granularity §4.1)."""
+"""The budgeted read over a sectioned body (05-read-granularity §4.1, read-fits-a-client).
+
+The split itself (slugs, subtrees, ``lines:`` ids) is any-markdown's and tested there."""
 
 from __future__ import annotations
-
-import pytest
 
 from a2kay.core import sections
 
 
-def _ids(body: str) -> list[str]:
-    return [s.id for s in sections.outline(body)]
+def test_the_lead_stops_at_the_first_heading() -> None:
+    assert sections.lead("lead\n\n## A\n\na1\n") == "lead\n"
 
 
-def test_slugs_are_github_style_and_deduped_in_document_order() -> None:
-    body = "# Plan\n\n## Scope & Goals\n\nx\n\n## Scope & Goals\n\ny\n\n### Ничего страшного 🚀\n\nz\n"
-    assert _ids(body) == ["plan", "scope--goals", "scope--goals-2", "ничего-страшного-"]
-
-
-def test_a_section_is_its_heading_and_subtree_to_the_next_peer() -> None:
-    body = "lead\n\n## A\n\na1\n\n### A.1\n\na2\n\n## B\n\nb\n"
-    assert sections.section(body, "a") == "## A\n\na1\n\n### A.1\n\na2\n\n"
-    assert sections.section(body, "a1") == "### A.1\n\na2\n\n"
-    assert sections.section(body, "b") == "## B\n\nb\n"
-    assert sections.lead(body) == "lead\n"
-
-
-def test_outline_reports_level_and_chars() -> None:
-    body = "## A\n\naaaa\n\n## B\n\nb\n"
-    rows = sections.outline(body)
-    assert [(s.heading, s.level, s.chars) for s in rows] == [("A", 2, len("## A\n\naaaa\n\n")), ("B", 2, len("## B\n\nb\n"))]
-
-
-def test_unknown_id_is_none() -> None:
-    assert sections.section("## A\n\nx\n", "nope") is None
-
-
-def test_heading_less_body_splits_into_line_parts_at_blank_lines() -> None:
-    para = "word " * 30  # 150 chars a paragraph
-    body = "\n\n".join(para for _ in range(20)) + "\n"
-    parts = sections.line_parts(body, budget=400)
-    assert len(parts) > 1
-    assert all(p.id.startswith("lines:") for p in parts)
-    assert all(sections.wire_len(sections.section(body, p.id) or "") <= 400 for p in parts)
-    # every part ends at a paragraph boundary, and together they are the body
-    assert "".join(sections.section(body, p.id) or "" for p in parts) == body
-
-
-def test_lines_id_round_trips_any_range() -> None:
-    body = "one\ntwo\nthree\nfour\n"
-    assert sections.section(body, "lines:2-3") == "two\nthree\n"
-    assert sections.section(body, "lines:3-9") is None  # past the end is not a section
-    assert sections.section(body, "lines:0-1") is None
-
-
-@pytest.mark.parametrize("bad", ["lines:", "lines:a-b", "lines:3-2"])
-def test_malformed_lines_id_is_none(bad: str) -> None:
-    assert sections.section("a\nb\nc\n", bad) is None
+def test_line_parts_are_measured_in_wire_bytes() -> None:
+    line = "слово " * 1000 + "\n"  # two UTF-8 bytes a letter: over 6,000 chars is over 11,000 bytes
+    parts = sections.line_parts(line, 5_000)
+    assert len(parts) == 3
+    assert all(sections.wire_len(line[p.start : p.end]) <= 5_000 for p in parts)
 
 
 def test_budgeted_view_of_a_short_body_is_the_whole_body() -> None:
@@ -304,15 +265,3 @@ def test_each_part_of_a_long_line_comes_back_whole() -> None:
         part = sections.budgeted_section(_RAW, row.id)
         assert part is not None and not part.truncated, row.id
         assert sections.wire_len(part.body) <= sections.PART_BYTES
-
-
-def test_parts_of_a_long_line_cover_it_at_word_breaks() -> None:
-    line = _RAW.splitlines(keepends=True)[2]
-    parts = sections.line_parts(line, sections.PART_BYTES, base_line=3)
-    assert len(parts) > 1
-    assert "".join(sections.section(_RAW, p.id) or "" for p in parts) == line
-    assert all((sections.section(_RAW, p.id) or "").endswith((" ", "\n")) for p in parts)
-
-
-def test_a_part_of_a_line_outside_the_line_is_none() -> None:
-    assert sections.section("short\n", "lines:1:0-99") is None

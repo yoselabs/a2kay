@@ -20,12 +20,13 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from any_markdown import Markdown
+
 if TYPE_CHECKING:
     from pathlib import Path
 
 GLOBAL_SCOPE = "global"
 
-_HEADING = re.compile(r"^##\s+(.+?)\s*$")
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 
 
@@ -50,17 +51,13 @@ class Constitution:
 
 
 def parse(text: str) -> Constitution:
-    """Split ``text`` by top-level ``##`` headings, isolating the ``global`` scope."""
+    """Split ``text`` by its ``##`` sections, isolating the ``global`` scope.
+
+    A repeated heading is one scope, its sections' bodies joined in order."""
     scopes: dict[str, list[str]] = {}
-    current: str | None = None
-    for line in text.splitlines():
-        m = _HEADING.match(line)
-        if m:
-            current = m.group(1)
-            scopes.setdefault(current, [])
-            continue
-        if current is not None:
-            scopes[current].append(line)
+    for s in Markdown(text).sections:
+        if s.level == 2:  # a scope is a ``##`` heading
+            scopes.setdefault(s.heading, []).extend(text[s.start : s.end].splitlines()[1:])
 
     global_body: str | None = None
     sections: dict[str, str] = {}

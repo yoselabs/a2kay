@@ -17,6 +17,10 @@ Every budget here is in **wire bytes** (:func:`wire_len`): what the text costs i
 JSON string a client receives, UTF-8, escapes included. ``Section.chars`` stays characters:
 it is a size hint for the reader, not a budget.
 
+The split itself — heading sections, slug ids, ``lines:`` parts, lookup by id — is
+any-markdown's (``Markdown.sections`` / ``.section``, ``line_parts``); this module is a2kay's
+read policy over it, measuring every part in wire bytes.
+
 Pure: no I/O, nothing about entities. Lines inside a fenced code block are not headings.
 """
 
@@ -25,6 +29,9 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, replace
+
+from any_markdown import ATX_HEADING_RE, Markdown, Section, clip, slug
+from any_markdown import line_parts as _line_parts
 
 #: A whole read response's budget, in UTF-8 bytes of the JSON a client receives
 #: (read-fits-a-client D2): 2.4K-4K tokens, about twice an average call in the cold-agent
@@ -39,28 +46,12 @@ PART_BYTES = READ_BYTES - SECTION_HEADER_BYTES
 #: An ``id`` that asks for the whole body, whatever its size.
 ALL = "*"
 
-_HEADING = re.compile(r"^(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$")
-_FENCE = re.compile(r"^[ \t]{0,3}(```|~~~)")
-#: ``lines:A-B``, or ``lines:N:A-B`` — characters ``A`` to ``B`` (0-based, ``B`` excluded) of line ``N``.
-_LINES_ID = re.compile(r"^lines:(\d+)(?:-(\d+)|:(\d+)-(\d+))$")
 _BREAK = re.compile(r"^ {0,3}([-*_])( *\1){2,} *$")
 _COMMENT = re.compile(r"^\s*<!--.*-->\s*$")
 #: A stray YAML block (``---`` / ``key: value`` lines / ``---``) left at the top of a body.
 _YAML_BLOCK = re.compile(r"\A---[ \t]*\n(?:(?:[\w-]+:.*|[ \t-].*)\n)+---[ \t]*\n?\Z")
 #: An outline row's JSON without its values: ``{"id":"","heading":"","level":,"chars":},``.
 _ROW_FRAME = 41
-
-
-@dataclass(frozen=True)
-class Section:
-    """One addressable part of a body: a heading's subtree, or a line range."""
-
-    id: str
-    heading: str
-    level: int
-    chars: int
-    start: int  # offset into the text it was cut from
-    end: int
 
 
 @dataclass(frozen=True)
@@ -82,35 +73,9 @@ def row_bytes(row: Section) -> int:
     return _ROW_FRAME + wire_len(row.id) + wire_len(row.heading) + len(str(row.level)) + len(str(row.chars))
 
 
-def slug(text: str) -> str:
-    """GitHub's anchor for a heading: lower case, punctuation dropped, spaces to hyphens."""
-    out = re.sub(r"[^\w\- ]", "", text.strip().lower()).replace(" ", "-")
-    return out or "section"
-
-
 def outline(body: str) -> list[Section]:
     """Every heading section of ``body``, in document order, ids deduped."""
-    heads: list[tuple[int, int, str]] = []  # (offset, level, heading)
-    offset = 0
-    fenced = False
-    for line in body.splitlines(keepends=True):
-        if _FENCE.match(line):
-            fenced = not fenced
-        elif not fenced and (m := _HEADING.match(line.rstrip("\r\n"))):
-            heads.append((offset, len(m.group(1)), m.group(2)))
-        offset += len(line)
-    used: set[str] = set()
-    rows: list[Section] = []
-    for i, (start, level, heading) in enumerate(heads):
-        end = next((s for s, lvl, _ in heads[i + 1 :] if lvl <= level), len(body))
-        base = candidate = slug(heading)
-        n = 1
-        while candidate in used:
-            n += 1
-            candidate = f"{base}-{n}"
-        used.add(candidate)
-        rows.append(Section(id=candidate, heading=heading, level=level, chars=end - start, start=start, end=end))
-    return rows
+    return list(Markdown(body).sections)
 
 
 def lead(body: str, *, budget: int = LEAD_BYTES) -> str:
@@ -183,12 +148,8 @@ def budgeted_section(body: str, id_: str, *, budget: int = READ_BYTES, room: int
 
 def _span(body: str, id_: str) -> tuple[int, int] | None:
     """Where section ``id_`` sits in ``body``, as offsets."""
-    if id_.startswith("lines:"):
-        return _lines(body, id_)
-    for row in outline(body):
-        if row.id == id_:
-            return row.start, row.end
-    return None
+    found = Markdown(body).section(id_)
+    return None if found is None else (found.start, found.end)
 
 
 def hint(body: str, *, part: int = PART_BYTES, limit: int = 20) -> list[str]:
@@ -204,31 +165,7 @@ def line_parts(text: str, budget: int, *, base_line: int = 1) -> list[Section]:
     characters. Ids count lines from ``base_line``, so a part of a section names lines of
     the whole body.
     """
-    lines = text.splitlines(keepends=True)
-    sizes = [wire_len(x) for x in lines]
-    parts: list[Section] = []
-    first, size, offset = 0, 0, 0  # index of the part's first line, its bytes, its offset
-    last_blank: int | None = None  # index just past the part's last blank line
-    for i, line in enumerate(lines):
-        if sizes[i] > budget:
-            if first < i:
-                parts.append(_part(lines, first, i, offset, base_line))
-                offset += sum(len(x) for x in lines[first:i])
-            parts += _line_pieces(line, budget, base_line + i, offset)
-            offset += len(line)
-            first, size, last_blank = i + 1, 0, None
-            continue
-        while size and size + sizes[i] > budget:
-            cut = last_blank if last_blank is not None and first < last_blank <= i else i
-            parts.append(_part(lines, first, cut, offset, base_line))
-            offset += sum(len(x) for x in lines[first:cut])
-            first, size, last_blank = cut, sum(sizes[cut:i]), None
-        size += sizes[i]
-        if not line.strip():
-            last_blank = i + 1
-    if first < len(lines):
-        parts.append(_part(lines, first, len(lines), offset, base_line))
-    return parts
+    return _line_parts(text, budget, measure=wire_len, base_line=base_line)
 
 
 def budgeted(body: str, *, budget: int = READ_BYTES, room: int | None = None, part: int = PART_BYTES, base_line: int = 1) -> View:
@@ -322,7 +259,7 @@ def _into_section(
     own = body[cut:stop]
     opening = wire_len(body[lead_start:cut])
     taken = _whole_lines(own, room - opening - sum(row_bytes(r) for r in line_parts(own, part)))
-    if not taken.strip() or (_HEADING.match(taken.strip()) and "\n" not in taken.strip()):
+    if not taken.strip() or (ATX_HEADING_RE.match(taken.strip()) and "\n" not in taken.strip()):
         return None  # nothing past the heading line fits
     end = cut + len(taken)
     parts = line_parts(body[end:stop], part, base_line=base_line + body[:end].count("\n")) if end < stop else []
@@ -384,78 +321,16 @@ def _meaningful(text: str) -> bool:
 
 
 def _has_prose(text: str) -> bool:
-    return any(not _filler(line) and not _HEADING.match(line) for line in text.splitlines())
+    return any(not _filler(line) and not ATX_HEADING_RE.match(line) for line in text.splitlines())
 
 
 def _is_heading_block(text: str) -> bool:
-    return bool(_HEADING.match(text.splitlines()[0])) if text else False
+    return bool(ATX_HEADING_RE.match(text.splitlines()[0])) if text else False
 
 
 def _cut(text: str, budget: int) -> str:
     """The longest opening of ``text`` within ``budget`` bytes, cut after a line, else after a word."""
-    taken = ""
-    for line in text.splitlines(keepends=True):
-        if wire_len(taken + line) > budget:
-            break
-        taken += line
-    if taken:
-        return taken
-    words = re.split(r"(?<=\s)", text)
-    for word in words:
-        if wire_len(taken + word) > budget:
-            break
-        taken += word
-    return taken or text[: max(budget // 4, 1)]
-
-
-def _part(lines: list[str], first: int, stop: int, offset: int, base_line: int) -> Section:
-    chars = sum(len(x) for x in lines[first:stop])
-    ident = f"lines:{base_line + first}-{base_line + stop - 1}"
-    return Section(id=ident, heading=ident, level=0, chars=chars, start=offset, end=offset + chars)
-
-
-def _line_pieces(line: str, budget: int, n: int, offset: int) -> list[Section]:
-    """``line`` (line ``n``, at ``offset``) cut at word breaks into parts of at most ``budget`` bytes."""
-    out: list[Section] = []
-    start, at, size = 0, 0, 0
-    for word in re.split(r"(?<=\s)", line):
-        rest, cost = word, wire_len(word)
-        if size and size + cost > budget:
-            out.append(_piece(n, start, at, offset))
-            start, size = at, 0
-        while cost > budget:  # one word longer than a part: cut it where the budget ends
-            head = len(_cut(rest, budget))
-            out.append(_piece(n, at, at + head, offset))
-            at, rest = at + head, rest[head:]
-            start, cost = at, wire_len(rest)
-        at += len(rest)
-        size += cost
-    if start < len(line):
-        out.append(_piece(n, start, len(line), offset))
-    return out
-
-
-def _piece(n: int, a: int, b: int, offset: int) -> Section:
-    ident = f"lines:{n}:{a}-{b}"
-    return Section(id=ident, heading=ident, level=0, chars=b - a, start=offset + a, end=offset + b)
-
-
-def _lines(body: str, id_: str) -> tuple[int, int] | None:
-    m = _LINES_ID.match(id_)
-    if m is None:
-        return None
-    lines = body.splitlines(keepends=True)
-    if m.group(3) is not None:  # characters of one line
-        n, a, b = int(m.group(1)), int(m.group(3)), int(m.group(4))
-        if not (1 <= n <= len(lines) and 0 <= a < b <= len(lines[n - 1])):
-            return None
-        start = sum(len(x) for x in lines[: n - 1])
-        return start + a, start + b
-    a, b = int(m.group(1)), int(m.group(2))
-    if not 1 <= a <= b <= len(lines):
-        return None
-    start = sum(len(x) for x in lines[: a - 1])
-    return start, start + sum(len(x) for x in lines[a - 1 : b])
+    return clip(text, budget, measure=wire_len)
 
 
 __all__ = [
