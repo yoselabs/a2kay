@@ -80,3 +80,47 @@ Feature: Attach a file
       """
     Then "project/12" has attachment "minutes.txt" of type "text/plain"
     And "project/12" has 1 attachment
+
+  # secret-names: one list for every file, naming secret files rather than secret words. A
+  # name that only mentions one commits like any other (the history check after the scenario
+  # fails it if anything was left out); a secret file's name is refused before anything is written.
+  @bug:a2kay-npdx
+  Scenario: A file whose name only mentions a token is attached and kept in history
+    Given a local file "meeting-token-notes.txt" containing:
+      """
+      Token budget for the harbor model: settled.
+      """
+    When the agent attaches "meeting-token-notes.txt" to "project/7"
+    Then "project/7" has attachment "meeting-token-notes.txt" of type "text/plain"
+
+  @bug:a2kay-npdx
+  Scenario: Attaching a file named like a secret file is refused and nothing is written
+    Given a local file ".env" containing:
+      """
+      SAMPLE_SETTING=placeholder
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "project/7", "attach": {"local_file": ".env"}}
+      """
+    Then the call is refused with "secret_file_name"
+    And the refusal field "details.pattern" is ".env"
+    And the refusal field "details.argument" is "attach.name"
+    And the refusal field "message" contains "rename"
+    And "project/7" has 0 attachments
+    And the vault holds no "**/.env"
+
+  @bug:a2kay-npdx
+  Scenario: Creating an entity with a private key attached is refused and creates nothing
+    Given a local file "id_rsa" containing:
+      """
+      not a real key
+      """
+    When the agent calls "create" with:
+      """
+      {"type": "project", "title": "Pier extension", "id": "12", "attach": {"local_file": "id_rsa"}}
+      """
+    Then the call is refused with "secret_file_name"
+    And the refusal field "details.pattern" is "id_rsa"
+    And "project/12" does not exist
+    And the vault holds no "**/id_rsa"

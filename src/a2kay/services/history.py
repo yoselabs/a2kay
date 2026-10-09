@@ -15,19 +15,19 @@ that caused it. A held ``index.lock`` is left alone; removing it could corrupt a
 from __future__ import annotations
 
 import asyncio
-import fnmatch
 import logging
 import threading
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 import git_porcelain as git
 
 from a2kay.core import vault_paths
 from a2kay.core.layout import gitattributes_current
+from a2kay.core.secret_names import SECRET_NAME_PATTERNS, secret_pattern
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -36,19 +36,10 @@ if TYPE_CHECKING:
 
 _log = logging.getLogger(__name__)
 
-#: Basenames that never enter history, matched case-insensitively (D5, D23). A path is
-#: refused when any pattern matches its file name, in any folder — except that a note is
-#: spared the two content words below.
-REFUSED_PATTERNS: tuple[str, ...] = (
-    ".env*",
-    ".envrc",
-    "*secret*",
-    "*token*",
-    "credentials*",
-    "*.pem",
-    "*.key",
-    "id_rsa*",
-)
+#: Basenames that never enter history, matched case-insensitively in any folder (D5, D23).
+#: The secret-file list itself (secret-names): a verb refuses these names before it writes,
+#: so for a verb's paths this is a backstop; it catches files put in the vault by hand.
+REFUSED_PATTERNS: tuple[str, ...] = SECRET_NAME_PATTERNS
 
 COMMITTER = git.Identity("a2kay", "a2kay@a2kay.invalid")
 
@@ -58,27 +49,9 @@ COMMITTER = git.Identity("a2kay", "a2kay@a2kay.invalid")
 SERVER_COMMIT_CONFIG: dict[str, str] = {"core.hooksPath": "/dev/null", "maintenance.auto": "false"}
 
 
-#: Patterns that name what a note is about as often as a credential file (a2kay-oub):
-#: a note is not refused for these alone.
-CONTENT_WORD_PATTERNS: frozenset[str] = frozenset({"*secret*", "*token*"})
-
-
-def _is_note(rel: str) -> bool:
-    """Indexable markdown outside any attachments folder: text the owner chose to write."""
-    folders = PurePosixPath(rel).parts[:-1]
-    in_attachments = any(f == "attachments" or f.endswith(".attachments") for f in folders)
-    return vault_paths.is_indexable(rel) and not in_attachments
-
-
 def refused(rel: str) -> bool:
-    """True when ``rel``'s file name matches the refuse-list.
-
-    A note is spared ``*secret*`` and ``*token*``: the secret-scanning research and a claim
-    about token costs are knowledge, and refusing them left their writes uncommitted.
-    """
-    name = PurePosixPath(rel).name.lower()
-    patterns = [p for p in REFUSED_PATTERNS if p not in CONTENT_WORD_PATTERNS] if _is_note(rel) else REFUSED_PATTERNS
-    return any(fnmatch.fnmatchcase(name, pattern) for pattern in patterns)
+    """True when ``rel``'s file name is a secret file's (see :mod:`a2kay.core.secret_names`)."""
+    return secret_pattern(rel) is not None
 
 
 def _author(principal: str) -> git.Identity:

@@ -114,6 +114,7 @@ _FROZEN_ERROR_TABLE = {
     "OwnerConflictError": ("owner_conflict", "infra"),
     "ReferencedRequiredError": ("referenced_required", "policy"),
     "SearchAssetMissingError": ("search_asset_missing", "infra"),
+    "SecretFileNameError": ("secret_file_name", "input"),
     "ServerOwnedKeyError": ("server_owned_key", "input"),
     "TrustRequiredError": ("trust_required", "policy"),
     "UnknownSectionError": ("unknown_section", "input"),

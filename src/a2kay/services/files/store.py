@@ -20,6 +20,7 @@ from a2kay.core.document import Document
 from a2kay.core.entity import AttachmentEntry, Entity, Projection, moved_stamp, parse_timestamp
 from a2kay.core.field_patch import apply_patch
 from a2kay.core.link import render_link_fields
+from a2kay.core.secret_names import refuse_secret_name
 from a2kay.core.slug import slugify
 from a2kay.core.typed_errors import (
     EntityUnreadableError,
@@ -188,6 +189,8 @@ class VaultEntityStore:
             raise IdExistsError(msg, details={"ref": f"{type_}/{resolved_id}"})
         args = self._placement.build_args(schema, id_=resolved_id, title=title_text, parent=parent)
         path = self._placement.path_for(schema, args)
+        # A note is a file like any other: one named like a secret file would never commit.
+        refuse_secret_name(self._placement.rel(path), argument="id")
         ref = entity_ref(type_, resolved_id)
         # An id collision is by (type, id) — independent of the name, which may differ.
         # All three matter: the path and the same-id file catch what the index has never

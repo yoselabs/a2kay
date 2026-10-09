@@ -49,6 +49,7 @@ from a2kay.core.typed_errors import (
     InvalidArgumentError,
     LinkTargetKindError,
     ReferencedRequiredError,
+    SecretFileNameError,
     SensitivityLowerError,
     ServerOwnedKeyError,
     UnknownTypeError,
@@ -933,7 +934,7 @@ def _attach_arguments() -> Generator[None]:
     """An attach refusal names the wire's ``attach.*`` member, not the store's argument."""
     try:
         yield
-    except InvalidArgumentError as exc:
+    except (InvalidArgumentError, SecretFileNameError) as exc:
         argument = exc.details.get("argument")
         if isinstance(argument, str) and argument in _ATTACH_ARGUMENTS:
             exc.details["argument"] = _ATTACH_ARGUMENTS[argument]

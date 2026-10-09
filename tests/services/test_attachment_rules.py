@@ -120,6 +120,39 @@ def test_a_traversal_name_is_refused_by_both(store: EntityStore) -> None:
     assert refused.value.code == "invalid_argument"
 
 
+@pytest.mark.parametrize(
+    ("name", "pattern"), [(".env", ".env"), ("id_rsa", "id_rsa"), ("server.pem", "*.pem"), ("credentials.json", "credentials.json")]
+)
+def test_a_secret_file_name_is_refused_by_both_before_anything_is_written(store: EntityStore, name: str, pattern: str) -> None:
+    """secret-names: before the media-type check, so `.env` is not told it is an unknown type."""
+    with pytest.raises(A2KayError) as refused:
+        store.attach(REF, data=b"SAMPLE=1\n", name=name)
+
+    assert refused.value.code == "secret_file_name"
+    assert refused.value.details == {"name": name, "pattern": pattern, "argument": "name"}
+    assert "rename" in str(refused.value)
+    assert _entries(store, REF) == []
+
+
+@pytest.mark.parametrize("name", ["token.png", "secret-plan.pdf", "meeting-token-notes.txt"])
+def test_a_name_that_only_mentions_a_secret_attaches(store: EntityStore, name: str) -> None:
+    data = b"Ship on Friday.\n" if name.endswith(".txt") else PDF
+    entry = store.attach(REF, data=data, name=name)
+
+    assert entry.name == name
+
+
+def test_a_note_named_like_a_secret_file_is_not_created(tmp_path: Path) -> None:
+    vault, _memory = _stores(tmp_path)
+
+    with pytest.raises(A2KayError) as refused:
+        vault.create("artifact", id_=".env", fields={"title": "Settings"})  # Docs/{slug}.md
+
+    assert refused.value.code == "secret_file_name"
+    assert refused.value.details["argument"] == "id"
+    assert not list((tmp_path / "vault").rglob(".env*"))
+
+
 def test_attaching_identical_bytes_again_changes_nothing(store: EntityStore) -> None:
     store.attach(REF, data=PDF, name="deck.pdf")
     before = _version(store, REF)

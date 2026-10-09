@@ -315,6 +315,12 @@ An attachment **whose extension is a text one** (`core/attachments.TEXT_EXTENSIO
 `txt`, `csv`, `json`, `yaml`, …). Committed as ordinary git content; its bytes must hold no NUL
 in the first 8 KiB (`attachment_binary_as_text`). Every other attachment goes through git LFS.
 
+### secret file
+A file **that holds a credential by what it is**, named by `core/secret_names.SECRET_NAME_PATTERNS`
+(`.env`, `*.pem`, `id_rsa`, `credentials.json`, …). Never in the vault or its history: a verb
+refuses the name before writing (`secret_file_name`); one placed by hand is left uncommitted. A
+name that only mentions a secret (`token-costs.md`) is not one.
+
 ### derived file
 A file **a2kay wrote as a view of something else** — today the `*.distilled.md` overlay (ADR 0016).
 Canonical: **derived**. Three properties travel together and all three are load-bearing: it is

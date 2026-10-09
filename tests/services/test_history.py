@@ -115,20 +115,26 @@ def test_record_ignores_a_failing_pre_commit_hook(tmp_path: Path, monkeypatch: p
         ".env",
         ".envrc",
         "config/.env.local",
-        "Agents/API_TOKEN.txt",
         "keys/client_secret.json",
         "credentials.json",
+        ".aws/credentials",
         "certs/server.PEM",
         "deploy.key",
         ".ssh/id_rsa",
-        "id_rsa.pub",
+        ".ssh/id_ed25519",
+        ".npmrc",
+        ".pypirc",
+        ".netrc",
+        ".git-credentials",
     ],
 )
 def test_refused_matches_the_basename_case_insensitively(rel: str) -> None:
     assert refused(rel)
 
 
-@pytest.mark.parametrize("rel", ["Notes/robin.md", "Companies/acme/README.md", "keyboard.md", "monkey.md"])
+@pytest.mark.parametrize(
+    "rel", ["Notes/robin.md", "Companies/acme/README.md", "keyboard.md", "monkey.md", ".ssh/id_rsa.pub", "environment.md"]
+)
 def test_refused_leaves_ordinary_files_alone(rel: str) -> None:
     assert not refused(rel)
 
@@ -147,9 +153,22 @@ def test_a_note_named_for_tokens_or_secrets_is_not_refused(rel: str) -> None:
 
 @pytest.mark.parametrize(
     "rel",
-    [".env.md", "Notes/credentials.md", "Projects/a/artifacts/x.attachments/token-x.pdf", "Docs/x.attachments/token.md", "secret.txt"],
+    [
+        "Notes/credentials.md",
+        "Projects/a/artifacts/x.attachments/token-x.pdf",
+        "Docs/x.attachments/token.md",
+        "secret.txt",
+        "Agents/API_TOKEN.txt",
+        "Notes/password-policy.md",
+    ],
 )
-def test_notes_keep_the_other_patterns_and_non_notes_keep_all(rel: str) -> None:
+def test_a_name_that_only_mentions_a_secret_is_not_refused_note_or_attachment(rel: str) -> None:
+    """secret-names: one list for every file, and it names secret files, not secret words."""
+    assert not refused(rel)
+
+
+@pytest.mark.parametrize("rel", [".env.md", "Docs/x.attachments/.env", "Docs/x.attachments/id_rsa", "Docs/x.attachments/server.pem"])
+def test_a_secret_file_name_is_refused_note_or_attachment(rel: str) -> None:
     assert refused(rel)
 
 
@@ -295,9 +314,13 @@ SHAPES: dict[str, Shape] = {
     "note in an attachments folder": Shape((), (f"{_ATT}/minutes.md",), (f"{_ATT}/minutes.md",), (f"{_ATT}/minutes.md",)),
     "note named secret-plan": Shape((), ("Notes/secret-plan.md",), ("Notes/secret-plan.md",), ("Notes/secret-plan.md",)),
     "note named token": Shape((), ("Notes/token.md",), ("Notes/token.md",), ("Notes/token.md",)),
-    # a2kay-oub's fix spares notes only; an attachment keeps the whole refuse-list.
-    "attachment named token.png": Shape((), (f"{_ATT}/token.png",), (f"{_ATT}/token.png",), (), (f"{_ATT}/token.png",)),
-    "attachment named secret-plan.md": Shape((), (f"{_ATT}/secret-plan.md",), (f"{_ATT}/secret-plan.md",), (), (f"{_ATT}/secret-plan.md",)),
+    # secret-names (a2kay-npdx): a name that only mentions a secret commits, attachment or note.
+    "attachment named token.png": Shape((), (f"{_ATT}/token.png",), (f"{_ATT}/token.png",), (f"{_ATT}/token.png",)),
+    "attachment named secret-plan.md": Shape((), (f"{_ATT}/secret-plan.md",), (f"{_ATT}/secret-plan.md",), (f"{_ATT}/secret-plan.md",)),
+    "attachment named id_rsa.pub": Shape((), (f"{_ATT}/id_rsa.pub",), (f"{_ATT}/id_rsa.pub",), (f"{_ATT}/id_rsa.pub",)),
+    # A verb refuses these before writing; history still refuses them when they arrive by hand.
+    "attachment named .env": Shape((), (f"{_ATT}/.env",), (f"{_ATT}/.env",), (), (f"{_ATT}/.env",)),
+    "attachment named id_rsa": Shape((), (f"{_ATT}/id_rsa",), (f"{_ATT}/id_rsa",), (), (f"{_ATT}/id_rsa",)),
     "plain attachment": Shape((), (f"{_ATT}/photo.png",), (f"{_ATT}/photo.png",), (f"{_ATT}/photo.png",)),
     ".env beside a note": Shape(
         (), ("Notes/robin.md", "Notes/.env"), ("Notes/robin.md", "Notes/.env"), ("Notes/robin.md",), ("Notes/.env",)
@@ -306,11 +329,11 @@ SHAPES: dict[str, Shape] = {
         ("Notes/robin.md",), ("Notes/robin-vale.md",), ("Notes/robin.md", "Notes/robin-vale.md"), ("Notes/robin-vale.md", "Notes/robin.md")
     ),
     "move of a refused path": Shape(
-        ("a.attachments/token.png",),
-        ("b.attachments/token.png",),
-        ("a.attachments/token.png", "b.attachments/token.png"),
+        ("a.attachments/server.pem",),
+        ("b.attachments/server.pem",),
+        ("a.attachments/server.pem", "b.attachments/server.pem"),
         (),
-        ("a.attachments/token.png", "b.attachments/token.png"),
+        ("a.attachments/server.pem", "b.attachments/server.pem"),
     ),
     "delete": Shape(("Notes/gone.md",), (), ("Notes/gone.md",), ("Notes/gone.md",)),
     "a2kay config": Shape((), (".a2kay/ontology/kind.yml",), (".a2kay/ontology/kind.yml",), (".a2kay/ontology/kind.yml",)),
@@ -392,10 +415,10 @@ def test_the_scenario_invariant_names_a_refused_path_and_passes_a_clean_write(tm
             id="rename",
         ),
         pytest.param(
-            [git.StatusEntry("R ", f"{_ATT}/photo.png", f"{_ATT}/token.png")],
+            [git.StatusEntry("R ", f"{_ATT}/photo.png", f"{_ATT}/server.pem")],
             None,
             [f"{_ATT}/photo.png"],
-            (f"{_ATT}/token.png",),
+            (f"{_ATT}/server.pem",),
             (),
             id="rename from a refused name",
         ),

@@ -38,6 +38,7 @@ from typing import TYPE_CHECKING, Any
 from a2kay.core import attachments as att
 from a2kay.core.attachments import WIRE_BYTES_LIMIT
 from a2kay.core.entity import AttachmentEntry
+from a2kay.core.secret_names import refuse_secret_name
 from a2kay.core.typed_errors import (
     AmbiguousAttachmentError,
     AttachmentBinaryAsTextError,
@@ -118,10 +119,13 @@ def prepare(existing: Sequence[Any] | None, *, ref: str, data: bytes, name: str,
     The one place the rules live, so every entity store refuses the same input with the
     same code and records the same entry (AGENTS.md: two backends behind one surface
     return the same types). Raises ``invalid_argument`` (a bad name or media type),
-    ``attachment_name_collision``, ``attachment_too_large`` or
+    ``secret_file_name`` (a secret file's name), ``attachment_name_collision``, ``attachment_too_large`` or
     ``attachment_binary_as_text``.
     """
     clean = att.safe_attachment_name(name)
+    # Before the media type: `.env` and `id_rsa` have no extension and would otherwise be
+    # refused as an unknown type, which tells the agent nothing about the real reason.
+    refuse_secret_name(clean, argument="name")
     twin = att.name_collision([str(e.get("name") or "") for e in _entries(existing)], clean)
     if twin is not None:
         msg = f"attachment_name_collision: {clean!r} differs from {twin!r} only by case or normalization"

@@ -110,8 +110,12 @@ needs to be run by hand:
   the **daily sweep** commits the rest of the tree (untracked files up to 1 MiB) and
   lists what it left out. Before the first start on an existing vault, add
   `.gitignore` lines for scratch, caches and dumps you never want in history.
-- **Files that look like secrets** (`.env*`, `*token*`, `*secret*`, `credentials*`,
-  keys) are never committed; the menu bar and `a2kay status` say when one was refused.
+- **Secret files** (`.env`, `.env.*`, `.envrc`, `*.pem`, `*.key`, `credentials`,
+  `credentials.json`, `client_secret*.json`, `.npmrc`, `.pypirc`, `.netrc`,
+  `.git-credentials`, SSH private keys such as `id_rsa`) are never committed. A verb
+  refuses one by name before writing (`secret_file_name`); one put in the folder by hand
+  is left uncommitted, and the menu bar and `a2kay status` say so. A name that only
+  mentions a secret (`token-costs.md`, `secret-plan.pdf`) commits like any other.
 - **The server syncs with the remote**: it pushes ~30 s after the last commit, and at
   start and every ~10 min it fetches, merges what another machine pushed (a
   fast-forward, or a merge commit when both sides wrote), re-indexes it and pushes.

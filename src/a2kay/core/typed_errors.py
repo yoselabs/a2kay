@@ -177,6 +177,15 @@ class AttachmentBinaryAsTextError(A2KayError):
     code = "attachment_binary_as_text"
 
 
+class SecretFileNameError(A2KayError):
+    """A write would put a file named like a secret file (``.env``, ``id_rsa``, ``*.pem``)
+    into the vault (secret-names). ``details``: ``name``, ``pattern``, ``argument``. Nothing
+    was written; rename the file and retry."""
+
+    kind: ClassVar[ErrorKind] = "input"
+    code = "secret_file_name"
+
+
 class LfsMissingError(A2KayError):
     """git LFS is not available where the server commits, and the write would store a
     binary attachment (attachments-behind-a-blob-store D5). ``details``: ``ref``,
