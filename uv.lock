@@ -53,13 +53,13 @@ dependencies = [
     { name = "croniter" },
     { name = "fastmcp" },
     { name = "git-porcelain" },
-    { name = "httpx" },
     { name = "jsonschema" },
     { name = "lean-wire" },
     { name = "llm-wobble" },
     { name = "managed-region" },
     { name = "mcp" },
     { name = "mcp-arg-errors" },
+    { name = "mcp-bridge" },
     { name = "page-tsv" },
     { name = "plugin-surface" },
     { name = "pydantic" },
@@ -108,13 +108,13 @@ requires-dist = [
     { name = "croniter", specifier = ">=2,<7" },
     { name = "fastmcp", specifier = ">=3.4,<4" },
     { name = "git-porcelain", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fgit-porcelain&tag=git-porcelain-v0.3.0" },
-    { name = "httpx", specifier = ">=0.28,<1" },
     { name = "jsonschema", specifier = ">=4.20,<5" },
     { name = "lean-wire", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Flean-wire&tag=lean-wire-v0.3.0" },
     { name = "llm-wobble", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fllm-wobble&tag=llm-wobble-v0.5.1" },
     { name = "managed-region", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmanaged-region&tag=managed-region-v0.1.0" },
     { name = "mcp", specifier = ">=1.20,<2" },
     { name = "mcp-arg-errors", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-arg-errors&tag=mcp-arg-errors-v0.1.0" },
+    { name = "mcp-bridge", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-bridge&tag=mcp-bridge-v0.1.0" },
     { name = "page-tsv", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpage-tsv&tag=lean-wire-v0.3.0" },
     { name = "plugin-surface", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fplugin-surface&tag=plugin-surface-v0.2.0" },
     { name = "pydantic", specifier = ">=2,<3" },
@@ -1899,6 +1899,15 @@ source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-
 dependencies = [
     { name = "fastmcp" },
     { name = "pydantic" },
+]
+
+[[package]]
+name = "mcp-bridge"
+version = "0.1.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-bridge&tag=mcp-bridge-v0.1.0#ceea71387a91fcb477befc9c9309a00d8172a25c" }
+dependencies = [
+    { name = "fastmcp" },
+    { name = "httpx" },
 ]
 
 [[package]]

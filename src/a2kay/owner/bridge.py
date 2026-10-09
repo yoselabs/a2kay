@@ -13,12 +13,11 @@ to stderr.
 from __future__ import annotations
 
 import asyncio
-import functools
 import os
 import subprocess
 import time as _time
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Self, override
+from typing import TYPE_CHECKING
 
 from a2kay.owner import login_item
 from a2kay.transport.endpoint import connect
@@ -27,14 +26,13 @@ from a2kay.transport.server_token import BRIDGE_CLIENT_HEADER, BRIDGE_SESSION_HE
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from fastmcp.server.providers.proxy import FastMCPProxy, ProxyClient
+    from fastmcp.server.providers.proxy import FastMCPProxy
 
 # A cold start re-indexes the vault: about 100 s on the owner's 6k-entity vault.
 DEFAULT_WAIT = 180.0
 #: How long one forwarded call waits for a server that refuses connections: a warm restart
 #: answers in about 5 s, and a call that fails costs the agent its turn (a2kay-p0h0.5).
 CALL_WAIT = 60.0
-_RETRY = 0.5
 _POLL = 2.0
 _PROBE_TIMEOUT = 10.0
 
@@ -123,85 +121,28 @@ def run(*, url: str, token: str, instance: str, wait: float = DEFAULT_WAIT) -> N
 
 
 def build_proxy(url: str, token: str, *, session: str | None = None, wait: float = CALL_WAIT) -> FastMCPProxy:
-    """The stdio-facing proxy: every request goes to ``url`` as one session of one client.
+    """The stdio-facing proxy (shelf ``mcp-bridge``): every request goes to ``url`` as one
+    session of one client.
 
     The proxy opens a fresh server session per request, so the server's session id changes
     on every call. One bridge serves one client, so the bridge names a session of its own
     (``session``, else a new one per process) and the client behind it, by headers the server
-    reads as the call's session and client name.
-
-    A fresh session per request is also what lets a client outlive a server restart: a
-    request made while the server is down waits up to ``wait`` seconds for it to accept
-    connections again, then goes through (a2kay-p0h0.5). Only a refused connection waits; a
-    refused token or any other failure returns at once.
+    reads as the call's session and client name. A call made while the server restarts waits
+    up to ``wait`` seconds for it (a2kay-p0h0.5).
     """
     import uuid  # noqa: PLC0415
 
-    from fastmcp.client.transports import StreamableHttpTransport  # noqa: PLC0415 — only a running bridge pays for it
-    from fastmcp.server.providers.proxy import FastMCPProxy  # noqa: PLC0415
+    from mcp_bridge import build_bridge, downstream_client_name  # noqa: PLC0415 — only a running bridge pays for it
 
     session = session or uuid.uuid4().hex[:12]
 
-    def client() -> ProxyClient[Any]:
-        headers = {SERVER_TOKEN_HEADER: token, BRIDGE_SESSION_HEADER: session}
-        if (name := _downstream_name()) is not None:
-            headers[BRIDGE_CLIENT_HEADER] = name
-        return _waiting_client()(StreamableHttpTransport(url, headers=headers), wait=wait)
+    def headers() -> dict[str, str]:
+        sent = {SERVER_TOKEN_HEADER: token, BRIDGE_SESSION_HEADER: session}
+        if (name := downstream_client_name()) is not None:
+            sent[BRIDGE_CLIENT_HEADER] = name
+        return sent
 
-    return FastMCPProxy(client_factory=client, name="a2kay")
-
-
-def _refused(exc: BaseException) -> bool:
-    """Whether ``exc`` is, or was caused by, a connection the server refused: it is down."""
-    import httpx  # noqa: PLC0415
-
-    found: BaseException | None = exc
-    while found is not None:
-        if isinstance(found, httpx.ConnectError):
-            return True
-        found = found.__cause__ or found.__context__
-    return False
-
-
-@functools.cache
-def _waiting_client() -> type[ProxyClient[Any]]:
-    """The proxy client class, defined on first use: only a running bridge pays for fastmcp's proxy."""
-    from fastmcp.server.providers.proxy import ProxyClient  # noqa: PLC0415
-
-    # The base stays unsubscripted: a `ProxyClient[...]` base breaks the proxy's per-request
-    # copy of the client (every call failed "Invalid request parameters").
-    class WaitingClient(ProxyClient):  # pyrefly: ignore[implicit-any-type-argument]
-        """A proxy client whose connect waits out a server that is restarting."""
-
-        def __init__(self, transport: Any, *, wait: float) -> None:
-            super().__init__(transport)
-            self._wait = wait
-
-        @override
-        async def __aenter__(self) -> Self:
-            deadline = asyncio.get_running_loop().time() + self._wait
-            while True:
-                try:
-                    await super().__aenter__()
-                except Exception as exc:
-                    if not _refused(exc) or asyncio.get_running_loop().time() >= deadline:
-                        raise
-                    await asyncio.sleep(_RETRY)
-                else:
-                    return self
-
-    return WaitingClient
-
-
-def _downstream_name() -> str | None:
-    """The name the stdio client gave in its ``initialize``, when a request carries one."""
-    from fastmcp.server.dependencies import get_context  # noqa: PLC0415
-
-    try:
-        params = get_context().session.client_params
-    except (RuntimeError, AttributeError):
-        return None
-    return params.clientInfo.name if params is not None and params.clientInfo.name else None
+    return build_bridge(url, headers=headers, wait=wait, name="a2kay")
 
 
 __all__ = ["DEFAULT_WAIT", "ServerUnreachableError", "answers", "build_proxy", "ensure_up", "login_item_loaded", "run", "start_login_item"]
