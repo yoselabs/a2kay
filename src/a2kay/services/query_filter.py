@@ -26,10 +26,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
+from partial_time import interval
+
 from a2kay.core.field_schema import TIME_FORMS
 from a2kay.core.meta_schema import VIRTUAL_TIME_FIELD
 from a2kay.core.sensitivity import rank
-from a2kay.core.time_interval import interval
 from a2kay.core.typed_errors import BadOrderError, InvalidFilterError
 from a2kay.services.graph_store import Operator, Predicate, Sort, ValueKind
 from a2kay.services.graph_store_schema import NODE_FIELD_COLUMNS

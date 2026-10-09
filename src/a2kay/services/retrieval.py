@@ -34,12 +34,12 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 
 from lean_wire import is_empty
 from page_tsv import Page
+from partial_time import format_interval
 
 from a2kay.core import cursor as cursor_codec
 from a2kay.core.meta_schema import VIRTUAL_TIME_FIELD
 from a2kay.core.off_loop import to_thread_joined
 from a2kay.core.sensitivity import PRIVATE, level_of, require_visible
-from a2kay.core.time_interval import format_interval
 from a2kay.core.typed_errors import InvalidArgumentError, InvalidFilterError
 from a2kay.core.uri import parse_anchor, resolution_key
 from a2kay.services import addressing

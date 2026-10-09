@@ -22,14 +22,13 @@ import asyncio
 import inspect
 import json
 import sys
-import types
-import typing
 from pathlib import Path
 from typing import Any
 
 from a2effect import AppError
 from a2effect.errors import AuthError, InfrastructureError, InputError, PolicyError
 from pydantic import BaseModel
+from verb_cli import FlagJsonError, FlagSpec, flags_of, kwargs_of, to_argparse
 
 from a2kay.app import build_components
 from a2kay.core.call_context import VERB_MARKER_ATTR
@@ -51,86 +50,26 @@ _KIND_LABEL = {
     "infra": "Service unavailable",
     "bug": "Internal error",
 }
-_SCALAR_TYPES = (str, int, float, bool, Path)
 
 
-def _strip_optional(ann: Any) -> Any:
-    """`T | None` / `Optional[T]` → `T`; other annotations pass through unchanged."""
-    if isinstance(ann, types.UnionType) or typing.get_origin(ann) is typing.Union:
-        non_none = [a for a in typing.get_args(ann) if a is not type(None)]
-        if len(non_none) == 1:
-            return non_none[0]
-    return ann
+def _add_verb_flags(parser: argparse.ArgumentParser, fn: Any) -> list[FlagSpec]:
+    """One flag per verb parameter (the shelf's ``verb-cli``); return the specs.
 
-
-def _analyze(pname: str, ann: Any) -> tuple[str, Any, bool, str | None]:
-    """Resolve one param → `(flag, base_type, needs_json, help)`.
-
-    Honors `Annotated[..., Field(alias=)]` for the flag name (`type_`→`--type`) and
-    `Field(description=)` for help; falls back to the param name (`_`→`-`). A base
-    type outside the scalar set (`list`/`dict`/`tuple`/`set`/a `BaseModel`) is taken
-    as a single JSON-string flag (`needs_json`).
+    ``dest`` is the Python parameter name (``type_``), so the bound method is called by its
+    real signature; the ``Field(alias)`` only shapes the user-facing flag (``--type``).
     """
-    alias: str | None = None
-    help_text: str | None = None
-    if hasattr(ann, "__metadata__"):  # Annotated[base, FieldInfo, ...]
-        for meta in ann.__metadata__:
-            alias = alias or getattr(meta, "alias", None)
-            help_text = help_text or getattr(meta, "description", None)
-        ann = ann.__origin__
-    base = _strip_optional(ann)
-    flag = f"--{(alias or pname).replace('_', '-')}"
-    is_scalar = isinstance(base, type) and issubclass(base, _SCALAR_TYPES)
-    return flag, base, not is_scalar, help_text
-
-
-def _add_verb_flags(parser: argparse.ArgumentParser, fn: Any) -> list[tuple[str, bool, Any]]:
-    """Add one CLI flag per verb parameter; return `(dest, needs_json, base_type)` specs.
-
-    `dest` is the Python parameter name (`type_`), so the bound method is called by
-    its real signature — the `Field(alias)` only shapes the user-facing flag.
-    Required-ness follows the presence of a signature default. `get_type_hints`
-    resolves the string annotations (the routers use `from __future__ import
-    annotations`) including the `Field` metadata.
-    """
-    hints = typing.get_type_hints(fn, include_extras=True)
-    specs: list[tuple[str, bool, Any]] = []
-    for pname, param in inspect.signature(fn).parameters.items():
-        if pname == "self" or param.kind in (param.VAR_POSITIONAL, param.VAR_KEYWORD):
-            continue
-        flag, base, needs_json, help_text = _analyze(pname, hints.get(pname, str))
-        required = param.default is inspect.Parameter.empty
-        default = None if required else param.default
-        if base is bool and not needs_json:
-            parser.add_argument(flag, dest=pname, action=argparse.BooleanOptionalAction, default=default, required=required, help=help_text)
-        elif needs_json:
-            # No default here: a flag left out is left out of the call, so the verb's own
-            # default applies, and a string default is never decoded as JSON.
-            parser.add_argument(flag, dest=pname, default=None, required=required, help=help_text or "a JSON value")
-        else:
-            typ = base if base in (int, float, Path) else str
-            parser.add_argument(flag, dest=pname, type=typ, default=default, required=required, help=help_text)
-        specs.append((pname, needs_json, base))
+    specs = flags_of(fn)
+    to_argparse(parser, specs)
     return specs
 
 
-def _collect_kwargs(ns: argparse.Namespace, specs: list[tuple[str, bool, Any]]) -> dict[str, Any]:
-    """Namespace → verb kwargs, JSON-decoding container/model flags (and validating models)."""
-    kwargs: dict[str, Any] = {}
-    for pname, needs_json, base in specs:
-        val = getattr(ns, pname)
-        if needs_json and val is None:
-            continue
-        if needs_json and isinstance(val, str):
-            try:
-                val = json.loads(val)
-            except json.JSONDecodeError as exc:
-                print(f"a2kay: --{pname.replace('_', '-')}: invalid JSON ({exc})", file=sys.stderr)
-                raise SystemExit(2) from exc
-            if isinstance(base, type) and issubclass(base, BaseModel):
-                val = base.model_validate(val)
-        kwargs[pname] = val
-    return kwargs
+def _collect_kwargs(ns: argparse.Namespace, specs: list[FlagSpec]) -> dict[str, Any]:
+    """Namespace → verb kwargs; a JSON flag that does not parse is a usage error (exit 2)."""
+    try:
+        return kwargs_of(ns, specs)
+    except FlagJsonError as exc:
+        print(f"a2kay: {exc}", file=sys.stderr)
+        raise SystemExit(2) from exc
 
 
 def _render(result: Any) -> str:
@@ -163,11 +102,11 @@ def _render_error(exc: AppError) -> int:
     return _BUG_EXIT if code is None else code
 
 
-def _build_parser(components: Any) -> tuple[argparse.ArgumentParser, dict[tuple[str, str], tuple[Any, list[tuple[str, bool, Any]]]]]:
+def _build_parser(components: Any) -> tuple[argparse.ArgumentParser, dict[tuple[str, str], tuple[Any, list[FlagSpec]]]]:
     """Build the two-level `<slug> <leaf>` parser + a `(slug, leaf) → (fn, specs)` map."""
     parser = argparse.ArgumentParser(prog="a2kay", description="a2kay knowledge-vault CLI")
     slug_sub = parser.add_subparsers(dest="_slug", required=True, metavar="<router>")
-    dispatch: dict[tuple[str, str], tuple[Any, list[tuple[str, bool, Any]]]] = {}
+    dispatch: dict[tuple[str, str], tuple[Any, list[FlagSpec]]] = {}
     for router in components.routers:
         router_parser = slug_sub.add_parser(router.slug, help=f"{router.slug} verbs")
         leaf_sub = router_parser.add_subparsers(dest="_leaf", required=True, metavar="<verb>")

@@ -5,30 +5,25 @@ binaries are redacted before reaching this layer. Not derived: a lost file is lo
 
 - **Codec.** :class:`AuditEntry` is the line: ``model_dump_json`` out, ``model_validate_json``
   in, fields in declaration order. ``ts`` is UTC ISO 8601 and reads back UTC-aware.
-- **Rotation.** Before an append would take ``audit.jsonl`` past :data:`ROTATE_BYTES`, the
-  files shift — ``.3`` → ``.4`` (the oldest is dropped), …, ``audit.jsonl`` → ``.1`` — so at
-  most :data:`KEEP` files exist. A line is never split across files.
-- **Writes.** One ``write`` + ``flush`` per entry, no ``fsync``. The size is counted in
-  process, seeded by one ``stat`` at open.
-- **Reads.** Newest file first; a missing file or a line that does not parse is skipped.
-  A ``read_only`` store (a CLI reader beside the owner) reads and never appends.
+- **The file.** The shelf's ``jsonl-log``: one flushed line per entry, rotation before an
+  append would pass :data:`ROTATE_BYTES` (at most :data:`KEEP` files, a line never split),
+  newest file first, a missing file or a line that does not parse skipped. A ``read_only``
+  store (a CLI reader beside the owner) reads and never appends.
 """
 
 from __future__ import annotations
 
-import contextlib
 import uuid
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, Self
 
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from jsonl_log import JsonlLog, LogClosedError, read
+from pydantic import BaseModel, Field, field_validator
 
 from a2kay.core.json_util import json_fallback
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-    from io import BufferedWriter
+    from pathlib import Path
 
 #: 3 adds ``exposed`` and ``consent`` (entity-sensitivity D12).
 SCHEMA_VERSION = 3
@@ -79,33 +74,20 @@ class AuditEntry(BaseModel):
 class AuditStore:
     """The audit log for one instance. Append-only at the application level."""
 
-    def __init__(self, path: Path, *, read_only: bool = False) -> None:
-        self._path = path
-        self._read_only = read_only
-        self._file: BufferedWriter | None = None
-        self._size = 0
-        self._closed = False
+    def __init__(self, log: JsonlLog) -> None:
+        self._log = log
 
     @classmethod
     def open(cls, path: Path | str, *, read_only: bool = False) -> AuditStore:
         """The log at ``path``. ``read_only`` (a reader beside the owner) never appends."""
-        store = cls(Path(path), read_only=read_only)
-        if not read_only:
-            _ = store._open_current()
-        return store
+        return cls(JsonlLog.open(path, rotate_bytes=ROTATE_BYTES, keep=KEEP, read_only=read_only))
 
     def close(self) -> None:
-        self._close_file()
-        self._closed = True
+        self._log.close()
 
     @property
     def closed(self) -> bool:
-        return self._closed
-
-    def _close_file(self) -> None:
-        if self._file is not None:
-            self._file.close()
-            self._file = None
+        return self._log.closed
 
     def __enter__(self) -> Self:
         return self
@@ -119,18 +101,11 @@ class AuditStore:
 
     def append(self, entry: AuditEntry) -> None:
         """Write one line and flush it. Does nothing on a read-only store; refuses once closed."""
-        if self._closed:
-            msg = f"the audit log {self._path} is closed"
-            raise ValueError(msg)
-        if self._read_only:
-            return
-        data = entry.line()
-        if self._size and self._size + len(data) > ROTATE_BYTES:
-            self._rotate()
-        file = self._file or self._open_current()
-        file.write(data)
-        file.flush()
-        self._size += len(data)
+        try:
+            self._log.append(entry.line())
+        except LogClosedError as exc:
+            msg = f"the audit log {self._log.path} is closed"
+            raise ValueError(msg) from exc
 
     def query(
         self,
@@ -144,8 +119,8 @@ class AuditStore:
     ) -> list[AuditEntry]:
         """Matching entries over every retained file, newest first."""
         found: list[AuditEntry] = []
-        for path in self._files():
-            entries = list(_read(path))
+        for path in self._log.files():
+            entries = list(read(path, AuditEntry.model_validate_json))
             found.extend(
                 e
                 for e in entries
@@ -161,40 +136,6 @@ class AuditStore:
                 break
         found.sort(key=lambda e: e.ts, reverse=True)
         return found[:limit]
-
-    def _files(self) -> list[Path]:
-        return [self._path, *(self._rotated(n) for n in range(1, KEEP))]
-
-    def _rotated(self, n: int) -> Path:
-        return self._path.with_name(f"{self._path.name}.{n}")
-
-    def _open_current(self) -> BufferedWriter:
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        self._file = self._path.open("ab")
-        self._size = self._file.tell()
-        return self._file
-
-    def _rotate(self) -> None:
-        self._close_file()
-        for n in range(KEEP - 1, 1, -1):
-            with contextlib.suppress(FileNotFoundError):
-                self._rotated(n - 1).replace(self._rotated(n))
-        with contextlib.suppress(FileNotFoundError):
-            self._path.replace(self._rotated(1))
-        self._size = 0
-
-
-def _read(path: Path) -> Iterator[AuditEntry]:
-    """Every entry in one file; a missing file or a line that does not parse is skipped."""
-    try:
-        raw = path.read_bytes()
-    except FileNotFoundError:
-        return
-    for line in raw.splitlines():
-        if not line.strip():
-            continue
-        with contextlib.suppress(ValidationError):
-            yield AuditEntry.model_validate_json(line)
 
 
 __all__ = ["KEEP", "ROTATE_BYTES", "SCHEMA_VERSION", "AuditEntry", "AuditStore"]

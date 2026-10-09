@@ -1,4 +1,7 @@
-"""The audit log as rotated JSON lines (audit-log, lean-logs D1-D5)."""
+"""The audit log as rotated JSON lines (audit-log, lean-logs D1-D5).
+
+The file mechanics (rotation, the size count, reopen, append-only) are the shelf's
+`jsonl-log` and are tested there; these pin the entry codec and the queries."""
 
 from __future__ import annotations
 
@@ -6,8 +9,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import a2kay.services.audit_store as audit_store_mod
-from a2kay.services.audit_store import ROTATE_BYTES, SCHEMA_VERSION, AuditEntry, AuditStore
+from a2kay.services.audit_store import SCHEMA_VERSION, AuditEntry, AuditStore
 
 _DAY = datetime(2026, 7, 1, tzinfo=UTC)
 
@@ -80,52 +82,6 @@ def test_newest_first_and_limit(tmp_path: Path) -> None:
         assert [r.verb for r in store.query(limit=2)] == ["v4", "v3"]
 
 
-def test_the_log_survives_a_reopen(tmp_path: Path) -> None:
-    path = tmp_path / "audit.jsonl"
-    with AuditStore.open(path) as store:
-        store.append(_entry("first"))
-    with AuditStore.open(path) as store:
-        store.append(_entry("second"))
-        assert [r.verb for r in store.query()] == ["second", "first"]
-
-
-def _fill_to_the_limit(path: Path, verb: str) -> None:
-    """A file one short line below the rotation limit."""
-    line = _entry(verb, ts=_DAY).model_dump_json() + "\n"
-    pad = ROTATE_BYTES - 10 - len(line.encode())
-    path.write_text(line + "x" * (pad - 1) + "\n", encoding="utf-8")
-
-
-def test_a_full_file_rotates(tmp_path: Path) -> None:
-    """audit-log "A full file rotates"."""
-    path = tmp_path / "audit.jsonl"
-    _fill_to_the_limit(path, "current")
-    for n in range(1, 5):
-        path.with_name(f"audit.jsonl.{n}").write_text(_entry(f"old{n}").model_dump_json() + "\n", encoding="utf-8")
-
-    with AuditStore.open(path) as store:
-        store.append(_entry("new", ts=_DAY + timedelta(hours=1)))
-
-    assert path.read_text(encoding="utf-8").count("\n") == 1
-    assert "new" in path.read_text(encoding="utf-8")
-    assert '"current"' in path.with_name("audit.jsonl.1").read_text(encoding="utf-8")
-    assert '"old3"' in path.with_name("audit.jsonl.4").read_text(encoding="utf-8")
-    assert not path.with_name("audit.jsonl.5").exists()
-    assert "old4" not in "".join(p.read_text(encoding="utf-8") for p in tmp_path.iterdir())
-
-
-def test_the_writer_counts_what_it_wrote(tmp_path: Path) -> None:
-    """Rotation follows the in-process size count, seeded once at open."""
-    path = tmp_path / "audit.jsonl"
-    big = {"note": "x" * 4096}
-    with AuditStore.open(path) as store:
-        for i in range(ROTATE_BYTES // 4096 + 10):
-            store.append(_entry(f"v{i}", args_redacted=big))
-    assert path.with_name("audit.jsonl.1").exists()
-    assert path.stat().st_size <= ROTATE_BYTES
-    assert path.with_name("audit.jsonl.1").stat().st_size <= ROTATE_BYTES
-
-
 def test_reads_span_the_retained_files(tmp_path: Path) -> None:
     """audit-log "Reads span the retained files"."""
     path = tmp_path / "audit.jsonl"
@@ -169,14 +125,3 @@ def test_a_read_only_store_appends_nothing(tmp_path: Path) -> None:
             reader.append(_entry("by-reader"))
             assert [r.verb for r in reader.query()] == ["by-owner"]
     assert path.read_text(encoding="utf-8").count("\n") == 1
-
-
-def test_application_code_only_appends() -> None:
-    """audit-log "No application rewrite path exists": the log is opened in append mode only."""
-    body = Path(audit_store_mod.__file__).read_text(encoding="utf-8")
-    assert '"ab"' in body
-    for mode in ('"w"', '"wb"', '"r+"', '"r+b"', '"w+"'):
-        assert f"open({mode}" not in body
-        assert f", {mode})" not in body
-    assert "write_text" not in body
-    assert "write_bytes" not in body

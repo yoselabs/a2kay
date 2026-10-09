@@ -1,71 +1,52 @@
-"""Tests for the path-safety helper (entity-attachments, D-2).
+"""a2kay's seam over the shelf's ``any-file`` (entity-attachments, D-2).
 
-Pure, no-I/O helpers: ``safe_attachment_name`` sanitizes an attachment name to a
-bare basename (rejecting empty / ``.`` / ``..`` / separator-bearing names); and
-``resolve_within`` resolves a reference and refuses anything escaping the root.
+The name, path, sniff and twin rules themselves are tested in ``any-file``; these pin what
+a2kay adds: a refused name or an escaping reference is ``invalid_argument`` naming the
+argument, and its text-extension table (what git commits as ordinary content).
 """
 
 from __future__ import annotations
 
-import unicodedata
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.attachments import is_text_name, looks_binary, name_collision, resolve_within, safe_attachment_name
+from a2kay.core.attachments import is_text_name, resolve_within, safe_attachment_name
 from a2kay.core.typed_errors import A2KayError
+from a2kay.services.files.attachments import _media_type_allowed, _resolve_media_type
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
-def test_safe_attachment_name_accepts_plain_basename() -> None:
+def test_a_plain_basename_is_kept() -> None:
     assert safe_attachment_name("estimate.xlsx") == "estimate.xlsx"
-    assert safe_attachment_name("mic.wav") == "mic.wav"
 
 
-@pytest.mark.parametrize("bad", ["", ".", "..", "a/b.txt", "../evil", "sub/dir/x", "foo/", "/abs.txt"])
-def test_safe_attachment_name_rejects_traversal_and_separators(bad: str) -> None:
+@pytest.mark.parametrize("bad", ["", "..", "../evil", "/abs.txt"])
+def test_a_refused_name_is_invalid_argument(bad: str) -> None:
     with pytest.raises(A2KayError) as exc:
         safe_attachment_name(bad)
     assert exc.value.code == "invalid_argument"
+    assert exc.value.details == {"argument": "name", "value": bad}
+    assert str(exc.value).startswith("invalid_attachment_name:")
 
 
-def test_resolve_within_returns_in_tree_path(tmp_path: Path) -> None:
+@pytest.mark.parametrize("ref", ["../../etc/passwd", "/etc/passwd"])
+def test_an_escaping_reference_is_invalid_argument(tmp_path: Path, ref: str) -> None:
+    root = tmp_path / "vault"
+    root.mkdir(parents=True)
+    with pytest.raises(A2KayError) as exc:
+        resolve_within(root, ref)
+    assert exc.value.code == "invalid_argument"
+    assert exc.value.details["argument"] == "name"
+    assert str(exc.value).startswith("attachment_out_of_bounds:")
+
+
+def test_an_in_tree_reference_resolves(tmp_path: Path) -> None:
     root = tmp_path / "vault"
     (root / "sub").mkdir(parents=True)
-    resolved = resolve_within(root, "sub/file.txt")
-    assert resolved == (root / "sub" / "file.txt").resolve()
-    assert resolved.is_relative_to(root.resolve())
-
-
-def test_resolve_within_rejects_dotdot_escape(tmp_path: Path) -> None:
-    root = tmp_path / "vault"
-    root.mkdir(parents=True)
-    with pytest.raises(A2KayError) as exc:
-        resolve_within(root, "../../etc/passwd")
-    assert exc.value.code == "invalid_argument"
-
-
-def test_resolve_within_rejects_absolute_escape(tmp_path: Path) -> None:
-    root = tmp_path / "vault"
-    root.mkdir(parents=True)
-    with pytest.raises(A2KayError) as exc:
-        resolve_within(root, "/etc/passwd")
-    assert exc.value.code == "invalid_argument"
-
-
-def test_resolve_within_accepts_path_base(tmp_path: Path) -> None:
-    root = tmp_path / "vault"
-    (root / "attachments").mkdir(parents=True)
-    resolved = resolve_within(root, Path("attachments") / "x.pdf")
-    assert resolved == (root / "attachments" / "x.pdf").resolve()
-
-
-# --- names, text, collisions (attachments-behind-a-blob-store D2, D4) ----------------
-
-
-def test_a_decomposed_name_is_stored_composed() -> None:
-    decomposed = unicodedata.normalize("NFD", "Résumé.pdf")
-    assert decomposed != "Résumé.pdf"
-    assert safe_attachment_name(decomposed) == unicodedata.normalize("NFC", "Résumé.pdf")
+    assert resolve_within(root, "sub/file.txt") == (root / "sub" / "file.txt").resolve()
 
 
 @pytest.mark.parametrize("name", ["notes.md", "DATA.CSV", "a.Json", "x.yml", "t.tsv", "page.html", "log.ndjson"])
@@ -78,15 +59,11 @@ def test_binary_names(name: str) -> None:
     assert not is_text_name(name)
 
 
-def test_looks_binary_reads_a_nul_in_the_first_8_kib() -> None:
-    assert looks_binary(b"a,b\n\x00c")
-    assert not looks_binary("naïve,café\n".encode())
-    assert not looks_binary(b"x" * 8192 + b"\x00")  # past the sniffed head
+@pytest.mark.parametrize("name", ["budget.xlsx", "letter.docx", "deck.pptx", "notes.odt", "calls.jsonl", "genome.vcf.gz"])
+def test_office_and_data_files_are_allowed_on_any_host(name: str) -> None:
+    """a2kay-6cqa: python:3.12-slim has no /etc/mime.types, and .xlsx/.docx were refused there."""
+    assert _media_type_allowed(_resolve_media_type(name, None))
 
 
-def test_name_collision_finds_case_and_normalization_twins() -> None:
-    existing = ["Report.pdf", unicodedata.normalize("NFC", "Résumé.pdf")]
-    assert name_collision(existing, "report.pdf") == "Report.pdf"
-    assert name_collision(existing, unicodedata.normalize("NFD", "RÉSUMÉ.pdf")) is not None
-    assert name_collision(existing, "Report.pdf") is None  # the same name is an upsert
-    assert name_collision(existing, "other.pdf") is None
+def test_an_unknown_extension_is_refused() -> None:
+    assert not _media_type_allowed(_resolve_media_type("tool.exe", None))

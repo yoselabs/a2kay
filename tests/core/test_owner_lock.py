@@ -1,15 +1,13 @@
 """The one-owner rule is an explicit lock file (serve-single-owner, sqlite-graph-and-logs D6).
 
 `owner.lock` in the instance's derived-data dir, held with `flock` for the owner's
-lifetime. A second process refuses with `OwnerConflictError` (code `owner_conflict`); the
-kernel drops the lock when its holder dies, `kill -9` included. Within one process the
-lock is re-entrant, as DuckDB's file lock was: tests build two `Components` over one vault.
+lifetime. A second process refuses with `OwnerConflictError` (code `owner_conflict`). The
+lock's own rules (killed holder, re-entrancy, close-on-exec) are the shelf's `process-lock`
+and are tested there; these pin a2kay's seam over it.
 """
 
 from __future__ import annotations
 
-import os
-import signal
 import subprocess
 import sys
 import textwrap
@@ -84,37 +82,6 @@ def test_a_second_process_refuses_with_owner_conflict(tmp_path: Path, held: subp
     assert "already serving" in str(caught.value)
     assert caught.value.details["vault"] == str(tmp_path / "vault")
     assert caught.value.details["pid"] == held.pid
-
-
-def test_a_killed_owner_leaves_no_lock(tmp_path: Path) -> None:
-    """serve-single-owner "A killed owner leaves no lock"."""
-    holder = _hold(tmp_path / "owner.lock", tmp_path / "vault")
-    os.kill(holder.pid, signal.SIGKILL)
-    holder.wait(timeout=10)
-
-    lock = OwnerLock.acquire(tmp_path / "owner.lock", vault=tmp_path / "vault")
-    lock.release()
-
-
-def test_one_process_may_take_it_twice_and_frees_it_at_the_last_release(tmp_path: Path) -> None:
-    first = OwnerLock.acquire(tmp_path / "owner.lock", vault=tmp_path / "vault")
-    second = OwnerLock.acquire(tmp_path / "owner.lock", vault=tmp_path / "vault")
-    first.release()
-    first.release()  # idempotent: one handle releases once
-    assert not _can_acquire_elsewhere(tmp_path / "owner.lock", tmp_path / "vault")
-    second.release()
-    assert _can_acquire_elsewhere(tmp_path / "owner.lock", tmp_path / "vault")
-
-
-def test_a_child_process_does_not_inherit_the_lock(tmp_path: Path) -> None:
-    lock = OwnerLock.acquire(tmp_path / "owner.lock", vault=tmp_path / "vault")
-    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], close_fds=False)
-    try:
-        lock.release()
-        assert _can_acquire_elsewhere(tmp_path / "owner.lock", tmp_path / "vault"), "the sleeping child kept the lock"
-    finally:
-        child.kill()
-        child.wait(timeout=10)
 
 
 def test_build_components_refuses_before_touching_a_derived_file(tmp_path: Path) -> None:

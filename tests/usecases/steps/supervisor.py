@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from pytest_bdd import given, parsers, when
 
-from a2kay.core.owner_lock import _lock
+from a2kay.core.owner_lock import OwnerLock
 from a2kay.core.typed_errors import OwnerConflictError
 from a2kay.menubar.state_view import menu_model
 from a2kay.owner.daemon import Health, OwnerDaemon
@@ -94,7 +94,7 @@ def _conflict_message(agent: Agent) -> str:
     try:
         fcntl.flock(held, fcntl.LOCK_EX)
         try:
-            _lock(lock, vault=agent.vault)
+            OwnerLock.acquire(lock, vault=agent.vault).release()
         except OwnerConflictError as exc:
             return str(exc)
         msg = "the lock was not refused"

@@ -18,9 +18,10 @@ vault or any synced/derived file (``job-spoke``: "tokens are not persisted").
 
 from __future__ import annotations
 
-import secrets
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
+
+from asgi_token_gate import LeaseSet
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -46,48 +47,28 @@ class Principal:
 
 
 class LeaseRegistry:
-    """An in-memory ``token -> Principal`` set with mint / revoke / resolve.
+    """The live ``token -> Principal`` set: the shelf's ``asgi-token-gate`` lease set, with
+    a2kay's principal minted into it.
 
-    One registry per ``serve`` process. The mapping is held in a plain dict and
-    is never serialized; dropping the process drops every lease.
+    One registry per ``serve`` process. Never serialized; dropping the process drops every
+    lease. Resolution is a constant-time scan (same secret and threat model as the
+    agent-surface token, ``transport/server_token.py``).
     """
 
     def __init__(self) -> None:
-        self._leases: dict[str, Principal] = {}
+        self._leases: LeaseSet[Principal] = LeaseSet()
 
     def mint(self, *, scopes: Iterable[str], subject: str, claims: Mapping[str, Any] | None = None) -> str:
         """Mint a lease for ``subject`` with least-privilege ``scopes``; return its token.
 
-        The token is a fresh ``secrets.token_urlsafe(32)`` — unguessable and
-        unique. The runner holds the token for the job's lifetime and calls
-        :meth:`revoke` at exit.
+        The runner holds the token for the job's lifetime and calls :meth:`revoke` at exit.
         """
-        token = secrets.token_urlsafe(32)
-        self._leases[token] = Principal(
-            subject=subject,
-            scopes=frozenset(scopes),
-            claims=dict(claims or {}),
-            issued_by=_ISSUER,
-        )
-        return token
+        return self._leases.mint(Principal(subject=subject, scopes=frozenset(scopes), claims=dict(claims or {}), issued_by=_ISSUER))
 
     def revoke(self, token: str) -> None:
         """Drop ``token`` from the live set (idempotent). Effective on the next call."""
-        self._leases.pop(token, None)
+        self._leases.revoke(token)
 
     def resolve(self, token: str) -> Principal | None:
-        """Return the ``Principal`` for ``token``, or ``None`` if unknown / revoked.
-
-        This is the per-request closure handed to ``TokenAuth(resolve=...)``.
-
-        Compared with :func:`secrets.compare_digest`, not ``dict.get``. Same secret and
-        same threat model as the agent-surface token, which already compared this way
-        (``transport/server_token.py``) — one mechanism answering a question two ways is the drift
-        this closes. A dict lookup short-circuits on the first differing byte, so its
-        timing leaks a prefix; the scan is over a handful of live leases (one per running
-        job), so constant-time costs nothing that matters here.
-        """
-        for known, principal in self._leases.items():
-            if secrets.compare_digest(known, token):
-                return principal
-        return None
+        """The ``Principal`` for ``token``, or ``None`` if unknown / revoked."""
+        return self._leases.resolve(token)

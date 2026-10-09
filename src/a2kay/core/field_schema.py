@@ -13,7 +13,7 @@ Type-token mapping (fixed table, D-2):
     datetime    -> {"type": "string", "format": "kay-time"}
     list[string]-> {"type": "array", "items": {"type": "string"}}
 
-``datetime`` accepts every form the read side reads as a time (``time_interval.interval``):
+``datetime`` accepts every form the read side reads as a time (``partial_time.interval``):
 ``2026``, ``2026-04``, ``2026-04-27`` or an ISO instant (``2026-04-27T10:00:00Z``). The real
 KB stores bare and month-precision dates, and ``find`` filters by them, so a stricter
 mapping would warn on values every reader accepts (write-values-fit-their-field).
@@ -26,10 +26,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from jsonschema import FormatChecker
+from partial_time import interval
 
 from a2kay.core.field_types import parse as parse_field_type
 from a2kay.core.field_types import type_token_error
-from a2kay.core.time_interval import interval
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

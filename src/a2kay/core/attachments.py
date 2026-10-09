@@ -1,7 +1,9 @@
 """Path-safety helpers for entity attachments (entity-attachments, D-2).
 
-Two pure, no-I/O guards, kept small and side-effect-free so they are trivially
-testable and reusable at both enforcement points:
+The name and path checks, the binary sniff and the twin check are the shelf's
+``any-file``; this module is a2kay's seam over it, and holds a2kay's own rules (the
+text-extension table that decides git LFS, the layout, the ``kay://`` uri, the limits).
+Two guards, at both enforcement points:
 
 - ``safe_attachment_name`` — reduce an attachment name to a bare basename,
   rejecting empty / ``.`` / ``..`` / separator-bearing names before it is ever
@@ -16,9 +18,10 @@ Both raise ``InvalidArgumentError`` (``invalid_argument``, ``kind="input"``) who
 
 from __future__ import annotations
 
-import os
-import unicodedata
 from pathlib import Path
+
+import any_file
+from any_file import is_text_media, looks_binary, name_collision
 
 from a2kay.core.typed_errors import InvalidArgumentError
 
@@ -33,9 +36,6 @@ WIRE_BYTES_LIMIT: int = 1 * 1024 * 1024
 #: The most text one ``attachment(format="text")`` call returns, in whole lines
 #: (attachment-text-reads): a window an agent reads, not a file it holds.
 TEXT_PART_BYTES: int = 64 * 1024
-
-#: The media types ``format="text"`` decodes, beside every ``text/*``.
-TEXT_MEDIA_TYPES: frozenset[str] = frozenset({"application/json", "application/x-ndjson"})
 
 
 _ATTACHMENT_URI_SCHEME = "kay://attachment/"
@@ -74,21 +74,12 @@ def safe_attachment_name(name: str) -> str:
     and absolute paths never slip through as a "name"). Returns the clean
     basename otherwise.
     """
-    if not name or name in {".", ".."}:
+    try:
+        # NFC: one spelling per name — macOS hands back decomposed accents, git compares bytes.
+        return any_file.safe_name(name)
+    except any_file.UnsafeNameError as exc:
         msg = f"invalid_attachment_name: {name!r}"
-        raise InvalidArgumentError(msg, details={"argument": "name", "value": name})
-    # Any separator (``/`` on posix, ``\`` on Windows, or the platform sep) makes
-    # this a path, not a name. Reject rather than silently taking the basename, so
-    # a caller's intent to write elsewhere is refused loudly.
-    if "/" in name or "\\" in name or os.sep in name or (os.altsep and os.altsep in name):
-        msg = f"invalid_attachment_name: {name!r}"
-        raise InvalidArgumentError(msg, details={"argument": "name", "value": name})
-    base = Path(name).name
-    if not base or base in {".", ".."}:
-        msg = f"invalid_attachment_name: {name!r}"
-        raise InvalidArgumentError(msg, details={"argument": "name", "value": name})
-    # One spelling per name: macOS hands back decomposed accents, git and Linux compare bytes.
-    return unicodedata.normalize("NFC", base)
+        raise InvalidArgumentError(msg, details={"argument": "name", "value": name}) from exc
 
 
 # The extensions committed as ordinary git content; every other attachment goes through git
@@ -96,33 +87,10 @@ def safe_attachment_name(name: str) -> str:
 # does with a path and what the engine allows under that name cannot drift apart.
 TEXT_EXTENSIONS: tuple[str, ...] = ("md", "txt", "csv", "tsv", "json", "yaml", "yml", "xml", "toml", "html", "htm", "ndjson")
 
-_SNIFF_BYTES = 8192
-
 
 def is_text_name(name: str) -> bool:
     """True when git commits ``name`` as ordinary content: its extension is a text one."""
     return Path(name).suffix.lower().lstrip(".") in TEXT_EXTENSIONS
-
-
-def looks_binary(data: bytes) -> bool:
-    """True when the first 8 KiB hold a NUL byte, the mark of a binary file."""
-    return b"\x00" in data[:_SNIFF_BYTES]
-
-
-def _fold(name: str) -> str:
-    return unicodedata.normalize("NFC", name).casefold()
-
-
-def name_collision(existing: list[str], name: str) -> str | None:
-    """The existing name ``name`` equals only after folding case and normalization, if any.
-
-    An exact match is not a collision (it is an upsert). Two such names are one file on
-    macOS and two in git, so the second is refused rather than silently overwriting.
-    """
-    if name in existing:
-        return None
-    folded = _fold(name)
-    return next((present for present in existing if _fold(present) == folded), None)
 
 
 def attachments_dir(entity_path: Path) -> Path:
@@ -149,18 +117,11 @@ def resolve_within(root: Path, ref: str | Path) -> Path:
     (``..``-bearing or absolute-outside) raises ``invalid_argument`` (``argument="name"``) and
     reads nothing — this is the boundary check that closes the download traversal.
     """
-    root_resolved = root.resolve()
-    candidate = Path(ref)
-    resolved = (candidate if candidate.is_absolute() else (root_resolved / candidate)).resolve()
-    if not resolved.is_relative_to(root_resolved):
-        msg = f"attachment_out_of_bounds: {ref!r} escapes {root_resolved}"
-        raise InvalidArgumentError(msg, details={"argument": "name", "value": str(ref)})
-    return resolved
-
-
-def is_text_media(media_type: str | None) -> bool:
-    """Whether ``format="text"`` may decode an attachment of ``media_type``."""
-    return media_type is not None and (media_type.startswith("text/") or media_type in TEXT_MEDIA_TYPES)
+    try:
+        return any_file.resolve_within(root, ref)
+    except any_file.PathEscapeError as exc:
+        msg = f"attachment_out_of_bounds: {ref!r} escapes {root.resolve()}"
+        raise InvalidArgumentError(msg, details={"argument": "name", "value": str(ref)}) from exc
 
 
 def text_window(text: str, lines: str | None, *, budget: int = TEXT_PART_BYTES) -> tuple[str, int, int, int]:
@@ -201,7 +162,6 @@ def _range(lines: str | None, total: int) -> tuple[int, int]:
 
 __all__ = [
     "TEXT_EXTENSIONS",
-    "TEXT_MEDIA_TYPES",
     "TEXT_PART_BYTES",
     "WIRE_BYTES_LIMIT",
     "attachment_uri",

@@ -30,10 +30,11 @@ silently UTF-8-encoded a path string and stored it as the file's content
 from __future__ import annotations
 
 import hashlib
-import mimetypes
 import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+import any_file
 
 from a2kay.core import attachments as att
 from a2kay.core.attachments import WIRE_BYTES_LIMIT
@@ -90,13 +91,10 @@ def _resolve_media_type(name: str, declared: str | None) -> str:
     """Media type for an attachment: caller-declared, else guessed from extension.
 
     Falls back to ``application/octet-stream`` when unknown so the allowlist check
-    can refuse an unrecognized binary rather than silently accepting it."""
-    if declared:
-        return declared
-    if name.lower().endswith((".jsonl", ".ndjson")):
-        return "application/x-ndjson"  # JSON lines; `mimetypes` knows neither name
-    guessed, _enc = mimetypes.guess_type(name)
-    return guessed or "application/octet-stream"
+    can refuse an unrecognized binary rather than silently accepting it. The table is
+    ``any-file``'s own, never the host's ``/etc/mime.types`` (a2kay-6cqa: a slim image
+    has none, and ``.xlsx``/``.docx`` were refused there)."""
+    return any_file.media_type(name, declared)
 
 
 def _media_type_allowed(media_type: str) -> bool:

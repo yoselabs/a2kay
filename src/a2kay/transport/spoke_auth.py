@@ -1,70 +1,38 @@
-"""Lease-token gate for the internal spoke — a2kay policy.
+"""Lease-token gate for the internal spoke — a2kay policy over the shelf's ``asgi-token-gate``.
 
 The internal spoke authenticates first-party callers against a2kay's
 :class:`~a2kay.core.leases.LeaseRegistry`, as a plain ASGI middleware wrapping the
 internal FastMCP app (:func:`a2kay.mcp.server.build_internal_server`).
 
-Why a2kay owns this (not the ``uds-transport`` shelf): the token is a **lease**,
-not a static secret. Resolution is per-request against the live set, so revoking
-a lease when a job exits fails that job's very next call — instant, TTL-free
-(ADR-0029). The 0700-dir/0600-node UDS already restricts callers to same-uid
+The token is a **lease**, not a static secret: resolution is per-request against the live
+set, so revoking a lease when a job exits fails that job's very next call — instant,
+TTL-free (ADR-0029). The 0700-dir/0600-node UDS already restricts callers to same-uid
 processes; this is the second gate, and the one that scopes a job to its lease.
 """
 
 from __future__ import annotations
 
-import json
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
+
+from asgi_token_gate import LeaseTokenGate
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from asgi_token_gate import ASGIApp
 
     from a2kay.core.leases import LeaseRegistry
-    from a2kay.transport.asgi import ASGIApp, Receive, Scope, Send
 
 # The per-instance spoke token header.
 SPOKE_TOKEN_HEADER = "X-A2kay-Token"  # noqa: S105 — the header's NAME, not a secret
-_HEADER_BYTES = SPOKE_TOKEN_HEADER.lower().encode()
 
 
-class LeaseTokenMiddleware:
-    """ASGI middleware: gate every http request on a live lease token.
+class LeaseTokenMiddleware(LeaseTokenGate):
+    """Gate every http request on a live lease token from ``registry``; else 401 JSON.
 
-    Reads the :data:`SPOKE_TOKEN_HEADER` header, resolves it against the
-    ``registry``, and passes through only when it maps to a live
-    :class:`~a2kay.core.leases.Principal`. Missing / unknown / revoked → a 401
-    JSON body. Non-http scopes (``lifespan``, ``websocket``) pass straight
-    through so the wrapped app's own lifecycle still runs.
+    Non-http scopes (``lifespan``, ``websocket``) pass straight through.
     """
 
     def __init__(self, app: ASGIApp, registry: LeaseRegistry) -> None:
-        self._app = app
-        self._registry = registry
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http":
-            await self._app(scope, receive, send)
-            return
-        raw_headers = cast("Iterable[tuple[bytes, bytes]]", scope.get("headers") or ())
-        headers = dict(raw_headers)
-        token_raw = headers.get(_HEADER_BYTES)
-        token = token_raw.decode() if isinstance(token_raw, bytes) else None
-        if token is None or self._registry.resolve(token) is None:
-            await self._deny(send)
-            return
-        await self._app(scope, receive, send)
-
-    @staticmethod
-    async def _deny(send: Send) -> None:
-        body = json.dumps({"error": "missing or invalid lease token"}).encode()
-        await send(
-            {
-                "type": "http.response.start",
-                "status": 401,
-                "headers": [(b"content-type", b"application/json")],
-            }
-        )
-        await send({"type": "http.response.body", "body": body})
+        super().__init__(app, registry, header=SPOKE_TOKEN_HEADER, deny_message="missing or invalid lease token")
 
 
 __all__ = ["SPOKE_TOKEN_HEADER", "LeaseTokenMiddleware"]

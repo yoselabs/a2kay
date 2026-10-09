@@ -7,12 +7,17 @@ Feature: React to a committed change
     Given a vault with no jobs
     And the owner puts the file ".a2kay/jobs/pier_watch.py" in the vault containing:
       """
-      import time
+      import os, pathlib, time
 
       __a2kay_job__ = {"name": "pier-watch", "triggers": ["project.created"], "timeout_seconds": 60}
 
+      HOLD = pathlib.Path(os.environ.get("A2KAY_VAULT", ".")) / ".a2kay" / "jobs" / "hold"
+
       def run(ctx, args):
-          time.sleep(3)
+          # A run waits while the owner's hold file says "wait", so writes can land during it.
+          deadline = time.monotonic() + 30
+          while HOLD.exists() and HOLD.read_text().strip() == "wait" and time.monotonic() < deadline:
+              time.sleep(0.05)
           return {"changed": len(args["node_uris"])}
       """
     And the owner puts the file ".a2kay/jobs/any_update.py" in the vault containing:
@@ -55,9 +60,17 @@ Feature: React to a committed change
 
   @slow
   Scenario: A burst of writes during a run is folded into one more run
+    Given the owner puts the file ".a2kay/jobs/hold" in the vault containing:
+      """
+      wait
+      """
     When the agent creates 6 project entities with:
       """
       {"title": "Pier {i}"}
+      """
+    And the owner puts the file ".a2kay/jobs/hold" in the vault containing:
+      """
+      go
       """
     And the scheduler finishes its runs
     Then the job "pier-watch" run count is "2"

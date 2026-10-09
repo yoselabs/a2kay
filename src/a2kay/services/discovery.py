@@ -16,6 +16,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from partial_time import format_interval
+
 from a2kay.core import constitution as constitution_svc
 from a2kay.core import uri as kay_uri
 from a2kay.core import vault_paths
@@ -23,7 +25,6 @@ from a2kay.core.coerce import str_seq
 from a2kay.core.link import Link
 from a2kay.core.schema import format_cardinality
 from a2kay.core.sensitivity import FULL, level_of
-from a2kay.core.time_interval import format_interval
 from a2kay.core.typed_errors import EntityUnreadableError, InvalidArgumentError, NotFoundError, UnknownTypeError
 from a2kay.services.addressing import ref_of
 from a2kay.services.asks import open_asks
