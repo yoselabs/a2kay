@@ -1,0 +1,73 @@
+@agent @spec:asks @spec:entity-crud
+Feature: Answer what the system asked
+  An agent notices that the vault has a question for its owner, relays it, and writes the
+  answer back so the job that asked can act on it.
+
+  Background:
+    Given a fresh vault served over MCP
+    And a project "Harbor migration" with id "7" and body:
+      """
+      ## Plan
+      Move the harbor.
+      """
+    And a project "Dock rebuild" with id "14" and body:
+      """
+      ## Plan
+      Build the dock.
+      """
+
+  Scenario: A new ask is announced on the next call and answered with one of its options
+    Given someone else calls "create" with:
+      """
+      {"type": "ask", "title": "Which project is scan.pdf about?", "fields": {"asked_by": "usecase", "options": ["Harbor migration", "Dock rebuild"]}}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "project"}
+      """
+    Then the result field "notices" contains "1 new ask: Which project is scan.pdf about?"
+    And the entity "ask/1" matches:
+      """
+      {"fields": {"options": ["Harbor migration", "Dock rebuild"]}}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "ask/1", "fields": {"answer": "Harbor migration"}}
+      """
+    Then the entity "ask/1" matches:
+      """
+      {"fields": {"answer": "Harbor migration"}}
+      """
+    And the result field "notices" has 0 items
+
+  Scenario: An ask is announced once, not on every call
+    Given someone else calls "create" with:
+      """
+      {"type": "ask", "title": "Which project is scan.pdf about?", "fields": {"asked_by": "usecase", "options": ["Harbor migration", "Dock rebuild"]}}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "project"}
+      """
+    Then the result field "notices" contains "1 new ask: Which project is scan.pdf about?"
+    When the agent calls "find" with:
+      """
+      {"type": "project"}
+      """
+    Then the result field "notices" has 0 items
+
+  Scenario: An answer that is not one of the options is refused and the ask stays open
+    Given someone else calls "create" with:
+      """
+      {"type": "ask", "title": "Which project is scan.pdf about?", "fields": {"asked_by": "usecase", "options": ["Harbor migration", "Dock rebuild"]}}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "ask/1", "fields": {"answer": "Both"}}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "not_an_option", "field": "answer"}]}}
+      """
+    And the entity "ask/1" field "fields.answer" is not set

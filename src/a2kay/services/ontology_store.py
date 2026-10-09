@@ -81,6 +81,42 @@ def base_fields() -> tuple[FieldSpec, ...]:
     return tuple(FieldSpec.model_validate(f) for f in raw.get("fields") or ())
 
 
+@functools.lru_cache(maxsize=1024)
+def _parse_kind(stem: str, data: bytes) -> tuple[EntityType | InlineKind | None, tuple[str, ...]]:
+    """One ontology file's kind and its findings, from the file's name and bytes.
+
+    Cached on the bytes: every vault installs the same pack files, and a server reloads its
+    ontology on every hand edit, so the same document would otherwise be parsed and
+    validated again each time. The models are frozen, so one parse can be shared; the write
+    path never reads this, it re-reads the file to keep its comments.
+    """
+    # A YAML syntax error used to escape here and take the whole ontology with it —
+    # every type in the directory unloadable because one file had a bad indent. It is
+    # a finding about that file, like any other.
+    text = data.decode("utf-8")
+    try:
+        raw = _YAML.load(text)
+    except YAMLError:
+        raw = None
+    if not isinstance(raw, dict):
+        if raw is not None or not text.strip():
+            return None, ()
+        return None, (f"{stem}:unparsable",)
+    raw = cast("dict[str, object]", raw)
+    name = raw.get("name", stem)
+    reasons = [f"{name}:{reason}" for reason in validate_type_definition(raw)]
+    try:
+        if raw.get("storage") == "inline":
+            return InlineKind.model_validate(raw), tuple(reasons)
+        return EntityType.model_validate(raw), tuple(reasons)
+    except ValidationError as exc:
+        # One unreadable file must not take the whole ontology down with it — the same
+        # totality the frontmatter readers keep (AGENTS.md §2). It becomes a finding,
+        # next to the meta-schema's, and the walk continues.
+        reasons.append(f"{name}:unreadable:{exc.error_count()} error(s)")
+        return None, tuple(reasons)
+
+
 class OntologyStore:
     """In-memory schema registry backed by YAML files.
 
@@ -157,29 +193,12 @@ class OntologyStore:
         self._schemas, self._inline, self._load_findings = schemas, inline, findings
 
     def _load_file(self, path: Path, schemas: dict[str, EntityType], inline: dict[str, InlineKind], findings: list[str]) -> None:
-        # A YAML syntax error used to escape here and take the whole ontology with it —
-        # every type in the directory unloadable because one file had a bad indent. It is
-        # a finding about that file, like any other.
-        raw = self._read_document(path)
-        if not isinstance(raw, dict):
-            if raw is not None or not path.read_text(encoding="utf-8").strip():
-                return
-            findings.append(f"{path.stem}:unparsable")
-            return
-        findings.extend(f"{raw.get('name', path.stem)}:{reason}" for reason in validate_type_definition(raw))
-        try:
-            if raw.get("storage") == "inline":
-                kind = InlineKind.model_validate(raw)
-                inline[kind.name] = kind
-                return
-            schema = EntityType.model_validate(raw)
-        except ValidationError as exc:
-            # One unreadable file must not take the whole ontology down with it — the same
-            # totality the frontmatter readers keep (AGENTS.md §2). It becomes a finding,
-            # next to the meta-schema's, and the walk continues.
-            findings.append(f"{raw.get('name', path.stem)}:unreadable:{exc.error_count()} error(s)")
-            return
-        schemas[schema.name] = schema
+        kind, reasons = _parse_kind(path.stem, path.read_bytes())
+        findings.extend(reasons)
+        if isinstance(kind, InlineKind):
+            inline[kind.name] = kind
+        elif kind is not None:
+            schemas[kind.name] = kind
 
     def load_findings(self) -> list[str]:
         """Meta-schema violations found during the last :meth:`load` (empty when clean)."""

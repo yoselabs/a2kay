@@ -7,7 +7,6 @@ import subprocess
 import sys
 
 from a2kay.core.typed_errors import NotAVaultError, OwnerConflictError
-from a2kay.serve import serve
 
 # The global flags that take a value, so `a2kay --vault X doctor` names `doctor`, not `X`.
 _VALUE_FLAGS = frozenset({"--vault", "--config", "--instance"})
@@ -52,6 +51,8 @@ def _run_fastmcp_serve(argv: list[str]) -> None:
     # argv[0] is the "serve" token; parse the rest, ignoring unknown flags.
     args, _ignored = parser.parse_known_args([tok for tok in argv if tok != "serve"])
     from pathlib import Path  # noqa: PLC0415
+
+    from a2kay.serve import serve  # noqa: PLC0415 — deferred: the server costs seconds to import, and only `serve` needs it
 
     vault_root = Path(args.vault) if args.vault else None
     try:
@@ -256,7 +257,7 @@ def _run_owner_login_item(argv: list[str]) -> None:
         print(f"a2kay: login item {st.label}: installed={st.installed} loaded={st.loaded} ({st.plist_path})")
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     """Run the a2kay CLI, or a2kay's own FastMCP server for ``serve``.
 
     Any ``a2kay serve`` is served by a2kay's FastMCP path — public listener +
@@ -268,8 +269,10 @@ def main() -> None:
     holds the owner lock, a read verb runs beside it and any other verb is refused
     (:class:`OwnerConflictError`) cleanly on stderr with a non-zero exit — never an
     opaque ``-32000`` traceback. (stdout is the MCP protocol channel; diagnostics go to stderr.)
+
+    ``argv`` defaults to the process arguments; a test passes its own to run in-process.
     """
-    argv = sys.argv[1:]
+    argv = sys.argv[1:] if argv is None else list(argv)
     subcommand = _subcommand(argv)
     if subcommand == "serve":
         _run_fastmcp_serve(argv)

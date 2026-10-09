@@ -101,6 +101,20 @@ def test_lex_leg_finds_exact_term(tmp_path: Path) -> None:
     store.close()
 
 
+def test_equal_keyword_scores_come_back_in_one_order(tmp_path: Path) -> None:
+    """BM25 ties are broken by chunk id, so "the first result" names the same entity every run."""
+    v = tmp_path / "vault"
+    v.mkdir()
+    for name in ("c.md", "a.md", "b.md"):
+        (v / name).write_text("# Misc\nThe quokkatie gauge reads high.\n", encoding="utf-8")
+    store = SearchStore.open(tmp_path / "search.sqlite")
+    store.build(v, _schemas())
+    for hits in (store.lex("quokkatie", 10, visibility=FULL), store.lex_all("quokkatie gauge", 10, visibility=FULL)):
+        assert len({score for _, score in hits}) == 1, "precondition: the scores tie"
+        assert [cid for cid, _ in hits] == sorted(cid for cid, _ in hits)
+    store.close()
+
+
 def test_index_round_trips_across_reopen(tmp_path: Path) -> None:
     path = tmp_path / "search.sqlite"
     store = SearchStore.open(path)

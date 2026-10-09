@@ -1,0 +1,122 @@
+@scheduler @net @subprocess @spec:job-scheduler @spec:job-runtime @spec:vault-trust
+Feature: Run scheduled jobs unattended
+  While the server runs, the scheduler starts every job whose interval has passed, off the
+  server's loop, and records each run. The clock is the scheduler's own, moved by hand.
+
+  Background:
+    Given a vault with no jobs
+    And the owner puts the file ".a2kay/jobs/nightly_digest.py" in the vault containing:
+      """
+      __a2kay_job__ = {"name": "nightly-digest", "schedule": "1h", "timeout_seconds": 60}
+
+      def run(ctx):
+          return {"digest": "done"}
+      """
+
+  Scenario: A due job runs once per interval and every run is recorded
+    Given the owner runs "a2kay admin trust_vault"
+    And the vault is served with its job runtime
+    When the scheduler ticks
+    Then the job "nightly-digest" run count is "1"
+    And the last run of "nightly-digest" field "result" matches:
+      """
+      {"digest": "done"}
+      """
+    When the scheduler ticks
+    Then the job "nightly-digest" run count is "1"
+    When the clock moves on "1h"
+    And the scheduler ticks
+    Then the job "nightly-digest" run count is "2"
+
+  Scenario: A job without a schedule is never started by the clock
+    Given the owner puts the file ".a2kay/jobs/by_hand.py" in the vault containing:
+      """
+      __a2kay_job__ = {"name": "by-hand", "timeout_seconds": 60}
+
+      def run(ctx):
+          return {}
+      """
+    And the owner runs "a2kay admin trust_vault"
+    And the vault is served with its job runtime
+    When the scheduler ticks
+    Then the job "by-hand" run count is "0"
+    And the job "nightly-digest" run count is "1"
+
+  Scenario: An untrusted vault runs nothing on schedule
+    Given the vault is served with its job runtime
+    When the scheduler ticks
+    Then the job "nightly-digest" run count is "0"
+
+  @slow @bug:a2kay-kjd
+  Scenario: A job that runs past its timeout is stopped and recorded as timed out
+    Given the owner puts the file ".a2kay/jobs/stuck.py" in the vault containing:
+      """
+      import time
+
+      __a2kay_job__ = {"name": "stuck", "schedule": "1h", "timeout_seconds": 1}
+
+      def run(ctx):
+          time.sleep(30)
+          return {}
+      """
+    And the owner runs "a2kay admin trust_vault"
+    And the vault is served with its job runtime
+    When the scheduler ticks
+    Then the last run of "stuck" field "status" is "timed-out"
+
+  Scenario: A job that needs a kind the vault lacks is skipped
+    Given the owner puts the file ".a2kay/jobs/ledger.py" in the vault containing:
+      """
+      __a2kay_job__ = {"name": "ledger", "schedule": "1h", "kinds": ["invoice"], "timeout_seconds": 60}
+
+      def run(ctx):
+          return {}
+      """
+    And the owner runs "a2kay admin trust_vault"
+    And the vault is served with its job runtime
+    When the scheduler ticks
+    Then the job "ledger" run count is "0"
+    And the job "nightly-digest" run count is "1"
+
+  @slow @bug:a2kay-atf
+  Scenario: Many due jobs never run more than two at once
+    Given the owner puts the file ".a2kay/jobs/tide_a.py" in the vault containing:
+      """
+      import time
+
+      __a2kay_job__ = {"name": "tide-a", "schedule": "1h", "timeout_seconds": 60}
+
+      def run(ctx):
+          start = time.time()
+          time.sleep(2)
+          return {"start": start, "end": time.time()}
+      """
+    And the owner puts the file ".a2kay/jobs/tide_b.py" in the vault containing:
+      """
+      import time
+
+      __a2kay_job__ = {"name": "tide-b", "schedule": "1h", "timeout_seconds": 60}
+
+      def run(ctx):
+          start = time.time()
+          time.sleep(2)
+          return {"start": start, "end": time.time()}
+      """
+    And the owner puts the file ".a2kay/jobs/tide_c.py" in the vault containing:
+      """
+      import time
+
+      __a2kay_job__ = {"name": "tide-c", "schedule": "1h", "timeout_seconds": 60}
+
+      def run(ctx):
+          start = time.time()
+          time.sleep(2)
+          return {"start": start, "end": time.time()}
+      """
+    And the owner runs "a2kay admin trust_vault"
+    And the vault is served with its job runtime
+    When the scheduler ticks
+    Then the job "tide-a" run count is "1"
+    And the job "tide-b" run count is "1"
+    And the job "tide-c" run count is "1"
+    And at most 2 of the jobs "tide-a, tide-b, tide-c" ran at the same time

@@ -44,8 +44,21 @@ deferral.
 
 ## §2. Conventions
 
-- Tests-first (BDD/TDD): write the failing test (a spec scenario maps to a test)
-  before the implementation.
+- Tests-first (BDD/TDD): write the failing test before the implementation, **at the highest
+  level that can observe the behaviour** (ADR 0044). Where it goes is fixed:
+
+  | the behaviour is… | the test is… | it goes in |
+  |---|---|---|
+  | something an actor does or sees: an agent over MCP, the owner at the CLI/daemon, a job | a Gherkin scenario written from `tests/usecases/STEPS.md` | `tests/usecases/<domain>/<goal>.feature`. The domain is the one `tests/usecases/README.md` maps the first `@spec:` tag to. |
+  | one function's logic, or a single-call rule (an enum refused, a parser edge) | a plain pytest unit test | `tests/<src path>/test_<module>.py`, mirroring `src/a2kay/<src path>/<module>.py` |
+  | a shelf package's own contract | that package's tests | the shelf repo, never a2kay. a2kay only checks it is wired in, with one scenario. |
+
+  Before adding any test, find the existing goal's `.feature` or the module's `test_<module>.py`
+  and extend it. A new file needs a new goal or a new module. Never name a test file after a
+  change, bead or fix. A new step phrase goes into `STEPS.md` with two uses.
+- A workflow bug's regression test is a scenario in its goal's feature, tagged `@bug:<bead>`,
+  and it covers the sibling paths: every verb that takes the broken input, not only the one
+  that broke.
 - a2kay verbs are `async def`; the suite drives them with `asyncio.run` (no
   pytest-asyncio).
 - Changes go through OpenSpec (`openspec/changes/<name>/`): proposal → design +

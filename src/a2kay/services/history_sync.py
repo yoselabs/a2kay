@@ -35,7 +35,6 @@ import threading
 import time
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 import git_porcelain as git
@@ -43,11 +42,12 @@ from atomic_io import atomic_write_text
 
 from a2kay.core.typed_errors import VaultLockedError
 from a2kay.core.write_scope import WriteScope
-from a2kay.services.history import COMMITTER, EXTERNAL_EDIT, SWEEP_CAP_BYTES, NullHistory, edited_by_hand, refused
+from a2kay.services.history import COMMITTER, EXTERNAL_EDIT, SWEEP_CAP_BYTES, NullHistory, edited_by_hand, git_dir, is_repo, refused
 from a2kay.wire.models import HistoryReport, HistorySyncResult, PendingPaths
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Coroutine
+    from pathlib import Path
 
     from a2kay.core.layout import VaultLayout
     from a2kay.services.history import History, HistoryHealth
@@ -150,7 +150,7 @@ def history_report(vault: Path, status_path: Path, *, check_push: bool = False) 
 def pending_paths(vault: Path, *, cap: int = SWEEP_CAP_BYTES) -> PendingPaths:
     """Every dirty path, sorted by why it is not in history yet."""
     pending = PendingPaths()
-    if not git.is_repo(vault):
+    if not is_repo(vault):
         return pending
     for entry in git.status(vault):
         if refused(entry.path):
@@ -180,16 +180,12 @@ class MergeLock:
         self._resolved = False
 
     def _head_file(self) -> Path | None:
-        # Resolved once: a verb pays one stat, not a git process. A vault that is not a
-        # repository is never locked. A process that cannot start git (a job child under
-        # its process-count limit) reads as unlocked and asks again next time.
+        # Resolved once, from the filesystem: a verb pays one stat, not a git process. A
+        # vault that is not a repository is never locked.
         if not self._resolved:
-            try:
-                out = git.run_git(self.vault, "rev-parse", "--absolute-git-dir", check=False).strip() if git.is_repo(self.vault) else ""
-            except git.GitError:
-                return None
+            found = git_dir(self.vault)
             self._resolved = True
-            self._merge_head = Path(out) / "MERGE_HEAD" if out else None
+            self._merge_head = found / "MERGE_HEAD" if found is not None else None
         return self._merge_head
 
     def locked(self) -> bool:
@@ -481,12 +477,12 @@ class HistorySync:
         )
 
     def _ready(self) -> bool:
-        return git.is_repo(self.vault) and git.upstream(self.vault) is not None
+        return is_repo(self.vault) and git.upstream(self.vault) is not None
 
     def _early(self, *, locked_too: bool = True) -> HistoryStatus | None:
         if self.mode == "off":
             return self._set("off")
-        if not git.is_repo(self.vault):
+        if not is_repo(self.vault):
             return self._set("untracked")
         if locked_too and self.lock.locked():
             return self._set("conflict")

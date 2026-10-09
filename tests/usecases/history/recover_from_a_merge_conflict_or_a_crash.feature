@@ -1,0 +1,111 @@
+@owner @git @spec:vault-history @spec:vault-sync @spec:serve-single-owner
+Feature: Recover from a merge conflict or a crash
+  The owner fixes a conflicting sync by hand and gets an unlocked vault; a crash leaves nothing uncommitted.
+
+  Background:
+    Given a fresh vault served over MCP, with its history in git
+    And a project "Harbor migration" with id "7" and body:
+      """
+      ## Plan
+      Move the harbor.
+      """
+    And the vault's remote is shared with another machine
+    And another machine puts the file "Projects/7/README.md" in the vault containing:
+      """
+      ---
+      title: Harbor migration
+      type: project
+      id: "7"
+      ---
+      ## Plan
+      Move the harbor in May.
+      """
+    And the agent calls "update" with:
+      """
+      {"ref": "project/7", "body": "## Plan\nMove the harbor in June.\n"}
+      """
+
+  Scenario: A conflict locks the vault until the owner fixes the file and syncs again
+    When the owner runs "a2kay sync"
+    Then the output field "state" is "conflict"
+    And the output contains "Projects/7/README.md"
+    When the agent reads "project/7"
+    Then the call is refused with "vault_locked"
+    And the refusal field "message" contains "a2kay sync"
+    When the owner puts the file "Projects/7/README.md" in the vault containing:
+      """
+      ---
+      title: Harbor migration
+      type: project
+      id: "7"
+      ---
+      ## Plan
+      Move the harbor in May, finish in June.
+      """
+    And the owner runs "a2kay sync"
+    Then the output field "state" is "ok"
+    And the output field "merge" is "merged"
+    And the remote has the latest local commit
+    When the agent reads "project/7"
+    Then the section text contains "Move the harbor in May, finish in June."
+
+  Scenario: A sync with a conflict marker still in the file changes nothing
+    When the owner runs "a2kay sync"
+    And the owner runs "a2kay sync"
+    Then the output field "state" is "conflict"
+    And the output contains "Projects/7/README.md"
+    And the vault file "Projects/7/README.md" contains "<<<<<<<"
+
+  Scenario: The lock survives a server restart
+    When the owner runs "a2kay sync"
+    And the server stops
+    And the server starts
+    And the agent reads "project/7"
+    Then the call is refused with "vault_locked"
+
+  Scenario: Aborting the merge with git releases the lock
+    When the owner runs "a2kay sync"
+    And the owner runs "git merge --abort"
+    And the agent reads "project/7"
+    Then the section text contains "Move the harbor in June."
+
+  Scenario: The background sync never finishes a merge on its own
+    When the owner runs "a2kay sync"
+    And the owner puts the file "Projects/7/README.md" in the vault containing:
+      """
+      ---
+      title: Harbor migration
+      type: project
+      id: "7"
+      ---
+      ## Plan
+      Move the harbor in May, finish in June.
+      """
+    And the background sync runs once
+    And the agent reads "project/7"
+    Then the call is refused with "vault_locked"
+
+  Scenario: Changes left uncommitted by a crash become one recovery commit at boot
+    When the server stops
+    And the owner puts the file "Projects/7/README.md" in the vault containing:
+      """
+      ---
+      title: Harbor migration
+      type: project
+      id: "7"
+      ---
+      ## Plan
+      Move the harbor in July.
+      """
+    And the server starts
+    And the owner runs "git log -1 --format=%s"
+    Then the output contains "recovered: uncommitted changes found at startup"
+    When the owner runs "git status --porcelain"
+    Then the output is ""
+
+  Scenario: A CLI write is refused while the server owns the vault, and a CLI read works
+    When the owner runs "a2kay entity create --type project --id 8 --title Lighthouse"
+    Then the exit code is not "0"
+    And the output contains "already serving"
+    When the owner runs "a2kay admin locate --ref project/7"
+    Then the output contains "Projects/"

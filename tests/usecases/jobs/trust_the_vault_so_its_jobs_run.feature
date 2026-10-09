@@ -1,0 +1,77 @@
+@owner @net @subprocess @spec:vault-trust @spec:job-runtime @spec:job-scheduler
+Feature: Trust the vault so its jobs run
+  A vault's jobs are inert until the owner trusts it on this machine. The grant lives
+  outside the vault and covers the job files as they were when it was given.
+
+  Background:
+    Given a vault with no jobs
+    And the owner puts the file ".a2kay/jobs/stamp.py" in the vault containing:
+      """
+      __a2kay_job__ = {"name": "stamp", "schedule": "1h", "timeout_seconds": 60}
+
+      def run(ctx):
+          return {"stamped": True}
+      """
+
+  Scenario: Once the owner trusts the vault, its scheduled jobs run
+    Given the owner runs "a2kay admin trust_vault"
+    And the vault is served with its job runtime
+    When the scheduler ticks
+    Then the job "stamp" run count is "1"
+    And the last run of "stamp" field "status" is "success"
+    And the config home holds "a2kay/trust.yml"
+    And the vault holds no "**/trust.yml"
+
+  Scenario: Before the owner trusts the vault, the scheduler runs nothing
+    Given the vault is served with its job runtime
+    When the scheduler ticks
+    Then the job "stamp" run count is "0"
+
+  Scenario: Before the owner trusts the vault, a run by hand is refused with the fix
+    When the owner runs "a2kay admin run_job --name stamp"
+    Then the exit code is "77"
+    And the output contains "trust_required"
+    And the output contains "a2kay admin trust_vault"
+
+  Scenario: Editing a job voids the grant until the owner trusts again
+    Given the owner runs "a2kay admin trust_vault"
+    And the vault is served with its job runtime
+    When the owner puts the file ".a2kay/jobs/stamp.py" in the vault containing:
+      """
+      __a2kay_job__ = {"name": "stamp", "schedule": "1h", "timeout_seconds": 60}
+
+      def run(ctx):
+          return {"stamped": "twice"}
+      """
+    And the scheduler ticks
+    Then the job "stamp" run count is "0"
+
+  Scenario: Adding a job voids the grant for every job
+    Given the owner runs "a2kay admin trust_vault"
+    And the vault is served with its job runtime
+    When the owner puts the file ".a2kay/jobs/sweep.py" in the vault containing:
+      """
+      __a2kay_job__ = {"name": "sweep", "schedule": "1h", "timeout_seconds": 60}
+
+      def run(ctx):
+          return {}
+      """
+    And the scheduler ticks
+    Then the job "stamp" run count is "0"
+    And the job "sweep" run count is "0"
+
+  Scenario: Revoking trust stops the jobs
+    Given the owner runs "a2kay admin trust_vault"
+    And the owner runs "a2kay admin untrust_vault"
+    And the vault is served with its job runtime
+    When the scheduler ticks
+    Then the job "stamp" run count is "0"
+
+  Scenario: A trust file inside the vault grants nothing
+    Given the owner puts the file ".a2kay/trust.yml" in the vault containing:
+      """
+      trusted: true
+      """
+    When the owner runs "a2kay admin run_job --name stamp"
+    Then the exit code is "77"
+    And the output contains "trust_required"

@@ -1,0 +1,101 @@
+@agent @spec:discovery-handshake @spec:mcp-surface @spec:mcp-resources @spec:self-correcting-errors
+Feature: Get oriented in a vault I have never seen
+  A cold agent learns whose vault this is, what it holds and which call answers a common
+  question, before it reads or writes anything.
+
+  Background:
+    Given a fresh vault served over MCP
+    And a project "Harbor migration" with id "7" and body:
+      """
+      ## Plan
+      Move the harbor.
+      """
+    And a decision "Keep the old cranes" with:
+      """
+      {"id": "1", "parent": "project/7", "fields": {"status": "reversed", "date": "2026-06-02"}}
+      """
+    And a decision "Cache tide tables" with:
+      """
+      {"id": "2", "parent": "project/7", "fields": {"status": "accepted", "date": "2026-07-14"}}
+      """
+    And a decision "Dredge the east berth" with:
+      """
+      {"id": "3", "parent": "project/7", "fields": {"status": "accepted", "date": "2026-08-03"}}
+      """
+
+  Scenario: The agent reads the map and runs the route for its question
+    When the agent calls "intro" with:
+      """
+      {}
+      """
+    Then the result matches:
+      """
+      {"map": {"kinds": [{"kind": "decision", "count": 3, "live": 2}]}}
+      """
+    When the agent runs the route "What is live now?"
+    Then the results are "decision/3, decision/2"
+
+  Scenario: Before writing, the agent learns one kind's fields and where it nests
+    When the agent calls "intro" with:
+      """
+      {}
+      """
+    And the agent runs the route "What fields does a decision have?"
+    Then the result matches:
+      """
+      {"kind": {"kind": "decision", "fields": [{"name": "status", "enum": ["accepted", "superseded", "reversed"]}]}}
+      """
+    And the result field "kind.parents.*.kind" is "project, research"
+
+  Scenario: A vault with no owner profile says so and how to make one
+    When the agent calls "intro" with:
+      """
+      {}
+      """
+    Then the result field "user.status" is "missing"
+    And the result field "user.fix" is set
+
+  Scenario: A vault with an owner profile names the owner
+    Given a profile "Dana Reyes" with:
+      """
+      {"id": "me"}
+      """
+    When the agent calls "intro" with:
+      """
+      {"sections": ["user"]}
+      """
+    Then the result matches:
+      """
+      {"user": {"status": "ok", "name": "Dana Reyes"}}
+      """
+
+  @bug:a2kay-a7sw
+  Scenario: An argument the tool no longer has says the client's tool list is stale
+    When the agent calls "intro" with:
+      """
+      {"max_entities_per_section": 3}
+      """
+    Then the call is refused with "unknown_argument"
+    And the refusal field "details.argument" is "max_entities_per_section"
+    And the refusal field "hint" contains "/mcp"
+
+  Scenario: An intro section that does not exist is refused with the ones that do
+    When the agent calls "intro" with:
+      """
+      {"sections": ["memory"]}
+      """
+    Then the call is refused with "invalid_argument"
+    And the refusal allows "copilot, user, map, skills, ontology, empty, stats, constitution, asks"
+
+  Scenario: A kind that does not exist is refused
+    When the agent calls "intro" with:
+      """
+      {"kind": "starship"}
+      """
+    Then the call is refused with "unknown_type"
+
+  Scenario: A client that browses resources instead of calling find sees the same entities
+    When the agent reads resource "kay://entity/project"
+    Then the result field "text" contains "| project/7 | Harbor migration |"
+    When the agent reads resource "kay://entity/starship"
+    Then the refusal field "message" contains "unknown_type"

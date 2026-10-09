@@ -1,0 +1,123 @@
+@agent @spec:vault-search @spec:resource-retrieval @spec:entity-sensitivity
+Feature: Find, then read
+  An agent looks for something it half remembers, then reads only the part that matters.
+
+  Background:
+    Given a fresh vault served over MCP
+    And a project "Harbor migration" with id "7" and body:
+      """
+      ## Plan
+      Move the harbor.
+
+      ## Risks
+      Tide tables are wrong.
+      """
+
+  Scenario: The agent follows a find hit into the section it came from
+    When the agent finds "tide"
+    Then the first result is "project/7"
+    When the agent reads the section the first result points at
+    Then the section text contains "Tide tables are wrong."
+    And the section text does not contain "Move the harbor."
+
+  Scenario: A section asked for by its heading is refused with the ids to use
+    When the agent reads section "Risks" of "project/7"
+    Then the call is refused with "unknown_section"
+    And the refusal allows "plan, risks"
+
+  Scenario: A word no entity holds finds nothing
+    When the agent finds "volcano"
+    Then nothing is found
+
+  @pending @model
+  Scenario: A question in the agent's words, with another wording, leads to the decision and its evidence
+    Given a claim "Tide tables lag a week" with:
+      """
+      {"id": "5", "parent": "project/7", "body": "## Claim\nThe tide tables lag by a week.\n"}
+      """
+    And a decision "Cache tide tables for a day" with:
+      """
+      {
+        "id": "1",
+        "parent": "project/7",
+        "fields": {"evidence": ["claim/5"]},
+        "body": "## Context\nLookups are slow.\n\n## Decision\nWe cache the tide tables for one day.\n"
+      }
+      """
+    When the agent calls "find" with:
+      """
+      {"text": ["what did we decide about caching tide tables", "tide cache TTL"]}
+      """
+    Then the first result is "decision/1"
+    And the result matches:
+      """
+      {"items": [{"ref": "decision/1", "related": [{"ref": "claim/5", "edge": "evidence"}]}]}
+      """
+    When the agent reads the section the first result points at
+    Then the section text contains "We cache the tide tables for one day."
+    And the section text does not contain "Lookups are slow."
+
+  @pending @model @bug:a2kay-ge5f
+  Scenario: Rows only close in meaning are counted as related, never in the total
+    Given a decision "Cache tide tables for a day" with:
+      """
+      {
+        "id": "1",
+        "parent": "project/7",
+        "body": "## Context\nLookups are slow.\n\n## Decision\nWe cache the tide tables for one day.\n"
+      }
+      """
+    When the agent finds "how long do we keep sea level lookups"
+    Then the first result is "decision/1"
+    And the result field "items.*.match" is "related"
+    And the result field "total" is "0"
+    And the result field "related" is "1"
+
+  @bug:a2kay-p0h0.93
+  Scenario: A word finds its forms, a quoted phrase finds only itself
+    Given a project "Budget" with id "8" and body:
+      """
+      ## Notes
+      The total budget is fixed.
+      """
+    And a project "Quay notes" with id "9" and body:
+      """
+      ## Notes
+      A totally different signal.
+      """
+    When the agent finds "totally"
+    Then "project/8" is among the results
+    And "project/9" is among the results
+    When the agent calls "find" with:
+      """
+      {"text": "\"totally different\""}
+      """
+    Then the results are "project/9"
+
+  @bug:a2kay-p0h0.73
+  Scenario: A transcript on one long line is read part by part without looping
+    Given an artifact "Harbor call transcript" with id "20" and a long body:
+      """
+      <filler 90000> the anchor is rusty
+      """
+    When the agent finds "rusty"
+    Then the first result is "artifact/20"
+    When the agent reads the section the first result points at
+    Then the section text contains "the anchor is rusty"
+    When the agent reads "artifact/20"
+    Then the result field "meta.version" ends with "~part"
+    And every part in the outline reads back the whole body, none repeated
+
+  Scenario: A private entity is left out and counted until the agent opts in
+    Given a project "Salaries" with:
+      """
+      {"id": "11", "fields": {"sensitivity": "private"}, "body": "## Notes\nThe tide of salaries rises.\n"}
+      """
+    When the agent finds "tide"
+    Then "project/11" is not among the results
+    And the result field "withheld" is "1"
+    When the agent calls "find" with:
+      """
+      {"text": "tide", "sensitive": {"level": "private", "reason": "the owner asked about salaries"}}
+      """
+    Then "project/11" is among the results

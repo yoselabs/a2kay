@@ -13,7 +13,11 @@ the shelf; the reusable pieces of the suite are elsewhere (see
 
 from __future__ import annotations
 
+import hashlib
+import math
+import os
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -30,7 +34,6 @@ from tests._vault import init_and_build, install_fixture_kinds
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
-    from pathlib import Path
 
     from a2kay.app import Components
 
@@ -193,8 +196,63 @@ def components(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Compo
     built.close()
 
 
+#: The model cache, read before any test moves HOME: the `model` tests load real weights from it.
+_HF_HOME = os.environ.get("HF_HOME") or str(Path.home() / ".cache" / "huggingface")
+
+#: Git settings every test git process runs with, a2kay's own included: no background
+#: maintenance, no hooks, no signing, no template, and an identity so a test commit never
+#: depends on the machine's. A test that needs git's own defaults (a hook that must run, no
+#: identity at all) deletes `GIT_CONFIG_COUNT`.
+_GIT_CONFIG: tuple[tuple[str, str], ...] = (
+    ("maintenance.auto", "false"),
+    ("gc.auto", "0"),
+    ("core.hooksPath", "/dev/null"),
+    ("commit.gpgSign", "false"),
+    ("init.templateDir", ""),
+    ("user.name", "a2kay tests"),
+    ("user.email", "tests@a2kay.invalid"),
+)
+
+#: Variables git honours that would point a test's git at another repository.
+_GIT_LEAKS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_CONFIG_PARAMETERS")
+
+
+@pytest.fixture(scope="session")
+def _refusing_bin(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A folder holding a `launchctl` that refuses, put first on PATH: no test reaches launchd."""
+    folder = tmp_path_factory.mktemp("bin")
+    fake = folder / "launchctl"
+    fake.write_text('#!/bin/sh\necho "launchctl is not available to tests" >&2\nexit 1\n', encoding="utf-8")
+    fake.chmod(0o755)
+    return folder
+
+
 @pytest.fixture(autouse=True)
-def _attach_from_tmp(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> None:
+def _hermetic_env(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory, _refusing_bin: Path) -> None:
+    """Every test runs with its own HOME and config home, git configured by the environment
+    alone, no a2kay variable from the shell that started the run, and no real `launchctl`.
+
+    A test that sets one of these itself wins: its own `monkeypatch` runs after this one."""
+    for name in [n for n in os.environ if n.startswith("A2KAY_")]:
+        monkeypatch.delenv(name)
+    for name in _GIT_LEAKS:
+        monkeypatch.delenv(name, raising=False)
+    home = tmp_path_factory.mktemp("home")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    monkeypatch.setenv("A2KAY_CONFIG_HOME", str(home / ".config"))
+    monkeypatch.setenv("HF_HOME", _HF_HOME)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+    monkeypatch.setenv("GIT_CONFIG_COUNT", str(len(_GIT_CONFIG)))
+    for i, (key, value) in enumerate(_GIT_CONFIG):
+        monkeypatch.setenv(f"GIT_CONFIG_KEY_{i}", key)
+        monkeypatch.setenv(f"GIT_CONFIG_VALUE_{i}", value)
+    monkeypatch.setenv("PATH", f"{_refusing_bin}{os.pathsep}{os.environ.get('PATH', '')}")
+
+
+@pytest.fixture(autouse=True)
+def _attach_from_tmp(_hermetic_env: None, monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> None:
     """Tests stage files to attach in their tmp folders; the suite allows the tmp root
     (attach-allowlist). A test of the allowlist sets its own ``A2KAY_ATTACH_DIRS``."""
     monkeypatch.setenv("A2KAY_ATTACH_DIRS", str(tmp_path_factory.getbasetemp()))
@@ -227,3 +285,30 @@ def _no_vocabulary(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPat
     from a2kay.services.search import embed  # noqa: PLC0415 — keep the suite's import graph as it was
 
     monkeypatch.setattr(embed, "over_limit", lambda texts: [False] * len(texts))
+
+
+def _fake_vector(text: str) -> list[float]:
+    """A unit vector that depends only on ``text``: the same text always lands in the same place."""
+    from a2kay.services.search import embed  # noqa: PLC0415 — keep the suite's import graph as it was
+
+    digest = hashlib.sha256(text.encode("utf-8")).digest()
+    raw = [digest[i % len(digest)] - 127.5 for i in range(embed.EMBED_DIM)]
+    norm = math.sqrt(sum(x * x for x in raw))
+    return [x / norm for x in raw]
+
+
+@pytest.fixture(autouse=True)
+def _no_embedder(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Nor does it load the embedding model: a vector is a hash of its text, so a search that
+    embeds runs and ranks by its words. A test marked `model` embeds for real; a test that
+    wants other vectors sets its own."""
+    if request.node.get_closest_marker("model") is not None:
+        return
+    from a2kay.services.search import embed  # noqa: PLC0415 — keep the suite's import graph as it was
+
+    def documents(texts: list[str]) -> list[list[float]]:
+        return [_fake_vector(t) for t in texts]
+
+    monkeypatch.setattr(embed, "embed_documents", documents)
+    monkeypatch.setattr(embed, "embed_long_documents", documents)
+    monkeypatch.setattr(embed, "embed_query", _fake_vector)

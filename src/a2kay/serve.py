@@ -45,7 +45,7 @@ from a2kay.transport.server_token import ServerTokenMiddleware, resolve_server_t
 from a2kay.transport.spoke_auth import LeaseTokenMiddleware
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
+    from collections.abc import AsyncGenerator, Callable, Coroutine, Sequence
     from pathlib import Path
 
     from fastmcp import FastMCP
@@ -137,12 +137,29 @@ def is_same_host(transport: str, host: str) -> bool:
     return transport == "stdio" or host.strip().lower() in _LOOPBACK_HOSTS
 
 
+def default_services(c: Components) -> tuple[Callable[[Any], Coroutine[Any, Any, None]], ...]:
+    """The on-serve services a real server runs, in the frozen teardown order (Invariant D)."""
+    return (
+        make_job_trigger_service(c),
+        make_fs_watcher_service(c),
+        make_workspace_sweep_service(c),
+        make_history_sync_service(
+            history_sync_for(c.layout, scope=c.write_scope, history=c.history, reindex=c.admin_router.reconcile),
+            request_path=c.layout.sync_request_path,
+        ),
+        # Never awaited before the lifespan yields: the handshake must not wait on the index.
+        # Its threads finish before it returns, so the store close after it is safe.
+        make_search_warm_service(c),
+    )
+
+
 def build_serve_server(
     c: Components,
     *,
     transport: str = "stdio",
     host: str = "127.0.0.1",
     enable_spoke: bool = False,
+    services: Sequence[Callable[[Any], Coroutine[Any, Any, None]]] | None = None,
 ) -> FastMCP:
     """FastMCP server for ``c``: tools + entity resources + an on-serve lifespan.
 
@@ -154,20 +171,12 @@ def build_serve_server(
     a loopback job ever races a closed store. When ``enable_spoke`` is ``False``
     the spoke is not bound and the job-trigger service is inert (the in-memory
     MCP-surface test path); real ``serve`` always enables it.
+
+    ``services`` replaces :func:`default_services`: a test starts none, or only the one it
+    drives. Boot recovery of the history is not a service and always runs.
     """
-    # Order is the frozen teardown order (Invariant D).
-    services = (
-        make_job_trigger_service(c),
-        make_fs_watcher_service(c),
-        make_workspace_sweep_service(c),
-        make_history_sync_service(
-            history_sync_for(c.layout, scope=c.write_scope, history=c.history, reindex=c.admin_router.reconcile),
-            request_path=c.layout.sync_request_path,
-        ),
-        # Never awaited before the yield below: the handshake must not wait on the index.
-        # Its threads finish before it returns, so the store close after it is safe.
-        make_search_warm_service(c),
-    )
+    if services is None:
+        services = default_services(c)
 
     @contextlib.asynccontextmanager
     async def _lifespan(_server: FastMCP) -> AsyncGenerator[None]:
@@ -256,4 +265,4 @@ def serve(
         uvicorn.run(build_agent_http_app(server, token), host=host, port=port, log_level="warning")
 
 
-__all__ = ["build_agent_http_app", "build_serve_server", "is_same_host", "resolve_instructions", "serve"]
+__all__ = ["build_agent_http_app", "build_serve_server", "default_services", "is_same_host", "resolve_instructions", "serve"]

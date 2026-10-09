@@ -1,0 +1,120 @@
+@owner @git @spec:vault-history @spec:vault-sync
+Feature: Sync the vault with a remote
+  The owner keeps one vault on two machines: work from the other machine arrives, local work is pushed soon after.
+
+  Background:
+    Given a fresh vault served over MCP, with its history in git
+    And a project "Harbor migration" with id "7" and body:
+      """
+      ## Plan
+      Move the harbor.
+      """
+    And the vault's remote is shared with another machine
+
+  Scenario: Work from the other machine fast-forwards and can be found
+    Given another machine puts the file "Projects/12/README.md" in the vault containing:
+      """
+      ---
+      title: Pier extension
+      type: project
+      id: "12"
+      ---
+      ## Plan
+      Drive new piles.
+      """
+    When the owner runs "a2kay sync"
+    Then the output field "state" is "ok"
+    And the output field "merge" is "fast_forward"
+    When the agent finds "piles"
+    Then the first result is "project/12"
+
+  Scenario: A local commit is pushed about 30 seconds after it was made
+    Given a project "Dock lighting" with id "15" and body:
+      """
+      ## Plan
+      Light the dock.
+      """
+    When the background push runs 10 seconds after the last commit
+    Then the remote lacks the latest local commit
+    When the background push runs 31 seconds after the last commit
+    Then the remote has the latest local commit
+
+  Scenario: A push the remote rejects waits for a sync, which merges and pushes
+    Given another machine puts the file "Projects/12/README.md" in the vault containing:
+      """
+      ---
+      title: Pier extension
+      type: project
+      id: "12"
+      ---
+      ## Plan
+      Drive new piles.
+      """
+    And a project "Dock lighting" with id "15" and body:
+      """
+      ## Plan
+      Light the dock.
+      """
+    When the background push runs 31 seconds after the last commit
+    And the owner runs "a2kay admin history_status"
+    Then the output field "history.state" is "pending"
+    When the owner runs "a2kay sync"
+    Then the output field "merge" is "merged"
+    And the output field "pushed" is "true"
+    And the remote has the latest local commit
+
+  Scenario: A vault with no upstream commits locally and says so
+    Given the vault's remote is removed
+    And a project "Dock lighting" with id "15" and body:
+      """
+      ## Plan
+      Light the dock.
+      """
+    When the owner runs "a2kay sync"
+    Then the output field "state" is "no_remote"
+    When the owner runs "git log -1 --format=%s"
+    Then the output contains "entity.create project/15"
+
+  Scenario: With sync turned off the remote is never contacted
+    Given the vault's remote is turned off
+    And a project "Dock lighting" with id "15" and body:
+      """
+      ## Plan
+      Light the dock.
+      """
+    When the owner runs "a2kay sync"
+    Then the output field "state" is "off"
+    And the remote lacks the latest local commit
+
+  Scenario: A short outage stays quiet and one over a day raises an alert
+    Given the vault's remote is unreachable
+    And a project "Dock lighting" with id "15" and body:
+      """
+      ## Plan
+      Light the dock.
+      """
+    When the background push runs after failing for 2 hours
+    And the owner runs "a2kay admin history_status"
+    Then the output field "history.state" is "offline"
+    And the output field "history.alerts" does not contain "offline>24h"
+    When the background push runs after failing for 25 hours
+    And the owner runs "a2kay admin history_status"
+    Then the output field "history.alerts" contains "offline>24h"
+
+  Scenario: A merge that would overwrite a local file is blocked and changes nothing
+    Given another machine puts the file "drafts/berths.txt" in the vault containing:
+      """
+      theirs
+      """
+    And the owner puts the file "drafts/berths.txt" in the vault containing:
+      """
+      mine
+      """
+    When the owner runs "a2kay sync"
+    Then the output field "state" is "blocked"
+    And the vault file "drafts/berths.txt" contains "mine"
+
+  Scenario: An agent cannot sync or read history over MCP
+    Then the tool list field "sync" is not set
+    And the tool list field "history_status" is not set
+    And the tool list field "history_push" is not set

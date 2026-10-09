@@ -1,0 +1,93 @@
+"""Given: the world before the scenario (STEPS.md)."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+from typing import TYPE_CHECKING, Any
+
+from pytest_bdd import given, parsers, when
+
+from a2kay.services.files.attachments import ATTACH_DIRS_ENV
+
+if TYPE_CHECKING:
+    from tests.usecases.conftest import Agent
+
+_FILLER_WORDS = "plain filler words keep this part of the body long enough to be cut "
+_FILLER = re.compile(r"<filler (\d+)>")
+_MIB = 1024 * 1024
+
+
+def filler(size: int) -> str:
+    """`size` characters of filler words, with no line break."""
+    return (_FILLER_WORDS * (size // len(_FILLER_WORDS) + 1))[:size]
+
+
+@given(parsers.re(r"a fresh vault served over MCP(?P<git>, with its history in git)?$"))
+def _fresh(agent: Agent, git: str | None) -> None:
+    # Every vault is under git (design §3a); the longer phrase only says so where it matters.
+    agent.fresh()
+    assert agent.ok("find", {})["total"] == 0
+
+
+@given("a fresh vault served over MCP, reachable from other machines")
+def _fresh_remote(agent: Agent) -> None:
+    # Served on an address other hosts reach, so the server cannot read the client's files.
+    agent.fresh()
+    agent.serve(transport="http", host="0.0.0.0")
+    assert agent.ok("find", {})["total"] == 0
+
+
+@given(parsers.parse('a {type_} "{title}" with id "{id_}" and body:'))
+def _entity(agent: Agent, type_: str, title: str, id_: str, docstring: str) -> None:
+    agent.ok("create", {"type": type_, "id": id_, "title": title, "body": docstring + "\n"})
+
+
+@given(parsers.re(r'an? (?P<type_>\w+) "(?P<title>[^"]+)" with id "(?P<id_>[^"]+)" and a long body:'))
+def _long_entity(agent: Agent, type_: str, title: str, id_: str, docstring: str) -> None:
+    body = _FILLER.sub(lambda m: filler(int(m.group(1))), docstring) + "\n"
+    out = agent.ok("create", {"type": type_, "id": id_, "title": title, "body": body})
+    agent.bodies[str(out["ref"])] = body
+
+
+@given(parsers.re(r'an? (?P<type_>\w+) "(?P<title>[^"]+)" with:'))
+def _entity_with(agent: Agent, type_: str, title: str, docstring: str) -> None:
+    args: dict[str, Any] = {"type": type_, "title": title, **json.loads(docstring)}
+    agent.ok("create", agent.prepare("create", args))
+
+
+@given(parsers.parse('a local file "{name}" containing:'))
+@when(parsers.parse('the local file "{name}" now contains:'))
+def _local_file(agent: Agent, name: str, docstring: str) -> None:
+    (agent.files / name).write_text(docstring + "\n")
+
+
+@given(parsers.parse('a local file "{name}" outside the attach folders containing:'))
+def _outside_file(agent: Agent, name: str, docstring: str) -> None:
+    # The desk is the only folder a file may be attached from; this one sits beside it.
+    agent.monkeypatch.setenv(ATTACH_DIRS_ENV, str(agent.files))
+    path = agent.elsewhere / name
+    path.write_text(docstring + "\n")
+    agent.local_paths[name] = path
+
+
+@given(parsers.re(r'a local file "(?P<name>[^"]+)" of (?P<count>\d+) lines like "(?P<template>[^"]+)"'))
+def _file_of_lines(agent: Agent, name: str, count: str, template: str) -> None:
+    lines = (template.replace("{n}", str(n)) for n in range(1, int(count) + 1))
+    (agent.files / name).write_text("\n".join(lines) + "\n")
+
+
+@given(parsers.re(r'a local file "(?P<name>[^"]+)" of (?P<mib>\d+) MiB of random bytes'))
+def _file_of_bytes(agent: Agent, name: str, mib: str) -> None:
+    (agent.files / name).write_bytes(os.urandom(int(mib) * _MIB))
+
+
+@given(parsers.parse('the agent has read "{ref}"'))
+def _has_read(agent: Agent, ref: str) -> None:
+    agent.ok("read", {"ref": ref})
+
+
+@given(parsers.parse('someone else retitles "{ref}" to "{title}"'))
+def _retitle(agent: Agent, ref: str, title: str) -> None:
+    agent.ok("update", agent.prepare("update", {"ref": ref, "title": title}), actor="someone else")

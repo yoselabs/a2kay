@@ -121,6 +121,7 @@ dev = [
     "types-openpyxl>=3.1.5.20260827",
     "types-jsonschema>=4.26.0.20260518",
     "types-croniter>=6.2.4.20260711",
+    "pytest-bdd>=8,<9",
 ]
 
 [build-system]
@@ -190,8 +191,9 @@ pyrefly-includes-omitted = []
 # shelf's architectural rules are authored in Rego. `test-fast` is the parallel inner
 # loop (pytest-xdist, no coverage): a2kay's serial gate is ~300s, the shelf's is not.
 # `eval-retrieval` scores a2kay's own search ranking (tests/retrieval_eval/); the shelf has
-# no search to score.
-make-targets-extra = ["archlint", "app", "clean", "dev", "eval-retrieval", "fixture-vault", "test-fast"]
+# no search to score. `test-usecases`/`test-unit` split a2kay's two test layers (ADR 0044) and
+# `check-fast` is every gate but the suite, for iterating on scenarios; the shelf has one layer.
+make-targets-extra = ["archlint", "app", "check-fast", "clean", "dev", "eval-retrieval", "fixture-vault", "test-fast", "test-unit", "test-usecases", "test-usecases-git"]
 # The shelf's own: `catalog`/`advisory` maintain its ledger, `bootstrap-verify`
 # onboards consumers, `sync`/`test-browser` serve packages a2kay does not have.
 make-targets-omitted = ["catalog", "advisory", "bootstrap-verify", "sync", "test-browser"]
@@ -350,6 +352,13 @@ markers = [
     "model: loads a real embedding model (~26s for the first). tests/services/search/test_search_index.py",
     "git: shells out to a real `git` binary — init, commit, a bare remote, push",
     "net: binds a real loopback TCP port and speaks MCP over it (the spoke rig)",
+    "subprocess: starts a2kay or a job as a child process",
+    "slow: waits on real time (debounce, a timeout, a schedule tick)",
+    "macos: needs launchd or the menubar; skipped elsewhere",
+    "agent: a use case an agent performs over MCP (tests/usecases)",
+    "owner: a use case the owner performs at the CLI, daemon or menubar (tests/usecases)",
+    "scheduler: a use case the job runtime performs (tests/usecases)",
+    "pending: a use-case scenario whose steps are not implemented yet; skipped, never failed",
 ]
 
 [tool.coverage.run]

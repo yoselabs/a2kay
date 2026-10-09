@@ -1,0 +1,88 @@
+"""Given or When: what the actors do (STEPS.md)."""
+
+from __future__ import annotations
+
+import ast
+import json
+from typing import TYPE_CHECKING, Any
+
+from pytest_bdd import given, parsers, when
+
+if TYPE_CHECKING:
+    from tests.usecases.conftest import Agent
+
+_ACTOR = r"(?P<actor>the agent|someone else)"
+
+
+@given(parsers.re(_ACTOR + r' calls "(?P<tool>[^"]+)" with:'))
+@when(parsers.re(_ACTOR + r' calls "(?P<tool>[^"]+)" with:'))
+def _calls(agent: Agent, actor: str, tool: str, docstring: str) -> None:
+    agent.call(tool, agent.prepare(tool, json.loads(docstring)), actor=actor)
+
+
+@given(parsers.re(r"the agent creates (?P<count>\d+) (?P<type_>\w+) entities with:"))
+@when(parsers.re(r"the agent creates (?P<count>\d+) (?P<type_>\w+) entities with:"))
+def _creates_many(agent: Agent, count: str, type_: str, docstring: str) -> None:
+    for i in range(1, int(count) + 1):
+        args: dict[str, Any] = {"type": type_, **json.loads(docstring.replace("{i}", str(i)))}
+        agent.ok("create", agent.prepare("create", args))
+
+
+@when(parsers.parse('the agent runs the route "{ask}"'))
+def _route(agent: Agent, ask: str) -> None:
+    assert agent.intro is not None, "no intro map to take the route from"
+    routes = {r["ask"]: r["call"] for r in agent.intro["map"]["routes"]}
+    assert ask in routes, f"no route {ask!r}: {list(routes)}"
+    call = ast.parse(routes[ask], mode="eval").body
+    assert isinstance(call, ast.Call)
+    assert isinstance(call.func, ast.Name)
+    args = {str(kw.arg): ast.literal_eval(kw.value) for kw in call.keywords}
+    agent.call(call.func.id, args)
+
+
+@when(parsers.re(r'the agent reads "(?P<ref>[^"]+)"'))
+def _reads(agent: Agent, ref: str) -> None:
+    agent.call("read", {"ref": ref})
+
+
+@when(parsers.parse('the agent reads resource "{uri}"'))
+def _reads_resource(agent: Agent, uri: str) -> None:
+    agent.read_resource(uri)
+
+
+@when("the agent reads the first result")
+def _reads_first(agent: Agent) -> None:
+    assert agent.found, "the last find returned nothing"
+    agent.call("read", {"ref": agent.found[0]["ref"]})
+
+
+@when("the agent reads the section the first result points at")
+def _read_hit_section(agent: Agent) -> None:
+    hit = agent.found[0]
+    agent.ok("read", {"ref": hit["ref"], "section": hit["passages"][0]["section"]})
+
+
+@when(parsers.parse('the agent reads section "{section}" of "{ref}"'))
+def _read_section(agent: Agent, section: str, ref: str) -> None:
+    agent.call("read", {"ref": ref, "section": section})
+
+
+@when(parsers.parse('the agent finds "{text}"'))
+def _find(agent: Agent, text: str) -> None:
+    agent.ok("find", {"text": text})
+
+
+@when(parsers.parse('the agent attaches "{name}" to "{ref}"'))
+def _attach(agent: Agent, name: str, ref: str) -> None:
+    agent.ok("update", agent.prepare("update", {"ref": ref, "attach": {"local_file": name}}))
+
+
+@when(parsers.parse('the agent attaches "{name}" to "{ref}" with the version it read'))
+def _attach_stale(agent: Agent, name: str, ref: str) -> None:
+    args = {"ref": ref, "version": "$version_read", "attach": {"local_file": name}}
+    agent.call("update", agent.prepare("update", args))
+
+
+@when(parsers.parse('the agent reads attachment "{name}" of "{ref}" as text'))
+def _read_attachment(agent: Agent, name: str, ref: str) -> None:
+    agent.ok("attachment", {"ref": ref, "name": name, "format": "text"})

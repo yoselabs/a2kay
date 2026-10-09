@@ -1,0 +1,61 @@
+@owner @net @subprocess @spec:client-bridge @spec:serve-single-owner @spec:discovery-handshake
+Feature: Connect an MCP client to the running server
+  The owner hands a client the token or a config snippet; a client that can only start a
+  program reaches the server through `a2kay bridge`. `$PORT` is the server's port.
+
+  Background:
+    Given an empty folder the owner works in
+    And the owner runs "a2kay init"
+
+  @model
+  Scenario: A client started through the bridge works under its own name
+    Given the vault is served over HTTP
+    When the owner runs "a2kay token --header-json"
+    Then the output contains "X-A2kay-Token"
+    When the owner runs "a2kay snippet --port $PORT"
+    Then the output contains "/mcp/"
+    And the output contains "X-A2kay-Token"
+    When the agent connects as client "pier-desk" through "a2kay bridge --port $PORT"
+    And the agent calls "create" with:
+      """
+      {"type": "project", "title": "Harbor migration", "id": "7"}
+      """
+    And the owner runs "a2kay admin audit_log --verb entity.create"
+    Then the output contains "mcp:pier-desk"
+    And the output does not contain "error"
+
+  Scenario: With no server and no login item the bridge exits and names the fix
+    Given a fake "launchctl" on the path that exits 3
+    When the owner runs "a2kay bridge --port $PORT --wait 1"
+    Then the exit code is "1"
+    And the output contains "no login item starts one"
+    And the output contains "a2kay owner-login-item install --vault"
+
+  Scenario: With the login item loaded but the server down the bridge starts it, then gives up
+    Given a fake "launchctl" on the path that exits 0
+    When the owner runs "a2kay bridge --port $PORT --wait 1"
+    Then the exit code is "1"
+    And the fake "launchctl" log contains "kickstart"
+    And the output contains "did not answer within 1s of starting it"
+
+  Scenario: Status with no server says how to start one
+    When the owner runs "a2kay status --port $PORT"
+    Then the exit code is "1"
+    And the output contains "no server reachable"
+    And the output contains "a2kay serve --transport http --port"
+
+  @pending @git @model
+  Scenario: A client newer than the running server is told to restart it
+    Given the vault is served over HTTP
+    And a commit changing "src/a2kay/serve.py" lands in the a2kay checkout after the server started
+    When the owner runs "a2kay status --port $PORT"
+    Then the exit code is "1"
+    And the output contains "Restart the a2kay server"
+
+  @pending @git @model @bug:a2kay-c26
+  Scenario: A commit that changes no code is not a version skew
+    Given the vault is served over HTTP
+    And a commit changing "docs/notes.md" lands in the a2kay checkout after the server started
+    When the owner runs "a2kay status --port $PORT"
+    Then the exit code is "0"
+    And the output contains "server up"

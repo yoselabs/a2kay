@@ -312,3 +312,23 @@ def test_one_unparsable_file_does_not_hide_the_others(tmp_path: Path) -> None:
 
     assert fresh.names() == ["ask", "profile", "project"]
     assert any("broken" in finding for finding in fresh.load_findings())
+
+
+def test_a_file_edited_between_loads_is_read_again(tmp_path: Path) -> None:
+    """Loads share one parse per file content: the same bytes in another vault cost nothing,
+    and a hand edit is new content, so the next load sees it."""
+    store = OntologyStore(dir_=tmp_path)
+    store.upsert(_timeline())
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "timeline.yml").write_bytes((tmp_path / "timeline.yml").read_bytes())
+    twin = OntologyStore(dir_=other)
+    twin.load()
+    assert twin.get("timeline").shape == "leaf"
+
+    path = tmp_path / "timeline.yml"
+    path.write_text(path.read_text(encoding="utf-8").replace("shape: leaf", "shape: container"), encoding="utf-8")
+    store.load()
+
+    assert store.get("timeline").shape == "container"
+    assert twin.get("timeline").shape == "leaf"

@@ -85,6 +85,7 @@ def test_a_process_that_embedded_exits_cleanly() -> None:
     assert "Exception ignored" not in done.stderr
 
 
+@pytest.mark.model  # the real embed path, not the suite's fake: it loads nothing, the repo is absent
 def test_a_missing_model_surfaces_as_a_missing_asset(monkeypatch: pytest.MonkeyPatch) -> None:
     from anyembed import LlamaCppEmbedder  # noqa: PLC0415
 

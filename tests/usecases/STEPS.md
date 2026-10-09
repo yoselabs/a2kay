@@ -1,0 +1,246 @@
+# Use-case step vocabulary
+
+Every scenario under `tests/usecases/` is written from these phrases. Use them **verbatim**.
+A phrase marked `implemented` has a step in `tests/usecases/steps/` (`world.py` the agent's Givens,
+`calls.py` what agents do, `assertions.py` the Thens; `owner.py` the owner's folder, commands and
+files, `serving.py` the server, `jobs.py` the scheduler, jobs and clock, `history.py` the remote
+and background tasks, `supervisor.py` the menu bar; `conftest.py` imports them); a phrase marked
+`pending` is agreed but has no step yet, and every scenario that uses one is tagged `@pending`
+(collected, then skipped). A scenario that needs something this list does not say follows
+"Rules for adding a step" below; it never coins a new phrasing inline.
+
+## Conventions
+
+- Refs are `type/id` (`project/7`). Names, titles and content are fictional: `Harbor migration`,
+  `Acme`, `the ops team`. Never copy an example entity out of `openspec/specs`.
+- **Actors.** `the agent` is a client over MCP. `someone else` is a second MCP session on the
+  same server. `the owner` is a person at the CLI, the menubar or the daemon. `another machine`
+  is a second clone of the vault that commits and pushes to the shared remote. `the scheduler`
+  runs jobs.
+- **Docstrings.** A `"""` block carries multi-line text: bodies, file contents, expected text.
+  A block after a phrase ending in `with:` or `matches:` is a JSON object.
+- **Tool calls.** `the agent calls "{tool}" with:` sends the JSON as the tool's own arguments,
+  so one step covers every argument a tool takes. Before sending:
+  - an `update` or `delete` without `version` gets the entity's current version;
+  - `attach.local_file` holding a bare name means the desk file of that name;
+  - a `$` placeholder is replaced (see below).
+  A call may be refused; the refusal is remembered, never raised.
+- **Placeholders**, in any JSON docstring or quoted value:
+  - `$version_read`: the version of the agent's last read of the call's `ref` (`the agent has
+    read`, `the agent reads`; a section read keeps it). `${version_read%~part}` is that version
+    with the suffix `~part` cut off.
+  - `$refusal_version`: `details.current.meta.version` of the last refusal.
+  - `$next_cursor`: the `next_cursor` of the last `find` page.
+  - `$next_line`: the line after the last line the last attachment read returned.
+  - `$PORT`: the port of the server the scenario started (a free port when none runs).
+    `$BIN`: the folder holding the fake programs.
+- **The result** is the structured value of the last When step that produced one: a tool call,
+  a resource read (`{"text": ...}`), a job run (what `run` returned). Text blocks a tool result
+  carried after its first are its `notices` list. **The refusal** is the error envelope
+  (`code`, `message`, `hint`, `details`) of the last refused call or failed resource read.
+  **The output** is the last command's stdout and stderr; `the output field` reads stdout as
+  JSON. `the entity "{ref}"` is a fresh `read` that does not replace the result.
+- **Paths** are dotted: `user.status`, `link_counts.out:claim:evidence`. A number indexes a list
+  (`items.0.ref`; `-1` is the last item). `*` maps over a list (`items.*.ref`).
+- **Comparing.** A string compares as is; any other value by its JSON text (`true`, `22`). A
+  list compares to a comma-separated value (`"claim/31, claim/32"`), in order. `contains` on a
+  list means some item contains the text. `is more than` compares numbers.
+- **`matches:`** is a subset match: every key named must be present with that value; an object
+  matches recursively; a list of objects matches when each expected object matches some actual
+  item; a list of plain values must hold the same values, in any order. Keys not named are not
+  checked.
+- **Plurals.** `(s)` in a phrase means the word with or without its `s` (`1 attachment`,
+  `0 attachments`).
+- **Files of entities** follow the kernel pack's layout, `Projects/{id}/README.md`: an explicit id
+  (`Projects/8/README.md`), or the slug of the title when none was given
+  (`Projects/harbor-migration/README.md`).
+- **Articles.** A pending phrase that starts `a {type}` also matches `an {type}` (`an option`).
+  The implemented `a {type} "{title}" with id "{id}" and body:` matches `a` only.
+- **Generators.** `<filler N>` in a long body becomes N characters of filler words, no line
+  break. `{i}` in the JSON of `the agent creates {n} {type} entities with:` is the entity's
+  number, 1 to n. `{n}` in the template of `a local file "{name}" of {size}` is the line number.
+- **Readings fixed when the steps were written** (where the text above left a choice):
+  - Each actor is its own MCP session. A third session, the observer, makes the reads no actor
+    asked for: `the entity "{ref}"`, `"{ref}" has ... attachment(s)`, `"{ref}" does not exist`,
+    and the current version an `update` or `delete` is sent with. So no step consumes a notice,
+    or records a version, the scenario did not ask for.
+  - The result always carries `notices`, empty when the tool sent none.
+  - The result and the refusal are those of the last call by either actor. The `find` rows
+    (`the results are`, `among the results`, `the first result`) and `$next_cursor` are the
+    agent's last `find` only: a call by `someone else` in between does not replace them.
+  - A section read keeps its version too: `$version_read` is the version of the agent's latest
+    read of that ref, whole or a section. In a `Then`, the ref is the subject's
+    (`the entity "<ref>"`); for any other subject it is the agent's latest read of any ref.
+  - A failed resource read is a refusal holding only `message` (MCP gives no envelope).
+  - `outside the attach folders` narrows the folders a file may be attached from to the desk,
+    and puts the file beside it.
+  - `reachable from other machines` builds the server for HTTP on `0.0.0.0` (not same-host, so
+    no `attach` argument); the sessions still reach it in memory.
+  - `the refusal suggests` looks in `details.allowed`, each `details.findings[].allowed` and each
+    `details.candidates[].ref`.
+  - Every `{subject}` value has a step. `menu bar` is the menu model's fields (`status_line`,
+    `restart_enabled`, ...). `last run of "<name>"` is the job's latest recorded run (`status`,
+    `result`, `error`); `job "<name>" run count` counts its recorded runs of any status, so a
+    dispatch refused for trust or a missing kind counts none.
+  - Every vault is a git repository with history on (design §3a): `git init`, `a2kay init`, one
+    commit, then the build. The one exception is `an empty folder the owner works in`, which is
+    only a folder until the owner runs `git init` (so `a2kay init` can say it is not one).
+    `, with its history in git` is the same Given, said where it matters.
+  - The world uses the CLI's instance, `default`, and the hermetic config home, so the owner's
+    commands and the server meet on one lock and one derived folder.
+  - `the owner runs "a2kay ..."` runs in this process (cwd the vault, output captured, the exit
+    code from `SystemExit`). While this process serves the vault it runs as a child process
+    (`python -m a2kay`) instead, on the server's loop, as it would beside a real server: the
+    owner lock lets this process's own calls through, and `a2kay sync` waits on the server.
+  - `the vault is served over HTTP` is `a2kay serve --transport http --port $PORT` as a child
+    process; sessions then connect over HTTP with the token. `with its job runtime` is the
+    in-process server with the spoke bound and one scheduler on the scenario's clock and no
+    poll loop: `the scheduler ticks` is one tick. Jobs it starts are real child processes.
+  - `the job "<name>" runs with:` runs the job's `run` in this process over the routers
+    (`JobContext`), not through the spoke.
+  - `the clock moves on` moves one clock, wall time plus an offset: the scheduler's, history
+    sync's, the supervisor's, and the timestamps the entity verbs stamp.
+  - `the vault's remote is ...` serves the vault with the history-sync service on that clock.
+    It answers an owner's `a2kay sync` at once; its periodic push and fetch run one pass per
+    `the background push runs ...`. `the background file watcher runs once` is one burst of the
+    watcher's handler over the files the owner put in the vault since the last burst.
+  - `the server stops` closes every session, the stores and the owner lock; `starts` builds them
+    again with the same services, so boot recovery and catch-up run.
+  - `the owner answers the ask` is the owner's own MCP session setting the ask's `answer`.
+- `Then` steps assert only on what the actor can see (results, refusals, output, files they
+  read), never on internal stores.
+
+## Parameter types
+
+A parameter not listed here is free text. A listed one takes only these values.
+
+| parameter | values |
+|---|---|
+| `{actor}` | `the agent`, `someone else` |
+| `{who}` | `the owner`, `another machine` |
+| `{place}` | `vault`, `config home`, `home`, `inbox`, `attachment` (path `<ref>/<name>`) |
+| `{file_state}` | `deleted`, `corrupted`, `over the size cap`, `still being written`, `a git-lfs pointer` |
+| `{jobs}` | `no jobs`, `only the shipped job "<name>"` |
+| `{serving}` | `over HTTP`, `with its job runtime` |
+| `{remote_state}` | `shared with another machine`, `removed`, `turned off`, `unreachable` |
+| `{inbox}` | `an`, `no` |
+| `{behaviour}` | `comes up`, `dies on every start` |
+| `{size}` | `<n> lines like "<template>"`, `<n> MiB of random bytes` |
+| `{scheduler_step}` | `ticks` (one tick, then wait for the runs), `finishes its runs` (wait, no tick) |
+| `{server_event}` | `stops`, `starts`, `stops answering`, `process dies`, `process exits because another owner holds the vault` |
+| `{checks}` | `once`, `every second for <n> seconds` |
+| `{lease}` | `lease "<token>"`, `the lease the last run of "<name>" returned` |
+| `{task}` | `push`, `sync`, `file watcher` |
+| `{when}` | `once`, `<n> seconds after the last commit`, `after failing for <n> hours` |
+| `{subject}` | `result`, `refusal`, `entity "<ref>"`, `output`, `exit code`, `spoke status`, `server start count`, `job "<name>" run count`, `fake "<program>" log`, `<place> file "<path>"`, and `<x> field "<path>"` where `<x>` is `result`, `refusal`, `entity "<ref>"`, `output`, `menu bar`, `tool list` (tools by name, then their arguments) or `last run of "<name>"` (`status`, `result`) |
+| `{op}` | `is`, `is not`, `contains`, `does not contain`, `starts with`, `ends with`, `is more than` |
+| `{value}` | any text, empty allowed (`the output is ""`) |
+| `{presence}` | `set`, `not set` |
+| `{is}` | `is`, `is not` |
+| `{has}` | `has`, `lacks` |
+| `{holds}` | `holds`, `holds no` |
+
+## Given: the world before the scenario
+
+| phrase | status | sets up |
+|---|---|---|
+| `a fresh vault served over MCP` | implemented | an empty tmp vault and one MCP session as `the agent` |
+| `a {type} "{title}" with id "{id}" and body:` + docstring | implemented | an entity created through MCP |
+| `a local file "{name}" containing:` + docstring | implemented | a file on the agent's desk (same host) |
+| `the agent has read "{ref}"` | implemented | the agent remembers that version of `ref` |
+| `someone else retitles "{ref}" to "{title}"` | implemented | a concurrent write from another session |
+| `a {type} "{title}" with:` + JSON | implemented | `create` with `type`, `title` and the JSON (`id`, `parent`, `fields`, `body`, `attach`); must succeed |
+| `a {type} "{title}" with id "{id}" and a long body:` + docstring | implemented | `create` with the docstring as body, `<filler N>` expanded; remembers the body |
+| `a fresh vault served over MCP, reachable from other machines` | implemented | the fresh vault, served on an address other machines reach (no `attach`) |
+| `a fresh vault served over MCP, with its history in git` | implemented | the fresh vault, under git with history on (`git init` before the build) |
+| `an empty folder the owner works in` | implemented | the owner's world: an empty vault folder as cwd, tmp `HOME` and config home, a fake `bin/` first on `PATH` |
+| `a vault with {jobs}` | implemented | the owner's world plus `a2kay init`, with the shipped jobs removed, or all but one |
+| `the vault is served {serving}` | implemented | `a2kay serve --transport http` as a child (needs `@model`), or the in-process server with its job runtime and an injected clock; `the agent` is a session on it |
+| `a fake "{program}" on the path that exits {code:d}` + optional docstring | implemented | a shim in `$BIN` that logs its argv, prints the docstring, and exits `code` |
+| `a commit changing "{path}" lands in the a2kay checkout after the server started` | pending | a commit to `path` in a tmp clone of the a2kay checkout the server's identity was read from |
+| `the vault's remote is {remote_state}` | implemented | a bare remote cloned by another machine; or the remote removed; or history sync off; or a remote that never answers |
+| `{inbox} inbox folder is set` | implemented | sets, or unsets, the inbox folder the `adopt-inbox` job reads |
+| `a supervised server that {behaviour}` | implemented | the menu-bar supervisor over a fake child, a fake probe and the injected clock |
+| `a local file "{name}" outside the attach folders containing:` + docstring | implemented | a desk-side file in a folder the attach guard refuses |
+| `a local file "{name}" of {size}` | implemented | a generated desk file: numbered lines from a template, or random bytes |
+
+## Given or When: changes to the world, before or during the scenario
+
+| phrase | status | does |
+|---|---|---|
+| `{actor} calls "{tool}" with:` + JSON | implemented | calls `tool` from that session (see "Tool calls"); a `find` also remembers its rows for the result steps |
+| `{actor} connects as client "{client}" through "{route}"` | implemented | makes that actor an MCP session named `client`, over HTTP (`"http"`) or through a stdio command |
+| `the {place} file "{path}" is {file_state}` | implemented | deletes, corrupts, makes sparse over the attachment cap, drops unsettled, or swaps for an LFS pointer |
+| `{who} puts the file "{path}" in the {place} containing:` + docstring | implemented | writes the file by hand, no verb; in the inbox it is aged one hour (settled); `another machine` commits and pushes it |
+| `the agent creates {n:d} {type} entities with:` + JSON | implemented | `n` back-to-back `create` calls from the JSON template |
+| `the owner runs "{command}"` | implemented | the CLI in process (`a2kay ...`) or `git -C <vault> ...`, split with `shlex`; remembers output and exit code |
+
+## When: the action under test
+
+| phrase | status | does |
+|---|---|---|
+| `the agent finds "{text}"` | implemented | `find` with `text`; remembers the results |
+| `the agent reads the section the first result points at` | implemented | `read` of the first hit's first passage section |
+| `the agent reads section "{section}" of "{ref}"` | implemented | `read` with `section` (may be refused) |
+| `the agent attaches "{name}" to "{ref}"` | implemented | read the current version, then `update` with `attach.local_file` |
+| `the agent attaches "{name}" to "{ref}" with the version it read` | implemented | the same, using the remembered version (may be refused) |
+| `the agent reads attachment "{name}" of "{ref}" as text` | implemented | `attachment` with `format: text` |
+| `the local file "{name}" now contains:` + docstring | implemented | rewrites a desk file |
+| `the agent runs the route "{ask}"` | implemented | calls the `call` of the route with that `ask` in the last `intro` map |
+| `the agent reads "{ref}"` | implemented | `read` of `ref` (may be refused); remembers its version |
+| `the agent reads resource "{uri}"` | implemented | MCP `resources/read`; the result is `{"text": ...}`, a failure is the refusal |
+| `the agent reads the first result` | implemented | `read` of the first row of the last `find` |
+| `the job "{name}" runs with:` + JSON | implemented | runs that job once in process with the JSON as its args; the result is what it returned |
+| `the scheduler {scheduler_step}` | implemented | one scheduler tick at the injected time, or waits for the runs the change bus started |
+| `the clock moves on "{duration}"` | implemented | advances the injected clock (`30s`, `1m`, `1h`) |
+| `the server {server_event}` | implemented | stops or restarts the in-process server; or what the supervised child does |
+| `the owner starts the server from the menu bar` | implemented | the supervisor's start |
+| `the supervisor checks the server {checks}` | implemented | one supervise pass, or one per second of injected time |
+| `a caller reaches the spoke with {lease}` | implemented | one MCP request to the spoke URL with that lease token |
+| `the background {task} runs {when}` | implemented | one pass of the history push (at a time after the last commit, or after an outage of that length), the periodic sync, or one debounced file-watcher burst |
+| `the owner answers the ask "{title}" with "{answer}"` | implemented | sets `answer` on the ask with that title |
+
+## Then: what the actor sees
+
+| phrase | status | asserts |
+|---|---|---|
+| `the first result is "{ref}"` | implemented | the first `find` hit |
+| `nothing is found` | implemented | `find` returned no items |
+| `the section text contains "{text}"` | implemented | the last `read` body |
+| `the section text does not contain "{text}"` | implemented | the last `read` body |
+| `the text is:` + docstring | implemented | the last attachment text read |
+| `the call is refused with "{code}"` | implemented | the last call returned an error with this code |
+| `the refusal allows "{allowed}"` | implemented | `details.allowed` of that error |
+| `the refusal carries the current title "{title}"` | implemented | `details.current.title` of that error |
+| `"{ref}" has attachment "{name}" of type "{media_type}"` | implemented | a fresh read of `ref` lists it |
+| `"{ref}" has {n} attachment(s)` | implemented | the attachment count on a fresh read |
+| `the results are "{refs}"` | implemented | the last `find` rows' refs, in order |
+| `"{ref}" {is} among the results` | implemented | `ref` is, or is not, among the last `find` rows |
+| `the {subject} {op} "{value}"` | implemented | compares the subject (see "Comparing") |
+| `the {subject} has {n:d} item(s)` | implemented | the subject is a list of that length |
+| `the {subject} is {presence}` | implemented | the subject is present and not null, or absent or null |
+| `the {subject} matches:` + JSON | implemented | subset match (see "`matches:`") |
+| `the refusal suggests "{values}"` | implemented | each value is in `details.allowed`, a finding's `allowed`, or a candidate's `ref` |
+| `"{ref}" does not exist` | implemented | a `read` of `ref` is refused with `not_found` |
+| `the remote {has} the latest local commit` | implemented | the remote's `main` is, or is not, the vault's `HEAD` |
+| `the {place} {holds} "{glob}"` | implemented | some path, or no path, under that folder matches the glob |
+| `at most {n:d} of the jobs "{names}" ran at the same time` | implemented | single use: from each job's returned `{start, end}`, no instant is inside more than `n` runs |
+| `the last {n:d} commits name different sessions` | implemented | single use: the `A2kay-Session` trailers of the last `n` commits are present and distinct |
+| `every part in the outline reads back the whole body, none repeated` | implemented | single use: reads each `outline[].id` of the last read; the parts joined equal the body the Given wrote, no id twice |
+| `the text starts on the line after the last read` | implemented | single use: the last attachment read starts one line after the end of the read before it |
+
+## Rules for adding a step
+
+1. **Reuse first.** Most needs are a tool call (`the agent calls "{tool}" with:`), a CLI run
+   (`the owner runs "{command}"`) or an assertion on a subject (`the {subject} {op} "{value}"`,
+   `the {subject} matches:`). Write the scenario with those before proposing anything.
+2. **Parameterize.** A near-duplicate of an existing phrase is a new value of one of its
+   parameters (a new `{subject}`, `{file_state}`, `{server_event}`), not a new phrase. Constrain
+   every parameter that sits next to another parameter or opens the phrase (`{actor}`,
+   `{subject}`) to a fixed set of values, so no phrase can swallow another.
+3. **A new phrase needs two uses**, in scenarios that exist, and must read as the actor's use
+   case. The four `single use` phrases above are assertions no generic step can state; one
+   more use, or a generic form, retires the label.
+4. Add it here as `pending`, tag the scenarios that use it `@pending`, and run the vocabulary
+   check. `implemented` once its step is in `steps/` and the `@pending` tags it alone
+   caused are removed.

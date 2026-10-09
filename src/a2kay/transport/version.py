@@ -20,6 +20,7 @@ out. Git-level only — uncommitted working-tree edits are not detected.
 
 from __future__ import annotations
 
+import functools
 import re
 from pathlib import Path
 
@@ -40,23 +41,37 @@ def build_identity(package: Path | None = None) -> str:
     only docs, specs or the issue tracker leaves the identity unchanged. Any git failure — an
     installed wheel with no ``.git``, git missing from ``PATH`` — degrades to the
     bare package version, which makes skew undecidable (and thus tolerated).
+
+    The default is computed once per process: a long-lived server advertises the code it
+    loaded, not the code on disk after a later ``git pull``. An explicit ``package`` is
+    computed on every call.
     """
+    if package is None:
+        return _own_identity()
+    return _identity(package)
+
+
+@functools.cache
+def _own_identity() -> str:
+    return _identity(Path(__file__).resolve().parents[1])
+
+
+def _identity(root: Path) -> str:
     import a2kay  # noqa: PLC0415 — read the version lazily to avoid an import-time cost
 
     base = a2kay.__version__
     try:
         import git_porcelain as git  # noqa: PLC0415
 
-        root = package or Path(__file__).resolve().parents[1]
         # Only commits that change the package: a docs, spec or tracker commit leaves a
-        # running server current.
-        count = git.run_git(root, "rev-list", "--count", "HEAD", "--", ".").strip()
-        sha = git.run_git(root, "rev-list", "-1", "--abbrev-commit", "HEAD", "--", ".").strip()
+        # running server current. One process: the count is the number of lines, the
+        # newest sha the first.
+        lines = git.run_git(root, "rev-list", "--abbrev-commit", "HEAD", "--", ".").split()
     except Exception:  # noqa: BLE001 — any git shortfall ⇒ degrade to the bare version
         return base
-    if not count or not sha:
+    if not lines:
         return base
-    return f"{base}+{count}.g{sha}"
+    return f"{base}+{len(lines)}.g{lines[0]}"
 
 
 def _commit_count(identity: str | None) -> int | None:

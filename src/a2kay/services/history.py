@@ -151,13 +151,15 @@ class GitHistory:
         # Commits run off the event loop (asyncio.to_thread); the watcher and the sweep
         # may run beside a verb's commit, and git's own index lock would refuse one of them.
         self._lock = threading.Lock()
+        # Resolved on the first commit, when the vault is known to be a repository.
+        self._merge_head: Path | None = None
 
     @property
     def vault(self) -> Path:
         return self._vault
 
     def _tracked(self) -> bool:
-        return git.is_repo(self._vault)
+        return is_repo(self._vault)
 
     # --- git LFS (attachments-behind-a-blob-store D5) -------------------------------
 
@@ -263,7 +265,7 @@ class GitHistory:
                 return None
             if not paths:
                 return None
-            if _merging(self._vault):
+            if self._merging():
                 # A merge of the remote conflicted and locks the knowledge base; a commit now
                 # would conclude that merge with markers in it (D34). The sync that finishes
                 # the merge commits the resolution.
@@ -286,6 +288,14 @@ class GitHistory:
         _log.error("history: commit %r failed after %d attempts: %s", label, self._retries, last)
         return None
 
+    def _merging(self) -> bool:
+        if self._merge_head is None:
+            found = git_dir(self._vault)
+            if found is None:
+                return False
+            self._merge_head = found / "MERGE_HEAD"
+        return self._merge_head.exists()
+
     def log(self, uri: str, *, limit: int = 20) -> list[git.Commit]:
         """Every commit naming ``uri`` in an ``A2kay-Entity`` trailer, newest first."""
         if not self._tracked():
@@ -293,7 +303,7 @@ class GitHistory:
         return git.log_grep(self._vault, f"^A2kay-Entity: {_regex_literal(uri)}$", limit=limit)
 
     def read_at(self, rel: str, rev: str) -> str | None:
-        return git.show_at(self._vault, rel, rev)
+        return git.show_at(self._vault, rel, rev) if self._tracked() else None
 
     def dirty(self) -> list[git.StatusEntry]:
         return git.status(self._vault) if self._tracked() else []
@@ -311,11 +321,43 @@ class GitHistory:
         )
 
 
-def _merging(vault: Path) -> bool:
+def _dot_git(path: Path) -> Path | None:
+    """The ``.git`` entry of the repository holding ``path``: a folder, or a file that points
+    at one (a linked worktree, a submodule). Found by walking up the folders, so a vault
+    inside an ancestor's repository counts, as ``git rev-parse`` counts it."""
+    start = path.absolute()
+    for folder in (start, *start.parents):
+        dot = folder / ".git"
+        if dot.exists():
+            return dot
+    return None
+
+
+def is_repo(path: Path) -> bool:
+    """True when ``path`` is inside a git repository. A filesystem probe, not a git process:
+    the question is asked on every write and every boot, and a vault that is not a repository
+    then costs nothing. A repository git would refuse to open (``safe.directory``) still
+    counts, so its commits fail loudly instead of the vault reading as untracked."""
+    return _dot_git(path) is not None
+
+
+def git_dir(path: Path) -> Path | None:
+    """The git directory of the repository holding ``path``, or None outside one.
+
+    A ``.git`` file holds ``gitdir: <path>``, absolute or relative to the file's folder; it
+    resolves to the per-worktree folder, which is where ``MERGE_HEAD`` lives."""
+    dot = _dot_git(path)
+    if dot is None or dot.is_dir():
+        return dot
     try:
-        return git.merge_in_progress(vault)
-    except git.GitError:
-        return False  # git will not start; the commit below reports why
+        text = dot.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    prefix = "gitdir:"
+    if not text.startswith(prefix):
+        return None
+    target = Path(text[len(prefix) :].strip())
+    return target if target.is_absolute() else dot.parent / target
 
 
 def _regex_literal(text: str) -> str:
@@ -443,6 +485,8 @@ __all__ = [
     "SweepReport",
     "commit_external_edits",
     "edited_by_hand",
+    "git_dir",
+    "is_repo",
     "recover_at_boot",
     "refused",
     "sweep_workspace",

@@ -239,6 +239,15 @@ def main(argv: list[str] | None = None) -> int:
         conflict = exc
         components = build_components(gopts.instance, vault_root=gopts.vault, config_root=gopts.config, reader=True)
 
+    try:
+        return _run_verb(components, rest, conflict)
+    finally:
+        # The stores and the owner lock go with the command, also when it runs in a
+        # process that outlives it (a2kay-zki9).
+        components.close()
+
+
+def _run_verb(components: Any, rest: list[str], conflict: OwnerConflictError | None) -> int:
     parser, dispatch = _build_parser(components)
     ns = parser.parse_args(rest)  # argparse exits 2 on unknown/missing
     # argparse dests, underscored so a verb's own `slug`/`leaf` parameter cannot
@@ -248,7 +257,6 @@ def main(argv: list[str] | None = None) -> int:
         # Boot refusal, same contract as the serve path: another process holds the
         # vault's owner lock, so refuse cleanly on stderr with a non-zero exit — never
         # an opaque -32000. (Verb-execution errors below map to kind codes.)
-        components.close()
         print(f"a2kay: {conflict}", file=sys.stderr)
         return 1
     kwargs = _collect_kwargs(ns, specs)

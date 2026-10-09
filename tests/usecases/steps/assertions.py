@@ -1,0 +1,201 @@
+"""Then: what the actor sees (STEPS.md)."""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import TYPE_CHECKING, Any
+
+from pytest_bdd import parsers, then
+
+from tests.usecases.steps.jobs import job_runs
+from tests.usecases.steps.owner import output_json, place_path
+from tests.usecases.steps.values import MISSING, as_text, compare, dig, matches
+
+if TYPE_CHECKING:
+    from tests.usecases.conftest import Agent
+
+#: The `{subject}` values (STEPS.md), and their `field "<path>"` forms.
+_SUBJECT = (
+    r'the (?P<subject>result|refusal|entity "[^"]+"|tool list|output|exit code|spoke status|server start count|menu bar'
+    r'|job "[^"]+" run count|last run of "[^"]+"|fake "[^"]+" log|(?:vault|config home|home|inbox|attachment) file "[^"]+")'
+    r'(?: field "(?P<path>[^"]*)")?'
+)
+_OP = r"(?P<op>is not|is more than|is|does not contain|contains|starts with|ends with)"
+_QUOTED = re.compile(r'"([^"]*)"')
+
+
+def _subject(agent: Agent, subject: str, path: str | None) -> tuple[Any, str | None]:
+    """The value the subject names, and the ref whose version `$version_read` means."""
+    ref: str | None = None
+    value: Any
+    quoted = (_QUOTED.findall(subject) or [""])[0]
+    if subject == "result":
+        value = agent.last
+    elif subject == "refusal":
+        assert agent.error is not None, f"the call was not refused: {agent.last}"
+        value = agent.error
+    elif subject == "tool list":
+        value = agent.tool_list()
+    elif subject == "output":
+        assert agent.output is not None, "the owner ran nothing"
+        value = output_json(agent) if path else agent.output[0] + agent.output[1]
+    elif subject == "exit code":
+        assert agent.output is not None, "the owner ran nothing"
+        value = agent.output[2]
+    elif subject.startswith("fake "):
+        log = agent.bin / f"{quoted}.log"
+        value = log.read_text(encoding="utf-8") if log.exists() else ""
+    elif subject.endswith(" run count"):
+        value = len(job_runs(agent, quoted))
+    elif subject.startswith("last run of "):
+        runs = job_runs(agent, quoted)
+        assert runs, f"the job {quoted} never ran"
+        value = runs[-1]
+    elif subject.startswith("entity "):
+        ref = quoted
+        value = agent.entity(quoted)
+    elif " file " in subject:
+        target = place_path(agent, subject.split(" file ", maxsplit=1)[0], quoted)
+        assert target.exists(), f"no file {target}"
+        value = target.read_text(encoding="utf-8")
+    else:
+        value = agent.extra[subject]() if callable(agent.extra.get(subject)) else agent.extra[subject]
+    return (dig(value, path) if path else value), ref
+
+
+@then(parsers.re(_SUBJECT + " " + _OP + r' "(?P<value>[^"]*)"'))
+def _compare(agent: Agent, subject: str, path: str | None, op: str, value: str) -> None:
+    actual, ref = _subject(agent, subject, path)
+    assert actual is not MISSING, f"the {subject} has no {path!r}"
+    expected = agent.substitute(value, ref)
+    assert compare(actual, op, expected), f"the {subject} {path or ''}: {as_text(actual)!r} {op} {expected!r} is false"
+
+
+@then(parsers.re(_SUBJECT + r" has (?P<count>\d+) items?"))
+def _has_items(agent: Agent, subject: str, path: str | None, count: str) -> None:
+    actual, _ = _subject(agent, subject, path)
+    assert isinstance(actual, list), f"the {subject} {path or ''} is not a list: {actual!r}"
+    assert len(actual) == int(count), f"{len(actual)} items, not {count}: {actual!r}"
+
+
+@then(parsers.re(_SUBJECT + r" is (?P<presence>set|not set)"))
+def _presence(agent: Agent, subject: str, path: str | None, presence: str) -> None:
+    actual, _ = _subject(agent, subject, path)
+    is_set = actual is not MISSING and actual is not None
+    assert is_set == (presence == "set"), f"the {subject} {path or ''} is {actual!r}"
+
+
+@then(parsers.re(_SUBJECT + " matches:"))
+def _matches(agent: Agent, subject: str, path: str | None, docstring: str) -> None:
+    actual, ref = _subject(agent, subject, path)
+    expected = agent.substitute(json.loads(docstring), ref)
+    assert matches(expected, actual), f"the {subject} does not match {expected}:\n{json.dumps(actual, indent=1)}"
+
+
+@then(parsers.parse('the results are "{refs}"'))
+def _results_are(agent: Agent, refs: str) -> None:
+    assert agent.error is None, f"the find was refused: {agent.error}"
+    assert [row["ref"] for row in agent.found] == refs.split(", ")
+
+
+@then(parsers.re(r'"(?P<ref>[^"]+)" (?P<is_>is not|is) among the results'))
+def _among(agent: Agent, ref: str, is_: str) -> None:
+    refs = [row["ref"] for row in agent.found]
+    assert (ref in refs) == (is_ == "is"), f"{ref} {is_} among {refs}"
+
+
+@then(parsers.parse('the first result is "{ref}"'))
+def _first_is(agent: Agent, ref: str) -> None:
+    assert agent.found, "find returned nothing"
+    assert agent.found[0]["ref"] == ref
+
+
+@then("nothing is found")
+def _nothing(agent: Agent) -> None:
+    assert agent.error is None, f"the find was refused: {agent.error}"
+    assert agent.found == []
+
+
+@then(parsers.parse('the section text contains "{text}"'))
+def _section_has(agent: Agent, text: str) -> None:
+    assert agent.last is not None, f"the read was refused: {agent.error}"
+    assert text in agent.last["body"]
+
+
+@then(parsers.parse('the section text does not contain "{text}"'))
+def _section_lacks(agent: Agent, text: str) -> None:
+    assert agent.last is not None, f"the read was refused: {agent.error}"
+    assert text not in agent.last["body"]
+
+
+@then(parsers.parse('the call is refused with "{code}"'))
+def _refused(agent: Agent, code: str) -> None:
+    assert agent.error is not None, f"expected {code}, the call succeeded: {agent.last}"
+    assert agent.error["code"] == code, agent.error
+
+
+@then(parsers.parse('the refusal allows "{allowed}"'))
+def _refusal_allows(agent: Agent, allowed: str) -> None:
+    assert agent.error is not None
+    assert agent.error["details"]["allowed"] == allowed.split(", ")
+
+
+@then(parsers.parse('the refusal carries the current title "{title}"'))
+def _refusal_current(agent: Agent, title: str) -> None:
+    assert agent.error is not None
+    assert agent.error["details"]["current"]["title"] == title
+
+
+@then(parsers.parse('the refusal suggests "{values}"'))
+def _refusal_suggests(agent: Agent, values: str) -> None:
+    assert agent.error is not None, f"the call was not refused: {agent.last}"
+    details: dict[str, Any] = agent.error.get("details", {})
+    offered: set[str] = set(map(str, details.get("allowed", [])))
+    for finding in details.get("findings", []):
+        offered |= set(map(str, finding.get("allowed", [])))
+    offered |= {str(c["ref"]) for c in details.get("candidates", []) if isinstance(c, dict) and "ref" in c}
+    missing = [v for v in values.split(", ") if v not in offered]
+    assert not missing, f"{missing} not suggested; the refusal offers {sorted(offered)}: {agent.error}"
+
+
+@then(parsers.parse('"{ref}" does not exist'))
+def _gone(agent: Agent, ref: str) -> None:
+    out = agent.peek(ref)
+    assert "error" in out, f"{ref} still reads: {out.get('ref')}"
+    assert out["error"]["code"] == "not_found", out["error"]
+
+
+@then(parsers.parse('"{ref}" has attachment "{name}" of type "{media_type}"'))
+def _has_attachment(agent: Agent, ref: str, name: str, media_type: str) -> None:
+    atts = {a["name"]: a for a in agent.entity(ref)["meta"]["attachments"]}
+    assert name in atts, f"{ref} has no {name}: {list(atts)}"
+    assert atts[name]["media_type"] == media_type
+
+
+@then(parsers.re(r'"(?P<ref>[^"]+)" has (?P<count>\d+) attachments?'))
+def _attachment_count(agent: Agent, ref: str, count: str) -> None:
+    assert len(agent.entity(ref)["meta"]["attachments"]) == int(count)
+
+
+@then("the text is:")
+def _text_is(agent: Agent, docstring: str) -> None:
+    assert agent.last is not None, f"the read was refused: {agent.error}"
+    assert agent.last["text"] == docstring + "\n"
+
+
+@then("every part in the outline reads back the whole body, none repeated")
+def _outline_reads_back(agent: Agent) -> None:
+    assert agent.last is not None, f"the read was refused: {agent.error}"
+    ref = str(agent.last["ref"])
+    ids = [str(part["id"]) for part in agent.last["outline"]]
+    assert len(ids) == len(set(ids)), f"an id is repeated: {ids}"
+    parts = [agent.ok("read", {"ref": ref, "section": i})["body"] for i in ids]
+    assert "".join(parts) == agent.bodies[ref]
+
+
+@then("the text starts on the line after the last read")
+def _next_window(agent: Agent) -> None:
+    before, now = agent.attachment_reads[-2:]
+    end = int(str(before["lines"]).split("-")[-1])
+    assert int(str(now["lines"]).split("-")[0]) == end + 1, f"{before['lines']} then {now['lines']}"

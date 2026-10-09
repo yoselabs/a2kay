@@ -563,7 +563,7 @@ class SearchStore:
             return []
         where, kind_params = _filter(kinds, visibility, within)
         rows = self._rows(
-            f"SELECT c.cid, -bm25(search_fts) AS score {_FROM_MATCH}{where} ORDER BY score DESC LIMIT ?",
+            f"SELECT c.cid, -bm25(search_fts) AS score {_FROM_MATCH}{where} ORDER BY score DESC, c.cid LIMIT ?",
             [_match_any(terms), *kind_params, n],
         )
         return [(r[0], r[1]) for r in rows]
@@ -576,7 +576,7 @@ class SearchStore:
             return []
         where, params = _filter(None, visibility, within)
         rows = self._rows(
-            f"SELECT c.cid, -bm25(search_fts) AS score {_FROM_MATCH}{where} ORDER BY score DESC LIMIT ?",
+            f"SELECT c.cid, -bm25(search_fts) AS score {_FROM_MATCH}{where} ORDER BY score DESC, c.cid LIMIT ?",
             [_match_all(terms), *params, n],
         )
         return [(r[0], r[1]) for r in rows]

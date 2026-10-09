@@ -44,6 +44,19 @@ def test_create_then_read_roundtrips(tmp_path: Path, capsys: pytest.CaptureFixtu
     json.loads(out)  # a single compact-JSON object
 
 
+def test_a_finished_command_lets_go_of_the_vault(tmp_path: Path) -> None:
+    # a2kay-zki9: run in a process that outlives it, a command left its stores and its
+    # owner lock open. Every outcome closes them: success, a typed error, a usage error.
+    from a2kay.core import owner_lock  # noqa: PLC0415
+
+    assert main([*_base(tmp_path), "entity", "create", "--type", "project", "--id", "p1", "--title", "Hello"]) == 0
+    assert main([*_base(tmp_path), "entity", "read", "--ref", "project/ghost"]) == 2
+    with pytest.raises(SystemExit):
+        main([*_base(tmp_path), "entity", "nope"])
+    # Only this test's vault: other tests in the same worker may hold their own locks.
+    assert not [held for held in owner_lock._REGISTRY if tmp_path in held.parents]
+
+
 def test_not_found_exits_input_code_with_stderr(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     rc = main([*_base(tmp_path), "entity", "read", "--ref", "project/ghost"])
     assert rc == 2  # NotFoundError.kind == "input" → exit 2

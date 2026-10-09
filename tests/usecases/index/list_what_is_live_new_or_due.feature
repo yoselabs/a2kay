@@ -1,0 +1,152 @@
+@agent @spec:vault-search @spec:read-only-verbs
+Feature: List what is live, new or due
+  An agent asked "what is going on" lists entities by status class, date and missing
+  fields, counts them, and pages through all of them.
+
+  Background:
+    Given a fresh vault served over MCP
+    And a project "Harbor migration" with id "7" and body:
+      """
+      ## Plan
+      Move the harbor.
+      """
+    And a decision "Keep the old cranes" with:
+      """
+      {"id": "1", "parent": "project/7", "fields": {"status": "reversed", "date": "2026-06-02"}}
+      """
+    And a decision "Cache tide tables" with:
+      """
+      {"id": "2", "parent": "project/7", "fields": {"status": "accepted", "date": "2026-07-14"}}
+      """
+    And a decision "Dredge the east berth" with:
+      """
+      {"id": "3", "parent": "project/7", "fields": {"status": "accepted", "date": "2026-08-03"}}
+      """
+    And a decision "Hire the ops team" with:
+      """
+      {"id": "4", "parent": "project/7", "fields": {"status": "accepted", "date": "2026-08-20"}}
+      """
+
+  Scenario: The agent lists what is live, then narrows to a month and counts by status
+    When the agent calls "intro" with:
+      """
+      {}
+      """
+    And the agent runs the route "What is live now?"
+    Then the results are "decision/4, decision/3, decision/2"
+    When the agent calls "find" with:
+      """
+      {"type": "decision", "where": {"date>=": "2026-08"}, "facet": "status"}
+      """
+    Then the results are "decision/3, decision/4"
+    And the result matches:
+      """
+      {"facets": {"field": "status", "values": [{"value": "accepted", "count": 2}]}}
+      """
+
+  @bug:a2kay-p0h0.95
+  Scenario: A date range reads the same with nested operators and with suffixed keys
+    When the agent calls "find" with:
+      """
+      {"type": "decision", "where": {"date": {">=": "2026-07", "<": "2026-08"}}}
+      """
+    Then the results are "decision/2"
+    When the agent calls "find" with:
+      """
+      {"type": "decision", "where": {"date>=": "2026-07", "date<": "2026-08"}}
+      """
+    Then the results are "decision/2"
+
+  @bug:a2kay-p0h0.97
+  Scenario: Ids are listed in number order
+    Given a claim "Tide tables lag a week" with:
+      """
+      {"id": "100"}
+      """
+    And a claim "Cranes are rated too low" with:
+      """
+      {"id": "10"}
+      """
+    And a claim "The east berth silts up" with:
+      """
+      {"id": "2"}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "claim"}
+      """
+    Then the results are "claim/2, claim/10, claim/100"
+
+  @bug:a2kay-p0h0.97
+  Scenario: A field left empty is found with null, a filled one with not null
+    Given a claim "Tide tables lag a week" with:
+      """
+      {"id": "2"}
+      """
+    And a claim "Cranes are rated too low" with:
+      """
+      {"id": "10", "fields": {"expires": "2027-01-01"}}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "claim", "where": {"expires": null}}
+      """
+    Then the results are "claim/2"
+    When the agent calls "find" with:
+      """
+      {"type": "claim", "where": {"expires!=": null}}
+      """
+    Then the results are "claim/10"
+
+  @bug:a2kay-p0h0.97
+  Scenario: A negative limit is refused
+    When the agent calls "find" with:
+      """
+      {"type": "decision", "limit": -1}
+      """
+    Then the call is refused with "invalid_argument"
+    And the refusal field "details.argument" is "limit"
+
+  @bug:a2kay-p0h0.20
+  Scenario: An unknown filter field or order key is refused with the ones that exist
+    When the agent calls "find" with:
+      """
+      {"type": "decision", "where": {"mood": "calm"}}
+      """
+    Then the call is refused with "invalid_filter"
+    And the refusal suggests "status"
+    When the agent calls "find" with:
+      """
+      {"type": "decision", "order": "-priority"}
+      """
+    Then the call is refused with "bad_order"
+    And the refusal suggests "date"
+
+  @bug:a2kay-6el
+  Scenario: Paging to the end misses nothing when another session deletes mid-way
+    When the agent calls "find" with:
+      """
+      {"type": "decision", "limit": 2}
+      """
+    Then the results are "decision/1, decision/2"
+    When someone else calls "delete" with:
+      """
+      {"ref": "decision/1"}
+      """
+    And the agent calls "find" with:
+      """
+      {"type": "decision", "limit": 2, "cursor": "$next_cursor"}
+      """
+    Then the results are "decision/3, decision/4"
+    And the result field "next_cursor" is not set
+
+  Scenario: A cursor resumes only the query that returned it
+    When the agent calls "find" with:
+      """
+      {"type": "decision", "limit": 2}
+      """
+    And the agent calls "find" with:
+      """
+      {"type": "claim", "limit": 2, "cursor": "$next_cursor"}
+      """
+    Then the call is refused with "cursor_mismatch"

@@ -1,0 +1,171 @@
+@agent @spec:entity-crud @spec:id-links @spec:ontology-engine @spec:validation-service
+Feature: Record a decision and link it to what it chose
+  An agent records a choice the team made, linked to the option it chose and the claims it
+  rests on, so a later reader can walk from the decision to why.
+
+  Background:
+    Given a fresh vault served over MCP
+    And a project "Harbor migration" with id "7" and body:
+      """
+      ## Plan
+      Move the harbor.
+      """
+    And an option "Use tide gauges" with:
+      """
+      {"id": "9", "parent": "project/7"}
+      """
+    And a claim "Tide tables are wrong" with:
+      """
+      {"id": "31", "parent": "project/7"}
+      """
+    And a claim "Gauges are cheap" with:
+      """
+      {"id": "32", "parent": "project/7"}
+      """
+
+  Scenario: The agent records a decision, then adds evidence to it
+    When the agent calls "create" with:
+      """
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"chooses": ["option/9"], "evidence": ["claim/31"]}}
+      """
+    Then the result field "ref" is "decision/1"
+    And the entity "decision/1" matches:
+      """
+      {
+        "fields": {
+          "status": "accepted",
+          "chooses": [{"ref": "option/9", "title": "Use tide gauges"}],
+          "evidence": [{"ref": "claim/31", "title": "Tide tables are wrong"}]
+        }
+      }
+      """
+    And the entity "option/9" matches:
+      """
+      {"links": [{"dir": "in", "ref": "decision/1", "edge": "chooses"}]}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "decision/1", "add": {"evidence": ["claim/32"]}}
+      """
+    Then the result field "members.evidence" is "claim/31, claim/32"
+
+  @bug:a2kay-3sa
+  Scenario: A decision's ref is its number, not its padded file name
+    When the agent calls "create" with:
+      """
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7"}
+      """
+    Then the result field "ref" is "decision/1"
+    And the entity "decision/1" field "ancestors.-1.ref" is "project/7"
+    When the agent calls "find" with:
+      """
+      {"type": "decision", "parent": "project/7"}
+      """
+    Then the results are "decision/1"
+
+  Scenario: A newer decision supersedes the old one
+    Given a decision "Adopt tide gauges" with:
+      """
+      {"parent": "project/7", "fields": {"chooses": ["option/9"]}}
+      """
+    And a decision "Adopt buoys" with:
+      """
+      {"parent": "project/7"}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "decision/1", "fields": {"status": "superseded", "superseded_by": "decision/2"}}
+      """
+    Then the entity "decision/1" matches:
+      """
+      {"fields": {"status": "superseded", "superseded_by": {"ref": "decision/2", "title": "Adopt buoys"}}}
+      """
+
+  Scenario: Superseded without the decision that replaced it is refused
+    Given a decision "Adopt tide gauges" with:
+      """
+      {"parent": "project/7"}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "decision/1", "fields": {"status": "superseded"}}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "required_field", "field": "superseded_by"}]}}
+      """
+    And the refusal field "details.kind.kind" is "decision"
+    And the entity "decision/1" matches:
+      """
+      {"fields": {"status": "accepted"}}
+      """
+
+  Scenario: A set sent in fields is refused with the way to change its members
+    Given a decision "Adopt tide gauges" with:
+      """
+      {"parent": "project/7", "fields": {"evidence": ["claim/31"]}}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "decision/1", "fields": {"evidence": ["claim/32"]}}
+      """
+    Then the call is refused with "invalid_argument"
+    And the refusal matches:
+      """
+      {"details": {"argument": "fields", "field": "evidence"}}
+      """
+    And the entity "decision/1" matches:
+      """
+      {"fields": {"evidence": [{"ref": "claim/31", "title": "Tide tables are wrong"}]}}
+      """
+
+  @bug:a2kay-b8i1
+  Scenario: The same link twice in a set is refused on create
+    When the agent calls "create" with:
+      """
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"evidence": ["claim/31", "claim/31"]}}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "duplicate_member", "field": "evidence"}]}}
+      """
+    When the agent calls "find" with:
+      """
+      {"type": "decision"}
+      """
+    Then nothing is found
+
+  @bug:a2kay-70v
+  Scenario: Emptying a required title is refused
+    Given a decision "Adopt tide gauges" with:
+      """
+      {"parent": "project/7"}
+      """
+    When the agent calls "update" with:
+      """
+      {"ref": "decision/1", "title": ""}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "required_field", "field": "title"}]}}
+      """
+    And the entity "decision/1" field "title" is "Adopt tide gauges"
+
+  Scenario: A status outside the kind's list is refused with the values it allows
+    When the agent calls "create" with:
+      """
+      {"type": "decision", "title": "Adopt tide gauges", "parent": "project/7", "fields": {"status": "approved"}}
+      """
+    Then the call is refused with "validation_failed"
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"check": "invalid_status", "field": "status"}]}}
+      """
+    And the refusal matches:
+      """
+      {"details": {"findings": [{"field": "status", "allowed": ["accepted", "superseded", "reversed"]}]}}
+      """
+    And the refusal field "details.kind.kind" is "decision"

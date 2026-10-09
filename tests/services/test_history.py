@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.write_scope import Change
-from a2kay.services.history import GitHistory, NullHistory, refused
+from a2kay.services.history import GitHistory, NullHistory, git_dir, is_repo, refused
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -84,12 +84,14 @@ def test_record_writes_subject_trailers_author_and_committer(tmp_path: Path) -> 
 def test_record_commits_with_no_git_identity_configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.delenv("GIT_CONFIG_COUNT")  # the suite's identity is not a2kay's
     vault = _vault(tmp_path)
     (vault / "a.md").write_text("a\n", encoding="utf-8")
     assert GitHistory(vault).record(_change("a.md")) is not None
 
 
-def test_record_ignores_a_failing_pre_commit_hook(tmp_path: Path) -> None:
+def test_record_ignores_a_failing_pre_commit_hook(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("GIT_CONFIG_COUNT")  # the suite turns hooks off; this one must run
     vault = _vault(tmp_path)
     hook = vault / ".git" / "hooks" / "pre-commit"
     hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
@@ -249,3 +251,34 @@ def test_null_history_records_nothing(tmp_path: Path) -> None:
     assert history.record(_change("a.md")) is None
     assert history.log("kay://entity/note/robin") == []
     assert history.health().tracked is False
+
+
+def test_a_vault_with_no_repository_is_untracked(tmp_path: Path) -> None:
+    vault = tmp_path / "plain"
+    vault.mkdir()
+    history = GitHistory(vault)
+    assert is_repo(vault) is False
+    assert history.health().tracked is False
+    assert history.record(_change("a.md")) is None
+    assert history.read_at("a.md", "HEAD") is None
+
+
+def test_a_vault_inside_an_ancestor_repository_is_tracked(tmp_path: Path) -> None:
+    repo = _vault(tmp_path)
+    nested = repo / "Notes" / "deep"
+    nested.mkdir(parents=True)
+    assert is_repo(nested)
+    assert git_dir(nested) == repo / ".git"
+
+
+def test_a_git_file_points_at_the_git_dir(tmp_path: Path) -> None:
+    """A linked worktree or a submodule has a `.git` file; both spellings of its target count."""
+    real = tmp_path / "elsewhere" / "worktrees" / "vault"
+    real.mkdir(parents=True)
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    (vault / ".git").write_text(f"gitdir: {real}\n", encoding="utf-8")
+    assert git_dir(vault) == real
+    (vault / ".git").write_text("gitdir: ../elsewhere/worktrees/vault\n", encoding="utf-8")
+    assert git_dir(vault) == vault / "../elsewhere/worktrees/vault"
+    assert is_repo(vault)

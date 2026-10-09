@@ -1,4 +1,4 @@
-.PHONY: bootstrap test test-fast cov lint format typecheck archlint guard preset spell deps check clean dev fixture-vault eval-retrieval
+.PHONY: bootstrap test test-fast test-usecases test-usecases-git test-unit check-fast cov lint format typecheck archlint guard preset spell deps check clean dev fixture-vault eval-retrieval
 
 bootstrap:
 	uv sync
@@ -22,6 +22,25 @@ test:
 test-fast:
 	uv run pytest -n auto --dist loadgroup -q -p no:cov
 
+# The use-case scenarios only (`tests/usecases/`, ADR 0044): the loop while scenarios are
+# being implemented. `@pending` scenarios are collected and skipped; a single feature runs
+# faster with `-n0`. The loop builds plain vaults except for `@git` scenarios
+# (`A2KAY_USECASES_GIT=0`); `make test` and `make check` run every scenario under git, as
+# production keeps the vault (use-case-layer design §3a).
+test-usecases:
+	A2KAY_USECASES_GIT=0 uv run pytest tests/usecases -q -p no:cov -n 8 --dist loadgroup
+
+# The scenarios exactly as the gate runs them: every vault under git.
+test-usecases-git:
+	uv run pytest tests/usecases -q -p no:cov -n 8 --dist loadgroup
+
+# Everything except the use-case scenarios.
+test-unit:
+	uv run pytest -n auto --dist loadgroup -q -p no:cov --ignore=tests/usecases
+
+# Every gate except the test suite: the fast half of `check`, for iterating. Done is still `check`.
+check-fast: guard preset lint typecheck archlint spell deps
+
 # The same run, scoped to the two layers worth reading a report about, with no floor.
 # `make test` is the gate; this is for looking.
 cov:
@@ -39,7 +58,7 @@ format:
 	uv run ruff check --fix src tests
 
 typecheck:
-	uv run pyrefly check
+	uv run pyrefly check src tests
 
 # Architectural layering lint (import-linter). Enforces a2kay's own import layering
 # in `pyproject.toml` `[tool.importlinter]`: core & routers never import the
