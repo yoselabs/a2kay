@@ -394,3 +394,56 @@ The model tests ran in the container, from a read-only mount of the HF cache.
   - tmp retention.
   - Pack-file copies.
   - pytest plugins.
+
+## 12. Shelf extraction candidates (scan of 155 modules)
+
+`typed_errors` is not a blocker: a shelf package raises its own error, and a2kay translates it
+at the seam.
+
+| # | a2kay module | shelf home | tests moved | LOC | effort |
+|---|---|---|---|---|---|
+| 0 | `core/sections` + `services/search/chunk.py` | evolve `any-markdown` | 43 | 490 | M |
+| 1 | `services/search/match.py` | new `fts-query` | 50 | 147 | S |
+| 2 | `owner/login_item.py` | new `launchd-agent` | 14 | 169 | S |
+| 3 | `core/attachments` + media-type sniff | new `any-file` (fixes `a2kay-6cqa` at the root) | 29 | ~190 | S–M |
+| 4 | `core/file_pattern.py` | new `path-pattern` | 22 | 108 | S |
+| 5 | `services/audit_store.py` | new `jsonl-log` (a2kit has the same code) | 13 | 164 | S |
+| 6 | `services/jobs/schedule.py` | new `due-schedule` | 27 | 90 | S |
+| 7 | `core/leases` + `transport/spoke_auth` + `server_token` | new `asgi-token-gate` | 17 | 208 | M |
+| 8 | `core/owner_lock.py` | new `process-lock` | 6 | 93 | S |
+| 9 | `core/time_interval.py` | new `partial-time` | 20 | 74 | S |
+| 10 | `cli/verbs.py` flag derivation | new `verb-cli` (3 copies: a2kay, a2web, a2kit) | 18 | ~120 | M |
+| 11–15 | `owner/clients`, `jobs/trust`, `transport/version`, `menubar/worker`, `core/off_loop` | `mcp-clients`, `dir-trust`, evolve `git-porcelain`, evolve `async-scope` ×2 | ~22 | ~280 | S |
+
+- **Total:** about 300 tests and about 2,000 LOC leave a2kay.
+- **Free deletes**, where nothing moves:
+  - `cli/verbs.py:_KIND_EXIT` duplicates a2effect's `cli_exit_code`.
+  - The two rank-fusion copies diverge; unify them locally.
+  - `core/constitution.py` becomes a call over `any-markdown` sections.
+- **Stays in a2kay:**
+  - The naming and derivation rules: `verb_derivation`, `mcp/server`, `embed` policy.
+  - The write and commit topology: `write_scope`, `call_context`, `events`.
+  - The identity and version rules: `version`, `fingerprint`.
+  - Policy over `git-porcelain`: `history`, `history_sync`.
+- **Later:** `rerank` (heavy torch dependency) and the job runner's rlimit preexec.
+
+## 13. Testing the costly layer (Fable)
+
+- **General verdicts.**
+  - Swapping the engine (Postgres → SQLite) ❌: the two drift apart.
+  - Tuning the real engine ✅ first.
+  - A fake checked by the same contract suite as the real layer ✅.
+  - Record & replay: ✅ for external APIs, ❌ for a stateful local layer.
+  - One real test per domain: a smoke check only.
+- **Where to fake.** At the process seam, not at the port. `a2kay-oub` lived in `_screen`, a pure
+  path-policy function that runs before git. A port fake (`NullHistory`) skips it.
+- **Design.**
+  1. A `RecordingHistory` that fakes only `_commit`.
+  2. An autouse check after every scenario: nothing refused, nothing held back, not degraded,
+     every touched path in exactly one recorded commit.
+  3. Parametrized `refused()`/`_screen` tables over every path shape a verb emits.
+  4. About 15 adapter contract tests on real git.
+  5. The `history` domain stays Gherkin on git.
+  6. The full matrix on git runs nightly.
+- **"No architecture fixes an absent example":** `oub` escaped because no scenario named a note
+  `token`.
