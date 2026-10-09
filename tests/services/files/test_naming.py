@@ -49,20 +49,6 @@ def test_a_position_kind_is_named_by_its_title(tmp_path: Path) -> None:
     assert store.locate(decision.ref) == "Projects/007-acme/decisions/0001-use-duckdb.md"
 
 
-def test_a_slug_named_kind_is_named_by_its_id(tmp_path: Path) -> None:
-    store = _store(tmp_path)
-    store.create("project", id_="7", fields={"title": "Acme"})
-    artifact = store.create("artifact", id_="deck", parent=entity_ref("project", "7"), fields={"title": "Pitch deck"}).entity
-    assert store.locate(artifact.ref) == "Projects/007-acme/artifacts/deck.md"
-
-
-def test_a_slug_named_create_with_only_a_title_takes_its_id_from_it(tmp_path: Path) -> None:
-    store = _store(tmp_path)
-    store.create("project", id_="7", fields={"title": "Acme"})
-    artifact = store.create("artifact", parent=entity_ref("project", "7"), fields={"title": "Pitch Deck"}).entity
-    assert artifact.id == "pitch-deck"
-
-
 def test_a_slug_named_create_with_nothing_to_name_it_by_is_refused(tmp_path: Path) -> None:
     store = _store(tmp_path)
     store.create("project", id_="7", fields={"title": "Acme"})

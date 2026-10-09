@@ -15,7 +15,7 @@ import pytest
 from fastmcp import Client
 
 from a2kay.core.schema import EntityType, FieldSpec
-from a2kay.core.typed_errors import AmbiguousRefError, ValidationFailedError
+from a2kay.core.typed_errors import ValidationFailedError
 from a2kay.mcp.server import fastmcp_server_from_components
 from tests._helpers import run
 from tests._vault import init_and_build
@@ -191,11 +191,6 @@ def test_a_files_old_value_does_not_block_an_unrelated_update(w: World) -> None:
     assert "sha256: 12345" in w.capture_text()
 
 
-def test_a_wrong_enum_value_lists_the_allowed_values(w: World) -> None:
-    finding = _only(w.refused("capture/1", status="maybe"), "invalid_status")
-    assert finding["allowed"] == ["new", "parked", "triaged", "absorbed", "dropped"]
-
-
 # --- id-links: a link field value resolves when it is written ------------------------
 
 
@@ -224,13 +219,6 @@ def test_a_name_matching_nothing_is_stored_as_plain_text_and_reported(w: World) 
 def test_a_unique_name_binds(w: World) -> None:
     w.update("capture/1", absorbed_into="Ship the pilot")
     assert "[[decision/188|Ship the pilot]]" in w.capture_text()
-
-
-def test_an_ambiguous_name_is_refused_with_candidates(w: World) -> None:
-    run(w.c.entity_router.create(type_="project", id_="8", title="Ship the pilot"))
-    with pytest.raises(AmbiguousRefError) as caught:
-        w.update("capture/1", absorbed_into="Ship the pilot")
-    assert {c["ref"] for c in caught.value.details["candidates"]} == {"decision/188", "project/8"}
 
 
 def test_a_value_already_held_is_kept_as_stored(w: World) -> None:

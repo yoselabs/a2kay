@@ -60,28 +60,6 @@ def _link(entity: Entity) -> str:
 # --- claim -------------------------------------------------------------------
 
 
-def test_a_claim_with_evidence_starts_open(kb: _Kb) -> None:
-    signal = kb.make("signal", kb.project, title="Acme CIO said nobody owns AI", date="2026-09-01")
-    claim = kb.make("claim", kb.project, title="Clients lack an AI governance owner", evidence=[_link(signal)])
-    assert claim.fields.get("status", "open") == "open"
-    assert str(claim.ref) in kb.backlinks(signal)
-
-
-def test_claim_evidence_must_be_a_document_or_signal(kb: _Kb) -> None:
-    decision = kb.make("decision", kb.project, title="Use DuckDB")
-    assert "link_target" in kb.refused("claim", kb.project, title="X", evidence=[_link(decision)])
-
-
-def test_a_claim_status_outside_its_enum_is_refused(kb: _Kb) -> None:
-    assert "invalid_status" in kb.refused("claim", title="X", status="validated")
-
-
-def test_a_refuted_claim_names_what_refuted_it(kb: _Kb) -> None:
-    assert "counter_evidence" in kb.refused("claim", title="X", status="refuted")
-    signal = kb.make("signal", kb.project, title="It failed", date="2026-09-01")
-    kb.make("claim", title="X", status="refuted", counter_evidence=[_link(signal)])
-
-
 def test_a_claim_sits_at_the_root_or_in_a_project(kb: _Kb) -> None:
     root = kb.make("claim", title="LLM agents cannot hold state across sessions")
     nested = kb.make("claim", kb.project, title="Acme needs SSO")

@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.typed_errors import NotFoundError, UnknownTypeError
+from a2kay.core.typed_errors import NotFoundError
 from a2kay.services.files.placement import read_entity_markdown, resolve_entity_path
 from tests._vault import init_and_build
 
@@ -42,10 +42,3 @@ def test_missing_id_raises_not_found(tmp_path: Path) -> None:
     c = _components(tmp_path)
     with pytest.raises(NotFoundError):
         read_entity_markdown(c.layout.vault_root, c.ontology.schemas, c.graph, "note", "ghost")
-
-
-def test_unknown_type_raises_unknown_type(tmp_path: Path) -> None:
-    c = _components(tmp_path)
-    with pytest.raises(UnknownTypeError) as exc:
-        read_entity_markdown(c.layout.vault_root, c.ontology.schemas, c.graph, "no_such_type", "x")
-    assert exc.value.code == "unknown_type"

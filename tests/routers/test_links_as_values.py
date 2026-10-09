@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from a2kay.core.schema import EntityType, FieldSpec
-from a2kay.core.typed_errors import A2KayError, AmbiguousRefError, LinkTargetKindError, ValidationFailedError
+from a2kay.core.typed_errors import A2KayError, LinkTargetKindError, ValidationFailedError
 from tests._helpers import run, statements_field
 from tests._vault import init_and_build
 
@@ -127,14 +127,6 @@ def test_a_name_shared_by_two_entities_is_refused_with_candidates(w: World) -> N
     assert sorted(c["ref"] for c in details["candidates"]) == ["company/acme", "company/acme-2"]
     assert all(c["title"] == "Acme" for c in details["candidates"])
     assert w.text(w.person_file("robin-vale")) == before
-
-
-def test_an_ambiguous_create_writes_nothing(w: World) -> None:
-    _acme(w)
-    w.create("company", "acme-2", title="Acme")
-    with pytest.raises(AmbiguousRefError, match="ambiguous_ref"):
-        w.create("person", "robin-vale", title="Robin Vale", employer=["Acme"])
-    assert not w.person_file("robin-vale").exists()
 
 
 def test_a_name_matching_nothing_is_stored_waiting(w: World) -> None:

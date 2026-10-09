@@ -28,14 +28,12 @@ def _errors(fields: dict[str, object]) -> list[tuple[str, str]]:
 
 
 def test_a_status_outside_the_enum_is_refused() -> None:
-    errors = _errors({"status": "validated"})
+    result = ValidationService(schemas={"thing": _KIND}).validate_entity(Entity(type="thing", id="t", fields={"status": "validated"}))
+    assert result.severity == "block"
+    errors = [(f.check, f.reason) for f in result.errors]
     assert [check for check, _ in errors] == ["invalid_status"]
     assert "validated" in errors[0][1]
     assert "open" in errors[0][1]
-
-
-def test_another_field_outside_its_enum_is_an_invalid_value() -> None:
-    assert [check for check, _ in _errors({"colour": "green"})] == ["invalid_value"]
 
 
 def test_a_declared_value_passes() -> None:

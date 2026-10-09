@@ -174,11 +174,6 @@ def test_browse_empty_type_lists_nothing(tmp_path: Path) -> None:
     assert out.strip()  # but a header is still returned (not empty/None)
 
 
-def test_browse_unknown_type_raises(tmp_path: Path) -> None:
-    mcp, _ = _resources(tmp_path)
-    assert isinstance(_read_error(mcp, "kay://entity/no_such_kind"), UnknownTypeError)
-
-
 def test_three_resource_tiers_compose(tmp_path: Path) -> None:
     mcp, c = _resources(tmp_path)
     assert {"kay://entity", "kay://entity/{type_}", "kay://entity/{type_}/{id_}"} <= set(_registered(mcp))

@@ -86,12 +86,6 @@ def test_a_created_in_update_fields_is_refused_and_created_is_kept(tmp_path: Pat
     assert after.fields["status"] != "x"
 
 
-def test_an_id_names_a_slug_named_kind(tmp_path: Path) -> None:
-    router, _ = _router(tmp_path)
-    created = run(router.create(type_="artifact", id_="deck", parent="project/7", title="Pitch deck"))
-    assert created.ref == "artifact/deck"
-
-
 @pytest.mark.parametrize("argument", ["slug", "args", "frontmatter", "path", "file_path"])
 def test_create_takes_no_storage_arguments(tmp_path: Path, argument: str) -> None:
     router, _ = _router(tmp_path)

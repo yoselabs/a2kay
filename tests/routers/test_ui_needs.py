@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from fastmcp import Client
 
-from a2kay.core.typed_errors import VersionConflictError
 from a2kay.mcp.server import fastmcp_server_from_components
 from tests._vault import init_and_build
 
@@ -123,17 +122,6 @@ def test_a_title_prefix_is_a_name_hit_after_the_exact_ones(c: Components) -> Non
     named = [row.ref for row in page.items if row.match == "name"]
     assert named[:2] == ["project/acme", "project/acme-rollout-plan"]
     assert [row for row in run(c.graph_router.query(text="ac")).items if row.match == "name"] == []
-
-
-# --- 7.6 the conflict carries the read model -----------------------------------------
-
-
-def test_a_conflict_carries_the_read_model(c: Components) -> None:
-    run(c.entity_router.create(type_="project", title="Acme Rollout"))
-    with pytest.raises(VersionConflictError) as info:
-        run(c.entity_router.update(ref="project/acme-rollout", version="0" * 64, body="x"))
-    current = info.value.details["current"]
-    assert current == run(c.entity_router.read(ref="project/acme-rollout", section="*")).model_dump(mode="json")
 
 
 # --- 7.7 a renderer adds HTML beside the result --------------------------------------

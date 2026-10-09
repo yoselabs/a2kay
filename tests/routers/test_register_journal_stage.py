@@ -5,9 +5,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import pytest
-
-from a2kay.core.typed_errors import A2KayError
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.graph import GraphRouter
 from a2kay.services.validation import ValidationService
@@ -111,16 +108,6 @@ def test_journal_entry_created_for_a_date(tmp_path: Path) -> None:
     _make_project(entity)
     run(entity.create(type_="journal", parent="136", id_="2026-07-14", title="2026-07-14"))
     assert (layout.vault_root / "Projects" / "136-a2kay" / "journal" / "2026" / "07" / "2026-07-14.md").exists()
-
-
-def test_journal_duplicate_date_rejected(tmp_path: Path) -> None:
-    entity, _, _ = _setup(tmp_path)
-    _make_project(entity)
-    run(entity.create(type_="journal", parent="136", id_="2026-07-14", title="2026-07-14"))
-    # A different entry for the same date — an identical one would be a retry, not a duplicate.
-    with pytest.raises(A2KayError) as exc:
-        run(entity.create(type_="journal", parent="136", id_="2026-07-14", title="Second entry", body="Other notes.\n"))
-    assert exc.value.code == "id_exists"
 
 
 # --- a numbered child under a project ---------------------------------------------

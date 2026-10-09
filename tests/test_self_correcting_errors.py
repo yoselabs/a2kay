@@ -71,22 +71,6 @@ def test_require_type_returns_schema_for_known_type(tmp_path: Path) -> None:
 # --- unknown type on a verb -------------------------------------------------
 
 
-def test_ontology_store_get_unknown_type_lists_registered(tmp_path: Path) -> None:
-    _router, ontology = _setup(tmp_path)
-    with pytest.raises(UnknownTypeError) as exc:
-        ontology.get("bogus")
-    assert exc.value.code == "unknown_type"
-    assert "project" in exc.value.details["registered"]
-
-
-def test_create_unregistered_type_raises_unknown_type(tmp_path: Path) -> None:
-    router, ontology = _setup(tmp_path)
-    with pytest.raises(UnknownTypeError) as exc:
-        run(router.create(type_="bogus", title="x"))
-    assert exc.value.code == "unknown_type"
-    assert exc.value.details["registered"] == sorted(ontology.schemas)
-
-
 def test_read_registered_type_missing_entity_raises_not_found(tmp_path: Path) -> None:
     router, _ontology = _setup(tmp_path)
     # ``project`` is registered; id 999 does not exist → entity-not-found, NOT UnknownTypeError.

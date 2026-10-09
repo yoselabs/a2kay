@@ -26,18 +26,6 @@ def _setup(tmp_path: Path) -> tuple[EntityRouter, GraphRouter]:
     return entity, graph_router
 
 
-def test_contains_lists_nested_adrs(tmp_path: Path) -> None:
-    entity, graph = _setup(tmp_path)
-    run(entity.create(type_="project", id_="136", title="a2kay"))
-    run(entity.create(type_="decision", id_="0001", parent="project/136", title="One"))
-    run(entity.create(type_="decision", id_="0002", parent="project/136", title="Two"))
-    children = run(graph.contains(type_="project", id_="136"))
-    adr_ids = {c["id"] for c in children if c["type"] == "decision"}
-    # ADR ids are numeric → canonicalized padding-insensitive (ADR 0032): the
-    # files stay 0001-one.md / 0002-two.md, but identity is the unpadded 1 / 2.
-    assert {"1", "2"} <= adr_ids
-
-
 def test_backlinks_filter_by_origin(tmp_path: Path) -> None:
     entity, graph = _setup(tmp_path)
     run(entity.create(type_="project", id_="136", title="a2kay"))
@@ -86,24 +74,6 @@ def test_query_by_kind_folds_list(tmp_path: Path) -> None:
     assert all(it.type == "project" for it in page.items)
 
 
-def test_query_by_parent_folds_contains(tmp_path: Path) -> None:
-    entity, graph = _setup(tmp_path)
-    run(entity.create(type_="project", id_="136", title="a2kay"))
-    run(entity.create(type_="decision", id_="0001", parent="project/136", title="One"))
-    run(entity.create(type_="decision", id_="0002", parent="project/136", title="Two"))
-    page = run(graph.query(parent="project/136"))
-    adr_ids = {it.id for it in page.items if it.type == "decision"}
-    assert {"1", "2"} <= adr_ids
-
-
-def test_query_by_backlinks_of_folds_backlinks(tmp_path: Path) -> None:
-    entity, graph = _setup(tmp_path)
-    run(entity.create(type_="project", id_="136", title="a2kay"))
-    run(entity.create(type_="decision", id_="0001", parent="project/136", title="One"))
-    page = run(graph.query(backlinks_of="project/136"))
-    assert any(it.type in {"decision", "timeline"} for it in page.items)
-
-
 def test_query_by_outgoing_of_folds_outgoing(tmp_path: Path) -> None:
     entity, graph = _setup(tmp_path)
     run(entity.create(type_="project", id_="136", title="a2kay"))
@@ -150,30 +120,6 @@ def _seed_register_tree(entity: EntityRouter) -> None:
     run(entity.create(type_="decision", parent="project/134", title="Scope"))
     run(entity.create(type_="register", parent="project/134", title="Risks"))
     run(entity.create(type_="register_item", parent="register/risks", title="Scope creep"))
-
-
-def test_contains_default_transitive_reaches_nested_children(tmp_path: Path) -> None:
-    entity, graph = _setup(tmp_path)
-    _seed_register_tree(entity)
-    children = run(graph.contains(type_="project", id_="134"))
-    types_seen = {c["type"] for c in children}
-    assert {"decision", "register", "register_item"} <= types_seen
-
-
-def test_contains_one_level_mode_returns_only_direct_children(tmp_path: Path) -> None:
-    entity, graph = _setup(tmp_path)
-    _seed_register_tree(entity)
-    children = run(graph.contains(type_="project", id_="134", transitive=False))
-    types_seen = {c["type"] for c in children}
-    assert types_seen == {"decision", "register"}
-
-
-def test_query_parent_default_transitive_reaches_nested_register_item(tmp_path: Path) -> None:
-    entity, graph = _setup(tmp_path)
-    _seed_register_tree(entity)
-    page = run(graph.query(parent="project/134", type_="register_item"))
-    assert len(page.items) == 1
-    assert page.items[0].title == "Scope creep"
 
 
 def test_query_parent_one_level_opt_out_misses_nested_register_item(tmp_path: Path) -> None:

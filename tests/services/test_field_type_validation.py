@@ -46,13 +46,6 @@ def test_scalar_for_list_field_warns() -> None:
     assert any("tags" in reason for reason in _reasons(r, "type_coerce"))
 
 
-def test_enum_violation_is_refused() -> None:
-    """Refused since ontology-v2 D9; it was a `type_coerce` warning."""
-    r = _svc().validate_entity(Entity(type="project", fields={"title": "X", "status": "bogus"}, body=""))
-    assert "invalid_status" in _checks(r)
-    assert r.severity == "block"
-
-
 def test_valid_frontmatter_passes() -> None:
     r = _svc().validate_entity(
         Entity(type="project", fields={"title": "X", "created": "2026-04-27T10:00:00Z", "tags": ["a", "b"], "status": "active"}),

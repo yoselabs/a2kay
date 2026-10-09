@@ -1,11 +1,10 @@
-"""The MCP surface freeze (mcp-surface, mcp-wire-v2 D1/D2).
+"""The MCP surface's derived shape (mcp-surface, mcp-wire-v2 D1/D2).
 
-The agent-facing MCP surface is exactly eight prefix-free tools. This test enumerates every
-router's MCP-visible verb (``"mcp" in descriptor.expose``) via a2kay's own
-``verb_derivation`` over ``build_components`` and asserts the set of MCP names equals the
-frozen eight, so an accidental re-exposure fails CI. It also asserts the folded and demoted
-verbs are off MCP, that the spoke keeps what loopback jobs call, and that the removed verbs
-no longer exist on any surface.
+That the served surface is exactly the eight tools is pinned by the contract
+``tests/contracts/test_mcp_tool_list.py``. This file enumerates every router's verbs via
+a2kay's own ``verb_derivation`` over ``build_components`` and asserts what the tool list
+cannot show: MCP names are unique, the folded and demoted verbs still exist off MCP, the
+spoke keeps what loopback jobs call, and the removed verbs exist on no surface.
 """
 
 from __future__ import annotations
@@ -18,18 +17,11 @@ from tests._vault import init_and_build
 if TYPE_CHECKING:
     from pathlib import Path
 
-_FROZEN_MCP_TOOLS = {"intro", "find", "read", "create", "update", "delete", "attachment", "feedback"}
-
 
 def _tools(tmp_path: Path) -> list[tuple[str, VerbDescriptor]]:
     """Every verb as ``(router-slug, VerbDescriptor)`` — a2kay's own registry."""
     c = init_and_build("kay-test", vault_root=tmp_path / "vault", config_root=tmp_path / "config")
     return [(router.slug, d) for router in c.routers for d in derive_descriptors(router)]
-
-
-def test_mcp_surface_is_exactly_the_lean_eight(tmp_path: Path) -> None:
-    mcp_visible = {d.mcp_name for _slug, d in _tools(tmp_path) if "mcp" in d.expose}
-    assert mcp_visible == _FROZEN_MCP_TOOLS, f"MCP surface drift: {mcp_visible ^ _FROZEN_MCP_TOOLS}"
 
 
 def test_mcp_names_are_unique(tmp_path: Path) -> None:

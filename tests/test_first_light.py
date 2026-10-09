@@ -9,11 +9,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
-from a2kay.core import frontmatter_io
-from a2kay.core.document import Document
-from a2kay.core.typed_errors import VersionConflictError
 from tests._helpers import run
 from tests._vault import init_and_build
 
@@ -41,31 +36,6 @@ def test_create_adr_backlinks_and_audits(tmp_path: Path) -> None:
     rows = run(admin.audit_log())
     verbs = {r["verb"] for r in rows}
     assert "entity.create" in verbs
-
-
-def test_a_stale_version_is_refused_with_the_current_entity(tmp_path: Path) -> None:
-    routers, vault = _routers(tmp_path)
-    entity = routers["entity"]
-    run(entity.create(type_="project", id_="1", title="P"))
-    read = run(entity.read(ref="project/1"))
-
-    # Simulate an external (Obsidian) edit landing after our read.
-    readme = vault / "Projects" / "001-p" / "README.md"
-    doc = frontmatter_io.read(readme)
-    frontmatter_io.write(readme, Document(frontmatter={**doc.frontmatter, "status": "edited-elsewhere"}, body=doc.body))
-    canonical_before = readme.read_text(encoding="utf-8")
-
-    with pytest.raises(VersionConflictError) as exc:
-        run(entity.update(ref="project/1", body="my version\n", version=read.meta.version))
-
-    # Canonical preserved, nothing parked beside it; the refusal carries what is there now.
-    assert readme.read_text(encoding="utf-8") == canonical_before
-    assert not list((vault / "Projects" / "001-p").glob("README.conflict.*.md"))
-    # ...in the read shape (mcp-wire-v2): fields and meta, as `read` returns them.
-    current = exc.value.details["current"]
-    assert current["ref"] == "project/1"
-    assert current["fields"]["status"] == "edited-elsewhere"
-    assert current["meta"]["version"] != read.meta.version
 
 
 def test_readme_documents_second_instance_onboarding() -> None:

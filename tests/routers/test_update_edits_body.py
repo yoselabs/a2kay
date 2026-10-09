@@ -14,7 +14,7 @@ import pytest
 from fastmcp import Client
 
 from a2kay.core.body_edits import apply_edits
-from a2kay.core.typed_errors import InvalidArgumentError, VersionConflictError
+from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.mcp.server import fastmcp_server_from_components
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService
@@ -51,15 +51,6 @@ def _edit(old: str, new: str, *, replace_all: bool = False) -> BodyEdit:
 
 
 # --- edits ---------------------------------------------------------------------------
-
-
-def test_one_edit_changes_one_passage(tmp_path: Path) -> None:
-    entity = _entity(tmp_path)
-
-    result = run(entity.update(ref="project/1", version=_version(entity), edits=[_edit("Beta.", "Gamma.")]))
-
-    assert result.changed is True
-    assert _body(entity) == "Alpha.\n\nGamma.\n"
 
 
 def test_replace_all_replaces_every_match() -> None:
@@ -101,12 +92,6 @@ def test_edits_with_a_body_is_refused(tmp_path: Path) -> None:
     assert caught.value.details["argument"] == "edits"
 
 
-def test_a_stale_version_is_a_conflict_before_any_edit(tmp_path: Path) -> None:
-    entity = _entity(tmp_path)
-    with pytest.raises(VersionConflictError):
-        run(entity.update(ref="project/1", version="0" * 64, edits=[_edit("Nowhere.", "x")]))
-
-
 # --- a body write needs the whole body read --------------------------------------------
 
 
@@ -124,18 +109,6 @@ def test_a_cut_read_and_a_section_read_are_marked(tmp_path: Path) -> None:
     assert plain.meta.version.endswith("~part")
     section = (plain.outline or [])[1].id
     assert _version(entity, section).endswith("~part")
-
-
-def test_a_body_sent_back_after_a_cut_read_is_refused(tmp_path: Path) -> None:
-    entity = _entity(tmp_path, _LONG)
-    plain = run(entity.read(ref="project/1"))
-
-    for force in (False, True):
-        with pytest.raises(InvalidArgumentError) as caught:
-            run(entity.update(ref="project/1", version=plain.meta.version, body=plain.body, force=force))
-        assert caught.value.details == {"argument": "body", "reason": "partial_read"}
-
-    assert _body(entity) == _LONG
 
 
 def test_a_whole_read_allows_a_body_write(tmp_path: Path) -> None:

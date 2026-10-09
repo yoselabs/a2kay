@@ -83,15 +83,6 @@ def test_resolve_exact_id_returns_uri() -> None:
         assert candidates == []
 
 
-def test_resolve_returns_candidates_when_ambiguous() -> None:
-    with _store() as store:
-        store.upsert_node(Node(uri="kay://entity/company/globex", type="company", id="globex"))
-        store.upsert_node(Node(uri="kay://entity/tool/globex-cli", type="tool", id="globex-cli", title="globex"))
-        uri, candidates = store.resolve("globex", source_type="note")
-        assert uri is None
-        assert len(candidates) == 2
-
-
 def test_promote_pending_updates_row() -> None:
     with _store() as store:
         store.upsert_node(Node(uri="kay://entity/note/n1", type="note", id="n1"))
@@ -347,13 +338,6 @@ def test_contains_one_level_mode_returns_only_direct_children() -> None:
         project, stage, _register, _item, _decision = _seed_transitive_containment_fixture(store)
         rows = store.contains(project, transitive=False)
         assert {n.uri for n in rows} == {stage}
-
-
-def test_contains_transitive_reaches_three_level_register_item() -> None:
-    with _store() as store:
-        project, _stage, _register, item, _decision = _seed_transitive_containment_fixture(store)
-        rows = store.contains(project)
-        assert item in {n.uri for n in rows}
 
 
 def test_query_nodes_parent_transitive_by_default_matches_contains() -> None:

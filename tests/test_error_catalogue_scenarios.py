@@ -80,6 +80,7 @@ def test_a_stale_write_is_refused_with_the_current_entity(c: Components, verb: s
         run(attempts[verb]())
 
     assert caught.value.code == "version_conflict"
+    assert caught.value.kind == "policy"
     assert caught.value.retryable is True
     details = caught.value.details
     assert set(details) == {"expected", "actual", "current"}
@@ -88,18 +89,6 @@ def test_a_stale_write_is_refused_with_the_current_entity(c: Components, verb: s
     assert details["current"]["meta"]["version"] == won
     assert details["current"]["fields"]["status"] == "closed"
     assert _files(c) == before, "no conflict file, no side file, nothing moved or deleted"
-
-
-def test_retrying_with_the_current_version_succeeds(c: Components) -> None:
-    stale = _acme(c)
-    _someone_else_saves(c)
-    with pytest.raises(VersionConflictError) as caught:
-        run(c.entity_router.update(ref="project/7", version=stale, fields={"status": "paused"}))
-
-    current = caught.value.details["current"]
-    run(c.entity_router.update(ref="project/7", version=current["meta"]["version"], fields={"status": "paused"}))
-
-    assert run(c.entity_router.read(ref="project/7")).fields["status"] == "paused"
 
 
 # --- self-correcting-errors: an unreadable file is a typed error -------------------

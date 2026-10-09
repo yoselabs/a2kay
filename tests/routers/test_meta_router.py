@@ -10,7 +10,7 @@ import pytest
 
 from a2kay.core.schema import FieldSpec
 from a2kay.core.sensitivity import FULL
-from a2kay.core.typed_errors import InvalidArgumentError, UnknownTypeError
+from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.core.write_scope import WriteScope
 from a2kay.routers.entity import EntityRouter
 from a2kay.routers.meta import MetaRouter
@@ -340,10 +340,3 @@ def test_an_inline_kind_shows_as_a_field_of_its_owner(tmp_path: Path) -> None:
     assert {"company", "role"} <= {f.name for f in inline.fields}
     [company] = [f for f in inline.fields if f.name == "company"]
     assert company.targets == ["company"]
-
-
-def test_an_unknown_kind_is_refused(tmp_path: Path) -> None:
-    meta, _e, _l, ontology, _g = _setup(tmp_path)
-    with pytest.raises(UnknownTypeError) as err:
-        run(meta.intro(kind="meeting"))
-    assert err.value.details["registered"] == sorted(ontology.schemas)

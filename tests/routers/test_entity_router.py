@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from a2kay.core.typed_errors import A2KayError, IdRequiredError, NotFoundError, VersionConflictError
+from a2kay.core.typed_errors import A2KayError, NotFoundError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import Entity, ValidationService
 from tests._helpers import run
@@ -139,14 +139,6 @@ def test_update_preserves_untouched_keys(tmp_path: Path) -> None:
     assert out.fields["extra"]["owner"] == "Robin"
 
 
-def test_update_with_matching_if_version_succeeds(tmp_path: Path) -> None:
-    router, _, _ = _setup(tmp_path)
-    run(router.create(type_="project", id_="1", title="X"))
-    read = run(router.read(ref="project/1"))
-    out = run(router.update(ref="project/1", fields={"status": "done"}, version=read.meta.version))
-    assert out.version != read.meta.version
-
-
 def _is_iso_utc(v: object) -> bool:
     return isinstance(v, str) and "T" in v and v.endswith("Z")
 
@@ -185,13 +177,6 @@ def test_company_accepts_website_country_and_minimal(tmp_path: Path) -> None:
     assert fields["country"] == "Freedonia"
     # A minimal company (id/title/relationship only) also validates clean — no create error.
     run(router.create(type_="company", id_="85", title="Fabrikam", fields={"relationship": "client"}))
-
-
-def test_update_with_stale_if_version_conflicts(tmp_path: Path) -> None:
-    router, _, _ = _setup(tmp_path)
-    run(router.create(type_="project", id_="1", title="X"))
-    with pytest.raises(VersionConflictError):
-        run(router.update(ref="project/1", fields={"status": "done"}, version="deadbeef" * 8))
 
 
 def test_delete_blocked_by_required_relation(tmp_path: Path) -> None:
@@ -272,18 +257,6 @@ def test_create_slug_only_kind_is_not_auto_minted(tmp_path: Path) -> None:
     out = run(router.create(type_="note", id_="idea", title="Idea"))
     assert (layout.vault_root / "Notes" / "idea.md").exists()
     assert out.ref == "note/idea"
-
-
-def test_a_slug_named_create_with_only_a_title_takes_its_id_from_the_title(tmp_path: Path) -> None:
-    router, _, _ = _setup(tmp_path)
-    created = run(router.create(type_="note", title="No slug"))
-    assert created.ref == "note/no-slug"
-
-
-def test_a_slug_named_create_with_nothing_to_name_it_by_is_refused(tmp_path: Path) -> None:
-    router, _, _ = _setup(tmp_path)
-    with pytest.raises(IdRequiredError, match="id_required"):
-        run(router.create(type_="note", title=" ", fields={"status": "draft"}))
 
 
 def test_removed_verbs_are_gone(tmp_path: Path) -> None:

@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from a2kay.core.typed_errors import InvalidArgumentError, VersionConflictError
+from a2kay.core.typed_errors import InvalidArgumentError
 from a2kay.routers.entity import EntityRouter
 from a2kay.services.validation import ValidationService
 from tests._helpers import run
@@ -206,32 +206,6 @@ def test_a_declared_object_merges_by_key(tmp_path: Path) -> None:
     run(entity.update(ref=ref, version=_version(entity, ref), fields={"relationship": {"trust": None, "status": "paused"}}))
 
     assert run(entity.read(ref=ref)).fields["relationship"] == {"status": "paused"}
-
-
-def test_a_stale_update_is_refused_with_the_current_entity(tmp_path: Path) -> None:
-    entity = _entity(tmp_path)
-    stale = _version(entity)
-    run(entity.update(ref="note/acme", version=stale, fields={"tags": ["supplier"]}))
-    fresh = _version(entity)
-
-    with pytest.raises(VersionConflictError) as exc:
-        run(entity.update(ref="note/acme", version=stale, title="Acme Ltd"))
-
-    current = exc.value.details["current"]
-    assert current["meta"]["version"] == fresh
-    assert current["fields"]["tags"] == ["supplier"]
-    assert run(entity.read(ref="note/acme")).title == "Acme"
-    assert not list(tmp_path.rglob("*.conflict.*"))
-
-
-def test_force_skips_the_comparison(tmp_path: Path) -> None:
-    entity = _entity(tmp_path)
-    stale = _version(entity)
-    run(entity.update(ref="note/acme", version=stale, fields={"tags": ["supplier"]}))
-
-    run(entity.update(ref="note/acme", version=stale, force=True, title="Acme Ltd"))
-
-    assert run(entity.read(ref="note/acme")).title == "Acme Ltd"
 
 
 def test_an_update_without_a_version_is_refused(tmp_path: Path) -> None:

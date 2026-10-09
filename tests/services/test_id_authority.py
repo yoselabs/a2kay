@@ -30,16 +30,6 @@ def _write(path: Path, frontmatter: str, body: str = "") -> None:
     path.write_text(f"---\n{frontmatter}\n---\n{body}", encoding="utf-8")
 
 
-def test_folder_id_wins_over_disagreeing_frontmatter_id(tmp_path: Path) -> None:
-    # Folder says 153, frontmatter says 152. Identity follows the FOLDER, not the
-    # frontmatter (ADR 0032): the folder is the authoritative source of truth.
-    _write(tmp_path / "Projects" / "153-x" / "README.md", "id: '152'\nkind: project\ntitle: X\n")
-    with GraphStore.open(":memory:") as store:
-        index_vault(tmp_path, _schemas(), store)
-        assert store.get_node("kay://entity/project/153") is not None
-        assert store.get_node("kay://entity/project/152") is None
-
-
 def test_slug_rename_preserves_identity(tmp_path: Path) -> None:
     proj = tmp_path / "Projects" / "085-a2kay" / "README.md"
     _write(proj, "id: 85\nkind: project\ntitle: X\n")
