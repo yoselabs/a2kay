@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
-from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Annotated, Any, Literal, cast
 
@@ -34,15 +34,11 @@ from lean_wire import is_empty
 from pydantic import Field
 
 from a2kay.core.attachments import WIRE_BYTES_LIMIT, is_text_media, text_window
-from a2kay.core.body_edits import Edit, apply_edits
+from a2kay.core.body_edits import apply_edits
 from a2kay.core.call_context import CLI_PRINCIPAL, base_visibility, current_call
-from a2kay.core.coerce import str_seq
-from a2kay.core.entity import SERVER_OWNED, Projection, format_timestamp, projection_of
 from a2kay.core.events import ChangeEventBus, publish_change
-from a2kay.core.field_patch import member_label, same_member
 from a2kay.core.fingerprint import create_fingerprint
 from a2kay.core.link import Link
-from a2kay.core.schema import effective_fields
 from a2kay.core.sensitivity import parse_level, rank, require_visible
 from a2kay.core.typed_errors import (
     IdExistsError,
@@ -51,17 +47,18 @@ from a2kay.core.typed_errors import (
     ReferencedRequiredError,
     SecretFileNameError,
     SensitivityLowerError,
-    ServerOwnedKeyError,
     UnknownTypeError,
     ValidationFailedError,
     VersionConflictError,
 )
-from a2kay.core.uri import canonical_id, resolution_key
 from a2kay.core.uri import parse as parse_uri
 from a2kay.core.uri import ref as entity_ref
-from a2kay.core.version import partial, split_partial, unseal
+from a2kay.core.uri import resolution_key
+from a2kay.core.version import partial, unseal
+from a2kay.core.write_plan import create_fields, members, own_keys, plan_update
 from a2kay.routers import _base as verb
 from a2kay.routers._entity_helpers import EntityHelpers, reject_double_escaped
+from a2kay.routers.entity_args import CreateArgs, Patch, attach_of, body_change, create_args, patch_args
 from a2kay.services import addressing
 from a2kay.services.audit_middleware import audited
 from a2kay.services.consent import note_exposed, visibility_for
@@ -85,11 +82,10 @@ from a2kay.wire.models import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Generator
+    from collections.abc import AsyncGenerator, Collection, Generator, Mapping, Sequence
     from pathlib import Path
 
     from a2kay.core.entity import Entity
-    from a2kay.core.schema import FieldSpec
     from a2kay.core.sensitivity import Visibility
     from a2kay.core.uri import EntityURI
     from a2kay.core.write_scope import WriteScope
@@ -120,9 +116,6 @@ _FIELD_CHECKS = frozenset(
         "link_not_found",
     }
 )
-
-#: What a field the file does not hold compares as: never equal to a value sent.
-_ABSENT = object()
 
 #: The wire's `attach` member names, by the argument name the store reports.
 _ATTACH_ARGUMENTS = {"file_path": "attach.local_file", "name": "attach.name", "media_type": "attach.media_type"}
@@ -214,44 +207,25 @@ class EntityRouter(EntityHelpers, verb.Router):
         `type/id` or a name. Safe to retry after a timeout: an identical create within 15 minutes returns the first
         entity.
         """
-        reject_double_escaped(body)
-        attach = _attach_of(attach)
+        args = create_args(title=title, id_=id_, fields=fields, body=body, attach=attach)
         visibility = base_visibility(current_call())
-        # Normalized once, here at the verb: everything below takes plain values.
-        supplied_id = None if is_empty(id_) else canonical_id(id_)
-        given = _fields_in(fields or {}, argument="fields")
-        if "title" in given:
-            msg = "invalid_argument: title is its own argument, not a field"
-            raise InvalidArgumentError(msg, details={"argument": "fields", "value": ["title"]})
-        _refuse_line_break(title)
-        if any(f.name == "arrived_at" for f in self._schema(type_).fields) and "arrived_at" not in given:
-            # A capture arrives when it is created: without it new captures sorted by
-            # `created` and migrated ones by `arrived_at` (mcp-feedback r3 W9).
-            given["arrived_at"] = format_timestamp(datetime.now(UTC))
+        sent = create_fields(self._schema(type_), title, args.fields, now=datetime.now(UTC))
         parent_ref = self._parent(parent, visibility)
         # Read and checked before anything is written: a refused attach used to leave the
         # entity behind, and every retry another (attach-allowlist r6).
-        staged = self._stage(attach, type_) if attach is not None else None
-        attach_sha = hashlib.sha256(staged[0]).hexdigest() if staged is not None else None
+        staged = self._stage(args.attach, type_) if args.attach is not None else None
         async with self._store.write(), self._refusal_carries_kind(type_):
             self._check_composition_or_raise(child_type=type_, parent_ref=_ref_text(parent_ref))
-            sent = {"title": title, **given}
-            resolution = self._links.resolve_input(type_, sent, visibility=visibility)
-            own = _own_keys(type_, supplied_id, sent)
-            self._refuse_input(type_, sent, resolution, self._links.mention_findings(body or "", held="", own=own, visibility=visibility))
-            resolved = resolution.fields
-            fingerprint = create_fingerprint(type_, _ref_text(parent_ref), resolved, body, [attach_sha] if attach_sha else [])
-            first = self._first_create(type_, fingerprint, supplied_id)
+            own = own_keys(type_, args.supplied_id, sent)
+            mentions = self._links.mention_findings(body or "", held="", own=own, visibility=visibility)
+            resolution = self._admit(type_, sent, visibility=visibility, mentions=mentions)
+            attach_sha = [hashlib.sha256(staged[0]).hexdigest()] if staged is not None else []
+            fingerprint = create_fingerprint(type_, _ref_text(parent_ref), resolution.fields, body, attach_sha)
+            first = self._first_create(type_, fingerprint, args.supplied_id)
             if first is not None:
                 return first
-            outcome = self._store.create(type_, id_=supplied_id, parent=parent_ref, fields=resolved, body=body)
-            entity = outcome.entity
-            if self._attach_staged(entity.ref, attach, staged):
-                # Re-read: the attachment changed the entity, so the version the caller
-                # is handed must be the one stored now, not before.
-                entity = self._store.get(entity.ref)
-            emitted = [f"{c.type}/{c.id}" for c in outcome.companions]
-            mentions = unresolved_mentions(self._graph, str(entity.ref), visibility=visibility)
+            entity, emitted = self._apply_create(type_, args, parent_ref, resolution.fields, body, staged)
+            mentions_left = unresolved_mentions(self._graph, str(entity.ref), visibility=visibility)
         publish_change(self._events, entity.ref, "created", instance=self._instance)
         return CreateResult(
             ref=f"{entity.type}/{entity.id}",
@@ -259,8 +233,27 @@ class EntityRouter(EntityHelpers, verb.Router):
             changed=True,
             emitted=emitted,
             warnings=[*resolution.waits, *self._same_title(entity, title, visibility)],
-            unresolved_mentions=mentions,
+            unresolved_mentions=mentions_left,
         )
+
+    def _apply_create(
+        self,
+        type_: str,
+        args: CreateArgs,
+        parent: EntityURI | None,
+        fields: dict[str, Any],
+        body: str | None,
+        staged: tuple[bytes, str] | None,
+    ) -> tuple[Entity, list[str]]:
+        """Write the planned entity and what it attaches: the entity as stored now, and the
+        companions the create emitted."""
+        outcome = self._store.create(type_, id_=args.supplied_id, parent=parent, fields=fields, body=body)
+        entity = outcome.entity
+        if self._attach_staged(entity.ref, args.attach, staged):
+            # Re-read: the attachment changed the entity, so the version the caller
+            # is handed must be the one stored now, not before.
+            entity = self._store.get(entity.ref)
+        return entity, [f"{c.type}/{c.id}" for c in outcome.companions]
 
     def _same_title(self, entity: Entity, title: str, visibility: Visibility) -> list[str]:
         """A warning naming the other entities of this kind with this title: a second capture
@@ -326,66 +319,35 @@ class EntityRouter(EntityHelpers, verb.Router):
         whole body: a version ending `~part` (a cut read or one section) is refused with `body`. `version` comes from
         `read`; a stale one is refused with the current entity; `force` skips that check.
         """
-        changes, part = _body_change(body, edits, version)
-        attach = _attach_of(attach)
+        change = body_change(body, edits, version)
+        attach = attach_of(attach)
         call = current_call()
         visibility = base_visibility(call)
         address = self._address(ref, visibility)
         schema = self._schema(address.type)
-        given, adding, removing = _patch_in(schema.fields, fields, add, remove)
-        if title is not None:
-            _refuse_line_break(title)
-            given["title"] = title
-        sent = self._without_unchanged_defaults(address, given)
+        patch = patch_args(schema.fields, title=title, fields=fields, add=add, remove=remove, projection=projection)
         new_parent = self._parent(parent, visibility) if parent is not None else None
         async with self._store.write(), self._refusal_carries_kind(address.type):
             current = self._store.get(address)
             version = unseal(version, _version(current))
             staged = self._stage(attach, current) if attach is not None else None
-            # A set sent back as it is held is no change; any other set in `fields` is refused.
-            sent = _refuse_sets_in_fields(schema.fields, current.fields, sent, self._ontology.schemas.keys())
+            kinds = self._ontology.schemas.keys()
+            plan = plan_update(schema, current.fields, patch.fields, kinds, linked_names=self._linked_names(address, patch.fields))
             if call is not None and call.principal != CLI_PRINCIPAL:
-                self._refuse_lowering(current, sent, new_parent)
-            sent = self._keep_old_title(address, current, sent)
-            resolution = self._links.resolve_input(address.type, sent, visibility=visibility, held=current.fields)
-            # A value sent back as the file already holds it is no new value: a read sent
-            # back whole writes, whatever an older file held. A null only removes.
-            changed_in = {k: v for k, v in sent.items() if current.fields.get(k, _ABSENT) != v}
-            self._refuse_input(address.type, _without_nulls(changed_in), resolution)
-            fields_in = resolution.fields
-            added = self._links.resolve_input(address.type, adding, visibility=visibility, held=current.fields)
-            self._refuse_input(address.type, adding, added)
-            # Links already in the file are anchored when they bind uniquely — on a write
-            # that changes something, never as a write of their own (D7a).
-            anchored = self._links.anchor_stored(address.type, current.fields, sent={*fields_in, *adding, *removing})
+                self._refuse_lowering(current, plan.sent, new_parent)
+            resolution = self._admit(address.type, plan.sent, visibility=visibility, held=current.fields, checked=plan.changed)
+            added = self._admit(address.type, patch.adding, visibility=visibility, held=current.fields)
             # `version` is checked first, even when nothing but the parent changes, so a stale
             # parent-only update is `version_conflict` before anything else is asked.
             with self._conflict_carries_current():
                 _require_version(current, version, force=force)
-            if changes is not None:
-                body = apply_edits(current.body, changes)
+            if change.edits is not None:
+                body = apply_edits(current.body, change.edits)
             if body is not None:
-                self._refuse_new_broken_links(address, current, sent, body, visibility)
-            with self._conflict_carries_current():
-                outcome = self._store.save(
-                    address,
-                    fields=fields_in,
-                    add=added.fields,
-                    remove=removing,
-                    body=body,
-                    if_version=version,
-                    force=force,
-                    anchored=anchored,
-                )
-            changed = outcome.changed
-            if new_parent is not None and current.parent != new_parent:
-                self._check_composition_or_raise(child_type=address.type, parent_ref=_ref_text(new_parent))
-                self._store.move(address, parent=new_parent, if_version=None, force=force)
-                changed = True
-            if projection is not None:
-                projected = self._store.set_projection(address, _projection(projection))
-                changed = changed or projected.changed
-            changed = self._attach_staged(address, attach, staged) or changed
+                self._refuse_new_broken_links(address, current, plan.sent, body, visibility)
+            changed = self._apply_update(
+                address, current, _Save(resolution.fields, added.fields, patch, body, version, force), new_parent, attach, staged
+            )
             entity = self._store.get(address)
             mentions = unresolved_mentions(self._graph, str(address), visibility=visibility)
         # An unchanged write is not a change: no event, so a trigger cannot re-fire on
@@ -395,12 +357,47 @@ class EntityRouter(EntityHelpers, verb.Router):
         return WriteResult(
             ref=f"{address.type}/{address.id}",
             # A write after a partial read that did not send a whole body has still not shown it.
-            version=partial(_version(entity)) if part else _version(entity),
+            version=partial(_version(entity)) if change.part else _version(entity),
             changed=changed,
             warnings=[*resolution.waits, *added.waits],
             unresolved_mentions=mentions,
-            members=_members(schema.fields, entity.fields, {**removing, **adding}, self._ontology.schemas.keys()),
+            members=members(schema.fields, entity.fields, {**patch.removing, **patch.adding}, kinds),
         )
+
+    def _apply_update(
+        self,
+        address: EntityURI,
+        current: Entity,
+        save: _Save,
+        new_parent: EntityURI | None,
+        attach: Attach | None,
+        staged: tuple[bytes, str] | None,
+    ) -> bool:
+        """Write a checked update: the fields and body, then the move, the projection and the
+        attachment. Whether anything changed."""
+        # Links already in the file are anchored when they bind uniquely — on a write
+        # that changes something, never as a write of their own (D7a).
+        sent = {*save.fields, *save.patch.adding, *save.patch.removing}
+        anchored = self._links.anchor_stored(address.type, current.fields, sent=sent)
+        with self._conflict_carries_current():
+            outcome = self._store.save(
+                address,
+                fields=save.fields,
+                add=save.added,
+                remove=save.patch.removing,
+                body=save.body,
+                if_version=save.version,
+                force=save.force,
+                anchored=anchored,
+            )
+        changed = outcome.changed
+        if new_parent is not None and current.parent != new_parent:
+            self._check_composition_or_raise(child_type=address.type, parent_ref=_ref_text(new_parent))
+            self._store.move(address, parent=new_parent, if_version=None, force=save.force)
+            changed = True
+        if save.patch.projection is not None:
+            changed = self._store.set_projection(address, save.patch.projection).changed or changed
+        return self._attach_staged(address, attach, staged) or changed
 
     @verb.write(surfaces=_SPOKE)
     @audited("entity.write_distilled")
@@ -584,16 +581,28 @@ class EntityRouter(EntityHelpers, verb.Router):
             if kept < level:
                 raise _lowering(ref, level, kept)
 
-    def _refuse_input(self, kind: str, sent: Mapping[str, Any], resolution: Resolution, mentions: Sequence[Finding] = ()) -> None:
-        """Refuse a write whose sent values do not fit their fields, with every finding at once:
-        a wrong type, and a link naming nothing that can be found (write-values-fit-their-field),
-        in a field or in the body (``mentions``).
+    def _admit(
+        self,
+        kind: str,
+        sent: Mapping[str, Any],
+        *,
+        visibility: Visibility,
+        held: Mapping[str, Any] | None = None,
+        checked: Mapping[str, Any] | None = None,
+        mentions: Sequence[Finding] = (),
+    ) -> Resolution:
+        """``sent`` with its link values resolved, refused when the values it sends do not fit
+        their fields, with every finding at once: a wrong type, and a link naming nothing that
+        can be found (write-values-fit-their-field), in a field or in the body (``mentions``).
 
-        Over what the write sends only. The store still validates the whole entity after
-        merging, at the severities a file is held to."""
-        findings = [*self._validation.validate_input(kind, sent), *resolution.findings, *mentions]
+        ``checked`` is what is checked, ``sent`` by default: an update checks only the values
+        it changes. The store still validates the whole entity after merging, at the
+        severities a file is held to."""
+        resolution = self._links.resolve_input(kind, sent, visibility=visibility, held=held)
+        findings = [*self._validation.validate_input(kind, sent if checked is None else checked), *resolution.findings, *mentions]
         if findings:
             refuse_blocked(ValidationResult(severity="block", errors=tuple(findings)))
+        return resolution
 
     def _unlink(self, source_uri: str, keys: Collection[str]) -> bool:
         """Turn each ``[[link]]`` in ``source_uri``'s body whose anchor is one of ``keys`` into its
@@ -636,25 +645,10 @@ class EntityRouter(EntityHelpers, verb.Router):
         self, address: EntityURI, current: Entity, sent: Mapping[str, Any], body: str, visibility: Visibility
     ) -> None:
         """Refuse an update whose body adds a ``[[…]]`` that binds to nothing (zero broken refs)."""
-        own = _own_keys(address.type, address.id, {**current.fields, **sent})
+        own = own_keys(address.type, address.id, {**current.fields, **sent})
         found = self._links.mention_findings(body, held=current.body, own=own, visibility=visibility)
         if found:
             refuse_blocked(ValidationResult(severity="block", errors=tuple(found)))
-
-    def _keep_old_title(self, address: EntityURI, current: Entity, sent: dict[str, Any]) -> dict[str, Any]:
-        """``sent`` with the old title added to ``aliases`` when the update renames an entity
-        that a ``[[Old Title]]`` links to, so that link still binds: a rename never breaks one."""
-        old = current.fields.get("title")
-        new = sent.get("title")
-        if not isinstance(old, str) or not isinstance(new, str) or resolution_key(old) == resolution_key(new):
-            return sent
-        key = resolution_key(old)
-        if not any(e.origin == "wikilink" and resolution_key(e.text) == key for e in self._graph.backlinks(str(address))):
-            return sent
-        aliases = list(str_seq(sent.get("aliases", current.fields.get("aliases"))))
-        if any(resolution_key(a) == key for a in aliases):
-            return sent
-        return {**sent, "aliases": [*aliases, old]}
 
     @contextlib.asynccontextmanager
     async def _refusal_carries_kind(self, kind: str) -> AsyncGenerator[None]:
@@ -691,169 +685,32 @@ class EntityRouter(EntityHelpers, verb.Router):
             return _deduplicated(self._store.get(parse_uri(uri)))
         return None
 
-    def _without_unchanged_defaults(self, ref: EntityURI, fields: dict[str, Any]) -> dict[str, Any]:
-        """Drop a defaulted field sent back with its default value (04 §4.4).
+    def _linked_names(self, address: EntityURI, fields: Mapping[str, Any]) -> frozenset[str]:
+        """The resolution keys the ``[[links]]`` to ``address`` are written with, when the
+        update sends a title (a rename keeps the old one as an alias while a link binds by it)."""
+        if "title" not in fields:
+            return frozenset()
+        return frozenset(resolution_key(e.text) for e in self._graph.backlinks(str(address)) if e.origin == "wikilink")
 
-        A read fills in the defaults the file leaves out, so an agent that edits one field
-        and sends the fields back sends those too. Unchanged, they are no write — the
-        effective value is the same either way — and the read sent back stays a no-op.
-        """
-        if not fields:
-            return fields
-        entity = self._store.get(ref)
-        effective, defaulted = effective_fields(entity.fields, self._ontology.schemas.get(entity.type))
-        same = {name for name in defaulted if name in fields and fields[name] == effective[name]}
-        return {k: v for k, v in fields.items() if k not in same} if same else fields
+
+@dataclass(frozen=True)
+class _Save:
+    """What a checked update hands the store: resolved fields and members, the patch, the body."""
+
+    fields: dict[str, Any]
+    added: dict[str, Any]
+    patch: Patch
+    body: str | None
+    version: str
+    force: bool
 
 
 # --- the wire mapping ----------------------------------------------------------------
 
 
-def _fields_in(fields: Mapping[str, Any], *, argument: str) -> dict[str, Any]:
-    """``fields`` as the store takes them; a server-owned key is refused, never dropped."""
-    owned = sorted(SERVER_OWNED & set(fields))
-    if owned:
-        msg = f"server_owned_key: {owned} are written by the server, never as fields"
-        raise ServerOwnedKeyError(msg, hint=f"leave {', '.join(owned)} out of `{argument}`", details={"keys": owned})
-    return dict(fields)
-
-
-def _patch_in(
-    specs: Sequence[FieldSpec], fields: Mapping[str, Any] | None, add: Mapping[str, Any] | None, remove: Mapping[str, Any] | None
-) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-    """An update's ``fields``, ``add`` and ``remove``, each refused for a server-owned key, and
-    ``add``/``remove`` for naming anything but a set."""
-    given = _fields_in(fields or {}, argument="fields")
-    adding = _fields_in(add or {}, argument="add")
-    removing = _fields_in(remove or {}, argument="remove")
-    _refuse_members_outside_sets(specs, adding, argument="add")
-    _refuse_members_outside_sets(specs, removing, argument="remove")
-    return given, adding, removing
-
-
-def _refuse_members_outside_sets(specs: Sequence[FieldSpec], doc: Mapping[str, Any], *, argument: str, path: str = "") -> None:
-    """Refuse ``add``/``remove`` naming a field that is not a set, or a set's members not as a list."""
-    for name, value in doc.items():
-        spec = next((s for s in specs if s.name == name), None)
-        where = f"{path}{name}"
-        if spec is not None and spec.is_set and isinstance(value, list):
-            continue
-        if spec is not None and spec.type == "object" and spec.fields and isinstance(value, Mapping):
-            _refuse_members_outside_sets(spec.fields, cast("Mapping[str, Any]", value), argument=argument, path=f"{where}.")
-            continue
-        if spec is not None and spec.is_set:
-            msg = f"invalid_argument: `{argument}` takes {where}'s members as a list"
-            raise InvalidArgumentError(msg, hint=f'{argument}={{"{name}": [<member>, …]}}', details={"argument": argument, "field": where})
-        msg = f"invalid_argument: {where} is not a set, so `{argument}` cannot change it"
-        raise InvalidArgumentError(
-            msg, hint=f'set it with fields={{"{where}": <value>}}; null removes it', details={"argument": argument, "field": where}
-        )
-
-
-def _refuse_sets_in_fields(
-    specs: Sequence[FieldSpec], held: Mapping[str, Any], sent: Mapping[str, Any], kinds: Collection[str], path: str = ""
-) -> dict[str, Any]:
-    """``sent`` without each set sent back exactly as ``held`` holds it; any other value for a
-    set, at any depth, is refused: `fields` never replaces a set (fields-sets)."""
-    out = dict(sent)
-    for name, value in sent.items():
-        spec = next((s for s in specs if s.name == name), None)
-        if spec is None or value is None:
-            continue
-        where = f"{path}{name}"
-        stored = held.get(name)
-        if spec.is_set:
-            if _same_set(stored, value, spec, kinds):
-                del out[name]
-                continue
-            msg = f"invalid_argument: {where} is a set: `fields` would replace its members"
-            raise InvalidArgumentError(
-                msg,
-                hint=f'add members with add={{"{name}": [...]}}, drop them with remove={{"{name}": [...]}}; nested sets nest the same way',
-                details={"argument": "fields", "field": where},
-            )
-        if spec.type == "object" and spec.fields and isinstance(value, Mapping):
-            inner = cast("Mapping[str, Any]", stored) if isinstance(stored, Mapping) else {}
-            kept = _refuse_sets_in_fields(spec.fields, inner, cast("Mapping[str, Any]", value), kinds, path=f"{where}.")
-            if kept:
-                out[name] = kept
-            else:
-                del out[name]
-    return out
-
-
-def _same_set(stored: object, sent: object, spec: FieldSpec, kinds: Collection[str]) -> bool:
-    held: list[Any] = cast("list[Any]", stored) if isinstance(stored, list) else []
-    given: list[Any] | None = cast("list[Any]", sent) if isinstance(sent, list) else None
-    if given is None or len(held) != len(given):
-        return False
-    return all(any(same_member(h, g, spec, kinds) for h in held) for g in given)
-
-
-def _without_nulls(fields: Mapping[str, Any]) -> dict[str, Any]:
-    """``fields`` with every ``None`` dropped, at every depth: a null removes, it is no value to check."""
-    return {k: _without_nulls(cast("Mapping[str, Any]", v)) if isinstance(v, Mapping) else v for k, v in fields.items() if v is not None}
-
-
-def _members(
-    specs: Sequence[FieldSpec], fields: Mapping[str, Any], doc: Mapping[str, Any], kinds: Collection[str], path: str = ""
-) -> dict[str, list[str]]:
-    """Each set ``doc`` names, by dotted path, with its members after the write."""
-    out: dict[str, list[str]] = {}
-    for name, value in doc.items():
-        spec = next((s for s in specs if s.name == name), None)
-        if spec is None:
-            continue
-        held = fields.get(name)
-        if spec.is_set:
-            items: list[Any] = cast("list[Any]", held) if isinstance(held, list) else []
-            out[f"{path}{name}"] = [member_label(m, spec, kinds) for m in items]
-        elif isinstance(value, Mapping):
-            inner = cast("Mapping[str, Any]", held) if isinstance(held, Mapping) else {}
-            out.update(_members(spec.fields or (), inner, cast("Mapping[str, Any]", value), kinds, path=f"{path}{name}."))
-    return out
-
-
-def _projection(raw: Mapping[str, Any]) -> Projection:
-    """A job's projection state, as the store records it."""
-    found = projection_of(raw.get("status"), raw)
-    if found is None:
-        msg = f"invalid_argument: projection status {raw.get('status')!r} is not pending, done or failed"
-        raise InvalidArgumentError(msg, details={"argument": "projection", "allowed": ["pending", "done", "failed"]})
-    return found
-
-
-def _body_change(body: str | None, edits: list[BodyEdit] | None, version: str) -> tuple[list[Edit] | None, bool]:
-    """An update's body arguments checked: its edits as tuples, and whether its version came from
-    a read that did not show the whole body (update-edits-body)."""
-    reject_double_escaped(body)
-    if edits is not None and body is not None:
-        msg = "invalid_argument: send edits or body, not both"
-        raise InvalidArgumentError(msg, details={"argument": "edits"})
-    changes = [(e.old_string, e.new_string, e.replace_all) for e in map(_edit_of, edits)] if edits is not None else None
-    for _, new, _ in changes or ():
-        reject_double_escaped(new)
-    _, part = split_partial(version)
-    if part and body is not None:
-        msg = "invalid_argument: this version is from a read that did not show the whole body, so body would delete the rest"
-        raise InvalidArgumentError(
-            msg,
-            hint="change the body with edits, or read with section='*' and send its version with body",
-            details={"argument": "body", "reason": "partial_read"},
-        )
-    return changes, part
-
-
 def _via(edge_type: str) -> str:
     """Where a link to an entity sits: ``body`` for a ``[[mention]]``, ``field:<name>`` for a link field."""
     return "body" if edge_type == "mention" else f"field:{edge_type}"
-
-
-def _refuse_line_break(title: str | None) -> None:
-    """A title is one line: a raw newline broke one-line displays and frontmatter readers (r3 W8)."""
-    if title is not None and ("\n" in title or "\r" in title):
-        msg = "invalid_argument: a title is one line; put the rest in the body"
-        raise InvalidArgumentError(msg, details={"argument": "title", "value": title})
 
 
 def _links_to(value: Any, keys: Collection[str]) -> bool:
@@ -875,25 +732,6 @@ def _without_links(fields: Mapping[str, Any], keys: Collection[str]) -> dict[str
         elif _links_to(value, keys):
             changed[name] = None
     return changed
-
-
-def _own_keys(type_: str, id_: str | None, fields: Mapping[str, Any]) -> frozenset[str]:
-    """The resolution keys an entity being written answers to: a link in its own body to
-    itself binds before the write indexes it."""
-    names = [fields.get("title"), *str_seq(fields.get("aliases")), *((id_, f"{type_}/{id_}") if id_ else ())]
-    return frozenset(resolution_key(str(n)) for n in names if n)
-
-
-def _edit_of(edit: BodyEdit | Mapping[str, Any]) -> BodyEdit:
-    """``edit`` as the model: a job calling the verb in-process may hand the mapping the wire
-    would have validated."""
-    return BodyEdit.model_validate(edit) if isinstance(edit, Mapping) else edit
-
-
-def _attach_of(attach: Attach | Mapping[str, Any] | None) -> Attach | None:
-    """``attach`` as the model: a job calling the verb in-process may hand the mapping the
-    wire would have validated."""
-    return Attach.model_validate(attach) if isinstance(attach, Mapping) else attach
 
 
 def _ref_text(address: EntityURI | None) -> str | None:
