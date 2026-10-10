@@ -25,7 +25,7 @@ fail with a clear, non-executing trust error.
 ### Requirement: Trust is content-hashed and recorded outside the vault
 
 A trust grant SHALL be keyed by vault path and a content hash of the vault's
-job set, and recorded under `$A2KIT_CONFIG_HOME` (machine-local) — NEVER inside
+job set, and recorded under `$A2KAY_CONFIG_HOME` (machine-local) — NEVER inside
 `.a2kay/` or the vault's git history. Editing or adding a job changes the hash
 and SHALL invalidate the existing grant, so modified jobs require re-trust
 (direnv-style).
@@ -33,7 +33,7 @@ and SHALL invalidate the existing grant, so modified jobs require re-trust
 #### Scenario: trust is stored machine-local, not in the vault
 
 - **WHEN** `trust_vault` grants trust
-- **THEN** the record is written under `$A2KIT_CONFIG_HOME`
+- **THEN** the record is written under `$A2KAY_CONFIG_HOME`
 - **AND** nothing is written into the vault or `.a2kay/`
 
 #### Scenario: editing a job invalidates trust

@@ -23,21 +23,21 @@ The system SHALL keep all portable, user-evolved configuration inside a `.a2kay/
 - **WHEN** `a2kay init` runs against that directory
 - **THEN** `.a2kay/ontology/` contains the bootstrap type schemas
 - **AND** there is no `.a2kay/templates/`
-- **AND** the bootstrap is NOT written to `$A2KIT_CONFIG_HOME`
+- **AND** the bootstrap is NOT written to `$A2KAY_CONFIG_HOME`
 
 #### Scenario: Cloned vault is self-describing
 
 - **GIVEN** a vault with a populated `.a2kay/ontology/` synced from another machine
-- **WHEN** the instance opens the clone with an empty `$A2KIT_CONFIG_HOME`
+- **WHEN** the instance opens the clone with an empty `$A2KAY_CONFIG_HOME`
 - **THEN** the registered types match the synced ontology (no re-bootstrap, no overwrite)
 
 ### Requirement: Derived data and secrets live outside the vault
 
-The system SHALL store derived and machine-local data under `$A2KIT_CONFIG_HOME/a2kay/` (NOT in the vault), namely: `registry.yml` (vault path + instance registry), `graph.sqlite`, `search.sqlite`, the audit log `audit.jsonl` with its rotated `audit.jsonl.1`–`.4`, `runs.sqlite`, the `owner.lock` file, conversion cache, and provider tokens. These artifacts are reproducible from the vault (graph, search), machine-local logs (audit, runs) or machine-local secrets (tokens), and MUST NOT be committed to the vault's git history.
+The system SHALL store derived and machine-local data under `$A2KAY_CONFIG_HOME/a2kay/` (NOT in the vault), namely: `registry.yml` (vault path + instance registry), `graph.sqlite`, `search.sqlite`, the audit log `audit.jsonl` with its rotated `audit.jsonl.1`–`.4`, `runs.sqlite`, the `owner.lock` file, conversion cache, and provider tokens. These artifacts are reproducible from the vault (graph, search), machine-local logs (audit, runs) or machine-local secrets (tokens), and MUST NOT be committed to the vault's git history.
 
 #### Scenario: Derived data is reconstructable
 
-- **GIVEN** an instance whose `$A2KIT_CONFIG_HOME/a2kay/<instance>/graph.sqlite` is deleted
+- **GIVEN** an instance whose `$A2KAY_CONFIG_HOME/a2kay/<instance>/graph.sqlite` is deleted
 - **WHEN** `admin.reindex` runs against the vault
 - **THEN** the graph index is fully rebuilt from the vault files
 - **AND** no vault content is lost

@@ -7,7 +7,7 @@ The derived graph over the vault, persisted as a SQLite sidecar: nodes classifie
 
 ### Requirement: Graph index persists as DuckDB sidecar
 
-The system SHALL maintain a derived graph index in a SQLite sidecar file (WAL mode) at `$A2KIT_CONFIG_HOME/a2kay/<instance>/graph.sqlite`. The index is derived from vault frontmatter and body parse; it is fully rebuildable from files via `admin.reindex`. No graph data is canonical — files always are. Typed values are stored so that their order is kept: a number as `REAL`, a time as fixed-width ISO 8601 text in UTC, and a time read back from the store is a `datetime` again.
+The system SHALL maintain a derived graph index in a SQLite sidecar file (WAL mode) at `$A2KAY_CONFIG_HOME/a2kay/<instance>/graph.sqlite`. The index is derived from vault frontmatter and body parse; it is fully rebuildable from files via `admin.reindex`. No graph data is canonical — files always are. Typed values are stored so that their order is kept: a number as `REAL`, a time as fixed-width ISO 8601 text in UTC, and a time read back from the store is a `datetime` again.
 
 #### Scenario: Index rebuilt from vault
 
