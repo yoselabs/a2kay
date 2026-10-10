@@ -34,7 +34,11 @@ DEFAULT_WAIT = 180.0
 #: answers in about 5 s, and a call that fails costs the agent its turn (a2kay-p0h0.5).
 CALL_WAIT = 60.0
 _POLL = 2.0
-_PROBE_TIMEOUT = 10.0
+#: How long one handshake may take before the server counts as not answering. A refused connection
+#: fails at once, so this ceiling only bites a server that accepted and is slow: on a CPU-starved
+#: host a handshake (cold-imported client, loaded server) took over the old 10 s, the bridge read
+#: that as "no server" and, with no login item, exited -- the client saw "Connection closed" (a2kay-gaci).
+_PROBE_TIMEOUT = 60.0
 
 
 def ensure_up(
