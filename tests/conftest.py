@@ -27,6 +27,7 @@ from launchd_agent.testing import refusing_launchctl_bin
 
 from a2kay.bootstrap.install import install_bootstrap
 from a2kay.core.layout import VaultLayout
+from a2kay.routers.entity import EntityRouter
 from a2kay.services.audit_store import AuditStore
 from a2kay.services.graph_indexer import index_vault
 from a2kay.services.graph_store import GraphStore
@@ -96,6 +97,13 @@ class Vault:
     def validation(self) -> ValidationService:
         """A `ValidationService` over this vault's schemas and graph."""
         return ValidationService(schemas=self.ontology, ref_resolver=self.graph)
+
+    def entity_router(self, **wiring: Any) -> EntityRouter:
+        """An `EntityRouter` over this vault; `wiring` passes `events`, `search`, `store`…
+
+        36 modules built this by hand, each threading the default validation through.
+        """
+        return EntityRouter(vault_root=self.root, ontology=self.ontology, graph=self.graph, instance=self.instance, **wiring)
 
     def write(self, rel: str, text: str) -> Path:
         """Write `text` to `rel` inside the vault, creating parents."""

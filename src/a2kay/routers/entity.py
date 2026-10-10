@@ -72,7 +72,7 @@ from a2kay.services.files import attachments as attach_rules
 from a2kay.services.files.attachments import _MAX_ATTACHMENT_BYTES
 from a2kay.services.files.store import VaultEntityStore
 from a2kay.services.link_resolution import LinkResolver, Resolution, unresolved_mentions
-from a2kay.services.validation import Finding, ValidationResult
+from a2kay.services.validation import Finding, ValidationResult, ValidationService
 from a2kay.wire.models import (
     Attach,
     AttachmentResult,
@@ -97,7 +97,6 @@ if TYPE_CHECKING:
     from a2kay.services.graph_store import GraphReads, GraphStore
     from a2kay.services.indexes import SearchWriter
     from a2kay.services.ontology_store import OntologyStore
-    from a2kay.services.validation import ValidationService
 
 
 # CLI + internal-spoke surface: off the agent MCP surface, but on the HTTP ``api``
@@ -137,8 +136,8 @@ class EntityRouter(EntityHelpers, verb.Router):
         *,
         vault_root: Path,
         ontology: OntologyStore,
-        validation: ValidationService,
         graph: GraphStore,
+        validation: ValidationService | None = None,
         instance: str = "default",
         search: SearchWriter | None = None,
         write_scope: WriteScope | None = None,
@@ -146,6 +145,9 @@ class EntityRouter(EntityHelpers, verb.Router):
         store: EntityStore | None = None,
     ) -> None:
         super().__init__()
+        # The one validation every router wires (ADR 0006/0008); a test or a standalone
+        # router that has no other gets the vault's own, as AdminRouter does.
+        validation = validation or ValidationService(schemas=ontology, ref_resolver=graph)
         self._vault = vault_root
         self._ontology = ontology
         self._graph: GraphReads = graph  # reads only (architecture review 4)

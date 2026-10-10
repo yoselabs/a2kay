@@ -51,6 +51,7 @@ from a2kay.services.files.placement import EntityPlacement
 from a2kay.services.files.render import render_identity, render_projection, render_stamps
 from a2kay.services.indexes import IndexSet, SearchWriter
 from a2kay.services.ontology_store import require_type
+from a2kay.services.validation import ValidationService
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
@@ -61,7 +62,6 @@ if TYPE_CHECKING:
     from a2kay.core.uri import EntityURI
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.ontology_store import OntologyStore
-    from a2kay.services.validation import ValidationService
 
 
 _Method = TypeVar("_Method", bound="Callable[..., Any]")
@@ -95,8 +95,8 @@ class VaultEntityStore:
         *,
         vault_root: Path,
         ontology: OntologyStore,
-        validation: ValidationService,
         graph: GraphStore,
+        validation: ValidationService | None = None,
         instance: str = "default",
         search: SearchWriter | None = None,
         write_scope: WriteScope | None = None,
@@ -104,7 +104,7 @@ class VaultEntityStore:
 
         self._vault = vault_root
         self._ontology = ontology
-        self._validation = validation
+        self._validation = validation or ValidationService(schemas=ontology, ref_resolver=graph)
         self._graph = graph
         self._instance = instance
         self._placement = EntityPlacement(vault_root, ontology, graph)
