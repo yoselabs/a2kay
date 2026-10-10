@@ -170,7 +170,7 @@ provides-extras = ["desktop"]
 [package.metadata.requires-dev]
 dev = [
     { name = "a2effect", extras = ["testing"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fa2effect&tag=a2effect-v0.3.0" },
-    { name = "bdd-tags", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fbdd-tags&tag=bdd-tags-v0.1.0" },
+    { name = "bdd-tags", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fbdd-tags&tag=bdd-tags-v0.1.1" },
     { name = "codespell", specifier = ">=2.3,<3" },
     { name = "deptry", specifier = ">=0.20,<1" },
     { name = "import-linter", specifier = ">=2.0,<3" },
@@ -450,8 +450,8 @@ wheels = [
 
 [[package]]
 name = "bdd-tags"
-version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fbdd-tags&tag=bdd-tags-v0.1.0#e8bd18be5c0ea7579d1489ff8d2c4e83a840a4bc" }
+version = "0.1.1"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fbdd-tags&tag=bdd-tags-v0.1.1#51fc038c819914ab13647feb8d15fea2f4586d5e" }
 dependencies = [
     { name = "pytest" },
     { name = "pytest-bdd" },

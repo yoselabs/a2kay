@@ -179,7 +179,7 @@ override-dependencies = ["typer>=0.25,<1"]
 # source in an uncommitted uv.toml — never commit the path form.
 mcp-steps = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-steps", tag = "mcp-steps-v0.1.0" }
 json-match = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/json-match", tag = "json-match-v0.1.0" }
-bdd-tags = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/bdd-tags", tag = "bdd-tags-v0.1.0" }
+bdd-tags = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/bdd-tags", tag = "bdd-tags-v0.1.1" }
 a2effect = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/a2effect", tag = "a2effect-v0.3.0" }
 mcp-arg-errors = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-arg-errors", tag = "mcp-arg-errors-v0.2.0" }
 mcp-bridge = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-bridge", tag = "mcp-bridge-v0.1.0" }
