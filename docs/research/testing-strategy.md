@@ -395,3 +395,34 @@ The use-case layer is now the openspec change `use-case-layer`, on branch `spike
   `a2kay-eabf`, `a2kay-kg4o`, `a2kay-6vgd`, `a2kay-8kv6`, `a2kay-gv74`, `a2kay-1tga` and
   `a2kay-kcvj`.
 - **Full suite** with the layer collected: 3,392 passed, 207 skipped.
+
+## 11. The 3.5 s line and the model layer (2026-10-11)
+
+Owner decision: a test over 3.5 s is a defect, and real models run only in one layer
+(`a2kay-ih1o`, `a2kay-dvce`). Measured in the test container (`--durations`, `-n auto`).
+
+| | before | after |
+|---|---|---|
+| `make test` (suite + coverage) | 87 s, 2,527 tests | 56-60 s, 2,475 tests |
+| suite alone | 83 s | 48-56 s |
+| tests over 3.5 s in the gate | 33 | 6-15, all from CPU contention (each 1.5-2.7 s alone) |
+| `make check-host` without a model cache | not possible: the gate loaded the model | 60 s for `test` + `test-model`, which prints SKIPPED |
+| `make test-model` with the cache | in the gate | 106-112 s |
+
+How the 33 were handled:
+
+- **Moved to the model layer (17).** The 16 `model` tests (search matches, index, embed model)
+  and the cold-vault setup. `test_search_matches.py` now runs on one worker
+  (`xdist_group`), because each worker had built its own warm store.
+- **Fixed (5).** Two watcher tests waited out a 10 s poll when they expected nothing; they now
+  wait 5 debounce windows. The bridge-restart test held the server up for a fixed 5 s; it now
+  holds it until the waiting call is answered. The many-due-jobs scenario ran 2 s jobs; they now
+  run 0.75 s. The verify-attachments CLI test ran `python -m a2kay` as a child; it now runs in
+  process (`tests/_cli.py`), as do the doctor, admin-sync and init-only CLI tests.
+- **Contention only (11).** The history scenarios (`tests/usecases/test_history.py`) take
+  1.5-2.7 s alone. They cross 3.5 s only when every core is busy.
+- **Marked `slow`: none.** The two old `@slow` scenarios take about 1.5 s and lost the tag.
+
+Found on the way: before this change, the cold-vault text questions marked `model` ran on hash
+vectors whenever a test without the mark warmed the session vault first. They now always embed
+for real. This costs about 100 s, once, inside `make test-model`.
