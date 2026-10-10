@@ -45,7 +45,8 @@ test-unit:
 # never bind-mounted: a bind mount brings the slow path back. A code change rebuilds only the last
 # layer. The shelf clone goes in as a second build context, for `guard` and `preset` (and any
 # shelf package on a local path); the committed pyproject.toml as a third, for `guard`.
-TEST_IMAGE := a2kay-test
+# One image per checkout, so parallel worktrees never run each other's code.
+TEST_IMAGE := a2kay-test-$(notdir $(CURDIR))
 # The `model` tests read the host's model cache, read-only (the image runs offline).
 HF_CACHE ?= $(firstword $(wildcard $(HF_HOME) $(HOME)/.cache/huggingface))
 TEST_RUN := docker run --rm $(if $(HF_CACHE),-v $(HF_CACHE):/root/.cache/huggingface:ro)
@@ -97,7 +98,7 @@ _prune: test-image
 # Output: `.lineage/index.json` and `.lineage/ranking.md`, generated and never committed.
 lineage: test-image
 	@mkdir -p .lineage
-	docker run --rm -v a2kay-prune-ctx:/state/ctx -v $(CURDIR)/.lineage:/out \
+	$(QUEUE) docker run --rm -v a2kay-prune-ctx:/state/ctx -v $(CURDIR)/.lineage:/out \
 	    -e LINEAGE_REV=$$(git rev-parse HEAD) -e LINEAGE_DIRTY=$$(git status --porcelain -- src tests | wc -l | tr -d ' ') \
 	    $(TEST_IMAGE) python scripts/lineage/build.py
 
