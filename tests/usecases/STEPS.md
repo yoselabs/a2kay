@@ -4,7 +4,9 @@ Every scenario under `tests/usecases/` is written from these phrases. Use them *
 A phrase marked `implemented` has a step in `tests/usecases/steps/` (`world.py` the agent's Givens,
 `calls.py` what agents do, `assertions.py` the Thens; `owner.py` the owner's folder, commands and
 files, `serving.py` the server, `jobs.py` the scheduler, jobs and clock, `history.py` the remote
-and background tasks, `supervisor.py` the menu bar; `conftest.py` imports them); a phrase marked
+and background tasks, `supervisor.py` the menu bar; `conftest.py` imports them, and the two generic phrases from the
+shelf: `{actor} calls "{tool}" with:` from `mcp_steps.steps`, `the call is refused with "{code}"`
+from `a2effect.testing.steps`; the tag hooks are the `bdd-tags` plugin); a phrase marked
 `pending` is agreed but has no step yet, and every scenario that uses one is tagged `@pending`
 (collected, then skipped). A scenario that needs something this list does not say follows
 "Rules for adding a step" below; it never coins a new phrasing inline.

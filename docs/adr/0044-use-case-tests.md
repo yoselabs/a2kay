@@ -4,6 +4,8 @@
 **Status:** Accepted (owner, 2026-10-08/09, after the research in `docs/research/testing-strategy.md`,
 a two-journey spike, a 39-goal inventory and a vocabulary merge; OpenSpec change `use-case-layer`).
 Amends AGENTS.md §2 "Tests-first".
+Amended 2026-10-10 (owner): Gherkin is allowed inside shelf packages where steps are shared; each
+generic step or test double moves to the package most related to it.
 
 **Y-statement:** In the context of a suite of ~2,250 tests that traces 24 of 25 sampled spec
 scenarios but drives only 2 of 13 user journeys the way a client does, while 39 of 71 closed bugs
@@ -128,8 +130,8 @@ and groundwork before most scenarios can run.
 
 | option | verdict | reason |
 |---|---|---|
-| Gherkin inside shelf packages | ❌ | Their readers are developers, a surface is 1–5 functions, and property tests do not fit Gherkin. |
-| A shelf "MCP scenario step kit" | ❌ | Step phrases are product vocabulary. a2web shares only the envelope reader, and its harness is async while a2kay's is sync. |
+| Gherkin inside shelf packages | ✅ amended (owner, 2026-10-10) | Where the steps are shared ones (`mcp-steps`, `json-match`, a2effect's refusal step). A package's own logic stays pytest: a trial rewrote mcp-bridge and git-porcelain as features and both grew 50–90% in lines, because their steps were theirs alone (reverted, 2026-10-10). Was ❌: "readers are developers, a surface is 1–5 functions". |
+| Shelf steps and test doubles | ✅ amended (owner, 2026-10-10) | Each generic piece goes to the package most related to it, even when that leaves a package with one function; a new package only where none is related. Product phrases stay in a2kay. Was ❌: "step phrases are product vocabulary". |
 | **The envelope reader (`envelope_of`, `assert_refused`), SHELVED at count 2** | ✅ | It lives in a2kay and a2web. Its home when promoted is `a2effect.testing`. |
 | Shelf behaviours re-proved in a2kay scenarios | ❌ | They are tested in their packages. a2kay checks the wiring only: one scenario per package. |
 

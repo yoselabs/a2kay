@@ -14,8 +14,8 @@ if TYPE_CHECKING:
 
 
 def test_select_provider_default_is_claude_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # no registry → default provider; force it "available"
-    monkeypatch.setattr("anyllm.providers.claude_code_cli.shutil.which", lambda _n: "/usr/local/bin/claude")
+    # no registry → default provider; force it "available" (the suite's hermetic env reports it unavailable)
+    monkeypatch.setattr("anyllm.providers.claude_code_cli.ClaudeCodeCliAdapter.available", lambda _self: True)
     adapter = select_provider(tmp_path / "registry.yml")
     assert adapter.name == "claude-code-cli"
 

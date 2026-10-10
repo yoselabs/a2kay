@@ -1,4 +1,5 @@
-"""Then: what the actor sees (STEPS.md)."""
+"""Then: what the actor sees (STEPS.md). `the call is refused with "{code}"` is the shelf's
+(`a2effect.testing.steps`, imported by the conftest)."""
 
 from __future__ import annotations
 
@@ -6,11 +7,11 @@ import json
 import re
 from typing import TYPE_CHECKING, Any
 
+from json_match import MISSING, as_text, compare, dig, matches
 from pytest_bdd import parsers, then
 
 from tests.usecases.steps.jobs import job_runs
 from tests.usecases.steps.owner import output_json, place_path
-from tests.usecases.steps.values import MISSING, as_text, compare, dig, matches
 
 if TYPE_CHECKING:
     from tests.usecases.conftest import Agent
@@ -127,12 +128,6 @@ def _section_has(agent: Agent, text: str) -> None:
 def _section_lacks(agent: Agent, text: str) -> None:
     assert agent.last is not None, f"the read was refused: {agent.error}"
     assert text not in agent.last["body"]
-
-
-@then(parsers.parse('the call is refused with "{code}"'))
-def _refused(agent: Agent, code: str) -> None:
-    assert agent.error is not None, f"expected {code}, the call succeeded: {agent.last}"
-    assert agent.error["code"] == code, agent.error
 
 
 @then(parsers.parse('the refusal allows "{allowed}"'))

@@ -15,6 +15,7 @@ import traceback
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from git_porcelain.testing import git
 from pytest_bdd import given, parsers, then, when
 
 from a2kay.__main__ import main as a2kay_main
@@ -70,7 +71,7 @@ def _vault_with_jobs(agent: Agent, jobs: str, keep: str | None) -> None:
     # The owner's vault, under git as production keeps one, made by `a2kay init`; the
     # shipped jobs are removed before the first commit, so boot recovery finds nothing.
     agent.vault.mkdir()
-    _git(agent.vault, "init", "-q", "-b", "main")
+    git(agent.vault, "init", "-q", "-b", "main")
     run_owner(agent, "a2kay init")
     assert agent.output is not None
     assert agent.output[2] == 0, agent.output
@@ -78,8 +79,8 @@ def _vault_with_jobs(agent: Agent, jobs: str, keep: str | None) -> None:
         name = record.meta.name if record.meta is not None else record.path.stem
         if name != keep:
             record.path.unlink()
-    _git(agent.vault, "add", "-A")
-    _git(agent.vault, "commit", "-qm", "bootstrap")
+    git(agent.vault, "add", "-A")
+    git(agent.vault, "commit", "-qm", "bootstrap")
 
 
 @given(parsers.re(r'a fake "(?P<program>[^"]+)" on the path that exits (?P<code>\d+)'))
@@ -93,10 +94,6 @@ def _fake(agent: Agent, program: str, code: str, docstring: str | None = None) -
 # --- what the owner does ----------------------------------------------------------------
 
 
-def _git(vault: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["git", "-C", str(vault), *args], capture_output=True, text=True, check=False)
-
-
 def run_owner(agent: Agent, command: str) -> None:
     """Run `command` as the owner in the vault folder; remember stdout, stderr and the code.
 
@@ -106,7 +103,7 @@ def run_owner(agent: Agent, command: str) -> None:
     # A shell expands `~`; the owner types it.
     argv = [str(Path(tok).expanduser()) if tok.startswith("~") else tok for tok in shlex.split(agent.substitute(command))]
     if argv[0] == "git":
-        done = _git(agent.vault, *argv[1:])
+        done = subprocess.run(["git", "-C", str(agent.vault), *argv[1:]], capture_output=True, text=True, check=False)
         agent.output = (done.stdout, done.stderr, done.returncode)
     elif argv[0] != "a2kay":
         msg = f"the owner runs only a2kay or git: {command}"

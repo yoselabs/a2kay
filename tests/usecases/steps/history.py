@@ -13,6 +13,7 @@ import subprocess
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+from git_porcelain.testing import git
 from pytest_bdd import given, parsers, then, when
 from watchfiles import Change
 
@@ -26,12 +27,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from tests.usecases.conftest import Agent
-
-
-def _git(repo: Path, *args: str) -> str:
-    done = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=False)
-    assert done.returncode == 0, f"git {' '.join(args)}: {done.stderr}"
-    return done.stdout
 
 
 class _Gate:
@@ -72,17 +67,17 @@ def _remote(agent: Agent, state: str) -> None:
         agent.monkeypatch.setenv("A2KAY_HISTORY_REMOTE", "off")
     if not remote.exists():
         # Every state but "removed" starts from a remote the vault has pushed to.
-        _git(agent.root, "init", "-q", "--bare", "-b", "main", str(remote))
-        _git(vault, "remote", "add", "origin", str(remote))
-        _git(vault, "push", "-q", "-u", "origin", "main")
+        git(agent.root, "init", "-q", "--bare", "-b", "main", str(remote))
+        git(vault, "remote", "add", "origin", str(remote))
+        git(vault, "push", "-q", "-u", "origin", "main")
         agent.extra["remote"] = remote
     if state == "shared with another machine":
-        _git(agent.root, "clone", "-q", str(remote), str(agent.root / "other"))
+        git(agent.root, "clone", "-q", str(remote), str(agent.root / "other"))
     elif state == "removed":
-        _git(vault, "remote", "remove", "origin")
+        git(vault, "remote", "remove", "origin")
     elif state == "unreachable":
         # The upstream stays configured; the address answers nothing.
-        _git(vault, "remote", "set-url", "origin", f"http://127.0.0.1:{agent.port}/remote.git")
+        git(vault, "remote", "set-url", "origin", f"http://127.0.0.1:{agent.port}/remote.git")
     # The server runs its history sync from now on, on the scenario's clock.
     gate = _Gate(agent.c.layout.sync_request_path)
     agent.monkeypatch.setattr(history_sync, "asyncio", gate)
@@ -100,9 +95,9 @@ def _other_machine_puts(agent: Agent, path: str, docstring: str) -> None:
     target = other / path
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(docstring + "\n", encoding="utf-8")
-    _git(other, "add", "-A")
-    _git(other, "commit", "-qm", f"edit {path} on another machine")
-    _git(other, "push", "-q", "origin", "main")
+    git(other, "add", "-A")
+    git(other, "commit", "-qm", f"edit {path} on another machine")
+    git(other, "push", "-q", "origin", "main")
 
 
 def _one_pass(agent: Agent) -> None:
@@ -157,14 +152,14 @@ def _watcher_burst(agent: Agent) -> None:
 @then(parsers.re(r"the remote (?P<has>has|lacks) the latest local commit"))
 def _remote_has(agent: Agent, has: str) -> None:
     remote = agent.extra["remote"]
-    local = _git(agent.vault, "rev-parse", "HEAD").strip()
+    local = git(agent.vault, "rev-parse", "HEAD").strip()
     theirs = subprocess.run(["git", "-C", str(remote), "rev-parse", "main"], capture_output=True, text=True, check=False).stdout.strip()
     assert (theirs == local) == (has == "has"), f"remote main {theirs}, local HEAD {local}"
 
 
 @then(parsers.re(r"the last (?P<n>\d+) commits name different sessions"))
 def _sessions(agent: Agent, n: str) -> None:
-    out = _git(agent.vault, "log", f"-{n}", "--format=%(trailers:key=A2kay-Session,valueonly)%x00")
+    out = git(agent.vault, "log", f"-{n}", "--format=%(trailers:key=A2kay-Session,valueonly)%x00")
     sessions = [s.strip() for s in out.split("\0")][: int(n)]
     assert all(sessions), f"a commit names no session: {sessions}"
     assert len(set(sessions)) == len(sessions), f"the sessions repeat: {sessions}"

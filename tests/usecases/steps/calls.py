@@ -1,4 +1,5 @@
-"""Given or When: what the actors do (STEPS.md)."""
+"""Given or When: what the actors do (STEPS.md). `{actor} calls "{tool}" with:` is the shelf's
+(`mcp_steps.steps`, imported by the conftest)."""
 
 from __future__ import annotations
 
@@ -10,14 +11,6 @@ from pytest_bdd import given, parsers, when
 
 if TYPE_CHECKING:
     from tests.usecases.conftest import Agent
-
-_ACTOR = r"(?P<actor>the agent|someone else)"
-
-
-@given(parsers.re(_ACTOR + r' calls "(?P<tool>[^"]+)" with:'))
-@when(parsers.re(_ACTOR + r' calls "(?P<tool>[^"]+)" with:'))
-def _calls(agent: Agent, actor: str, tool: str, docstring: str) -> None:
-    agent.call(tool, agent.prepare(tool, json.loads(docstring)), actor=actor)
 
 
 @given(parsers.re(r"the agent creates (?P<count>\d+) (?P<type_>\w+) entities with:"))

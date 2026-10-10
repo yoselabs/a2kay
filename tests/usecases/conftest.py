@@ -10,19 +10,22 @@ holds the world they act on: the sessions, what the agent remembers between step
 from __future__ import annotations
 
 import asyncio
-import json
 import os
 import re
 import socket
-import subprocess
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from a2effect.testing import envelope_of
+from a2effect.testing.steps import *  # noqa: F403 — `the call is refused with "{code}"`
 from fastmcp import Client
+from git_porcelain.testing import git
 from mcp.shared.exceptions import McpError
-from mcp.types import TextContent, TextResourceContents
+from mcp.types import TextResourceContents
+from mcp_steps import AGENT, McpSessions
+from mcp_steps.steps import *  # noqa: F403 — `{actor} calls "{tool}" with:`
 
 from a2kay.app import build_components
 from a2kay.serve import build_serve_server
@@ -30,7 +33,9 @@ from tests._history import RecordingHistory
 from tests._vault import init_and_build
 
 # The step modules register their steps as fixtures in their own namespace; importing
-# them here makes every step visible to every domain folder.
+# them here makes every step visible to every domain folder. The generic ones come from the
+# shelf (`mcp_steps.steps`, `a2effect.testing.steps`, above); the tag hooks are the
+# `bdd-tags` pytest plugin, on whenever it is installed.
 from tests.usecases.steps.assertions import *  # noqa: F403
 from tests.usecases.steps.calls import *  # noqa: F403
 from tests.usecases.steps.history import *  # noqa: F403
@@ -52,8 +57,6 @@ if TYPE_CHECKING:
 #: the server meet on one lock, one config home and one derived folder.
 INSTANCE = "default"
 
-#: The actor phrases of STEPS.md mapped to the session each one speaks through.
-AGENT, SOMEONE_ELSE = "the agent", "someone else"
 
 _PLACEHOLDER = re.compile(r"\$\{version_read%(?P<cut>[^}]*)\}|\$(?P<name>version_read|refusal_version|next_cursor|next_line|PORT|BIN)\b")
 
@@ -102,7 +105,8 @@ class Agent:
     transport: tuple[str, str] = ("stdio", "127.0.0.1")
     enable_spoke: bool = False
     clock: Clock = field(default_factory=Clock)
-    sessions: dict[str, Client[Any]] = field(default_factory=dict)
+    #: The MCP sessions, one per actor, and the last result or refusal (the shelf's `mcp-steps`).
+    mcp: McpSessions = field(init=False)
     last: Any = None
     error: dict[str, Any] | None = None
     found: list[dict[str, Any]] = field(default_factory=list)
@@ -119,6 +123,9 @@ class Agent:
     extra: dict[str, Any] = field(default_factory=dict)
     #: Run at teardown, last added first.
     cleanups: list[Any] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        self.mcp = McpSessions(self.runner, connect=self._connect, refusal=envelope_of)
 
     @property
     def vault(self) -> Path:
@@ -183,19 +190,20 @@ class Agent:
         process, as it would beside a real server."""
         return self.components is not None
 
+    @property
+    def sessions(self) -> dict[str, Client[Any]]:
+        return self.mcp.sessions
+
+    def _connect(self, actor: str) -> Client[Any]:
+        return self.extra["connect"](actor) if "connect" in self.extra else Client(self._server())
+
     def session(self, actor: str = AGENT) -> Client[Any]:
-        if actor not in self.sessions:
-            client: Client[Any] = self.extra["connect"](actor) if "connect" in self.extra else Client(self._server())
-            self.runner.run(client.__aenter__())
-            self.sessions[actor] = client
-        return self.sessions[actor]
+        return self.mcp.session(actor)
 
     def stop(self) -> None:
         """Close every session (the server's lifespan ends with the last), then the stores
         and the owner lock."""
-        for client in list(self.sessions.values())[::-1]:
-            self.runner.run(client.__aexit__(None, None, None))
-        self.sessions.clear()
+        self.mcp.close()
         self.server = None
         if self.components is not None:
             self.components.close()
@@ -214,13 +222,10 @@ class Agent:
         The result is the structured value plus `notices`, the text blocks after the first.
         A `find` remembers its rows, a `read` its version, an `intro` its map.
         """
-        result = self.runner.run(self.session(actor).call_tool(tool, args, raise_on_error=False))
-        if result.is_error:
-            self.last, self.error = None, _envelope(result)
+        out = self.mcp.call(tool, args, actor)
+        self.last, self.error = self.mcp.last, self.mcp.error
+        if out is None:
             return None
-        out: dict[str, Any] = dict(result.structured_content or {})
-        out["notices"] = [block.text for block in result.content[1:] if isinstance(block, TextContent)]
-        self.last, self.error = out, None
         if actor == AGENT:
             self._remember(tool, args, out)
         return out
@@ -246,10 +251,11 @@ class Agent:
         """A fresh read of `ref` by the observer, or `{"error": <envelope>}` when it is refused.
 
         It never replaces the result or the refusal."""
-        result = self.runner.run(self.session("observer").call_tool("read", {"ref": ref}, raise_on_error=False))
-        if result.is_error:
-            return {"error": _envelope(result)}
-        out: dict[str, Any] = dict(result.structured_content or {})
+        out, error = self.mcp.ask("read", {"ref": ref}, actor="observer")
+        if error is not None:
+            return {"error": error}
+        assert out is not None
+        out.pop("notices")
         return out
 
     def entity(self, ref: str) -> dict[str, Any]:
@@ -322,26 +328,16 @@ class Agent:
         return str(int(str(self.attachment_reads[-1]["lines"]).split("-")[-1]) + 1)
 
 
-def _envelope(result: Any) -> dict[str, Any]:
-    body: dict[str, Any] = result.structured_content or json.loads(result.content[0].text)
-    error: dict[str, Any] = body["error"]
-    return error
-
-
-def _git(cwd: Path, *args: str) -> None:
-    subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True)
-
-
 def git_vault(vault: Path) -> Components:
     """A vault as production keeps it: a git repository with history on (design §3a).
 
     `git init`, then `a2kay init` and the test kinds, then one commit of all of it, so the
     tree is clean when the server's boot recovery looks. The identity is the hermetic env's."""
     vault.mkdir(parents=True, exist_ok=True)
-    _git(vault, "init", "-q", "-b", "main")
+    git(vault, "init", "-q", "-b", "main")
     components = init_and_build(INSTANCE, vault_root=vault)
-    _git(vault, "add", "-A")
-    _git(vault, "commit", "-qm", "bootstrap")
+    git(vault, "add", "-A")
+    git(vault, "commit", "-qm", "bootstrap")
     return components
 
 
@@ -367,6 +363,18 @@ def _check_history(world: Agent, request: pytest.FixtureRequest) -> None:
         return
     problems = [p for history in world.histories for p in history.problems()]
     assert not problems, "history invariant: " + "; ".join(problems)
+
+
+@pytest.fixture
+def mcp_world(agent: Agent) -> Agent:
+    """The world `mcp_steps.steps` drives: the agent's (`{actor} calls "{tool}" with:`)."""
+    return agent
+
+
+@pytest.fixture
+def outcome(agent: Agent) -> Agent:
+    """The last result or refusal `a2effect.testing.steps` reads."""
+    return agent
 
 
 @pytest.fixture
@@ -396,25 +404,3 @@ def agent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.Fixtu
                 _check_history(world, request)
             finally:
                 world.close()
-
-
-def pytest_bdd_apply_tag(tag: str, function: Any) -> bool | None:
-    """`@spec:<capability>` and `@bug:<bead>` are traceability, read from the feature
-    files; they are not pytest markers. Every other tag is a registered marker."""
-    if tag.startswith(("spec:", "bug:")):
-        return True
-    if tag.startswith("known_bug:"):
-        # The scenario states the right behaviour and a2kay does not do it yet. It is
-        # expected to fail, strictly: when the bead is fixed it passes, the run fails, and
-        # the tag is removed.
-        pytest.mark.xfail(reason=f"{tag}: not fixed yet", strict=True)(function)
-        return True
-    return None
-
-
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """A `@pending` scenario is written but its steps are not: it is reported as
-    skipped. A missing step in a scenario without the tag still fails."""
-    for item in items:
-        if item.get_closest_marker("pending") is not None:
-            item.add_marker(pytest.mark.skip(reason="pending: steps not implemented"))

@@ -12,44 +12,16 @@ from __future__ import annotations
 import plistlib
 import subprocess
 import sys
-from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from launchd_agent.testing import FakeLaunchctl, RefusingLaunchctl
 
 from a2kay.owner import login_item as li
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-
-
-@dataclass
-class _Result:
-    returncode: int
-    stdout: str = ""
-    stderr: str = ""
-
-
-class FakeLaunchctl:
-    """Records launchctl invocations and tracks which labels are 'loaded'."""
-
-    def __init__(self) -> None:
-        self.loaded: set[str] = set()
-        self.calls: list[list[str]] = []
-
-    def __call__(self, cmd: list[str]) -> _Result:
-        self.calls.append(cmd)
-        sub = cmd[1]
-        if sub == "bootstrap":  # launchctl bootstrap gui/<uid> <plist>
-            self.loaded.add(Path(cmd[3]).stem)
-            return _Result(0)
-        if sub == "bootout":  # launchctl bootout gui/<uid>/<label>
-            self.loaded.discard(cmd[2].rsplit("/", 1)[-1])
-            return _Result(0)
-        if sub == "print":  # launchctl print gui/<uid>/<label>
-            return _Result(0 if cmd[2].rsplit("/", 1)[-1] in self.loaded else 1)
-        return _Result(0)
 
 
 def test_label_is_instance_unique() -> None:
@@ -85,16 +57,6 @@ def test_install_writes_the_path(tmp_path: Path) -> None:
     )
     env = plistlib.loads(plist.read_bytes())["EnvironmentVariables"]
     assert env["PATH"] == "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-
-
-class RefusingLaunchctl(FakeLaunchctl):
-    """`launchctl bootstrap` refuses — the label is already loaded, or the domain rejects it."""
-
-    def __call__(self, cmd: list[str]) -> _Result:
-        if cmd[1] == "bootstrap":
-            self.calls.append(cmd)
-            return _Result(5, stderr="Bootstrap failed: 5: Input/output error")
-        return super().__call__(cmd)
 
 
 def test_install_reports_a_refused_bootstrap(tmp_path: Path) -> None:

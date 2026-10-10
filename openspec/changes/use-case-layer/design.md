@@ -163,8 +163,10 @@ CPU, in a full `-n auto` run:
 
 ## 4. Shelf
 
-- ❌ **Gherkin inside shelf packages.** Their readers are developers, a surface is 1–5 functions,
-  and property tests do not fit Gherkin.
+- ✅ **Gherkin inside shelf packages** (owner, 2026-10-10; was ❌) where the steps are shared ones.
+  A package's own logic stays pytest: the mcp-bridge and git-porcelain trial grew 50–90% in lines.
+  Each generic step or test double moves to its most related package, even as that package's
+  only function; a new package only where none is related.
 - ✅ **Shelf behaviours are tested in their package.** These are atomic-io, managed-region,
   yaml-merge, sidecars, any-markdown and mcp-arg-errors. An a2kay scenario checks only that a2kay
   wired them in: one scenario per package, through the real verb.
