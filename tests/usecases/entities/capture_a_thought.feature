@@ -22,7 +22,6 @@ Feature: Capture a thought from anywhere
       """
     Then the results are "capture/1"
 
-  @known_bug:a2kay-6vgd
   Scenario: A create retried after a timeout returns the first capture, not a twin
     Given a capture "Ask the ops team about tide gauges" with:
       """
