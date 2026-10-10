@@ -19,7 +19,6 @@ if TYPE_CHECKING:
 
 def _router(tmp_path: Path) -> tuple[EntityRouter, list[ChangeEvent]]:
     v = build_vault(tmp_path)
-    _layout, _ontology, _graph = v.layout, v.ontology, v.graph
     seen: list[ChangeEvent] = []
     bus = ChangeEventBus()
     bus.subscribe(seen.append)
@@ -76,7 +75,6 @@ def test_rejected_write_publishes_nothing(tmp_path: Path) -> None:
 
 def test_no_bus_is_a_noop(tmp_path: Path) -> None:
     v = build_vault(tmp_path)
-    _layout, _ontology, _graph = v.layout, v.ontology, v.graph
     router = v.entity_router()
     # No events bus wired → create still succeeds.
     result = run(router.create(type_="project", id_="1", title="P1"))

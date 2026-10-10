@@ -8,42 +8,30 @@ from typing import TYPE_CHECKING
 from a2kay.core.sensitivity import FULL
 from a2kay.services import discovery
 from tests._helpers import run
-from tests.conftest import build_vault
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from a2kay.core.layout import VaultLayout
-    from a2kay.routers.entity import EntityRouter
-    from a2kay.services.graph_store import GraphStore
-    from a2kay.services.ontology_store import OntologyStore
-
-
-def _setup(tmp_path: Path) -> tuple[VaultLayout, OntologyStore, GraphStore, EntityRouter]:
-    v = build_vault(tmp_path)
-    layout, ontology, graph = v.layout, v.ontology, v.graph
-    entity = v.entity_router()
-    return layout, ontology, graph, entity
+    from tests.conftest import Vault
 
 
 # --- copilot ----------------------------------------------------------------
 
 
-def test_copilot_reads_prompt_stub(tmp_path: Path) -> None:
-    layout, *_ = _setup(tmp_path)
+def test_copilot_reads_prompt_stub(vault: Vault) -> None:
+    layout, *_ = vault.layout, vault.ontology, vault.graph, vault.entity_router()
     section = discovery.copilot_section(layout)
     assert section.text is not None
     assert "intro" in section.text
 
 
-def test_copilot_none_when_prompt_absent(tmp_path: Path) -> None:
-    layout, *_ = _setup(tmp_path)
+def test_copilot_none_when_prompt_absent(vault: Vault) -> None:
+    layout, *_ = vault.layout, vault.ontology, vault.graph, vault.entity_router()
     layout.prompt_path.unlink()
     assert discovery.copilot_section(layout).text is None
 
 
-def test_copilot_truncates_at_l0(tmp_path: Path) -> None:
-    layout, *_ = _setup(tmp_path)
+def test_copilot_truncates_at_l0(vault: Vault) -> None:
+    layout, *_ = vault.layout, vault.ontology, vault.graph, vault.entity_router()
     layout.prompt_path.write_text("# prompt\n\n" + ("word " * 400), encoding="utf-8")
     l0 = discovery.copilot_section(layout, detail=False).text or ""
     l1 = discovery.copilot_section(layout, detail=True).text or ""
@@ -60,16 +48,16 @@ def _write_profile(layout: VaultLayout, name: str, body: str) -> None:
     p.write_text(f"---\ntype: profile\n---\n{body}\n", encoding="utf-8")
 
 
-def test_user_missing_when_no_profile(tmp_path: Path) -> None:
-    layout, ontology, *_ = _setup(tmp_path)
+def test_user_missing_when_no_profile(vault: Vault) -> None:
+    layout, ontology, *_ = vault.layout, vault.ontology, vault.graph, vault.entity_router()
     section = discovery.user_section(layout, ontology.schemas, visibility=FULL)
     assert section.status == "missing"
     assert section.text is None
     assert "source" not in type(section).model_fields  # the section names no file
 
 
-def test_user_falls_back_to_kernel(tmp_path: Path) -> None:
-    layout, ontology, *_ = _setup(tmp_path)
+def test_user_falls_back_to_kernel(vault: Vault) -> None:
+    layout, ontology, *_ = vault.layout, vault.ontology, vault.graph, vault.entity_router()
     _write_profile(layout, "me.md", "I am Robin, an architect.")
     section = discovery.user_section(layout, ontology.schemas, visibility=FULL)
     assert section.status == "ok"
@@ -77,8 +65,8 @@ def test_user_falls_back_to_kernel(tmp_path: Path) -> None:
     assert "Robin" in (section.text or "")
 
 
-def test_user_prefers_real_distilled_overlay(tmp_path: Path) -> None:
-    layout, ontology, *_ = _setup(tmp_path)
+def test_user_prefers_real_distilled_overlay(vault: Vault) -> None:
+    layout, ontology, *_ = vault.layout, vault.ontology, vault.graph, vault.entity_router()
     _write_profile(layout, "me.md", "kernel body")
     _write_profile(layout, "me.distilled.md", "Distilled: Robin, architect, builds a2kit and Kay.")
     section = discovery.user_section(layout, ontology.schemas, visibility=FULL)
@@ -86,8 +74,8 @@ def test_user_prefers_real_distilled_overlay(tmp_path: Path) -> None:
     assert "kernel body" not in (section.text or "")
 
 
-def test_user_stub_distilled_falls_back_to_kernel(tmp_path: Path) -> None:
-    layout, ontology, *_ = _setup(tmp_path)
+def test_user_stub_distilled_falls_back_to_kernel(vault: Vault) -> None:
+    layout, ontology, *_ = vault.layout, vault.ontology, vault.graph, vault.entity_router()
     _write_profile(layout, "me.md", "kernel body")
     # a near-empty / comment-only distilled file is a stub
     (layout.vault_root / "Profile" / "me.distilled.md").write_text("---\ntype: profile\n---\n<!-- regen pending -->\n", encoding="utf-8")
@@ -98,9 +86,9 @@ def test_user_stub_distilled_falls_back_to_kernel(tmp_path: Path) -> None:
 # --- map --------------------------------------------------------------------
 
 
-def test_map_recency_ignores_file_mtime(tmp_path: Path) -> None:
+def test_map_recency_ignores_file_mtime(vault: Vault) -> None:
     """A checkout resets every mtime; `recent` reads the graph's domain time (`when`)."""
-    layout, ontology, graph, entity = _setup(tmp_path)
+    layout, ontology, graph, entity = vault.layout, vault.ontology, vault.graph, vault.entity_router()
     run(entity.create(type_="capture", id_="1", title="Older", fields={"arrived_at": "2026-01-01T09:00:00Z"}))
     run(entity.create(type_="capture", id_="2", title="Newer", fields={"arrived_at": "2026-02-01T09:00:00Z"}))
     older = next(n for n in graph.all_nodes(visibility=FULL) if n.id == "1" and n.path)
@@ -113,13 +101,13 @@ def test_map_recency_ignores_file_mtime(tmp_path: Path) -> None:
 # --- skills -----------------------------------------------------------------
 
 
-def test_skills_empty_when_dir_bare(tmp_path: Path) -> None:
-    layout, *_ = _setup(tmp_path)
+def test_skills_empty_when_dir_bare(vault: Vault) -> None:
+    layout, *_ = vault.layout, vault.ontology, vault.graph, vault.entity_router()
     assert discovery.skills_section(layout).skills == []
 
 
-def test_skills_indexes_skill_dirs(tmp_path: Path) -> None:
-    layout, *_ = _setup(tmp_path)
+def test_skills_indexes_skill_dirs(vault: Vault) -> None:
+    layout, *_ = vault.layout, vault.ontology, vault.graph, vault.entity_router()
     skill = layout.skills_dir / "triage"
     skill.mkdir(parents=True, exist_ok=True)
     (skill / "SKILL.md").write_text("---\nname: triage\ndescription: Sort the inbox.\n---\nbody\n", encoding="utf-8")
@@ -132,8 +120,8 @@ def test_skills_indexes_skill_dirs(tmp_path: Path) -> None:
 # --- ontology / stats -----------------------------------------------
 
 
-def test_ontology_lists_each_type_once(tmp_path: Path) -> None:
-    _l, ontology, *_ = _setup(tmp_path)
+def test_ontology_lists_each_type_once(vault: Vault) -> None:
+    _l, ontology, *_ = vault.layout, vault.ontology, vault.graph, vault.entity_router()
     lines = discovery.ontology_section(ontology)
     names = [line.name for line in lines]
     assert len(names) == len(set(names)) == len(ontology.names())
@@ -141,8 +129,8 @@ def test_ontology_lists_each_type_once(tmp_path: Path) -> None:
     assert all(line.when_to_use for line in lines)
 
 
-def test_stats_carry_node_total_broken_refs_and_no_per_kind_list(tmp_path: Path) -> None:
-    layout, _o, graph, entity = _setup(tmp_path)
+def test_stats_carry_node_total_broken_refs_and_no_per_kind_list(vault: Vault) -> None:
+    layout, _o, graph, entity = vault.layout, vault.ontology, vault.graph, vault.entity_router()
     run(entity.create(type_="project", id_="1", title="P"))
     section = discovery.stats_section(layout, graph, visibility=FULL)
     assert section.nodes_total == len(graph.all_nodes(visibility=FULL)) == 1
@@ -150,16 +138,16 @@ def test_stats_carry_node_total_broken_refs_and_no_per_kind_list(tmp_path: Path)
     assert set(section.model_dump()) == {"nodes_total", "broken_refs", "unindexed_files"}
 
 
-def test_stats_empty_vault_reports_zero(tmp_path: Path) -> None:
-    layout, _o, graph, _e = _setup(tmp_path)
+def test_stats_empty_vault_reports_zero(vault: Vault) -> None:
+    layout, _o, graph, _e = vault.layout, vault.ontology, vault.graph, vault.entity_router()
     section = discovery.stats_section(layout, graph, visibility=FULL)
     assert section.nodes_total == 0
     assert section.unindexed_files == 0
 
 
-def test_unindexed_files_count_markdown_that_is_no_entity(tmp_path: Path) -> None:
+def test_unindexed_files_count_markdown_that_is_no_entity(vault: Vault) -> None:
     """discovery-handshake: two entities and three markdown files that match no kind -> 3."""
-    layout, _o, graph, entity = _setup(tmp_path)
+    layout, _o, graph, entity = vault.layout, vault.ontology, vault.graph, vault.entity_router()
     run(entity.create(type_="project", id_="1", title="Fabrikam move"))
     run(entity.create(type_="company", id_="2", title="Fabrikam"))
     loose = layout.vault_root / "Loose"

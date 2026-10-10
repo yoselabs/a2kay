@@ -7,19 +7,10 @@ from typing import TYPE_CHECKING
 from a2kay.core.sensitivity import FULL
 from a2kay.services import discovery
 from tests._helpers import run
-from tests.conftest import build_vault
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from a2kay.routers.entity import EntityRouter
     from tests.conftest import Vault
-
-
-def _setup(tmp_path: Path) -> tuple[Vault, EntityRouter]:
-    v = build_vault(tmp_path)
-    entity = v.entity_router()
-    return v, entity
 
 
 _SECRET = "Passport X0000000"
@@ -46,8 +37,8 @@ def _robin_at_acme(entity: EntityRouter) -> None:
 # --- user --------------------------------------------------------------------------
 
 
-def test_user_from_the_profile_kernel(tmp_path: Path) -> None:
-    v, entity = _setup(tmp_path)
+def test_user_from_the_profile_kernel(vault: Vault) -> None:
+    v, entity = vault, vault.entity_router()
     run(entity.create(type_="profile", id_="me", title="Robin Vale", fields={"aliases": ["Robin"]}, body="Who I am: an architect.\n"))
     user = discovery.user_section(v.layout, v.ontology.schemas, v.graph, visibility=FULL)
     assert user.status == "ok"
@@ -58,8 +49,8 @@ def test_user_from_the_profile_kernel(tmp_path: Path) -> None:
     assert user.fix is None
 
 
-def test_user_falls_back_to_the_self_tagged_person_by_ref_and_title_only(tmp_path: Path) -> None:
-    v, entity = _setup(tmp_path)
+def test_user_falls_back_to_the_self_tagged_person_by_ref_and_title_only(vault: Vault) -> None:
+    v, entity = vault, vault.entity_router()
     _self_person(entity)
     user = discovery.user_section(v.layout, v.ontology.schemas, v.graph, visibility=FULL)
     assert user.status == "fallback"
@@ -73,8 +64,8 @@ def test_user_falls_back_to_the_self_tagged_person_by_ref_and_title_only(tmp_pat
     assert "create(" in user.fix
 
 
-def test_user_missing_says_so_and_names_the_fix(tmp_path: Path) -> None:
-    v, _ = _setup(tmp_path)
+def test_user_missing_says_so_and_names_the_fix(vault: Vault) -> None:
+    v, _ = vault, vault.entity_router()
     user = discovery.user_section(v.layout, v.ontology.schemas, v.graph, visibility=FULL)
     assert user.status == "missing"
     assert user.person is None
@@ -82,9 +73,9 @@ def test_user_missing_says_so_and_names_the_fix(tmp_path: Path) -> None:
     assert 'create(type="profile", id="me"' in user.fix
 
 
-def test_user_section_leaves_absent_values_out_and_names_no_file(tmp_path: Path) -> None:
+def test_user_section_leaves_absent_values_out_and_names_no_file(vault: Vault) -> None:
     """Absent values are left out, not sent as null; the section carries no file name."""
-    v, _ = _setup(tmp_path)
+    v, _ = vault, vault.entity_router()
     wire = discovery.user_section(v.layout, v.ontology.schemas, v.graph, visibility=FULL).model_dump(mode="json")
     assert set(wire) == {"status", "fix"}
     assert ".md" not in str(wire)
@@ -93,9 +84,9 @@ def test_user_section_leaves_absent_values_out_and_names_no_file(tmp_path: Path)
 # --- map ---------------------------------------------------------------------------
 
 
-def test_map_recent_follows_domain_time_not_the_updated_stamp(tmp_path: Path) -> None:
+def test_map_recent_follows_domain_time_not_the_updated_stamp(vault: Vault) -> None:
     """`recent` is ordered by `when`, which a migration or reindex does not move."""
-    v, entity = _setup(tmp_path)
+    v, entity = vault, vault.entity_router()
     arrivals = {"a": "2026-03-01T09:00:00Z", "b": "2026-09-01T09:00:00Z", "c": "2026-06-01T09:00:00Z"}
     refs = {}
     for name, arrived in arrivals.items():
@@ -108,17 +99,17 @@ def test_map_recent_follows_domain_time_not_the_updated_stamp(tmp_path: Path) ->
     assert all(r.when for r in rows["capture"].recent)
 
 
-def test_map_lists_no_inline_kind(tmp_path: Path) -> None:
+def test_map_lists_no_inline_kind(vault: Vault) -> None:
     """An inline item (`employment` on a person) is never a kind of its own on the map."""
-    v, entity = _setup(tmp_path)
+    v, entity = vault, vault.entity_router()
     _robin_at_acme(entity)
     assert any(n.derived_from is not None for n in v.graph.all_nodes(visibility=FULL)), "the fixture must make an inline item node"
     kinds = {k.kind: k.count for k in discovery.map_section(v.ontology, v.graph, visibility=FULL).kinds}
     assert kinds == {"company": 1, "person": 1}
 
 
-def test_map_caps_kinds_and_recent_at_l0_and_lists_all_at_l1(tmp_path: Path) -> None:
-    v, entity = _setup(tmp_path)
+def test_map_caps_kinds_and_recent_at_l0_and_lists_all_at_l1(vault: Vault) -> None:
+    v, entity = vault, vault.entity_router()
     for i in range(6):
         run(entity.create(type_="capture", title=f"Capture {i}", fields={"arrived_at": f"2026-07-0{i + 1}T09:00:00Z"}))
     project = run(entity.create(type_="project", title="Zephyr rollout")).ref
@@ -140,8 +131,8 @@ def test_map_caps_kinds_and_recent_at_l0_and_lists_all_at_l1(tmp_path: Path) -> 
 # --- the menu joined to the counts ---------------------------------------------------
 
 
-def test_menu_rows_carry_counts_and_zero_kinds_are_listed_as_empty(tmp_path: Path) -> None:
-    v, entity = _setup(tmp_path)
+def test_menu_rows_carry_counts_and_zero_kinds_are_listed_as_empty(vault: Vault) -> None:
+    v, entity = vault, vault.entity_router()
     run(entity.create(type_="project", id_="1", title="P"))
     _robin_at_acme(entity)
     menu = discovery.catalogue_section(v.ontology, v.graph, visibility=FULL)

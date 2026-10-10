@@ -16,20 +16,11 @@ import pytest
 from a2kay.core import frontmatter_io
 from a2kay.core.uri import ref as entity_ref
 from tests._helpers import latest, run
-from tests.conftest import build_vault
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from a2kay.core.layout import VaultLayout
     from a2kay.routers.entity import EntityRouter
-
-
-def _setup(tmp_path: Path) -> tuple[EntityRouter, VaultLayout]:
-    v = build_vault(tmp_path)
-    layout, _ontology, _graph = v.layout, v.ontology, v.graph
-    router = v.entity_router()
-    return router, layout
+    from tests.conftest import Vault
 
 
 def _fm(layout: VaultLayout, rel: str) -> dict:
@@ -49,16 +40,16 @@ def _rel(router: EntityRouter, ref: str) -> str:
         pytest.param("note", {"title": "Hello", "body": "hi"}, id="note"),
     ],
 )
-def test_create_persists_type_into_frontmatter(tmp_path: Path, type_: str, kwargs: dict[str, Any]) -> None:
-    router, layout = _setup(tmp_path)
+def test_create_persists_type_into_frontmatter(vault: Vault, type_: str, kwargs: dict[str, Any]) -> None:
+    router, layout = vault.entity_router(), vault.layout
     out = run(router.create(type_=type_, **kwargs))
     fm = _fm(layout, _rel(router, out.ref))
     assert fm["type"] == type_
     assert "kind" not in fm
 
 
-def test_update_leaves_type_untouched(tmp_path: Path) -> None:
-    router, layout = _setup(tmp_path)
+def test_update_leaves_type_untouched(vault: Vault) -> None:
+    router, layout = vault.entity_router(), vault.layout
     created = run(router.create(type_="project", id_="137", title="Example"))
     run(router.update(ref="project/137", version=latest(router, "project/137"), fields={"status": "open"}))
     fm = _fm(layout, _rel(router, created.ref))
@@ -66,9 +57,9 @@ def test_update_leaves_type_untouched(tmp_path: Path) -> None:
     assert fm["status"] == "open"
 
 
-def test_reparenting_rewrites_type_to_path_inferred(tmp_path: Path) -> None:
+def test_reparenting_rewrites_type_to_path_inferred(vault: Vault) -> None:
     """A reparent re-derives ``type:`` from the new path; a stale declaration is corrected."""
-    router, layout = _setup(tmp_path)
+    router, layout = vault.entity_router(), vault.layout
     run(router.create(type_="project", id_="100", title="Parent"))
     run(router.create(type_="artifact", title="Movee"))
 

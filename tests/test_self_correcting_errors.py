@@ -17,22 +17,14 @@ from typing import TYPE_CHECKING
 import pytest
 
 from a2kay.core.typed_errors import A2KayError, UnknownTypeError
-from a2kay.services.ontology_store import OntologyStore, require_type
+from a2kay.services.ontology_store import require_type
 from a2kay.wire.models import Attach
 from tests._helpers import run
-from tests.conftest import build_vault
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from a2kay.routers.entity import EntityRouter
-
-
-def _setup(tmp_path: Path) -> tuple[EntityRouter, OntologyStore]:
-    v = build_vault(tmp_path)
-    _layout, ontology, _graph = v.layout, v.ontology, v.graph
-    router = v.entity_router()
-    return router, ontology
+    from tests.conftest import Vault
 
 
 def _drop(tmp_path: Path, name: str, data: bytes) -> str:
@@ -50,8 +42,8 @@ def _drop(tmp_path: Path, name: str, data: bytes) -> str:
 # --- require_type helper ----------------------------------------------------
 
 
-def test_require_type_raises_unknown_type_with_registered_set(tmp_path: Path) -> None:
-    _router, ontology = _setup(tmp_path)
+def test_require_type_raises_unknown_type_with_registered_set(vault: Vault) -> None:
+    _router, ontology = vault.entity_router(), vault.ontology
     with pytest.raises(UnknownTypeError) as exc:
         require_type(ontology.schemas, "no_such_type")
     details = exc.value.details
@@ -61,8 +53,8 @@ def test_require_type_raises_unknown_type_with_registered_set(tmp_path: Path) ->
     assert details["registered"] == sorted(ontology.schemas)
 
 
-def test_require_type_returns_schema_for_known_type(tmp_path: Path) -> None:
-    _router, ontology = _setup(tmp_path)
+def test_require_type_returns_schema_for_known_type(vault: Vault) -> None:
+    _router, ontology = vault.entity_router(), vault.ontology
     schema = require_type(ontology.schemas, "project")
     assert schema.name == "project"
 
@@ -73,8 +65,8 @@ def test_require_type_returns_schema_for_known_type(tmp_path: Path) -> None:
 # --- unknown download format ------------------------------------------------
 
 
-def test_attachment_unknown_format_lists_allowed(tmp_path: Path) -> None:
-    router, _ontology = _setup(tmp_path)
+def test_attachment_unknown_format_lists_allowed(tmp_path: Path, vault: Vault) -> None:
+    router, _ontology = vault.entity_router(), vault.ontology
     run(router.create(type_="project", id_="136", title="a2kay"))
     version = run(router.read(ref="project/136")).meta.version
     run(router.update(ref="project/136", version=version, attach=Attach(local_file=_drop(tmp_path, "only.png", b"ONE"))))

@@ -12,26 +12,13 @@ from typing import TYPE_CHECKING
 from a2kay.core.sensitivity import FULL
 from a2kay.services import discovery
 from tests._helpers import run
-from tests.conftest import build_vault
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
-    from a2kay.core.layout import VaultLayout
-    from a2kay.routers.entity import EntityRouter
-    from a2kay.services.graph_store import GraphStore
-    from a2kay.services.ontology_store import OntologyStore
+    from tests.conftest import Vault
 
 
-def _vault(tmp_path: Path) -> tuple[VaultLayout, OntologyStore, GraphStore, EntityRouter]:
-    v = build_vault(tmp_path)
-    layout, ontology, graph = v.layout, v.ontology, v.graph
-    entity = v.entity_router()
-    return layout, ontology, graph, entity
-
-
-def test_packet_returns_full_kernel_and_signals(tmp_path: Path) -> None:
-    layout, ontology, graph, entity = _vault(tmp_path)
+def test_packet_returns_full_kernel_and_signals(vault: Vault) -> None:
+    layout, ontology, graph, entity = vault.layout, vault.ontology, vault.graph, vault.entity_router()
     long_body = "I am Robin. " + ("Lots of identity prose. " * 80)  # > intro truncation
     run(entity.create(type_="profile", id_="me", title="Robin", body=long_body))
     # A project that links to the profile projects identity onto it.
@@ -48,8 +35,8 @@ def test_packet_returns_full_kernel_and_signals(tmp_path: Path) -> None:
     assert 'update(ref="profile/me"' in out.guidance
 
 
-def test_backlinks_are_surfaced_as_identity_projection(tmp_path: Path) -> None:
-    layout, ontology, graph, entity = _vault(tmp_path)
+def test_backlinks_are_surfaced_as_identity_projection(vault: Vault) -> None:
+    layout, ontology, graph, entity = vault.layout, vault.ontology, vault.graph, vault.entity_router()
     run(entity.create(type_="profile", id_="me", title="Robin", body="me"))
     run(entity.create(type_="project", id_="9", title="Proj", body="See [[me]]."))
 
@@ -59,8 +46,8 @@ def test_backlinks_are_surfaced_as_identity_projection(tmp_path: Path) -> None:
     assert any(b.type == "project" and b.id == "9" for b in out.identity_backlinks)
 
 
-def test_assembler_mutates_nothing(tmp_path: Path) -> None:
-    layout, ontology, graph, entity = _vault(tmp_path)
+def test_assembler_mutates_nothing(vault: Vault) -> None:
+    layout, ontology, graph, entity = vault.layout, vault.ontology, vault.graph, vault.entity_router()
     run(entity.create(type_="profile", id_="me", title="Robin", body="me"))
     kernel = layout.vault_root / "Profile" / "me.md"
     before = kernel.read_text(encoding="utf-8")
@@ -72,8 +59,8 @@ def test_assembler_mutates_nothing(tmp_path: Path) -> None:
     assert len(graph.all_nodes(visibility=FULL)) == nodes_before
 
 
-def test_no_kernel_degrades_cleanly(tmp_path: Path) -> None:
-    layout, ontology, graph, _e = _vault(tmp_path)
+def test_no_kernel_degrades_cleanly(vault: Vault) -> None:
+    layout, ontology, graph, _e = vault.layout, vault.ontology, vault.graph, vault.entity_router()
 
     out = discovery.profile_suggestion(layout, graph, ontology.schemas, visibility=FULL)
 

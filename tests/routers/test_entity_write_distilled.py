@@ -58,7 +58,7 @@ class _SearchSpy:
 
 def _router(tmp_path: Path) -> tuple[EntityRouter, VaultLayout, GraphStore, list[ChangeEvent], _SearchSpy]:
     v = build_vault(tmp_path)
-    layout, _ontology, graph = v.layout, v.ontology, v.graph
+    layout, graph = v.layout, v.graph
     seen: list[ChangeEvent] = []
     bus = ChangeEventBus()
     bus.subscribe(seen.append)

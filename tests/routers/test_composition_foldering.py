@@ -19,7 +19,7 @@ def _setup(tmp_path: Path, *, companion: bool = False) -> tuple[EntityRouter, Va
     v = build_vault(tmp_path)
     if companion:
         add_timeline_companion(v.ontology)
-    layout, _ontology, _graph = v.layout, v.ontology, v.graph
+    layout = v.layout
     router = v.entity_router()
     return router, layout
 
