@@ -26,6 +26,28 @@ Feature: Run a job on demand and see its outcome
     And the output contains "trust_required"
     And the output contains "review the jobs, then run `a2kay admin trust_vault`"
 
+  @subprocess @net @bug:a2kay-1tga @bug:a2kay-eabf
+  Scenario: Once the vault is trusted, the owner runs a job by hand and sees its outcome
+    Given the owner runs "a2kay admin trust_vault"
+    When the owner runs "a2kay admin run_job --name tally"
+    Then the exit code is "0"
+    And the output contains "success"
+    And the output does not contain "Traceback"
+    And the job "tally" run count is "1"
+    And the last run of "tally" field "result" matches:
+      """
+      {"counted": 0}
+      """
+
+  @subprocess @net @bug:a2kay-1tga
+  Scenario: While the server runs, a run by hand goes through it
+    Given the owner runs "a2kay admin trust_vault"
+    And the vault is served with its job runtime
+    When the owner runs "a2kay admin run_job --name tally"
+    Then the exit code is "0"
+    And the output contains "success"
+    And the job "tally" run count is "1"
+
   @bug:a2kay-6r2
   Scenario: One job with an unreadable timeout does not hide the others
     Given the owner puts the file ".a2kay/jobs/slowpoke.py" in the vault containing:

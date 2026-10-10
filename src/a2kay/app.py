@@ -322,6 +322,7 @@ def build_components(
             validation=validation,
             store=entity_store,
             feedback=feedback_store,
+            leases=leases,
         )
         meta_router = MetaRouter(
             layout=layout, ontology=ontology_store, graph=graph, write_scope=write_scope, feedback=feedback_store

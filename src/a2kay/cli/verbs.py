@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import functools
 import inspect
 import json
 import sys
@@ -179,6 +180,13 @@ def _through_server(gopts: argparse.Namespace, verb: tuple[str, str], arguments:
     return _exit_for(verb, payload)
 
 
+def _spoke_for_run(components: Any) -> Any:
+    """The internal spoke over ``components``, served for one job run by hand."""
+    from a2kay.serve import serve_internal_spoke  # noqa: PLC0415 — the server stack loads only for a job run
+
+    return serve_internal_spoke(components)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run one a2kay verb from the command line. See the module docstring for the grammar.
 
@@ -210,6 +218,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     except OwnerConflictError:
         return _through_server(gopts, verb, _wire_args(kwargs, specs))
+    # A job run by hand reaches the stores this process holds through a spoke opened for
+    # the run; it cannot open them beside the owner lock (a2kay-1tga).
+    components.admin_router.job_spoke = functools.partial(_spoke_for_run, components)
     try:
         router = next(r for r in components.routers if r.slug == verb[0])
         result = asyncio.run(getattr(router, verb[1])(**kwargs))

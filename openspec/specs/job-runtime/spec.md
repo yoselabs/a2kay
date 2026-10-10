@@ -68,8 +68,11 @@ The `ctx` SHALL be **dual-mode**, selected by the subprocess environment:
 
 - **DirectCtx (default, standalone).** With no spoke coordinates in the
   environment, the harness builds the a2kay app in-process (`build_components`)
-  and `ctx` drives the routers directly. This is the standalone `admin run_job`
-  path (no live server) and is unchanged.
+  and `ctx` drives the routers directly. Only a caller that holds no owner lock
+  takes this path: `admin run_job` from the CLI runs in the process that owns the
+  vault (the server, or the CLI itself when no server runs), so it spawns the job
+  looped back over that process's spoke (the CLI opens one for the run) and the
+  child never meets the owner lock.
 - **LoopbackCtx (under a live serve).** When `A2KAY_SPOKE_UDS` and
   `A2KAY_SPOKE_TOKEN` are present, the harness SHALL NOT open the stores
   (`build_components` is not called); `ctx` instead routes every read/write to the
@@ -118,9 +121,16 @@ limits to the subprocess, and capture the job's JSON result from stdout.
 
 #### Scenario: the standalone path is unchanged
 
-- **WHEN** a job is run with no spoke env vars present (standalone `admin run_job`)
+- **WHEN** a job is run with no spoke env vars present
 - **THEN** the harness builds `DirectCtx` in-process as before and the job behaves
   identically
+
+#### Scenario: a job run by hand from the CLI runs with or without a server
+
+- **WHEN** the owner runs `a2kay admin run_job --name <job>` on a trusted vault,
+  with no server running or with one that owns the vault
+- **THEN** the job runs looped back through the process that owns the vault
+- **AND** its outcome is recorded, never an owner-lock conflict
 
 #### Scenario: an over-time job is killed
 

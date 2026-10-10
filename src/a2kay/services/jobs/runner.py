@@ -118,7 +118,10 @@ def execute_job_subprocess(record: JobRecord, name: str, env: dict[str, str], *,
     argv = [sys.executable, "-m", "a2kay.jobsdk", str(record.path)]
     timeout = meta.timeout_seconds
     try:
-        out = call(argv, args=args, env=env, timeout=timeout, limits=_limits(meta.resource_limits))
+        # `{}` for no arguments: any-proc v0.1.0 leaves the child the parent's stdin when
+        # `args` is None, and the child's read of an open terminal waits out the timeout
+        # (a2kay-eabf). The job sees `{}` for no arguments either way.
+        out = call(argv, args={} if args is None else args, env=env, timeout=timeout, limits=_limits(meta.resource_limits))
     except ArgsError as exc:  # the one translation point: refused before anything spawned (D-1)
         msg = f"job {exc}"
         raise JobInvalidError(msg, details={"job": meta.name, "check": "job_args_invalid"}) from exc
