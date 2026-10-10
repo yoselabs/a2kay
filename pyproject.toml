@@ -252,7 +252,9 @@ pyrefly-includes-omitted = []
 make-targets-extra = ["archlint", "app", "change-report", "check-container", "check-fast", "check-host", "clean", "dev", "eval-retrieval", "fixture-vault", "lineage", "prune", "test-container", "test-fast", "test-image", "test-unit", "test-usecases", "test-usecases-git"]
 # The shelf's own: `catalog`/`advisory` maintain its ledger, `bootstrap-verify`
 # onboards consumers, `sync`/`test-browser` serve packages a2kay does not have.
-make-targets-omitted = ["catalog", "advisory", "bootstrap-verify", "sync", "test-browser"]
+# `blueprint` (the shelf's per-commit blueprint checkpoints) arrived in the shelf after
+# a2kay's last preset sync; not wired here yet. Adopting it is a separate change.
+make-targets-omitted = ["catalog", "advisory", "bootstrap-verify", "sync", "test-browser", "blueprint"]
 
 [tool.ruff]
 target-version = "py311"
