@@ -131,8 +131,13 @@ format:
 	uv run ruff format src tests
 	uv run ruff check --fix src tests
 
+# Project and config pinned to THIS checkout. pyrefly resolves `search-path` and every
+# `[[tool.pyrefly.sub-config]] matches` glob against the config file's directory, so a config
+# read from another tree (the main checkout, seen from a worktree) checks these files against
+# that tree's source and drops the per-file exemptions: verbs.py's unknown-* errors and
+# "X is not assignable to X" across two copies of one module (bead a2kay-0ir7).
 typecheck:
-	uv run pyrefly check src tests
+	uv run --project $(CURDIR) pyrefly check -c $(CURDIR)/pyproject.toml src tests
 
 # Architectural layering lint (import-linter). Enforces a2kay's own import layering
 # in `pyproject.toml` `[tool.importlinter]`: core & routers never import the
