@@ -38,7 +38,7 @@ Were the verdicts and remediations right?
 |---|---|---|---|
 | R1 | Every verdict matches what you see in the repo (name rows you disagree with) | no | stack.python-uv.coverage false fail (shelf-2hl); agents.worktrees passed on .git/info/exclude only (shelf-23e); backlog.strict-config flips run to run (shelf-28m) |
 | R2 | Every remediation is safe and complete as written (name ones that were wrong or partial) | partly | bd config set import.auto writes the database, not config.yaml (shelf-28m); make blueprint in a container gate needed .beads/.claude in the image (shelf-02b); template block links a missing docs/adr/INDEX.md (shelf-u43) |
-| R3 | Remediated rows turned passing on re-check (name any that did not) | partly | every row ✅ except gate.clean-clone, which clones HEAD: a scratch clone of the remediation committed passed make check in 114 s, the real row waits for the commit |
+| R3 | Remediated rows turned passing on re-check (name any that did not) | yes | every row ✅ after commit f1d9705d; gate.clean-clone passed in 76 s (budget 228 s); only 🔒 is the architecture blueprint gap |
 
 ## cost
 
