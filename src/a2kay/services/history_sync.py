@@ -42,6 +42,7 @@ from atomic_io import atomic_write_text
 
 from a2kay.core.typed_errors import VaultLockedError
 from a2kay.core.write_scope import WriteScope
+from a2kay.services.git_write_lock import git_write_lock
 from a2kay.services.history import COMMITTER, EXTERNAL_EDIT, SERVER_COMMIT_CONFIG, SWEEP_CAP_BYTES, NullHistory, edited_by_hand, refused
 from a2kay.wire.models import HistoryReport, HistorySyncResult, PendingPaths
 
@@ -152,7 +153,10 @@ def pending_paths(vault: Path, *, cap: int = SWEEP_CAP_BYTES) -> PendingPaths:
     pending = PendingPaths()
     if not git.is_repo(vault):
         return pending
-    for entry in git.status(vault):
+    # `git status` rewrites the index when it can: it waits for a2kay's writers.
+    with git_write_lock(vault):
+        entries = git.status(vault)
+    for entry in entries:
         if refused(entry.path):
             pending.refused.append(entry.path)
         elif entry.tracked:
@@ -442,11 +446,11 @@ class HistorySync:
     def _merge_locally(self, *, lfs: bool) -> git.MergeResult:
         """Merge what was fetched and fill LFS pointers: local only, under the write scope.
 
-        Lock order is scope, then remote lock; a push takes only the remote lock and a verb
-        only the scope, so there is no cycle. A verb that committed during the fetch is
+        Lock order is scope, then remote lock, then the git write lock; a push takes only the
+        remote lock and a verb's commit the scope, then the git write lock, so there is no cycle. A verb that committed during the fetch is
         merged with like any other local commit.
         """
-        with _remote_lock(self.vault):
+        with _remote_lock(self.vault), git_write_lock(self.vault):
             outcome = self._merge()
             if lfs and outcome.state not in ("conflict", "blocked"):
                 # A clone made before LFS was configured holds pointer files; fill them.
@@ -468,6 +472,10 @@ class HistorySync:
         )
 
     def _finish(self) -> git.MergeResult:
+        with git_write_lock(self.vault):
+            return self._finish_held()
+
+    def _finish_held(self) -> git.MergeResult:
         return git.finish_merge(
             self.vault,
             self.lock.conflicted(),

@@ -8,14 +8,16 @@ scope would hand it.
 from __future__ import annotations
 
 import subprocess
+import sys
 import threading
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import git_porcelain as git
 import pytest
 
 from a2kay.core.write_scope import Change
+from a2kay.services import git_write_lock
 from a2kay.services.history import GitHistory, NullHistory, refused
 from tests._history import RecordingHistory
 
@@ -185,17 +187,63 @@ def test_a_locked_index_degrades_history_and_leaves_the_lock(tmp_path: Path) -> 
     assert "a.md" in _git(vault, "status", "--porcelain")
 
 
-def test_a_later_success_clears_degraded(tmp_path: Path) -> None:
+def test_a_given_up_commit_is_pending_and_the_next_commit_makes_it_first(tmp_path: Path) -> None:
+    vault = _vault(tmp_path)
+    lock = vault / ".git" / "index.lock"
+    lock.write_text("", encoding="utf-8")
+    (vault / "a.md").write_text("a\n", encoding="utf-8")
+    history = GitHistory(vault, retry_delay=0)
+    history.record(_change("a.md", label="entity.create note/a"))
+    assert history.health().pending == ("a.md",)
+    lock.unlink()
+    (vault / "b.md").write_text("b\n", encoding="utf-8")
+
+    sha = history.record(_change("b.md", label="entity.create note/b"))
+
+    assert sha is not None
+    assert _files(vault, sha) == ["b.md"]
+    assert _files(vault, "HEAD~1") == ["a.md"]
+    assert _git(vault, "log", "-1", "--format=%s", "HEAD~1").strip() == "entity.create note/a"
+    assert history.health().degraded is False
+    assert history.health().pending == ()
+    assert _git(vault, "status", "--porcelain") == ""
+
+
+def test_a_path_changed_again_goes_with_the_later_change(tmp_path: Path) -> None:
+    # The file holds the later change's content now: committing it under the earlier
+    # label would credit the wrong change and leave the later one with no commit.
+    vault = _vault(tmp_path)
+    lock = vault / ".git" / "index.lock"
+    lock.write_text("", encoding="utf-8")
+    (vault / "a.md").write_text("a1\n", encoding="utf-8")
+    (vault / "b.md").write_text("b\n", encoding="utf-8")
+    history = GitHistory(vault, retry_delay=0)
+    history.record(_change("a.md", "b.md", label="first"))
+    lock.unlink()
+    (vault / "a.md").write_text("a2\n", encoding="utf-8")
+
+    sha = history.record(_change("a.md", label="second"))
+
+    assert sha is not None
+    assert _files(vault, sha) == ["a.md"]
+    assert _git(vault, "log", "-1", "--format=%s", "HEAD~1").strip() == "first"
+    assert _files(vault, "HEAD~1") == ["b.md"]
+    assert _git(vault, "status", "--porcelain") == ""
+
+
+def test_history_stays_degraded_while_a_given_up_commit_waits(tmp_path: Path) -> None:
     vault = _vault(tmp_path)
     lock = vault / ".git" / "index.lock"
     lock.write_text("", encoding="utf-8")
     (vault / "a.md").write_text("a\n", encoding="utf-8")
     history = GitHistory(vault, retry_delay=0)
     history.record(_change("a.md"))
-    lock.unlink()
+    (vault / "b.md").write_text("b\n", encoding="utf-8")
 
-    assert history.record(_change("a.md")) is not None
-    assert history.health().degraded is False
+    assert history.record(_change("b.md")) is None
+
+    assert history.health().degraded is True
+    assert history.health().pending == ("a.md", "b.md")
 
 
 # --- dirty trees, log and read_at --------------------------------------------------
@@ -441,32 +489,103 @@ def test_a_post_commit_hook_never_fires(tmp_path: Path, monkeypatch: pytest.Monk
 
 @pytest.mark.git
 def test_a_watcher_commit_beside_a_verb_commit_loses_nothing(tmp_path: Path) -> None:
+    # The watcher's `git status` holds git's index lock while a verb commits (a2kay-mzfh).
+    # The collision is forced: the status holds `index.lock` until the verb's commit is done
+    # or two seconds have passed. A verb that does not wait for it gives up its commit.
     vault = _vault(tmp_path)
-    history = GitHistory(vault, retry_delay=0)
-    errors: list[BaseException] = []
+    in_status = threading.Event()
+    verb_done = threading.Event()
+
+    class SlowStatus(GitHistory):
+        @override
+        def _status(self) -> list[git.StatusEntry]:
+            index_lock = vault / ".git" / "index.lock"
+            index_lock.write_text("", encoding="utf-8")
+            in_status.set()
+            verb_done.wait(2)
+            index_lock.unlink()
+            return super()._status()
+
+    history = SlowStatus(vault, retry_delay=0)
+    (vault / "hand.md").write_text("h\n", encoding="utf-8")
+    (vault / "verb.md").write_text("v\n", encoding="utf-8")
 
     def verb() -> None:
-        for i in range(10):
-            (vault / f"verb-{i}.md").write_text("v\n", encoding="utf-8")
-            history.record(_change(f"verb-{i}.md"))
+        in_status.wait(5)
+        history.record(_change("verb.md"))
+        verb_done.set()
 
-    def watcher() -> None:
-        for i in range(10):
-            (vault / f"hand-{i}.md").write_text("h\n", encoding="utf-8")
-            history.record_dirty("external edit", principal="fs", select=lambda e: e.path.startswith("hand-"))
+    thread = threading.Thread(target=verb)
+    thread.start()
+    history.record_dirty("external edit", principal="fs", select=lambda e: e.path.startswith("hand"))
+    thread.join()
 
-    def run(target: Callable[[], None]) -> None:
-        try:
-            target()
-        except BaseException as exc:  # noqa: BLE001 — surfaced by the assert below
-            errors.append(exc)
-
-    threads = [threading.Thread(target=run, args=(t,)) for t in (verb, watcher)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
-
-    assert errors == []
-    assert history.health().degraded is False
     assert _git(vault, "status", "--porcelain") == ""
+    assert history.health().degraded is False
+    assert history.health().pending == ()
+
+
+def test_a_commit_waits_for_another_process_holding_the_write_lock(tmp_path: Path) -> None:
+    # A second a2kay process (CLI, job) runs git while it holds the vault's write lock. It
+    # lets go when the commit is done or two seconds have passed; a commit that does not
+    # wait for it meets `index.lock` and gives up.
+    vault = _vault(tmp_path)
+    lock_file = git_write_lock.lock_path(vault)
+    assert lock_file is not None
+    holder = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import fcntl, os, sys\n"
+            "fd = os.open(sys.argv[1], os.O_RDWR | os.O_CREAT)\n"
+            "fcntl.flock(fd, fcntl.LOCK_EX)\n"
+            "open(sys.argv[2], 'w').close()\n"
+            "print('held', flush=True)\n"
+            "sys.stdin.read()\n"
+            "os.unlink(sys.argv[2])\n",
+            str(lock_file),
+            str(vault / ".git" / "index.lock"),
+        ],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    assert holder.stdin is not None
+    assert holder.stdout is not None
+    assert holder.stdout.readline().strip() == "held"
+    (vault / "a.md").write_text("a\n", encoding="utf-8")
+    shas: list[str | None] = []
+    thread = threading.Thread(target=lambda: shas.append(GitHistory(vault, retry_delay=0).record(_change("a.md"))))
+    thread.start()
+    thread.join(2)
+    holder.stdin.close()
+    holder.wait(5)
+    thread.join()
+
+    assert shas[0] is not None
+    assert _git(vault, "status", "--porcelain") == ""
+
+
+def test_a_writer_that_never_gets_the_lock_queues_its_commit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    vault = _vault(tmp_path)
+    monkeypatch.setattr(git_write_lock, "TIMEOUT", 0.1)
+    (vault / "a.md").write_text("a\n", encoding="utf-8")
+    history = GitHistory(vault, retry_delay=0)
+    held = threading.Event()
+    release = threading.Event()
+
+    def other_writer() -> None:
+        with git_write_lock.git_write_lock(vault):
+            held.set()
+            release.wait(5)
+
+    thread = threading.Thread(target=other_writer)
+    thread.start()
+    held.wait(5)
+    try:
+        assert history.record(_change("a.md")) is None
+        assert history.health().degraded is True
+        assert history.health().pending == ("a.md",)
+    finally:
+        release.set()
+        thread.join()

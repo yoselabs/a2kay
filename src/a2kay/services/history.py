@@ -5,9 +5,14 @@ the watcher, boot recovery and the daily sweep hand :meth:`GitHistory.record_dir
 selector over the dirty tree. Both commit with the server's own identity (author = the
 principal, committer = ``a2kay``), skip hooks, and never stage a path on the refuse-list.
 
+Every step that writes the repository holds :func:`git_write_lock` (a2kay-mzfh): a2kay's
+own writers wait for each other instead of racing on git's ``index.lock``.
+
 Recording is best-effort by contract: the file on disk is the truth, so a failed commit is
-retried three times, then logged and reported as ``degraded`` — never raised into the write
-that caused it. A held ``index.lock`` is left alone; removing it could corrupt a live git.
+retried three times, then logged and never raised into the write that caused it. Its paths
+are queued, history reports ``degraded`` with them as ``pending``, and the next commit makes
+them first, under their own label. A held ``index.lock`` (an outside git) is left alone;
+removing it could corrupt a live git.
 
 :class:`NullHistory` is the adapter for a vault with no history (tests, the memory store).
 """
@@ -16,7 +21,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import threading
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -28,6 +32,7 @@ import git_porcelain as git
 from a2kay.core import vault_paths
 from a2kay.core.layout import gitattributes_current
 from a2kay.core.secret_names import SECRET_NAME_PATTERNS, secret_pattern
+from a2kay.services.git_write_lock import git_write_lock
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -74,6 +79,8 @@ class HistoryHealth:
     lfs_skipped: tuple[str, ...] = ()
     #: `.gitattributes` lacks the current a2kay region; `a2kay init` refreshes it.
     attributes_stale: bool = False
+    #: Paths whose commit was given up; the next commit makes them first.
+    pending: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -107,6 +114,16 @@ class History(Protocol):
     def binaries_allowed(self) -> bool: ...
 
 
+@dataclass(frozen=True)
+class _Queued:
+    """A commit given up, kept to be made first by the next commit."""
+
+    paths: tuple[str, ...]
+    label: str
+    principal: str
+    trailers: tuple[tuple[str, str], ...]
+
+
 @dataclass
 class _State:
     degraded: bool = False
@@ -114,6 +131,7 @@ class _State:
     last_error: str | None = None
     refused: dict[str, None] = field(default_factory=dict)
     lfs_skipped: dict[str, None] = field(default_factory=dict)
+    queued: list[_Queued] = field(default_factory=list)
 
 
 class GitHistory:
@@ -126,9 +144,6 @@ class GitHistory:
         self._state = _State()
         # None until the first commit asks; then whether git LFS is configured in the vault.
         self._lfs: bool | None = None
-        # Commits run off the event loop (asyncio.to_thread); the watcher and the sweep
-        # may run beside a verb's commit, and git's own index lock would refuse one of them.
-        self._lock = threading.Lock()
         # Resolved on the first commit, when the vault is known to be a repository.
         self._merge_head: Path | None = None
 
@@ -201,12 +216,19 @@ class GitHistory:
             return DirtyResult(commit=None)
         chosen: list[str] = []
         skipped: list[str] = []
-        for entry in self._status():
-            paths = [entry.path] if entry.orig_path is None else [entry.orig_path, entry.path]
-            (chosen if select(entry) else skipped).extend(paths)
-        refused_now = tuple(p for p in chosen if refused(p))
-        keep = self._screen(chosen)
-        commit = self._commit(keep, label, principal, (*trailers, ("A2kay-Principal", principal))) if keep else None
+        # One hold over the status and the commit: no other writer changes the tree between.
+        try:
+            with git_write_lock(self._vault):
+                for entry in self._status():
+                    paths = [entry.path] if entry.orig_path is None else [entry.orig_path, entry.path]
+                    (chosen if select(entry) else skipped).extend(paths)
+                refused_now = tuple(p for p in chosen if refused(p))
+                keep = self._screen(chosen)
+                commit = self._commit(keep, label, principal, (*trailers, ("A2kay-Principal", principal))) if keep else None
+        except git.GitError as exc:
+            # The lock was not had in time; the dirty tree waits for the next batch.
+            self._fail(None, exc)
+            return DirtyResult(commit=None)
         return DirtyResult(commit=commit, refused=refused_now, skipped=tuple(skipped))
 
     def _relative(self, path: str) -> str | None:
@@ -233,38 +255,75 @@ class GitHistory:
         return keep
 
     def _commit(self, paths: list[str], label: str, principal: str, trailers: Iterable[tuple[str, str]]) -> str | None:
-        last: git.GitError | None = None
-        with self._lock:
-            try:
-                paths = self._hold_back_lfs(paths)
-            except git.GitError as exc:
-                self._state.degraded = True
-                self._state.last_error = str(exc)
-                return None
-            if not paths:
-                return None
-            if self._merging():
-                # A merge of the remote conflicted and locks the knowledge base; a commit now
-                # would conclude that merge with markers in it (D34). The sync that finishes
-                # the merge commits the resolution.
-                _log.info("history: %r not committed while a merge is in progress", label)
-                return None
-            for attempt in range(1, self._retries + 1):
-                self._state.attempts = attempt
+        """Commit ``paths``, after any commit given up before; queue them when git refuses."""
+        job = _Queued(tuple(paths), label, principal, tuple(trailers))
+        try:
+            with git_write_lock(self._vault):
+                return self._commit_held(job)
+        except git.GitError as exc:
+            # Another writer held the vault's git past the lock's timeout.
+            self._fail(job, exc)
+            return None
+
+    def _commit_held(self, job: _Queued) -> str | None:
+        try:
+            paths = self._hold_back_lfs(list(job.paths))
+        except git.GitError as exc:
+            self._fail(job, exc)
+            return None
+        if not paths:
+            return None
+        job = _Queued(tuple(paths), job.label, job.principal, job.trailers)
+        if self._merging():
+            # A merge of the remote conflicted and locks the knowledge base; a commit now
+            # would conclude that merge with markers in it (D34). The sync that finishes
+            # the merge commits the resolution.
+            _log.info("history: %r not committed while a merge is in progress", job.label)
+            return None
+        while self._state.queued:
+            # What was given up goes first, under its own label and author. A path a later
+            # change touched again holds that change's content now, so it goes with that one.
+            first = self._state.queued[0]
+            later = {p for queued in (*self._state.queued[1:], job) for p in queued.paths}
+            own = tuple(p for p in first.paths if p not in later)
+            if own:
                 try:
-                    sha = self._commit_paths(paths, label, _author(principal), trailers)
+                    self._attempt(_Queued(own, first.label, first.principal, first.trailers))
                 except git.GitError as exc:
-                    last = exc
-                    if attempt < self._retries and self._delay:
-                        time.sleep(self._delay * attempt)
-                    continue
-                self._state.degraded = False
-                self._state.last_error = None
-                return sha
+                    self._fail(job, exc)
+                    return None
+            self._state.queued.pop(0)
+            _log.info("history: made the commit %r given up before (%d of its paths)", first.label, len(own))
+        try:
+            sha = self._attempt(job)
+        except git.GitError as exc:
+            self._fail(job, exc)
+            return None
+        self._state.degraded = False
+        self._state.last_error = None
+        return sha
+
+    def _attempt(self, job: _Queued) -> str | None:
+        """One commit, retried; raises the last :class:`git.GitError` when every try failed."""
+        last: git.GitError | None = None
+        for attempt in range(1, self._retries + 1):
+            self._state.attempts = attempt
+            try:
+                return self._commit_paths(list(job.paths), job.label, _author(job.principal), job.trailers)
+            except git.GitError as exc:
+                last = exc
+                if attempt < self._retries and self._delay:
+                    time.sleep(self._delay * attempt)
+        raise last or git.GitError("history: no commit attempt is configured")
+
+    def _fail(self, job: _Queued | None, exc: git.GitError) -> None:
+        """A commit given up: queue it (never silently untracked) and report degraded."""
+        if job is not None:
+            self._state.queued.append(job)
         self._state.degraded = True
-        self._state.last_error = str(last)
-        _log.error("history: commit %r failed after %d attempts: %s", label, self._retries, last)
-        return None
+        self._state.last_error = str(exc)
+        what = f"{job.label!r} queued for the next commit" if job is not None else "of the dirty tree left for the next batch"
+        _log.error("history: commit %s: %s", what, exc)
 
     def _commit_paths(self, paths: list[str], label: str, author: git.Identity, trailers: Iterable[tuple[str, str]]) -> str | None:
         """Run the one ``git commit``: the only step the use-case gate replaces (use-case-layer
@@ -275,7 +334,9 @@ class GitHistory:
         )
 
     def _status(self) -> list[git.StatusEntry]:
-        return git.status(self._vault)
+        # `git status` rewrites the index under `index.lock` when it can: a writer too.
+        with git_write_lock(self._vault):
+            return git.status(self._vault)
 
     def _merging(self) -> bool:
         if self._merge_head is None:
@@ -307,6 +368,7 @@ class GitHistory:
             lfs_missing=self._lfs is False,
             lfs_skipped=tuple(self._state.lfs_skipped),
             attributes_stale=self._tracked() and not gitattributes_current(self._vault),
+            pending=tuple(dict.fromkeys(p for job in self._state.queued for p in job.paths)),
         )
 
 

@@ -104,3 +104,25 @@ Feature: Find out who changed what
     And the output contains "A2kay-Principal: fs"
     And the output contains "Projects/7/README.md"
     And the output contains "Projects/12/README.md"
+
+  @bug:a2kay-mzfh
+  Scenario: A change git refused while another program held its index is committed with the next change
+    When the owner puts the file ".git/index.lock" in the vault containing:
+      """
+      held by another git
+      """
+    And the agent calls "update" with:
+      """
+      {"ref": "project/7", "body": "## Plan\nMove the harbor in May.\n"}
+      """
+    And the vault file ".git/index.lock" is deleted
+    And the agent calls "create" with:
+      """
+      {"type": "project", "title": "Lighthouse", "id": "8"}
+      """
+    And the owner runs "git status --porcelain"
+    Then the output is ""
+    When the owner runs "git log -p --format=%s -2"
+    Then the output contains "entity.update project/7"
+    And the output contains "+Move the harbor in May."
+    And the output contains "entity.create project/8"

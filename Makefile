@@ -1,4 +1,4 @@
-.PHONY: bootstrap check-host test-image check-container test-container prune lineage change-report test test-fast test-usecases test-usecases-git test-unit check-fast cov lint format typecheck archlint guard preset spell deps check clean dev fixture-vault eval-retrieval
+.PHONY: bootstrap check-host test-image check-container _check-container test-container _test-container prune _prune lineage change-report test test-fast test-usecases test-usecases-git test-unit check-fast cov lint format typecheck archlint guard preset spell deps check clean dev fixture-vault eval-retrieval
 
 bootstrap:
 	uv sync
@@ -56,12 +56,23 @@ test-image:
 	docker build -q -f scripts/prune/test.Dockerfile --build-context shelf=$(SHELF_CLONE) \
 	    --build-context head=.prune/head -t $(TEST_IMAGE) .
 
+# The queue: at most CONTAINER_SLOTS (default 2) of the heavy container jobs below run at once on
+# this machine, image build included; the rest wait and say so. A slot is a kernel lock under
+# ~/.cache/a2kay/, released when its holder dies (`scripts/container_slot.py`). In CI and inside a
+# container there is no queue.
+CONTAINER_SLOTS ?= 2
+QUEUE := $(if $(or $(CI),$(wildcard /.dockerenv)),,python3 scripts/container_slot.py --slots $(CONTAINER_SLOTS) --)
+
 # `make check`, whole, inside the container.
-check-container: test-image
+check-container:
+	$(QUEUE) $(MAKE) _check-container
+_check-container: test-image
 	$(TEST_RUN) $(TEST_IMAGE) make check-host
 
 # `make test` (the suite with its coverage floor) inside the container.
-test-container: test-image
+test-container:
+	$(QUEUE) $(MAKE) _test-container
+_test-container: test-image
 	$(TEST_RUN) $(TEST_IMAGE) make test
 
 # Which unit tests of one domain mutation proves redundant (research `test-pruning-method.md` §3.3):
@@ -71,8 +82,10 @@ test-container: test-image
 # lists the surviving mutants by function and the owned tests that catch nothing (`.prune/<domain>-full/`).
 DOMAIN ?=
 FULL ?=
-prune: test-image
+prune:
 	@test -n "$(DOMAIN)" || { echo "DOMAIN is required:  make prune DOMAIN=<domain>" >&2; exit 2; }
+	$(QUEUE) $(MAKE) _prune
+_prune: test-image
 	@mkdir -p .prune
 	docker run --rm -v a2kay-prune-ctx:/state/ctx -v a2kay-prune-$(DOMAIN)-a:/state/a \
 	    -v a2kay-prune-$(DOMAIN)-b:/state/b -v $(CURDIR)/.prune:/out \
