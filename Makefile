@@ -1,4 +1,4 @@
-.PHONY: bootstrap check-host test-image check-container test-container prune test test-fast test-usecases test-usecases-git test-unit check-fast cov lint format typecheck archlint guard preset spell deps check clean dev fixture-vault eval-retrieval
+.PHONY: bootstrap check-host test-image check-container test-container prune lineage change-report test test-fast test-usecases test-usecases-git test-unit check-fast cov lint format typecheck archlint guard preset spell deps check clean dev fixture-vault eval-retrieval
 
 bootstrap:
 	uv sync
@@ -77,6 +77,24 @@ prune: test-image
 	docker run --rm -v a2kay-prune-ctx:/state/ctx -v a2kay-prune-$(DOMAIN)-a:/state/a \
 	    -v a2kay-prune-$(DOMAIN)-b:/state/b -v $(CURDIR)/.prune:/out \
 	    $(TEST_IMAGE) python scripts/prune/run.py --domain $(DOMAIN)
+
+# Which function each unit test aims at (its act target: the last src call in its body), ranked by
+# tests per function, with fan-out and complexity (research `test-merge-and-complexity.md` §2). The
+# coverage contexts are `make prune`'s, in the same volume, so a run after either one is cached.
+# Output: `.lineage/index.json` and `.lineage/ranking.md`, generated and never committed.
+lineage: test-image
+	@mkdir -p .lineage
+	docker run --rm -v a2kay-prune-ctx:/state/ctx -v $(CURDIR)/.lineage:/out \
+	    -e LINEAGE_REV=$$(git rev-parse HEAD) -e LINEAGE_DIRTY=$$(git status --porcelain -- src tests | wc -l | tr -d ' ') \
+	    $(TEST_IMAGE) python scripts/lineage/build.py
+
+# Every function changed against `git merge-base main HEAD` (the working tree included): complexity,
+# branches, statements, fan-out and IO kinds before and after, and its tests from the last
+# `make lineage`. Host, ~2 s. It reports and never fails: as a gate it would have stopped 7 of
+# the 16 src commits among the last 30 (research §4 addendum). BASE=<ref> compares to another ref.
+BASE ?=
+change-report:
+	uv run python scripts/lineage/check.py $(if $(BASE),--base $(BASE))
 
 # Every gate except the test suite: the fast half of `check`, for iterating. Done is still `check`.
 check-fast: guard preset lint typecheck archlint spell deps

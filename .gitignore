@@ -35,3 +35,6 @@ scratchpad/
 
 # `make prune` reports.
 .prune/
+
+# `make lineage` output: generated from the suite, never committed.
+.lineage/

@@ -174,6 +174,27 @@ functions have exactly one test.
   The ontology verbs may have no use case. That is an inference from a run without `model`/`macos`/`slow`,
   so check it against the feature files before acting on it.
 
+### 2.2a Addendum: the act-target rule, corrected
+
+`test-shape-and-ownership.md` §3 read the top 11 by hand and found the "last call by bare name" rule
+wrong for 176 of their 464 tests (38%): name clashes with test-local helpers (`_version`, 32) and
+read-backs after the real act (`read`, `OntologyStore.get`, `GraphStore.outgoing`, `AuditStore.query`).
+`scripts/lineage/build.py` uses a corrected rule: calls resolved through the test file's imports (a
+test-local or `tests/` name is never the act, `x.m()` matches only src methods), the last call before
+the first assert in evaluation order, and a read-back followed back to the earlier state-changing call
+(a store's `query` is a read-back; a router's `query` is the find verb). On the same contexts:
+
+| | count |
+|---|---|
+| hand-found mis-attributions moved off their wrong target | **147 of 176** (29 left) |
+| tests moved that the reading called correct | 11, all on `read` (its `entity_view` size tests read back after a create) |
+| residual error on the top 11, upper bound | 40 of 464 (**~9%**, from 38%) |
+| unit tests with an act target | 1,274 of 1,629 (78%) |
+
+Count by function moves accordingly: `read` 60 → 14, `OntologyStore.get` 31 → 11, `outgoing` 23 → 1,
+`AuditStore.query` 20 → 6, `_version` 32 → 0; `create` and `update` absorb the read-backs, and `index_vault` (a baseline function,
+now allowed when a test imports and calls it) appears at 45.
+
 ### 2.3 The structure to keep it visible
 
 | option | verdict | why |
@@ -296,6 +317,27 @@ counted), statements, fan-out and IO kinds on both sides. **Fail only on growth 
 | xenon | ❌ | absolute ranks only. `--max-absolute C` already fails 9 blocks (rank D) with no baseline or delta. It is a stricter ruff C901 |
 | wily | ❌ | `wily build -n 5` took 55 s in a scratch clone, writes a `.wily/` cache, and works on committed revisions. `wily diff` against the working tree works per function (it showed `runner.py:_user_task_count - → 8`) but has no thresholds. Slow, stateful, and output for humans |
 | side effects by callee name | ⚠️ report, never gate alone | blind to IO behind collaborators and the shelf (§3.2). Gate on fan-out, which catches the same mixing without type inference |
+
+### 4.1 Addendum: gate or report, measured on the last 30 commits
+
+Built as `scripts/lineage/check.py` (`make change-report`), with the thresholds above. Against the
+merge-base with `main` it prints the same 3 rows as the prototype. Replayed per commit (each commit
+against its parent) over the 30 commits ending at `f4d6c69`:
+
+| | count |
+|---|---|
+| commits touching `src/*.py` | 16 of 30 (the rest are test prunes, docs, bead closes) |
+| commits that would have failed the gate | **7 of 16 (44%)**, 19 flags |
+| flags on a new helper split out of a god function (`cc 0->11..14`: `_check_set_members`, `_refuse_sets_in_fields`, both `_members`, `_refuse_members_outside_sets`) | 5: false positives, the gate punishes the extraction it wants |
+| flags on a god function gaining one collaborator in a bug fix (`EntityRouter.create/update/delete`, `validate_entity`, `VaultEntityStore.create`, `prepare`) | 8 |
+| flags on a branchy function growing a branch for a feature (`Predicate.sql`, `compile_where`, `link.iter_links/map_fields`, `GraphRouter.query`, `_related`) | 6 |
+
+**Verdict: report only.** ❌ as a gate: it would have blocked almost half the commits that touch
+code, a quarter of its flags are the refactor it asks for, and the rest are +1 steps on functions
+everyone already knows are hot, where a bug fix cannot reasonably carry the split. It also sees
+nothing inside `make check-container`: the image holds one commit, so merge-base = HEAD. ✅ as a
+report read before and after editing a function, next to the test count from `make lineage`;
+`--strict` exists for a later ratchet once the god functions are split.
 
 ## 5. Ranked actions
 
