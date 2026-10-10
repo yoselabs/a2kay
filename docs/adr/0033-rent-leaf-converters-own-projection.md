@@ -2,6 +2,7 @@
 
 **Date:** 2026-07-06
 **Status:** Accepted
+**Note (2026-10-11):** the leaf converter list is superseded: docling and pandoc are no longer used; convert-md now runs pymupdf4llm, mammoth, markitdown, openpyxl, trafilatura and html2text.
 **Y-statement:** In the context of turning a raw attachment (a PDF deck, a call recording) into an entity's markdown body, facing the choice between the shipped v0.1 model (an `upload` verb that converts one file in-process, synchronously, universally) versus a projection model, we decided **an attachment is never converted in-process on the write path; instead a kind may declare an optional projection job that A2K schedules into the existing sandboxed job runtime to fill the body from the raw attachment**, with A2K **owning** the orchestration (which converter runs for which kind, when it runs, the pending→done queue, the status surface) and **renting** every leaf converter (docling, pandoc, markitdown, trafilatura, faster-whisper, RapidOCR — all offline-bakeable, permissive-licensed), accepting that projection is asynchronous and eventually-consistent rather than immediate, because parsing untrusted binary in the request path is an RCE surface, universal conversion is the minority case (most attachments are raw sidecars kept raw), a 155 MB call recording cannot be converted synchronously in a verb, and the converter ecosystem moves faster than A2K should — the durable asset is the *policy* (per-kind selection + queue + status), not the parsers.
 
 ## Context

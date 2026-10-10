@@ -6,7 +6,7 @@ Converting a stored attachment to markdown, so a binary a human dropped in becom
 ## Requirements
 ### Requirement: Conversion uses opinionated per-format dispatch (no config)
 
-The system SHALL select the conversion engine per source format in code (`conversion/dispatch.py` — `select_engine(path)` + `fallback_chain_for(path)`), with NO user-facing `conversion.yml`. The dispatch table (ADR 0033 / R142) is: pdf → docling; docx → pandoc `--track-changes=all`; pptx → markitdown + python-pptx notes pass; xlsx → markitdown; html → trafilatura; legacy `.doc/.ppt/.xls` → LibreOffice headless normalize then re-dispatch. On a format's primary-engine failure the system SHALL walk that format's fallback chain. All default-path engines are HARD dependencies (no optional extras); AGPL/GPL/non-OSI engines (pymupdf4llm, marker, MinerU) are excluded from the default chain on license grounds. The conversion result MUST carry `body_markdown`, `fidelity ∈ {high, partial, failed}`, `lost`, `warnings`, and `engine` (identifier + version). Conversion is invoked by projection (attachment-projection), not by an upload verb, and always runs server-side in the sandboxed job runtime.
+The system SHALL select the conversion engine per source format in code (`convert_md.dispatch` — `select_engine(path)` + `fallback_chain_for(path)`), with NO user-facing `conversion.yml`. The dispatch table (ADR 0033 / R142, revised in convert-md) is: pdf → pymupdf4llm; docx → mammoth, then markitdown; pptx → markitdown + python-pptx notes pass; xlsx → markitdown, then openpyxl; html → trafilatura, then html2text; legacy `.doc/.ppt/.xls` → LibreOffice headless normalize then re-dispatch. On a format's primary-engine failure the system SHALL walk that format's fallback chain. a2kay depends on `convert-md[documents]`, so every default-path engine is installed with it. The conversion result MUST carry `body_markdown`, `fidelity ∈ {high, partial, failed}`, `lost`, `warnings`, and `engine` (identifier + version). Conversion is invoked by projection (attachment-projection), not by an upload verb, and always runs server-side in the sandboxed job runtime.
 
 #### Scenario: Format selects its opinionated engine
 
@@ -16,9 +16,9 @@ The system SHALL select the conversion engine per source format in code (`conver
 
 #### Scenario: Primary engine failure walks the fallback chain
 
-- **GIVEN** docling fails on a particular PDF
+- **GIVEN** mammoth fails on a particular docx
 - **WHEN** the conversion runs
-- **THEN** the system attempts the next engine in the pdf fallback chain before declaring `failed`
+- **THEN** the system attempts the next engine in the docx fallback chain before declaring `failed`
 
 #### Scenario: No reconvert verb
 

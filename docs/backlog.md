@@ -300,7 +300,7 @@ is forward work, and it clusters into three tracks:
 
 - **projection engines: audio (whisper) + image (OCR) + offline-bake.** The
   `attachment-projection` orchestration shipped against the *existing* converters
-  (docling/pandoc/markitdown/trafilatura) only. The immediate follow-on (ADR 0033)
+  (convert-md: markitdown/pymupdf4llm/trafilatura) only. The immediate follow-on (ADR 0033)
   adds the new engine slots — `faster-whisper` + ffmpeg for audio, RapidOCR for
   images (both MIT/Apache, offline-bakeable, `HF_HUB_OFFLINE=1`, fail-loud; never
   route audio through markitdown) — and their offline-bake. The `call` kind (audio)

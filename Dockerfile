@@ -1,10 +1,9 @@
 # a2kay — self-contained offline image (ADR 0023 / a2kay-container).
 #
-# Serves the a2kay surfaces over HTTP. With a2kit 0.44 `serve --transport http`
-# multiplexes the MCP surface under /mcp and the REST API under /api (narrow with
-# --select 'surface=mcp'). Every ML/extension asset (embedding model, docling
-# models; sqlite-vec ships in its wheel and is load-checked) is BAKED at build so
-# the runtime container needs no network. Multi-stage: a heavy builder bakes deps + assets, a lean runtime
+# Serves the a2kay MCP surface over HTTP under /mcp (`serve --transport http`).
+# Every ML/extension asset (embedding model, reranker; sqlite-vec ships in its
+# wheel and is load-checked) is BAKED at build so the runtime container needs no
+# network. Multi-stage: a heavy builder bakes deps + assets, a lean runtime
 # copies the venv and the asset caches.
 #
 # The internal spoke (first-party jobs over a 0600 UDS, ADR-0029) IS enabled here:
@@ -18,7 +17,7 @@
 #   docker run --rm -p 8000:8000 \
 #       -v /path/to/vault:/vault \
 #       -v a2kay-derived:/derived \
-#       -e A2KIT_CONFIG_HOME=/derived a2kay
+#       -e A2KAY_CONFIG_HOME=/derived a2kay
 #
 # Then warm the index once:  docker exec <id> a2kay admin reindex
 
@@ -51,7 +50,7 @@ COPY src ./src
 RUN uv sync --frozen --no-dev --extra-index-url "${TORCH_INDEX_URL}"
 
 COPY scripts ./scripts
-# Bake the embedding model (embeddinggemma GGUF), the reranker and docling models; check sqlite-vec loads.
+# Bake the embedding model (embeddinggemma GGUF) and the reranker; check sqlite-vec loads.
 RUN mkdir -p "${HF_HOME}" "${HOME}" && /opt/venv/bin/python scripts/prefetch_assets.py
 
 # ---- runtime: lean, offline -------------------------------------------------
@@ -61,7 +60,7 @@ ENV HF_HOME=/opt/cache/hf \
     HF_HUB_OFFLINE=1 \
     TRANSFORMERS_OFFLINE=1 \
     PATH=/opt/venv/bin:$PATH \
-    A2KIT_CONFIG_HOME=/derived
+    A2KAY_CONFIG_HOME=/derived
 
 # llama.cpp's CPU backend links OpenMP.
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*

@@ -164,14 +164,6 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/a2kay"]
 
-[tool.uv]
-# docling-core caps typer <0.25 and docling-slim caps <0.22, but both only use
-# typer for their *CLI* tooling — we consume docling's DoclingDocument library
-# API (DocumentConverter), never its CLI. a2kay pins typer >=0.25, so we override
-# the cap globally to let docling 2.x coexist on typer 0.26.
-# Verified: PDF conversion via docling 2.x works on typer 0.26.
-override-dependencies = ["typer>=0.25,<1"]
-
 [tool.uv.sources]
 # The shelf packages live in the distributable `shelf` repo, pinned by git tag so
 # a2kay clones + builds anywhere (no local-filesystem dependency). uv.lock pins

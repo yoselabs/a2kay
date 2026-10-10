@@ -10,7 +10,7 @@ node uri as args), and the job — reading the source attachment, running the li
 converter, and writing the managed body region via ``ctx.update`` — lands the projected
 body + ``done`` status back in the core while the parent holds the DB.
 
-Uses html (trafilatura, no docling model download) to keep CI light. Counterpart to
+Uses html (trafilatura, the lightest converter) to keep CI light. Counterpart to
 ``test_change_events_e2e``; here the triggered job writes back to the SAME entity
 (idempotent managed region + the pending-guard break the self-trigger loop).
 """

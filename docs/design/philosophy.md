@@ -195,7 +195,7 @@ When these resurface (they will), here is the settled response:
 |---|---|
 | "Claude Code shipped X — am I redundant?" | Check §2. Almost always a layer-4 feature that *rides on* a2kay, not a layer-0–3 replacement. |
 | "Lab memory will win; AI prefers storing there." | §5. Don't compete — make lab memory an L1 cache that promotes into a2kay. Your moat is ownership+portability+determinism, not the memory feature. |
-| "Why not just a folder of markdown + pre-commit hooks?" | That wins *only* at one-user-one-surface-in-CC. It cannot do: (1) semantic retrieval at scale (grep misses; proven in head-to-head), (2) reach ChatGPT/Gemini/claude.ai (they can't open a folder — MCP is the only bridge), (3) heavy jobs (whisper/docling). Those three are a2kay's reason to exist. |
+| "Why not just a folder of markdown + pre-commit hooks?" | That wins *only* at one-user-one-surface-in-CC. It cannot do: (1) semantic retrieval at scale (grep misses; proven in head-to-head), (2) reach ChatGPT/Gemini/claude.ai (they can't open a folder — MCP is the only bridge), (3) heavy jobs (whisper, document conversion). Those three are a2kay's reason to exist. |
 | "The constraints/merge conflicts feel over-engineered." | §7. They're justified by job+human+watcher concurrency in one vault, not by multi-user. Bounded, not over-built. |
 | "If it's perfect in CC, others clone it." | §4. Moats aren't features. Data + ontology + portability-guarantee are unclonable. |
 | "Which folder does the human open?" | §6. The workspace, not the vault. The vault is server-owned; MCP is the access path; folder is for the task that lives elsewhere. |

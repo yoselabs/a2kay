@@ -33,8 +33,9 @@ if TYPE_CHECKING:
 
 # a2kay-level default OS resource limits for every job subprocess (D-3). A job may
 # tighten/loosen any of these via a ``resource_limits`` meta block.
-#  - memory (RLIMIT_AS): generous for docling's baked CPU models. Strongly
-#    enforced on Linux (the deploy target), best-effort on macOS (dev host).
+#  - memory (RLIMIT_AS): generous for the document converters a projection job loads
+#    (pymupdf, markitdown via convert-md). Strongly enforced on Linux (the deploy
+#    target), best-effort on macOS (dev host).
 #  - file size (RLIMIT_FSIZE): a hostile parser cannot fill the disk.
 #  - process count (RLIMIT_NPROC): a parser cannot fork-bomb. Headroom over what the user
 #    already runs (a2kay-azii; any_proc.run.Limits explains why a fixed total fails).

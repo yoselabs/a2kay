@@ -53,8 +53,9 @@ _DEFAULT_TICK_SECONDS = 30.0
 #: How many job subprocesses may run at once, across BOTH trigger paths.
 #:
 #: Two, because the cost is memory rather than CPU: ``runner._DEFAULT_MEM_BYTES``
-#: gives each child a 2 GiB ``RLIMIT_AS``, deliberately generous for docling's baked
-#: models, so the bound is what a host can hold rather than what it can keep busy.
+#: gives each child a 2 GiB ``RLIMIT_AS``, deliberately generous for the document
+#: converters a projection job loads, so the bound is what a host can hold rather
+#: than what it can keep busy.
 #: The previous bound was the default thread pool's ``min(32, cpu + 4)``, which is
 #: sized for waiting on IO and says nothing about either.
 #:

@@ -7,8 +7,8 @@ failed-conversion path (unsupported binary → ``failed`` + entity intact), the
 pending-guard (a ``done`` entity is a clean no-op — this is what breaks the
 self-trigger loop), and the backstop sweep (enumerates ``ctx.graph.pending()``).
 
-Uses html (trafilatura) / an unsupported extension — never docling — so no ML
-model download. Every byte lands under ``tmp_path``.
+Uses html (trafilatura) / an unsupported extension — the lightest converters — so no
+heavy document engine runs. Every byte lands under ``tmp_path``.
 """
 
 from __future__ import annotations

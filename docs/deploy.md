@@ -4,10 +4,8 @@ a2kay ships as a self-contained image that serves its surfaces over HTTP, with
 every ML/extension asset baked at build (ADR 0023). The container needs no
 network at runtime.
 
-Over `--transport http` the server runs a2kit 0.44's reconciled multiplex: the
-**MCP surface under `/mcp`** and the **REST API surface under `/api`**. Narrow to
-one with `--select 'surface=mcp'` (or `surface=api`). `stdio` transport is MCP
-only and unchanged.
+Over `--transport http` the server serves the **MCP surface under `/mcp`**.
+`stdio` transport serves the same MCP surface.
 
 > Scope: this is the **image + offline serve** story. Remote exposure for
 > claude.ai (auth / OAuth-DCR vs token, public ingress, multi-tenant) is a
@@ -23,9 +21,9 @@ The build installs deps with a **CPU-only torch** wheel (a2kay forces CPU
 accelerators; the GPU wheel is multi-GB) and runs `scripts/prefetch_assets.py`
 to bake:
 
-- the `bge-small-en-v1.5` embedding model,
-- docling's document-conversion models,
-- the DuckDB `fts` extension.
+- the embedding model (embeddinggemma GGUF),
+- the reranker model,
+- and checks that the `sqlite-vec` extension (shipped in its wheel) loads.
 
 A build-time `offline_smoke.py` step fails the build if any asset did not bake.
 
@@ -35,7 +33,7 @@ A build-time `offline_smoke.py` step fails the build if any asset did not bake.
 docker run --rm -p 8000:8000 \
   -v /path/to/your/vault:/vault \
   -v a2kay-derived:/derived \
-  -e A2KIT_CONFIG_HOME=/derived \
+  -e A2KAY_CONFIG_HOME=/derived \
   a2kay
 ```
 
@@ -44,15 +42,14 @@ docker run --rm -p 8000:8000 \
   one: a clone of a vault repository, or a folder made one once with
   `docker run --rm -v /path/to/your/vault:/vault a2kay a2kay init`. On an empty or
   plain folder `serve` refuses with "not a knowledge base" and writes nothing.
-- **`/derived`** (named volume): the graph/search/audit DuckDBs. Persisting it
+- **`/derived`** (named volume): the graph/search/audit SQLite stores. Persisting it
   means the index survives restarts (no forced full rebuild).
 
-The MCP endpoint is at `http://<host>:8000/mcp` and the REST API at
-`http://<host>:8000/api`.
+The MCP endpoint is at `http://<host>:8000/mcp`.
 
 ## Internal spoke (first-party jobs)
 
-a2kit 0.44's internal spoke lets first-party, co-resident jobs call a2kay verbs
+The internal spoke lets first-party, co-resident jobs call a2kay verbs
 back into the single-writer core over a private Unix domain socket, without
 traversing the public edge auth:
 
@@ -62,8 +59,7 @@ a2kay serve --transport http --internal-uds /run/a2kay/spoke.sock ...
 
 The socket is created `0600` and is off-host-unreachable. Jobs authenticate with
 a per-job **lease** (a2kay owns the lease table; the spoke validates each request
-via `TokenAuth`), and the runtime serializes all writes at the one shared DuckDB
-handle. **The default image enables the spoke** (`--internal-uds
+via `TokenAuth`), and the server serializes all writes through its single writer. **The default image enables the spoke** (`--internal-uds
 /tmp/a2kay-spoke.sock` in the CMD), so the on-serve scheduler runs the bundled
 jobs — reactive (change-triggered) and scheduled — out of the box.
 
@@ -78,8 +74,7 @@ docker exec <container> a2kay admin trust_vault
 Trust is content-hash-pinned (`.a2kay/jobs/` hash recorded outside the vault), so
 editing a job re-locks trust until you re-grant. To run **without** the job runner,
 drop `--internal-uds` from the CMD. A bare local `a2kay serve` (outside Docker)
-still needs the flag to run jobs — an app-declared default is a planned a2kit
-follow-up.
+still needs the flag to run jobs.
 
 ## Index freshness
 
@@ -173,6 +168,6 @@ Attachments are committed with their entity (ADR 0041): text-named files (`md`, 
 HF_HUB_OFFLINE=1 uv run python scripts/offline_smoke.py
 ```
 
-Loads the embedding model from the local HF cache and the DuckDB extensions from
-the local extension dir, exactly as the runtime image does. A missing asset
+Loads the embedding model and the reranker from the local HF cache and `sqlite-vec`
+into `sqlite3`, exactly as the runtime image does. A missing asset
 raises `SearchAssetMissingError`.

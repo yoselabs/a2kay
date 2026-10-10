@@ -152,7 +152,7 @@ Sizing principle: **remote clients (claude.ai, no filesystem) need full CRUD too
 - `sync` is **one** verb; git is fully hidden. Status is surfaced by `intro`.
 - ids are **auto-minted on create and returned** → `next_id` unnecessary; forward cross-links use slug and bind via pending resolution.
 
-**Separate, security-reviewed change:** `upload` · `download` — must enforce **path-sandboxing** (no traversal outside the vault), **size/type limits**, and **conversion sandboxing** (docling/pandoc parse untrusted binaries → isolated subprocess, resource limits, no network).
+**Separate, security-reviewed change:** `upload` · `download` — must enforce **path-sandboxing** (no traversal outside the vault), **size/type limits**, and **conversion sandboxing** (convert-md's pymupdf/markitdown parse untrusted binaries → isolated subprocess, resource limits, no network).
 
 **Deferred (from MCP):** `create_kind` · `update_kind` — the *redesigned* dedicated verbs (with `dry_run`); v0.1's generic `ontology.register/update/delete_kind` come **off** the MCP surface until then. `convert` and `list_jobs` stay **CLI-surfaced** — bulk migration is an operator act, not an agent act (D7), so Change 3 builds the capability without widening the agent surface.
 
@@ -173,7 +173,7 @@ Sizing principle: **remote clients (claude.ai, no filesystem) need full CRUD too
 | Graph / index | derived nodes+edges, queries | **build thin on `duckdb`** | org-roam pattern; embedded, no server |
 | Content-hash versioning | `if_version`, canonicalize | **build (trivial)** | SHA-256; exists |
 | Link parser | `[[id\|name]]` → edges | **build (trivial)** | regex; exists |
-| Conversion | pdf/docx/img → md | **library: docling/pandoc/markitdown** | already in deps |
+| Conversion | pdf/docx/img → md | **library: convert-md (markitdown/pymupdf4llm)** | already in deps |
 | Search/embeddings | chunk, embed, rank | **build on duckdb** | exists; keep unless it underperforms |
 | Git sync | commit, detect out-of-band moves | **hybrid: shell-git / GitPython** | id-in-frontmatter makes move-detection trivial |
 | Pre-commit / sync-gate | validate at commit boundary | **build (small)** | run validation on staged files |
