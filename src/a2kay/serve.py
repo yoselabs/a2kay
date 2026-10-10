@@ -24,10 +24,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import logging
 import os
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, Any, cast, override
 
 from async_scope import ResourceScope
 from atomic_io import atomic_write_text
@@ -97,14 +98,38 @@ def _install_sse_writer_noise_filter() -> None:
         logger.addFilter(_SseWriterNoiseFilter())
 
 
+class _LifespanCancelNoiseFilter(logging.Filter):
+    """Drop the traceback of a lifespan cancelled when its loop ends.
+
+    The serve scope stops uvicorn with ``force_exit``, which skips the lifespan shutdown,
+    so the app's lifespan task is still waiting when ``asyncio.run`` cancels what is left.
+    Starlette reports that cancel as a failed shutdown, and uvicorn logs its traceback text
+    as an ERROR: a CLI that opened the spoke for one job run would print it after every
+    run. Only a record whose traceback ends in ``CancelledError`` is dropped.
+    """
+
+    @override
+    def filter(self, record: logging.LogRecord) -> bool:
+        message = record.getMessage()
+        return not (message.startswith("Traceback") and message.rstrip().endswith("CancelledError"))
+
+
+def _install_lifespan_cancel_noise_filter() -> None:
+    """Attach :class:`_LifespanCancelNoiseFilter` to uvicorn's logger (idempotent)."""
+    logger = logging.getLogger("uvicorn.error")
+    if not any(isinstance(f, _LifespanCancelNoiseFilter) for f in logger.filters):
+        logger.addFilter(_LifespanCancelNoiseFilter())
+
+
 @contextlib.asynccontextmanager
-async def _serve_internal_spoke(c: Components) -> AsyncGenerator[str]:
+async def serve_internal_spoke(c: Components) -> AsyncGenerator[str]:
     """Serve the internal ``api``-surface FastMCP over loopback TCP for the body.
 
     The internal server shares ``c``'s routers + store handles (no second DB
     open), wrapped by the lease-token middleware over the **same** ``c.leases``
     the spawner mints against. Yields the bound loopback URL (ephemeral port).
     """
+    _install_lifespan_cancel_noise_filter()
     internal = build_internal_server(c)
     app = LeaseTokenMiddleware(
         # ``json_response`` keeps the spoke off SSE: a job subprocess is a
@@ -118,6 +143,12 @@ async def _serve_internal_spoke(c: Components) -> AsyncGenerator[str]:
     )
     async with serve_mcp(app) as url:
         yield url
+
+
+@contextlib.asynccontextmanager
+async def _already_bound(url: str) -> AsyncGenerator[str]:
+    """The spoke serve already bound, for one run: it stays up after the run."""
+    yield url
 
 
 @contextlib.asynccontextmanager
@@ -204,7 +235,11 @@ def build_serve_server(
     async def _lifespan(_server: FastMCP) -> AsyncGenerator[None]:
         # LIFO: the services are stopped, and waited for, before the spoke they call.
         async with ResourceScope() as scope:
-            internal_url = await scope.enter(_serve_internal_spoke(c)) if enable_spoke else None
+            # `enter` is typed as returning the manager; it returns what the manager yields.
+            internal_url = cast("str", await scope.enter(serve_internal_spoke(c))) if enable_spoke else None
+            if internal_url is not None:
+                # A job the owner runs by hand reaches the stores through the spoke too.
+                c.admin_router.job_spoke = functools.partial(_already_bound, internal_url)
             # History first (server-owned-history D8): whatever a crash or a stopped server
             # left dirty is committed before any service or verb writes again.
             # LFS is configured in the vault's repository before anything commits, so no

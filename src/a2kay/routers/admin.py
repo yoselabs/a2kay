@@ -42,6 +42,8 @@ from a2kay.services.jobs import discover as discover_jobs
 from a2kay.services.jobs import run_job as run_job_svc
 from a2kay.services.jobs.history import RunHistoryStore
 from a2kay.services.jobs.manifest import missing_kinds
+from a2kay.services.jobs.runner import resolve_trusted_record
+from a2kay.services.jobs.spawner import JobSpawner
 from a2kay.services.jobs.trust import TrustStore
 from a2kay.services.reconciler import reconcile as run_reconcile
 from a2kay.services.validation import ValidationService
@@ -67,13 +69,16 @@ from a2kay.wire.models import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
+    from contextlib import AbstractAsyncContextManager
 
     from a2kay.core.layout import VaultLayout
+    from a2kay.core.leases import LeaseRegistry
     from a2kay.services.audit_store import AuditStore
     from a2kay.services.entity_store import EntityStore
     from a2kay.services.graph_store import GraphStore
     from a2kay.services.history_sync import HistorySync
+    from a2kay.services.jobs.runner import JobRunResult
     from a2kay.services.ontology_store import OntologyStore
     from a2kay.services.search.index import SearchStore
 
@@ -128,9 +133,18 @@ class AdminRouter(verb.Router):
         validation: ValidationService | None = None,
         store: EntityStore | None = None,
         feedback: FeedbackStore | None = None,
+        leases: LeaseRegistry | None = None,
     ) -> None:
         super().__init__()
         self._layout = layout
+        # The leases a job run by hand is minted under, checked by the spoke it calls.
+        self._leases = leases
+        #: Where a job run by hand reaches this process's stores: a context yielding the
+        #: internal spoke's URL for the run. Set by the entrypoint that owns them (serve binds
+        #: its spoke, the CLI opens one for the run), since a child that opens them itself
+        #: meets the owner lock (a2kay-1tga). Unset, the job opens the stores itself, which
+        #: only works where no owner lock is held.
+        self.job_spoke: Callable[[], AbstractAsyncContextManager[str]] | None = None
         self._ontology = ontology
         self._graph = graph
         self._audit_store = audit
@@ -460,8 +474,32 @@ class AdminRouter(verb.Router):
         must declare ``run(ctx, args)`` to receive it); it is validated + size-
         capped by the service before the subprocess is spawned. CLI-only (D-4).
         """
-        r = run_job_svc(self._layout, name, args=args, registered=self._ontology.names())
+        registered = self._ontology.names()
+        if self.job_spoke is None or self._leases is None:
+            r = run_job_svc(self._layout, name, args=args, registered=registered)
+        else:
+            r = await self._run_job_looped_back(self.job_spoke, self._leases, name, args=args, registered=registered)
         return JobRunReport(name=r.name, status=r.status, duration_ms=r.duration_ms, result=r.result, error=r.error)
+
+    async def _run_job_looped_back(
+        self,
+        job_spoke: Callable[[], AbstractAsyncContextManager[str]],
+        leases: LeaseRegistry,
+        name: str,
+        *,
+        args: dict[str, Any] | None,
+        registered: Sequence[str],
+    ) -> JobRunResult:
+        """Run ``name`` through this process's spoke, off the loop the spoke answers on."""
+        resolve_trusted_record(self._layout, name, registered=registered)  # refuse before a spoke opens
+        spawner = JobSpawner(self._layout, leases, registered=lambda: registered)
+        async with job_spoke() as url:
+            started = datetime.now(UTC)
+            r = await asyncio.to_thread(spawner.run, name, spoke_url=url, args=args)
+            finished = datetime.now(UTC)
+        with RunHistoryStore.open(self._layout.runs_db) as history:
+            history.record(r, started_at=started, finished_at=finished)
+        return r
 
     @verb.read(surfaces=_CLI)
     @audited("admin.job_status")
