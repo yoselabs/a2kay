@@ -15,15 +15,16 @@ from __future__ import annotations
 
 import importlib.util
 import inspect
-import json
 import os
 import sys
 import traceback
 from pathlib import Path
 from typing import Any
 
+from any_proc.run import emit, read_args
+
 from a2kay.jobsdk.ctx import JobContext, LoopbackCtx
-from a2kay.services.jobs.protocol import RESULT_MARKER, SPOKE_TOKEN_ENV, SPOKE_URL_ENV
+from a2kay.services.jobs.protocol import SPOKE_TOKEN_ENV, SPOKE_URL_ENV
 
 
 def _load_job_module(path: Path) -> Any:
@@ -34,33 +35,6 @@ def _load_job_module(path: Path) -> Any:
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
-
-def _emit(payload: dict[str, Any]) -> None:
-    """Print the result on its own marker-prefixed line (runner parses this)."""
-    print(f"{RESULT_MARKER} {json.dumps(payload)}")  # noqa: T201 — stdout IS the wire here
-
-
-def _read_args() -> dict[str, Any] | None:
-    """Read the child's stdin once and parse it as the job's arguments (D-1).
-
-    Arguments arrive over stdin as a single JSON object; empty/absent stdin means
-    no args (``None``). The runner has already validated shape + size before the
-    spawn, so a non-object here is a bug and is surfaced as a failure.
-    """
-    try:
-        raw = sys.stdin.read()
-    except (OSError, ValueError):
-        # No readable stdin (e.g. a closed/detached fd, or an in-process test
-        # harness that captured it) → no args.
-        return None
-    if not raw.strip():
-        return None
-    parsed = json.loads(raw)
-    if not isinstance(parsed, dict):  # pragma: no cover - runner validates upstream
-        msg = "job arguments must be a JSON object"
-        raise TypeError(msg)
-    return parsed
 
 
 _POSITIONAL_KINDS = (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
@@ -138,7 +112,7 @@ def run_job_file(job_path: Path, *, instance: str, vault_root: Path, config_root
 
     # Read stdin ONCE at startup, before building ctx (D-1). A two-arg job gets
     # the parsed object (or {} when none was sent); a one-arg job is untouched.
-    args = _read_args()
+    args = read_args()
     wants_args = _accepts_args(run_fn)
 
     def _invoke_run(ctx: Any) -> Any:
@@ -160,7 +134,7 @@ def run_job_file(job_path: Path, *, instance: str, vault_root: Path, config_root
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv:
-        _emit({"status": "failed", "error": "usage: python -m a2kay.jobsdk <job.py>"})
+        emit({"status": "failed", "error": "usage: python -m a2kay.jobsdk <job.py>"})
         return 2
     job_path = Path(argv[0])
     instance = os.environ.get("A2KAY_INSTANCE", "default")
@@ -172,5 +146,5 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:  # noqa: BLE001 — any job failure is reported as a payload, never raised
         payload = {"status": "failed", "error": f"{type(exc).__name__}: {exc}", "traceback": traceback.format_exc()}
 
-    _emit(payload)
+    emit(payload)
     return 0 if payload.get("status") == "success" else 1

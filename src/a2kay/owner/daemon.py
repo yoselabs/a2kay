@@ -17,10 +17,11 @@ from __future__ import annotations
 
 import sys
 import time
-from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING
+
+from any_proc.supervise import Child, Health, State, Supervisor, rotate_log
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -32,7 +33,12 @@ _LOG_TAIL_BYTES = 4096
 
 
 class DaemonState(StrEnum):
-    """The supervised daemon's lifecycle state (the icon reflects this)."""
+    """The supervised daemon's lifecycle state (the icon reflects this).
+
+    The supervisor's states, with its one ``terminal`` state split by the verdict's name:
+    ``skewed`` (the probe saw another version; others may be attached) and ``conflict``
+    (the child exited because another owner holds the vault).
+    """
 
     idle = "idle"
     starting = "starting"
@@ -46,50 +52,14 @@ class DaemonState(StrEnum):
     stopping = "stopping"
 
 
-@dataclass(frozen=True)
-class Health:
-    """One health verdict: reachable+current, unreachable, skewed, or owner-conflict."""
-
-    status: str  # "up" | "down" | "skewed" | "conflict"
-    version: str | None = None
-    reason: str | None = None
-
-
-def _rotate_log(path: Path, keep: int = 2) -> None:
-    """Roll ``daemon.log`` → ``.1`` → ``.2`` (dropping the oldest) before a fresh run.
-
-    The daemon log is opened truncating on each spawn so a run's log holds only that
-    run; the previous ``keep`` runs are retained as numbered backups for debugging.
-    A no-op when nothing has been written yet.
-    """
-    if not path.exists():
-        return
-    oldest = path.with_name(f"{path.name}.{keep}")
-    oldest.unlink(missing_ok=True)
-    for i in range(keep - 1, 0, -1):
-        src = path.with_name(f"{path.name}.{i}")
-        if src.exists():
-            src.rename(path.with_name(f"{path.name}.{i + 1}"))
-    path.rename(path.with_name(f"{path.name}.1"))
-
-
-class _ChildProcess(Protocol):
-    """The slice of ``subprocess.Popen`` (and the test fake) the supervisor uses."""
-
-    def poll(self) -> int | None: ...
-    def terminate(self) -> None: ...
-    def kill(self) -> None: ...
-    def wait(self, timeout: float | None = ...) -> int: ...
-
-
 class OwnerDaemon:
     """Supervises one `a2kay serve --transport http` child for an instance.
 
-    All external effects are injectable so the state machine is unit-tested with a
-    fake child + scripted probe: ``spawn`` returns a process-like object (default
-    ``subprocess.Popen`` of ``child_command``), ``probe`` returns a :class:`Health`
-    (default the real loopback status probe), and ``sleep``/``clock`` drive the
-    startup poll loop.
+    The lifecycle is :class:`any_proc.supervise.Supervisor`; this adds what is a2kay's: the
+    serve command and its log, the version probe, the owner-conflict reading of an exit,
+    and the menu's token, snippet, history alerts and sync request. ``spawn`` and ``probe``
+    are injectable (default the real ``subprocess.Popen`` and loopback status probe), as
+    are ``sleep``/``clock`` for the startup poll loop.
     """
 
     def __init__(
@@ -102,7 +72,7 @@ class OwnerDaemon:
         layout: VaultLayout | None = None,
         child_command: Sequence[str] | None = None,
         log_path: Path | None = None,
-        spawn: Callable[[], _ChildProcess] | None = None,
+        spawn: Callable[[], Child] | None = None,
         probe: Callable[[], Health] | None = None,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
@@ -119,152 +89,67 @@ class OwnerDaemon:
         self._vault_root = vault_root
         self._child_command = list(child_command) if child_command is not None else None
         self._log_path = log_path
-        self._spawn_override = spawn
-        self._probe_override = probe
-        self._sleep = sleep
-        self._clock = clock
-        self.startup_timeout = startup_timeout
-        self.poll_interval = poll_interval
-        self.restart_budget = restart_budget
-        self.restart_window = restart_window
-        self.restart_base = restart_base
-        self.restart_cap = restart_cap
-
-        self.state = DaemonState.idle
-        self.reason: str | None = None
-        self.version: str | None = None
-        self._proc: _ChildProcess | None = None
         self._layout_cache: VaultLayout | None = layout
-        self._restart_times: list[float] = []  # clock-times of recent auto-respawns (rolling window)
-        self._backoff_until: float = 0.0  # earliest clock-time the next auto-respawn may fire
+        self._sup = Supervisor(
+            spawn or self._default_spawn,
+            probe or self._default_probe,
+            classify_exit=self._classify_exit,
+            sleep=sleep,
+            clock=clock,
+            startup_timeout=startup_timeout,
+            poll_interval=poll_interval,
+            restart_budget=restart_budget,
+            restart_window=restart_window,
+            restart_base=restart_base,
+            restart_cap=restart_cap,
+        )
 
     @property
     def vault_root(self) -> Path | None:
         """The vault this supervisor serves (pinned via ``--vault``), or None for cwd."""
         return self._vault_root
 
+    @property
+    def state(self) -> DaemonState:
+        if self._sup.state is State.terminal:
+            return DaemonState(self._sup.terminal)
+        return DaemonState(self._sup.state.value)
+
+    @property
+    def reason(self) -> str | None:
+        return self._sup.reason
+
+    @property
+    def version(self) -> str | None:
+        return self._sup.version
+
     # -- lifecycle ---------------------------------------------------------
 
     def start(self) -> DaemonState:
-        """Spawn the child and poll until it is `up`, or settle `down` on failure.
-
-        A spawn failure, an early child exit (e.g. another owner already holds the
-        lock), or a startup timeout all resolve to `down` with a human reason — the
-        supervisor never raises out of `start`.
-        """
-        # Never spawn over a live child, whatever its state says: it could only lose the lock.
-        if self.state in (DaemonState.up, DaemonState.starting) or (self._proc is not None and self._proc.poll() is None):
-            return self.state
-        self.state = DaemonState.starting
-        self.reason = None
-        try:
-            proc = (self._spawn_override or self._default_spawn)()
-        except Exception as exc:  # noqa: BLE001 — any spawn failure is a clean `down`, never a raise
-            return self._settle_down(f"spawn failed: {exc}")
-        self._proc = proc
-
-        deadline = self._clock() + self.startup_timeout
-        while self._clock() < deadline:
-            code = proc.poll()
-            if code is not None:
-                self._apply(self._classify_exit(code))  # `down` or (terminal) `conflict`
-                return self.state
-            health = self._probe()
-            if health.status == "up":
-                self.version = health.version
-                self.reason = None
-                self.state = DaemonState.up
-                return self.state
-            if health.status == "skewed":
-                self.version = health.version
-                self.reason = health.reason
-                self.state = DaemonState.skewed
-                return self.state
-            self._sleep(self.poll_interval)
-
-        proc.terminate()
-        return self._settle_down("startup timed out")
+        """Spawn the child and poll until it is `up`, or settle `down` (or `conflict`); never raises."""
+        self._sup.start()
+        return self.state
 
     def stop(self, timeout: float = 10.0) -> DaemonState:
-        """Gracefully stop the child (SIGTERM), so serve's lifespan tears down in order.
-
-        SIGTERM lets serve's ``_lifespan`` run Invariant-D teardown (services + spoke
-        down, then the store handles close) before the process exits. A child that
-        does not exit within ``timeout`` is escalated to SIGKILL so Quit never hangs.
-        """
-        proc = self._proc
-        if proc is None:
-            self.state = DaemonState.idle
-            return self.state
-        self.state = DaemonState.stopping
-        proc.terminate()
-        try:
-            proc.wait(timeout)
-        except Exception:  # noqa: BLE001 — a stuck child must not wedge Quit — escalate to SIGKILL
-            proc.kill()
-        self._proc = None
-        self.reason = None
-        self.version = None
-        self.state = DaemonState.idle
+        """SIGTERM the child so serve's lifespan runs Invariant-D teardown; SIGKILL after ``timeout``."""
+        self._sup.stop(timeout)
         return self.state
 
     def restart(self) -> DaemonState:
         """Stop the current child (if any) and start a fresh one — for version skew."""
-        self.stop()
-        return self.start()
+        self._sup.restart()
+        return self.state
 
     def poll_once(self) -> Health:
-        """One health check of a running daemon, updating `state` to match.
-
-        Checks the child is still alive first (a dead child is `down` — or `conflict`
-        when another owner holds the lock — regardless of what the socket says), then
-        the loopback status probe. A skew verdict moves to `skewed` **without**
-        restarting — other sessions may be attached. This is a side-effect-free health
-        read (it never respawns); `supervise()` is the read-and-heal entry point.
-        """
-        proc = self._proc
-        if proc is None:
-            return self._apply(Health("down", reason="not started"))
-        code = proc.poll()
-        if code is not None:
-            return self._apply(self._classify_exit(code))
-        health = self._probe()
-        if health.status == "down":
-            # The process is alive: a failed probe means it is busy or stuck, not gone.
-            self.state = DaemonState.unresponsive
-            self.reason = health.reason
-            return health
-        return self._apply(health)
+        """One health check of a running daemon, updating `state`; never respawns."""
+        return self._sup.poll_once()
 
     def supervise(self) -> DaemonState:
-        """Read health and self-heal a recoverably-dead child (the menu-bar timer step).
+        """Read health and respawn a recoverably dead child (the menu-bar timer step).
 
-        On a child that exited for a recoverable reason (crash, kill, startup timeout)
-        this respawns it under capped exponential backoff and a rolling restart budget;
-        exhausting the budget settles `down` with a legible reason rather than storming.
-        A healthy `up` forgives the past (resets budget + backoff). The terminal states
-        `conflict` (a lock a respawn cannot win) and `skewed` (others may be attached)
-        are never auto-restarted — they wait for a human. `idle`/`stopping` are not this
-        loop's concern.
+        `conflict` and `skewed` are never auto-restarted; they wait for a human.
         """
-        if self.state in (DaemonState.conflict, DaemonState.skewed, DaemonState.stopping, DaemonState.idle):
-            return self.state
-        health = self.poll_once()
-        if health.status == "up":
-            self._restart_times.clear()
-            self._backoff_until = 0.0
-            return self.state
-        if self.state in (DaemonState.conflict, DaemonState.skewed, DaemonState.unresponsive):
-            return self.state  # a fresh terminal verdict, or a live child — never respawn
-        now = self._clock()
-        if now < self._backoff_until:
-            return self.state  # still cooling off between respawns
-        self._restart_times = [t for t in self._restart_times if now - t < self.restart_window]
-        if len(self._restart_times) >= self.restart_budget:
-            return self._settle_down(f"restart budget exhausted: {len(self._restart_times)} in {self.restart_window:g}s")
-        self._restart_times.append(now)
-        self._backoff_until = now + min(self.restart_base * 2.0 ** (len(self._restart_times) - 1), self.restart_cap)
-        self.start()  # respawn; records its own up/down/conflict
+        self._sup.supervise()
         return self.state
 
     # -- client recipe (what the menu's Copy actions read) ------------------
@@ -287,25 +172,7 @@ class OwnerDaemon:
 
     # -- helpers -----------------------------------------------------------
 
-    def _apply(self, health: Health) -> Health:
-        self.state = {
-            "up": DaemonState.up,
-            "skewed": DaemonState.skewed,
-            "conflict": DaemonState.conflict,
-        }.get(health.status, DaemonState.down)
-        self.version = health.version if health.version is not None else self.version
-        self.reason = health.reason
-        return health
-
-    def _settle_down(self, reason: str) -> DaemonState:
-        self.reason = reason
-        self.state = DaemonState.down
-        return self.state
-
-    def _probe(self) -> Health:
-        return (self._probe_override or self._default_probe)()
-
-    def _classify_exit(self, code: int | None) -> Health:
+    def _classify_exit(self, code: int) -> Health:
         """Classify an early child exit from its log tail into a `Health` verdict.
 
         An owner-conflict (another live process holds the single-writer lock) is a
@@ -358,7 +225,7 @@ class OwnerDaemon:
             cmd += ["--vault", str(self._vault_root)]
         return cmd
 
-    def _default_spawn(self) -> _ChildProcess:
+    def _default_spawn(self) -> Child:
         import subprocess  # noqa: PLC0415 — only the real serve path pays for it
         from datetime import datetime  # noqa: PLC0415
 
@@ -366,7 +233,7 @@ class OwnerDaemon:
             self._log_path = self._layout().derived_root / "daemon.log"
         self._log_path.parent.mkdir(parents=True, exist_ok=True)
         cwd = self._vault_root or Path.cwd()
-        _rotate_log(self._log_path)  # each launch starts a clean log; the prior run rolls to .1/.2
+        rotate_log(self._log_path)  # each launch starts a clean log; the prior run rolls to .1/.2
         log = self._log_path.open("w", encoding="utf-8")
         stamp = datetime.now().astimezone().isoformat(timespec="seconds")
         log.write(f"=== a2kay daemon start {stamp}: vault={cwd} port={self.port} ===\n")

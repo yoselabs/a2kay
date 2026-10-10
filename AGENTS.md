@@ -9,6 +9,10 @@ codebase** — not just the files the task touched:
 make check    # guard preset lint typecheck archlint spell deps test
 ```
 
+`make check` runs that gate inside the Linux test container when Docker answers (64 s against
+~340 s on the macOS host, whose scanner reads every process start). Without Docker, and in CI (`CI`
+set), it runs in place; `make check-host` forces the host.
+
 While iterating, `make test-fast` runs the same suite on every core without coverage
 (~50 s against ~300 s). It is the inner loop, never the gate: Done is `make check`.
 

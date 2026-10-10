@@ -52,6 +52,7 @@ dependencies = [
     { name = "any-file" },
     { name = "any-frontmatter" },
     { name = "any-markdown" },
+    { name = "any-proc" },
     { name = "anyembed", extra = ["llamacpp"] },
     { name = "anyllm" },
     { name = "asgi-token-gate" },
@@ -123,6 +124,7 @@ requires-dist = [
     { name = "any-file", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-file&tag=any-file-v0.2.0" },
     { name = "any-frontmatter", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-frontmatter&tag=any-frontmatter-v0.1.0" },
     { name = "any-markdown", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-markdown&tag=any-markdown-v0.3.0" },
+    { name = "any-proc", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-proc&tag=any-proc-v0.1.0" },
     { name = "anyembed", extras = ["llamacpp"], git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyembed&tag=anyembed-v0.4.0" },
     { name = "anyllm", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fanyllm&tag=anyllm-v0.7.0" },
     { name = "asgi-token-gate", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fasgi-token-gate&tag=asgi-token-gate-v0.1.0" },
@@ -142,7 +144,7 @@ requires-dist = [
     { name = "llm-wobble", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fllm-wobble&tag=llm-wobble-v0.5.1" },
     { name = "managed-region", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmanaged-region&tag=managed-region-v0.1.0" },
     { name = "mcp", specifier = ">=1.20,<2" },
-    { name = "mcp-arg-errors", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-arg-errors&tag=mcp-arg-errors-v0.1.0" },
+    { name = "mcp-arg-errors", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-arg-errors&tag=mcp-arg-errors-v0.2.0" },
     { name = "mcp-bridge", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-bridge&tag=mcp-bridge-v0.1.0" },
     { name = "mcp-clients", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-clients&tag=mcp-clients-v0.1.0" },
     { name = "page-tsv", git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fpage-tsv&tag=lean-wire-v0.3.0" },
@@ -238,6 +240,11 @@ source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-
 dependencies = [
     { name = "markdown-it-py" },
 ]
+
+[[package]]
+name = "any-proc"
+version = "0.1.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fany-proc&tag=any-proc-v0.1.0#d27762db841ad9f8286725dc7724d1205dc5fef6" }
 
 [[package]]
 name = "anyascii"
@@ -2024,8 +2031,8 @@ wheels = [
 
 [[package]]
 name = "mcp-arg-errors"
-version = "0.1.0"
-source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-arg-errors&tag=mcp-arg-errors-v0.1.0#d70388f52926c112d56f415fea5b49e3e3b71cfe" }
+version = "0.2.0"
+source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages%2Fmcp-arg-errors&tag=mcp-arg-errors-v0.2.0#d27762db841ad9f8286725dc7724d1205dc5fef6" }
 dependencies = [
     { name = "fastmcp" },
     { name = "pydantic" },

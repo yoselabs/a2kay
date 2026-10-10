@@ -105,6 +105,9 @@ dependencies = [
     "any-frontmatter",
     # The post-commit change seam: in-process publish/subscribe, subscribers held strongly.
     "event-bus",
+    # The job subprocess (args in, limits on, one marked result out) and the menu bar's
+    # serve-child supervisor (probe, start timeout, bounded restarts).
+    "any-proc",
     "sqlite-vec==0.1.9",
 ]
 
@@ -178,7 +181,7 @@ mcp-steps = { git = "https://github.com/yoselabs/shelf", subdirectory = "package
 json-match = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/json-match", tag = "json-match-v0.1.0" }
 bdd-tags = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/bdd-tags", tag = "bdd-tags-v0.1.0" }
 a2effect = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/a2effect", tag = "a2effect-v0.3.0" }
-mcp-arg-errors = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-arg-errors", tag = "mcp-arg-errors-v0.1.0" }
+mcp-arg-errors = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-arg-errors", tag = "mcp-arg-errors-v0.2.0" }
 mcp-bridge = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-bridge", tag = "mcp-bridge-v0.1.0" }
 # page-tsv and lean-wire must name the SAME tag. The shelf's tags are namespaced
 # (`<package>-vX.Y.Z`) but repo-wide: each is a snapshot of every package. page-tsv
@@ -214,6 +217,7 @@ dir-trust = { git = "https://github.com/yoselabs/shelf", subdirectory = "package
 mcp-clients = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/mcp-clients", tag = "mcp-clients-v0.1.0" }
 any-frontmatter = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-frontmatter", tag = "any-frontmatter-v0.1.0" }
 event-bus = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/event-bus", tag = "event-bus-v0.1.0" }
+any-proc = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-proc", tag = "any-proc-v0.1.0" }
 
 # ── shelf preset — declared differences from the shared reference ─────────────
 # The shelf's `pyproject.toml` IS the linter preset (resolution 0004). `make lint`
@@ -243,7 +247,7 @@ pyrefly-includes-omitted = []
 # `check-fast` is every gate but the suite, for iterating on scenarios; the shelf has one layer.
 # `test-image`/`check-container`/`test-container` run the gate in a Linux container (the macOS
 # host scans every process, 12-17x slower), and `prune` proves unit tests redundant by mutation.
-make-targets-extra = ["archlint", "app", "check-container", "check-fast", "clean", "dev", "eval-retrieval", "fixture-vault", "prune", "test-container", "test-fast", "test-image", "test-unit", "test-usecases", "test-usecases-git"]
+make-targets-extra = ["archlint", "app", "check-container", "check-fast", "check-host", "clean", "dev", "eval-retrieval", "fixture-vault", "prune", "test-container", "test-fast", "test-image", "test-unit", "test-usecases", "test-usecases-git"]
 # The shelf's own: `catalog`/`advisory` maintain its ledger, `bootstrap-verify`
 # onboards consumers, `sync`/`test-browser` serve packages a2kay does not have.
 make-targets-omitted = ["catalog", "advisory", "bootstrap-verify", "sync", "test-browser"]

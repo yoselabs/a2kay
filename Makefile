@@ -1,4 +1,4 @@
-.PHONY: bootstrap test-image check-container test-container prune test test-fast test-usecases test-usecases-git test-unit check-fast cov lint format typecheck archlint guard preset spell deps check clean dev fixture-vault eval-retrieval
+.PHONY: bootstrap check-host test-image check-container test-container prune test test-fast test-usecases test-usecases-git test-unit check-fast cov lint format typecheck archlint guard preset spell deps check clean dev fixture-vault eval-retrieval
 
 bootstrap:
 	uv sync
@@ -58,7 +58,7 @@ test-image:
 
 # `make check`, whole, inside the container.
 check-container: test-image
-	$(TEST_RUN) $(TEST_IMAGE) make check
+	$(TEST_RUN) $(TEST_IMAGE) make check-host
 
 # `make test` (the suite with its coverage floor) inside the container.
 test-container: test-image
@@ -67,7 +67,10 @@ test-container: test-image
 # Which unit tests of one domain mutation proves redundant (research `test-pruning-method.md` §3.3):
 # `make prune DOMAIN=jobs`. mutmut's trees stay in named volumes, one per domain and stage, so a
 # repeat re-runs only what changed; the report lands in `.prune/<domain>/`. It edits no test.
+# `FULL=1` mutates every line any test covers in the domain, not only the candidates' lines, and
+# lists the surviving mutants by function and the owned tests that catch nothing (`.prune/<domain>-full/`).
 DOMAIN ?=
+FULL ?=
 prune: test-image
 	@test -n "$(DOMAIN)" || { echo "DOMAIN is required:  make prune DOMAIN=<domain>" >&2; exit 2; }
 	@mkdir -p .prune
@@ -115,7 +118,15 @@ eval-retrieval:
 # Definition of Done — the full gate across the whole codebase, no carve-outs.
 # The shelf's gate (`guard lint typecheck spell deps test`) plus a2kay's own `archlint`.
 # Fast, deterministic tools first; tests last. See AGENTS.md §1.
-check: guard preset lint typecheck archlint spell deps test
+# `make check` runs inside the container when Docker answers and the shelf clone is found: the
+# macOS host scans every process start, so the same gate takes ~5x longer there (64 s against
+# ~340 s, 2026-10-10). In CI (`CI` set), which already runs in a container, it runs in place.
+# `A2KAY_HOST_CHECK=1 make check`, or `make check-host`, forces the host.
+check:
+	@if [ -z "$$CI" ] && [ -z "$$A2KAY_HOST_CHECK" ] && [ -n "$(SHELF_CLONE)" ] && docker info >/dev/null 2>&1; then \
+	    $(MAKE) check-container; else $(MAKE) check-host; fi
+
+check-host: guard preset lint typecheck archlint spell deps test
 
 clean:
 	rm -rf .pytest_cache .ruff_cache .pyrefly_cache .coverage htmlcov dist build

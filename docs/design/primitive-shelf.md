@@ -174,10 +174,10 @@ on the grounds that `opt_str` is built on its `is_empty`. Two reasons against:
 | `rank-fusion` | reciprocal rank fusion (k=60) | `services/search/query.py` |
 | `process-lock` | an exclusive, non-blocking, kernel-released file lock, re-entrant within a process and not inherited by children | `core/owner_lock.py` |
 | `log-denoise` | drop exactly one benign third-party ERROR record, pass everything else | `serve.py` (the second site, `net_transport.py`, was retired) |
-| `procrun` | subprocess + timeout + rlimit + sentinel-marked stdout | `services/jobs/runner.py` (tangled with trust — see `dirtrust`) |
+| `procrun` | subprocess + timeout + rlimit + sentinel-marked stdout | **promoted** to the shelf as `any_proc.run` (any-proc v0.1.0); `services/jobs/runner.py` keeps trust, history and the job argv |
 | `redact` | payload field redaction | `services/audit_middleware` |
 | `settle` | mtime quiescence — "the file is still being written" | `bootstrap/jobs/adopt_inbox.py:111` (a second, independent debounce from `watcher.py`'s) |
-| `restart-budget` | capped backoff + a rolling failure window (systemd's `StartLimitBurst`) | `owner/daemon.py` |
+| `restart-budget` | capped backoff + a rolling failure window (systemd's `StartLimitBurst`) | **promoted** with the whole supervisor as `any_proc.supervise` (any-proc v0.1.0); `owner/daemon.py` keeps the serve policy |
 | `temp-git-repo` | a throwaway git repo, optionally with a bare remote wired up (test-side) | `tests/services/test_sync.py:22,33` + 4 more, byte-identical |
 | `scripted-callable` | a fake clock / scripted probe that yields queued values then repeats the last (test-side) | `tests/test_owner_daemon.py:49,64` |
 

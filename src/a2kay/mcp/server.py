@@ -14,18 +14,15 @@ which reads the ``@read/@write/@list_`` marker.
 
 from __future__ import annotations
 
-import functools
-import inspect
-import json
 import logging
 from typing import TYPE_CHECKING, Any, override
 
-from a2effect import AppError, UnexpectedDefect
+from a2effect import UnexpectedDefect
 from fastmcp import FastMCP
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools import FunctionTool, ToolResult
 from mcp.types import TextContent, ToolAnnotations
-from mcp_arg_errors import ArgumentErrorMiddleware, ArgumentFault
+from mcp_arg_errors import ArgumentErrorMiddleware, ArgumentFault, ErrorWire
 
 from a2kay.core.call_context import trace_of
 from a2kay.core.typed_errors import InvalidArgumentError, UnknownArgumentError
@@ -33,7 +30,7 @@ from a2kay.services.asks import AskNotices
 from a2kay.verb_derivation import derive_descriptors
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable
 
     import mcp.types as mt
 
@@ -58,96 +55,24 @@ _SPOKE_ONLY_PARAMS: dict[str, frozenset[str]] = {
 }
 
 
-def error_result(exc: Exception) -> ToolResult:
-    """Any exception a tool body raised, as the agent error wire (envelope v2).
-
-    An ``is_error`` :class:`ToolResult` whose ``content`` is the envelope's ``message``
-    and whose ``structured_content`` is ``{"error": <envelope>}`` — the two channels
-    cannot disagree. A typed error renders as itself. Anything else is a defect: it is
-    logged with its trace id and the caller gets ``internal_error`` carrying only that
-    id — never the original exception's text. A typed ``bug`` gets the same trace id, so
-    the log line and the envelope point at each other.
-    """
-    if isinstance(exc, AppError) and exc.kind != "bug":
-        envelope = exc.to_envelope_dict()
-    else:
-        trace_id = trace_of(exc)
-        _LOG.error("internal_error trace_id=%s", trace_id, exc_info=exc)
-        typed = exc if isinstance(exc, AppError) else UnexpectedDefect(f"internal error; trace_id={trace_id}")
-        envelope = typed.to_envelope_dict()
-        envelope["details"] = {**envelope["details"], "trace_id": trace_id}
-    return ToolResult(content=error_text(envelope), structured_content={"error": envelope}, is_error=True)
-
-
-#: The most of ``details`` an error's text carries; the envelope keeps them whole.
-ERROR_DETAILS_CHARS = 2_000
-
-
-def error_text(envelope: Mapping[str, Any]) -> str:
-    """What an agent reads of an error: the message, the hint, and the details as JSON.
-
-    Claude Code shows the text of a failed call and drops ``structured_content``, so the
-    details (who links to an entity a delete refused, the valid values, the current version)
-    never reached the agent (a2kay-p0h0.87). Long details are cut here, never in the envelope.
-    """
-    lines = [str(envelope["message"])]
-    if envelope.get("hint"):
-        lines.append(f"Hint: {envelope['hint']}")
-    if envelope.get("details"):
-        details = json.dumps(envelope["details"], ensure_ascii=False, default=str, separators=(",", ":"))
-        if len(details) > ERROR_DETAILS_CHARS:
-            details = details[:ERROR_DETAILS_CHARS] + "… (cut; the structured error holds all of it)"
-        lines.append(f"Details: {details}")
-    return "\n".join(lines)
-
-
-def _error_wrap(fn: Callable[..., Any], *, drop_params: frozenset[str] = frozenset()) -> Callable[..., Any]:
-    """Render whatever a tool body raised as the agent error wire (:func:`error_result`).
-
-    No failure reaches the MCP client as FastMCP's masked tool error: a typed error is
-    its own envelope, anything else is ``internal_error`` (mcp-surface).
-
-    ``__signature__`` is copied from the wrapped verb so FastMCP's schema
-    introspection still sees the real wire params (incl. the ``type``/``id``
-    pydantic-``Field`` aliases); the wrapper itself takes ``**kwargs``.
-
-    ``drop_params`` removes names from that advertised signature, which is how a
-    param is made *schema-absent* on a given binding. The runtime strip is a
-    belt-and-braces pair to the schema omission: FastMCP already validates against
-    the advertised schema, but a param that must not be reachable off-host should
-    not depend on that validation alone.
-    """
-
-    @functools.wraps(fn)
-    async def _wrapped(**kwargs: Any) -> Any:
-        for name in drop_params:
-            kwargs.pop(name, None)
-        try:
-            return await fn(**kwargs)
-        except Exception as exc:  # noqa: BLE001 — the boundary: every failure leaves as an envelope
-            return error_result(exc)
-
-    # __signature__ is the PEP 362 introspection target FastMCP consults; setattr
-    # keeps the type checker happy without a suppression.
-    sig = inspect.signature(fn)
-    if drop_params:
-        sig = sig.replace(parameters=[p for name, p in sig.parameters.items() if name not in drop_params])
-    setattr(_wrapped, "__signature__", sig)  # noqa: B010
-    return _wrapped
+#: Whatever a tool body raised, as the agent error wire (envelope v2, mcp-surface): a typed
+#: error renders as itself; anything else is logged with its trace id and the caller gets
+#: ``internal_error`` carrying only that id. The text is message, hint and details, cut.
+_WIRE = ErrorWire(UnexpectedDefect, trace_id=trace_of, logger=_LOG)
 
 
 def _argument_result(fault: ArgumentFault) -> ToolResult:
     """A call whose arguments do not fit the tool's schema, as the agent error wire.
 
-    FastMCP validates the arguments before the tool body runs, so :func:`_error_wrap` never
+    FastMCP validates the arguments before the tool body runs, so ``_WIRE.guard`` never
     sees that failure (mcp-surface: every failure carries a catalogue code). An argument the
     tool does not have is ``unknown_argument``, with the reconnect hint: the client's tool
     list is stale. Anything else is ``invalid_argument`` naming the argument at fault.
     """
     details = {"argument": fault.argument, "tool": fault.tool}
     if fault.unknown:
-        return error_result(UnknownArgumentError(f"unknown_argument: {fault.message}", hint=fault.hint, details=details))
-    return error_result(InvalidArgumentError(f"invalid_argument: {fault.argument} — {fault.reason}", details={"argument": fault.argument}))
+        return _WIRE.result(UnknownArgumentError(f"unknown_argument: {fault.message}", hint=fault.hint, details=details))
+    return _WIRE.result(InvalidArgumentError(f"invalid_argument: {fault.argument} — {fault.reason}", details={"argument": fault.argument}))
 
 
 #: Where a rendering rides: the result's ``_meta``, never its structured content.
@@ -268,7 +193,7 @@ def fastmcp_server_from_components(
             idempotentHint=desc.hints.idempotent,
             openWorldHint=False,
         )
-        wrapped = _error_wrap(desc.fn, drop_params=drop)
+        wrapped = _WIRE.guard(desc.fn, drop_params=drop)
         server.add_tool(FunctionTool.from_function(wrapped, name=desc.mcp_name, annotations=annotations, output_schema=None))
     server.add_middleware(ArgumentErrorMiddleware(_argument_result))
     server.add_middleware(AskNoticeMiddleware(AskNotices(graph=c.graph)))
@@ -313,6 +238,6 @@ def build_internal_server(c: Components) -> FastMCP:
     """
     server = FastMCP(name="a2kay-spoke", version=_a2kay_version())
     for desc in _descriptors_for(c, "api"):
-        server.add_tool(FunctionTool.from_function(_error_wrap(desc.fn), name=desc.name))
+        server.add_tool(FunctionTool.from_function(_WIRE.guard(desc.fn), name=desc.name))
     server.add_middleware(ArgumentErrorMiddleware(_argument_result))
     return server

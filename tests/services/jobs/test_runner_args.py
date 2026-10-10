@@ -1,10 +1,9 @@
-"""Runner: args validation + delivery over stdin, rlimits on the subprocess.
+"""Runner: a2kay's side of args over stdin and rlimits on the job subprocess.
 
-The runner validates ``args`` (must be a JSON object, serialized size ≤ the cap)
-BEFORE spawning — an invalid payload never reaches a subprocess. Valid args are
-piped to the child over stdin. The subprocess runs under ``setrlimit`` caps
-(memory / file-size / process-count) applied by a ``preexec_fn``, defaulted by
-a2kay and overridable per-job via ``resource_limits`` metadata.
+The mechanism (args checked before spawning, piped over stdin, limits applied between
+fork and exec, a child over its file-size cap failing cleanly) is `any_proc.run`'s and
+tested there. Here: a refused payload is `job_args_invalid` with nothing spawned, args
+reach a job's ``run(ctx, args)``, and a job's ``resource_limits`` block reaches the OS.
 """
 
 from __future__ import annotations
@@ -12,11 +11,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
+from any_proc.run import DEFAULT_MAX_ARGS_BYTES
 
 from a2kay.app import init_vault
 from a2kay.core.typed_errors import JobInvalidError
 from a2kay.services.jobs import run_job
-from a2kay.services.jobs.runner import _MAX_ARGS_BYTES
 from a2kay.services.jobs.trust import TrustStore
 from tests._helpers import write_job
 
@@ -51,7 +50,7 @@ def test_args_reach_the_child_over_stdin(tmp_path: Path) -> None:
     "args",
     [
         pytest.param(["not", "a", "dict"], id="non_dict"),
-        pytest.param({"blob": "x" * (_MAX_ARGS_BYTES + 10)}, id="oversized"),
+        pytest.param({"blob": "x" * (DEFAULT_MAX_ARGS_BYTES + 10)}, id="oversized"),
     ],
 )
 def test_invalid_args_are_refused_before_spawning(tmp_path: Path, args: object) -> None:
@@ -64,8 +63,9 @@ def test_invalid_args_are_refused_before_spawning(tmp_path: Path, args: object) 
         f"def run(ctx, args):\n    Path({str(sentinel)!r}).write_text('x')\n    return 1\n",
     )
     _trust(layout)
-    with pytest.raises(JobInvalidError):
+    with pytest.raises(JobInvalidError) as refused:
         run_job(layout, "j", args=args)  # type: ignore[arg-type]
+    assert refused.value.details["check"] == "job_args_invalid"
     assert not sentinel.exists()  # never spawned
 
 
@@ -107,46 +107,3 @@ def test_job_observes_its_configured_rlimits(tmp_path: Path) -> None:
     assert result.status == "success", result.error
     assert result.result["fsize"] == 100 * 1024 * 1024
     assert result.result["nproc"] > 64
-
-
-def test_job_exceeding_file_size_limit_fails_cleanly(tmp_path: Path) -> None:
-    # RLIMIT_FSIZE is the portable, deterministic assertion (macOS + Linux). A job
-    # that writes past its file-size cap dies (SIGXFSZ) and is reported as a
-    # failed run; the parent (this process) survives and can keep running jobs.
-    # The cap (16 MiB) is comfortably above DirectCtx's DuckDB scaffolding writes
-    # yet far below the 64 MiB file the job attempts.
-    layout = _layout(tmp_path)
-    write_job(
-        layout,
-        "fatfile",
-        "__a2kay_job__ = {\n"
-        "    'name': 'fatfile', 'timeout_seconds': 60,\n"
-        "    'resource_limits': {'file_size_bytes': 16777216},\n"
-        "}\n"
-        "import os\n"
-        "def run(ctx):\n"
-        "    target = os.path.join(os.environ['A2KAY_VAULT'], 'big.bin')\n"
-        "    with open(target, 'wb') as f:\n"
-        "        f.write(b'x' * 67108864)\n"
-        "        f.flush()\n"
-        "    return 'should-not-reach'\n",
-    )
-    # Both jobs written BEFORE trust — adding a job after grant would rehash the
-    # jobs dir and invalidate the grant.
-    write_job(
-        layout,
-        "after",
-        "__a2kay_job__ = {'name': 'after', 'timeout_seconds': 60}\ndef run(ctx):\n    return 'alive'\n",
-    )
-    _trust(layout)
-
-    result = run_job(layout, "fatfile")
-    assert result.status != "success", result.result
-
-    # The serve/parent process is unaffected: another job runs fine right after.
-    # (Re-trust because the first DirectCtx run installs the bootstrap jobs into
-    # the jobs dir, rehashing the trust grant — orthogonal to this scenario.)
-    _trust(layout)
-    ok = run_job(layout, "after")
-    assert ok.status == "success", ok.error
-    assert ok.result == "alive"
