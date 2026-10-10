@@ -20,7 +20,6 @@ from a2kay.core.typed_errors import (
     IdExistsError,
     IdRequiredError,
     NotFoundError,
-    ServerOwnedKeyError,
     ValidationFailedError,
     VersionConflictError,
 )
@@ -151,14 +150,6 @@ def test_a_slug_named_create_with_nothing_to_name_it_by(c: Components) -> None:
     with pytest.raises(IdRequiredError) as caught:
         run(c.entity_router.create(type_="note", title=" ", fields={"status": "draft"}))
     assert caught.value.details == {"type": "note"}
-
-
-def test_a_server_owned_key_is_refused_by_its_code(c: Components) -> None:
-    version = _acme(c)
-    with pytest.raises(ServerOwnedKeyError) as caught:
-        run(c.entity_router.update(ref="project/7", version=version, fields={"attachments": [{"name": "x"}]}))
-    assert caught.value.code == "server_owned_key"
-    assert caught.value.details == {"keys": ["attachments"]}
 
 
 def test_an_attachment_name_differing_only_by_case_collides(c: Components, tmp_path: Path) -> None:

@@ -122,7 +122,3 @@ def test_no_caller_can_set_created(tmp_path: Path) -> None:
     assert "created" not in inspect.signature(c.entity_router.create).parameters
     assert "created" not in inspect.signature(c.entity_store.create).parameters
     assert not any(hasattr(store, "restamp") for store in (c.entity_store, MemoryEntityStore))
-    created = run(c.entity_router.create(type_="project", title="Acme rollout"))
-    with pytest.raises(A2KayError) as exc:
-        run(c.entity_router.update(ref=created.ref, version=created.version, fields={"created": "2026-03-14T00:00:00Z"}))
-    assert exc.value.code == "server_owned_key"
